@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { editedLabel, shortDateTime } from '../../src/core/dates';
+
+// Local times, so the suite means the same in every zone.
+const at = (y: number, m: number, d: number, h = 12, min = 0) => new Date(y, m - 1, d, h, min).toISOString();
+const now = new Date(2026, 11, 11, 9, 30);
+
+describe('editedLabel', () => {
+  it('gives the time for a song edited today, late at night included', () => {
+    expect(editedLabel(at(2026, 12, 11, 8, 5), now)).toBe('Edited today at 8:05 AM');
+    expect(editedLabel(at(2026, 12, 11, 0, 1), now)).toBe('Edited today at 12:01 AM');
+  });
+
+  it('says yesterday for the calendar day before, even just before midnight', () => {
+    expect(editedLabel(at(2026, 12, 10, 23, 59), now)).toBe('Edited yesterday');
+  });
+
+  it('says yesterday across a month and a year boundary', () => {
+    expect(editedLabel(at(2026, 11, 30, 18), new Date(2026, 11, 1, 9))).toBe('Edited yesterday');
+    expect(editedLabel(at(2025, 12, 31, 18), new Date(2026, 0, 1, 9))).toBe('Edited yesterday');
+  });
+
+  it('gives the date for older edits, and the year once it is not this year', () => {
+    expect(editedLabel(at(2026, 12, 3), now)).toBe('Edited Dec 3');
+    expect(editedLabel(at(2025, 12, 3), now)).toBe('Edited Dec 3, 2025');
+  });
+
+  it('shows nothing for a missing or unreadable date', () => {
+    expect(editedLabel('', now)).toBeNull();
+    expect(editedLabel(null, now)).toBeNull();
+    expect(editedLabel('not a date', now)).toBeNull();
+  });
+});
+
+describe('shortDateTime', () => {
+  it('gives the month, day and time', () => {
+    expect(shortDateTime(at(2026, 12, 3, 15, 32))).toBe('Dec 3, 3:32 PM');
+  });
+
+  it('shows nothing for a missing or unreadable date', () => {
+    expect(shortDateTime(null)).toBeNull();
+    expect(shortDateTime('nope')).toBeNull();
+  });
+});

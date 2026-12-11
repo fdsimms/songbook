@@ -1,16 +1,11 @@
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
+import { shortDateTime } from '../core/dates';
 import type { InboxItem } from '../core/inbox';
 import { useInbox } from '../state/useInbox';
 import { Body, Button, Card, Divider, Label } from './kit';
 import { size, space, useColors, weight } from './theme';
-
-function when(iso: string | null): string | null {
-  if (!iso) return null;
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
 
 /**
  * Recordings shared from Voice Memos or Files, on the song list until each is put in a song or
@@ -47,7 +42,7 @@ export function InboxCard() {
               <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
                 {item.name}
               </Text>
-              {when(item.sharedAt) ? <Text style={{ color: c.inkFaint, fontSize: size.small }}>Shared {when(item.sharedAt)}</Text> : null}
+              {shortDateTime(item.sharedAt) ? <Text style={{ color: c.inkFaint, fontSize: size.small }}>Shared {shortDateTime(item.sharedAt)}</Text> : null}
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
                 <Button
                   title="Start a song"

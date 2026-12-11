@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongAudio } from '../../../modules/song-audio';
 import { addTake, clipsUsingTake, editTake, removeTake, takeToNewTrack } from '../../core/song';
 import { newId } from '../../core/id';
+import { shortDateTime } from '../../core/dates';
 import { formatTime } from '../../core/timeline';
 import type { Song, Take } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
@@ -17,11 +18,6 @@ import { TakeMarks } from './TakeMarks';
 import { WriteDown } from './WriteDown';
 
 type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
-
-function when(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
 
 /**
  * Every recording made for the song, newest first, like a voice memo list, with the big record
@@ -200,7 +196,7 @@ function TakeRow({
             <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
               {take.name}
             </Text>
-            <Text style={{ color: c.inkFaint, fontSize: size.small }}>{when(take.recordedAt)}</Text>
+            <Text style={{ color: c.inkFaint, fontSize: size.small }}>{shortDateTime(take.recordedAt)}</Text>
           </View>
           <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>{formatTime(take.duration)}</Text>
           <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={12} fallback={open ? '⌃' : '⌄'} />

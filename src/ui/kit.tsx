@@ -376,6 +376,10 @@ export function Slider({
           backgroundColor: c.surface,
           borderWidth: 1,
           borderColor: c.border,
+          shadowColor: '#000',
+          shadowOpacity: 0.15,
+          shadowRadius: 3,
+          shadowOffset: { width: 0, height: 1 },
         }}
       />
     </View>
