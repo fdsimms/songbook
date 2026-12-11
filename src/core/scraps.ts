@@ -1,0 +1,153 @@
+import { newId } from './id';
+
+/**
+ * The rummage bin: loose ideas that aren't a song yet (a line, a title, a chord change, a hummed
+ * melody), kept to reach for while writing another song. Each scrap is its own pair of files in the
+ * songs folder's `Scraps` folder (`Library.saveScrap`): `<id>.json`, and `<id>.m4a` beside it for a
+ * recorded one. One file per scrap, so two devices adding scraps at once never touch the same file.
+ */
+
+export interface ScrapUse {
+  songId: string;
+  /** The song's title when the scrap was used, for "Used in Porch Light" after the song is renamed or gone. */
+  title: string;
+  at: string;
+}
+
+export interface Scrap {
+  version: 1;
+  id: string;
+  /** What was typed: a line, a title, anything. Can be blank for a recording. */
+  text: string;
+  /** Lowercase, no repeats, in the order given. */
+  tags: string[];
+  /** The recording's file name in the Scraps folder, or null for a scrap that's only words. */
+  audio: string | null;
+  /** The recording's length in seconds (0 without one). */
+  duration: number;
+  createdAt: string;
+  updatedAt: string;
+  /** Each song it was put in, the latest use first, once per song. */
+  usedIn: ScrapUse[];
+}
+
+export function newScrap(text: string, tags: string[], now: Date, audio: { file: string; duration: number } | null = null): Scrap {
+  const at = now.toISOString();
+  return { version: 1, id: newId(now), text: text.trim(), tags: cleanTags(tags), audio: audio?.file ?? null, duration: audio?.duration ?? 0, createdAt: at, updatedAt: at, usedIn: [] };
+}
+
+/** The file a recorded scrap's audio goes in: named by the scrap, with the recording's own extension. */
+export function scrapAudioFile(id: string, ext: string): string {
+  return `${id}.${ext.replace(/^\./, '') || 'm4a'}`;
+}
+
+export function editScrap(scrap: Scrap, changes: Partial<Pick<Scrap, 'text' | 'tags'>>, now: Date): Scrap {
+  return {
+    ...scrap,
+    ...(changes.text !== undefined ? { text: changes.text } : {}),
+    ...(changes.tags !== undefined ? { tags: cleanTags(changes.tags) } : {}),
+    updatedAt: now.toISOString(),
+  };
+}
+
+/** Notes that the scrap went into this song: the use moves to the front, one per song. */
+export function markUsed(scrap: Scrap, song: { id: string; title: string }, now: Date): Scrap {
+  const use: ScrapUse = { songId: song.id, title: song.title, at: now.toISOString() };
+  return { ...scrap, usedIn: [use, ...scrap.usedIn.filter((u) => u.songId !== song.id)], updatedAt: now.toISOString() };
+}
+
+/** Tags typed into one field: "Title, sad  chorus" is title, sad and chorus. A leading # is dropped. */
+export function parseTags(typed: string): string[] {
+  return cleanTags(typed.split(/[,\s]+/));
+}
+
+function cleanTags(tags: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const t of tags) {
+    const tag = t.trim().replace(/^#+/, '').toLowerCase();
+    if (tag && !out.includes(tag)) out.push(tag);
+  }
+  return out;
+}
+
+/** Every tag in use, the most used first (then alphabetical), for the filter. */
+export function allTags(scraps: readonly Scrap[]): string[] {
+  const count = new Map<string, number>();
+  for (const s of scraps) for (const t of s.tags) count.set(t, (count.get(t) ?? 0) + 1);
+  return [...count.keys()].sort((a, b) => count.get(b)! - count.get(a)! || a.localeCompare(b));
+}
+
+/**
+ * The scraps to show, newest first: those with `tag` (when one is picked) whose words or tags hold
+ * every word of `query`, ignoring case and punctuation. A recording with no words still matches a
+ * blank query.
+ */
+export function findScraps(scraps: readonly Scrap[], query: string, tag: string | null): Scrap[] {
+  const words = normalize(query).split(' ').filter(Boolean);
+  return scraps
+    .filter((s) => !tag || s.tags.includes(tag))
+    .filter((s) => {
+      if (words.length === 0) return true;
+      const hay = normalize(`${s.text} ${s.tags.join(' ')}`);
+      return words.every((w) => hay.includes(w));
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+function normalize(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[’']/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/**
+ * Puts a scrap's words into lyrics at the cursor, as lines of their own: a line break is added
+ * before them unless the cursor is at the start of a line, and after them unless it's at the end of
+ * one. Returns the new lyrics and where the cursor goes (just after the words).
+ */
+export function insertScrap(lyrics: string, cursor: number, text: string): { lyrics: string; cursor: number } {
+  const at = Math.max(0, Math.min(lyrics.length, cursor));
+  const words = text.trim();
+  if (!words) return { lyrics, cursor: at };
+  const before = at > 0 && lyrics[at - 1] !== '\n' ? '\n' : '';
+  const after = at < lyrics.length && lyrics[at] !== '\n' ? '\n' : '';
+  const inserted = before + words + after;
+  return { lyrics: lyrics.slice(0, at) + inserted + lyrics.slice(at), cursor: at + before.length + words.length };
+}
+
+export function serializeScrap(scrap: Scrap): string {
+  return JSON.stringify(scrap, null, 2);
+}
+
+/** Reads a scrap's file, filling in anything missing so an older or hand-edited file still opens. */
+export function parseScrap(text: string): Scrap {
+  const raw = JSON.parse(text) as Partial<Scrap> & Record<string, unknown>;
+  if (typeof raw.id !== 'string' || !raw.id) throw new Error('A scrap needs an id.');
+  const createdAt = typeof raw.createdAt === 'string' ? raw.createdAt : new Date(0).toISOString();
+  return {
+    version: 1,
+    id: raw.id,
+    text: typeof raw.text === 'string' ? raw.text : '',
+    tags: Array.isArray(raw.tags) ? cleanTags(raw.tags.filter((t): t is string => typeof t === 'string')) : [],
+    audio: typeof raw.audio === 'string' && raw.audio ? raw.audio : null,
+    duration: typeof raw.duration === 'number' && Number.isFinite(raw.duration) ? Math.max(0, raw.duration) : 0,
+    createdAt,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : createdAt,
+    usedIn: Array.isArray(raw.usedIn)
+      ? raw.usedIn.filter((u): u is ScrapUse => !!u && typeof u === 'object' && typeof (u as ScrapUse).songId === 'string').map((u) => ({
+          songId: u.songId,
+          title: typeof u.title === 'string' ? u.title : '',
+          at: typeof u.at === 'string' ? u.at : createdAt,
+        }))
+      : [],
+  };
+}
+
+/** The name a recorded scrap's take gets in a song: its words' first line, kept short, or "Scrap recording". */
+export function scrapTakeName(scrap: Scrap): string {
+  const line = scrap.text.split('\n')[0].trim();
+  if (!line) return 'Scrap recording';
+  return line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line;
+}

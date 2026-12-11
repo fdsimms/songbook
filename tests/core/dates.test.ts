@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editedLabel, shortDateTime } from '../../src/core/dates';
+import { editedLabel, relativeDay, shortDateTime } from '../../src/core/dates';
 
 // Local times, so the suite means the same in every zone.
 const at = (y: number, m: number, d: number, h = 12, min = 0) => new Date(y, m - 1, d, h, min).toISOString();
@@ -40,5 +40,14 @@ describe('shortDateTime', () => {
   it('shows nothing for a missing or unreadable date', () => {
     expect(shortDateTime(null)).toBeNull();
     expect(shortDateTime('nope')).toBeNull();
+  });
+});
+
+describe('relativeDay', () => {
+  it('reads after another word', () => {
+    expect(relativeDay(at(2026, 12, 11, 8, 5), now)).toBe('today at 8:05 AM');
+    expect(relativeDay(at(2026, 12, 10), now)).toBe('yesterday');
+    expect(relativeDay(at(2026, 12, 3), now)).toBe('Dec 3');
+    expect(relativeDay('', now)).toBeNull();
   });
 });
