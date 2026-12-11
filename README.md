@@ -1,8 +1,8 @@
 # Tinpan
 
 A personal songwriting app for iPhone and Mac: record ideas, layer takes over each other, and keep
-the lyrics (with chords) beside the recordings. No instruments, no effects. Just the microphone,
-the songs, and a timeline to line layers up on.
+the lyrics (with chords) beside the recordings. No instruments and only a few basic effects: the
+microphone, the songs, and a timeline to line layers up on.
 
 ## What it does
 
@@ -13,6 +13,9 @@ the songs, and a timeline to line layers up on.
 - **Layers** put takes on tracks along a timeline. Record a new layer while the others play, with a
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
   volume and left/right, and move, trim (drag an edge), fade in and out, or split a clip.
+- **Effects** on a track: reverb (room, hall, plate or cathedral), echo timed to the song's tempo, EQ
+  (bass, treble and a low cut for rumble) and compression. They never change the recordings, and
+  they're heard in playback, Share mix and wired headphones while recording onto the track.
 - **Metronome**: set the tempo by typing it or with Tap tempo, play the click on its own to practice
   to, and set how loud it is. The count-in plays even with the metronome off.
 - **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record pass

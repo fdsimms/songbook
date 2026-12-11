@@ -9,6 +9,7 @@ import {
   formatTenths,
   formatTime,
   rulerStep,
+  mixLength,
   mixOf,
   moveClip,
   placeRecording,
@@ -20,6 +21,7 @@ import {
   trimEnd,
   trimStart,
 } from '../../src/core/timeline';
+import { DEFAULT_EFFECTS } from '../../src/core/effects';
 import { newSong } from '../../src/core/song';
 import type { Clip, Song, Take, Track } from '../../src/core/types';
 
@@ -57,13 +59,35 @@ describe('songLength and scheduleOf', () => {
 describe('mixOf', () => {
   it('silences muted tracks, and unsoloed ones while any is soloed', () => {
     const s = song([track('a', [], { volume: 0.5 }), track('b', [], { muted: true }), track('c', [], { solo: true, pan: -1 })], []);
-    expect(mixOf(s)).toEqual([
+    expect(mixOf(s).map(({ trackId, gain, pan }) => ({ trackId, gain, pan }))).toEqual([
       { trackId: 'a', gain: 0, pan: 0 },
       { trackId: 'b', gain: 0, pan: 0 },
       { trackId: 'c', gain: 1, pan: -1 },
     ]);
     const noSolo = song([track('a', [], { volume: 0.5 })], []);
     expect(mixOf(noSolo)[0].gain).toBe(0.5);
+  });
+
+  it('hands over each track\'s effects, all off for a track with none', () => {
+    const fx = { ...DEFAULT_EFFECTS, reverb: { on: true, kind: 'hall' as const, amount: 0.5 } };
+    const s = song([track('a', [], { effects: fx }), track('b', [])], []);
+    expect(mixOf(s)[0]).toMatchObject({ reverbOn: true, reverbPreset: 'largeHall', echoOn: false });
+    expect(mixOf(s)[1]).toMatchObject({ reverbOn: false, echoOn: false, eqOn: false, compOn: false });
+  });
+});
+
+describe('mixLength', () => {
+  it('runs on past the last clip for as long as an audible track\'s reverb rings', () => {
+    const fx = { ...DEFAULT_EFFECTS, reverb: { on: true, kind: 'hall' as const, amount: 0.5 } };
+    const wet = song([track('a', [clip('1', 'x', 0, 0, 5)], { effects: fx })], [take('x', 5)]);
+    expect(mixLength(wet)).toBe(8);
+    expect(mixLength({ ...wet, tracks: [{ ...wet.tracks[0], muted: true }] })).toBe(5);
+  });
+
+  it('counts a tail only from the track it belongs to', () => {
+    const fx = { ...DEFAULT_EFFECTS, reverb: { on: true, kind: 'room' as const, amount: 0.5 } };
+    const s = song([track('a', [clip('1', 'x', 0, 0, 2)], { effects: fx }), track('b', [clip('2', 'x', 0, 0, 5)])], [take('x', 5)]);
+    expect(mixLength(s)).toBe(5);
   });
 });
 

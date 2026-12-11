@@ -101,6 +101,17 @@ describe('parseSong', () => {
     expect(s.tracks[0].clips[0]).toEqual({ id: 'c1', takeId: 't', start: 0, offset: 0, length: 4, fadeIn: 0.5 });
   });
 
+  it('reads a track\'s effects, and leaves them off a track that has none', () => {
+    const s = parseSong(
+      JSON.stringify({
+        id: 'x',
+        tracks: [{ id: 'a', clips: [], effects: { reverb: { on: true, kind: 'hall', amount: 0.5 } } }, { id: 'b', clips: [] }],
+      }),
+    );
+    expect(s.tracks[0].effects?.reverb).toEqual({ on: true, kind: 'hall', amount: 0.5 });
+    expect('effects' in s.tracks[1]).toBe(false);
+  });
+
   it('refuses a file with no id', () => {
     expect(() => parseSong('{}')).toThrow();
     expect(() => parseSong('not json')).toThrow();

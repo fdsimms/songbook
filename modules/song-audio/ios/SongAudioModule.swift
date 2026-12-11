@@ -10,11 +10,117 @@ struct ClipRecord: Record {
   @Field var length: Double = 0
 }
 
-/// A track's level, from `mixOf`: gain 0 to 1 (0 when muted or not soloed), pan -1 to 1.
+/// A track's level, from `mixOf`: gain 0 to 1 (0 when muted or not soloed), pan -1 to 1, and its
+/// effects as src/core/effects.ts `nativeEffects` works them out. An effect is bypassed unless its
+/// `...On` is true, so a record with only the first three fields plays the track as recorded.
 struct MixRecord: Record {
   @Field var trackId: String = ""
   @Field var gain: Double = 1
   @Field var pan: Double = 0
+  @Field var reverbOn: Bool = false
+  @Field var reverbPreset: String = "mediumRoom"
+  @Field var reverbMix: Double = 0
+  @Field var echoOn: Bool = false
+  @Field var echoTime: Double = 0.25
+  @Field var echoFeedback: Double = 0
+  @Field var echoMix: Double = 0
+  @Field var echoLowPass: Double = 6000
+  @Field var eqOn: Bool = false
+  @Field var eqBass: Double = 0
+  @Field var eqTreble: Double = 0
+  @Field var eqLowCut: Bool = false
+  @Field var compOn: Bool = false
+  @Field var compThreshold: Double = -20
+  @Field var compHeadroom: Double = 5
+  @Field var compGain: Double = 0
+}
+
+/// One track's path to the output: its clips (and the microphone, when monitoring onto it) sum into
+/// `input`, then go through EQ, compression, echo and reverb, then `output` for its level and pan.
+/// Every effect is always in place and bypassed while off, so turning one on while playing needs no
+/// change to the graph. `apply` only sets what it's given.
+final class TrackChain {
+  let input = AVAudioMixerNode()
+  let eq = AVAudioUnitEQ(numberOfBands: 3)
+  let compressor = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+    componentType: kAudioUnitType_Effect,
+    componentSubType: kAudioUnitSubType_DynamicsProcessor,
+    componentManufacturer: kAudioUnitManufacturer_Apple,
+    componentFlags: 0,
+    componentFlagsMask: 0
+  ))
+  let echo = AVAudioUnitDelay()
+  let reverb = AVAudioUnitReverb()
+  let output = AVAudioMixerNode()
+  private var preset: String?
+
+  var nodes: [AVAudioNode] { [input, eq, compressor, echo, reverb, output] }
+
+  init(engine: AVAudioEngine, format: AVAudioFormat) {
+    for node in nodes { engine.attach(node) }
+    engine.connect(input, to: eq, format: format)
+    engine.connect(eq, to: compressor, format: format)
+    engine.connect(compressor, to: echo, format: format)
+    engine.connect(echo, to: reverb, format: format)
+    engine.connect(reverb, to: output, format: format)
+    engine.connect(output, to: engine.mainMixerNode, format: format)
+    // The low cut, then bass and treble shelves.
+    eq.bands[0].filterType = .highPass
+    eq.bands[0].frequency = 80
+    eq.bands[1].filterType = .lowShelf
+    eq.bands[1].frequency = 200
+    eq.bands[1].bypass = false
+    eq.bands[2].filterType = .highShelf
+    eq.bands[2].frequency = 5000
+    eq.bands[2].bypass = false
+  }
+
+  func detach(from engine: AVAudioEngine) {
+    for node in nodes { engine.detach(node) }
+  }
+
+  func apply(_ m: MixRecord) {
+    output.outputVolume = Float(max(0, min(1, m.gain)))
+    output.pan = Float(max(-1, min(1, m.pan)))
+
+    eq.bypass = !m.eqOn
+    eq.bands[0].bypass = !m.eqLowCut
+    eq.bands[1].gain = Float(m.eqBass)
+    eq.bands[2].gain = Float(m.eqTreble)
+
+    compressor.bypass = !m.compOn
+    // The dynamics processor's parameters (AudioUnitParameters.h): 0 threshold (dB), 1 headroom (dB),
+    // 4 attack and 5 release (seconds), 6 output gain (dB; once named OverallGain, now OutputGain).
+    let unit = compressor.audioUnit
+    AudioUnitSetParameter(unit, AudioUnitParameterID(kDynamicsProcessorParam_Threshold), kAudioUnitScope_Global, 0, AudioUnitParameterValue(m.compThreshold), 0)
+    AudioUnitSetParameter(unit, AudioUnitParameterID(kDynamicsProcessorParam_HeadRoom), kAudioUnitScope_Global, 0, AudioUnitParameterValue(m.compHeadroom), 0)
+    AudioUnitSetParameter(unit, AudioUnitParameterID(kDynamicsProcessorParam_AttackTime), kAudioUnitScope_Global, 0, 0.005, 0)
+    AudioUnitSetParameter(unit, AudioUnitParameterID(kDynamicsProcessorParam_ReleaseTime), kAudioUnitScope_Global, 0, 0.15, 0)
+    AudioUnitSetParameter(unit, AudioUnitParameterID(6), kAudioUnitScope_Global, 0, AudioUnitParameterValue(m.compGain), 0)
+
+    echo.bypass = !m.echoOn
+    echo.delayTime = max(0, min(2, m.echoTime))
+    echo.feedback = Float(max(-100, min(100, m.echoFeedback)))
+    echo.wetDryMix = Float(max(0, min(100, m.echoMix)))
+    echo.lowPassCutoff = Float(max(10, min(20000, m.echoLowPass)))
+
+    reverb.bypass = !m.reverbOn
+    // Loading a preset resets the reverb, so only when it changes, not on every level change.
+    if preset != m.reverbPreset {
+      preset = m.reverbPreset
+      reverb.loadFactoryPreset(Self.reverbPreset(m.reverbPreset))
+    }
+    reverb.wetDryMix = Float(max(0, min(100, m.reverbMix)))
+  }
+
+  static func reverbPreset(_ name: String) -> AVAudioUnitReverbPreset {
+    switch name {
+    case "largeHall": return .largeHall
+    case "plate": return .plate
+    case "cathedral": return .cathedral
+    default: return .mediumRoom
+    }
+  }
 }
 
 /// One stretch of a loaded clip to play, from src/core/loop.ts: `clip` is its index in the list `load`
@@ -41,7 +147,7 @@ struct ClickRecord: Record {
 /// are all worked out in src/core/timeline.ts and handed over; this only schedules them sample-exactly.
 ///
 /// The graph: one `AVAudioPlayerNode` per clip (so each can have its own file format), into one
-/// `AVAudioMixerNode` per track (volume and pan), into the main mixer; plus a player for the clicks.
+/// `TrackChain` per track (its effects, volume and pan), into the main mixer; plus a player for the clicks.
 /// `load` rebuilds it while stopped; `play` and `record` start every player at one host time.
 ///
 /// Timeline times are seconds. Playback begins at `startAt` (the count-in is before the song's own
@@ -53,7 +159,7 @@ struct ClickRecord: Record {
 /// `placeRecording` (timeline.ts) moves the take back by the delay.
 public class SongAudioModule: Module {
   private let engine = AVAudioEngine()
-  private var trackMixers: [String: AVAudioMixerNode] = [:]
+  private var chains: [String: TrackChain] = [:]
   private var clips: [(player: AVAudioPlayerNode, file: AVAudioFile, clip: ClipRecord)] = []
   private let clickPlayer = AVAudioPlayerNode()
   /// Carries the microphone to the output while recording, when monitoring is on (`shouldMonitor`).
@@ -123,20 +229,17 @@ public class SongAudioModule: Module {
     AsyncFunction("load") { (clips: [ClipRecord], mix: [MixRecord]) throws in
       self.stopTransport()
       for c in self.clips { self.engine.detach(c.player) }
-      for (_, m) in self.trackMixers { self.engine.detach(m) }
+      for (_, chain) in self.chains { chain.detach(from: self.engine) }
       self.clips = []
-      self.trackMixers = [:]
+      self.chains = [:]
       let mainFormat = self.engine.mainMixerNode.outputFormat(forBus: 0)
       for m in mix {
-        let mixer = AVAudioMixerNode()
-        self.engine.attach(mixer)
-        self.engine.connect(mixer, to: self.engine.mainMixerNode, format: mainFormat)
-        mixer.outputVolume = Float(max(0, min(1, m.gain)))
-        mixer.pan = Float(max(-1, min(1, m.pan)))
-        self.trackMixers[m.trackId] = mixer
+        let chain = TrackChain(engine: self.engine, format: mainFormat)
+        chain.apply(m)
+        self.chains[m.trackId] = chain
       }
       for c in clips {
-        guard let mixer = self.trackMixers[c.trackId] else { continue }
+        guard let mixer = self.chains[c.trackId]?.input else { continue }
         let file = try AVAudioFile(forReading: URL(fileURLWithPath: c.path))
         let player = AVAudioPlayerNode()
         self.engine.attach(player)
@@ -145,13 +248,9 @@ public class SongAudioModule: Module {
       }
     }.runOnQueue(.main)
 
-    /// Changes levels while playing (mute, solo, a volume drag).
+    /// Changes levels and effects while playing (mute, solo, a volume drag, reverb turned on).
     AsyncFunction("setMix") { (mix: [MixRecord]) in
-      for m in mix {
-        guard let mixer = self.trackMixers[m.trackId] else { continue }
-        mixer.outputVolume = Float(max(0, min(1, m.gain)))
-        mixer.pan = Float(max(-1, min(1, m.pan)))
-      }
+      for m in mix { self.chains[m.trackId]?.apply(m) }
     }.runOnQueue(.main)
 
     /// How loud the metronome and count-in click, 0 to 1. Takes effect at once, while playing too.
@@ -165,10 +264,11 @@ public class SongAudioModule: Module {
     }.runOnQueue(.main)
 
     /// Plays from `startAt` and records the microphone to a new temporary file at the same time. With
-    /// `monitor`, the microphone is also heard in the output (JS only asks for wired headphones).
-    AsyncFunction("record") { (startAt: Double, clicks: [ClickRecord], monitor: Bool, segments: [SegmentRecord]) throws in
+    /// `monitor`, the microphone is also heard in the output (JS only asks for wired headphones),
+    /// through `monitorTrack`'s effects when that track is loaded. The recording itself is always dry.
+    AsyncFunction("record") { (startAt: Double, clicks: [ClickRecord], monitor: Bool, segments: [SegmentRecord], monitorTrack: String) throws in
       let name = "take-\(UUID().uuidString)"
-      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (NSTemporaryDirectory() as NSString).appendingPathComponent(name), monitor: monitor)
+      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (NSTemporaryDirectory() as NSString).appendingPathComponent(name), monitor: monitor, monitorTrack: monitorTrack)
     }.runOnQueue(.main)
 
     /// Copies `length` seconds of the audio file at `path`, from `from` seconds in, to a new temporary
@@ -288,7 +388,7 @@ public class SongAudioModule: Module {
     }
   }
 
-  private func startTransport(startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord], recordTo base: String?, monitor: Bool) throws {
+  private func startTransport(startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord], recordTo base: String?, monitor: Bool, monitorTrack: String = "") throws {
     stopTransport()
     finished = nil
     try activateSession()
@@ -300,7 +400,9 @@ public class SongAudioModule: Module {
         if monitorMixer.engine == nil { engine.attach(monitorMixer) }
         let input = engine.inputNode
         engine.connect(input, to: monitorMixer, format: input.outputFormat(forBus: 0))
-        engine.connect(monitorMixer, to: engine.mainMixerNode, format: nil)
+        // Into the track's own chain, so the singer hears its reverb and echo; a mixer input takes
+        // its next free bus, leaving the clips' connections alone.
+        engine.connect(monitorMixer, to: chains[monitorTrack]?.input ?? engine.mainMixerNode, format: nil)
         monitorMixer.outputVolume = 1
         monitoring = true
       }
@@ -533,14 +635,12 @@ public class SongAudioModule: Module {
     // Manual rendering has to be on before anything is connected, so the graph takes its format.
     try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
 
+    // The same chain per track as playback, so a mix sounds like what was heard.
     var mixers: [String: AVAudioMixerNode] = [:]
     for m in mix {
-      let mixer = AVAudioMixerNode()
-      engine.attach(mixer)
-      engine.connect(mixer, to: engine.mainMixerNode, format: format)
-      mixer.outputVolume = Float(max(0, min(1, m.gain)))
-      mixer.pan = Float(max(-1, min(1, m.pan)))
-      mixers[m.trackId] = mixer
+      let chain = TrackChain(engine: engine, format: format)
+      chain.apply(m)
+      mixers[m.trackId] = chain.input
     }
     // One player per clip, as in playback, and the same segments queued on them from time 0.
     var players: [AVAudioPlayerNode] = []

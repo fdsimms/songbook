@@ -58,6 +58,22 @@ export interface Track {
   muted: boolean;
   solo: boolean;
   clips: Clip[];
+  /** Reverb, echo, EQ and compression on everything the track plays (src/core/effects.ts). Absent is none. */
+  effects?: TrackEffects;
+}
+
+export type ReverbKind = 'room' | 'hall' | 'plate' | 'cathedral';
+
+/** Each effect keeps its settings while off, so turning it back on brings back what was set. */
+export interface TrackEffects {
+  /** `amount` 0 to 1, from dry to as wet as it goes. */
+  reverb: { on: boolean; kind: ReverbKind; amount: number };
+  /** `beats` between echoes (worked out at the song's tempo), `repeats` 0 to 1 (how long they go on), `amount` 0 to 1. */
+  echo: { on: boolean; beats: number; repeats: number; amount: number };
+  /** `bass` and `treble` in dB either way; `lowCut` takes out rumble and handling noise. */
+  eq: { on: boolean; bass: number; treble: number; lowCut: boolean };
+  /** `amount` 0 (gentle) to 1 (strong). */
+  compression: { on: boolean; amount: number };
 }
 
 /** A named stretch of the timeline (a verse, a chorus), to loop while practicing or recording. */
