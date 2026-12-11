@@ -11,7 +11,7 @@ import { makePad, makeSynthVersion, synthRefusal, type MakeResult } from '../../
 import { Body, Button, Segmented, Slider } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 
-type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+import type { Change } from '../../state/useSong';
 
 const VOICE_HINT: Record<SynthVoice, string> = {
   bright: 'A buzzy sawtooth, like a classic analog synth.',
@@ -70,7 +70,7 @@ export function SynthVersion({
     const result = await work({ onProgress: (done) => live.current && setState({ kind: 'busy', what, done }), cancelled: () => stop.current });
     if (result.ok) {
       // Added to the song as it is now, whatever changed while this was being made.
-      change((s) => addTake(s, result.take, new Date()), { now: true });
+      change((s) => addTake(s, result.take, new Date()), { now: true, history: false });
     }
     if (!live.current) return;
     if (result.ok) setState({ kind: 'made', take: result.take, what, layered: false });

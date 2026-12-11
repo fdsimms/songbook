@@ -1,15 +1,20 @@
 import { mergeSong } from './merge';
 import { newId } from './id';
+import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
 import { parseSong, serializeSong, summarize, takeFile } from './song';
 import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
-import type { Settings, Song, SongSummary, Take } from './types';
+import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
+import { trashedFile } from './trash';
+import type { Setlist, Settings, Song, SongSummary, Take } from './types';
 
 /**
  * The songs on disk. Each song is a folder named by its id under the songs folder:
  *
  *     <songs>/<id>/song.json       the Song
  *     <songs>/<id>/audio/<take>.m4a  one file per take
+ *     <songs>/<id>/deleted/<take>.m4a  a deleted take's file, until it's put back or 30 days pass
  *     <songs>/Recently Deleted/<id>/  a deleted song, until it is emptied
+ *     <songs>/Setlists/<id>.json   a setlist (src/core/setlist.ts)
  *     <songs>/Scraps/<id>.json     a scrap in the rummage bin (src/core/scraps.ts)
  *     <songs>/Scraps/<id>.m4a      its recording, when it has one
  *
@@ -53,6 +58,11 @@ export const DEFAULT_SETTINGS: Settings = {
   clickVolume: 1,
   monitor: false,
   syllables: false,
+  stresses: false,
+  chordView: 'chords',
+  levelMix: true,
+  songSort: 'edited',
+  performSize: DEFAULT_PERFORM_SIZE,
 };
 
 export function parseSettings(text: string | null): Settings {
@@ -73,6 +83,11 @@ export function parseSettings(text: string | null): Settings {
       clickVolume: typeof raw.clickVolume === 'number' ? Math.max(0, Math.min(1, raw.clickVolume)) : DEFAULT_SETTINGS.clickVolume,
       monitor: typeof raw.monitor === 'boolean' ? raw.monitor : DEFAULT_SETTINGS.monitor,
       syllables: typeof raw.syllables === 'boolean' ? raw.syllables : DEFAULT_SETTINGS.syllables,
+      stresses: typeof raw.stresses === 'boolean' ? raw.stresses : DEFAULT_SETTINGS.stresses,
+      chordView: raw.chordView === 'shapes' || raw.chordView === 'numbers' ? raw.chordView : DEFAULT_SETTINGS.chordView,
+      levelMix: typeof raw.levelMix === 'boolean' ? raw.levelMix : DEFAULT_SETTINGS.levelMix,
+      songSort: raw.songSort === 'title' || raw.songSort === 'status' ? raw.songSort : DEFAULT_SETTINGS.songSort,
+      performSize: typeof raw.performSize === 'number' && raw.performSize > 0 ? Math.max(PERFORM_SIZES[0], Math.min(PERFORM_SIZES[PERFORM_SIZES.length - 1], raw.performSize)) : DEFAULT_SETTINGS.performSize,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -109,7 +124,7 @@ export class Library {
   }
 
   async listSongs(): Promise<SongList> {
-    const names = (await this.files.list(this.root)).filter((n) => n !== DELETED && n !== SCRAPS && !n.startsWith('.'));
+    const names = (await this.files.list(this.root)).filter((n) => n !== DELETED && n !== SETLISTS && n !== SCRAPS && !n.startsWith('.'));
     let unreadable = 0;
     const songs: SongSummary[] = [];
     await Promise.all(
@@ -168,7 +183,28 @@ export class Library {
     return { id, file, name, duration, recordedAt: now.toISOString(), starred: false, note: '' };
   }
 
-  async removeFile(songId: string, relative: string): Promise<void> {
+  /** Moves a deleted take's file out of `audio/` into the song's `deleted/` folder (src/core/trash.ts). */
+  async trashFile(songId: string, relative: string): Promise<void> {
+    const from = this.path(songId, relative);
+    if (!(await this.files.exists(from))) return;
+    await this.files.makeDir(join(this.folder(songId), 'deleted'));
+    const to = this.path(songId, trashedFile(relative));
+    if (await this.files.exists(to)) await this.files.remove(to);
+    await this.files.move(from, to);
+  }
+
+  /** Moves a deleted take's file back where its take says it is; one that never moved stays put. */
+  async untrashFile(songId: string, relative: string): Promise<void> {
+    const from = this.path(songId, trashedFile(relative));
+    const to = this.path(songId, relative);
+    if (!(await this.files.exists(from)) || (await this.files.exists(to))) return;
+    await this.files.makeDir(join(this.folder(songId), 'audio'));
+    await this.files.move(from, to);
+  }
+
+  /** Removes a deleted take's file for good, wherever it is. */
+  async removeTrashed(songId: string, relative: string): Promise<void> {
+    await this.files.remove(this.path(songId, trashedFile(relative)));
     await this.files.remove(this.path(songId, relative));
   }
 
@@ -178,7 +214,7 @@ export class Library {
    * still there, and the song screen offers it back rather than leaving it lost.
    */
   async strayRecordings(song: Song): Promise<string[]> {
-    const known = new Set(song.takes.map((t) => t.file));
+    const known = new Set([...song.takes, ...(song.deletedTakes ?? []).map((d) => d.take)].map((t) => t.file));
     const names = await this.files.list(join(this.folder(song.id), 'audio'));
     return names
       .filter((n) => AUDIO_FILE.test(n))
@@ -267,6 +303,53 @@ export class Library {
     if (scrap.audio) await this.files.remove(this.scrapPath(scrap.audio));
     await this.files.remove(this.scrapPath(`${scrap.id}.json`));
   }
+
+  // ==== Setlists ====
+
+  private setlistPath(id: string): string {
+    return join(this.root, SETLISTS, `${id}.json`);
+  }
+
+  /** Every readable setlist, most recently changed first. */
+  async listSetlists(): Promise<Setlist[]> {
+    const out: Setlist[] = [];
+    for (const name of await this.files.list(join(this.root, SETLISTS))) {
+      if (!name.endsWith('.json') || name.startsWith('.')) continue;
+      try {
+        const text = await this.files.readText(join(this.root, SETLISTS, name));
+        if (text !== null) out.push(parseSetlist(text));
+      } catch {
+        // Still downloading, or damaged: it can still be found in Files.
+      }
+    }
+    return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  async loadSetlist(id: string): Promise<Setlist | null> {
+    const text = await this.files.readText(this.setlistPath(id));
+    if (text === null) return null;
+    try {
+      return parseSetlist(text);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Writes the setlist, merging with the file when another device changed it since `base`, as `saveSong` does. */
+  async saveSetlist(setlist: Setlist, base: Setlist | null): Promise<Setlist> {
+    await this.files.makeDir(join(this.root, SETLISTS));
+    let toWrite = setlist;
+    if (base) {
+      const onDisk = await this.loadSetlist(setlist.id);
+      if (onDisk && onDisk.updatedAt !== base.updatedAt) toWrite = mergeSetlist(base, setlist, onDisk);
+    }
+    await this.files.writeText(this.setlistPath(setlist.id), serializeSetlist(toWrite));
+    return toWrite;
+  }
+
+  async deleteSetlist(id: string): Promise<void> {
+    await this.files.remove(this.setlistPath(id));
+  }
 }
 
 /**
@@ -327,7 +410,7 @@ export class MemoryFiles implements Files {
 }
 
 /**
- * Moves every song (and Recently Deleted) from one songs folder to another, for turning iCloud Drive
+ * Moves every song (and Recently Deleted, and the setlists) from one songs folder to another, for turning iCloud Drive
  * on or off. A song already in the target (synced there from another device) is left where it was
  * rather than overwritten. Returns how many songs moved and how many were left behind.
  */
@@ -337,8 +420,8 @@ export async function moveSongs(files: Files, fromRoot: string, toRoot: string):
   await files.makeDir(toRoot);
   for (const name of await files.list(fromRoot)) {
     if (name.startsWith('.')) continue;
-    // Deleted songs and the rummage bin's files move one by one, keeping any already there.
-    if (name === DELETED || name === SCRAPS) {
+    // Deleted songs, setlists and the rummage bin's files move one by one, keeping any already there.
+    if (name === DELETED || name === SETLISTS || name === SCRAPS) {
       for (const inner of await files.list(join(fromRoot, name))) {
         if (!(await files.exists(join(toRoot, name, inner)))) {
           await files.makeDir(join(toRoot, name));

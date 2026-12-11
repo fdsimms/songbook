@@ -77,8 +77,16 @@ export interface SongAudioNative {
   readSamples(path: string, rate: number, from: number, length: number): Promise<string>;
   /** Writes base64 16-bit mono PCM at `rate` to a new temporary file, as a recording is written; returns its path. */
   writeSamples(samples: string, rate: number): Promise<string>;
-  /** Mixes the segments of the clips into `<temp>/Exports/<name>.m4a` and returns its path. */
-  export(clips: NativeClip[], mix: NativeMix[], length: number, name: string, segments: NativeSegment[]): Promise<string>;
+  /**
+   * Mixes the segments of the clips into `<temp>/Exports/<name>.m4a` and returns its path. `gain` scales
+   * the whole mix (src/core/mixdown.ts `levelGain`); `lossless` makes it ALAC instead of AAC.
+   */
+  export(clips: NativeClip[], mix: NativeMix[], length: number, name: string, segments: NativeSegment[], gain: number, lossless: boolean): Promise<string>;
+  /** The loudest sample (0 to 1, or more where it would clip) the same mix would have. */
+  measureMix(clips: NativeClip[], mix: NativeMix[], length: number, segments: NativeSegment[]): Promise<number>;
+  /** Starts sending the microphone for the tuner (`onSamples`). Does nothing while the transport runs. */
+  startTuner(): Promise<void>;
+  stopTuner(): Promise<void>;
   /** How loud the metronome and count-in click, 0 to 1. */
   setClickVolume(volume: number): Promise<void>;
   /** Playback `rate` (1 is real time) and pitch change in `cents`, from src/core/speed.ts `playbackSpeed`. Takes effect at once. */
@@ -95,6 +103,7 @@ export interface SongAudioNative {
   route(): RouteReport;
   addListener(event: 'onLevel', listener: (e: { level: number }) => void): { remove(): void };
   addListener(event: 'onStopped', listener: (e: { reason: 'interrupted' | 'route' }) => void): { remove(): void };
+  addListener(event: 'onSamples', listener: (e: { samples: number[]; rate: number }) => void): { remove(): void };
 }
 
 export const SongAudio = requireOptionalNativeModule<SongAudioNative>('SongAudio');

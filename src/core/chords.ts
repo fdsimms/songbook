@@ -99,3 +99,58 @@ export function transposeLyrics(lyrics: string, steps: number): string {
 export function transposeKey(key: string, steps: number): string {
   return key.trim() ? transposeChord(key.trim(), steps) : key;
 }
+
+// ==== Capo shapes and numbers ====
+
+/**
+ * How the chord sheet shows chords. The lyrics always hold the chords as they sound (in the song's
+ * key); `shapes` shows them as played with the song's capo on (a capo on 2 turns a sounding A into a G
+ * shape), and `numbers` shows each as its step in the key, Nashville style (in G, C is 4 and Em is 6m).
+ */
+export type ChordView = 'chords' | 'shapes' | 'numbers';
+
+/** The capo's fret: 0 for none, at most 11. */
+export function capoOf(capo: number | undefined): number {
+  return capo && Number.isFinite(capo) ? Math.max(0, Math.min(11, Math.round(capo))) : 0;
+}
+
+/** The key's tonic as a pitch class (C is 0), or null when the key isn't set or can't be read. */
+export function keyTonic(key: string): number | null {
+  const m = /^([A-G][#b]?)/.exec(key.trim());
+  if (!m) return null;
+  const i = noteIndex(m[1]);
+  return i >= 0 ? i : null;
+}
+
+const DEGREES = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6', '6', 'b7', '7'];
+
+function degreeOf(note: string, tonic: number): string {
+  const i = noteIndex(note);
+  return i < 0 ? note : DEGREES[(((i - tonic) % 12) + 12) % 12];
+}
+
+/** The chord as its step in the key: "Em7" in G is "6m7", "D/F#" is "5/7". Anything that isn't a chord comes back unchanged. */
+export function chordNumber(chord: string, tonic: number): string {
+  if (!isChord(chord)) return chord;
+  return chord.replace(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/, (_all, root: string, rest: string, bass?: string) =>
+    degreeOf(root, tonic) + rest + (bass ? '/' + degreeOf(bass, tonic) : ''),
+  );
+}
+
+/** The views that make sense for a song: shapes only with a capo, numbers only with a key. */
+export function chordViews(song: { key: string; capo?: number }): ChordView[] {
+  return ['chords', ...(capoOf(song.capo) > 0 ? (['shapes'] as const) : []), ...(keyTonic(song.key) !== null ? (['numbers'] as const) : [])];
+}
+
+/** The view to use: the one asked for when it makes sense for this song, the chords as written otherwise. */
+export function usableView(view: ChordView, song: { key: string; capo?: number }): ChordView {
+  return chordViews(song).includes(view) ? view : 'chords';
+}
+
+/** A chord as the sheet shows it in `view` (see `ChordView`). */
+export function showChord(chord: string, view: ChordView, song: { key: string; capo?: number }): string {
+  const v = usableView(view, song);
+  if (v === 'shapes') return transposeChord(chord, -capoOf(song.capo));
+  if (v === 'numbers') return chordNumber(chord, keyTonic(song.key)!);
+  return chord;
+}

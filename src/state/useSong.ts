@@ -1,20 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
+import { EMPTY_HISTORY, recordEdit, redo as redoStep, undo as undoStep, type History } from '../core/history';
 import { rebaseOnSave } from '../core/merge';
 import type { Song } from '../core/types';
 import { useApp } from './AppState';
+
+/**
+ * A change to the song: a pure function of the song as it is (src/core/song.ts). `now` saves at once
+ * rather than shortly after. `history: false` keeps it out of undo, for a recording (or anything else
+ * that moves a file), which undo can't take back without losing the file (src/core/history.ts).
+ */
+export type Change = (fn: (s: Song) => Song, opts?: { now?: boolean; history?: boolean }) => void;
 
 /**
  * One song, held in state and saved to its file. `change` applies a pure change (src/core/song.ts)
  * at once and saves shortly after, so typing lyrics doesn't write the file on every key. Saves go one
  * at a time, each passing the version last written as its base, so a change the other device saved in
  * between is merged rather than lost (`Library.saveSong`). Coming back to the app reloads the song
- * when nothing is waiting to be saved.
+ * when nothing is waiting to be saved. Edits can be undone and redone (src/core/history.ts) while
+ * the screen is open.
  */
 export function useSong(id: string): {
   song: Song | null;
   missing: boolean;
-  change(fn: (s: Song) => Song, opts?: { now?: boolean }): void;
+  change: Change;
+  undo(): void;
+  redo(): void;
+  canUndo: boolean;
+  canRedo: boolean;
   /** Writes anything waiting, now. Resolves to the song as written, or null when the write failed. */
   flush(): Promise<Song | null>;
   reload(): Promise<void>;
@@ -27,6 +40,12 @@ export function useSong(id: string): {
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chain = useRef<Promise<void>>(Promise.resolve());
+  const history = useRef<History>(EMPTY_HISTORY);
+  const [steps, setSteps] = useState({ undo: 0, redo: 0 });
+  const setHistory = (h: History) => {
+    history.current = h;
+    setSteps({ undo: h.undo.length, redo: h.redo.length });
+  };
 
   const save = useCallback((): Promise<Song | null> => {
     if (timer.current) {
@@ -96,16 +115,12 @@ export function useSong(id: string): {
   // Leaving the screen saves what's waiting.
   useEffect(() => () => void save(), [save]);
 
-  const change = useCallback(
-    (fn: (s: Song) => Song, opts?: { now?: boolean }) => {
-      const prev = current.current;
-      if (!prev) return;
-      const next = fn(prev);
-      if (next === prev) return;
+  const apply = useCallback(
+    (next: Song, now: boolean) => {
       current.current = next;
       dirty.current = true;
       setSong(next);
-      if (opts?.now) void save();
+      if (now) void save();
       else {
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => void save(), 600);
@@ -114,5 +129,33 @@ export function useSong(id: string): {
     [save],
   );
 
-  return { song, missing, change, flush: save, reload };
+  const change = useCallback<Change>(
+    (fn, opts) => {
+      const prev = current.current;
+      if (!prev) return;
+      const next = fn(prev);
+      if (next === prev) return;
+      if (opts?.history !== false) setHistory(recordEdit(history.current, prev, next, Date.now()));
+      apply(next, !!opts?.now);
+    },
+    [apply],
+  );
+
+  const undo = useCallback(() => {
+    const cur = current.current;
+    const done = cur ? undoStep(history.current, cur, new Date()) : null;
+    if (!done) return;
+    setHistory(done.history);
+    apply(done.song, true);
+  }, [apply]);
+
+  const redo = useCallback(() => {
+    const cur = current.current;
+    const done = cur ? redoStep(history.current, cur, new Date()) : null;
+    if (!done) return;
+    setHistory(done.history);
+    apply(done.song, true);
+  }, [apply]);
+
+  return { song, missing, change, undo, redo, canUndo: steps.undo > 0, canRedo: steps.redo > 0, flush: save, reload };
 }

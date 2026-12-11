@@ -1,13 +1,12 @@
 import React from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { editSection, moveSection, moveSectionEdge, passesOf, removeSection, SECTION_NAMES, sectionStep, snapToBeat, switchPass } from '../../core/loop';
 import { replaceClip } from '../../core/song';
 import { formatTenths } from '../../core/timeline';
 import type { Clip, Section, Song } from '../../core/types';
-import { Body, Button, Card, Field, Icon, Label, NudgeRow, PanelHeader, tap } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
-
-type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+import { Body, Button, Card, Chips, Field, Icon, Label, NudgeRow, PanelHeader } from '../kit';
+import { size, space, useColors, weight } from '../theme';
+import type { Change } from '../../state/useSong';
 
 export const SECTION_H = 30;
 
@@ -74,32 +73,6 @@ export function SectionLane({
   );
 }
 
-function Chips<T extends string | number>({ options, value, onPick, label }: { options: { value: T; title: string }[]; value: T | null; onPick: (v: T) => void; label: (title: string) => string }) {
-  const c = useColors();
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs }}>
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <Pressable
-            key={String(o.value)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: on }}
-            accessibilityLabel={label(o.title)}
-            onPress={() => {
-              tap();
-              onPick(o.value);
-            }}
-            style={({ pressed }) => ({ minHeight: 34, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? c.accentSoft : c.fill, opacity: pressed ? 0.7 : 1 })}
-          >
-            <Text style={{ color: on ? c.accent : c.ink, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>{o.title}</Text>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
-  );
-}
-
 /** Naming, moving and resizing a section, looping it, and removing it. */
 export function SectionPanel({
   song,
@@ -110,6 +83,8 @@ export function SectionPanel({
   onLoop,
   onDone,
   disabled,
+  punchTrack,
+  onPunch,
 }: {
   song: Song;
   section: Section;
@@ -119,6 +94,10 @@ export function SectionPanel({
   onLoop: (on: boolean) => void;
   onDone: () => void;
   disabled: boolean;
+  /** The name of the track whose record button is on, when it's an existing track; null otherwise. */
+  punchTrack: string | null;
+  /** Records over this section on that track, replacing what's there (src/core/punch.ts). */
+  onPunch: () => void;
 }) {
   const step = sectionStep(song.bpm);
   const unit = song.bpm ? 'beat' : '0.5 s';
@@ -143,6 +122,14 @@ export function SectionPanel({
         disabled={disabled}
         onPress={() => onLoop(!looping)}
       />
+      <View style={{ gap: space.xs }}>
+        <Button title={punchTrack ? `Record over this on ${punchTrack}` : 'Record over this on a track'} icon="record.circle" disabled={disabled || !punchTrack} onPress={onPunch} />
+        <Body soft>
+          {punchTrack
+            ? `Replaces just this part of ${punchTrack}. It plays from a little before, records, and stops by itself at the end. The whole recording is kept in Takes.`
+            : "Turn on a track's record button first, then this replaces just this part of it."}
+        </Body>
+      </View>
       <Field label="Name" value={section.name} onChangeText={(name) => set({ name })} autoCapitalize="words" returnKeyType="done" />
       <Chips
         options={SECTION_NAMES.map((n) => ({ value: n as string, title: n }))}

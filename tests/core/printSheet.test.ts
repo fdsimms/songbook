@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { chordSheetHtml } from '../../src/core/printSheet';
+
+const song = { title: 'Porch <Light>', key: 'G', bpm: 92, capo: 2, lyrics: '[Verse]\n[G]Leave the porch light [Em]on\n\n[Chorus]\nAll the roads' };
+
+describe('chordSheetHtml', () => {
+  const html = chordSheetHtml(song, (c) => c.toLowerCase());
+
+  it('escapes the title and puts each fact on its own line', () => {
+    expect(html).toContain('<h1>Porch &lt;Light&gt;</h1>');
+    expect(html).toContain('<div class="fact">Key of G</div><div class="fact">Capo 2</div><div class="fact">92 BPM</div>');
+  });
+
+  it('puts each chord over its word, as chordText shows it', () => {
+    expect(html).toContain('<span class="c">g </span><span class="t">Leave </span>');
+    expect(html).toContain('<span class="c">em </span><span class="t">on</span>');
+    expect(html).toContain('<span class="c">&nbsp;</span><span class="t">porch </span>');
+  });
+
+  it('keeps each section together, and leaves chord space off lines with none', () => {
+    expect(html.match(/<section>/g)).toHaveLength(2);
+    expect(html).toContain('<section><h2>Chorus</h2><div class="line"><span class="w"><span class="t">All </span>');
+  });
+
+  it('leaves out facts that are not set', () => {
+    const plain = chordSheetHtml({ title: 'X', key: '', bpm: null, lyrics: 'la' });
+    expect(plain).toContain('<div class="facts"></div>');
+  });
+});

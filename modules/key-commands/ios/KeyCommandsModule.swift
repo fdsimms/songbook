@@ -149,6 +149,9 @@ public class KeyCommandsModule: Module {
     case "down": return UIKeyCommand.inputDownArrow
     case "left": return UIKeyCommand.inputLeftArrow
     case "right": return UIKeyCommand.inputRightArrow
+    // Page-turner pedals send these (or the arrows).
+    case "pageUp": return UIKeyCommand.inputPageUp
+    case "pageDown": return UIKeyCommand.inputPageDown
     case "return": return "\r"
     case "delete": return UIKeyCommand.inputDelete
     default: return name

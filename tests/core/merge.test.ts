@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Library, MemoryFiles } from '../../src/core/library';
 import { mergeSong, rebaseOnSave } from '../../src/core/merge';
-import { addClip, addTake, editSong, editTake, newSong, removeTake, takeToNewTrack } from '../../src/core/song';
+import { addClip, addTake, editSong, editTake, newSong, takeToNewTrack } from '../../src/core/song';
+import { deleteTake } from '../../src/core/trash';
 import type { Song, Take } from '../../src/core/types';
 
 const T0 = new Date(2026, 11, 11, 12);
@@ -42,7 +43,7 @@ describe('mergeSong', () => {
   it('removes what one side removed, along with its clips', () => {
     const b = base();
     const ours = editSong(b, { title: 'Renamed' }, T1);
-    const theirs = removeTake(b, 'a', T2);
+    const theirs = deleteTake(b, 'a', T2);
     const merged = mergeSong(b, ours, theirs);
     expect(merged.title).toBe('Renamed');
     expect(merged.takes).toEqual([]);
@@ -52,7 +53,7 @@ describe('mergeSong', () => {
   it('keeps a take changed here that the other side removed', () => {
     const b = base();
     const ours = editTake(b, 'a', { starred: true }, T1);
-    const theirs = removeTake(b, 'a', T2);
+    const theirs = deleteTake(b, 'a', T2);
     expect(mergeSong(b, ours, theirs).takes.map((t) => t.id)).toEqual(['a']);
   });
 

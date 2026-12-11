@@ -1,25 +1,27 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongAudio } from '../../../modules/song-audio';
-import { addTake, clipsUsingTake, editTake, removeTake, takeToNewTrack } from '../../core/song';
+import { addTake, clipsUsingTake, editTake, takeToNewTrack } from '../../core/song';
+import { daysLeft, deleteTake, expiredTakes, forgetDeleted, restoreTake } from '../../core/trash';
 import { newId } from '../../core/id';
 import { shortDateTime } from '../../core/dates';
+import { compareChoices, switchPosition } from '../../core/compare';
 import { errorDetail } from '../../core/failure';
+import { loudPlaces } from '../../core/levels';
 import { formatTime } from '../../core/timeline';
-import type { Song, Take } from '../../core/types';
+import type { DeletedTake, Song, Take } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { shareTake } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Chip, Divider, Empty, Field, Icon, IconButton } from '../kit';
-import { size, space, tabular, useColors, weight } from '../theme';
+import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButton, Label } from '../kit';
+import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TakeMarks } from './TakeMarks';
 import { SynthVersion } from './SynthVersion';
 import { WriteDown } from './WriteDown';
-
-type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+import type { Change } from '../../state/useSong';
 
 /**
  * Every recording made for the song, newest first, like a voice memo list, with the big record
@@ -49,6 +51,9 @@ export function TakesPane({
   // Set at once, so a second tap before the button shows it's busy does nothing.
   const recoveringNow = useRef(false);
   const [starredOnly, setStarredOnly] = useState(false);
+  // Two takes being compared (src/core/compare.ts), shown in a bar at the top.
+  const [comparing, setComparing] = useState<[string, string] | null>(null);
+  const pair = comparing ? comparing.map((id) => song.takes.find((t) => t.id === id)).filter((t): t is Take => !!t) : [];
   // Files of deleted takes, kept until the song without them is saved: not strays meanwhile.
   const deleting = useRef(new Set<string>());
   const anyStarred = song.takes.some((t) => t.starred);
@@ -70,6 +75,27 @@ export function TakesPane({
     };
   }, [storage, song, recording]);
 
+  // Deleted takes past their 30 days go for good, files and all, once the song is open.
+  useEffect(() => {
+    if (!storage || recording) return;
+    const expired = expiredTakes(song, new Date());
+    if (expired.length === 0) return;
+    change((s) => forgetDeleted(s, expired.map((d) => d.id), new Date()), { now: true, history: false });
+    for (const d of expired) void storage.library.removeTrashed(song.id, d.take.file).catch(() => undefined);
+  }, [storage, song, recording, change]);
+
+  async function putBack(d: DeletedTake) {
+    if (storage) {
+      try {
+        await storage.library.untrashFile(song.id, d.take.file);
+      } catch (e) {
+        Alert.alert(`Couldn't put back ${d.take.name}`, errorDetail(e));
+        return;
+      }
+    }
+    change((s) => restoreTake(s, d.id, new Date()), { now: true, history: false });
+  }
+
   async function recoverStrays() {
     if (!storage || !SongAudio || recoveringNow.current) return;
     recoveringNow.current = true;
@@ -88,25 +114,27 @@ export function TakesPane({
       }
     }
     // Never two takes for one file: deleting one would delete the other's recording.
-    change((s) => found.reduce((acc, t) => (acc.takes.some((x) => x.file === t.file) ? acc : addTake(acc, t, now)), s), { now: true });
+    change((s) => found.reduce((acc, t) => (acc.takes.some((x) => x.file === t.file) ? acc : addTake(acc, t, now)), s), { now: true, history: false });
     setStrays([]);
     recoveringNow.current = false;
     setRecovering(false);
   }
 
   /**
-   * Takes the take out of the song, and deletes its file once the song without it is saved. A save
-   * that fails leaves the file, so the take can still be played if the song file still lists it.
+   * Takes the take out of the song into Recently Deleted (src/core/trash.ts), and moves its file to the
+   * song's deleted folder once the song without it is saved. A save that fails leaves the file where
+   * it was, so the take can still be played if the song file still lists it, and putting the take
+   * back finds it there too.
    */
-  async function deleteTake(take: Take) {
+  async function trash(take: Take) {
     const file = take.file;
     deleting.current.add(file);
-    change((s) => removeTake(s, take.id, new Date()), { now: true });
+    change((s) => deleteTake(s, take.id, new Date()), { now: true, history: false });
     try {
       const saved = await flush();
-      if (storage && saved && !saved.takes.some((t) => t.file === file)) await storage.library.removeFile(song.id, file);
+      if (storage && saved && !saved.takes.some((t) => t.file === file)) await storage.library.trashFile(song.id, file);
     } catch {
-      // Left in the folder; it's offered back with the other strays.
+      // Left in audio/, where putting the take back still finds it.
     } finally {
       deleting.current.delete(file);
     }
@@ -123,6 +151,7 @@ export function TakesPane({
             <Button title="Add them back" icon="arrow.uturn.backward" busy={recovering} onPress={() => void recoverStrays()} />
           </Card>
         ) : null}
+        {pair.length === 2 ? <CompareBar pair={pair} transport={transport} onDone={() => setComparing(null)} /> : null}
         {song.takes.length > 0 ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 32 }}>
             <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>
@@ -149,14 +178,19 @@ export function TakesPane({
                   onPlay={() => (transport.playingTakeId === take.id ? void transport.stop() : void transport.playTake(take))}
                   onPlayFrom={(at) => void transport.playTake(take, at)}
                   onMark={transport.mark}
+                  onCompare={(otherId) => {
+                    setComparing([take.id, otherId]);
+                    setOpen(null);
+                  }}
                   change={change}
-                  onDelete={() => void deleteTake(take)}
+                  onDelete={() => void trash(take)}
                   storage={storage}
                 />
               </View>
             ))}
           </Card>
         )}
+        {song.deletedTakes && song.deletedTakes.length > 0 ? <RecentlyDeleted deleted={song.deletedTakes} disabled={recording} onPutBack={(d) => void putBack(d)} /> : null}
       </ScrollView>
       <RecordBar transport={transport} bottom={insets.bottom} />
     </View>
@@ -174,6 +208,7 @@ function TakeRow({
   onPlay,
   onPlayFrom,
   onMark,
+  onCompare,
   change,
   onDelete,
   storage,
@@ -188,6 +223,7 @@ function TakeRow({
   onPlay: () => void;
   onPlayFrom: (at: number) => void;
   onMark: () => void;
+  onCompare: (otherId: string) => void;
   change: Change;
   onDelete: () => void;
   storage: Storage | null;
@@ -196,14 +232,16 @@ function TakeRow({
   const [width, setWidth] = useState(0);
   const path = storage ? storage.library.path(song.id, take.file) : null;
   const peaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
+  const loud = useMemo(() => (peaks ? loudPlaces(peaks, PEAK_BUCKET) : []), [peaks]);
   const edit = (changes: Parameters<typeof editTake>[2]) => change((s) => editTake(s, take.id, changes, new Date()));
 
   function confirmDelete() {
     const used = clipsUsingTake(song, take.id);
     if (Platform.OS === 'web') return onDelete();
+    const kept = 'You can put it back from Recently Deleted, under the takes, for 30 days.';
     Alert.alert(
       `Delete ${take.name}?`,
-      used > 0 ? `It's also used ${used === 1 ? 'once' : `${used} times`} in Layers, and those clips will be removed too. This can't be undone.` : "This can't be undone.",
+      used > 0 ? `Its ${used === 1 ? 'clip' : `${used} clips`} in Layers will be removed too. ${kept}` : kept,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: onDelete },
@@ -263,6 +301,18 @@ function TakeRow({
           playhead={playhead}
         />
       </View>
+      {loud.length > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint="Plays from the first place it was too loud"
+          disabled={disabled}
+          onPress={() => onPlayFrom(Math.max(0, loud[0] - 1))}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Icon name="exclamationmark.triangle" color={c.record} size={13} fallback="!" />
+          <Text style={{ color: c.inkSoft, fontSize: size.small }}>{loud.length === 1 ? 'Too loud in one place, so it may sound distorted there' : `Too loud in ${loud.length} places, so it may sound distorted there`}</Text>
+        </Pressable>
+      ) : null}
       <TakeMarks take={take} editing={open} change={change} onPlayFrom={onPlayFrom} disabled={disabled} />
       {take.note && !open ? <Body soft>{take.note}</Body> : null}
       {open ? (
@@ -270,6 +320,12 @@ function TakeRow({
           <Field label="Name" value={take.name} onChangeText={(name) => edit({ name })} placeholder="e.g. Chorus idea" returnKeyType="done" />
           <Field label="Note" optional value={take.note} onChangeText={(note) => edit({ note })} placeholder="e.g. Good feel, flat on the high note" multiline />
           <WriteDown song={song} take={take} storage={storage} change={change} />
+          {song.takes.length > 1 ? (
+            <View style={{ gap: space.xs }}>
+              <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Compare with</Text>
+              <Chips options={compareChoices(song.takes, take).map((t) => ({ value: t.id, title: t.name }))} value={null} onPick={onCompare} label={(name) => `Compare ${take.name} with ${name}`} />
+            </View>
+          ) : null}
           <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} />
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button title="Add to Layers" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
@@ -292,6 +348,98 @@ function TakeRow({
 
 const noDownload = async () => undefined;
 
+/**
+ * Two takes side by side: tapping one plays it, and tapping the other while one plays switches to it at
+ * the same moment (`switchPosition`), so the same line can be heard both ways.
+ */
+function CompareBar({ pair, transport, onDone }: { pair: Take[]; transport: Transport; onDone: () => void }) {
+  const c = useColors();
+  const playing = pair.find((t) => t.id === transport.playingTakeId) ?? null;
+  const recording = transport.mode === 'recording';
+  return (
+    <Card style={{ padding: space.md, gap: space.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Label style={{ flex: 1 }}>Compare</Label>
+        {playing ? <IconButton icon="stop.fill" label="Stop" color={c.accent} diameter={36} onPress={() => void transport.stop()} fallback="■" /> : null}
+        <Button title="Done" kind="ghost" onPress={onDone} />
+      </View>
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        {pair.map((t) => {
+          const on = playing?.id === t.id;
+          return (
+            <Pressable
+              key={t.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={playing && !on ? `Switch to ${t.name} at the same moment` : `Play ${t.name}`}
+              disabled={recording || on}
+              onPress={() => void transport.playTake(t, playing ? switchPosition(transport.takePosition, t) : 0)}
+              style={({ pressed }) => ({
+                flex: 1,
+                minHeight: 56,
+                borderRadius: radius.md,
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: space.sm,
+                backgroundColor: on ? c.accent : c.fill,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <Text numberOfLines={1} style={{ color: on ? c.onAccent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
+                {t.name}
+              </Text>
+              {on ? <Text style={{ color: c.onAccent, fontSize: size.small, ...tabular }}>{formatTime(transport.takePosition)}</Text> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+      <Body soft>Tap the other take while one plays to hear the same moment in it.</Body>
+    </Card>
+  );
+}
+
+/** Takes deleted in the last 30 days, folded away until opened, each with Put back. */
+function RecentlyDeleted({ deleted, disabled, onPutBack }: { deleted: DeletedTake[]; disabled: boolean; onPutBack: (d: DeletedTake) => void }) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  const now = new Date();
+  return (
+    <View style={{ gap: space.sm }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.xs, opacity: pressed ? 0.6 : 1 })}
+      >
+        <Icon name="trash" color={c.inkSoft} size={14} fallback="🗑" />
+        <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Recently Deleted ({deleted.length})</Text>
+        <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={12} fallback={open ? '⌃' : '⌄'} />
+      </Pressable>
+      {open ? (
+        <Card>
+          {[...deleted].reverse().map((d, i) => {
+            const left = daysLeft(d.deletedAt, now);
+            return (
+              <View key={d.id}>
+                {i > 0 ? <Divider inset={space.lg} /> : null}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, paddingHorizontal: space.lg }}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
+                      {d.take.name}
+                    </Text>
+                    <Text style={{ color: c.inkFaint, fontSize: size.small }}>{left === 1 ? 'Deleted for good tomorrow' : `Deleted for good in ${left} days`}</Text>
+                  </View>
+                  <Button title="Put back" icon="arrow.uturn.backward" disabled={disabled} onPress={() => onPutBack(d)} />
+                </View>
+              </View>
+            );
+          })}
+        </Card>
+      ) : null}
+    </View>
+  );
+}
+
 /** The big record button, the running time and the level meter. */
 function RecordBar({ transport, bottom }: { transport: Transport; bottom: number }) {
   const c = useColors();
@@ -311,7 +459,7 @@ function RecordBar({ transport, bottom }: { transport: Transport; bottom: number
       {recording ? (
         <>
           <Text style={{ color: c.ink, fontSize: 28, fontWeight: weight.semibold, ...tabular }}>{formatTime(Math.max(0, transport.position))}</Text>
-          <Meter level={transport.level} />
+          <Meter level={transport.level} tooLoud={transport.tooLoud} />
           <MarkButton transport={transport} />
         </>
       ) : null}
@@ -355,13 +503,24 @@ export function MarkButton({ transport }: { transport: Transport }) {
   );
 }
 
-/** The microphone's level, so a too-quiet or clipping take shows while it records. */
-export function Meter({ level }: { level: number }) {
+/**
+ * The microphone's level, so a too-quiet or clipping take shows while it records. Once the recording
+ * has been too loud anywhere (`tooLoud`), a line under it says so until the recording stops.
+ */
+export function Meter({ level, tooLoud }: { level: number; tooLoud: boolean }) {
   const c = useColors();
   const shown = Math.min(1, Math.sqrt(level));
   return (
-    <View style={{ width: 200, height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: 'hidden' }}>
-      <View style={{ width: `${shown * 100}%`, height: 6, backgroundColor: level > 0.95 ? c.record : c.accent }} />
+    <View style={{ alignItems: 'center', gap: space.xs }}>
+      <View style={{ width: 200, height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: 'hidden' }}>
+        <View style={{ width: `${shown * 100}%`, height: 6, backgroundColor: level > 0.95 ? c.record : c.accent }} />
+      </View>
+      {tooLoud ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.lg }}>
+          <Icon name="exclamationmark.triangle.fill" color={c.record} size={13} fallback="!" />
+          <Text style={{ flexShrink: 1, color: c.record, fontSize: size.small, fontWeight: weight.medium }}>Too loud. Move back from the microphone or sing softer.</Text>
+        </View>
+      ) : null}
     </View>
   );
 }

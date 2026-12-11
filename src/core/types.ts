@@ -12,6 +12,8 @@
  * Every time is in seconds. Dates are ISO strings.
  */
 
+import type { ChordView } from './chords';
+
 export type SongStatus = 'idea' | 'writing' | 'demo' | 'done';
 
 export const STATUSES: readonly SongStatus[] = ['idea', 'writing', 'demo', 'done'];
@@ -94,6 +96,39 @@ export interface TrackEffects {
   filter: { on: boolean; brightness: number; resonance: number; sweep: number };
 }
 
+/**
+ * A take that was deleted, kept for `TRASH_DAYS` (src/core/trash.ts) so it can be put back: the take
+ * as it was, the clips that played it (with the track each was on), and when. Its audio file waits in
+ * the song's `deleted/` folder. `id` is the take's id.
+ */
+export interface DeletedTake {
+  id: string;
+  take: Take;
+  clips: { trackId: string; trackName: string; clip: Clip }[];
+  deletedAt: string;
+}
+
+/**
+ * Other versions of one line of the lyrics, kept to choose between (src/core/alternates.ts). `line` is
+ * the line as it is in the lyrics now (trimmed), which is how the versions find their line.
+ */
+export interface LineAlternates {
+  id: string;
+  line: string;
+  options: string[];
+}
+
+/**
+ * How well one line is known, from Learn's line by line (src/core/memorize.ts). `id` is what was
+ * tested and the line (`recallId`); `streak` is how many times running it was got right (0 after a
+ * miss); `at` is when it was last asked.
+ */
+export interface LineRecall {
+  id: string;
+  streak: number;
+  at: string;
+}
+
 /** A named stretch of the timeline (a verse, a chorus), to loop while practicing or recording. */
 export interface Section {
   id: string;
@@ -112,6 +147,8 @@ export interface Song {
   key: string;
   /** Beats per minute for the metronome; null when not set. */
   bpm: number | null;
+  /** The fret a capo goes on, 1 to 11, for showing chords as played (src/core/chords.ts). Absent is none. */
+  capo?: number;
   beatsPerBar: number;
   /** Plain text, with chords written in brackets before the syllable they fall on: "[G]Hello [C]there". */
   lyrics: string;
@@ -120,6 +157,12 @@ export interface Song {
   takes: Take[];
   tracks: Track[];
   sections: Section[];
+  /** How well each line is known, from Learn (src/core/memorize.ts). Absent is none. */
+  recall?: LineRecall[];
+  /** Other versions of lines of the lyrics (src/core/alternates.ts). Absent is none. */
+  alternates?: LineAlternates[];
+  /** Takes deleted in the last 30 days, newest last (src/core/trash.ts). Absent is none. */
+  deletedTakes?: DeletedTake[];
   createdAt: string;
   updatedAt: string;
 }
@@ -142,6 +185,17 @@ export interface SongSummary {
 /** Where sound is going, which decides how late a recording arrives (src/core/timeline.ts). */
 export type OutputKind = 'speaker' | 'wired' | 'bluetooth' | 'other';
 
+/** Songs in the order they'll be played, kept in the songs folder (`Setlists/<id>.json`, src/core/setlist.ts). */
+export interface Setlist {
+  version: 1;
+  id: string;
+  name: string;
+  /** In playing order. A song can be in it twice; one deleted since is skipped when shown. */
+  songIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Settings {
   version: 1;
   /** Keep songs in iCloud Drive (shared with the Mac) rather than only on this device. */
@@ -157,4 +211,16 @@ export interface Settings {
   monitor: boolean;
   /** Show how many syllables each line of lyrics has (src/core/words.ts). */
   syllables: boolean;
+  /** Show which syllables of each line are stressed (src/core/words.ts `lineStresses`). */
+  stresses: boolean;
+  /** How the chord sheet shows chords: as written, as capo shapes, or as numbers (src/core/chords.ts). */
+  chordView: ChordView;
+  /** Bring Share mix to a usual loudness (src/core/mixdown.ts `levelGain`). */
+  levelMix: boolean;
+  /** How the song list is ordered (src/core/search.ts `sortSongs`). */
+  songSort: SongSort;
+  /** Text size in the performance view, as a multiple of the usual (src/core/perform.ts `PERFORM_SIZES`). */
+  performSize: number;
 }
+
+export type SongSort = 'edited' | 'title' | 'status';

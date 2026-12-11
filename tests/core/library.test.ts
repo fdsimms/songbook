@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, Library, MemoryFiles, join, moveSongs, parseSettings } from '../../src/core/library';
 import { addTake, editSong, newSong } from '../../src/core/song';
 import { markUsed, newScrap } from '../../src/core/scraps';
+import { addToSetlist, newSetlist, renameSetlist } from '../../src/core/setlist';
 
 const NOW = new Date(2026, 11, 11, 12);
 const LATER = new Date(2026, 11, 11, 13);
@@ -189,5 +190,37 @@ describe('moveSongs', () => {
     expect(await files.readText(join('/cloud', a.id, 'audio', 'x.m4a'))).toBe('sound');
     expect((await cloud.deletedSongs()).map((s) => s.title)).toEqual(['B']);
     expect((await device.listSongs()).songs.map((s) => s.title)).toEqual(['Dup']);
+  });
+});
+
+describe('setlists in the library', () => {
+  it('saves, lists and deletes them, and the song list leaves them out', async () => {
+    const { lib } = setup();
+    await lib.saveSong(newSong('A song', NOW), null);
+    const first = await lib.saveSetlist(newSetlist('Friday', NOW), null);
+    await lib.saveSetlist(newSetlist('Saturday', LATER), null);
+    expect((await lib.listSetlists()).map((s) => s.name)).toEqual(['Saturday', 'Friday']);
+    expect(await lib.listSongs()).toEqual({ songs: [expect.objectContaining({ title: 'A song' })], unreadable: 0 });
+    await lib.deleteSetlist(first.id);
+    expect((await lib.listSetlists()).map((s) => s.name)).toEqual(['Saturday']);
+  });
+
+  it("merges with another device's change made since it was loaded", async () => {
+    const { lib } = setup();
+    const base = await lib.saveSetlist({ ...newSetlist('Friday', NOW), songIds: ['a', 'b'] }, null);
+    await lib.saveSetlist(addToSetlist(base, 'mac', LATER), base);
+    const saved = await lib.saveSetlist(renameSetlist(base, 'Friday night', new Date(2026, 11, 11, 14)), base);
+    expect(saved).toMatchObject({ name: 'Friday night', songIds: ['a', 'b', 'mac'] });
+    expect(await lib.loadSetlist(base.id)).toEqual(saved);
+  });
+
+  it('move with the songs', async () => {
+    const files = new MemoryFiles();
+    const device = new Library(files, '/device');
+    const cloud = new Library(files, '/cloud');
+    await device.saveSetlist(newSetlist('Friday', NOW), null);
+    await moveSongs(files, '/device', '/cloud');
+    expect((await cloud.listSetlists()).map((s) => s.name)).toEqual(['Friday']);
+    expect(await device.listSetlists()).toEqual([]);
   });
 });

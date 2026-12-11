@@ -4,13 +4,14 @@ import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { editedLabel } from '../../core/dates';
 import { failureText } from '../../core/failure';
-import { searchSongs } from '../../core/search';
-import type { SongStatus, SongSummary } from '../../core/types';
+import { isStale, searchSongs, sortSongs } from '../../core/search';
+import type { SongSort, SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
 import { createSong } from '../../state/startSong';
 import { Body, Button, Empty, Icon, IconButton, SearchField, Segmented } from '../kit';
 import { InboxCard } from '../InboxCard';
+import { MoreMenu } from '../MoreMenu';
 import { STATUS_LABEL, StatusBadge } from '../StatusBadge';
 import type { SFSymbol } from 'expo-symbols';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
@@ -25,22 +26,35 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'done', label: STATUS_LABEL.done },
 ];
 
+const SORT_LABEL: Record<SongSort, string> = { edited: 'Sort by last edited', title: 'Sort by title', status: 'Sort by status' };
+
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** Every song, newest change first, with the two ways to start: a new song, or recording an idea. */
+/**
+ * Every song, in the order chosen (newest change first unless set otherwise), with the two ways to
+ * start: a new song, or recording an idea. Ideas left alone for a month are offered again at the top.
+ */
 export function Songs() {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { storage, songs, unreadable, error, refresh } = useApp();
+  const { storage, songs, unreadable, error, refresh, settings, updateSettings } = useApp();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const [staleOnly, setStaleOnly] = useState(false);
 
-  const shown = useMemo(() => searchSongs(songs.filter((s) => filter === 'all' || s.status === filter), query), [songs, filter, query]);
+  const stale = useMemo(() => {
+    const now = new Date();
+    return new Set(songs.filter((s) => isStale(s, now)).map((s) => s.id));
+  }, [songs]);
+  const shown = useMemo(
+    () => searchSongs(sortSongs(songs, settings.songSort).filter((s) => (staleOnly ? stale.has(s.id) : filter === 'all' || s.status === filter)), query),
+    [songs, settings.songSort, filter, query, staleOnly, stale],
+  );
 
   useKeyCommands(
     [
@@ -75,7 +89,14 @@ export function Songs() {
       <Stack.Screen
         options={{
           headerRight: () => (
-            <View style={{ flexDirection: 'row', gap: space.xs }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+              <MoreMenu
+                label="Sort songs"
+                icon="arrow.up.arrow.down"
+                fallback="⇅"
+                items={(Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ title: SORT_LABEL[by], disabled: settings.songSort === by, onPress: () => void updateSettings({ songSort: by }) }))}
+              />
+              <IconButton icon="music.note.list" label="Setlists" color={c.accent} onPress={() => router.push('/setlists')} fallback="☰" />
               <IconButton icon="tray.full" label="Scraps" color={c.accent} onPress={() => router.push('/scraps')} fallback="▤" />
               <IconButton icon="gearshape" label="Settings" color={c.accent} onPress={() => router.push('/settings')} fallback="⚙" />
             </View>
@@ -91,7 +112,8 @@ export function Songs() {
         ListHeaderComponent={
           <View style={{ gap: space.md, paddingTop: space.sm, paddingBottom: space.sm }}>
             <SearchField value={query} onChangeText={setQuery} placeholder="Search titles and lyrics" label="Search songs" />
-            {songs.length > 0 ? <Segmented options={FILTERS} value={filter} onChange={setFilter} /> : null}
+            {songs.length > 0 && !staleOnly ? <Segmented options={FILTERS} value={filter} onChange={setFilter} /> : null}
+            {stale.size > 0 || staleOnly ? <StaleCard count={stale.size} showing={staleOnly} onPress={() => setStaleOnly(!staleOnly)} /> : null}
             {error || failed ? <Body style={{ color: c.danger }}>{error ?? failed}</Body> : null}
             <InboxCard />
             {unreadable > 0 ? (
@@ -127,6 +149,24 @@ export function Songs() {
           <Button title="Record an idea" icon="mic.fill" kind="record" onPress={recordIdea} disabled={!storage} style={{ flex: 1 }} />
         </View>
       </View>
+    </View>
+  );
+}
+
+/** Ideas and songs being written that haven't changed in a month (`isStale`), and a way to see just them. */
+function StaleCard({ count, showing, onPress }: { count: number; showing: boolean; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: c.fill }}>
+      <Icon name="clock.arrow.circlepath" color={c.accent} size={18} fallback="◷" />
+      <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>
+        {showing
+          ? 'Showing songs not changed in over a month.'
+          : count === 1
+            ? "1 idea or song in progress hasn't changed in over a month."
+            : `${count} ideas or songs in progress haven't changed in over a month.`}
+      </Text>
+      <Button title={showing ? 'Show all' : 'Show them'} kind="ghost" onPress={onPress} />
     </View>
   );
 }

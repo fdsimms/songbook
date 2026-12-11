@@ -1,0 +1,30 @@
+import { SongAudio } from '../../modules/song-audio';
+import { songSegments, withFades } from '../core/loop';
+import { addMerge, mergedName, mergeGain, mergePlan } from '../core/mixdown';
+import type { Song } from '../core/types';
+import type { ShareResult } from './share';
+import type { Storage } from './storage';
+import type { Change } from './useSong';
+
+/**
+ * Merges tracks into one: mixes them (effects, volume and pan included) to a lossless file, moves it into
+ * the song as a take, and puts that on a new track with the merged ones muted (src/core/mixdown.ts).
+ * Not undoable, like a recording: the new take's file is already in the song by then.
+ */
+export async function mergeTracks(song: Song, trackIds: readonly string[], storage: Storage, change: Change): Promise<ShareResult> {
+  const engine = SongAudio;
+  if (!engine) return { ok: false, reason: 'Merging tracks works in the iPhone and Mac app.' };
+  const plan = mergePlan(song, trackIds);
+  if (!plan) return { ok: false, reason: 'Those tracks have nothing on them to merge.' };
+  const clips = plan.schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
+  for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
+  const segments = withFades(songSegments(plan.schedule), plan.schedule);
+  const gain = mergeGain(await engine.measureMix(clips, plan.mix, plan.length, segments));
+  const temp = await engine.export(clips, plan.mix, plan.length, `merge-${Date.now()}`, segments, gain, true);
+  const duration = await engine.duration(temp);
+  const name = mergedName(song.tracks.filter((t) => trackIds.includes(t.id)));
+  const now = new Date();
+  const take = await storage.library.importRecording(song.id, temp, duration, name, now);
+  change((s) => addMerge(s, trackIds, take, plan.start, now), { now: true, history: false });
+  return { ok: true };
+}

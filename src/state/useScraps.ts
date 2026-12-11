@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
 import { failureText } from '../core/failure';
+import { tooLoud } from '../core/levels';
 import { newScrap, scrapTakeName, type Scrap } from '../core/scraps';
 import { shouldMonitor } from '../core/timeline';
 import type { Take } from '../core/types';
@@ -98,6 +99,8 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
   /** Seconds into what is recording or playing. */
   position: number;
   level: number;
+  /** Whether the recording going now has been too loud anywhere (src/core/levels.ts). */
+  tooLoud: boolean;
   message: string | null;
   clearMessage(): void;
   /** Starts recording; `details` is asked for when it stops, so words typed meanwhile go with it. */
@@ -111,6 +114,7 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [position, setPosition] = useState(0);
   const [level, setLevel] = useState(0);
+  const [loud, setLoud] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const latest = useRef({ storage, settings, onRecorded, mode });
   latest.current = { storage, settings, onRecorded, mode };
@@ -160,6 +164,7 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
         details.current = ask;
         await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
         void activateKeepAwakeAsync('scrap');
+        setLoud(false);
         setMode('recording');
       } catch (e) {
         details.current = null;
@@ -205,7 +210,10 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
 
   useEffect(() => {
     if (!engine) return;
-    const a = engine.addListener('onLevel', (e) => setLevel(e.level));
+    const a = engine.addListener('onLevel', (e) => {
+      setLevel(e.level);
+      if (tooLoud(e.level)) setLoud(true);
+    });
     const b = engine.addListener('onStopped', () => void stop());
     return () => {
       a.remove();
@@ -221,5 +229,5 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
     [stop],
   );
 
-  return { available: !!engine, mode, playingId, position, level, message, clearMessage: () => setMessage(null), record, play, stop };
+  return { available: !!engine, mode, playingId, position, level, tooLoud: loud, message, clearMessage: () => setMessage(null), record, play, stop };
 }

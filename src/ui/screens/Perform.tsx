@@ -1,0 +1,183 @@
+import { Stack, useRouter } from 'expo-router';
+import { useKeepAwake } from 'expo-keep-awake';
+import React, { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { showChord, usableView } from '../../core/chords';
+import { fitScroll, nudgeScroll, nudgeSize, PERFORM_SIZES, scrollLabel } from '../../core/perform';
+import { setlistStep } from '../../core/setlist';
+import { formatTime, songLength } from '../../core/timeline';
+import { useApp } from '../../state/AppState';
+import { useKeyCommands } from '../../state/keyCommands';
+import { useSetlist } from '../../state/useSetlists';
+import { useSong } from '../../state/useSong';
+import { Body, Button, Empty, IconButton } from '../kit';
+import { ChordSheet } from '../song/ChordSheet';
+import { size, space, tabular, useColors, weight } from '../theme';
+
+/**
+ * A song to play from: the chord sheet large, with the screen kept on, scrolling by itself when asked
+ * (src/core/perform.ts). Opened from a setlist, it steps to the songs before and after.
+ */
+export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?: string; index?: number }) {
+  useKeepAwake('perform');
+  const c = useColors();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { settings, updateSettings, songs } = useApp();
+  const { song, missing } = useSong(id);
+  const { setlist } = useSetlist(setlistId);
+  const [speed, setSpeed] = useState(0);
+  const [running, setRunning] = useState(false);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const viewH = useRef(0);
+  const contentH = useRef(0);
+  const scale = settings.performSize;
+
+  // Moves the sheet down `speed` points a second while running, and stops at the end.
+  useEffect(() => {
+    if (!running || speed <= 0) return;
+    let last = Date.now();
+    let frame = 0;
+    const step = () => {
+      const now = Date.now();
+      const end = Math.max(0, contentH.current - viewH.current);
+      offset.current = Math.min(end, offset.current + (speed * (now - last)) / 1000);
+      last = now;
+      scroll.current?.scrollTo({ y: offset.current, animated: false });
+      if (offset.current >= end) {
+        setRunning(false);
+        return;
+      }
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [running, speed]);
+
+  const step = setlist && index !== undefined ? setlistStep(setlist, index, songs) : null;
+  const titleOf = (i: number | null) => (i === null || !setlist ? null : songs.find((s) => s.id === setlist.songIds[i])?.title ?? null);
+  const go = (i: number | null) => {
+    if (i === null || !setlist) return;
+    router.replace({ pathname: '/perform/[id]', params: { id: setlist.songIds[i], setlist: setlist.id, index: String(i) } });
+  };
+  const page = (by: 1 | -1) => {
+    setRunning(false);
+    offset.current = Math.max(0, Math.min(contentH.current - viewH.current, offset.current + by * viewH.current * 0.8));
+    scroll.current?.scrollTo({ y: offset.current, animated: true });
+  };
+  const toggle = () => {
+    if (speed <= 0) setSpeed(nudgeScroll(0, 1));
+    setRunning((r) => !r);
+  };
+
+  useKeyCommands(
+    [
+      { input: ' ', title: running ? 'Stop scrolling' : 'Start scrolling', run: toggle },
+      { input: 'down', title: 'Down a screen', run: () => page(1) },
+      { input: 'up', title: 'Up a screen', run: () => page(-1) },
+      { input: 'pageDown', title: 'Down a screen', run: () => page(1) },
+      { input: 'pageUp', title: 'Up a screen', run: () => page(-1) },
+      { input: 'right', title: 'Next song', run: () => go(step?.next ?? null) },
+      { input: 'left', title: 'Previous song', run: () => go(step?.previous ?? null) },
+    ],
+    { priority: 2 },
+  );
+
+  const length = song ? songLength(song) : 0;
+  const header = <Stack.Screen options={{ title: song?.title ?? '' }} />;
+  if (missing) {
+    return (
+      <View style={{ flex: 1 }}>
+        {header}
+        <Empty title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings." />
+      </View>
+    );
+  }
+  if (!song) return <View style={{ flex: 1 }}>{header}</View>;
+  const view = usableView(settings.chordView, song);
+
+  return (
+    <View style={{ flex: 1 }}>
+      {header}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingBottom: space.sm, borderBottomWidth: 1, borderBottomColor: c.border }}>
+        <IconButton icon="textformat.size.smaller" label="Smaller text" disabled={scale <= PERFORM_SIZES[0]} onPress={() => void updateSettings({ performSize: nudgeSize(scale, -1) })} fallback="A−" />
+        <IconButton icon="textformat.size.larger" label="Larger text" disabled={scale >= PERFORM_SIZES[PERFORM_SIZES.length - 1]} onPress={() => void updateSettings({ performSize: nudgeSize(scale, 1) })} fallback="A+" />
+        <View style={{ flex: 1 }} />
+        <IconButton icon="tortoise" label="Scroll slower" disabled={speed <= 0} onPress={() => setSpeed((s) => nudgeScroll(s, -1))} fallback="−" />
+        <View style={{ minWidth: 64, alignItems: 'center' }}>
+          <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>Scrolling</Text>
+          <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{scrollLabel(speed)}</Text>
+        </View>
+        <IconButton icon="hare" label="Scroll faster" onPress={() => setSpeed((s) => nudgeScroll(s, 1))} fallback="+" />
+        <IconButton
+          icon={running ? 'pause.fill' : 'play.fill'}
+          label={running ? 'Stop scrolling' : 'Start scrolling'}
+          color={c.onAccent}
+          background={c.accent}
+          onPress={toggle}
+          fallback={running ? '❚❚' : '▶'}
+        />
+      </View>
+      {length > 0 ? (
+        <View style={{ flexDirection: 'row', paddingHorizontal: space.lg, paddingTop: space.sm }}>
+          <Button
+            title={`Scroll through in ${formatTime(length)}, the song's length`}
+            kind="ghost"
+            icon="timer"
+            onPress={() => {
+              const fitted = fitScroll(contentH.current, viewH.current, length);
+              if (fitted) setSpeed(fitted);
+            }}
+          />
+        </View>
+      ) : null}
+      <ScrollView
+        ref={scroll}
+        onLayout={(e) => (viewH.current = e.nativeEvent.layout.height)}
+        onContentSizeChange={(_w, h) => (contentH.current = h)}
+        onScroll={(e) => (offset.current = e.nativeEvent.contentOffset.y)}
+        onScrollBeginDrag={() => setRunning(false)}
+        scrollEventThrottle={32}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 4 + insets.bottom }}
+      >
+        <Pressable onPress={toggle} accessibilityRole="button" accessibilityHint={running ? 'Stops scrolling' : 'Starts scrolling'}>
+          {song.lyrics.trim() ? (
+            <ChordSheet lyrics={song.lyrics} scale={scale} chordText={(chord) => showChord(chord, view, song)} />
+          ) : (
+            <Body soft>This song has no lyrics yet.</Body>
+          )}
+        </Pressable>
+      </ScrollView>
+      {step ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface }}>
+          <SetlistStep title={titleOf(step.previous)} which="previous" onPress={() => go(step.previous)} />
+          <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>
+            {step.place} of {step.count}
+          </Text>
+          <SetlistStep title={titleOf(step.next)} which="next" onPress={() => go(step.next)} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function SetlistStep({ title, which, onPress }: { title: string | null; which: 'previous' | 'next'; onPress: () => void }) {
+  const c = useColors();
+  const next = which === 'next';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title ? `${next ? 'Next' : 'Previous'} song: ${title}` : undefined}
+      disabled={!title}
+      onPress={onPress}
+      style={({ pressed }) => ({ flex: 1, alignItems: next ? 'flex-end' : 'flex-start', minHeight: 44, justifyContent: 'center', opacity: !title ? 0 : pressed ? 0.6 : 1 })}
+    >
+      <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{next ? 'Next' : 'Previous'}</Text>
+      <Text numberOfLines={1} style={{ color: c.accent, fontSize: size.body, fontWeight: weight.semibold }}>
+        {title ?? ''}
+      </Text>
+    </Pressable>
+  );
+}

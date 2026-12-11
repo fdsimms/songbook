@@ -1,0 +1,65 @@
+import { useEffect, useRef, useState } from 'react';
+import { SongAudio } from '../../modules/song-audio';
+import { detectPitch, noteOf, steadyPitch, type Note } from '../core/tuner';
+import { NO_MICROPHONE } from './useTransport';
+import { failureText } from '../core/failure';
+
+/** How many readings `steadyPitch` looks back over (about half a second). */
+const RECENT = 5;
+
+export type TunerState =
+  | { kind: 'off'; reason: string }
+  | { kind: 'listening'; note: Note | null; frequency: number | null };
+
+/**
+ * The tuner while `on`: the microphone's pitch, read about 12 times a second (src/core/tuner.ts). Stops
+ * when turned off or unmounted. The engine refuses while the transport runs, and starting the transport
+ * stops it, so `busy` (the transport running) turns it off here too.
+ */
+export function useTuner(on: boolean, busy: boolean): TunerState {
+  const [state, setState] = useState<TunerState>({ kind: 'listening', note: null, frequency: null });
+  const recent = useRef<(number | null)[]>([]);
+
+  useEffect(() => {
+    const engine = SongAudio;
+    if (!on) return;
+    if (!engine) {
+      setState({ kind: 'off', reason: 'The tuner works in the iPhone and Mac app.' });
+      return;
+    }
+    if (busy) {
+      setState({ kind: 'off', reason: 'The tuner listens again once playback stops.' });
+      return;
+    }
+    let stopped = false;
+    recent.current = [];
+    setState({ kind: 'listening', note: null, frequency: null });
+    const sub = engine.addListener('onSamples', ({ samples, rate }) => {
+      if (stopped) return;
+      const pitch = detectPitch(samples, rate);
+      recent.current = [...recent.current, pitch && pitch.clarity > 0.8 ? pitch.frequency : null].slice(-RECENT);
+      const frequency = steadyPitch(recent.current);
+      setState({ kind: 'listening', note: frequency ? noteOf(frequency) : null, frequency });
+    });
+    void (async () => {
+      const allowed = await engine.requestMicrophone();
+      if (stopped) return;
+      if (!allowed) {
+        setState({ kind: 'off', reason: NO_MICROPHONE });
+        return;
+      }
+      try {
+        await engine.startTuner();
+      } catch (e) {
+        if (!stopped) setState({ kind: 'off', reason: failureText("Couldn't start the tuner.", e) });
+      }
+    })();
+    return () => {
+      stopped = true;
+      sub.remove();
+      void engine.stopTuner();
+    };
+  }, [on, busy]);
+
+  return state;
+}

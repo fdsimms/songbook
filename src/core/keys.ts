@@ -8,7 +8,7 @@
 export type Modifier = 'command' | 'shift' | 'option' | 'control';
 
 export interface Shortcut {
-  /** A character ("r", " "), or one of escape, up, down, left, right, return, delete. */
+  /** A character ("r", " "), or one of escape, up, down, left, right, pageUp, pageDown, return, delete. */
   input: string;
   modifiers?: Modifier[];
   /** Shown in the list iPadOS gives while ⌘ is held, e.g. "Play or stop". */

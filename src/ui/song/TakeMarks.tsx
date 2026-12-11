@@ -5,8 +5,7 @@ import { formatTime } from '../../core/timeline';
 import type { Song, Take } from '../../core/types';
 import { IconButton } from '../kit';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
-
-type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+import type { Change } from '../../state/useSong';
 
 /**
  * A take's marks under its waveform, one a line: the time (tap to play from there) and what it's

@@ -11,7 +11,7 @@ import { Body, Button, Card, Divider, IconButton, PanelHeader, SearchField, TagF
 import { ScrapView } from '../ScrapView';
 import { space, useColors } from '../theme';
 
-type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+import type { Change } from '../../state/useSong';
 
 /** How many scraps the panel lists before asking for a search. */
 const SHOWN = 25;
@@ -86,7 +86,7 @@ export function ScrapsPanel({
       if (transport.mode !== 'stopped') await transport.stop();
       const now = new Date();
       const take = await scrapToTake(storage, scrap, song.id, now);
-      change((s) => addTake(s, take, now), { now: true });
+      change((s) => addTake(s, take, now), { now: true, history: false });
       setNote(`Added to Takes as "${take.name}".`);
       await used(scrap);
     } catch (e) {

@@ -5,7 +5,7 @@ import { requireOptionalNativeModule } from 'expo';
 export interface KeyCommandSpec {
   /** Reported back when the key is pressed. */
   id: string;
-  /** A character ("r", " "), or one of escape, up, down, left, right, return, delete. */
+  /** A character ("r", " "), or one of escape, up, down, left, right, pageUp, pageDown, return, delete. */
   input: string;
   modifiers: ('command' | 'shift' | 'option' | 'control')[];
   /** Shown in the list iPadOS gives while ⌘ is held. */

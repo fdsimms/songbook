@@ -4,12 +4,15 @@ import { Alert, Platform, Pressable, ScrollView, Text, View, type HostInstance, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
+import { printSong } from '../../state/print';
 import { useSong } from '../../state/useSong';
 import { useTransport } from '../../state/useTransport';
 import { Empty, Icon, IconButton, Segmented } from '../kit';
 import { LayersPane } from '../song/LayersPane';
 import { LyricsPane } from '../song/LyricsPane';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
+import { TunerPanel } from '../song/Tuner';
+import { MoreMenu } from '../MoreMenu';
 import { TakesPane } from '../song/TakesPane';
 import { errorDetail } from '../../core/failure';
 import { formatTime } from '../../core/timeline';
@@ -28,10 +31,11 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
   const insets = useSafeAreaInsets();
   const wide = useIsWide();
   const { storage, settings, updateSettings, refresh } = useApp();
-  const { song, missing, change, flush } = useSong(id);
+  const { song, missing, change, undo, redo, canUndo, canRedo, flush } = useSong(id);
   const transport = useTransport({ song, change, storage, settings });
   const [tab, setTab] = useState<Tab>(startTab ?? 'lyrics');
   const [practiceOpen, setPracticeOpen] = useState(false);
+  const [tunerOpen, setTunerOpen] = useState(false);
   const lyricsScroll = useRef<ScrollViewInstance>(null);
   const lyricsContent = useRef<HostInstance>(null);
   // Scrolls the lyrics so a part that's started playing is in view, a little below the top.
@@ -50,10 +54,22 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
       { input: 'r', modifiers: ['command'], title: 'Record a take', run: () => void (transport.mode === 'stopped' ? transport.recordTake() : transport.stop()) },
       { input: 'escape', title: 'Stop', unlessTyping: true, run: () => void transport.stop() },
       { input: 'm', title: 'Mark this moment', unlessTyping: true, run: transport.mark },
+      // While typing, the text field's own undo answers instead.
+      { input: 'z', modifiers: ['command'], title: 'Undo', unlessTyping: true, run: () => !busy && undo() },
+      { input: 'z', modifiers: ['command', 'shift'], title: 'Redo', unlessTyping: true, run: () => !busy && redo() },
     ],
     // Not while another song is on top of this one ("Record an idea" opens one over it).
     { active: useIsFocused() && !!song },
   );
+
+  async function print() {
+    if (!song) return;
+    try {
+      await printSong(song, settings);
+    } catch (e) {
+      Alert.alert("Couldn't print the song", errorDetail(e));
+    }
+  }
 
   function confirmDelete() {
     if (!song || !storage) return;
@@ -89,8 +105,20 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
         headerRight: () =>
           song ? (
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <IconButton icon="speedometer" label="Speed and key" color={c.accent} onPress={() => setPracticeOpen((o) => !o)} fallback="⏱" />
-              <IconButton icon="trash" label="Delete song" color={busy ? c.inkFaint : c.accent} disabled={busy} onPress={confirmDelete} fallback="🗑" />
+              <IconButton icon="arrow.uturn.backward" label="Undo" color={c.accent} disabled={busy || !canUndo} onPress={undo} fallback="↶" />
+              <IconButton icon="arrow.uturn.forward" label="Redo" color={c.accent} disabled={busy || !canRedo} onPress={redo} fallback="↷" />
+              <MoreMenu
+                label="More"
+                items={[
+                  { title: 'Speed and key', onPress: () => setPracticeOpen((o) => !o) },
+                  { title: 'Tuner', onPress: () => setTunerOpen(true) },
+                  // Saves first: the performance view reads the song from its file.
+                  { title: 'Perform', onPress: () => void flush().then(() => router.push({ pathname: '/perform/[id]', params: { id: song.id } })) },
+                  // The web preview's print would print the page itself.
+                  ...(Platform.OS === 'web' ? [] : [{ title: 'Print or save as PDF', onPress: () => void print() }]),
+                  { title: 'Delete song', destructive: true, disabled: busy, onPress: confirmDelete },
+                ]}
+              />
             </View>
           ) : null,
       }}
@@ -116,10 +144,15 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
     </Pressable>
   ) : null;
 
-  const practice = practiceOpen ? (
-    <PracticePanel transport={transport} songKey={song.key} onDone={() => setPracticeOpen(false)} />
-  ) : (
-    <PracticeBadge transport={transport} onPress={() => setPracticeOpen(true)} />
+  const practice = (
+    <>
+      {tunerOpen ? <TunerPanel busy={busy} onDone={() => setTunerOpen(false)} /> : null}
+      {practiceOpen ? (
+        <PracticePanel transport={transport} songKey={song.key} onDone={() => setPracticeOpen(false)} />
+      ) : (
+        <PracticeBadge transport={transport} onPress={() => setPracticeOpen(true)} />
+      )}
+    </>
   );
 
   const lyrics = (

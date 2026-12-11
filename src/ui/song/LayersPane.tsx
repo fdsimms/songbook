@@ -10,6 +10,7 @@ import { barBeat, fadesOf, formatTenths, formatTime, moveClip, rulerStep, setFad
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { shareMix } from '../../state/share';
+import { MergePanel } from './MergePanel';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
@@ -20,8 +21,8 @@ import { Waveform } from '../Waveform';
 import { TrackEffectsEditor } from './Effects';
 import { hasEffects } from '../../core/effects';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
-
-type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+import { Meter } from './TakesPane';
+import type { Change } from '../../state/useSong';
 
 /**
  * When a clip or one of its edges was last let go of. In a browser, letting go after a drag also
@@ -30,7 +31,7 @@ type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
  */
 let dragEndedAt = 0;
 const justDragged = () => Date.now() - dragEndedAt < 300;
-type Selection = { kind: 'clip'; id: string } | { kind: 'track'; id: string } | { kind: 'section'; id: string } | null;
+type Selection = { kind: 'clip'; id: string } | { kind: 'track'; id: string } | { kind: 'section'; id: string } | { kind: 'merge'; id: string } | null;
 
 const HEADER_W = 132;
 const ROW_H = 64;
@@ -78,7 +79,7 @@ export function LayersPane({
     setSharing(true);
     setShareNote(null);
     try {
-      const result = await shareMix(song, storage);
+      const result = await shareMix(song, storage, settings);
       if (!result.ok) setShareNote(result.reason);
     } catch (e) {
       setShareNote(failureText("Couldn't make the mix.", e));
@@ -283,7 +284,17 @@ export function LayersPane({
           {selectedClip ? (
             <ClipPanel song={song} clip={selectedClip} change={change} position={transport.position} onDone={() => setSelection(null)} disabled={running} />
           ) : selectedTrack ? (
-            <TrackPanel track={selectedTrack} bpm={song.bpm} beatsPerBar={song.beatsPerBar} change={change} onDone={() => setSelection(null)} disabled={running} />
+            <TrackPanel
+              track={selectedTrack}
+              bpm={song.bpm}
+              beatsPerBar={song.beatsPerBar}
+              change={change}
+              onDone={() => setSelection(null)}
+              onMerge={song.tracks.length > 1 ? () => setSelection({ kind: 'merge', id: selectedTrack.id }) : undefined}
+              disabled={running}
+            />
+          ) : selection?.kind === 'merge' ? (
+            <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
           ) : selectedSection ? (
             <SectionPanel
               song={song}
@@ -294,6 +305,13 @@ export function LayersPane({
               onLoop={(on) => setLoopId(on ? selectedSection.id : null)}
               onDone={() => setSelection(null)}
               disabled={running}
+              punchTrack={armedTrack ? armedTrack.name : null}
+              onPunch={() => {
+                if (!armedTrack) return;
+                recordFrom.current = selectedSection.start;
+                setSelection(null);
+                void transport.recordPunch(armedTrack.id, { start: selectedSection.start, end: selectedSection.end });
+              }}
             />
           ) : song.tracks.length > 0 ? (
             <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center', justifyContent: 'center', paddingVertical: space.md }}>
@@ -733,6 +751,7 @@ function TrackPanel({
   beatsPerBar,
   change,
   onDone,
+  onMerge,
   disabled,
 }: {
   track: Track;
@@ -740,6 +759,7 @@ function TrackPanel({
   beatsPerBar: number;
   change: Change;
   onDone: () => void;
+  onMerge?: () => void;
   disabled: boolean;
 }) {
   const c = useColors();
@@ -780,7 +800,8 @@ function TrackPanel({
         <Slider label="Left and right" value={pan} min={-1} max={1} onChange={setPan} onDone={(v) => edit({ pan: Math.abs(v) < 0.05 ? 0 : v })} />
       </View>
       <TrackEffectsEditor track={track} bpm={bpm} beatsPerBar={beatsPerBar} onChange={(effects) => edit({ effects })} />
-      <View style={{ flexDirection: 'row' }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+        {onMerge ? <Button title="Merge with other tracks" icon="arrow.triangle.merge" small disabled={disabled} onPress={onMerge} /> : null}
         <Button title="Delete track" icon="trash" kind="danger" small disabled={disabled} onPress={confirmDelete} />
       </View>
     </Card>
@@ -866,6 +887,7 @@ function LayerTransport({
           fallback={recording ? '■' : '●'}
         />
       </View>
+      {recording ? <Meter level={transport.level} tooLoud={transport.tooLoud} /> : null}
       {!running ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           <Icon name="record.circle" color={c.record} size={12} fallback="●" />

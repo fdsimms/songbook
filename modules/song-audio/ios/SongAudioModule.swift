@@ -256,6 +256,14 @@ public class SongAudioModule: Module {
   /// What a recording that ended by itself (a call, headphones pulled out) left for `stop` to return.
   private var finished: [String: Any]?
 
+  /// The tuner: the microphone, averaged down to about 12 kHz, sent to JS in overlapping windows
+  /// (`onSamples`) for src/core/tuner.ts to find the pitch in. Touched only on the tap's thread once on.
+  private var tuning = false
+  private var tunerSamples: [Float] = []
+  private var tunerStep = 1
+  private var tunerRate: Double = 0
+  private static let tunerWindow = 2048
+
   private var observers: [NSObjectProtocol] = []
   /// Moves sweeping filters along with the timeline while the transport runs, 100 times a second.
   private var sweepTimer: Timer?
@@ -266,7 +274,9 @@ public class SongAudioModule: Module {
     /// `onLevel` { level: 0...1 } about 20 times a second while recording, for the meter.
     /// `onStopped` { reason: "interrupted" | "route" } when iOS stopped the transport itself; call
     /// `stop()` to collect any recording it ended.
-    Events("onLevel", "onStopped")
+    /// `onSamples` { samples, rate } about 12 times a second while the tuner is on: the latest
+    /// `tunerWindow` samples of the microphone at `rate`.
+    Events("onLevel", "onStopped", "onSamples")
 
     OnCreate {
       let center = NotificationCenter.default
@@ -284,6 +294,7 @@ public class SongAudioModule: Module {
     OnDestroy {
       for o in self.observers { NotificationCenter.default.removeObserver(o) }
       self.observers = []
+      self.stopTuner()
       self.stopTransport()
     }
 
@@ -396,19 +407,45 @@ public class SongAudioModule: Module {
       try Self.writeSamples(samples, rate: rate)
     }
 
-    /// Mixes the segments of the clips (with their fades, as `play` takes them) down to one stereo AAC
-    /// file named `name`.m4a in the temporary folder, faster than real time, and returns its path. Uses
-    /// an engine of its own, so playback isn't disturbed.
-    AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord]) throws -> String in
-      try Self.exportMix(clips: clips, mix: mix, length: length, name: name, segments: segments)
+    /// Mixes the segments of the clips (with their fades, as `play` takes them) down to one stereo file
+    /// named `name`.m4a in the temporary folder, faster than real time, and returns its path. Uses an
+    /// engine of its own, so playback isn't disturbed.
+    /// `gain` scales the whole mix (src/core/mixdown.ts `levelGain`). With `lossless` the file is ALAC
+    /// instead of AAC, for a mix that becomes a take of its own (merging tracks).
+    AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], gain: Double, lossless: Bool) throws -> String in
+      try Self.exportMix(clips: clips, mix: mix, length: length, name: name, segments: segments, gain: gain, lossless: lossless)
     }
+
+    /// The loudest sample the same mix would have, without writing it: what `levelGain` needs.
+    AsyncFunction("measureMix") { (clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord]) throws -> Double in
+      var peak: Float = 0
+      try Self.renderMix(clips: clips, mix: mix, length: length, segments: segments) { buffer in
+        guard let data = buffer.floatChannelData else { return }
+        for ch in 0..<Int(buffer.format.channelCount) {
+          for i in 0..<Int(buffer.frameLength) { peak = max(peak, abs(data[ch][i])) }
+        }
+      }
+      return Double(peak)
+    }
+
+    /// Starts sending the microphone to JS for the tuner. Not while the transport runs.
+    AsyncFunction("startTuner") { () throws in
+      try self.startTuner()
+    }.runOnQueue(.main)
+
+    AsyncFunction("stopTuner") { () in
+      self.stopTuner()
+    }.runOnQueue(.main)
 
     /// Stops. Returns the recording if one was going (or one ended by itself since): its temporary path,
     /// length, the timeline time its first sample arrived, and the delays iOS reports. Null otherwise.
     AsyncFunction("stop") { () -> [String: Any]? in
       let result = self.stopTransport() ?? self.finished
       self.finished = nil
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      // The tuner still needs the session (Escape calls this even with nothing playing).
+      if !self.tuning {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      }
       return result
     }.runOnQueue(.main)
 
@@ -530,6 +567,8 @@ public class SongAudioModule: Module {
 
   private func startTransport(startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord], recordTo base: String?, monitor: Bool, monitorTrack: String = "") throws {
     stopTransport()
+    // The tuner's tap is on the same input bus a recording uses.
+    stopTuner()
     finished = nil
     try activateSession()
     prepareClicks()
@@ -618,7 +657,7 @@ public class SongAudioModule: Module {
       monitoring = false
     }
     let result = endRecording()
-    if engine.isRunning { engine.stop() }
+    if engine.isRunning && !tuning { engine.stop() }
     if running { startAt = stoppedAt }
     running = false
     return result
@@ -628,6 +667,56 @@ public class SongAudioModule: Module {
     guard running else { return }
     if let result = stopTransport() { finished = result }
     sendEvent("onStopped", ["reason": reason])
+  }
+
+  // MARK: - The tuner
+
+  private func startTuner() throws {
+    guard !running else { return }
+    stopTuner()
+    try activateSession()
+    let input = engine.inputNode
+    let format = input.outputFormat(forBus: 0)
+    guard format.sampleRate > 0, format.channelCount > 0 else { throw NoMicrophoneException() }
+    tunerStep = max(1, Int(format.sampleRate / 12000))
+    tunerRate = format.sampleRate / Double(tunerStep)
+    tunerSamples = []
+    tunerSamples.reserveCapacity(Self.tunerWindow * 2)
+    input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in
+      self?.tunerReceived(buffer)
+    }
+    if !engine.isRunning {
+      engine.prepare()
+      try engine.start()
+    }
+    tuning = true
+  }
+
+  private func stopTuner() {
+    guard tuning else { return }
+    tuning = false
+    engine.inputNode.removeTap(onBus: 0)
+    if !running && engine.isRunning { engine.stop() }
+  }
+
+  /// Averages every `tunerStep` samples of the first channel into one (which also takes off what's too
+  /// high to matter for a pitch) and sends the latest window each time half of one has come in.
+  private func tunerReceived(_ buffer: AVAudioPCMBuffer) {
+    guard let data = buffer.floatChannelData?[0] else { return }
+    let frames = Int(buffer.frameLength)
+    var i = 0
+    while i + tunerStep <= frames {
+      var sum: Float = 0
+      for j in 0..<tunerStep { sum += data[i + j] }
+      tunerSamples.append(sum / Float(tunerStep))
+      i += tunerStep
+    }
+    let window = Self.tunerWindow
+    if tunerSamples.count >= window {
+      let samples = Array(tunerSamples.suffix(window))
+      tunerSamples.removeFirst(tunerSamples.count - window / 2)
+      sendEvent("onSamples", ["samples": samples.map { Double($0) }, "rate": tunerRate])
+    }
   }
 
   // MARK: - Recording
@@ -907,8 +996,10 @@ public class SongAudioModule: Module {
 
   // MARK: - Export
 
-  static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord]) throws -> String {
-    let rate = 48000.0
+  /// Mixes the segments as playback would and hands each rendered buffer to `each`, in order, through
+  /// `length` seconds. Uses an engine of its own, so playback isn't disturbed.
+  static func renderMix(clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord], each: (AVAudioPCMBuffer) throws -> Void) throws {
+    let rate = exportRate
     guard length > 0, let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else { throw NothingToExportException() }
     let engine = AVAudioEngine()
     // Manual rendering has to be on before anything is connected, so the graph takes its format.
@@ -943,18 +1034,6 @@ public class SongAudioModule: Module {
       try schedule(segment, on: entry.player, from: entry.file, startAt: 0)
     }
 
-    let folder = (NSTemporaryDirectory() as NSString).appendingPathComponent("Exports")
-    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-    let path = (folder as NSString).appendingPathComponent("\(name).m4a")
-    try? FileManager.default.removeItem(atPath: path)
-    let settings: [String: Any] = [
-      AVFormatIDKey: kAudioFormatMPEG4AAC,
-      AVSampleRateKey: rate,
-      AVNumberOfChannelsKey: 2,
-      AVEncoderBitRateKey: 256_000,
-    ]
-    let out = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
-
     try engine.start()
     defer {
       for p in players { p.stop() }
@@ -978,7 +1057,7 @@ public class SongAudioModule: Module {
       for chain in sweeping { chain.sweep(at: t) }
       switch try engine.renderOffline(frames, to: buffer) {
       case .success:
-        try out.write(from: buffer)
+        try each(buffer)
       case .insufficientDataFromInputNode, .cannotDoInCurrentContext:
         stalls += 1
         if stalls > 100 { throw NothingToExportException() }
@@ -987,6 +1066,38 @@ public class SongAudioModule: Module {
       @unknown default:
         throw NothingToExportException()
       }
+    }
+  }
+
+  static let exportRate = 48000.0
+
+  static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], gain: Double, lossless: Bool) throws -> String {
+    let folder = (NSTemporaryDirectory() as NSString).appendingPathComponent("Exports")
+    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    let path = (folder as NSString).appendingPathComponent("\(name).m4a")
+    try? FileManager.default.removeItem(atPath: path)
+    let settings: [String: Any] = lossless
+      ? [
+        AVFormatIDKey: kAudioFormatAppleLossless,
+        AVSampleRateKey: exportRate,
+        AVNumberOfChannelsKey: 2,
+        AVEncoderBitDepthHintKey: 24,
+      ]
+      : [
+        AVFormatIDKey: kAudioFormatMPEG4AAC,
+        AVSampleRateKey: exportRate,
+        AVNumberOfChannelsKey: 2,
+        AVEncoderBitRateKey: 256_000,
+      ]
+    let out = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+    let scale = Float(gain)
+    try renderMix(clips: clips, mix: mix, length: length, segments: segments) { buffer in
+      if scale != 1, let data = buffer.floatChannelData {
+        for ch in 0..<Int(buffer.format.channelCount) {
+          for i in 0..<Int(buffer.frameLength) { data[ch][i] *= scale }
+        }
+      }
+      try out.write(from: buffer)
     }
     return path
   }

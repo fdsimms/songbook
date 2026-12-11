@@ -1,0 +1,175 @@
+import React, { useEffect, useRef } from 'react';
+import { Pressable, Text, View, type HostInstance } from 'react-native';
+import { parseLine } from '../../core/chords';
+import { blockSections, lyricBlocks, lyricsAt } from '../../core/follow';
+import type { Section } from '../../core/types';
+import { lineStresses, lineSyllables, stressMarks } from '../../core/words';
+import { Icon } from '../kit';
+import { lyricSize, radius, size, space, useColors, weight } from '../theme';
+
+/** What the chord sheet follows: the timeline time playing (null while stopped) and the song's sections. */
+export interface Follow {
+  at: number | null;
+  sections: Section[];
+  canPlay: boolean;
+  onPlay: (section: Section) => void;
+  reveal?: (node: HostInstance) => void;
+}
+
+/**
+ * The lyrics with each chord printed over the word it falls on, and sections as headings. With
+ * `syllables`, each line's syllable count sits at its right; with `stresses`, its stressed syllables
+ * show under it (src/core/words.ts). With `follow`, the part playing is marked and scrolled into view,
+ * and a heading linked to a section plays from it.
+ *
+ * `chordText` turns a chord into what's shown (capo shapes or numbers, src/core/chords.ts `showChord`);
+ * `scale` makes everything larger (the performance view). `onLine` makes each sung line tappable, and
+ * `lineNote` and `after` put something at a line's end and under it (other versions of the line).
+ */
+export function ChordSheet({
+  lyrics,
+  syllables = false,
+  stresses = false,
+  chordText = (chord: string) => chord,
+  follow,
+  scale = 1,
+  onLine,
+  lineNote,
+  after,
+}: {
+  lyrics: string;
+  syllables?: boolean;
+  stresses?: boolean;
+  chordText?: (chord: string) => string;
+  follow?: Follow;
+  scale?: number;
+  onLine?: (index: number) => void;
+  lineNote?: (raw: string, index: number) => string | null;
+  after?: (index: number) => React.ReactNode;
+}) {
+  const c = useColors();
+  const current = useRef<HostInstance>(null);
+  const blocks = lyricBlocks(lyrics);
+  const playing = follow && follow.at !== null ? lyricsAt({ lyrics, sections: follow.sections }, follow.at) : null;
+  const linked = follow ? blockSections({ lyrics, sections: follow.sections }, blocks) : [];
+  const playingHeading = playing?.heading ?? null;
+  const reveal = follow?.reveal;
+  const wordSize = lyricSize * scale;
+  const chordSize = size.small * scale;
+
+  useEffect(() => {
+    if (playingHeading !== null && current.current && reveal) reveal(current.current);
+  }, [playingHeading, reveal]);
+
+  if (!lyrics.trim()) {
+    return <Text style={{ color: c.inkFaint, fontSize: size.body }}>No lyrics yet. Switch to Edit to write some.</Text>;
+  }
+
+  const lines = lyrics.split('\n');
+  // The lines in groups: what comes before the first heading, then each heading with its lines.
+  const groups: { from: number; to: number; block: number | null }[] = [];
+  const firstHeading = blocks.length > 0 ? blocks[0].heading : lines.length;
+  if (firstHeading > 0) groups.push({ from: 0, to: firstHeading, block: null });
+  blocks.forEach((b, n) => groups.push({ from: b.heading, to: b.end, block: n }));
+
+  return (
+    <View style={{ gap: space.xs * scale }}>
+      {groups.map((g) => {
+        const isPlaying = g.block !== null && blocks[g.block].heading === playingHeading;
+        return (
+          <View
+            key={g.from}
+            ref={isPlaying ? current : undefined}
+            collapsable={false}
+            style={{
+              gap: space.xs * scale,
+              borderLeftWidth: 3,
+              borderLeftColor: isPlaying ? c.accent : 'transparent',
+              backgroundColor: isPlaying ? c.accentSoft : 'transparent',
+              borderRadius: radius.sm,
+              marginLeft: -space.sm,
+              paddingLeft: space.sm - 3,
+              paddingRight: space.xs,
+            }}
+          >
+            {lines.slice(g.from, g.to).map((raw, k) => (
+              <React.Fragment key={g.from + k}>
+                {sheetLine(raw, g.from + k, g.block !== null ? linked[g.block] : null)}
+                {after?.(g.from + k)}
+              </React.Fragment>
+            ))}
+          </View>
+        );
+      })}
+    </View>
+  );
+
+  function sheetLine(raw: string, i: number, section: Section | null) {
+    const line = parseLine(raw);
+    if (line.kind === 'blank') return <View style={{ height: space.md * scale }} />;
+    if (line.kind === 'section') {
+      const heading = (
+        <Text style={{ color: c.inkSoft, fontSize: size.small * scale, fontWeight: weight.bold, textTransform: 'uppercase', letterSpacing: 0.8 }}>{line.name}</Text>
+      );
+      if (!section || !follow) return <View style={{ marginTop: space.sm }}>{heading}</View>;
+      return (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Play from ${section.name}`}
+          disabled={!follow.canPlay}
+          onPress={() => follow.onPlay(section)}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.sm, opacity: pressed ? 0.6 : 1 })}
+        >
+          {heading}
+          {follow.canPlay ? <Icon name="play.fill" color={c.accent} size={12} fallback="▶" /> : null}
+        </Pressable>
+      );
+    }
+    const hasChords = line.segments.some((s) => s.chord);
+    // Each word can wrap on its own; a chord stays with the first word after it.
+    const pieces: { chord: string | null; text: string }[] = [];
+    for (const seg of line.segments) {
+      const words = seg.text.match(/\S+\s*|\s+/g) ?? [''];
+      words.forEach((w, n) => pieces.push({ chord: n === 0 ? seg.chord : null, text: w }));
+    }
+    const words = (
+      <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        {pieces.map((p, n) => (
+          <View key={n}>
+            {hasChords ? (
+              <Text style={{ color: c.chord, fontSize: chordSize, fontWeight: weight.bold, minHeight: chordSize * 1.4, paddingRight: p.chord ? space.xs : 0 }}>
+                {p.chord ? chordText(p.chord) : ' '}
+              </Text>
+            ) : null}
+            <Text style={{ color: c.ink, fontSize: wordSize, lineHeight: wordSize * 1.4 }}>{p.text.replace(/ /g, '\u00A0')}</Text>
+          </View>
+        ))}
+      </View>
+    );
+    const count = syllables ? lineSyllables(raw) : 0;
+    const marks = stresses ? stressMarks(lineStresses(raw)) : '';
+    const note = lineNote?.(raw, i) ?? null;
+    const row = (
+      <View style={{ gap: 2 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
+          {words}
+          {note ? <Text style={{ color: c.accent, fontSize: size.small, lineHeight: wordSize * 1.4 }}>{note}</Text> : null}
+          {syllables && count > 0 ? (
+            <Text style={{ width: 28, textAlign: 'right', color: c.inkFaint, fontSize: size.small, lineHeight: wordSize * 1.4, fontVariant: ['tabular-nums'] }}>{count}</Text>
+          ) : null}
+        </View>
+        {marks ? (
+          <Text accessibilityLabel={`Stresses: ${marks.replace(/●/g, 'strong ').replace(/○/g, 'weak ').replace(/·/g, 'unknown ').trim()}`} style={{ color: c.inkFaint, fontSize: size.tiny, letterSpacing: 2 }}>
+            {marks}
+          </Text>
+        ) : null}
+      </View>
+    );
+    if (!onLine) return row;
+    return (
+      <Pressable accessibilityRole="button" accessibilityHint="Shows other versions of this line" onPress={() => onLine(i)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+        {row}
+      </Pressable>
+    );
+  }
+}

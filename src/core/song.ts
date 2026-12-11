@@ -1,7 +1,7 @@
 import { newId } from './id';
-import { lyricTextLines } from './chords';
+import { capoOf, lyricTextLines } from './chords';
 import { parseEffects } from './effects';
-import { STATUSES, type Clip, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
+import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
 
 /**
  * Pure changes to a song. Each returns a new song (never edits the one given) with `updatedAt` set
@@ -35,10 +35,14 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags'>>,
   now: Date,
 ): Song {
-  return touched({ ...song, ...changes }, now);
+  const next = { ...song, ...changes };
+  // No capo is no key at all, so a song without one reads back the same.
+  if ('capo' in changes && !capoOf(changes.capo)) delete next.capo;
+  else if ('capo' in changes) next.capo = capoOf(changes.capo);
+  return touched(next, now);
 }
 
 /** The take's file path inside the song folder: lossless audio (ALAC) in an .m4a by default. */
@@ -67,18 +71,6 @@ export function editTake(song: Song, takeId: string, changes: Partial<Pick<Take,
 /** The clips that play part of this take, across every track. */
 export function clipsUsingTake(song: Song, takeId: string): number {
   return song.tracks.reduce((n, tr) => n + tr.clips.filter((c) => c.takeId === takeId).length, 0);
-}
-
-/** Removes a take and every clip that played it. The caller deletes its file once this is saved. */
-export function removeTake(song: Song, takeId: string, now: Date): Song {
-  return touched(
-    {
-      ...song,
-      takes: song.takes.filter((t) => t.id !== takeId),
-      tracks: song.tracks.map((tr) => ({ ...tr, clips: tr.clips.filter((c) => c.takeId !== takeId) })),
-    },
-    now,
-  );
 }
 
 export function newTrack(name: string, now: Date): Track {
@@ -210,6 +202,76 @@ function marksOf(v: unknown): Pick<Take, 'marks'> {
   return marks.length > 0 ? { marks } : {};
 }
 
+function parseTake(v: unknown, created: string): Take {
+  const t = obj(v);
+  const takeId = str(t.id);
+  return {
+    id: takeId,
+    file: str(t.file, takeFile(takeId)),
+    name: str(t.name, 'Take'),
+    duration: num(t.duration, 0),
+    recordedAt: str(t.recordedAt, created),
+    starred: bool(t.starred),
+    note: str(t.note),
+    ...loopOf(t.loop),
+    ...marksOf(t.marks),
+  };
+}
+
+function parseClip(v: unknown): Clip {
+  const c = obj(v);
+  const clip: Clip = { id: str(c.id), takeId: str(c.takeId), start: num(c.start, 0), offset: num(c.offset, 0), length: num(c.length, 0) };
+  // A fade is kept only when there is one, so a song without fades reads back the same.
+  if (num(c.fadeIn, 0) > 0) clip.fadeIn = num(c.fadeIn, 0);
+  if (num(c.fadeOut, 0) > 0) clip.fadeOut = num(c.fadeOut, 0);
+  return clip;
+}
+
+/** How well lines are known (src/core/memorize.ts), when anything is; nothing otherwise. */
+function recallOf(v: unknown): Pick<Song, 'recall'> {
+  const recall = arr(v)
+    .map((x) => {
+      const r = obj(x);
+      return { id: str(r.id), streak: Math.max(0, Math.round(num(r.streak, 0))), at: str(r.at) };
+    })
+    .filter((r) => r.id);
+  return recall.length > 0 ? { recall } : {};
+}
+
+/** Other versions of lines (src/core/alternates.ts), when there are any; nothing otherwise. */
+function alternatesOf(v: unknown): Pick<Song, 'alternates'> {
+  const alternates = arr(v)
+    .map((x) => {
+      const a = obj(x);
+      return { id: str(a.id), line: str(a.line).trim(), options: arr(a.options).filter((o): o is string => typeof o === 'string' && !!o.trim()) };
+    })
+    .filter((a) => a.id && a.line && a.options.length > 0);
+  return alternates.length > 0 ? { alternates } : {};
+}
+
+/** Deleted takes waiting to be put back (src/core/trash.ts), when there are any; nothing otherwise. */
+function deletedOf(v: unknown, created: string, liveTakes: Set<string>): Pick<Song, 'deletedTakes'> {
+  const deleted: DeletedTake[] = arr(v)
+    .map((x) => {
+      const d = obj(x);
+      const take = parseTake(d.take, created);
+      return {
+        id: take.id,
+        take,
+        clips: arr(d.clips)
+          .map((cv) => {
+            const e = obj(cv);
+            return { trackId: str(e.trackId), trackName: str(e.trackName, 'Track'), clip: parseClip(e.clip) };
+          })
+          .filter((e) => e.trackId && e.clip.id),
+        deletedAt: str(d.deletedAt, created),
+      };
+    })
+    // A take that's back in the list (put back on another device) isn't deleted anymore.
+    .filter((d) => d.id && !liveTakes.has(d.id));
+  return deleted.length > 0 ? { deletedTakes: deleted } : {};
+}
+
 /**
  * Reads `song.json`, filling in anything missing with its default rather than refusing the file:
  * a song edited by an older build, or half-written by a sync, still opens with its recordings.
@@ -221,21 +283,7 @@ export function parseSong(text: string): Song {
   if (!id) throw new Error('This song file has no id.');
   const created = str(raw.createdAt, new Date(0).toISOString());
   const status = STATUSES.includes(raw.status as never) ? (raw.status as Song['status']) : 'idea';
-  const takes: Take[] = arr(raw.takes).map((v) => {
-    const t = obj(v);
-    const takeId = str(t.id);
-    return {
-      id: takeId,
-      file: str(t.file, takeFile(takeId)),
-      name: str(t.name, 'Take'),
-      duration: num(t.duration, 0),
-      recordedAt: str(t.recordedAt, created),
-      starred: bool(t.starred),
-      note: str(t.note),
-      ...loopOf(t.loop),
-      ...marksOf(t.marks),
-    };
-  }).filter((t) => t.id);
+  const takes: Take[] = arr(raw.takes).map((v) => parseTake(v, created)).filter((t) => t.id);
   const takeIds = new Set(takes.map((t) => t.id));
   const tracks: Track[] = arr(raw.tracks).map((v) => {
     const t = obj(v);
@@ -247,14 +295,7 @@ export function parseSong(text: string): Song {
       muted: bool(t.muted),
       solo: bool(t.solo),
       clips: arr(t.clips)
-        .map((cv) => {
-          const c = obj(cv);
-          const clip: Clip = { id: str(c.id), takeId: str(c.takeId), start: num(c.start, 0), offset: num(c.offset, 0), length: num(c.length, 0) };
-          // A fade is kept only when there is one, so a song without fades reads back the same.
-          if (num(c.fadeIn, 0) > 0) clip.fadeIn = num(c.fadeIn, 0);
-          if (num(c.fadeOut, 0) > 0) clip.fadeOut = num(c.fadeOut, 0);
-          return clip;
-        })
+        .map(parseClip)
         // A clip whose take is gone would play nothing; drop it rather than keep a hole.
         .filter((c) => c.id && takeIds.has(c.takeId)),
       ...(t.effects !== undefined ? { effects: parseEffects(t.effects) } : {}),
@@ -267,6 +308,7 @@ export function parseSong(text: string): Song {
     status,
     key: str(raw.key),
     bpm: typeof raw.bpm === 'number' && raw.bpm > 0 ? raw.bpm : null,
+    ...(capoOf(typeof raw.capo === 'number' ? raw.capo : 0) > 0 ? { capo: capoOf(raw.capo as number) } : {}),
     beatsPerBar: Math.max(1, Math.round(num(raw.beatsPerBar, 4))),
     lyrics: str(raw.lyrics),
     notes: str(raw.notes),
@@ -279,6 +321,9 @@ export function parseSong(text: string): Song {
         return { id: str(x.id), name: str(x.name, 'Section'), start: Math.max(0, num(x.start, 0)), end: num(x.end, 0) };
       })
       .filter((x) => x.id && x.end > x.start),
+    ...recallOf(raw.recall),
+    ...alternatesOf(raw.alternates),
+    ...deletedOf(raw.deletedTakes, created, takeIds),
     createdAt: created,
     updatedAt: str(raw.updatedAt, created),
   };
