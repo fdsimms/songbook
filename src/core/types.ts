@@ -12,6 +12,9 @@
  * Every time is in seconds. Dates are ISO strings.
  */
 
+import type { AppearanceSettings } from './appearance';
+import type { SongColorKey } from './songColor';
+
 import type { ChordView } from './chords';
 
 export type SongStatus = 'idea' | 'writing' | 'demo' | 'done';
@@ -161,10 +164,23 @@ export interface Song {
   recall?: LineRecall[];
   /** Other versions of lines of the lyrics (src/core/alternates.ts). Absent is none. */
   alternates?: LineAlternates[];
+  /** The color picked in Song details (src/core/songColor.ts). Absent is the one the song's id gives. */
+  color?: SongColorKey;
   /** Takes deleted in the last 30 days, newest last (src/core/trash.ts). Absent is none. */
   deletedTakes?: DeletedTake[];
+  /** Things to work on next time it's played, in the order added (src/core/workOn.ts). Absent is none. */
+  workOn?: WorkItem[];
   createdAt: string;
   updatedAt: string;
+}
+
+/** Something to work on in a song ("rushed the second chorus"), shown when it's played until it's fixed. */
+export interface WorkItem {
+  id: string;
+  text: string;
+  addedAt: string;
+  /** When it was checked off as fixed. Absent while it's still open. */
+  fixedAt?: string;
 }
 
 /** What the song list shows, read from each song's file without keeping the whole song around. */
@@ -175,6 +191,10 @@ export interface SongSummary {
   takeCount: number;
   trackCount: number;
   updatedAt: string;
+  /** The song's color, picked or given by its id (src/core/songColor.ts `songColorOf`). */
+  color: SongColorKey;
+  /** The newest take, for playing it from the song list; null when there's none. */
+  latestTake: { file: string; duration: number } | null;
   /** The first line of the lyrics with chords taken out, for the row. */
   firstLine: string;
   /** Every line of the lyrics with chords taken out, blank lines and section names left out, for search. */
@@ -192,6 +212,27 @@ export interface Setlist {
   name: string;
   /** In playing order. A song can be in it twice; one deleted since is skipped when shown. */
   songIds: string[];
+  /** Notes on the set as a whole ("ran long, cut a song"); empty when there are none. */
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type AlbumKind = 'album' | 'ep';
+
+/** An album or EP: songs in track order, kept in the songs folder (`Albums/<id>.json`, src/core/album.ts). */
+export interface Album {
+  version: 1;
+  id: string;
+  name: string;
+  kind: AlbumKind;
+  /** In track order, each song once. One deleted since is skipped when shown. */
+  songIds: string[];
+  notes: string;
+  /** When it comes out or came out, as a calendar day ("2027-05-01", `dayKeyOf`); null when not set. */
+  releaseDate: string | null;
+  /** The cover art's file name, beside the album's own file in `Albums`; null when there's none. */
+  cover: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -221,6 +262,8 @@ export interface Settings {
   songSort: SongSort;
   /** Text size in the performance view, as a multiple of the usual (src/core/perform.ts `PERFORM_SIZES`). */
   performSize: number;
+  /** Light or dark, the fonts and the text size (src/core/appearance.ts). */
+  appearance: AppearanceSettings;
 }
 
 export type SongSort = 'edited' | 'title' | 'status';

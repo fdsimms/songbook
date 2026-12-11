@@ -9,16 +9,17 @@ import { useDiscardUntouched } from '../../state/useDiscardUntouched';
 import { useSong } from '../../state/useSong';
 import { UNTITLED } from '../../core/song';
 import { useTransport } from '../../state/useTransport';
-import { Empty, Icon, IconButton, Segmented } from '../kit';
+import { Empty, Icon, IconButton } from '../kit';
 import { LayersPane } from '../song/LayersPane';
 import { LyricsPane } from '../song/LyricsPane';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
 import { TunerPanel } from '../song/Tuner';
-import { MoreMenu } from '../MoreMenu';
 import { TakesPane } from '../song/TakesPane';
 import { errorDetail } from '../../core/failure';
 import { formatTime } from '../../core/timeline';
-import { radius, size, space, tabular, useColors, useIsWide } from '../theme';
+import { songColorOf } from '../../core/songColor';
+import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
+import { radius, size, space, SongColorContext, tabular, useColors, useIsWide } from '../theme';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
 
@@ -33,7 +34,14 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
   const insets = useSafeAreaInsets();
   const wide = useIsWide();
   const { storage, settings, updateSettings, refresh } = useApp();
-  const { song, missing, saveError, change, undo, redo, canUndo, canRedo, flush } = useSong(id);
+  const { song, missing, saveError, change, undo, redo, canUndo, canRedo, flush, reload } = useSong(id);
+  const focused = useIsFocused();
+  // Coming back from the performance view shows what was added to To work on there.
+  const wasFocused = useRef(focused);
+  useEffect(() => {
+    if (focused && !wasFocused.current) void reload();
+    wasFocused.current = focused;
+  }, [focused, reload]);
   useDiscardUntouched(id, storage, flush, refresh);
   const transport = useTransport({ song, change, storage, settings });
   const [tab, setTab] = useState<Tab>(startTab ?? 'lyrics');
@@ -62,7 +70,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
       { input: 'z', modifiers: ['command', 'shift'], title: 'Redo', unlessTyping: true, run: () => !busy && redo() },
     ],
     // Not while another song is on top of this one ("Record an idea" opens one over it).
-    { active: useIsFocused() && !!song },
+    { active: focused && !!song },
   );
 
   async function print() {
@@ -98,45 +106,42 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
     ]);
   }
 
-  const header = (
-    <Stack.Screen
-      options={{
-        title: song?.title ?? '',
-        // Leaving mid-recording would cut the take short; stop first.
-        headerBackVisible: !busy,
-        gestureEnabled: !busy,
-        headerRight: () =>
-          song ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <IconButton icon="arrow.uturn.backward" label="Undo" color={c.accent} disabled={busy || !canUndo} onPress={undo} fallback="↶" />
-              <IconButton icon="arrow.uturn.forward" label="Redo" color={c.accent} disabled={busy || !canRedo} onPress={redo} fallback="↷" />
-              <MoreMenu
-                label="More"
-                items={[
-                  { title: 'Speed and key', onPress: () => setPracticeOpen((o) => !o) },
-                  { title: 'Tuner', onPress: () => setTunerOpen(true) },
-                  // Saves first: the performance view reads the song from its file.
-                  { title: 'Perform', onPress: () => void flush().then(() => router.push({ pathname: '/perform/[id]', params: { id: song.id } })) },
-                  // The web preview's print would print the page itself.
-                  ...(Platform.OS === 'web' ? [] : [{ title: 'Print or save as PDF', onPress: () => void print() }]),
-                  { title: 'Delete song', destructive: true, disabled: busy, onPress: confirmDelete },
-                ]}
-              />
-            </View>
-          ) : null,
-      }}
-    />
+  // Leaving mid-recording would cut the take short; stop first.
+  const lock = <Stack.Screen options={{ gestureEnabled: !busy }} />;
+  const actions = song ? (
+    <>
+      <HeaderButton icon="arrow.uturn.backward" label="Undo" onBand disabled={busy || !canUndo} onPress={undo} fallback="↶" />
+      <HeaderButton icon="arrow.uturn.forward" label="Redo" onBand disabled={busy || !canRedo} onPress={redo} fallback="↷" />
+      <HeaderMenu
+        label="More"
+        onBand
+        items={[
+          { title: 'Speed and key', onPress: () => setPracticeOpen((o) => !o) },
+          { title: 'Tuner', onPress: () => setTunerOpen(true) },
+          // Saves first: the performance view reads the song from its file.
+          { title: 'Perform', onPress: () => void flush().then(() => router.push({ pathname: '/perform/[id]', params: { id: song.id } })) },
+          // The web preview's print would print the page itself.
+          ...(Platform.OS === 'web' ? [] : [{ title: 'Print or save as PDF', onPress: () => void print() }]),
+          { title: 'Delete song', destructive: true, disabled: busy, onPress: confirmDelete },
+        ]}
+      />
+    </>
+  ) : null;
+  const band = (tabs?: React.ReactNode) => (
+    <ColorBand title={song?.title ?? ''} actions={actions} lockBack={busy}>
+      {tabs}
+    </ColorBand>
   );
 
   if (missing) {
     return (
       <View style={{ flex: 1 }}>
-        {header}
+        {band()}
         <Empty icon="questionmark.folder" fallback="?" title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings." />
       </View>
     );
   }
-  if (!song) return <View style={{ flex: 1 }}>{header}</View>;
+  if (!song) return <View style={{ flex: 1 }}>{band()}</View>;
 
   // A recording's message first; a save that keeps failing stays up until a save succeeds.
   const notice = transport.message ?? saveError;
@@ -184,50 +189,53 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
   if (wide) {
     const side: 'takes' | 'layers' = tab === 'layers' ? 'layers' : 'takes';
     return (
-      <View style={{ flex: 1 }}>
-        {header}
-        {message}
-        {practice}
-        <View style={{ flex: 1, flexDirection: 'row' }}>
-          <View style={{ flex: 4, borderRightWidth: 1, borderRightColor: c.border }}>{lyrics}</View>
-          <View style={{ flex: 5 }}>
-            <View style={{ padding: space.lg, paddingBottom: space.sm }}>
-              <Segmented
-                options={[
-                  { value: 'takes', label: 'Takes' },
-                  { value: 'layers', label: 'Layers' },
-                ]}
-                value={side}
-                onChange={(v) => !busy && setTab(v)}
-              />
-            </View>
-            {recordingSide(side)}
+      <SongColorContext.Provider value={songColorOf(song)}>
+        <View style={{ flex: 1 }}>
+          {lock}
+          {band(
+            <BandTabs
+              options={[
+                { value: 'takes', label: 'Takes' },
+                { value: 'layers', label: 'Layers' },
+              ]}
+              value={side}
+              disabled={busy}
+              onChange={(v) => !busy && setTab(v)}
+            />,
+          )}
+          {message}
+          {practice}
+          <View style={{ flex: 1, flexDirection: 'row' }}>
+            <View style={{ flex: 4, borderRightWidth: 1, borderRightColor: c.border }}>{lyrics}</View>
+            <View style={{ flex: 5, paddingTop: space.sm }}>{recordingSide(side)}</View>
           </View>
         </View>
-      </View>
+      </SongColorContext.Provider>
     );
   }
 
   return (
-    <View style={{ flex: 1 }}>
-      {header}
-      <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.sm }}>
-        <Segmented
-          options={[
-            { value: 'lyrics', label: 'Lyrics' },
-            { value: 'takes', label: 'Takes' },
-            { value: 'layers', label: 'Layers' },
-          ]}
-          value={tab}
-          onChange={setTab}
-        />
+    <SongColorContext.Provider value={songColorOf(song)}>
+      <View style={{ flex: 1 }}>
+        {lock}
+        {band(
+          <BandTabs
+            options={[
+              { value: 'lyrics', label: 'Lyrics' },
+              { value: 'takes', label: 'Takes' },
+              { value: 'layers', label: 'Layers' },
+            ]}
+            value={tab}
+            onChange={setTab}
+          />,
+        )}
+        {message}
+        {practice}
+        {tab === 'lyrics' ? lyrics : recordingSide(tab)}
+        {/* Reading the lyrics while a layer records or the song plays: the stop button stays in reach. */}
+        {tab === 'lyrics' && busy && !transport.clicking ? <NowBar mode={transport.mode} position={transport.position} onStop={() => void transport.stop()} bottom={insets.bottom} /> : null}
       </View>
-      {message}
-      {practice}
-      {tab === 'lyrics' ? lyrics : recordingSide(tab)}
-      {/* Reading the lyrics while a layer records or the song plays: the stop button stays in reach. */}
-      {tab === 'lyrics' && busy && !transport.clicking ? <NowBar mode={transport.mode} position={transport.position} onStop={() => void transport.stop()} bottom={insets.bottom} /> : null}
-    </View>
+    </SongColorContext.Provider>
   );
 }
 

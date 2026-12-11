@@ -24,6 +24,8 @@ export function MoreMenu({
   icon = 'ellipsis.circle',
   fallback = '⋯',
   color,
+  background,
+  diameter,
   title,
   trigger,
 }: {
@@ -32,6 +34,9 @@ export function MoreMenu({
   icon?: SFSymbol;
   fallback?: string;
   color?: string;
+  /** A round button's fill (the buttons at the top of a screen); none by default. */
+  background?: string;
+  diameter?: number;
   title?: string;
   trigger?: (open: () => void) => React.ReactNode;
 }) {
@@ -66,7 +71,11 @@ export function MoreMenu({
 
   return (
     <View ref={anchor} collapsable={false}>
-      {trigger ? trigger(show) : <IconButton icon={icon} label={label} color={color ?? c.accent} onPress={show} fallback={fallback} />}
+      {trigger ? (
+        trigger(show)
+      ) : (
+        <IconButton icon={icon} label={label} color={color ?? c.accent} background={background} diameter={diameter} onPress={show} fallback={fallback} />
+      )}
       {Platform.OS !== 'ios' ? (
         <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
           <Pressable style={{ flex: 1 }} onPress={() => setOpen(false)} accessibilityLabel="Close the menu">

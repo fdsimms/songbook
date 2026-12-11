@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { parseLine } from '../../core/chords';
+import { LyricsFont } from '../AppFont';
 import {
   answerDrill,
   drillLines,
@@ -154,40 +155,42 @@ function LearnLine({
   const words = hideWords(pieces.map((p) => (p.word === null ? '' : p.text)).join(''), level, seed);
   const wordStyle = { fontSize: lyricSize, lineHeight: lyricSize * 1.4 };
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-      {pieces.map((p, n) => {
-        const word = p.word === null ? null : words[p.word];
-        const wordKey = `${keyBase}:w${n}`;
-        const chordKey = `${keyBase}:c${n}`;
-        const wordHidden = !!word?.hidden && !shown.has(wordKey);
-        const chordHidden = hideChords && p.chords.length > 0 && !shown.has(chordKey);
-        const gap = p.text.match(/\s*$/)?.[0] ?? '';
-        const chords = p.chords.map(chordText).join(' ');
-        return (
-          <View key={n}>
-            {hasChords ? (
-              <Pressable
-                disabled={!chordHidden || !onReveal}
-                onPress={() => onReveal?.(chordKey)}
-                accessibilityRole={chordHidden ? 'button' : undefined}
-                accessibilityLabel={chordHidden ? 'Hidden chord. Shows it.' : undefined}
-              >
-                <Text style={{ color: c.chord, fontSize: size.small, fontWeight: weight.bold, minHeight: size.small * 1.4, paddingRight: chords ? space.xs : 0 }}>
-                  {chords ? (chordHidden ? p.chords.map(() => '?').join(' ') : chords) : ' '}
-                </Text>
-              </Pressable>
-            ) : null}
-            {wordHidden && word ? (
-              <Pressable onPress={() => onReveal?.(wordKey)} disabled={!onReveal} accessibilityRole="button" accessibilityLabel="Hidden word. Shows it.">
-                <Text style={{ color: c.inkFaint, ...wordStyle }}>{(word.hint + gap).replace(/ /g, '\u00A0')}</Text>
-              </Pressable>
-            ) : (
-              <Text style={{ color: c.ink, ...wordStyle }}>{p.text.replace(/ /g, '\u00A0')}</Text>
-            )}
-          </View>
-        );
-      })}
-    </View>
+    <LyricsFont>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        {pieces.map((p, n) => {
+          const word = p.word === null ? null : words[p.word];
+          const wordKey = `${keyBase}:w${n}`;
+          const chordKey = `${keyBase}:c${n}`;
+          const wordHidden = !!word?.hidden && !shown.has(wordKey);
+          const chordHidden = hideChords && p.chords.length > 0 && !shown.has(chordKey);
+          const gap = p.text.match(/\s*$/)?.[0] ?? '';
+          const chords = p.chords.map(chordText).join(' ');
+          return (
+            <View key={n}>
+              {hasChords ? (
+                <Pressable
+                  disabled={!chordHidden || !onReveal}
+                  onPress={() => onReveal?.(chordKey)}
+                  accessibilityRole={chordHidden ? 'button' : undefined}
+                  accessibilityLabel={chordHidden ? 'Hidden chord. Shows it.' : undefined}
+                >
+                  <Text style={{ color: c.chord, fontSize: size.small, fontWeight: weight.bold, minHeight: size.small * 1.4, paddingRight: chords ? space.xs : 0 }}>
+                    {chords ? (chordHidden ? p.chords.map(() => '?').join(' ') : chords) : ' '}
+                  </Text>
+                </Pressable>
+              ) : null}
+              {wordHidden && word ? (
+                <Pressable onPress={() => onReveal?.(wordKey)} disabled={!onReveal} accessibilityRole="button" accessibilityLabel="Hidden word. Shows it.">
+                  <Text style={{ color: c.inkFaint, ...wordStyle }}>{(word.hint + gap).replace(/ /g, '\u00A0')}</Text>
+                </Pressable>
+              ) : (
+                <Text style={{ color: c.ink, ...wordStyle }}>{p.text.replace(/ /g, '\u00A0')}</Text>
+              )}
+            </View>
+          );
+        })}
+      </View>
+    </LyricsFont>
   );
 }
 

@@ -228,10 +228,13 @@ export function PanelHeader({ kind, title, onClose, closeLabel = 'Close' }: { ki
   );
 }
 
-/** An on/off switch in the app's accent color, the same everywhere. */
+/** An on/off switch, the same everywhere: in the song's color on a song's screens. */
+// react-native-web draws the on thumb in its own teal unless given activeThumbColor, which SwitchProps doesn't type.
+const webThumb = (color: string) => (Platform.OS === 'web' ? ({ activeThumbColor: color } as object) : {});
+
 export function Switch(props: SwitchProps) {
   const c = useColors();
-  return <NativeSwitch trackColor={{ false: c.fill, true: c.accent }} ios_backgroundColor={c.fill} thumbColor={Platform.OS === 'ios' ? undefined : c.surface} {...props} />;
+  return <NativeSwitch trackColor={{ false: c.fill, true: c.switchOn }} ios_backgroundColor={c.fill} thumbColor={Platform.OS === 'ios' ? undefined : c.surface} {...webThumb(c.surface)} {...props} />;
 }
 
 export function Card({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -564,38 +567,55 @@ export function SearchField({ value, onChangeText, placeholder, label }: { value
   );
 }
 
-/** A row of tags to narrow a list by, with All first; it scrolls sideways when there are many. */
-export function TagFilter({ tags, value, onChange }: { tags: string[]; value: string | null; onChange: (tag: string | null) => void }) {
+/**
+ * Choices as a wrapping row of pills, the picked one in ink: the song list's filters, Scraps' tags,
+ * ear training's drills. `fill` stretches them across the row (a few short choices).
+ */
+export function Pills<T extends string>({ options, value, onChange, fill, label }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; fill?: boolean; label?: (option: string) => string }) {
   const c = useColors();
-  if (tags.length === 0) return null;
-  const chip = (label: string, tag: string | null) => {
-    const on = value === tag;
-    return (
-      <Pressable
-        key={label}
-        accessibilityRole="button"
-        accessibilityState={{ selected: on }}
-        accessibilityLabel={tag ? `Show only ${tag}` : 'Show all'}
-        onPress={() => {
-          tap();
-          onChange(tag);
-        }}
-        style={({ pressed }) => ({
-          backgroundColor: on ? c.accent : c.fill,
-          borderRadius: radius.pill,
-          paddingHorizontal: space.md,
-          paddingVertical: space.xs + 2,
-          opacity: pressed ? 0.7 : 1,
-        })}
-      >
-        <Text style={{ color: on ? c.onAccent : c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
-      </Pressable>
-    );
-  };
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
-      {chip('All', null)}
-      {tags.map((t) => chip(`#${t}`, t))}
-    </ScrollView>
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 }}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={label?.(o.label)}
+            onPress={() => {
+              if (!on) tap();
+              onChange(o.value);
+            }}
+            style={({ pressed }) => ({
+              flex: fill ? 1 : undefined,
+              minHeight: fill ? 38 : 36,
+              paddingHorizontal: space.md + 1,
+              borderRadius: radius.pill,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: on ? c.ink : c.fill,
+              opacity: pressed ? 0.75 : 1,
+            })}
+          >
+            <Text style={{ color: on ? c.bg : c.ink, fontSize: size.small + 1, fontWeight: weight.semibold }}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** A row of tags to narrow a list by, with All first, wrapping onto more lines when there are many. */
+export function TagFilter({ tags, value, onChange }: { tags: string[]; value: string | null; onChange: (tag: string | null) => void }) {
+  if (tags.length === 0) return null;
+  // '' is All: no tag is empty (tags are trimmed and blank ones dropped).
+  return (
+    <Pills
+      options={[{ value: '', label: 'All' }, ...tags.map((t) => ({ value: t, label: `#${t}` }))]}
+      value={value ?? ''}
+      onChange={(v) => onChange(v || null)}
+      label={(l) => (l === 'All' ? 'Show all' : `Show only ${l.slice(1)}`)}
+    />
   );
 }

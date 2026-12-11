@@ -92,13 +92,54 @@
           "image": "./assets/splash.png",
           "imageWidth": 160,
           "resizeMode": "contain",
-          "backgroundColor": "#F6F2EA",
+          "backgroundColor": "#FFFFFF",
           "dark": {
             "image": "./assets/splash-dark.png",
-            "backgroundColor": "#14120F"
+            "backgroundColor": "#141216"
           }
         }
-      ]
+      ],
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/Caveat_400Regular.ttf",
+            "./assets/fonts/Caveat_600SemiBold.ttf",
+            "./assets/fonts/Caveat_700Bold.ttf",
+            "./assets/fonts/CourierPrime_400Regular.ttf",
+            "./assets/fonts/CourierPrime_700Bold.ttf",
+            "./assets/fonts/FamiljenGrotesk_400Regular.ttf",
+            "./assets/fonts/FamiljenGrotesk_600SemiBold.ttf",
+            "./assets/fonts/FamiljenGrotesk_700Bold.ttf",
+            "./assets/fonts/Inter_400Regular.ttf",
+            "./assets/fonts/Inter_600SemiBold.ttf",
+            "./assets/fonts/Inter_700Bold.ttf",
+            "./assets/fonts/Lora_400Regular.ttf",
+            "./assets/fonts/Lora_600SemiBold.ttf",
+            "./assets/fonts/Lora_700Bold.ttf",
+            "./assets/fonts/Manrope_400Regular.ttf",
+            "./assets/fonts/Manrope_600SemiBold.ttf",
+            "./assets/fonts/Manrope_700Bold.ttf",
+            "./assets/fonts/Nunito_400Regular.ttf",
+            "./assets/fonts/Nunito_600SemiBold.ttf",
+            "./assets/fonts/Nunito_700Bold.ttf",
+            "./assets/fonts/SourceSerif4_400Regular.ttf",
+            "./assets/fonts/SourceSerif4_600SemiBold.ttf",
+            "./assets/fonts/SourceSerif4_700Bold.ttf",
+            "./assets/fonts/SpaceGrotesk_400Regular.ttf",
+            "./assets/fonts/SpaceGrotesk_600SemiBold.ttf",
+            "./assets/fonts/SpaceGrotesk_700Bold.ttf"
+          ]
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Tinpan uses a picture you choose as an album's cover art.",
+          "cameraPermission": false
+        }
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": false

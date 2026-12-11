@@ -6,11 +6,12 @@ import { newSetlist, nextSetlistName, setlistSongs } from '../../core/setlist';
 import { useApp } from '../../state/AppState';
 import { useSetlists } from '../../state/useSetlists';
 import { Body, Button, Empty, Icon } from '../kit';
+import { initialOf, SongTile } from '../SongTile';
 import { radius, size, space, useColors, weight } from '../theme';
 import { failureText } from '../../core/failure';
 
-/** Every setlist, newest change first, and a button to start one. */
-export function SetlistsScreen() {
+/** Every setlist, newest change first, each with its songs' colors, and a button to start one, under `top` (the Albums and Setlists tabs). */
+export function SetlistList({ top }: { top: React.ReactNode }) {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -39,10 +40,10 @@ export function SetlistsScreen() {
     <FlatList
       data={setlists ?? []}
       keyExtractor={(s) => s.id}
-      contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.sm, maxWidth: 760, width: '100%', alignSelf: 'center' }}
       ListHeaderComponent={
         <View style={{ gap: space.sm, paddingBottom: space.sm }}>
+          {top}
           <View style={{ flexDirection: 'row' }}>
             <Button title="New setlist" icon="plus" kind="primary" disabled={!storage || !setlists} onPress={() => void add()} />
           </View>
@@ -51,7 +52,8 @@ export function SetlistsScreen() {
       }
       ListEmptyComponent={setlists ? <Empty title="No setlists yet" body="A setlist puts songs in the order you'll play them, and steps through them in the performance view." /> : undefined}
       renderItem={({ item }) => {
-        const count = setlistSongs(item, songs).length;
+        const live = setlistSongs(item, songs);
+        const count = live.length;
         return (
           <Pressable
             accessibilityRole="button"
@@ -71,6 +73,14 @@ export function SetlistsScreen() {
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{item.name}</Text>
               <Text style={{ color: c.inkSoft, fontSize: size.small }}>{count === 1 ? '1 song' : `${count} songs`}</Text>
+              {count > 0 ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, paddingTop: space.sm }}>
+                  {live.slice(0, TILES).map(({ index, song }) => (
+                    <SongTile key={`${index}:${song.id}`} color={song.color} text={initialOf(song.title)} side={26} />
+                  ))}
+                  {count > TILES ? <Text style={{ color: c.inkSoft, fontSize: size.small, alignSelf: 'center' }}>{`and ${count - TILES} more`}</Text> : null}
+                </View>
+              ) : null}
             </View>
             <Icon name="chevron.right" color={c.inkFaint} size={14} fallback="›" />
           </Pressable>
@@ -79,3 +89,6 @@ export function SetlistsScreen() {
     />
   );
 }
+
+/** How many of a setlist's songs show as tiles before the rest are counted. */
+const TILES = 12;

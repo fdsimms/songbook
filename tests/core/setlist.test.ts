@@ -8,6 +8,7 @@ import {
   parseSetlist,
   removeFromSetlist,
   serializeSetlist,
+  setSetlistNotes,
   setlistSongs,
   setlistStep,
 } from '../../src/core/setlist';
@@ -62,12 +63,13 @@ describe('setlistSongs and setlistStep', () => {
 
 describe('parseSetlist', () => {
   it('reads what serializeSetlist writes', () => {
-    const s = list(['a', 'b']);
+    const s = setSetlistNotes(list(['a', 'b']), 'Ran long. Cut a song.', LATER);
+    expect(s.updatedAt).toBe(LATER.toISOString());
     expect(parseSetlist(serializeSetlist(s))).toEqual(s);
   });
 
   it('copes with missing parts and refuses one with no id', () => {
-    expect(parseSetlist('{"id":"x","songIds":["a",3]}')).toMatchObject({ id: 'x', name: 'Setlist', songIds: ['a'] });
+    expect(parseSetlist('{"id":"x","songIds":["a",3]}')).toMatchObject({ id: 'x', name: 'Setlist', songIds: ['a'], notes: '' });
     expect(() => parseSetlist('{"name":"x"}')).toThrow();
   });
 });
@@ -90,6 +92,11 @@ describe('mergeSetlist', () => {
   it('takes the name from whichever side changed it', () => {
     expect(mergeSetlist(base, base, { ...base, name: 'Saturday' }).name).toBe('Saturday');
     expect(mergeSetlist(base, { ...base, name: 'Ours' }, { ...base, name: 'Theirs' }).name).toBe('Ours');
+  });
+
+  it('takes the notes from whichever side changed them', () => {
+    expect(mergeSetlist(base, { ...base, name: 'Ours' }, setSetlistNotes(base, 'Ran long', LATER))).toMatchObject({ name: 'Ours', notes: 'Ran long' });
+    expect(mergeSetlist(base, setSetlistNotes(base, 'Ours', LATER), setSetlistNotes(base, 'Theirs', LATER)).notes).toBe('Ours');
   });
 
   it('keeps a song twice when it was there twice', () => {

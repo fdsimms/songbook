@@ -1,6 +1,7 @@
 import { newId } from './id';
 import { capoOf, lyricTextLines } from './chords';
 import { parseEffects } from './effects';
+import { isSongColorKey, songColorOf } from './songColor';
 import { MIN_CLIP } from './timeline';
 import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
 
@@ -39,7 +40,7 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color'>>,
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
@@ -175,10 +176,19 @@ export function summarize(song: Song): SongSummary {
     takeCount: song.takes.length,
     trackCount: song.tracks.length,
     updatedAt: song.updatedAt,
+    color: songColorOf(song).key,
+    latestTake: latestTake(song),
     firstLine: lyricLines[0] ?? '',
     lyricLines,
     tags: song.tags,
   };
+}
+
+/** The take recorded last, for playing from the song list; null when the song has none. */
+export function latestTake(song: Song): { file: string; duration: number } | null {
+  let latest: Take | null = null;
+  for (const t of song.takes) if (t.duration > 0 && (!latest || t.recordedAt >= latest.recordedAt)) latest = t;
+  return latest ? { file: latest.file, duration: latest.duration } : null;
 }
 
 /** The name of an exported mix: the title, minus what a file name can't hold. */
@@ -262,6 +272,18 @@ function alternatesOf(v: unknown): Pick<Song, 'alternates'> {
   return alternates.length > 0 ? { alternates } : {};
 }
 
+/** What's to work on (src/core/workOn.ts), when there's anything; nothing otherwise. */
+function workOnOf(v: unknown, created: string): Pick<Song, 'workOn'> {
+  const workOn = arr(v)
+    .map((x) => {
+      const w = obj(x);
+      const fixedAt = str(w.fixedAt);
+      return { id: str(w.id), text: str(w.text).trim(), addedAt: str(w.addedAt, created), ...(fixedAt ? { fixedAt } : {}) };
+    })
+    .filter((w) => w.id && w.text);
+  return workOn.length > 0 ? { workOn } : {};
+}
+
 /** Deleted takes waiting to be put back (src/core/trash.ts), when there are any; nothing otherwise. */
 function deletedOf(v: unknown, created: string, liveTakes: Set<string>): Pick<Song, 'deletedTakes'> {
   const deleted: DeletedTake[] = arr(v)
@@ -336,7 +358,9 @@ export function parseSong(text: string): Song {
       .filter((x) => x.id && x.end > x.start),
     ...recallOf(raw.recall),
     ...alternatesOf(raw.alternates),
+    ...(isSongColorKey(raw.color) ? { color: raw.color } : {}),
     ...deletedOf(raw.deletedTakes, created, takeIds),
+    ...workOnOf(raw.workOn, created),
     createdAt: created,
     updatedAt: str(raw.updatedAt, created),
   };
