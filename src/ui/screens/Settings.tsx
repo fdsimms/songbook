@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
 import type { OutputKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { measureRecordingDelay } from '../../state/measure';
-import { Body, Button, Card, Divider, Icon, Label, Segmented, Slider } from '../kit';
+import { Body, Button, Card, Divider, Icon, Label, Segmented, Slider, Switch } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 const OUTPUT_LABEL: Record<OutputKind, string> = {

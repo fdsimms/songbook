@@ -3,13 +3,12 @@ import { Pressable, Text, TextInput, View, type HostInstance } from 'react-nativ
 import { parseLine, transposeKey, transposeLyrics } from '../../core/chords';
 import { blockSections, lyricBlocks, lyricsAt } from '../../core/follow';
 import { editSong } from '../../core/song';
-import { TAP_RESET, tapTempo } from '../../core/timeline';
-import { STATUSES, type Section, type Settings, type Song } from '../../core/types';
+import { type Section, type Settings, type Song } from '../../core/types';
 import { lastWord, lineSyllables } from '../../core/words';
 import type { Transport } from '../../state/useTransport';
-import { Button, Field, Icon, Label, Segmented } from '../kit';
+import { Button, Field, Icon, Label, NudgeRow, Segmented } from '../kit';
 import { RhymePanel } from './RhymePanel';
-import { STATUS_LABEL } from '../StatusBadge';
+import { SongDetails } from './SongDetails';
 import { lyricSize, radius, size, space, useColors, weight } from '../theme';
 
 type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
@@ -46,63 +45,11 @@ export function LyricsPane({
   const currentLine = song.lyrics.slice(lineStart, lineEnd < 0 ? undefined : lineEnd);
   const currentKind = parseLine(currentLine).kind;
   const currentCount = currentKind === 'lyric' ? lineSyllables(currentLine) : 0;
-  const [bpmText, setBpmText] = useState(song.bpm ? String(song.bpm) : '');
   const edit = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
-  // When each Tap tempo tap landed, in seconds; `tapTempo` works the tempo out from the latest.
-  const taps = useRef<number[]>([]);
-  function tapAlong() {
-    const now = Date.now() / 1000;
-    const last = taps.current[taps.current.length - 1];
-    taps.current = last !== undefined && now - last > TAP_RESET ? [now] : [...taps.current.slice(-15), now];
-    const bpm = tapTempo(taps.current);
-    if (bpm === null) return;
-    setBpmText(String(bpm));
-    edit({ bpm });
-  }
 
   return (
     <View style={{ gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
-      <View style={{ gap: space.md }}>
-        <Field label="Title" value={song.title} onChangeText={(title) => edit({ title })} returnKeyType="done" />
-        <View style={{ gap: space.xs }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Where it's at</Text>
-          <Segmented options={STATUSES.map((v) => ({ value: v, label: STATUS_LABEL[v] }))} value={song.status} onChange={(status) => edit({ status })} />
-        </View>
-        <View style={{ flexDirection: 'row', gap: space.md }}>
-          <Field label="Key" optional value={song.key} onChangeText={(key) => edit({ key })} placeholder="e.g. G" autoCapitalize="characters" autoCorrect={false} style={{ flex: 1 }} />
-          <Field
-            label="Tempo (BPM)"
-            optional
-            value={bpmText}
-            onChangeText={(t) => {
-              setBpmText(t);
-              const n = Number(t);
-              edit({ bpm: t.trim() && Number.isFinite(n) && n >= 20 && n <= 300 ? Math.round(n) : null });
-            }}
-            placeholder="e.g. 92"
-            keyboardType="number-pad"
-            style={{ flex: 1 }}
-          />
-        </View>
-        <View style={{ gap: space.xs }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Beats in a bar</Text>
-          <Segmented
-            options={['2', '3', '4', '6'].map((v) => ({ value: v, label: v }))}
-            value={String(song.beatsPerBar)}
-            onChange={(v) => edit({ beatsPerBar: Number(v) })}
-          />
-          {!song.bpm ? <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text> : null}
-        </View>
-        <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
-          <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
-          <Button
-            title={transport.clicking ? 'Stop click' : 'Play click'}
-            icon={transport.clicking ? 'stop.fill' : 'metronome'}
-            disabled={!song.bpm || transport.mode === 'recording'}
-            onPress={() => void (transport.clicking ? transport.stop() : transport.playClick())}
-          />
-        </View>
-      </View>
+      <SongDetails song={song} change={change} transport={transport} />
 
       <View style={{ gap: space.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md }}>
@@ -192,17 +139,16 @@ export function LyricsPane({
               </Text>
             ) : null}
             {/\[[A-G]/.test(song.lyrics) ? (
-              <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
-                <Button
-                  title="Down a half step"
-                  icon="arrow.down"
-                  onPress={() => change((s) => editSong(s, { lyrics: transposeLyrics(s.lyrics, -1), key: transposeKey(s.key, -1) }, new Date()), { now: true })}
-                />
-                <Button
-                  title="Up a half step"
-                  icon="arrow.up"
-                  onPress={() => change((s) => editSong(s, { lyrics: transposeLyrics(s.lyrics, 1), key: transposeKey(s.key, 1) }, new Date()), { now: true })}
-                />
+              <View style={{ marginTop: space.sm }}>
+              <NudgeRow
+                label="Transpose"
+                value={song.key.trim() ? `Key of ${song.key.trim()}` : 'Chords'}
+                buttons={[-1, 1].map((by) => ({
+                  title: by < 0 ? 'Half step down' : 'Half step up',
+                  label: by < 0 ? 'Move the chords down a half step' : 'Move the chords up a half step',
+                  onPress: () => change((s) => editSong(s, { lyrics: transposeLyrics(s.lyrics, by), key: transposeKey(s.key, by) }, new Date()), { now: true }),
+                }))}
+              />
               </View>
             ) : null}
           </>

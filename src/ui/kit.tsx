@@ -6,10 +6,12 @@ import {
   PanResponder,
   Platform,
   Pressable,
+  Switch as NativeSwitch,
   Text,
   TextInput,
   View,
   type StyleProp,
+  type SwitchProps,
   type TextInputProps,
   type TextStyle,
   type ViewStyle,
@@ -92,7 +94,8 @@ export function Button({
           alignItems: 'center',
           justifyContent: 'center',
           gap: space.sm,
-          opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
+          opacity: disabled ? 0.4 : pressed ? 0.75 : 1,
+          transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
         },
         style,
       ]}
@@ -149,22 +152,68 @@ export function IconButton({
   );
 }
 
-/** A value with a row of buttons under it that move it in steps (a clip's position, the playback speed). */
+/**
+ * A value with a stepper under it that moves it in steps (a clip's position, the playback speed): the
+ * buttons sit side by side in one rounded group, smaller than a full button, so several rows fit a panel.
+ */
 export function NudgeRow({ label, value, buttons }: { label: string; value: string; buttons: { title: string; onPress: () => void; label: string }[] }) {
   const c = useColors();
   return (
-    <View style={{ gap: space.xs }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+    <View style={{ gap: space.xs + 2 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
-        <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{value}</Text>
+        <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{value}</Text>
       </View>
-      <View style={{ flexDirection: 'row', gap: space.sm }}>
-        {buttons.map((b) => (
-          <Button key={b.title} title={b.title} accessibilityLabel={b.label} onPress={b.onPress} style={{ flex: 1, paddingHorizontal: space.xs }} />
+      <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, overflow: 'hidden' }}>
+        {buttons.map((b, i) => (
+          <Pressable
+            key={b.title}
+            accessibilityRole="button"
+            accessibilityLabel={b.label}
+            onPress={() => {
+              tap();
+              b.onPress();
+            }}
+            style={({ pressed }) => ({
+              flex: 1,
+              minHeight: 38,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderLeftWidth: i > 0 ? 1 : 0,
+              borderLeftColor: c.border,
+              backgroundColor: pressed ? c.border : 'transparent',
+            })}
+          >
+            <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{b.title}</Text>
+          </Pressable>
         ))}
       </View>
     </View>
   );
+}
+
+/** The top of a panel (a clip's, a track's): what kind of thing it is, its name, and a close button. */
+export function PanelHeader({ kind, title, onClose, closeLabel = 'Close' }: { kind: string; title?: string; onClose: () => void; closeLabel?: string }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Label>{kind}</Label>
+        {title ? (
+          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>
+            {title}
+          </Text>
+        ) : null}
+      </View>
+      <IconButton icon="xmark.circle.fill" label={closeLabel} color={c.inkFaint} diameter={36} onPress={onClose} fallback="×" />
+    </View>
+  );
+}
+
+/** An on/off switch in the app's accent color, the same everywhere. */
+export function Switch(props: SwitchProps) {
+  const c = useColors();
+  return <NativeSwitch trackColor={{ false: c.fill, true: c.accent }} ios_backgroundColor={c.fill} thumbColor={Platform.OS === 'ios' ? undefined : c.surface} {...props} />;
 }
 
 export function Card({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -236,7 +285,11 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
               alignItems: 'center',
               justifyContent: 'center',
               borderRadius: radius.sm - 2,
-              backgroundColor: on ? c.surface : 'transparent',
+              backgroundColor: on ? c.raised : 'transparent',
+              shadowColor: '#000',
+              shadowOpacity: on ? 0.08 : 0,
+              shadowRadius: 2,
+              shadowOffset: { width: 0, height: 1 },
             }}
           >
             <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>{o.label}</Text>
@@ -323,6 +376,10 @@ export function Slider({
           backgroundColor: c.surface,
           borderWidth: 1,
           borderColor: c.border,
+          shadowColor: '#000',
+          shadowOpacity: 0.15,
+          shadowRadius: 3,
+          shadowOffset: { width: 0, height: 1 },
         }}
       />
     </View>

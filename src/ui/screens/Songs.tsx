@@ -2,12 +2,13 @@ import { Stack, useIsFocused, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { editedLabel } from '../../core/dates';
 import { searchSongs } from '../../core/search';
 import type { SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
 import { createSong } from '../../state/startSong';
-import { Body, Button, Empty, IconButton, Segmented } from '../kit';
+import { Body, Button, Empty, Icon, IconButton, Segmented } from '../kit';
 import { InboxCard } from '../InboxCard';
 import { STATUS_LABEL, StatusBadge } from '../StatusBadge';
 import { radius, size, space, useColors, weight } from '../theme';
@@ -77,15 +78,19 @@ export function Songs() {
         contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 + insets.bottom, gap: space.sm, maxWidth: 760, width: '100%', alignSelf: 'center' }}
         ListHeaderComponent={
           <View style={{ gap: space.md, paddingTop: space.sm, paddingBottom: space.sm }}>
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search titles and lyrics"
-              placeholderTextColor={c.inkFaint}
-              clearButtonMode="while-editing"
-              accessibilityLabel="Search songs"
-              style={{ backgroundColor: c.fill, color: c.ink, borderRadius: radius.sm, paddingHorizontal: space.md, minHeight: 40, fontSize: size.body }}
-            />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, borderRadius: radius.sm, paddingLeft: space.md }}>
+              <Icon name="magnifyingglass" color={c.inkFaint} size={15} fallback="⌕" />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search titles and lyrics"
+                placeholderTextColor={c.inkFaint}
+                clearButtonMode="while-editing"
+                returnKeyType="search"
+                accessibilityLabel="Search songs"
+                style={{ flex: 1, color: c.ink, paddingRight: space.md, minHeight: 40, fontSize: size.body }}
+              />
+            </View>
             {songs.length > 0 ? <Segmented options={FILTERS} value={filter} onChange={setFilter} /> : null}
             {error || failed ? <Body style={{ color: c.danger }}>{error ?? failed}</Body> : null}
             <InboxCard />
@@ -129,6 +134,7 @@ export function Songs() {
 /** One song. `line` is a lyric line that matched the search, shown in place of the first line. */
 function SongRow({ song, line, onPress }: { song: SongSummary; line: string | null; onPress: () => void }) {
   const c = useColors();
+  const edited = editedLabel(song.updatedAt, new Date());
   return (
     <Pressable
       onPress={onPress}
@@ -151,6 +157,7 @@ function SongRow({ song, line, onPress }: { song: SongSummary; line: string | nu
           {line ?? song.firstLine}
         </Text>
       ) : null}
+      {edited ? <Text style={{ color: c.inkFaint, fontSize: size.small }}>{edited}</Text> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.xs }}>
         <StatusBadge status={song.status} />
         {song.takeCount > 0 ? <Meta text={plural(song.takeCount, 'take', 'takes')} /> : null}

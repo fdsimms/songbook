@@ -1,27 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongAudio } from '../../../modules/song-audio';
 import { addTake, clipsUsingTake, editTake, removeTake, takeToNewTrack } from '../../core/song';
 import { newId } from '../../core/id';
+import { shortDateTime } from '../../core/dates';
 import { formatTime } from '../../core/timeline';
 import type { Song, Take } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { shareTake } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Divider, Empty, Icon, IconButton, Segmented } from '../kit';
-import { radius, size, space, tabular, useColors, weight } from '../theme';
+import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, Segmented } from '../kit';
+import { size, space, tabular, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TakeMarks } from './TakeMarks';
 import { WriteDown } from './WriteDown';
 
 type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
-
-function when(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
 
 /**
  * Every recording made for the song, newest first, like a voice memo list, with the big record
@@ -189,12 +185,21 @@ function TakeRow({
           diameter={40}
           fallback={playing ? '■' : '▶'}
         />
-        <Pressable onPress={onToggle} style={{ flex: 1, gap: 2 }} accessibilityRole="button" accessibilityHint="Shows more for this take">
-          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
-            {take.name}
-          </Text>
+        <Pressable
+          onPress={onToggle}
+          style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, opacity: pressed ? 0.6 : 1 })}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          accessibilityHint={open ? 'Hides the options for this take' : 'Shows the options for this take'}
+        >
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
+              {take.name}
+            </Text>
+            <Text style={{ color: c.inkFaint, fontSize: size.small }}>{shortDateTime(take.recordedAt)}</Text>
+          </View>
           <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>{formatTime(take.duration)}</Text>
-          <Text style={{ color: c.inkFaint, fontSize: size.small }}>{when(take.recordedAt)}</Text>
+          <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={12} fallback={open ? '⌃' : '⌄'} />
         </Pressable>
         {playing ? <IconButton icon="flag" label="Mark this moment" color={c.accent} onPress={onMark} fallback="⚑" /> : null}
         <IconButton
@@ -222,24 +227,9 @@ function TakeRow({
       <TakeMarks take={take} editing={open} change={change} onPlayFrom={onPlayFrom} disabled={disabled} />
       {take.note && !open ? <Body soft>{take.note}</Body> : null}
       {open ? (
-        <View style={{ gap: space.sm, marginTop: space.xs }}>
-          <TextInput
-            value={take.name}
-            onChangeText={(name) => edit({ name })}
-            accessibilityLabel="Take name"
-            placeholder="e.g. Chorus idea"
-            placeholderTextColor={c.inkFaint}
-            style={{ color: c.ink, fontSize: size.body, backgroundColor: c.bg, borderRadius: radius.sm, paddingHorizontal: space.md, minHeight: 40 }}
-          />
-          <TextInput
-            value={take.note}
-            onChangeText={(note) => edit({ note })}
-            accessibilityLabel="Note"
-            placeholder="Note (optional)"
-            placeholderTextColor={c.inkFaint}
-            multiline
-            style={{ color: c.ink, fontSize: size.body, backgroundColor: c.bg, borderRadius: radius.sm, paddingHorizontal: space.md, paddingVertical: space.sm, minHeight: 40 }}
-          />
+        <View style={{ gap: space.md, marginTop: space.xs }}>
+          <Field label="Name" value={take.name} onChangeText={(name) => edit({ name })} placeholder="e.g. Chorus idea" returnKeyType="done" />
+          <Field label="Note" optional value={take.note} onChangeText={(note) => edit({ note })} placeholder="e.g. Good feel, flat on the high note" multiline />
           <WriteDown song={song} take={take} storage={storage} change={change} />
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button title="Add to Layers" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />

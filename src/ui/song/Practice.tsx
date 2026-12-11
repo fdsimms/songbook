@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { isAsRecorded, nudgeShift, nudgeSpeed, shiftLabel, shiftedKey, speedLabel, AS_RECORDED } from '../../core/speed';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Icon, NudgeRow } from '../kit';
+import { Body, Button, Card, Icon, NudgeRow, PanelHeader } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /**
@@ -16,10 +16,7 @@ export function PracticePanel({ transport, songKey, onDone }: { transport: Trans
   const key = shiftedKey(songKey, p.shift);
   return (
     <Card style={{ padding: space.lg, gap: space.lg, marginHorizontal: space.lg, marginBottom: space.sm }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Speed and key</Text>
-        <Button title="Done" kind="ghost" onPress={onDone} />
-      </View>
+      <PanelHeader kind="Practice" title="Speed and key" onClose={onDone} closeLabel="Close speed and key" />
       <NudgeRow
         label="Speed"
         value={speedLabel(p.speed)}

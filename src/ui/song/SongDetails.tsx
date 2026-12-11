@@ -1,0 +1,113 @@
+import React, { useRef, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { editSong } from '../../core/song';
+import { TAP_RESET, tapTempo } from '../../core/timeline';
+import { STATUSES, type Song } from '../../core/types';
+import type { Transport } from '../../state/useTransport';
+import { Button, Field, Icon, Segmented } from '../kit';
+import { STATUS_LABEL } from '../StatusBadge';
+import { radius, size, space, useColors, weight } from '../theme';
+
+type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+
+/** How a time signature is usually written for this many beats in a bar. */
+const METER: Record<number, string> = { 2: '2/4', 3: '3/4', 4: '4/4', 6: '6/8' };
+
+/**
+ * The song's title, status, key, tempo and beats in a bar, at the top of the Lyrics tab. Once a song
+ * has lyrics they fold into one row of badges, so the words are what the tab opens on; the row opens
+ * them again. A new song starts with them open.
+ */
+export function SongDetails({ song, change, transport }: { song: Song; change: Change; transport: Transport }) {
+  const c = useColors();
+  const [open, setOpen] = useState(!song.lyrics.trim());
+  const [bpmText, setBpmText] = useState(song.bpm ? String(song.bpm) : '');
+  const edit = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
+  // When each Tap tempo tap landed, in seconds; `tapTempo` works the tempo out from the latest.
+  const taps = useRef<number[]>([]);
+  function tapAlong() {
+    const now = Date.now() / 1000;
+    const last = taps.current[taps.current.length - 1];
+    taps.current = last !== undefined && now - last > TAP_RESET ? [now] : [...taps.current.slice(-15), now];
+    const bpm = tapTempo(taps.current);
+    if (bpm === null) return;
+    setBpmText(String(bpm));
+    edit({ bpm });
+  }
+
+  const clickButton = (
+    <Button
+      title={transport.clicking ? 'Stop click' : 'Play click'}
+      icon={transport.clicking ? 'stop.fill' : 'metronome'}
+      disabled={!song.bpm || transport.mode === 'recording'}
+      onPress={() => void (transport.clicking ? transport.stop() : transport.playClick())}
+    />
+  );
+
+  if (!open) {
+    const badges = [
+      STATUS_LABEL[song.status],
+      song.key.trim() ? `Key of ${song.key.trim()}` : null,
+      song.bpm ? `${song.bpm} BPM` : null,
+      METER[song.beatsPerBar] ?? `${song.beatsPerBar} beats a bar`,
+    ].filter((b): b is string => !!b);
+    return (
+      <View style={{ gap: space.sm }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Song details: ${badges.join(', ')}. Shows them to change.`}
+          onPress={() => setOpen(true)}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, opacity: pressed ? 0.6 : 1 })}
+        >
+          <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 }}>
+            {badges.map((b) => (
+              <View key={b} style={{ backgroundColor: c.fill, borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 4 }}>
+                <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{b}</Text>
+              </View>
+            ))}
+          </View>
+          <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>Details</Text>
+          <Icon name="chevron.down" color={c.accent} size={12} fallback="⌄" />
+        </Pressable>
+        {transport.clicking ? <View style={{ flexDirection: 'row' }}>{clickButton}</View> : null}
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ gap: space.md }}>
+      <Field label="Title" value={song.title} onChangeText={(title) => edit({ title })} returnKeyType="done" />
+      <View style={{ gap: space.xs }}>
+        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Where it's at</Text>
+        <Segmented options={STATUSES.map((v) => ({ value: v, label: STATUS_LABEL[v] }))} value={song.status} onChange={(status) => edit({ status })} />
+      </View>
+      <View style={{ flexDirection: 'row', gap: space.md }}>
+        <Field label="Key" optional value={song.key} onChangeText={(key) => edit({ key })} placeholder="e.g. G" autoCapitalize="characters" autoCorrect={false} style={{ flex: 1 }} />
+        <Field
+          label="Tempo (BPM)"
+          optional
+          value={bpmText}
+          onChangeText={(t) => {
+            setBpmText(t);
+            const n = Number(t);
+            edit({ bpm: t.trim() && Number.isFinite(n) && n >= 20 && n <= 300 ? Math.round(n) : null });
+          }}
+          placeholder="e.g. 92"
+          keyboardType="number-pad"
+          style={{ flex: 1 }}
+        />
+      </View>
+      <View style={{ gap: space.xs }}>
+        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Beats in a bar</Text>
+        <Segmented options={['2', '3', '4', '6'].map((v) => ({ value: v, label: v }))} value={String(song.beatsPerBar)} onChange={(v) => edit({ beatsPerBar: Number(v) })} />
+        {!song.bpm ? <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text> : null}
+      </View>
+      <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', alignItems: 'center' }}>
+        <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
+        {clickButton}
+        <View style={{ flex: 1 }} />
+        <Button title="Done" kind="ghost" accessibilityLabel="Fold the song details away" onPress={() => setOpen(false)} />
+      </View>
+    </View>
+  );
+}

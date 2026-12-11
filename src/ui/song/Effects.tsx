@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Switch, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ECHO_BEATS, EQ_RANGE, REVERB_KINDS, REVERB_LABEL, echoTimeLabel, effectsOf } from '../../core/effects';
 import type { Track, TrackEffects } from '../../core/types';
-import { Body, Label, Segmented, Slider } from '../kit';
+import { Body, Label, Segmented, Slider, Switch } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 /**

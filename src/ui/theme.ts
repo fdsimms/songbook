@@ -10,6 +10,8 @@ const light = {
   bg: '#F6F2EA',
   surface: '#FFFFFF',
   fill: '#ECE6DA',
+  /** What sits on top of `fill`: the picked choice in a segmented control. */
+  raised: '#FFFFFF',
   ink: '#1F1B16',
   inkSoft: '#655D52',
   inkFaint: '#9A9184',
@@ -28,6 +30,7 @@ const dark: typeof light = {
   bg: '#14120F',
   surface: '#1E1B17',
   fill: '#2A2620',
+  raised: '#4A443A',
   ink: '#F3EEE6',
   inkSoft: '#BDB4A6',
   inkFaint: '#857C70',
