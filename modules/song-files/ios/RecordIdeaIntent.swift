@@ -12,10 +12,10 @@ import Foundation
 //
 // The intent decides nothing about recording. It leaves a request in the App Group and opens the app;
 // the app takes the request (SongFilesModule `takeRecordRequest`, src/state/useRecordRequests.ts),
-// makes a new idea and starts recording, the same as "Record an idea" on the song list.
+// and opens Scraps recording, the same as "Record an idea" on the song list.
 struct RecordIdeaIntent: AppIntent {
   static let title: LocalizedStringResource = "Record an idea"
-  static let description = IntentDescription("Opens Tinpan and starts recording a new idea.")
+  static let description = IntentDescription("Opens Tinpan and starts recording an idea into Scraps.")
   // Deprecated in iOS 26 for supportedModes below; kept for iOS 18 to 25.
   static let openAppWhenRun: Bool = true
   @available(iOS 26.0, *)

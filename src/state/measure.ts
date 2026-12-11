@@ -3,6 +3,7 @@ import { MEASURE_BPM, MEASURE_CLICKS, extraFromMeasured, measureDelay } from '..
 import { AS_RECORDED, playbackSpeed } from '../core/speed';
 import type { OutputKind } from '../core/types';
 import type { Storage } from './storage';
+import { engineLoaded } from './engineLoad';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -22,6 +23,7 @@ export async function measureRecordingDelay(storage: Storage): Promise<MeasureRe
   }
   const beat = 60 / MEASURE_BPM;
   const clicks = Array.from({ length: MEASURE_CLICKS }, (_, i) => ({ time: 0.6 + i * beat, accent: true }));
+  engineLoaded(null);
   await engine.load([], []);
   // At real speed whatever a song screen last played at, or the clicks would arrive late.
   const { rate, cents } = playbackSpeed(AS_RECORDED, 'record');

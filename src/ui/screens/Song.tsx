@@ -22,7 +22,7 @@ type Tab = 'lyrics' | 'takes' | 'layers';
  * (the Mac, an iPad) the lyrics sit on the left beside the other two, so the words are in view while
  * recording.
  */
-export function SongScreen({ id, startRecording, startTab }: { id: string; startRecording: boolean; startTab?: 'takes' | 'layers' }) {
+export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 'layers' }) {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -30,9 +30,8 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
   const { storage, settings, updateSettings, refresh } = useApp();
   const { song, missing, change, flush } = useSong(id);
   const transport = useTransport({ song, change, storage, settings });
-  const [tab, setTab] = useState<Tab>(startRecording ? 'takes' : startTab ?? 'lyrics');
+  const [tab, setTab] = useState<Tab>(startTab ?? 'lyrics');
   const [practiceOpen, setPracticeOpen] = useState(false);
-  const started = useRef(false);
   const lyricsScroll = useRef<ScrollViewInstance>(null);
   const lyricsContent = useRef<HostInstance>(null);
   // Scrolls the lyrics so a part that's started playing is in view, a little below the top.
@@ -41,14 +40,6 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
     if (!content) return;
     node.measureLayout(content, (_x, y) => lyricsScroll.current?.scrollTo({ y: Math.max(0, y - space.xxl), animated: true }), () => undefined);
   }, []);
-
-  // "Record an idea" on the song list opens a new song and starts recording straight away.
-  useEffect(() => {
-    if (startRecording && song && !started.current) {
-      started.current = true;
-      void transport.recordTake();
-    }
-  }, [startRecording, song, transport]);
 
   const busy = transport.mode !== 'stopped';
 

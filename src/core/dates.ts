@@ -15,17 +15,22 @@ function sameDay(a: Date, b: Date): boolean {
 }
 
 /**
- * When a song was last changed, for its row on the song list: "Edited today at 3:32 PM",
- * "Edited yesterday", "Edited Dec 3", or with the year once it isn't this year. Null for a missing
- * or unreadable date.
+ * When something happened, as said after "Edited" or "Added": "today at 3:32 PM", "yesterday",
+ * "Dec 3", or with the year once it isn't this year. Null for a missing or unreadable date.
  */
-export function editedLabel(iso: string | null | undefined, now: Date): string | null {
+export function relativeDay(iso: string | null | undefined, now: Date): string | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  if (sameDay(d, now)) return `Edited today at ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  if (sameDay(d, now)) return `today at ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  if (sameDay(d, yesterday)) return 'Edited yesterday';
+  if (sameDay(d, yesterday)) return 'yesterday';
   const sameYear = d.getFullYear() === now.getFullYear();
-  return `Edited ${d.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  return d.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+/** When a song was last changed, for its row on the song list: "Edited today at 3:32 PM", "Edited yesterday", "Edited Dec 3". */
+export function editedLabel(iso: string | null | undefined, now: Date): string | null {
+  const when = relativeDay(iso, now);
+  return when ? `Edited ${when}` : null;
 }
