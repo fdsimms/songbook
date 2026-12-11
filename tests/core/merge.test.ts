@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mergeSong } from '../../src/core/merge';
+import { Library, MemoryFiles } from '../../src/core/library';
+import { mergeSong, rebaseOnSave } from '../../src/core/merge';
 import { addClip, addTake, editSong, editTake, newSong, removeTake, takeToNewTrack } from '../../src/core/song';
 import type { Song, Take } from '../../src/core/types';
 
@@ -84,3 +85,32 @@ describe('mergeSong', () => {
   });
 });
 
+
+describe('rebaseOnSave', () => {
+  const T3 = new Date(2026, 11, 11, 12, 7);
+
+  it("keeps the other device's change when more was typed while a merging save was written", async () => {
+    const lib = new Library(new MemoryFiles(), '/songs');
+    const b = await lib.saveSong(base(), null);
+    // The Mac saves a new tempo.
+    await lib.saveSong(editSong(b, { bpm: 80 }, T1), b);
+    // The phone saves a title, which merges with the Mac's tempo, and lyrics are typed while it writes.
+    const sent = editSong(b, { title: 'New title' }, T2);
+    const written = await lib.saveSong(sent, b);
+    expect(written.bpm).toBe(80);
+    const typed = editSong(sent, { lyrics: 'more words' }, T3);
+    const held = rebaseOnSave(sent, written, typed);
+    expect([held.title, held.bpm, held.lyrics]).toEqual(['New title', 80, 'more words']);
+    // The next save, based on what was written, keeps all three.
+    const next = await lib.saveSong(held, written);
+    expect([next.title, next.bpm, next.lyrics]).toEqual(['New title', 80, 'more words']);
+    expect((await lib.loadSong(b.id))?.bpm).toBe(80);
+  });
+
+  it('is what was written when nothing more was typed', () => {
+    const b = base();
+    const sent = editSong(b, { title: 'x' }, T1);
+    const written = mergeSong(b, sent, editSong(b, { bpm: 90 }, T2));
+    expect(rebaseOnSave(sent, written, sent)).toBe(written);
+  });
+});

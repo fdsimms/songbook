@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongAudio } from '../../../modules/song-audio';
@@ -26,12 +26,30 @@ type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
  * as lyrics, or deleted. A moment can be marked while a take records or plays (src/core/marks.ts).
  * Once any take is starred, the list can be narrowed to the starred ones.
  */
-export function TakesPane({ song, change, transport, storage }: { song: Song; change: Change; transport: Transport; storage: Storage | null }) {
+export function TakesPane({
+  song,
+  change,
+  flush,
+  transport,
+  storage,
+}: {
+  song: Song;
+  change: Change;
+  /** Writes the song now (`useSong`); the song as written, or null when that failed. */
+  flush: () => Promise<Song | null>;
+  transport: Transport;
+  storage: Storage | null;
+}) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState<string | null>(null);
   const [strays, setStrays] = useState<string[]>([]);
+  const [recovering, setRecovering] = useState(false);
+  // Set at once, so a second tap before the button shows it's busy does nothing.
+  const recoveringNow = useRef(false);
   const [starredOnly, setStarredOnly] = useState(false);
+  // Files of deleted takes, kept until the song without them is saved: not strays meanwhile.
+  const deleting = useRef(new Set<string>());
   const anyStarred = song.takes.some((t) => t.starred);
   // Unstarring the last starred take shows every take again, rather than an empty list.
   const onlyStarred = starredOnly && anyStarred;
@@ -44,7 +62,7 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
     let live = true;
     storage.library
       .strayRecordings(song)
-      .then((s) => live && setStrays(s))
+      .then((s) => live && setStrays(s.filter((f) => !deleting.current.has(f))))
       .catch(() => undefined);
     return () => {
       live = false;
@@ -52,7 +70,9 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
   }, [storage, song, recording]);
 
   async function recoverStrays() {
-    if (!storage || !SongAudio) return;
+    if (!storage || !SongAudio || recoveringNow.current) return;
+    recoveringNow.current = true;
+    setRecovering(true);
     const engine = SongAudio;
     const now = new Date();
     const found: Take[] = [];
@@ -66,8 +86,29 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
         // Unreadable: leave it in the folder.
       }
     }
-    change((s) => found.reduce((acc, t) => addTake(acc, t, now), s), { now: true });
+    // Never two takes for one file: deleting one would delete the other's recording.
+    change((s) => found.reduce((acc, t) => (acc.takes.some((x) => x.file === t.file) ? acc : addTake(acc, t, now)), s), { now: true });
     setStrays([]);
+    recoveringNow.current = false;
+    setRecovering(false);
+  }
+
+  /**
+   * Takes the take out of the song, and deletes its file once the song without it is saved. A save
+   * that fails leaves the file, so the take can still be played if the song file still lists it.
+   */
+  async function deleteTake(take: Take) {
+    const file = take.file;
+    deleting.current.add(file);
+    change((s) => removeTake(s, take.id, new Date()), { now: true });
+    try {
+      const saved = await flush();
+      if (storage && saved && !saved.takes.some((t) => t.file === file)) await storage.library.removeFile(song.id, file);
+    } catch {
+      // Left in the folder; it's offered back with the other strays.
+    } finally {
+      deleting.current.delete(file);
+    }
   }
 
   return (
@@ -78,7 +119,7 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
             <Body>
               {strays.length === 1 ? "1 recording in this song's folder isn't in its list." : `${strays.length} recordings in this song's folder aren't in its list.`}
             </Body>
-            <Button title="Add them back" icon="arrow.uturn.backward" onPress={() => void recoverStrays()} />
+            <Button title="Add them back" icon="arrow.uturn.backward" busy={recovering} onPress={() => void recoverStrays()} />
           </Card>
         ) : null}
         {song.takes.length > 0 ? (
@@ -108,6 +149,7 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
                   onPlayFrom={(at) => void transport.playTake(take, at)}
                   onMark={transport.mark}
                   change={change}
+                  onDelete={() => void deleteTake(take)}
                   storage={storage}
                 />
               </View>
@@ -132,6 +174,7 @@ function TakeRow({
   onPlayFrom,
   onMark,
   change,
+  onDelete,
   storage,
 }: {
   song: Song;
@@ -145,6 +188,7 @@ function TakeRow({
   onPlayFrom: (at: number) => void;
   onMark: () => void;
   change: Change;
+  onDelete: () => void;
   storage: Storage | null;
 }) {
   const c = useColors();
@@ -155,18 +199,13 @@ function TakeRow({
 
   function confirmDelete() {
     const used = clipsUsingTake(song, take.id);
-    const remove = () => {
-      change((s) => removeTake(s, take.id, new Date()), { now: true });
-      // The file goes once the song no longer lists it.
-      if (storage) void storage.library.removeFile(song.id, take.file).catch(() => undefined);
-    };
-    if (Platform.OS === 'web') return remove();
+    if (Platform.OS === 'web') return onDelete();
     Alert.alert(
       `Delete ${take.name}?`,
       used > 0 ? `It's also used ${used === 1 ? 'once' : `${used} times`} in Layers, and those clips will be removed too. This can't be undone.` : "This can't be undone.",
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: remove },
+        { text: 'Delete', style: 'destructive', onPress: onDelete },
       ],
     );
   }

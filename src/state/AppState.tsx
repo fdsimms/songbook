@@ -15,7 +15,8 @@ interface AppValue {
   /** Set when storage couldn't be opened at all. */
   error: string | null;
   settings: Settings;
-  updateSettings(changes: Partial<Settings>): Promise<void>;
+  /** Changes settings; a function gets the settings as they are when it runs, for a change made after an await. */
+  updateSettings(changes: Partial<Settings> | ((current: Settings) => Partial<Settings>)): Promise<void>;
   /** Turns iCloud Drive on or off, moving the songs. Returns what happened, for Settings to say. */
   setICloud(on: boolean): Promise<{ moved: number; left: number }>;
   songs: SongSummary[];
@@ -76,8 +77,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, [refresh]);
 
-  const updateSettings = useCallback(async (changes: Partial<Settings>) => {
-    const next = { ...settingsRef.current, ...changes };
+  const updateSettings = useCallback(async (changes: Partial<Settings> | ((current: Settings) => Partial<Settings>)) => {
+    const next = { ...settingsRef.current, ...(typeof changes === 'function' ? changes(settingsRef.current) : changes) };
+    settingsRef.current = next;
     setSettings(next);
     await saveSettings(next);
   }, []);

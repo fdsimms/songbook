@@ -38,9 +38,10 @@ export function Deleted() {
 
   function emptyAll() {
     const go = async () => {
-      if (!storage) return;
+      if (!storage || !songs) return;
       try {
-        await storage.library.emptyDeleted();
+        // Only the songs shown: one deleted on the other device since stays until it has been seen.
+        await storage.library.emptyDeleted(songs.map((s) => s.id));
         await load();
       } catch (e) {
         setError(failureText("Couldn't delete the songs.", e));

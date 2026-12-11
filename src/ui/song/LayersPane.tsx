@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useIsFocused } from 'expo-router';
 import { Alert, PanResponder, Platform, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { newId } from '../../core/id';
@@ -126,7 +127,7 @@ export function LayersPane({
       { input: ' ', title: loopSection ? `Play ${loopSection.name} on a loop, or stop` : 'Play or stop', unlessTyping: true, run: () => void (running ? transport.stop() : transport.playSong(undefined, loopSection)) },
       { input: 'r', modifiers: ['command'], title: 'Record a layer', run: () => (recording ? void transport.stop() : running ? undefined : startRecording()) },
     ],
-    { priority: 1 },
+    { priority: 1, active: useIsFocused() },
   );
 
   function addSectionAtPlayhead() {

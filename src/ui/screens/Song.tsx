@@ -1,4 +1,4 @@
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useIsFocused, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Text, View, type HostInstance, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -51,7 +51,8 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
       { input: 'escape', title: 'Stop', unlessTyping: true, run: () => void transport.stop() },
       { input: 'm', title: 'Mark this moment', unlessTyping: true, run: transport.mark },
     ],
-    { active: !!song },
+    // Not while another song is on top of this one ("Record an idea" opens one over it).
+    { active: useIsFocused() && !!song },
   );
 
   function confirmDelete() {
@@ -137,7 +138,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
 
   const recordingSide = (which: 'takes' | 'layers') =>
     which === 'takes' ? (
-      <TakesPane song={song} change={change} transport={transport} storage={storage} />
+      <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} />
     ) : (
       <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} />
     );

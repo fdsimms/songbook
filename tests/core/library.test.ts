@@ -81,8 +81,18 @@ describe('Library', () => {
     await lib.restoreSong(s.id);
     expect((await lib.listSongs()).songs.map((d) => d.title)).toEqual(['Gone']);
     await lib.deleteSong(s.id);
-    await lib.emptyDeleted();
+    await lib.emptyDeleted([s.id]);
     expect(await lib.deletedSongs()).toEqual([]);
+  });
+
+  it('empties only the deleted songs it is given', async () => {
+    const { lib } = setup();
+    const shown = await lib.saveSong(newSong('Shown', NOW), null);
+    const later = await lib.saveSong(newSong('Deleted on the Mac since', NOW), null);
+    await lib.deleteSong(shown.id);
+    await lib.deleteSong(later.id);
+    await lib.emptyDeleted([shown.id]);
+    expect((await lib.deletedSongs()).map((d) => d.title)).toEqual(['Deleted on the Mac since']);
   });
 });
 

@@ -38,10 +38,9 @@ export function transcriptLines(words: readonly HeardWord[]): string[] {
     const text = w.text.trim();
     if (!text) continue;
     const pause = w.at - lastEnd;
-    if (line.length > 0 && (pause >= LINE_PAUSE || line.length >= LONGEST_LINE)) {
-      end();
-      if (pause >= VERSE_PAUSE) lines.push('');
-    }
+    if (line.length > 0 && (pause >= LINE_PAUSE || line.length >= LONGEST_LINE)) end();
+    // Also after a line a full stop already ended.
+    if (line.length === 0 && pause >= VERSE_PAUSE && lines.length > 0) lines.push('');
     line.push(text);
     lastEnd = w.at + w.length;
     if (/[.?!]$/.test(text) && line.length >= 3) end();

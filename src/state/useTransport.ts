@@ -494,9 +494,13 @@ export function useTransport(args: {
     if (!engine) return;
     const a = engine.addListener('onLevel', (e) => setLevel(e.level));
     const b = engine.addListener('onStopped', (e) => {
-      void stop().then(() =>
-        setMessage(e.reason === 'interrupted' ? 'Recording stopped because another app needed the sound (a call, say). What was recorded is saved.' : 'Playback stopped because headphones were connected or disconnected.'),
-      );
+      // Read before stopping: it says whether there was a recording to save.
+      const recording = latest.current.mode === 'recording';
+      const what = recording ? 'Recording' : 'Playback';
+      const why = e.reason === 'interrupted' ? 'another app needed the sound (a call, say)' : 'headphones were connected or disconnected';
+      // Said before stopping, so that a recording that then fails to save says so instead.
+      setMessage(`${what} stopped because ${why}.${recording ? ' What was recorded is saved.' : ''}`);
+      void stop();
     });
     return () => {
       a.remove();
