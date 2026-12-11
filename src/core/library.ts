@@ -3,6 +3,7 @@ import { EAR_FILE, EAR_FOLDER, NO_PROGRESS, mergeProgress, parseProgress, serial
 import { mergeConflict, mergeSong } from './merge';
 import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
+import { MIX_LOUDNESS, type MixLoudness } from './mixdown';
 import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './song';
 import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
@@ -89,11 +90,20 @@ export const DEFAULT_SETTINGS: Settings = {
   syllables: false,
   stresses: false,
   chordView: 'chords',
-  levelMix: true,
+  mixLoudness: 'streaming',
+  mixLossless: false,
+  stemSound: 'mix',
   songSort: 'edited',
   performSize: DEFAULT_PERFORM_SIZE,
   appearance: DEFAULT_APPEARANCE,
 };
+
+/** The mix loudness, or what the old "Make the mix a usual loudness" switch (`levelMix`) comes to. */
+function parseMixLoudness(raw: Partial<Settings> & { levelMix?: unknown }): MixLoudness {
+  if (typeof raw.mixLoudness === 'string' && (MIX_LOUDNESS as readonly string[]).includes(raw.mixLoudness)) return raw.mixLoudness;
+  if (raw.levelMix === false) return 'asis';
+  return DEFAULT_SETTINGS.mixLoudness;
+}
 
 export function parseSettings(text: string | null): Settings {
   if (!text) return DEFAULT_SETTINGS;
@@ -115,7 +125,9 @@ export function parseSettings(text: string | null): Settings {
       syllables: typeof raw.syllables === 'boolean' ? raw.syllables : DEFAULT_SETTINGS.syllables,
       stresses: typeof raw.stresses === 'boolean' ? raw.stresses : DEFAULT_SETTINGS.stresses,
       chordView: raw.chordView === 'shapes' || raw.chordView === 'numbers' ? raw.chordView : DEFAULT_SETTINGS.chordView,
-      levelMix: typeof raw.levelMix === 'boolean' ? raw.levelMix : DEFAULT_SETTINGS.levelMix,
+      mixLoudness: parseMixLoudness(raw),
+      mixLossless: typeof raw.mixLossless === 'boolean' ? raw.mixLossless : DEFAULT_SETTINGS.mixLossless,
+      stemSound: raw.stemSound === 'dry' || raw.stemSound === 'mix' ? raw.stemSound : DEFAULT_SETTINGS.stemSound,
       songSort: raw.songSort === 'title' || raw.songSort === 'status' ? raw.songSort : DEFAULT_SETTINGS.songSort,
       performSize: typeof raw.performSize === 'number' && raw.performSize > 0 ? Math.max(PERFORM_SIZES[0], Math.min(PERFORM_SIZES[PERFORM_SIZES.length - 1], raw.performSize)) : DEFAULT_SETTINGS.performSize,
       appearance: parseAppearance(raw.appearance && typeof raw.appearance === 'object' ? (raw.appearance as unknown as Record<string, unknown>) : {}),

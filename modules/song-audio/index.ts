@@ -1,5 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 import type { NativeEffects } from '../../src/core/effects';
+import type { MasterPlan, MixMeasure } from '../../src/core/mixdown';
 
 /** modules/song-audio/ios/SongAudioModule.swift. Null where it isn't built in (the web preview). */
 
@@ -31,6 +32,11 @@ export interface NativeSegment {
   gainFrom?: number;
   gainTo?: number;
 }
+
+export type ExportFormat = 'aac' | 'lossless' | 'wav';
+
+/** The rate every mix is rendered at: SongAudioModule.swift's `exportRate`. Change one, change the other. */
+export const EXPORT_RATE = 48000;
 
 export interface NativeClick {
   time: number;
@@ -80,12 +86,23 @@ export interface SongAudioNative {
   /** Writes base64 16-bit mono PCM at `rate` to a new temporary file, as a recording is written; returns its path. */
   writeSamples(samples: string, rate: number): Promise<string>;
   /**
-   * Mixes the segments of the clips into `<temp>/Exports/<name>.m4a` and returns its path. `gain` scales
-   * the whole mix (src/core/mixdown.ts `levelGain`); `lossless` makes it ALAC instead of AAC.
+   * Mixes the segments of the clips into `<temp>/Exports/<name>` and returns its path, with what was
+   * written measured (`measure`). `master` is the gain and limiter on the whole mix (src/core/mixdown.ts
+   * `masterPlan`). `format`: AAC or ALAC in an .m4a, or 32-bit float WAV (stems, which can't clip).
+   * `kWeights` is src/core/loudness.ts `kWeightingList` at `EXPORT_RATE`.
    */
-  export(clips: NativeClip[], mix: NativeMix[], length: number, name: string, segments: NativeSegment[], gain: number, lossless: boolean): Promise<string>;
-  /** The loudest sample (0 to 1, or more where it would clip) the same mix would have. */
-  measureMix(clips: NativeClip[], mix: NativeMix[], length: number, segments: NativeSegment[]): Promise<number>;
+  export(
+    clips: NativeClip[],
+    mix: NativeMix[],
+    length: number,
+    name: string,
+    segments: NativeSegment[],
+    master: MasterPlan,
+    format: ExportFormat,
+    kWeights: number[],
+  ): Promise<MixMeasure & { path: string }>;
+  /** The same mix measured without writing it: its loudest sample (over 1 where it would clip) and its 100 ms K-weighted mean squares. */
+  measure(clips: NativeClip[], mix: NativeMix[], length: number, segments: NativeSegment[], master: MasterPlan, kWeights: number[]): Promise<MixMeasure>;
   /** Starts sending the microphone for the tuner (`onSamples`). Does nothing while the transport runs. */
   startTuner(): Promise<void>;
   stopTuner(): Promise<void>;

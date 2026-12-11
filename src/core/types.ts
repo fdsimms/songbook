@@ -16,6 +16,7 @@ import type { AppearanceSettings } from './appearance';
 import type { SongColorKey } from './songColor';
 
 import type { ChordView } from './chords';
+import type { MixLoudness, StemSound } from './mixdown';
 
 export type SongStatus = 'idea' | 'writing' | 'demo' | 'done';
 
@@ -256,8 +257,12 @@ export interface Settings {
   stresses: boolean;
   /** How the chord sheet shows chords: as written, as capo shapes, or as numbers (src/core/chords.ts). */
   chordView: ChordView;
-  /** Bring Share mix to a usual loudness (src/core/mixdown.ts `levelGain`). */
-  levelMix: boolean;
+  /** How loud Share mix comes out (src/core/mixdown.ts `masterPlan`). */
+  mixLoudness: MixLoudness;
+  /** Share mix as lossless audio (ALAC) rather than the smaller AAC. */
+  mixLossless: boolean;
+  /** How shared stems sound (src/core/mixdown.ts `stemsPlan`). */
+  stemSound: StemSound;
   /** How the song list is ordered (src/core/search.ts `sortSongs`). */
   songSort: SongSort;
   /** Text size in the performance view, as a multiple of the usual (src/core/perform.ts `PERFORM_SIZES`). */

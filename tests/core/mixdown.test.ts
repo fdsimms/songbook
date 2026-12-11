@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { addMerge, levelGain, LEVEL_TARGET, mergedName, mergeGain, mergePlan, MOST_GAIN } from '../../src/core/mixdown';
+import { fromDb, toDb } from '../../src/core/loudness';
+import {
+  addMerge,
+  CEILING_DB,
+  correctedPlan,
+  dbLabel,
+  masterPlan,
+  mergedName,
+  mergeGain,
+  mergePlan,
+  mixReport,
+  MOST_GAIN_DB,
+  planGainDb,
+  stemName,
+  stemsPlan,
+  type MixMeasure,
+} from '../../src/core/mixdown';
+import { DEFAULT_EFFECTS } from '../../src/core/effects';
 import { newSong } from '../../src/core/song';
 import type { Clip, Song, Take, Track } from '../../src/core/types';
 
@@ -18,23 +35,131 @@ function song(tracks: Track[], takes: Take[]): Song {
   return { ...newSong('T', NOW), tracks, takes };
 }
 
-describe('levelGain', () => {
-  it('raises a quiet mix to the target', () => {
-    expect(levelGain(0.445)).toBeCloseTo(2);
+/** A measure of steady sound at `lufs` for 10 seconds, with its loudest sample at `peakDb`. */
+function measure(lufs: number, peakDb: number): MixMeasure {
+  return { peak: fromDb(peakDb), blocks: Array.from({ length: 100 }, () => Math.pow(10, (lufs + 0.691) / 10)) };
+}
+
+describe('masterPlan', () => {
+  it('as mixed, leaves a mix alone unless it would clip', () => {
+    expect(masterPlan('asis', measure(-20, -3))).toEqual({ limiter: false, preGain: 0, gain: 1 });
+    expect(masterPlan('asis', measure(-10, 3)).gain).toBeCloseTo(0.99 / fromDb(3));
   });
-  it('raises a very quiet one only so far', () => {
-    expect(levelGain(0.01)).toBe(MOST_GAIN);
+
+  it('turns a quiet mix up to the target when its peaks stay under the ceiling', () => {
+    const plan = masterPlan('streaming', measure(-20, -10));
+    expect(plan.limiter).toBe(false);
+    expect(toDb(plan.gain)).toBeCloseTo(6);
   });
-  it('brings one that would clip down', () => {
-    expect(levelGain(1.78) * 1.78).toBeCloseTo(LEVEL_TARGET);
+
+  it('turns a mix down to the target', () => {
+    const plan = masterPlan('streaming', measure(-8, -0.5));
+    expect(plan.limiter).toBe(false);
+    expect(toDb(plan.gain)).toBeCloseTo(-6);
   });
-  it('leaves one already close alone', () => {
-    expect(levelGain(0.95)).toBe(1);
-    expect(levelGain(1)).toBe(1);
+
+  it('runs the limiter when the gain would push peaks past the ceiling, with the gain going in before it', () => {
+    const plan = masterPlan('loud', measure(-16, -3));
+    expect(plan.limiter).toBe(true);
+    expect(planGainDb(plan)).toBeCloseTo(7);
+    expect(plan.preGain).toBeCloseTo(7 - CEILING_DB);
+    expect(toDb(plan.gain)).toBeCloseTo(CEILING_DB);
   });
-  it('leaves silence alone', () => {
-    expect(levelGain(0)).toBe(1);
-    expect(levelGain(NaN)).toBe(1);
+
+  it('turns a very quiet mix up only so far', () => {
+    expect(planGainDb(masterPlan('streaming', measure(-60, -40)))).toBeCloseTo(MOST_GAIN_DB);
+  });
+
+  it('leaves a mix too short or silent to measure at its own level', () => {
+    expect(masterPlan('streaming', { peak: 0, blocks: [] })).toEqual({ limiter: false, preGain: 0, gain: 1 });
+  });
+});
+
+describe('correctedPlan', () => {
+  it('turns a limited mix up by what it came out short of the target', () => {
+    const first = measure(-16, -3);
+    const plan = masterPlan('loud', first);
+    const fixed = correctedPlan('loud', plan, first, measure(-9.8, -1))!;
+    expect(fixed.limiter).toBe(true);
+    expect(planGainDb(fixed)).toBeCloseTo(7.8);
+  });
+
+  it('has nothing to correct without the limiter, or as mixed', () => {
+    const first = measure(-20, -10);
+    expect(correctedPlan('streaming', masterPlan('streaming', first), first, measure(-14, -4))).toBeNull();
+    expect(correctedPlan('asis', masterPlan('asis', first), first, first)).toBeNull();
+  });
+});
+
+describe('mixReport', () => {
+  it('says what was written, and how far the limiter pulled the loudest moment down', () => {
+    const first = measure(-16, -3);
+    const plan = masterPlan('loud', first);
+    const report = mixReport(plan, first, measure(-9, -1));
+    expect(report.loudness).toBeCloseTo(-9);
+    expect(report.peakDb).toBeCloseTo(-1);
+    expect(report.limited).toBeCloseTo(-3 + 7 - CEILING_DB);
+  });
+
+  it("has no limiter line when it didn't run, and no loudness for silence", () => {
+    const report = mixReport({ limiter: false, preGain: 0, gain: 1 }, { peak: 0, blocks: [] }, { peak: 0, blocks: [] });
+    expect(report).toEqual({ loudness: null, peakDb: null, limited: null });
+  });
+});
+
+describe('dbLabel', () => {
+  it('shows one decimal with a real minus sign', () => {
+    expect(dbLabel(-14)).toBe('−14.0');
+    expect(dbLabel(-0.96)).toBe('−1.0');
+    expect(dbLabel(2.54)).toBe('2.5');
+    expect(dbLabel(-0.01)).toBe('0.0');
+  });
+});
+
+describe('stemsPlan', () => {
+  const s = {
+    ...song(
+      [
+        track('gtr', [clip('c1', 'a', 4, 10)], { volume: 0.5, pan: -0.4, muted: true, effects: { ...DEFAULT_EFFECTS, reverb: { on: true, kind: 'hall', amount: 0.5 } } }),
+        track('vox', [clip('c2', 'b', 6, 8)], { solo: true }),
+        track('empty', []),
+      ],
+      [take('a', 10), take('b', 8)],
+    ),
+    title: 'Porch Light',
+  };
+
+  it('makes one file per picked track with clips, all from the start and as long as the longest', () => {
+    const plan = stemsPlan(s, ['gtr', 'vox', 'empty'], 'mix')!;
+    expect(plan.stems.map((x) => x.name)).toEqual(['Porch Light - 01 gtr', 'Porch Light - 02 vox']);
+    // The guitar's hall rings on 3 seconds past its end at 14.
+    expect(plan.length).toBe(17);
+    expect(plan.stems[0].schedule.map((c) => [c.trackId, c.start])).toEqual([['gtr', 4]]);
+    expect(plan.stems[1].schedule.map((c) => [c.trackId, c.start])).toEqual([['vox', 6]]);
+  });
+
+  it("as in the mix, keeps each track's volume, pan and effects, whatever mute and solo say", () => {
+    const [gtr] = stemsPlan(s, ['gtr'], 'mix')!.stems;
+    expect(gtr.mix).toHaveLength(1);
+    expect(gtr.mix[0]).toMatchObject({ trackId: 'gtr', gain: 0.5, pan: -0.4, reverbOn: true });
+  });
+
+  it('as recorded, has no volume, pan or effects, and no reverb tail', () => {
+    const plan = stemsPlan(s, ['gtr'], 'dry')!;
+    expect(plan.stems[0].mix[0]).toMatchObject({ trackId: 'gtr', gain: 1, pan: 0, reverbOn: false, echoOn: false, compOn: false });
+    expect(plan.length).toBe(14);
+  });
+
+  it('is nothing when no picked track has a clip', () => {
+    expect(stemsPlan(s, ['empty'], 'mix')).toBeNull();
+    expect(stemsPlan(s, [], 'mix')).toBeNull();
+  });
+});
+
+describe('stemName', () => {
+  it("numbers the track after the song, and keeps out what a file name can't hold", () => {
+    expect(stemName('Porch Light', 3, 'Vocal')).toBe('Porch Light - 03 Vocal');
+    expect(stemName('A/B', 12, 'Lead: take 2')).toBe('A-B - 12 Lead- take 2');
   });
 });
 

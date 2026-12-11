@@ -3,14 +3,13 @@ import { useIsFocused } from 'expo-router';
 import { Alert, PanResponder, Platform, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { newId } from '../../core/id';
-import { failureText } from '../../core/failure';
 import { addSection, newSection } from '../../core/loop';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, removeTrack, replaceClip } from '../../core/song';
 import { barBeat, fadesOf, formatTenths, formatTime, moveClip, rulerStep, setFade, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
-import { shareMix } from '../../state/share';
 import { MergePanel } from './MergePanel';
+import { SharePanel } from './SharePanel';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
@@ -72,21 +71,6 @@ export function LayersPane({
   const scrollX = useRef(0);
   const recordFrom = useRef(0);
   const [sharing, setSharing] = useState(false);
-  const [shareNote, setShareNote] = useState<string | null>(null);
-
-  async function share() {
-    if (!storage) return;
-    setSharing(true);
-    setShareNote(null);
-    try {
-      const result = await shareMix(song, storage, settings);
-      if (!result.ok) setShareNote(result.reason);
-    } catch (e) {
-      setShareNote(failureText("Couldn't make the mix.", e));
-    } finally {
-      setSharing(false);
-    }
-  }
 
   const recording = transport.mode === 'recording';
   const running = transport.mode !== 'stopped';
@@ -152,7 +136,7 @@ export function LayersPane({
               disabled={running}
               onPress={() => change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true })}
             />
-            <Button title="Share mix" icon="square.and.arrow.up" small busy={sharing} disabled={running || song.tracks.length === 0} onPress={() => void share()} />
+            <Button title="Share" icon="square.and.arrow.up" small disabled={song.tracks.length === 0} onPress={() => setSharing((s) => !s)} />
           </View>
           <Stepper
             compact
@@ -163,7 +147,11 @@ export function LayersPane({
           />
         </View>
 
-        {shareNote ? <Body style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}>{shareNote}</Body> : null}
+        {sharing ? (
+          <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}>
+            <SharePanel song={song} storage={storage} settings={settings} updateSettings={updateSettings} disabled={running} onClose={() => setSharing(false)} />
+          </View>
+        ) : null}
         <View style={{ flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
           {/* Track names and their buttons, beside the scrolling timeline. */}
           <View style={{ width: HEADER_W, borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>

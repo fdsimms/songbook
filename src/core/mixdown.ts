@@ -1,32 +1,158 @@
+import { effectsTail, nativeEffects } from './effects';
+import { fromDb, integratedLoudness, toDb } from './loudness';
 import { newId } from './id';
-import { mixLength, mixOf, scheduleOf, type MixEntry, type ScheduledClip } from './timeline';
+import { exportFileName } from './song';
+import { mixLength, mixOf, scheduleOf, songLength, type MixEntry, type ScheduledClip } from './timeline';
 import type { Song, Take, Track } from './types';
 
 /**
- * Mixing tracks down: how loud Share mix comes out, and merging several tracks into one take. The
- * engine (modules/song-audio `export`, `measureMix`) only renders what's worked out here.
+ * Mixing down: how loud Share mix comes out (a gain and a limiter on the whole mix), each track as a
+ * file of its own (stems), and merging several tracks into one take. The engine (modules/song-audio
+ * `export`, `measure`) only renders and measures what's worked out here.
  */
 
-/** Where a leveled mix's loudest moment lands: about 1 dB under the most a file can hold. */
-export const LEVEL_TARGET = 0.89;
-/** The most a quiet mix is raised (about 18 dB), so a near-silent one doesn't become all hiss. */
-export const MOST_GAIN = 8;
+// ==== How loud Share mix comes out ====
 
-/**
- * How much to scale a mix whose loudest sample is `peak` so it comes out at a usual level: a quiet one
- * raised to `LEVEL_TARGET`, one that would clip brought down to it, and one already close left alone.
- */
-export function levelGain(peak: number): number {
-  if (!(peak > 0)) return 1;
-  if (peak < LEVEL_TARGET) return Math.min(MOST_GAIN, LEVEL_TARGET / peak);
-  if (peak > 1) return LEVEL_TARGET / peak;
-  return 1;
+/** How loud Share mix is made: left as mixed, about as loud as streaming services play songs, or louder. */
+export type MixLoudness = 'asis' | 'streaming' | 'loud';
+
+export const MIX_LOUDNESS: readonly MixLoudness[] = ['asis', 'streaming', 'loud'];
+
+/** The integrated loudness (LUFS) each choice aims for. */
+export const LOUDNESS_TARGET: Record<Exclude<MixLoudness, 'asis'>, number> = { streaming: -14, loud: -9 };
+
+/** The most the limiter lets through, in dB under full scale: room for the encoder's own overshoot. */
+export const CEILING_DB = -1;
+
+/** The most a quiet mix is turned up, in dB, so a near-silent one doesn't become all hiss. */
+export const MOST_GAIN_DB = 18;
+
+/** The limiter's own input gain only goes so far either way (Apple's peak limiter, in dB). */
+const LIMITER_RANGE = 40;
+
+/** What the engine does to the whole mix: `preGain` dB into the limiter when it's on, then `gain` (linear) on what comes out. */
+export interface MasterPlan {
+  limiter: boolean;
+  preGain: number;
+  gain: number;
 }
+
+/** What a render of the mix measured: its loudest sample (linear) and its 100 ms K-weighted mean squares (src/core/loudness.ts). */
+export interface MixMeasure {
+  peak: number;
+  blocks: number[];
+}
+
+/** The whole mix untouched. */
+export const PLAIN_MASTER: MasterPlan = { limiter: false, preGain: 0, gain: 1 };
 
 /** How much to scale a merge whose loudest sample is `peak`: only down, and only when it would clip. */
 export function mergeGain(peak: number): number {
   return peak > 1 ? 0.99 / peak : 1;
 }
+
+const clampGain = (db: number) => Math.max(-LIMITER_RANGE, Math.min(MOST_GAIN_DB, db));
+
+/**
+ * The plan for a mix that measured `first` untouched. As mixed, it's only turned down if it would
+ * clip. Otherwise it's turned up or down to the target, and when that would push its loudest moment
+ * past the ceiling the limiter holds it there: the gain goes in before the limiter, which stops at full
+ * scale, and the ceiling comes off after it.
+ */
+export function masterPlan(choice: MixLoudness, first: MixMeasure): MasterPlan {
+  if (choice === 'asis') return { ...PLAIN_MASTER, gain: mergeGain(first.peak) };
+  const loudness = integratedLoudness(first.blocks);
+  const gainDb = Number.isFinite(loudness) ? clampGain(LOUDNESS_TARGET[choice] - loudness) : 0;
+  return planAt(gainDb, first.peak);
+}
+
+function planAt(gainDb: number, peak: number): MasterPlan {
+  if (toDb(peak) + gainDb <= CEILING_DB) return { limiter: false, preGain: 0, gain: fromDb(gainDb) };
+  return { limiter: true, preGain: gainDb - CEILING_DB, gain: fromDb(CEILING_DB) };
+}
+
+/** The gain in dB a plan puts on the mix before anything is held down. */
+export function planGainDb(plan: MasterPlan): number {
+  return plan.limiter ? plan.preGain + CEILING_DB : toDb(plan.gain);
+}
+
+/**
+ * Holding the loudest moments down takes a little off the loudness, so a limited mix is measured again
+ * (`limited`, rendered with `plan`) and turned up by what it came out short. Null when the plan needs no
+ * second look (no limiter, or as mixed).
+ */
+export function correctedPlan(choice: MixLoudness, plan: MasterPlan, first: MixMeasure, limited: MixMeasure): MasterPlan | null {
+  if (choice === 'asis' || !plan.limiter) return null;
+  const loudness = integratedLoudness(limited.blocks);
+  if (!Number.isFinite(loudness)) return null;
+  return planAt(clampGain(planGainDb(plan) + LOUDNESS_TARGET[choice] - loudness), first.peak);
+}
+
+/** What the last mix came out as: its loudness (null when too short or silent to measure), loudest peak in dB, and how far the limiter pulled the loudest moment down (null when it didn't run). */
+export interface MixReport {
+  loudness: number | null;
+  peakDb: number | null;
+  limited: number | null;
+}
+
+/** The report for a mix that measured `first` untouched and `written` as written with `plan`. */
+export function mixReport(plan: MasterPlan, first: MixMeasure, written: MixMeasure): MixReport {
+  const loudness = integratedLoudness(written.blocks);
+  const peakDb = toDb(written.peak);
+  return {
+    loudness: Number.isFinite(loudness) ? loudness : null,
+    peakDb: Number.isFinite(peakDb) ? peakDb : null,
+    limited: plan.limiter ? Math.max(0, toDb(first.peak) + planGainDb(plan) - CEILING_DB) : null,
+  };
+}
+
+/** A level in dB as the report shows it: one decimal, with a real minus sign ("−14.0"). */
+export function dbLabel(db: number): string {
+  const v = Math.round(db * 10) / 10;
+  return (v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
+}
+
+// ==== Each track as a file of its own ====
+
+/** How stems sound: as each track plays in the mix (volume, pan, effects), or as recorded. */
+export type StemSound = 'mix' | 'dry';
+
+export interface StemPlan {
+  trackId: string;
+  /** The file's name, without its extension. */
+  name: string;
+  schedule: ScheduledClip[];
+  mix: MixEntry[];
+}
+
+/**
+ * One file per track in `trackIds` (those with clips, in the song's order), every one starting at the
+ * song's start and running as long as the longest, so they line up wherever they're dropped. Mute and
+ * solo don't apply: these tracks were picked. Null when none of them has a clip.
+ */
+export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSound): { stems: StemPlan[]; length: number } | null {
+  const chosen = song.tracks.filter((t) => trackIds.includes(t.id) && t.clips.length > 0);
+  if (chosen.length === 0) return null;
+  const schedule = scheduleOf(song);
+  let length = songLength(song);
+  const stems = chosen.map((t, i): StemPlan => {
+    const last = t.clips.reduce((m, c) => Math.max(m, c.start + c.length), 0);
+    if (sound === 'mix') length = Math.max(length, last + effectsTail(t, t.volume, song.bpm));
+    const entry: MixEntry =
+      sound === 'mix'
+        ? { trackId: t.id, gain: t.volume, pan: t.pan, ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }
+        : { trackId: t.id, gain: 1, pan: 0, ...nativeEffects(undefined, song.bpm, song.beatsPerBar) };
+    return { trackId: t.id, name: stemName(song.title, i + 1, t.name), schedule: schedule.filter((c) => c.trackId === t.id), mix: [entry] };
+  });
+  return { stems, length };
+}
+
+/** A stem's file name: the song, then the track numbered so they sort in order ("Porch Light - 01 Guitar"). */
+export function stemName(title: string, n: number, trackName: string): string {
+  return exportFileName(`${exportFileName(title)} - ${String(n).padStart(2, '0')} ${trackName}`);
+}
+
+// ==== Merging tracks ====
 
 /** What merging some tracks mixes: those tracks alone, from where their first clip starts. */
 export interface MergePlan {

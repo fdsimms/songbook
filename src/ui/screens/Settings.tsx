@@ -167,15 +167,6 @@ export function SettingsScreen() {
         </Group>
 
         <Group
-          title="Share mix"
-          footer="A quiet mix is turned up and one that would distort is turned down, so it plays at about the level of other songs. The layers themselves don't change."
-        >
-          <Row title="Make the mix a usual loudness">
-            <Switch value={settings.levelMix} onValueChange={(levelMix) => void updateSettings({ levelMix })} accessibilityLabel="Make the mix a usual loudness" />
-          </Row>
-        </Group>
-
-        <Group
           title="Lining up new layers"
           footer={
             <>

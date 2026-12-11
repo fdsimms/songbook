@@ -1,6 +1,7 @@
-import { SongAudio } from '../../modules/song-audio';
+import { EXPORT_RATE, SongAudio } from '../../modules/song-audio';
+import { kWeightingList } from '../core/loudness';
 import { songSegments, withFades } from '../core/loop';
-import { addMerge, mergedName, mergeGain, mergePlan } from '../core/mixdown';
+import { addMerge, mergedName, mergeGain, mergePlan, PLAIN_MASTER } from '../core/mixdown';
 import type { Song } from '../core/types';
 import type { ShareResult } from './share';
 import type { Storage } from './storage';
@@ -19,8 +20,10 @@ export async function mergeTracks(song: Song, trackIds: readonly string[], stora
   const clips = plan.schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
   for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
   const segments = withFades(songSegments(plan.schedule), plan.schedule);
-  const gain = mergeGain(await engine.measureMix(clips, plan.mix, plan.length, segments));
-  const temp = await engine.export(clips, plan.mix, plan.length, `merge-${Date.now()}`, segments, gain, true);
+  const k = kWeightingList(EXPORT_RATE);
+  const { peak } = await engine.measure(clips, plan.mix, plan.length, segments, PLAIN_MASTER, k);
+  const master = { ...PLAIN_MASTER, gain: mergeGain(peak) };
+  const { path: temp } = await engine.export(clips, plan.mix, plan.length, `merge-${Date.now()}`, segments, master, 'lossless', k);
   const duration = await engine.duration(temp);
   const name = mergedName(song.tracks.filter((t) => trackIds.includes(t.id)));
   const now = new Date();

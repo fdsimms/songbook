@@ -50,7 +50,10 @@ synth.
   Screen control, the Action button, Shortcuts and Siri ("Record an idea in Tinpan") open Scraps
   recording, so a quick idea doesn't need a song yet.
 - **Share** a whole song mixed down to one .m4a (mute and solo included), or a single take as recorded.
-  The mix is brought to a usual loudness unless that's off in Settings.
+  The mix can be left as mixed or brought to a streaming loudness (about -14 LUFS) or louder (about -9),
+  with a limiter holding the loudest moments under -1 dB, and says how loud it came out.
+- **Stems**: each track as its own 32-bit float WAV, all starting at the song's start, as they sound in
+  the mix or as recorded, sent together in one share sheet for finishing in another app.
 - **Tuner**: a chromatic tuner for a guitar or a voice, in the song screen's More menu.
 - **Hear yourself** in wired headphones while recording, when that's on in Settings.
 - **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start
