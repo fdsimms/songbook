@@ -127,6 +127,28 @@ export function takeToNewTrack(song: Song, takeId: string, now: Date): Song {
   return addTrack(song, track, now);
 }
 
+/**
+ * Puts a take on a new track wherever another take plays in Layers, with the same timing: a copy of
+ * every clip that plays `fromTakeId`, pointing at `toTakeId` instead. For a synth version, which lines
+ * up with the take it was made from second for second. Unchanged when the first take isn't in Layers.
+ */
+export function layerAlongside(song: Song, fromTakeId: string, toTakeId: string, now: Date): Song {
+  const to = song.takes.find((t) => t.id === toTakeId);
+  if (!to) return song;
+  const clips: Clip[] = [];
+  for (const track of song.tracks) {
+    for (const c of track.clips) {
+      if (c.takeId !== fromTakeId || c.offset >= to.duration) continue;
+      clips.push({ ...c, id: newId(now), takeId: toTakeId, length: Math.min(c.length, to.duration - c.offset) });
+    }
+  }
+  if (clips.length === 0) return song;
+  clips.sort((a, b) => a.start - b.start);
+  const track = newTrack(to.name, now);
+  track.clips = clips;
+  return addTrack(song, track, now);
+}
+
 export function addClip(song: Song, trackId: string, clip: Clip, now: Date): Song {
   return touched(
     { ...song, tracks: song.tracks.map((t) => (t.id === trackId ? { ...t, clips: [...t.clips, clip] } : t)) },

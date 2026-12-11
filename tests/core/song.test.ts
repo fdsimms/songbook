@@ -5,6 +5,7 @@ import {
   editSong,
   exportFileName,
   ideaTitle,
+  layerAlongside,
   newSong,
   nextTakeName,
   nextTrackName,
@@ -14,6 +15,7 @@ import {
   summarize,
   takeToNewTrack,
 } from '../../src/core/song';
+import { addClip, addTrack, newTrack } from '../../src/core/song';
 import type { Take } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 11, 12);
@@ -62,6 +64,39 @@ describe('changes', () => {
     s = removeTake(s, 'a', LATER);
     expect(s.takes).toEqual([]);
     expect(s.tracks[0].clips).toEqual([]);
+  });
+});
+
+describe('layerAlongside', () => {
+  it('puts the new take on a track of its own, wherever the first one plays', () => {
+    let s = addTake(addTake(newSong('A', NOW), take('a'), NOW), { ...take('b', 'Synth of Take 1'), duration: 8 }, NOW);
+    s = addTrack(s, newTrack('Guitar', NOW), NOW);
+    const guitar = s.tracks[0].id;
+    s = addClip(s, guitar, { id: 'c2', takeId: 'a', start: 20, offset: 2, length: 6, fadeIn: 1 }, NOW);
+    s = addClip(s, guitar, { id: 'c1', takeId: 'a', start: 4, offset: 0, length: 8 }, NOW);
+    const out = layerAlongside(s, 'a', 'b', LATER);
+    expect(out.tracks).toHaveLength(2);
+    const synth = out.tracks[1];
+    expect(synth.name).toBe('Synth of Take 1');
+    expect(synth.clips.map(({ id: _id, ...c }) => c)).toEqual([
+      { takeId: 'b', start: 4, offset: 0, length: 8 },
+      { takeId: 'b', start: 20, offset: 2, length: 6, fadeIn: 1 },
+    ]);
+    expect(new Set(synth.clips.map((c) => c.id)).size).toBe(2);
+    expect(synth.clips.every((c) => c.id !== 'c1' && c.id !== 'c2')).toBe(true);
+    expect(out.updatedAt).toBe(LATER.toISOString());
+  });
+
+  it('keeps a clip within the new take when it is a little shorter', () => {
+    let s = addTake(addTake(newSong('A', NOW), take('a'), NOW), { ...take('b'), duration: 7.9 }, NOW);
+    s = takeToNewTrack(s, 'a', NOW);
+    expect(layerAlongside(s, 'a', 'b', LATER).tracks[1].clips[0].length).toBeCloseTo(7.9);
+  });
+
+  it('changes nothing when the first take is not in Layers', () => {
+    const s = addTake(addTake(newSong('A', NOW), take('a'), NOW), take('b'), NOW);
+    expect(layerAlongside(s, 'a', 'b', LATER)).toBe(s);
+    expect(layerAlongside(s, 'a', 'gone', LATER)).toBe(s);
   });
 });
 

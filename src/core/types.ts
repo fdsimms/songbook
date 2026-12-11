@@ -67,11 +67,13 @@ export interface Track {
   muted: boolean;
   solo: boolean;
   clips: Clip[];
-  /** Reverb, echo, EQ and compression on everything the track plays (src/core/effects.ts). Absent is none. */
+  /** Reverb, echo, EQ, compression, distortion and a filter on everything the track plays (src/core/effects.ts). Absent is none. */
   effects?: TrackEffects;
 }
 
 export type ReverbKind = 'room' | 'hall' | 'plate' | 'cathedral';
+
+export type DistortionKind = 'fuzz' | 'lofi' | 'radio' | 'robot';
 
 /** Each effect keeps its settings while off, so turning it back on brings back what was set. */
 export interface TrackEffects {
@@ -83,6 +85,10 @@ export interface TrackEffects {
   eq: { on: boolean; bass: number; treble: number; lowCut: boolean };
   /** `amount` 0 (gentle) to 1 (strong). */
   compression: { on: boolean; amount: number };
+  /** `amount` 0 to 1, from dry to fully distorted. */
+  distortion: { on: boolean; kind: DistortionKind; amount: number };
+  /** A synth's low-pass filter: `brightness` 0 (dark, muffled) to 1 (open), `resonance` 0 to 1 (how much it rings at the cutoff). */
+  filter: { on: boolean; brightness: number; resonance: number };
 }
 
 /** A named stretch of the timeline (a verse, a chorus), to loop while practicing or recording. */

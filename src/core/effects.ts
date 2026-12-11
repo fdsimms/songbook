@@ -1,7 +1,7 @@
-import type { ReverbKind, Track, TrackEffects } from './types';
+import type { DistortionKind, ReverbKind, Track, TrackEffects } from './types';
 
 /**
- * A track's effects: reverb, echo, EQ and compression, applied to everything on the track as it plays
+ * A track's effects: reverb, echo, EQ, compression, distortion and a filter, applied to everything on the track as it plays
  * (and in Share mix, and in the headphones while recording onto it). They change nothing in the
  * recordings, so they can be turned off or changed at any time.
  *
@@ -12,6 +12,10 @@ import type { ReverbKind, Track, TrackEffects } from './types';
 export const REVERB_KINDS: readonly ReverbKind[] = ['room', 'hall', 'plate', 'cathedral'];
 
 export const REVERB_LABEL: Record<ReverbKind, string> = { room: 'Room', hall: 'Hall', plate: 'Plate', cathedral: 'Cathedral' };
+
+export const DISTORTION_KINDS: readonly DistortionKind[] = ['fuzz', 'lofi', 'radio', 'robot'];
+
+export const DISTORTION_LABEL: Record<DistortionKind, string> = { fuzz: 'Fuzz', lofi: 'Lo-fi', radio: 'Radio', robot: 'Robot' };
 
 /** Echo times offered, in beats: an eighth note, a dotted eighth, a quarter note, a half note. */
 export const ECHO_BEATS: readonly number[] = [0.5, 0.75, 1, 2];
@@ -31,6 +35,8 @@ export const DEFAULT_EFFECTS: TrackEffects = {
   echo: { on: false, beats: 0.75, repeats: 0.3, amount: 0.25 },
   eq: { on: false, bass: 0, treble: 0, lowCut: true },
   compression: { on: false, amount: 0.5 },
+  distortion: { on: false, kind: 'fuzz', amount: 0.5 },
+  filter: { on: false, brightness: 0.5, resonance: 0.4 },
 };
 
 const unit = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback);
@@ -44,6 +50,8 @@ export function parseEffects(raw: unknown): TrackEffects {
   const echo = obj(r.echo);
   const eq = obj(r.eq);
   const comp = obj(r.compression);
+  const dist = obj(r.distortion);
+  const filter = obj(r.filter);
   const d = DEFAULT_EFFECTS;
   const db = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(EQ_RANGE, Math.max(-EQ_RANGE, v)) : 0);
   return {
@@ -60,6 +68,12 @@ export function parseEffects(raw: unknown): TrackEffects {
     },
     eq: { on: flag(eq.on, false), bass: db(eq.bass), treble: db(eq.treble), lowCut: flag(eq.lowCut, d.eq.lowCut) },
     compression: { on: flag(comp.on, false), amount: unit(comp.amount, d.compression.amount) },
+    distortion: {
+      on: flag(dist.on, false),
+      kind: DISTORTION_KINDS.includes(dist.kind as DistortionKind) ? (dist.kind as DistortionKind) : d.distortion.kind,
+      amount: unit(dist.amount, d.distortion.amount),
+    },
+    filter: { on: flag(filter.on, false), brightness: unit(filter.brightness, d.filter.brightness), resonance: unit(filter.resonance, d.filter.resonance) },
   };
 }
 
@@ -71,7 +85,7 @@ export function effectsOf(track: Track): TrackEffects {
 /** Whether any effect is on for the track. */
 export function hasEffects(track: Track): boolean {
   const e = effectsOf(track);
-  return e.reverb.on || e.echo.on || e.eq.on || e.compression.on;
+  return e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.distortion.on || e.filter.on;
 }
 
 /** Seconds between echoes: `beats` at the song's tempo (or 120 BPM without one), at most 2 seconds. */
@@ -114,9 +128,47 @@ export interface NativeEffects {
   compThreshold: number;
   compHeadroom: number;
   compGain: number;
+  distortionOn: boolean;
+  /** One of `AVAudioUnitDistortionPreset`'s names. */
+  distortionPreset: 'multiDistortedSquared' | 'multiDecimated2' | 'speechRadioTower' | 'speechAlienChatter';
+  distortionMix: number;
+  filterOn: boolean;
+  /** Where the low-pass filter starts cutting, in Hz. */
+  filterFrequency: number;
+  /** How wide the filter's peak at the cutoff is, in octaves: narrower rings more. */
+  filterBandwidth: number;
 }
 
 const PRESET: Record<ReverbKind, NativeEffects['reverbPreset']> = { room: 'mediumRoom', hall: 'largeHall', plate: 'plate', cathedral: 'cathedral' };
+
+/**
+ * Apple's distortion presets for each kind: squared waveshaping for fuzz, a decimator (fewer samples
+ * and bits) for lo-fi, a band-limited, crackly radio, and a ring modulator for the robot.
+ */
+const DISTORTION_PRESET: Record<DistortionKind, NativeEffects['distortionPreset']> = {
+  fuzz: 'multiDistortedSquared',
+  lofi: 'multiDecimated2',
+  radio: 'speechRadioTower',
+  robot: 'speechAlienChatter',
+};
+
+/** The filter's cutoff at no brightness and at full, in Hz: it sweeps between them on a log scale, the way it's heard. */
+export const FILTER_LOWEST = 150;
+export const FILTER_HIGHEST = 12000;
+/** The filter's bandwidth at no resonance (a gentle slope) and at full (a sharp, ringing peak), in octaves. */
+const FILTER_WIDEST = 2;
+const FILTER_NARROWEST = 0.1;
+
+/** The filter's cutoff for a brightness from 0 to 1, in Hz. */
+export function filterFrequency(brightness: number): number {
+  return FILTER_LOWEST * Math.pow(FILTER_HIGHEST / FILTER_LOWEST, Math.min(1, Math.max(0, brightness)));
+}
+
+/** What a cutoff is called: "450 Hz", "2.4 kHz". */
+export function frequencyLabel(hz: number): string {
+  if (hz < 1000) return `${Math.round(hz / 10) * 10} Hz`;
+  return `${(hz / 1000).toFixed(1).replace(/\.0$/, '')} kHz`;
+}
 
 /** Most of the reverb's mix at full amount: fully wet would lose the voice in it. */
 const REVERB_MAX_MIX = 60;
@@ -148,6 +200,12 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
     compThreshold: threshold,
     compHeadroom: 12 - 8 * squeeze,
     compGain: Math.round(-threshold * 0.4 * 10) / 10,
+    distortionOn: e.distortion.on,
+    distortionPreset: DISTORTION_PRESET[e.distortion.kind],
+    distortionMix: Math.round(e.distortion.amount * 100 * 10) / 10,
+    filterOn: e.filter.on,
+    filterFrequency: Math.round(filterFrequency(e.filter.brightness)),
+    filterBandwidth: Math.round(FILTER_WIDEST * Math.pow(FILTER_NARROWEST / FILTER_WIDEST, e.filter.resonance) * 1000) / 1000,
   };
 }
 
