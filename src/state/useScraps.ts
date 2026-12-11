@@ -6,6 +6,7 @@ import { newScrap, scrapTakeName, type Scrap } from '../core/scraps';
 import { shouldMonitor } from '../core/timeline';
 import type { Take } from '../core/types';
 import { useApp } from './AppState';
+import { engineLoaded } from './engineLoad';
 import type { Storage } from './storage';
 import { NO_ENGINE } from './useTransport';
 
@@ -156,6 +157,7 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
           setMessage("Tinpan can't use the microphone. Turn it on in the Settings app, under Tinpan.");
           return;
         }
+        engineLoaded(null);
         await engine.load([], []);
         await engine.setSpeed(1, 0);
         details.current = ask;
@@ -179,6 +181,7 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
         if (engine.isRunning()) await stop();
         const path = st.library.scrapPath(scrap.audio);
         await st.ensureDownloaded(path);
+        engineLoaded(null);
         await engine.load([{ trackId: 'scrap', path, start: 0, offset: 0, length: scrap.duration }], [{ trackId: 'scrap', gain: 1, pan: 0 }]);
         await engine.setSpeed(1, 0);
         until.current = scrap.duration;

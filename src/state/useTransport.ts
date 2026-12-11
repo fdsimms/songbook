@@ -9,6 +9,7 @@ import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, sched
 import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
 import type { Scrap } from '../core/scraps';
 import type { Section, Settings, Song, Take } from '../core/types';
+import { engineHolds, engineLoaded } from './engineLoad';
 import type { Storage } from './storage';
 
 /**
@@ -115,7 +116,6 @@ export function useTransport(args: {
   // The latest of everything, for callbacks that outlive a render (the poll, engine events).
   const latest = useRef({ song, storage, settings, change, mode, practice });
   latest.current = { song, storage, settings, change, mode, practice };
-  const loadedKey = useRef<string | null>(null);
   const target = useRef<Target | null>(null);
   const playing = useRef<Playing | null>(null);
   const stopping = useRef(false);
@@ -128,13 +128,14 @@ export function useTransport(args: {
       // A clip's file is in the song's folder unless it gives its own absolute `path` (a scrap's recording).
       const native: NativeClip[] = clips.map((c) => ({ ...c, path: c.path ?? st.library.path(s.id, c.file) }));
       const key = JSON.stringify(native);
-      if (key === loadedKey.current) {
+      if (engineHolds(key)) {
         await engine.setMix(mix);
         return;
       }
       for (const path of new Set(native.map((c) => c.path))) await st.ensureDownloaded(path);
+      engineLoaded(null);
       await engine.load(native, mix);
-      loadedKey.current = key;
+      engineLoaded(key);
     },
     [engine],
   );

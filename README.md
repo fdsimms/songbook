@@ -31,8 +31,9 @@ microphone, the songs, and a timeline to line layers up on.
 - **Speed and key**: play the song and its takes slower (down to half speed) without changing the
   pitch, or up to six half steps higher or lower, to learn a part or find a key. Recording, the click
   on its own and Share mix stay at the real speed and key.
-- **Record an idea from anywhere**: a Control Center and Lock Screen control, the Action button,
-  Shortcuts and Siri ("Record an idea in Tinpan") open the app recording a new idea.
+- **Record an idea from anywhere**: Record an idea on the song list (⌘R), a Control Center and Lock
+  Screen control, the Action button, Shortcuts and Siri ("Record an idea in Tinpan") open Scraps
+  recording, so a quick idea doesn't need a song yet.
 - **Share** a whole song mixed down to one .m4a (mute and solo included), or a single take as recorded.
 - **Hear yourself** in wired headphones while recording, when that's on in Settings.
 - **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start
@@ -46,7 +47,7 @@ microphone, the songs, and a timeline to line layers up on.
   scrap's words into the lyrics at the cursor, or a recorded one into Takes, and saves the line being
   written to the bin. A used scrap stays in the bin and says which songs it went into.
 - **Keyboard shortcuts** on the Mac (or with a keyboard): Space plays or stops, ⌘R records, Escape
-  stops, M marks a moment, and on the song list ⌘N starts a song and ⌘R records an idea. Hold ⌘ on an iPad to see them.
+  stops, M marks a moment, and on the song list ⌘N starts a song and ⌘R records an idea (⌘R again on Scraps stops it). Hold ⌘ on an iPad to see them.
 - **iCloud Drive** keeps songs on the iPhone and the Mac in step. Each song is a folder of plain files
   (`song.json` and an `audio/` folder of lossless .m4a recordings) in the Tinpan folder in Files and
   Finder, so a recording can be dragged straight into another app. Scraps are files too, one each,

@@ -1,7 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react';
+import { useIsFocused } from 'expo-router';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { allTags, editScrap, findScraps, newScrap, parseTags, type Scrap } from '../../core/scraps';
 import { formatTime } from '../../core/timeline';
+import { useKeyCommands } from '../../state/keyCommands';
 import { useScrapAudio, useScraps } from '../../state/useScraps';
 import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, SearchField, TagFilter } from '../kit';
 import { Meter } from '../song/TakesPane';
@@ -15,9 +17,10 @@ function describe(e: unknown): string {
 /**
  * The rummage bin: loose lines, titles and hummed ideas that aren't a song yet (src/core/scraps.ts).
  * Write one down or record one at the top; search and narrow by tag below. They're used from a song's
- * Lyrics tab (Scraps, beside Rhymes), which notes the song on the scrap.
+ * Lyrics tab (Scraps, beside Rhymes), which notes the song on the scrap. "Record an idea" (on the song
+ * list, or from outside the app) opens this screen with a `recordRequest`, and it starts recording.
  */
-export function ScrapsScreen() {
+export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
   const c = useColors();
   const { scraps, unreadable, loaded, save, remove } = useScraps();
   const [text, setText] = useState('');
@@ -36,6 +39,19 @@ export function ScrapsScreen() {
     setTagsText('');
   });
   const recording = audio.mode === 'recording';
+  const startRecording = () => void audio.record(() => ({ text: typed.current.text, tags: parseTags(typed.current.tagsText) }));
+
+  // Each "Record an idea" carries its own request, so one already acted on isn't acted on again.
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!recordRequest || handled.current === recordRequest || !audio.available) return;
+    handled.current = recordRequest;
+    if (audio.mode === 'stopped') startRecording();
+  });
+
+  useKeyCommands([{ input: 'r', modifiers: ['command'], title: recording ? 'Stop and save' : 'Record a scrap', run: () => (recording ? void audio.stop() : startRecording()) }], {
+    active: useIsFocused() && audio.available,
+  });
   const tags = useMemo(() => allTags(scraps), [scraps]);
   const shownTag = tag && tags.includes(tag) ? tag : null;
   const shown = useMemo(() => findScraps(scraps, query, shownTag), [scraps, query, shownTag]);
@@ -77,7 +93,7 @@ export function ScrapsScreen() {
               icon="mic.fill"
               kind="record"
               disabled={!audio.available}
-              onPress={() => void audio.record(() => ({ text: typed.current.text, tags: parseTags(typed.current.tagsText) }))}
+              onPress={startRecording}
               style={{ flex: 1 }}
             />
           </View>

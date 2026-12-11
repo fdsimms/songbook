@@ -35,32 +35,37 @@ export function Songs() {
   const { storage, songs, unreadable, error, refresh } = useApp();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const [busy, setBusy] = useState<'new' | 'idea' | null>(null);
+  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
   const shown = useMemo(() => searchSongs(songs.filter((s) => filter === 'all' || s.status === filter), query), [songs, filter, query]);
 
   useKeyCommands(
     [
-      { input: 'n', modifiers: ['command'], title: 'New song', run: () => void start('new') },
-      { input: 'r', modifiers: ['command'], title: 'Record an idea', run: () => void start('idea') },
+      { input: 'n', modifiers: ['command'], title: 'New song', run: () => void start() },
+      { input: 'r', modifiers: ['command'], title: 'Record an idea', run: recordIdea },
     ],
     { active: useIsFocused() && !!storage && !busy },
   );
 
-  async function start(kind: 'new' | 'idea') {
+  async function start() {
     if (!storage) return;
-    setBusy(kind);
+    setBusy(true);
     setFailed(null);
     try {
-      const song = await createSong(storage, kind);
+      const song = await createSong(storage);
       void refresh();
-      router.push({ pathname: '/song/[id]', params: kind === 'idea' ? { id: song.id, record: '1' } : { id: song.id } });
+      router.push({ pathname: '/song/[id]', params: { id: song.id } });
     } catch (e) {
       setFailed(`Couldn't make the song. ${e instanceof Error ? e.message : ''}`.trim());
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
+  }
+
+  // A quick idea goes to Scraps, recording; it can be put in a song from there.
+  function recordIdea() {
+    router.push({ pathname: '/scraps', params: { record: String(Date.now()) } });
   }
 
   return (
@@ -94,7 +99,7 @@ export function Songs() {
         }
         ListEmptyComponent={
           songs.length === 0 ? (
-            <Empty title="No songs yet" body="Record an idea, or start a song with its lyrics. Each song keeps its words and recordings together." />
+            <Empty title="No songs yet" body="Start a song with New song. Each song keeps its words and recordings together. Record an idea saves a quick recording to Scraps." />
           ) : (
             <Empty title="No songs match" body="Try other words, or show all songs." />
           )
@@ -116,8 +121,8 @@ export function Songs() {
         }}
       >
         <View style={{ flexDirection: 'row', gap: space.md, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
-          <Button title="New song" icon="square.and.pencil" onPress={() => void start('new')} busy={busy === 'new'} disabled={!storage} style={{ flex: 1 }} />
-          <Button title="Record an idea" icon="mic.fill" kind="record" onPress={() => void start('idea')} busy={busy === 'idea'} disabled={!storage} style={{ flex: 1 }} />
+          <Button title="New song" icon="square.and.pencil" onPress={() => void start()} busy={busy} disabled={!storage} style={{ flex: 1 }} />
+          <Button title="Record an idea" icon="mic.fill" kind="record" onPress={recordIdea} disabled={!storage} style={{ flex: 1 }} />
         </View>
       </View>
     </View>

@@ -109,7 +109,8 @@ recording something the owner can find in Finder and drag into another app.
   `npx expo prebuild --platform ios --no-install` runs the plugins on any machine, a quick check that
   the targets are still generated (delete `ios/` after).
 - **"Record an idea" from outside the app leaves a request in the App Group** (RecordIdeaIntent.swift)
-  and opens the app, which acts on it (useRecordRequests.ts). The intent file compiles into both the
+  and opens the app, which acts on it (useRecordRequests.ts) by opening Scraps recording, like the song
+  list's Record an idea. The intent file compiles into both the
   app and the widget extension: an intent that opens the app has to be in the app target, or it
   silently never opens it. The request is turned down with a message while the engine runs, since a
   new idea would stop a recording on another screen without saving it.
