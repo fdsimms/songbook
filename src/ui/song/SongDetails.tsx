@@ -7,8 +7,7 @@ import type { Transport } from '../../state/useTransport';
 import { Button, Field, Icon, Segmented } from '../kit';
 import { STATUS_LABEL } from '../StatusBadge';
 import { radius, size, space, useColors, weight } from '../theme';
-
-type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+import type { Change } from '../../state/useSong';
 
 /** How a time signature is usually written for this many beats in a bar. */
 const METER: Record<number, string> = { 2: '2/4', 3: '3/4', 4: '4/4', 6: '6/8' };

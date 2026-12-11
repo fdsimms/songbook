@@ -8,8 +8,7 @@ import type { Storage } from '../../state/storage';
 import { writeDownTake } from '../../state/transcribe';
 import { Body, Button } from '../kit';
 import { lyricSize, radius, space, useColors } from '../theme';
-
-type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+import type { Change } from '../../state/useSong';
 
 /**
  * "Write down the words" on an open take: speech recognition on this device turns what was sung into

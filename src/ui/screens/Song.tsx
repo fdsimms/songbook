@@ -27,7 +27,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
   const insets = useSafeAreaInsets();
   const wide = useIsWide();
   const { storage, settings, updateSettings, refresh } = useApp();
-  const { song, missing, change, flush } = useSong(id);
+  const { song, missing, change, undo, redo, canUndo, canRedo, flush } = useSong(id);
   const transport = useTransport({ song, change, storage, settings });
   const [tab, setTab] = useState<Tab>(startRecording ? 'takes' : startTab ?? 'lyrics');
   const [practiceOpen, setPracticeOpen] = useState(false);
@@ -58,6 +58,9 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
       { input: 'r', modifiers: ['command'], title: 'Record a take', run: () => void (transport.mode === 'stopped' ? transport.recordTake() : transport.stop()) },
       { input: 'escape', title: 'Stop', unlessTyping: true, run: () => void transport.stop() },
       { input: 'm', title: 'Mark this moment', unlessTyping: true, run: transport.mark },
+      // While typing, the text field's own undo answers instead.
+      { input: 'z', modifiers: ['command'], title: 'Undo', unlessTyping: true, run: () => !busy && undo() },
+      { input: 'z', modifiers: ['command', 'shift'], title: 'Redo', unlessTyping: true, run: () => !busy && redo() },
     ],
     { active: !!song },
   );
@@ -96,6 +99,8 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
         headerRight: () =>
           song ? (
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <IconButton icon="arrow.uturn.backward" label="Undo" color={c.accent} disabled={busy || !canUndo} onPress={undo} fallback="↶" />
+              <IconButton icon="arrow.uturn.forward" label="Redo" color={c.accent} disabled={busy || !canRedo} onPress={redo} fallback="↷" />
               <IconButton icon="speedometer" label="Speed and key" color={c.accent} onPress={() => setPracticeOpen((o) => !o)} fallback="⏱" />
               <IconButton icon="trash" label="Delete song" color={busy ? c.inkFaint : c.danger} disabled={busy} onPress={confirmDelete} fallback="🗑" />
             </View>

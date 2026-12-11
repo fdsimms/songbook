@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { EMPTY_HISTORY, recordEdit, redo, touches, undo, type History } from '../../src/core/history';
+import { addTake, editSong, editTrack, newSong, removeClip, replaceClip, takeToNewTrack } from '../../src/core/song';
+import { moveClip } from '../../src/core/timeline';
+import type { Song, Take } from '../../src/core/types';
+
+const T0 = new Date(2026, 11, 11, 12);
+const at = (s: number) => new Date(2026, 11, 11, 12, 0, s);
+
+function take(id: string): Take {
+  return { id, file: `audio/${id}.m4a`, name: id, duration: 8, recordedAt: T0.toISOString(), starred: false, note: '' };
+}
+
+function base(): Song {
+  return takeToNewTrack(addTake(newSong('Song', T0), take('a'), T0), 'a', T0);
+}
+
+/** Applies an edit the way useSong does: records it, and returns both. */
+function edit(h: History, song: Song, fn: (s: Song) => Song, ms: number): [History, Song] {
+  const next = fn(song);
+  return [recordEdit(h, song, next, ms), next];
+}
+
+describe('touches', () => {
+  it('names the fields and list items an edit changed', () => {
+    const s = base();
+    expect(touches(s, editSong(s, { lyrics: 'la' }, at(1)))).toBe('lyrics');
+    const trackId = s.tracks[0].id;
+    expect(touches(s, editTrack(s, trackId, { muted: true }, at(1)))).toBe(`tracks:${trackId}`);
+    expect(touches(s, { ...s, updatedAt: at(5).toISOString() })).toBe('');
+  });
+});
+
+describe('undo and redo', () => {
+  it('undoes an edit and redoes it', () => {
+    const s = base();
+    const clip = s.tracks[0].clips[0];
+    const [h, moved] = edit(EMPTY_HISTORY, s, (x) => replaceClip(x, moveClip(clip, 2), at(1)), 1000);
+    const u = undo(h, moved, at(2))!;
+    expect(u.song.tracks[0].clips[0].start).toBe(0);
+    expect(u.history.undo).toHaveLength(0);
+    const r = redo(u.history, u.song, at(3))!;
+    expect(r.song.tracks[0].clips[0].start).toBe(2);
+    expect(r.history.redo).toHaveLength(0);
+    expect(undo(EMPTY_HISTORY, s, at(4))).toBeNull();
+    expect(redo(EMPTY_HISTORY, s, at(4))).toBeNull();
+  });
+
+  it('keeps what happened since the edit: a take recorded is not undone with it', () => {
+    const s = base();
+    const [h, typed] = edit(EMPTY_HISTORY, s, (x) => editSong(x, { lyrics: 'first line' }, at(1)), 1000);
+    // A recording is not an edit: it changes the song without a step.
+    const recorded = addTake(typed, take('b'), at(5));
+    const u = undo(h, recorded, at(6))!;
+    expect(u.song.lyrics).toBe('');
+    expect(u.song.takes.map((t) => t.id)).toEqual(['a', 'b']);
+  });
+
+  it('puts back a removed clip, and takes away an added track', () => {
+    const s = base();
+    const clipId = s.tracks[0].clips[0].id;
+    const [h1, removed] = edit(EMPTY_HISTORY, s, (x) => removeClip(x, clipId, at(1)), 1000);
+    expect(undo(h1, removed, at(2))!.song.tracks[0].clips.map((c) => c.id)).toEqual([clipId]);
+    const [h2, added] = edit(EMPTY_HISTORY, s, (x) => takeToNewTrack(x, 'a', at(1)), 1000);
+    expect(added.tracks).toHaveLength(2);
+    expect(undo(h2, added, at(2))!.song.tracks).toHaveLength(1);
+  });
+
+  it('runs typing together into one step, but not edits to different things', () => {
+    let h = EMPTY_HISTORY;
+    let s = base();
+    [h, s] = edit(h, s, (x) => editSong(x, { lyrics: 'L' }, at(1)), 1000);
+    [h, s] = edit(h, s, (x) => editSong(x, { lyrics: 'Le' }, at(1)), 1500);
+    [h, s] = edit(h, s, (x) => editSong(x, { lyrics: 'Leave' }, at(2)), 2200);
+    expect(h.undo).toHaveLength(1);
+    [h, s] = edit(h, s, (x) => editSong(x, { title: 'New' }, at(2)), 2300);
+    expect(h.undo).toHaveLength(2);
+    // A pause starts a new step.
+    [h, s] = edit(h, s, (x) => editSong(x, { title: 'Newer' }, at(9)), 9000);
+    expect(h.undo).toHaveLength(3);
+    const u = undo(h, s, at(10))!;
+    expect(u.song.title).toBe('New');
+    const u2 = undo(u.history, u.song, at(11))!;
+    const u3 = undo(u2.history, u2.song, at(12))!;
+    expect([u3.song.title, u3.song.lyrics]).toEqual(['Song', '']);
+  });
+
+  it('a new edit clears redo', () => {
+    let h = EMPTY_HISTORY;
+    let s = base();
+    [h, s] = edit(h, s, (x) => editSong(x, { key: 'G' }, at(1)), 1000);
+    const u = undo(h, s, at(2))!;
+    const [h2] = edit(u.history, u.song, (x) => editSong(x, { bpm: 90 }, at(3)), 3000);
+    expect(h2.redo).toHaveLength(0);
+  });
+});

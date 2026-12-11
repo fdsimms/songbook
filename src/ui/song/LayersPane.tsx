@@ -17,8 +17,7 @@ import { Waveform } from '../Waveform';
 import { TrackEffectsEditor } from './Effects';
 import { hasEffects } from '../../core/effects';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
-
-type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+import type { Change } from '../../state/useSong';
 
 /**
  * When a clip or one of its edges was last let go of. In a browser, letting go after a drag also

@@ -85,6 +85,18 @@ export interface TrackEffects {
   compression: { on: boolean; amount: number };
 }
 
+/**
+ * A take that was deleted, kept for `TRASH_DAYS` (src/core/trash.ts) so it can be put back: the take
+ * as it was, the clips that played it (with the track each was on), and when. Its audio file waits in
+ * the song's `deleted/` folder. `id` is the take's id.
+ */
+export interface DeletedTake {
+  id: string;
+  take: Take;
+  clips: { trackId: string; trackName: string; clip: Clip }[];
+  deletedAt: string;
+}
+
 /** A named stretch of the timeline (a verse, a chorus), to loop while practicing or recording. */
 export interface Section {
   id: string;
@@ -111,6 +123,8 @@ export interface Song {
   takes: Take[];
   tracks: Track[];
   sections: Section[];
+  /** Takes deleted in the last 30 days, newest last (src/core/trash.ts). Absent is none. */
+  deletedTakes?: DeletedTake[];
   createdAt: string;
   updatedAt: string;
 }

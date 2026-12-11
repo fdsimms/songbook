@@ -9,6 +9,7 @@ import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, sched
 import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
 import type { Section, Settings, Song, Take } from '../core/types';
 import type { Storage } from './storage';
+import type { Change } from './useSong';
 
 /**
  * The transport for one song screen: playing the arrangement or one take, and recording a take or a
@@ -88,7 +89,7 @@ function describe(e: unknown): string {
 
 export function useTransport(args: {
   song: Song | null;
-  change(fn: (s: Song) => Song, opts?: { now?: boolean }): void;
+  change: Change;
   storage: Storage | null;
   settings: Settings;
 }): Transport {
@@ -161,7 +162,7 @@ export function useTransport(args: {
       const imported = await st.library.importRecording(s.id, result.path, result.duration, `${t.section.name}, every pass`, now);
       const wholeMarks = marksInFile(marked, result.firstSampleAt - result.inputLatency, result.duration).map((at) => newMark(at, now));
       const whole: Take = wholeMarks.length > 0 ? { ...imported, marks: wholeMarks } : imported;
-      apply((cur) => [...takes.map((x) => x.take), whole].reduce((acc, tk) => addTake(acc, tk, now), cur), { now: true });
+      apply((cur) => [...takes.map((x) => x.take), whole].reduce((acc, tk) => addTake(acc, tk, now), cur), { now: true, history: false });
       setMessage(`Couldn't cut the recording into passes, so it's saved as one take, "${whole.name}". ${describe(e)}`);
       return;
     }
@@ -182,7 +183,7 @@ export function useTransport(args: {
         }
         return addClip(next, trackId, { id: newId(now), takeId: onTrack.take.id, ...onTrack.piece.clip }, now);
       },
-      { now: true },
+      { now: true, history: false },
     );
   }, [engine]);
 
@@ -196,7 +197,7 @@ export function useTransport(args: {
     const marks = marksInFile(marked, result.firstSampleAt - result.inputLatency, result.duration).map((at) => newMark(at, now));
     const take: Take = marks.length > 0 ? { ...imported, marks } : imported;
     if (t.kind === 'take') {
-      apply((cur) => addTake(cur, take, now), { now: true });
+      apply((cur) => addTake(cur, take, now), { now: true, history: false });
       return;
     }
     const placed = placeRecording({
@@ -216,7 +217,7 @@ export function useTransport(args: {
         }
         return placed ? addClip(next, trackId, { id: newId(now), takeId: take.id, ...placed }, now) : next;
       },
-      { now: true },
+      { now: true, history: false },
     );
   }, [finishLoop]);
 

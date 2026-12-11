@@ -10,8 +10,7 @@ import { Button, Field, Icon, Label, NudgeRow, Segmented } from '../kit';
 import { RhymePanel } from './RhymePanel';
 import { SongDetails } from './SongDetails';
 import { lyricSize, radius, size, space, useColors, weight } from '../theme';
-
-type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+import type { Change } from '../../state/useSong';
 
 /**
  * The song's details, its lyrics (typed, or read with chords over the words) and notes. While writing,

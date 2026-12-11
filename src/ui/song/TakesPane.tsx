@@ -2,11 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongAudio } from '../../../modules/song-audio';
-import { addTake, clipsUsingTake, editTake, removeTake, takeToNewTrack } from '../../core/song';
+import { addTake, clipsUsingTake, editTake, takeToNewTrack } from '../../core/song';
+import { daysLeft, deleteTake, expiredTakes, forgetDeleted, restoreTake } from '../../core/trash';
 import { newId } from '../../core/id';
 import { shortDateTime } from '../../core/dates';
 import { formatTime } from '../../core/timeline';
-import type { Song, Take } from '../../core/types';
+import type { DeletedTake, Song, Take } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { shareTake } from '../../state/share';
 import type { Storage } from '../../state/storage';
@@ -16,8 +17,7 @@ import { size, space, tabular, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TakeMarks } from './TakeMarks';
 import { WriteDown } from './WriteDown';
-
-type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+import type { Change } from '../../state/useSong';
 
 /**
  * Every recording made for the song, newest first, like a voice memo list, with the big record
@@ -50,6 +50,27 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
     };
   }, [storage, song, recording]);
 
+  // Deleted takes past their 30 days go for good, files and all, once the song is open.
+  useEffect(() => {
+    if (!storage || recording) return;
+    const expired = expiredTakes(song, new Date());
+    if (expired.length === 0) return;
+    change((s) => forgetDeleted(s, expired.map((d) => d.id), new Date()), { now: true, history: false });
+    for (const d of expired) void storage.library.removeTrashed(song.id, d.take.file).catch(() => undefined);
+  }, [storage, song, recording, change]);
+
+  async function putBack(d: DeletedTake) {
+    if (storage) {
+      try {
+        await storage.library.untrashFile(song.id, d.take.file);
+      } catch (e) {
+        Alert.alert(`Couldn't put back ${d.take.name}`, e instanceof Error ? e.message : String(e));
+        return;
+      }
+    }
+    change((s) => restoreTake(s, d.id, new Date()), { now: true, history: false });
+  }
+
   async function recoverStrays() {
     if (!storage || !SongAudio) return;
     const engine = SongAudio;
@@ -65,7 +86,7 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
         // Unreadable: leave it in the folder.
       }
     }
-    change((s) => found.reduce((acc, t) => addTake(acc, t, now), s), { now: true });
+    change((s) => found.reduce((acc, t) => addTake(acc, t, now), s), { now: true, history: false });
     setStrays([]);
   }
 
@@ -115,6 +136,7 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
             ))}
           </Card>
         )}
+        {song.deletedTakes && song.deletedTakes.length > 0 ? <RecentlyDeleted deleted={song.deletedTakes} disabled={recording} onPutBack={(d) => void putBack(d)} /> : null}
       </ScrollView>
       <RecordBar transport={transport} bottom={insets.bottom} />
     </View>
@@ -157,14 +179,16 @@ function TakeRow({
   function confirmDelete() {
     const used = clipsUsingTake(song, take.id);
     const remove = () => {
-      change((s) => removeTake(s, take.id, new Date()), { now: true });
-      // The file goes once the song no longer lists it.
-      if (storage) void storage.library.removeFile(song.id, take.file).catch(() => undefined);
+      change((s) => deleteTake(s, take.id, new Date()), { now: true, history: false });
+      // The file moves to the song's deleted folder once the song no longer lists it. If the move
+      // fails it stays in audio/, where putting the take back still finds it.
+      if (storage) void storage.library.trashFile(song.id, take.file).catch(() => undefined);
     };
     if (Platform.OS === 'web') return remove();
+    const kept = 'You can put it back from Recently Deleted, under the takes, for 30 days.';
     Alert.alert(
       `Delete ${take.name}?`,
-      used > 0 ? `It's also used ${used === 1 ? 'once' : `${used} times`} in Layers, and those clips will be removed too. This can't be undone.` : "This can't be undone.",
+      used > 0 ? `Its ${used === 1 ? 'clip' : `${used} clips`} in Layers will be removed too. ${kept}` : kept,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: remove },
@@ -251,6 +275,48 @@ function TakeRow({
 }
 
 const noDownload = async () => undefined;
+
+/** Takes deleted in the last 30 days, folded away until opened, each with Put back. */
+function RecentlyDeleted({ deleted, disabled, onPutBack }: { deleted: DeletedTake[]; disabled: boolean; onPutBack: (d: DeletedTake) => void }) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  const now = new Date();
+  return (
+    <View style={{ gap: space.sm }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.xs, opacity: pressed ? 0.6 : 1 })}
+      >
+        <Icon name="trash" color={c.inkSoft} size={14} fallback="🗑" />
+        <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Recently Deleted ({deleted.length})</Text>
+        <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={12} fallback={open ? '⌃' : '⌄'} />
+      </Pressable>
+      {open ? (
+        <Card>
+          {[...deleted].reverse().map((d, i) => {
+            const left = daysLeft(d.deletedAt, now);
+            return (
+              <View key={d.id}>
+                {i > 0 ? <Divider inset={space.lg} /> : null}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, paddingHorizontal: space.lg }}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
+                      {d.take.name}
+                    </Text>
+                    <Text style={{ color: c.inkFaint, fontSize: size.small }}>{left === 1 ? 'Deleted for good tomorrow' : `Deleted for good in ${left} days`}</Text>
+                  </View>
+                  <Button title="Put back" icon="arrow.uturn.backward" disabled={disabled} onPress={() => onPutBack(d)} />
+                </View>
+              </View>
+            );
+          })}
+        </Card>
+      ) : null}
+    </View>
+  );
+}
 
 /** The big record button, the running time and the level meter. */
 function RecordBar({ transport, bottom }: { transport: Transport; bottom: number }) {

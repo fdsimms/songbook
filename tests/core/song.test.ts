@@ -9,7 +9,6 @@ import {
   nextTakeName,
   nextTrackName,
   parseSong,
-  removeTake,
   serializeSong,
   summarize,
   takeToNewTrack,
@@ -51,17 +50,6 @@ describe('changes', () => {
     s = addTake(s, take('b', 'Chorus idea'), NOW);
     expect(nextTakeName(s)).toBe('Take 5');
     expect(nextTrackName(s)).toBe('Track 1');
-  });
-
-  it('removing a take removes the clips that played it', () => {
-    let s = addTake(newSong('A', NOW), take('a'), NOW);
-    s = takeToNewTrack(s, 'a', NOW);
-    expect(s.tracks).toHaveLength(1);
-    expect(s.tracks[0].clips[0]).toMatchObject({ takeId: 'a', start: 0, offset: 0, length: 8 });
-    expect(clipsUsingTake(s, 'a')).toBe(1);
-    s = removeTake(s, 'a', LATER);
-    expect(s.takes).toEqual([]);
-    expect(s.tracks[0].clips).toEqual([]);
   });
 });
 

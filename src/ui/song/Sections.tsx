@@ -6,8 +6,7 @@ import { formatTenths } from '../../core/timeline';
 import type { Clip, Section, Song } from '../../core/types';
 import { Body, Button, Card, Field, Icon, Label, PanelHeader, tap } from '../kit';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
-
-type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+import type { Change } from '../../state/useSong';
 
 export const SECTION_H = 30;
 
