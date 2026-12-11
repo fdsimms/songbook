@@ -41,11 +41,16 @@ microphone, the songs, and a timeline to line layers up on.
   the words, and transposed a half step at a time. The line being written shows its syllable count
   (every line can, while reading), and Rhymes finds rhymes and near rhymes, offline. A word the
   dictionary doesn't have is rhymed from a known word that ends the same way.
+- **Scraps**: a rummage bin for lines, titles and hummed melodies that aren't a song yet, with
+  optional tags and search (Scraps, on the song list). While writing, Scraps beside Rhymes puts a
+  scrap's words into the lyrics at the cursor, or a recorded one into Takes, and saves the line being
+  written to the bin. A used scrap stays in the bin and says which songs it went into.
 - **Keyboard shortcuts** on the Mac (or with a keyboard): Space plays or stops, ⌘R records, Escape
   stops, M marks a moment, and on the song list ⌘N starts a song and ⌘R records an idea. Hold ⌘ on an iPad to see them.
 - **iCloud Drive** keeps songs on the iPhone and the Mac in step. Each song is a folder of plain files
   (`song.json` and an `audio/` folder of lossless .m4a recordings) in the Tinpan folder in Files and
-  Finder, so a recording can be dragged straight into another app.
+  Finder, so a recording can be dragged straight into another app. Scraps are files too, one each,
+  in a `Scraps` folder beside the songs.
 
 ## Building
 

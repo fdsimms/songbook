@@ -6,6 +6,7 @@ import {
   PanResponder,
   Platform,
   Pressable,
+  ScrollView,
   Switch as NativeSwitch,
   Text,
   TextInput,
@@ -246,6 +247,7 @@ export function Field({
       </Text>
       <TextInput
         placeholderTextColor={c.inkFaint}
+        accessibilityLabel={label}
         {...input}
         style={{
           color: c.ink,
@@ -395,5 +397,62 @@ export function Empty({ title, body, children }: { title: string; body?: string;
       {body ? <Text style={{ color: c.inkSoft, fontSize: size.body, textAlign: 'center' }}>{body}</Text> : null}
       {children}
     </View>
+  );
+}
+
+/** A search box: a magnifying glass, then the field. */
+export function SearchField({ value, onChangeText, placeholder, label }: { value: string; onChangeText: (t: string) => void; placeholder: string; label: string }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, borderRadius: radius.sm, paddingLeft: space.md }}>
+      <Icon name="magnifyingglass" color={c.inkFaint} size={15} fallback="⌕" />
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={c.inkFaint}
+        clearButtonMode="while-editing"
+        returnKeyType="search"
+        autoCorrect={false}
+        accessibilityLabel={label}
+        style={{ flex: 1, color: c.ink, paddingRight: space.md, minHeight: 40, fontSize: size.body }}
+      />
+    </View>
+  );
+}
+
+/** A row of tags to narrow a list by, with All first; it scrolls sideways when there are many. */
+export function TagFilter({ tags, value, onChange }: { tags: string[]; value: string | null; onChange: (tag: string | null) => void }) {
+  const c = useColors();
+  if (tags.length === 0) return null;
+  const chip = (label: string, tag: string | null) => {
+    const on = value === tag;
+    return (
+      <Pressable
+        key={label}
+        accessibilityRole="button"
+        accessibilityState={{ selected: on }}
+        accessibilityLabel={tag ? `Show only ${tag}` : 'Show all'}
+        onPress={() => {
+          tap();
+          onChange(tag);
+        }}
+        style={({ pressed }) => ({
+          backgroundColor: on ? c.accent : c.fill,
+          borderRadius: radius.pill,
+          paddingHorizontal: space.md,
+          paddingVertical: space.xs + 2,
+          opacity: pressed ? 0.7 : 1,
+        })}
+      >
+        <Text style={{ color: on ? c.onAccent : c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
+      </Pressable>
+    );
+  };
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+      {chip('All', null)}
+      {tags.map((t) => chip(`#${t}`, t))}
+    </ScrollView>
   );
 }

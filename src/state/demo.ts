@@ -1,4 +1,5 @@
 import { DEFAULT_EFFECTS } from '../core/effects';
+import { markUsed, newScrap, type Scrap } from '../core/scraps';
 import { newSong } from '../core/song';
 import type { Song } from '../core/types';
 
@@ -67,4 +68,17 @@ export function demoSong(now: Date): Song {
     ],
     sections: [{ id: 's1', name: 'Verse', start: 0, end: 8 * BAR }, CHORUS],
   };
+}
+
+/** Scraps for the web preview's rummage bin: words only, since it has no recordings to play. */
+export function demoScraps(now: Date, songId: string): Scrap[] {
+  const at = (minutesAgo: number) => new Date(now.getTime() - minutesAgo * 60_000);
+  const used = markUsed(newScrap('Leave the porch light on for me', ['line', 'chorus'], at(60 * 24 * 9)), { id: songId, title: 'Porch Light' }, at(60 * 24 * 2));
+  return [
+    used,
+    newScrap('Gravel Road Hymn', ['title'], at(60 * 24 * 5)),
+    newScrap("Every radio I own still plays your songs", ['line'], at(60 * 24)),
+    newScrap('G  Em  C  D, but the D rings on into the next bar', ['chords'], at(90)),
+    newScrap('The Last Warm Day', ['title', 'sad'], at(20)),
+  ];
 }

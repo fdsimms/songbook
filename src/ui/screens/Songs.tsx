@@ -1,6 +1,6 @@
 import { Stack, useIsFocused, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { editedLabel } from '../../core/dates';
 import { searchSongs } from '../../core/search';
@@ -8,7 +8,7 @@ import type { SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
 import { createSong } from '../../state/startSong';
-import { Body, Button, Empty, Icon, IconButton, Segmented } from '../kit';
+import { Body, Button, Empty, IconButton, SearchField, Segmented } from '../kit';
 import { InboxCard } from '../InboxCard';
 import { STATUS_LABEL, StatusBadge } from '../StatusBadge';
 import { radius, size, space, useColors, weight } from '../theme';
@@ -67,7 +67,12 @@ export function Songs() {
     <View style={{ flex: 1 }}>
       <Stack.Screen
         options={{
-          headerRight: () => <IconButton icon="gearshape" label="Settings" color={c.accent} onPress={() => router.push('/settings')} fallback="⚙" />,
+          headerRight: () => (
+            <View style={{ flexDirection: 'row', gap: space.xs }}>
+              <IconButton icon="tray.full" label="Scraps" color={c.accent} onPress={() => router.push('/scraps')} fallback="▤" />
+              <IconButton icon="gearshape" label="Settings" color={c.accent} onPress={() => router.push('/settings')} fallback="⚙" />
+            </View>
+          ),
         }}
       />
       <FlatList
@@ -78,19 +83,7 @@ export function Songs() {
         contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 + insets.bottom, gap: space.sm, maxWidth: 760, width: '100%', alignSelf: 'center' }}
         ListHeaderComponent={
           <View style={{ gap: space.md, paddingTop: space.sm, paddingBottom: space.sm }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, borderRadius: radius.sm, paddingLeft: space.md }}>
-              <Icon name="magnifyingglass" color={c.inkFaint} size={15} fallback="⌕" />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search titles and lyrics"
-                placeholderTextColor={c.inkFaint}
-                clearButtonMode="while-editing"
-                returnKeyType="search"
-                accessibilityLabel="Search songs"
-                style={{ flex: 1, color: c.ink, paddingRight: space.md, minHeight: 40, fontSize: size.body }}
-              />
-            </View>
+            <SearchField value={query} onChangeText={setQuery} placeholder="Search titles and lyrics" label="Search songs" />
             {songs.length > 0 ? <Segmented options={FILTERS} value={filter} onChange={setFilter} /> : null}
             {error || failed ? <Body style={{ color: c.danger }}>{error ?? failed}</Body> : null}
             <InboxCard />
