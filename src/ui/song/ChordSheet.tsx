@@ -1,3 +1,4 @@
+import { LyricsFont } from '../AppFont';
 import React, { useEffect, useRef } from 'react';
 import { Pressable, Text, View, type HostInstance } from 'react-native';
 import { parseLine } from '../../core/chords';
@@ -94,7 +95,8 @@ export function ChordSheet({
           >
             {lines.slice(g.from, g.to).map((raw, k) => (
               <React.Fragment key={g.from + k}>
-                {sheetLine(raw, g.from + k, g.block !== null ? linked[g.block] : null)}
+                {/* The lines in the lyrics' font; what opens under a line (its other versions) stays in the app's. */}
+                <LyricsFont>{sheetLine(raw, g.from + k, g.block !== null ? linked[g.block] : null)}</LyricsFont>
                 {after?.(g.from + k)}
               </React.Fragment>
             ))}
@@ -108,20 +110,23 @@ export function ChordSheet({
     const line = parseLine(raw);
     if (line.kind === 'blank') return <View style={{ height: space.md * scale }} />;
     if (line.kind === 'section') {
-      const heading = (
-        <Text style={{ color: c.inkSoft, fontSize: size.small * scale, fontWeight: weight.bold, textTransform: 'uppercase', letterSpacing: 0.8 }}>{line.name}</Text>
-      );
-      if (!section || !follow) return <View style={{ marginTop: space.sm }}>{heading}</View>;
+      // A section's name as an outlined pill in the accent, so it can't be taken for a chord. Pulled left by
+      // its own padding, so its word lines up with the lyrics. The padding doesn't grow with the text, or at the
+      // performance view's sizes the pull reaches past the screen's margin and the pill touches the edge.
+      const pad = 0.75 * size.small;
+      const pill = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: space.xs, alignSelf: 'flex-start' as const, borderWidth: 1.5, borderColor: c.accent, borderRadius: radius.pill, paddingHorizontal: pad - 1.5, paddingVertical: 2.5 * scale, marginLeft: -pad, marginTop: space.sm };
+      const heading = <Text style={{ color: c.accent, fontSize: (size.small - 1) * scale, fontWeight: weight.bold }}>{line.name}</Text>;
+      if (!section || !follow) return <View style={pill}>{heading}</View>;
       return (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Play from ${section.name}`}
           disabled={!follow.canPlay}
           onPress={() => follow.onPlay(section)}
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.sm, opacity: pressed ? 0.6 : 1 })}
+          style={({ pressed }) => ({ ...pill, opacity: pressed ? 0.6 : 1 })}
         >
           {heading}
-          {follow.canPlay ? <Icon name="play.fill" color={c.accent} size={12} fallback="▶" /> : null}
+          {follow.canPlay ? <Icon name="play.fill" color={c.accent} size={10 * scale} fallback="▶" /> : null}
         </Pressable>
       );
     }

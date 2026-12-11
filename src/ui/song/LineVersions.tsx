@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { addAlternate, alternatesFor, chooseAlternate, moveAlternates, removeAlternate } from '../../core/alternates';
 import { stripChords } from '../../core/chords';
+import { LyricsFont } from '../AppFont';
 import type { LineAlternates, Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Card, Field, IconButton, Label } from '../kit';
@@ -29,7 +30,7 @@ export function LineVersions({ song, lineIndex, change, onDone }: { song: Song; 
       {set ? (
         set.options.map((option, i) => (
           <View key={`${i}-${option}`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>{stripChords(option)}</Text>
+            <LyricsFont><Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>{stripChords(option)}</Text></LyricsFont>
             <Button title="Use this" onPress={() => change((s) => chooseAlternate(s, lineIndex, i, new Date()), { now: true })} />
             <IconButton icon="trash" label="Remove this version" color={c.danger} diameter={36} onPress={() => change((s) => removeAlternate(s, set.id, i, new Date()), { now: true })} fallback="🗑" />
           </View>
@@ -60,7 +61,7 @@ export function OrphanVersions({ orphans, song, change, attachTo }: { orphans: L
           <Text style={{ color: c.inkSoft, fontSize: size.small }}>Was: {stripChords(set.line)}</Text>
           {set.options.map((o, i) => (
             <View key={`${i}-${o}`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-              <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>{stripChords(o)}</Text>
+              <LyricsFont><Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>{stripChords(o)}</Text></LyricsFont>
               <IconButton icon="trash" label="Remove this version" color={c.danger} diameter={36} onPress={() => change((s) => removeAlternate(s, set.id, i, new Date()), { now: true })} fallback="🗑" />
             </View>
           ))}

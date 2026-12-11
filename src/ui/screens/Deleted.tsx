@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Platform, ScrollView } from 'react-native';
+import { Alert, Platform, ScrollView, View } from 'react-native';
 import { failureText } from '../../core/failure';
 import type { SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { Body, Button, Empty, Group, Row } from '../kit';
+import { ScreenHeader } from '../ScreenHeader';
 import { space, useColors } from '../theme';
 
 /** Songs that were deleted, to bring back or delete for good. */
@@ -54,23 +55,33 @@ export function Deleted() {
     ]);
   }
 
-  if (songs && songs.length === 0) return <Empty icon="trash" fallback="🗑" title="Nothing here" body="Songs you delete wait here until you delete them for good." />;
+  if (songs && songs.length === 0) {
+    return (
+      <View style={{ flex: 1 }}>
+        <ScreenHeader title="Recently Deleted" />
+        <Empty icon="trash" fallback="🗑" title="Nothing here" body="Songs you delete wait here until you delete them for good." />
+      </View>
+    );
+  }
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: space.lg, gap: space.lg, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
-      {error ? <Body style={{ color: c.danger }}>{error}</Body> : null}
-      {songs ? (
-        <>
-          <Group footer="Songs you delete wait here until you delete them for good.">
-            {songs.map((s) => (
-              <Row key={s.folder} title={s.title}>
-                <Button title="Bring back" icon="arrow.uturn.backward" onPress={() => void restore(s.folder)} />
-              </Row>
-            ))}
-          </Group>
-          <Button title="Delete all for good" kind="danger" icon="trash" onPress={emptyAll} />
-        </>
-      ) : null}
-    </ScrollView>
+    <View style={{ flex: 1 }}>
+      <ScreenHeader title="Recently Deleted" />
+      <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
+        {error ? <Body style={{ color: c.danger }}>{error}</Body> : null}
+        {songs ? (
+          <>
+            <Group footer="Songs you delete wait here until you delete them for good.">
+              {songs.map((s) => (
+                <Row key={s.folder} title={s.title}>
+                  <Button title="Bring back" icon="arrow.uturn.backward" onPress={() => void restore(s.folder)} />
+                </Row>
+              ))}
+            </Group>
+            <Button title="Delete all for good" kind="danger" icon="trash" onPress={emptyAll} />
+          </>
+        ) : null}
+      </ScrollView>
+    </View>
   );
 }

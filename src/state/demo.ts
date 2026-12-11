@@ -28,6 +28,8 @@ export function demoSong(now: Date): Song {
   return {
     ...song,
     status: 'writing',
+    // A color picked in Song details; Late Train keeps the one its id gives.
+    color: 'ember',
     key: 'G',
     bpm: 92,
     capo: 2,

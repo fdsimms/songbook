@@ -1,0 +1,89 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { SongAudio } from '../../modules/song-audio';
+import { failureText } from '../core/failure';
+import { useApp } from './AppState';
+import { engineLoaded } from './engineLoad';
+
+/**
+ * Playing one recording on its own, from a screen where no song is open (the song list's newest song
+ * plays its latest take). `key` says what's playing, so the screen can show which. Stops at the end of the
+ * file, when another screen takes the engine, and when `active` turns false (the screen went under another).
+ */
+export function useFilePlayer(active: boolean): {
+  available: boolean;
+  playingKey: string | null;
+  /** Seconds into what is playing. */
+  position: number;
+  message: string | null;
+  clearMessage(): void;
+  play(key: string, path: string, duration: number): Promise<void>;
+  stop(): Promise<void>;
+} {
+  const engine = SongAudio;
+  const { storage } = useApp();
+  const [playingKey, setPlayingKey] = useState<string | null>(null);
+  const [position, setPosition] = useState(0);
+  const [message, setMessage] = useState<string | null>(null);
+  const until = useRef(0);
+  const playingRef = useRef<string | null>(null);
+  playingRef.current = playingKey;
+
+  const stop = useCallback(async () => {
+    if (!engine || !playingRef.current) return;
+    playingRef.current = null;
+    setPlayingKey(null);
+    setPosition(0);
+    await engine.stop().catch(() => undefined);
+  }, [engine]);
+
+  const play = useCallback(
+    async (key: string, path: string, duration: number) => {
+      if (!engine || !storage) return;
+      try {
+        if (engine.isRunning()) await engine.stop();
+        await storage.ensureDownloaded(path);
+        engineLoaded(null);
+        await engine.load([{ trackId: 'file', path, start: 0, offset: 0, length: duration }], [{ trackId: 'file', gain: 1, pan: 0 }]);
+        await engine.setSpeed(1, 0);
+        until.current = duration;
+        await engine.play(0, [], [{ clip: 0, at: 0, offset: 0, length: duration }]);
+        setPlayingKey(key);
+      } catch (e) {
+        setPlayingKey(null);
+        setMessage(failureText("Couldn't play the recording.", e));
+      }
+    },
+    [engine, storage],
+  );
+
+  // The running time, and stopping at the end.
+  useEffect(() => {
+    if (!engine || !playingKey) return;
+    const timer = setInterval(() => {
+      const p = engine.position();
+      setPosition(Math.max(0, p));
+      if (p > until.current + 0.2) void stop();
+    }, 100);
+    return () => clearInterval(timer);
+  }, [engine, playingKey, stop]);
+
+  useEffect(() => {
+    if (!engine) return;
+    const sub = engine.addListener('onStopped', () => {
+      if (!playingRef.current) return;
+      playingRef.current = null;
+      setPlayingKey(null);
+      setPosition(0);
+    });
+    return () => sub.remove();
+  }, [engine]);
+
+  useEffect(() => {
+    if (!active) void stop();
+  }, [active, stop]);
+
+  // Leaving the screen stops what's playing.
+  useEffect(() => () => void stop(), [stop]);
+
+  return { available: !!engine, playingKey, position, message, clearMessage: () => setMessage(null), play, stop };
+}

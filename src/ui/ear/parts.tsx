@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { recentScore, RECENT, stepsOf, TO_MOVE_ON, type EarMode, type EarProgress } from '../../core/ear';
 import { Icon, Label, tap } from '../kit';
+import { NoTextScale } from '../AppFont';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /** A step or chord number as it's read aloud: "b3" is "flat 3", "6m" is "6 minor". */
@@ -35,45 +36,48 @@ export function Pad({ choices, columns, onPick, marks, disabled, big }: { choice
   const c = useColors();
   const rows: string[][] = [];
   for (let i = 0; i < choices.length; i += columns) rows.push(choices.slice(i, i + columns));
+  // The pads are a fixed height, laid out to fit their labels: the text size setting leaves them alone.
   return (
-    <View style={{ gap: space.sm }}>
-      {rows.map((row, r) => (
-        <View key={r} style={{ flexDirection: 'row', gap: space.sm }}>
-          {row.map((label) => {
-            const mark = marks?.[label] ?? 'none';
-            const checked = !!marks;
-            return (
-              <Pressable
-                key={label}
-                accessibilityRole="button"
-                accessibilityLabel={mark === 'right' ? `${spoken(label)}, the right answer` : mark === 'wrong' ? `${spoken(label)}, your answer` : spoken(label)}
-                disabled={disabled}
-                onPress={() => {
-                  tap();
-                  onPick(label);
-                }}
-                style={({ pressed }) => ({
-                  flex: 1,
-                  height: big ? 56 : 48,
-                  borderRadius: radius.md,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: mark === 'right' ? c.accent : c.surface,
-                  borderWidth: mark === 'wrong' ? 2 : 1,
-                  borderColor: mark === 'wrong' ? c.inkFaint : c.border,
-                  opacity: disabled && !checked ? 0.4 : pressed ? 0.7 : 1,
-                })}
-              >
-                <Text style={{ color: mark === 'right' ? c.onAccent : checked && mark === 'none' ? c.inkFaint : c.ink, fontSize: big ? 22 : 18, fontWeight: weight.semibold }}>{label}</Text>
-              </Pressable>
-            );
-          })}
-          {Array.from({ length: columns - row.length }, (_, i) => (
-            <View key={`gap${i}`} style={{ flex: 1 }} />
-          ))}
-        </View>
-      ))}
-    </View>
+    <NoTextScale>
+      <View style={{ gap: space.sm }}>
+        {rows.map((row, r) => (
+          <View key={r} style={{ flexDirection: 'row', gap: space.sm }}>
+            {row.map((label) => {
+              const mark = marks?.[label] ?? 'none';
+              const checked = !!marks;
+              return (
+                <Pressable
+                  key={label}
+                  accessibilityRole="button"
+                  accessibilityLabel={mark === 'right' ? `${spoken(label)}, the right answer` : mark === 'wrong' ? `${spoken(label)}, your answer` : spoken(label)}
+                  disabled={disabled}
+                  onPress={() => {
+                    tap();
+                    onPick(label);
+                  }}
+                  style={({ pressed }) => ({
+                    flex: 1,
+                    height: big ? 56 : 48,
+                    borderRadius: radius.md,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: mark === 'right' ? c.accent : c.surface,
+                    borderWidth: mark === 'wrong' ? 2 : 1,
+                    borderColor: mark === 'wrong' ? c.inkFaint : c.border,
+                    opacity: disabled && !checked ? 0.4 : pressed ? 0.7 : 1,
+                  })}
+                >
+                  <Text style={{ color: mark === 'right' ? c.onAccent : checked && mark === 'none' ? c.inkFaint : c.ink, fontSize: big ? 22 : 18, fontWeight: weight.semibold }}>{label}</Text>
+                </Pressable>
+              );
+            })}
+            {Array.from({ length: columns - row.length }, (_, i) => (
+              <View key={`gap${i}`} style={{ flex: 1 }} />
+            ))}
+          </View>
+        ))}
+      </View>
+    </NoTextScale>
   );
 }
 
