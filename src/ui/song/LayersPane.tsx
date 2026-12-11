@@ -17,6 +17,14 @@ import { Waveform } from '../Waveform';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 
 type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+
+/**
+ * When a clip or one of its edges was last let go of. In a browser, letting go after a drag also
+ * clicks whatever is under the pointer, the timeline, which would move the playhead and close the clip
+ * panel; a timeline tap this soon after is that click, not a tap.
+ */
+let dragEndedAt = 0;
+const justDragged = () => Date.now() - dragEndedAt < 300;
 type Selection = { kind: 'clip'; id: string } | { kind: 'track'; id: string } | { kind: 'section'; id: string } | null;
 
 const HEADER_W = 132;
@@ -206,6 +214,7 @@ export function LayersPane({
                   key={track?.id ?? 'new'}
                   accessibilityLabel={track ? `${track.name} timeline` : 'New track timeline'}
                   onPress={(e) => {
+                    if (justDragged()) return;
                     if (!running) transport.setPosition(e.nativeEvent.locationX / pps);
                     setSelection(null);
                   }}
@@ -441,6 +450,7 @@ function ClipBlock({
         onPanResponderTerminationRequest: () => false,
         onPanResponderMove: (_e, g) => setDrag(g.dx),
         onPanResponderRelease: (_e, g) => {
+          dragEndedAt = Date.now();
           setDrag(0);
           if (Math.abs(g.dx) > 0) latest.current.onMove(g.dx / latest.current.pps);
         },
@@ -459,6 +469,7 @@ function ClipBlock({
       onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_e, g) => setEdge({ side, dx: g.dx }),
       onPanResponderRelease: (_e, g) => {
+        dragEndedAt = Date.now();
         onEdge.current = false;
         setEdge(null);
         if (Math.abs(g.dx) > 0) latest.current.onTrim(latest.current.trimmed(side, g.dx));
