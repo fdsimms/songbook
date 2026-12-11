@@ -17,12 +17,12 @@ class ShareViewController: UIViewController {
   /// A shared file of a kind the app can't use (`audioExtensions`).
   private struct UnsupportedKind: Error {}
 
-  // The app's colors (src/ui/theme.ts).
-  private static let paper = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0x1E1B17) : UIColor(hex: 0xFFFFFF) }
-  private static let ink = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0xF3EEE6) : UIColor(hex: 0x1F1B16) }
-  private static let inkSoft = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0xBDB4A6) : UIColor(hex: 0x655D52) }
-  private static let accent = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0x7FB2E5) : UIColor(hex: 0x2D5F8B) }
-  private static let onAccent = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0x0F1A24) : UIColor(hex: 0xFFFFFF) }
+  // The app's colors (src/ui/theme.ts). Outside a song the accent is ink, and text on it is the background.
+  private static let paper = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0x1E1B20) : UIColor(hex: 0xFFFFFF) }
+  private static let ink = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0xF3EFEA) : UIColor(hex: 0x16130F) }
+  private static let inkSoft = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0xB4ACA5) : UIColor(hex: 0x6B645C) }
+  private static let accent = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0xF3EFEA) : UIColor(hex: 0x16130F) }
+  private static let onAccent = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0x141216) : UIColor(hex: 0xFFFFFF) }
 
   private let titleLabel = UILabel()
   private let detailLabel = UILabel()
