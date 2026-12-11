@@ -70,6 +70,13 @@ export interface SongAudioNative {
   record(startAt: number, clicks: NativeClick[], monitor: boolean, segments: NativeSegment[], monitorTrack: string): Promise<void>;
   /** Copies part of an audio file to a new temporary file in the same format; returns its path. */
   extract(path: string, from: number, length: number): Promise<string>;
+  /**
+   * `length` seconds of an audio file from `from` (to its end when `length` is 0), mixed to mono at
+   * `rate`, as base64 16-bit little-endian PCM (src/core/pcm.ts reads it).
+   */
+  readSamples(path: string, rate: number, from: number, length: number): Promise<string>;
+  /** Writes base64 16-bit mono PCM at `rate` to a new temporary file, as a recording is written; returns its path. */
+  writeSamples(samples: string, rate: number): Promise<string>;
   /** Mixes the segments of the clips into `<temp>/Exports/<name>.m4a` and returns its path. */
   export(clips: NativeClip[], mix: NativeMix[], length: number, name: string, segments: NativeSegment[]): Promise<string>;
   /** How loud the metronome and count-in click, 0 to 1. */

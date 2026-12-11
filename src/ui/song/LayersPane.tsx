@@ -283,7 +283,7 @@ export function LayersPane({
           {selectedClip ? (
             <ClipPanel song={song} clip={selectedClip} change={change} position={transport.position} onDone={() => setSelection(null)} disabled={running} />
           ) : selectedTrack ? (
-            <TrackPanel track={selectedTrack} bpm={song.bpm} change={change} onDone={() => setSelection(null)} disabled={running} />
+            <TrackPanel track={selectedTrack} bpm={song.bpm} beatsPerBar={song.beatsPerBar} change={change} onDone={() => setSelection(null)} disabled={running} />
           ) : selectedSection ? (
             <SectionPanel
               song={song}
@@ -727,7 +727,21 @@ function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: S
   );
 }
 
-function TrackPanel({ track, bpm, change, onDone, disabled }: { track: Track; bpm: number | null; change: Change; onDone: () => void; disabled: boolean }) {
+function TrackPanel({
+  track,
+  bpm,
+  beatsPerBar,
+  change,
+  onDone,
+  disabled,
+}: {
+  track: Track;
+  bpm: number | null;
+  beatsPerBar: number;
+  change: Change;
+  onDone: () => void;
+  disabled: boolean;
+}) {
   const c = useColors();
   const [volume, setVolume] = useState(track.volume);
   const [pan, setPan] = useState(track.pan);
@@ -765,7 +779,7 @@ function TrackPanel({ track, bpm, change, onDone, disabled }: { track: Track; bp
         </View>
         <Slider label="Left and right" value={pan} min={-1} max={1} onChange={setPan} onDone={(v) => edit({ pan: Math.abs(v) < 0.05 ? 0 : v })} />
       </View>
-      <TrackEffectsEditor track={track} bpm={bpm} onChange={(effects) => edit({ effects })} />
+      <TrackEffectsEditor track={track} bpm={bpm} beatsPerBar={beatsPerBar} onChange={(effects) => edit({ effects })} />
       <View style={{ flexDirection: 'row' }}>
         <Button title="Delete track" icon="trash" kind="danger" small disabled={disabled} onPress={confirmDelete} />
       </View>

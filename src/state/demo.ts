@@ -21,7 +21,7 @@ export function demoSong(now: Date): Song {
     duration,
     recordedAt: at,
     starred,
-    note: id === 'guitar' ? 'The keeper. Capo on 2.' : '',
+    note: id === 'guitar' ? 'The keeper. Capo on 2.' : id === 'synth' ? 'Made from Guitar, verse and chorus with the Warm sound.' : '',
   });
   return {
     ...song,
@@ -52,6 +52,8 @@ export function demoSong(now: Date): Song {
       // Two passes of a harmony recorded over the looping chorus (src/core/loop.ts).
       { ...take('harm1', 'Chorus, pass 1', 23.5), loop: { id: 'demo-loop', pass: 1, at: BAR } },
       { ...take('harm2', 'Chorus, pass 2', CHORUS.end - CHORUS.start), loop: { id: 'demo-loop', pass: 2, at: 0 } },
+      // A synth version of the guitar (src/core/synth.ts), in Layers alongside it.
+      take('synth', 'Synth of Guitar, verse and chorus', 48),
     ],
     tracks: [
       { id: 't1', name: 'Guitar', volume: 0.9, pan: -0.2, muted: false, solo: false, clips: [{ id: 'c1', takeId: 'guitar', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeOut: 4 }] },
@@ -64,7 +66,17 @@ export function demoSong(now: Date): Song {
         solo: false,
         effects: { ...DEFAULT_EFFECTS, reverb: { on: true, kind: 'plate', amount: 0.3 }, compression: { on: true, amount: 0.5 } },
         clips: [{ id: 'c2', takeId: 'vox', start: 5.2, offset: 0.4, length: 30 }] },
-      { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, clips: [{ id: 'c3', takeId: 'harm2', start: CHORUS.start, offset: 0, length: CHORUS.end - CHORUS.start }] },
+      {
+        id: 't4',
+        name: 'Synth of Guitar, verse and chorus',
+        volume: 0.5,
+        pan: 0.2,
+        muted: true,
+        solo: false,
+        effects: { ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0.35, resonance: 0.6, sweep: 2 } },
+        clips: [{ id: 'c4', takeId: 'synth', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeOut: 4 }],
+      },
+      { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, effects: { ...DEFAULT_EFFECTS, distortion: { on: true, kind: 'radio', amount: 0.4 } }, clips: [{ id: 'c3', takeId: 'harm2', start: CHORUS.start, offset: 0, length: CHORUS.end - CHORUS.start }] },
     ],
     sections: [{ id: 's1', name: 'Verse', start: 0, end: 8 * BAR }, CHORUS],
   };

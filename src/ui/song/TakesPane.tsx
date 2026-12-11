@@ -16,6 +16,7 @@ import { Body, Button, Card, Chip, Divider, Empty, Field, Icon, IconButton } fro
 import { size, space, tabular, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TakeMarks } from './TakeMarks';
+import { SynthVersion } from './SynthVersion';
 import { WriteDown } from './WriteDown';
 
 type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
@@ -23,7 +24,7 @@ type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
 /**
  * Every recording made for the song, newest first, like a voice memo list, with the big record
  * button at the bottom. A take can be played, starred, renamed, put on a track in Layers, written down
- * as lyrics, or deleted. A moment can be marked while a take records or plays (src/core/marks.ts).
+ * as lyrics, turned into a synth version or a pad (a new take), or deleted. A moment can be marked while a take records or plays (src/core/marks.ts).
  * Once any take is starred, the list can be narrowed to the starred ones.
  */
 export function TakesPane({
@@ -269,6 +270,7 @@ function TakeRow({
           <Field label="Name" value={take.name} onChangeText={(name) => edit({ name })} placeholder="e.g. Chorus idea" returnKeyType="done" />
           <Field label="Note" optional value={take.note} onChangeText={(note) => edit({ note })} placeholder="e.g. Good feel, flat on the high note" multiline />
           <WriteDown song={song} take={take} storage={storage} change={change} />
+          <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} />
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button title="Add to Layers" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
             <Button

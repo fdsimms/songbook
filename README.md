@@ -1,8 +1,9 @@
 # Tinpan
 
 A personal songwriting app for iPhone and Mac: record ideas, layer takes over each other, and keep
-the lyrics (with chords) beside the recordings. No instruments and only a few basic effects: the
-microphone, the songs, and a timeline to line layers up on.
+the lyrics (with chords) beside the recordings. No instruments and only a few effects: the
+microphone, the songs, and a timeline to line layers up on, plus a way to turn a recording into a
+synth.
 
 ## What it does
 
@@ -18,8 +19,13 @@ microphone, the songs, and a timeline to line layers up on.
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
   volume and left/right, and move, trim (drag an edge), fade in and out, or split a clip.
 - **Effects** on a track: reverb (room, hall, plate or cathedral), echo timed to the song's tempo, EQ
-  (bass, treble and a low cut for rumble) and compression. They never change the recordings, and
+  (bass, treble and a low cut for rumble), compression, distortion (fuzz, lo-fi, radio or robot) and a
+  synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song. They never change the recordings, and
   they're heard in playback, Share mix and wired headphones while recording onto the track.
+- **Synth versions and pads**: Tinpan listens for the notes in a take and plays them on a synth
+  (bright, hollow, soft or warm), as a new take that lines up with the first and can go in Layers
+  beside it. Or it holds the sound at one moment of a take (a chord ringing) as a pad, for a few bars
+  or seconds. Both are worked out on the device, and the take they came from is never changed.
 - **Metronome**: set the tempo by typing it or with Tap tempo, play the click on its own to practice
   to, and set how loud it is. The count-in plays even with the metronome off.
 - **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record pass

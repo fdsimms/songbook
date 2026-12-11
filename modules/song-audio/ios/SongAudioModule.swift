@@ -33,10 +33,18 @@ struct MixRecord: Record {
   @Field var compThreshold: Double = -20
   @Field var compHeadroom: Double = 5
   @Field var compGain: Double = 0
+  @Field var distortionOn: Bool = false
+  @Field var distortionPreset: String = "multiDistortedSquared"
+  @Field var distortionMix: Double = 50
+  @Field var filterOn: Bool = false
+  @Field var filterFrequency: Double = 1300
+  @Field var filterBandwidth: Double = 1
+  @Field var filterSweepPeriod: Double = 0
+  @Field var filterSweepLow: Double = 150
 }
 
 /// One track's path to the output: its clips (and the microphone, when monitoring onto it) sum into
-/// `input`, then go through EQ, compression, echo and reverb, then `output` for its level and pan,
+/// `input`, then go through EQ, compression, distortion, the filter, echo and reverb, then `output` for its level and pan,
 /// into `destination` (the transport's music mixer, or an export's main mixer).
 /// Every effect is always in place and bypassed while off, so turning one on while playing needs no
 /// change to the graph. `apply` only sets what it's given.
@@ -50,18 +58,31 @@ final class TrackChain {
     componentFlags: 0,
     componentFlagsMask: 0
   ))
+  let distortion = AVAudioUnitDistortion()
+  /// A synth's resonant low-pass, as one band of its own (the EQ above is bypassed as a whole).
+  let filter = AVAudioUnitEQ(numberOfBands: 1)
   let echo = AVAudioUnitDelay()
   let reverb = AVAudioUnitReverb()
   let output = AVAudioMixerNode()
   private var preset: String?
+  private var distortionPreset: String?
+  /// The filter's sweep as `apply` last set it: seconds per sweep (0 is still), and its top and bottom in Hz.
+  private var sweepPeriod: Double = 0
+  private var sweepHigh: Double = 1300
+  private var sweepLow: Double = 150
 
-  var nodes: [AVAudioNode] { [input, eq, compressor, echo, reverb, output] }
+  /// Whether the filter is sweeping, so the transport has to move it as the timeline moves.
+  var sweeping: Bool { !filter.bypass && sweepPeriod > 0 && sweepLow < sweepHigh }
+
+  var nodes: [AVAudioNode] { [input, eq, compressor, distortion, filter, echo, reverb, output] }
 
   init(engine: AVAudioEngine, format: AVAudioFormat, destination: AVAudioNode) {
     for node in nodes { engine.attach(node) }
     engine.connect(input, to: eq, format: format)
     engine.connect(eq, to: compressor, format: format)
-    engine.connect(compressor, to: echo, format: format)
+    engine.connect(compressor, to: distortion, format: format)
+    engine.connect(distortion, to: filter, format: format)
+    engine.connect(filter, to: echo, format: format)
     engine.connect(echo, to: reverb, format: format)
     engine.connect(reverb, to: output, format: format)
     engine.connect(output, to: destination, format: format)
@@ -74,6 +95,10 @@ final class TrackChain {
     eq.bands[2].filterType = .highShelf
     eq.bands[2].frequency = 5000
     eq.bands[2].bypass = false
+    filter.bands[0].filterType = .resonantLowPass
+    filter.bands[0].bypass = false
+    distortion.bypass = true
+    filter.bypass = true
   }
 
   func detach(from engine: AVAudioEngine) {
@@ -99,6 +124,24 @@ final class TrackChain {
     AudioUnitSetParameter(unit, AudioUnitParameterID(kDynamicsProcessorParam_ReleaseTime), kAudioUnitScope_Global, 0, 0.15, 0)
     AudioUnitSetParameter(unit, AudioUnitParameterID(6), kAudioUnitScope_Global, 0, AudioUnitParameterValue(m.compGain), 0)
 
+    distortion.bypass = !m.distortionOn
+    // Loading a preset sets its own mix, so only when the kind changes, and the mix after it.
+    if distortionPreset != m.distortionPreset {
+      distortionPreset = m.distortionPreset
+      distortion.loadFactoryPreset(Self.distortionPreset(m.distortionPreset))
+    }
+    distortion.wetDryMix = Float(max(0, min(100, m.distortionMix)))
+
+    filter.bypass = !m.filterOn
+    // Unconfirmed without a build: Apple's docs list bandwidth as the setting for a resonant low-pass,
+    // and this reads it as how sharp the resonance is. If Resonance changes nothing, this is why.
+    filter.bands[0].bandwidth = Float(max(0.05, min(5, m.filterBandwidth)))
+    sweepHigh = max(20, min(20000, m.filterFrequency))
+    sweepLow = max(20, min(20000, m.filterSweepLow))
+    sweepPeriod = max(0, m.filterSweepPeriod)
+    // Still, the cutoff is the brightness; sweeping, the transport sets it (`sweep(at:)`).
+    if !sweeping { filter.bands[0].frequency = Float(sweepHigh) }
+
     echo.bypass = !m.echoOn
     echo.delayTime = max(0, min(2, m.echoTime))
     echo.feedback = Float(max(-100, min(100, m.echoFeedback)))
@@ -120,6 +163,25 @@ final class TrackChain {
     case "plate": return .plate
     case "cathedral": return .cathedral
     default: return .mediumRoom
+    }
+  }
+
+  /// Sets the sweeping filter's cutoff for timeline time `t`. The same formula as src/core/effects.ts
+  /// `sweepFrequency` (open at the song's start and every period after, at the bottom halfway, on a
+  /// log scale); change one, change the other.
+  func sweep(at t: Double) {
+    guard sweeping else { return }
+    let position = 0.5 + 0.5 * cos(2 * Double.pi * t / sweepPeriod)
+    filter.bands[0].frequency = Float(sweepLow * pow(sweepHigh / sweepLow, position))
+  }
+
+  /// Picked from Apple's preset names, not by ear (src/core/effects.ts `DISTORTION_PRESET` says which is which).
+  static func distortionPreset(_ name: String) -> AVAudioUnitDistortionPreset {
+    switch name {
+    case "multiDecimated2": return .multiDecimated2
+    case "speechRadioTower": return .speechRadioTower
+    case "speechAlienChatter": return .speechAlienChatter
+    default: return .multiDistortedSquared
     }
   }
 }
@@ -195,6 +257,8 @@ public class SongAudioModule: Module {
   private var finished: [String: Any]?
 
   private var observers: [NSObjectProtocol] = []
+  /// Moves sweeping filters along with the timeline while the transport runs, 100 times a second.
+  private var sweepTimer: Timer?
 
   public func definition() -> ModuleDefinition {
     Name("SongAudio")
@@ -247,6 +311,7 @@ public class SongAudioModule: Module {
         chain.apply(m)
         self.chains[m.trackId] = chain
       }
+      self.moveSweeps()
       for c in clips {
         guard let mixer = self.chains[c.trackId]?.input else { continue }
         let file = try AVAudioFile(forReading: URL(fileURLWithPath: c.path))
@@ -260,6 +325,7 @@ public class SongAudioModule: Module {
     /// Changes levels and effects while playing (mute, solo, a volume drag, reverb turned on).
     AsyncFunction("setMix") { (mix: [MixRecord]) in
       for m in mix { self.chains[m.trackId]?.apply(m) }
+      self.moveSweeps()
     }.runOnQueue(.main)
 
     /// How loud the metronome and count-in click, 0 to 1. Takes effect at once, while playing too.
@@ -314,6 +380,20 @@ public class SongAudioModule: Module {
     /// where the cuts go is decided in src/core/loop.ts (`splitPasses`).
     AsyncFunction("extract") { (path: String, from: Double, length: Double) throws -> String in
       try Self.extract(path: path, from: from, length: length)
+    }
+
+    /// `length` seconds of the audio file at `path` from `from` seconds in (to the end when `length` is 0),
+    /// as mono 16-bit little-endian PCM at `rate`, base64-encoded. For making a synth version or a pad
+    /// (src/state/synth.ts): the decisions are made in src/core/synth.ts, so this only reads.
+    AsyncFunction("readSamples") { (path: String, rate: Double, from: Double, length: Double) throws -> String in
+      try Self.readSamples(path: path, rate: rate, from: from, length: length)
+    }
+
+    /// Writes mono 16-bit little-endian PCM at `rate` (base64, as `readSamples` gives it) to a new
+    /// temporary file the way a recording is written (lossless ALAC, or PCM .caf without the encoder),
+    /// and returns its path, to be moved into the song like one (`Library.importRecording`).
+    AsyncFunction("writeSamples") { (samples: String, rate: Double) throws -> String in
+      try Self.writeSamples(samples, rate: rate)
     }
 
     /// Mixes the segments of the clips (with their fades, as `play` takes them) down to one stereo AAC
@@ -497,12 +577,39 @@ public class SongAudioModule: Module {
     self.running = true
     for (player, _, _) in clips { player.play(at: when) }
     clickPlayer.play(at: when)
+    startSweeps()
+  }
+
+  // MARK: - Filter sweeps
+
+  /// Sets every sweeping filter for where the timeline is now.
+  private func moveSweeps() {
+    let t = position()
+    for (_, chain) in chains { chain.sweep(at: t) }
+  }
+
+  private func startSweeps() {
+    sweepTimer?.invalidate()
+    moveSweeps()
+    let timer = Timer(timeInterval: 0.01, repeats: true) { [weak self] _ in
+      guard let self = self, self.running else { return }
+      self.moveSweeps()
+    }
+    // In the common modes, so scrolling a list doesn't pause the sweep.
+    RunLoop.main.add(timer, forMode: .common)
+    sweepTimer = timer
+  }
+
+  private func stopSweeps() {
+    sweepTimer?.invalidate()
+    sweepTimer = nil
   }
 
   /// Stops everything. Returns the finished recording, if one was going.
   @discardableResult
   private func stopTransport() -> [String: Any]? {
     let stoppedAt = position()
+    stopSweeps()
     for (player, _, _) in clips { player.stop() }
     clickPlayer.stop()
     if monitoring {
@@ -686,6 +793,118 @@ public class SongAudioModule: Module {
     return out
   }
 
+  // MARK: - Samples for TypeScript
+
+  static func readSamples(path: String, rate: Double, from: Double, length: Double) throws -> String {
+    let source = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+    let inFormat = source.processingFormat
+    guard rate > 0,
+          let outFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: rate, channels: 1, interleaved: true),
+          let converter = AVAudioConverter(from: inFormat, to: outFormat) else { throw SamplesFailedException() }
+    // Mixes every channel into the one, rather than keeping only the first. Unconfirmed without a build
+    // that a converter mixes stereo down to mono this way; a mono recording (the iPhone's own) doesn't need it.
+    converter.downmix = true
+    let first = max(0, min(source.length, AVAudioFramePosition(from * inFormat.sampleRate)))
+    let end = length > 0 ? min(source.length, first + AVAudioFramePosition(length * inFormat.sampleRate)) : source.length
+    source.framePosition = first
+    var left = max(0, end - first)
+    let chunk: AVAudioFrameCount = 32768
+    let outCapacity = AVAudioFrameCount(Double(chunk) * rate / inFormat.sampleRate) + 4096
+    guard let outBuffer = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: outCapacity) else { throw SamplesFailedException() }
+    var data = Data()
+    var readError: Error?
+    while true {
+      var error: NSError?
+      outBuffer.frameLength = 0
+      let status = converter.convert(to: outBuffer, error: &error) { _, inputStatus in
+        if left <= 0 {
+          inputStatus.pointee = .endOfStream
+          return nil
+        }
+        let frames = AVAudioFrameCount(min(AVAudioFramePosition(chunk), left))
+        guard let input = AVAudioPCMBuffer(pcmFormat: inFormat, frameCapacity: frames) else {
+          inputStatus.pointee = .endOfStream
+          return nil
+        }
+        do {
+          try source.read(into: input, frameCount: frames)
+        } catch {
+          readError = error
+          inputStatus.pointee = .endOfStream
+          return nil
+        }
+        if input.frameLength == 0 {
+          left = 0
+          inputStatus.pointee = .endOfStream
+          return nil
+        }
+        left -= AVAudioFramePosition(input.frameLength)
+        inputStatus.pointee = .haveData
+        return input
+      }
+      if status == .error {
+        if let error = error { throw error }
+        throw SamplesFailedException()
+      }
+      if outBuffer.frameLength > 0, let channel = outBuffer.int16ChannelData?[0] {
+        data.append(UnsafeBufferPointer(start: channel, count: Int(outBuffer.frameLength)))
+      }
+      if status == .endOfStream || status == .inputRanDry { break }
+    }
+    if let readError = readError { throw readError }
+    return data.base64EncodedString()
+  }
+
+  static func writeSamples(_ samples: String, rate: Double) throws -> String {
+    guard rate > 0, let data = Data(base64Encoded: samples), data.count >= 2,
+          let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false) else {
+      throw SamplesFailedException()
+    }
+    let base = (NSTemporaryDirectory() as NSString).appendingPathComponent("synth-\(UUID().uuidString)")
+    let lossless: [String: Any] = [
+      AVFormatIDKey: kAudioFormatAppleLossless,
+      AVSampleRateKey: rate,
+      AVNumberOfChannelsKey: 1,
+      AVEncoderBitDepthHintKey: 16,
+    ]
+    let pcm: [String: Any] = [
+      AVFormatIDKey: kAudioFormatLinearPCM,
+      AVSampleRateKey: rate,
+      AVNumberOfChannelsKey: 1,
+      AVLinearPCMBitDepthKey: 16,
+      AVLinearPCMIsFloatKey: false,
+      AVLinearPCMIsBigEndianKey: false,
+    ]
+    var path = base + ".m4a"
+    let file: AVAudioFile
+    do {
+      file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: lossless, commonFormat: .pcmFormatFloat32, interleaved: false)
+    } catch {
+      path = base + ".caf"
+      file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: pcm, commonFormat: .pcmFormatFloat32, interleaved: false)
+    }
+    let total = data.count / 2
+    let chunk = 65536
+    guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(chunk)), let out = buffer.floatChannelData?[0] else {
+      throw SamplesFailedException()
+    }
+    try data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+      var at = 0
+      while at < total {
+        let frames = min(chunk, total - at)
+        for i in 0..<frames {
+          let s = Int16(littleEndian: raw.loadUnaligned(fromByteOffset: (at + i) * 2, as: Int16.self))
+          out[i] = Float(s) / 32768
+        }
+        buffer.frameLength = AVAudioFrameCount(frames)
+        try file.write(from: buffer)
+        at += frames
+      }
+    }
+    // Releasing the file closes it, writing its header, before JS moves it.
+    return path
+  }
+
   // MARK: - Export
 
   static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord]) throws -> String {
@@ -697,10 +916,12 @@ public class SongAudioModule: Module {
 
     // The same chain per track as playback, so a mix sounds like what was heard.
     var mixers: [String: AVAudioMixerNode] = [:]
+    var sweeping: [TrackChain] = []
     for m in mix {
       let chain = TrackChain(engine: engine, format: format, destination: engine.mainMixerNode)
       chain.apply(m)
       mixers[m.trackId] = chain.input
+      if chain.sweeping { sweeping.append(chain) }
     }
     // One player per clip, as in playback, and the same segments queued on them from time 0.
     var players: [AVAudioPlayerNode] = []
@@ -747,9 +968,14 @@ public class SongAudioModule: Module {
     // Offline rendering has no live input, so a render that produces nothing shouldn't repeat; stop
     // rather than spin if it does.
     var stalls = 0
+    // A sweeping filter is moved between pieces of the render, so the pieces are kept to about 10 ms
+    // (as often as playback moves it) rather than the 85 ms a full buffer holds.
+    let piece = sweeping.isEmpty ? AVAudioFramePosition(buffer.frameCapacity) : min(AVAudioFramePosition(buffer.frameCapacity), 480)
     while engine.manualRenderingSampleTime < total {
       let left = total - engine.manualRenderingSampleTime
-      let frames = AVAudioFrameCount(min(AVAudioFramePosition(buffer.frameCapacity), left))
+      let frames = AVAudioFrameCount(min(piece, left))
+      let t = Double(engine.manualRenderingSampleTime) / rate
+      for chain in sweeping { chain.sweep(at: t) }
       switch try engine.renderOffline(frames, to: buffer) {
       case .success:
         try out.write(from: buffer)
@@ -790,6 +1016,10 @@ internal final class NothingToExportException: Exception {
 
 internal final class CutFailedException: Exception {
   override var reason: String { "The recording couldn't be cut into passes." }
+}
+
+internal final class SamplesFailedException: Exception {
+  override var reason: String { "The recording couldn't be read or written." }
 }
 
 internal final class NoMicrophoneException: Exception {

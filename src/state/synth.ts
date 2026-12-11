@@ -1,0 +1,105 @@
+import { SongAudio } from '../../modules/song-audio';
+import { errorDetail } from '../core/failure';
+import { pcmFromBase64, pcmToBase64 } from '../core/pcm';
+import {
+  ANALYSIS_RATE,
+  MAX_SYNTH_SECONDS,
+  OUTPUT_RATE,
+  PAD_SOURCE_SECONDS,
+  freezePad,
+  hearTake,
+  padTakeName,
+  padTakeNote,
+  playNotes,
+  synthTakeName,
+  synthTakeNote,
+  type SynthVoice,
+} from '../core/synth';
+import { formatTime } from '../core/timeline';
+import type { Song, Take } from '../core/types';
+import type { Storage } from './storage';
+
+/**
+ * Making a synth version of a take, or a pad from one moment of it (src/core/synth.ts decides how),
+ * as a new take. The engine only reads the take's samples and writes the new file
+ * (modules/song-audio `readSamples`, `writeSamples`); the file is then moved into the song like a
+ * recording (`Library.importRecording`). The caller adds the take to the song.
+ */
+
+export type MakeResult = { ok: true; take: Take } | { ok: false; reason: string } | { ok: false; cancelled: true };
+
+export interface Progress {
+  /** Called with how far along it is, 0 to 1. */
+  onProgress(done: number): void;
+  /** Checked between pieces of the work; true stops it. */
+  cancelled(): boolean;
+}
+
+class Cancelled extends Error {}
+
+const breather = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/** Runs one of src/core/synth.ts's generators, letting the screen draw between pieces, mapping its progress to `from`..`to`. */
+async function drive<T>(work: Generator<number, T>, progress: Progress, from: number, to: number): Promise<T> {
+  for (;;) {
+    if (progress.cancelled()) throw new Cancelled();
+    const step = work.next();
+    if (step.done) return step.value;
+    progress.onProgress(from + (to - from) * step.value);
+    await breather();
+  }
+}
+
+/** Why a synth version can't be made of this take before trying, or null when it can. */
+export function synthRefusal(take: Take): string | null {
+  if (!SongAudio) return 'Synth versions work in the iPhone and Mac app.';
+  if (take.duration > MAX_SYNTH_SECONDS) return `${take.name} is longer than ${MAX_SYNTH_SECONDS / 60} minutes, the longest take a synth version can be made from.`;
+  return null;
+}
+
+/** The notes heard in the take, played on a synth `voice`, as a new take as long as the take. */
+export async function makeSynthVersion(song: Song, take: Take, voice: SynthVoice, storage: Storage, progress: Progress): Promise<MakeResult> {
+  const engine = SongAudio;
+  const refusal = synthRefusal(take);
+  if (!engine || refusal) return { ok: false, reason: refusal ?? 'Synth versions work in the iPhone and Mac app.' };
+  const path = storage.library.path(song.id, take.file);
+  try {
+    await storage.ensureDownloaded(path);
+    const samples = pcmFromBase64(await engine.readSamples(path, ANALYSIS_RATE, 0, 0));
+    const notes = await drive(hearTake(samples, ANALYSIS_RATE), progress, 0.05, 0.55);
+    const out = await drive(playNotes(notes, voice, samples.length / ANALYSIS_RATE), progress, 0.55, 0.95);
+    if (!out) return { ok: false, reason: `No notes were heard in ${take.name}.` };
+    return { ok: true, take: await saveAsTake(song, out, synthTakeName(take), synthTakeNote(take, voice), storage) };
+  } catch (e) {
+    return failed(e);
+  }
+}
+
+/** The sound of the take at `at` seconds held for `seconds`, as a new take. */
+export async function makePad(song: Song, take: Take, at: number, seconds: number, storage: Storage, progress: Progress): Promise<MakeResult> {
+  const engine = SongAudio;
+  if (!engine) return { ok: false, reason: 'Pads work in the iPhone and Mac app.' };
+  const path = storage.library.path(song.id, take.file);
+  try {
+    await storage.ensureDownloaded(path);
+    const excerpt = pcmFromBase64(await engine.readSamples(path, OUTPUT_RATE, at, PAD_SOURCE_SECONDS));
+    // A new seed each time, so making another pad from the same moment isn't the same file twice.
+    const out = await drive(freezePad(excerpt, OUTPUT_RATE, seconds, Date.now() % 1_000_000), progress, 0.05, 0.95);
+    if (!out) return { ok: false, reason: `${take.name} is silent at ${formatTime(at)}. Choose a moment where it's playing.` };
+    return { ok: true, take: await saveAsTake(song, out, padTakeName(take), padTakeNote(take, at), storage) };
+  } catch (e) {
+    return failed(e);
+  }
+}
+
+async function saveAsTake(song: Song, samples: Float32Array, name: string, note: string, storage: Storage): Promise<Take> {
+  const engine = SongAudio!;
+  const temp = await engine.writeSamples(pcmToBase64(samples), OUTPUT_RATE);
+  const made = await storage.library.importRecording(song.id, temp, samples.length / OUTPUT_RATE, name, new Date());
+  return { ...made, note };
+}
+
+function failed(e: unknown): MakeResult {
+  if (e instanceof Cancelled) return { ok: false, cancelled: true };
+  return { ok: false, reason: errorDetail(e) };
+}
