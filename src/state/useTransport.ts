@@ -6,6 +6,7 @@ import { addMark, marksInFile, marksInPasses, newMark } from '../core/marks';
 import { chosenPass, loopClicks, loopLength, loopPasses, loopSegments, loopTime, passName, songSegments, splitPasses, withFades, type Loop } from '../core/loop';
 import { addClip, addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
 import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
+import { PUNCH_TAIL, cutHole, prerollStart, punchSegments, punchedClip, type PunchRange } from '../core/punch';
 import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
 import type { Section, Settings, Song, Take } from '../core/types';
 import type { Storage } from './storage';
@@ -20,13 +21,15 @@ import type { Change } from './useSong';
 export type Mode = 'stopped' | 'playing' | 'recording';
 
 /**
- * What is being recorded: a take on its own, a layer on a track (null makes a new track), or pass
- * after pass over a looping section (src/core/loop.ts), each pass its own take.
+ * What is being recorded: a take on its own, a layer on a track (null makes a new track), pass after
+ * pass over a looping section (src/core/loop.ts), each pass its own take, or a punch-in replacing one
+ * stretch of a track (src/core/punch.ts).
  */
 type Target =
   | { kind: 'take' }
   | { kind: 'layer'; trackId: string | null; from: number }
-  | { kind: 'loop'; trackId: string | null; section: Section };
+  | { kind: 'loop'; trackId: string | null; section: Section }
+  | { kind: 'punch'; trackId: string; range: PunchRange };
 
 /**
  * What is playing: the whole arrangement (round and round a section, with `loop`), one take, or the
@@ -80,6 +83,8 @@ export interface Transport {
   recordTake(): Promise<void>;
   /** Records a layer from the playhead, or pass after pass over `loop`. */
   recordLayer(trackId: string | null, loop?: Section | null): Promise<void>;
+  /** Records over `range` of a track to replace that stretch, starting a little before it and stopping just after. */
+  recordPunch(trackId: string, range: PunchRange): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -200,6 +205,28 @@ export function useTransport(args: {
       apply((cur) => addTake(cur, take, now), { now: true, history: false });
       return;
     }
+    if (t.kind === 'punch') {
+      const placed = placeRecording({ firstSampleAt: result.firstSampleAt, duration: result.duration, from: t.range.start, delay: recordingDelay(result, set) });
+      const cut = placed ? punchedClip(placed, t.range) : null;
+      apply(
+        (cur) => {
+          let next = addTake(cur, take, now);
+          if (!cut) return next;
+          let trackId = t.trackId;
+          if (!next.tracks.some((tr) => tr.id === trackId)) {
+            const track = newTrack(nextTrackName(next), now);
+            next = addTrack(next, track, now);
+            trackId = track.id;
+          }
+          const tracks = next.tracks.map((tr) =>
+            tr.id === trackId ? { ...tr, clips: [...cutHole(tr.clips, t.range, () => newId(now)), { id: newId(now), takeId: take.id, ...cut }] } : tr,
+          );
+          return { ...next, tracks, updatedAt: now.toISOString() };
+        },
+        { now: true, history: false },
+      );
+      return;
+    }
     const placed = placeRecording({
       firstSampleAt: result.firstSampleAt,
       duration: result.duration,
@@ -243,6 +270,7 @@ export function useTransport(args: {
       setPass(0);
       deactivateKeepAwake('recording');
       if (t?.kind === 'layer') setPosition(t.from);
+      else if (t?.kind === 'punch') setPosition(t.range.start);
       else if (t?.kind === 'loop') setPosition(t.section.start);
       else if (what?.kind === 'song') setPosition(Math.max(0, what.loop ? loopTime(p, what.loop).time : p));
       if (result && t) await finish(result, t, marked);
@@ -415,6 +443,35 @@ export function useTransport(args: {
     [engine, ensureMicrophone, load, position, speedFor, stop],
   );
 
+  const recordPunch = useCallback(
+    async (trackId: string, range: PunchRange) => {
+      const { song: s, settings: set } = latest.current;
+      if (!engine || !s) return setMessage(NO_ENGINE);
+      try {
+        if (latest.current.mode !== 'stopped') await stop();
+        if (!(await ensureMicrophone())) return;
+        const schedule = scheduleOf(s);
+        await load(schedule, mixOf(s));
+        const from = prerollStart(range, s.bpm, s.beatsPerBar);
+        // The run-up before the stretch stands in for a count-in.
+        const { startAt, clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, from, until: range.end + PUNCH_TAIL + 1, countInBars: 0, metronome: set.metronome });
+        target.current = { kind: 'punch', trackId, range };
+        playing.current = { kind: 'song', loop: null };
+        pendingMarks.current = [];
+        await engine.setClickVolume(set.clickVolume);
+        await speedFor('record');
+        await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), withFades(punchSegments(schedule, trackId, range), schedule), trackId);
+        void activateKeepAwakeAsync('recording');
+        setRecordingTrack(trackId);
+        setMode('recording');
+      } catch (e) {
+        target.current = null;
+        setMessage(`Couldn't start recording. ${describe(e)}`);
+      }
+    },
+    [engine, ensureMicrophone, load, speedFor, stop],
+  );
+
   const mark = useCallback(() => {
     if (!engine) return;
     const what = playing.current;
@@ -446,6 +503,8 @@ export function useTransport(args: {
         return;
       }
       if (mode === 'recording' || what?.kind === 'song') setPosition(p);
+      const t = target.current;
+      if (mode === 'recording' && t?.kind === 'punch' && p > t.range.end + PUNCH_TAIL) void stop();
       if (what?.kind === 'take') setTakePosition(p);
       const { song: s } = latest.current;
       if (mode === 'playing' && what?.kind === 'song' && s && p > songLength(s) + 0.3) void stop();
@@ -522,6 +581,7 @@ export function useTransport(args: {
     playClick,
     recordTake,
     recordLayer,
+    recordPunch,
     stop,
   };
 }

@@ -127,6 +127,8 @@ export function SectionPanel({
   onLoop,
   onDone,
   disabled,
+  punchTrack,
+  onPunch,
 }: {
   song: Song;
   section: Section;
@@ -136,6 +138,10 @@ export function SectionPanel({
   onLoop: (on: boolean) => void;
   onDone: () => void;
   disabled: boolean;
+  /** The name of the track whose record button is on, when it's an existing track; null otherwise. */
+  punchTrack: string | null;
+  /** Records over this section on that track, replacing what's there (src/core/punch.ts). */
+  onPunch: () => void;
 }) {
   const step = sectionStep(song.bpm);
   const unit = song.bpm ? 'beat' : '0.5 s';
@@ -160,6 +166,14 @@ export function SectionPanel({
         disabled={disabled}
         onPress={() => onLoop(!looping)}
       />
+      <View style={{ gap: space.xs }}>
+        <Button title={punchTrack ? `Record over this on ${punchTrack}` : 'Record over this on a track'} icon="record.circle" disabled={disabled || !punchTrack} onPress={onPunch} />
+        <Body soft>
+          {punchTrack
+            ? `Replaces just this part of ${punchTrack}. It plays from a little before, records, and stops by itself at the end. The whole recording is kept in Takes.`
+            : "Turn on a track's record button first, then this replaces just this part of it."}
+        </Body>
+      </View>
       <Field label="Name" value={section.name} onChangeText={(name) => set({ name })} autoCapitalize="words" returnKeyType="done" />
       <Chips
         options={SECTION_NAMES.map((n) => ({ value: n as string, title: n }))}

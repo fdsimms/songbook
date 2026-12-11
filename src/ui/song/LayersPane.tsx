@@ -285,6 +285,13 @@ export function LayersPane({
               onLoop={(on) => setLoopId(on ? selectedSection.id : null)}
               onDone={() => setSelection(null)}
               disabled={running}
+              punchTrack={armedTrack ? armedTrack.name : null}
+              onPunch={() => {
+                if (!armedTrack) return;
+                recordFrom.current = selectedSection.start;
+                setSelection(null);
+                void transport.recordPunch(armedTrack.id, { start: selectedSection.start, end: selectedSection.end });
+              }}
             />
           ) : song.tracks.length > 0 ? (
             <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center', justifyContent: 'center', paddingVertical: space.md }}>
