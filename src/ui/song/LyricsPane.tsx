@@ -8,6 +8,7 @@ import { lastWord, lineSyllables } from '../../core/words';
 import type { Transport } from '../../state/useTransport';
 import { Chip, Field, Icon, NudgeRow, Segmented } from '../kit';
 import { RhymePanel } from './RhymePanel';
+import { ScrapsPanel } from './ScrapsPanel';
 import { SongDetails } from './SongDetails';
 import { lyricSize, radius, size, space, useColors, weight } from '../theme';
 
@@ -40,6 +41,7 @@ export function LyricsPane({
   // Where the cursor is in the lyrics while editing, for the current line's count and rhymes.
   const [cursor, setCursor] = useState(song.lyrics.length);
   const [rhymeWord, setRhymeWord] = useState<string | null>(null);
+  const [scrapsOpen, setScrapsOpen] = useState(false);
   const lineStart = song.lyrics.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1;
   const lineEnd = song.lyrics.indexOf('\n', lineStart);
   const currentLine = song.lyrics.slice(lineStart, lineEnd < 0 ? undefined : lineEnd);
@@ -52,7 +54,7 @@ export function LyricsPane({
       <SongDetails song={song} change={change} transport={transport} />
 
       <View style={{ gap: space.md }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
           <View style={{ width: 118 }}>
             <Segmented
               options={[
@@ -74,6 +76,7 @@ export function LyricsPane({
             on={rhymeWord !== null}
             onPress={() => setRhymeWord(rhymeWord === null ? (mode === 'edit' ? lastWord(currentLine) : '') : null)}
           />
+          <Chip title="Scraps" icon="tray.full" fallback="▤" on={scrapsOpen} onPress={() => setScrapsOpen(!scrapsOpen)} />
         </View>
         {mode === 'edit' ? (
           <>
@@ -106,6 +109,18 @@ export function LyricsPane({
               </Text>
             ) : null}
             {rhymeWord !== null ? <RhymePanel word={rhymeWord} onClose={() => setRhymeWord(null)} /> : null}
+            {scrapsOpen ? (
+              <ScrapsPanel
+                song={song}
+                change={change}
+                transport={transport}
+                editing
+                cursor={cursor}
+                currentLine={currentLine}
+                onInserted={setCursor}
+                onClose={() => setScrapsOpen(false)}
+              />
+            ) : null}
             <Text style={{ color: c.inkFaint, fontSize: size.small }}>
               Put a chord in brackets just before the word it falls on, like [G]. A line like [Chorus] starts a section.
             </Text>
@@ -113,6 +128,18 @@ export function LyricsPane({
         ) : (
           <>
             {rhymeWord !== null ? <RhymePanel word={rhymeWord} onClose={() => setRhymeWord(null)} /> : null}
+            {scrapsOpen ? (
+              <ScrapsPanel
+                song={song}
+                change={change}
+                transport={transport}
+                editing={false}
+                cursor={cursor}
+                currentLine={''}
+                onInserted={setCursor}
+                onClose={() => setScrapsOpen(false)}
+              />
+            ) : null}
             <ChordSheet
               lyrics={song.lyrics}
               syllables={settings.syllables}

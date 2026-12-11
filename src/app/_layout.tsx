@@ -12,7 +12,7 @@ function RecordRequests() {
   return null;
 }
 
-/** The root: shared state, then a native stack of the song list, a song, and settings. */
+/** The root: shared state, then a native stack of the song list, a song, the rummage bin and settings. */
 export default function RootLayout() {
   const c = useColors();
   return (
@@ -33,6 +33,7 @@ export default function RootLayout() {
         >
           <Stack.Screen name="index" options={{ title: 'Songs', headerLargeTitle: true }} />
           <Stack.Screen name="song/[id]" options={{ title: '' }} />
+          <Stack.Screen name="scraps" options={{ title: 'Scraps' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
           <Stack.Screen name="deleted" options={{ title: 'Recently Deleted' }} />
           <Stack.Screen name="import" options={{ title: 'Add to a song', presentation: 'modal' }} />

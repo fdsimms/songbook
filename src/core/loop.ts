@@ -295,8 +295,9 @@ export function splitPasses(args: { firstSampleAt: number; duration: number; del
   for (let i = 0; i < edges.length - 1; i++) {
     const from = edges[i];
     const to = edges[i + 1];
-    // The pass this piece belongs to: the one whose start is the latest at or before the piece's end.
-    const k = i === 0 ? Math.max(0, Math.floor((to - boundary(0)) / length - 1e-9)) : Math.round((from - boundary(0)) / length);
+    // The pass this piece belongs to: the one it starts in (the first piece starts in the count-in, so pass 1).
+    // Not the one its end falls in: a first piece that keeps a short tail past pass 1 (`TAIL`) is still pass 1.
+    const k = Math.max(0, i === 0 ? Math.floor(-boundary(0) / length + 1e-9) : Math.round((from - boundary(0)) / length));
     const passStart = boundary(k);
     const passEnd = boundary(k + 1);
     const sungFrom = Math.max(passStart, from);

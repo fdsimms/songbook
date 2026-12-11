@@ -1,6 +1,7 @@
 import { mergeSong } from './merge';
 import { newId } from './id';
 import { parseSong, serializeSong, summarize, takeFile } from './song';
+import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
 import type { Settings, Song, SongSummary, Take } from './types';
 
 /**
@@ -9,6 +10,8 @@ import type { Settings, Song, SongSummary, Take } from './types';
  *     <songs>/<id>/song.json       the Song
  *     <songs>/<id>/audio/<take>.m4a  one file per take
  *     <songs>/Recently Deleted/<id>/  a deleted song, until it is emptied
+ *     <songs>/Scraps/<id>.json     a scrap in the rummage bin (src/core/scraps.ts)
+ *     <songs>/Scraps/<id>.m4a      its recording, when it has one
  *
  * The songs folder is in iCloud Drive when that's on (so the Mac sees the same songs) and in the app's
  * own Documents otherwise. Plain files rather than a database because iCloud Drive syncs files; it
@@ -32,7 +35,12 @@ export interface Files {
 }
 
 export const DELETED = 'Recently Deleted';
-/** What counts as a recording in a song's audio folder: what the engine writes, and what can be imported. */
+/** The rummage bin's folder, beside the songs (src/core/scraps.ts). */
+export const SCRAPS = 'Scraps';
+/**
+ * What counts as a recording in a song's audio folder: what the engine writes, and what can be imported.
+ * The share extension takes only these (targets/share/ShareViewController.swift `audioExtensions`).
+ */
 export const AUDIO_FILE = /\.(m4a|caf|wav|aif|aiff|mp3|aac|flac)$/i;
 const SONG_FILE = 'song.json';
 
@@ -101,7 +109,7 @@ export class Library {
   }
 
   async listSongs(): Promise<SongList> {
-    const names = (await this.files.list(this.root)).filter((n) => n !== DELETED && !n.startsWith('.'));
+    const names = (await this.files.list(this.root)).filter((n) => n !== DELETED && n !== SCRAPS && !n.startsWith('.'));
     let unreadable = 0;
     const songs: SongSummary[] = [];
     await Promise.all(
@@ -205,8 +213,59 @@ export class Library {
     await this.files.move(join(this.root, DELETED, id), this.folder(id));
   }
 
-  async emptyDeleted(): Promise<void> {
-    await this.files.remove(join(this.root, DELETED));
+  /**
+   * Deletes for good the deleted songs given: the ones the person was shown, never the whole folder,
+   * which may hold a song the other device deleted since (synced in unseen).
+   */
+  async emptyDeleted(ids: readonly string[]): Promise<void> {
+    for (const id of ids) await this.files.remove(join(this.root, DELETED, id));
+  }
+
+  /** The absolute path of a file in the rummage bin (`Scrap.audio` is a bare file name). */
+  scrapPath(file: string): string {
+    return join(this.root, SCRAPS, file);
+  }
+
+  /** Every scrap in the rummage bin, newest first, and how many files couldn't be read (still downloading, or damaged). */
+  async listScraps(): Promise<{ scraps: Scrap[]; unreadable: number }> {
+    const names = (await this.files.list(join(this.root, SCRAPS))).filter((n) => n.endsWith('.json') && !n.startsWith('.'));
+    let unreadable = 0;
+    const scraps: Scrap[] = [];
+    await Promise.all(
+      names.map(async (name) => {
+        try {
+          const text = await this.files.readText(this.scrapPath(name));
+          if (text === null) throw new Error('missing');
+          scraps.push(parseScrap(text));
+        } catch {
+          unreadable++;
+        }
+      }),
+    );
+    scraps.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { scraps, unreadable };
+  }
+
+  async saveScrap(scrap: Scrap): Promise<void> {
+    await this.files.makeDir(join(this.root, SCRAPS));
+    await this.files.writeText(this.scrapPath(`${scrap.id}.json`), serializeScrap(scrap));
+  }
+
+  /**
+   * Moves a finished recording into the rummage bin and returns its file name there, for a scrap
+   * with this id. Like `importRecording`, the engine's temporary file is moved, never copied.
+   */
+  async importScrapRecording(id: string, tempPath: string): Promise<string> {
+    const file = scrapAudioFile(id, /\.(\w+)$/.exec(tempPath)?.[1] ?? 'm4a');
+    await this.files.makeDir(join(this.root, SCRAPS));
+    await this.files.move(tempPath, this.scrapPath(file));
+    return file;
+  }
+
+  /** Deletes a scrap and its recording. */
+  async deleteScrap(scrap: Scrap): Promise<void> {
+    if (scrap.audio) await this.files.remove(this.scrapPath(scrap.audio));
+    await this.files.remove(this.scrapPath(`${scrap.id}.json`));
   }
 }
 
@@ -278,11 +337,12 @@ export async function moveSongs(files: Files, fromRoot: string, toRoot: string):
   await files.makeDir(toRoot);
   for (const name of await files.list(fromRoot)) {
     if (name.startsWith('.')) continue;
-    if (name === DELETED) {
-      for (const inner of await files.list(join(fromRoot, DELETED))) {
-        if (!(await files.exists(join(toRoot, DELETED, inner)))) {
-          await files.makeDir(join(toRoot, DELETED));
-          await files.move(join(fromRoot, DELETED, inner), join(toRoot, DELETED, inner));
+    // Deleted songs and the rummage bin's files move one by one, keeping any already there.
+    if (name === DELETED || name === SCRAPS) {
+      for (const inner of await files.list(join(fromRoot, name))) {
+        if (!(await files.exists(join(toRoot, name, inner)))) {
+          await files.makeDir(join(toRoot, name));
+          await files.move(join(fromRoot, name, inner), join(toRoot, name, inner));
         }
       }
       continue;

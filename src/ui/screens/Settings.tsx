@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
+import { failureText } from '../../core/failure';
 import type { OutputKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { measureRecordingDelay } from '../../state/measure';
@@ -45,7 +46,7 @@ export function SettingsScreen() {
       if (left > 0) parts.push(`${left} ${left === 1 ? 'was' : 'were'} already there and stayed as they were.`);
       setMoveNote(parts.join(' '));
     } catch (e) {
-      setMoveNote(`Couldn't move your songs. ${e instanceof Error ? e.message : ''}`.trim());
+      setMoveNote(failureText("Couldn't move your songs.", e));
     } finally {
       setMoving(false);
     }
@@ -61,17 +62,18 @@ export function SettingsScreen() {
         setMeasureNote(result.reason);
         return;
       }
-      await updateSettings({ extraDelay: { ...settings.extraDelay, [result.output]: result.extra } });
+      // The settings as they are now: another output's delay may have been nudged while this measured.
+      await updateSettings((now) => ({ extraDelay: { ...now.extraDelay, [result.output]: result.extra } }));
       setMeasureNote(`${OUTPUT_LABEL[result.output]}: new layers are moved back by ${Math.round(result.measured * 1000)} ms.`);
     } catch (e) {
-      setMeasureNote(`Couldn't measure. ${e instanceof Error ? e.message : ''}`.trim());
+      setMeasureNote(failureText("Couldn't measure.", e));
     } finally {
       setMeasuring(false);
     }
   }
 
   const nudge = (kind: OutputKind, by: number) =>
-    void updateSettings({ extraDelay: { ...settings.extraDelay, [kind]: Math.round((settings.extraDelay[kind] + by) * 1000) / 1000 } });
+    void updateSettings((now) => ({ extraDelay: { ...now.extraDelay, [kind]: Math.round((now.extraDelay[kind] + by) * 1000) / 1000 } }));
 
   // A control laid out inside a Group's card rather than as a Row.
   const inset = { paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.sm };

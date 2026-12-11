@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { editSong } from '../../core/song';
 import { TAP_RESET, tapTempo } from '../../core/timeline';
@@ -18,10 +18,21 @@ const METER: Record<number, string> = { 2: '2/4', 3: '3/4', 4: '4/4', 6: '6/8' }
  * has lyrics they fold into one row of badges, so the words are what the tab opens on; the row opens
  * them again. A new song starts with them open.
  */
+/** The tempo typed in the field, or null when it's blank or outside what the metronome takes (20 to 300). */
+function bpmOf(text: string): number | null {
+  const n = Number(text);
+  return text.trim() && Number.isFinite(n) && n >= 20 && n <= 300 ? Math.round(n) : null;
+}
+
 export function SongDetails({ song, change, transport }: { song: Song; change: Change; transport: Transport }) {
   const c = useColors();
   const [open, setOpen] = useState(!song.lyrics.trim());
   const [bpmText, setBpmText] = useState(song.bpm ? String(song.bpm) : '');
+  const bpmRefused = bpmText.trim() !== '' && bpmOf(bpmText) === null;
+  // A tempo changed elsewhere (merged in from the Mac, Tap tempo) shows in the field, unless what's typed already says it.
+  useEffect(() => {
+    setBpmText((t) => (bpmOf(t) === song.bpm ? t : song.bpm ? String(song.bpm) : ''));
+  }, [song.bpm]);
   const edit = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
   // When each Tap tempo tap landed, in seconds; `tapTempo` works the tempo out from the latest.
   const taps = useRef<number[]>([]);
@@ -39,7 +50,8 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
     <Button
       title={transport.clicking ? 'Stop click' : 'Play click'}
       icon={transport.clicking ? 'stop.fill' : 'metronome'}
-      disabled={!song.bpm || transport.mode === 'recording'}
+      // Stop stays available while clicking, even with the tempo cleared to type a new one.
+      disabled={!transport.clicking && (!song.bpm || transport.mode === 'recording')}
       onPress={() => void (transport.clicking ? transport.stop() : transport.playClick())}
     />
   );
@@ -89,8 +101,7 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
           value={bpmText}
           onChangeText={(t) => {
             setBpmText(t);
-            const n = Number(t);
-            edit({ bpm: t.trim() && Number.isFinite(n) && n >= 20 && n <= 300 ? Math.round(n) : null });
+            edit({ bpm: bpmOf(t) });
           }}
           placeholder="e.g. 92"
           keyboardType="number-pad"
@@ -100,7 +111,11 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
       <View style={{ gap: space.xs }}>
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Beats in a bar</Text>
         <Segmented options={['2', '3', '4', '6'].map((v) => ({ value: v, label: v }))} value={String(song.beatsPerBar)} onChange={(v) => edit({ beatsPerBar: Number(v) })} />
-        {!song.bpm ? <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text> : null}
+        {bpmRefused ? (
+          <Text style={{ color: c.danger, fontSize: size.small }}>The tempo has to be from 20 to 300 BPM.</Text>
+        ) : !song.bpm ? (
+          <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text>
+        ) : null}
       </View>
       <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', alignItems: 'center' }}>
         <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />

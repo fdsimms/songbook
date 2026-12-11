@@ -29,12 +29,6 @@ export function newSong(title: string, now: Date): Song {
   };
 }
 
-/** The title a quick idea gets before it has a real one, e.g. "Idea, Dec 11". */
-export function ideaTitle(now: Date): string {
-  const month = now.toLocaleString('en-US', { month: 'short' });
-  return `Idea, ${month} ${now.getDate()}`;
-}
-
 function touched(song: Song, now: Date): Song {
   return { ...song, updatedAt: now.toISOString() };
 }

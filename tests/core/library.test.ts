@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, Library, MemoryFiles, join, moveSongs, parseSettings } from '../../src/core/library';
 import { addTake, editSong, newSong } from '../../src/core/song';
+import { markUsed, newScrap } from '../../src/core/scraps';
 
 const NOW = new Date(2026, 11, 11, 12);
 const LATER = new Date(2026, 11, 11, 13);
@@ -80,8 +81,18 @@ describe('Library', () => {
     await lib.restoreSong(s.id);
     expect((await lib.listSongs()).songs.map((d) => d.title)).toEqual(['Gone']);
     await lib.deleteSong(s.id);
-    await lib.emptyDeleted();
+    await lib.emptyDeleted([s.id]);
     expect(await lib.deletedSongs()).toEqual([]);
+  });
+
+  it('empties only the deleted songs it is given', async () => {
+    const { lib } = setup();
+    const shown = await lib.saveSong(newSong('Shown', NOW), null);
+    const later = await lib.saveSong(newSong('Deleted on the Mac since', NOW), null);
+    await lib.deleteSong(shown.id);
+    await lib.deleteSong(later.id);
+    await lib.emptyDeleted([shown.id]);
+    expect((await lib.deletedSongs()).map((d) => d.title)).toEqual(['Deleted on the Mac since']);
   });
 });
 
@@ -99,7 +110,70 @@ describe('parseSettings', () => {
   });
 });
 
+describe('the rummage bin', () => {
+  it('saves, lists newest first and leaves the folder out of the songs', async () => {
+    const { lib } = setup();
+    await lib.saveSong(newSong('Song', NOW), null);
+    const older = newScrap('Older', [], NOW);
+    const newer = newScrap('Newer', ['title'], LATER);
+    await lib.saveScrap(older);
+    await lib.saveScrap(newer);
+    expect((await lib.listScraps()).scraps.map((s) => s.text)).toEqual(['Newer', 'Older']);
+    const { songs, unreadable } = await lib.listSongs();
+    expect(songs.map((s) => s.title)).toEqual(['Song']);
+    expect(unreadable).toBe(0);
+  });
+
+  it('saves a change over the scrap', async () => {
+    const { lib } = setup();
+    const s = newScrap('Line', [], NOW);
+    await lib.saveScrap(s);
+    await lib.saveScrap(markUsed(s, { id: 'x', title: 'Song' }, LATER));
+    const { scraps } = await lib.listScraps();
+    expect(scraps).toHaveLength(1);
+    expect(scraps[0].usedIn.map((u) => u.title)).toEqual(['Song']);
+  });
+
+  it('moves a recording in and deletes it with its scrap', async () => {
+    const { lib, files } = setup();
+    await files.writeText('/tmp/rec-1.caf', 'sound');
+    const id = 'scrap1';
+    const file = await lib.importScrapRecording(id, '/tmp/rec-1.caf');
+    expect(file).toBe('scrap1.caf');
+    expect(await files.readText(lib.scrapPath(file))).toBe('sound');
+    expect(await files.exists('/tmp/rec-1.caf')).toBe(false);
+    const s = { ...newScrap('', [], NOW, { file, duration: 1 }), id };
+    await lib.saveScrap(s);
+    await lib.deleteScrap(s);
+    expect(await files.exists(lib.scrapPath(file))).toBe(false);
+    expect((await lib.listScraps()).scraps).toEqual([]);
+  });
+
+  it('counts a scrap file it cannot read', async () => {
+    const { lib, files } = setup();
+    await files.writeText(lib.scrapPath('bad.json'), '{oops');
+    await files.writeText(lib.scrapPath('bad.m4a'), 'sound');
+    expect(await lib.listScraps()).toEqual({ scraps: [], unreadable: 1 });
+  });
+});
+
 describe('moveSongs', () => {
+  it('moves the rummage bin too, keeping a scrap already there', async () => {
+    const files = new MemoryFiles();
+    const device = new Library(files, '/device');
+    const cloud = new Library(files, '/cloud');
+    const a = newScrap('From the phone', [], NOW);
+    const b = newScrap('Both', [], NOW);
+    await device.saveScrap(a);
+    await device.saveScrap(b);
+    await files.writeText(device.scrapPath('rec.m4a'), 'sound');
+    await cloud.saveScrap({ ...b, text: 'From the Mac' });
+    await moveSongs(files, '/device', '/cloud');
+    expect((await cloud.listScraps()).scraps.map((s) => s.text).sort()).toEqual(['From the Mac', 'From the phone']);
+    expect(await files.readText(cloud.scrapPath('rec.m4a'))).toBe('sound');
+    expect((await device.listScraps()).scraps.map((s) => s.text)).toEqual(['Both']);
+  });
+
   it('moves every song and keeps one already there', async () => {
     const files = new MemoryFiles();
     const device = new Library(files, '/device');

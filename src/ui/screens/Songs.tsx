@@ -1,14 +1,15 @@
 import { Stack, useIsFocused, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { editedLabel } from '../../core/dates';
+import { failureText } from '../../core/failure';
 import { searchSongs } from '../../core/search';
 import type { SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
 import { createSong } from '../../state/startSong';
-import { Body, Button, Empty, Icon, IconButton, Segmented } from '../kit';
+import { Body, Button, Empty, Icon, IconButton, SearchField, Segmented } from '../kit';
 import { InboxCard } from '../InboxCard';
 import { STATUS_LABEL, StatusBadge } from '../StatusBadge';
 import type { SFSymbol } from 'expo-symbols';
@@ -36,39 +37,49 @@ export function Songs() {
   const { storage, songs, unreadable, error, refresh } = useApp();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const [busy, setBusy] = useState<'new' | 'idea' | null>(null);
+  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
   const shown = useMemo(() => searchSongs(songs.filter((s) => filter === 'all' || s.status === filter), query), [songs, filter, query]);
 
   useKeyCommands(
     [
-      { input: 'n', modifiers: ['command'], title: 'New song', run: () => void start('new') },
-      { input: 'r', modifiers: ['command'], title: 'Record an idea', run: () => void start('idea') },
+      { input: 'n', modifiers: ['command'], title: 'New song', run: () => void start() },
+      { input: 'r', modifiers: ['command'], title: 'Record an idea', run: recordIdea },
     ],
     { active: useIsFocused() && !!storage && !busy },
   );
 
-  async function start(kind: 'new' | 'idea') {
+  async function start() {
     if (!storage) return;
-    setBusy(kind);
+    setBusy(true);
     setFailed(null);
     try {
-      const song = await createSong(storage, kind);
+      const song = await createSong(storage);
       void refresh();
-      router.push({ pathname: '/song/[id]', params: kind === 'idea' ? { id: song.id, record: '1' } : { id: song.id } });
+      router.push({ pathname: '/song/[id]', params: { id: song.id } });
     } catch (e) {
-      setFailed(`Couldn't make the song. ${e instanceof Error ? e.message : ''}`.trim());
+      setFailed(failureText("Couldn't make the song.", e));
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
+  }
+
+  // A quick idea goes to Scraps, recording; it can be put in a song from there.
+  function recordIdea() {
+    router.push({ pathname: '/scraps', params: { record: String(Date.now()) } });
   }
 
   return (
     <View style={{ flex: 1 }}>
       <Stack.Screen
         options={{
-          headerRight: () => <IconButton icon="gearshape" label="Settings" color={c.accent} onPress={() => router.push('/settings')} fallback="⚙" />,
+          headerRight: () => (
+            <View style={{ flexDirection: 'row', gap: space.xs }}>
+              <IconButton icon="tray.full" label="Scraps" color={c.accent} onPress={() => router.push('/scraps')} fallback="▤" />
+              <IconButton icon="gearshape" label="Settings" color={c.accent} onPress={() => router.push('/settings')} fallback="⚙" />
+            </View>
+          ),
         }}
       />
       <FlatList
@@ -79,19 +90,7 @@ export function Songs() {
         contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 + insets.bottom, gap: space.sm, maxWidth: 760, width: '100%', alignSelf: 'center' }}
         ListHeaderComponent={
           <View style={{ gap: space.md, paddingTop: space.sm, paddingBottom: space.sm }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, borderRadius: radius.sm, paddingLeft: space.md }}>
-              <Icon name="magnifyingglass" color={c.inkFaint} size={15} fallback="⌕" />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search titles and lyrics"
-                placeholderTextColor={c.inkFaint}
-                clearButtonMode="while-editing"
-                returnKeyType="search"
-                accessibilityLabel="Search songs"
-                style={{ flex: 1, color: c.ink, paddingRight: space.md, minHeight: 40, fontSize: size.body }}
-              />
-            </View>
+            <SearchField value={query} onChangeText={setQuery} placeholder="Search titles and lyrics" label="Search songs" />
             {songs.length > 0 ? <Segmented options={FILTERS} value={filter} onChange={setFilter} /> : null}
             {error || failed ? <Body style={{ color: c.danger }}>{error ?? failed}</Body> : null}
             <InboxCard />
@@ -102,7 +101,7 @@ export function Songs() {
         }
         ListEmptyComponent={
           songs.length === 0 ? (
-            <Empty icon="music.note" fallback="♪" title="No songs yet" body="Record an idea, or start a song with its lyrics. Each song keeps its words and recordings together." />
+            <Empty icon="music.note" fallback="♪" title="No songs yet" body="Start a song with New song. Each song keeps its words and recordings together. Record an idea saves a quick recording to Scraps." />
           ) : (
             <Empty icon="magnifyingglass" fallback="⌕" title="No songs match" body="Try other words, or show all songs." />
           )
@@ -124,8 +123,8 @@ export function Songs() {
         }}
       >
         <View style={{ flexDirection: 'row', gap: space.md, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
-          <Button title="New song" icon="square.and.pencil" onPress={() => void start('new')} busy={busy === 'new'} disabled={!storage} style={{ flex: 1 }} />
-          <Button title="Record an idea" icon="mic.fill" kind="record" onPress={() => void start('idea')} busy={busy === 'idea'} disabled={!storage} style={{ flex: 1 }} />
+          <Button title="New song" icon="square.and.pencil" onPress={() => void start()} busy={busy} disabled={!storage} style={{ flex: 1 }} />
+          <Button title="Record an idea" icon="mic.fill" kind="record" onPress={recordIdea} disabled={!storage} style={{ flex: 1 }} />
         </View>
       </View>
     </View>

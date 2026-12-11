@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
+import { failureText } from '../core/failure';
 import { DEFAULT_SETTINGS } from '../core/library';
 import type { Settings, SongSummary } from '../core/types';
 import { loadSettings, openStorage, relocateSongs, saveSettings, type Storage } from './storage';
@@ -14,7 +15,8 @@ interface AppValue {
   /** Set when storage couldn't be opened at all. */
   error: string | null;
   settings: Settings;
-  updateSettings(changes: Partial<Settings>): Promise<void>;
+  /** Changes settings; a function gets the settings as they are when it runs, for a change made after an await. */
+  updateSettings(changes: Partial<Settings> | ((current: Settings) => Partial<Settings>)): Promise<void>;
   /** Turns iCloud Drive on or off, moving the songs. Returns what happened, for Settings to say. */
   setICloud(on: boolean): Promise<{ moved: number; left: number }>;
   songs: SongSummary[];
@@ -42,7 +44,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSongs(list.songs);
       setUnreadable(list.unreadable);
     } catch (e) {
-      setError(`Couldn't read your songs. ${e instanceof Error ? e.message : ''}`.trim());
+      setError(failureText("Couldn't read your songs.", e));
     }
   }, []);
 
@@ -63,7 +65,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSettings(loaded);
         await open(loaded);
       } catch (e) {
-        setError(`Couldn't open your songs. ${e instanceof Error ? e.message : ''}`.trim());
+        setError(failureText("Couldn't open your songs.", e));
       }
     })();
   }, [open]);
@@ -75,8 +77,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, [refresh]);
 
-  const updateSettings = useCallback(async (changes: Partial<Settings>) => {
-    const next = { ...settingsRef.current, ...changes };
+  const updateSettings = useCallback(async (changes: Partial<Settings> | ((current: Settings) => Partial<Settings>)) => {
+    const next = { ...settingsRef.current, ...(typeof changes === 'function' ? changes(settingsRef.current) : changes) };
+    settingsRef.current = next;
     setSettings(next);
     await saveSettings(next);
   }, []);

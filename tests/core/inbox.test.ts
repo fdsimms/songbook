@@ -1,5 +1,8 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { inboxItems, takeName } from '../../src/core/inbox';
+import { AUDIO_FILE } from '../../src/core/library';
 
 describe('inboxItems', () => {
   it('pairs each recording with its details, newest first', () => {
@@ -25,5 +28,17 @@ describe('takeName', () => {
   it('drops the extension', () => {
     expect(takeName(' New Recording 12.m4a ')).toBe('New Recording 12');
     expect(takeName('')).toBe('');
+  });
+});
+
+describe('the share extension', () => {
+  it('takes exactly the kinds of recording the app lists', () => {
+    // A kind the extension saves but `AUDIO_FILE` leaves out would wait in the inbox where nobody sees it.
+    const swift = readFileSync(new URL('../../targets/share/ShareViewController.swift', import.meta.url), 'utf8');
+    const set = /audioExtensions: Set<String> = \[([^\]]*)\]/.exec(swift)?.[1];
+    expect(set).toBeDefined();
+    const shared = [...set!.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort();
+    const listed = /\(([^)]*)\)/.exec(AUDIO_FILE.source)![1].split('|').sort();
+    expect(shared).toEqual(listed);
   });
 });

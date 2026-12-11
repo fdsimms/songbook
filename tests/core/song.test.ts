@@ -4,7 +4,6 @@ import {
   clipsUsingTake,
   editSong,
   exportFileName,
-  ideaTitle,
   layerAlongside,
   newSong,
   nextTakeName,
@@ -31,9 +30,6 @@ describe('newSong', () => {
     expect(s.title).toBe('Untitled');
     expect(s.status).toBe('idea');
     expect(s.createdAt).toBe(NOW.toISOString());
-  });
-  it('titles a quick idea by its day', () => {
-    expect(ideaTitle(NOW)).toBe('Idea, Dec 11');
   });
 });
 
