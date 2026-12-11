@@ -1,28 +1,38 @@
 {
   "expo": {
-    "name": "Songbook",
-    "slug": "songbook",
+    "name": "Tinpan",
+    "slug": "tinpan",
     "version": "1.0.0",
-    "scheme": "songbook",
+    "scheme": "tinpan",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.fdsimms.songbook",
+      "bundleIdentifier": "com.fdsimms.tinpan",
       "supportsTablet": true,
-      "config": { "usesNonExemptEncryption": false },
+      "config": {
+        "usesNonExemptEncryption": false
+      },
       "entitlements": {
-        "com.apple.developer.icloud-container-identifiers": ["iCloud.com.fdsimms.songbook"],
-        "com.apple.developer.ubiquity-container-identifiers": ["iCloud.com.fdsimms.songbook"],
-        "com.apple.developer.icloud-services": ["CloudDocuments"]
+        "com.apple.developer.icloud-container-identifiers": [
+          "iCloud.com.fdsimms.tinpan"
+        ],
+        "com.apple.developer.ubiquity-container-identifiers": [
+          "iCloud.com.fdsimms.tinpan"
+        ],
+        "com.apple.developer.icloud-services": [
+          "CloudDocuments"
+        ]
       },
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "Songbook records your song ideas and the layers you add to them.",
-        "UIBackgroundModes": ["audio"],
+        "NSMicrophoneUsageDescription": "Tinpan records your song ideas and the layers you add to them.",
+        "UIBackgroundModes": [
+          "audio"
+        ],
         "NSUbiquitousContainers": {
-          "iCloud.com.fdsimms.songbook": {
+          "iCloud.com.fdsimms.tinpan": {
             "NSUbiquitousContainerIsDocumentScopePublic": true,
-            "NSUbiquitousContainerName": "Songbook",
+            "NSUbiquitousContainerName": "Tinpan",
             "NSUbiquitousContainerSupportedFolderLevels": "Any"
           }
         },
@@ -31,10 +41,32 @@
       },
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
-          { "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPITypeReasons": ["C617.1", "3B52.1"] },
-          { "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPITypeReasons": ["CA92.1"] },
-          { "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime", "NSPrivacyAccessedAPITypeReasons": ["35F9.1"] },
-          { "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPITypeReasons": ["E174.1", "85F4.1"] }
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C617.1",
+              "3B52.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "35F9.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "E174.1",
+              "85F4.1"
+            ]
+          }
         ]
       }
     },
@@ -44,6 +76,8 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/withAppGroup",
+      "./plugins/withShareExtension",
       [
         "expo-splash-screen",
         {
@@ -51,12 +85,36 @@
           "imageWidth": 160,
           "resizeMode": "contain",
           "backgroundColor": "#F6F2EA",
-          "dark": { "image": "./assets/splash.png", "backgroundColor": "#14120F" }
+          "dark": {
+            "image": "./assets/splash.png",
+            "backgroundColor": "#14120F"
+          }
         }
       ]
     ],
     "experiments": {
       "typedRoutes": false
+    },
+    "extra": {
+      "eas": {
+        "build": {
+          "experimental": {
+            "ios": {
+              "appExtensions": [
+                {
+                  "targetName": "TinpanShare",
+                  "bundleIdentifier": "com.fdsimms.tinpan.TinpanShare",
+                  "entitlements": {
+                    "com.apple.security.application-groups": [
+                      "group.com.fdsimms.tinpan"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
     }
   }
 }

@@ -21,6 +21,8 @@ export interface Storage {
   iCloudAvailable: boolean;
   localRoot: string;
   iCloudRoot: string | null;
+  /** The share extension's inbox (src/core/inbox.ts); null where there's none (the web preview). */
+  inboxRoot: string | null;
   /** Fetches a file iCloud hasn't downloaded yet; does nothing for a local one. */
   ensureDownloaded(path: string): Promise<void>;
 }
@@ -49,8 +51,8 @@ async function memoryFiles(): Promise<MemoryFiles> {
   return webFiles;
 }
 
-let folders: { local: string; icloud?: string } | null = null;
-async function nativeFolders(): Promise<{ local: string; icloud?: string }> {
+let folders: { local: string; icloud?: string; inbox?: string } | null = null;
+async function nativeFolders(): Promise<{ local: string; icloud?: string; inbox?: string }> {
   if (!folders && native) folders = await native.folders();
   return folders ?? { local: '/local' };
 }
@@ -69,12 +71,13 @@ export async function openStorage(settings: Settings): Promise<Storage> {
       iCloudAvailable: false,
       localRoot: '/local',
       iCloudRoot: null,
+      inboxRoot: null,
       ensureDownloaded: async () => undefined,
     };
   }
   const f = await nativeFolders();
   const useCloud = settings.useICloud && !!f.icloud;
-  // iCloud's Documents folder is what shows as "Songbook" in Files and Finder, so songs go straight
+  // iCloud's Documents folder is what shows as "Tinpan" in Files and Finder, so songs go straight
   // in it there; on the device they get a folder of their own beside settings.json.
   const root = useCloud ? f.icloud! : songsRoot(f.local);
   await native.makeDir(root);
@@ -85,6 +88,7 @@ export async function openStorage(settings: Settings): Promise<Storage> {
     iCloudAvailable: !!f.icloud,
     localRoot: f.local,
     iCloudRoot: f.icloud ?? null,
+    inboxRoot: f.inbox ?? null,
     ensureDownloaded: (path) => native.ensureDownloaded(path),
   };
 }

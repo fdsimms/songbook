@@ -157,6 +157,12 @@ export function summarize(song: Song): SongSummary {
   };
 }
 
+/** The name of an exported mix: the title, minus what a file name can't hold. */
+export function exportFileName(title: string): string {
+  const clean = title.replace(/[\/:\\?%*|"<>\x00-\x1f]/g, '-').replace(/\s+/g, ' ').trim().replace(/^\.+/, '');
+  return (clean || 'Untitled').slice(0, 80);
+}
+
 // ==== Reading a file ====
 
 const num = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);

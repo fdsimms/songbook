@@ -5,7 +5,7 @@ Pod::Spec.new do |s|
   s.summary        = 'Multitrack playback and recording with AVAudioEngine'
   s.description    = 'Plays a song timeline of clips in sync and records a new layer over it'
   s.license        = 'MIT'
-  s.author         = 'Songbook'
+  s.author         = 'Tinpan'
   s.homepage       = 'https://github.com/fdsimms/songbook'
   s.platforms      = { :ios => '16.4' }
   s.source         = { git: '' }

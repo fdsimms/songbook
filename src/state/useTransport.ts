@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio, type FinishedRecording, type NativeClip, type NativeMix } from '../../modules/song-audio';
 import { newId } from '../core/id';
 import { addClip, addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
-import { clicksFor, mixOf, placeRecording, recordingDelay, scheduleOf, songLength, type ScheduledClip } from '../core/timeline';
+import { clicksFor, mixOf, placeRecording, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
 import type { Settings, Song, Take } from '../core/types';
 import type { Storage } from './storage';
 
@@ -22,7 +22,7 @@ type Target = { kind: 'take' } | { kind: 'layer'; trackId: string | null; from: 
 type Playing = { kind: 'song' } | { kind: 'take'; takeId: string; until: number };
 
 export const NO_ENGINE = 'Recording and playback work in the iPhone and Mac app, not in this preview.';
-const NO_MICROPHONE = "Songbook can't use the microphone. Turn it on in the Settings app, under Songbook.";
+const NO_MICROPHONE = "Tinpan can't use the microphone. Turn it on in the Settings app, under Tinpan.";
 
 export interface Transport {
   mode: Mode;
@@ -198,7 +198,7 @@ export function useTransport(args: {
       if (!(await ensureMicrophone())) return;
       await load([], []);
       target.current = { kind: 'take' };
-      await engine.record(0, []);
+      await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output));
       void activateKeepAwakeAsync('recording');
       setMode('recording');
     } catch (e) {
@@ -227,7 +227,7 @@ export function useTransport(args: {
         });
         target.current = { kind: 'layer', trackId, from };
         playing.current = { kind: 'song' };
-        await engine.record(startAt, clicks);
+        await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output));
         void activateKeepAwakeAsync('recording');
         setRecordingTrack(trackId ?? 'new');
         setMode('recording');

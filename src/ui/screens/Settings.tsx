@@ -89,7 +89,7 @@ export function SettingsScreen() {
               : !storage.iCloudAvailable
                 ? "iCloud Drive isn't available on this device, so songs are kept on it. To use iCloud Drive, sign in to iCloud and turn on iCloud Drive in the Settings app."
                 : storage.location === 'icloud'
-                  ? 'Your songs are in iCloud Drive, in the Songbook folder, so they show up on your Mac too. You can open the recordings in the Files app or Finder.'
+                  ? 'Your songs are in iCloud Drive, in the Tinpan folder, so they show up on your Mac too. You can open the recordings in the Files app or Finder.'
                   : "Your songs are only on this device. Turn this on to see them on your Mac and keep a copy in iCloud."}
           </Body>
           {moveNote ? <Body>{moveNote}</Body> : null}
@@ -116,6 +116,19 @@ export function SettingsScreen() {
             />
           </View>
           <Body soft>Both need the song's tempo, set on its Lyrics tab.</Body>
+        </Card>
+      </View>
+
+      <View style={{ gap: space.sm }}>
+        <Label>Hearing yourself</Label>
+        <Card style={{ padding: space.lg, gap: space.md }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+            <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>Hear the microphone in headphones while recording</Text>
+            <Switch value={settings.monitor} onValueChange={(monitor) => void updateSettings({ monitor })} accessibilityLabel="Hear the microphone while recording" />
+          </View>
+          <Body soft>
+            Only with wired headphones. Bluetooth headphones play it back too late to sing along to, and on the speaker the microphone would hear itself.
+          </Body>
         </Card>
       </View>
 

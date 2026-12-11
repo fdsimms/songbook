@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Songbook: the owner's own songwriting app (record ideas, layer takes, keep lyrics with chords), on
+Tinpan (the repo is still `songbook`): the owner's own songwriting app (record ideas, layer takes, keep lyrics with chords), on
 iPhone and on the Mac. README.md says what it does and how it's built. Expo specifics are in AGENTS.md:
 
 @AGENTS.md
@@ -59,7 +59,7 @@ PR descriptions included (code comments are exempt). One fact per line: no " · 
 ## Finding your way around
 
 ```
-src/core     the model (types.ts), changes to a song (song.ts), the timeline (timeline.ts), chords,
+src/core     the model (types.ts), the share inbox (inbox.ts), changes to a song (song.ts), the timeline (timeline.ts), chords,
              measuring the recording delay (delay.ts), merging two devices' saves (merge.ts), the song
              folders (library.ts). Pure TypeScript, tested.
 src/state    storage and settings (storage.ts, AppState.tsx), a song bound to its file (useSong.ts),
@@ -67,7 +67,9 @@ src/state    storage and settings (storage.ts, AppState.tsx), a song bound to it
 src/ui       screens/ (Songs, Song, Settings, Deleted), song/ (the Lyrics, Takes and Layers panes),
              kit.tsx (shared pieces), theme.ts (every color and size)
 src/app      routes, each a thin wrapper around a screen
-modules/     song-audio (AVAudioEngine) and song-files (iCloud Drive), Swift
+modules/     song-audio (AVAudioEngine: playback, recording, monitoring, mixdown) and song-files
+             (iCloud Drive, the share inbox), Swift
+targets/     share: the share extension, added at prebuild by plugins/withShareExtension.js
 tests/       vitest, mirroring src/core (src/core/timeline.ts -> tests/core/timeline.test.ts)
 ```
 
@@ -90,6 +92,11 @@ recording something the owner can find in Finder and drag into another app.
 - **A recording is a file before it is a take.** The engine records to a temporary file, which
   `importRecording` moves into the song; `strayRecordings` offers back any audio file the song doesn't
   list. Nothing that went through the microphone may be lost by a failed save.
+- **Recordings shared from other apps wait in the App Group's `Inbox`** (src/core/inbox.ts) until
+  they're put in a song. The share extension only copies; the app does the rest. The group id is
+  written in three places that must agree: plugins/withAppGroup.js, SongFilesModule.swift and
+  targets/share/ShareViewController.swift. `npx expo prebuild --platform ios --no-install` runs the
+  plugins on any machine, a quick check that the target is still generated (delete `ios/` after).
 - **Settings are per device** (`settings.json` in the app's own Documents, never iCloud): the recording
   delay belongs to this iPhone's speaker, not the Mac's.
 
@@ -105,6 +112,8 @@ recorded sample arrived. Keep it that way: a decision in Swift is one nobody her
   input, plus the extra measured or set for this kind of output (`Settings.extraDelay`, measured by
   `measureDelay` in src/core/delay.ts). Bluetooth is the big one. The count-in the microphone heard is
   trimmed off the clip but kept in the take.
+- **The microphone is only sent to the output with wired headphones** (`shouldMonitor`): on the
+  speaker it howls, and Bluetooth is too late to sing along to.
 
 **After an `await`, check the result still belongs where it's about to be written.** A song screen
 can close while a recording is being moved into place; `useTransport` reads the song through a ref

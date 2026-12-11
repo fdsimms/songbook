@@ -1,0 +1,89 @@
+import { useRouter } from 'expo-router';
+import React, { useMemo, useState } from 'react';
+import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { useApp } from '../../state/AppState';
+import { useInbox } from '../../state/useInbox';
+import { Body, Empty } from '../kit';
+import { StatusBadge } from '../StatusBadge';
+import { radius, size, space, useColors, weight } from '../theme';
+
+/** Picking the song a shared recording goes into. It's added as a take, and the song opens. */
+export function ImportPicker({ itemId }: { itemId: string }) {
+  const c = useColors();
+  const router = useRouter();
+  const { songs } = useApp();
+  const { items, toSong } = useInbox();
+  const [query, setQuery] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const item = items.find((i) => i.id === itemId);
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? songs.filter((s) => s.title.toLowerCase().includes(q)) : songs;
+  }, [songs, query]);
+
+  async function pick(songId: string) {
+    if (!item || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await toSong(item, songId);
+      // Close this sheet, then open the song over the list (replacing would open the song as a sheet).
+      router.dismiss();
+      router.push({ pathname: '/song/[id]', params: { id: songId, tab: 'takes' } });
+    } catch (e) {
+      setError(`Couldn't add it. ${e instanceof Error ? e.message : ''}`.trim());
+      setBusy(false);
+    }
+  }
+
+  if (!item) return <Empty title="This recording isn't waiting anymore" body="It may already be in a song." />;
+
+  return (
+    <FlatList
+      data={shown}
+      keyExtractor={(s) => s.id}
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ padding: space.lg, gap: space.sm, maxWidth: 720, width: '100%', alignSelf: 'center' }}
+      ListHeaderComponent={
+        <View style={{ gap: space.md, paddingBottom: space.sm }}>
+          <Body>Add "{item.name}" to:</Body>
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search songs"
+            placeholderTextColor={c.inkFaint}
+            accessibilityLabel="Search songs"
+            style={{ backgroundColor: c.fill, color: c.ink, borderRadius: radius.sm, paddingHorizontal: space.md, minHeight: 40, fontSize: size.body }}
+          />
+          {error ? <Body style={{ color: c.danger }}>{error}</Body> : null}
+        </View>
+      }
+      ListEmptyComponent={<Empty title="No songs match" />}
+      renderItem={({ item: s }) => (
+        <Pressable
+          onPress={() => void pick(s.id)}
+          disabled={busy}
+          accessibilityRole="button"
+          style={({ pressed }) => ({
+            backgroundColor: c.surface,
+            borderRadius: radius.md,
+            borderWidth: 1,
+            borderColor: c.border,
+            padding: space.lg,
+            gap: space.xs,
+            opacity: pressed || busy ? 0.6 : 1,
+          })}
+        >
+          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
+            {s.title}
+          </Text>
+          <View style={{ flexDirection: 'row' }}>
+            <StatusBadge status={s.status} />
+          </View>
+        </Pressable>
+      )}
+    />
+  );
+}

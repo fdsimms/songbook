@@ -6,6 +6,7 @@ import { ideaTitle, newSong } from '../../core/song';
 import type { SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { Body, Button, Empty, IconButton, Segmented } from '../kit';
+import { InboxCard } from '../InboxCard';
 import { STATUS_LABEL, StatusBadge } from '../StatusBadge';
 import { radius, size, space, useColors, weight } from '../theme';
 
@@ -84,6 +85,7 @@ export function Songs() {
             />
             {songs.length > 0 ? <Segmented options={FILTERS} value={filter} onChange={setFilter} /> : null}
             {error || failed ? <Body style={{ color: c.danger }}>{error ?? failed}</Body> : null}
+            <InboxCard />
             {unreadable > 0 ? (
               <Body soft>{plural(unreadable, 'song is', 'songs are')} still downloading from iCloud, or couldn't be read.</Body>
             ) : null}

@@ -1,11 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, PanResponder, Platform, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { newId } from '../../core/id';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, removeTrack, replaceClip } from '../../core/song';
 import { barBeat, formatTenths, formatTime, moveClip, rulerStep, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
+import { shareMix } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { Body, Button, Card, Field, Icon, IconButton, Label, Slider, tap } from '../kit';
@@ -51,6 +52,22 @@ export function LayersPane({
   const scroll = useRef<ScrollViewInstance>(null);
   const scrollX = useRef(0);
   const recordFrom = useRef(0);
+  const [sharing, setSharing] = useState(false);
+  const [shareNote, setShareNote] = useState<string | null>(null);
+
+  async function share() {
+    if (!storage) return;
+    setSharing(true);
+    setShareNote(null);
+    try {
+      const result = await shareMix(song, storage);
+      if (!result.ok) setShareNote(result.reason);
+    } catch (e) {
+      setShareNote(`Couldn't make the mix. ${e instanceof Error ? e.message : ''}`.trim());
+    } finally {
+      setSharing(false);
+    }
+  }
 
   const recording = transport.mode === 'recording';
   const running = transport.mode !== 'stopped';
@@ -96,11 +113,13 @@ export function LayersPane({
             onPress={() => change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true })}
           />
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Button title="Share mix" icon="square.and.arrow.up" kind="ghost" busy={sharing} disabled={running || song.tracks.length === 0} onPress={() => void share()} />
             <IconButton icon="minus.magnifyingglass" label="Zoom out" onPress={() => setPps((p) => Math.max(MIN_PPS, p / 1.5))} fallback="−" />
             <IconButton icon="plus.magnifyingglass" label="Zoom in" onPress={() => setPps((p) => Math.min(MAX_PPS, p * 1.5))} fallback="+" />
           </View>
         </View>
 
+        {shareNote ? <Body style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}>{shareNote}</Body> : null}
         <View style={{ flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
           {/* Track names and their buttons, beside the scrolling timeline. */}
           <View style={{ width: HEADER_W, borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
@@ -133,6 +152,8 @@ export function LayersPane({
               scrollX.current = e.nativeEvent.contentOffset.x;
             }}
             scrollEventThrottle={32}
+            // A selected clip is dragged, so the timeline holds still until it's let go of.
+            scrollEnabled={!selectedClip}
             style={{ flex: 1 }}
           >
             <View style={{ width }}>
@@ -159,6 +180,7 @@ export function LayersPane({
                           selected={selection?.kind === 'clip' && selection.id === clip.id}
                           storage={storage}
                           onPress={() => !recording && setSelection({ kind: 'clip', id: clip.id })}
+                          onMove={(by) => change((s) => replaceClip(s, moveClip(clip, by), new Date()), { now: true })}
                         />
                       ))
                     : null}
@@ -324,6 +346,7 @@ function ClipBlock({
   selected,
   storage,
   onPress,
+  onMove,
 }: {
   song: Song;
   clip: Clip;
@@ -333,39 +356,61 @@ function ClipBlock({
   selected: boolean;
   storage: Storage | null;
   onPress: () => void;
+  /** A selected clip dragged sideways, by this many seconds. */
+  onMove: (by: number) => void;
 }) {
   const c = useColors();
   const take = song.takes.find((t) => t.id === clip.takeId);
   const path = storage && take ? storage.library.path(song.id, take.file) : null;
   const peaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
   const w = Math.max(4, clip.length * pps);
+  const [drag, setDrag] = useState(0);
+  const latest = useRef({ selected, pps, onMove });
+  latest.current = { selected, pps, onMove };
+  // Only a selected clip drags, so a swipe over the timeline still scrolls it.
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_e, g) => latest.current.selected && Math.abs(g.dx) > 3 && Math.abs(g.dx) > Math.abs(g.dy),
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderMove: (_e, g) => setDrag(g.dx),
+        onPanResponderRelease: (_e, g) => {
+          setDrag(0);
+          if (Math.abs(g.dx) > 0) latest.current.onMove(g.dx / latest.current.pps);
+        },
+        onPanResponderTerminate: () => setDrag(0),
+      }),
+    [],
+  );
   return (
-    <Pressable
-      onPress={() => {
-        tap();
-        onPress();
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={`${take?.name ?? 'Clip'} at ${formatTenths(clip.start)}`}
-      style={{
-        position: 'absolute',
-        top: 4,
-        bottom: 4,
-        left: clip.start * pps,
-        width: w,
-        borderRadius: 6,
-        borderWidth: selected ? 2 : 1,
-        borderColor: selected ? c.ink : color,
-        backgroundColor: color + '33',
-        overflow: 'hidden',
-        opacity: dim ? 0.4 : 1,
-      }}
+    <View
+      {...responder.panHandlers}
+      style={{ position: 'absolute', top: 4, bottom: 4, left: Math.max(0, clip.start * pps + drag), width: w }}
     >
-      <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.tiny, fontWeight: weight.medium, paddingHorizontal: 4, paddingTop: 1 }}>
-        {take?.name ?? ''}
-      </Text>
-      <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={clip.offset} length={clip.length} width={w - 4} height={ROW_H - 30} color={color} />
-    </Pressable>
+      <Pressable
+        onPress={() => {
+          tap();
+          onPress();
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={`${take?.name ?? 'Clip'} at ${formatTenths(clip.start)}`}
+        accessibilityHint={selected ? 'Drag to move it' : 'Selects it'}
+        style={{
+          flex: 1,
+          borderRadius: 6,
+          borderWidth: selected ? 2 : 1,
+          borderColor: selected ? c.ink : color,
+          backgroundColor: color + '33',
+          overflow: 'hidden',
+          opacity: dim ? 0.4 : drag ? 0.8 : 1,
+        }}
+      >
+        <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.tiny, fontWeight: weight.medium, paddingHorizontal: 4, paddingTop: 1 }}>
+          {take?.name ?? ''}
+        </Text>
+        <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={clip.offset} length={clip.length} width={w - 4} height={ROW_H - 30} color={color} />
+      </Pressable>
+    </View>
   );
 }
 
@@ -464,7 +509,7 @@ function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: S
           }}
         />
       </View>
-      <Body soft>Removing a clip keeps its take in the Takes tab.</Body>
+      <Body soft>Drag the clip to move it. Close this to scroll the timeline again. Removing a clip keeps its take in the Takes tab.</Body>
     </Card>
   );
 }

@@ -32,6 +32,8 @@ export interface Files {
 }
 
 export const DELETED = 'Recently Deleted';
+/** What counts as a recording in a song's audio folder: what the engine writes, and what can be imported. */
+export const AUDIO_FILE = /\.(m4a|caf|wav|aif|aiff|mp3|aac|flac)$/i;
 const SONG_FILE = 'song.json';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -40,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   extraDelay: { speaker: 0, wired: 0, bluetooth: 0, other: 0 },
   countInBars: 1,
   metronome: true,
+  monitor: false,
 };
 
 export function parseSettings(text: string | null): Settings {
@@ -57,6 +60,7 @@ export function parseSettings(text: string | null): Settings {
       extraDelay: delay,
       countInBars: typeof raw.countInBars === 'number' ? Math.max(0, Math.min(4, Math.round(raw.countInBars))) : DEFAULT_SETTINGS.countInBars,
       metronome: typeof raw.metronome === 'boolean' ? raw.metronome : DEFAULT_SETTINGS.metronome,
+      monitor: typeof raw.monitor === 'boolean' ? raw.monitor : DEFAULT_SETTINGS.monitor,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -107,7 +111,7 @@ export class Library {
         }
       }),
     );
-    songs.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
+    songs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     return { songs, unreadable };
   }
 
@@ -165,7 +169,7 @@ export class Library {
     const known = new Set(song.takes.map((t) => t.file));
     const names = await this.files.list(join(this.folder(song.id), 'audio'));
     return names
-      .filter((n) => /\.(m4a|caf|wav|aif|aiff)$/i.test(n))
+      .filter((n) => AUDIO_FILE.test(n))
       .map((n) => `audio/${n}`)
       .filter((f) => !known.has(f));
   }
@@ -190,7 +194,7 @@ export class Library {
         // Skip a damaged one; it can still be found in Files.
       }
     }
-    return out.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+    return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
   async restoreSong(id: string): Promise<void> {

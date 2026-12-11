@@ -2,7 +2,7 @@ import { requireOptionalNativeModule } from 'expo';
 
 /** modules/song-files/ios/SongFilesModule.swift. Null where it isn't built in (the web preview). */
 export interface SongFilesNative {
-  folders(): Promise<{ local: string; icloud?: string; temp: string }>;
+  folders(): Promise<{ local: string; icloud?: string; temp: string; inbox?: string }>;
   list(path: string): Promise<string[]>;
   exists(path: string): Promise<boolean>;
   readText(path: string): Promise<string | null>;
