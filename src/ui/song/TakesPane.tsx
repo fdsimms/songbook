@@ -6,6 +6,7 @@ import { addTake, clipsUsingTake, editTake, takeToNewTrack } from '../../core/so
 import { daysLeft, deleteTake, expiredTakes, forgetDeleted, restoreTake } from '../../core/trash';
 import { newId } from '../../core/id';
 import { shortDateTime } from '../../core/dates';
+import { compareChoices, switchPosition } from '../../core/compare';
 import { loudPlaces } from '../../core/levels';
 import { formatTime } from '../../core/timeline';
 import type { DeletedTake, Song, Take } from '../../core/types';
@@ -13,8 +14,8 @@ import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { shareTake } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, Segmented } from '../kit';
-import { size, space, tabular, useColors, weight } from '../theme';
+import { Body, Button, Card, Chips, Divider, Empty, Field, Icon, IconButton, Label, Segmented } from '../kit';
+import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TakeMarks } from './TakeMarks';
 import { WriteDown } from './WriteDown';
@@ -32,6 +33,9 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
   const [open, setOpen] = useState<string | null>(null);
   const [strays, setStrays] = useState<string[]>([]);
   const [starredOnly, setStarredOnly] = useState(false);
+  // Two takes being compared (src/core/compare.ts), shown in a bar at the top.
+  const [comparing, setComparing] = useState<[string, string] | null>(null);
+  const pair = comparing ? comparing.map((id) => song.takes.find((t) => t.id === id)).filter((t): t is Take => !!t) : [];
   const anyStarred = song.takes.some((t) => t.starred);
   // Unstarring the last starred take shows every take again, rather than an empty list.
   const onlyStarred = starredOnly && anyStarred;
@@ -102,6 +106,7 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
             <Button title="Add them back" icon="arrow.uturn.backward" onPress={() => void recoverStrays()} />
           </Card>
         ) : null}
+        {pair.length === 2 ? <CompareBar pair={pair} transport={transport} onDone={() => setComparing(null)} /> : null}
         {anyStarred ? (
           <Segmented
             options={[
@@ -130,6 +135,10 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
                   onPlay={() => (transport.playingTakeId === take.id ? void transport.stop() : void transport.playTake(take))}
                   onPlayFrom={(at) => void transport.playTake(take, at)}
                   onMark={transport.mark}
+                  onCompare={(otherId) => {
+                    setComparing([take.id, otherId]);
+                    setOpen(null);
+                  }}
                   change={change}
                   storage={storage}
                 />
@@ -155,6 +164,7 @@ function TakeRow({
   onPlay,
   onPlayFrom,
   onMark,
+  onCompare,
   change,
   storage,
 }: {
@@ -168,6 +178,7 @@ function TakeRow({
   onPlay: () => void;
   onPlayFrom: (at: number) => void;
   onMark: () => void;
+  onCompare: (otherId: string) => void;
   change: Change;
   storage: Storage | null;
 }) {
@@ -269,6 +280,12 @@ function TakeRow({
           <Field label="Name" value={take.name} onChangeText={(name) => edit({ name })} placeholder="e.g. Chorus idea" returnKeyType="done" />
           <Field label="Note" optional value={take.note} onChangeText={(note) => edit({ note })} placeholder="e.g. Good feel, flat on the high note" multiline />
           <WriteDown song={song} take={take} storage={storage} change={change} />
+          {song.takes.length > 1 ? (
+            <View style={{ gap: space.xs }}>
+              <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Compare with</Text>
+              <Chips options={compareChoices(song.takes, take).map((t) => ({ value: t.id, title: t.name }))} value={null} onPick={onCompare} label={(name) => `Compare ${take.name} with ${name}`} />
+            </View>
+          ) : null}
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button title="Add to Layers" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
             <Button
@@ -289,6 +306,56 @@ function TakeRow({
 }
 
 const noDownload = async () => undefined;
+
+/**
+ * Two takes side by side: tapping one plays it, and tapping the other while one plays switches to it at
+ * the same moment (`switchPosition`), so the same line can be heard both ways.
+ */
+function CompareBar({ pair, transport, onDone }: { pair: Take[]; transport: Transport; onDone: () => void }) {
+  const c = useColors();
+  const playing = pair.find((t) => t.id === transport.playingTakeId) ?? null;
+  const recording = transport.mode === 'recording';
+  return (
+    <Card style={{ padding: space.md, gap: space.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Label style={{ flex: 1 }}>Compare</Label>
+        {playing ? <IconButton icon="stop.fill" label="Stop" color={c.accent} diameter={36} onPress={() => void transport.stop()} fallback="■" /> : null}
+        <Button title="Done" kind="ghost" onPress={onDone} />
+      </View>
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        {pair.map((t) => {
+          const on = playing?.id === t.id;
+          return (
+            <Pressable
+              key={t.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={playing && !on ? `Switch to ${t.name} at the same moment` : `Play ${t.name}`}
+              disabled={recording || on}
+              onPress={() => void transport.playTake(t, playing ? switchPosition(transport.takePosition, t) : 0)}
+              style={({ pressed }) => ({
+                flex: 1,
+                minHeight: 56,
+                borderRadius: radius.md,
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: space.sm,
+                backgroundColor: on ? c.accent : c.fill,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <Text numberOfLines={1} style={{ color: on ? c.onAccent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
+                {t.name}
+              </Text>
+              {on ? <Text style={{ color: c.onAccent, fontSize: size.small, ...tabular }}>{formatTime(transport.takePosition)}</Text> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+      <Body soft>Tap the other take while one plays to hear the same moment in it.</Body>
+    </Card>
+  );
+}
 
 /** Takes deleted in the last 30 days, folded away until opened, each with Put back. */
 function RecentlyDeleted({ deleted, disabled, onPutBack }: { deleted: DeletedTake[]; disabled: boolean; onPutBack: (d: DeletedTake) => void }) {

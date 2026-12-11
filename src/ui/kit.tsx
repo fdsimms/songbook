@@ -6,6 +6,7 @@ import {
   PanResponder,
   Platform,
   Pressable,
+  ScrollView,
   Switch as NativeSwitch,
   Text,
   TextInput,
@@ -297,6 +298,33 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
         );
       })}
     </View>
+  );
+}
+
+/** A row of small choices that scrolls sideways when there are many. */
+export function Chips<T extends string | number>({ options, value, onPick, label }: { options: { value: T; title: string }[]; value: T | null; onPick: (v: T) => void; label: (title: string) => string }) {
+  const c = useColors();
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs }}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={String(o.value)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={label(o.title)}
+            onPress={() => {
+              tap();
+              onPick(o.value);
+            }}
+            style={{ minHeight: 34, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? c.accent : c.fill }}
+          >
+            <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{o.title}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
   );
 }
 

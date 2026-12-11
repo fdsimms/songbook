@@ -1,11 +1,11 @@
 import React from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { editSection, moveSection, moveSectionEdge, passesOf, removeSection, SECTION_NAMES, sectionStep, snapToBeat, switchPass } from '../../core/loop';
 import { replaceClip } from '../../core/song';
 import { formatTenths } from '../../core/timeline';
 import type { Clip, Section, Song } from '../../core/types';
-import { Body, Button, Card, Field, Icon, Label, PanelHeader, tap } from '../kit';
-import { radius, size, space, tabular, useColors, weight } from '../theme';
+import { Body, Button, Card, Chips, Field, Icon, Label, PanelHeader } from '../kit';
+import { size, space, tabular, useColors, weight } from '../theme';
 import type { Change } from '../../state/useSong';
 
 export const SECTION_H = 30;
@@ -87,33 +87,6 @@ function StepRow({ label, value, buttons }: { label: string; value: string; butt
         ))}
       </View>
     </View>
-  );
-}
-
-/** A row of small choices that scrolls sideways when there are many. */
-function Chips<T extends string | number>({ options, value, onPick, label }: { options: { value: T; title: string }[]; value: T | null; onPick: (v: T) => void; label: (title: string) => string }) {
-  const c = useColors();
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs }}>
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <Pressable
-            key={String(o.value)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: on }}
-            accessibilityLabel={label(o.title)}
-            onPress={() => {
-              tap();
-              onPick(o.value);
-            }}
-            style={{ minHeight: 34, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? c.accent : c.fill }}
-          >
-            <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{o.title}</Text>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
   );
 }
 
