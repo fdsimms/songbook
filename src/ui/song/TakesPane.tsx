@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongAudio } from '../../../modules/song-audio';
@@ -30,6 +30,9 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState<string | null>(null);
   const [strays, setStrays] = useState<string[]>([]);
+  const [recovering, setRecovering] = useState(false);
+  // Set at once, so a second tap before the button shows it's busy does nothing.
+  const recoveringNow = useRef(false);
   const [starredOnly, setStarredOnly] = useState(false);
   const anyStarred = song.takes.some((t) => t.starred);
   // Unstarring the last starred take shows every take again, rather than an empty list.
@@ -51,7 +54,9 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
   }, [storage, song, recording]);
 
   async function recoverStrays() {
-    if (!storage || !SongAudio) return;
+    if (!storage || !SongAudio || recoveringNow.current) return;
+    recoveringNow.current = true;
+    setRecovering(true);
     const engine = SongAudio;
     const now = new Date();
     const found: Take[] = [];
@@ -65,8 +70,11 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
         // Unreadable: leave it in the folder.
       }
     }
-    change((s) => found.reduce((acc, t) => addTake(acc, t, now), s), { now: true });
+    // Never two takes for one file: deleting one would delete the other's recording.
+    change((s) => found.reduce((acc, t) => (acc.takes.some((x) => x.file === t.file) ? acc : addTake(acc, t, now)), s), { now: true });
     setStrays([]);
+    recoveringNow.current = false;
+    setRecovering(false);
   }
 
   return (
@@ -77,7 +85,7 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
             <Body>
               {strays.length === 1 ? "1 recording in this song's folder isn't in its list." : `${strays.length} recordings in this song's folder aren't in its list.`}
             </Body>
-            <Button title="Add them back" icon="arrow.uturn.backward" onPress={() => void recoverStrays()} />
+            <Button title="Add them back" icon="arrow.uturn.backward" busy={recovering} onPress={() => void recoverStrays()} />
           </Card>
         ) : null}
         {anyStarred ? (

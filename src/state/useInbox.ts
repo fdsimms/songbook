@@ -12,6 +12,8 @@ import { useApp } from './AppState';
  */
 export function useInbox(): {
   items: InboxItem[];
+  /** Whether the inbox has been read once, so an empty list means there's nothing waiting. */
+  loaded: boolean;
   /** Makes a song named after the recording, with it as the first take. Returns the song's id. */
   toNewSong(item: InboxItem): Promise<string>;
   /** Adds the recording to a song as a take. */
@@ -21,6 +23,7 @@ export function useInbox(): {
 } {
   const { storage, refresh } = useApp();
   const [items, setItems] = useState<InboxItem[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const root = storage?.inboxRoot ?? null;
 
   const reload = useCallback(async () => {
@@ -33,6 +36,7 @@ export function useInbox(): {
     } catch {
       setItems([]);
     }
+    setLoaded(true);
   }, [storage, root]);
 
   useEffect(() => {
@@ -59,13 +63,17 @@ export function useInbox(): {
 
   const toNewSong = useCallback(
     async (item: InboxItem) => {
-      if (!storage) throw new Error('Songs aren’t open yet.');
+      if (!storage || !root) throw new Error('Songs aren’t open yet.');
+      // Checked before the song is made, so a recording that can't be added doesn't leave an empty song behind.
+      const from = join(root, item.file);
+      if (!(await storage.files.exists(from))) throw new Error('This recording isn’t waiting anymore. It may already be in a song.');
+      if (SongAudio) await SongAudio.duration(from);
       const song = await storage.library.saveSong(newSong(item.name, new Date()), null);
       await take(item, song.id);
       await Promise.all([reload(), refresh()]);
       return song.id;
     },
-    [storage, take, reload, refresh],
+    [storage, root, take, reload, refresh],
   );
 
   const toSong = useCallback(
@@ -86,5 +94,5 @@ export function useInbox(): {
     [storage, root, reload],
   );
 
-  return { items, toNewSong, toSong, discard, reload };
+  return { items, loaded, toNewSong, toSong, discard, reload };
 }

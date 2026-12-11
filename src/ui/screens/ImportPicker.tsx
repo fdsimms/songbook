@@ -12,7 +12,7 @@ export function ImportPicker({ itemId }: { itemId: string }) {
   const c = useColors();
   const router = useRouter();
   const { songs } = useApp();
-  const { items, toSong } = useInbox();
+  const { items, loaded, toSong } = useInbox();
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,6 +37,8 @@ export function ImportPicker({ itemId }: { itemId: string }) {
     }
   }
 
+  // Nothing while the inbox is first read, or once the pick has added it and the sheet is closing.
+  if (!loaded || (!item && busy)) return null;
   if (!item) return <Empty title="This recording isn't waiting anymore" body="It may already be in a song." />;
 
   return (
@@ -60,7 +62,7 @@ export function ImportPicker({ itemId }: { itemId: string }) {
           {error ? <Body style={{ color: c.danger }}>{error}</Body> : null}
         </View>
       }
-      ListEmptyComponent={<Empty title="No songs match" />}
+      ListEmptyComponent={<Empty title={songs.length === 0 ? 'No songs yet' : 'No songs match'} />}
       renderItem={({ item: s }) => (
         <Pressable
           onPress={() => void pick(s.id)}

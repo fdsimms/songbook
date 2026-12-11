@@ -60,7 +60,8 @@ export function SettingsScreen() {
         setMeasureNote(result.reason);
         return;
       }
-      await updateSettings({ extraDelay: { ...settings.extraDelay, [result.output]: result.extra } });
+      // The settings as they are now: another output's delay may have been nudged while this measured.
+      await updateSettings((now) => ({ extraDelay: { ...now.extraDelay, [result.output]: result.extra } }));
       setMeasureNote(`${OUTPUT_LABEL[result.output]}: new layers are moved back by ${Math.round(result.measured * 1000)} ms.`);
     } catch (e) {
       setMeasureNote(`Couldn't measure. ${e instanceof Error ? e.message : ''}`.trim());
@@ -70,7 +71,7 @@ export function SettingsScreen() {
   }
 
   const nudge = (kind: OutputKind, by: number) =>
-    void updateSettings({ extraDelay: { ...settings.extraDelay, [kind]: Math.round((settings.extraDelay[kind] + by) * 1000) / 1000 } });
+    void updateSettings((now) => ({ extraDelay: { ...now.extraDelay, [kind]: Math.round((now.extraDelay[kind] + by) * 1000) / 1000 } }));
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: space.lg, gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
