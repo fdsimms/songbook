@@ -1,0 +1,209 @@
+import { stripChords } from './chords';
+import { WORDS } from './wordsData';
+
+/**
+ * Syllable counts and rhymes, from the CMU Pronouncing Dictionary (src/core/wordsData.ts, built by
+ * scripts/build-words.mjs). Everything here works offline; nothing is looked up anywhere else.
+ *
+ * Each word's pronunciation is stored one character per phoneme: a vowel is a lowercase letter
+ * (`VOWELS[i]` is letter `a` + i) followed by its stress (1 primary, 2 secondary, 0 none), and a
+ * consonant is an uppercase letter (`CONSONANTS[i]` is `A` + i). So "light" (L AY1 T) is "Jf1R".
+ */
+
+export const VOWELS = ['AA', 'AE', 'AH', 'AO', 'AW', 'AY', 'EH', 'ER', 'EY', 'IH', 'IY', 'OW', 'OY', 'UH', 'UW'];
+export const CONSONANTS = ['B', 'CH', 'D', 'DH', 'F', 'G', 'HH', 'JH', 'K', 'L', 'M', 'N', 'NG', 'P', 'R', 'S', 'SH', 'T', 'TH', 'V', 'W', 'Y', 'Z', 'ZH'];
+
+interface Dictionary {
+  /** Word to its encoded pronunciation. */
+  sounds: Map<string, string>;
+  /** Every word, most common first. */
+  order: string[];
+  rank: Map<string, number>;
+}
+
+let dictionary: Dictionary | null = null;
+
+/** Parsed on first use, so opening the app doesn't pay for it. */
+function dict(): Dictionary {
+  if (dictionary) return dictionary;
+  const sounds = new Map<string, string>();
+  const order: string[] = [];
+  const rank = new Map<string, number>();
+  for (const line of WORDS.split('\n')) {
+    const space = line.indexOf(' ');
+    if (space <= 0) continue;
+    const word = line.slice(0, space);
+    sounds.set(word, line.slice(space + 1));
+    rank.set(word, order.length);
+    order.push(word);
+  }
+  dictionary = { sounds, order, rank };
+  return dictionary;
+}
+
+/** The word as the dictionary spells it: lowercase, curly apostrophes straightened, punctuation off. */
+export function normalizeWord(word: string): string {
+  return word
+    .toLowerCase()
+    .replace(/[‘’]/g, "'")
+    .replace(/[^a-z']/g, '')
+    .replace(/^'+|'+$/g, '');
+}
+
+/** The encoded pronunciation, or null when the dictionary doesn't have the word. */
+export function soundsOf(word: string): string | null {
+  return dict().sounds.get(normalizeWord(word)) ?? null;
+}
+
+/** The pronunciation in ARPAbet ("L AY1 T"), for showing or testing. */
+export function decode(sounds: string): string {
+  const out: string[] = [];
+  for (let i = 0; i < sounds.length; i++) {
+    const ch = sounds[i];
+    if (ch >= 'a' && ch <= 'z') {
+      out.push(VOWELS[ch.charCodeAt(0) - 97] + sounds[i + 1]);
+      i++;
+    } else out.push(CONSONANTS[ch.charCodeAt(0) - 65]);
+  }
+  return out.join(' ');
+}
+
+const isVowel = (ch: string) => ch >= 'a' && ch <= 'z';
+
+/**
+ * Syllables in a word the dictionary doesn't have, from its spelling: groups of vowels, less a silent
+ * final "e" or "-es"/"-ed" that adds no syllable. Right for most English words, never below 1.
+ */
+export function guessSyllables(word: string): number {
+  let w = normalizeWord(word).replace(/'/g, '');
+  if (!w) return 0;
+  if (w.length <= 3) return 1;
+  w = w.replace(/(?:[^laeiouy]es|[^laeiouyt]ed|[^laeiouy]e)$/, (m) => m[0]).replace(/^y/, '');
+  const groups = w.match(/[aeiouy]+/g);
+  return Math.max(1, groups ? groups.length : 0);
+}
+
+/** Syllables in one word: from the dictionary when it has the word, else guessed from the spelling. */
+export function syllables(word: string): number {
+  const s = soundsOf(word);
+  if (s === null) return guessSyllables(word);
+  let n = 0;
+  for (const ch of s) if (isVowel(ch)) n++;
+  return n;
+}
+
+/** Splits a lyric line into words: chords out, hyphens and slashes between words. */
+export function lyricWords(line: string): string[] {
+  return stripChords(line)
+    .split(/[\s\-–—/]+/)
+    .map(normalizeWord)
+    .filter((w) => /[a-z]/.test(w));
+}
+
+/** Syllables in a line of lyrics (chords ignored). */
+export function lineSyllables(line: string): number {
+  return lyricWords(line).reduce((n, w) => n + syllables(w), 0);
+}
+
+/** The last word of a line of lyrics, the one a rhyme is usually wanted for. Empty when there's none. */
+export function lastWord(line: string): string {
+  const words = lyricWords(line);
+  return words[words.length - 1] ?? '';
+}
+
+/**
+ * The part of a pronunciation that rhymes: from the last stressed vowel to the end ("light" and
+ * "tonight" share "AY T"). Stress marks are dropped, so "into" and "do" can rhyme.
+ */
+export function rhymePart(sounds: string): string {
+  let at = -1;
+  for (const mark of ['1', '2', '0']) {
+    for (let i = sounds.length - 2; i >= 0; i--) {
+      if (isVowel(sounds[i]) && sounds[i + 1] === mark) {
+        at = i;
+        break;
+      }
+    }
+    if (at >= 0) break;
+  }
+  if (at < 0) return sounds;
+  return sounds.slice(at).replace(/[012]/g, '');
+}
+
+/** Just the vowels of the rhyming part: "time", "mine" and "find" all have "AY". */
+function vowelsOf(part: string): string {
+  return [...part].filter(isVowel).join('');
+}
+
+/** Whether a rhyming part ends on a consonant: "bay" and "bait" are a weaker pair than "bait" and "made". */
+function endsOpen(part: string): boolean {
+  return isVowel(part[part.length - 1] ?? 'a');
+}
+
+/**
+ * How alike two rhyming parts' consonants are, in order: consonants matching from the vowel forward
+ * count 1 each, and from the end backward a half each, so "heart" is nearer "hard" (R) and "car" than
+ * "not" (only the final T).
+ */
+function consonantLikeness(a: string, b: string): number {
+  const x = [...a].filter((ch) => !isVowel(ch) && !/[012]/.test(ch));
+  const y = [...b].filter((ch) => !isVowel(ch) && !/[012]/.test(ch));
+  let forward = 0;
+  while (forward < x.length && forward < y.length && x[forward] === y[forward]) forward++;
+  let backward = 0;
+  while (backward < x.length - forward && backward < y.length - forward && x[x.length - 1 - backward] === y[y.length - 1 - backward]) backward++;
+  return forward + backward / 2;
+}
+
+let byPart: Map<string, string[]> | null = null;
+let byVowels: Map<string, string[]> | null = null;
+
+function indexes(): { byPart: Map<string, string[]>; byVowels: Map<string, string[]> } {
+  if (byPart && byVowels) return { byPart, byVowels };
+  byPart = new Map();
+  byVowels = new Map();
+  const d = dict();
+  for (const word of d.order) {
+    const part = rhymePart(d.sounds.get(word)!);
+    const a = byPart.get(part);
+    if (a) a.push(word);
+    else byPart.set(part, [word]);
+    const v = vowelsOf(part) + (endsOpen(part) ? '' : '+');
+    const b = byVowels.get(v);
+    if (b) b.push(word);
+    else byVowels.set(v, [word]);
+  }
+  return { byPart, byVowels };
+}
+
+export interface Rhymes {
+  word: string;
+  /** Words ending in the same sounds, most common first: "light", "night", "tonight". */
+  perfect: string[];
+  /** Words with the same vowels but other consonants: "light", "time", "ride". */
+  near: string[];
+}
+
+/**
+ * Rhymes for a word, most common first: perfect rhymes and near rhymes, each up to `limit`. Null
+ * when the dictionary doesn't have the word, so the screen can say so rather than show nothing.
+ */
+export function rhymesFor(word: string, limit = 60): Rhymes | null {
+  const w = normalizeWord(word);
+  const s = soundsOf(w);
+  if (!w || s === null) return null;
+  const part = rhymePart(s);
+  const { byPart, byVowels } = indexes();
+  const perfectAll = (byPart.get(part) ?? []).filter((x) => x !== w);
+  const perfectSet = new Set(perfectAll);
+  const d = dict();
+  // A perfect rhyme with an ending added ("hearts", "parted") is left out: it's the same rhyme again.
+  // The rest come most alike first ("heart": "hard" before "not"), then most common.
+  const near = (byVowels.get(vowelsOf(part) + (endsOpen(part) ? '' : '+')) ?? [])
+    .map((x, i) => ({ x, i, p: rhymePart(d.sounds.get(x)!) }))
+    .filter((n) => n.x !== w && !perfectSet.has(n.x) && !n.p.startsWith(part))
+    .map((n) => ({ ...n, score: consonantLikeness(part, n.p) }))
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .map((n) => n.x);
+  return { word: w, perfect: perfectAll.slice(0, limit), near: near.slice(0, limit) };
+}

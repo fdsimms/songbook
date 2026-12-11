@@ -11,7 +11,7 @@ package.json and check the versioned docs (https://docs.expo.dev/versions/v58.0.
 - Navigation is Expo Router: `src/app/` holds routes only, each a thin wrapper around a screen in
   `src/ui/screens/`.
 - `ios/` and `android/` are generated (Continuous Native Generation): configure in app.json.
-- `modules/song-audio` and `modules/song-files` are local Expo modules (Swift) that autolinking picks
-  up. A change to them, or a new library with native code, needs a new device build; say so in the PR.
+- `modules/song-audio`, `modules/song-files` and `modules/key-commands` are local Expo modules (Swift)
+  that autolinking picks up. A change to them, or a new library with native code, needs a new device build; say so in the PR.
 - Builds run locally (`npm run ios:device`, `npm run build:ios` is `eas build --local`), never on
   Expo's servers.

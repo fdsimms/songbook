@@ -5,6 +5,10 @@ import type { Song } from '../core/types';
  * The song the web preview starts with, so its screens have something in them. It has takes and
  * tracks with no audio behind them: the web preview can't play or record.
  */
+/** One bar at the demo's 92 BPM in 4/4. */
+const BAR = (4 * 60) / 92;
+const CHORUS = { id: 's2', name: 'Chorus', start: 8 * BAR, end: 16 * BAR };
+
 export function demoSong(now: Date): Song {
   const song = newSong('Porch Light', now);
   const at = now.toISOString();
@@ -33,11 +37,18 @@ export function demoSong(now: Date): Song {
     ].join('\n'),
     notes: 'Try the chorus a step higher.',
     tags: ['folk'],
-    takes: [take('guitar', 'Guitar, verse and chorus', 48, true), take('vox', 'Melody idea', 31), take('harm', 'Harmony', 22)],
+    takes: [
+      take('guitar', 'Guitar, verse and chorus', 48, true),
+      take('vox', 'Melody idea', 31),
+      // Two passes of a harmony recorded over the looping chorus (src/core/loop.ts).
+      { ...take('harm1', 'Chorus, pass 1', 23.5), loop: { id: 'demo-loop', pass: 1, at: BAR } },
+      { ...take('harm2', 'Chorus, pass 2', CHORUS.end - CHORUS.start), loop: { id: 'demo-loop', pass: 2, at: 0 } },
+    ],
     tracks: [
       { id: 't1', name: 'Guitar', volume: 0.9, pan: -0.2, muted: false, solo: false, clips: [{ id: 'c1', takeId: 'guitar', start: 0, offset: 0, length: 48 }] },
       { id: 't2', name: 'Vocal', volume: 1, pan: 0, muted: false, solo: false, clips: [{ id: 'c2', takeId: 'vox', start: 5.2, offset: 0.4, length: 30 }] },
-      { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, clips: [{ id: 'c3', takeId: 'harm', start: 26, offset: 0, length: 20 }] },
+      { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, clips: [{ id: 'c3', takeId: 'harm2', start: CHORUS.start, offset: 0, length: CHORUS.end - CHORUS.start }] },
     ],
+    sections: [{ id: 's1', name: 'Verse', start: 0, end: 8 * BAR }, CHORUS],
   };
 }

@@ -1,0 +1,73 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { rhymesFor } from '../../core/words';
+import { Body, Card, Field, IconButton, Label, tap } from '../kit';
+import { radius, size, space, useColors, weight } from '../theme';
+
+/**
+ * Rhymes for a word, from the pronouncing dictionary bundled with the app (src/core/words.ts), so it
+ * works offline. Starts with the word it's given (the last word of the line being written); tapping a
+ * rhyme looks up that word's rhymes in turn.
+ */
+export function RhymePanel({ word, onClose }: { word: string; onClose: () => void }) {
+  const c = useColors();
+  const [query, setQuery] = useState(word);
+  useEffect(() => setQuery(word), [word]);
+  const result = useMemo(() => (query.trim() ? rhymesFor(query.trim()) : null), [query]);
+  const empty = result && result.perfect.length === 0 && result.near.length === 0;
+  return (
+    <Card style={{ padding: space.lg, gap: space.md }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
+        <Field
+          label="Rhymes for"
+          value={query}
+          onChangeText={setQuery}
+          autoCapitalize="none"
+          autoCorrect={false}
+          placeholder="e.g. night"
+          returnKeyType="search"
+          style={{ flex: 1 }}
+        />
+        <IconButton icon="xmark.circle.fill" label="Close rhymes" color={c.inkFaint} onPress={onClose} fallback="×" />
+      </View>
+      {!query.trim() ? (
+        <Body soft>Type a word to see what rhymes with it.</Body>
+      ) : !result ? (
+        <Body soft>Tinpan doesn't know how "{query.trim()}" is said, so it can't find rhymes for it. Try another word.</Body>
+      ) : empty ? (
+        <Body soft>No rhymes found for "{result.word}".</Body>
+      ) : (
+        <>
+          <WordGroup title="Rhymes" words={result.perfect} onPick={setQuery} />
+          <WordGroup title="Near rhymes" words={result.near} onPick={setQuery} />
+        </>
+      )}
+    </Card>
+  );
+}
+
+function WordGroup({ title, words, onPick }: { title: string; words: string[]; onPick: (w: string) => void }) {
+  const c = useColors();
+  if (words.length === 0) return null;
+  return (
+    <View style={{ gap: space.xs }}>
+      <Label>{title}</Label>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+        {words.map((w) => (
+          <Pressable
+            key={w}
+            accessibilityRole="button"
+            accessibilityLabel={`${w}. Show rhymes for ${w}.`}
+            onPress={() => {
+              tap();
+              onPick(w);
+            }}
+            style={{ paddingHorizontal: space.sm + 2, paddingVertical: space.xs, borderRadius: radius.pill, backgroundColor: c.fill }}
+          >
+            <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.medium }}>{w}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}

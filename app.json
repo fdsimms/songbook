@@ -22,7 +22,8 @@
         ],
         "com.apple.developer.icloud-services": [
           "CloudDocuments"
-        ]
+        ],
+        "com.apple.developer.siri": true
       },
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Tinpan records your song ideas and the layers you add to them.",
@@ -37,7 +38,8 @@
           }
         },
         "UIFileSharingEnabled": true,
-        "LSSupportsOpeningDocumentsInPlace": true
+        "LSSupportsOpeningDocumentsInPlace": true,
+        "NSSiriUsageDescription": "Siri can start recording a new idea in Tinpan when you ask it to."
       },
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
@@ -78,6 +80,7 @@
       "expo-router",
       "./plugins/withAppGroup",
       "./plugins/withShareExtension",
+      "./plugins/withWidgetExtension",
       [
         "expo-splash-screen",
         {
@@ -104,6 +107,15 @@
                 {
                   "targetName": "TinpanShare",
                   "bundleIdentifier": "com.fdsimms.tinpan.TinpanShare",
+                  "entitlements": {
+                    "com.apple.security.application-groups": [
+                      "group.com.fdsimms.tinpan"
+                    ]
+                  }
+                },
+                {
+                  "targetName": "TinpanWidget",
+                  "bundleIdentifier": "com.fdsimms.tinpan.TinpanWidget",
                   "entitlements": {
                     "com.apple.security.application-groups": [
                       "group.com.fdsimms.tinpan"

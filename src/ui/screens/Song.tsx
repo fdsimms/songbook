@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../state/AppState';
+import { useKeyCommands } from '../../state/keyCommands';
 import { useSong } from '../../state/useSong';
 import { useTransport } from '../../state/useTransport';
 import { Empty, Icon, IconButton, Segmented } from '../kit';
@@ -39,6 +40,16 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
   }, [startRecording, song, transport]);
 
   const busy = transport.mode !== 'stopped';
+
+  // The Layers pane registers its own Space and ⌘R (looping, the armed track), which win while it shows.
+  useKeyCommands(
+    [
+      { input: ' ', title: 'Play or stop', unlessTyping: true, run: () => void (transport.mode === 'stopped' ? transport.playSong() : transport.stop()) },
+      { input: 'r', modifiers: ['command'], title: 'Record a take', run: () => void (transport.mode === 'stopped' ? transport.recordTake() : transport.stop()) },
+      { input: 'escape', title: 'Stop', unlessTyping: true, run: () => void transport.stop() },
+    ],
+    { active: !!song },
+  );
 
   function confirmDelete() {
     if (!song || !storage) return;
@@ -103,7 +114,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
       keyboardDismissMode="interactive"
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom }}
     >
-      <LyricsPane song={song} change={change} />
+      <LyricsPane song={song} change={change} settings={settings} updateSettings={updateSettings} />
     </ScrollView>
   );
 

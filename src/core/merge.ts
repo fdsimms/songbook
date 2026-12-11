@@ -8,7 +8,7 @@ import type { Song } from './types';
  *
  * - `base` is what this screen loaded (or last saved), `ours` what it holds now, `theirs` the file now.
  * - A field changed here wins; otherwise the other device's value is kept.
- * - Takes, tracks and clips merge by id: one added on either side is kept, one removed on either side
+ * - Takes, tracks, clips and sections merge by id: one added on either side is kept, one removed on either side
  *   is removed, and one changed on both takes this side's version.
  *
  * Lyrics are one field, so lyrics typed on both devices at once keep this side's. That is rare enough
@@ -59,7 +59,8 @@ function mergeFields<T extends object>(base: T, ours: T, theirs: T, skip: (keyof
 }
 
 export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
-  const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'updatedAt']);
+  const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'sections', 'updatedAt']);
+  merged.sections = mergeList(base.sections, ours.sections, theirs.sections, (b, o, t) => mergeFields(b, o, t, []));
   merged.takes = mergeList(base.takes, ours.takes, theirs.takes, (b, o, t) => mergeFields(b, o, t, []));
   merged.tracks = mergeList(base.tracks, ours.tracks, theirs.tracks, (b, o, t) => {
     const track = mergeFields(b, o, t, ['clips']);

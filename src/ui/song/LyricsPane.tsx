@@ -1,18 +1,41 @@
 import React, { useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { parseLine, transposeKey, transposeLyrics } from '../../core/chords';
 import { editSong } from '../../core/song';
-import { STATUSES, type Song } from '../../core/types';
+import { STATUSES, type Settings, type Song } from '../../core/types';
+import { lastWord, lineSyllables } from '../../core/words';
 import { Button, Field, Label, Segmented } from '../kit';
+import { RhymePanel } from './RhymePanel';
 import { STATUS_LABEL } from '../StatusBadge';
 import { lyricSize, radius, size, space, useColors, weight } from '../theme';
 
 type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
 
-/** The song's details, its lyrics (typed, or read with chords over the words) and notes. */
-export function LyricsPane({ song, change }: { song: Song; change: Change }) {
+/**
+ * The song's details, its lyrics (typed, or read with chords over the words) and notes. While writing,
+ * the line being typed shows its syllable count, and Rhymes looks up its last word (src/core/words.ts).
+ */
+export function LyricsPane({
+  song,
+  change,
+  settings,
+  updateSettings,
+}: {
+  song: Song;
+  change: Change;
+  settings: Settings;
+  updateSettings(changes: Partial<Settings>): Promise<void>;
+}) {
   const c = useColors();
   const [mode, setMode] = useState<'edit' | 'read'>(song.lyrics.trim() ? 'read' : 'edit');
+  // Where the cursor is in the lyrics while editing, for the current line's count and rhymes.
+  const [cursor, setCursor] = useState(song.lyrics.length);
+  const [rhymeWord, setRhymeWord] = useState<string | null>(null);
+  const lineStart = song.lyrics.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1;
+  const lineEnd = song.lyrics.indexOf('\n', lineStart);
+  const currentLine = song.lyrics.slice(lineStart, lineEnd < 0 ? undefined : lineEnd);
+  const currentKind = parseLine(currentLine).kind;
+  const currentCount = currentKind === 'lyric' ? lineSyllables(currentLine) : 0;
   const [bpmText, setBpmText] = useState(song.bpm ? String(song.bpm) : '');
   const edit = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
 
@@ -53,7 +76,13 @@ export function LyricsPane({ song, change }: { song: Song; change: Change }) {
 
       <View style={{ gap: space.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md }}>
-          <Label>Lyrics</Label>
+          <Label style={{ flex: 1 }}>Lyrics</Label>
+          <Button
+            title="Rhymes"
+            kind="ghost"
+            icon="text.magnifyingglass"
+            onPress={() => setRhymeWord(rhymeWord === null ? (mode === 'edit' ? lastWord(currentLine) : '') : null)}
+          />
           <View style={{ width: 160 }}>
             <Segmented
               options={[
@@ -70,6 +99,7 @@ export function LyricsPane({ song, change }: { song: Song; change: Change }) {
             <TextInput
               value={song.lyrics}
               onChangeText={(lyrics) => edit({ lyrics })}
+              onSelectionChange={(e) => setCursor(e.nativeEvent.selection.start)}
               multiline
               scrollEnabled={false}
               placeholder={'e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me'}
@@ -89,13 +119,32 @@ export function LyricsPane({ song, change }: { song: Song; change: Change }) {
                 textAlignVertical: 'top',
               }}
             />
+            {currentKind === 'lyric' ? (
+              <Text style={{ color: c.inkSoft, fontSize: size.small }}>
+                This line: {currentCount} {currentCount === 1 ? 'syllable' : 'syllables'}
+              </Text>
+            ) : null}
+            {rhymeWord !== null ? <RhymePanel word={rhymeWord} onClose={() => setRhymeWord(null)} /> : null}
             <Text style={{ color: c.inkFaint, fontSize: size.small }}>
               Put a chord in brackets just before the word it falls on, like [G]. A line like [Chorus] starts a section.
             </Text>
           </>
         ) : (
           <>
-            <ChordSheet lyrics={song.lyrics} />
+            {rhymeWord !== null ? <RhymePanel word={rhymeWord} onClose={() => setRhymeWord(null)} /> : null}
+            {song.lyrics.trim() ? (
+              <Pressable
+                accessibilityRole="switch"
+                accessibilityState={{ checked: settings.syllables }}
+                onPress={() => void updateSettings({ syllables: !settings.syllables })}
+                style={{ alignSelf: 'flex-end' }}
+              >
+                <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>
+                  {settings.syllables ? 'Hide syllable counts' : 'Show syllable counts'}
+                </Text>
+              </Pressable>
+            ) : null}
+            <ChordSheet lyrics={song.lyrics} syllables={settings.syllables} />
             {/\[[A-G]/.test(song.lyrics) ? (
               <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
                 <Button
@@ -126,8 +175,11 @@ export function LyricsPane({ song, change }: { song: Song; change: Change }) {
   );
 }
 
-/** The lyrics with each chord printed over the word it falls on, and sections as headings. */
-export function ChordSheet({ lyrics }: { lyrics: string }) {
+/**
+ * The lyrics with each chord printed over the word it falls on, and sections as headings. With
+ * `syllables`, each line's syllable count sits at its right.
+ */
+export function ChordSheet({ lyrics, syllables = false }: { lyrics: string; syllables?: boolean }) {
   const c = useColors();
   if (!lyrics.trim()) {
     return <Text style={{ color: c.inkFaint, fontSize: size.body }}>No lyrics yet. Switch to Edit to write some.</Text>;
@@ -151,8 +203,8 @@ export function ChordSheet({ lyrics }: { lyrics: string }) {
           const words = seg.text.match(/\S+\s*|\s+/g) ?? [''];
           words.forEach((w, n) => pieces.push({ chord: n === 0 ? seg.chord : null, text: w }));
         }
-        return (
-          <View key={i} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        const words = (
+          <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' }}>
             {pieces.map((p, n) => (
               <View key={n}>
                 {hasChords ? (
@@ -163,6 +215,15 @@ export function ChordSheet({ lyrics }: { lyrics: string }) {
                 <Text style={{ color: c.ink, fontSize: lyricSize, lineHeight: lyricSize * 1.4 }}>{p.text.replace(/ /g, ' ')}</Text>
               </View>
             ))}
+          </View>
+        );
+        const count = syllables ? lineSyllables(raw) : 0;
+        return (
+          <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
+            {words}
+            {syllables && count > 0 ? (
+              <Text style={{ width: 28, textAlign: 'right', color: c.inkFaint, fontSize: size.small, lineHeight: lyricSize * 1.4, fontVariant: ['tabular-nums'] }}>{count}</Text>
+            ) : null}
           </View>
         );
       })}

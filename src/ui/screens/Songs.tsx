@@ -1,10 +1,11 @@
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useIsFocused, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ideaTitle, newSong } from '../../core/song';
 import type { SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
+import { useKeyCommands } from '../../state/keyCommands';
+import { createSong } from '../../state/startSong';
 import { Body, Button, Empty, IconButton, Segmented } from '../kit';
 import { InboxCard } from '../InboxCard';
 import { STATUS_LABEL, StatusBadge } from '../StatusBadge';
@@ -43,13 +44,20 @@ export function Songs() {
 
   const shown = useMemo(() => songs.filter((s) => (filter === 'all' || s.status === filter) && matches(s, query)), [songs, filter, query]);
 
+  useKeyCommands(
+    [
+      { input: 'n', modifiers: ['command'], title: 'New song', run: () => void start('new') },
+      { input: 'r', modifiers: ['command'], title: 'Record an idea', run: () => void start('idea') },
+    ],
+    { active: useIsFocused() && !!storage && !busy },
+  );
+
   async function start(kind: 'new' | 'idea') {
     if (!storage) return;
     setBusy(kind);
     setFailed(null);
     try {
-      const now = new Date();
-      const song = await storage.library.saveSong(newSong(kind === 'idea' ? ideaTitle(now) : 'Untitled song', now), null);
+      const song = await createSong(storage, kind);
       void refresh();
       router.push({ pathname: '/song/[id]', params: kind === 'idea' ? { id: song.id, record: '1' } : { id: song.id } });
     } catch (e) {
