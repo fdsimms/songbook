@@ -3,6 +3,7 @@ import { DEFAULT_SETTINGS, Library, MemoryFiles, SongGoneError, join, moveSongs,
 import { addTake, editSong, newSong } from '../../src/core/song';
 import { markUsed, newScrap } from '../../src/core/scraps';
 import { addToSetlist, newSetlist, renameSetlist } from '../../src/core/setlist';
+import { NO_PROGRESS, recordAnswer } from '../../src/core/ear';
 
 const NOW = new Date(2026, 11, 11, 12);
 const LATER = new Date(2026, 11, 11, 13);
@@ -344,5 +345,41 @@ describe('recordings with no scrap', () => {
     expect(moved).toHaveLength(2);
     expect(await files.list('/tmp')).toEqual(expect.arrayContaining(['pass-1.m4a', 'synth-2.m4a', 'Exports']));
     expect((await lib.listScraps()).found.map((s) => s.audio).sort()).toEqual([...moved].sort());
+  });
+});
+
+describe('ear training progress', () => {
+  it('starts from nothing, and keeps the other device’s answers when saving', async () => {
+    const { lib } = setup();
+    expect(await lib.loadEarProgress()).toEqual(NO_PROGRESS);
+    const mac = recordAnswer(NO_PROGRESS, 'notes', 0, true, NOW, 'mac').progress;
+    await lib.saveEarProgress(mac);
+    const phone = recordAnswer(NO_PROGRESS, 'chords', 0, false, LATER, 'phone').progress;
+    const saved = await lib.saveEarProgress(phone);
+    expect(saved.answers.map((a) => a.id)).toEqual(['mac', 'phone']);
+    expect(await lib.loadEarProgress()).toEqual(saved);
+  });
+
+  it("isn't taken for a song that hasn't downloaded", async () => {
+    const { lib } = setup();
+    await lib.saveEarProgress(NO_PROGRESS);
+    expect(await lib.listSongs()).toMatchObject({ songs: [], unreadable: 0 });
+  });
+
+  it('reads a damaged file as the start', async () => {
+    const { lib, files } = setup();
+    await files.makeDir(join(ROOT, 'Ear training'));
+    await files.writeText(join(ROOT, 'Ear training', 'progress.json'), '{nope');
+    expect(await lib.loadEarProgress()).toEqual(NO_PROGRESS);
+  });
+
+  it('moves with the songs', async () => {
+    const files = new MemoryFiles();
+    const device = new Library(files, '/device');
+    const cloud = new Library(files, '/cloud');
+    await device.saveEarProgress(recordAnswer(NO_PROGRESS, 'notes', 0, true, NOW, 'a').progress);
+    await moveSongs(files, '/device', '/cloud');
+    expect((await cloud.loadEarProgress()).answers.map((a) => a.id)).toEqual(['a']);
+    expect(await device.loadEarProgress()).toEqual(NO_PROGRESS);
   });
 });

@@ -72,6 +72,12 @@ synth.
   over the song's length. Arrow keys and page-turner pedals move it.
 - **Setlists** put songs in playing order and step through them in the performance view.
 - **Print or save as PDF** a song's chord sheet.
+- **Ear training** (the ear on the song list): name the step of the scale a note is, or which chord
+  plays, after a short chord pattern sets the key, in steps from 1, 3 and 5 up to notes outside the
+  key and finding 1 yourself. You move on after 18 of the last 20 right, and can hear the right
+  answer against yours and a note walking home to 1. Your songs plays a line from one of your own
+  songs (any with a key and chords) for you to name its chords. Progress is kept with the songs, so
+  the iPhone and the Mac share it.
 - **The song list** sorts by last edited, title or status, and offers again the ideas left alone for
   a month. A Home Screen widget shows the songs changed last.
 - **Keyboard shortcuts** on the Mac (or with a keyboard): Space plays or stops, ⌘R records, Escape

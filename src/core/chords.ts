@@ -161,7 +161,8 @@ export function keyTonic(key: string): number | null {
   return i >= 0 ? i : null;
 }
 
-const DEGREES = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6', '6', 'b7', '7'];
+/** The twelve steps of a key from its tonic, by semitone, as the numbers view writes them. */
+export const DEGREES = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6', '6', 'b7', '7'];
 
 function degreeOf(note: string, tonic: number): string {
   const i = noteIndex(note);

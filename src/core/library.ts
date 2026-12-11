@@ -1,3 +1,4 @@
+import { EAR_FILE, EAR_FOLDER, NO_PROGRESS, mergeProgress, parseProgress, serializeProgress, type EarProgress } from './ear';
 import { mergeConflict, mergeSong } from './merge';
 import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
@@ -17,6 +18,7 @@ import type { Setlist, Settings, Song, SongSummary, Take } from './types';
  *     <songs>/Setlists/<id>.json   a setlist (src/core/setlist.ts)
  *     <songs>/Scraps/<id>.json     a scrap in the rummage bin (src/core/scraps.ts)
  *     <songs>/Scraps/<id>.m4a      its recording, when it has one
+ *     <songs>/Ear training/progress.json  ear training's step and recent answers (src/core/ear.ts)
  *
  * The songs folder is in iCloud Drive when that's on (so the Mac sees the same songs) and in the app's
  * own Documents otherwise. Plain files rather than a database because iCloud Drive syncs files; it
@@ -147,7 +149,7 @@ export class Library {
   async listSongs(): Promise<SongList> {
     // A loose file someone left in the folder (a recording dragged in from Finder) isn't a song that
     // hasn't downloaded yet. Song folders are named by id, which never has a dot.
-    const names = (await this.files.list(this.root)).filter((n) => n !== DELETED && n !== SETLISTS && n !== SCRAPS && !n.startsWith('.') && !n.includes('.'));
+    const names = (await this.files.list(this.root)).filter((n) => n !== DELETED && n !== SETLISTS && n !== SCRAPS && n !== EAR_FOLDER && !n.startsWith('.') && !n.includes('.'));
     let unreadable = 0;
     const found: { name: string; song: Song }[] = [];
     await Promise.all(
@@ -509,6 +511,33 @@ export class Library {
   async deleteSetlist(id: string): Promise<void> {
     await this.files.remove(this.setlistPath(id));
   }
+
+  // ==== Ear training ====
+
+  private earPath(): string {
+    return join(this.root, EAR_FOLDER, EAR_FILE);
+  }
+
+  /** Ear training's progress (src/core/ear.ts), or the start when there's none or it can't be read. */
+  async loadEarProgress(): Promise<EarProgress> {
+    try {
+      const text = await this.files.readText(this.earPath());
+      return text === null ? NO_PROGRESS : parseProgress(text);
+    } catch {
+      return NO_PROGRESS;
+    }
+  }
+
+  /**
+   * Writes the progress put together with what the file holds now (`mergeProgress`), so answers given
+   * on the other device meanwhile are kept; returns what was written.
+   */
+  async saveEarProgress(progress: EarProgress): Promise<EarProgress> {
+    const merged = mergeProgress(await this.loadEarProgress(), progress);
+    await this.files.makeDir(join(this.root, EAR_FOLDER));
+    await this.files.writeText(this.earPath(), serializeProgress(merged));
+    return merged;
+  }
 }
 
 /**
@@ -587,8 +616,8 @@ export async function moveSongs(files: Files, fromRoot: string, toRoot: string):
   await files.makeDir(toRoot);
   for (const name of await files.list(fromRoot)) {
     if (name.startsWith('.')) continue;
-    // Deleted songs, setlists and the rummage bin's files move one by one, keeping any already there.
-    if (name === DELETED || name === SETLISTS || name === SCRAPS) {
+    // Deleted songs, setlists, the rummage bin's files and ear training's progress move one by one, keeping any already there.
+    if (name === DELETED || name === SETLISTS || name === SCRAPS || name === EAR_FOLDER) {
       for (const inner of await files.list(join(fromRoot, name))) {
         if (!(await files.exists(join(toRoot, name, inner)))) {
           await files.makeDir(join(toRoot, name));
