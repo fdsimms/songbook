@@ -12,7 +12,7 @@ import { LyricsPane } from '../song/LyricsPane';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
 import { TakesPane } from '../song/TakesPane';
 import { formatTime } from '../../core/timeline';
-import { size, space, tabular, useColors, useIsWide } from '../theme';
+import { radius, size, space, tabular, useColors, useIsWide } from '../theme';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
 
@@ -88,7 +88,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
           song ? (
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <IconButton icon="speedometer" label="Speed and key" color={c.accent} onPress={() => setPracticeOpen((o) => !o)} fallback="⏱" />
-              <IconButton icon="trash" label="Delete song" color={busy ? c.inkFaint : c.danger} disabled={busy} onPress={confirmDelete} fallback="🗑" />
+              <IconButton icon="trash" label="Delete song" color={busy ? c.inkFaint : c.accent} disabled={busy} onPress={confirmDelete} fallback="🗑" />
             </View>
           ) : null,
       }}
@@ -99,7 +99,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
     return (
       <View style={{ flex: 1 }}>
         {header}
-        <Empty title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings." />
+        <Empty icon="questionmark.folder" fallback="?" title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings." />
       </View>
     );
   }
@@ -107,7 +107,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
 
   const message = transport.message ? (
     <Pressable onPress={transport.clearMessage} accessibilityRole="button" accessibilityHint="Dismisses the message">
-      <View style={{ flexDirection: 'row', gap: space.sm, padding: space.md, marginHorizontal: space.lg, marginTop: space.sm, borderRadius: 10, backgroundColor: c.fill }}>
+      <View style={{ flexDirection: 'row', gap: space.sm, padding: space.md, marginHorizontal: space.lg, marginTop: space.sm, borderRadius: radius.md, backgroundColor: c.fill }}>
         <Icon name="exclamationmark.circle" color={c.danger} size={18} fallback="!" />
         <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>{transport.message}</Text>
       </View>

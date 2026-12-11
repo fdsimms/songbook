@@ -6,7 +6,7 @@ import { editSong } from '../../core/song';
 import { type Section, type Settings, type Song } from '../../core/types';
 import { lastWord, lineSyllables } from '../../core/words';
 import type { Transport } from '../../state/useTransport';
-import { Button, Field, Icon, Label, NudgeRow, Segmented } from '../kit';
+import { Chip, Field, Icon, NudgeRow, Segmented } from '../kit';
 import { RhymePanel } from './RhymePanel';
 import { ScrapsPanel } from './ScrapsPanel';
 import { SongDetails } from './SongDetails';
@@ -54,9 +54,8 @@ export function LyricsPane({
       <SongDetails song={song} change={change} transport={transport} />
 
       <View style={{ gap: space.md }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md }}>
-          <Label style={{ flex: 1 }}>Lyrics</Label>
-          <View style={{ width: 160 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <View style={{ width: 118 }}>
             <Segmented
               options={[
                 { value: 'edit', label: 'Edit' },
@@ -66,16 +65,18 @@ export function LyricsPane({
               onChange={setMode}
             />
           </View>
-        </View>
-        <View style={{ flexDirection: 'row', gap: space.xs, marginTop: -space.sm, marginLeft: -space.lg }}>
-          <Button
+          <View style={{ flex: 1 }} />
+          {mode === 'read' && song.lyrics.trim() ? (
+            <Chip title="Syllables" icon="textformat.123" fallback="#" on={settings.syllables} onPress={() => void updateSettings({ syllables: !settings.syllables })} />
+          ) : null}
+          <Chip
             title="Rhymes"
-            kind="ghost"
             icon="text.magnifyingglass"
-           
+            fallback="⌕"
+            on={rhymeWord !== null}
             onPress={() => setRhymeWord(rhymeWord === null ? (mode === 'edit' ? lastWord(currentLine) : '') : null)}
           />
-          <Button title="Scraps" kind="ghost" icon="tray.full" onPress={() => setScrapsOpen(!scrapsOpen)} />
+          <Chip title="Scraps" icon="tray.full" fallback="▤" on={scrapsOpen} onPress={() => setScrapsOpen(!scrapsOpen)} />
         </View>
         {mode === 'edit' ? (
           <>
@@ -138,18 +139,6 @@ export function LyricsPane({
                 onInserted={setCursor}
                 onClose={() => setScrapsOpen(false)}
               />
-            ) : null}
-            {song.lyrics.trim() ? (
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityState={{ checked: settings.syllables }}
-                onPress={() => void updateSettings({ syllables: !settings.syllables })}
-                style={{ alignSelf: 'flex-end' }}
-              >
-                <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>
-                  {settings.syllables ? 'Hide syllable counts' : 'Show syllable counts'}
-                </Text>
-              </Pressable>
             ) : null}
             <ChordSheet
               lyrics={song.lyrics}
@@ -244,7 +233,7 @@ export function ChordSheet({ lyrics, syllables = false, follow }: { lyrics: stri
               gap: space.xs,
               borderLeftWidth: 3,
               borderLeftColor: isPlaying ? c.accent : 'transparent',
-              backgroundColor: isPlaying ? c.fill : 'transparent',
+              backgroundColor: isPlaying ? c.accentSoft : 'transparent',
               borderRadius: radius.sm,
               marginLeft: -space.sm,
               paddingLeft: space.sm - 3,

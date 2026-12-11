@@ -119,9 +119,9 @@ export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
       {unreadable > 0 ? <Body soft>{unreadable === 1 ? '1 scrap is' : `${unreadable} scraps are`} still downloading from iCloud, or couldn't be read.</Body> : null}
 
       {!loaded ? null : scraps.length === 0 ? (
-        <Empty title="No scraps yet" body="Write down a line or a title that isn't a song yet, or record a melody. Use them later from a song's Lyrics tab." />
+        <Empty icon="tray" fallback="▤" title="No scraps yet" body="Write down a line or a title that isn't a song yet, or record a melody. Use them later from a song's Lyrics tab." />
       ) : shown.length === 0 ? (
-        <Empty title="No scraps match" body="Try other words, or show all tags." />
+        <Empty icon="magnifyingglass" fallback="⌕" title="No scraps match" body="Try other words, or show all tags." />
       ) : (
         <Card>
           {shown.map((s, i) => (
