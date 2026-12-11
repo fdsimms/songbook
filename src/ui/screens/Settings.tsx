@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
 import type { OutputKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { measureRecordingDelay } from '../../state/measure';
-import { Body, Button, Card, Divider, Icon, Label, Segmented, Slider, Switch } from '../kit';
+import { Body, Button, Group, Row, Segmented, Slider, Stepper, Switch } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 const OUTPUT_LABEL: Record<OutputKind, string> = {
@@ -23,6 +23,7 @@ function ms(seconds: number): string {
 /** Where songs are kept, the metronome and count-in, and lining up new layers (this device only). */
 export function SettingsScreen() {
   const c = useColors();
+  const footerText = { color: c.inkSoft, fontSize: size.small, lineHeight: size.small * 1.4 };
   const router = useRouter();
   const { storage, settings, updateSettings, setICloud } = useApp();
   const [moving, setMoving] = useState(false);
@@ -72,122 +73,114 @@ export function SettingsScreen() {
   const nudge = (kind: OutputKind, by: number) =>
     void updateSettings({ extraDelay: { ...settings.extraDelay, [kind]: Math.round((settings.extraDelay[kind] + by) * 1000) / 1000 } });
 
+  // A control laid out inside a Group's card rather than as a Row.
+  const inset = { paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.sm };
+
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: space.lg, gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
-      <View style={{ gap: space.sm }}>
-        <Label>Where songs are kept</Label>
-        <Card style={{ padding: space.lg, gap: space.md }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-            <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>Keep songs in iCloud Drive</Text>
-            <Switch
-              value={storage?.location === 'icloud'}
-              disabled={moving || !storage?.iCloudAvailable}
-              onValueChange={(on) => void toggleICloud(on)}
-              accessibilityLabel="Keep songs in iCloud Drive"
-            />
-          </View>
-          <Body soft>
-            {!storage
-              ? 'Opening your songs…'
-              : !storage.iCloudAvailable
-                ? "iCloud Drive isn't available on this device, so songs are kept on it. To use iCloud Drive, sign in to iCloud and turn on iCloud Drive in the Settings app."
-                : storage.location === 'icloud'
-                  ? 'Your songs are in iCloud Drive, in the Tinpan folder, so they show up on your Mac too. You can open the recordings in the Files app or Finder.'
-                  : "Your songs are only on this device. Turn this on to see them on your Mac and keep a copy in iCloud."}
-          </Body>
-          {moveNote ? <Body>{moveNote}</Body> : null}
-        </Card>
-      </View>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
+      <Group
+        title="Where songs are kept"
+        footer={
+          <>
+            <Text style={footerText}>
+              {!storage
+                ? 'Opening your songs…'
+                : !storage.iCloudAvailable
+                  ? "iCloud Drive isn't available on this device, so songs are kept on it. To use iCloud Drive, sign in to iCloud and turn on iCloud Drive in the Settings app."
+                  : storage.location === 'icloud'
+                    ? 'Your songs are in iCloud Drive, in the Tinpan folder, so they show up on your Mac too. You can open the recordings in the Files app or Finder.'
+                    : 'Your songs are only on this device. Turn this on to see them on your Mac and keep a copy in iCloud.'}
+            </Text>
+            {moveNote ? <Text style={[footerText, { color: c.ink }]}>{moveNote}</Text> : null}
+          </>
+        }
+      >
+        <Row title="Keep songs in iCloud Drive">
+          <Switch
+            value={storage?.location === 'icloud'}
+            disabled={moving || !storage?.iCloudAvailable}
+            onValueChange={(on) => void toggleICloud(on)}
+            accessibilityLabel="Keep songs in iCloud Drive"
+          />
+        </Row>
+      </Group>
 
-      <View style={{ gap: space.sm }}>
-        <Label>Metronome</Label>
-        <Card style={{ padding: space.lg, gap: space.lg }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-            <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>Click while playing and recording layers</Text>
-            <Switch value={settings.metronome} onValueChange={(metronome) => void updateSettings({ metronome })} accessibilityLabel="Metronome" />
+      <Group title="Metronome" footer="The count-in plays even with the metronome off. Both need the song's tempo, set on its Lyrics tab.">
+        <Row title="Click while playing and recording layers">
+          <Switch value={settings.metronome} onValueChange={(metronome) => void updateSettings({ metronome })} accessibilityLabel="Metronome" />
+        </Row>
+        <View style={inset}>
+          <Text style={{ color: c.ink, fontSize: size.body }}>Count-in before recording a layer</Text>
+          <Segmented
+            options={[
+              { value: '0', label: 'None' },
+              { value: '1', label: '1 bar' },
+              { value: '2', label: '2 bars' },
+            ]}
+            value={String(Math.min(2, settings.countInBars))}
+            onChange={(v) => void updateSettings({ countInBars: Number(v) })}
+          />
+        </View>
+        <View style={[inset, { gap: space.xs }]}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <Text style={{ color: c.ink, fontSize: size.body }}>Click volume</Text>
+            <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium, ...tabular }}>{Math.round(clickVolume * 100)}%</Text>
           </View>
-          <View style={{ gap: space.xs }}>
-            <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Count-in before recording a layer</Text>
-            <Segmented
-              options={[
-                { value: '0', label: 'None' },
-                { value: '1', label: '1 bar' },
-                { value: '2', label: '2 bars' },
-              ]}
-              value={String(Math.min(2, settings.countInBars))}
-              onChange={(v) => void updateSettings({ countInBars: Number(v) })}
-            />
-          </View>
-          <View style={{ gap: space.xs }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Click volume</Text>
-              <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{Math.round(clickVolume * 100)}%</Text>
-            </View>
-            <Slider label="Click volume" value={clickVolume} onChange={setClickVolume} onDone={(v) => void updateSettings({ clickVolume: v })} />
-          </View>
-          <Body soft>The count-in plays even with the metronome off. Both need the song's tempo, set on its Lyrics tab.</Body>
-        </Card>
-      </View>
+          <Slider label="Click volume" value={clickVolume} onChange={setClickVolume} onDone={(v) => void updateSettings({ clickVolume: v })} />
+        </View>
+      </Group>
 
-      <View style={{ gap: space.sm }}>
-        <Label>Hearing yourself</Label>
-        <Card style={{ padding: space.lg, gap: space.md }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-            <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>Hear the microphone in headphones while recording</Text>
-            <Switch value={settings.monitor} onValueChange={(monitor) => void updateSettings({ monitor })} accessibilityLabel="Hear the microphone while recording" />
-          </View>
-          <Body soft>
-            Only with wired headphones. Bluetooth headphones play it back too late to sing along to, and on the speaker the microphone would hear itself.
-          </Body>
-        </Card>
-      </View>
+      <Group
+        title="Hearing yourself"
+        footer="Only with wired headphones. Bluetooth headphones play it back too late to sing along to, and on the speaker the microphone would hear itself."
+      >
+        <Row title="Hear the microphone in headphones while recording">
+          <Switch value={settings.monitor} onValueChange={(monitor) => void updateSettings({ monitor })} accessibilityLabel="Hear the microphone while recording" />
+        </Row>
+      </Group>
 
-      <View style={{ gap: space.sm }}>
-        <Label>Lining up new layers</Label>
-        <Card style={{ padding: space.lg, gap: space.md }}>
-          <Body>
-            Sound takes a moment to reach your ears and come back through the microphone, so a new layer is moved back to line up with the
-            others. Bluetooth headphones add the most. Measure it once for each kind of headphones you use.
-          </Body>
-          {route ? (
-            <View style={{ gap: 2 }}>
-              <Text style={{ color: c.inkSoft, fontSize: size.small }}>Sound is going to: {OUTPUT_LABEL[route.output]}</Text>
-              <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>
-                The phone reports {Math.round((route.inputLatency + route.outputLatency) * 1000)} ms.
-              </Text>
-            </View>
-          ) : null}
+      <Group
+        title="Lining up new layers"
+        footer={
+          <>
+            <Text style={footerText}>
+              Sound takes a moment to reach your ears and come back through the microphone, so a new layer is moved back to line up with the others.
+              Bluetooth headphones add the most. Measure it once for each kind of headphones you use.
+            </Text>
+            <Text style={footerText}>
+              Measuring plays eight clicks and listens for them. Use a quiet spot with the volume up. With headphones, hold one right next to the bottom of the phone.
+            </Text>
+          </>
+        }
+      >
+        {route ? (
+          <Row title="Sound is going to" subtitle={`The phone reports ${Math.round((route.inputLatency + route.outputLatency) * 1000)} ms.`}>
+            <Text style={{ color: c.inkSoft, fontSize: size.body }}>{OUTPUT_LABEL[route.output]}</Text>
+          </Row>
+        ) : null}
+        <View style={[inset, { paddingVertical: space.md }]}>
           <Button title="Measure" icon="waveform" kind="primary" busy={measuring} disabled={!SongAudio} onPress={() => void measure()} />
-          <Body soft>
-            This plays eight clicks and listens for them. Use a quiet spot with the volume up. With headphones, hold one right next to the bottom of the phone.
-          </Body>
           {measureNote ? <Body>{measureNote}</Body> : null}
-        </Card>
-        <Card>
-          {(Object.keys(OUTPUT_LABEL) as OutputKind[]).map((kind, i) => (
-            <View key={kind}>
-              {i > 0 ? <Divider inset={space.lg} /> : null}
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: c.ink, fontSize: size.body }}>{OUTPUT_LABEL[kind]}</Text>
-                  <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>{ms(settings.extraDelay[kind])} on top of what the phone reports</Text>
-                </View>
-                <Button title="−5" accessibilityLabel={`${OUTPUT_LABEL[kind]}: 5 milliseconds less`} onPress={() => nudge(kind, -0.005)} />
-                <Button title="+5" accessibilityLabel={`${OUTPUT_LABEL[kind]}: 5 milliseconds more`} onPress={() => nudge(kind, 0.005)} />
-              </View>
-            </View>
-          ))}
-        </Card>
-        <Body soft>If a new layer still sounds late, add a little; if it sounds early, take some away. A single clip can also be moved on the Layers tab.</Body>
-      </View>
+        </View>
+      </Group>
 
-      <Pressable onPress={() => router.push('/deleted')} accessibilityRole="button">
-        <Card style={{ padding: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-          <Icon name="trash" color={c.inkSoft} fallback="🗑" />
-          <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>Recently Deleted</Text>
-          <Icon name="chevron.right" color={c.inkFaint} size={14} fallback="›" />
-        </Card>
-      </Pressable>
+      <Group footer="If a new layer still sounds late, add a little; if it sounds early, take some away. A single clip can also be moved on the Layers tab.">
+        {(Object.keys(OUTPUT_LABEL) as OutputKind[]).map((kind) => (
+          <Row key={kind} title={OUTPUT_LABEL[kind]} subtitle={`${ms(settings.extraDelay[kind])} on top of what the phone reports`}>
+            <Stepper
+              compact
+              buttons={[
+                { title: '−5', label: `${OUTPUT_LABEL[kind]}: 5 milliseconds less`, onPress: () => nudge(kind, -0.005) },
+                { title: '+5', label: `${OUTPUT_LABEL[kind]}: 5 milliseconds more`, onPress: () => nudge(kind, 0.005) },
+              ]}
+            />
+          </Row>
+        ))}
+      </Group>
+
+      <Group>
+        <Row title="Recently Deleted" icon="trash" fallback="🗑" onPress={() => router.push('/deleted')} />
+      </Group>
     </ScrollView>
   );
 }

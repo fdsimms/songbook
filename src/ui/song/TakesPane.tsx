@@ -11,7 +11,7 @@ import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { shareTake } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, Segmented } from '../kit';
+import { Body, Button, Card, Chip, Divider, Empty, Field, Icon, IconButton } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TakeMarks } from './TakeMarks';
@@ -81,18 +81,16 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
             <Button title="Add them back" icon="arrow.uturn.backward" onPress={() => void recoverStrays()} />
           </Card>
         ) : null}
-        {anyStarred ? (
-          <Segmented
-            options={[
-              { value: 'all', label: 'All takes' },
-              { value: 'starred', label: 'Starred' },
-            ]}
-            value={onlyStarred ? 'starred' : 'all'}
-            onChange={(v) => setStarredOnly(v === 'starred')}
-          />
+        {song.takes.length > 0 ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 32 }}>
+            <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>
+              {onlyStarred ? `${takes.length} starred` : takes.length === 1 ? '1 take' : `${takes.length} takes`}
+            </Text>
+            {anyStarred ? <Chip title="Starred" icon={onlyStarred ? 'star.fill' : 'star'} fallback="★" on={onlyStarred} onPress={() => setStarredOnly(!onlyStarred)} /> : null}
+          </View>
         ) : null}
         {takes.length === 0 && !recording ? (
-          <Empty title="No takes yet" body="Tap Record to catch an idea. Every recording for this song is kept here." />
+          <Empty icon="waveform" fallback="∿" title="No takes yet" body="Tap Record to catch an idea. Every recording for this song is kept here." />
         ) : (
           <Card>
             {takes.map((take, i) => (
@@ -181,8 +179,8 @@ function TakeRow({
           label={playing ? `Stop ${take.name}` : `Play ${take.name}`}
           onPress={onPlay}
           disabled={disabled}
-          color={c.onAccent}
-          background={c.accent}
+          color={playing ? c.onAccent : c.accent}
+          background={playing ? c.accent : c.accentSoft}
           diameter={40}
           fallback={playing ? '■' : '▶'}
         />
