@@ -4,12 +4,15 @@ import { Alert, Platform, Pressable, ScrollView, Text, View, type HostInstance, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
+import { printSong } from '../../state/print';
 import { useSong } from '../../state/useSong';
 import { useTransport } from '../../state/useTransport';
 import { Empty, Icon, IconButton, Segmented } from '../kit';
 import { LayersPane } from '../song/LayersPane';
 import { LyricsPane } from '../song/LyricsPane';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
+import { TunerPanel } from '../song/Tuner';
+import { MoreMenu } from '../MoreMenu';
 import { TakesPane } from '../song/TakesPane';
 import { formatTime } from '../../core/timeline';
 import { size, space, tabular, useColors, useIsWide } from '../theme';
@@ -31,6 +34,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
   const transport = useTransport({ song, change, storage, settings });
   const [tab, setTab] = useState<Tab>(startRecording ? 'takes' : startTab ?? 'lyrics');
   const [practiceOpen, setPracticeOpen] = useState(false);
+  const [tunerOpen, setTunerOpen] = useState(false);
   const started = useRef(false);
   const lyricsScroll = useRef<ScrollViewInstance>(null);
   const lyricsContent = useRef<HostInstance>(null);
@@ -64,6 +68,15 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
     ],
     { active: !!song },
   );
+
+  async function print() {
+    if (!song) return;
+    try {
+      await printSong(song, settings);
+    } catch (e) {
+      Alert.alert("Couldn't print the song", e instanceof Error ? e.message : String(e));
+    }
+  }
 
   function confirmDelete() {
     if (!song || !storage) return;
@@ -101,8 +114,18 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <IconButton icon="arrow.uturn.backward" label="Undo" color={c.accent} disabled={busy || !canUndo} onPress={undo} fallback="↶" />
               <IconButton icon="arrow.uturn.forward" label="Redo" color={c.accent} disabled={busy || !canRedo} onPress={redo} fallback="↷" />
-              <IconButton icon="speedometer" label="Speed and key" color={c.accent} onPress={() => setPracticeOpen((o) => !o)} fallback="⏱" />
-              <IconButton icon="trash" label="Delete song" color={busy ? c.inkFaint : c.danger} disabled={busy} onPress={confirmDelete} fallback="🗑" />
+              <MoreMenu
+                label="More"
+                items={[
+                  { title: 'Speed and key', onPress: () => setPracticeOpen(true) },
+                  { title: 'Tuner', onPress: () => setTunerOpen(true) },
+                  // Saves first: the performance view reads the song from its file.
+                  { title: 'Perform', onPress: () => void flush().then(() => router.push({ pathname: '/perform/[id]', params: { id: song.id } })) },
+                  // The web preview's print would print the page itself.
+                  ...(Platform.OS === 'web' ? [] : [{ title: 'Print or save as PDF', onPress: () => void print() }]),
+                  { title: 'Delete song', destructive: true, disabled: busy, onPress: confirmDelete },
+                ]}
+              />
             </View>
           ) : null,
       }}
@@ -128,10 +151,15 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
     </Pressable>
   ) : null;
 
-  const practice = practiceOpen ? (
-    <PracticePanel transport={transport} songKey={song.key} onDone={() => setPracticeOpen(false)} />
-  ) : (
-    <PracticeBadge transport={transport} onPress={() => setPracticeOpen(true)} />
+  const practice = (
+    <>
+      {tunerOpen ? <TunerPanel busy={busy} onDone={() => setTunerOpen(false)} /> : null}
+      {practiceOpen ? (
+        <PracticePanel transport={transport} songKey={song.key} onDone={() => setPracticeOpen(false)} />
+      ) : (
+        <PracticeBadge transport={transport} onPress={() => setPracticeOpen(true)} />
+      )}
+    </>
   );
 
   const lyrics = (

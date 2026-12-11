@@ -67,7 +67,12 @@ export function Songs() {
     <View style={{ flex: 1 }}>
       <Stack.Screen
         options={{
-          headerRight: () => <IconButton icon="gearshape" label="Settings" color={c.accent} onPress={() => router.push('/settings')} fallback="⚙" />,
+          headerRight: () => (
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <IconButton icon="music.note.list" label="Setlists" color={c.accent} onPress={() => router.push('/setlists')} fallback="☰" />
+              <IconButton icon="gearshape" label="Settings" color={c.accent} onPress={() => router.push('/settings')} fallback="⚙" />
+            </View>
+          ),
         }}
       />
       <FlatList

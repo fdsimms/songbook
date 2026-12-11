@@ -176,6 +176,17 @@ export interface SongSummary {
 /** Where sound is going, which decides how late a recording arrives (src/core/timeline.ts). */
 export type OutputKind = 'speaker' | 'wired' | 'bluetooth' | 'other';
 
+/** Songs in the order they'll be played, kept in the songs folder (`Setlists/<id>.json`, src/core/setlist.ts). */
+export interface Setlist {
+  version: 1;
+  id: string;
+  name: string;
+  /** In playing order. A song can be in it twice; one deleted since is skipped when shown. */
+  songIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Settings {
   version: 1;
   /** Keep songs in iCloud Drive (shared with the Mac) rather than only on this device. */
@@ -195,4 +206,12 @@ export interface Settings {
   stresses: boolean;
   /** How the chord sheet shows chords: as written, as capo shapes, or as numbers (src/core/chords.ts). */
   chordView: ChordView;
+  /** Bring Share mix to a usual loudness (src/core/mixdown.ts `levelGain`). */
+  levelMix: boolean;
+  /** How the song list is ordered (src/core/search.ts `sortSongs`). */
+  songSort: SongSort;
+  /** Text size in the performance view, as a multiple of the usual (src/core/perform.ts `PERFORM_SIZES`). */
+  performSize: number;
 }
+
+export type SongSort = 'edited' | 'title' | 'status';

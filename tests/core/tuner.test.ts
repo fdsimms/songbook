@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { detectPitch, noteOf, steadyPitch } from '../../src/core/tuner';
+
+const RATE = 12000;
+
+/** A note with overtones louder than its fundamental, the way a low string or a voice often is. */
+function tone(frequency: number, n = 2048, overtones: number[] = [0.6, 1, 0.5, 0.3]): number[] {
+  return Array.from({ length: n }, (_, i) =>
+    overtones.reduce((sum, level, k) => sum + 0.2 * level * Math.sin((2 * Math.PI * frequency * (k + 1) * i) / RATE), 0),
+  );
+}
+
+function cents(a: number, b: number): number {
+  return 1200 * Math.log2(a / b);
+}
+
+describe('detectPitch', () => {
+  it.each([82.41, 110, 146.83, 196, 246.94, 329.63, 440, 880])('finds %f Hz within a couple of cents', (f) => {
+    const pitch = detectPitch(tone(f), RATE);
+    expect(pitch).not.toBeNull();
+    expect(Math.abs(cents(pitch!.frequency, f))).toBeLessThan(2);
+  });
+
+  it("doesn't jump an octave when the second harmonic is loudest", () => {
+    const pitch = detectPitch(tone(98, 2048, [0.3, 1, 0.2]), RATE);
+    expect(Math.abs(cents(pitch!.frequency, 98))).toBeLessThan(2);
+  });
+
+  it('hears nothing in silence or a whisper of noise', () => {
+    expect(detectPitch(new Array(2048).fill(0), RATE)).toBeNull();
+    let seed = 1;
+    const hiss = Array.from({ length: 2048 }, () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed / 2147483647 - 0.5) * 0.01;
+    });
+    expect(detectPitch(hiss, RATE)).toBeNull();
+  });
+
+  it('finds no note in loud noise', () => {
+    let seed = 7;
+    const noise = Array.from({ length: 2048 }, () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647 - 0.5;
+    });
+    expect(detectPitch(noise, RATE)).toBeNull();
+  });
+});
+
+describe('noteOf', () => {
+  it('names notes and how far off they are', () => {
+    expect(noteOf(440)).toEqual({ name: 'A', octave: 4, cents: 0, target: 440 });
+    expect(noteOf(445).cents).toBe(20);
+    expect(noteOf(82.41)).toMatchObject({ name: 'E', octave: 2, cents: 0 });
+    expect(noteOf(261.63)).toMatchObject({ name: 'C', octave: 4 });
+    expect(noteOf(233.08)).toMatchObject({ name: 'Bb', octave: 3 });
+    expect(noteOf(185)).toMatchObject({ name: 'F#', octave: 3 });
+  });
+
+  it('goes either way of the nearest note, never past half a semitone', () => {
+    const flat = noteOf(440 * 2 ** (-0.49 / 12));
+    expect(flat).toMatchObject({ name: 'A', cents: -49 });
+    const sharp = noteOf(440 * 2 ** (0.51 / 12));
+    expect(sharp).toMatchObject({ name: 'Bb', cents: -49 });
+  });
+
+  it('takes another A', () => {
+    expect(noteOf(442, 442)).toMatchObject({ name: 'A', cents: 0 });
+    expect(noteOf(440, 442).cents).toBe(-8);
+  });
+});
+
+describe('steadyPitch', () => {
+  it('ignores a stray reading on another note', () => {
+    expect(steadyPitch([110, 110.4, 220, 110.2, 110.1])).toBeCloseTo(110.2);
+  });
+
+  it('is nothing when the newest is nothing', () => {
+    expect(steadyPitch([110, 110, null])).toBeNull();
+  });
+});

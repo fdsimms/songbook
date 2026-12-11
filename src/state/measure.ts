@@ -3,6 +3,7 @@ import { MEASURE_BPM, MEASURE_CLICKS, extraFromMeasured, measureDelay } from '..
 import { AS_RECORDED, playbackSpeed } from '../core/speed';
 import type { OutputKind } from '../core/types';
 import type { Storage } from './storage';
+import { NO_MICROPHONE } from './useTransport';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -18,7 +19,7 @@ export async function measureRecordingDelay(storage: Storage): Promise<MeasureRe
   const engine = SongAudio;
   if (!engine) return { ok: false, reason: 'Measuring works in the iPhone and Mac app.' };
   if (!(await engine.requestMicrophone())) {
-    return { ok: false, reason: "Tinpan can't use the microphone. Turn it on in the Settings app, under Tinpan." };
+    return { ok: false, reason: NO_MICROPHONE };
   }
   const beat = 60 / MEASURE_BPM;
   const clicks = Array.from({ length: MEASURE_CLICKS }, (_, i) => ({ time: 0.6 + i * beat, accent: true }));

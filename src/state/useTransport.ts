@@ -42,7 +42,8 @@ type Playing = { kind: 'song'; loop: Section | null } | { kind: 'take'; takeId: 
 const PRACTICE_MINUTES = 10;
 
 export const NO_ENGINE = 'Recording and playback work in the iPhone and Mac app, not in this preview.';
-const NO_MICROPHONE = "Tinpan can't use the microphone. Turn it on in the Settings app, under Tinpan.";
+/** What any screen that needs the microphone says when it's been refused. */
+export const NO_MICROPHONE = "Tinpan can't use the microphone. Turn it on in the Settings app, under Tinpan.";
 
 export interface Transport {
   mode: Mode;

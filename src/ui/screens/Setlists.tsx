@@ -1,0 +1,80 @@
+import { useIsFocused, useRouter } from 'expo-router';
+import React, { useEffect, useState } from 'react';
+import { FlatList, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { newSetlist, nextSetlistName, setlistSongs } from '../../core/setlist';
+import { useApp } from '../../state/AppState';
+import { useSetlists } from '../../state/useSetlists';
+import { Body, Button, Empty, Icon } from '../kit';
+import { radius, size, space, useColors, weight } from '../theme';
+
+/** Every setlist, newest change first, and a button to start one. */
+export function SetlistsScreen() {
+  const c = useColors();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { storage, songs } = useApp();
+  const { setlists, reload } = useSetlists();
+  const focused = useIsFocused();
+  const [failed, setFailed] = useState<string | null>(null);
+
+  // Coming back from a setlist shows its changes.
+  useEffect(() => {
+    if (focused) void reload();
+  }, [focused, reload]);
+
+  async function add() {
+    if (!storage || !setlists) return;
+    setFailed(null);
+    try {
+      const made = await storage.library.saveSetlist(newSetlist(nextSetlistName(setlists), new Date()), null);
+      router.push({ pathname: '/setlist/[id]', params: { id: made.id } });
+    } catch (e) {
+      setFailed(`Couldn't make the setlist. ${e instanceof Error ? e.message : ''}`.trim());
+    }
+  }
+
+  return (
+    <FlatList
+      data={setlists ?? []}
+      keyExtractor={(s) => s.id}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.sm, maxWidth: 760, width: '100%', alignSelf: 'center' }}
+      ListHeaderComponent={
+        <View style={{ gap: space.sm, paddingBottom: space.sm }}>
+          <View style={{ flexDirection: 'row' }}>
+            <Button title="New setlist" icon="plus" kind="primary" disabled={!storage || !setlists} onPress={() => void add()} />
+          </View>
+          {failed ? <Body>{failed}</Body> : null}
+        </View>
+      }
+      ListEmptyComponent={setlists ? <Empty title="No setlists yet" body="A setlist puts songs in the order you'll play them, and steps through them in the performance view." /> : undefined}
+      renderItem={({ item }) => {
+        const count = setlistSongs(item, songs).length;
+        return (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: '/setlist/[id]', params: { id: item.id } })}
+            style={({ pressed }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: space.md,
+              padding: space.lg,
+              borderRadius: radius.md,
+              backgroundColor: c.surface,
+              borderWidth: 1,
+              borderColor: c.border,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{item.name}</Text>
+              <Text style={{ color: c.inkSoft, fontSize: size.small }}>{count === 1 ? '1 song' : `${count} songs`}</Text>
+            </View>
+            <Icon name="chevron.right" color={c.inkFaint} size={14} fallback="›" />
+          </Pressable>
+        );
+      }}
+    />
+  );
+}

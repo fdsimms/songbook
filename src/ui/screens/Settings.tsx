@@ -143,6 +143,17 @@ export function SettingsScreen() {
       </View>
 
       <View style={{ gap: space.sm }}>
+        <Label>Share mix</Label>
+        <Card style={{ padding: space.lg, gap: space.md }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+            <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>Make the mix a usual loudness</Text>
+            <Switch value={settings.levelMix} onValueChange={(levelMix) => void updateSettings({ levelMix })} accessibilityLabel="Make the mix a usual loudness" />
+          </View>
+          <Body soft>A quiet mix is turned up and one that would distort is turned down, so it plays at about the level of other songs. The layers themselves don't change.</Body>
+        </Card>
+      </View>
+
+      <View style={{ gap: space.sm }}>
         <Label>Lining up new layers</Label>
         <Card style={{ padding: space.lg, gap: space.md }}>
           <Body>
