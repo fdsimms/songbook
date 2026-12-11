@@ -22,6 +22,8 @@ const light = {
   accentSoft: '#E1EAF2',
   record: '#D2382B',
   onRecord: '#FFFFFF',
+  /** A pale wash of the record red: behind the record button and a track that recording goes on. */
+  recordSoft: '#F7E0DC',
   danger: '#B3261E',
   chord: '#2D5F8B',
   playhead: '#D2382B',
@@ -42,6 +44,7 @@ const dark: typeof light = {
   accentSoft: '#1E2C3A',
   record: '#FF5A4C',
   onRecord: '#1A0B09',
+  recordSoft: '#3A1E1A',
   danger: '#FF7A6E',
   chord: '#7FB2E5',
   playhead: '#FF5A4C',

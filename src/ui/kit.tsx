@@ -60,6 +60,7 @@ export function Button({
   kind = 'secondary',
   disabled,
   busy,
+  small,
   style,
   accessibilityLabel,
 }: {
@@ -69,6 +70,8 @@ export function Button({
   kind?: ButtonKind;
   disabled?: boolean;
   busy?: boolean;
+  /** A shorter button with smaller text, for a toolbar. */
+  small?: boolean;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
 }) {
@@ -86,22 +89,22 @@ export function Button({
       }}
       style={({ pressed }) => [
         {
-          minHeight: 44,
-          paddingHorizontal: title ? space.lg : space.md,
+          minHeight: small ? 34 : 44,
+          paddingHorizontal: title ? (small ? space.md : space.lg) : space.md,
           borderRadius: radius.pill,
           backgroundColor: bg,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: space.sm,
+          gap: small ? space.xs + 2 : space.sm,
           opacity: disabled ? 0.4 : pressed ? 0.75 : 1,
           transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
         },
         style,
       ]}
     >
-      {busy ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} color={fg} size={18} /> : null}
-      {title ? <Text style={{ color: fg, fontSize: size.body, fontWeight: weight.semibold }}>{title}</Text> : null}
+      {busy ? <ActivityIndicator color={fg} size="small" /> : icon ? <Icon name={icon} color={fg} size={small ? 14 : 18} /> : null}
+      {title ? <Text style={{ color: fg, fontSize: small ? size.small : size.body, fontWeight: weight.semibold }}>{title}</Text> : null}
     </Pressable>
   );
 }
