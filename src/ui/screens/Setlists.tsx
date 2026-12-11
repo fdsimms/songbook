@@ -9,8 +9,8 @@ import { Body, Button, Empty, Icon } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { failureText } from '../../core/failure';
 
-/** Every setlist, newest change first, and a button to start one. */
-export function SetlistsScreen() {
+/** Every setlist, newest change first, and a button to start one, under `top` (the Albums and Setlists tabs). */
+export function SetlistList({ top }: { top: React.ReactNode }) {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -43,6 +43,7 @@ export function SetlistsScreen() {
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.sm, maxWidth: 760, width: '100%', alignSelf: 'center' }}
       ListHeaderComponent={
         <View style={{ gap: space.sm, paddingBottom: space.sm }}>
+          {top}
           <View style={{ flexDirection: 'row' }}>
             <Button title="New setlist" icon="plus" kind="primary" disabled={!storage || !setlists} onPress={() => void add()} />
           </View>

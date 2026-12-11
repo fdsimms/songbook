@@ -4,6 +4,7 @@ import { addTake, editSong, newSong } from '../../src/core/song';
 import { markUsed, newScrap } from '../../src/core/scraps';
 import { addToSetlist, newSetlist, renameSetlist } from '../../src/core/setlist';
 import { NO_PROGRESS, recordAnswer } from '../../src/core/ear';
+import { addToAlbum, coverFile, editAlbum, newAlbum } from '../../src/core/album';
 
 const NOW = new Date(2026, 11, 11, 12);
 const LATER = new Date(2026, 11, 11, 13);
@@ -224,6 +225,48 @@ describe('setlists in the library', () => {
     await moveSongs(files, '/device', '/cloud');
     expect((await cloud.listSetlists()).map((s) => s.name)).toEqual(['Friday']);
     expect(await device.listSetlists()).toEqual([]);
+  });
+});
+
+describe('albums in the library', () => {
+  it('saves, lists and deletes them with their cover art, and the song list leaves them out', async () => {
+    const { files, lib } = setup();
+    await lib.saveSong(newSong('A song', NOW), null);
+    const first = await lib.saveAlbum({ ...newAlbum(NOW), name: 'Kitchen Tapes' }, null);
+    await lib.saveAlbum({ ...newAlbum(LATER), name: 'Second Winter' }, null);
+    const cover = coverFile(first.id, NOW, 'jpg');
+    await files.writeText('/tmp/picked.jpg', 'picture');
+    await lib.importCover(cover, '/tmp/picked.jpg');
+    const withCover = await lib.saveAlbum(editAlbum(first, { cover }, LATER), first);
+    expect(await files.exists(lib.coverPath(cover))).toBe(true);
+    expect(await files.exists('/tmp/picked.jpg')).toBe(false);
+    expect((await lib.listAlbums()).map((a) => a.name)).toEqual(['Kitchen Tapes', 'Second Winter']);
+    expect(await lib.listSongs()).toEqual({ songs: [expect.objectContaining({ title: 'A song' })], unreadable: 0 });
+    await lib.deleteAlbum(withCover);
+    expect((await lib.listAlbums()).map((a) => a.name)).toEqual(['Second Winter']);
+    expect(await files.exists(lib.coverPath(cover))).toBe(false);
+  });
+
+  it("merges with another device's change made since it was loaded", async () => {
+    const { lib } = setup();
+    const base = await lib.saveAlbum({ ...newAlbum(NOW), songIds: ['a', 'b'] }, null);
+    await lib.saveAlbum(addToAlbum(base, 'mac', LATER), base);
+    const saved = await lib.saveAlbum(editAlbum(base, { name: 'Kitchen Tapes' }, new Date(2026, 11, 11, 14)), base);
+    expect(saved).toMatchObject({ name: 'Kitchen Tapes', songIds: ['a', 'b', 'mac'] });
+    expect(await lib.loadAlbum(base.id)).toEqual(saved);
+  });
+
+  it('move with the songs, cover art included', async () => {
+    const files = new MemoryFiles();
+    const device = new Library(files, '/device');
+    const cloud = new Library(files, '/cloud');
+    const album = { ...newAlbum(NOW), name: 'Kitchen Tapes', cover: 'x-cover-1.jpg' };
+    await device.saveAlbum(album, null);
+    await files.writeText(device.coverPath('x-cover-1.jpg'), 'picture');
+    await moveSongs(files, '/device', '/cloud');
+    expect((await cloud.listAlbums()).map((a) => a.name)).toEqual(['Kitchen Tapes']);
+    expect(await files.readText(cloud.coverPath('x-cover-1.jpg'))).toBe('picture');
+    expect(await device.listAlbums()).toEqual([]);
   });
 });
 

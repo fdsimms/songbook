@@ -71,6 +71,9 @@ synth.
 - **Perform**: the chord sheet large, with the screen kept on, scrolling by itself at a set speed or
   over the song's length. Arrow keys and page-turner pedals move it.
 - **Setlists** put songs in playing order and step through them in the performance view.
+- **Albums and EPs** put songs in track order, with a release date, notes and cover art picked from
+  Photos, and say how many of their songs are done. A song on one shows its track number at the top
+  of its Lyrics tab. Albums and setlists share a screen (the list button on the song list).
 - **Print or save as PDF** a song's chord sheet.
 - **Ear training** (the ear on the song list): name the step of the scale a note is, or which chord
   plays, after a short chord pattern sets the key, in steps from 1, 3 and 5 up to notes outside the
@@ -85,7 +88,8 @@ synth.
 - **iCloud Drive** keeps songs on the iPhone and the Mac in step. Each song is a folder of plain files
   (`song.json` and an `audio/` folder of lossless .m4a recordings) in the Tinpan folder in Files and
   Finder, so a recording can be dragged straight into another app. Scraps are files too, one each,
-  in a `Scraps` folder beside the songs.
+  in a `Scraps` folder beside the songs, and so are setlists and albums (with their cover art), in
+  `Setlists` and `Albums`.
 
 ## Building
 

@@ -1,6 +1,6 @@
 import React from 'react';
-import { SetlistsScreen } from '../ui/screens/Setlists';
+import { AlbumsAndSetlists } from '../ui/screens/AlbumsAndSetlists';
 
-export default function SetlistsRoute() {
-  return <SetlistsScreen />;
+export default function AlbumsAndSetlistsRoute() {
+  return <AlbumsAndSetlists />;
 }

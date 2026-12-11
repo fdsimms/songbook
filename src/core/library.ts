@@ -1,3 +1,4 @@
+import { ALBUMS, mergeAlbum, parseAlbum, serializeAlbum } from './album';
 import { EAR_FILE, EAR_FOLDER, NO_PROGRESS, mergeProgress, parseProgress, serializeProgress, type EarProgress } from './ear';
 import { mergeConflict, mergeSong } from './merge';
 import { idTime, newId } from './id';
@@ -6,7 +7,7 @@ import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './so
 import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
 import { trashedFile } from './trash';
-import type { Setlist, Settings, Song, SongSummary, Take } from './types';
+import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types';
 
 /**
  * The songs on disk. Each song is a folder named by its id under the songs folder:
@@ -16,6 +17,8 @@ import type { Setlist, Settings, Song, SongSummary, Take } from './types';
  *     <songs>/<id>/deleted/<take>.m4a  a deleted take's file, until it's put back or 30 days pass
  *     <songs>/Recently Deleted/<id>/  a deleted song, until it is emptied
  *     <songs>/Setlists/<id>.json   a setlist (src/core/setlist.ts)
+ *     <songs>/Albums/<id>.json     an album or EP (src/core/album.ts)
+ *     <songs>/Albums/<id>-cover-<time>.jpg  its cover art, when it has some
  *     <songs>/Scraps/<id>.json     a scrap in the rummage bin (src/core/scraps.ts)
  *     <songs>/Scraps/<id>.m4a      its recording, when it has one
  *     <songs>/Ear training/progress.json  ear training's step and recent answers (src/core/ear.ts)
@@ -69,6 +72,8 @@ export const SCRAPS = 'Scraps';
  */
 export const AUDIO_FILE = /\.(m4a|caf|wav|aif|aiff|mp3|aac|flac)$/i;
 const SONG_FILE = 'song.json';
+/** The folders beside the songs that aren't songs: the song list skips them, and `moveSongs` moves what's in each. */
+const OWN_FOLDERS = new Set([DELETED, SETLISTS, ALBUMS, SCRAPS, EAR_FOLDER]);
 /** A recording the engine was writing (`SongAudioModule.swift` `record`), as it's named in the temporary folder. */
 const LEFT_RECORDING = /^take-[\w-]+\.(m4a|caf)$/i;
 
@@ -149,7 +154,7 @@ export class Library {
   async listSongs(): Promise<SongList> {
     // A loose file someone left in the folder (a recording dragged in from Finder) isn't a song that
     // hasn't downloaded yet. Song folders are named by id, which never has a dot.
-    const names = (await this.files.list(this.root)).filter((n) => n !== DELETED && n !== SETLISTS && n !== SCRAPS && n !== EAR_FOLDER && !n.startsWith('.') && !n.includes('.'));
+    const names = (await this.files.list(this.root)).filter((n) => !OWN_FOLDERS.has(n) && !n.startsWith('.') && !n.includes('.'));
     let unreadable = 0;
     const found: { name: string; song: Song }[] = [];
     await Promise.all(
@@ -512,6 +517,74 @@ export class Library {
     await this.files.remove(this.setlistPath(id));
   }
 
+  // ==== Albums ====
+
+  private albumPath(id: string): string {
+    return join(this.root, ALBUMS, `${id}.json`);
+  }
+
+  /** Where an album's cover art is, from its `cover` file name. */
+  coverPath(file: string): string {
+    return join(this.root, ALBUMS, file);
+  }
+
+  /** Every readable album, most recently changed first. */
+  async listAlbums(): Promise<Album[]> {
+    const out: Album[] = [];
+    for (const name of await this.files.list(join(this.root, ALBUMS))) {
+      if (!name.endsWith('.json') || name.startsWith('.')) continue;
+      try {
+        const text = await this.files.readText(join(this.root, ALBUMS, name));
+        if (text !== null) out.push(parseAlbum(text));
+      } catch {
+        // Still downloading, or damaged: it can still be found in Files.
+      }
+    }
+    return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  async loadAlbum(id: string): Promise<Album | null> {
+    const text = await this.files.readText(this.albumPath(id));
+    if (text === null) return null;
+    try {
+      return parseAlbum(text);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Writes the album, merging with the file when another device changed it since `base`, as `saveSong` does. */
+  async saveAlbum(album: Album, base: Album | null): Promise<Album> {
+    await this.files.makeDir(join(this.root, ALBUMS));
+    let toWrite = album;
+    if (base) {
+      const onDisk = await this.loadAlbum(album.id);
+      if (onDisk && serializeAlbum(onDisk) !== serializeAlbum(base)) toWrite = mergeAlbum(base, album, onDisk);
+    }
+    await this.files.writeText(this.albumPath(album.id), serializeAlbum(toWrite));
+    return toWrite;
+  }
+
+  /**
+   * Moves a picture chosen for cover art into the albums folder as `file` (`coverFile`). The picker's
+   * temporary copy is moved, never copied, like a recording.
+   */
+  async importCover(file: string, tempPath: string): Promise<void> {
+    await this.files.makeDir(join(this.root, ALBUMS));
+    await this.files.move(tempPath, this.coverPath(file));
+  }
+
+  /** Deletes a cover art file the album no longer names. */
+  async removeCover(file: string): Promise<void> {
+    await this.files.remove(this.coverPath(file));
+  }
+
+  /** Deletes an album and its cover art. The songs on it stay where they are. */
+  async deleteAlbum(album: Album): Promise<void> {
+    if (album.cover) await this.files.remove(this.coverPath(album.cover));
+    await this.files.remove(this.albumPath(album.id));
+  }
+
   // ==== Ear training ====
 
   private earPath(): string {
@@ -606,7 +679,7 @@ export class MemoryFiles implements Files {
 }
 
 /**
- * Moves every song (and Recently Deleted, and the setlists) from one songs folder to another, for turning iCloud Drive
+ * Moves every song (and Recently Deleted, the setlists and the albums) from one songs folder to another, for turning iCloud Drive
  * on or off. A song already in the target (synced there from another device) is left where it was
  * rather than overwritten. Returns how many songs moved and how many were left behind.
  */
@@ -616,8 +689,8 @@ export async function moveSongs(files: Files, fromRoot: string, toRoot: string):
   await files.makeDir(toRoot);
   for (const name of await files.list(fromRoot)) {
     if (name.startsWith('.')) continue;
-    // Deleted songs, setlists, the rummage bin's files and ear training's progress move one by one, keeping any already there.
-    if (name === DELETED || name === SETLISTS || name === SCRAPS || name === EAR_FOLDER) {
+    // Deleted songs, setlists, albums, the rummage bin's files and ear training's progress move one by one, keeping any already there.
+    if (OWN_FOLDERS.has(name)) {
       for (const inner of await files.list(join(fromRoot, name))) {
         if (!(await files.exists(join(toRoot, name, inner)))) {
           await files.makeDir(join(toRoot, name));
