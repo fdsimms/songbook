@@ -16,7 +16,7 @@ export interface MenuItem {
  * A button that opens a short list of actions: the system's action sheet on iPhone and the Mac (a
  * popover from the button on the Mac and iPad), and a small list under the button elsewhere (the web preview).
  * The button is an icon, or whatever `trigger` draws given the function that opens the menu; `title`
- * heads the action sheet.
+ * heads the action sheet, and `message` is a line under it (above the list on the web).
  */
 export function MoreMenu({
   items,
@@ -27,6 +27,7 @@ export function MoreMenu({
   background,
   diameter,
   title,
+  message,
   trigger,
 }: {
   items: MenuItem[];
@@ -38,6 +39,7 @@ export function MoreMenu({
   background?: string;
   diameter?: number;
   title?: string;
+  message?: string;
   trigger?: (open: () => void) => React.ReactNode;
 }) {
   const c = useColors();
@@ -57,6 +59,7 @@ export function MoreMenu({
     ActionSheetIOS.showActionSheetWithOptions(
       {
         title,
+        message,
         options: [...titles, 'Cancel'],
         cancelButtonIndex: titles.length,
         destructiveButtonIndex: destructive,
@@ -96,6 +99,7 @@ export function MoreMenu({
                 shadowOffset: { width: 0, height: 4 },
               }}
             >
+              {message ? <Text style={{ paddingHorizontal: space.lg, paddingVertical: space.sm, color: c.inkSoft, fontSize: size.small }}>{message}</Text> : null}
               {items.map((item) => (
                 <Pressable
                   key={item.title}
