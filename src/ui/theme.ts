@@ -18,8 +18,12 @@ const light = {
   border: '#E2DACB',
   accent: '#2D5F8B',
   onAccent: '#FFFFFF',
+  /** A pale wash of the accent: behind something that's on (a toggle chip, a take's play button, the part playing). */
+  accentSoft: '#E1EAF2',
   record: '#D2382B',
   onRecord: '#FFFFFF',
+  /** A pale wash of the record red: behind the record button and a track that recording goes on. */
+  recordSoft: '#F7E0DC',
   danger: '#B3261E',
   chord: '#2D5F8B',
   playhead: '#D2382B',
@@ -37,8 +41,10 @@ const dark: typeof light = {
   border: '#332E27',
   accent: '#7FB2E5',
   onAccent: '#0F1A24',
+  accentSoft: '#1E2C3A',
   record: '#FF5A4C',
   onRecord: '#1A0B09',
+  recordSoft: '#3A1E1A',
   danger: '#FF7A6E',
   chord: '#7FB2E5',
   playhead: '#FF5A4C',

@@ -29,12 +29,6 @@ export function newSong(title: string, now: Date): Song {
   };
 }
 
-/** The title a quick idea gets before it has a real one, e.g. "Idea, Dec 11". */
-export function ideaTitle(now: Date): string {
-  const month = now.toLocaleString('en-US', { month: 'short' });
-  return `Idea, ${month} ${now.getDate()}`;
-}
-
 function touched(song: Song, now: Date): Song {
   return { ...song, updatedAt: now.toISOString() };
 }
@@ -116,6 +110,28 @@ export function takeToNewTrack(song: Song, takeId: string, now: Date): Song {
   if (!take) return song;
   const track = newTrack(take.name, now);
   track.clips = [{ id: newId(now), takeId, start: 0, offset: 0, length: take.duration }];
+  return addTrack(song, track, now);
+}
+
+/**
+ * Puts a take on a new track wherever another take plays in Layers, with the same timing: a copy of
+ * every clip that plays `fromTakeId`, pointing at `toTakeId` instead. For a synth version, which lines
+ * up with the take it was made from second for second. Unchanged when the first take isn't in Layers.
+ */
+export function layerAlongside(song: Song, fromTakeId: string, toTakeId: string, now: Date): Song {
+  const to = song.takes.find((t) => t.id === toTakeId);
+  if (!to) return song;
+  const clips: Clip[] = [];
+  for (const track of song.tracks) {
+    for (const c of track.clips) {
+      if (c.takeId !== fromTakeId || c.offset >= to.duration) continue;
+      clips.push({ ...c, id: newId(now), takeId: toTakeId, length: Math.min(c.length, to.duration - c.offset) });
+    }
+  }
+  if (clips.length === 0) return song;
+  clips.sort((a, b) => a.start - b.start);
+  const track = newTrack(to.name, now);
+  track.clips = clips;
   return addTrack(song, track, now);
 }
 

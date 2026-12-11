@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useIsFocused } from 'expo-router';
 import { Alert, PanResponder, Platform, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { newId } from '../../core/id';
+import { failureText } from '../../core/failure';
 import { addSection, newSection } from '../../core/loop';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, removeTrack, replaceClip } from '../../core/song';
 import { barBeat, fadesOf, formatTenths, formatTime, moveClip, rulerStep, setFade, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
@@ -12,7 +14,8 @@ import { MergePanel } from './MergePanel';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Field, Icon, IconButton, NudgeRow, PanelHeader, Slider, tap } from '../kit';
+import { Body, Button, Card, Field, Icon, IconButton, NudgeRow, PanelHeader, Slider, Stepper, tap } from '../kit';
+import type { SFSymbol } from 'expo-symbols';
 import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TrackEffectsEditor } from './Effects';
@@ -79,7 +82,7 @@ export function LayersPane({
       const result = await shareMix(song, storage, settings);
       if (!result.ok) setShareNote(result.reason);
     } catch (e) {
-      setShareNote(`Couldn't make the mix. ${e instanceof Error ? e.message : ''}`.trim());
+      setShareNote(failureText("Couldn't make the mix.", e));
     } finally {
       setSharing(false);
     }
@@ -125,7 +128,7 @@ export function LayersPane({
       { input: ' ', title: loopSection ? `Play ${loopSection.name} on a loop, or stop` : 'Play or stop', unlessTyping: true, run: () => void (running ? transport.stop() : transport.playSong(undefined, loopSection)) },
       { input: 'r', modifiers: ['command'], title: 'Record a layer', run: () => (recording ? void transport.stop() : running ? undefined : startRecording()) },
     ],
-    { priority: 1 },
+    { priority: 1, active: useIsFocused() },
   );
 
   function addSectionAtPlayhead() {
@@ -141,18 +144,23 @@ export function LayersPane({
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ paddingBottom: space.lg }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingBottom: space.sm }}>
-          <Button
-            title="Add track"
-            icon="plus"
-            kind="ghost"
-            disabled={running}
-            onPress={() => change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true })}
-          />
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Button title="Share mix" icon="square.and.arrow.up" kind="ghost" busy={sharing} disabled={running || song.tracks.length === 0} onPress={() => void share()} />
-            <IconButton icon="minus.magnifyingglass" label="Zoom out" onPress={() => setPps((p) => Math.max(MIN_PPS, p / 1.5))} fallback="−" />
-            <IconButton icon="plus.magnifyingglass" label="Zoom in" onPress={() => setPps((p) => Math.min(MAX_PPS, p * 1.5))} fallback="+" />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            <Button
+              title="Add track"
+              icon="plus"
+              small
+              disabled={running}
+              onPress={() => change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true })}
+            />
+            <Button title="Share mix" icon="square.and.arrow.up" small busy={sharing} disabled={running || song.tracks.length === 0} onPress={() => void share()} />
           </View>
+          <Stepper
+            compact
+            buttons={[
+              { title: '−', label: 'Zoom out', onPress: () => setPps((p) => Math.max(MIN_PPS, p / 1.5)) },
+              { title: '+', label: 'Zoom in', onPress: () => setPps((p) => Math.min(MAX_PPS, p * 1.5)) },
+            ]}
+          />
         </View>
 
         {shareNote ? <Body style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}>{shareNote}</Body> : null}
@@ -276,7 +284,15 @@ export function LayersPane({
           {selectedClip ? (
             <ClipPanel song={song} clip={selectedClip} change={change} position={transport.position} onDone={() => setSelection(null)} disabled={running} />
           ) : selectedTrack ? (
-            <TrackPanel track={selectedTrack} bpm={song.bpm} change={change} onDone={() => setSelection(null)} onMerge={song.tracks.length > 1 ? () => setSelection({ kind: 'merge', id: selectedTrack.id }) : undefined} disabled={running} />
+            <TrackPanel
+              track={selectedTrack}
+              bpm={song.bpm}
+              beatsPerBar={song.beatsPerBar}
+              change={change}
+              onDone={() => setSelection(null)}
+              onMerge={song.tracks.length > 1 ? () => setSelection({ kind: 'merge', id: selectedTrack.id }) : undefined}
+              disabled={running}
+            />
           ) : selection?.kind === 'merge' ? (
             <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
           ) : selectedSection ? (
@@ -344,45 +360,51 @@ function TrackHeader({
 }) {
   const c = useColors();
   return (
-    <View style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, paddingHorizontal: space.sm, justifyContent: 'center', gap: 2, backgroundColor: selected ? c.fill : undefined }}>
-      <Pressable
-        onPress={onSelect}
-        accessibilityRole="button"
-        accessibilityLabel={`${track.name}, track settings${hasEffects(track) ? ', effects on' : ''}`}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}
-      >
-        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
-        <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
-          {track.name}
-        </Text>
-        {hasEffects(track) ? <Icon name="wand.and.stars" size={12} color={c.inkSoft} fallback="fx" /> : null}
-      </Pressable>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <IconButton
-          icon={track.muted ? 'speaker.slash.fill' : 'speaker.wave.2'}
-          label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
-          color={track.muted ? c.danger : c.inkSoft}
-          diameter={34}
-          onPress={onMute}
-          fallback={track.muted ? '🔇' : '🔈'}
-        />
-        <IconButton
-          icon={track.solo ? 'headphones.circle.fill' : 'headphones'}
-          label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
-          color={track.solo ? c.accent : c.inkSoft}
-          diameter={34}
-          onPress={onSolo}
-          fallback="🎧"
-        />
-        <IconButton
-          icon={armed ? 'record.circle.fill' : 'record.circle'}
-          label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
-          color={armed ? c.record : c.inkFaint}
-          diameter={34}
-          disabled={disabled}
-          onPress={onArm}
-          fallback={armed ? '●' : '○'}
-        />
+    <View style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
+      {/* The track's color, the same as its clips'. */}
+      <View style={{ width: 4, backgroundColor: color }} />
+      <View style={{ flex: 1, paddingLeft: space.sm, paddingRight: space.xs, justifyContent: 'center', gap: 4 }}>
+        <Pressable
+          onPress={onSelect}
+          accessibilityRole="button"
+          accessibilityLabel={`${track.name}, track settings${hasEffects(track) ? ', effects on' : ''}`}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+            {track.name}
+          </Text>
+          {hasEffects(track) ? <Icon name="wand.and.stars" size={12} color={c.inkSoft} fallback="fx" /> : null}
+        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <LaneToggle
+            icon={track.muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'}
+            label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
+            on={track.muted}
+            onColor={c.danger}
+            onBackground={c.fill}
+            onPress={onMute}
+            fallback={track.muted ? '🔇' : '🔈'}
+          />
+          <LaneToggle
+            icon="headphones"
+            label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
+            on={track.solo}
+            onColor={c.accent}
+            onBackground={c.accentSoft}
+            onPress={onSolo}
+            fallback="🎧"
+          />
+          <LaneToggle
+            icon={armed ? 'record.circle.fill' : 'record.circle'}
+            label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
+            on={armed}
+            onColor={c.record}
+            onBackground={c.recordSoft}
+            disabled={disabled}
+            onPress={onArm}
+            fallback={armed ? '●' : '○'}
+          />
+        </View>
       </View>
     </View>
   );
@@ -391,18 +413,66 @@ function TrackHeader({
 function NewTrackHeader({ armed, disabled, onArm }: { armed: boolean; disabled: boolean; onArm: () => void }) {
   const c = useColors();
   return (
-    <View style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, paddingHorizontal: space.sm, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+    <View style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, paddingLeft: space.sm + 4, paddingRight: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
       <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>New track</Text>
-      <IconButton
+      <LaneToggle
         icon={armed ? 'record.circle.fill' : 'record.circle'}
         label={armed ? 'Recording goes on a new track' : 'Record on a new track'}
-        color={armed ? c.record : c.inkFaint}
-        diameter={34}
+        on={armed}
+        onColor={c.record}
+        onBackground={c.recordSoft}
         disabled={disabled}
         onPress={onArm}
         fallback={armed ? '●' : '○'}
       />
     </View>
+  );
+}
+
+/** A track's mute, solo or record button: a quiet icon when off, tinted with its color when on. */
+function LaneToggle({
+  icon,
+  label,
+  on,
+  onColor,
+  onBackground,
+  onPress,
+  disabled,
+  fallback,
+}: {
+  icon: SFSymbol;
+  label: string;
+  on: boolean;
+  onColor: string;
+  onBackground: string;
+  onPress: () => void;
+  disabled?: boolean;
+  fallback: string;
+}) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: on, disabled }}
+      disabled={disabled}
+      hitSlop={4}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => ({
+        width: 34,
+        height: 28,
+        borderRadius: radius.sm - 2,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: on ? onBackground : pressed ? c.fill : 'transparent',
+        opacity: disabled ? 0.35 : 1,
+      })}
+    >
+      <Icon name={icon} color={on ? onColor : c.inkFaint} size={15} fallback={fallback} />
+    </Pressable>
   );
 }
 
@@ -635,11 +705,13 @@ function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: S
           { title: '+1 s', label: 'Fade out a second longer', onPress: () => set(setFade(clip, 'out', fadesOf(clip).fadeOut + 1)) },
         ]}
       />
-      <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
-        <Button title="Move to playhead" icon="arrow.right.to.line" disabled={disabled} onPress={() => set({ ...clip, start: Math.max(0, position) })} />
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        <Button title="Move to playhead" icon="arrow.right.to.line" small disabled={disabled} onPress={() => set({ ...clip, start: Math.max(0, position) })} style={{ flex: 1 }} />
         <Button
           title="Split at playhead"
           icon="scissors"
+          small
+          style={{ flex: 1 }}
           disabled={disabled || !canSplit}
           onPress={() => {
             const parts = splitClip(clip, position, newId());
@@ -652,10 +724,16 @@ function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: S
             }, { now: true });
           }}
         />
+      </View>
+      <Body soft style={{ fontSize: size.small, lineHeight: size.small * 1.4 }}>
+        Drag the clip to move it, or drag one of its edges to trim it. Close this to scroll the timeline again. Removing a clip keeps its take in the Takes tab.
+      </Body>
+      <View style={{ flexDirection: 'row' }}>
         <Button
           title="Remove clip"
           icon="trash"
           kind="danger"
+          small
           disabled={disabled}
           onPress={() => {
             change((s) => removeClip(s, clip.id, new Date()), { now: true });
@@ -663,12 +741,27 @@ function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: S
           }}
         />
       </View>
-      <Body soft>Drag the clip to move it, or drag one of its edges to trim it. Close this to scroll the timeline again. Removing a clip keeps its take in the Takes tab.</Body>
     </Card>
   );
 }
 
-function TrackPanel({ track, bpm, change, onDone, onMerge, disabled }: { track: Track; bpm: number | null; change: Change; onDone: () => void; onMerge?: () => void; disabled: boolean }) {
+function TrackPanel({
+  track,
+  bpm,
+  beatsPerBar,
+  change,
+  onDone,
+  onMerge,
+  disabled,
+}: {
+  track: Track;
+  bpm: number | null;
+  beatsPerBar: number;
+  change: Change;
+  onDone: () => void;
+  onMerge?: () => void;
+  disabled: boolean;
+}) {
   const c = useColors();
   const [volume, setVolume] = useState(track.volume);
   const [pan, setPan] = useState(track.pan);
@@ -706,10 +799,10 @@ function TrackPanel({ track, bpm, change, onDone, onMerge, disabled }: { track: 
         </View>
         <Slider label="Left and right" value={pan} min={-1} max={1} onChange={setPan} onDone={(v) => edit({ pan: Math.abs(v) < 0.05 ? 0 : v })} />
       </View>
-      <TrackEffectsEditor track={track} bpm={bpm} onChange={(effects) => edit({ effects })} />
+      <TrackEffectsEditor track={track} bpm={bpm} beatsPerBar={beatsPerBar} onChange={(effects) => edit({ effects })} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-        {onMerge ? <Button title="Merge with other tracks" icon="arrow.triangle.merge" disabled={disabled} onPress={onMerge} /> : null}
-        <Button title="Delete track" icon="trash" kind="danger" disabled={disabled} onPress={confirmDelete} />
+        {onMerge ? <Button title="Merge with other tracks" icon="arrow.triangle.merge" small disabled={disabled} onPress={onMerge} /> : null}
+        <Button title="Delete track" icon="trash" kind="danger" small disabled={disabled} onPress={confirmDelete} />
       </View>
     </Card>
   );
@@ -769,7 +862,7 @@ function LayerTransport({
           icon="metronome"
           label={metronome ? 'Turn the metronome off' : 'Turn the metronome on'}
           color={metronome && song.bpm ? c.accent : c.inkFaint}
-          background={metronome && song.bpm ? c.fill : undefined}
+          background={metronome && song.bpm ? c.accentSoft : undefined}
           onPress={onMetronome}
           fallback="♩"
         />
@@ -787,7 +880,7 @@ function LayerTransport({
           icon={recording ? 'stop.fill' : 'record.circle.fill'}
           label={recording ? 'Stop recording' : `Record on ${armedName}`}
           color={recording ? c.onRecord : c.record}
-          background={recording ? c.record : c.fill}
+          background={recording ? c.record : c.recordSoft}
           diameter={48}
           disabled={running && !recording}
           onPress={() => (recording ? void transport.stop() : onRecord())}
@@ -804,7 +897,7 @@ function LayerTransport({
               accessibilityRole="button"
               accessibilityLabel={`Looping ${loop.name}. Tap to stop looping.`}
               onPress={onEndLoop}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.fill }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accentSoft }}
             >
               <Icon name="repeat" color={c.accent} size={12} fallback="↻" />
               <Text style={{ color: c.accent, fontSize: size.tiny, fontWeight: weight.medium }}>Looping {loop.name}</Text>

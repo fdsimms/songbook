@@ -14,6 +14,8 @@ const cache = new Map<string, Promise<number[]>>();
 export function usePeaks(path: string | null, ensureDownloaded: (path: string) => Promise<void>): number[] | null {
   const [peaks, setPeaks] = useState<number[] | null>(null);
   useEffect(() => {
+    // Another file (a clip switched to another pass): not the last one's shape while this one loads.
+    setPeaks(null);
     const engine = SongAudio;
     if (!engine || !path) return;
     let live = true;

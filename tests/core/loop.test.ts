@@ -179,6 +179,16 @@ describe('splitPasses', () => {
     for (let i = 1; i < pieces.length; i++) expect(pieces[i].from).toBeCloseTo(pieces[i - 1].from + pieces[i - 1].length);
   });
 
+  it('keeps a one-pass recording stopped just after the pass ended as pass 1', () => {
+    // Pass 2 begins 10.1 s into the file; stopping 0.1 s later leaves too little for a piece of its own.
+    const pieces = splitPasses({ ...base, duration: 10.2 });
+    expect(pieces).toHaveLength(1);
+    expect(pieces[0].pass).toBe(1);
+    expect(pieces[0].complete).toBe(true);
+    expect(pieces[0].clip).toEqual({ start: 10, offset: expect.closeTo(2.1), length: expect.closeTo(8) });
+    expect(chosenPass(pieces)?.pass).toBe(1);
+  });
+
   it('leaves a moment past the last pass with that pass', () => {
     const pieces = splitPasses({ ...base, duration: 18.2 });
     expect(pieces).toHaveLength(2);

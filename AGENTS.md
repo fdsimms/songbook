@@ -6,6 +6,9 @@ iPad app ("Designed for iPad"). The web build is only a preview of the screens.
 Before writing code that touches an Expo or React Native API, read the major version of `expo` in
 package.json and check the versioned docs (https://docs.expo.dev/versions/v58.0.0/) or the package's
 `.d.ts` in node_modules. The same goes for ExpoModulesCore's Swift API (`node_modules/expo-modules-core/ios`).
+Nothing here compiles Swift, so when a detail of AVAudioEngine, Speech or ExpoModulesCore can't be
+confirmed from the headers or Apple's docs, say so in a comment at the call site and in the PR as an
+open risk, rather than guessing quietly.
 
 - `npx expo install <package>` to add a dependency (it picks the SDK-compatible version).
 - Navigation is Expo Router: `src/app/` holds routes only, each a thin wrapper around a screen in

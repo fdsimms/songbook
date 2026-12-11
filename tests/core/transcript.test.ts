@@ -21,6 +21,10 @@ describe('transcriptLines', () => {
     expect(transcriptLines(words('first verse here second verse now', { 3: 4 }))).toEqual(['First verse here', '', 'Second verse now']);
   });
 
+  it('leaves a blank line at a long pause after a line a full stop ended', () => {
+    expect(transcriptLines(words('first verse here. second verse now', { 3: 4 }))).toEqual(['First verse here.', '', 'Second verse now']);
+  });
+
   it('ends a line at a full stop once it has a few words', () => {
     expect(transcriptLines(words('I came home. Oh. you were gone'))).toEqual(['I came home.', 'Oh. you were gone']);
   });

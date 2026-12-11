@@ -57,7 +57,7 @@ export function PracticeBadge({ transport, onPress }: { transport: Transport; on
     >
       {/* One badge per change, so each reads on its own. */}
       {parts.map((part, i) => (
-        <View key={part} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: c.fill }}>
+        <View key={part} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: c.accentSoft }}>
           {i === 0 ? <Icon name="speedometer" color={c.accent} size={14} fallback="⏱" /> : null}
           <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>{part}</Text>
         </View>

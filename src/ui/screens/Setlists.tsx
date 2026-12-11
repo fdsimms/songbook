@@ -7,6 +7,7 @@ import { useApp } from '../../state/AppState';
 import { useSetlists } from '../../state/useSetlists';
 import { Body, Button, Empty, Icon } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
+import { failureText } from '../../core/failure';
 
 /** Every setlist, newest change first, and a button to start one. */
 export function SetlistsScreen() {
@@ -30,7 +31,7 @@ export function SetlistsScreen() {
       const made = await storage.library.saveSetlist(newSetlist(nextSetlistName(setlists), new Date()), null);
       router.push({ pathname: '/setlist/[id]', params: { id: made.id } });
     } catch (e) {
-      setFailed(`Couldn't make the setlist. ${e instanceof Error ? e.message : ''}`.trim());
+      setFailed(failureText("Couldn't make the setlist.", e));
     }
   }
 

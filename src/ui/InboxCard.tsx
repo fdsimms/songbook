@@ -1,7 +1,8 @@
-import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import { useIsFocused, useRouter } from 'expo-router';
+import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { shortDateTime } from '../core/dates';
+import { failureText } from '../core/failure';
 import type { InboxItem } from '../core/inbox';
 import { useInbox } from '../state/useInbox';
 import { Body, Button, Card, Divider, Label } from './kit';
@@ -14,9 +15,14 @@ import { size, space, useColors, weight } from './theme';
 export function InboxCard() {
   const c = useColors();
   const router = useRouter();
-  const { items, toNewSong, discard } = useInbox();
+  const { items, toNewSong, discard, reload } = useInbox();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Read again on coming back to the list: a recording added to a song from the picker is gone by then.
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (focused) void reload();
+  }, [focused, reload]);
   if (items.length === 0) return null;
 
   async function run(item: InboxItem, what: () => Promise<void>) {
@@ -25,7 +31,7 @@ export function InboxCard() {
     try {
       await what();
     } catch (e) {
-      setError(`Couldn't do that with ${item.name}. ${e instanceof Error ? e.message : ''}`.trim());
+      setError(failureText(`Couldn't do that with ${item.name}.`, e));
     } finally {
       setBusy(null);
     }

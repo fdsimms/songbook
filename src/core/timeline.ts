@@ -36,7 +36,7 @@ export interface MixEntry extends NativeEffects {
 }
 
 export function mixOf(song: Song): MixEntry[] {
-  return song.tracks.map((t) => ({ trackId: t.id, gain: trackGain(t, song.tracks), pan: t.pan, ...nativeEffects(t.effects, song.bpm) }));
+  return song.tracks.map((t) => ({ trackId: t.id, gain: trackGain(t, song.tracks), pan: t.pan, ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }));
 }
 
 /**

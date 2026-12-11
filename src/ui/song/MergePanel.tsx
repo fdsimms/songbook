@@ -6,6 +6,7 @@ import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Card, Icon, PanelHeader } from '../kit';
 import { size, space, useColors } from '../theme';
+import { failureText } from '../../core/failure';
 
 /**
  * Merging tracks into one (src/state/mergeTracks.ts): pick which, starting from the track it was
@@ -41,7 +42,7 @@ export function MergePanel({
       if (result.ok) onDone();
       else setNote(result.reason);
     } catch (e) {
-      setNote(`Couldn't merge the tracks. ${e instanceof Error ? e.message : ''}`.trim());
+      setNote(failureText("Couldn't merge the tracks.", e));
     } finally {
       setBusy(false);
     }

@@ -1,15 +1,38 @@
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { ECHO_BEATS, EQ_RANGE, REVERB_KINDS, REVERB_LABEL, echoTimeLabel, effectsOf } from '../../core/effects';
-import type { Track, TrackEffects } from '../../core/types';
+import {
+  DISTORTION_KINDS,
+  DISTORTION_LABEL,
+  ECHO_BEATS,
+  EQ_RANGE,
+  REVERB_KINDS,
+  REVERB_LABEL,
+  SWEEP_BARS,
+  echoTimeLabel,
+  effectsOf,
+  filterFrequency,
+  frequencyLabel,
+  sweepLabel,
+} from '../../core/effects';
+import type { DistortionKind, Track, TrackEffects } from '../../core/types';
 import { Body, Label, Segmented, Slider, Switch } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 /**
- * A track's effects, in its panel on Layers: reverb, echo, EQ and compression, each with a switch and,
+ * A track's effects, in its panel on Layers: reverb, echo, EQ, compression, distortion and a filter, each with a switch and,
  * while on, its settings. What each setting does to the sound is decided in src/core/effects.ts.
  */
-export function TrackEffectsEditor({ track, bpm, onChange }: { track: Track; bpm: number | null; onChange: (effects: TrackEffects) => void }) {
+export function TrackEffectsEditor({
+  track,
+  bpm,
+  beatsPerBar,
+  onChange,
+}: {
+  track: Track;
+  bpm: number | null;
+  beatsPerBar: number;
+  onChange: (effects: TrackEffects) => void;
+}) {
   const e = effectsOf(track);
   const set = <K extends keyof TrackEffects>(key: K, changes: Partial<TrackEffects[K]>) => onChange({ ...e, [key]: { ...e[key], ...changes } });
   return (
@@ -45,10 +68,41 @@ export function TrackEffectsEditor({ track, bpm, onChange }: { track: Track; bpm
         <Body soft>Evens out the loud and quiet parts, so a voice sits steadily in the mix.</Body>
       </Effect>
 
+      <Effect title="Distortion" on={e.distortion.on} onToggle={(on) => set('distortion', { on })}>
+        <Segmented options={DISTORTION_KINDS.map((k) => ({ value: k, label: DISTORTION_LABEL[k] }))} value={e.distortion.kind} onChange={(kind) => set('distortion', { kind })} />
+        <Level label="Amount" value={e.distortion.amount} shown={percent} onDone={(amount) => set('distortion', { amount })} />
+        <Body soft>{DISTORTION_HINT[e.distortion.kind]}</Body>
+      </Effect>
+
+      <Effect title="Filter" on={e.filter.on} onToggle={(on) => set('filter', { on })}>
+        <Level label="Brightness" value={e.filter.brightness} shown={(v) => frequencyLabel(filterFrequency(v))} onDone={(brightness) => set('filter', { brightness })} />
+        <Level label="Resonance" value={e.filter.resonance} shown={percent} onDone={(resonance) => set('filter', { resonance })} />
+        <View style={{ gap: space.xs }}>
+          <SubLabel>Sweep</SubLabel>
+          <Segmented
+            options={SWEEP_BARS.map((b) => ({ value: String(b), label: sweepLabel(b, bpm, beatsPerBar) }))}
+            value={String(e.filter.sweep)}
+            onChange={(v) => set('filter', { sweep: Number(v) })}
+          />
+        </View>
+        <Body soft>
+          {e.filter.sweep > 0
+            ? `Sweeps from the brightness above down three octaves and back, once every ${sweepLabel(e.filter.sweep, bpm, beatsPerBar).replace(/^1 bar$/, 'bar')}, in time with the song.`
+            : "Cuts the high end like a synth's filter. Lower brightness sounds more muffled, and more resonance makes it ring at the cutoff."}
+        </Body>
+      </Effect>
+
       <Body soft>Effects don't change the recordings. They're heard when the song plays, in Share mix, and in wired headphones while recording onto this track.</Body>
     </View>
   );
 }
+
+const DISTORTION_HINT: Record<DistortionKind, string> = {
+  fuzz: 'Clips the sound into a thick, buzzing fuzz.',
+  lofi: 'Lowers the sample rate and bit depth, like an old sampler or a video game.',
+  radio: 'Squeezes the sound into a thin, crackly radio.',
+  robot: 'Rings the sound against a tone, so it turns metallic and robotic.',
+};
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 const decibels = (v: number) => (Math.round(v) === 0 ? 'Flat' : `${Math.round(v) > 0 ? '+' : '−'}${Math.abs(Math.round(v))} dB`);

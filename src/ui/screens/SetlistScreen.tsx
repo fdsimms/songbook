@@ -8,6 +8,7 @@ import { useApp } from '../../state/AppState';
 import { useSetlist } from '../../state/useSetlists';
 import { Body, Button, Card, Divider, Empty, Field, IconButton, Label } from '../kit';
 import { size, space, useColors, weight } from '../theme';
+import { errorDetail } from '../../core/failure';
 
 /** One setlist: its name, its songs in order (moved up and down, or taken out), and adding more. */
 export function SetlistScreen({ id }: { id: string }) {
@@ -30,7 +31,7 @@ export function SetlistScreen({ id }: { id: string }) {
       try {
         await storage.library.deleteSetlist(setlist.id);
       } catch (e) {
-        Alert.alert("Couldn't delete the setlist", e instanceof Error ? e.message : String(e));
+        Alert.alert("Couldn't delete the setlist", errorDetail(e));
         return;
       }
       router.back();

@@ -70,7 +70,7 @@ export function linkSections(sections: readonly Section[], blocks: readonly Lyri
     if (same.length === 0) continue;
     if (n !== null) {
       const numbered = same.find(({ b }) => split(b.name).n === n);
-      links.set(section.id, (numbered ?? same[Math.min(n - 1, same.length - 1)]).i);
+      links.set(section.id, (numbered ?? same[Math.max(0, Math.min(n - 1, same.length - 1))]).i);
       continue;
     }
     links.set(section.id, same[Math.min(baseCount, same.length - 1)].i);

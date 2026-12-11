@@ -1,8 +1,9 @@
 # Tinpan
 
 A personal songwriting app for iPhone and Mac: record ideas, layer takes over each other, and keep
-the lyrics (with chords) beside the recordings. No instruments and only a few basic effects: the
-microphone, the songs, and a timeline to line layers up on.
+the lyrics (with chords) beside the recordings. No instruments and only a few effects: the
+microphone, the songs, and a timeline to line layers up on, plus a way to turn a recording into a
+synth.
 
 ## What it does
 
@@ -23,12 +24,17 @@ microphone, the songs, and a timeline to line layers up on.
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
   volume and left/right, and move, trim (drag an edge), fade in and out, or split a clip.
 - **Effects** on a track: reverb (room, hall, plate or cathedral), echo timed to the song's tempo, EQ
-  (bass, treble and a low cut for rumble) and compression. They never change the recordings, and
+  (bass, treble and a low cut for rumble), compression, distortion (fuzz, lo-fi, radio or robot) and a
+  synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song. They never change the recordings, and
   they're heard in playback, Share mix and wired headphones while recording onto the track.
 - **Punch in**: record over just one section of a track, with a run-up before it; the new part
   fades in and out over the old one.
 - **Merge tracks** into one take on a new track (effects, volume and left/right included), and the
   merged ones are muted, not deleted.
+- **Synth versions and pads**: Tinpan listens for the notes in a take and plays them on a synth
+  (bright, hollow, soft or warm), as a new take that lines up with the first and can go in Layers
+  beside it. Or it holds the sound at one moment of a take (a chord ringing) as a pad, for a few bars
+  or seconds. Both are worked out on the device, and the take they came from is never changed.
 - **Metronome**: set the tempo by typing it or with Tap tempo, play the click on its own to practice
   to, and set how loud it is. The count-in plays even with the metronome off.
 - **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record pass
@@ -40,8 +46,9 @@ microphone, the songs, and a timeline to line layers up on.
 - **Speed and key**: play the song and its takes slower (down to half speed) without changing the
   pitch, or up to six half steps higher or lower, to learn a part or find a key. Recording, the click
   on its own and Share mix stay at the real speed and key.
-- **Record an idea from anywhere**: a Control Center and Lock Screen control, the Action button,
-  Shortcuts and Siri ("Record an idea in Tinpan") open the app recording a new idea.
+- **Record an idea from anywhere**: Record an idea on the song list (⌘R), a Control Center and Lock
+  Screen control, the Action button, Shortcuts and Siri ("Record an idea in Tinpan") open Scraps
+  recording, so a quick idea doesn't need a song yet.
 - **Share** a whole song mixed down to one .m4a (mute and solo included), or a single take as recorded.
   The mix is brought to a usual loudness unless that's off in Settings.
 - **Tuner**: a chromatic tuner for a guitar or a voice, in the song screen's More menu.
@@ -54,6 +61,10 @@ microphone, the songs, and a timeline to line layers up on.
   stresses (every line can, while reading), and Rhymes finds rhymes and near rhymes, offline. A word
   the dictionary doesn't have is rhymed from a known word that ends the same way. Tap a line to keep
   other versions of it and switch between them.
+- **Scraps**: a rummage bin for lines, titles and hummed melodies that aren't a song yet, with
+  optional tags and search (Scraps, on the song list). While writing, Scraps beside Rhymes puts a
+  scrap's words into the lyrics at the cursor, or a recorded one into Takes, and saves the line being
+  written to the bin. A used scrap stays in the bin and says which songs it went into.
 - **Learn** a song by heart: read it through with some words, all but their first letters, or all of
   them hidden (and the chords too), or go line by line, each hidden until asked for, with the line
   before as a cue. Tinpan keeps which lines you got, so the next run can go over the rest.
@@ -64,10 +75,11 @@ microphone, the songs, and a timeline to line layers up on.
 - **The song list** sorts by last edited, title or status, and offers again the ideas left alone for
   a month. A Home Screen widget shows the songs changed last.
 - **Keyboard shortcuts** on the Mac (or with a keyboard): Space plays or stops, ⌘R records, Escape
-  stops, M marks a moment, and on the song list ⌘N starts a song and ⌘R records an idea. Hold ⌘ on an iPad to see them.
+  stops, M marks a moment, and on the song list ⌘N starts a song and ⌘R records an idea (⌘R again on Scraps stops it). Hold ⌘ on an iPad to see them.
 - **iCloud Drive** keeps songs on the iPhone and the Mac in step. Each song is a folder of plain files
   (`song.json` and an `audio/` folder of lossless .m4a recordings) in the Tinpan folder in Files and
-  Finder, so a recording can be dragged straight into another app.
+  Finder, so a recording can be dragged straight into another app. Scraps are files too, one each,
+  in a `Scraps` folder beside the songs.
 
 ## Building
 

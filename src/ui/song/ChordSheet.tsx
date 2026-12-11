@@ -85,7 +85,7 @@ export function ChordSheet({
               gap: space.xs * scale,
               borderLeftWidth: 3,
               borderLeftColor: isPlaying ? c.accent : 'transparent',
-              backgroundColor: isPlaying ? c.fill : 'transparent',
+              backgroundColor: isPlaying ? c.accentSoft : 'transparent',
               borderRadius: radius.sm,
               marginLeft: -space.sm,
               paddingLeft: space.sm - 3,

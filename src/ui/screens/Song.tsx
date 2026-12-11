@@ -1,4 +1,4 @@
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useIsFocused, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Text, View, type HostInstance, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,8 +14,9 @@ import { PracticeBadge, PracticePanel } from '../song/Practice';
 import { TunerPanel } from '../song/Tuner';
 import { MoreMenu } from '../MoreMenu';
 import { TakesPane } from '../song/TakesPane';
+import { errorDetail } from '../../core/failure';
 import { formatTime } from '../../core/timeline';
-import { size, space, tabular, useColors, useIsWide } from '../theme';
+import { radius, size, space, tabular, useColors, useIsWide } from '../theme';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
 
@@ -24,7 +25,7 @@ type Tab = 'lyrics' | 'takes' | 'layers';
  * (the Mac, an iPad) the lyrics sit on the left beside the other two, so the words are in view while
  * recording.
  */
-export function SongScreen({ id, startRecording, startTab }: { id: string; startRecording: boolean; startTab?: 'takes' | 'layers' }) {
+export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 'layers' }) {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -32,10 +33,9 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
   const { storage, settings, updateSettings, refresh } = useApp();
   const { song, missing, change, undo, redo, canUndo, canRedo, flush } = useSong(id);
   const transport = useTransport({ song, change, storage, settings });
-  const [tab, setTab] = useState<Tab>(startRecording ? 'takes' : startTab ?? 'lyrics');
+  const [tab, setTab] = useState<Tab>(startTab ?? 'lyrics');
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [tunerOpen, setTunerOpen] = useState(false);
-  const started = useRef(false);
   const lyricsScroll = useRef<ScrollViewInstance>(null);
   const lyricsContent = useRef<HostInstance>(null);
   // Scrolls the lyrics so a part that's started playing is in view, a little below the top.
@@ -44,14 +44,6 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
     if (!content) return;
     node.measureLayout(content, (_x, y) => lyricsScroll.current?.scrollTo({ y: Math.max(0, y - space.xxl), animated: true }), () => undefined);
   }, []);
-
-  // "Record an idea" on the song list opens a new song and starts recording straight away.
-  useEffect(() => {
-    if (startRecording && song && !started.current) {
-      started.current = true;
-      void transport.recordTake();
-    }
-  }, [startRecording, song, transport]);
 
   const busy = transport.mode !== 'stopped';
 
@@ -66,7 +58,8 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
       { input: 'z', modifiers: ['command'], title: 'Undo', unlessTyping: true, run: () => !busy && undo() },
       { input: 'z', modifiers: ['command', 'shift'], title: 'Redo', unlessTyping: true, run: () => !busy && redo() },
     ],
-    { active: !!song },
+    // Not while another song is on top of this one ("Record an idea" opens one over it).
+    { active: useIsFocused() && !!song },
   );
 
   async function print() {
@@ -74,7 +67,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
     try {
       await printSong(song, settings);
     } catch (e) {
-      Alert.alert("Couldn't print the song", e instanceof Error ? e.message : String(e));
+      Alert.alert("Couldn't print the song", errorDetail(e));
     }
   }
 
@@ -86,7 +79,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
       try {
         await storage.library.deleteSong(song.id);
       } catch (e) {
-        Alert.alert("Couldn't delete the song", e instanceof Error ? e.message : String(e));
+        Alert.alert("Couldn't delete the song", errorDetail(e));
         return;
       }
       await refresh();
@@ -117,7 +110,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
               <MoreMenu
                 label="More"
                 items={[
-                  { title: 'Speed and key', onPress: () => setPracticeOpen(true) },
+                  { title: 'Speed and key', onPress: () => setPracticeOpen((o) => !o) },
                   { title: 'Tuner', onPress: () => setTunerOpen(true) },
                   // Saves first: the performance view reads the song from its file.
                   { title: 'Perform', onPress: () => void flush().then(() => router.push({ pathname: '/perform/[id]', params: { id: song.id } })) },
@@ -136,7 +129,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
     return (
       <View style={{ flex: 1 }}>
         {header}
-        <Empty title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings." />
+        <Empty icon="questionmark.folder" fallback="?" title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings." />
       </View>
     );
   }
@@ -144,7 +137,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
 
   const message = transport.message ? (
     <Pressable onPress={transport.clearMessage} accessibilityRole="button" accessibilityHint="Dismisses the message">
-      <View style={{ flexDirection: 'row', gap: space.sm, padding: space.md, marginHorizontal: space.lg, marginTop: space.sm, borderRadius: 10, backgroundColor: c.fill }}>
+      <View style={{ flexDirection: 'row', gap: space.sm, padding: space.md, marginHorizontal: space.lg, marginTop: space.sm, borderRadius: radius.md, backgroundColor: c.fill }}>
         <Icon name="exclamationmark.circle" color={c.danger} size={18} fallback="!" />
         <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>{transport.message}</Text>
       </View>
@@ -178,7 +171,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
 
   const recordingSide = (which: 'takes' | 'layers') =>
     which === 'takes' ? (
-      <TakesPane song={song} change={change} transport={transport} storage={storage} />
+      <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} />
     ) : (
       <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} />
     );

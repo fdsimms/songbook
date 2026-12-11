@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongAudio } from '../../../modules/song-audio';
@@ -7,6 +7,7 @@ import { daysLeft, deleteTake, expiredTakes, forgetDeleted, restoreTake } from '
 import { newId } from '../../core/id';
 import { shortDateTime } from '../../core/dates';
 import { compareChoices, switchPosition } from '../../core/compare';
+import { errorDetail } from '../../core/failure';
 import { loudPlaces } from '../../core/levels';
 import { formatTime } from '../../core/timeline';
 import type { DeletedTake, Song, Take } from '../../core/types';
@@ -14,28 +15,47 @@ import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { shareTake } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Chips, Divider, Empty, Field, Icon, IconButton, Label, Segmented } from '../kit';
+import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButton, Label } from '../kit';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TakeMarks } from './TakeMarks';
+import { SynthVersion } from './SynthVersion';
 import { WriteDown } from './WriteDown';
 import type { Change } from '../../state/useSong';
 
 /**
  * Every recording made for the song, newest first, like a voice memo list, with the big record
  * button at the bottom. A take can be played, starred, renamed, put on a track in Layers, written down
- * as lyrics, or deleted. A moment can be marked while a take records or plays (src/core/marks.ts).
+ * as lyrics, turned into a synth version or a pad (a new take), or deleted. A moment can be marked while a take records or plays (src/core/marks.ts).
  * Once any take is starred, the list can be narrowed to the starred ones.
  */
-export function TakesPane({ song, change, transport, storage }: { song: Song; change: Change; transport: Transport; storage: Storage | null }) {
+export function TakesPane({
+  song,
+  change,
+  flush,
+  transport,
+  storage,
+}: {
+  song: Song;
+  change: Change;
+  /** Writes the song now (`useSong`); the song as written, or null when that failed. */
+  flush: () => Promise<Song | null>;
+  transport: Transport;
+  storage: Storage | null;
+}) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState<string | null>(null);
   const [strays, setStrays] = useState<string[]>([]);
+  const [recovering, setRecovering] = useState(false);
+  // Set at once, so a second tap before the button shows it's busy does nothing.
+  const recoveringNow = useRef(false);
   const [starredOnly, setStarredOnly] = useState(false);
   // Two takes being compared (src/core/compare.ts), shown in a bar at the top.
   const [comparing, setComparing] = useState<[string, string] | null>(null);
   const pair = comparing ? comparing.map((id) => song.takes.find((t) => t.id === id)).filter((t): t is Take => !!t) : [];
+  // Files of deleted takes, kept until the song without them is saved: not strays meanwhile.
+  const deleting = useRef(new Set<string>());
   const anyStarred = song.takes.some((t) => t.starred);
   // Unstarring the last starred take shows every take again, rather than an empty list.
   const onlyStarred = starredOnly && anyStarred;
@@ -48,7 +68,7 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
     let live = true;
     storage.library
       .strayRecordings(song)
-      .then((s) => live && setStrays(s))
+      .then((s) => live && setStrays(s.filter((f) => !deleting.current.has(f))))
       .catch(() => undefined);
     return () => {
       live = false;
@@ -69,7 +89,7 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
       try {
         await storage.library.untrashFile(song.id, d.take.file);
       } catch (e) {
-        Alert.alert(`Couldn't put back ${d.take.name}`, e instanceof Error ? e.message : String(e));
+        Alert.alert(`Couldn't put back ${d.take.name}`, errorDetail(e));
         return;
       }
     }
@@ -77,7 +97,9 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
   }
 
   async function recoverStrays() {
-    if (!storage || !SongAudio) return;
+    if (!storage || !SongAudio || recoveringNow.current) return;
+    recoveringNow.current = true;
+    setRecovering(true);
     const engine = SongAudio;
     const now = new Date();
     const found: Take[] = [];
@@ -91,8 +113,31 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
         // Unreadable: leave it in the folder.
       }
     }
-    change((s) => found.reduce((acc, t) => addTake(acc, t, now), s), { now: true, history: false });
+    // Never two takes for one file: deleting one would delete the other's recording.
+    change((s) => found.reduce((acc, t) => (acc.takes.some((x) => x.file === t.file) ? acc : addTake(acc, t, now)), s), { now: true, history: false });
     setStrays([]);
+    recoveringNow.current = false;
+    setRecovering(false);
+  }
+
+  /**
+   * Takes the take out of the song into Recently Deleted (src/core/trash.ts), and moves its file to the
+   * song's deleted folder once the song without it is saved. A save that fails leaves the file where
+   * it was, so the take can still be played if the song file still lists it, and putting the take
+   * back finds it there too.
+   */
+  async function trash(take: Take) {
+    const file = take.file;
+    deleting.current.add(file);
+    change((s) => deleteTake(s, take.id, new Date()), { now: true, history: false });
+    try {
+      const saved = await flush();
+      if (storage && saved && !saved.takes.some((t) => t.file === file)) await storage.library.trashFile(song.id, file);
+    } catch {
+      // Left in audio/, where putting the take back still finds it.
+    } finally {
+      deleting.current.delete(file);
+    }
   }
 
   return (
@@ -103,22 +148,20 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
             <Body>
               {strays.length === 1 ? "1 recording in this song's folder isn't in its list." : `${strays.length} recordings in this song's folder aren't in its list.`}
             </Body>
-            <Button title="Add them back" icon="arrow.uturn.backward" onPress={() => void recoverStrays()} />
+            <Button title="Add them back" icon="arrow.uturn.backward" busy={recovering} onPress={() => void recoverStrays()} />
           </Card>
         ) : null}
         {pair.length === 2 ? <CompareBar pair={pair} transport={transport} onDone={() => setComparing(null)} /> : null}
-        {anyStarred ? (
-          <Segmented
-            options={[
-              { value: 'all', label: 'All takes' },
-              { value: 'starred', label: 'Starred' },
-            ]}
-            value={onlyStarred ? 'starred' : 'all'}
-            onChange={(v) => setStarredOnly(v === 'starred')}
-          />
+        {song.takes.length > 0 ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 32 }}>
+            <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>
+              {onlyStarred ? `${takes.length} starred` : takes.length === 1 ? '1 take' : `${takes.length} takes`}
+            </Text>
+            {anyStarred ? <Chip title="Starred" icon={onlyStarred ? 'star.fill' : 'star'} fallback="★" on={onlyStarred} onPress={() => setStarredOnly(!onlyStarred)} /> : null}
+          </View>
         ) : null}
         {takes.length === 0 && !recording ? (
-          <Empty title="No takes yet" body="Tap Record to catch an idea. Every recording for this song is kept here." />
+          <Empty icon="waveform" fallback="∿" title="No takes yet" body="Tap Record to catch an idea. Every recording for this song is kept here." />
         ) : (
           <Card>
             {takes.map((take, i) => (
@@ -140,6 +183,7 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
                     setOpen(null);
                   }}
                   change={change}
+                  onDelete={() => void trash(take)}
                   storage={storage}
                 />
               </View>
@@ -166,6 +210,7 @@ function TakeRow({
   onMark,
   onCompare,
   change,
+  onDelete,
   storage,
 }: {
   song: Song;
@@ -180,6 +225,7 @@ function TakeRow({
   onMark: () => void;
   onCompare: (otherId: string) => void;
   change: Change;
+  onDelete: () => void;
   storage: Storage | null;
 }) {
   const c = useColors();
@@ -191,20 +237,14 @@ function TakeRow({
 
   function confirmDelete() {
     const used = clipsUsingTake(song, take.id);
-    const remove = () => {
-      change((s) => deleteTake(s, take.id, new Date()), { now: true, history: false });
-      // The file moves to the song's deleted folder once the song no longer lists it. If the move
-      // fails it stays in audio/, where putting the take back still finds it.
-      if (storage) void storage.library.trashFile(song.id, take.file).catch(() => undefined);
-    };
-    if (Platform.OS === 'web') return remove();
+    if (Platform.OS === 'web') return onDelete();
     const kept = 'You can put it back from Recently Deleted, under the takes, for 30 days.';
     Alert.alert(
       `Delete ${take.name}?`,
       used > 0 ? `Its ${used === 1 ? 'clip' : `${used} clips`} in Layers will be removed too. ${kept}` : kept,
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: remove },
+        { text: 'Delete', style: 'destructive', onPress: onDelete },
       ],
     );
   }
@@ -217,8 +257,8 @@ function TakeRow({
           label={playing ? `Stop ${take.name}` : `Play ${take.name}`}
           onPress={onPlay}
           disabled={disabled}
-          color={c.onAccent}
-          background={c.accent}
+          color={playing ? c.onAccent : c.accent}
+          background={playing ? c.accent : c.accentSoft}
           diameter={40}
           fallback={playing ? '■' : '▶'}
         />
@@ -286,6 +326,7 @@ function TakeRow({
               <Chips options={compareChoices(song.takes, take).map((t) => ({ value: t.id, title: t.name }))} value={null} onPick={onCompare} label={(name) => `Compare ${take.name} with ${name}`} />
             </View>
           ) : null}
+          <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} />
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button title="Add to Layers" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
             <Button
@@ -294,7 +335,7 @@ function TakeRow({
               disabled={!storage}
               onPress={() =>
                 storage &&
-                void shareTake(song, take, storage).catch((e: unknown) => Alert.alert(`Couldn't share ${take.name}`, e instanceof Error ? e.message : String(e)))
+                void shareTake(song, take, storage).catch((e: unknown) => Alert.alert(`Couldn't share ${take.name}`, errorDetail(e)))
               }
             />
             <Button title="Delete" icon="trash" kind="danger" onPress={confirmDelete} disabled={disabled} />

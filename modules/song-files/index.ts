@@ -15,6 +15,8 @@ export interface SongFilesNative {
   takeRecordRequest(): Promise<string | null>;
   /** Writes what the Recent songs widget shows (src/core/widget.ts `widgetJson`) and has it redrawn. */
   updateRecentSongs(json: string): Promise<void>;
+  /** Fires when "Record an idea" leaves a request while the app is running (already open, say). */
+  addListener(event: 'onRecordRequest', listener: () => void): { remove(): void };
 }
 
 export const SongFiles = requireOptionalNativeModule<SongFilesNative>('SongFiles');

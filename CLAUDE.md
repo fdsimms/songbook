@@ -17,7 +17,9 @@ npm run verify       # tsc, the suite in your zone and in UTC+14, git status: be
 ```
 
 Read the closing `git status` of `npm run verify`: an uncommitted file looks exactly like a passing
-run. CI (`.github/workflows/test.yml`) runs tsc and the suite in UTC+14, shuffled.
+run. Run it for a one-line or copy-only change too. It is green on `main`, so red is yours, even
+before you've touched anything: fix a small, obvious break in the same PR and say so, and ask about
+anything bigger. CI (`.github/workflows/test.yml`) runs tsc and the suite in UTC+14, shuffled.
 `.github/workflows/ios.yml` builds the app for the simulator on a Mac runner when a change touches
 the Swift or the native config, so it's the one place the Swift is compiled before a device build.
 
@@ -32,7 +34,16 @@ them, so say plainly whether that job passed and that it's untested on a device.
 - **Before every push to a branch whose PR you opened, check that it hasn't merged.** Commits pushed
   after it merged never reach `main`. `.githooks/pre-push` (set up by `npm install`) refuses that push.
 - **Never base a PR on another PR's branch.** Branch from it if you must, but open against `main`.
-- **Merge `origin/main` into your branch before you push**, then verify again.
+- **Merge `origin/main` into your branch before you push**, then verify again. Run the merge on its
+  own, never chained into `git add -A && git commit`, which commits conflict markers when the merge
+  stops. After resolving a conflict, read the merged code, not just the markers: both sides often
+  change the same element, and the result must keep both.
+- **One session's work is one PR when the pieces would conflict.** Split only when they touch
+  disjoint files and either can merge first.
+- **Don't widen a big file; give the feature its own.** Several sessions change the same few screens
+  at once, and every PR that lands first turns yours into a conflict. New UI is a component beside
+  the screen (the panes under `src/ui/song/` are the shape), not more lines in its render, and a
+  shared value changes once in `kit.tsx` or `theme.ts` rather than in every screen.
 - **Batch pushes**: fix several review comments or failures locally, verify, push once.
 
 ## Bugs, siblings, orphans and follow-ups
@@ -44,6 +55,12 @@ them, so say plainly whether that job passed and that it's untested on a device.
   shape) and fix the same mechanical issue in them too.
 - **Remove what your own change orphaned** after grepping for callers. Code already dead before you
   arrived: ask first.
+- **Offer to write down a rule when a fix's cause isn't obvious from the code** and a future reader
+  would plausibly repeat the mistake. Say in one line what it would say and where, and let the owner
+  decide. Use the narrowest home a reader will still find: a comment at the site, then this file only
+  for rules that cut across the app. Better still is making the mistake impossible with a shared
+  helper or a test that fails the build (`tests/noRawErrors.test.ts` is the shape). Write the rule
+  and its reason, not the story of the PR that found it.
 - **Never file an issue without asking.** For each piece of adjacent work you decided not to do, ask:
   fix it now, file an issue, or leave it. A "What's left" list in a PR body is a question not asked.
 - **Issue labels** (exactly four): type `bug`/`enhancement`/`chore`/`explore`; area `area:recording`
@@ -52,8 +69,13 @@ them, so say plainly whether that job passed and that it's untested on a device.
 
 ## Copy
 
-Plain and literal: say what a control does, the way the rest of the app does. An error says what
-happened, then what to do ("Couldn't save the recording." then the reason). Buttons name the action.
+Plain and literal: say what a control does, the way the rest of the app does. Before writing a new
+message, grep `src` for how the app already says it and reuse that wording. An error says what
+happened, then what to do ("Couldn't save the recording." then the reason), and is built with
+`failureText` or `errorDetail` (`src/core/failure.ts`), which cut an error from a Swift module down
+to its reason instead of Expo's "Calling the 'mix' function has failed" wrapper.
+`tests/noRawErrors.test.ts` fails the build on a screen reading an error's `.message` itself.
+Buttons name the action.
 An optional field passes `optional` to `Field`, which adds "(optional)"; its placeholder holds only an
 example ("e.g. 92"). American English. No em dashes in anything a person reads, commit messages and
 PR descriptions included (code comments are exempt). One fact per line: no " · " joining facts.
@@ -61,40 +83,61 @@ PR descriptions included (code comments are exempt). One fact per line: no " · 
 ## Finding your way around
 
 ```
-src/core     the model (types.ts), the share inbox (inbox.ts), changes to a song (song.ts), the timeline (timeline.ts:
-             clips, fades, the metronome, tap tempo), punching in (punch.ts), a track's effects (effects.ts), mixing down and
-             merging tracks (mixdown.ts), searching and sorting the song list (search.ts), lyrics following playback
-             (follow.ts), speed and key (speed.ts), the tuner (tuner.ts), marks on a take (marks.ts), deleted takes
-             (trash.ts), undo (history.ts), comparing takes (compare.ts), clipping (levels.ts), a take written down as
-             lyrics (transcript.ts), dates as the screens show them (dates.ts), chords, capo shapes and numbers
-             (chords.ts), other versions of a line (alternates.ts), learning by heart (memorize.ts), sections and looping
-             (loop.ts), syllables, stresses and rhymes (words.ts; wordsData.ts is generated by
-             scripts/build-words.mjs, never edited), which shortcut a key goes to (keys.ts), "Record an
-             idea" requests (requests.ts), measuring the recording delay (delay.ts), merging two devices'
-             saves (merge.ts), the song folders (library.ts), setlists (setlist.ts), the performance view
-             (perform.ts), the printed chord sheet (printSheet.ts), the Recent songs widget (widget.ts). Pure TypeScript, tested.
+src/core     the model (types.ts), the share inbox (inbox.ts), the rummage bin of loose lines and recordings (scraps.ts), changes to a
+             song (song.ts), the timeline (timeline.ts: clips, fades, the metronome, tap tempo), punching in (punch.ts), a track's
+             effects (effects.ts), mixing down and merging tracks (mixdown.ts), searching and sorting the song list (search.ts),
+             lyrics following playback (follow.ts), speed and key (speed.ts), the tuner (tuner.ts), marks on a take (marks.ts),
+             synth versions and pads (synth.ts, its audio carried as base64 PCM by pcm.ts), deleted takes (trash.ts), undo
+             (history.ts), comparing takes (compare.ts), clipping (levels.ts), a take written down as lyrics (transcript.ts),
+             dates as the screens show them (dates.ts), chords, capo shapes and numbers (chords.ts), other versions of a line
+             (alternates.ts), learning by heart (memorize.ts), sections and looping (loop.ts), syllables, stresses and rhymes
+             (words.ts; wordsData.ts is generated by scripts/build-words.mjs, never edited), which shortcut a key goes to
+             (keys.ts), "Record an idea" requests (requests.ts), measuring the recording delay (delay.ts), merging two devices'
+             saves (merge.ts), the song folders (library.ts), setlists (setlist.ts), the performance view (perform.ts), the
+             printed chord sheet (printSheet.ts), the Recent songs widget (widget.ts), what a failure says (failure.ts). Pure
+             TypeScript, tested.
 src/state    storage and settings (storage.ts, AppState.tsx), a song bound to its file (useSong.ts),
-             the transport bound to the engine (useTransport.ts), writing down a take (transcribe.ts), waveforms (peaks.ts), keyboard
-             shortcuts (keyCommands.ts), "Record an idea" from outside the app (useRecordRequests.ts), the tuner
+             the transport bound to the engine (useTransport.ts), writing down a take (transcribe.ts), making a synth
+             version or a pad (synth.ts), waveforms (peaks.ts), keyboard shortcuts (keyCommands.ts), "Record an idea" from
+             outside the app (useRecordRequests.ts), the rummage bin and recording into it (useScraps.ts), the tuner
              (useTuner.ts), Share mix (share.ts), merging tracks (mergeTracks.ts), setlists (useSetlists.ts), printing (print.ts)
-src/ui       screens/ (Songs, Song, Settings, Deleted, Setlists, Setlist, Perform), song/ (the Lyrics, Takes and Layers
-             panes, SongDetails, Sections, RhymePanel, ChordSheet, LineVersions, Learn, Practice for speed and key,
-             Tuner, MergePanel, TakeMarks, WriteDown), MoreMenu.tsx, kit.tsx (shared pieces), theme.ts (every color and size)
+src/ui       screens/ (Songs, Song, Scraps, Settings, Deleted, Setlists, Setlist, Perform), song/ (the Lyrics, Takes and Layers
+             panes, SongDetails, Sections, RhymePanel, ScrapsPanel, ChordSheet, LineVersions, Learn, Practice for speed and
+             key, Tuner, MergePanel, TakeMarks, WriteDown, SynthVersion), MoreMenu.tsx, kit.tsx (shared pieces), theme.ts
+             (every color and size)
 src/app      routes, each a thin wrapper around a screen
-modules/     song-audio (AVAudioEngine: playback, recording, monitoring, mixdown, cutting a file, speed and key;
+modules/     song-audio (AVAudioEngine: playback, recording, monitoring, mixdown, cutting a file, speed and key,
+             a take's samples handed to TypeScript and written back;
              speech recognition held to the device, Transcriber.swift),
              song-files (iCloud Drive, the share inbox, the "Record an idea" intent and App Shortcut) and
              key-commands (keyboard shortcuts), Swift
 targets/     share: the share extension; widget: the Recent songs widget and the "Record an idea" control. Added at prebuild by
              plugins/withShareExtension.js and plugins/withWidgetExtension.js
-tests/       vitest, mirroring src/core (src/core/timeline.ts -> tests/core/timeline.test.ts)
+tests/       vitest, mirroring src/core (src/core/timeline.ts -> tests/core/timeline.test.ts), plus
+             checks that scan the source and fail the build on a known mistake (noRawErrors.test.ts)
 ```
 
 Only `src/core` is tested: vitest runs in `node` with no React renderer and no Swift. Keep decisions
 out of screens and the Swift modules so they can be tested; verify a UI change in the web preview
 (`npm run web`, or Playwright against `npx expo export --platform web`) and say what you checked.
 
+**A new capability gets an instance in the sample song** (`demoSong`, `src/state/demo.ts`): it's the
+song the web preview opens, so a feature it doesn't contain can't be seen or checked there.
+
+**Mock up a proposed UI change as an Artifact before building it, so the owner can see it.** A
+description in prose isn't something to react to. For a new screen, a layout change or a change to
+how a pane, row or control is presented, publish a small HTML mock (dark and light, at phone width,
+using the values in `src/ui/theme.ts` and the real strings from the code) and ask which direction to
+take; for a choice between layouts, show the options side by side. Build only after they've picked.
+Skip it for a change too small to need one (a label, a spacing value, a color token). It covers how
+a screen moves and responds too: where a mock can't show the change, describe it in a line and ask
+first. The PR body says `Mock: <shown and picked>` or `Mock: skipped, <why>`.
+
 ## Architecture and its rules
+
+**Everything stays on the device.** iCloud Drive is the only sync, speech recognition is held to the
+device (`Transcriber.swift`), and nothing in the app makes a network request. A future feature that
+needs the network ships behind its own setting, off unless the owner says otherwise.
 
 **Songs are folders of plain files, never a database.** `src/core/library.ts` has the layout. iCloud
 Drive syncs files, and corrupts a SQLite file written from two devices. Plain files also make every
@@ -116,7 +159,8 @@ recording something the owner can find in Finder and drag into another app.
   `npx expo prebuild --platform ios --no-install` runs the plugins on any machine, a quick check that
   the targets are still generated (delete `ios/` after).
 - **"Record an idea" from outside the app leaves a request in the App Group** (RecordIdeaIntent.swift)
-  and opens the app, which acts on it (useRecordRequests.ts). The intent file compiles into both the
+  and opens the app, which acts on it (useRecordRequests.ts) by opening Scraps recording, like the song
+  list's Record an idea. The intent file compiles into both the
   app and the widget extension: an intent that opens the app has to be in the app target, or it
   silently never opens it. The request is turned down with a message while the engine runs, since a
   new idea would stop a recording on another screen without saving it.
@@ -131,9 +175,10 @@ recorded sample arrived. Looping a section (src/core/loop.ts) is the same: every
 segments and clicks up front (`loopSegments`, `loopClicks`), and a loop recording is cut into one take
 per pass by `splitPasses`, with the engine's `extract` only copying the ranges it's given. Fades too:
 `withFades` cuts each segment into pieces that each carry the level at both ends, and the engine only
-ramps between the two (playback and Share mix alike). Effects as well: what a track's reverb, echo, EQ
-and compression settings mean is `nativeEffects` (src/core/effects.ts), and the engine's `TrackChain`
-only sets those numbers on Apple's built-in effects. Speed and key too: `playbackSpeed` (src/core/speed.ts)
+ramps between the two (playback and Share mix alike). Effects as well: what a track's reverb, echo, EQ,
+compression, distortion and filter settings mean is `nativeEffects` (src/core/effects.ts), and the engine's `TrackChain`
+only sets those numbers on Apple's built-in effects. A synth version or a pad is all TypeScript (src/core/synth.ts):
+the engine's `readSamples` and `writeSamples` only hand a take's samples over and write the new file. Speed and key too: `playbackSpeed` (src/core/speed.ts)
 says what plays slower or shifted (never a recording) and the engine's time-pitch only applies it, with
 its position moving at that rate. Speech recognition only reports words and their times; the lines are
 `transcriptLines`. The tuner only sends microphone samples; the pitch is `detectPitch` (src/core/tuner.ts).
@@ -147,8 +192,28 @@ Share mix and merging tracks only render at the gain they're given (`levelGain`,
   trimmed off the clip but kept in the take.
 - **The microphone is only sent to the output with wired headphones** (`shouldMonitor`): on the
   speaker it howls, and Bluetooth is too late to sing along to.
+- **A screen that shows what another code path decides calls that path's function** (a monitoring
+  indicator calls `shouldMonitor`), never a second copy of the rule. When a rule gains an input, make
+  the parameter required, not defaulted, so every caller has to decide.
+- **Never offer an input a code path can drop without saying so.** A field that's shown is honored,
+  refused inline with the reason, or not shown.
 
 **After an `await`, check the result still belongs where it's about to be written.** A song screen
 can close while a recording is being moved into place; `useTransport` reads the song through a ref
 (`latest`) and applies the change with `change(fn)`, a function of the song as it is then, never a
 copy captured before the await.
+
+## Working style
+
+**Recommend the best option**, even when another would be simpler. The exception is a real
+tradeoff (privacy, data going to a third party, a cost, something the owner has to keep running):
+name it next to the recommendation.
+
+**Stay in scope.** Fix what was asked, in the pattern the surrounding file already uses. Adjacent
+code that merely looks improvable isn't the task (see "Bugs, siblings, orphans and follow-ups" for a
+real bug).
+
+**These rules are strong defaults, not settled law.** Most carry their reason. If a case doesn't fit
+it, or there's a genuinely better approach, say so and ask rather than follow it blindly or quietly
+ignore it. When the owner agrees to break one, rewrite or delete the rule in the same PR, so the
+guidance says what the code does.

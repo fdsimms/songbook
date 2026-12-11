@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { failureText } from '../../core/failure';
 import { useApp } from '../../state/AppState';
 import { useInbox } from '../../state/useInbox';
 import { Body, Empty } from '../kit';
@@ -12,7 +13,7 @@ export function ImportPicker({ itemId }: { itemId: string }) {
   const c = useColors();
   const router = useRouter();
   const { songs } = useApp();
-  const { items, toSong } = useInbox();
+  const { items, loaded, toSong } = useInbox();
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -32,11 +33,13 @@ export function ImportPicker({ itemId }: { itemId: string }) {
       router.dismiss();
       router.push({ pathname: '/song/[id]', params: { id: songId, tab: 'takes' } });
     } catch (e) {
-      setError(`Couldn't add it. ${e instanceof Error ? e.message : ''}`.trim());
+      setError(failureText("Couldn't add it.", e));
       setBusy(false);
     }
   }
 
+  // Nothing while the inbox is first read, or once the pick has added it and the sheet is closing.
+  if (!loaded || (!item && busy)) return null;
   if (!item) return <Empty title="This recording isn't waiting anymore" body="It may already be in a song." />;
 
   return (
@@ -60,7 +63,7 @@ export function ImportPicker({ itemId }: { itemId: string }) {
           {error ? <Body style={{ color: c.danger }}>{error}</Body> : null}
         </View>
       }
-      ListEmptyComponent={<Empty title="No songs match" />}
+      ListEmptyComponent={<Empty title={songs.length === 0 ? 'No songs yet' : 'No songs match'} />}
       renderItem={({ item: s }) => (
         <Pressable
           onPress={() => void pick(s.id)}

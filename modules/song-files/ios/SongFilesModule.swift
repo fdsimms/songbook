@@ -16,6 +16,35 @@ public class SongFilesModule: Module {
   public func definition() -> ModuleDefinition {
     Name("SongFiles")
 
+    /// `onRecordRequest` when "Record an idea" leaves a request while the app is running
+    /// (RecordIdeaIntent.swift `RecordIdeaRequest.posted`), so an app already open takes it at once.
+    Events("onRecordRequest")
+
+    OnCreate {
+      let observer = Unmanaged.passUnretained(self).toOpaque()
+      CFNotificationCenterAddObserver(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        observer,
+        { _, observer, _, _, _ in
+          guard let observer else { return }
+          let module = Unmanaged<SongFilesModule>.fromOpaque(observer).takeUnretainedValue()
+          DispatchQueue.main.async { module.sendEvent("onRecordRequest", [:]) }
+        },
+        RecordIdeaRequest.posted as CFString,
+        nil,
+        .deliverImmediately
+      )
+    }
+
+    OnDestroy {
+      CFNotificationCenterRemoveObserver(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        Unmanaged.passUnretained(self).toOpaque(),
+        CFNotificationName(RecordIdeaRequest.posted as CFString),
+        nil
+      )
+    }
+
     /// The app's own Documents folder, the iCloud Drive one when this device is signed in to iCloud
     /// with iCloud Drive on (left out otherwise), the temporary folder, and the share inbox.
     AsyncFunction("folders") { () -> [String: String] in

@@ -1,28 +1,33 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { TextInput, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
 import { editSong } from '../../core/song';
 import { addDraft, draftLyrics } from '../../core/transcript';
 import type { Song, Take } from '../../core/types';
 import type { Storage } from '../../state/storage';
-import { writeDownTake } from '../../state/transcribe';
+import { setWriteDown, useWriteDown, writeDownTake } from '../../state/transcribe';
 import { Body, Button } from '../kit';
 import { lyricSize, radius, space, useColors } from '../theme';
 import type { Change } from '../../state/useSong';
 
 /**
  * "Write down the words" on an open take: speech recognition on this device turns what was sung into
- * lines (src/state/transcribe.ts), shown to be corrected, then added to the end of the lyrics.
+ * lines (src/state/transcribe.ts), shown to be corrected, then added to the end of the lyrics. A draft
+ * is kept while the row is closed, and shows again when it opens.
  */
 export function WriteDown({ song, take, storage, change }: { song: Song; take: Take; storage: Storage | null; change: Change }) {
   const c = useColors();
-  const [state, setState] = useState<{ kind: 'idle' } | { kind: 'busy' } | { kind: 'draft'; text: string } | { kind: 'failed'; reason: string } | { kind: 'added' }>({ kind: 'idle' });
+  // Held outside this view (src/state/transcribe.ts), which goes when the take's row closes.
+  const [state, setState] = useWriteDown(song.id, take.id);
 
   async function start() {
     if (!storage) return;
+    const songId = song.id;
+    const takeId = take.id;
     setState({ kind: 'busy' });
     const result = await writeDownTake(song, take, storage);
-    setState(result.ok ? { kind: 'draft', text: result.text } : { kind: 'failed', reason: result.reason });
+    // Filed under the take it was for, whether or not its row is still open.
+    setWriteDown(songId, takeId, result.ok ? { kind: 'draft', text: result.text } : { kind: 'failed', reason: result.reason });
   }
 
   function add(text: string) {

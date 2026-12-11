@@ -99,3 +99,14 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   merged.updatedAt = ours.updatedAt > theirs.updatedAt ? ours.updatedAt : theirs.updatedAt;
   return merged;
 }
+
+/**
+ * What a screen holds once a save comes back merged (`written` isn't what it `sent`) while more was
+ * changed on the screen meanwhile (`current`). The merge brought in the other device's change, which
+ * `current` doesn't have; the next save passes `written` as its base and finds the file unchanged
+ * since, so it would write `current` over it and drop that change. Merging the edits made since the
+ * save onto what was written keeps both.
+ */
+export function rebaseOnSave(sent: Song, written: Song, current: Song): Song {
+  return written === sent || current === sent ? written : mergeSong(sent, current, written);
+}

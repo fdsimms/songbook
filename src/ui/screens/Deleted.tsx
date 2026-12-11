@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Platform, ScrollView, Text, View } from 'react-native';
+import { Alert, Platform, ScrollView } from 'react-native';
+import { failureText } from '../../core/failure';
 import type { SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
-import { Body, Button, Card, Divider, Empty } from '../kit';
-import { size, space, useColors, weight } from '../theme';
+import { Body, Button, Empty, Group, Row } from '../kit';
+import { space, useColors } from '../theme';
 
 /** Songs that were deleted, to bring back or delete for good. */
 export function Deleted() {
@@ -17,7 +18,7 @@ export function Deleted() {
     try {
       setSongs(await storage.library.deletedSongs());
     } catch (e) {
-      setError(`Couldn't read Recently Deleted. ${e instanceof Error ? e.message : ''}`.trim());
+      setError(failureText("Couldn't read Recently Deleted.", e));
     }
   }, [storage]);
 
@@ -31,18 +32,19 @@ export function Deleted() {
       await storage.library.restoreSong(id);
       await Promise.all([load(), refresh()]);
     } catch (e) {
-      setError(`Couldn't bring the song back. ${e instanceof Error ? e.message : ''}`.trim());
+      setError(failureText("Couldn't bring the song back.", e));
     }
   }
 
   function emptyAll() {
     const go = async () => {
-      if (!storage) return;
+      if (!storage || !songs) return;
       try {
-        await storage.library.emptyDeleted();
+        // Only the songs shown: one deleted on the other device since stays until it has been seen.
+        await storage.library.emptyDeleted(songs.map((s) => s.id));
         await load();
       } catch (e) {
-        setError(`Couldn't delete the songs. ${e instanceof Error ? e.message : ''}`.trim());
+        setError(failureText("Couldn't delete the songs.", e));
       }
     };
     if (Platform.OS === 'web') return void go();
@@ -52,26 +54,20 @@ export function Deleted() {
     ]);
   }
 
-  if (songs && songs.length === 0) return <Empty title="Nothing here" body="Songs you delete wait here until you delete them for good." />;
+  if (songs && songs.length === 0) return <Empty icon="trash" fallback="🗑" title="Nothing here" body="Songs you delete wait here until you delete them for good." />;
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: space.lg, gap: space.lg, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
       {error ? <Body style={{ color: c.danger }}>{error}</Body> : null}
       {songs ? (
         <>
-          <Card>
-            {songs.map((s, i) => (
-              <View key={s.id}>
-                {i > 0 ? <Divider inset={space.lg} /> : null}
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg }}>
-                  <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
-                    {s.title}
-                  </Text>
-                  <Button title="Bring back" onPress={() => void restore(s.id)} />
-                </View>
-              </View>
+          <Group footer="Songs you delete wait here until you delete them for good.">
+            {songs.map((s) => (
+              <Row key={s.id} title={s.title}>
+                <Button title="Bring back" icon="arrow.uturn.backward" onPress={() => void restore(s.id)} />
+              </Row>
             ))}
-          </Card>
+          </Group>
           <Button title="Delete all for good" kind="danger" icon="trash" onPress={emptyAll} />
         </>
       ) : null}

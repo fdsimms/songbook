@@ -4,8 +4,8 @@ import { editSection, moveSection, moveSectionEdge, passesOf, removeSection, SEC
 import { replaceClip } from '../../core/song';
 import { formatTenths } from '../../core/timeline';
 import type { Clip, Section, Song } from '../../core/types';
-import { Body, Button, Card, Chips, Field, Icon, Label, PanelHeader } from '../kit';
-import { size, space, tabular, useColors, weight } from '../theme';
+import { Body, Button, Card, Chips, Field, Icon, Label, NudgeRow, PanelHeader } from '../kit';
+import { size, space, useColors, weight } from '../theme';
 import type { Change } from '../../state/useSong';
 
 export const SECTION_H = 30;
@@ -73,23 +73,6 @@ export function SectionLane({
   );
 }
 
-function StepRow({ label, value, buttons }: { label: string; value: string; buttons: { title: string; label: string; onPress: () => void }[] }) {
-  const c = useColors();
-  return (
-    <View style={{ gap: space.xs }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
-        <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{value}</Text>
-      </View>
-      <View style={{ flexDirection: 'row', gap: space.sm }}>
-        {buttons.map((b) => (
-          <Button key={b.title} title={b.title} accessibilityLabel={b.label} onPress={b.onPress} style={{ flex: 1, paddingHorizontal: space.xs }} />
-        ))}
-      </View>
-    </View>
-  );
-}
-
 /** Naming, moving and resizing a section, looping it, and removing it. */
 export function SectionPanel({
   song,
@@ -154,7 +137,7 @@ export function SectionPanel({
         onPick={(name) => set({ name })}
         label={(t) => `Name it ${t}`}
       />
-      <StepRow
+      <NudgeRow
         label="Starts at"
         value={formatTenths(section.start)}
         buttons={[
@@ -163,7 +146,7 @@ export function SectionPanel({
           { title: 'Playhead', label: 'Start at the playhead', onPress: () => toPlayhead('start') },
         ]}
       />
-      <StepRow
+      <NudgeRow
         label="Ends at"
         value={formatTenths(section.end)}
         buttons={[
@@ -172,7 +155,7 @@ export function SectionPanel({
           { title: 'Playhead', label: 'End at the playhead', onPress: () => toPlayhead('end') },
         ]}
       />
-      <StepRow
+      <NudgeRow
         label="Move the whole section"
         value={`${formatTenths(section.end - section.start)} long`}
         buttons={[
@@ -180,18 +163,23 @@ export function SectionPanel({
           { title: song.bpm ? '+1 bar' : '+2 s', label: song.bpm ? 'Move a bar later' : 'Move two seconds later', onPress: () => set(moveSection(section, bar)) },
         ]}
       />
-      <Button
-        title="Remove section"
-        icon="trash"
-        kind="danger"
-        disabled={disabled}
-        onPress={() => {
-          if (looping) onLoop(false);
-          change((s) => removeSection(s, section.id, new Date()), { now: true });
-          onDone();
-        }}
-      />
-      <Body soft>While a section loops, Play and Record go round it until you stop. Each pass you record is kept as its own take, and the last full pass goes on the track. Removing a section keeps the recordings.</Body>
+      <Body soft style={{ fontSize: size.small, lineHeight: size.small * 1.4 }}>
+        While a section loops, Play and Record go round it until you stop. Each pass you record is kept as its own take, and the last full pass goes on the track. Removing a section keeps the recordings.
+      </Body>
+      <View style={{ flexDirection: 'row' }}>
+        <Button
+          title="Remove section"
+          icon="trash"
+          kind="danger"
+          small
+          disabled={disabled}
+          onPress={() => {
+            if (looping) onLoop(false);
+            change((s) => removeSection(s, section.id, new Date()), { now: true });
+            onDone();
+          }}
+        />
+      </View>
     </Card>
   );
 }

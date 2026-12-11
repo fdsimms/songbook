@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, Text, TextInput, View, type HostInstance } from 'react-native';
+import { Text, TextInput, View, type HostInstance } from 'react-native';
 import { alternatesFor, orphanAlternates } from '../../core/alternates';
 import { chordViews, parseLine, showChord, transposeKey, transposeLyrics, usableView, type ChordView } from '../../core/chords';
 import { blockSections, lyricBlocks } from '../../core/follow';
@@ -7,13 +7,14 @@ import { editSong } from '../../core/song';
 import { type Settings, type Song } from '../../core/types';
 import { lastWord, lineStresses, lineSyllables, stressMarks } from '../../core/words';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Field, Label, NudgeRow, Segmented } from '../kit';
+import { Body, Chip, Field, NudgeRow, Segmented } from '../kit';
 import { ChordSheet } from './ChordSheet';
 import { Learn } from './Learn';
 import { LineVersions, OrphanVersions } from './LineVersions';
 import { RhymePanel } from './RhymePanel';
+import { ScrapsPanel } from './ScrapsPanel';
 import { SongDetails } from './SongDetails';
-import { lyricSize, radius, size, space, useColors, weight } from '../theme';
+import { lyricSize, radius, size, space, useColors } from '../theme';
 
 const VIEW_LABEL: Record<ChordView, string> = { chords: 'Chords', shapes: 'Capo shapes', numbers: 'Numbers' };
 import type { Change } from '../../state/useSong';
@@ -45,6 +46,7 @@ export function LyricsPane({
   // Where the cursor is in the lyrics while editing, for the current line's count and rhymes.
   const [cursor, setCursor] = useState(song.lyrics.length);
   const [rhymeWord, setRhymeWord] = useState<string | null>(null);
+  const [scrapsOpen, setScrapsOpen] = useState(false);
   const lineStart = song.lyrics.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1;
   const lineEnd = song.lyrics.indexOf('\n', lineStart);
   const currentLine = song.lyrics.slice(lineStart, lineEnd < 0 ? undefined : lineEnd);
@@ -63,17 +65,6 @@ export function LyricsPane({
       <SongDetails song={song} change={change} transport={transport} />
 
       <View style={{ gap: space.md }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 }}>
-          <Label style={{ flex: 1 }}>Lyrics</Label>
-          {mode !== 'learn' ? (
-            <Button
-              title="Rhymes"
-              kind="ghost"
-              icon="text.magnifyingglass"
-              onPress={() => setRhymeWord(rhymeWord === null ? (mode === 'edit' ? lastWord(currentLine) : '') : null)}
-            />
-          ) : null}
-        </View>
         <Segmented
           options={[
             { value: 'edit', label: 'Edit' },
@@ -83,6 +74,24 @@ export function LyricsPane({
           value={mode}
           onChange={setMode}
         />
+        {mode !== 'learn' ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: space.sm }}>
+            {mode === 'read' && song.lyrics.trim() ? (
+              <>
+                <Chip title="Syllables" icon="textformat.123" fallback="#" on={settings.syllables} onPress={() => void updateSettings({ syllables: !settings.syllables })} />
+                <Chip title="Stresses" icon="waveform.path" fallback="ˈ" on={settings.stresses} onPress={() => void updateSettings({ stresses: !settings.stresses })} />
+              </>
+            ) : null}
+            <Chip
+              title="Rhymes"
+              icon="text.magnifyingglass"
+              fallback="⌕"
+              on={rhymeWord !== null}
+              onPress={() => setRhymeWord(rhymeWord === null ? (mode === 'edit' ? lastWord(currentLine) : '') : null)}
+            />
+            <Chip title="Scraps" icon="tray.full" fallback="▤" on={scrapsOpen} onPress={() => setScrapsOpen(!scrapsOpen)} />
+          </View>
+        ) : null}
         {mode === 'edit' ? (
           <>
             <TextInput
@@ -115,6 +124,18 @@ export function LyricsPane({
               </Text>
             ) : null}
             {rhymeWord !== null ? <RhymePanel word={rhymeWord} onClose={() => setRhymeWord(null)} /> : null}
+            {scrapsOpen ? (
+              <ScrapsPanel
+                song={song}
+                change={change}
+                transport={transport}
+                editing
+                cursor={cursor}
+                currentLine={currentLine}
+                onInserted={setCursor}
+                onClose={() => setScrapsOpen(false)}
+              />
+            ) : null}
             <Text style={{ color: c.inkFaint, fontSize: size.small }}>
               Put a chord in brackets just before the word it falls on, like [G]. A line like [Chorus] starts a section.
             </Text>
@@ -124,16 +145,20 @@ export function LyricsPane({
         ) : (
           <>
             {rhymeWord !== null ? <RhymePanel word={rhymeWord} onClose={() => setRhymeWord(null)} /> : null}
-            {song.lyrics.trim() ? (
-              <View style={{ gap: space.sm }}>
-                {views.length > 1 && hasChords ? (
-                  <Segmented options={views.map((v) => ({ value: v, label: VIEW_LABEL[v] }))} value={view} onChange={(chordView) => void updateSettings({ chordView })} />
-                ) : null}
-                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.lg, flexWrap: 'wrap' }}>
-                  <TextToggle on={settings.syllables} onLabel="Hide syllable counts" offLabel="Show syllable counts" onPress={() => void updateSettings({ syllables: !settings.syllables })} />
-                  <TextToggle on={settings.stresses} onLabel="Hide stresses" offLabel="Show stresses" onPress={() => void updateSettings({ stresses: !settings.stresses })} />
-                </View>
-              </View>
+            {scrapsOpen ? (
+              <ScrapsPanel
+                song={song}
+                change={change}
+                transport={transport}
+                editing={false}
+                cursor={cursor}
+                currentLine={''}
+                onInserted={setCursor}
+                onClose={() => setScrapsOpen(false)}
+              />
+            ) : null}
+            {song.lyrics.trim() && views.length > 1 && hasChords ? (
+              <Segmented options={views.map((v) => ({ value: v, label: VIEW_LABEL[v] }))} value={view} onChange={(chordView) => void updateSettings({ chordView })} />
             ) : null}
             <ChordSheet
               lyrics={song.lyrics}
@@ -188,15 +213,5 @@ export function LyricsPane({
         placeholder="e.g. Try the chorus a step higher"
       />
     </View>
-  );
-}
-
-/** A setting shown as a line of text that says what tapping it will do. */
-function TextToggle({ on, onLabel, offLabel, onPress }: { on: boolean; onLabel: string; offLabel: string; onPress: () => void }) {
-  const c = useColors();
-  return (
-    <Pressable accessibilityRole="switch" accessibilityState={{ checked: on }} onPress={onPress}>
-      <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>{on ? onLabel : offLabel}</Text>
-    </Pressable>
   );
 }

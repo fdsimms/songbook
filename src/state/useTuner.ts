@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { detectPitch, noteOf, steadyPitch, type Note } from '../core/tuner';
 import { NO_MICROPHONE } from './useTransport';
+import { failureText } from '../core/failure';
 
 /** How many readings `steadyPitch` looks back over (about half a second). */
 const RECENT = 5;
@@ -50,7 +51,7 @@ export function useTuner(on: boolean, busy: boolean): TunerState {
       try {
         await engine.startTuner();
       } catch (e) {
-        if (!stopped) setState({ kind: 'off', reason: `Couldn't start the tuner. ${e instanceof Error ? e.message : ''}`.trim() });
+        if (!stopped) setState({ kind: 'off', reason: failureText("Couldn't start the tuner.", e) });
       }
     })();
     return () => {
