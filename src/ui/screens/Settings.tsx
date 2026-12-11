@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
+import { failureText } from '../../core/failure';
 import type { OutputKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { measureRecordingDelay } from '../../state/measure';
@@ -45,7 +46,7 @@ export function SettingsScreen() {
       if (left > 0) parts.push(`${left} ${left === 1 ? 'was' : 'were'} already there and stayed as they were.`);
       setMoveNote(parts.join(' '));
     } catch (e) {
-      setMoveNote(`Couldn't move your songs. ${e instanceof Error ? e.message : ''}`.trim());
+      setMoveNote(failureText("Couldn't move your songs.", e));
     } finally {
       setMoving(false);
     }
@@ -64,7 +65,7 @@ export function SettingsScreen() {
       await updateSettings({ extraDelay: { ...settings.extraDelay, [result.output]: result.extra } });
       setMeasureNote(`${OUTPUT_LABEL[result.output]}: new layers are moved back by ${Math.round(result.measured * 1000)} ms.`);
     } catch (e) {
-      setMeasureNote(`Couldn't measure. ${e instanceof Error ? e.message : ''}`.trim());
+      setMeasureNote(failureText("Couldn't measure.", e));
     } finally {
       setMeasuring(false);
     }

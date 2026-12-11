@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
+import { failureText } from '../../core/failure';
 import { allTags, findScraps, insertScrap, markUsed, newScrap, type Scrap } from '../../core/scraps';
 import { addTake, editSong } from '../../core/song';
 import type { Song } from '../../core/types';
@@ -14,10 +15,6 @@ type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
 
 /** How many scraps the panel lists before asking for a search. */
 const SHOWN = 25;
-
-function describe(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
 
 /**
  * The rummage bin beside the lyrics (src/core/scraps.ts): search it, put a scrap's words into the
@@ -93,7 +90,7 @@ export function ScrapsPanel({
       setNote(`Added to Takes as "${take.name}".`);
       await used(scrap);
     } catch (e) {
-      setNote(`Couldn't add the recording to Takes. ${describe(e)}`);
+      setNote(failureText("Couldn't add the recording to Takes.", e));
     } finally {
       setBusy(null);
     }
@@ -104,7 +101,7 @@ export function ScrapsPanel({
       await save(newScrap(line, [], new Date()));
       setNote('Saved the line to Scraps.');
     } catch (e) {
-      setNote(`Couldn't save the line. ${describe(e)}`);
+      setNote(failureText("Couldn't save the line.", e));
     }
   }
 

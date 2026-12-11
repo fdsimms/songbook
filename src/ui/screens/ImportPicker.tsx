@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { failureText } from '../../core/failure';
 import { useApp } from '../../state/AppState';
 import { useInbox } from '../../state/useInbox';
 import { Body, Empty } from '../kit';
@@ -32,7 +33,7 @@ export function ImportPicker({ itemId }: { itemId: string }) {
       router.dismiss();
       router.push({ pathname: '/song/[id]', params: { id: songId, tab: 'takes' } });
     } catch (e) {
-      setError(`Couldn't add it. ${e instanceof Error ? e.message : ''}`.trim());
+      setError(failureText("Couldn't add it.", e));
       setBusy(false);
     }
   }

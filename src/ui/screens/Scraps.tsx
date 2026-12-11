@@ -1,6 +1,7 @@
 import { useIsFocused } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
+import { failureText } from '../../core/failure';
 import { allTags, editScrap, findScraps, newScrap, parseTags, type Scrap } from '../../core/scraps';
 import { formatTime } from '../../core/timeline';
 import { useKeyCommands } from '../../state/keyCommands';
@@ -9,10 +10,6 @@ import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, SearchFiel
 import { Meter } from '../song/TakesPane';
 import { ScrapView } from '../ScrapView';
 import { size, space, tabular, useColors, weight } from '../theme';
-
-function describe(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
 
 /**
  * The rummage bin: loose lines, titles and hummed ideas that aren't a song yet (src/core/scraps.ts).
@@ -65,7 +62,7 @@ export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
       setTagsText('');
       setError(null);
     } catch (e) {
-      setError(`Couldn't save the scrap. ${describe(e)}`);
+      setError(failureText("Couldn't save the scrap.", e));
     }
   }
 
@@ -135,8 +132,8 @@ export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
                 playing={audio.playingId === s.id}
                 onPlay={() => void (audio.playingId === s.id ? audio.stop() : audio.play(s))}
                 canPlay={audio.available && !recording}
-                onSave={(next) => save(next).catch((e: unknown) => setError(`Couldn't save the scrap. ${describe(e)}`))}
-                onDelete={() => remove(s).catch((e: unknown) => setError(`Couldn't delete the scrap. ${describe(e)}`))}
+                onSave={(next) => save(next).catch((e: unknown) => setError(failureText("Couldn't save the scrap.", e)))}
+                onDelete={() => remove(s).catch((e: unknown) => setError(failureText("Couldn't delete the scrap.", e)))}
               />
             </View>
           ))}

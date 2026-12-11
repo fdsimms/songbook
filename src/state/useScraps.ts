@@ -2,6 +2,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
+import { failureText } from '../core/failure';
 import { newScrap, scrapTakeName, type Scrap } from '../core/scraps';
 import { shouldMonitor } from '../core/timeline';
 import type { Take } from '../core/types';
@@ -9,10 +10,6 @@ import { useApp } from './AppState';
 import { engineLoaded } from './engineLoad';
 import type { Storage } from './storage';
 import { NO_ENGINE } from './useTransport';
-
-function describe(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
 
 /**
  * The rummage bin's scraps (src/core/scraps.ts), read again whenever the app comes to the front (the
@@ -142,7 +139,7 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
         await latest.current.onRecorded({ ...scrap, audio: file, duration: result.duration });
       }
     } catch (e) {
-      setMessage(`Couldn't save the recording. ${describe(e)}`);
+      setMessage(failureText("Couldn't save the recording.", e));
     } finally {
       stopping.current = false;
     }
@@ -166,7 +163,7 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
         setMode('recording');
       } catch (e) {
         details.current = null;
-        setMessage(`Couldn't start recording. ${describe(e)}`);
+        setMessage(failureText("Couldn't start recording.", e));
       }
     },
     [engine, stop],
@@ -189,7 +186,7 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
         setPlayingId(scrap.id);
         setMode('playing');
       } catch (e) {
-        setMessage(`Couldn't play the recording. ${describe(e)}`);
+        setMessage(failureText("Couldn't play the recording.", e));
       }
     },
     [engine, stop],
