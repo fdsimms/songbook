@@ -110,6 +110,12 @@ describe('parseSettings', () => {
       extraDelay: { ...DEFAULT_SETTINGS.extraDelay, bluetooth: 0.2 },
     });
   });
+
+  it('keeps how the app looks', () => {
+    const appearance = { theme: 'dark', font: 'lora', randomFont: false, fontPool: ['lora'], lyricsFont: 'courier', textSize: 'large' };
+    expect(parseSettings(JSON.stringify({ appearance })).appearance).toEqual(appearance);
+    expect(parseSettings(JSON.stringify({ appearance: 'dark' })).appearance).toEqual(DEFAULT_SETTINGS.appearance);
+  });
 });
 
 describe('the rummage bin', () => {

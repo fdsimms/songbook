@@ -9,6 +9,7 @@ import { useScrapAudio, useScraps } from '../../state/useScraps';
 import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, SearchField, TagFilter } from '../kit';
 import { Meter } from '../song/TakesPane';
 import { ScrapView } from '../ScrapView';
+import { ScreenHeader } from '../ScreenHeader';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 /**
@@ -68,79 +69,81 @@ export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
   }
 
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      contentContainerStyle={{ padding: space.lg, gap: space.lg, maxWidth: 720, width: '100%', alignSelf: 'center' }}
-    >
-      <Card style={{ padding: space.lg, gap: space.md }}>
-        <Field label="New scrap" value={text} onChangeText={setText} multiline placeholder="e.g. Every radio I own still plays your songs" />
-        <Field label="Tags" optional value={tagsText} onChangeText={setTagsText} placeholder="e.g. title, chorus" autoCapitalize="none" autoCorrect={false} />
-        {recording ? (
-          <View style={{ alignItems: 'center', gap: space.sm }}>
-            <Text style={{ color: c.ink, fontSize: 28, fontWeight: weight.semibold, ...tabular }}>{formatTime(audio.position)}</Text>
-            <Meter level={audio.level} tooLoud={audio.tooLoud} />
-            <Button title="Stop and save" icon="stop.fill" kind="record" onPress={() => void audio.stop()} style={{ alignSelf: 'stretch' }} />
-          </View>
-        ) : (
-          <View style={{ flexDirection: 'row', gap: space.sm }}>
-            <Button title="Add" icon="plus" kind="primary" disabled={!text.trim()} onPress={() => void add()} style={{ flex: 1 }} />
-            <Button
-              title="Record"
-              icon="mic.fill"
-              kind="record"
-              disabled={!audio.available}
-              onPress={startRecording}
-              style={{ flex: 1 }}
-            />
-          </View>
-        )}
-        {!audio.available ? (
-          <View style={{ flexDirection: 'row', gap: space.xs, alignItems: 'center' }}>
-            <Icon name="info.circle" color={c.inkFaint} size={14} fallback="i" />
-            <Text style={{ color: c.inkFaint, fontSize: size.tiny }}>Recording works in the iPhone and Mac app.</Text>
-          </View>
-        ) : recording ? (
-          <Body soft>What you type while recording is saved with the recording.</Body>
-        ) : null}
-      </Card>
-
-      {error || audio.message ? <Body style={{ color: c.danger }}>{error ?? audio.message}</Body> : null}
-
-      {scraps.length > 0 ? (
-        <View style={{ gap: space.md }}>
-          <SearchField value={query} onChangeText={setQuery} placeholder="Search scraps" label="Search scraps" />
-          <TagFilter tags={tags} value={shownTag} onChange={setTag} />
-        </View>
-      ) : null}
-      {unreadable > 0 ? <Body soft>{unreadable === 1 ? '1 scrap is' : `${unreadable} scraps are`} still downloading from iCloud, or couldn't be read.</Body> : null}
-
-      {!loaded ? null : scraps.length === 0 ? (
-        <Empty icon="tray" fallback="▤" title="No scraps yet" body="Write down a line or a title that isn't a song yet, or record a melody. Use them later from a song's Lyrics tab." />
-      ) : shown.length === 0 ? (
-        <Empty icon="magnifyingglass" fallback="⌕" title="No scraps match" body={query.trim() ? 'Try other words, or show all tags.' : 'Choose All to see every scrap.'} />
-      ) : (
-        <Card>
-          {shown.map((s, i) => (
-            <View key={s.id}>
-              {i > 0 ? <Divider inset={space.lg} /> : null}
-              <ScrapRow
-                scrap={s}
-                now={now}
-                open={open === s.id}
-                onToggle={() => setOpen(open === s.id ? null : s.id)}
-                playing={audio.playingId === s.id}
-                onPlay={() => void (audio.playingId === s.id ? audio.stop() : audio.play(s))}
-                canPlay={audio.available && !recording}
-                onSave={(next) => save(next).catch((e: unknown) => setError(failureText("Couldn't save the scrap.", e)))}
-                onDelete={() => remove(s).catch((e: unknown) => setError(failureText("Couldn't delete the scrap.", e)))}
+    <View style={{ flex: 1 }}>
+      <ScreenHeader title="Scraps" />
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={{ padding: space.lg, gap: space.lg, maxWidth: 720, width: '100%', alignSelf: 'center' }}
+      >
+        <Card style={{ padding: space.lg, gap: space.md }}>
+          <Field label="New scrap" value={text} onChangeText={setText} multiline placeholder="e.g. Every radio I own still plays your songs" />
+          <Field label="Tags" optional value={tagsText} onChangeText={setTagsText} placeholder="e.g. title, chorus" autoCapitalize="none" autoCorrect={false} />
+          {recording ? (
+            <View style={{ alignItems: 'center', gap: space.sm }}>
+              <Text style={{ color: c.ink, fontSize: 28, fontWeight: weight.semibold, ...tabular }}>{formatTime(audio.position)}</Text>
+              <Meter level={audio.level} tooLoud={audio.tooLoud} />
+              <Button title="Stop and save" icon="stop.fill" kind="record" onPress={() => void audio.stop()} style={{ alignSelf: 'stretch' }} />
+            </View>
+          ) : (
+            <View style={{ flexDirection: 'row', gap: space.sm }}>
+              <Button title="Add" icon="plus" kind="primary" disabled={!text.trim()} onPress={() => void add()} style={{ flex: 1 }} />
+              <Button
+                title="Record"
+                icon="mic.fill"
+                kind="record"
+                disabled={!audio.available}
+                onPress={startRecording}
+                style={{ flex: 1 }}
               />
             </View>
-          ))}
+          )}
+          {!audio.available ? (
+            <View style={{ flexDirection: 'row', gap: space.xs, alignItems: 'center' }}>
+              <Icon name="info.circle" color={c.inkFaint} size={14} fallback="i" />
+              <Text style={{ color: c.inkFaint, fontSize: size.tiny }}>Recording works in the iPhone and Mac app.</Text>
+            </View>
+          ) : recording ? (
+            <Body soft>What you type while recording is saved with the recording.</Body>
+          ) : null}
         </Card>
-      )}
-    </ScrollView>
+
+        {error || audio.message ? <Body style={{ color: c.danger }}>{error ?? audio.message}</Body> : null}
+
+        {scraps.length > 0 ? (
+          <View style={{ gap: space.md }}>
+            <SearchField value={query} onChangeText={setQuery} placeholder="Search scraps" label="Search scraps" />
+            <TagFilter tags={tags} value={shownTag} onChange={setTag} />
+          </View>
+        ) : null}
+        {unreadable > 0 ? <Body soft>{unreadable === 1 ? '1 scrap is' : `${unreadable} scraps are`} still downloading from iCloud, or couldn't be read.</Body> : null}
+
+        {!loaded ? null : scraps.length === 0 ? (
+          <Empty icon="tray" fallback="▤" title="No scraps yet" body="Write down a line or a title that isn't a song yet, or record a melody. Use them later from a song's Lyrics tab." />
+        ) : shown.length === 0 ? (
+          <Empty icon="magnifyingglass" fallback="⌕" title="No scraps match" body={query.trim() ? 'Try other words, or show all tags.' : 'Choose All to see every scrap.'} />
+        ) : (
+          <Card>
+            {shown.map((s, i) => (
+              <View key={s.id}>
+                {i > 0 ? <Divider inset={space.lg} /> : null}
+                <ScrapRow
+                  scrap={s}
+                  now={now}
+                  open={open === s.id}
+                  onToggle={() => setOpen(open === s.id ? null : s.id)}
+                  playing={audio.playingId === s.id}
+                  onPlay={() => void (audio.playingId === s.id ? audio.stop() : audio.play(s))}
+                  canPlay={audio.available && !recording}
+                  onSave={(next) => save(next).catch((e: unknown) => setError(failureText("Couldn't save the scrap.", e)))}
+                  onDelete={() => remove(s).catch((e: unknown) => setError(failureText("Couldn't delete the scrap.", e)))}
+                />
+              </View>
+            ))}
+          </Card>
+        )}
+      </ScrollView>
+    </View>
   );
 }
 

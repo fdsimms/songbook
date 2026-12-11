@@ -3,7 +3,7 @@ import { widgetJson, widgetSongs, WIDGET_SONGS } from '../../src/core/widget';
 import type { SongSummary } from '../../src/core/types';
 
 function summary(id: string, updatedAt: string): SongSummary {
-  return { id, title: `Song ${id}`, status: 'idea', takeCount: 0, trackCount: 0, updatedAt, firstLine: `Line ${id}`, lyricLines: [], tags: [] };
+  return { id, title: `Song ${id}`, status: 'idea', color: 'ember', latestTake: null, takeCount: 0, trackCount: 0, updatedAt, firstLine: `Line ${id}`, lyricLines: [], tags: [] };
 }
 
 describe('widgetSongs', () => {

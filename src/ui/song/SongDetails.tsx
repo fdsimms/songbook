@@ -7,7 +7,8 @@ import { STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { Button, Field, Icon, NudgeRow, Segmented } from '../kit';
 import { STATUS_LABEL } from '../StatusBadge';
-import { radius, size, space, useColors, weight } from '../theme';
+import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
+import { radius, size, space, useColors, useIsDark, weight } from '../theme';
 import type { Change } from '../../state/useSong';
 
 /** How a time signature is usually written for this many beats in a bar. */
@@ -62,7 +63,7 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
       song.key.trim() ? `Key of ${song.key.trim()}` : null,
       song.bpm ? `${song.bpm} BPM` : null,
       capoOf(song.capo) > 0 ? `Capo ${capoOf(song.capo)}` : null,
-      METER[song.beatsPerBar] ?? `${song.beatsPerBar} beats a bar`,
+      METER[song.beatsPerBar] ? `${METER[song.beatsPerBar]} time` : `${song.beatsPerBar} beats a bar`,
     ].filter((b): b is string => !!b);
     return (
       <View style={{ gap: space.sm }}>
@@ -136,11 +137,55 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text>
         ) : null}
       </View>
+      <ColorPicker value={songColorOf(song).key} onChange={(color) => edit({ color })} />
       <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', alignItems: 'center' }}>
         <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
         {clickButton}
         <View style={{ flex: 1 }} />
         <Button title="Done" kind="ghost" accessibilityLabel="Fold the song details away" onPress={() => setOpen(false)} />
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The song's color, as a row of swatches: it colors the song's band, its tile in the lists and the
+ * performance view. A song starts with one picked from its id (src/core/songColor.ts).
+ */
+function ColorPicker({ value, onChange }: { value: SongColorKey; onChange: (color: SongColorKey) => void }) {
+  const c = useColors();
+  const dark = useIsDark();
+  return (
+    <View style={{ gap: space.xs }}>
+      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Color</Text>
+      <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+        {SONG_COLORS.map((color) => {
+          const on = color.key === value;
+          return (
+            <Pressable
+              key={color.key}
+              accessibilityRole="radio"
+              accessibilityLabel={color.name}
+              accessibilityState={{ checked: on }}
+              hitSlop={4}
+              onPress={() => onChange(color.key)}
+              style={({ pressed }) => ({
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderWidth: 2,
+                borderColor: on ? (dark ? color.dark : color.light) : 'transparent',
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: color.light, alignItems: 'center', justifyContent: 'center' }}>
+                {on ? <Icon name="checkmark" color="#FFFFFF" size={14} fallback="✓" /> : null}
+              </View>
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );
