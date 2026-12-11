@@ -40,6 +40,12 @@ export interface Take {
   loop?: { id: string; pass: number; at: number };
   /** Moments marked in the take ("great line"), in time order (src/core/marks.ts). Absent is none. */
   marks?: TakeMark[];
+  /**
+   * The original recording of a cover, brought in to learn the song from (src/core/cover.ts). It plays
+   * with speed and key like any take. In Layers it goes on a reference track, which plays and loops but is left
+   * out of Share mix and Merge tracks. Absent is a take of the person's own.
+   */
+  reference?: true;
 }
 
 /** A moment in a take, `at` seconds into its file, with what it's about (blank is allowed). */
@@ -73,6 +79,8 @@ export interface Track {
   muted: boolean;
   solo: boolean;
   clips: Clip[];
+  /** A track made from a reference take (src/core/cover.ts): heard in playback and loops, but never in Share mix or Merge tracks, and nothing is recorded onto it. Absent is the person's own. */
+  reference?: true;
   /** Reverb, echo, EQ, compression, distortion and a filter on everything the track plays (src/core/effects.ts). Absent is none. */
   effects?: TrackEffects;
 }
@@ -153,6 +161,12 @@ export interface Song {
   bpm: number | null;
   /** The fret a capo goes on, 1 to 11, for showing chords as played (src/core/chords.ts). Absent is none. */
   capo?: number;
+  /** Whose song it is: `cover` is someone else's, kept for practice. Absent is the person's own (src/core/cover.ts). */
+  kind?: 'cover';
+  /** Who wrote or recorded a cover, e.g. "Oasis". Absent is none. */
+  artist?: string;
+  /** The key the original recording is in, e.g. "F#m", for a cover played in another key (`key` is the one played). Absent is not set. */
+  originalKey?: string;
   beatsPerBar: number;
   /** Plain text, with chords written in brackets before the syllable they fall on: "[G]Hello [C]there". */
   lyrics: string;
@@ -194,6 +208,10 @@ export interface SongSummary {
   updatedAt: string;
   /** The song's color, picked or given by its id (src/core/songColor.ts `songColorOf`). */
   color: SongColorKey;
+  /** `cover` for someone else's song (`Song.kind`). */
+  kind: 'cover' | 'original';
+  /** A cover's artist; empty when there's none. */
+  artist: string;
   /** The newest take, for playing it from the song list; null when there's none. */
   latestTake: { file: string; duration: number } | null;
   /** The first line of the lyrics with chords taken out, for the row. */

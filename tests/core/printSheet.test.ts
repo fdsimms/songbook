@@ -26,4 +26,10 @@ describe('chordSheetHtml', () => {
     const plain = chordSheetHtml({ title: 'X', key: '', bpm: null, lyrics: 'la' });
     expect(plain).toContain('<div class="facts"></div>');
   });
+
+  it('names the artist of a cover, and only a cover', () => {
+    const base = { title: 'X', key: '', bpm: null, lyrics: 'la', artist: 'Oasis' };
+    expect(chordSheetHtml({ ...base, kind: 'cover' })).toContain('<div class="fact">Oasis</div>');
+    expect(chordSheetHtml(base)).not.toContain('Oasis');
+  });
 });

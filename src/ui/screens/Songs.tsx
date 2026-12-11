@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { failureText } from '../../core/failure';
-import { isStale, searchSongs, sortSongs } from '../../core/search';
+import { filterByKind, isStale, searchSongs, sortSongs, type KindFilter } from '../../core/search';
 import type { SongSort, SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
@@ -27,6 +27,12 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'done', label: STATUS_PLURAL.done },
 ];
 
+const KIND_FILTERS: { value: KindFilter; label: string }[] = [
+  { value: 'all', label: 'All songs' },
+  { value: 'original', label: 'Originals' },
+  { value: 'cover', label: 'Covers' },
+];
+
 const SORT_LABEL: Record<SongSort, string> = { edited: 'Sort by last edited', title: 'Sort by title', status: 'Sort by status' };
 
 function plural(n: number, one: string, many: string): string {
@@ -45,6 +51,7 @@ export function Songs() {
   const { storage, songs, unreadable, error, refresh, settings, updateSettings } = useApp();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [kind, setKind] = useState<KindFilter>('all');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [staleOnly, setStaleOnly] = useState(false);
@@ -55,9 +62,16 @@ export function Songs() {
     const now = new Date();
     return new Set(songs.filter((s) => isStale(s, now)).map((s) => s.id));
   }, [songs]);
+  // The Originals and Covers choice is offered once there's a cover; with none, it would only ever show everything.
+  const anyCover = songs.some((s) => s.kind === 'cover');
+  const kindShown = anyCover && !staleOnly ? kind : 'all';
   const shown = useMemo(
-    () => searchSongs(sortSongs(songs, settings.songSort).filter((s) => (staleOnly ? stale.has(s.id) : filter === 'all' || s.status === filter)), query),
-    [songs, settings.songSort, filter, query, staleOnly, stale],
+    () =>
+      searchSongs(
+        filterByKind(sortSongs(songs, settings.songSort), kindShown).filter((s) => (staleOnly ? stale.has(s.id) : filter === 'all' || s.status === filter)),
+        query,
+      ),
+    [songs, settings.songSort, filter, kindShown, query, staleOnly, stale],
   );
 
   useKeyCommands(
@@ -114,6 +128,7 @@ export function Songs() {
             <BigTitle large>Songs</BigTitle>
             <SearchField value={query} onChangeText={setQuery} placeholder="Search titles and lyrics" label="Search songs" />
             {songs.length > 0 && !staleOnly ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
+            {anyCover && !staleOnly ? <Pills options={KIND_FILTERS} value={kind} onChange={setKind} /> : null}
             {stale.size > 0 || staleOnly ? <StaleCard count={stale.size} showing={staleOnly} onPress={() => setStaleOnly(!staleOnly)} /> : null}
             {error || failed || player.message ? <Body style={{ color: c.danger }}>{error ?? failed ?? player.message}</Body> : null}
             <InboxCard />
@@ -248,6 +263,11 @@ function SongRow({ song, line, first, onPress }: { song: SongSummary; line: stri
         <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body + 1, fontWeight: weight.bold }}>
           {song.title}
         </Text>
+        {song.artist ? (
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small + 1, fontWeight: weight.medium }}>
+            {song.artist}
+          </Text>
+        ) : null}
         {shown ? (
           <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small + 1 }}>
             {shown}

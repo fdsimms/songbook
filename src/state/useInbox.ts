@@ -3,6 +3,7 @@ import { AppState as RNAppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
 import { inboxItems, type InboxItem } from '../core/inbox';
 import { join } from '../core/library';
+import { asReference } from '../core/cover';
 import { addTake, newSong } from '../core/song';
 import { useApp } from './AppState';
 
@@ -17,7 +18,7 @@ export function useInbox(): {
   /** Makes a song named after the recording, with it as the first take. Returns the song's id. */
   toNewSong(item: InboxItem): Promise<string>;
   /** Adds the recording to a song as a take. */
-  toSong(item: InboxItem, songId: string): Promise<void>;
+  toSong(item: InboxItem, songId: string, reference?: boolean): Promise<void>;
   discard(item: InboxItem): Promise<void>;
   reload(): Promise<void>;
 } {
@@ -46,7 +47,7 @@ export function useInbox(): {
   }, [reload]);
 
   const take = useCallback(
-    async (item: InboxItem, songId: string) => {
+    async (item: InboxItem, songId: string, reference = false) => {
       if (!storage || !root) throw new Error('Songs aren’t open yet.');
       const lib = storage.library;
       const song = await lib.loadSong(songId);
@@ -55,7 +56,7 @@ export function useInbox(): {
       const duration = SongAudio ? await SongAudio.duration(from) : 0;
       const now = new Date();
       const t = await lib.importRecording(songId, from, duration, item.name, now);
-      await lib.saveSong(addTake(song, t, now), song);
+      await lib.saveSong(addTake(song, reference ? asReference(t) : t, now), song);
       await storage.files.remove(join(root, `${item.id}.json`)).catch(() => undefined);
     },
     [storage, root],
@@ -77,8 +78,8 @@ export function useInbox(): {
   );
 
   const toSong = useCallback(
-    async (item: InboxItem, songId: string) => {
-      await take(item, songId);
+    async (item: InboxItem, songId: string, reference = false) => {
+      await take(item, songId, reference);
       await Promise.all([reload(), refresh()]);
     },
     [take, reload, refresh],

@@ -7,6 +7,7 @@ import { useKeyCommands } from '../../state/keyCommands';
 import { printSong } from '../../state/print';
 import { useDiscardUntouched } from '../../state/useDiscardUntouched';
 import { useSong } from '../../state/useSong';
+import { isCover } from '../../core/cover';
 import { UNTITLED } from '../../core/song';
 import { useTransport } from '../../state/useTransport';
 import { Empty, Icon, IconButton } from '../kit';
@@ -128,7 +129,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
     </>
   ) : null;
   const band = (tabs?: React.ReactNode) => (
-    <ColorBand title={song?.title ?? ''} actions={actions} lockBack={busy}>
+    <ColorBand title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} actions={actions} lockBack={busy}>
       {tabs}
     </ColorBand>
   );

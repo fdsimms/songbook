@@ -150,6 +150,12 @@ describe('stemsPlan', () => {
     expect(plan.length).toBe(14);
   });
 
+  it("never includes a reference track (a cover's original recording)", () => {
+    const withRef = { ...s, tracks: [...s.tracks, track('orig', [clip('c9', 'a', 0, 10)], { reference: true })] };
+    expect(stemsPlan(withRef, ['vox', 'orig'], 'mix')!.stems.map((x) => x.trackId)).toEqual(['vox']);
+    expect(stemsPlan(withRef, ['orig'], 'mix')).toBeNull();
+  });
+
   it('is nothing when no picked track has a clip', () => {
     expect(stemsPlan(s, ['empty'], 'mix')).toBeNull();
     expect(stemsPlan(s, [], 'mix')).toBeNull();

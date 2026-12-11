@@ -4,7 +4,7 @@ import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { failureText } from '../../core/failure';
 import { useApp } from '../../state/AppState';
 import { useInbox } from '../../state/useInbox';
-import { Body, Empty } from '../kit';
+import { Body, Empty, Segmented } from '../kit';
 import { StatusBadge } from '../StatusBadge';
 import { radius, size, space, useColors, weight } from '../theme';
 
@@ -17,6 +17,7 @@ export function ImportPicker({ itemId }: { itemId: string }) {
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [as, setAs] = useState<'take' | 'reference'>('take');
   const item = items.find((i) => i.id === itemId);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -28,7 +29,7 @@ export function ImportPicker({ itemId }: { itemId: string }) {
     setBusy(true);
     setError(null);
     try {
-      await toSong(item, songId);
+      await toSong(item, songId, as === 'reference');
       // Close this sheet, then open the song over the list (replacing would open the song as a sheet).
       router.dismiss();
       router.push({ pathname: '/song/[id]', params: { id: songId, tab: 'takes' } });
@@ -52,6 +53,15 @@ export function ImportPicker({ itemId }: { itemId: string }) {
       ListHeaderComponent={
         <View style={{ gap: space.md, paddingBottom: space.sm }}>
           <Body>Add "{item.name}" to:</Body>
+          <Segmented
+            options={[
+              { value: 'take', label: 'As a take' },
+              { value: 'reference', label: 'As a reference' },
+            ]}
+            value={as}
+            onChange={setAs}
+          />
+          {as === 'reference' ? <Body soft>A reference is the original recording of a cover, to learn it from. It stays out of Share mix.</Body> : null}
           <TextInput
             value={query}
             onChangeText={setQuery}

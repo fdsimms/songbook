@@ -128,10 +128,11 @@ export interface StemPlan {
 /**
  * One file per track in `trackIds` (those with clips, in the song's order), every one starting at the
  * song's start and running as long as the longest, so they line up wherever they're dropped. Mute and
- * solo don't apply: these tracks were picked. Null when none of them has a clip.
+ * solo don't apply: these tracks were picked. Reference tracks are left out. Null when none of them has a clip.
  */
 export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSound): { stems: StemPlan[]; length: number } | null {
-  const chosen = song.tracks.filter((t) => trackIds.includes(t.id) && t.clips.length > 0);
+  // A reference (a cover's original recording) never leaves the app (src/core/cover.ts).
+  const chosen = song.tracks.filter((t) => trackIds.includes(t.id) && t.clips.length > 0 && !t.reference);
   if (chosen.length === 0) return null;
   const schedule = scheduleOf(song);
   let length = songLength(song);
@@ -169,7 +170,7 @@ export interface MergePlan {
  * were chosen to be merged), shifted so the first clip starts at 0. Null when they have no clips.
  */
 export function mergePlan(song: Song, trackIds: readonly string[]): MergePlan | null {
-  const chosen = song.tracks.filter((t) => trackIds.includes(t.id) && t.clips.length > 0);
+  const chosen = song.tracks.filter((t) => trackIds.includes(t.id) && t.clips.length > 0 && !t.reference);
   if (chosen.length === 0) return null;
   const start = Math.min(...chosen.flatMap((t) => t.clips.map((c) => c.start)));
   const alone: Song = {

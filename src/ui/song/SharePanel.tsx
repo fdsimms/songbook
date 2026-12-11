@@ -2,15 +2,18 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { failureText } from '../../core/failure';
 import { dbLabel, type MixLoudness, type MixReport, type StemSound } from '../../core/mixdown';
+import { sectionLabels } from '../../core/sectionClip';
 import type { Settings, Song } from '../../core/types';
-import { shareMix, shareStems } from '../../state/share';
+import { shareMix, shareSection, shareStems, type MixShareResult } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import { Body, Button, Card, Icon, Label, PanelHeader, Segmented } from '../kit';
 import { size, space, tabular, trackColors, useColors, weight } from '../theme';
 
 /**
- * Sharing from Layers: the whole mix at the loudness picked (src/core/mixdown.ts `masterPlan`), or each
- * track as a file of its own (`stemsPlan`). The choices are remembered in Settings.
+ * Sharing from Layers: the whole mix at the loudness picked (src/core/mixdown.ts `masterPlan`), each
+ * track as a file of its own (`stemsPlan`), or one section as an alarm sound (src/core/sectionClip.ts),
+ * at the same loudness as the mix. The choices are remembered in Settings. Reference tracks (a cover's
+ * original recording) are never offered.
  */
 
 const LOUDNESS_HINT: Record<MixLoudness, string> = {
@@ -40,13 +43,14 @@ export function SharePanel({
   onClose: () => void;
 }) {
   const c = useColors();
-  const [mode, setMode] = useState<'mix' | 'stems'>('mix');
+  const [mode, setMode] = useState<'mix' | 'stems' | 'alarm'>('mix');
   // Muted tracks start unpicked: they aren't part of the song as it sounds.
-  const [picked, setPicked] = useState<string[]>(() => song.tracks.filter((t) => !t.muted && t.clips.length > 0).map((t) => t.id));
+  const [picked, setPicked] = useState<string[]>(() => song.tracks.filter((t) => !t.muted && !t.reference && t.clips.length > 0).map((t) => t.id));
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [report, setReport] = useState<MixReport | null>(null);
-  const withClips = song.tracks.filter((t) => t.clips.length > 0);
+  const withClips = song.tracks.filter((t) => t.clips.length > 0 && !t.reference);
+  const labels = sectionLabels(song.sections);
   const chosen = withClips.filter((t) => picked.includes(t.id));
 
   async function run(work: () => Promise<void>, failure: string) {
@@ -62,9 +66,10 @@ export function SharePanel({
     }
   }
 
-  const share = () =>
+  const shareWith = (make: () => Promise<MixShareResult>) =>
     run(async () => {
-      const result = await shareMix(song, storage!, settings);
+      setReport(null);
+      const result = await make();
       if (result.ok) setReport(result.report);
       else setNote(result.reason);
     }, "Couldn't make the mix.");
@@ -75,6 +80,23 @@ export function SharePanel({
       if (!result.ok) setNote(result.reason);
     }, "Couldn't make the track files.");
 
+  const loudness = (
+    <Choice label="Loudness" hint={LOUDNESS_HINT[settings.mixLoudness]}>
+      <Segmented
+        options={[
+          { value: 'asis', label: 'As mixed' },
+          { value: 'streaming', label: 'Streaming' },
+          { value: 'loud', label: 'Loud' },
+        ]}
+        value={settings.mixLoudness}
+        onChange={(mixLoudness) => {
+          setReport(null);
+          void updateSettings({ mixLoudness });
+        }}
+      />
+    </Choice>
+  );
+
   return (
     <Card style={{ padding: space.lg, gap: space.md }}>
       <PanelHeader kind="Share" onClose={onClose} />
@@ -82,30 +104,19 @@ export function SharePanel({
         options={[
           { value: 'mix', label: 'The mix' },
           { value: 'stems', label: 'Each track' },
+          { value: 'alarm', label: 'Alarm sound' },
         ]}
         value={mode}
         onChange={(m) => {
           setMode(m);
           setNote(null);
+          setReport(null);
         }}
       />
 
       {mode === 'mix' ? (
         <>
-          <Choice label="Loudness" hint={LOUDNESS_HINT[settings.mixLoudness]}>
-            <Segmented
-              options={[
-                { value: 'asis', label: 'As mixed' },
-                { value: 'streaming', label: 'Streaming' },
-                { value: 'loud', label: 'Loud' },
-              ]}
-              value={settings.mixLoudness}
-              onChange={(mixLoudness) => {
-                setReport(null);
-                void updateSettings({ mixLoudness });
-              }}
-            />
-          </Choice>
+          {loudness}
           <Choice label="File">
             <Segmented
               options={[
@@ -117,7 +128,25 @@ export function SharePanel({
             />
           </Choice>
           {note ? <Body>{note}</Body> : null}
-          <Button title="Share mix" icon="square.and.arrow.up" kind="primary" busy={busy} disabled={disabled || !storage} onPress={() => void share()} />
+          <Button title="Share mix" icon="square.and.arrow.up" kind="primary" busy={busy} disabled={disabled || !storage} onPress={() => void shareWith(() => shareMix(song, storage!, settings))} />
+          {report ? <LastMix report={report} /> : null}
+        </>
+      ) : mode === 'alarm' ? (
+        <>
+          <Body soft>One section as a clip of up to 29 seconds that fades out at its end, to use as an alarm sound in dundundun.</Body>
+          {loudness}
+          {song.sections.length === 0 ? <Body>Add a section to share part of the song as an alarm sound.</Body> : null}
+          {song.sections.map((section, i) => (
+            <Button
+              key={section.id}
+              title={`Share ${labels[i]}`}
+              icon="square.and.arrow.up"
+              busy={busy}
+              disabled={disabled || !storage}
+              onPress={() => void shareWith(() => shareSection(song, section, labels[i], storage!, settings))}
+            />
+          ))}
+          {note ? <Body>{note}</Body> : null}
           {report ? <LastMix report={report} /> : null}
         </>
       ) : (

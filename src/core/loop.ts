@@ -194,7 +194,7 @@ export function songSegments(schedule: readonly ScheduledClip[]): Segment[] {
 }
 
 /** The part of a clip that falls inside [from, to) on the timeline, or null when none (or too little) does. */
-function within(c: ScheduledClip, from: number, to: number): { start: number; offset: number; length: number } | null {
+export function within(c: ScheduledClip, from: number, to: number): { start: number; offset: number; length: number } | null {
   const start = Math.max(c.start, from);
   const end = Math.min(c.start + c.length, to);
   if (end - start < MIN_CLIP / 5) return null;

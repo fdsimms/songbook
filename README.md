@@ -9,6 +9,7 @@ synth.
 
 - **Songs** hold lyrics, chords, key, tempo, notes and a status (idea, writing, demo, done). Search
   finds a song by its title, tags or any line of its lyrics.
+- **Covers**: mark a song as a cover in Song details and give it an artist and the key the original is in. The song list can show just originals or just covers, and a cover's artist is searchable and printed on its chord sheet. A recording of the original can be added as a **reference**, from the music library (songs you own, not ones Apple Music protects) or by sharing it to Tinpan and choosing As a reference. It plays with speed and key like a take. In Layers it sits on a reference track that you can loop a section of and record along with, and it's left out of Share mix and Merge tracks.
 - **Takes** are every recording made for a song, like a voice memo list. Star the good ones, add a
   note, and show only the starred ones. Mark a moment ("great line") while a take records or plays:
   marks show on the take and on its clips in Layers, and tapping one plays from there. Compare two
@@ -54,6 +55,8 @@ synth.
   with a limiter holding the loudest moments under -1 dB, and says how loud it came out.
 - **Stems**: each track as its own 32-bit float WAV, all starting at the song's start, as they sound in
   the mix or as recorded, sent together in one share sheet for finishing in another app.
+- **Alarm sound**: one section as a clip of up to 29 seconds that fades out at its end, at the mix's
+  loudness, to share to dundundun as an alarm sound.
 - **Tuner**: a chromatic tuner for a guitar or a voice, in the song screen's More menu.
 - **Hear yourself** in wired headphones while recording, when that's on in Settings.
 - **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start

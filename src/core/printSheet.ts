@@ -28,8 +28,9 @@ function lineHtml(raw: string, chordText: (chord: string) => string): string {
   return `<div class="line">${pieces.join('')}</div>`;
 }
 
-export function chordSheetHtml(song: Pick<Song, 'title' | 'key' | 'bpm' | 'capo' | 'lyrics'>, chordText: (chord: string) => string = (c) => c): string {
+export function chordSheetHtml(song: Pick<Song, 'title' | 'key' | 'bpm' | 'capo' | 'lyrics' | 'kind' | 'artist'>, chordText: (chord: string) => string = (c) => c): string {
   const facts = [
+    song.kind === 'cover' && song.artist?.trim() ? song.artist.trim() : null,
     song.key.trim() ? `Key of ${song.key.trim()}` : null,
     capoOf(song.capo) > 0 ? `Capo ${capoOf(song.capo)}` : null,
     song.bpm ? `${song.bpm} BPM` : null,
