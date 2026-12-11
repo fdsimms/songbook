@@ -133,6 +133,8 @@ final class TrackChain {
     distortion.wetDryMix = Float(max(0, min(100, m.distortionMix)))
 
     filter.bypass = !m.filterOn
+    // Unconfirmed without a build: Apple's docs list bandwidth as the setting for a resonant low-pass,
+    // and this reads it as how sharp the resonance is. If Resonance changes nothing, this is why.
     filter.bands[0].bandwidth = Float(max(0.05, min(5, m.filterBandwidth)))
     sweepHigh = max(20, min(20000, m.filterFrequency))
     sweepLow = max(20, min(20000, m.filterSweepLow))
@@ -173,6 +175,7 @@ final class TrackChain {
     filter.bands[0].frequency = Float(sweepLow * pow(sweepHigh / sweepLow, position))
   }
 
+  /// Picked from Apple's preset names, not by ear (src/core/effects.ts `DISTORTION_PRESET` says which is which).
   static func distortionPreset(_ name: String) -> AVAudioUnitDistortionPreset {
     switch name {
     case "multiDecimated2": return .multiDecimated2
@@ -798,7 +801,8 @@ public class SongAudioModule: Module {
     guard rate > 0,
           let outFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: rate, channels: 1, interleaved: true),
           let converter = AVAudioConverter(from: inFormat, to: outFormat) else { throw SamplesFailedException() }
-    // Mixes every channel into the one, rather than keeping only the first.
+    // Mixes every channel into the one, rather than keeping only the first. Unconfirmed without a build
+    // that a converter mixes stereo down to mono this way; a mono recording (the iPhone's own) doesn't need it.
     converter.downmix = true
     let first = max(0, min(source.length, AVAudioFramePosition(from * inFormat.sampleRate)))
     let end = length > 0 ? min(source.length, first + AVAudioFramePosition(length * inFormat.sampleRate)) : source.length

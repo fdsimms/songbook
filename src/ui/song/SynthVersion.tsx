@@ -54,9 +54,9 @@ export function SynthVersion({
   const live = useRef(true);
   useEffect(
     () => () => {
-      // Closing the take stops the work; nothing is half-added, since the take is added only at the end.
+      // Closing the take (or the song) doesn't stop the work: the new take is still added when it's done,
+      // through `change`, which saves the song as it is then. Only Stop cancels.
       live.current = false;
-      stop.current = true;
     },
     [],
   );

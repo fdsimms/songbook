@@ -1,4 +1,5 @@
 import { SongAudio } from '../../modules/song-audio';
+import { errorDetail } from '../core/failure';
 import { pcmFromBase64, pcmToBase64 } from '../core/pcm';
 import {
   ANALYSIS_RATE,
@@ -100,5 +101,5 @@ async function saveAsTake(song: Song, samples: Float32Array, name: string, note:
 
 function failed(e: unknown): MakeResult {
   if (e instanceof Cancelled) return { ok: false, cancelled: true };
-  return { ok: false, reason: e instanceof Error ? e.message : String(e) };
+  return { ok: false, reason: errorDetail(e) };
 }
