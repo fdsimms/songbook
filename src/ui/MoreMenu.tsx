@@ -15,8 +15,26 @@ export interface MenuItem {
 /**
  * A button that opens a short list of actions: the system's action sheet on iPhone and the Mac (a
  * popover from the button on the Mac and iPad), and a small list under the button elsewhere (the web preview).
+ * The button is an icon, or whatever `trigger` draws given the function that opens the menu; `title`
+ * heads the action sheet.
  */
-export function MoreMenu({ items, label, icon = 'ellipsis.circle', fallback = 'â‹¯', color }: { items: MenuItem[]; label: string; icon?: SFSymbol; fallback?: string; color?: string }) {
+export function MoreMenu({
+  items,
+  label,
+  icon = 'ellipsis.circle',
+  fallback = 'â‹¯',
+  color,
+  title,
+  trigger,
+}: {
+  items: MenuItem[];
+  label: string;
+  icon?: SFSymbol;
+  fallback?: string;
+  color?: string;
+  title?: string;
+  trigger?: (open: () => void) => React.ReactNode;
+}) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const anchor = useRef<HostInstance>(null);
@@ -33,6 +51,7 @@ export function MoreMenu({ items, label, icon = 'ellipsis.circle', fallback = 'â
     const handle = anchor.current ? findNodeHandle(anchor.current) : null;
     ActionSheetIOS.showActionSheetWithOptions(
       {
+        title,
         options: [...titles, 'Cancel'],
         cancelButtonIndex: titles.length,
         destructiveButtonIndex: destructive,
@@ -47,7 +66,7 @@ export function MoreMenu({ items, label, icon = 'ellipsis.circle', fallback = 'â
 
   return (
     <View ref={anchor} collapsable={false}>
-      <IconButton icon={icon} label={label} color={color ?? c.accent} onPress={show} fallback={fallback} />
+      {trigger ? trigger(show) : <IconButton icon={icon} label={label} color={color ?? c.accent} onPress={show} fallback={fallback} />}
       {Platform.OS !== 'ios' ? (
         <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
           <Pressable style={{ flex: 1 }} onPress={() => setOpen(false)} accessibilityLabel="Close the menu">

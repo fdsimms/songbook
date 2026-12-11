@@ -9,7 +9,8 @@ import { addTrack, editTrack, newTrack, nextTrackName, removeClip, removeTrack, 
 import { barBeat, fadesOf, formatTenths, formatTime, moveClip, rulerStep, setFade, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
-import { shareMix } from '../../state/share';
+import { shareMix, shareSection } from '../../state/share';
+import { ShareMixButton, type SharePick } from './ShareMixButton';
 import { MergePanel } from './MergePanel';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
@@ -74,12 +75,12 @@ export function LayersPane({
   const [sharing, setSharing] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
 
-  async function share() {
+  async function share(pick: SharePick) {
     if (!storage) return;
     setSharing(true);
     setShareNote(null);
     try {
-      const result = await shareMix(song, storage, settings);
+      const result = pick ? await shareSection(song, pick.section, pick.label, storage, settings) : await shareMix(song, storage, settings);
       if (!result.ok) setShareNote(result.reason);
     } catch (e) {
       setShareNote(failureText("Couldn't make the mix.", e));
@@ -152,7 +153,7 @@ export function LayersPane({
               disabled={running}
               onPress={() => change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true })}
             />
-            <Button title="Share mix" icon="square.and.arrow.up" small busy={sharing} disabled={running || song.tracks.length === 0} onPress={() => void share()} />
+            <ShareMixButton sections={song.sections} busy={sharing} disabled={running || song.tracks.length === 0} onShare={(pick) => void share(pick)} />
           </View>
           <Stepper
             compact
