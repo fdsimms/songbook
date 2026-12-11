@@ -1,7 +1,7 @@
-import { mergeSong } from './merge';
-import { newId } from './id';
+import { mergeConflict, mergeSong } from './merge';
+import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
-import { parseSong, serializeSong, summarize, takeFile } from './song';
+import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './song';
 import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
 import { trashedFile } from './trash';
@@ -37,6 +37,25 @@ export interface Files {
   move(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
   exists(path: string): Promise<boolean>;
+  /**
+   * The text of each version iCloud kept aside because two devices saved the file while out of touch
+   * (NSFileVersion's unresolved conflicts). Absent, or empty, where there's no iCloud.
+   */
+  conflicts?(path: string): Promise<string[]>;
+  /** Marks those versions dealt with, so iCloud stops keeping them. */
+  resolveConflicts?(path: string): Promise<void>;
+}
+
+/**
+ * Saving a song whose file is gone: it was deleted (or moved to Recently Deleted) on another device
+ * while this one had it open. Writing it would bring back a song without its recordings, which stay
+ * in Recently Deleted, so the save is refused and the person is told where to find it.
+ */
+export class SongGoneError extends Error {
+  constructor() {
+    super('It was deleted on another device. Bring it back from Recently Deleted in Settings to keep working on it.');
+    this.name = 'SongGoneError';
+  }
 }
 
 export const DELETED = 'Recently Deleted';
@@ -48,6 +67,8 @@ export const SCRAPS = 'Scraps';
  */
 export const AUDIO_FILE = /\.(m4a|caf|wav|aif|aiff|mp3|aac|flac)$/i;
 const SONG_FILE = 'song.json';
+/** A recording the engine was writing (`SongAudioModule.swift` `record`), as it's named in the temporary folder. */
+const LEFT_RECORDING = /^take-[\w-]+\.(m4a|caf)$/i;
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
@@ -124,27 +145,80 @@ export class Library {
   }
 
   async listSongs(): Promise<SongList> {
-    const names = (await this.files.list(this.root)).filter((n) => n !== DELETED && n !== SETLISTS && n !== SCRAPS && !n.startsWith('.'));
+    // A loose file someone left in the folder (a recording dragged in from Finder) isn't a song that
+    // hasn't downloaded yet. Song folders are named by id, which never has a dot.
+    const names = (await this.files.list(this.root)).filter((n) => n !== DELETED && n !== SETLISTS && n !== SCRAPS && !n.startsWith('.') && !n.includes('.'));
     let unreadable = 0;
-    const songs: SongSummary[] = [];
+    const found: { name: string; song: Song }[] = [];
     await Promise.all(
       names.map(async (name) => {
         try {
           const text = await this.files.readText(join(this.root, name, SONG_FILE));
           if (text === null) throw new Error('missing');
-          songs.push(summarize(parseSong(text)));
+          found.push({ name, song: parseSong(text) });
         } catch {
           unreadable++;
         }
       }),
     );
+    const songs: SongSummary[] = [];
+    const named = new Set(found.filter((f) => f.name === f.song.id).map((f) => f.song.id));
+    for (const f of found.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (f.name === f.song.id) {
+        songs.push(summarize(f.song));
+        continue;
+      }
+      // A folder renamed or duplicated in Finder: every path here is the song's id, so put it back
+      // under one (a copy gets an id of its own) rather than list a song that can't be opened.
+      try {
+        songs.push(summarize(await this.repairFolder(f.name, f.song, named)));
+      } catch {
+        unreadable++;
+      }
+    }
     songs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     return { songs, unreadable };
   }
 
+  /** Moves a song folder whose name isn't its song's id to one that is, making a copy a song of its own. */
+  private async repairFolder(name: string, song: Song, named: Set<string>): Promise<Song> {
+    let fixed = song;
+    if (named.has(song.id) || (await this.files.exists(this.folder(song.id)))) {
+      fixed = { ...song, id: newId() };
+      await this.files.writeText(join(this.root, name, SONG_FILE), serializeSong(fixed));
+    }
+    await this.files.move(join(this.root, name), this.folder(fixed.id));
+    named.add(fixed.id);
+    return fixed;
+  }
+
+  /**
+   * The song, with any versions iCloud kept aside as conflicts merged in first (`mergeConflict`), so
+   * what was saved on a device while it was out of touch is never left where nothing reads it.
+   */
   async loadSong(id: string): Promise<Song | null> {
-    const text = await this.files.readText(join(this.folder(id), SONG_FILE));
-    return text === null ? null : parseSong(text);
+    const path = join(this.folder(id), SONG_FILE);
+    const text = await this.files.readText(path);
+    if (text === null) return null;
+    return (await this.settleConflicts(path, parseSong(text))) ?? parseSong(text);
+  }
+
+  /** Merges the file's conflict versions into `song`, writes the result and resolves them; null when there are none. */
+  private async settleConflicts(path: string, song: Song): Promise<Song | null> {
+    const versions = (await this.files.conflicts?.(path)) ?? [];
+    if (versions.length === 0) return null;
+    let merged = song;
+    for (const text of versions) {
+      try {
+        const other = parseSong(text);
+        if (other.id === song.id) merged = mergeConflict(merged, other);
+      } catch {
+        // A damaged version adds nothing.
+      }
+    }
+    await this.files.writeText(path, serializeSong(merged));
+    await this.files.resolveConflicts?.(path);
+    return merged;
   }
 
   /**
@@ -154,20 +228,25 @@ export class Library {
    */
   async saveSong(song: Song, base: Song | null): Promise<Song> {
     const dir = this.folder(song.id);
-    await this.files.makeDir(dir);
+    const path = join(dir, SONG_FILE);
     let toWrite = song;
     if (base) {
-      const text = await this.files.readText(join(dir, SONG_FILE));
-      if (text !== null) {
-        try {
-          const onDisk = parseSong(text);
-          if (onDisk.updatedAt !== base.updatedAt) toWrite = mergeSong(base, song, onDisk);
-        } catch {
-          // A damaged file on disk: ours is the better copy.
-        }
+      const text = await this.files.readText(path);
+      // Gone since this screen loaded it: deleted on the other device. Never write it back.
+      if (text === null) throw new SongGoneError();
+      try {
+        const parsed = parseSong(text);
+        const onDisk = (await this.settleConflicts(path, parsed)) ?? parsed;
+        // Compared by what's in it, not by `updatedAt`: a merge keeps the later of two devices' times,
+        // and a file edited by hand may keep its old one, so an equal time doesn't mean an equal song.
+        if (serializeSong(onDisk) !== serializeSong(base)) toWrite = mergeSong(base, song, onDisk);
+      } catch {
+        // A damaged file on disk: ours is the better copy.
       }
+    } else {
+      await this.files.makeDir(dir);
     }
-    await this.files.writeText(join(dir, SONG_FILE), serializeSong(toWrite));
+    await this.files.writeText(path, serializeSong(toWrite));
     return toWrite;
   }
 
@@ -227,17 +306,25 @@ export class Library {
     const trash = join(this.root, DELETED);
     await this.files.makeDir(trash);
     const to = join(trash, id);
-    if (await this.files.exists(to)) await this.files.remove(to);
+    if (await this.files.exists(to)) {
+      // Deleted before (on this device or the other) and still there: keep its recordings, which this
+      // copy may not have, beside it under a name of its own. It's still listed and can be brought back.
+      await this.files.move(to, join(trash, `${id}-${newId()}`));
+    }
     await this.files.move(this.folder(id), to);
   }
 
-  async deletedSongs(): Promise<SongSummary[]> {
+  /**
+   * The songs in Recently Deleted, each with `folder`, the name of its folder there: a song deleted
+   * twice keeps both copies (`deleteSong`), so the name, not the id, says which one is meant.
+   */
+  async deletedSongs(): Promise<(SongSummary & { folder: string })[]> {
     const trash = join(this.root, DELETED);
-    const out: SongSummary[] = [];
+    const out: (SongSummary & { folder: string })[] = [];
     for (const name of await this.files.list(trash)) {
       try {
         const text = await this.files.readText(join(trash, name, SONG_FILE));
-        if (text !== null) out.push(summarize(parseSong(text)));
+        if (text !== null) out.push({ ...summarize(parseSong(text)), folder: name });
       } catch {
         // Skip a damaged one; it can still be found in Files.
       }
@@ -245,16 +332,43 @@ export class Library {
     return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
-  async restoreSong(id: string): Promise<void> {
-    await this.files.move(join(this.root, DELETED, id), this.folder(id));
+  /**
+   * Brings a deleted song back from its folder in Recently Deleted. When a song with its id is in the
+   * list already (the other copy of one deleted twice, or one saved back by an older build), this one
+   * comes back as a song of its own rather than failing.
+   */
+  async restoreSong(folder: string): Promise<void> {
+    const from = join(this.root, DELETED, folder);
+    const text = await this.files.readText(join(from, SONG_FILE));
+    const song = text === null ? null : parseSong(text);
+    const id = song?.id ?? folder;
+    if (!(await this.files.exists(this.folder(id)))) {
+      await this.files.move(from, this.folder(id));
+      return;
+    }
+    const copy = { ...song!, id: newId() };
+    await this.files.writeText(join(from, SONG_FILE), serializeSong(copy));
+    await this.files.move(from, this.folder(copy.id));
   }
 
   /**
-   * Deletes for good the deleted songs given: the ones the person was shown, never the whole folder,
-   * which may hold a song the other device deleted since (synced in unseen).
+   * Deletes for good the deleted songs given, by folder: the ones the person was shown, never the
+   * whole folder, which may hold a song the other device deleted since (synced in unseen).
    */
-  async emptyDeleted(ids: readonly string[]): Promise<void> {
-    for (const id of ids) await this.files.remove(join(this.root, DELETED, id));
+  async emptyDeleted(folders: readonly string[]): Promise<void> {
+    for (const folder of folders) await this.files.remove(join(this.root, DELETED, folder));
+  }
+
+  /**
+   * Removes a song that was made and never changed (New song, then straight back), so leaving one
+   * doesn't leave an empty "Untitled song" in the list. Reads the file first: one changed on the other
+   * device since is kept.
+   */
+  async discardIfUntouched(id: string): Promise<boolean> {
+    const song = await this.loadSong(id).catch(() => null);
+    if (!song || !isUntouched(song)) return false;
+    await this.files.remove(this.folder(id));
+    return true;
   }
 
   /** The absolute path of a file in the rummage bin (`Scrap.audio` is a bare file name). */
@@ -262,9 +376,14 @@ export class Library {
     return join(this.root, SCRAPS, file);
   }
 
-  /** Every scrap in the rummage bin, newest first, and how many files couldn't be read (still downloading, or damaged). */
-  async listScraps(): Promise<{ scraps: Scrap[]; unreadable: number }> {
-    const names = (await this.files.list(join(this.root, SCRAPS))).filter((n) => n.endsWith('.json') && !n.startsWith('.'));
+  /**
+   * Every scrap in the rummage bin, newest first, and how many files couldn't be read (still
+   * downloading, or damaged). A recording with no `.json` beside it (its details failed to save) is
+   * listed too, as a scrap of its own in `found`, for the caller to measure and save.
+   */
+  async listScraps(): Promise<{ scraps: Scrap[]; unreadable: number; found: Scrap[] }> {
+    const all = (await this.files.list(join(this.root, SCRAPS))).filter((n) => !n.startsWith('.'));
+    const names = all.filter((n) => n.endsWith('.json'));
     let unreadable = 0;
     const scraps: Scrap[] = [];
     await Promise.all(
@@ -278,8 +397,47 @@ export class Library {
         }
       }),
     );
+    const ids = new Set(names.map((n) => n.replace(/\.json$/, '')));
+    const heard = new Set(scraps.flatMap((s) => (s.audio ? [s.audio] : [])));
+    const found = all
+      .filter((n) => AUDIO_FILE.test(n) && !heard.has(n) && !ids.has(n.replace(/\.\w+$/, '')))
+      .map((n) => {
+        const id = n.replace(/\.\w+$/, '');
+        const at = (idTime(id) ?? new Date(0)).toISOString();
+        return { version: 1 as const, id, text: '', tags: [], audio: n, duration: 0, createdAt: at, updatedAt: at, usedIn: [] };
+      });
+    scraps.push(...found);
     scraps.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return { scraps, unreadable };
+    return { scraps, unreadable, found };
+  }
+
+  /** The scrap as its file has it now, or null when it's gone (deleted on another device). */
+  async loadScrap(id: string): Promise<Scrap | null> {
+    const text = await this.files.readText(this.scrapPath(`${id}.json`));
+    if (text === null) return null;
+    try {
+      return parseScrap(text);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Moves recordings left in the temporary folder into the rummage bin, one scrap each: the app was
+   * closed while recording, or a recording couldn't be moved into its song. `names` are what's in
+   * `tempDir`; only the engine's own recordings (`take-...`) are taken, never a cut or a mix.
+   * Returns the new scraps' file names, for the caller to measure and save (see `listScraps`).
+   */
+  async rescueRecordings(tempDir: string, names: readonly string[], now: Date): Promise<string[]> {
+    const out: string[] = [];
+    for (const name of names) {
+      if (!LEFT_RECORDING.test(name)) continue;
+      const file = scrapAudioFile(newId(now), /\.(\w+)$/.exec(name)?.[1] ?? 'm4a');
+      await this.files.makeDir(join(this.root, SCRAPS));
+      await this.files.move(join(tempDir, name), this.scrapPath(file));
+      out.push(file);
+    }
+    return out;
   }
 
   async saveScrap(scrap: Scrap): Promise<void> {
@@ -341,7 +499,8 @@ export class Library {
     let toWrite = setlist;
     if (base) {
       const onDisk = await this.loadSetlist(setlist.id);
-      if (onDisk && onDisk.updatedAt !== base.updatedAt) toWrite = mergeSetlist(base, setlist, onDisk);
+      // By what's in it, as `saveSong` does: a merge keeps the later of the two devices' times.
+      if (onDisk && serializeSetlist(onDisk) !== serializeSetlist(base)) toWrite = mergeSetlist(base, setlist, onDisk);
     }
     await this.files.writeText(this.setlistPath(setlist.id), serializeSetlist(toWrite));
     return toWrite;
@@ -358,6 +517,8 @@ export class Library {
  */
 export class MemoryFiles implements Files {
   readonly data = new Map<string, string>();
+  /** Conflict versions of a file (`Files.conflicts`), for tests. */
+  readonly conflictData = new Map<string, string[]>();
   private dirs = new Set<string>();
 
   private children(dir: string): string[] {
@@ -402,6 +563,12 @@ export class MemoryFiles implements Files {
         this.dirs.add(n);
       }
     }
+  }
+  async conflicts(path: string): Promise<string[]> {
+    return this.conflictData.get(path) ?? [];
+  }
+  async resolveConflicts(path: string): Promise<void> {
+    this.conflictData.delete(path);
   }
   async remove(path: string): Promise<void> {
     for (const p of [...this.data.keys()]) if (p === path || p.startsWith(path + '/')) this.data.delete(p);

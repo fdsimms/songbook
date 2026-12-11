@@ -160,7 +160,7 @@ export function IconButton({
  * A value with a stepper under it that moves it in steps (a clip's position, the playback speed): the
  * buttons sit side by side in one rounded group, smaller than a full button, so several rows fit a panel.
  */
-export function NudgeRow({ label, value, buttons }: { label: string; value: string; buttons: { title: string; onPress: () => void; label: string }[] }) {
+export function NudgeRow({ label, value, buttons, disabled }: { label: string; value: string; buttons: { title: string; onPress: () => void; label: string }[]; disabled?: boolean }) {
   const c = useColors();
   return (
     <View style={{ gap: space.xs + 2 }}>
@@ -168,21 +168,26 @@ export function NudgeRow({ label, value, buttons }: { label: string; value: stri
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
         <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{value}</Text>
       </View>
-      <Stepper buttons={buttons} />
+      <Stepper buttons={buttons} disabled={disabled} />
     </View>
   );
 }
 
-/** Buttons side by side in one rounded group, for moving a value in steps. `compact` sizes it for the end of a row. */
-export function Stepper({ buttons, compact }: { buttons: { title: string; onPress: () => void; label: string }[]; compact?: boolean }) {
+/**
+ * Buttons side by side in one rounded group, for moving a value in steps. `compact` sizes it for the
+ * end of a row; `disabled` greys it out (a change that couldn't be heard until the next Play).
+ */
+export function Stepper({ buttons, compact, disabled }: { buttons: { title: string; onPress: () => void; label: string }[]; compact?: boolean; disabled?: boolean }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, overflow: 'hidden' }}>
+    <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, overflow: 'hidden', opacity: disabled ? 0.4 : 1 }}>
       {buttons.map((b, i) => (
         <Pressable
           key={b.title}
           accessibilityRole="button"
           accessibilityLabel={b.label}
+          accessibilityState={{ disabled: !!disabled }}
+          disabled={disabled}
           onPress={() => {
             tap();
             b.onPress();
@@ -315,7 +320,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
 }
 
 /** A row of small choices that scrolls sideways when there are many. */
-export function Chips<T extends string | number>({ options, value, onPick, label }: { options: { value: T; title: string }[]; value: T | null; onPick: (v: T) => void; label: (title: string) => string }) {
+export function Chips<T extends string | number>({ options, value, onPick, label, disabled }: { options: { value: T; title: string }[]; value: T | null; onPick: (v: T) => void; label: (title: string) => string; disabled?: boolean }) {
   const c = useColors();
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs }}>
@@ -325,13 +330,14 @@ export function Chips<T extends string | number>({ options, value, onPick, label
           <Pressable
             key={String(o.value)}
             accessibilityRole="button"
-            accessibilityState={{ selected: on }}
+            accessibilityState={{ selected: on, disabled: !!disabled }}
             accessibilityLabel={label(o.title)}
+            disabled={disabled}
             onPress={() => {
               tap();
               onPick(o.value);
             }}
-            style={{ minHeight: 34, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? c.accent : c.fill }}
+            style={{ minHeight: 34, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? c.accent : c.fill, opacity: disabled ? 0.4 : 1 }}
           >
             <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{o.title}</Text>
           </Pressable>

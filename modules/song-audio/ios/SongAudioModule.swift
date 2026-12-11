@@ -267,12 +267,22 @@ public class SongAudioModule: Module {
   private var observers: [NSObjectProtocol] = []
   /// Moves sweeping filters along with the timeline while the transport runs, 100 times a second.
   private var sweepTimer: Timer?
+  /// The section looping now (`setSweepLoop`), so a filter sweep follows song time round it the way the
+  /// music does (src/core/loop.ts `loopTime`), not the run time of the unrolled passes. 0 long is none.
+  private var sweepLoopStart: Double = 0
+  private var sweepLoopLength: Double = 0
+  /// What iOS reported for the output and input when the recording began, for placing it: a recording
+  /// ended by headphones disconnecting must be moved back by the delay it was made with.
+  private var recordRoute: [String: Any]?
+  /// Set once a write to the recording fails (the device is full), so it's ended only once.
+  private var writeFailed = false
 
   public func definition() -> ModuleDefinition {
     Name("SongAudio")
 
     /// `onLevel` { level: 0...1 } about 20 times a second while recording, for the meter.
-    /// `onStopped` { reason: "interrupted" | "route" } when iOS stopped the transport itself; call
+    /// `onStopped` { reason: "interrupted" | "route" | "storage" } when iOS stopped the transport itself,
+  /// or a recording ran out of space; call
     /// `stop()` to collect any recording it ended.
     /// `onSamples` { samples, rate } about 12 times a second while the tuner is on: the latest
     /// `tunerWindow` samples of the microphone at `rate`.
@@ -384,6 +394,12 @@ public class SongAudioModule: Module {
     AsyncFunction("record") { (startAt: Double, clicks: [ClickRecord], monitor: Bool, segments: [SegmentRecord], monitorTrack: String) throws in
       let name = "take-\(UUID().uuidString)"
       try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (NSTemporaryDirectory() as NSString).appendingPathComponent(name), monitor: monitor, monitorTrack: monitorTrack)
+    }.runOnQueue(.main)
+
+    /// The section the next play or record loops round, for filter sweeps (`moveSweeps`); 0 long for none.
+    AsyncFunction("setSweepLoop") { (start: Double, length: Double) in
+      self.sweepLoopStart = start
+      self.sweepLoopLength = max(0, length)
     }.runOnQueue(.main)
 
     /// Copies `length` seconds of the audio file at `path`, from `from` seconds in, to a new temporary
@@ -598,10 +614,11 @@ public class SongAudioModule: Module {
     let when = AVAudioTime(hostTime: host)
 
     // Each player's segments are queued in time order; JS never gives one player overlapping ones.
+    let faded = FadedPieces()
     for segment in segments.sorted(by: { $0.clip == $1.clip ? $0.at < $1.at : $0.clip < $1.clip }) {
       guard segment.clip >= 0, segment.clip < clips.count else { continue }
       let (player, file, _) = clips[segment.clip]
-      try Self.schedule(segment, on: player, from: file, startAt: startAt)
+      try Self.schedule(segment, on: player, from: file, startAt: startAt, faded: faded)
     }
 
     if let accent = accentClick, let beat = beatClick {
@@ -621,9 +638,13 @@ public class SongAudioModule: Module {
 
   // MARK: - Filter sweeps
 
-  /// Sets every sweeping filter for where the timeline is now.
+  /// Sets every sweeping filter for where the timeline is now: in song time, so in a loop each pass
+  /// sweeps the way that part of the song does when it plays straight through.
   private func moveSweeps() {
-    let t = position()
+    var t = position()
+    if sweepLoopLength > 0, t >= sweepLoopStart {
+      t = sweepLoopStart + fmod(t - sweepLoopStart, sweepLoopLength)
+    }
     for (_, chain) in chains { chain.sweep(at: t) }
   }
 
@@ -752,6 +773,8 @@ public class SongAudioModule: Module {
     recordLock.lock()
     recordFile = file
     recordPath = path
+    recordRoute = Self.routeReport()
+    writeFailed = false
     recordRate = format.sampleRate
     firstSampleHost = nil
     recordedFrames = 0
@@ -773,11 +796,17 @@ public class SongAudioModule: Module {
     if firstSampleHost == nil {
       firstSampleHost = when.isHostTimeValid ? when.hostTime : mach_absolute_time()
     }
+    var failedNow = false
     do {
       try file.write(from: buffer)
       recordedFrames += AVAudioFramePosition(buffer.frameLength)
     } catch {
-      // A full disk: keep what was written.
+      // A full disk: nothing more can be written, so end the recording now, keeping what was, rather
+      // than let the timer run on over a recording that has stopped growing.
+      if !writeFailed {
+        writeFailed = true
+        failedNow = true
+      }
     }
     var peak: Float = 0
     if let data = buffer.floatChannelData {
@@ -792,6 +821,10 @@ public class SongAudioModule: Module {
       lastLevelAt = now
     }
     recordLock.unlock()
+    if failedNow {
+      DispatchQueue.main.async { [weak self] in self?.endByItself("storage") }
+      return
+    }
     if let level = send { sendEvent("onLevel", ["level": Double(min(1, level))]) }
   }
 
@@ -810,7 +843,8 @@ public class SongAudioModule: Module {
     recordPath = nil
     let duration = recordRate > 0 ? Double(recordedFrames) / recordRate : 0
     let first = firstSampleHost.map { startAt + rate * (AVAudioTime.seconds(forHostTime: $0) - AVAudioTime.seconds(forHostTime: startHost)) } ?? startAt
-    var out = Self.routeReport()
+    var out = recordRoute ?? Self.routeReport()
+    recordRoute = nil
     out["path"] = path
     out["duration"] = duration
     out["firstSampleAt"] = first
@@ -822,7 +856,12 @@ public class SongAudioModule: Module {
   /// that ramps (a piece of a fade, src/core/loop.ts `withFades`) is read into memory and scaled. Fade
   /// pieces are short, so that's never much. They're read through a file of their own, since the
   /// player may be reading `file` for the segments queued before.
-  static func schedule(_ segment: SegmentRecord, on player: AVAudioPlayerNode, from file: AVAudioFile, startAt: Double) throws {
+  ///
+  /// A loop hands over every pass up front (up to 200), and each pass repeats the same fade pieces, so
+  /// a scaled piece is kept in `faded` and queued again for the next pass rather than read and scaled
+  /// once per pass: that was a file opened and a buffer held for every piece of every pass. Queuing
+  /// one buffer many times on a player is what the metronome's clicks already do.
+  static func schedule(_ segment: SegmentRecord, on player: AVAudioPlayerNode, from file: AVAudioFile, startAt: Double, faded: FadedPieces) throws {
     let rate = file.processingFormat.sampleRate
     if segment.at + segment.length <= startAt || segment.length <= 0 { return }
     let into = max(0, startAt - segment.at)
@@ -835,21 +874,32 @@ public class SongAudioModule: Module {
       player.scheduleSegment(file, startingFrame: first, frameCount: AVAudioFrameCount(count), at: when)
       return
     }
+    let step = (segment.gainTo - segment.gainFrom) / max(1, segment.length * rate)
+    // The level where playback joins the segment, which is partway in when `startAt` falls inside it.
+    let start = segment.gainFrom + step * into * rate
+    let key = "\(file.url.path)|\(first)|\(count)|\(start)|\(step)"
+    if let kept = faded.buffers[key] {
+      player.scheduleBuffer(kept, at: when)
+      return
+    }
     let reader = try AVAudioFile(forReading: file.url)
     guard let buffer = AVAudioPCMBuffer(pcmFormat: reader.processingFormat, frameCapacity: AVAudioFrameCount(count)) else { return }
     reader.framePosition = first
     try reader.read(into: buffer, frameCount: AVAudioFrameCount(count))
     if let data = buffer.floatChannelData {
       let frames = Int(buffer.frameLength)
-      let step = (segment.gainTo - segment.gainFrom) / max(1, segment.length * rate)
-      // The level where playback joins the segment, which is partway in when `startAt` falls inside it.
-      let start = segment.gainFrom + step * into * rate
       for ch in 0..<Int(reader.processingFormat.channelCount) {
         let samples = data[ch]
         for i in 0..<frames { samples[i] *= Float(start + step * Double(i)) }
       }
     }
+    faded.buffers[key] = buffer
     player.scheduleBuffer(buffer, at: when)
+  }
+
+  /// The fade pieces already read and scaled for one play or mixdown (`schedule`), by file, range and level.
+  final class FadedPieces {
+    var buffers: [String: AVAudioPCMBuffer] = [:]
   }
 
   // MARK: - Cutting a file
@@ -1029,9 +1079,10 @@ public class SongAudioModule: Module {
       loaded.append((player, file))
       players.append(player)
     }
+    let faded = FadedPieces()
     for segment in segments.sorted(by: { $0.clip == $1.clip ? $0.at < $1.at : $0.clip < $1.clip }) {
       guard segment.clip >= 0, segment.clip < loaded.count, let entry = loaded[segment.clip] else { continue }
-      try schedule(segment, on: entry.player, from: entry.file, startAt: 0)
+      try schedule(segment, on: entry.player, from: entry.file, startAt: 0, faded: faded)
     }
 
     try engine.start()

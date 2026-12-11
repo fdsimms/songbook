@@ -39,6 +39,8 @@ const nativeFiles: Files | null = native
       move: (from, to) => native.move(from, to),
       remove: (path) => native.remove(path),
       exists: (path) => native.exists(path),
+      conflicts: (path) => native.conflicts(path),
+      resolveConflicts: (path) => native.resolveConflicts(path),
     }
   : null;
 
@@ -58,11 +60,14 @@ async function memoryFiles(): Promise<MemoryFiles> {
   return webFiles;
 }
 
-let folders: { local: string; icloud?: string; inbox?: string } | null = null;
-async function nativeFolders(): Promise<{ local: string; icloud?: string; inbox?: string }> {
+let folders: { local: string; icloud?: string; temp?: string; inbox?: string } | null = null;
+async function nativeFolders(): Promise<{ local: string; icloud?: string; temp?: string; inbox?: string }> {
   if (!folders && native) folders = await native.folders();
   return folders ?? { local: '/local' };
 }
+
+/** Whether this launch has already looked for recordings left in the temporary folder. */
+let rescued = false;
 
 function songsRoot(base: string): string {
   return join(base, 'Songs');
@@ -88,9 +93,21 @@ export async function openStorage(settings: Settings): Promise<Storage> {
   // in it there; on the device they get a folder of their own beside settings.json.
   const root = useCloud ? f.icloud! : songsRoot(f.local);
   await native.makeDir(root);
+  // Songs made while iCloud Drive was unavailable (signed out, or turned off for Tinpan) were kept on
+  // the device; now it's back, they join the rest instead of staying where the song list never looks.
+  if (useCloud) await moveSongs(nativeFiles, songsRoot(f.local), root).catch(() => undefined);
+  const library = new Library(nativeFiles, root);
+  // Recordings the engine was still writing when the app was closed, or that couldn't be moved into
+  // their song, wait in the temporary folder: put them in Scraps (`rescueRecordings`), once a launch,
+  // before anything records again.
+  if (!rescued && f.temp) {
+    rescued = true;
+    const temp = f.temp;
+    await library.rescueRecordings(temp, await native.list(temp), new Date()).catch(() => undefined);
+  }
   return {
     files: nativeFiles,
-    library: new Library(nativeFiles, root),
+    library,
     location: useCloud ? 'icloud' : 'device',
     iCloudAvailable: !!f.icloud,
     localRoot: f.local,

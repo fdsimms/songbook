@@ -1,6 +1,7 @@
 import { newId } from './id';
 import { capoOf, lyricTextLines } from './chords';
 import { parseEffects } from './effects';
+import { MIN_CLIP } from './timeline';
 import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
 
 /**
@@ -8,12 +9,15 @@ import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, typ
  * to `now`, so a screen can hold the song in state and save whatever comes back.
  */
 
+/** A song's title when it has none: a new song's, and one whose title was cleared. */
+export const UNTITLED = 'Untitled song';
+
 export function newSong(title: string, now: Date): Song {
   const at = now.toISOString();
   return {
     version: 1,
     id: newId(now),
-    title: title.trim() || 'Untitled',
+    title: title.trim() || UNTITLED,
     status: 'idea',
     key: '',
     bpm: null,
@@ -43,6 +47,14 @@ export function editSong(
   if ('capo' in changes && !capoOf(changes.capo)) delete next.capo;
   else if ('capo' in changes) next.capo = capoOf(changes.capo);
   return touched(next, now);
+}
+
+/**
+ * A song nobody has done anything with since New song made it, so leaving it can take it away again
+ * (`Library.discardIfUntouched`). Any change at all (a title, a status, a tempo) counts.
+ */
+export function isUntouched(song: Song): boolean {
+  return song.updatedAt === song.createdAt && !song.lyrics.trim() && !song.notes.trim() && song.takes.length === 0 && song.tracks.length === 0 && !song.deletedTakes?.length;
 }
 
 /** The take's file path inside the song folder: lossless audio (ALAC) in an .m4a by default. */
@@ -124,7 +136,8 @@ export function layerAlongside(song: Song, fromTakeId: string, toTakeId: string,
   const clips: Clip[] = [];
   for (const track of song.tracks) {
     for (const c of track.clips) {
-      if (c.takeId !== fromTakeId || c.offset >= to.duration) continue;
+      // A piece too short to be a clip (the new take ends just inside this one) is left out.
+      if (c.takeId !== fromTakeId || c.offset >= to.duration - MIN_CLIP) continue;
       clips.push({ ...c, id: newId(now), takeId: toTakeId, length: Math.min(c.length, to.duration - c.offset) });
     }
   }
@@ -304,7 +317,7 @@ export function parseSong(text: string): Song {
   return {
     version: 1,
     id,
-    title: str(raw.title, 'Untitled'),
+    title: str(raw.title).trim() || UNTITLED,
     status,
     key: str(raw.key),
     bpm: typeof raw.bpm === 'number' && raw.bpm > 0 ? raw.bpm : null,

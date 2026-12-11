@@ -134,10 +134,23 @@ public class SongFilesModule: Module {
     }
 
     /// Moves a file or folder. Fails when something is already at `to`.
+    ///
+    /// Out of iCloud Drive (turning iCloud off in Settings), the item is downloaded in full first and
+    /// moved with `setUbiquitous(false, ...)`: a plain move would take a file this device has only as a
+    /// placeholder, and to iCloud a move out of its container is the same as deleting it on every device.
     AsyncFunction("move") { (from: String, to: String) throws in
       let source = URL(fileURLWithPath: from)
       let target = URL(fileURLWithPath: to)
       try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+      if Self.inICloud(source), !Self.inICloud(target) {
+        do {
+          try Self.downloadAll(source)
+          try FileManager.default.setUbiquitous(false, itemAt: source, destinationURL: target)
+        } catch {
+          throw FileException("move \(from) out of iCloud Drive", error)
+        }
+        return
+      }
       let coordinator = NSFileCoordinator(filePresenter: nil)
       var coordinationError: NSError?
       var moveError: Error?
@@ -164,6 +177,35 @@ public class SongFilesModule: Module {
       if let error = coordinationError ?? removeError { throw FileException("delete \(path)", error) }
     }
 
+    /// The text of each version of the file iCloud kept aside as a conflict: two devices saved it while
+    /// out of touch, and iCloud chose one as the file and kept the other here, where nothing else reads it.
+    AsyncFunction("conflicts") { (path: String) throws -> [String] in
+      let url = URL(fileURLWithPath: path)
+      guard let versions = NSFileVersion.unresolvedConflictVersionsOfItem(at: url), !versions.isEmpty else { return [] }
+      var out: [String] = []
+      for version in versions {
+        var coordinationError: NSError?
+        NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: version.url, options: [], error: &coordinationError) { readURL in
+          if let text = try? String(contentsOf: readURL, encoding: .utf8) { out.append(text) }
+        }
+      }
+      return out
+    }
+
+    /// Marks the file's conflict versions dealt with (their content has been merged into the file) and
+    /// removes them, so iCloud stops keeping them.
+    AsyncFunction("resolveConflicts") { (path: String) throws in
+      let url = URL(fileURLWithPath: path)
+      guard let versions = NSFileVersion.unresolvedConflictVersionsOfItem(at: url), !versions.isEmpty else { return }
+      for version in versions { version.isResolved = true }
+      var coordinationError: NSError?
+      var removeError: Error?
+      NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: [], error: &coordinationError) { writeURL in
+        do { try NSFileVersion.removeOtherVersionsOfItem(at: writeURL) } catch { removeError = error }
+      }
+      if let error = coordinationError ?? removeError { throw FileException("resolve \(path)", error) }
+    }
+
     /// Makes sure a recording the other device made is on this one before the engine opens it.
     AsyncFunction("ensureDownloaded") { (path: String) throws in
       let url = URL(fileURLWithPath: path)
@@ -186,6 +228,42 @@ public class SongFilesModule: Module {
 
   static func exists(_ path: String) -> Bool {
     FileManager.default.fileExists(atPath: path) || FileManager.default.fileExists(atPath: placeholder(path))
+  }
+
+  /// Whether the path is inside this app's iCloud Drive container.
+  static func inICloud(_ url: URL) -> Bool {
+    guard let container = FileManager.default.url(forUbiquityContainerIdentifier: nil) else { return false }
+    let root = container.resolvingSymlinksInPath().standardizedFileURL.path
+    let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+    return path == root || path.hasPrefix(root + "/")
+  }
+
+  /// Downloads the item, and everything in it when it's a folder, waiting for each file to arrive.
+  static func downloadAll(_ url: URL) throws {
+    var files: [URL] = []
+    var isFolder: ObjCBool = false
+    if FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue {
+      let found = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, options: [])
+      while let item = found?.nextObject() as? URL {
+        var inner: ObjCBool = false
+        let name = item.lastPathComponent
+        if name.hasPrefix("."), name.hasSuffix(".icloud") {
+          // A placeholder: the real file is beside it, under its own name.
+          files.append(item.deletingLastPathComponent().appendingPathComponent(String(name.dropFirst().dropLast(".icloud".count))))
+        } else if FileManager.default.fileExists(atPath: item.path, isDirectory: &inner), !inner.boolValue {
+          files.append(item)
+        }
+      }
+    } else {
+      files.append(url)
+    }
+    for file in files {
+      startDownload(file)
+      var coordinationError: NSError?
+      // A coordinated read waits until the file's contents are here.
+      NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: file, options: [], error: &coordinationError) { _ in }
+      if let error = coordinationError { throw error }
+    }
   }
 
   static func startDownload(_ url: URL) {

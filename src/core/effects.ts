@@ -101,11 +101,15 @@ export function echoTime(beats: number, bpm: number | null): number {
   return Math.min(ECHO_MAX_TIME, (beats * 60) / (bpm && bpm > 0 ? bpm : ECHO_FALLBACK_BPM));
 }
 
-/** What an echo time is called: the note with a tempo ("Dotted 1/8"), else its seconds ("0.38 s"). */
-export function echoTimeLabel(beats: number, bpm: number | null): string {
+/**
+ * What an echo time is called: the note with a tempo ("Dotted 1/8"), else its seconds ("0.38 s"). In 6
+ * beats a bar the beat the metronome clicks is an eighth note (6/8), so every note is half as long.
+ */
+export function echoTimeLabel(beats: number, bpm: number | null, beatsPerBar: number): string {
   if (bpm && bpm > 0) {
     // Short, to fit four across a phone.
-    const names: Record<number, string> = { 0.5: '1/8', 0.75: 'Dotted 1/8', 1: '1/4', 2: '1/2' };
+    const names: Record<number, string> =
+      beatsPerBar === 6 ? { 0.5: '1/16', 0.75: 'Dotted 1/16', 1: '1/8', 2: '1/4' } : { 0.5: '1/8', 0.75: 'Dotted 1/8', 1: '1/4', 2: '1/2' };
     return names[beats] ?? `${beats} beats`;
   }
   return `${echoTime(beats, null).toFixed(2).replace(/0$/, '')} s`;

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Library, MemoryFiles } from '../../src/core/library';
-import { mergeSong, rebaseOnSave } from '../../src/core/merge';
+import { CONFLICT_LYRICS, mergeConflict, mergeSong, rebaseOnSave } from '../../src/core/merge';
 import { addClip, addTake, editSong, editTake, newSong, takeToNewTrack } from '../../src/core/song';
-import { deleteTake } from '../../src/core/trash';
+import { deleteTake, restoreTake } from '../../src/core/trash';
 import type { Song, Take } from '../../src/core/types';
 
 const T0 = new Date(2026, 11, 11, 12);
@@ -50,11 +50,21 @@ describe('mergeSong', () => {
     expect(merged.tracks[0].clips).toEqual([]);
   });
 
-  it('keeps a take changed here that the other side removed', () => {
+  it('keeps a take deleted on the other side deleted, even one changed here', () => {
+    // Its file has moved to deleted/ on that device, so as a take it couldn't play.
     const b = base();
     const ours = editTake(b, 'a', { starred: true }, T1);
     const theirs = deleteTake(b, 'a', T2);
-    expect(mergeSong(b, ours, theirs).takes.map((t) => t.id)).toEqual(['a']);
+    const merged = mergeSong(b, ours, theirs);
+    expect(merged.takes.map((t) => t.id)).toEqual([]);
+    expect(merged.deletedTakes?.map((d) => d.id)).toEqual(['a']);
+  });
+
+  it('keeps a take put back on one side while the other changed it', () => {
+    const deleted = deleteTake(base(), 'a', T1);
+    const ours = restoreTake(deleted, 'a', T2);
+    const theirs = editSong(deleted, { lyrics: 'new words' }, T2);
+    expect(mergeSong(deleted, ours, theirs).takes.map((t) => t.id)).toContain('a');
   });
 
   it('merges clips inside a track by id', () => {
@@ -87,6 +97,42 @@ describe('mergeSong', () => {
 });
 
 
+describe('two devices naming a new take or track', () => {
+  const named = (id: string, name: string, at: Date): Take => ({ ...take(id), name, recordedAt: at.toISOString() });
+
+  it('renumbers the later of two new takes that both took the next number', () => {
+    const b = addTake(newSong('Song', T0), named('a', 'Take 1', T0), T0);
+    const mac = addTake(b, named('m', 'Take 2', T2), T2);
+    const phone = addTake(b, named('p', 'Take 2', T1), T1);
+    for (const merged of [mergeSong(b, mac, phone), mergeSong(b, phone, mac)]) {
+      const names = Object.fromEntries(merged.takes.map((t) => [t.id, t.name]));
+      expect(names).toEqual({ a: 'Take 1', p: 'Take 2', m: 'Take 3' });
+    }
+  });
+
+  it('leaves a name the person typed, and a take that was already there, alone', () => {
+    const b = addTake(newSong('Song', T0), named('a', 'Take 1', T0), T0);
+    const mac = addTake(b, named('m', 'Chorus idea', T2), T2);
+    const phone = addTake(b, named('p', 'Chorus idea', T1), T1);
+    expect(mergeSong(b, mac, phone).takes.map((t) => t.name)).toEqual(['Take 1', 'Chorus idea', 'Chorus idea']);
+    const twice = addTake(b, named('n', 'Take 1', T1), T1);
+    const later = editSong(twice, { bpm: 90 }, T2);
+    expect(mergeSong(twice, later, twice).takes.map((t) => t.name)).toEqual(['Take 1', 'Take 1']);
+    const clash = addTake(b, named('q', 'Take 1', T1), T1);
+    expect(mergeSong(b, clash, b).takes.map((t) => t.name)).toEqual(['Take 1', 'Take 2']);
+  });
+
+  it('renumbers a new track the same way', () => {
+    const b = base();
+    const mac = takeToNewTrack(addTake(b, take('m'), T1), 'm', T1);
+    const phone = takeToNewTrack(addTake(b, take('p'), T1), 'p', T1);
+    const names = (s: Song) => s.tracks.map((t) => t.name);
+    expect(new Set(names(mac)).size + new Set(names(phone)).size).toBe(4);
+    const merged = mergeSong(b, mac, phone);
+    expect(new Set(names(merged)).size).toBe(3);
+  });
+});
+
 describe('rebaseOnSave', () => {
   const T3 = new Date(2026, 11, 11, 12, 7);
 
@@ -113,5 +159,63 @@ describe('rebaseOnSave', () => {
     const sent = editSong(b, { title: 'x' }, T1);
     const written = mergeSong(b, sent, editSong(b, { bpm: 90 }, T2));
     expect(rebaseOnSave(sent, written, sent)).toBe(written);
+  });
+});
+
+describe('saving after a merge', () => {
+  it("keeps what this device merged in when the other device, whose change was later, saves next", async () => {
+    const files = new MemoryFiles();
+    const lib = new Library(files, '/songs');
+    const b = await lib.saveSong(base(), null);
+    // The phone stars a take a minute after the Mac typed lyrics; the Mac saves first, then the phone.
+    const phoneWrote = await lib.saveSong(editTake(b, 'a', { starred: true }, T2), b);
+    const macWrote = await lib.saveSong(editSong(b, { lyrics: 'new words' }, T1), b);
+    // The merge keeps the phone's (later) time, so the phone mustn't take the file for its own.
+    expect(macWrote.updatedAt).toBe(phoneWrote.updatedAt);
+    const phoneAgain = await lib.saveSong(editSong(phoneWrote, { notes: 'later' }, T2), phoneWrote);
+    expect(phoneAgain.lyrics).toBe('new words');
+    expect((await lib.loadSong(b.id))!.lyrics).toBe('new words');
+  });
+
+  it('keeps a hand edit to song.json that left updatedAt alone', async () => {
+    const files = new MemoryFiles();
+    const lib = new Library(files, '/songs');
+    const b = await lib.saveSong(base(), null);
+    const path = '/songs/' + b.id + '/song.json';
+    await files.writeText(path, JSON.stringify({ ...JSON.parse((await files.readText(path))!), notes: 'typed in a text editor' }));
+    const saved = await lib.saveSong(editSong(b, { key: 'G' }, T1), b);
+    expect(saved.notes).toBe('typed in a text editor');
+    expect(saved.key).toBe('G');
+  });
+});
+
+describe('mergeConflict', () => {
+  it('keeps everything either version added, and the later version wins a field both changed', () => {
+    const b = base();
+    const phone = addTake(editSong(b, { key: 'D' }, T1), take('b'), T1);
+    const mac = addTake(editSong(b, { key: 'E' }, T2), take('c'), T2);
+    const merged = mergeConflict(phone, mac);
+    expect(merged.takes.map((t) => t.id).sort()).toEqual(['a', 'b', 'c']);
+    expect(merged.key).toBe('E');
+    expect(merged.updatedAt).toBe(T2.toISOString());
+  });
+
+  it('keeps clips added to the same track on both, and marks on the same take', () => {
+    const b = addTake(base(), take('b'), T0);
+    const trackId = b.tracks[0].id;
+    const phone = addClip(b, trackId, { id: 'c-phone', takeId: 'b', start: 4, offset: 0, length: 2 }, T1);
+    const mac = addClip(b, trackId, { id: 'c-mac', takeId: 'b', start: 8, offset: 0, length: 2 }, T2);
+    const ids = mergeConflict(phone, mac).tracks[0].clips.map((c) => c.id);
+    expect(ids).toContain('c-phone');
+    expect(ids).toContain('c-mac');
+  });
+
+  it('keeps the earlier lyrics in the notes when both versions changed them', () => {
+    const b = editSong(base(), { lyrics: 'old', notes: 'Capo 2' }, T0);
+    const merged = mergeConflict(editSong(b, { lyrics: 'from the plane' }, T1), editSong(b, { lyrics: 'from the Mac' }, T2));
+    expect(merged.lyrics).toBe('from the Mac');
+    expect(merged.notes).toBe(`Capo 2\n\n${CONFLICT_LYRICS}\nfrom the plane`);
+    // Merging the same pair again doesn't add them twice.
+    expect(mergeConflict(merged, editSong(b, { lyrics: 'from the plane' }, T1)).notes).toBe(merged.notes);
   });
 });

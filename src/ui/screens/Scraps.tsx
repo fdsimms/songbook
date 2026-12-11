@@ -32,8 +32,9 @@ export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
 
   const audio = useScrapAudio(async (scrap) => {
     await save(scrap);
-    setText('');
-    setTagsText('');
+    // Clear only what went with this recording: the next one may already be going, with its own words.
+    setText((t) => (t.trim() === scrap.text ? '' : t));
+    setTagsText((t) => (parseTags(t).join(' ') === scrap.tags.join(' ') ? '' : t));
   });
   const recording = audio.mode === 'recording';
   const startRecording = () => void audio.record(() => ({ text: typed.current.text, tags: parseTags(typed.current.tagsText) }));
@@ -118,7 +119,7 @@ export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
       {!loaded ? null : scraps.length === 0 ? (
         <Empty icon="tray" fallback="▤" title="No scraps yet" body="Write down a line or a title that isn't a song yet, or record a melody. Use them later from a song's Lyrics tab." />
       ) : shown.length === 0 ? (
-        <Empty icon="magnifyingglass" fallback="⌕" title="No scraps match" body="Try other words, or show all tags." />
+        <Empty icon="magnifyingglass" fallback="⌕" title="No scraps match" body={query.trim() ? 'Try other words, or show all tags.' : 'Choose All to see every scrap.'} />
       ) : (
         <Card>
           {shown.map((s, i) => (

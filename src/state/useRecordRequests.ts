@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Alert, AppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
@@ -15,23 +15,35 @@ import { useApp } from './AppState';
  *
  * While the engine is already playing or recording, the request is turned down with a message: a new
  * recording would stop one in progress on another screen, and that recording would never be saved.
+ * On Scraps itself it's turned down quietly: the idea is most likely the one being recorded there,
+ * and an alert over it would only get in the way.
+ *
+ * A request that arrives while an earlier one is still being read isn't dropped: the check runs once
+ * more when the first finishes, so a press that lands mid-check still opens Scraps.
  */
 export function useRecordRequests(): void {
   const router = useRouter();
+  const pathname = usePathname();
   const { storage } = useApp();
-  const latest = useRef({ router });
-  latest.current = { router };
+  const latest = useRef({ router, pathname });
+  latest.current = { router, pathname };
   const checking = useRef(false);
+  const again = useRef(false);
 
   useEffect(() => {
     if (!storage || !SongFiles) return;
     const check = async () => {
-      if (checking.current || !SongFiles) return;
+      if (!SongFiles) return;
+      if (checking.current) {
+        again.current = true;
+        return;
+      }
       checking.current = true;
       try {
         const madeAt = await SongFiles.takeRecordRequest();
         if (!isFreshRequest(madeAt, new Date())) return;
         if (SongAudio?.isRunning()) {
+          if (latest.current.pathname === '/scraps') return;
           Alert.alert("Couldn't record an idea", 'Tinpan is already playing or recording. Stop it first, then record an idea.');
           return;
         }
@@ -40,6 +52,10 @@ export function useRecordRequests(): void {
         // The request couldn't be read: the app is open on the song list, where Record an idea is one tap.
       } finally {
         checking.current = false;
+        if (again.current) {
+          again.current = false;
+          void check();
+        }
       }
     };
     void check();
