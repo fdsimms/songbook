@@ -168,8 +168,19 @@ export interface Song {
   color?: SongColorKey;
   /** Takes deleted in the last 30 days, newest last (src/core/trash.ts). Absent is none. */
   deletedTakes?: DeletedTake[];
+  /** Things to work on next time it's played, in the order added (src/core/workOn.ts). Absent is none. */
+  workOn?: WorkItem[];
   createdAt: string;
   updatedAt: string;
+}
+
+/** Something to work on in a song ("rushed the second chorus"), shown when it's played until it's fixed. */
+export interface WorkItem {
+  id: string;
+  text: string;
+  addedAt: string;
+  /** When it was checked off as fixed. Absent while it's still open. */
+  fixedAt?: string;
 }
 
 /** What the song list shows, read from each song's file without keeping the whole song around. */
@@ -201,6 +212,8 @@ export interface Setlist {
   name: string;
   /** In playing order. A song can be in it twice; one deleted since is skipped when shown. */
   songIds: string[];
+  /** Notes on the set as a whole ("ran long, cut a song"); empty when there are none. */
+  notes: string;
   createdAt: string;
   updatedAt: string;
 }

@@ -14,6 +14,7 @@ import type { Album, Setlist, Song } from '../core/types';
 /** One bar at the demo's 92 BPM in 4/4. */
 const BAR = (4 * 60) / 92;
 const CHORUS = { id: 's2', name: 'Chorus', start: 8 * BAR, end: 16 * BAR };
+const daysAgo = (now: Date, days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
 
 export function demoSong(now: Date): Song {
   const song = newSong('Porch Light', now);
@@ -88,6 +89,12 @@ export function demoSong(now: Date): Song {
     sections: [{ id: 's1', name: 'Verse', start: 0, end: 8 * BAR }, CHORUS],
     // Another way the first line could go (src/core/alternates.ts).
     alternates: [{ id: 'alt1', line: lineKey('[G]Leave the porch light [Em]on for me'), options: ['Keep the porch light burning low'] }],
+    // What to work on next time (src/core/workOn.ts): two still open, one fixed.
+    workOn: [
+      { id: 'w1', text: 'Forgot the words in verse 2.', addedAt: daysAgo(now, 17) },
+      { id: 'w2', text: 'Capo on 2 sounds better live than on 4.', addedAt: daysAgo(now, 17), fixedAt: daysAgo(now, 9) },
+      { id: 'w3', text: 'Rushed the second chorus. Count it in at 88.', addedAt: daysAgo(now, 2) },
+    ],
   };
 }
 
@@ -99,7 +106,7 @@ export function demoIdea(now: Date): Song {
 
 /** A setlist with both songs in it. */
 export function demoSetlist(now: Date, songIds: string[]): Setlist {
-  return { ...newSetlist('Friday at the cafe', now), songIds };
+  return { ...newSetlist('Friday at the cafe', now), songIds, notes: 'The set ran long. Cut a song next time.' };
 }
 
 /** Scraps for the web preview's rummage bin: words only, since it has no recordings to play. */

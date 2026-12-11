@@ -15,19 +15,21 @@ import { Body, Button, Empty, IconButton } from '../kit';
 import { ChordSheet } from '../song/ChordSheet';
 import { songColorOf } from '../../core/songColor';
 import { NoTextScale } from '../AppFont';
-import { ColorBand } from '../ScreenHeader';
+import { ColorBand, HeaderButton } from '../ScreenHeader';
+import { WorkOnCard, WorkOnSheet } from '../song/WorkOn';
 import { size, space, SongColorContext, songPalette, tabular, useColors, useIsDark, weight } from '../theme';
 
 /**
  * A song to play from: the chord sheet large, with the screen kept on, scrolling by itself when asked
- * (src/core/perform.ts). Opened from a setlist, it steps to the songs before and after.
+ * (src/core/perform.ts). Opened from a setlist, it steps to the songs before and after. What's still
+ * to work on in the song sits above the sheet, and the band's pencil opens the whole list to add to it.
  */
 export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?: string; index?: number }) {
   useKeepAwake('perform');
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { settings, updateSettings, songs } = useApp();
-  const { song, missing } = useSong(id);
+  const { song, missing, change } = useSong(id);
   // In the song's color, like its own screen.
   const songColor = song ? songColorOf(song) : null;
   const base = useColors();
@@ -36,6 +38,7 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
   const { setlist } = useSetlist(setlistId);
   const [speed, setSpeed] = useState(0);
   const [running, setRunning] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const viewH = useRef(0);
@@ -93,7 +96,13 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
   );
 
   const length = song ? songLength(song) : 0;
-  const header = <ColorBand title={song?.title ?? ''} compact />;
+  const header = (
+    <ColorBand
+      title={song?.title ?? ''}
+      compact
+      actions={song ? <HeaderButton icon="square.and.pencil" label="To work on" onBand onPress={() => (setRunning(false), setNotesOpen(true))} fallback="✎" /> : null}
+    />
+  );
   if (missing) {
     return (
       <View style={{ flex: 1 }}>
@@ -148,8 +157,9 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
           onScroll={(e) => (offset.current = e.nativeEvent.contentOffset.y)}
           onScrollBeginDrag={() => setRunning(false)}
           scrollEventThrottle={32}
-          contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 4 + insets.bottom }}
+          contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 4 + insets.bottom, gap: space.lg }}
         >
+          <WorkOnCard song={song} change={change} />
           <Pressable onPress={toggle} accessibilityRole="button" accessibilityHint={running ? 'Stops scrolling' : 'Starts scrolling'}>
             {song.lyrics.trim() ? (
               // The performance view has its own text size (`scale`), so the app's text size leaves it alone.
@@ -170,6 +180,7 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
             <SetlistStep title={titleOf(step.next)} which="next" onPress={() => go(step.next)} />
           </View>
         ) : null}
+        <WorkOnSheet open={notesOpen} onClose={() => setNotesOpen(false)} song={song} change={change} />
       </View>
     </SongColorContext.Provider>
   );

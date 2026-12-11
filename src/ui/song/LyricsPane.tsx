@@ -16,6 +16,7 @@ import { RhymePanel } from './RhymePanel';
 import { ScrapsPanel } from './ScrapsPanel';
 import { SongAlbums } from './SongAlbums';
 import { SongDetails } from './SongDetails';
+import { WorkOnList } from './WorkOn';
 import { lyricSize, radius, size, space, useColors } from '../theme';
 
 const VIEW_LABEL: Record<ChordView, string> = { chords: 'Chords', shapes: 'Capo shapes', numbers: 'Numbers' };
@@ -223,6 +224,7 @@ export function LyricsPane({
         multiline
         placeholder="e.g. Try the chorus a step higher"
       />
+      <WorkOnList song={song} change={change} />
     </View>
   );
 }

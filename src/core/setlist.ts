@@ -11,7 +11,7 @@ export const SETLISTS = 'Setlists';
 
 export function newSetlist(name: string, now: Date): Setlist {
   const at = now.toISOString();
-  return { version: 1, id: newId(now), name, songIds: [], createdAt: at, updatedAt: at };
+  return { version: 1, id: newId(now), name, songIds: [], notes: '', createdAt: at, updatedAt: at };
 }
 
 /** "Setlist 1", "Setlist 2"... one past the highest number already used. */
@@ -30,6 +30,10 @@ function touched(setlist: Setlist, now: Date): Setlist {
 
 export function renameSetlist(setlist: Setlist, name: string, now: Date): Setlist {
   return touched({ ...setlist, name }, now);
+}
+
+export function setSetlistNotes(setlist: Setlist, notes: string, now: Date): Setlist {
+  return touched({ ...setlist, notes }, now);
 }
 
 export function addToSetlist(setlist: Setlist, songId: string, now: Date): Setlist {
@@ -73,6 +77,7 @@ export function parseSetlist(text: string): Setlist {
     id: raw.id,
     name: typeof raw.name === 'string' ? raw.name : 'Setlist',
     songIds: Array.isArray(raw.songIds) ? raw.songIds.filter((x): x is string => typeof x === 'string') : [],
+    notes: typeof raw.notes === 'string' ? raw.notes : '',
     createdAt: at,
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : at,
   };
@@ -83,12 +88,13 @@ export function serializeSetlist(setlist: Setlist): string {
 }
 
 /**
- * Two devices' changes to a setlist since `base`: the name from whichever changed it (ours when both
- * did), and the order from ours with the songs the other added since put at the end and the ones it
+ * Two devices' changes to a setlist since `base`: the name and the notes each from whichever changed
+ * it (ours when both did), and the order from ours with the songs the other added since put at the end and the ones it
  * removed taken out.
  */
 export function mergeSetlist(base: Setlist, ours: Setlist, theirs: Setlist): Setlist {
   const name = ours.name !== base.name ? ours.name : theirs.name;
+  const notes = ours.notes !== base.notes ? ours.notes : theirs.notes;
   const updatedAt = ours.updatedAt > theirs.updatedAt ? ours.updatedAt : theirs.updatedAt;
-  return { ...ours, name, songIds: mergeOrder(base.songIds, ours.songIds, theirs.songIds), updatedAt };
+  return { ...ours, name, notes, songIds: mergeOrder(base.songIds, ours.songIds, theirs.songIds), updatedAt };
 }
