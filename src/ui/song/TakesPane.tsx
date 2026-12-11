@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongAudio } from '../../../modules/song-audio';
-import { canLayer, ownTakes, referenceTakes } from '../../core/cover';
+import { isCover, ownTakes, referenceTakes } from '../../core/cover';
 import { addTake, clipsUsingTake, editTake, takeToNewTrack } from '../../core/song';
 import { daysLeft, deleteTake, expiredTakes, forgetDeleted, restoreTake } from '../../core/trash';
 import { newId } from '../../core/id';
@@ -13,6 +13,7 @@ import { loudPlaces } from '../../core/levels';
 import { formatTime } from '../../core/timeline';
 import type { DeletedTake, Song, Take } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
+import { canPickFromMusicLibrary, pickReference } from '../../state/musicLibrary';
 import { shareTake } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
@@ -98,6 +99,23 @@ export function TakesPane({
     change((s) => restoreTake(s, d.id, new Date()), { now: true, history: false });
   }
 
+  const [adding, setAdding] = useState(false);
+
+  // The original recording of a cover, from the music library (src/state/musicLibrary.ts). After the picker
+  // closes the song may have changed, so the take is added to the song as it is then (`change`).
+  async function addFromLibrary() {
+    if (!storage || adding) return;
+    setAdding(true);
+    try {
+      const take = await pickReference(storage, song.id, new Date());
+      if (take) change((s) => addTake(s, take, new Date()), { now: true, history: false });
+    } catch (e) {
+      Alert.alert("Couldn't add the song", errorDetail(e));
+    } finally {
+      setAdding(false);
+    }
+  }
+
   async function recoverStrays() {
     if (!storage || !SongAudio || recoveringNow.current) return;
     recoveringNow.current = true;
@@ -176,6 +194,9 @@ export function TakesPane({
           </Card>
         ) : null}
         {pair.length === 2 ? <CompareBar pair={pair} transport={transport} onDone={() => setComparing(null)} /> : null}
+        {isCover(song) && canPickFromMusicLibrary ? (
+          <Button title="Add the original from your music library" icon="music.note" busy={adding} disabled={!storage || recording} onPress={() => void addFromLibrary()} />
+        ) : null}
         {references.length > 0 ? (
           <View style={{ gap: space.sm }}>
             <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Reference</Text>
@@ -187,7 +208,7 @@ export function TakesPane({
                 </View>
               ))}
             </Card>
-            <Body soft>Speed and key work on a reference, like a take. It isn't added to Layers or Share mix.</Body>
+            <Body soft>Speed and key work on a reference, like a take. Add it to Layers to loop a section with it. It stays out of Share mix.</Body>
           </View>
         ) : null}
         {ownTakes(song).length > 0 ? (
@@ -348,7 +369,7 @@ function TakeRow({
           ) : null}
           <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} />
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
-            {canLayer(take) ? <Button title="Add to Layers" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} /> : null}
+            <Button title="Add to Layers" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
             <Button
               title="Share"
               icon="square.and.arrow.up"

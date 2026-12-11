@@ -61,7 +61,7 @@ export function ImportPicker({ itemId }: { itemId: string }) {
             value={as}
             onChange={setAs}
           />
-          {as === 'reference' ? <Body soft>A reference is the original recording of a cover, to learn it from. It stays out of Layers and Share mix.</Body> : null}
+          {as === 'reference' ? <Body soft>A reference is the original recording of a cover, to learn it from. It stays out of Share mix.</Body> : null}
           <TextInput
             value={query}
             onChangeText={setQuery}

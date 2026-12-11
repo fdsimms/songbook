@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { asReference, canLayer, isCover, ownTakes, referenceTakes } from '../../src/core/cover';
+import { asReference, isCover, ownTakes, referenceTakes, withoutReference } from '../../src/core/cover';
 import { filterByKind, searchSongs } from '../../src/core/search';
 import { addTake, editSong, newSong, parseSong, serializeSong, summarize, takeToNewTrack } from '../../src/core/song';
 import { mergeSong } from '../../src/core/merge';
+import { mergePlan } from '../../src/core/mixdown';
+import { scheduleOf } from '../../src/core/timeline';
 import type { Take } from '../../src/core/types';
 
 const now = new Date(2026, 10, 11, 12);
@@ -46,10 +48,25 @@ describe('reference takes', () => {
     expect(ownTakes(song).map((t) => t.id)).toEqual(['mine']);
   });
 
-  it('never go in Layers, so they can\'t reach Share mix', () => {
-    expect(canLayer(song.takes[0])).toBe(false);
-    expect(takeToNewTrack(song, 'orig', now)).toBe(song);
-    expect(takeToNewTrack(song, 'mine', now).tracks).toHaveLength(1);
+  it('go in Layers on a reference track, and a take of the person\'s own does not', () => {
+    expect(takeToNewTrack(song, 'orig', now).tracks[0].reference).toBe(true);
+    expect(takeToNewTrack(song, 'mine', now).tracks[0].reference).toBeUndefined();
+  });
+
+  it('are left out of what Share mix and Merge tracks work from', () => {
+    const layered = takeToNewTrack(takeToNewTrack(song, 'orig', now), 'mine', now);
+    expect(layered.tracks).toHaveLength(2);
+    const mixed = withoutReference(layered);
+    expect(mixed.tracks.map((t) => t.name)).toEqual(['mine']);
+    expect(scheduleOf(mixed).map((c) => c.file)).toEqual(['audio/mine.m4a']);
+    // Even picked on purpose, a reference track is not merged.
+    expect(mergePlan(layered, layered.tracks.map((t) => t.id))?.schedule.map((c) => c.file)).toEqual(['audio/mine.m4a']);
+    expect(withoutReference(song)).toBe(song);
+  });
+
+  it('keep their reference mark on the track through a save and a read', () => {
+    const layered = takeToNewTrack(song, 'orig', now);
+    expect(parseSong(serializeSong(layered)).tracks[0].reference).toBe(true);
   });
 
   it('don\'t count as a take or as the latest take in the song list', () => {

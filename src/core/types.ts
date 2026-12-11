@@ -41,7 +41,8 @@ export interface Take {
   marks?: TakeMark[];
   /**
    * The original recording of a cover, brought in to learn the song from (src/core/cover.ts). It plays
-   * with speed and key like any take, but never goes in Layers, so it's never in Share mix. Absent is a take of the person's own.
+   * with speed and key like any take. In Layers it goes on a reference track, which plays and loops but is left
+   * out of Share mix and Merge tracks. Absent is a take of the person's own.
    */
   reference?: true;
 }
@@ -77,6 +78,8 @@ export interface Track {
   muted: boolean;
   solo: boolean;
   clips: Clip[];
+  /** A track made from a reference take (src/core/cover.ts): heard in playback and loops, but never in Share mix or Merge tracks, and nothing is recorded onto it. Absent is the person's own. */
+  reference?: true;
   /** Reverb, echo, EQ, compression, distortion and a filter on everything the track plays (src/core/effects.ts). Absent is none. */
   effects?: TrackEffects;
 }

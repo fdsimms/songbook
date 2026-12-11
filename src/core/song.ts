@@ -1,6 +1,6 @@
 import { newId } from './id';
 import { capoOf, lyricTextLines } from './chords';
-import { canLayer, isCover, ownTakes } from './cover';
+import { isCover, ownTakes } from './cover';
 import { parseEffects } from './effects';
 import { isSongColorKey, songColorOf } from './songColor';
 import { MIN_CLIP } from './timeline';
@@ -125,8 +125,9 @@ export function removeTrack(song: Song, trackId: string, now: Date): Song {
 /** Puts a whole take on a new track of its own, starting at the beginning of the song. */
 export function takeToNewTrack(song: Song, takeId: string, now: Date): Song {
   const take = song.takes.find((t) => t.id === takeId);
-  if (!take || !canLayer(take)) return song;
+  if (!take) return song;
   const track = newTrack(take.name, now);
+  if (take.reference) track.reference = true;
   track.clips = [{ id: newId(now), takeId, start: 0, offset: 0, length: take.duration }];
   return addTrack(song, track, now);
 }
@@ -337,6 +338,7 @@ export function parseSong(text: string): Song {
       pan: Math.min(1, Math.max(-1, num(t.pan, 0))),
       muted: bool(t.muted),
       solo: bool(t.solo),
+      ...(t.reference === true ? { reference: true as const } : {}),
       clips: arr(t.clips)
         .map(parseClip)
         // A clip whose take is gone would play nothing; drop it rather than keep a hole.

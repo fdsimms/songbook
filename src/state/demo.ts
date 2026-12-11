@@ -126,6 +126,8 @@ export function demoCover(now: Date): Song {
     takes: [
       { id: 'original', file: 'audio/original.m4a', name: 'Original recording', duration: 232, recordedAt: then.toISOString(), starred: false, note: '', reference: true },
     ],
+    // The reference in Layers, where it can be looped with a section (and is left out of Share mix).
+    tracks: [{ id: 'ref', name: 'Original recording', volume: 1, pan: 0, muted: false, solo: false, reference: true, clips: [{ id: 'refclip', takeId: 'original', start: 0, offset: 0, length: 232 }] }],
   };
 }
 
