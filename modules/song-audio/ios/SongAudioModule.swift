@@ -362,7 +362,10 @@ public class SongAudioModule: Module {
     AsyncFunction("stop") { () -> [String: Any]? in
       let result = self.stopTransport() ?? self.finished
       self.finished = nil
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      // The tuner still needs the session (Escape calls this even with nothing playing).
+      if !self.tuning {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      }
       return result
     }.runOnQueue(.main)
 
