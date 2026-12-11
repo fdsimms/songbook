@@ -98,6 +98,7 @@ export function Songs() {
               />
               <IconButton icon="music.note.list" label="Setlists" color={c.accent} onPress={() => router.push('/setlists')} fallback="☰" />
               <IconButton icon="tray.full" label="Scraps" color={c.accent} onPress={() => router.push('/scraps')} fallback="▤" />
+              <IconButton icon="ear" label="Ear training" color={c.accent} onPress={() => router.push('/ear')} fallback="♫" />
               <IconButton icon="gearshape" label="Settings" color={c.accent} onPress={() => router.push('/settings')} fallback="⚙" />
             </View>
           ),

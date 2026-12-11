@@ -1,0 +1,58 @@
+import { SongAudio } from '../../modules/song-audio';
+import { renderSound, type Sound } from '../core/ear';
+import { pcmToBase64 } from '../core/pcm';
+import { OUTPUT_RATE } from '../core/synth';
+import { engineLoaded } from './engineLoad';
+import { NO_ENGINE } from './useTransport';
+
+/**
+ * Plays ear training's sounds (src/core/ear.ts decides them): rendered on the synth here, written to a
+ * temporary file by the engine and played like a scrap. Only the latest call plays; one made while an
+ * earlier one is still rendering takes its place. src/state/earAudio.web.ts is the web preview's.
+ */
+
+/** The files already made, by what they hold, so hearing something again doesn't render it again. */
+const made = new Map<string, { path: string; duration: number }>();
+const KEEP = 24;
+let latest = 0;
+
+const breather = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+async function render(s: Sound): Promise<Float32Array | null> {
+  const work = renderSound(s, OUTPUT_RATE);
+  for (let n = 0; ; n++) {
+    const step = work.next();
+    if (step.done) return step.value;
+    if (n % 4 === 3) await breather();
+  }
+}
+
+/** Plays `s`, stopping whatever plays now. Resolves once it has started, or at once when a later call took its place. */
+export async function playSound(s: Sound): Promise<void> {
+  const engine = SongAudio;
+  if (!engine) throw new Error(NO_ENGINE);
+  const mine = ++latest;
+  const key = JSON.stringify(s);
+  let file = made.get(key);
+  if (!file) {
+    const samples = await render(s);
+    if (mine !== latest || !samples) return;
+    file = { path: await engine.writeSamples(pcmToBase64(samples), OUTPUT_RATE), duration: samples.length / OUTPUT_RATE };
+    made.set(key, file);
+    if (made.size > KEEP) made.delete(made.keys().next().value!);
+    if (mine !== latest) return;
+  }
+  if (engine.isRunning()) await engine.stop();
+  engineLoaded(null);
+  await engine.load([{ trackId: 'ear', path: file.path, start: 0, offset: 0, length: file.duration }], [{ trackId: 'ear', gain: 1, pan: 0 }]);
+  await engine.setSpeed(1, 0);
+  if (mine !== latest) return;
+  await engine.play(0, [], [{ clip: 0, at: 0, offset: 0, length: file.duration }]);
+}
+
+/** Stops what's playing, and anything still being made. */
+export async function stopSound(): Promise<void> {
+  latest++;
+  const engine = SongAudio;
+  if (engine?.isRunning()) await engine.stop();
+}

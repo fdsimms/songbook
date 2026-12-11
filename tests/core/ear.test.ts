@@ -1,0 +1,333 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CHORD_STEPS,
+  NOTE_STEPS,
+  NO_PROGRESS,
+  RECENT,
+  TO_MOVE_ON,
+  askedSound,
+  bassSound,
+  chordTones,
+  clampStep,
+  compareSound,
+  degreeOffset,
+  earChordNumber,
+  firstWrong,
+  grade,
+  keyName,
+  keyScale,
+  keySound,
+  makeQuestion,
+  mergeProgress,
+  mixUpText,
+  nextKey,
+  parseChordNumber,
+  parseProgress,
+  phraseQuestion,
+  questionSound,
+  recentScore,
+  recordAnswer,
+  renderSound,
+  resolution,
+  resolutionSound,
+  resolutionText,
+  serializeProgress,
+  setStep,
+  songChoices,
+  songPhrases,
+  toFrames,
+  tonicMidi,
+  voiceChord,
+  type EarProgress,
+  type Question,
+} from '../../src/core/ear';
+import { ANALYSIS_RATE, LOWEST_NOTE, hearTake, seeded } from '../../src/core/synth';
+
+function run<T>(g: Generator<number, T>): T {
+  for (;;) {
+    const s = g.next();
+    if (s.done) return s.value;
+  }
+}
+
+describe('numbers', () => {
+  it('reads a step and a chord number', () => {
+    expect(degreeOffset('b3')).toBe(3);
+    expect(degreeOffset('7')).toBe(11);
+    expect(degreeOffset('x')).toBeNull();
+    expect(parseChordNumber('6m')).toEqual({ root: 9, quality: 'minor' });
+    expect(parseChordNumber('b7')).toEqual({ root: 10, quality: 'major' });
+    expect(parseChordNumber('7dim')).toEqual({ root: 11, quality: 'dim' });
+    expect(parseChordNumber('Em')).toBeNull();
+  });
+
+  it('turns a written chord into its root and kind, leaving out sevenths, sus and the bass', () => {
+    const G = 7;
+    expect(earChordNumber('Em7', G)).toBe('6m');
+    expect(earChordNumber('D/F#', G)).toBe('5');
+    expect(earChordNumber('Cmaj7', G)).toBe('4');
+    expect(earChordNumber('Dsus4', G)).toBe('5');
+    expect(earChordNumber('F', G)).toBe('b7');
+    expect(earChordNumber('Bbm', G)).toBe('b3m');
+    expect(earChordNumber('F#dim', G)).toBe('7dim');
+    expect(earChordNumber('F#m7b5', G)).toBe('7dim');
+    expect(earChordNumber('Verse', G)).toBeNull();
+  });
+
+  it('knows a minor key and names keys as people say them', () => {
+    expect(keyScale('Em')).toBe('minor');
+    expect(keyScale('F#min')).toBe('minor');
+    expect(keyScale('Cmaj')).toBe('major');
+    expect(keyScale('G')).toBe('major');
+    expect(keyName(2, 'major')).toBe('D');
+    expect(keyName(10, 'major')).toBe('Bb');
+    expect(keyName(6, 'minor')).toBe('F# minor');
+  });
+});
+
+describe('steps', () => {
+  it('only asks about answers each step offers, and every answer is one it can read', () => {
+    for (const s of NOTE_STEPS) for (const c of s.choices) expect(degreeOffset(c)).not.toBeNull();
+    for (const s of CHORD_STEPS) for (const c of s.choices) expect(parseChordNumber(c)).not.toBeNull();
+  });
+
+  it('keeps a step within the list', () => {
+    expect(clampStep('notes', -3)).toBe(0);
+    expect(clampStep('notes', 99)).toBe(NOTE_STEPS.length - 1);
+    expect(clampStep('chords', Number.NaN)).toBe(0);
+  });
+});
+
+describe('questions', () => {
+  it('asks only what the step offers, never the same note twice running', () => {
+    const rand = seeded(5);
+    for (let step = 0; step < NOTE_STEPS.length; step++) {
+      for (let n = 0; n < 40; n++) {
+        const q = makeQuestion('notes', step, 4, rand);
+        expect(q.answer).toHaveLength(NOTE_STEPS[step].length);
+        for (const a of q.answer) expect(NOTE_STEPS[step].choices).toContain(a);
+        for (let i = 1; i < q.answer.length; i++) expect(q.answer[i]).not.toBe(q.answer[i - 1]);
+        expect(q.midis).toHaveLength(q.answer.length);
+      }
+    }
+  });
+
+  it('puts each note on its step above the tonic, in some octave', () => {
+    const rand = seeded(9);
+    for (let n = 0; n < 50; n++) {
+      const q = makeQuestion('notes', 6, 9, rand);
+      const offset = (((q.midis[0] - tonicMidi(9)) % 12) + 12) % 12;
+      expect(offset).toBe(degreeOffset(q.answer[0]));
+    }
+  });
+
+  it("doesn't ask the last question's answer again when it can help it", () => {
+    const rand = seeded(2);
+    for (let n = 0; n < 50; n++) expect(makeQuestion('chords', 0, 0, rand, ['4']).answer[0]).not.toBe('4');
+  });
+
+  it('uses chords like a song’s to set the key only where the step says', () => {
+    const rand = seeded(1);
+    expect(makeQuestion('notes', 0, 0, rand).context).toBe(-1);
+    expect(makeQuestion('notes', NOTE_STEPS.length - 1, 0, rand).context).toBeGreaterThanOrEqual(0);
+  });
+
+  it('moves to a new key', () => {
+    const rand = seeded(4);
+    for (let n = 0; n < 50; n++) expect(nextKey(rand, 3)).not.toBe(3);
+  });
+});
+
+describe('sounds', () => {
+  it('voices chords smoothly above a lower bass on the root', () => {
+    const c = voiceChord(60, 'major', null);
+    expect(c.notes.map((m) => m % 12).sort()).toEqual([0, 4, 7]);
+    expect(c.bass % 12).toBe(0);
+    expect(c.bass).toBeLessThan(c.notes[0]);
+    const f = voiceChord(65, 'major', c.notes);
+    // F after C: no note jumps more than a few semitones.
+    expect(Math.max(...f.notes.map((m, i) => Math.abs(m - c.notes[i])))).toBeLessThanOrEqual(5);
+  });
+
+  it('plays the key, then what is asked', () => {
+    const q: Question = { mode: 'notes', step: 0, tonic: 0, scale: 'major', answer: ['5'], midis: [67], context: -1 };
+    const s = questionSound(q);
+    const last = s.tones[s.tones.length - 1];
+    expect(last.midi).toBe(67);
+    expect(Math.max(...s.tones.filter((t) => t !== last).map((t) => t.at + t.length))).toBeLessThan(last.at);
+    expect(s.duration).toBeGreaterThan(last.at + last.length);
+    expect(askedSound(q).tones).toHaveLength(1);
+    expect(keySound(q).tones.every((t) => t.midi !== 67 || t.level < 0.9)).toBe(true);
+  });
+
+  it('can play the bass alone', () => {
+    const q = phraseQuestion({ songId: 's', title: 'T', section: null, tonic: 7, scale: 'major', numbers: ['1', '4', '5'], lines: [] });
+    expect(bassSound(q).tones).toHaveLength(3);
+    expect(chordTones(tonicMidi(7), [{ root: 0, quality: 'major' }], 0, 1).tones).toHaveLength(4);
+  });
+
+  it('comes out of the synth as the notes it was written as', () => {
+    const q: Question = { mode: 'notes', step: 2, tonic: 2, scale: 'major', answer: ['6'], midis: [tonicMidi(2) + 9], context: -1 };
+    const samples = run(renderSound(askedSound(q), ANALYSIS_RATE));
+    expect(samples).not.toBeNull();
+    const heard = run(hearTake(samples!, ANALYSIS_RATE));
+    const loudest = heard.map((f) => f.indexOf(Math.max(...f))).filter((k, j) => heard[j][k] > 0);
+    const counts = new Map<number, number>();
+    for (const k of loudest) counts.set(k, (counts.get(k) ?? 0) + 1);
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    expect(LOWEST_NOTE + top).toBe(q.midis[0]);
+  });
+
+  it('marks each tone in the frames it sounds in', () => {
+    const frames = toFrames({ tones: [{ midi: 60, at: 0.5, length: 0.5, level: 0.8 }], duration: 1.5 });
+    const on = frames.map((f) => f[60 - LOWEST_NOTE]);
+    expect(on[0]).toBe(0);
+    expect(Math.max(...on)).toBeCloseTo(0.8);
+    expect(on[on.length - 1]).toBe(0);
+  });
+});
+
+describe('resolution', () => {
+  it('walks a note home to 1 by the scale', () => {
+    expect(resolution('3', 64, 'major').labels).toEqual(['3', '2', '1']);
+    expect(resolution('6', 69, 'major')).toEqual({ labels: ['6', '7', '1'], midis: [69, 71, 72] });
+    expect(resolution('b3', 63, 'minor').labels).toEqual(['b3', '2', '1']);
+    expect(resolution('b2', 61, 'major').labels).toEqual(['b2', '1']);
+    expect(resolution('1', 60, 'major').labels).toEqual(['1']);
+  });
+
+  it('says the way in words', () => {
+    expect(resolutionText('6', 'major')).toBe('6 goes up to 7, then 1.');
+    expect(resolutionText('4', 'major')).toBe('4 goes down to 3, 2, then 1.');
+    expect(resolutionText('2', 'major')).toBe('2 goes down to 1.');
+    expect(resolutionText('1', 'major')).toBe('1 is home.');
+  });
+
+  it('plays the last note asked about going home', () => {
+    const q: Question = { mode: 'notes', step: 3, tonic: 0, scale: 'major', answer: ['2', '7'], midis: [62, 71], context: -1 };
+    expect(resolutionSound(q).tones.map((t) => t.midi)).toEqual([71, 72]);
+  });
+});
+
+describe('checking', () => {
+  it('grades place by place', () => {
+    expect(grade(['4', '1', '2m', '5'], ['4', '1', '4m', '5'])).toEqual([true, true, false, true]);
+    expect(firstWrong(['4', '1', '2m', '5'], ['4', '1', '4m', '5'])).toBe(2);
+    expect(firstWrong(['1'], ['1'])).toBe(-1);
+  });
+
+  it('plays the one picked, then the right one', () => {
+    const q = { mode: 'notes' as const, tonic: 0, midis: [69], answer: ['6'] };
+    expect(compareSound(q, '5', 0).tones.map((t) => t.midi)).toEqual([67, 69]);
+    const c = compareSound({ mode: 'chords', tonic: 7, midis: [], answer: ['2m'] }, '4m', 0);
+    expect(c.tones).toHaveLength(8);
+  });
+
+  it('explains a mix-up only between chords that share two notes', () => {
+    expect(mixUpText('2m', '4')).toBe("2m and 4 share two notes, so they're easy to mix up. Listen to the bass: 2m has 2 at the bottom.");
+    expect(mixUpText('1', '6m')).not.toBeNull();
+    expect(mixUpText('1', '2m')).toBeNull();
+  });
+});
+
+describe('songPhrases', () => {
+  const song = {
+    id: 'p',
+    title: 'Porch Light',
+    key: 'G',
+    lyrics: [
+      '[Verse 1]',
+      '[G]Leave the porch light [Em]on for me',
+      "[C]I'll be late but [D]I'll be home",
+      '',
+      '[Chorus]',
+      '[C]All the roads I [G]know by heart',
+      '[Am]Lead me back to [D]where you are',
+      '[Chorus]',
+      '[C]All the roads I [G]know by heart',
+      '[Am]Lead me back to [D]where you are',
+    ].join('\n'),
+  };
+
+  it('joins short lines in a section into runs of chords, and leaves out a run already given', () => {
+    const ps = songPhrases(song);
+    expect(ps.map((p) => p.numbers)).toEqual([
+      ['1', '6m', '4', '5'],
+      ['4', '1', '2m', '5'],
+    ]);
+    expect(ps[1].section).toBe('Chorus');
+    expect(ps[1].lines).toEqual(['[C]All the roads I [G]know by heart', '[Am]Lead me back to [D]where you are']);
+  });
+
+  it('has none without a key, and counts a minor key from its own tonic', () => {
+    expect(songPhrases({ ...song, key: '' })).toEqual([]);
+    const minor = songPhrases({ id: 'm', title: 'M', key: 'Em', lyrics: '[Em]One [C]two [D]three [B7]four' });
+    expect(minor[0].numbers).toEqual(['1m', 'b6', 'b7', '5']);
+    expect(minor[0].scale).toBe('minor');
+  });
+
+  it('keeps a long line to one question', () => {
+    const ps = songPhrases({ id: 'l', title: 'L', key: 'C', lyrics: '[C]a [F]b [G]c [Am]d [Dm]e [Em]f [F]g [G]h [C]i' });
+    expect(ps).toHaveLength(1);
+    expect(ps[0].numbers).toHaveLength(9);
+  });
+
+  it('offers the key’s chords, the usual ones outside it, and any other the line uses', () => {
+    expect(songChoices({ scale: 'major', numbers: ['1', '2', 'b7'] })).toEqual({ inKey: ['1', '2m', '3m', '4', '5', '6m'], outside: ['2', 'b3', '4m', 'b6', 'b7'] });
+    expect(songChoices({ scale: 'minor', numbers: ['1m'] }).inKey).toContain('b3');
+  });
+});
+
+describe('progress', () => {
+  const now = new Date(2026, 11, 11, 12);
+  const at = (i: number) => new Date(now.getTime() + i * 1000);
+
+  function answered(p: EarProgress, rights: boolean[], step = 0) {
+    let moved = false;
+    rights.forEach((r, i) => {
+      const out = recordAnswer(p, 'notes', step, r, at(i), `a${i}`);
+      p = out.progress;
+      moved = moved || out.movedOn;
+    });
+    return { p, moved };
+  }
+
+  it(`moves on after ${TO_MOVE_ON} of the last ${RECENT} right, and not before`, () => {
+    const rights = Array.from({ length: RECENT }, (_, i) => i >= RECENT - TO_MOVE_ON);
+    const almost = answered(NO_PROGRESS, rights.slice(0, RECENT - 1));
+    expect(almost.moved).toBe(false);
+    const done = answered(NO_PROGRESS, rights);
+    expect(done.moved).toBe(true);
+    expect(done.p.steps.notes.step).toBe(1);
+    expect(recentScore(done.p, 'notes', 0)).toEqual({ right: TO_MOVE_ON, asked: RECENT });
+    expect(recentScore(done.p, 'notes', 1)).toEqual({ right: 0, asked: 0 });
+  });
+
+  it("doesn't move on from a step that was picked over, or past the last", () => {
+    const all = Array.from({ length: RECENT }, () => true);
+    const picked = setStep(NO_PROGRESS, 'notes', 3, now);
+    expect(answered(picked, all, 1).moved).toBe(false);
+    const last = setStep(NO_PROGRESS, 'notes', NOTE_STEPS.length - 1, now);
+    expect(answered(last, all, NOTE_STEPS.length - 1).moved).toBe(false);
+  });
+
+  it('merges two devices: every answer once, each step as set last', () => {
+    const a = recordAnswer(setStep(NO_PROGRESS, 'notes', 2, at(5)), 'notes', 2, true, at(6), 'x').progress;
+    const b = recordAnswer(setStep(NO_PROGRESS, 'chords', 1, at(7)), 'chords', 1, false, at(1), 'y').progress;
+    const m = mergeProgress(a, b);
+    expect(m.answers.map((x) => x.id)).toEqual(['y', 'x']);
+    expect(m.steps.notes.step).toBe(2);
+    expect(m.steps.chords.step).toBe(1);
+    expect(mergeProgress(m, a)).toEqual(m);
+    expect(mergeProgress(b, a)).toEqual(m);
+  });
+
+  it('reads back what it writes, and the start from a damaged file', () => {
+    const p = recordAnswer(NO_PROGRESS, 'chords', 0, true, now, 'z').progress;
+    expect(parseProgress(serializeProgress(p))).toEqual(p);
+    expect(parseProgress('{"steps":{"notes":{"step":99,"at":"x"}},"answers":[{"id":1}]}')).toEqual({
+      ...NO_PROGRESS,
+      steps: { ...NO_PROGRESS.steps, notes: { step: NOTE_STEPS.length - 1, at: 'x' } },
+    });
+  });
+});
