@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decode, guessSyllables, lastWord, lineSyllables, lyricWords, normalizeWord, rhymePart, rhymesFor, soundsLike, soundsOf, syllables } from '../../src/core/words';
+import { decode, guessSyllables, lastWord, lineStresses, lineSyllables, lyricWords, normalizeWord, rhymePart, rhymesFor, soundsLike, soundsOf, stressMarks, syllables, wordStresses } from '../../src/core/words';
 
 describe('pronunciations', () => {
   it('reads a word back from the compact form', () => {
@@ -102,5 +102,21 @@ describe('rhymes', () => {
     it('finds nothing only when nothing ends the same way', () => {
       expect(rhymesFor('skrrt')).toBeNull();
     });
+  });
+});
+
+describe('stresses', () => {
+  it('reads each syllable from the dictionary, little words light', () => {
+    expect(wordStresses('tonight')).toEqual(['weak', 'strong']);
+    expect(wordStresses('understand')).toEqual(['strong', 'weak', 'strong']);
+    expect(wordStresses('the')).toEqual(['weak']);
+    expect(wordStresses('light')).toEqual(['strong']);
+    expect(wordStresses('zorblaxian')).toEqual(['unknown', 'unknown', 'unknown']);
+  });
+
+  it('marks a whole line, chords ignored', () => {
+    const line = '[G]Leave the porch light [Em]on for me';
+    expect(stressMarks(lineStresses(line))).toBe('●○●●○○○');
+    expect(lineStresses(line)).toHaveLength(lineSyllables(line));
   });
 });

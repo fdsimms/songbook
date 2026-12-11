@@ -47,6 +47,8 @@ export const DEFAULT_SETTINGS: Settings = {
   clickVolume: 1,
   monitor: false,
   syllables: false,
+  stresses: false,
+  chordView: 'chords',
 };
 
 export function parseSettings(text: string | null): Settings {
@@ -67,6 +69,8 @@ export function parseSettings(text: string | null): Settings {
       clickVolume: typeof raw.clickVolume === 'number' ? Math.max(0, Math.min(1, raw.clickVolume)) : DEFAULT_SETTINGS.clickVolume,
       monitor: typeof raw.monitor === 'boolean' ? raw.monitor : DEFAULT_SETTINGS.monitor,
       syllables: typeof raw.syllables === 'boolean' ? raw.syllables : DEFAULT_SETTINGS.syllables,
+      stresses: typeof raw.stresses === 'boolean' ? raw.stresses : DEFAULT_SETTINGS.stresses,
+      chordView: raw.chordView === 'shapes' || raw.chordView === 'numbers' ? raw.chordView : DEFAULT_SETTINGS.chordView,
     };
   } catch {
     return DEFAULT_SETTINGS;

@@ -12,6 +12,8 @@
  * Every time is in seconds. Dates are ISO strings.
  */
 
+import type { ChordView } from './chords';
+
 export type SongStatus = 'idea' | 'writing' | 'demo' | 'done';
 
 export const STATUSES: readonly SongStatus[] = ['idea', 'writing', 'demo', 'done'];
@@ -97,6 +99,16 @@ export interface DeletedTake {
   deletedAt: string;
 }
 
+/**
+ * Other versions of one line of the lyrics, kept to choose between (src/core/alternates.ts). `line` is
+ * the line as it is in the lyrics now (trimmed), which is how the versions find their line.
+ */
+export interface LineAlternates {
+  id: string;
+  line: string;
+  options: string[];
+}
+
 /** A named stretch of the timeline (a verse, a chorus), to loop while practicing or recording. */
 export interface Section {
   id: string;
@@ -115,6 +127,8 @@ export interface Song {
   key: string;
   /** Beats per minute for the metronome; null when not set. */
   bpm: number | null;
+  /** The fret a capo goes on, 1 to 11, for showing chords as played (src/core/chords.ts). Absent is none. */
+  capo?: number;
   beatsPerBar: number;
   /** Plain text, with chords written in brackets before the syllable they fall on: "[G]Hello [C]there". */
   lyrics: string;
@@ -123,6 +137,8 @@ export interface Song {
   takes: Take[];
   tracks: Track[];
   sections: Section[];
+  /** Other versions of lines of the lyrics (src/core/alternates.ts). Absent is none. */
+  alternates?: LineAlternates[];
   /** Takes deleted in the last 30 days, newest last (src/core/trash.ts). Absent is none. */
   deletedTakes?: DeletedTake[];
   createdAt: string;
@@ -162,4 +178,8 @@ export interface Settings {
   monitor: boolean;
   /** Show how many syllables each line of lyrics has (src/core/words.ts). */
   syllables: boolean;
+  /** Show which syllables of each line are stressed (src/core/words.ts `lineStresses`). */
+  stresses: boolean;
+  /** How the chord sheet shows chords: as written, as capo shapes, or as numbers (src/core/chords.ts). */
+  chordView: ChordView;
 }

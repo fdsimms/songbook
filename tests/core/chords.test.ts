@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstLyricLine, isChord, parseLine, stripChords, transposeChord, transposeKey, transposeLyrics } from '../../src/core/chords';
+import { capoOf, chordNumber, chordViews, firstLyricLine, isChord, keyTonic, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, usableView } from '../../src/core/chords';
 
 describe('isChord', () => {
   it('knows chords from words', () => {
@@ -70,5 +70,32 @@ describe('transposing', () => {
   it('moves the key', () => {
     expect(transposeKey('G', 2)).toBe('A');
     expect(transposeKey('', 2)).toBe('');
+  });
+});
+
+describe('capo shapes and numbers', () => {
+  it('numbers chords by their step in the key', () => {
+    expect(chordNumber('Em7', keyTonic('G')!)).toBe('6m7');
+    expect(chordNumber('D/F#', keyTonic('G')!)).toBe('5/7');
+    expect(chordNumber('Bb', keyTonic('F')!)).toBe('4');
+    expect(chordNumber('F', keyTonic('G')!)).toBe('b7');
+    expect(chordNumber('Am', keyTonic('Am')!)).toBe('1m');
+    expect(keyTonic('')).toBeNull();
+  });
+
+  it('shows chords as played with a capo on', () => {
+    const song = { key: 'A', capo: 2 };
+    expect(showChord('A', 'shapes', song)).toBe('G');
+    expect(showChord('F#m', 'shapes', song)).toBe('Em');
+    expect(showChord('A', 'numbers', song)).toBe('1');
+    expect(showChord('A', 'chords', song)).toBe('A');
+  });
+
+  it('offers only the views that make sense, and falls back to the chords', () => {
+    expect(chordViews({ key: 'G', capo: 2 })).toEqual(['chords', 'shapes', 'numbers']);
+    expect(chordViews({ key: '', capo: undefined })).toEqual(['chords']);
+    expect(usableView('shapes', { key: 'G' })).toBe('chords');
+    expect(showChord('G', 'numbers', { key: '' })).toBe('G');
+    expect(capoOf(14)).toBe(11);
   });
 });

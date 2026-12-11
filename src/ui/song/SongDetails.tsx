@@ -1,10 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { capoOf } from '../../core/chords';
 import { editSong } from '../../core/song';
 import { TAP_RESET, tapTempo } from '../../core/timeline';
 import { STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
-import { Button, Field, Icon, Segmented } from '../kit';
+import { Button, Field, Icon, NudgeRow, Segmented } from '../kit';
 import { STATUS_LABEL } from '../StatusBadge';
 import { radius, size, space, useColors, weight } from '../theme';
 import type { Change } from '../../state/useSong';
@@ -48,6 +49,7 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
       STATUS_LABEL[song.status],
       song.key.trim() ? `Key of ${song.key.trim()}` : null,
       song.bpm ? `${song.bpm} BPM` : null,
+      capoOf(song.capo) > 0 ? `Capo ${capoOf(song.capo)}` : null,
       METER[song.beatsPerBar] ?? `${song.beatsPerBar} beats a bar`,
     ].filter((b): b is string => !!b);
     return (
@@ -96,6 +98,14 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
           style={{ flex: 1 }}
         />
       </View>
+      <NudgeRow
+        label="Capo"
+        value={capoOf(song.capo) > 0 ? `Fret ${capoOf(song.capo)}` : 'None'}
+        buttons={[
+          { title: 'Lower', label: 'Move the capo down a fret', onPress: () => edit({ capo: capoOf(song.capo) - 1 }) },
+          { title: 'Higher', label: 'Move the capo up a fret', onPress: () => edit({ capo: capoOf(song.capo) + 1 }) },
+        ]}
+      />
       <View style={{ gap: space.xs }}>
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Beats in a bar</Text>
         <Segmented options={['2', '3', '4', '6'].map((v) => ({ value: v, label: v }))} value={String(song.beatsPerBar)} onChange={(v) => edit({ beatsPerBar: Number(v) })} />

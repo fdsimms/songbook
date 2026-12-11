@@ -255,3 +255,40 @@ export function rhymesFor(word: string, limit = 60): Rhymes | null {
   if (stand) result.soundsLike = stand;
   return result;
 }
+
+// ==== Stressed syllables ====
+
+/** One syllable's weight in a line: stressed, unstressed, or not known (a word the dictionary lacks). */
+export type Stress = 'strong' | 'weak' | 'unknown';
+
+/**
+ * Short words that are almost never sung on the beat (articles, pronouns, little prepositions and
+ * helpers). The dictionary gives many of them a full stress, read on their own, which would make every
+ * line look heavier than it sounds.
+ */
+const LIGHT = new Set(
+  'a an the and or but nor of to in on at by for from with as than that this these those is am are was were be been it its i me my you your he him his she her we us our they them their if so do does did has have had can could will would shall should may might must just'.split(
+    ' ',
+  ),
+);
+
+/** The stress of each syllable of a word: primary and secondary stress count as stressed. */
+export function wordStresses(word: string): Stress[] {
+  const w = normalizeWord(word);
+  const s = soundsOf(w);
+  if (s === null) return Array.from({ length: guessSyllables(w) }, () => 'unknown' as const);
+  const out: Stress[] = [];
+  for (let i = 0; i < s.length; i++) if (isVowel(s[i])) out.push(s[i + 1] === '0' ? 'weak' : 'strong');
+  if (out.length === 1 && LIGHT.has(w)) return ['weak'];
+  return out;
+}
+
+/** The stress of every syllable in a line of lyrics, in order (chords ignored). */
+export function lineStresses(line: string): Stress[] {
+  return lyricWords(line).flatMap(wordStresses);
+}
+
+/** A line's stresses written out to show beside it: ● stressed, ○ unstressed, · not known. */
+export function stressMarks(stresses: readonly Stress[]): string {
+  return stresses.map((s) => (s === 'strong' ? '●' : s === 'weak' ? '○' : '·')).join('');
+}

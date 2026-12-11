@@ -1,5 +1,5 @@
 import { newId } from './id';
-import { lyricTextLines } from './chords';
+import { capoOf, lyricTextLines } from './chords';
 import { parseEffects } from './effects';
 import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
 
@@ -41,10 +41,14 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags'>>,
   now: Date,
 ): Song {
-  return touched({ ...song, ...changes }, now);
+  const next = { ...song, ...changes };
+  // No capo is no key at all, so a song without one reads back the same.
+  if ('capo' in changes && !capoOf(changes.capo)) delete next.capo;
+  else if ('capo' in changes) next.capo = capoOf(changes.capo);
+  return touched(next, now);
 }
 
 /** The take's file path inside the song folder: lossless audio (ALAC) in an .m4a by default. */
@@ -207,6 +211,17 @@ function parseClip(v: unknown): Clip {
   return clip;
 }
 
+/** Other versions of lines (src/core/alternates.ts), when there are any; nothing otherwise. */
+function alternatesOf(v: unknown): Pick<Song, 'alternates'> {
+  const alternates = arr(v)
+    .map((x) => {
+      const a = obj(x);
+      return { id: str(a.id), line: str(a.line).trim(), options: arr(a.options).filter((o): o is string => typeof o === 'string' && !!o.trim()) };
+    })
+    .filter((a) => a.id && a.line && a.options.length > 0);
+  return alternates.length > 0 ? { alternates } : {};
+}
+
 /** Deleted takes waiting to be put back (src/core/trash.ts), when there are any; nothing otherwise. */
 function deletedOf(v: unknown, created: string, liveTakes: Set<string>): Pick<Song, 'deletedTakes'> {
   const deleted: DeletedTake[] = arr(v)
@@ -266,6 +281,7 @@ export function parseSong(text: string): Song {
     status,
     key: str(raw.key),
     bpm: typeof raw.bpm === 'number' && raw.bpm > 0 ? raw.bpm : null,
+    ...(capoOf(typeof raw.capo === 'number' ? raw.capo : 0) > 0 ? { capo: capoOf(raw.capo as number) } : {}),
     beatsPerBar: Math.max(1, Math.round(num(raw.beatsPerBar, 4))),
     lyrics: str(raw.lyrics),
     notes: str(raw.notes),
@@ -278,6 +294,7 @@ export function parseSong(text: string): Song {
         return { id: str(x.id), name: str(x.name, 'Section'), start: Math.max(0, num(x.start, 0)), end: num(x.end, 0) };
       })
       .filter((x) => x.id && x.end > x.start),
+    ...alternatesOf(raw.alternates),
     ...deletedOf(raw.deletedTakes, created, takeIds),
     createdAt: created,
     updatedAt: str(raw.updatedAt, created),
