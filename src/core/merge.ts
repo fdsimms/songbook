@@ -8,8 +8,8 @@ import type { Song } from './types';
  *
  * - `base` is what this screen loaded (or last saved), `ours` what it holds now, `theirs` the file now.
  * - A field changed here wins; otherwise the other device's value is kept.
- * - Takes, tracks, clips, sections, other versions of lines, what's known of each line, deleted takes and
- *   a take's marks merge by id: one added on either side is kept, one removed on either side
+ * - Takes, tracks, clips, sections, other versions of lines, what's known of each line, deleted takes,
+ *   things to work on and a take's marks merge by id: one added on either side is kept, one removed on either side
  *   is removed, and one changed on both takes this side's version. A take deleted on either side
  *   stays deleted, even one changed on the other.
  * - Two devices that each recorded a take since they last met both call it "Take 4" (`nextTakeName`
@@ -67,11 +67,15 @@ function mergeFields<T extends object>(base: T, ours: T, theirs: T, skip: (keyof
 }
 
 export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
-  const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'sections', 'alternates', 'recall', 'deletedTakes', 'updatedAt']);
+  const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'sections', 'alternates', 'recall', 'deletedTakes', 'workOn', 'updatedAt']);
   merged.sections = mergeList(base.sections, ours.sections, theirs.sections, (b, o, t) => mergeFields(b, o, t, []));
   const alternates = mergeList(base.alternates ?? [], ours.alternates ?? [], theirs.alternates ?? [], (b, o, t) => mergeFields(b, o, t, []));
   if (alternates.length > 0) merged.alternates = alternates;
   else delete merged.alternates;
+  // Things to work on added on both devices are both kept; one checked off on either side is fixed.
+  const workOn = mergeList(base.workOn ?? [], ours.workOn ?? [], theirs.workOn ?? [], (b, o, t) => mergeFields(b, o, t, []));
+  if (workOn.length > 0) merged.workOn = workOn;
+  else delete merged.workOn;
   // Lines practiced on both devices: each keeps whichever answer was given last.
   const theirRecall = new Map((theirs.recall ?? []).map((r) => [r.id, r]));
   const recall = mergeList(base.recall ?? [], ours.recall ?? [], theirs.recall ?? [], (_b, o) => o).map((r) => {
@@ -174,6 +178,7 @@ export function mergeConflict(a: Song, b: Song): Song {
     alternates: [],
     recall: [],
     deletedTakes: [],
+    workOn: [],
   };
   const merged = mergeSong(base, newer, older);
   if (older.lyrics.trim() && older.lyrics !== newer.lyrics && !merged.notes.includes(older.lyrics)) {

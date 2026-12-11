@@ -2,7 +2,7 @@ import { Stack, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addToSetlist, moveInSetlist, removeFromSetlist, renameSetlist, setlistSongs } from '../../core/setlist';
+import { addToSetlist, moveInSetlist, removeFromSetlist, renameSetlist, setlistSongs, setSetlistNotes } from '../../core/setlist';
 import { searchSongs } from '../../core/search';
 import { useApp } from '../../state/AppState';
 import { useSetlist } from '../../state/useSetlists';
@@ -52,6 +52,7 @@ export function SetlistScreen({ id }: { id: string }) {
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.xl, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
       <Stack.Screen options={{ title: setlist.name }} />
       <Field label="Name" value={setlist.name} onChangeText={(name) => change((s) => renameSetlist(s, name, now()))} />
+      <Field label="Notes" optional multiline value={setlist.notes} onChangeText={(notes) => change((s) => setSetlistNotes(s, notes, now()))} placeholder="e.g. The set ran long. Cut a song next time." />
 
       <View style={{ gap: space.sm }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>

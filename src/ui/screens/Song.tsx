@@ -33,7 +33,14 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
   const insets = useSafeAreaInsets();
   const wide = useIsWide();
   const { storage, settings, updateSettings, refresh } = useApp();
-  const { song, missing, saveError, change, undo, redo, canUndo, canRedo, flush } = useSong(id);
+  const { song, missing, saveError, change, undo, redo, canUndo, canRedo, flush, reload } = useSong(id);
+  const focused = useIsFocused();
+  // Coming back from the performance view shows what was added to To work on there.
+  const wasFocused = useRef(focused);
+  useEffect(() => {
+    if (focused && !wasFocused.current) void reload();
+    wasFocused.current = focused;
+  }, [focused, reload]);
   useDiscardUntouched(id, storage, flush, refresh);
   const transport = useTransport({ song, change, storage, settings });
   const [tab, setTab] = useState<Tab>(startTab ?? 'lyrics');
@@ -62,7 +69,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
       { input: 'z', modifiers: ['command', 'shift'], title: 'Redo', unlessTyping: true, run: () => !busy && redo() },
     ],
     // Not while another song is on top of this one ("Record an idea" opens one over it).
-    { active: useIsFocused() && !!song },
+    { active: focused && !!song },
   );
 
   async function print() {

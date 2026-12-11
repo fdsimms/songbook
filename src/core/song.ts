@@ -262,6 +262,18 @@ function alternatesOf(v: unknown): Pick<Song, 'alternates'> {
   return alternates.length > 0 ? { alternates } : {};
 }
 
+/** What's to work on (src/core/workOn.ts), when there's anything; nothing otherwise. */
+function workOnOf(v: unknown, created: string): Pick<Song, 'workOn'> {
+  const workOn = arr(v)
+    .map((x) => {
+      const w = obj(x);
+      const fixedAt = str(w.fixedAt);
+      return { id: str(w.id), text: str(w.text).trim(), addedAt: str(w.addedAt, created), ...(fixedAt ? { fixedAt } : {}) };
+    })
+    .filter((w) => w.id && w.text);
+  return workOn.length > 0 ? { workOn } : {};
+}
+
 /** Deleted takes waiting to be put back (src/core/trash.ts), when there are any; nothing otherwise. */
 function deletedOf(v: unknown, created: string, liveTakes: Set<string>): Pick<Song, 'deletedTakes'> {
   const deleted: DeletedTake[] = arr(v)
@@ -337,6 +349,7 @@ export function parseSong(text: string): Song {
     ...recallOf(raw.recall),
     ...alternatesOf(raw.alternates),
     ...deletedOf(raw.deletedTakes, created, takeIds),
+    ...workOnOf(raw.workOn, created),
     createdAt: created,
     updatedAt: str(raw.updatedAt, created),
   };

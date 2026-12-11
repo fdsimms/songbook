@@ -13,11 +13,13 @@ import { useSetlist } from '../../state/useSetlists';
 import { useSong } from '../../state/useSong';
 import { Body, Button, Empty, IconButton } from '../kit';
 import { ChordSheet } from '../song/ChordSheet';
+import { WorkOnCard, WorkOnSheet } from '../song/WorkOn';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 /**
  * A song to play from: the chord sheet large, with the screen kept on, scrolling by itself when asked
- * (src/core/perform.ts). Opened from a setlist, it steps to the songs before and after.
+ * (src/core/perform.ts). Opened from a setlist, it steps to the songs before and after. What's still
+ * to work on in the song sits above the sheet, and the header's pencil opens the whole list to add to it.
  */
 export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?: string; index?: number }) {
   useKeepAwake('perform');
@@ -25,10 +27,11 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { settings, updateSettings, songs } = useApp();
-  const { song, missing } = useSong(id);
+  const { song, missing, change } = useSong(id);
   const { setlist } = useSetlist(setlistId);
   const [speed, setSpeed] = useState(0);
   const [running, setRunning] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const viewH = useRef(0);
@@ -86,7 +89,15 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
   );
 
   const length = song ? songLength(song) : 0;
-  const header = <Stack.Screen options={{ title: song?.title ?? '' }} />;
+  const header = (
+    <Stack.Screen
+      options={{
+        title: song?.title ?? '',
+        headerRight: () =>
+          song ? <IconButton icon="square.and.pencil" label="To work on" color={c.accent} onPress={() => (setRunning(false), setNotesOpen(true))} fallback="✎" /> : null,
+      }}
+    />
+  );
   if (missing) {
     return (
       <View style={{ flex: 1 }}>
@@ -140,8 +151,9 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
         onScroll={(e) => (offset.current = e.nativeEvent.contentOffset.y)}
         onScrollBeginDrag={() => setRunning(false)}
         scrollEventThrottle={32}
-        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 4 + insets.bottom }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 4 + insets.bottom, gap: space.lg }}
       >
+        <WorkOnCard song={song} change={change} />
         <Pressable onPress={toggle} accessibilityRole="button" accessibilityHint={running ? 'Stops scrolling' : 'Starts scrolling'}>
           {song.lyrics.trim() ? (
             <ChordSheet lyrics={song.lyrics} scale={scale} chordText={(chord) => showChord(chord, view, song)} />
@@ -159,6 +171,7 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
           <SetlistStep title={titleOf(step.next)} which="next" onPress={() => go(step.next)} />
         </View>
       ) : null}
+      <WorkOnSheet open={notesOpen} onClose={() => setNotesOpen(false)} song={song} change={change} />
     </View>
   );
 }
