@@ -14,6 +14,8 @@ import type { Transport } from '../../state/useTransport';
 import { Body, Button, Card, Field, Icon, IconButton, Label, Slider, tap } from '../kit';
 import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
+import { TrackEffectsEditor } from './Effects';
+import { hasEffects } from '../../core/effects';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 
 type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
@@ -273,7 +275,7 @@ export function LayersPane({
           {selectedClip ? (
             <ClipPanel song={song} clip={selectedClip} change={change} position={transport.position} onDone={() => setSelection(null)} disabled={running} />
           ) : selectedTrack ? (
-            <TrackPanel track={selectedTrack} change={change} onDone={() => setSelection(null)} disabled={running} />
+            <TrackPanel track={selectedTrack} bpm={song.bpm} change={change} onDone={() => setSelection(null)} disabled={running} />
           ) : selectedSection ? (
             <SectionPanel
               song={song}
@@ -328,11 +330,17 @@ function TrackHeader({
   const c = useColors();
   return (
     <View style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, paddingHorizontal: space.sm, justifyContent: 'center', gap: 2, backgroundColor: selected ? c.fill : undefined }}>
-      <Pressable onPress={onSelect} accessibilityRole="button" accessibilityLabel={`${track.name}, track settings`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+      <Pressable
+        onPress={onSelect}
+        accessibilityRole="button"
+        accessibilityLabel={`${track.name}, track settings${hasEffects(track) ? ', effects on' : ''}`}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}
+      >
         <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
         <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
           {track.name}
         </Text>
+        {hasEffects(track) ? <Icon name="wand.and.stars" size={12} color={c.inkSoft} fallback="fx" /> : null}
       </Pressable>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <IconButton
@@ -669,7 +677,7 @@ function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: S
   );
 }
 
-function TrackPanel({ track, change, onDone, disabled }: { track: Track; change: Change; onDone: () => void; disabled: boolean }) {
+function TrackPanel({ track, bpm, change, onDone, disabled }: { track: Track; bpm: number | null; change: Change; onDone: () => void; disabled: boolean }) {
   const c = useColors();
   const [volume, setVolume] = useState(track.volume);
   const [pan, setPan] = useState(track.pan);
@@ -710,6 +718,7 @@ function TrackPanel({ track, change, onDone, disabled }: { track: Track; change:
         </View>
         <Slider label="Left and right" value={pan} min={-1} max={1} onChange={setPan} onDone={(v) => edit({ pan: Math.abs(v) < 0.05 ? 0 : v })} />
       </View>
+      <TrackEffectsEditor track={track} bpm={bpm} onChange={(effects) => edit({ effects })} />
       <View style={{ flexDirection: 'row' }}>
         <Button title="Delete track" icon="trash" kind="danger" disabled={disabled} onPress={confirmDelete} />
       </View>

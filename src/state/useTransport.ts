@@ -306,7 +306,7 @@ export function useTransport(args: {
       if (!(await ensureMicrophone())) return;
       await load([], []);
       target.current = { kind: 'take' };
-      await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), []);
+      await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
       void activateKeepAwakeAsync('recording');
       setMode('recording');
     } catch (e) {
@@ -329,7 +329,7 @@ export function useTransport(args: {
           target.current = { kind: 'loop', trackId, section: loop };
           playing.current = { kind: 'song', loop };
           await engine.setClickVolume(set.clickVolume);
-          await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), withFades(loopSegments(schedule, loop), schedule));
+          await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), withFades(loopSegments(schedule, loop), schedule), trackId ?? '');
           void activateKeepAwakeAsync('recording');
           setRecordingTrack(trackId ?? 'new');
           setLooping(loop);
@@ -350,7 +350,7 @@ export function useTransport(args: {
         target.current = { kind: 'layer', trackId, from };
         playing.current = { kind: 'song', loop: null };
         await engine.setClickVolume(set.clickVolume);
-        await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), withFades(songSegments(schedule), schedule));
+        await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), withFades(songSegments(schedule), schedule), trackId ?? '');
         void activateKeepAwakeAsync('recording');
         setRecordingTrack(trackId ?? 'new');
         setMode('recording');

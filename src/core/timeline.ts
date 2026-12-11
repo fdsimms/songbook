@@ -1,3 +1,4 @@
+import { effectsTail, nativeEffects, type NativeEffects } from './effects';
 import type { Clip, OutputKind, Settings, Song, Take, Track } from './types';
 
 /**
@@ -27,14 +28,30 @@ export function trackGain(track: Track, tracks: readonly Track[]): number {
   return track.volume;
 }
 
-export interface MixEntry {
+/** One track's level, pan and effects, as the engine applies them. */
+export interface MixEntry extends NativeEffects {
   trackId: string;
   gain: number;
   pan: number;
 }
 
 export function mixOf(song: Song): MixEntry[] {
-  return song.tracks.map((t) => ({ trackId: t.id, gain: trackGain(t, song.tracks), pan: t.pan }));
+  return song.tracks.map((t) => ({ trackId: t.id, gain: trackGain(t, song.tracks), pan: t.pan, ...nativeEffects(t.effects, song.bpm) }));
+}
+
+/**
+ * How long a mix of the song runs: to the end of the last clip, plus as long as any track that can be
+ * heard and has a clip ending there rings on with reverb or echo (`effectsTail`), so Share mix doesn't
+ * cut off the last echo.
+ */
+export function mixLength(song: Song): number {
+  const end = songLength(song);
+  let out = end;
+  for (const t of song.tracks) {
+    const last = t.clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0);
+    out = Math.max(out, last + effectsTail(t, trackGain(t, song.tracks), song.bpm));
+  }
+  return out;
 }
 
 /** One clip as the engine plays it: which file, where on the timeline, which part of the file. */

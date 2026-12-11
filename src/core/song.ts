@@ -1,5 +1,6 @@
 import { newId } from './id';
 import { lyricTextLines } from './chords';
+import { parseEffects } from './effects';
 import { STATUSES, type Clip, type Song, type SongSummary, type Take, type Track } from './types';
 
 /**
@@ -107,7 +108,7 @@ export function addTrack(song: Song, track: Track, now: Date): Song {
 export function editTrack(
   song: Song,
   trackId: string,
-  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo'>>,
+  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects'>>,
   now: Date,
 ): Song {
   return touched({ ...song, tracks: song.tracks.map((t) => (t.id === trackId ? { ...t, ...changes } : t)) }, now);
@@ -227,6 +228,7 @@ export function parseSong(text: string): Song {
         })
         // A clip whose take is gone would play nothing; drop it rather than keep a hole.
         .filter((c) => c.id && takeIds.has(c.takeId)),
+      ...(t.effects !== undefined ? { effects: parseEffects(t.effects) } : {}),
     };
   }).filter((t) => t.id);
   return {

@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
+import type { NativeEffects } from '../../src/core/effects';
 
 /** modules/song-audio/ios/SongAudioModule.swift. Null where it isn't built in (the web preview). */
 
@@ -11,7 +12,8 @@ export interface NativeClip {
   length: number;
 }
 
-export interface NativeMix {
+/** A track's level and pan, and its effects (src/core/effects.ts `nativeEffects`); an effect left out is off. */
+export interface NativeMix extends Partial<NativeEffects> {
   trackId: string;
   gain: number;
   pan: number;
@@ -54,7 +56,11 @@ export interface SongAudioNative {
   load(clips: NativeClip[], mix: NativeMix[]): Promise<void>;
   setMix(mix: NativeMix[]): Promise<void>;
   play(startAt: number, clicks: NativeClick[], segments: NativeSegment[]): Promise<void>;
-  record(startAt: number, clicks: NativeClick[], monitor: boolean, segments: NativeSegment[]): Promise<void>;
+  /**
+   * With `monitor`, the microphone is heard through `monitorTrack`'s effects (the track being recorded
+   * onto), or as it is when that's empty or not loaded.
+   */
+  record(startAt: number, clicks: NativeClick[], monitor: boolean, segments: NativeSegment[], monitorTrack: string): Promise<void>;
   /** Copies part of an audio file to a new temporary file in the same format; returns its path. */
   extract(path: string, from: number, length: number): Promise<string>;
   /** Mixes the segments of the clips into `<temp>/Exports/<name>.m4a` and returns its path. */
