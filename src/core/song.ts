@@ -1,5 +1,6 @@
 import { newId } from './id';
 import { capoOf, lyricTextLines } from './chords';
+import { canLayer, isCover, ownTakes } from './cover';
 import { parseEffects } from './effects';
 import { isSongColorKey, songColorOf } from './songColor';
 import { MIN_CLIP } from './timeline';
@@ -40,10 +41,14 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'kind' | 'artist' | 'originalKey'>>,
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
+  // An original and a blank detail are an absent field, so a song that isn't a cover reads back the same.
+  if ('kind' in changes && changes.kind !== 'cover') delete next.kind;
+  if ('artist' in changes && !changes.artist?.trim()) delete next.artist;
+  if ('originalKey' in changes && !changes.originalKey?.trim()) delete next.originalKey;
   // No capo is no key at all, so a song without one reads back the same.
   if ('capo' in changes && !capoOf(changes.capo)) delete next.capo;
   else if ('capo' in changes) next.capo = capoOf(changes.capo);
@@ -120,7 +125,7 @@ export function removeTrack(song: Song, trackId: string, now: Date): Song {
 /** Puts a whole take on a new track of its own, starting at the beginning of the song. */
 export function takeToNewTrack(song: Song, takeId: string, now: Date): Song {
   const take = song.takes.find((t) => t.id === takeId);
-  if (!take) return song;
+  if (!take || !canLayer(take)) return song;
   const track = newTrack(take.name, now);
   track.clips = [{ id: newId(now), takeId, start: 0, offset: 0, length: take.duration }];
   return addTrack(song, track, now);
@@ -173,10 +178,12 @@ export function summarize(song: Song): SongSummary {
     id: song.id,
     title: song.title,
     status: song.status,
-    takeCount: song.takes.length,
+    takeCount: ownTakes(song).length,
     trackCount: song.tracks.length,
     updatedAt: song.updatedAt,
     color: songColorOf(song).key,
+    kind: isCover(song) ? 'cover' : 'original',
+    artist: isCover(song) ? (song.artist?.trim() ?? '') : '',
     latestTake: latestTake(song),
     firstLine: lyricLines[0] ?? '',
     lyricLines,
@@ -187,7 +194,7 @@ export function summarize(song: Song): SongSummary {
 /** The take recorded last, for playing from the song list; null when the song has none. */
 export function latestTake(song: Song): { file: string; duration: number } | null {
   let latest: Take | null = null;
-  for (const t of song.takes) if (t.duration > 0 && (!latest || t.recordedAt >= latest.recordedAt)) latest = t;
+  for (const t of ownTakes(song)) if (t.duration > 0 && (!latest || t.recordedAt >= latest.recordedAt)) latest = t;
   return latest ? { file: latest.file, duration: latest.duration } : null;
 }
 
@@ -238,6 +245,7 @@ function parseTake(v: unknown, created: string): Take {
     note: str(t.note),
     ...loopOf(t.loop),
     ...marksOf(t.marks),
+    ...(t.reference === true ? { reference: true as const } : {}),
   };
 }
 
@@ -344,6 +352,9 @@ export function parseSong(text: string): Song {
     key: str(raw.key),
     bpm: typeof raw.bpm === 'number' && raw.bpm > 0 ? raw.bpm : null,
     ...(capoOf(typeof raw.capo === 'number' ? raw.capo : 0) > 0 ? { capo: capoOf(raw.capo as number) } : {}),
+    ...(raw.kind === 'cover' ? { kind: 'cover' as const } : {}),
+    ...(str(raw.artist).trim() ? { artist: str(raw.artist).trim() } : {}),
+    ...(str(raw.originalKey).trim() ? { originalKey: str(raw.originalKey).trim() } : {}),
     beatsPerBar: Math.max(1, Math.round(num(raw.beatsPerBar, 4))),
     lyrics: str(raw.lyrics),
     notes: str(raw.notes),

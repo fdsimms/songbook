@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongAudio } from '../../../modules/song-audio';
+import { canLayer, ownTakes, referenceTakes } from '../../core/cover';
 import { addTake, clipsUsingTake, editTake, takeToNewTrack } from '../../core/song';
 import { daysLeft, deleteTake, expiredTakes, forgetDeleted, restoreTake } from '../../core/trash';
 import { newId } from '../../core/id';
@@ -56,10 +57,11 @@ export function TakesPane({
   const pair = comparing ? comparing.map((id) => song.takes.find((t) => t.id === id)).filter((t): t is Take => !!t) : [];
   // Files of deleted takes, kept until the song without them is saved: not strays meanwhile.
   const deleting = useRef(new Set<string>());
-  const anyStarred = song.takes.some((t) => t.starred);
+  const anyStarred = ownTakes(song).some((t) => t.starred);
   // Unstarring the last starred take shows every take again, rather than an empty list.
   const onlyStarred = starredOnly && anyStarred;
-  const takes = [...song.takes].reverse().filter((t) => !onlyStarred || t.starred);
+  const takes = ownTakes(song).reverse().filter((t) => !onlyStarred || t.starred);
+  const references = referenceTakes(song);
   const recording = transport.mode === 'recording';
 
   // Recordings in the folder that the song doesn't list (see `Library.strayRecordings`).
@@ -140,6 +142,28 @@ export function TakesPane({
     }
   }
 
+  const renderTake = (take: Take) => (
+    <TakeRow
+      song={song}
+      take={take}
+      open={open === take.id}
+      onToggle={() => setOpen(open === take.id ? null : take.id)}
+      playing={transport.playingTakeId === take.id}
+      playhead={transport.playingTakeId === take.id ? transport.takePosition : null}
+      disabled={recording}
+      onPlay={() => (transport.playingTakeId === take.id ? void transport.stop() : void transport.playTake(take))}
+      onPlayFrom={(at) => void transport.playTake(take, at)}
+      onMark={transport.mark}
+      onCompare={(otherId) => {
+        setComparing([take.id, otherId]);
+        setOpen(null);
+      }}
+      change={change}
+      onDelete={() => void trash(take)}
+      storage={storage}
+    />
+  );
+
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md }}>
@@ -152,7 +176,21 @@ export function TakesPane({
           </Card>
         ) : null}
         {pair.length === 2 ? <CompareBar pair={pair} transport={transport} onDone={() => setComparing(null)} /> : null}
-        {song.takes.length > 0 ? (
+        {references.length > 0 ? (
+          <View style={{ gap: space.sm }}>
+            <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Reference</Text>
+            <Card>
+              {references.map((take, i) => (
+                <View key={take.id}>
+                  {i > 0 ? <Divider inset={space.lg} /> : null}
+                  {renderTake(take)}
+                </View>
+              ))}
+            </Card>
+            <Body soft>Speed and key work on a reference, like a take. It isn't added to Layers or Share mix.</Body>
+          </View>
+        ) : null}
+        {ownTakes(song).length > 0 ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 32 }}>
             <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>
               {onlyStarred ? `${takes.length} starred` : takes.length === 1 ? '1 take' : `${takes.length} takes`}
@@ -160,32 +198,14 @@ export function TakesPane({
             {anyStarred ? <Chip title="Starred" icon={onlyStarred ? 'star.fill' : 'star'} fallback="★" on={onlyStarred} onPress={() => setStarredOnly(!onlyStarred)} /> : null}
           </View>
         ) : null}
-        {takes.length === 0 && !recording ? (
+        {takes.length === 0 && references.length > 0 ? null : takes.length === 0 && !recording ? (
           <Empty icon="waveform" fallback="∿" title="No takes yet" body="Tap Record to catch an idea. Every recording for this song is kept here." />
         ) : (
           <Card>
             {takes.map((take, i) => (
               <View key={take.id}>
                 {i > 0 ? <Divider inset={space.lg} /> : null}
-                <TakeRow
-                  song={song}
-                  take={take}
-                  open={open === take.id}
-                  onToggle={() => setOpen(open === take.id ? null : take.id)}
-                  playing={transport.playingTakeId === take.id}
-                  playhead={transport.playingTakeId === take.id ? transport.takePosition : null}
-                  disabled={recording}
-                  onPlay={() => (transport.playingTakeId === take.id ? void transport.stop() : void transport.playTake(take))}
-                  onPlayFrom={(at) => void transport.playTake(take, at)}
-                  onMark={transport.mark}
-                  onCompare={(otherId) => {
-                    setComparing([take.id, otherId]);
-                    setOpen(null);
-                  }}
-                  change={change}
-                  onDelete={() => void trash(take)}
-                  storage={storage}
-                />
+                {renderTake(take)}
               </View>
             ))}
           </Card>
@@ -328,7 +348,7 @@ function TakeRow({
           ) : null}
           <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} />
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
-            <Button title="Add to Layers" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
+            {canLayer(take) ? <Button title="Add to Layers" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} /> : null}
             <Button
               title="Share"
               icon="square.and.arrow.up"

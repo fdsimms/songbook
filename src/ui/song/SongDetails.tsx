@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { capoOf } from '../../core/chords';
+import { isCover } from '../../core/cover';
 import { editSong, UNTITLED } from '../../core/song';
 import { TAP_RESET, tapTempo } from '../../core/timeline';
 import { STATUSES, type Song } from '../../core/types';
@@ -59,7 +60,9 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
 
   if (!open) {
     const badges = [
+      isCover(song) ? 'Cover' : null,
       STATUS_LABEL[song.status],
+      isCover(song) && song.originalKey?.trim() ? `Original in ${song.originalKey.trim()}` : null,
       song.key.trim() ? `Key of ${song.key.trim()}` : null,
       song.bpm ? `${song.bpm} BPM` : null,
       capoOf(song.capo) > 0 ? `Capo ${capoOf(song.capo)}` : null,
@@ -101,6 +104,24 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
         }}
         returnKeyType="done"
       />
+      <View style={{ gap: space.xs }}>
+        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Whose song</Text>
+        <Segmented
+          options={[
+            { value: 'original', label: 'Original' },
+            { value: 'cover', label: 'Cover' },
+          ]}
+          value={isCover(song) ? 'cover' : 'original'}
+          onChange={(v) => edit({ kind: v === 'cover' ? 'cover' : undefined })}
+        />
+      </View>
+      {isCover(song) ? (
+        <>
+          <Field label="Artist" optional value={song.artist ?? ''} onChangeText={(artist) => edit({ artist })} placeholder="e.g. Oasis" autoCorrect={false} returnKeyType="done" />
+          <Field label="Original key" optional value={song.originalKey ?? ''} onChangeText={(originalKey) => edit({ originalKey })} placeholder="e.g. F#m" autoCapitalize="characters" autoCorrect={false} returnKeyType="done" />
+          <Text style={{ color: c.inkFaint, fontSize: size.small }}>Key below is the key you play it in. Original key is the key the recording is in.</Text>
+        </>
+      ) : null}
       <View style={{ gap: space.xs }}>
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Where it's at</Text>
         <Segmented options={STATUSES.map((v) => ({ value: v, label: STATUS_LABEL[v] }))} value={song.status} onChange={(status) => edit({ status })} />

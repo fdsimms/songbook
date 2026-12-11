@@ -78,7 +78,7 @@ export function ScreenHeader({ title, actions }: { title?: string; actions?: Rea
  * `children` (the Lyrics, Takes and Layers tabs). `compact` puts the title beside the back button (the
  * performance view, which needs the room for the words). `lockBack` hides the back button (recording).
  */
-export function ColorBand({ title, actions, children, compact, lockBack }: { title: string; actions?: React.ReactNode; children?: React.ReactNode; compact?: boolean; lockBack?: boolean }) {
+export function ColorBand({ title, subtitle, actions, children, compact, lockBack }: { title: string; /** A line under the title (a cover's artist); not shown in the compact band. */ subtitle?: string; actions?: React.ReactNode; children?: React.ReactNode; compact?: boolean; lockBack?: boolean }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const titleText = (
@@ -108,6 +108,11 @@ export function ColorBand({ title, actions, children, compact, lockBack }: { tit
         {actions}
       </View>
       {compact ? null : titleText}
+      {subtitle && !compact ? (
+        <Text numberOfLines={1} style={{ color: c.onSong, fontSize: size.body + 1, fontWeight: weight.medium, paddingHorizontal: space.xs, marginTop: -space.sm }}>
+          {subtitle}
+        </Text>
+      ) : null}
       {children}
     </View>
   );

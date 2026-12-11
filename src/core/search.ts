@@ -1,7 +1,7 @@
 import { STATUSES, type SongSort, type SongSummary } from './types';
 
 /**
- * Searching the song list: the title, tags and every line of the lyrics (`SongSummary.lyricLines`).
+ * Searching the song list: the title, a cover's artist, tags and every line of the lyrics (`SongSummary.lyricLines`).
  * Case, curly quotes and extra spaces don't matter, and every word of the search has to be in the
  * song, though not next to each other.
  */
@@ -23,7 +23,7 @@ export function searchSongs(songs: readonly SongSummary[], query: string): SongM
   const out: SongMatch[] = [];
   for (const song of songs) {
     const lines = song.lyricLines.map(plain);
-    const all = [plain(song.title), ...song.tags.map(plain), ...lines].join('\n');
+    const all = [plain(song.title), plain(song.artist), ...song.tags.map(plain), ...lines].join('\n');
     if (!words.every((w) => all.includes(w))) continue;
     // The line to show: the one holding the whole search, else the one holding most of its words.
     let best = -1;
@@ -41,6 +41,13 @@ export function searchSongs(songs: readonly SongSummary[], query: string): SongM
     out.push({ song, line });
   }
   return out;
+}
+
+/** Which songs the list shows by whose they are: every song, the person's own, or covers (`Song.kind`). */
+export type KindFilter = 'all' | 'original' | 'cover';
+
+export function filterByKind<T extends Pick<SongSummary, 'kind'>>(songs: readonly T[], by: KindFilter): T[] {
+  return by === 'all' ? [...songs] : songs.filter((s) => s.kind === by);
 }
 
 /** The titles' own order: case and a leading "The" or "A" don't count, and "Song 2" comes before "Song 10". */

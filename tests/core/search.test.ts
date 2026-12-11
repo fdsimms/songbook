@@ -3,7 +3,7 @@ import { isStale, searchSongs, sortSongs } from '../../src/core/search';
 import type { SongSummary } from '../../src/core/types';
 
 function summary(id: string, title: string, lyricLines: string[], tags: string[] = []): SongSummary {
-  return { id, title, status: 'writing', color: 'ember', latestTake: null, takeCount: 0, trackCount: 0, updatedAt: '', firstLine: lyricLines[0] ?? '', lyricLines, tags };
+  return { id, title, status: 'writing', color: 'ember', kind: 'original', artist: '', latestTake: null, takeCount: 0, trackCount: 0, updatedAt: '', firstLine: lyricLines[0] ?? '', lyricLines, tags };
 }
 
 const songs = [

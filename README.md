@@ -9,6 +9,7 @@ synth.
 
 - **Songs** hold lyrics, chords, key, tempo, notes and a status (idea, writing, demo, done). Search
   finds a song by its title, tags or any line of its lyrics.
+- **Covers**: mark a song as a cover in Song details and give it an artist and the key the original is in. The song list can show just originals or just covers, and a cover's artist is searchable and printed on its chord sheet. A recording of the original can be added as a **reference**: share it to Tinpan and choose As a reference. It plays with speed and key like a take, and stays out of Layers and Share mix.
 - **Takes** are every recording made for a song, like a voice memo list. Star the good ones, add a
   note, and show only the starred ones. Mark a moment ("great line") while a take records or plays:
   marks show on the take and on its clips in Layers, and tapping one plays from there. Compare two
