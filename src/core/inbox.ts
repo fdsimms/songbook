@@ -1,7 +1,7 @@
 import { AUDIO_FILE } from './library';
 
 /**
- * Recordings shared to Songbook from another app (Voice Memos, Files), waiting to be put in a song.
+ * Recordings shared to Tinpan from another app (Voice Memos, Files), waiting to be put in a song.
  * The share extension (targets/share) copies each into the App Group's `Inbox` folder as
  * `<id>.<ext>`, with `<id>.json` beside it holding the name it was shared with and when.
  */

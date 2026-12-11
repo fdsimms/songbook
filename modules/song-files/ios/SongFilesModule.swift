@@ -5,7 +5,7 @@ import Foundation
 /// src/core/library.ts).
 ///
 /// When iCloud is on, the folder is the app's iCloud Drive container (`Documents/`, which shows as
-/// "Songbook" in Files and Finder), so the iPhone and the Mac see the same songs. Files there have to
+/// "Tinpan" in Files and Finder), so the iPhone and the Mac see the same songs. Files there have to
 /// be read and written through `NSFileCoordinator`, or a write can land while iCloud is replacing the
 /// file with the other device's copy. A file the other device made may not be downloaded yet: a
 /// coordinated read waits for it, and `ensureDownloaded` fetches one ahead of playback.
@@ -130,7 +130,7 @@ public class SongFilesModule: Module {
 
   /// The App Group the app and the share extension share. Must match plugins/withAppGroup.js and
   /// targets/share/ShareViewController.swift.
-  static let appGroup = "group.com.fdsimms.songbook"
+  static let appGroup = "group.com.fdsimms.tinpan"
 
   private static func placeholder(_ path: String) -> String {
     let url = URL(fileURLWithPath: path)

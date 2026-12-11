@@ -17,7 +17,7 @@ export async function measureRecordingDelay(storage: Storage): Promise<MeasureRe
   const engine = SongAudio;
   if (!engine) return { ok: false, reason: 'Measuring works in the iPhone and Mac app.' };
   if (!(await engine.requestMicrophone())) {
-    return { ok: false, reason: "Songbook can't use the microphone. Turn it on in the Settings app, under Songbook." };
+    return { ok: false, reason: "Tinpan can't use the microphone. Turn it on in the Settings app, under Tinpan." };
   }
   const beat = 60 / MEASURE_BPM;
   const clicks = Array.from({ length: MEASURE_CLICKS }, (_, i) => ({ time: 0.6 + i * beat, accent: true }));

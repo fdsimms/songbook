@@ -22,7 +22,7 @@ type Target = { kind: 'take' } | { kind: 'layer'; trackId: string | null; from: 
 type Playing = { kind: 'song' } | { kind: 'take'; takeId: string; until: number };
 
 export const NO_ENGINE = 'Recording and playback work in the iPhone and Mac app, not in this preview.';
-const NO_MICROPHONE = "Songbook can't use the microphone. Turn it on in the Settings app, under Songbook.";
+const NO_MICROPHONE = "Tinpan can't use the microphone. Turn it on in the Settings app, under Tinpan.";
 
 export interface Transport {
   mode: Mode;

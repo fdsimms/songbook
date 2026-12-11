@@ -77,7 +77,7 @@ export async function openStorage(settings: Settings): Promise<Storage> {
   }
   const f = await nativeFolders();
   const useCloud = settings.useICloud && !!f.icloud;
-  // iCloud's Documents folder is what shows as "Songbook" in Files and Finder, so songs go straight
+  // iCloud's Documents folder is what shows as "Tinpan" in Files and Finder, so songs go straight
   // in it there; on the device they get a folder of their own beside settings.json.
   const root = useCloud ? f.icloud! : songsRoot(f.local);
   await native.makeDir(root);

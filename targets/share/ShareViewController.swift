@@ -1,14 +1,14 @@
 import UIKit
 import UniformTypeIdentifiers
 
-// "Songbook" in another app's share sheet, for a recording from Voice Memos or Files. The extension
+// "Tinpan" in another app's share sheet, for a recording from Voice Memos or Files. The extension
 // only copies the audio into the App Group's Inbox folder, with a small JSON file beside it holding the
 // name it was shared with; the app does the rest (src/core/inbox.ts, the song list's "From other apps").
 // Copying rather than converting keeps it quick and keeps the recording exactly as it was.
 @MainActor
 class ShareViewController: UIViewController {
   /// Must match modules/song-files/ios/SongFilesModule.swift and plugins/withAppGroup.js.
-  private static let appGroup = "group.com.fdsimms.songbook"
+  private static let appGroup = "group.com.fdsimms.tinpan"
 
   // The app's colors (src/ui/theme.ts).
   private static let paper = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0x1E1B17) : UIColor(hex: 0xFFFFFF) }
@@ -26,7 +26,7 @@ class ShareViewController: UIViewController {
     super.viewDidLoad()
     view.backgroundColor = UIColor.black.withAlphaComponent(0.4)
     setUpCard()
-    show(title: "Saving to Songbook", detail: nil, busy: true)
+    show(title: "Saving to Tinpan", detail: nil, busy: true)
     Task { await save() }
   }
 
@@ -92,7 +92,7 @@ class ShareViewController: UIViewController {
     guard let inbox = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroup)?
       .appendingPathComponent("Inbox", isDirectory: true)
     else {
-      show(title: "Couldn't save the recording", detail: "Songbook's shared folder isn't available. Open Songbook once, then share it again.", busy: false)
+      show(title: "Couldn't save the recording", detail: "Tinpan's shared folder isn't available. Open Tinpan once, then share it again.", busy: false)
       return
     }
     let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? [])
@@ -110,8 +110,8 @@ class ShareViewController: UIViewController {
       show(title: "Couldn't save the recording", detail: "Try sharing it again.", busy: false)
     } else {
       show(
-        title: saved == 1 ? "Saved to Songbook" : "Saved \(saved) recordings to Songbook",
-        detail: "Open Songbook to start a song with \(saved == 1 ? "it" : "them") or add \(saved == 1 ? "it" : "them") to one.",
+        title: saved == 1 ? "Saved to Tinpan" : "Saved \(saved) recordings to Tinpan",
+        detail: "Open Tinpan to start a song with \(saved == 1 ? "it" : "them") or add \(saved == 1 ? "it" : "them") to one.",
         busy: false
       )
     }

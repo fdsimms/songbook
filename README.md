@@ -1,4 +1,4 @@
-# Songbook
+# Tinpan
 
 A personal songwriting app for iPhone and Mac: record ideas, layer takes over each other, and keep
 the lyrics (with chords) beside the recordings. No instruments, no effects. Just the microphone,
@@ -13,12 +13,12 @@ the songs, and a timeline to line layers up on.
   volume and left/right, and move, trim or split a clip.
 - **Share** a whole song mixed down to one .m4a (mute and solo included), or a single take as recorded.
 - **Hear yourself** in wired headphones while recording, when that's on in Settings.
-- **From Voice Memos or Files**: share a recording to Songbook, and the song list offers it, to start
+- **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start
   a song with or add to one as a take.
 - **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read with the chords over
   the words, and transposed a half step at a time.
 - **iCloud Drive** keeps songs on the iPhone and the Mac in step. Each song is a folder of plain files
-  (`song.json` and an `audio/` folder of lossless .m4a recordings) in the Songbook folder in Files and
+  (`song.json` and an `audio/` folder of lossless .m4a recordings) in the Tinpan folder in Files and
   Finder, so a recording can be dragged straight into another app.
 
 ## Building
@@ -33,8 +33,8 @@ npm run verify       # tsc, the tests (also in UTC+14), git status
 ```
 
 **The first build** needs the iCloud container registered to your Apple developer account. If Xcode
-reports a problem with `iCloud.com.fdsimms.songbook`, open `ios/Songbook.xcworkspace`, go to the
-Songbook target's Signing & Capabilities, and under iCloud tick that container (or add it with +).
+reports a problem with `iCloud.com.fdsimms.tinpan`, open `ios/Tinpan.xcworkspace`, go to the
+Tinpan target's Signing & Capabilities, and under iCloud tick that container (or add it with +).
 Once it's registered, later builds don't need this.
 
 **On the Mac** (Apple silicon), the iPhone app runs as is: in Xcode pick the "My Mac (Designed for
@@ -57,6 +57,6 @@ record or play, and nothing it does is saved.
 - `modules/song-audio`: the recording and playback engine (Swift, `AVAudioEngine`).
 - `modules/song-files`: coordinated file access to the songs folder in iCloud Drive (Swift).
 - `targets/share`: the share extension (Swift), added to the Xcode project at prebuild by
-  `plugins/withShareExtension.js`. It and the app share the App Group `group.com.fdsimms.songbook`.
+  `plugins/withShareExtension.js`. It and the app share the App Group `group.com.fdsimms.tinpan`.
 
 CLAUDE.md has the rules that come with each part.

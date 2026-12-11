@@ -4,7 +4,7 @@ const { withEntitlementsPlist } = require('@expo/config-plugins');
 // is where the extension leaves recordings shared from Voice Memos or Files, for the app to pick up
 // (src/core/inbox.ts). Must match appGroup in modules/song-files/ios/SongFilesModule.swift and in
 // targets/share/ShareViewController.swift.
-const APP_GROUP_ID = 'group.com.fdsimms.songbook';
+const APP_GROUP_ID = 'group.com.fdsimms.tinpan';
 
 const withAppGroup = (config) =>
   withEntitlementsPlist(config, (mod) => {

@@ -3,10 +3,10 @@ const { withXcodeProject } = require('@expo/config-plugins');
 const { APP_GROUP_ID } = require('./withAppGroup');
 const { addAppExtensionTarget } = require('./lib/nativeTarget');
 
-// Adds "Songbook" to other apps' share sheets, into the generated Xcode project at prebuild. Sharing
+// Adds "Tinpan" to other apps' share sheets, into the generated Xcode project at prebuild. Sharing
 // a recording from Voice Memos or Files copies it into the App Group's Inbox folder; the app offers it
 // on the song list, to start a song with or add to one. See targets/share/.
-const TARGET_NAME = 'SongbookShare';
+const TARGET_NAME = 'TinpanShare';
 // The app's own floor (Expo SDK 58's): an extension missing from the share sheet on a phone the app
 // runs on would fail with no sign at all.
 const DEPLOYMENT_TARGET = '16.4';
@@ -28,7 +28,7 @@ function shareInfoPlist() {
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Songbook</string>
+	<string>Tinpan</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

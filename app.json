@@ -1,38 +1,38 @@
 {
   "expo": {
-    "name": "Songbook",
-    "slug": "songbook",
+    "name": "Tinpan",
+    "slug": "tinpan",
     "version": "1.0.0",
-    "scheme": "songbook",
+    "scheme": "tinpan",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.fdsimms.songbook",
+      "bundleIdentifier": "com.fdsimms.tinpan",
       "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
       },
       "entitlements": {
         "com.apple.developer.icloud-container-identifiers": [
-          "iCloud.com.fdsimms.songbook"
+          "iCloud.com.fdsimms.tinpan"
         ],
         "com.apple.developer.ubiquity-container-identifiers": [
-          "iCloud.com.fdsimms.songbook"
+          "iCloud.com.fdsimms.tinpan"
         ],
         "com.apple.developer.icloud-services": [
           "CloudDocuments"
         ]
       },
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "Songbook records your song ideas and the layers you add to them.",
+        "NSMicrophoneUsageDescription": "Tinpan records your song ideas and the layers you add to them.",
         "UIBackgroundModes": [
           "audio"
         ],
         "NSUbiquitousContainers": {
-          "iCloud.com.fdsimms.songbook": {
+          "iCloud.com.fdsimms.tinpan": {
             "NSUbiquitousContainerIsDocumentScopePublic": true,
-            "NSUbiquitousContainerName": "Songbook",
+            "NSUbiquitousContainerName": "Tinpan",
             "NSUbiquitousContainerSupportedFolderLevels": "Any"
           }
         },
@@ -102,11 +102,11 @@
             "ios": {
               "appExtensions": [
                 {
-                  "targetName": "SongbookShare",
-                  "bundleIdentifier": "com.fdsimms.songbook.SongbookShare",
+                  "targetName": "TinpanShare",
+                  "bundleIdentifier": "com.fdsimms.tinpan.TinpanShare",
                   "entitlements": {
                     "com.apple.security.application-groups": [
-                      "group.com.fdsimms.songbook"
+                      "group.com.fdsimms.tinpan"
                     ]
                   }
                 }

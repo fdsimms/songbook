@@ -7,7 +7,7 @@ import { addTake, newSong } from '../core/song';
 import { useApp } from './AppState';
 
 /**
- * Recordings shared to Songbook from other apps (src/core/inbox.ts), and putting one into a song.
+ * Recordings shared to Tinpan from other apps (src/core/inbox.ts), and putting one into a song.
  * Read again whenever the app comes to the front, which is when a new one can have arrived.
  */
 export function useInbox(): {

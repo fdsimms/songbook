@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Songbook: the owner's own songwriting app (record ideas, layer takes, keep lyrics with chords), on
+Tinpan (the repo is still `songbook`): the owner's own songwriting app (record ideas, layer takes, keep lyrics with chords), on
 iPhone and on the Mac. README.md says what it does and how it's built. Expo specifics are in AGENTS.md:
 
 @AGENTS.md

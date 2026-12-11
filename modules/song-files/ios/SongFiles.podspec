@@ -5,7 +5,7 @@ Pod::Spec.new do |s|
   s.summary        = 'Coordinated file access to the songs folder'
   s.description    = 'Coordinated file access to the songs folder, in iCloud Drive or on the device'
   s.license        = 'MIT'
-  s.author         = 'Songbook'
+  s.author         = 'Tinpan'
   s.homepage       = 'https://github.com/fdsimms/songbook'
   s.platforms      = { :ios => '16.4' }
   s.source         = { git: '' }
