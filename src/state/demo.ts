@@ -40,7 +40,14 @@ export function demoSong(now: Date): Song {
     tags: ['folk'],
     takes: [
       take('guitar', 'Guitar, verse and chorus', 48, true),
-      take('vox', 'Melody idea', 31),
+      // Moments marked while it recorded (src/core/marks.ts).
+      {
+        ...take('vox', 'Melody idea', 31),
+        marks: [
+          { id: 'm1', at: 9.5, text: 'Great line, keep this' },
+          { id: 'm2', at: 22, text: '' },
+        ],
+      },
       // Two passes of a harmony recorded over the looping chorus (src/core/loop.ts).
       { ...take('harm1', 'Chorus, pass 1', 23.5), loop: { id: 'demo-loop', pass: 1, at: BAR } },
       { ...take('harm2', 'Chorus, pass 2', CHORUS.end - CHORUS.start), loop: { id: 'demo-loop', pass: 2, at: 0 } },

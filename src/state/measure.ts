@@ -1,5 +1,6 @@
 import { SongAudio } from '../../modules/song-audio';
 import { MEASURE_BPM, MEASURE_CLICKS, extraFromMeasured, measureDelay } from '../core/delay';
+import { AS_RECORDED, playbackSpeed } from '../core/speed';
 import type { OutputKind } from '../core/types';
 import type { Storage } from './storage';
 
@@ -22,6 +23,9 @@ export async function measureRecordingDelay(storage: Storage): Promise<MeasureRe
   const beat = 60 / MEASURE_BPM;
   const clicks = Array.from({ length: MEASURE_CLICKS }, (_, i) => ({ time: 0.6 + i * beat, accent: true }));
   await engine.load([], []);
+  // At real speed whatever a song screen last played at, or the clicks would arrive late.
+  const { rate, cents } = playbackSpeed(AS_RECORDED, 'record');
+  await engine.setSpeed(rate, cents);
   // Never monitored: the clicks are what the microphone has to hear, alone.
   await engine.record(0, clicks, false, [], '');
   await wait((clicks[clicks.length - 1].time + 1) * 1000);

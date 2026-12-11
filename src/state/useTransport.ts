@@ -2,9 +2,11 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio, type FinishedRecording, type NativeClip, type NativeMix } from '../../modules/song-audio';
 import { newId } from '../core/id';
+import { addMark, marksInFile, marksInPasses, newMark } from '../core/marks';
 import { chosenPass, loopClicks, loopLength, loopPasses, loopSegments, loopTime, passName, songSegments, splitPasses, withFades, type Loop } from '../core/loop';
 import { addClip, addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
 import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
+import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
 import type { Section, Settings, Song, Take } from '../core/types';
 import type { Storage } from './storage';
 
@@ -44,8 +46,19 @@ export interface Transport {
   setPosition(t: number): void;
   /** The microphone's level, 0 to 1, while recording. */
   level: number;
-  /** The take playing on its own, if one is. */
+  /** The take playing on its own, if one is, and how far into it. */
   playingTakeId: string | null;
+  takePosition: number;
+  /** Slower or in another key, for playing the song and takes (src/core/speed.ts). Not saved. */
+  practice: Practice;
+  setPractice(p: Practice): void;
+  /**
+   * Marks this moment: on the take playing, or (while recording) on the take being recorded, which
+   * gets it when the recording is saved. Does nothing otherwise.
+   */
+  mark(): void;
+  /** How many moments have been marked in the recording going now. */
+  marksMade: number;
   /** The track a layer is being recorded onto ('new' for a new one), while recording one. */
   recordingTrack: string | 'new' | null;
   /** Whether the metronome is playing on its own (`playClick`). */
@@ -59,7 +72,8 @@ export interface Transport {
   available: boolean;
   /** Plays from `from` (the playhead by default), or round and round `loop`. */
   playSong(from?: number, loop?: Section | null): Promise<void>;
-  playTake(take: Take): Promise<void>;
+  /** Plays a take on its own, from `from` seconds in (the start by default). */
+  playTake(take: Take, from?: number): Promise<void>;
   /** Plays the song's tempo on the metronome alone, for practicing, until stopped (or ten minutes). */
   playClick(): Promise<void>;
   recordTake(): Promise<void>;
@@ -89,10 +103,15 @@ export function useTransport(args: {
   const [looping, setLooping] = useState<Section | null>(null);
   const [pass, setPass] = useState(0);
   const [clicking, setClicking] = useState(false);
+  const [takePosition, setTakePosition] = useState(0);
+  const [practice, setPractice] = useState<Practice>(AS_RECORDED);
+  const [marksMade, setMarksMade] = useState(0);
+  // Run times of the moments marked while recording, for the take(s) the recording becomes.
+  const pendingMarks = useRef<number[]>([]);
 
   // The latest of everything, for callbacks that outlive a render (the poll, engine events).
-  const latest = useRef({ song, storage, settings, change, mode });
-  latest.current = { song, storage, settings, change, mode };
+  const latest = useRef({ song, storage, settings, change, mode, practice });
+  latest.current = { song, storage, settings, change, mode, practice };
   const loadedKey = useRef<string | null>(null);
   const target = useRef<Target | null>(null);
   const playing = useRef<Playing | null>(null);
@@ -121,7 +140,7 @@ export function useTransport(args: {
    * the engine, and puts the chosen pass on the track. If cutting fails the whole recording becomes
    * one take instead, so nothing the microphone heard is lost.
    */
-  const finishLoop = useCallback(async (result: FinishedRecording, t: Extract<Target, { kind: 'loop' }>) => {
+  const finishLoop = useCallback(async (result: FinishedRecording, t: Extract<Target, { kind: 'loop' }>, marked: number[]) => {
     const { song: s, storage: st, settings: set, change: apply } = latest.current;
     if (!engine || !s || !st) return;
     const now = new Date();
@@ -139,7 +158,9 @@ export function useTransport(args: {
       }
     } catch (e) {
       // Passes already moved into the song stay; the whole recording joins them as one more take.
-      const whole = await st.library.importRecording(s.id, result.path, result.duration, `${t.section.name}, every pass`, now);
+      const imported = await st.library.importRecording(s.id, result.path, result.duration, `${t.section.name}, every pass`, now);
+      const wholeMarks = marksInFile(marked, result.firstSampleAt - result.inputLatency, result.duration).map((at) => newMark(at, now));
+      const whole: Take = wholeMarks.length > 0 ? { ...imported, marks: wholeMarks } : imported;
       apply((cur) => [...takes.map((x) => x.take), whole].reduce((acc, tk) => addTake(acc, tk, now), cur), { now: true });
       setMessage(`Couldn't cut the recording into passes, so it's saved as one take, "${whole.name}". ${describe(e)}`);
       return;
@@ -147,9 +168,11 @@ export function useTransport(args: {
     if (pieces.length > 1) void st.files.remove(result.path).catch(() => {});
     const chosen = chosenPass(pieces);
     const onTrack = takes.find((x) => x.piece === chosen);
+    const marks = marksInPasses(marksInFile(marked, result.firstSampleAt - result.inputLatency, result.duration), pieces);
     apply(
       (cur) => {
         let next = takes.reduce((acc, x) => addTake(acc, x.take, now), cur);
+        for (const m of marks) if (takes[m.piece]) next = addMark(next, takes[m.piece].take.id, newMark(m.at, now), now);
         if (!onTrack?.piece.clip) return next;
         let trackId = t.trackId && next.tracks.some((tr) => tr.id === t.trackId) ? t.trackId : null;
         if (!trackId) {
@@ -163,12 +186,15 @@ export function useTransport(args: {
     );
   }, [engine]);
 
-  const finish = useCallback(async (result: FinishedRecording, t: Target) => {
+  const finish = useCallback(async (result: FinishedRecording, t: Target, marked: number[]) => {
     const { song: s, storage: st, settings: set, change: apply } = latest.current;
     if (!s || !st) return;
     const now = new Date();
-    if (t.kind === 'loop') return finishLoop(result, t);
-    const take = await st.library.importRecording(s.id, result.path, result.duration, nextTakeName(s), now);
+    if (t.kind === 'loop') return finishLoop(result, t, marked);
+    const imported = await st.library.importRecording(s.id, result.path, result.duration, nextTakeName(s), now);
+    // A mark is about what was being sung when it was tapped, which reached the file an input delay later.
+    const marks = marksInFile(marked, result.firstSampleAt - result.inputLatency, result.duration).map((at) => newMark(at, now));
+    const take: Take = marks.length > 0 ? { ...imported, marks } : imported;
     if (t.kind === 'take') {
       apply((cur) => addTake(cur, take, now), { now: true });
       return;
@@ -202,8 +228,11 @@ export function useTransport(args: {
       const t = target.current;
       const what = playing.current;
       const p = engine.position();
+      const marked = pendingMarks.current;
+      pendingMarks.current = [];
       target.current = null;
       playing.current = null;
+      setMarksMade(0);
       setMode('stopped');
       setLevel(0);
       setPlayingTakeId(null);
@@ -215,13 +244,23 @@ export function useTransport(args: {
       if (t?.kind === 'layer') setPosition(t.from);
       else if (t?.kind === 'loop') setPosition(t.section.start);
       else if (what?.kind === 'song') setPosition(Math.max(0, what.loop ? loopTime(p, what.loop).time : p));
-      if (result && t) await finish(result, t);
+      if (result && t) await finish(result, t, marked);
     } catch (e) {
       setMessage(`Couldn't save the recording. ${describe(e)}`);
     } finally {
       stopping.current = false;
     }
   }, [engine, finish]);
+
+  /** Sets the engine's speed for what is about to play (`playbackSpeed`). */
+  const speedFor = useCallback(
+    async (what: 'song' | 'take' | 'click' | 'record') => {
+      if (!engine) return;
+      const { rate, cents } = playbackSpeed(latest.current.practice, what);
+      await engine.setSpeed(rate, cents);
+    },
+    [engine],
+  );
 
   const ensureMicrophone = useCallback(async (): Promise<boolean> => {
     if (!engine) return false;
@@ -242,6 +281,7 @@ export function useTransport(args: {
           const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: 0, metronome: set.metronome });
           playing.current = { kind: 'song', loop };
           await engine.setClickVolume(set.clickVolume);
+          await speedFor('song');
           await engine.play(startAt, clicks, withFades(loopSegments(schedule, loop), schedule));
           setPosition(loop.start);
           setLooping(loop);
@@ -254,6 +294,7 @@ export function useTransport(args: {
         const { clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, from: at, until: songLength(s), countInBars: 0, metronome: set.metronome });
         playing.current = { kind: 'song', loop: null };
         await engine.setClickVolume(set.clickVolume);
+        await speedFor('song');
         await engine.play(at, clicks, withFades(songSegments(schedule), schedule));
         setPosition(at);
         setMode('playing');
@@ -261,24 +302,28 @@ export function useTransport(args: {
         setMessage(`Couldn't play the song. ${describe(e)}`);
       }
     },
-    [engine, load, position, stop],
+    [engine, load, position, speedFor, stop],
   );
 
   const playTake = useCallback(
-    async (take: Take) => {
+    async (take: Take, from = 0) => {
       if (!engine) return setMessage(NO_ENGINE);
       try {
         if (latest.current.mode !== 'stopped') await stop();
         await load([{ trackId: 'take', file: take.file, start: 0, offset: 0, length: take.duration, fadeIn: 0, fadeOut: 0 }], [{ trackId: 'take', gain: 1, pan: 0 }]);
         playing.current = { kind: 'take', takeId: take.id, until: take.duration };
-        await engine.play(0, [], [{ clip: 0, at: 0, offset: 0, length: take.duration }]);
+        const at = Math.min(Math.max(0, from), Math.max(0, take.duration - 0.05));
+        await speedFor('take');
+        await engine.play(at, [], [{ clip: 0, at: 0, offset: 0, length: take.duration }]);
         setPlayingTakeId(take.id);
+        setTakePosition(at);
         setMode('playing');
       } catch (e) {
+        playing.current = null;
         setMessage(`Couldn't play ${take.name}. ${describe(e)}`);
       }
     },
-    [engine, load, stop],
+    [engine, load, speedFor, stop],
   );
 
   const playClick = useCallback(async () => {
@@ -290,6 +335,7 @@ export function useTransport(args: {
       await load([], []);
       playing.current = { kind: 'click', until: PRACTICE_MINUTES * 60 };
       await engine.setClickVolume(set.clickVolume);
+      await speedFor('click');
       await engine.play(0, practiceClicks(s.bpm, s.beatsPerBar, PRACTICE_MINUTES), []);
       setClicking(true);
       setMode('playing');
@@ -297,7 +343,7 @@ export function useTransport(args: {
       playing.current = null;
       setMessage(`Couldn't play the click. ${describe(e)}`);
     }
-  }, [engine, load, stop]);
+  }, [engine, load, speedFor, stop]);
 
   const recordTake = useCallback(async () => {
     if (!engine) return setMessage(NO_ENGINE);
@@ -306,6 +352,8 @@ export function useTransport(args: {
       if (!(await ensureMicrophone())) return;
       await load([], []);
       target.current = { kind: 'take' };
+      pendingMarks.current = [];
+      await speedFor('record');
       await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
       void activateKeepAwakeAsync('recording');
       setMode('recording');
@@ -313,7 +361,7 @@ export function useTransport(args: {
       target.current = null;
       setMessage(`Couldn't start recording. ${describe(e)}`);
     }
-  }, [engine, ensureMicrophone, load, stop]);
+  }, [engine, ensureMicrophone, load, speedFor, stop]);
 
   const recordLayer = useCallback(
     async (trackId: string | null, loop?: Section | null) => {
@@ -328,7 +376,9 @@ export function useTransport(args: {
           const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: set.countInBars, metronome: set.metronome });
           target.current = { kind: 'loop', trackId, section: loop };
           playing.current = { kind: 'song', loop };
+          pendingMarks.current = [];
           await engine.setClickVolume(set.clickVolume);
+          await speedFor('record');
           await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), withFades(loopSegments(schedule, loop), schedule), trackId ?? '');
           void activateKeepAwakeAsync('recording');
           setRecordingTrack(trackId ?? 'new');
@@ -349,7 +399,9 @@ export function useTransport(args: {
         });
         target.current = { kind: 'layer', trackId, from };
         playing.current = { kind: 'song', loop: null };
+        pendingMarks.current = [];
         await engine.setClickVolume(set.clickVolume);
+        await speedFor('record');
         await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), withFades(songSegments(schedule), schedule), trackId ?? '');
         void activateKeepAwakeAsync('recording');
         setRecordingTrack(trackId ?? 'new');
@@ -359,8 +411,23 @@ export function useTransport(args: {
         setMessage(`Couldn't start recording. ${describe(e)}`);
       }
     },
-    [engine, ensureMicrophone, load, position, stop],
+    [engine, ensureMicrophone, load, position, speedFor, stop],
   );
+
+  const mark = useCallback(() => {
+    if (!engine) return;
+    const what = playing.current;
+    if (latest.current.mode === 'recording') {
+      pendingMarks.current = [...pendingMarks.current, engine.position()];
+      setMarksMade(pendingMarks.current.length);
+      return;
+    }
+    if (latest.current.mode === 'playing' && what?.kind === 'take') {
+      const now = new Date();
+      const at = engine.position();
+      latest.current.change((s) => addMark(s, what.takeId, newMark(at, now), now), { now: true });
+    }
+  }, [engine]);
 
   // The playhead follows the engine while it runs; playback stops by itself at the end.
   useEffect(() => {
@@ -378,6 +445,7 @@ export function useTransport(args: {
         return;
       }
       if (mode === 'recording' || what?.kind === 'song') setPosition(p);
+      if (what?.kind === 'take') setTakePosition(p);
       const { song: s } = latest.current;
       if (mode === 'playing' && what?.kind === 'song' && s && p > songLength(s) + 0.3) void stop();
       if (mode === 'playing' && what?.kind === 'take' && p > what.until + 0.2) void stop();
@@ -385,6 +453,14 @@ export function useTransport(args: {
     }, 50);
     return () => clearInterval(id);
   }, [engine, mode, stop]);
+
+  // A speed or key change reaches the engine while the song or a take plays (never while recording).
+  useEffect(() => {
+    const what = playing.current;
+    if (!engine || mode !== 'playing' || (what?.kind !== 'song' && what?.kind !== 'take')) return;
+    const { rate, cents } = playbackSpeed(practice, what.kind);
+    void engine.setSpeed(rate, cents);
+  }, [engine, mode, practice]);
 
   // A click volume change reaches the engine while it plays.
   useEffect(() => {
@@ -428,6 +504,11 @@ export function useTransport(args: {
     },
     level,
     playingTakeId,
+    takePosition,
+    practice,
+    setPractice,
+    mark,
+    marksMade,
     recordingTrack,
     clicking,
     looping,

@@ -13,6 +13,8 @@ import type { Transport } from '../../state/useTransport';
 import { Body, Button, Card, Divider, Empty, Icon, IconButton, Segmented } from '../kit';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
+import { TakeMarks } from './TakeMarks';
+import { WriteDown } from './WriteDown';
 
 type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
 
@@ -23,7 +25,8 @@ function when(iso: string): string {
 
 /**
  * Every recording made for the song, newest first, like a voice memo list, with the big record
- * button at the bottom. A take can be played, starred, renamed, put on a track in Layers, or deleted.
+ * button at the bottom. A take can be played, starred, renamed, put on a track in Layers, written down
+ * as lyrics, or deleted. A moment can be marked while a take records or plays (src/core/marks.ts).
  * Once any take is starred, the list can be narrowed to the starred ones.
  */
 export function TakesPane({ song, change, transport, storage }: { song: Song; change: Change; transport: Transport; storage: Storage | null }) {
@@ -104,8 +107,11 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
                   open={open === take.id}
                   onToggle={() => setOpen(open === take.id ? null : take.id)}
                   playing={transport.playingTakeId === take.id}
+                  playhead={transport.playingTakeId === take.id ? transport.takePosition : null}
                   disabled={recording}
                   onPlay={() => (transport.playingTakeId === take.id ? void transport.stop() : void transport.playTake(take))}
+                  onPlayFrom={(at) => void transport.playTake(take, at)}
+                  onMark={transport.mark}
                   change={change}
                   storage={storage}
                 />
@@ -125,8 +131,11 @@ function TakeRow({
   open,
   onToggle,
   playing,
+  playhead,
   disabled,
   onPlay,
+  onPlayFrom,
+  onMark,
   change,
   storage,
 }: {
@@ -135,8 +144,11 @@ function TakeRow({
   open: boolean;
   onToggle: () => void;
   playing: boolean;
+  playhead: number | null;
   disabled: boolean;
   onPlay: () => void;
+  onPlayFrom: (at: number) => void;
+  onMark: () => void;
   change: Change;
   storage: Storage | null;
 }) {
@@ -184,6 +196,7 @@ function TakeRow({
           <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>{formatTime(take.duration)}</Text>
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>{when(take.recordedAt)}</Text>
         </Pressable>
+        {playing ? <IconButton icon="flag" label="Mark this moment" color={c.accent} onPress={onMark} fallback="⚑" /> : null}
         <IconButton
           icon={take.starred ? 'star.fill' : 'star'}
           label={take.starred ? 'Unstar' : 'Star'}
@@ -193,8 +206,20 @@ function TakeRow({
         />
       </View>
       <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-        <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={0} length={take.duration} width={width} height={28} color={c.inkFaint} />
+        <Waveform
+          peaks={peaks}
+          bucket={PEAK_BUCKET}
+          offset={0}
+          length={take.duration}
+          width={width}
+          height={28}
+          color={c.inkFaint}
+          marks={take.marks?.map((m) => m.at)}
+          markColor={c.accent}
+          playhead={playhead}
+        />
       </View>
+      <TakeMarks take={take} editing={open} change={change} onPlayFrom={onPlayFrom} disabled={disabled} />
       {take.note && !open ? <Body soft>{take.note}</Body> : null}
       {open ? (
         <View style={{ gap: space.sm, marginTop: space.xs }}>
@@ -215,6 +240,7 @@ function TakeRow({
             multiline
             style={{ color: c.ink, fontSize: size.body, backgroundColor: c.bg, borderRadius: radius.sm, paddingHorizontal: space.md, paddingVertical: space.sm, minHeight: 40 }}
           />
+          <WriteDown song={song} take={take} storage={storage} change={change} />
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button title="Add to Layers" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
             <Button
@@ -256,6 +282,7 @@ function RecordBar({ transport, bottom }: { transport: Transport; bottom: number
         <>
           <Text style={{ color: c.ink, fontSize: 28, fontWeight: weight.semibold, ...tabular }}>{formatTime(Math.max(0, transport.position))}</Text>
           <Meter level={transport.level} />
+          <MarkButton transport={transport} />
         </>
       ) : null}
       <Pressable
@@ -282,6 +309,18 @@ function RecordBar({ transport, bottom }: { transport: Transport; bottom: number
           <Text style={{ color: c.inkFaint, fontSize: size.tiny }}>Recording works in the iPhone and Mac app.</Text>
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** "Mark this moment" while recording, and how many have been marked; the take gets them when it's saved. */
+export function MarkButton({ transport }: { transport: Transport }) {
+  const c = useColors();
+  const n = transport.marksMade;
+  return (
+    <View style={{ alignItems: 'center', gap: 2 }}>
+      <Button title="Mark this moment" icon="flag" kind="ghost" onPress={transport.mark} />
+      {n > 0 ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{n === 1 ? '1 moment marked' : `${n} moments marked`}</Text> : null}
     </View>
   );
 }

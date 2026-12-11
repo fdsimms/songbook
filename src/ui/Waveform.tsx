@@ -1,12 +1,13 @@
 import React, { useMemo } from 'react';
 import { View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { fadeGain } from '../core/loop';
 
 /**
  * A recording's waveform: one bar every 3 points, the loudest moment in its slice, drawn centered.
  * Draws the part of the take from `offset` for `length` seconds, quieter over a clip's fades as it will
- * sound (`fadeGain`). A flat line until the peaks are read.
+ * sound (`fadeGain`). A flat line until the peaks are read. `marks` (seconds into the take, src/core/marks.ts)
+ * are drawn as lines across it, and `playhead` as a stronger one.
  */
 export function Waveform({
   peaks,
@@ -18,6 +19,9 @@ export function Waveform({
   color,
   fadeIn = 0,
   fadeOut = 0,
+  marks,
+  markColor,
+  playhead,
 }: {
   peaks: number[] | null;
   bucket: number;
@@ -28,6 +32,9 @@ export function Waveform({
   color: string;
   fadeIn?: number;
   fadeOut?: number;
+  marks?: readonly number[];
+  markColor?: string;
+  playhead?: number | null;
 }) {
   const d = useMemo(() => {
     const mid = height / 2;
@@ -48,9 +55,15 @@ export function Waveform({
     return path;
   }, [peaks, bucket, offset, length, width, height, fadeIn, fadeOut]);
   if (width <= 0) return <View style={{ height }} />;
+  const x = (t: number) => ((t - offset) / length) * width;
+  const inside = (t: number) => length > 0 && t >= offset && t <= offset + length;
   return (
     <Svg width={width} height={height}>
       <Path d={d} fill={color} stroke={peaks ? undefined : color} strokeWidth={peaks ? 0 : 1} />
+      {(marks ?? []).filter(inside).map((t, i) => (
+        <Rect key={i} x={Math.min(width - 2, Math.max(0, x(t) - 1))} y={0} width={2} height={height} fill={markColor ?? color} />
+      ))}
+      {playhead != null && inside(playhead) ? <Rect x={Math.min(width - 2, Math.max(0, x(playhead) - 1))} y={0} width={2} height={height} fill={markColor ?? color} opacity={0.6} /> : null}
     </Svg>
   );
 }

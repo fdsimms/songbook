@@ -9,7 +9,11 @@ microphone, the songs, and a timeline to line layers up on.
 - **Songs** hold lyrics, chords, key, tempo, notes and a status (idea, writing, demo, done). Search
   finds a song by its title, tags or any line of its lyrics.
 - **Takes** are every recording made for a song, like a voice memo list. Star the good ones, add a
-  note, and show only the starred ones.
+  note, and show only the starred ones. Mark a moment ("great line") while a take records or plays:
+  marks show on the take and on its clips in Layers, and tapping one plays from there.
+- **Write down the words** of a sung idea: speech recognition turns a take into lines to check and
+  add to the lyrics. It runs on the device only; where the device can't do that, Tinpan says so
+  rather than send the recording to Apple.
 - **Layers** put takes on tracks along a timeline. Record a new layer while the others play, with a
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
   volume and left/right, and move, trim (drag an edge), fade in and out, or split a clip.
@@ -21,6 +25,12 @@ microphone, the songs, and a timeline to line layers up on.
 - **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record pass
   after pass: each pass is kept as its own take, the last full one goes on the track, and the clip
   can switch to any other pass.
+- **Lyrics follow playback**: a heading in the lyrics like `[Chorus]` goes with the section of the
+  same name on the timeline, so the part playing is marked and kept in view, and tapping a heading
+  plays from there.
+- **Speed and key**: play the song and its takes slower (down to half speed) without changing the
+  pitch, or up to six half steps higher or lower, to learn a part or find a key. Recording, the click
+  on its own and Share mix stay at the real speed and key.
 - **Record an idea from anywhere**: a Control Center and Lock Screen control, the Action button,
   Shortcuts and Siri ("Record an idea in Tinpan") open the app recording a new idea.
 - **Share** a whole song mixed down to one .m4a (mute and solo included), or a single take as recorded.
@@ -32,7 +42,7 @@ microphone, the songs, and a timeline to line layers up on.
   (every line can, while reading), and Rhymes finds rhymes and near rhymes, offline. A word the
   dictionary doesn't have is rhymed from a known word that ends the same way.
 - **Keyboard shortcuts** on the Mac (or with a keyboard): Space plays or stops, ⌘R records, Escape
-  stops, and on the song list ⌘N starts a song and ⌘R records an idea. Hold ⌘ on an iPad to see them.
+  stops, M marks a moment, and on the song list ⌘N starts a song and ⌘R records an idea. Hold ⌘ on an iPad to see them.
 - **iCloud Drive** keeps songs on the iPhone and the Mac in step. Each song is a folder of plain files
   (`song.json` and an `audio/` folder of lossless .m4a recordings) in the Tinpan folder in Files and
   Finder, so a recording can be dragged straight into another app.

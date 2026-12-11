@@ -1,0 +1,63 @@
+import React, { useState } from 'react';
+import { TextInput, View } from 'react-native';
+import { SongAudio } from '../../../modules/song-audio';
+import { editSong } from '../../core/song';
+import { addDraft, draftLyrics } from '../../core/transcript';
+import type { Song, Take } from '../../core/types';
+import type { Storage } from '../../state/storage';
+import { writeDownTake } from '../../state/transcribe';
+import { Body, Button } from '../kit';
+import { lyricSize, radius, space, useColors } from '../theme';
+
+type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+
+/**
+ * "Write down the words" on an open take: speech recognition on this device turns what was sung into
+ * lines (src/state/transcribe.ts), shown to be corrected, then added to the end of the lyrics.
+ */
+export function WriteDown({ song, take, storage, change }: { song: Song; take: Take; storage: Storage | null; change: Change }) {
+  const c = useColors();
+  const [state, setState] = useState<{ kind: 'idle' } | { kind: 'busy' } | { kind: 'draft'; text: string } | { kind: 'failed'; reason: string } | { kind: 'added' }>({ kind: 'idle' });
+
+  async function start() {
+    if (!storage) return;
+    setState({ kind: 'busy' });
+    const result = await writeDownTake(song, take, storage);
+    setState(result.ok ? { kind: 'draft', text: result.text } : { kind: 'failed', reason: result.reason });
+  }
+
+  function add(text: string) {
+    if (!text.trim()) return;
+    change((s) => editSong(s, { lyrics: addDraft(s.lyrics, draftLyrics(take.name, text)) }, new Date()), { now: true });
+    setState({ kind: 'added' });
+  }
+
+  if (state.kind === 'draft') {
+    return (
+      <View style={{ gap: space.sm }}>
+        <TextInput
+          value={state.text}
+          onChangeText={(text) => setState({ kind: 'draft', text })}
+          multiline
+          scrollEnabled={false}
+          accessibilityLabel={`Words heard in ${take.name}`}
+          style={{ color: c.ink, fontSize: lyricSize, lineHeight: lyricSize * 1.4, backgroundColor: c.bg, borderRadius: radius.sm, padding: space.md, minHeight: 80, textAlignVertical: 'top' }}
+        />
+        <Body soft>Singing is harder to recognize than talking, so check the words before adding them.</Body>
+        <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
+          <Button title="Add to lyrics" icon="text.badge.plus" kind="primary" disabled={!state.text.trim()} onPress={() => add(state.text)} />
+          <Button title="Discard" kind="ghost" onPress={() => setState({ kind: 'idle' })} />
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ gap: space.xs }}>
+      <Button title="Write down the words" icon="text.quote" busy={state.kind === 'busy'} disabled={!SongAudio || !storage || state.kind === 'busy'} onPress={() => void start()} />
+      {!SongAudio ? <Body soft>Writing down the words works in the iPhone and Mac app.</Body> : null}
+      {state.kind === 'failed' ? <Body soft>Couldn't write down the words. {state.reason}</Body> : null}
+      {state.kind === 'added' ? <Body soft>Added to the end of the lyrics.</Body> : null}
+    </View>
+  );
+}
