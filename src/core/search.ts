@@ -1,4 +1,4 @@
-import type { SongSummary } from './types';
+import { STATUSES, type SongSort, type SongSummary } from './types';
 
 /**
  * Searching the song list: the title, tags and every line of the lyrics (`SongSummary.lyricLines`).
@@ -41,4 +41,32 @@ export function searchSongs(songs: readonly SongSummary[], query: string): SongM
     out.push({ song, line });
   }
   return out;
+}
+
+/** The titles' own order: case and a leading "The" or "A" don't count, and "Song 2" comes before "Song 10". */
+function titleKey(title: string): string {
+  return title.trim().replace(/^(the|a|an)\s+/i, '');
+}
+
+/**
+ * The songs in the order the list shows them: the latest change first, by title, or by status (ideas
+ * first, then each status newest change first).
+ */
+export function sortSongs(songs: readonly SongSummary[], by: SongSort): SongSummary[] {
+  const newest = (a: SongSummary, b: SongSummary) => b.updatedAt.localeCompare(a.updatedAt);
+  const out = [...songs];
+  if (by === 'title') out.sort((a, b) => titleKey(a.title).localeCompare(titleKey(b.title), 'en', { sensitivity: 'base', numeric: true }) || newest(a, b));
+  else if (by === 'status') out.sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || newest(a, b));
+  else out.sort(newest);
+  return out;
+}
+
+/** After this many days untouched, an idea or a song still being written is offered again at the top of the list. */
+export const STALE_DAYS = 30;
+
+/** An idea or a song still being written that hasn't changed in `STALE_DAYS`. Demos and finished songs are left alone. */
+export function isStale(song: Pick<SongSummary, 'status' | 'updatedAt'>, now: Date): boolean {
+  if (song.status !== 'idea' && song.status !== 'writing') return false;
+  const at = new Date(song.updatedAt).getTime();
+  return Number.isFinite(at) && now.getTime() - at > STALE_DAYS * 24 * 60 * 60 * 1000;
 }

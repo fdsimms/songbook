@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
+import { SongFiles } from '../../modules/song-files';
 import { DEFAULT_SETTINGS } from '../core/library';
+import { widgetJson } from '../core/widget';
 import type { Settings, SongSummary } from '../core/types';
 import { loadSettings, openStorage, relocateSongs, saveSettings, type Storage } from './storage';
 
@@ -31,6 +33,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [songs, setSongs] = useState<SongSummary[]>([]);
   const [unreadable, setUnreadable] = useState(0);
   const storageRef = useRef<Storage | null>(null);
+  const widgetWritten = useRef<string | null>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
@@ -41,6 +44,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const list = await s.library.listSongs();
       setSongs(list.songs);
       setUnreadable(list.unreadable);
+      // The Recent songs widget, rewritten only when what it shows changed.
+      const json = widgetJson(list.songs);
+      if (SongFiles && json !== widgetWritten.current) {
+        widgetWritten.current = json;
+        SongFiles.updateRecentSongs(json).catch(() => (widgetWritten.current = null));
+      }
     } catch (e) {
       setError(`Couldn't read your songs. ${e instanceof Error ? e.message : ''}`.trim());
     }

@@ -3,8 +3,9 @@ const { withXcodeProject } = require('@expo/config-plugins');
 const { APP_GROUP_ID } = require('./withAppGroup');
 const { addAppExtensionTarget } = require('./lib/nativeTarget');
 
-// Adds the widget extension that holds the "Record an idea" control (Control Center, the Lock Screen,
-// the Action button) to the generated Xcode project at prebuild. See targets/widget/.
+// Adds the widget extension that holds the Recent songs widget and the "Record an idea" control
+// (Control Center, the Lock Screen, the Action button) to the generated Xcode project at prebuild.
+// See targets/widget/.
 const TARGET_NAME = 'TinpanWidget';
 // Controls are iOS 18 and later. A widget extension may need a newer iOS than its app: on an older
 // phone the app runs and the control just isn't offered.
@@ -13,6 +14,7 @@ const TARGET_DIR = path.join(__dirname, '..', 'targets', 'widget');
 const MODULE_DIR = path.join(__dirname, '..', 'modules', 'song-files', 'ios');
 const SWIFT_FILES = [
   { dir: TARGET_DIR, name: 'TinpanControls.swift' },
+  { dir: TARGET_DIR, name: 'RecentSongs.swift' },
   // Also compiled into the app by modules/song-files' podspec: an intent that opens the app has to be
   // in the app target, and the control here names the type, so it has to compile here as well.
   { dir: MODULE_DIR, name: 'RecordIdeaIntent.swift' },
@@ -53,7 +55,8 @@ function widgetInfoPlist() {
 `;
 }
 
-// The App Group is where the intent leaves its request for the app.
+// The App Group is where the intent leaves its request for the app, and where the app leaves the
+// recent songs for the widget.
 function widgetEntitlements() {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

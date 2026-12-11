@@ -13,6 +13,8 @@ export interface SongFilesNative {
   ensureDownloaded(path: string): Promise<void>;
   /** When "Record an idea" was pressed outside the app and not yet acted on (an ISO date), taking it. */
   takeRecordRequest(): Promise<string | null>;
+  /** Writes what the Recent songs widget shows (src/core/widget.ts `widgetJson`) and has it redrawn. */
+  updateRecentSongs(json: string): Promise<void>;
 }
 
 export const SongFiles = requireOptionalNativeModule<SongFilesNative>('SongFiles');
