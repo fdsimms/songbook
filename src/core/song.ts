@@ -211,6 +211,17 @@ function parseClip(v: unknown): Clip {
   return clip;
 }
 
+/** How well lines are known (src/core/memorize.ts), when anything is; nothing otherwise. */
+function recallOf(v: unknown): Pick<Song, 'recall'> {
+  const recall = arr(v)
+    .map((x) => {
+      const r = obj(x);
+      return { id: str(r.id), streak: Math.max(0, Math.round(num(r.streak, 0))), at: str(r.at) };
+    })
+    .filter((r) => r.id);
+  return recall.length > 0 ? { recall } : {};
+}
+
 /** Other versions of lines (src/core/alternates.ts), when there are any; nothing otherwise. */
 function alternatesOf(v: unknown): Pick<Song, 'alternates'> {
   const alternates = arr(v)
@@ -294,6 +305,7 @@ export function parseSong(text: string): Song {
         return { id: str(x.id), name: str(x.name, 'Section'), start: Math.max(0, num(x.start, 0)), end: num(x.end, 0) };
       })
       .filter((x) => x.id && x.end > x.start),
+    ...recallOf(raw.recall),
     ...alternatesOf(raw.alternates),
     ...deletedOf(raw.deletedTakes, created, takeIds),
     createdAt: created,

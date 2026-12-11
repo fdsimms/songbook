@@ -141,7 +141,7 @@ export function ChordSheet({
                 {p.chord ? chordText(p.chord) : ' '}
               </Text>
             ) : null}
-            <Text style={{ color: c.ink, fontSize: wordSize, lineHeight: wordSize * 1.4 }}>{p.text.replace(/ /g, ' ')}</Text>
+            <Text style={{ color: c.ink, fontSize: wordSize, lineHeight: wordSize * 1.4 }}>{p.text.replace(/ /g, '\u00A0')}</Text>
           </View>
         ))}
       </View>

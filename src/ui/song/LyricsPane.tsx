@@ -9,6 +9,7 @@ import { lastWord, lineStresses, lineSyllables, stressMarks } from '../../core/w
 import type { Transport } from '../../state/useTransport';
 import { Body, Button, Field, Label, NudgeRow, Segmented } from '../kit';
 import { ChordSheet } from './ChordSheet';
+import { Learn } from './Learn';
 import { LineVersions, OrphanVersions } from './LineVersions';
 import { RhymePanel } from './RhymePanel';
 import { SongDetails } from './SongDetails';
@@ -40,7 +41,7 @@ export function LyricsPane({
   reveal?: (node: HostInstance) => void;
 }) {
   const c = useColors();
-  const [mode, setMode] = useState<'edit' | 'read'>(song.lyrics.trim() ? 'read' : 'edit');
+  const [mode, setMode] = useState<'edit' | 'read' | 'learn'>(song.lyrics.trim() ? 'read' : 'edit');
   // Where the cursor is in the lyrics while editing, for the current line's count and rhymes.
   const [cursor, setCursor] = useState(song.lyrics.length);
   const [rhymeWord, setRhymeWord] = useState<string | null>(null);
@@ -64,17 +65,20 @@ export function LyricsPane({
       <View style={{ gap: space.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md }}>
           <Label style={{ flex: 1 }}>Lyrics</Label>
-          <Button
-            title="Rhymes"
-            kind="ghost"
-            icon="text.magnifyingglass"
-            onPress={() => setRhymeWord(rhymeWord === null ? (mode === 'edit' ? lastWord(currentLine) : '') : null)}
-          />
-          <View style={{ width: 160 }}>
+          {mode !== 'learn' ? (
+            <Button
+              title="Rhymes"
+              kind="ghost"
+              icon="text.magnifyingglass"
+              onPress={() => setRhymeWord(rhymeWord === null ? (mode === 'edit' ? lastWord(currentLine) : '') : null)}
+            />
+          ) : null}
+          <View style={{ width: 230 }}>
             <Segmented
               options={[
                 { value: 'edit', label: 'Edit' },
                 { value: 'read', label: 'Read' },
+                { value: 'learn', label: 'Learn' },
               ]}
               value={mode}
               onChange={setMode}
@@ -117,6 +121,8 @@ export function LyricsPane({
               Put a chord in brackets just before the word it falls on, like [G]. A line like [Chorus] starts a section.
             </Text>
           </>
+        ) : mode === 'learn' ? (
+          <Learn song={song} change={change} chordText={(chord) => showChord(chord, view, song)} />
         ) : (
           <>
             {rhymeWord !== null ? <RhymePanel word={rhymeWord} onClose={() => setRhymeWord(null)} /> : null}

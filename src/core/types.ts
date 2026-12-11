@@ -109,6 +109,17 @@ export interface LineAlternates {
   options: string[];
 }
 
+/**
+ * How well one line is known, from Learn's line by line (src/core/memorize.ts). `id` is what was
+ * tested and the line (`recallId`); `streak` is how many times running it was got right (0 after a
+ * miss); `at` is when it was last asked.
+ */
+export interface LineRecall {
+  id: string;
+  streak: number;
+  at: string;
+}
+
 /** A named stretch of the timeline (a verse, a chorus), to loop while practicing or recording. */
 export interface Section {
   id: string;
@@ -137,6 +148,8 @@ export interface Song {
   takes: Take[];
   tracks: Track[];
   sections: Section[];
+  /** How well each line is known, from Learn (src/core/memorize.ts). Absent is none. */
+  recall?: LineRecall[];
   /** Other versions of lines of the lyrics (src/core/alternates.ts). Absent is none. */
   alternates?: LineAlternates[];
   /** Takes deleted in the last 30 days, newest last (src/core/trash.ts). Absent is none. */
