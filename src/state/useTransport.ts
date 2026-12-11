@@ -2,6 +2,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio, type FinishedRecording, type NativeClip, type NativeMix } from '../../modules/song-audio';
 import { newId } from '../core/id';
+import { tooLoud } from '../core/levels';
 import { addMark, marksInFile, marksInPasses, newMark } from '../core/marks';
 import { chosenPass, loopClicks, loopLength, loopPasses, loopSegments, loopTime, passName, songSegments, splitPasses, withFades, type Loop } from '../core/loop';
 import { addClip, addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
@@ -50,6 +51,8 @@ export interface Transport {
   setPosition(t: number): void;
   /** The microphone's level, 0 to 1, while recording. */
   level: number;
+  /** Whether the recording going now has been too loud anywhere (src/core/levels.ts). */
+  tooLoud: boolean;
   /** The take playing on its own, if one is, and how far into it. */
   playingTakeId: string | null;
   takePosition: number;
@@ -103,6 +106,7 @@ export function useTransport(args: {
   const [mode, setMode] = useState<Mode>('stopped');
   const [position, setPosition] = useState(0);
   const [level, setLevel] = useState(0);
+  const [loud, setLoud] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [playingTakeId, setPlayingTakeId] = useState<string | null>(null);
   const [recordingTrack, setRecordingTrack] = useState<string | 'new' | null>(null);
@@ -385,6 +389,7 @@ export function useTransport(args: {
       await speedFor('record');
       await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
       void activateKeepAwakeAsync('recording');
+      setLoud(false);
       setMode('recording');
     } catch (e) {
       target.current = null;
@@ -413,7 +418,8 @@ export function useTransport(args: {
           setRecordingTrack(trackId ?? 'new');
           setLooping(loop);
           setPass(0);
-          setMode('recording');
+          setLoud(false);
+        setMode('recording');
           return;
         }
         const from = position;
@@ -434,6 +440,7 @@ export function useTransport(args: {
         await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), withFades(songSegments(schedule), schedule), trackId ?? '');
         void activateKeepAwakeAsync('recording');
         setRecordingTrack(trackId ?? 'new');
+        setLoud(false);
         setMode('recording');
       } catch (e) {
         target.current = null;
@@ -463,6 +470,7 @@ export function useTransport(args: {
         await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), withFades(punchSegments(schedule, trackId, range), schedule), trackId);
         void activateKeepAwakeAsync('recording');
         setRecordingTrack(trackId);
+        setLoud(false);
         setMode('recording');
       } catch (e) {
         target.current = null;
@@ -538,7 +546,10 @@ export function useTransport(args: {
 
   useEffect(() => {
     if (!engine) return;
-    const a = engine.addListener('onLevel', (e) => setLevel(e.level));
+    const a = engine.addListener('onLevel', (e) => {
+      setLevel(e.level);
+      if (tooLoud(e.level)) setLoud(true);
+    });
     const b = engine.addListener('onStopped', (e) => {
       void stop().then(() =>
         setMessage(e.reason === 'interrupted' ? 'Recording stopped because another app needed the sound (a call, say). What was recorded is saved.' : 'Playback stopped because headphones were connected or disconnected.'),
@@ -563,6 +574,7 @@ export function useTransport(args: {
       if (mode === 'stopped' && Number.isFinite(t)) setPosition(Math.max(0, t));
     },
     level,
+    tooLoud: loud,
     playingTakeId,
     takePosition,
     practice,

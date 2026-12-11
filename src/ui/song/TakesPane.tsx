@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongAudio } from '../../../modules/song-audio';
@@ -6,6 +6,7 @@ import { addTake, clipsUsingTake, editTake, takeToNewTrack } from '../../core/so
 import { daysLeft, deleteTake, expiredTakes, forgetDeleted, restoreTake } from '../../core/trash';
 import { newId } from '../../core/id';
 import { shortDateTime } from '../../core/dates';
+import { loudPlaces } from '../../core/levels';
 import { formatTime } from '../../core/timeline';
 import type { DeletedTake, Song, Take } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
@@ -174,6 +175,7 @@ function TakeRow({
   const [width, setWidth] = useState(0);
   const path = storage ? storage.library.path(song.id, take.file) : null;
   const peaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
+  const loud = useMemo(() => (peaks ? loudPlaces(peaks, PEAK_BUCKET) : []), [peaks]);
   const edit = (changes: Parameters<typeof editTake>[2]) => change((s) => editTake(s, take.id, changes, new Date()));
 
   function confirmDelete() {
@@ -248,6 +250,18 @@ function TakeRow({
           playhead={playhead}
         />
       </View>
+      {loud.length > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint="Plays from the first place it was too loud"
+          disabled={disabled}
+          onPress={() => onPlayFrom(Math.max(0, loud[0] - 1))}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Icon name="exclamationmark.triangle" color={c.record} size={13} fallback="!" />
+          <Text style={{ color: c.inkSoft, fontSize: size.small }}>{loud.length === 1 ? 'Too loud in one place, so it may sound distorted there' : `Too loud in ${loud.length} places, so it may sound distorted there`}</Text>
+        </Pressable>
+      ) : null}
       <TakeMarks take={take} editing={open} change={change} onPlayFrom={onPlayFrom} disabled={disabled} />
       {take.note && !open ? <Body soft>{take.note}</Body> : null}
       {open ? (
@@ -337,7 +351,7 @@ function RecordBar({ transport, bottom }: { transport: Transport; bottom: number
       {recording ? (
         <>
           <Text style={{ color: c.ink, fontSize: 28, fontWeight: weight.semibold, ...tabular }}>{formatTime(Math.max(0, transport.position))}</Text>
-          <Meter level={transport.level} />
+          <Meter level={transport.level} tooLoud={transport.tooLoud} />
           <MarkButton transport={transport} />
         </>
       ) : null}
@@ -381,13 +395,24 @@ export function MarkButton({ transport }: { transport: Transport }) {
   );
 }
 
-/** The microphone's level, so a too-quiet or clipping take shows while it records. */
-export function Meter({ level }: { level: number }) {
+/**
+ * The microphone's level, so a too-quiet or clipping take shows while it records. Once the recording
+ * has been too loud anywhere (`tooLoud`), a line under it says so until the recording stops.
+ */
+export function Meter({ level, tooLoud }: { level: number; tooLoud: boolean }) {
   const c = useColors();
   const shown = Math.min(1, Math.sqrt(level));
   return (
-    <View style={{ width: 200, height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: 'hidden' }}>
-      <View style={{ width: `${shown * 100}%`, height: 6, backgroundColor: level > 0.95 ? c.record : c.accent }} />
+    <View style={{ alignItems: 'center', gap: space.xs }}>
+      <View style={{ width: 200, height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: 'hidden' }}>
+        <View style={{ width: `${shown * 100}%`, height: 6, backgroundColor: level > 0.95 ? c.record : c.accent }} />
+      </View>
+      {tooLoud ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.lg }}>
+          <Icon name="exclamationmark.triangle.fill" color={c.record} size={13} fallback="!" />
+          <Text style={{ flexShrink: 1, color: c.record, fontSize: size.small, fontWeight: weight.medium }}>Too loud. Move back from the microphone or sing softer.</Text>
+        </View>
+      ) : null}
     </View>
   );
 }

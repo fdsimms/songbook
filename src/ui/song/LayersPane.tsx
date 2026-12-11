@@ -17,6 +17,7 @@ import { Waveform } from '../Waveform';
 import { TrackEffectsEditor } from './Effects';
 import { hasEffects } from '../../core/effects';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
+import { Meter } from './TakesPane';
 import type { Change } from '../../state/useSong';
 
 /**
@@ -789,6 +790,7 @@ function LayerTransport({
           fallback={recording ? '■' : '●'}
         />
       </View>
+      {recording ? <Meter level={transport.level} tooLoud={transport.tooLoud} /> : null}
       {!running ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           <Icon name="record.circle" color={c.record} size={12} fallback="●" />
