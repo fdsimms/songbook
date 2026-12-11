@@ -1,0 +1,100 @@
+/**
+ * The song model. A song is one folder (src/core/library.ts) holding `song.json` (a `Song`) and an
+ * `audio/` folder with one file per take.
+ *
+ * Two ideas live side by side:
+ * - **Takes** are every recording made for the song, the way Voice Memos keeps them: a riff, a verse
+ *   idea, a full run-through. A take owns its audio file.
+ * - **Tracks** are the layered arrangement: each holds clips placed on a timeline, and every clip
+ *   points at a take (a part of it, from `offset` for `length` seconds). Recording on a track makes
+ *   a new take and places a clip for it, so the take list stays the one place every recording is.
+ *
+ * Every time is in seconds. Dates are ISO strings.
+ */
+
+export type SongStatus = 'idea' | 'writing' | 'demo' | 'done';
+
+export const STATUSES: readonly SongStatus[] = ['idea', 'writing', 'demo', 'done'];
+
+export interface Take {
+  id: string;
+  /** The audio file, relative to the song's folder (`audio/<id>.m4a`, or `.caf` when the lossless encoder wasn't available). */
+  file: string;
+  name: string;
+  /** The whole file's length. */
+  duration: number;
+  recordedAt: string;
+  starred: boolean;
+  note: string;
+}
+
+export interface Clip {
+  id: string;
+  takeId: string;
+  /** Where the clip begins on the song's timeline. */
+  start: number;
+  /** How far into the take the clip begins (trimmed off its front). */
+  offset: number;
+  /** How much of the take plays. */
+  length: number;
+}
+
+export interface Track {
+  id: string;
+  name: string;
+  /** 0 to 1 (1 is the take as recorded). */
+  volume: number;
+  /** -1 (left) to 1 (right). */
+  pan: number;
+  muted: boolean;
+  solo: boolean;
+  clips: Clip[];
+}
+
+export interface Song {
+  /** The version of this shape, so an older file can be read forward (`parseSong`). */
+  version: 1;
+  id: string;
+  title: string;
+  status: SongStatus;
+  /** e.g. "G" or "F#m"; empty when not set. */
+  key: string;
+  /** Beats per minute for the metronome; null when not set. */
+  bpm: number | null;
+  beatsPerBar: number;
+  /** Plain text, with chords written in brackets before the syllable they fall on: "[G]Hello [C]there". */
+  lyrics: string;
+  notes: string;
+  tags: string[];
+  takes: Take[];
+  tracks: Track[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** What the song list shows, read from each song's file without keeping the whole song around. */
+export interface SongSummary {
+  id: string;
+  title: string;
+  status: SongStatus;
+  takeCount: number;
+  trackCount: number;
+  updatedAt: string;
+  /** The first line of the lyrics with chords taken out, for search and the row. */
+  firstLine: string;
+  tags: string[];
+}
+
+/** Where sound is going, which decides how late a recording arrives (src/core/timeline.ts). */
+export type OutputKind = 'speaker' | 'wired' | 'bluetooth' | 'other';
+
+export interface Settings {
+  version: 1;
+  /** Keep songs in iCloud Drive (shared with the Mac) rather than only on this device. */
+  useICloud: boolean;
+  /** Extra delay to take off a new recording, per kind of output, in seconds, on top of what iOS reports. */
+  extraDelay: Record<OutputKind, number>;
+  /** Bars of clicks before recording starts on a track. */
+  countInBars: number;
+  metronome: boolean;
+}

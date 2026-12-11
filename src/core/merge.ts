@@ -1,0 +1,74 @@
+import type { Song } from './types';
+
+/**
+ * Two devices can change one song at once: lyrics typed on the Mac while the iPhone records a take.
+ * Each song is one file in iCloud Drive, so whichever saves last would quietly drop the other's
+ * change. Instead a save first reads the file back, and when someone else wrote it since this screen
+ * loaded it, the three versions are merged here:
+ *
+ * - `base` is what this screen loaded (or last saved), `ours` what it holds now, `theirs` the file now.
+ * - A field changed here wins; otherwise the other device's value is kept.
+ * - Takes, tracks and clips merge by id: one added on either side is kept, one removed on either side
+ *   is removed, and one changed on both takes this side's version.
+ *
+ * Lyrics are one field, so lyrics typed on both devices at once keep this side's. That is rare enough
+ * for a person working alone to accept, and nothing recorded can be lost this way.
+ */
+
+interface WithId {
+  id: string;
+}
+
+function same(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function pick<T>(base: T, ours: T, theirs: T): T {
+  return same(ours, base) ? theirs : ours;
+}
+
+function mergeList<T extends WithId>(base: T[], ours: T[], theirs: T[], mergeItem: (b: T, o: T, t: T) => T): T[] {
+  const b = new Map(base.map((x) => [x.id, x]));
+  const o = new Map(ours.map((x) => [x.id, x]));
+  const t = new Map(theirs.map((x) => [x.id, x]));
+  const out: T[] = [];
+  const seen = new Set<string>();
+  // Our order first, then anything new from theirs, in their order.
+  for (const item of [...ours, ...theirs]) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    const inBase = b.get(item.id);
+    const inOurs = o.get(item.id);
+    const inTheirs = t.get(item.id);
+    if (inOurs && inTheirs) out.push(inBase ? mergeItem(inBase, inOurs, inTheirs) : inOurs);
+    else if (inOurs && !inBase) out.push(inOurs); // added here
+    else if (inTheirs && !inBase) out.push(inTheirs); // added there
+    // Otherwise it was in base and one side removed it: it stays removed.
+    else if (inOurs && inBase && !same(inOurs, inBase)) out.push(inOurs); // removed there, but changed here: keep
+  }
+  return out;
+}
+
+function mergeFields<T extends object>(base: T, ours: T, theirs: T, skip: (keyof T)[]): T {
+  const out = { ...theirs };
+  for (const key of Object.keys(ours) as (keyof T)[]) {
+    if (skip.includes(key)) continue;
+    out[key] = pick(base[key], ours[key], theirs[key]);
+  }
+  return out;
+}
+
+export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
+  const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'updatedAt']);
+  merged.takes = mergeList(base.takes, ours.takes, theirs.takes, (b, o, t) => mergeFields(b, o, t, []));
+  merged.tracks = mergeList(base.tracks, ours.tracks, theirs.tracks, (b, o, t) => {
+    const track = mergeFields(b, o, t, ['clips']);
+    track.clips = mergeList(b.clips, o.clips, t.clips, (bc, oc, tc) => mergeFields(bc, oc, tc, []));
+    return track;
+  });
+  // A clip whose take was removed on the other side goes with it.
+  const takeIds = new Set(merged.takes.map((t) => t.id));
+  merged.tracks = merged.tracks.map((tr) => ({ ...tr, clips: tr.clips.filter((c) => takeIds.has(c.takeId)) }));
+  merged.updatedAt = ours.updatedAt > theirs.updatedAt ? ours.updatedAt : theirs.updatedAt;
+  return merged;
+}

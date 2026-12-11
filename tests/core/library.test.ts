@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_SETTINGS, Library, MemoryFiles, join, moveSongs, parseSettings } from '../../src/core/library';
+import { addTake, editSong, newSong } from '../../src/core/song';
+
+const NOW = new Date(2026, 11, 11, 12);
+const LATER = new Date(2026, 11, 11, 13);
+const ROOT = '/icloud/Documents';
+
+function setup() {
+  const files = new MemoryFiles();
+  return { files, lib: new Library(files, ROOT) };
+}
+
+describe('join', () => {
+  it('joins with one slash', () => {
+    expect(join('/a/', '/b/', 'c')).toBe('/a/b/c');
+    expect(join('/a', '', 'c')).toBe('/a/c');
+  });
+});
+
+describe('Library', () => {
+  it('saves, lists newest first and loads', async () => {
+    const { lib } = setup();
+    const a = await lib.saveSong(newSong('Older', NOW), null);
+    const b = await lib.saveSong(newSong('Newer', LATER), null);
+    const { songs, unreadable } = await lib.listSongs();
+    expect(songs.map((s) => s.title)).toEqual(['Newer', 'Older']);
+    expect(unreadable).toBe(0);
+    expect(await lib.loadSong(a.id)).toEqual(a);
+    expect(await lib.loadSong('nope')).toBeNull();
+    expect(b.title).toBe('Newer');
+  });
+
+  it('counts a folder with no readable song', async () => {
+    const { lib, files } = setup();
+    await files.writeText(join(ROOT, 'x', 'song.json'), '{oops');
+    expect((await lib.listSongs()).unreadable).toBe(1);
+  });
+
+  it('merges instead of overwriting when another device saved in between', async () => {
+    const { lib } = setup();
+    const loaded = await lib.saveSong(newSong('Song', NOW), null);
+    // The other device adds a take and saves.
+    const take = { id: 't', file: 'audio/t.m4a', name: 'Take 1', duration: 3, recordedAt: NOW.toISOString(), starred: false, note: '' };
+    await lib.saveSong(addTake(loaded, take, LATER), loaded);
+    // This device, still holding the old copy, saves lyrics.
+    const written = await lib.saveSong(editSong(loaded, { lyrics: 'words' }, new Date(2026, 11, 11, 12, 30)), loaded);
+    expect(written.lyrics).toBe('words');
+    expect(written.takes.map((t) => t.id)).toEqual(['t']);
+    expect(await lib.loadSong(loaded.id)).toEqual(written);
+  });
+
+  it('moves a recording into the song and finds stray files', async () => {
+    const { lib, files } = setup();
+    const song = await lib.saveSong(newSong('Song', NOW), null);
+    await files.writeText('/tmp/rec.m4a', 'audio');
+    const take = await lib.importRecording(song.id, '/tmp/rec.m4a', 4.5, 'Take 1', NOW);
+    expect(take.file).toBe(`audio/${take.id}.m4a`);
+    expect(await files.readText(lib.path(song.id, take.file))).toBe('audio');
+    expect(await files.exists('/tmp/rec.m4a')).toBe(false);
+    // Saved without the take (as if the save never happened): the file is offered back.
+    expect(await lib.strayRecordings(song)).toEqual([take.file]);
+    expect(await lib.strayRecordings(addTake(song, take, NOW))).toEqual([]);
+  });
+
+  it('keeps the file type the engine recorded', async () => {
+    const { lib, files } = setup();
+    const song = await lib.saveSong(newSong('Song', NOW), null);
+    await files.writeText('/tmp/rec.caf', 'audio');
+    const take = await lib.importRecording(song.id, '/tmp/rec.caf', 1, 'Take 1', NOW);
+    expect(take.file).toBe(`audio/${take.id}.caf`);
+  });
+
+  it('deletes into Recently Deleted and restores', async () => {
+    const { lib } = setup();
+    const s = await lib.saveSong(newSong('Gone', NOW), null);
+    await lib.deleteSong(s.id);
+    expect((await lib.listSongs()).songs).toEqual([]);
+    expect((await lib.deletedSongs()).map((d) => d.title)).toEqual(['Gone']);
+    await lib.restoreSong(s.id);
+    expect((await lib.listSongs()).songs.map((d) => d.title)).toEqual(['Gone']);
+    await lib.deleteSong(s.id);
+    await lib.emptyDeleted();
+    expect(await lib.deletedSongs()).toEqual([]);
+  });
+});
+
+describe('parseSettings', () => {
+  it('falls back to defaults', () => {
+    expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings('nope')).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings(JSON.stringify({ useICloud: false, countInBars: 9, extraDelay: { bluetooth: 0.2, speaker: 'x' } }))).toEqual({
+      ...DEFAULT_SETTINGS,
+      useICloud: false,
+      countInBars: 4,
+      extraDelay: { ...DEFAULT_SETTINGS.extraDelay, bluetooth: 0.2 },
+    });
+  });
+});
+
+describe('moveSongs', () => {
+  it('moves every song and keeps one already there', async () => {
+    const files = new MemoryFiles();
+    const device = new Library(files, '/device');
+    const cloud = new Library(files, '/cloud');
+    const a = await device.saveSong(newSong('A', NOW), null);
+    const b = await device.saveSong(newSong('B', NOW), null);
+    await files.writeText(join('/device', a.id, 'audio', 'x.m4a'), 'sound');
+    await device.deleteSong(b.id);
+    const dup = await device.saveSong(newSong('Dup', NOW), null);
+    await files.writeText(join('/cloud', dup.id, 'song.json'), '{"id":"' + dup.id + '","title":"From the Mac"}');
+    expect(await moveSongs(files, '/device', '/cloud')).toEqual({ moved: 1, left: 1 });
+    expect((await cloud.listSongs()).songs.map((s) => s.title).sort()).toEqual(['A', 'From the Mac']);
+    expect(await files.readText(join('/cloud', a.id, 'audio', 'x.m4a'))).toBe('sound');
+    expect((await cloud.deletedSongs()).map((s) => s.title)).toEqual(['B']);
+    expect((await device.listSongs()).songs.map((s) => s.title)).toEqual(['Dup']);
+  });
+});

@@ -1,0 +1,107 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState as RNAppState } from 'react-native';
+import { DEFAULT_SETTINGS } from '../core/library';
+import type { Settings, SongSummary } from '../core/types';
+import { loadSettings, openStorage, relocateSongs, saveSettings, type Storage } from './storage';
+
+/**
+ * What every screen shares: where songs are stored, this device's settings, and the song list. The
+ * list is read again whenever the app comes back to the front, since the other device may have
+ * changed it through iCloud meanwhile.
+ */
+interface AppValue {
+  storage: Storage | null;
+  /** Set when storage couldn't be opened at all. */
+  error: string | null;
+  settings: Settings;
+  updateSettings(changes: Partial<Settings>): Promise<void>;
+  /** Turns iCloud Drive on or off, moving the songs. Returns what happened, for Settings to say. */
+  setICloud(on: boolean): Promise<{ moved: number; left: number }>;
+  songs: SongSummary[];
+  unreadable: number;
+  refresh(): Promise<void>;
+}
+
+const Ctx = createContext<AppValue | null>(null);
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [storage, setStorage] = useState<Storage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [songs, setSongs] = useState<SongSummary[]>([]);
+  const [unreadable, setUnreadable] = useState(0);
+  const storageRef = useRef<Storage | null>(null);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+
+  const refresh = useCallback(async () => {
+    const s = storageRef.current;
+    if (!s) return;
+    try {
+      const list = await s.library.listSongs();
+      setSongs(list.songs);
+      setUnreadable(list.unreadable);
+    } catch (e) {
+      setError(`Couldn't read your songs. ${e instanceof Error ? e.message : ''}`.trim());
+    }
+  }, []);
+
+  const open = useCallback(
+    async (next: Settings) => {
+      const s = await openStorage(next);
+      storageRef.current = s;
+      setStorage(s);
+      await refresh();
+    },
+    [refresh],
+  );
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const loaded = await loadSettings();
+        setSettings(loaded);
+        await open(loaded);
+      } catch (e) {
+        setError(`Couldn't open your songs. ${e instanceof Error ? e.message : ''}`.trim());
+      }
+    })();
+  }, [open]);
+
+  useEffect(() => {
+    const sub = RNAppState.addEventListener('change', (state) => {
+      if (state === 'active') void refresh();
+    });
+    return () => sub.remove();
+  }, [refresh]);
+
+  const updateSettings = useCallback(async (changes: Partial<Settings>) => {
+    const next = { ...settingsRef.current, ...changes };
+    setSettings(next);
+    await saveSettings(next);
+  }, []);
+
+  const setICloud = useCallback(
+    async (on: boolean) => {
+      const result = await relocateSongs(on);
+      const next = { ...settingsRef.current, useICloud: on };
+      setSettings(next);
+      await saveSettings(next);
+      await open(next);
+      return result;
+    },
+    [open],
+  );
+
+  const value = useMemo(
+    () => ({ storage, error, settings, updateSettings, setICloud, songs, unreadable, refresh }),
+    [storage, error, settings, updateSettings, setICloud, songs, unreadable, refresh],
+  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useApp(): AppValue {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useApp outside AppProvider');
+  return v;
+}

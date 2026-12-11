@@ -1,0 +1,188 @@
+import { Stack, useRouter } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useApp } from '../../state/AppState';
+import { useSong } from '../../state/useSong';
+import { useTransport } from '../../state/useTransport';
+import { Empty, Icon, IconButton, Segmented } from '../kit';
+import { LayersPane } from '../song/LayersPane';
+import { LyricsPane } from '../song/LyricsPane';
+import { TakesPane } from '../song/TakesPane';
+import { formatTime } from '../../core/timeline';
+import { size, space, tabular, useColors, useIsWide } from '../theme';
+
+type Tab = 'lyrics' | 'takes' | 'layers';
+
+/**
+ * One song: its lyrics, its takes and its layers. On a phone they're three tabs; in a wide window
+ * (the Mac, an iPad) the lyrics sit on the left beside the other two, so the words are in view while
+ * recording.
+ */
+export function SongScreen({ id, startRecording }: { id: string; startRecording: boolean }) {
+  const c = useColors();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const wide = useIsWide();
+  const { storage, settings, updateSettings, refresh } = useApp();
+  const { song, missing, change, flush } = useSong(id);
+  const transport = useTransport({ song, change, storage, settings });
+  const [tab, setTab] = useState<Tab>(startRecording ? 'takes' : 'lyrics');
+  const started = useRef(false);
+
+  // "Record an idea" on the song list opens a new song and starts recording straight away.
+  useEffect(() => {
+    if (startRecording && song && !started.current) {
+      started.current = true;
+      void transport.recordTake();
+    }
+  }, [startRecording, song, transport]);
+
+  const busy = transport.mode !== 'stopped';
+
+  function confirmDelete() {
+    if (!song || !storage) return;
+    const remove = async () => {
+      await transport.stop();
+      await flush();
+      try {
+        await storage.library.deleteSong(song.id);
+      } catch (e) {
+        Alert.alert("Couldn't delete the song", e instanceof Error ? e.message : String(e));
+        return;
+      }
+      await refresh();
+      router.back();
+    };
+    if (Platform.OS === 'web') {
+      void remove();
+      return;
+    }
+    Alert.alert(`Delete "${song.title}"?`, 'It moves to Recently Deleted in Settings, where you can bring it back.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => void remove() },
+    ]);
+  }
+
+  const header = (
+    <Stack.Screen
+      options={{
+        title: song?.title ?? '',
+        // Leaving mid-recording would cut the take short; stop first.
+        headerBackVisible: !busy,
+        gestureEnabled: !busy,
+        headerRight: () =>
+          song ? <IconButton icon="trash" label="Delete song" color={busy ? c.inkFaint : c.danger} disabled={busy} onPress={confirmDelete} fallback="🗑" /> : null,
+      }}
+    />
+  );
+
+  if (missing) {
+    return (
+      <View style={{ flex: 1 }}>
+        {header}
+        <Empty title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings." />
+      </View>
+    );
+  }
+  if (!song) return <View style={{ flex: 1 }}>{header}</View>;
+
+  const message = transport.message ? (
+    <Pressable onPress={transport.clearMessage} accessibilityRole="button" accessibilityHint="Dismisses the message">
+      <View style={{ flexDirection: 'row', gap: space.sm, padding: space.md, marginHorizontal: space.lg, marginTop: space.sm, borderRadius: 10, backgroundColor: c.fill }}>
+        <Icon name="exclamationmark.circle" color={c.danger} size={18} fallback="!" />
+        <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>{transport.message}</Text>
+      </View>
+    </Pressable>
+  ) : null;
+
+  const lyrics = (
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      automaticallyAdjustKeyboardInsets
+      keyboardDismissMode="interactive"
+      contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom }}
+    >
+      <LyricsPane song={song} change={change} />
+    </ScrollView>
+  );
+
+  const recordingSide = (which: 'takes' | 'layers') =>
+    which === 'takes' ? (
+      <TakesPane song={song} change={change} transport={transport} storage={storage} />
+    ) : (
+      <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} />
+    );
+
+  if (wide) {
+    const side: 'takes' | 'layers' = tab === 'layers' ? 'layers' : 'takes';
+    return (
+      <View style={{ flex: 1 }}>
+        {header}
+        {message}
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          <View style={{ flex: 4, borderRightWidth: 1, borderRightColor: c.border }}>{lyrics}</View>
+          <View style={{ flex: 5 }}>
+            <View style={{ padding: space.lg, paddingBottom: space.sm }}>
+              <Segmented
+                options={[
+                  { value: 'takes', label: 'Takes' },
+                  { value: 'layers', label: 'Layers' },
+                ]}
+                value={side}
+                onChange={(v) => !busy && setTab(v)}
+              />
+            </View>
+            {recordingSide(side)}
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1 }}>
+      {header}
+      <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.sm }}>
+        <Segmented
+          options={[
+            { value: 'lyrics', label: 'Lyrics' },
+            { value: 'takes', label: 'Takes' },
+            { value: 'layers', label: 'Layers' },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+      </View>
+      {message}
+      {tab === 'lyrics' ? lyrics : recordingSide(tab)}
+      {/* Reading the lyrics while a layer records or the song plays: the stop button stays in reach. */}
+      {tab === 'lyrics' && busy ? <NowBar mode={transport.mode} position={transport.position} onStop={() => void transport.stop()} bottom={insets.bottom} /> : null}
+    </View>
+  );
+}
+
+function NowBar({ mode, position, onStop, bottom }: { mode: 'playing' | 'recording' | 'stopped'; position: number; onStop: () => void; bottom: number }) {
+  const c = useColors();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.md,
+        paddingHorizontal: space.lg,
+        paddingTop: space.sm,
+        paddingBottom: Math.max(bottom, space.sm),
+        borderTopWidth: 1,
+        borderTopColor: c.border,
+        backgroundColor: c.surface,
+      }}
+    >
+      <Icon name={mode === 'recording' ? 'record.circle' : 'play.fill'} color={mode === 'recording' ? c.record : c.accent} size={20} fallback={mode === 'recording' ? '●' : '▶'} />
+      <Text style={{ flex: 1, color: c.ink, fontSize: size.body, ...tabular }}>
+        {mode === 'recording' ? 'Recording' : 'Playing'} {formatTime(Math.max(0, position))}
+      </Text>
+      <IconButton icon="stop.fill" label="Stop" color={c.onRecord} background={c.record} onPress={onStop} fallback="■" />
+    </View>
+  );
+}

@@ -1,0 +1,231 @@
+import { newId } from './id';
+import { firstLyricLine } from './chords';
+import { STATUSES, type Clip, type Song, type SongSummary, type Take, type Track } from './types';
+
+/**
+ * Pure changes to a song. Each returns a new song (never edits the one given) with `updatedAt` set
+ * to `now`, so a screen can hold the song in state and save whatever comes back.
+ */
+
+export function newSong(title: string, now: Date): Song {
+  const at = now.toISOString();
+  return {
+    version: 1,
+    id: newId(now),
+    title: title.trim() || 'Untitled',
+    status: 'idea',
+    key: '',
+    bpm: null,
+    beatsPerBar: 4,
+    lyrics: '',
+    notes: '',
+    tags: [],
+    takes: [],
+    tracks: [],
+    createdAt: at,
+    updatedAt: at,
+  };
+}
+
+/** The title a quick idea gets before it has a real one, e.g. "Idea, Dec 11". */
+export function ideaTitle(now: Date): string {
+  const month = now.toLocaleString('en-US', { month: 'short' });
+  return `Idea, ${month} ${now.getDate()}`;
+}
+
+function touched(song: Song, now: Date): Song {
+  return { ...song, updatedAt: now.toISOString() };
+}
+
+export function editSong(
+  song: Song,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags'>>,
+  now: Date,
+): Song {
+  return touched({ ...song, ...changes }, now);
+}
+
+/** The take's file path inside the song folder: lossless audio (ALAC) in an .m4a by default. */
+export function takeFile(takeId: string, extension = 'm4a'): string {
+  return `audio/${takeId}.${extension}`;
+}
+
+/** The name a new take gets: "Take 1", "Take 2"... one past the highest number already used. */
+export function nextTakeName(song: Song): string {
+  let highest = 0;
+  for (const t of song.takes) {
+    const m = /^Take (\d+)$/.exec(t.name);
+    if (m) highest = Math.max(highest, Number(m[1]));
+  }
+  return `Take ${Math.max(highest, song.takes.length) + 1}`;
+}
+
+export function addTake(song: Song, take: Take, now: Date): Song {
+  return touched({ ...song, takes: [...song.takes, take] }, now);
+}
+
+export function editTake(song: Song, takeId: string, changes: Partial<Pick<Take, 'name' | 'starred' | 'note'>>, now: Date): Song {
+  return touched({ ...song, takes: song.takes.map((t) => (t.id === takeId ? { ...t, ...changes } : t)) }, now);
+}
+
+/** The clips that play part of this take, across every track. */
+export function clipsUsingTake(song: Song, takeId: string): number {
+  return song.tracks.reduce((n, tr) => n + tr.clips.filter((c) => c.takeId === takeId).length, 0);
+}
+
+/** Removes a take and every clip that played it. The caller deletes its file once this is saved. */
+export function removeTake(song: Song, takeId: string, now: Date): Song {
+  return touched(
+    {
+      ...song,
+      takes: song.takes.filter((t) => t.id !== takeId),
+      tracks: song.tracks.map((tr) => ({ ...tr, clips: tr.clips.filter((c) => c.takeId !== takeId) })),
+    },
+    now,
+  );
+}
+
+export function newTrack(name: string, now: Date): Track {
+  return { id: newId(now), name, volume: 1, pan: 0, muted: false, solo: false, clips: [] };
+}
+
+/** "Track 1", "Track 2"... one past the highest number already used. */
+export function nextTrackName(song: Song): string {
+  let highest = 0;
+  for (const t of song.tracks) {
+    const m = /^Track (\d+)$/.exec(t.name);
+    if (m) highest = Math.max(highest, Number(m[1]));
+  }
+  return `Track ${Math.max(highest, song.tracks.length) + 1}`;
+}
+
+export function addTrack(song: Song, track: Track, now: Date): Song {
+  return touched({ ...song, tracks: [...song.tracks, track] }, now);
+}
+
+export function editTrack(
+  song: Song,
+  trackId: string,
+  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo'>>,
+  now: Date,
+): Song {
+  return touched({ ...song, tracks: song.tracks.map((t) => (t.id === trackId ? { ...t, ...changes } : t)) }, now);
+}
+
+export function removeTrack(song: Song, trackId: string, now: Date): Song {
+  return touched({ ...song, tracks: song.tracks.filter((t) => t.id !== trackId) }, now);
+}
+
+/** Puts a whole take on a new track of its own, starting at the beginning of the song. */
+export function takeToNewTrack(song: Song, takeId: string, now: Date): Song {
+  const take = song.takes.find((t) => t.id === takeId);
+  if (!take) return song;
+  const track = newTrack(take.name, now);
+  track.clips = [{ id: newId(now), takeId, start: 0, offset: 0, length: take.duration }];
+  return addTrack(song, track, now);
+}
+
+export function addClip(song: Song, trackId: string, clip: Clip, now: Date): Song {
+  return touched(
+    { ...song, tracks: song.tracks.map((t) => (t.id === trackId ? { ...t, clips: [...t.clips, clip] } : t)) },
+    now,
+  );
+}
+
+export function replaceClip(song: Song, clip: Clip, now: Date): Song {
+  return touched(
+    { ...song, tracks: song.tracks.map((t) => ({ ...t, clips: t.clips.map((c) => (c.id === clip.id ? clip : c)) })) },
+    now,
+  );
+}
+
+export function removeClip(song: Song, clipId: string, now: Date): Song {
+  return touched({ ...song, tracks: song.tracks.map((t) => ({ ...t, clips: t.clips.filter((c) => c.id !== clipId) })) }, now);
+}
+
+export function summarize(song: Song): SongSummary {
+  const firstLine = firstLyricLine(song.lyrics);
+  return {
+    id: song.id,
+    title: song.title,
+    status: song.status,
+    takeCount: song.takes.length,
+    trackCount: song.tracks.length,
+    updatedAt: song.updatedAt,
+    firstLine,
+    tags: song.tags,
+  };
+}
+
+// ==== Reading a file ====
+
+const num = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
+const bool = (v: unknown): boolean => v === true;
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
+
+/**
+ * Reads `song.json`, filling in anything missing with its default rather than refusing the file:
+ * a song edited by an older build, or half-written by a sync, still opens with its recordings.
+ * Throws only when the text isn't JSON or has no id.
+ */
+export function parseSong(text: string): Song {
+  const raw = obj(JSON.parse(text));
+  const id = str(raw.id);
+  if (!id) throw new Error('This song file has no id.');
+  const created = str(raw.createdAt, new Date(0).toISOString());
+  const status = STATUSES.includes(raw.status as never) ? (raw.status as Song['status']) : 'idea';
+  const takes: Take[] = arr(raw.takes).map((v) => {
+    const t = obj(v);
+    const takeId = str(t.id);
+    return {
+      id: takeId,
+      file: str(t.file, takeFile(takeId)),
+      name: str(t.name, 'Take'),
+      duration: num(t.duration, 0),
+      recordedAt: str(t.recordedAt, created),
+      starred: bool(t.starred),
+      note: str(t.note),
+    };
+  }).filter((t) => t.id);
+  const takeIds = new Set(takes.map((t) => t.id));
+  const tracks: Track[] = arr(raw.tracks).map((v) => {
+    const t = obj(v);
+    return {
+      id: str(t.id),
+      name: str(t.name, 'Track'),
+      volume: Math.min(1, Math.max(0, num(t.volume, 1))),
+      pan: Math.min(1, Math.max(-1, num(t.pan, 0))),
+      muted: bool(t.muted),
+      solo: bool(t.solo),
+      clips: arr(t.clips)
+        .map((cv) => {
+          const c = obj(cv);
+          return { id: str(c.id), takeId: str(c.takeId), start: num(c.start, 0), offset: num(c.offset, 0), length: num(c.length, 0) };
+        })
+        // A clip whose take is gone would play nothing; drop it rather than keep a hole.
+        .filter((c) => c.id && takeIds.has(c.takeId)),
+    };
+  }).filter((t) => t.id);
+  return {
+    version: 1,
+    id,
+    title: str(raw.title, 'Untitled'),
+    status,
+    key: str(raw.key),
+    bpm: typeof raw.bpm === 'number' && raw.bpm > 0 ? raw.bpm : null,
+    beatsPerBar: Math.max(1, Math.round(num(raw.beatsPerBar, 4))),
+    lyrics: str(raw.lyrics),
+    notes: str(raw.notes),
+    tags: arr(raw.tags).filter((t): t is string => typeof t === 'string'),
+    takes,
+    tracks,
+    createdAt: created,
+    updatedAt: str(raw.updatedAt, created),
+  };
+}
+
+export function serializeSong(song: Song): string {
+  return JSON.stringify(song, null, 2) + '\n';
+}

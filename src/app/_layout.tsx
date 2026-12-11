@@ -1,0 +1,34 @@
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import React from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AppProvider } from '../state/AppState';
+import { useColors } from '../ui/theme';
+
+/** The root: shared state, then a native stack of the song list, a song, and settings. */
+export default function RootLayout() {
+  const c = useColors();
+  return (
+    <SafeAreaProvider>
+      <AppProvider>
+        <StatusBar style="auto" />
+        <Stack
+          screenOptions={{
+            headerTintColor: c.accent,
+            headerTitleStyle: { color: c.ink },
+            headerLargeTitleStyle: { color: c.ink },
+            headerStyle: { backgroundColor: c.bg },
+            headerShadowVisible: false,
+            headerBackButtonDisplayMode: 'minimal',
+            contentStyle: { backgroundColor: c.bg },
+          }}
+        >
+          <Stack.Screen name="index" options={{ title: 'Songs', headerLargeTitle: true }} />
+          <Stack.Screen name="song/[id]" options={{ title: '' }} />
+          <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+          <Stack.Screen name="deleted" options={{ title: 'Recently Deleted' }} />
+        </Stack>
+      </AppProvider>
+    </SafeAreaProvider>
+  );
+}

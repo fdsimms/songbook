@@ -1,0 +1,444 @@
+import AVFoundation
+import ExpoModulesCore
+
+/// One clip of the timeline, as src/core/timeline.ts `scheduleOf` lists it, with an absolute path.
+struct ClipRecord: Record {
+  @Field var trackId: String = ""
+  @Field var path: String = ""
+  @Field var start: Double = 0
+  @Field var offset: Double = 0
+  @Field var length: Double = 0
+}
+
+/// A track's level, from `mixOf`: gain 0 to 1 (0 when muted or not soloed), pan -1 to 1.
+struct MixRecord: Record {
+  @Field var trackId: String = ""
+  @Field var gain: Double = 1
+  @Field var pan: Double = 0
+}
+
+struct ClickRecord: Record {
+  @Field var time: Double = 0
+  @Field var accent: Bool = false
+}
+
+/// The engine behind layering: it plays every clip of a song in sync and records a new take while they
+/// play. It decides nothing. Where a clip sits, what the metronome clicks and where a recording lands
+/// are all worked out in src/core/timeline.ts and handed over; this only schedules them sample-exactly.
+///
+/// The graph: one `AVAudioPlayerNode` per clip (so each can have its own file format), into one
+/// `AVAudioMixerNode` per track (volume and pan), into the main mixer; plus a player for the clicks.
+/// `load` rebuilds it while stopped; `play` and `record` start every player at one host time.
+///
+/// Timeline times are seconds. Playback begins at `startAt` (the count-in is before the song's own
+/// position), so a node's sample time 0 is timeline time `startAt`.
+///
+/// Recording goes to a temporary file in lossless ALAC (.m4a), or plain PCM (.caf) if the encoder
+/// can't be made. JS moves it into the song's folder (src/core/library.ts `importRecording`).
+/// `stop` reports when the first sample arrived on the timeline and the latencies iOS reports, and
+/// `placeRecording` (timeline.ts) moves the take back by the delay.
+public class SongAudioModule: Module {
+  private let engine = AVAudioEngine()
+  private var trackMixers: [String: AVAudioMixerNode] = [:]
+  private var clips: [(player: AVAudioPlayerNode, file: AVAudioFile, clip: ClipRecord)] = []
+  private let clickPlayer = AVAudioPlayerNode()
+  private var clickRate: Double = 0
+  private var accentClick: AVAudioPCMBuffer?
+  private var beatClick: AVAudioPCMBuffer?
+
+  /// The transport: when playback started (host time) and the timeline time it started at.
+  private var startHost: UInt64 = 0
+  private var startAt: Double = 0
+  private var running = false
+
+  /// Touched from the tap's thread as well as the main queue.
+  private let recordLock = NSLock()
+  private var recordFile: AVAudioFile?
+  private var recordPath: String?
+  private var recordRate: Double = 0
+  private var firstSampleHost: UInt64?
+  private var recordedFrames: AVAudioFramePosition = 0
+  private var lastLevelAt: Double = 0
+  private var levelPeak: Float = 0
+  /// What a recording that ended by itself (a call, headphones pulled out) left for `stop` to return.
+  private var finished: [String: Any]?
+
+  private var observers: [NSObjectProtocol] = []
+
+  public func definition() -> ModuleDefinition {
+    Name("SongAudio")
+
+    /// `onLevel` { level: 0...1 } about 20 times a second while recording, for the meter.
+    /// `onStopped` { reason: "interrupted" | "route" } when iOS stopped the transport itself; call
+    /// `stop()` to collect any recording it ended.
+    Events("onLevel", "onStopped")
+
+    OnCreate {
+      let center = NotificationCenter.default
+      self.observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+        guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+        self?.endByItself("interrupted")
+      })
+      // A route change (headphones in or out) reconfigures the hardware and stops the engine.
+      self.observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: self.engine, queue: .main) { [weak self] _ in
+        self?.endByItself("route")
+      })
+    }
+
+    OnDestroy {
+      for o in self.observers { NotificationCenter.default.removeObserver(o) }
+      self.observers = []
+      self.stopTransport()
+    }
+
+    /// Asks for the microphone the first time; true when allowed.
+    AsyncFunction("requestMicrophone") { (promise: Promise) in
+      if #available(iOS 17.0, *) {
+        AVAudioApplication.requestRecordPermission { promise.resolve($0) }
+      } else {
+        AVAudioSession.sharedInstance().requestRecordPermission { promise.resolve($0) }
+      }
+    }
+
+    /// Replaces the arrangement. Stops the transport first. Every path must be downloaded already
+    /// (SongFiles `ensureDownloaded`).
+    AsyncFunction("load") { (clips: [ClipRecord], mix: [MixRecord]) throws in
+      self.stopTransport()
+      for c in self.clips { self.engine.detach(c.player) }
+      for (_, m) in self.trackMixers { self.engine.detach(m) }
+      self.clips = []
+      self.trackMixers = [:]
+      let mainFormat = self.engine.mainMixerNode.outputFormat(forBus: 0)
+      for m in mix {
+        let mixer = AVAudioMixerNode()
+        self.engine.attach(mixer)
+        self.engine.connect(mixer, to: self.engine.mainMixerNode, format: mainFormat)
+        mixer.outputVolume = Float(max(0, min(1, m.gain)))
+        mixer.pan = Float(max(-1, min(1, m.pan)))
+        self.trackMixers[m.trackId] = mixer
+      }
+      for c in clips {
+        guard let mixer = self.trackMixers[c.trackId] else { continue }
+        let file = try AVAudioFile(forReading: URL(fileURLWithPath: c.path))
+        let player = AVAudioPlayerNode()
+        self.engine.attach(player)
+        self.engine.connect(player, to: mixer, format: file.processingFormat)
+        self.clips.append((player, file, c))
+      }
+    }.runOnQueue(.main)
+
+    /// Changes levels while playing (mute, solo, a volume drag).
+    AsyncFunction("setMix") { (mix: [MixRecord]) in
+      for m in mix {
+        guard let mixer = self.trackMixers[m.trackId] else { continue }
+        mixer.outputVolume = Float(max(0, min(1, m.gain)))
+        mixer.pan = Float(max(-1, min(1, m.pan)))
+      }
+    }.runOnQueue(.main)
+
+    /// Plays from timeline time `startAt` with these clicks.
+    AsyncFunction("play") { (startAt: Double, clicks: [ClickRecord]) throws in
+      try self.startTransport(startAt: startAt, clicks: clicks, recordTo: nil)
+    }.runOnQueue(.main)
+
+    /// Plays from `startAt` and records the microphone to a new temporary file at the same time.
+    AsyncFunction("record") { (startAt: Double, clicks: [ClickRecord]) throws in
+      let name = "take-\(UUID().uuidString)"
+      try self.startTransport(startAt: startAt, clicks: clicks, recordTo: (NSTemporaryDirectory() as NSString).appendingPathComponent(name))
+    }.runOnQueue(.main)
+
+    /// Stops. Returns the recording if one was going (or one ended by itself since): its temporary path,
+    /// length, the timeline time its first sample arrived, and the delays iOS reports. Null otherwise.
+    AsyncFunction("stop") { () -> [String: Any]? in
+      let result = self.stopTransport() ?? self.finished
+      self.finished = nil
+      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      return result
+    }.runOnQueue(.main)
+
+    /// The timeline time now; while stopped, where it stopped.
+    Function("position") { () -> Double in
+      self.position()
+    }
+
+    Function("isRunning") { () -> Bool in
+      self.running
+    }
+
+    /// The file's length in seconds.
+    AsyncFunction("duration") { (path: String) throws -> Double in
+      let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+      return Double(file.length) / file.processingFormat.sampleRate
+    }
+
+    /// The file's loudness: the highest absolute sample in each `bucket` seconds, across channels.
+    /// For waveforms, and for measuring the recording delay (src/core/delay.ts).
+    AsyncFunction("peaks") { (path: String, bucket: Double) throws -> [Float] in
+      let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+      let format = file.processingFormat
+      let perBucket = max(1, Int(bucket * format.sampleRate))
+      let chunk: AVAudioFrameCount = 65536
+      guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk) else { return [] }
+      var out: [Float] = []
+      out.reserveCapacity(Int(file.length) / perBucket + 1)
+      var current: Float = 0
+      var filled = 0
+      while file.framePosition < file.length {
+        try file.read(into: buffer, frameCount: chunk)
+        let frames = Int(buffer.frameLength)
+        if frames == 0 { break }
+        guard let data = buffer.floatChannelData else { break }
+        for i in 0..<frames {
+          var v: Float = 0
+          for ch in 0..<Int(format.channelCount) { v = max(v, abs(data[ch][i])) }
+          current = max(current, v)
+          filled += 1
+          if filled == perBucket {
+            out.append(current)
+            current = 0
+            filled = 0
+          }
+        }
+      }
+      if filled > 0 { out.append(current) }
+      return out
+    }
+
+    /// Where sound is going now, and the delays iOS reports for it.
+    Function("route") { () -> [String: Any] in
+      Self.routeReport()
+    }
+  }
+
+  // MARK: - The transport
+
+  private func position() -> Double {
+    guard running else { return startAt }
+    let now = AVAudioTime.seconds(forHostTime: mach_absolute_time())
+    return startAt + now - AVAudioTime.seconds(forHostTime: startHost)
+  }
+
+  private func activateSession() throws {
+    let session = AVAudioSession.sharedInstance()
+    // Bluetooth A2DP lets AirPods play in full quality; the microphone is then the iPhone's own,
+    // which is better for singing than the headset's anyway.
+    try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+    try? session.setPreferredIOBufferDuration(0.005)
+    try session.setActive(true)
+  }
+
+  private func makeClick(frequency: Double, rate: Double, loud: Float) -> AVAudioPCMBuffer? {
+    guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1) else { return nil }
+    let frames = AVAudioFrameCount(rate * 0.04)
+    guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames), let data = buffer.floatChannelData?[0] else { return nil }
+    buffer.frameLength = frames
+    for i in 0..<Int(frames) {
+      let t = Double(i) / rate
+      data[i] = Float(sin(2 * Double.pi * frequency * t) * exp(-t * 90)) * loud
+    }
+    return buffer
+  }
+
+  private func prepareClicks() {
+    let rate = engine.mainMixerNode.outputFormat(forBus: 0).sampleRate
+    if clickPlayer.engine == nil { engine.attach(clickPlayer) }
+    if rate != clickRate || accentClick == nil {
+      clickRate = rate
+      accentClick = makeClick(frequency: 1760, rate: rate, loud: 0.7)
+      beatClick = makeClick(frequency: 1175, rate: rate, loud: 0.5)
+      if let format = accentClick?.format { engine.connect(clickPlayer, to: engine.mainMixerNode, format: format) }
+    }
+  }
+
+  private func startTransport(startAt: Double, clicks: [ClickRecord], recordTo base: String?) throws {
+    stopTransport()
+    finished = nil
+    try activateSession()
+    prepareClicks()
+
+    if let base = base {
+      try beginRecording(base)
+    }
+
+    if !engine.isRunning {
+      engine.prepare()
+      try engine.start()
+    }
+
+    // Everything starts together a little ahead of now, so scheduling has time to finish.
+    let lead = 0.12
+    let host = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: lead)
+    let when = AVAudioTime(hostTime: host)
+
+    for (player, file, clip) in clips {
+      let rate = file.processingFormat.sampleRate
+      let end = clip.start + clip.length
+      if end <= startAt { continue }
+      let into = max(0, startAt - clip.start)
+      let first = AVAudioFramePosition((clip.offset + into) * rate)
+      let available = file.length - first
+      let count = min(AVAudioFramePosition((clip.length - into) * rate), available)
+      if count <= 0 { continue }
+      let delay = max(0, clip.start - startAt)
+      player.scheduleSegment(
+        file,
+        startingFrame: first,
+        frameCount: AVAudioFrameCount(count),
+        at: AVAudioTime(sampleTime: AVAudioFramePosition(delay * rate), atRate: rate)
+      )
+    }
+
+    if let accent = accentClick, let beat = beatClick {
+      for click in clicks where click.time >= startAt {
+        let t = AVAudioFramePosition((click.time - startAt) * clickRate)
+        clickPlayer.scheduleBuffer(click.accent ? accent : beat, at: AVAudioTime(sampleTime: t, atRate: clickRate))
+      }
+    }
+
+    self.startHost = host
+    self.startAt = startAt
+    self.running = true
+    for (player, _, _) in clips { player.play(at: when) }
+    clickPlayer.play(at: when)
+  }
+
+  /// Stops everything. Returns the finished recording, if one was going.
+  @discardableResult
+  private func stopTransport() -> [String: Any]? {
+    let stoppedAt = position()
+    for (player, _, _) in clips { player.stop() }
+    clickPlayer.stop()
+    let result = endRecording()
+    if engine.isRunning { engine.stop() }
+    if running { startAt = stoppedAt }
+    running = false
+    return result
+  }
+
+  private func endByItself(_ reason: String) {
+    guard running else { return }
+    if let result = stopTransport() { finished = result }
+    sendEvent("onStopped", ["reason": reason])
+  }
+
+  // MARK: - Recording
+
+  private func beginRecording(_ base: String) throws {
+    let input = engine.inputNode
+    let format = input.outputFormat(forBus: 0)
+    guard format.sampleRate > 0, format.channelCount > 0 else { throw NoMicrophoneException() }
+
+    let lossless: [String: Any] = [
+      AVFormatIDKey: kAudioFormatAppleLossless,
+      AVSampleRateKey: format.sampleRate,
+      AVNumberOfChannelsKey: format.channelCount,
+      AVEncoderBitDepthHintKey: 16,
+    ]
+    let pcm: [String: Any] = [
+      AVFormatIDKey: kAudioFormatLinearPCM,
+      AVSampleRateKey: format.sampleRate,
+      AVNumberOfChannelsKey: format.channelCount,
+      AVLinearPCMBitDepthKey: 16,
+      AVLinearPCMIsFloatKey: false,
+      AVLinearPCMIsBigEndianKey: false,
+    ]
+    var file: AVAudioFile
+    var path = base + ".m4a"
+    do {
+      file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: lossless, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
+    } catch {
+      path = base + ".caf"
+      file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: pcm, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
+    }
+
+    recordLock.lock()
+    recordFile = file
+    recordPath = path
+    recordRate = format.sampleRate
+    firstSampleHost = nil
+    recordedFrames = 0
+    levelPeak = 0
+    lastLevelAt = 0
+    recordLock.unlock()
+
+    input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, when in
+      self?.received(buffer, at: when)
+    }
+  }
+
+  private func received(_ buffer: AVAudioPCMBuffer, at when: AVAudioTime) {
+    recordLock.lock()
+    guard let file = recordFile else {
+      recordLock.unlock()
+      return
+    }
+    if firstSampleHost == nil {
+      firstSampleHost = when.isHostTimeValid ? when.hostTime : mach_absolute_time()
+    }
+    do {
+      try file.write(from: buffer)
+      recordedFrames += AVAudioFramePosition(buffer.frameLength)
+    } catch {
+      // A full disk: keep what was written.
+    }
+    var peak: Float = 0
+    if let data = buffer.floatChannelData {
+      for i in 0..<Int(buffer.frameLength) { peak = max(peak, abs(data[0][i])) }
+    }
+    levelPeak = max(levelPeak, peak)
+    let now = AVAudioTime.seconds(forHostTime: mach_absolute_time())
+    var send: Float?
+    if now - lastLevelAt >= 0.05 {
+      send = levelPeak
+      levelPeak = 0
+      lastLevelAt = now
+    }
+    recordLock.unlock()
+    if let level = send { sendEvent("onLevel", ["level": Double(min(1, level))]) }
+  }
+
+  private func endRecording() -> [String: Any]? {
+    recordLock.lock()
+    let recording = recordFile != nil
+    recordLock.unlock()
+    guard recording else { return nil }
+    // Outside the lock: removing the tap waits for a tap call in progress, which may be waiting on it.
+    engine.inputNode.removeTap(onBus: 0)
+    recordLock.lock()
+    defer { recordLock.unlock() }
+    guard let path = recordPath else { return nil }
+    // Releasing the file closes it, writing its header.
+    recordFile = nil
+    recordPath = nil
+    let duration = recordRate > 0 ? Double(recordedFrames) / recordRate : 0
+    let first = firstSampleHost.map { startAt + AVAudioTime.seconds(forHostTime: $0) - AVAudioTime.seconds(forHostTime: startHost) } ?? startAt
+    var out = Self.routeReport()
+    out["path"] = path
+    out["duration"] = duration
+    out["firstSampleAt"] = first
+    return out
+  }
+
+  static func routeReport() -> [String: Any] {
+    let session = AVAudioSession.sharedInstance()
+    var output = "other"
+    if let port = session.currentRoute.outputs.first?.portType {
+      switch port {
+      case .builtInSpeaker, .builtInReceiver: output = "speaker"
+      case .headphones, .usbAudio, .lineOut, .HDMI: output = "wired"
+      case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .airPlay: output = "bluetooth"
+      default: output = "other"
+      }
+    }
+    return [
+      "output": output,
+      "inputLatency": session.inputLatency + session.ioBufferDuration,
+      "outputLatency": session.outputLatency + session.ioBufferDuration,
+    ]
+  }
+}
+
+internal final class NoMicrophoneException: Exception {
+  override var reason: String { "No microphone is available." }
+}

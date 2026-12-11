@@ -1,0 +1,119 @@
+import { SongFiles } from '../../modules/song-files';
+import { DEFAULT_SETTINGS, Library, MemoryFiles, join, moveSongs, parseSettings, type Files } from '../core/library';
+import { demoSong } from './demo';
+import type { Settings } from '../core/types';
+
+/**
+ * Where songs and settings live on this device. Songs are in iCloud Drive when it's on and available,
+ * otherwise in the app's own Documents. Settings are per device (the recording delay belongs to this
+ * iPhone's speaker, not the Mac's), so they stay in the app's own Documents either way.
+ *
+ * On the web (a preview of the screens, with no recording) everything is in memory, seeded with one
+ * song so there's something to look at.
+ */
+
+export interface Storage {
+  files: Files;
+  library: Library;
+  /** Where the library is now. */
+  location: 'icloud' | 'device';
+  /** Whether this device can use iCloud Drive at all (signed in, iCloud Drive on). */
+  iCloudAvailable: boolean;
+  localRoot: string;
+  iCloudRoot: string | null;
+  /** Fetches a file iCloud hasn't downloaded yet; does nothing for a local one. */
+  ensureDownloaded(path: string): Promise<void>;
+}
+
+const native = SongFiles;
+
+const nativeFiles: Files | null = native
+  ? {
+      list: (dir) => native.list(dir),
+      readText: (path) => native.readText(path),
+      writeText: (path, text) => native.writeText(path, text),
+      makeDir: (path) => native.makeDir(path),
+      move: (from, to) => native.move(from, to),
+      remove: (path) => native.remove(path),
+      exists: (path) => native.exists(path),
+    }
+  : null;
+
+let webFiles: MemoryFiles | null = null;
+async function memoryFiles(): Promise<MemoryFiles> {
+  if (!webFiles) {
+    webFiles = new MemoryFiles();
+    const song = demoSong(new Date());
+    await webFiles.writeText(join('/songs', song.id, 'song.json'), JSON.stringify(song));
+  }
+  return webFiles;
+}
+
+let folders: { local: string; icloud?: string } | null = null;
+async function nativeFolders(): Promise<{ local: string; icloud?: string }> {
+  if (!folders && native) folders = await native.folders();
+  return folders ?? { local: '/local' };
+}
+
+function songsRoot(base: string): string {
+  return join(base, 'Songs');
+}
+
+export async function openStorage(settings: Settings): Promise<Storage> {
+  if (!nativeFiles || !native) {
+    const files = await memoryFiles();
+    return {
+      files,
+      library: new Library(files, '/songs'),
+      location: 'device',
+      iCloudAvailable: false,
+      localRoot: '/local',
+      iCloudRoot: null,
+      ensureDownloaded: async () => undefined,
+    };
+  }
+  const f = await nativeFolders();
+  const useCloud = settings.useICloud && !!f.icloud;
+  // iCloud's Documents folder is what shows as "Songbook" in Files and Finder, so songs go straight
+  // in it there; on the device they get a folder of their own beside settings.json.
+  const root = useCloud ? f.icloud! : songsRoot(f.local);
+  await native.makeDir(root);
+  return {
+    files: nativeFiles,
+    library: new Library(nativeFiles, root),
+    location: useCloud ? 'icloud' : 'device',
+    iCloudAvailable: !!f.icloud,
+    localRoot: f.local,
+    iCloudRoot: f.icloud ?? null,
+    ensureDownloaded: (path) => native.ensureDownloaded(path),
+  };
+}
+
+/**
+ * Moves every song to where `useICloud` says, for the Settings switch. Returns how many songs moved
+ * and how many stayed behind because a song with the same id was already there.
+ */
+export async function relocateSongs(useICloud: boolean): Promise<{ moved: number; left: number }> {
+  if (!nativeFiles) return { moved: 0, left: 0 };
+  const f = await nativeFolders();
+  if (!f.icloud) return { moved: 0, left: 0 };
+  const device = songsRoot(f.local);
+  return useICloud ? moveSongs(nativeFiles, device, f.icloud) : moveSongs(nativeFiles, f.icloud, device);
+}
+
+let webSettings: Settings = DEFAULT_SETTINGS;
+
+export async function loadSettings(): Promise<Settings> {
+  if (!native) return webSettings;
+  const f = await nativeFolders();
+  return parseSettings(await native.readText(join(f.local, 'settings.json')));
+}
+
+export async function saveSettings(settings: Settings): Promise<void> {
+  if (!native) {
+    webSettings = settings;
+    return;
+  }
+  const f = await nativeFolders();
+  await native.writeText(join(f.local, 'settings.json'), JSON.stringify(settings, null, 2));
+}

@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { firstLyricLine, isChord, parseLine, stripChords, transposeChord, transposeKey, transposeLyrics } from '../../src/core/chords';
+
+describe('isChord', () => {
+  it('knows chords from words', () => {
+    for (const c of ['G', 'F#m', 'Bb', 'Cmaj7', 'Dsus4', 'A7/C#', 'Em7b5', 'Gadd9', 'C/G']) expect(isChord(c), c).toBe(true);
+    for (const w of ['Chorus', 'Verse 1', 'Bridge', 'H', 'x2', '']) expect(isChord(w), w).toBe(false);
+  });
+});
+
+describe('parseLine', () => {
+  it('splits a line at its chords', () => {
+    expect(parseLine('[G]Hello [C]there')).toEqual({
+      kind: 'lyric',
+      segments: [
+        { chord: 'G', text: 'Hello ' },
+        { chord: 'C', text: 'there' },
+      ],
+    });
+  });
+
+  it('keeps words before the first chord', () => {
+    expect(parseLine('Oh [Am]my')).toEqual({ kind: 'lyric', segments: [{ chord: null, text: 'Oh ' }, { chord: 'Am', text: 'my' }] });
+  });
+
+  it('keeps two chords in a row and a chord at the end', () => {
+    expect(parseLine('[G][D]go[C]')).toEqual({
+      kind: 'lyric',
+      segments: [
+        { chord: 'G', text: '' },
+        { chord: 'D', text: 'go' },
+        { chord: 'C', text: '' },
+      ],
+    });
+  });
+
+  it('reads a bracketed word on its own line as a section', () => {
+    expect(parseLine('  [Chorus] ')).toEqual({ kind: 'section', name: 'Chorus' });
+    expect(parseLine('[G]')).toEqual({ kind: 'lyric', segments: [{ chord: 'G', text: '' }] });
+    expect(parseLine('   ')).toEqual({ kind: 'blank' });
+  });
+
+  it('leaves a bracketed word inside a line as text', () => {
+    expect(parseLine('say [softly] [G]now')).toEqual({ kind: 'lyric', segments: [{ chord: null, text: 'say [softly] ' }, { chord: 'G', text: 'now' }] });
+  });
+});
+
+describe('stripChords and firstLyricLine', () => {
+  it('takes chords out but leaves sections', () => {
+    expect(stripChords('[Verse]\n[G]Hello [C]there')).toBe('[Verse]\nHello there');
+  });
+  it('finds the first sung line', () => {
+    expect(firstLyricLine('[Verse 1]\n\n[G] \n[G]Hello  [C]there\nsecond')).toBe('Hello there');
+    expect(firstLyricLine('')).toBe('');
+  });
+});
+
+describe('transposing', () => {
+  it('moves the root and the bass note, keeping flats as flats', () => {
+    expect(transposeChord('F#m7/C#', 2)).toBe('G#m7/D#');
+    expect(transposeChord('Bb', 2)).toBe('C');
+    expect(transposeChord('Eb', -3)).toBe('C');
+    expect(transposeChord('B', 1)).toBe('C');
+    expect(transposeChord('C', -1)).toBe('B');
+    expect(transposeChord('Chorus', 1)).toBe('Chorus');
+  });
+  it('moves every chord in the lyrics and nothing else', () => {
+    expect(transposeLyrics('[Chorus]\n[G]Hello [Em]there [soft]', 2)).toBe('[Chorus]\n[A]Hello [F#m]there [soft]');
+  });
+  it('moves the key', () => {
+    expect(transposeKey('G', 2)).toBe('A');
+    expect(transposeKey('', 2)).toBe('');
+  });
+});

@@ -1,0 +1,273 @@
+import React, { useEffect, useState } from 'react';
+import { Alert, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SongAudio } from '../../../modules/song-audio';
+import { addTake, clipsUsingTake, editTake, removeTake, takeToNewTrack } from '../../core/song';
+import { newId } from '../../core/id';
+import { formatTime } from '../../core/timeline';
+import type { Song, Take } from '../../core/types';
+import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
+import type { Storage } from '../../state/storage';
+import type { Transport } from '../../state/useTransport';
+import { Body, Button, Card, Divider, Empty, Icon, IconButton } from '../kit';
+import { radius, size, space, tabular, useColors, weight } from '../theme';
+import { Waveform } from '../Waveform';
+
+type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+
+function when(iso: string): string {
+  const d = new Date(iso);
+  return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+/**
+ * Every recording made for the song, newest first, like a voice memo list, with the big record
+ * button at the bottom. A take can be played, starred, renamed, put on a track in Layers, or deleted.
+ */
+export function TakesPane({ song, change, transport, storage }: { song: Song; change: Change; transport: Transport; storage: Storage | null }) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const [open, setOpen] = useState<string | null>(null);
+  const [strays, setStrays] = useState<string[]>([]);
+  const takes = [...song.takes].reverse();
+  const recording = transport.mode === 'recording';
+
+  // Recordings in the folder that the song doesn't list (see `Library.strayRecordings`).
+  useEffect(() => {
+    if (!storage || recording) return;
+    let live = true;
+    storage.library
+      .strayRecordings(song)
+      .then((s) => live && setStrays(s))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [storage, song, recording]);
+
+  async function recoverStrays() {
+    if (!storage || !SongAudio) return;
+    const engine = SongAudio;
+    const now = new Date();
+    const found: Take[] = [];
+    for (const file of strays) {
+      const path = storage.library.path(song.id, file);
+      try {
+        await storage.ensureDownloaded(path);
+        const duration = await engine.duration(path);
+        found.push({ id: newId(now), file, name: 'Recovered take', duration, recordedAt: now.toISOString(), starred: false, note: '' });
+      } catch {
+        // Unreadable: leave it in the folder.
+      }
+    }
+    change((s) => found.reduce((acc, t) => addTake(acc, t, now), s), { now: true });
+    setStrays([]);
+  }
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md }}>
+        {strays.length > 0 ? (
+          <Card style={{ padding: space.md, gap: space.sm }}>
+            <Body>
+              {strays.length === 1 ? "1 recording in this song's folder isn't in its list." : `${strays.length} recordings in this song's folder aren't in its list.`}
+            </Body>
+            <Button title="Add them back" icon="arrow.uturn.backward" onPress={() => void recoverStrays()} />
+          </Card>
+        ) : null}
+        {takes.length === 0 && !recording ? (
+          <Empty title="No takes yet" body="Tap Record to catch an idea. Every recording for this song is kept here." />
+        ) : (
+          <Card>
+            {takes.map((take, i) => (
+              <View key={take.id}>
+                {i > 0 ? <Divider inset={space.lg} /> : null}
+                <TakeRow
+                  song={song}
+                  take={take}
+                  open={open === take.id}
+                  onToggle={() => setOpen(open === take.id ? null : take.id)}
+                  playing={transport.playingTakeId === take.id}
+                  disabled={recording}
+                  onPlay={() => (transport.playingTakeId === take.id ? void transport.stop() : void transport.playTake(take))}
+                  change={change}
+                  storage={storage}
+                />
+              </View>
+            ))}
+          </Card>
+        )}
+      </ScrollView>
+      <RecordBar transport={transport} bottom={insets.bottom} />
+    </View>
+  );
+}
+
+function TakeRow({
+  song,
+  take,
+  open,
+  onToggle,
+  playing,
+  disabled,
+  onPlay,
+  change,
+  storage,
+}: {
+  song: Song;
+  take: Take;
+  open: boolean;
+  onToggle: () => void;
+  playing: boolean;
+  disabled: boolean;
+  onPlay: () => void;
+  change: Change;
+  storage: Storage | null;
+}) {
+  const c = useColors();
+  const [width, setWidth] = useState(0);
+  const path = storage ? storage.library.path(song.id, take.file) : null;
+  const peaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
+  const edit = (changes: Parameters<typeof editTake>[2]) => change((s) => editTake(s, take.id, changes, new Date()));
+
+  function confirmDelete() {
+    const used = clipsUsingTake(song, take.id);
+    const remove = () => {
+      change((s) => removeTake(s, take.id, new Date()), { now: true });
+      // The file goes once the song no longer lists it.
+      if (storage) void storage.library.removeFile(song.id, take.file).catch(() => undefined);
+    };
+    if (Platform.OS === 'web') return remove();
+    Alert.alert(
+      `Delete ${take.name}?`,
+      used > 0 ? `It's also used ${used === 1 ? 'once' : `${used} times`} in Layers, and those clips will be removed too. This can't be undone.` : "This can't be undone.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: remove },
+      ],
+    );
+  }
+
+  return (
+    <View style={{ paddingVertical: space.md, paddingHorizontal: space.lg, gap: space.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+        <IconButton
+          icon={playing ? 'stop.fill' : 'play.fill'}
+          label={playing ? `Stop ${take.name}` : `Play ${take.name}`}
+          onPress={onPlay}
+          disabled={disabled}
+          color={c.onAccent}
+          background={c.accent}
+          diameter={40}
+          fallback={playing ? '■' : '▶'}
+        />
+        <Pressable onPress={onToggle} style={{ flex: 1, gap: 2 }} accessibilityRole="button" accessibilityHint="Shows more for this take">
+          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
+            {take.name}
+          </Text>
+          <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>{formatTime(take.duration)}</Text>
+          <Text style={{ color: c.inkFaint, fontSize: size.small }}>{when(take.recordedAt)}</Text>
+        </Pressable>
+        <IconButton
+          icon={take.starred ? 'star.fill' : 'star'}
+          label={take.starred ? 'Unstar' : 'Star'}
+          color={take.starred ? c.accent : c.inkFaint}
+          onPress={() => edit({ starred: !take.starred })}
+          fallback={take.starred ? '★' : '☆'}
+        />
+      </View>
+      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+        <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={0} length={take.duration} width={width} height={28} color={c.inkFaint} />
+      </View>
+      {take.note && !open ? <Body soft>{take.note}</Body> : null}
+      {open ? (
+        <View style={{ gap: space.sm, marginTop: space.xs }}>
+          <TextInput
+            value={take.name}
+            onChangeText={(name) => edit({ name })}
+            accessibilityLabel="Take name"
+            placeholder="e.g. Chorus idea"
+            placeholderTextColor={c.inkFaint}
+            style={{ color: c.ink, fontSize: size.body, backgroundColor: c.bg, borderRadius: radius.sm, paddingHorizontal: space.md, minHeight: 40 }}
+          />
+          <TextInput
+            value={take.note}
+            onChangeText={(note) => edit({ note })}
+            accessibilityLabel="Note"
+            placeholder="Note (optional)"
+            placeholderTextColor={c.inkFaint}
+            multiline
+            style={{ color: c.ink, fontSize: size.body, backgroundColor: c.bg, borderRadius: radius.sm, paddingHorizontal: space.md, paddingVertical: space.sm, minHeight: 40 }}
+          />
+          <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
+            <Button title="Add to Layers" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
+            <Button title="Delete" icon="trash" kind="danger" onPress={confirmDelete} disabled={disabled} />
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const noDownload = async () => undefined;
+
+/** The big record button, the running time and the level meter. */
+function RecordBar({ transport, bottom }: { transport: Transport; bottom: number }) {
+  const c = useColors();
+  const recording = transport.mode === 'recording';
+  return (
+    <View
+      style={{
+        alignItems: 'center',
+        gap: space.sm,
+        paddingTop: space.md,
+        paddingBottom: Math.max(bottom, space.md),
+        borderTopWidth: 1,
+        borderTopColor: c.border,
+        backgroundColor: c.surface,
+      }}
+    >
+      {recording ? (
+        <>
+          <Text style={{ color: c.ink, fontSize: 28, fontWeight: weight.semibold, ...tabular }}>{formatTime(Math.max(0, transport.position))}</Text>
+          <Meter level={transport.level} />
+        </>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={recording ? 'Stop recording' : 'Record a take'}
+        onPress={() => (recording ? void transport.stop() : void transport.recordTake())}
+        style={({ pressed }) => ({
+          width: 72,
+          height: 72,
+          borderRadius: 36,
+          borderWidth: 4,
+          borderColor: c.border,
+          alignItems: 'center',
+          justifyContent: 'center',
+          opacity: pressed ? 0.7 : 1,
+        })}
+      >
+        <View style={{ width: recording ? 28 : 54, height: recording ? 28 : 54, borderRadius: recording ? 6 : 27, backgroundColor: c.record }} />
+      </Pressable>
+      {!recording ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>Record a take</Text> : null}
+      {!transport.available ? (
+        <View style={{ flexDirection: 'row', gap: space.xs, alignItems: 'center', paddingHorizontal: space.lg }}>
+          <Icon name="info.circle" color={c.inkFaint} size={14} fallback="i" />
+          <Text style={{ color: c.inkFaint, fontSize: size.tiny }}>Recording works in the iPhone and Mac app.</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** The microphone's level, so a too-quiet or clipping take shows while it records. */
+export function Meter({ level }: { level: number }) {
+  const c = useColors();
+  const shown = Math.min(1, Math.sqrt(level));
+  return (
+    <View style={{ width: 200, height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: 'hidden' }}>
+      <View style={{ width: `${shown * 100}%`, height: 6, backgroundColor: level > 0.95 ? c.record : c.accent }} />
+    </View>
+  );
+}

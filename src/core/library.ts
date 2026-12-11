@@ -1,0 +1,291 @@
+import { mergeSong } from './merge';
+import { newId } from './id';
+import { parseSong, serializeSong, summarize, takeFile } from './song';
+import type { Settings, Song, SongSummary, Take } from './types';
+
+/**
+ * The songs on disk. Each song is a folder named by its id under the songs folder:
+ *
+ *     <songs>/<id>/song.json       the Song
+ *     <songs>/<id>/audio/<take>.m4a  one file per take
+ *     <songs>/Recently Deleted/<id>/  a deleted song, until it is emptied
+ *
+ * The songs folder is in iCloud Drive when that's on (so the Mac sees the same songs) and in the app's
+ * own Documents otherwise. Plain files rather than a database because iCloud Drive syncs files; it
+ * corrupts a SQLite file that two devices write. They also make every recording a file the person can
+ * find in Files or Finder, and drag into another app.
+ *
+ * Everything goes through `Files` (src/native/files.ts on the phone, `MemoryFiles` in tests).
+ */
+
+export interface Files {
+  /** Names of what is in a folder; empty when the folder isn't there. */
+  list(dir: string): Promise<string[]>;
+  /** The file's text, or null when it doesn't exist. */
+  readText(path: string): Promise<string | null>;
+  writeText(path: string, text: string): Promise<void>;
+  makeDir(path: string): Promise<void>;
+  /** Moves a file or folder, replacing nothing: it fails if `to` exists. */
+  move(from: string, to: string): Promise<void>;
+  remove(path: string): Promise<void>;
+  exists(path: string): Promise<boolean>;
+}
+
+export const DELETED = 'Recently Deleted';
+const SONG_FILE = 'song.json';
+
+export const DEFAULT_SETTINGS: Settings = {
+  version: 1,
+  useICloud: true,
+  extraDelay: { speaker: 0, wired: 0, bluetooth: 0, other: 0 },
+  countInBars: 1,
+  metronome: true,
+};
+
+export function parseSettings(text: string | null): Settings {
+  if (!text) return DEFAULT_SETTINGS;
+  try {
+    const raw = JSON.parse(text) as Partial<Settings>;
+    const delay = { ...DEFAULT_SETTINGS.extraDelay };
+    for (const k of Object.keys(delay) as (keyof Settings['extraDelay'])[]) {
+      const v = raw.extraDelay?.[k];
+      if (typeof v === 'number' && Number.isFinite(v)) delay[k] = v;
+    }
+    return {
+      version: 1,
+      useICloud: typeof raw.useICloud === 'boolean' ? raw.useICloud : DEFAULT_SETTINGS.useICloud,
+      extraDelay: delay,
+      countInBars: typeof raw.countInBars === 'number' ? Math.max(0, Math.min(4, Math.round(raw.countInBars))) : DEFAULT_SETTINGS.countInBars,
+      metronome: typeof raw.metronome === 'boolean' ? raw.metronome : DEFAULT_SETTINGS.metronome,
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export function join(...parts: string[]): string {
+  return parts
+    .filter((p) => p !== '')
+    .map((p, i) => (i === 0 ? p.replace(/\/+$/, '') : p.replace(/^\/+|\/+$/g, '')))
+    .join('/');
+}
+
+export interface SongList {
+  songs: SongSummary[];
+  /** Folders that had no readable song.json (still downloading, or damaged). */
+  unreadable: number;
+}
+
+export class Library {
+  constructor(
+    private readonly files: Files,
+    /** The songs folder. */
+    readonly root: string,
+  ) {}
+
+  folder(id: string): string {
+    return join(this.root, id);
+  }
+
+  /** The absolute path of a file inside a song's folder (`Take.file` is relative). */
+  path(songId: string, relative: string): string {
+    return join(this.folder(songId), relative);
+  }
+
+  async listSongs(): Promise<SongList> {
+    const names = (await this.files.list(this.root)).filter((n) => n !== DELETED && !n.startsWith('.'));
+    let unreadable = 0;
+    const songs: SongSummary[] = [];
+    await Promise.all(
+      names.map(async (name) => {
+        try {
+          const text = await this.files.readText(join(this.root, name, SONG_FILE));
+          if (text === null) throw new Error('missing');
+          songs.push(summarize(parseSong(text)));
+        } catch {
+          unreadable++;
+        }
+      }),
+    );
+    songs.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
+    return { songs, unreadable };
+  }
+
+  async loadSong(id: string): Promise<Song | null> {
+    const text = await this.files.readText(join(this.folder(id), SONG_FILE));
+    return text === null ? null : parseSong(text);
+  }
+
+  /**
+   * Writes the song. `base` is the version this caller last loaded or saved: when the file on disk has
+   * moved on since (another device saved), the two are merged (src/core/merge.ts) rather than one
+   * overwriting the other. Returns what was written, which the caller should hold from now on.
+   */
+  async saveSong(song: Song, base: Song | null): Promise<Song> {
+    const dir = this.folder(song.id);
+    await this.files.makeDir(dir);
+    let toWrite = song;
+    if (base) {
+      const text = await this.files.readText(join(dir, SONG_FILE));
+      if (text !== null) {
+        try {
+          const onDisk = parseSong(text);
+          if (onDisk.updatedAt !== base.updatedAt) toWrite = mergeSong(base, song, onDisk);
+        } catch {
+          // A damaged file on disk: ours is the better copy.
+        }
+      }
+    }
+    await this.files.writeText(join(dir, SONG_FILE), serializeSong(toWrite));
+    return toWrite;
+  }
+
+  /**
+   * Moves a finished recording into the song's folder and returns the take for it. The engine records
+   * to a temporary file first, so a file iCloud is busy uploading is never one still being written.
+   */
+  async importRecording(songId: string, tempPath: string, duration: number, name: string, now: Date): Promise<Take> {
+    const id = newId(now);
+    const file = takeFile(id, /\.(\w+)$/.exec(tempPath)?.[1] ?? 'm4a');
+    await this.files.makeDir(join(this.folder(songId), 'audio'));
+    await this.files.move(tempPath, this.path(songId, file));
+    return { id, file, name, duration, recordedAt: now.toISOString(), starred: false, note: '' };
+  }
+
+  async removeFile(songId: string, relative: string): Promise<void> {
+    await this.files.remove(this.path(songId, relative));
+  }
+
+  /**
+   * Audio files in the song's folder that no take lists. A take can drop out of song.json when two
+   * devices save at once in a way the merge couldn't see (an older build, a damaged file); the file is
+   * still there, and the song screen offers it back rather than leaving it lost.
+   */
+  async strayRecordings(song: Song): Promise<string[]> {
+    const known = new Set(song.takes.map((t) => t.file));
+    const names = await this.files.list(join(this.folder(song.id), 'audio'));
+    return names
+      .filter((n) => /\.(m4a|caf|wav|aif|aiff)$/i.test(n))
+      .map((n) => `audio/${n}`)
+      .filter((f) => !known.has(f));
+  }
+
+  /** Moves the song to Recently Deleted, from where `restoreSong` brings it back. */
+  async deleteSong(id: string): Promise<void> {
+    const trash = join(this.root, DELETED);
+    await this.files.makeDir(trash);
+    const to = join(trash, id);
+    if (await this.files.exists(to)) await this.files.remove(to);
+    await this.files.move(this.folder(id), to);
+  }
+
+  async deletedSongs(): Promise<SongSummary[]> {
+    const trash = join(this.root, DELETED);
+    const out: SongSummary[] = [];
+    for (const name of await this.files.list(trash)) {
+      try {
+        const text = await this.files.readText(join(trash, name, SONG_FILE));
+        if (text !== null) out.push(summarize(parseSong(text)));
+      } catch {
+        // Skip a damaged one; it can still be found in Files.
+      }
+    }
+    return out.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+  }
+
+  async restoreSong(id: string): Promise<void> {
+    await this.files.move(join(this.root, DELETED, id), this.folder(id));
+  }
+
+  async emptyDeleted(): Promise<void> {
+    await this.files.remove(join(this.root, DELETED));
+  }
+}
+
+/**
+ * An in-memory `Files`, for tests and for the web preview (where there's no file system). Folders
+ * exist implicitly once something is written under them, or after `makeDir`.
+ */
+export class MemoryFiles implements Files {
+  readonly data = new Map<string, string>();
+  private dirs = new Set<string>();
+
+  private children(dir: string): string[] {
+    const prefix = dir.replace(/\/+$/, '') + '/';
+    const names = new Set<string>();
+    for (const p of [...this.data.keys(), ...this.dirs]) {
+      if (p.startsWith(prefix)) names.add(p.slice(prefix.length).split('/')[0]);
+    }
+    return [...names];
+  }
+
+  async list(dir: string): Promise<string[]> {
+    return this.children(dir);
+  }
+  async readText(path: string): Promise<string | null> {
+    return this.data.get(path) ?? null;
+  }
+  async writeText(path: string, text: string): Promise<void> {
+    this.data.set(path, text);
+  }
+  async makeDir(path: string): Promise<void> {
+    this.dirs.add(path.replace(/\/+$/, ''));
+  }
+  async exists(path: string): Promise<boolean> {
+    return this.data.has(path) || this.dirs.has(path) || this.children(path).length > 0;
+  }
+  async move(from: string, to: string): Promise<void> {
+    if (await this.exists(to)) throw new Error(`${to} already exists`);
+    if (!(await this.exists(from))) throw new Error(`${from} doesn't exist`);
+    const rename = (p: string) => (p === from ? to : p.startsWith(from + '/') ? to + p.slice(from.length) : null);
+    for (const [p, v] of [...this.data]) {
+      const n = rename(p);
+      if (n) {
+        this.data.delete(p);
+        this.data.set(n, v);
+      }
+    }
+    for (const d of [...this.dirs]) {
+      const n = rename(d);
+      if (n) {
+        this.dirs.delete(d);
+        this.dirs.add(n);
+      }
+    }
+  }
+  async remove(path: string): Promise<void> {
+    for (const p of [...this.data.keys()]) if (p === path || p.startsWith(path + '/')) this.data.delete(p);
+    for (const d of [...this.dirs]) if (d === path || d.startsWith(path + '/')) this.dirs.delete(d);
+  }
+}
+
+/**
+ * Moves every song (and Recently Deleted) from one songs folder to another, for turning iCloud Drive
+ * on or off. A song already in the target (synced there from another device) is left where it was
+ * rather than overwritten. Returns how many songs moved and how many were left behind.
+ */
+export async function moveSongs(files: Files, fromRoot: string, toRoot: string): Promise<{ moved: number; left: number }> {
+  let moved = 0;
+  let left = 0;
+  await files.makeDir(toRoot);
+  for (const name of await files.list(fromRoot)) {
+    if (name.startsWith('.')) continue;
+    if (name === DELETED) {
+      for (const inner of await files.list(join(fromRoot, DELETED))) {
+        if (!(await files.exists(join(toRoot, DELETED, inner)))) {
+          await files.makeDir(join(toRoot, DELETED));
+          await files.move(join(fromRoot, DELETED, inner), join(toRoot, DELETED, inner));
+        }
+      }
+      continue;
+    }
+    if (!(await files.exists(join(fromRoot, name, SONG_FILE)))) continue;
+    if (await files.exists(join(toRoot, name))) {
+      left++;
+      continue;
+    }
+    await files.move(join(fromRoot, name), join(toRoot, name));
+    moved++;
+  }
+  return { moved, left };
+}
