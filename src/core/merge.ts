@@ -12,6 +12,9 @@ import type { Song } from './types';
  *   a take's marks merge by id: one added on either side is kept, one removed on either side
  *   is removed, and one changed on both takes this side's version. A take deleted on either side
  *   stays deleted, even one changed on the other.
+ * - Two devices that each recorded a take since they last met both call it "Take 4" (`nextTakeName`
+ *   counts only the takes it can see); the later one is renumbered past the highest number used, and
+ *   the same for "Track 4" (`renumberClashes`).
  *
  * Lyrics are one field, so lyrics typed on both devices at once keep this side's. That is rare enough
  * for a person working alone to accept, and nothing recorded can be lost this way.
@@ -102,8 +105,36 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   if (deleted.length > 0) merged.deletedTakes = deleted;
   else delete merged.deletedTakes;
   merged.tracks = merged.tracks.map((tr) => ({ ...tr, clips: tr.clips.filter((c) => takeIds.has(c.takeId)) }));
+  merged.takes = renumberClashes(base.takes, merged.takes, 'Take', (t) => `${t.recordedAt} ${t.id}`);
+  merged.tracks = renumberClashes(base.tracks, merged.tracks, 'Track', (t) => t.id);
   merged.updatedAt = ours.updatedAt > theirs.updatedAt ? ours.updatedAt : theirs.updatedAt;
   return merged;
+}
+
+/**
+ * Gives a new item a fresh "Take N" (or "Track N") when another item in the merged list has the same
+ * name. Of the items sharing a name, one that was in `base` keeps it, or else the earliest (by `order`,
+ * the same on both devices so either merge gives the same names); the other new ones are renumbered past the
+ * highest number in use. Names the person typed, and clashes that were already there, are left alone.
+ */
+function renumberClashes<T extends { id: string; name: string }>(base: T[], items: T[], word: string, order: (item: T) => string): T[] {
+  const pattern = new RegExp(`^${word} (\\d+)$`);
+  const before = new Set(base.map((x) => x.id));
+  const byName = new Map<string, T[]>();
+  for (const item of items) {
+    if (!pattern.test(item.name)) continue;
+    byName.set(item.name, [...(byName.get(item.name) ?? []), item]);
+  }
+  let highest = items.reduce((n, x) => Math.max(n, Number(pattern.exec(x.name)?.[1] ?? 0)), 0);
+  const renamed = new Map<string, string>();
+  for (const group of byName.values()) {
+    if (group.length < 2) continue;
+    // One that was already there keeps its name; among new ones, the earliest does.
+    const key = (x: T) => `${before.has(x.id) ? 0 : 1} ${order(x)}`;
+    const [, ...later] = [...group].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+    for (const item of later) if (!before.has(item.id)) renamed.set(item.id, `${word} ${++highest}`);
+  }
+  return renamed.size === 0 ? items : items.map((x) => (renamed.has(x.id) ? { ...x, name: renamed.get(x.id)! } : x));
 }
 
 /**

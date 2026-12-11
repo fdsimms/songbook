@@ -97,6 +97,42 @@ describe('mergeSong', () => {
 });
 
 
+describe('two devices naming a new take or track', () => {
+  const named = (id: string, name: string, at: Date): Take => ({ ...take(id), name, recordedAt: at.toISOString() });
+
+  it('renumbers the later of two new takes that both took the next number', () => {
+    const b = addTake(newSong('Song', T0), named('a', 'Take 1', T0), T0);
+    const mac = addTake(b, named('m', 'Take 2', T2), T2);
+    const phone = addTake(b, named('p', 'Take 2', T1), T1);
+    for (const merged of [mergeSong(b, mac, phone), mergeSong(b, phone, mac)]) {
+      const names = Object.fromEntries(merged.takes.map((t) => [t.id, t.name]));
+      expect(names).toEqual({ a: 'Take 1', p: 'Take 2', m: 'Take 3' });
+    }
+  });
+
+  it('leaves a name the person typed, and a take that was already there, alone', () => {
+    const b = addTake(newSong('Song', T0), named('a', 'Take 1', T0), T0);
+    const mac = addTake(b, named('m', 'Chorus idea', T2), T2);
+    const phone = addTake(b, named('p', 'Chorus idea', T1), T1);
+    expect(mergeSong(b, mac, phone).takes.map((t) => t.name)).toEqual(['Take 1', 'Chorus idea', 'Chorus idea']);
+    const twice = addTake(b, named('n', 'Take 1', T1), T1);
+    const later = editSong(twice, { bpm: 90 }, T2);
+    expect(mergeSong(twice, later, twice).takes.map((t) => t.name)).toEqual(['Take 1', 'Take 1']);
+    const clash = addTake(b, named('q', 'Take 1', T1), T1);
+    expect(mergeSong(b, clash, b).takes.map((t) => t.name)).toEqual(['Take 1', 'Take 2']);
+  });
+
+  it('renumbers a new track the same way', () => {
+    const b = base();
+    const mac = takeToNewTrack(addTake(b, take('m'), T1), 'm', T1);
+    const phone = takeToNewTrack(addTake(b, take('p'), T1), 'p', T1);
+    const names = (s: Song) => s.tracks.map((t) => t.name);
+    expect(new Set(names(mac)).size + new Set(names(phone)).size).toBe(4);
+    const merged = mergeSong(b, mac, phone);
+    expect(new Set(names(merged)).size).toBe(3);
+  });
+});
+
 describe('rebaseOnSave', () => {
   const T3 = new Date(2026, 11, 11, 12, 7);
 
