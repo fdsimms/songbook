@@ -42,6 +42,9 @@ public class SongAudioModule: Module {
   private var trackMixers: [String: AVAudioMixerNode] = [:]
   private var clips: [(player: AVAudioPlayerNode, file: AVAudioFile, clip: ClipRecord)] = []
   private let clickPlayer = AVAudioPlayerNode()
+  /// Carries the microphone to the output while recording, when monitoring is on (`shouldMonitor`).
+  private let monitorMixer = AVAudioMixerNode()
+  private var monitoring = false
   private var clickRate: Double = 0
   private var accentClick: AVAudioPCMBuffer?
   private var beatClick: AVAudioPCMBuffer?
@@ -139,14 +142,21 @@ public class SongAudioModule: Module {
 
     /// Plays from timeline time `startAt` with these clicks.
     AsyncFunction("play") { (startAt: Double, clicks: [ClickRecord]) throws in
-      try self.startTransport(startAt: startAt, clicks: clicks, recordTo: nil)
+      try self.startTransport(startAt: startAt, clicks: clicks, recordTo: nil, monitor: false)
     }.runOnQueue(.main)
 
-    /// Plays from `startAt` and records the microphone to a new temporary file at the same time.
-    AsyncFunction("record") { (startAt: Double, clicks: [ClickRecord]) throws in
+    /// Plays from `startAt` and records the microphone to a new temporary file at the same time. With
+    /// `monitor`, the microphone is also heard in the output (JS only asks for wired headphones).
+    AsyncFunction("record") { (startAt: Double, clicks: [ClickRecord], monitor: Bool) throws in
       let name = "take-\(UUID().uuidString)"
-      try self.startTransport(startAt: startAt, clicks: clicks, recordTo: (NSTemporaryDirectory() as NSString).appendingPathComponent(name))
+      try self.startTransport(startAt: startAt, clicks: clicks, recordTo: (NSTemporaryDirectory() as NSString).appendingPathComponent(name), monitor: monitor)
     }.runOnQueue(.main)
+
+    /// Mixes the clips down to one stereo AAC file named `name`.m4a in the temporary folder, faster
+    /// than real time, and returns its path. Uses an engine of its own, so playback isn't disturbed.
+    AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], length: Double, name: String) throws -> String in
+      try Self.exportMix(clips: clips, mix: mix, length: length, name: name)
+    }
 
     /// Stops. Returns the recording if one was going (or one ended by itself since): its temporary path,
     /// length, the timeline time its first sample arrived, and the delays iOS reports. Null otherwise.
@@ -251,7 +261,7 @@ public class SongAudioModule: Module {
     }
   }
 
-  private func startTransport(startAt: Double, clicks: [ClickRecord], recordTo base: String?) throws {
+  private func startTransport(startAt: Double, clicks: [ClickRecord], recordTo base: String?, monitor: Bool) throws {
     stopTransport()
     finished = nil
     try activateSession()
@@ -259,6 +269,14 @@ public class SongAudioModule: Module {
 
     if let base = base {
       try beginRecording(base)
+      if monitor {
+        if monitorMixer.engine == nil { engine.attach(monitorMixer) }
+        let input = engine.inputNode
+        engine.connect(input, to: monitorMixer, format: input.outputFormat(forBus: 0))
+        engine.connect(monitorMixer, to: engine.mainMixerNode, format: nil)
+        monitorMixer.outputVolume = 1
+        monitoring = true
+      }
     }
 
     if !engine.isRunning {
@@ -309,6 +327,11 @@ public class SongAudioModule: Module {
     let stoppedAt = position()
     for (player, _, _) in clips { player.stop() }
     clickPlayer.stop()
+    if monitoring {
+      engine.disconnectNodeInput(monitorMixer)
+      engine.disconnectNodeOutput(monitorMixer)
+      monitoring = false
+    }
     let result = endRecording()
     if engine.isRunning { engine.stop() }
     if running { startAt = stoppedAt }
@@ -420,6 +443,87 @@ public class SongAudioModule: Module {
     return out
   }
 
+  // MARK: - Export
+
+  static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String) throws -> String {
+    let rate = 48000.0
+    guard length > 0, let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else { throw NothingToExportException() }
+    let engine = AVAudioEngine()
+    // Manual rendering has to be on before anything is connected, so the graph takes its format.
+    try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+
+    var mixers: [String: AVAudioMixerNode] = [:]
+    for m in mix {
+      let mixer = AVAudioMixerNode()
+      engine.attach(mixer)
+      engine.connect(mixer, to: engine.mainMixerNode, format: format)
+      mixer.outputVolume = Float(max(0, min(1, m.gain)))
+      mixer.pan = Float(max(-1, min(1, m.pan)))
+      mixers[m.trackId] = mixer
+    }
+    var players: [AVAudioPlayerNode] = []
+    for c in clips {
+      guard let mixer = mixers[c.trackId], c.length > 0 else { continue }
+      let file = try AVAudioFile(forReading: URL(fileURLWithPath: c.path))
+      let player = AVAudioPlayerNode()
+      engine.attach(player)
+      engine.connect(player, to: mixer, format: file.processingFormat)
+      let fileRate = file.processingFormat.sampleRate
+      let first = AVAudioFramePosition(c.offset * fileRate)
+      let count = min(AVAudioFramePosition(c.length * fileRate), file.length - first)
+      if count <= 0 { continue }
+      player.scheduleSegment(
+        file,
+        startingFrame: first,
+        frameCount: AVAudioFrameCount(count),
+        at: AVAudioTime(sampleTime: AVAudioFramePosition(c.start * fileRate), atRate: fileRate)
+      )
+      players.append(player)
+    }
+
+    let folder = (NSTemporaryDirectory() as NSString).appendingPathComponent("Exports")
+    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    let path = (folder as NSString).appendingPathComponent("\(name).m4a")
+    try? FileManager.default.removeItem(atPath: path)
+    let settings: [String: Any] = [
+      AVFormatIDKey: kAudioFormatMPEG4AAC,
+      AVSampleRateKey: rate,
+      AVNumberOfChannelsKey: 2,
+      AVEncoderBitRateKey: 256_000,
+    ]
+    let out = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+
+    try engine.start()
+    defer {
+      for p in players { p.stop() }
+      engine.stop()
+    }
+    for p in players { p.play() }
+    guard let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: engine.manualRenderingMaximumFrameCount) else {
+      throw NothingToExportException()
+    }
+    let total = AVAudioFramePosition(length * rate)
+    // Offline rendering has no live input, so a render that produces nothing shouldn't repeat; stop
+    // rather than spin if it does.
+    var stalls = 0
+    while engine.manualRenderingSampleTime < total {
+      let left = total - engine.manualRenderingSampleTime
+      let frames = AVAudioFrameCount(min(AVAudioFramePosition(buffer.frameCapacity), left))
+      switch try engine.renderOffline(frames, to: buffer) {
+      case .success:
+        try out.write(from: buffer)
+      case .insufficientDataFromInputNode, .cannotDoInCurrentContext:
+        stalls += 1
+        if stalls > 100 { throw NothingToExportException() }
+      case .error:
+        throw NothingToExportException()
+      @unknown default:
+        throw NothingToExportException()
+      }
+    }
+    return path
+  }
+
   static func routeReport() -> [String: Any] {
     let session = AVAudioSession.sharedInstance()
     var output = "other"
@@ -437,6 +541,10 @@ public class SongAudioModule: Module {
       "outputLatency": session.outputLatency + session.ioBufferDuration,
     ]
   }
+}
+
+internal final class NothingToExportException: Exception {
+  override var reason: String { "The mix couldn't be made." }
 }
 
 internal final class NoMicrophoneException: Exception {

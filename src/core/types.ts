@@ -97,4 +97,6 @@ export interface Settings {
   /** Bars of clicks before recording starts on a track. */
   countInBars: number;
   metronome: boolean;
+  /** Hear the microphone in headphones while recording (wired ones only, `shouldMonitor`). */
+  monitor: boolean;
 }

@@ -7,6 +7,7 @@ import { newId } from '../../core/id';
 import { formatTime } from '../../core/timeline';
 import type { Song, Take } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
+import { shareTake } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { Body, Button, Card, Divider, Empty, Icon, IconButton } from '../kit';
@@ -201,6 +202,15 @@ function TakeRow({
           />
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button title="Add to Layers" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
+            <Button
+              title="Share"
+              icon="square.and.arrow.up"
+              disabled={!storage}
+              onPress={() =>
+                storage &&
+                void shareTake(song, take, storage).catch((e: unknown) => Alert.alert(`Couldn't share ${take.name}`, e instanceof Error ? e.message : String(e)))
+              }
+            />
             <Button title="Delete" icon="trash" kind="danger" onPress={confirmDelete} disabled={disabled} />
           </View>
         </View>

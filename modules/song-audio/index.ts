@@ -41,7 +41,9 @@ export interface SongAudioNative {
   load(clips: NativeClip[], mix: NativeMix[]): Promise<void>;
   setMix(mix: NativeMix[]): Promise<void>;
   play(startAt: number, clicks: NativeClick[]): Promise<void>;
-  record(startAt: number, clicks: NativeClick[]): Promise<void>;
+  record(startAt: number, clicks: NativeClick[], monitor: boolean): Promise<void>;
+  /** Mixes the clips into `<temp>/Exports/<name>.m4a` and returns its path. */
+  export(clips: NativeClip[], mix: NativeMix[], length: number, name: string): Promise<string>;
   stop(): Promise<FinishedRecording | null>;
   position(): number;
   isRunning(): boolean;

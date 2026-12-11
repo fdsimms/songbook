@@ -22,7 +22,8 @@ export async function measureRecordingDelay(storage: Storage): Promise<MeasureRe
   const beat = 60 / MEASURE_BPM;
   const clicks = Array.from({ length: MEASURE_CLICKS }, (_, i) => ({ time: 0.6 + i * beat, accent: true }));
   await engine.load([], []);
-  await engine.record(0, clicks);
+  // Never monitored: the clicks are what the microphone has to hear, alone.
+  await engine.record(0, clicks, false);
   await wait((clicks[clicks.length - 1].time + 1) * 1000);
   const result = await engine.stop();
   if (!result) return { ok: false, reason: 'Nothing was recorded. Try again.' };

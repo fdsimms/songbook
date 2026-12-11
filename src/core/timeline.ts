@@ -92,6 +92,14 @@ export function placeRecording(args: { firstSampleAt: number; duration: number; 
   return { start: performedAt + offset, offset, length };
 }
 
+/**
+ * Whether to send the microphone to the headphones while recording. Only wired headphones: on the
+ * speaker the microphone would hear itself and howl, and Bluetooth arrives too late to sing along to.
+ */
+export function shouldMonitor(setting: boolean, output: OutputKind): boolean {
+  return setting && output === 'wired';
+}
+
 // ==== Editing clips ====
 
 /** Moves a clip along the timeline; it can't start before the song does. */

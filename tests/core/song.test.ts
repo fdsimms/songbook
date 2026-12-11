@@ -3,6 +3,7 @@ import {
   addTake,
   clipsUsingTake,
   editSong,
+  exportFileName,
   ideaTitle,
   newSong,
   nextTakeName,
@@ -99,5 +100,14 @@ describe('summarize', () => {
   it('counts and finds the first line', () => {
     const s = editSong(addTake(newSong('A', NOW), take('a'), NOW), { lyrics: '[Verse]\n[G]Hold [C]on' }, NOW);
     expect(summarize(s)).toMatchObject({ title: 'A', takeCount: 1, trackCount: 0, firstLine: 'Hold on' });
+  });
+});
+
+describe('exportFileName', () => {
+  it('keeps what a file name can hold', () => {
+    expect(exportFileName('Porch Light')).toBe('Porch Light');
+    expect(exportFileName('AC/DC: "Live"?')).toBe('AC-DC- -Live--');
+    expect(exportFileName('  ...hidden ')).toBe('hidden');
+    expect(exportFileName('   ')).toBe('Untitled');
   });
 });

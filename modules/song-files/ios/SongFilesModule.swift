@@ -15,8 +15,8 @@ public class SongFilesModule: Module {
   public func definition() -> ModuleDefinition {
     Name("SongFiles")
 
-    /// The app's own Documents folder, and the iCloud Drive one when this device is signed in to iCloud
-    /// with iCloud Drive on (left out otherwise).
+    /// The app's own Documents folder, the iCloud Drive one when this device is signed in to iCloud
+    /// with iCloud Drive on (left out otherwise), the temporary folder, and the share inbox.
     AsyncFunction("folders") { () -> [String: String] in
       let fm = FileManager.default
       var out = ["local": fm.urls(for: .documentDirectory, in: .userDomainMask)[0].path]
@@ -27,6 +27,12 @@ public class SongFilesModule: Module {
         out["icloud"] = docs.path
       }
       out["temp"] = NSTemporaryDirectory()
+      // Where the share extension (targets/share) leaves recordings shared from other apps.
+      if let group = fm.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroup) {
+        let inbox = group.appendingPathComponent("Inbox", isDirectory: true)
+        try? fm.createDirectory(at: inbox, withIntermediateDirectories: true)
+        out["inbox"] = inbox.path
+      }
       return out
     }
 
@@ -121,6 +127,10 @@ public class SongFilesModule: Module {
       if let error = coordinationError { throw FileException("download \(path)", error) }
     }
   }
+
+  /// The App Group the app and the share extension share. Must match plugins/withAppGroup.js and
+  /// targets/share/ShareViewController.swift.
+  static let appGroup = "group.com.fdsimms.songbook"
 
   private static func placeholder(_ path: String) -> String {
     let url = URL(fileURLWithPath: path)

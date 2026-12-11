@@ -11,6 +11,10 @@ the songs, and a timeline to line layers up on.
 - **Layers** put takes on tracks along a timeline. Record a new layer while the others play, with a
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
   volume and left/right, and move, trim or split a clip.
+- **Share** a whole song mixed down to one .m4a (mute and solo included), or a single take as recorded.
+- **Hear yourself** in wired headphones while recording, when that's on in Settings.
+- **From Voice Memos or Files**: share a recording to Songbook, and the song list offers it, to start
+  a song with or add to one as a take.
 - **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read with the chords over
   the words, and transposed a half step at a time.
 - **iCloud Drive** keeps songs on the iPhone and the Mac in step. Each song is a folder of plain files
@@ -52,5 +56,7 @@ record or play, and nothing it does is saved.
 - `src/ui`: the screens. `src/app` holds the routes, each a thin wrapper.
 - `modules/song-audio`: the recording and playback engine (Swift, `AVAudioEngine`).
 - `modules/song-files`: coordinated file access to the songs folder in iCloud Drive (Swift).
+- `targets/share`: the share extension (Swift), added to the Xcode project at prebuild by
+  `plugins/withShareExtension.js`. It and the app share the App Group `group.com.fdsimms.songbook`.
 
 CLAUDE.md has the rules that come with each part.

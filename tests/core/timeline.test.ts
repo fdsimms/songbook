@@ -10,6 +10,7 @@ import {
   placeRecording,
   recordingDelay,
   scheduleOf,
+  shouldMonitor,
   songLength,
   splitClip,
   trimEnd,
@@ -182,5 +183,14 @@ describe('formatTenths and rulerStep', () => {
     expect(rulerStep(80)).toBe(1);
     expect(rulerStep(20)).toBe(5);
     expect(rulerStep(1)).toBe(60);
+  });
+});
+
+describe('shouldMonitor', () => {
+  it('sends the microphone only to wired headphones', () => {
+    expect(shouldMonitor(true, 'wired')).toBe(true);
+    expect(shouldMonitor(true, 'speaker')).toBe(false);
+    expect(shouldMonitor(true, 'bluetooth')).toBe(false);
+    expect(shouldMonitor(false, 'wired')).toBe(false);
   });
 });

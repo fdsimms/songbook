@@ -27,6 +27,7 @@ export default function RootLayout() {
           <Stack.Screen name="song/[id]" options={{ title: '' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
           <Stack.Screen name="deleted" options={{ title: 'Recently Deleted' }} />
+          <Stack.Screen name="import" options={{ title: 'Add to a song', presentation: 'modal' }} />
         </Stack>
       </AppProvider>
     </SafeAreaProvider>

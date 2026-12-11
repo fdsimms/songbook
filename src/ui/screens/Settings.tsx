@@ -120,6 +120,19 @@ export function SettingsScreen() {
       </View>
 
       <View style={{ gap: space.sm }}>
+        <Label>Hearing yourself</Label>
+        <Card style={{ padding: space.lg, gap: space.md }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+            <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>Hear the microphone in headphones while recording</Text>
+            <Switch value={settings.monitor} onValueChange={(monitor) => void updateSettings({ monitor })} accessibilityLabel="Hear the microphone while recording" />
+          </View>
+          <Body soft>
+            Only with wired headphones. Bluetooth headphones play it back too late to sing along to, and on the speaker the microphone would hear itself.
+          </Body>
+        </Card>
+      </View>
+
+      <View style={{ gap: space.sm }}>
         <Label>Lining up new layers</Label>
         <Card style={{ padding: space.lg, gap: space.md }}>
           <Body>

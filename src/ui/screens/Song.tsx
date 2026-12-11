@@ -19,7 +19,7 @@ type Tab = 'lyrics' | 'takes' | 'layers';
  * (the Mac, an iPad) the lyrics sit on the left beside the other two, so the words are in view while
  * recording.
  */
-export function SongScreen({ id, startRecording }: { id: string; startRecording: boolean }) {
+export function SongScreen({ id, startRecording, startTab }: { id: string; startRecording: boolean; startTab?: 'takes' | 'layers' }) {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -27,7 +27,7 @@ export function SongScreen({ id, startRecording }: { id: string; startRecording:
   const { storage, settings, updateSettings, refresh } = useApp();
   const { song, missing, change, flush } = useSong(id);
   const transport = useTransport({ song, change, storage, settings });
-  const [tab, setTab] = useState<Tab>(startRecording ? 'takes' : 'lyrics');
+  const [tab, setTab] = useState<Tab>(startRecording ? 'takes' : startTab ?? 'lyrics');
   const started = useRef(false);
 
   // "Record an idea" on the song list opens a new song and starts recording straight away.
