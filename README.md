@@ -10,7 +10,12 @@ microphone, the songs, and a timeline to line layers up on.
   finds a song by its title, tags or any line of its lyrics.
 - **Takes** are every recording made for a song, like a voice memo list. Star the good ones, add a
   note, and show only the starred ones. Mark a moment ("great line") while a take records or plays:
-  marks show on the take and on its clips in Layers, and tapping one plays from there.
+  marks show on the take and on its clips in Layers, and tapping one plays from there. Compare two
+  takes by switching between them at the same moment. A deleted take waits in Recently Deleted,
+  under the takes, for 30 days.
+- **Undo and redo** every edit to a song (⌘Z and ⇧⌘Z on the Mac) while it's open. Recording isn't
+  undone this way; delete the take instead.
+- **Too loud**: the meter says so while recording, and a take that clipped says where.
 - **Write down the words** of a sung idea: speech recognition turns a take into lines to check and
   add to the lyrics. It runs on the device only; where the device can't do that, Tinpan says so
   rather than send the recording to Apple.
@@ -20,6 +25,10 @@ microphone, the songs, and a timeline to line layers up on.
 - **Effects** on a track: reverb (room, hall, plate or cathedral), echo timed to the song's tempo, EQ
   (bass, treble and a low cut for rumble) and compression. They never change the recordings, and
   they're heard in playback, Share mix and wired headphones while recording onto the track.
+- **Punch in**: record over just one section of a track, with a run-up before it; the new part
+  fades in and out over the old one.
+- **Merge tracks** into one take on a new track (effects, volume and left/right included), and the
+  merged ones are muted, not deleted.
 - **Metronome**: set the tempo by typing it or with Tap tempo, play the click on its own to practice
   to, and set how loud it is. The count-in plays even with the metronome off.
 - **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record pass
@@ -34,13 +43,26 @@ microphone, the songs, and a timeline to line layers up on.
 - **Record an idea from anywhere**: a Control Center and Lock Screen control, the Action button,
   Shortcuts and Siri ("Record an idea in Tinpan") open the app recording a new idea.
 - **Share** a whole song mixed down to one .m4a (mute and solo included), or a single take as recorded.
+  The mix is brought to a usual loudness unless that's off in Settings.
+- **Tuner**: a chromatic tuner for a guitar or a voice, in the song screen's More menu.
 - **Hear yourself** in wired headphones while recording, when that's on in Settings.
 - **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start
   a song with or add to one as a take.
 - **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read with the chords over
-  the words, and transposed a half step at a time. The line being written shows its syllable count
-  (every line can, while reading), and Rhymes finds rhymes and near rhymes, offline. A word the
-  dictionary doesn't have is rhymed from a known word that ends the same way.
+  the words, and transposed a half step at a time. With a capo, chords can show as the shapes played;
+  they can also show as numbers in the key. The line being written shows its syllable count and
+  stresses (every line can, while reading), and Rhymes finds rhymes and near rhymes, offline. A word
+  the dictionary doesn't have is rhymed from a known word that ends the same way. Tap a line to keep
+  other versions of it and switch between them.
+- **Learn** a song by heart: read it through with some words, all but their first letters, or all of
+  them hidden (and the chords too), or go line by line, each hidden until asked for, with the line
+  before as a cue. Tinpan keeps which lines you got, so the next run can go over the rest.
+- **Perform**: the chord sheet large, with the screen kept on, scrolling by itself at a set speed or
+  over the song's length. Arrow keys and page-turner pedals move it.
+- **Setlists** put songs in playing order and step through them in the performance view.
+- **Print or save as PDF** a song's chord sheet.
+- **The song list** sorts by last edited, title or status, and offers again the ideas left alone for
+  a month. A Home Screen widget shows the songs changed last.
 - **Keyboard shortcuts** on the Mac (or with a keyboard): Space plays or stops, ⌘R records, Escape
   stops, M marks a moment, and on the song list ⌘N starts a song and ⌘R records an idea. Hold ⌘ on an iPad to see them.
 - **iCloud Drive** keeps songs on the iPhone and the Mac in step. Each song is a folder of plain files
@@ -87,8 +109,10 @@ record or play, and nothing it does is saved.
 - `modules/key-commands`: keyboard shortcuts (Swift, adapted from dundundun's).
 - `targets/share`: the share extension (Swift), added to the Xcode project at prebuild by
   `plugins/withShareExtension.js`. It and the app share the App Group `group.com.fdsimms.tinpan`.
-- `targets/widget`: the widget extension holding the "Record an idea" control, added by
-  `plugins/withWidgetExtension.js`.
+- `targets/widget`: the widget extension holding the Recent songs widget and the "Record an idea"
+  control, added by `plugins/withWidgetExtension.js`.
+- `.github/workflows/ios.yml` builds the app for the simulator on a Mac runner, so the Swift is
+  compiled on every change to it.
 - `src/core/wordsData.ts`: the pronouncing dictionary behind syllables and rhymes, generated by
   `scripts/build-words.mjs` from the CMU Pronouncing Dictionary (BSD-style license) and, for word
   order only, FrequencyWords (CC BY-SA 4.0). The script's header says where to download both.
