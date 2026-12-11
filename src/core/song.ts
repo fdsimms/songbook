@@ -1,5 +1,5 @@
 import { newId } from './id';
-import { firstLyricLine } from './chords';
+import { lyricTextLines } from './chords';
 import { STATUSES, type Clip, type Song, type SongSummary, type Take, type Track } from './types';
 
 /**
@@ -145,7 +145,7 @@ export function removeClip(song: Song, clipId: string, now: Date): Song {
 }
 
 export function summarize(song: Song): SongSummary {
-  const firstLine = firstLyricLine(song.lyrics);
+  const lyricLines = lyricTextLines(song.lyrics);
   return {
     id: song.id,
     title: song.title,
@@ -153,7 +153,8 @@ export function summarize(song: Song): SongSummary {
     takeCount: song.takes.length,
     trackCount: song.tracks.length,
     updatedAt: song.updatedAt,
-    firstLine,
+    firstLine: lyricLines[0] ?? '',
+    lyricLines,
     tags: song.tags,
   };
 }
@@ -218,7 +219,11 @@ export function parseSong(text: string): Song {
       clips: arr(t.clips)
         .map((cv) => {
           const c = obj(cv);
-          return { id: str(c.id), takeId: str(c.takeId), start: num(c.start, 0), offset: num(c.offset, 0), length: num(c.length, 0) };
+          const clip: Clip = { id: str(c.id), takeId: str(c.takeId), start: num(c.start, 0), offset: num(c.offset, 0), length: num(c.length, 0) };
+          // A fade is kept only when there is one, so a song without fades reads back the same.
+          if (num(c.fadeIn, 0) > 0) clip.fadeIn = num(c.fadeIn, 0);
+          if (num(c.fadeOut, 0) > 0) clip.fadeOut = num(c.fadeOut, 0);
+          return clip;
         })
         // A clip whose take is gone would play nothing; drop it rather than keep a hole.
         .filter((c) => c.id && takeIds.has(c.takeId)),

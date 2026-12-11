@@ -43,6 +43,9 @@ export interface Clip {
   offset: number;
   /** How much of the take plays. */
   length: number;
+  /** Seconds the clip fades in over at its start, and out over at its end (src/core/timeline.ts `setFade`). Absent is none. */
+  fadeIn?: number;
+  fadeOut?: number;
 }
 
 export interface Track {
@@ -95,8 +98,10 @@ export interface SongSummary {
   takeCount: number;
   trackCount: number;
   updatedAt: string;
-  /** The first line of the lyrics with chords taken out, for search and the row. */
+  /** The first line of the lyrics with chords taken out, for the row. */
   firstLine: string;
+  /** Every line of the lyrics with chords taken out, blank lines and section names left out, for search. */
+  lyricLines: string[];
   tags: string[];
 }
 
@@ -112,6 +117,8 @@ export interface Settings {
   /** Bars of clicks before recording starts on a track. */
   countInBars: number;
   metronome: boolean;
+  /** How loud the metronome and count-in click, 0 to 1. */
+  clickVolume: number;
   /** Hear the microphone in headphones while recording (wired ones only, `shouldMonitor`). */
   monitor: boolean;
   /** Show how many syllables each line of lyrics has (src/core/words.ts). */

@@ -2,9 +2,9 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio, type FinishedRecording, type NativeClip, type NativeMix } from '../../modules/song-audio';
 import { newId } from '../core/id';
-import { chosenPass, loopClicks, loopLength, loopPasses, loopSegments, loopTime, passName, songSegments, splitPasses, type Loop } from '../core/loop';
+import { chosenPass, loopClicks, loopLength, loopPasses, loopSegments, loopTime, passName, songSegments, splitPasses, withFades, type Loop } from '../core/loop';
 import { addClip, addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
-import { clicksFor, mixOf, placeRecording, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
+import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
 import type { Section, Settings, Song, Take } from '../core/types';
 import type { Storage } from './storage';
 
@@ -25,8 +25,14 @@ type Target =
   | { kind: 'layer'; trackId: string | null; from: number }
   | { kind: 'loop'; trackId: string | null; section: Section };
 
-/** What is playing: the whole arrangement (round and round a section, with `loop`), or one take. */
-type Playing = { kind: 'song'; loop: Section | null } | { kind: 'take'; takeId: string; until: number };
+/**
+ * What is playing: the whole arrangement (round and round a section, with `loop`), one take, or the
+ * metronome on its own (`until` is when its clicks run out).
+ */
+type Playing = { kind: 'song'; loop: Section | null } | { kind: 'take'; takeId: string; until: number } | { kind: 'click'; until: number };
+
+/** How long Play click goes on for before stopping by itself. */
+const PRACTICE_MINUTES = 10;
 
 export const NO_ENGINE = 'Recording and playback work in the iPhone and Mac app, not in this preview.';
 const NO_MICROPHONE = "Tinpan can't use the microphone. Turn it on in the Settings app, under Tinpan.";
@@ -42,6 +48,8 @@ export interface Transport {
   playingTakeId: string | null;
   /** The track a layer is being recorded onto ('new' for a new one), while recording one. */
   recordingTrack: string | 'new' | null;
+  /** Whether the metronome is playing on its own (`playClick`). */
+  clicking: boolean;
   /** The section going round while the transport runs a loop, and which pass it's on (0 during the count-in). */
   looping: Section | null;
   pass: number;
@@ -52,6 +60,8 @@ export interface Transport {
   /** Plays from `from` (the playhead by default), or round and round `loop`. */
   playSong(from?: number, loop?: Section | null): Promise<void>;
   playTake(take: Take): Promise<void>;
+  /** Plays the song's tempo on the metronome alone, for practicing, until stopped (or ten minutes). */
+  playClick(): Promise<void>;
   recordTake(): Promise<void>;
   /** Records a layer from the playhead, or pass after pass over `loop`. */
   recordLayer(trackId: string | null, loop?: Section | null): Promise<void>;
@@ -78,6 +88,7 @@ export function useTransport(args: {
   const [recordingTrack, setRecordingTrack] = useState<string | 'new' | null>(null);
   const [looping, setLooping] = useState<Section | null>(null);
   const [pass, setPass] = useState(0);
+  const [clicking, setClicking] = useState(false);
 
   // The latest of everything, for callbacks that outlive a render (the poll, engine events).
   const latest = useRef({ song, storage, settings, change, mode });
@@ -198,6 +209,7 @@ export function useTransport(args: {
       setPlayingTakeId(null);
       setRecordingTrack(null);
       setLooping(null);
+      setClicking(false);
       setPass(0);
       deactivateKeepAwake('recording');
       if (t?.kind === 'layer') setPosition(t.from);
@@ -229,7 +241,8 @@ export function useTransport(args: {
         if (loop && loopLength(loop) > 0) {
           const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: 0, metronome: set.metronome });
           playing.current = { kind: 'song', loop };
-          await engine.play(startAt, clicks, loopSegments(schedule, loop));
+          await engine.setClickVolume(set.clickVolume);
+          await engine.play(startAt, clicks, withFades(loopSegments(schedule, loop), schedule));
           setPosition(loop.start);
           setLooping(loop);
           setPass(1);
@@ -240,7 +253,8 @@ export function useTransport(args: {
         const at = start >= songLength(s) - 0.05 ? 0 : start;
         const { clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, from: at, until: songLength(s), countInBars: 0, metronome: set.metronome });
         playing.current = { kind: 'song', loop: null };
-        await engine.play(at, clicks, songSegments(schedule));
+        await engine.setClickVolume(set.clickVolume);
+        await engine.play(at, clicks, withFades(songSegments(schedule), schedule));
         setPosition(at);
         setMode('playing');
       } catch (e) {
@@ -255,7 +269,7 @@ export function useTransport(args: {
       if (!engine) return setMessage(NO_ENGINE);
       try {
         if (latest.current.mode !== 'stopped') await stop();
-        await load([{ trackId: 'take', file: take.file, start: 0, offset: 0, length: take.duration }], [{ trackId: 'take', gain: 1, pan: 0 }]);
+        await load([{ trackId: 'take', file: take.file, start: 0, offset: 0, length: take.duration, fadeIn: 0, fadeOut: 0 }], [{ trackId: 'take', gain: 1, pan: 0 }]);
         playing.current = { kind: 'take', takeId: take.id, until: take.duration };
         await engine.play(0, [], [{ clip: 0, at: 0, offset: 0, length: take.duration }]);
         setPlayingTakeId(take.id);
@@ -266,6 +280,24 @@ export function useTransport(args: {
     },
     [engine, load, stop],
   );
+
+  const playClick = useCallback(async () => {
+    const { song: s, settings: set } = latest.current;
+    if (!engine || !s) return setMessage(NO_ENGINE);
+    if (!s.bpm) return setMessage('Add a tempo to play the click.');
+    try {
+      if (latest.current.mode !== 'stopped') await stop();
+      await load([], []);
+      playing.current = { kind: 'click', until: PRACTICE_MINUTES * 60 };
+      await engine.setClickVolume(set.clickVolume);
+      await engine.play(0, practiceClicks(s.bpm, s.beatsPerBar, PRACTICE_MINUTES), []);
+      setClicking(true);
+      setMode('playing');
+    } catch (e) {
+      playing.current = null;
+      setMessage(`Couldn't play the click. ${describe(e)}`);
+    }
+  }, [engine, load, stop]);
 
   const recordTake = useCallback(async () => {
     if (!engine) return setMessage(NO_ENGINE);
@@ -296,7 +328,8 @@ export function useTransport(args: {
           const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: set.countInBars, metronome: set.metronome });
           target.current = { kind: 'loop', trackId, section: loop };
           playing.current = { kind: 'song', loop };
-          await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), loopSegments(schedule, loop));
+          await engine.setClickVolume(set.clickVolume);
+          await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), withFades(loopSegments(schedule, loop), schedule));
           void activateKeepAwakeAsync('recording');
           setRecordingTrack(trackId ?? 'new');
           setLooping(loop);
@@ -316,7 +349,8 @@ export function useTransport(args: {
         });
         target.current = { kind: 'layer', trackId, from };
         playing.current = { kind: 'song', loop: null };
-        await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), songSegments(schedule));
+        await engine.setClickVolume(set.clickVolume);
+        await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), withFades(songSegments(schedule), schedule));
         void activateKeepAwakeAsync('recording');
         setRecordingTrack(trackId ?? 'new');
         setMode('recording');
@@ -347,9 +381,16 @@ export function useTransport(args: {
       const { song: s } = latest.current;
       if (mode === 'playing' && what?.kind === 'song' && s && p > songLength(s) + 0.3) void stop();
       if (mode === 'playing' && what?.kind === 'take' && p > what.until + 0.2) void stop();
+      if (mode === 'playing' && what?.kind === 'click' && p > what.until) void stop();
     }, 50);
     return () => clearInterval(id);
   }, [engine, mode, stop]);
+
+  // A click volume change reaches the engine while it plays.
+  useEffect(() => {
+    if (!engine || mode === 'stopped') return;
+    void engine.setClickVolume(settings.clickVolume);
+  }, [engine, mode, settings.clickVolume]);
 
   // Mute, solo and volume changes reach the engine while it plays.
   const mixKey = song ? JSON.stringify(mixOf(song)) : '';
@@ -382,11 +423,13 @@ export function useTransport(args: {
     mode,
     position,
     setPosition: (t: number) => {
-      if (mode === 'stopped') setPosition(Math.max(0, t));
+      // A tap whose position couldn't be read (NaN) leaves the playhead where it was.
+      if (mode === 'stopped' && Number.isFinite(t)) setPosition(Math.max(0, t));
     },
     level,
     playingTakeId,
     recordingTrack,
+    clicking,
     looping,
     pass,
     message,
@@ -394,6 +437,7 @@ export function useTransport(args: {
     available: !!engine,
     playSong,
     playTake,
+    playClick,
     recordTake,
     recordLayer,
     stop,

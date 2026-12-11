@@ -45,6 +45,9 @@ export interface ScheduledClip {
   start: number;
   offset: number;
   length: number;
+  /** Its fades, in seconds (`fadesOf`); src/core/loop.ts `withFades` turns them into gain ramps. */
+  fadeIn: number;
+  fadeOut: number;
 }
 
 export function scheduleOf(song: Song): ScheduledClip[] {
@@ -54,7 +57,7 @@ export function scheduleOf(song: Song): ScheduledClip[] {
     for (const c of track.clips) {
       const take = takes.get(c.takeId);
       if (!take || c.length <= 0) continue;
-      out.push({ trackId: track.id, file: take.file, start: c.start, offset: c.offset, length: c.length });
+      out.push({ trackId: track.id, file: take.file, start: c.start, offset: c.offset, length: c.length, ...fadesOf(c) });
     }
   }
   return out;
@@ -102,6 +105,35 @@ export function shouldMonitor(setting: boolean, output: OutputKind): boolean {
 
 // ==== Editing clips ====
 
+/**
+ * A clip's fades as they play: never negative, and the two together never longer than the clip (a
+ * trim that shortens it shortens them too, the fade in first given its share).
+ */
+export function fadesOf(clip: Clip): { fadeIn: number; fadeOut: number } {
+  const length = Math.max(0, clip.length);
+  const fadeIn = Math.min(length, Math.max(0, clip.fadeIn ?? 0));
+  const fadeOut = Math.min(length - fadeIn, Math.max(0, clip.fadeOut ?? 0));
+  return { fadeIn, fadeOut };
+}
+
+/** The clip with its fades kept to what fits (`fadesOf`), and a fade of none left off rather than 0. */
+function withFadesFitted(clip: Clip): Clip {
+  const { fadeIn, fadeOut } = fadesOf(clip);
+  const { fadeIn: _in, fadeOut: _out, ...rest } = clip;
+  const out: Clip = rest;
+  if (fadeIn > 0) out.fadeIn = fadeIn;
+  if (fadeOut > 0) out.fadeOut = fadeOut;
+  return out;
+}
+
+/** Sets how long the clip fades in (`edge` 'in') or out, in seconds, within what the clip has room for. */
+export function setFade(clip: Clip, edge: 'in' | 'out', seconds: number): Clip {
+  const { fadeIn, fadeOut } = fadesOf(clip);
+  const room = Math.max(0, clip.length - (edge === 'in' ? fadeOut : fadeIn));
+  const value = Math.round(Math.min(room, Math.max(0, seconds)) * 100) / 100;
+  return withFadesFitted(edge === 'in' ? { ...clip, fadeIn: value, fadeOut } : { ...clip, fadeIn, fadeOut: value });
+}
+
 /** Moves a clip along the timeline; it can't start before the song does. */
 export function moveClip(clip: Clip, by: number): Clip {
   return { ...clip, start: Math.max(0, clip.start + by) };
@@ -115,23 +147,27 @@ export function trimStart(clip: Clip, by: number): Clip {
   const lo = Math.max(-clip.offset, -clip.start);
   const hi = clip.length - MIN_CLIP;
   const d = Math.min(hi, Math.max(lo, by));
-  return { ...clip, start: clip.start + d, offset: clip.offset + d, length: clip.length - d };
+  return withFadesFitted({ ...clip, start: clip.start + d, offset: clip.offset + d, length: clip.length - d });
 }
 
 /** Moves the clip's back edge by `by` seconds (negative shortens it), within the take's length. */
 export function trimEnd(clip: Clip, take: Take, by: number): Clip {
   const most = take.duration - clip.offset;
   const length = Math.min(most, Math.max(MIN_CLIP, clip.length + by));
-  return { ...clip, length };
+  return withFadesFitted({ ...clip, length });
 }
 
-/** Cuts a clip in two at timeline time `at`; null when `at` isn't inside it with room on both sides. */
+/**
+ * Cuts a clip in two at timeline time `at`; null when `at` isn't inside it with room on both sides.
+ * The first part keeps the fade in and the second the fade out, each cut short if it no longer fits.
+ */
 export function splitClip(clip: Clip, at: number, secondId: string): [Clip, Clip] | null {
   const into = at - clip.start;
   if (into < MIN_CLIP || clip.length - into < MIN_CLIP) return null;
+  const { fadeIn, fadeOut } = fadesOf(clip);
   return [
-    { ...clip, length: into },
-    { ...clip, id: secondId, start: at, offset: clip.offset + into, length: clip.length - into },
+    withFadesFitted({ ...clip, length: into, fadeIn, fadeOut: 0 }),
+    withFadesFitted({ ...clip, id: secondId, start: at, offset: clip.offset + into, length: clip.length - into, fadeIn: 0, fadeOut }),
   ];
 }
 
@@ -165,10 +201,38 @@ export function clicksFor(args: {
   for (let i = countInBeats; i > 0; i--) clicks.push({ time: from - i * beat, accent: (countInBeats - i) % beatsPerBar === 0 });
   if (args.metronome) {
     // Small tolerance so a `from` that is a beat, give or take float error, still clicks on it.
-    let n = Math.ceil(from / beat - 1e-6);
+    let n = Math.ceil(from / beat - 1e-6) + 0; // + 0 turns -0 into 0
     for (let t = n * beat; t <= until + 1e-9; n++, t = n * beat) clicks.push({ time: t, accent: n % beatsPerBar === 0 });
   }
   return { startAt, clicks };
+}
+
+/**
+ * The tempo from taps on a Tap button: the average gap between the latest taps, as whole beats per
+ * minute. A gap of more than 2 seconds starts the count again, so a pause doesn't drag the tempo down.
+ * Null until there are 3 taps to go on, or when the result is outside 20 to 300 (what Tempo accepts).
+ * `times` are in seconds, oldest first.
+ */
+export function tapTempo(times: readonly number[], keep = 8): number | null {
+  let from = times.length - 1;
+  while (from > 0 && times[from] - times[from - 1] <= TAP_RESET && times.length - from < keep) from--;
+  const taps = times.slice(from);
+  if (taps.length < 3) return null;
+  const gap = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
+  if (gap <= 0) return null;
+  const bpm = Math.round(60 / gap);
+  return bpm >= 20 && bpm <= 300 ? bpm : null;
+}
+
+/** Seconds between taps after which `tapTempo` starts counting again. */
+export const TAP_RESET = 2;
+
+/**
+ * The clicks for the metronome played on its own (the Lyrics tab's Play click): the song's beats from
+ * 0 for `minutes`, the first of each bar accented. Empty with no tempo.
+ */
+export function practiceClicks(bpm: number | null, beatsPerBar: number, minutes = 10): Click[] {
+  return clicksFor({ bpm, beatsPerBar, from: 0, until: minutes * 60, countInBars: 0, metronome: true }).clicks;
 }
 
 /** Bar and beat (both from 1) at timeline time `t`, e.g. "5.3". Null with no tempo. */

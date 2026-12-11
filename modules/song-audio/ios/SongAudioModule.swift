@@ -20,12 +20,15 @@ struct MixRecord: Record {
 /// One stretch of a loaded clip to play, from src/core/loop.ts: `clip` is its index in the list `load`
 /// was given, `at` the timeline time it starts, `offset` how far into the file, `length` how much.
 /// Playing a song straight through is one segment per clip (`songSegments`); a loop is the same
-/// clip's segment repeated once per pass (`loopSegments`).
+/// clip's segment repeated once per pass (`loopSegments`). A piece of a fade (`withFades`) ramps its
+/// level in a straight line from `gainFrom` at its start to `gainTo` at its end; both are 1 otherwise.
 struct SegmentRecord: Record {
   @Field var clip: Int = 0
   @Field var at: Double = 0
   @Field var offset: Double = 0
   @Field var length: Double = 0
+  @Field var gainFrom: Double = 1
+  @Field var gainTo: Double = 1
 }
 
 struct ClickRecord: Record {
@@ -151,6 +154,11 @@ public class SongAudioModule: Module {
       }
     }.runOnQueue(.main)
 
+    /// How loud the metronome and count-in click, 0 to 1. Takes effect at once, while playing too.
+    AsyncFunction("setClickVolume") { (volume: Double) in
+      self.clickPlayer.volume = Float(max(0, min(1, volume)))
+    }.runOnQueue(.main)
+
     /// Plays these segments of the loaded clips, from timeline time `startAt`, with these clicks.
     AsyncFunction("play") { (startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord]) throws in
       try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: nil, monitor: false)
@@ -170,10 +178,11 @@ public class SongAudioModule: Module {
       try Self.extract(path: path, from: from, length: length)
     }
 
-    /// Mixes the clips down to one stereo AAC file named `name`.m4a in the temporary folder, faster
-    /// than real time, and returns its path. Uses an engine of its own, so playback isn't disturbed.
-    AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], length: Double, name: String) throws -> String in
-      try Self.exportMix(clips: clips, mix: mix, length: length, name: name)
+    /// Mixes the segments of the clips (with their fades, as `play` takes them) down to one stereo AAC
+    /// file named `name`.m4a in the temporary folder, faster than real time, and returns its path. Uses
+    /// an engine of its own, so playback isn't disturbed.
+    AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord]) throws -> String in
+      try Self.exportMix(clips: clips, mix: mix, length: length, name: name, segments: segments)
     }
 
     /// Stops. Returns the recording if one was going (or one ended by itself since): its temporary path,
@@ -311,20 +320,7 @@ public class SongAudioModule: Module {
     for segment in segments.sorted(by: { $0.clip == $1.clip ? $0.at < $1.at : $0.clip < $1.clip }) {
       guard segment.clip >= 0, segment.clip < clips.count else { continue }
       let (player, file, _) = clips[segment.clip]
-      let rate = file.processingFormat.sampleRate
-      if segment.at + segment.length <= startAt { continue }
-      let into = max(0, startAt - segment.at)
-      let first = AVAudioFramePosition((segment.offset + into) * rate)
-      let available = file.length - first
-      let count = min(AVAudioFramePosition((segment.length - into) * rate), available)
-      if first < 0 || count <= 0 { continue }
-      let delay = max(0, segment.at - startAt)
-      player.scheduleSegment(
-        file,
-        startingFrame: first,
-        frameCount: AVAudioFrameCount(count),
-        at: AVAudioTime(sampleTime: AVAudioFramePosition(delay * rate), atRate: rate)
-      )
+      try Self.schedule(segment, on: player, from: file, startAt: startAt)
     }
 
     if let accent = accentClick, let beat = beatClick {
@@ -463,6 +459,41 @@ public class SongAudioModule: Module {
     return out
   }
 
+  /// Queues one segment on its player, to start `segment.at - startAt` seconds after the player does
+  /// (the part before `startAt` is skipped). A segment at full level plays straight from the file; one
+  /// that ramps (a piece of a fade, src/core/loop.ts `withFades`) is read into memory and scaled. Fade
+  /// pieces are short, so that's never much. They're read through a file of their own, since the
+  /// player may be reading `file` for the segments queued before.
+  static func schedule(_ segment: SegmentRecord, on player: AVAudioPlayerNode, from file: AVAudioFile, startAt: Double) throws {
+    let rate = file.processingFormat.sampleRate
+    if segment.at + segment.length <= startAt || segment.length <= 0 { return }
+    let into = max(0, startAt - segment.at)
+    let first = AVAudioFramePosition((segment.offset + into) * rate)
+    let available = file.length - first
+    let count = min(AVAudioFramePosition((segment.length - into) * rate), available)
+    if first < 0 || count <= 0 { return }
+    let when = AVAudioTime(sampleTime: AVAudioFramePosition(max(0, segment.at - startAt) * rate), atRate: rate)
+    if segment.gainFrom == 1 && segment.gainTo == 1 {
+      player.scheduleSegment(file, startingFrame: first, frameCount: AVAudioFrameCount(count), at: when)
+      return
+    }
+    let reader = try AVAudioFile(forReading: file.url)
+    guard let buffer = AVAudioPCMBuffer(pcmFormat: reader.processingFormat, frameCapacity: AVAudioFrameCount(count)) else { return }
+    reader.framePosition = first
+    try reader.read(into: buffer, frameCount: AVAudioFrameCount(count))
+    if let data = buffer.floatChannelData {
+      let frames = Int(buffer.frameLength)
+      let step = (segment.gainTo - segment.gainFrom) / max(1, segment.length * rate)
+      // The level where playback joins the segment, which is partway in when `startAt` falls inside it.
+      let start = segment.gainFrom + step * into * rate
+      for ch in 0..<Int(reader.processingFormat.channelCount) {
+        let samples = data[ch]
+        for i in 0..<frames { samples[i] *= Float(start + step * Double(i)) }
+      }
+    }
+    player.scheduleBuffer(buffer, at: when)
+  }
+
   // MARK: - Cutting a file
 
   static func extract(path: String, from: Double, length: Double) throws -> String {
@@ -495,7 +526,7 @@ public class SongAudioModule: Module {
 
   // MARK: - Export
 
-  static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String) throws -> String {
+  static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord]) throws -> String {
     let rate = 48000.0
     guard length > 0, let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else { throw NothingToExportException() }
     let engine = AVAudioEngine()
@@ -511,24 +542,24 @@ public class SongAudioModule: Module {
       mixer.pan = Float(max(-1, min(1, m.pan)))
       mixers[m.trackId] = mixer
     }
+    // One player per clip, as in playback, and the same segments queued on them from time 0.
     var players: [AVAudioPlayerNode] = []
+    var loaded: [(player: AVAudioPlayerNode, file: AVAudioFile)?] = []
     for c in clips {
-      guard let mixer = mixers[c.trackId], c.length > 0 else { continue }
+      guard let mixer = mixers[c.trackId], c.length > 0 else {
+        loaded.append(nil)
+        continue
+      }
       let file = try AVAudioFile(forReading: URL(fileURLWithPath: c.path))
       let player = AVAudioPlayerNode()
       engine.attach(player)
       engine.connect(player, to: mixer, format: file.processingFormat)
-      let fileRate = file.processingFormat.sampleRate
-      let first = AVAudioFramePosition(c.offset * fileRate)
-      let count = min(AVAudioFramePosition(c.length * fileRate), file.length - first)
-      if count <= 0 { continue }
-      player.scheduleSegment(
-        file,
-        startingFrame: first,
-        frameCount: AVAudioFrameCount(count),
-        at: AVAudioTime(sampleTime: AVAudioFramePosition(c.start * fileRate), atRate: fileRate)
-      )
+      loaded.append((player, file))
       players.append(player)
+    }
+    for segment in segments.sorted(by: { $0.clip == $1.clip ? $0.at < $1.at : $0.clip < $1.clip }) {
+      guard segment.clip >= 0, segment.clip < loaded.count, let entry = loaded[segment.clip] else { continue }
+      try schedule(segment, on: entry.player, from: entry.file, startAt: 0)
     }
 
     let folder = (NSTemporaryDirectory() as NSString).appendingPathComponent("Exports")

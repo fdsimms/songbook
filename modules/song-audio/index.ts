@@ -17,12 +17,17 @@ export interface NativeMix {
   pan: number;
 }
 
-/** src/core/loop.ts `Segment`: a stretch of a loaded clip (by its index in `load`'s list) to play. */
+/**
+ * src/core/loop.ts `Segment`: a stretch of a loaded clip (by its index in `load`'s list) to play, its
+ * level ramping from `gainFrom` to `gainTo` when it's part of a fade (both 1 when absent).
+ */
 export interface NativeSegment {
   clip: number;
   at: number;
   offset: number;
   length: number;
+  gainFrom?: number;
+  gainTo?: number;
 }
 
 export interface NativeClick {
@@ -52,8 +57,10 @@ export interface SongAudioNative {
   record(startAt: number, clicks: NativeClick[], monitor: boolean, segments: NativeSegment[]): Promise<void>;
   /** Copies part of an audio file to a new temporary file in the same format; returns its path. */
   extract(path: string, from: number, length: number): Promise<string>;
-  /** Mixes the clips into `<temp>/Exports/<name>.m4a` and returns its path. */
-  export(clips: NativeClip[], mix: NativeMix[], length: number, name: string): Promise<string>;
+  /** Mixes the segments of the clips into `<temp>/Exports/<name>.m4a` and returns its path. */
+  export(clips: NativeClip[], mix: NativeMix[], length: number, name: string, segments: NativeSegment[]): Promise<string>;
+  /** How loud the metronome and count-in click, 0 to 1. */
+  setClickVolume(volume: number): Promise<void>;
   stop(): Promise<FinishedRecording | null>;
   position(): number;
   isRunning(): boolean;

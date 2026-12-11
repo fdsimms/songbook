@@ -10,7 +10,7 @@ import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { shareTake } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Divider, Empty, Icon, IconButton } from '../kit';
+import { Body, Button, Card, Divider, Empty, Icon, IconButton, Segmented } from '../kit';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 
@@ -24,13 +24,18 @@ function when(iso: string): string {
 /**
  * Every recording made for the song, newest first, like a voice memo list, with the big record
  * button at the bottom. A take can be played, starred, renamed, put on a track in Layers, or deleted.
+ * Once any take is starred, the list can be narrowed to the starred ones.
  */
 export function TakesPane({ song, change, transport, storage }: { song: Song; change: Change; transport: Transport; storage: Storage | null }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState<string | null>(null);
   const [strays, setStrays] = useState<string[]>([]);
-  const takes = [...song.takes].reverse();
+  const [starredOnly, setStarredOnly] = useState(false);
+  const anyStarred = song.takes.some((t) => t.starred);
+  // Unstarring the last starred take shows every take again, rather than an empty list.
+  const onlyStarred = starredOnly && anyStarred;
+  const takes = [...song.takes].reverse().filter((t) => !onlyStarred || t.starred);
   const recording = transport.mode === 'recording';
 
   // Recordings in the folder that the song doesn't list (see `Library.strayRecordings`).
@@ -75,6 +80,16 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
             </Body>
             <Button title="Add them back" icon="arrow.uturn.backward" onPress={() => void recoverStrays()} />
           </Card>
+        ) : null}
+        {anyStarred ? (
+          <Segmented
+            options={[
+              { value: 'all', label: 'All takes' },
+              { value: 'starred', label: 'Starred' },
+            ]}
+            value={onlyStarred ? 'starred' : 'all'}
+            onChange={(v) => setStarredOnly(v === 'starred')}
+          />
         ) : null}
         {takes.length === 0 && !recording ? (
           <Empty title="No takes yet" body="Tap Record to catch an idea. Every recording for this song is kept here." />

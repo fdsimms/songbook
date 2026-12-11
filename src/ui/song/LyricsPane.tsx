@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { parseLine, transposeKey, transposeLyrics } from '../../core/chords';
 import { editSong } from '../../core/song';
+import { TAP_RESET, tapTempo } from '../../core/timeline';
 import { STATUSES, type Settings, type Song } from '../../core/types';
 import { lastWord, lineSyllables } from '../../core/words';
+import type { Transport } from '../../state/useTransport';
 import { Button, Field, Label, Segmented } from '../kit';
 import { RhymePanel } from './RhymePanel';
 import { STATUS_LABEL } from '../StatusBadge';
@@ -20,11 +22,13 @@ export function LyricsPane({
   change,
   settings,
   updateSettings,
+  transport,
 }: {
   song: Song;
   change: Change;
   settings: Settings;
   updateSettings(changes: Partial<Settings>): Promise<void>;
+  transport: Transport;
 }) {
   const c = useColors();
   const [mode, setMode] = useState<'edit' | 'read'>(song.lyrics.trim() ? 'read' : 'edit');
@@ -38,6 +42,17 @@ export function LyricsPane({
   const currentCount = currentKind === 'lyric' ? lineSyllables(currentLine) : 0;
   const [bpmText, setBpmText] = useState(song.bpm ? String(song.bpm) : '');
   const edit = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
+  // When each Tap tempo tap landed, in seconds; `tapTempo` works the tempo out from the latest.
+  const taps = useRef<number[]>([]);
+  function tapAlong() {
+    const now = Date.now() / 1000;
+    const last = taps.current[taps.current.length - 1];
+    taps.current = last !== undefined && now - last > TAP_RESET ? [now] : [...taps.current.slice(-15), now];
+    const bpm = tapTempo(taps.current);
+    if (bpm === null) return;
+    setBpmText(String(bpm));
+    edit({ bpm });
+  }
 
   return (
     <View style={{ gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
@@ -71,6 +86,15 @@ export function LyricsPane({
             onChange={(v) => edit({ beatsPerBar: Number(v) })}
           />
           {!song.bpm ? <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text> : null}
+        </View>
+        <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
+          <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
+          <Button
+            title={transport.clicking ? 'Stop click' : 'Play click'}
+            icon={transport.clicking ? 'stop.fill' : 'metronome'}
+            disabled={!song.bpm || transport.mode === 'recording'}
+            onPress={() => void (transport.clicking ? transport.stop() : transport.playClick())}
+          />
         </View>
       </View>
 

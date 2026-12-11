@@ -51,9 +51,12 @@ function mergeList<T extends WithId>(base: T[], ours: T[], theirs: T[], mergeIte
 
 function mergeFields<T extends object>(base: T, ours: T, theirs: T, skip: (keyof T)[]): T {
   const out = { ...theirs };
-  for (const key of Object.keys(ours) as (keyof T)[]) {
+  // Base's keys too: an optional field cleared here (a fade set back to none) is a change, not a gap.
+  for (const key of new Set([...Object.keys(ours), ...Object.keys(base)]) as Set<keyof T>) {
     if (skip.includes(key)) continue;
-    out[key] = pick(base[key], ours[key], theirs[key]);
+    const value = pick(base[key], ours[key], theirs[key]);
+    if (value === undefined) delete out[key];
+    else out[key] = value;
   }
   return out;
 }

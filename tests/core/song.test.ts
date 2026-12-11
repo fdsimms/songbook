@@ -90,6 +90,17 @@ describe('parseSong', () => {
     expect(s.tracks[0].clips.map((c) => c.id)).toEqual(['c1']);
   });
 
+  it('reads a clip\'s fades, and leaves off one of none', () => {
+    const s = parseSong(
+      JSON.stringify({
+        id: 'x',
+        takes: [{ id: 't' }],
+        tracks: [{ id: 'tr', clips: [{ id: 'c1', takeId: 't', length: 4, fadeIn: 0.5, fadeOut: 0 }] }],
+      }),
+    );
+    expect(s.tracks[0].clips[0]).toEqual({ id: 'c1', takeId: 't', start: 0, offset: 0, length: 4, fadeIn: 0.5 });
+  });
+
   it('refuses a file with no id', () => {
     expect(() => parseSong('{}')).toThrow();
     expect(() => parseSong('not json')).toThrow();
@@ -100,6 +111,11 @@ describe('summarize', () => {
   it('counts and finds the first line', () => {
     const s = editSong(addTake(newSong('A', NOW), take('a'), NOW), { lyrics: '[Verse]\n[G]Hold [C]on' }, NOW);
     expect(summarize(s)).toMatchObject({ title: 'A', takeCount: 1, trackCount: 0, firstLine: 'Hold on' });
+  });
+
+  it('keeps every sung line for search, chords and section names out', () => {
+    const s = editSong(newSong('A', NOW), { lyrics: '[Verse]\n[G]Hold [C]on\n\n[Chorus]\nLet it [D]go' }, NOW);
+    expect(summarize(s).lyricLines).toEqual(['Hold on', 'Let it go']);
   });
 });
 

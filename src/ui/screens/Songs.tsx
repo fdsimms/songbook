@@ -2,6 +2,7 @@ import { Stack, useIsFocused, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { searchSongs } from '../../core/search';
 import type { SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
@@ -21,12 +22,6 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'done', label: STATUS_LABEL.done },
 ];
 
-function matches(s: SongSummary, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return [s.title, s.firstLine, ...s.tags].some((t) => t.toLowerCase().includes(q));
-}
-
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
@@ -42,7 +37,7 @@ export function Songs() {
   const [busy, setBusy] = useState<'new' | 'idea' | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
-  const shown = useMemo(() => songs.filter((s) => (filter === 'all' || s.status === filter) && matches(s, query)), [songs, filter, query]);
+  const shown = useMemo(() => searchSongs(songs.filter((s) => filter === 'all' || s.status === filter), query), [songs, filter, query]);
 
   useKeyCommands(
     [
@@ -76,7 +71,7 @@ export function Songs() {
       />
       <FlatList
         data={shown}
-        keyExtractor={(s) => s.id}
+        keyExtractor={(m) => m.song.id}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
         contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 + insets.bottom, gap: space.sm, maxWidth: 760, width: '100%', alignSelf: 'center' }}
@@ -106,7 +101,7 @@ export function Songs() {
             <Empty title="No songs match" body="Try other words, or show all songs." />
           )
         }
-        renderItem={({ item }) => <SongRow song={item} onPress={() => router.push({ pathname: '/song/[id]', params: { id: item.id } })} />}
+        renderItem={({ item }) => <SongRow song={item.song} line={item.line} onPress={() => router.push({ pathname: '/song/[id]', params: { id: item.song.id } })} />}
       />
       <View
         style={{
@@ -131,7 +126,8 @@ export function Songs() {
   );
 }
 
-function SongRow({ song, onPress }: { song: SongSummary; onPress: () => void }) {
+/** One song. `line` is a lyric line that matched the search, shown in place of the first line. */
+function SongRow({ song, line, onPress }: { song: SongSummary; line: string | null; onPress: () => void }) {
   const c = useColors();
   return (
     <Pressable
@@ -150,9 +146,9 @@ function SongRow({ song, onPress }: { song: SongSummary; onPress: () => void }) 
       <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>
         {song.title}
       </Text>
-      {song.firstLine ? (
+      {line ?? song.firstLine ? (
         <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.body, fontStyle: 'italic' }}>
-          {song.firstLine}
+          {line ?? song.firstLine}
         </Text>
       ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.xs }}>

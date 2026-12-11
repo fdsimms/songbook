@@ -6,11 +6,15 @@ the songs, and a timeline to line layers up on.
 
 ## What it does
 
-- **Songs** hold lyrics, chords, key, tempo, notes and a status (idea, writing, demo, done).
-- **Takes** are every recording made for a song, like a voice memo list. Star the good ones.
+- **Songs** hold lyrics, chords, key, tempo, notes and a status (idea, writing, demo, done). Search
+  finds a song by its title, tags or any line of its lyrics.
+- **Takes** are every recording made for a song, like a voice memo list. Star the good ones, add a
+  note, and show only the starred ones.
 - **Layers** put takes on tracks along a timeline. Record a new layer while the others play, with a
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
-  volume and left/right, and move, trim or split a clip.
+  volume and left/right, and move, trim (drag an edge), fade in and out, or split a clip.
+- **Metronome**: set the tempo by typing it or with Tap tempo, play the click on its own to practice
+  to, and set how loud it is. The count-in plays even with the metronome off.
 - **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record pass
   after pass: each pass is kept as its own take, the last full one goes on the track, and the clip
   can switch to any other pass.

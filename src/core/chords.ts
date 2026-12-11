@@ -51,13 +51,19 @@ export function stripChords(lyrics: string): string {
 
 /** The first line with words in it, chords out, skipping section headings. */
 export function firstLyricLine(lyrics: string): string {
+  return lyricTextLines(lyrics)[0] ?? '';
+}
+
+/** Every sung line of the lyrics with its chords taken out: no blank lines, no section names. */
+export function lyricTextLines(lyrics: string): string[] {
+  const out: string[] = [];
   for (const raw of lyrics.split('\n')) {
     const line = parseLine(raw);
     if (line.kind !== 'lyric') continue;
     const words = line.segments.map((s) => s.text).join('').replace(/\s+/g, ' ').trim();
-    if (words) return words;
+    if (words) out.push(words);
   }
-  return '';
+  return out;
 }
 
 const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
