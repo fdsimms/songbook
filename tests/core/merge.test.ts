@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { mergeSong } from '../../src/core/merge';
+import { addClip, addTake, editSong, editTake, newSong, removeTake, takeToNewTrack } from '../../src/core/song';
+import type { Song, Take } from '../../src/core/types';
+
+const T0 = new Date(2026, 11, 11, 12);
+const T1 = new Date(2026, 11, 11, 12, 5);
+const T2 = new Date(2026, 11, 11, 12, 6);
+
+function take(id: string): Take {
+  return { id, file: `audio/${id}.m4a`, name: id, duration: 8, recordedAt: T0.toISOString(), starred: false, note: '' };
+}
+
+function base(): Song {
+  return takeToNewTrack(addTake(newSong('Song', T0), take('a'), T0), 'a', T0);
+}
+
+describe('mergeSong', () => {
+  it('keeps lyrics typed on one device and a take recorded on the other', () => {
+    const b = base();
+    const mac = editSong(b, { lyrics: 'new words' }, T1);
+    const phone = addTake(b, take('b'), T2);
+    const merged = mergeSong(b, mac, phone);
+    expect(merged.lyrics).toBe('new words');
+    expect(merged.takes.map((t) => t.id)).toEqual(['a', 'b']);
+    expect(merged.updatedAt).toBe(T2.toISOString());
+  });
+
+  it('is the same whichever side saves second', () => {
+    const b = base();
+    const mac = editSong(b, { lyrics: 'new words', bpm: 80 }, T1);
+    const phone = addTake(editSong(b, { key: 'D' }, T2), take('b'), T2);
+    const one = mergeSong(b, mac, phone);
+    const two = mergeSong(b, phone, mac);
+    expect(one.lyrics).toBe(two.lyrics);
+    expect([one.bpm, one.key]).toEqual([80, 'D']);
+    expect([two.bpm, two.key]).toEqual([80, 'D']);
+    expect(new Set(one.takes.map((t) => t.id))).toEqual(new Set(two.takes.map((t) => t.id)));
+  });
+
+  it('removes what one side removed, along with its clips', () => {
+    const b = base();
+    const ours = editSong(b, { title: 'Renamed' }, T1);
+    const theirs = removeTake(b, 'a', T2);
+    const merged = mergeSong(b, ours, theirs);
+    expect(merged.title).toBe('Renamed');
+    expect(merged.takes).toEqual([]);
+    expect(merged.tracks[0].clips).toEqual([]);
+  });
+
+  it('keeps a take changed here that the other side removed', () => {
+    const b = base();
+    const ours = editTake(b, 'a', { starred: true }, T1);
+    const theirs = removeTake(b, 'a', T2);
+    expect(mergeSong(b, ours, theirs).takes.map((t) => t.id)).toEqual(['a']);
+  });
+
+  it('merges clips inside a track by id', () => {
+    const b = addTake(base(), take('b'), T0);
+    const trackId = b.tracks[0].id;
+    const ours = addClip(b, trackId, { id: 'c-ours', takeId: 'b', start: 4, offset: 0, length: 2 }, T1);
+    const theirs = addClip(b, trackId, { id: 'c-theirs', takeId: 'b', start: 8, offset: 0, length: 2 }, T2);
+    const ids = mergeSong(b, ours, theirs).tracks[0].clips.map((c) => c.id);
+    expect(ids).toHaveLength(3);
+    expect(ids).toContain('c-ours');
+    expect(ids).toContain('c-theirs');
+  });
+});

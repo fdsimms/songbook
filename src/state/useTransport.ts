@@ -1,0 +1,301 @@
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { SongAudio, type FinishedRecording, type NativeClip, type NativeMix } from '../../modules/song-audio';
+import { newId } from '../core/id';
+import { addClip, addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
+import { clicksFor, mixOf, placeRecording, recordingDelay, scheduleOf, songLength, type ScheduledClip } from '../core/timeline';
+import type { Settings, Song, Take } from '../core/types';
+import type { Storage } from './storage';
+
+/**
+ * The transport for one song screen: playing the arrangement or one take, and recording a take or a
+ * new layer. The engine (modules/song-audio) is one for the whole app; this decides what it plays and,
+ * when a recording ends, turns it into a take (and a clip, for a layer) with src/core's functions.
+ */
+
+export type Mode = 'stopped' | 'playing' | 'recording';
+
+/** What is being recorded: a take on its own, or a layer on a track (null makes a new track). */
+type Target = { kind: 'take' } | { kind: 'layer'; trackId: string | null; from: number };
+
+/** What is playing: the whole arrangement, or one take. */
+type Playing = { kind: 'song' } | { kind: 'take'; takeId: string; until: number };
+
+export const NO_ENGINE = 'Recording and playback work in the iPhone and Mac app, not in this preview.';
+const NO_MICROPHONE = "Songbook can't use the microphone. Turn it on in the Settings app, under Songbook.";
+
+export interface Transport {
+  mode: Mode;
+  /** The playhead: where playback is now, or where it will start. */
+  position: number;
+  setPosition(t: number): void;
+  /** The microphone's level, 0 to 1, while recording. */
+  level: number;
+  /** The take playing on its own, if one is. */
+  playingTakeId: string | null;
+  /** The track a layer is being recorded onto ('new' for a new one), while recording one. */
+  recordingTrack: string | 'new' | null;
+  /** The last thing that went wrong, for the screen to show. */
+  message: string | null;
+  clearMessage(): void;
+  available: boolean;
+  playSong(from?: number): Promise<void>;
+  playTake(take: Take): Promise<void>;
+  recordTake(): Promise<void>;
+  recordLayer(trackId: string | null): Promise<void>;
+  stop(): Promise<void>;
+}
+
+function describe(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+export function useTransport(args: {
+  song: Song | null;
+  change(fn: (s: Song) => Song, opts?: { now?: boolean }): void;
+  storage: Storage | null;
+  settings: Settings;
+}): Transport {
+  const engine = SongAudio;
+  const { song, change, storage, settings } = args;
+  const [mode, setMode] = useState<Mode>('stopped');
+  const [position, setPosition] = useState(0);
+  const [level, setLevel] = useState(0);
+  const [message, setMessage] = useState<string | null>(null);
+  const [playingTakeId, setPlayingTakeId] = useState<string | null>(null);
+  const [recordingTrack, setRecordingTrack] = useState<string | 'new' | null>(null);
+
+  // The latest of everything, for callbacks that outlive a render (the poll, engine events).
+  const latest = useRef({ song, storage, settings, change, mode });
+  latest.current = { song, storage, settings, change, mode };
+  const loadedKey = useRef<string | null>(null);
+  const target = useRef<Target | null>(null);
+  const playing = useRef<Playing | null>(null);
+  const stopping = useRef(false);
+
+  /** Loads clips into the engine unless they're what it already holds. */
+  const load = useCallback(
+    async (clips: ScheduledClip[], mix: NativeMix[]) => {
+      const { song: s, storage: st } = latest.current;
+      if (!engine || !s || !st) return;
+      const native: NativeClip[] = clips.map((c) => ({ ...c, path: st.library.path(s.id, c.file) }));
+      const key = JSON.stringify(native);
+      if (key === loadedKey.current) {
+        await engine.setMix(mix);
+        return;
+      }
+      for (const path of new Set(native.map((c) => c.path))) await st.ensureDownloaded(path);
+      await engine.load(native, mix);
+      loadedKey.current = key;
+    },
+    [engine],
+  );
+
+  const finish = useCallback(async (result: FinishedRecording, t: Target) => {
+    const { song: s, storage: st, settings: set, change: apply } = latest.current;
+    if (!s || !st) return;
+    const now = new Date();
+    const take = await st.library.importRecording(s.id, result.path, result.duration, nextTakeName(s), now);
+    if (t.kind === 'take') {
+      apply((cur) => addTake(cur, take, now), { now: true });
+      return;
+    }
+    const placed = placeRecording({
+      firstSampleAt: result.firstSampleAt,
+      duration: result.duration,
+      from: t.from,
+      delay: recordingDelay(result, set),
+    });
+    apply(
+      (cur) => {
+        let next = addTake(cur, take, now);
+        let trackId = t.trackId && next.tracks.some((tr) => tr.id === t.trackId) ? t.trackId : null;
+        if (!trackId) {
+          const track = newTrack(nextTrackName(next), now);
+          next = addTrack(next, track, now);
+          trackId = track.id;
+        }
+        return placed ? addClip(next, trackId, { id: newId(now), takeId: take.id, ...placed }, now) : next;
+      },
+      { now: true },
+    );
+  }, []);
+
+  const stop = useCallback(async () => {
+    if (!engine || stopping.current) return;
+    stopping.current = true;
+    try {
+      const result = await engine.stop();
+      const t = target.current;
+      const what = playing.current;
+      const p = engine.position();
+      target.current = null;
+      playing.current = null;
+      setMode('stopped');
+      setLevel(0);
+      setPlayingTakeId(null);
+      setRecordingTrack(null);
+      deactivateKeepAwake('recording');
+      if (t?.kind === 'layer') setPosition(t.from);
+      else if (what?.kind === 'song') setPosition(Math.max(0, p));
+      if (result && t) await finish(result, t);
+    } catch (e) {
+      setMessage(`Couldn't save the recording. ${describe(e)}`);
+    } finally {
+      stopping.current = false;
+    }
+  }, [engine, finish]);
+
+  const ensureMicrophone = useCallback(async (): Promise<boolean> => {
+    if (!engine) return false;
+    const ok = await engine.requestMicrophone();
+    if (!ok) setMessage(NO_MICROPHONE);
+    return ok;
+  }, [engine]);
+
+  const playSong = useCallback(
+    async (from?: number) => {
+      const { song: s, settings: set } = latest.current;
+      if (!engine || !s) return setMessage(NO_ENGINE);
+      try {
+        if (latest.current.mode !== 'stopped') await stop();
+        const start = from ?? position;
+        const at = start >= songLength(s) - 0.05 ? 0 : start;
+        await load(scheduleOf(s), mixOf(s));
+        const { clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, from: at, until: songLength(s), countInBars: 0, metronome: set.metronome });
+        playing.current = { kind: 'song' };
+        await engine.play(at, clicks);
+        setPosition(at);
+        setMode('playing');
+      } catch (e) {
+        setMessage(`Couldn't play the song. ${describe(e)}`);
+      }
+    },
+    [engine, load, position, stop],
+  );
+
+  const playTake = useCallback(
+    async (take: Take) => {
+      if (!engine) return setMessage(NO_ENGINE);
+      try {
+        if (latest.current.mode !== 'stopped') await stop();
+        await load([{ trackId: 'take', file: take.file, start: 0, offset: 0, length: take.duration }], [{ trackId: 'take', gain: 1, pan: 0 }]);
+        playing.current = { kind: 'take', takeId: take.id, until: take.duration };
+        await engine.play(0, []);
+        setPlayingTakeId(take.id);
+        setMode('playing');
+      } catch (e) {
+        setMessage(`Couldn't play ${take.name}. ${describe(e)}`);
+      }
+    },
+    [engine, load, stop],
+  );
+
+  const recordTake = useCallback(async () => {
+    if (!engine) return setMessage(NO_ENGINE);
+    try {
+      if (latest.current.mode !== 'stopped') await stop();
+      if (!(await ensureMicrophone())) return;
+      await load([], []);
+      target.current = { kind: 'take' };
+      await engine.record(0, []);
+      void activateKeepAwakeAsync('recording');
+      setMode('recording');
+    } catch (e) {
+      target.current = null;
+      setMessage(`Couldn't start recording. ${describe(e)}`);
+    }
+  }, [engine, ensureMicrophone, load, stop]);
+
+  const recordLayer = useCallback(
+    async (trackId: string | null) => {
+      const { song: s, settings: set } = latest.current;
+      if (!engine || !s) return setMessage(NO_ENGINE);
+      try {
+        if (latest.current.mode !== 'stopped') await stop();
+        if (!(await ensureMicrophone())) return;
+        await load(scheduleOf(s), mixOf(s));
+        const from = position;
+        const { startAt, clicks } = clicksFor({
+          bpm: s.bpm,
+          beatsPerBar: s.beatsPerBar,
+          from,
+          // Clicks for up to ten minutes past the end; a take longer than that goes on without them.
+          until: Math.max(songLength(s), from) + 600,
+          countInBars: set.countInBars,
+          metronome: set.metronome,
+        });
+        target.current = { kind: 'layer', trackId, from };
+        playing.current = { kind: 'song' };
+        await engine.record(startAt, clicks);
+        void activateKeepAwakeAsync('recording');
+        setRecordingTrack(trackId ?? 'new');
+        setMode('recording');
+      } catch (e) {
+        target.current = null;
+        setMessage(`Couldn't start recording. ${describe(e)}`);
+      }
+    },
+    [engine, ensureMicrophone, load, position, stop],
+  );
+
+  // The playhead follows the engine while it runs; playback stops by itself at the end.
+  useEffect(() => {
+    if (!engine || mode === 'stopped') return;
+    const id = setInterval(() => {
+      const p = engine.position();
+      const what = playing.current;
+      if (mode === 'recording' || what?.kind === 'song') setPosition(p);
+      const { song: s } = latest.current;
+      if (mode === 'playing' && what?.kind === 'song' && s && p > songLength(s) + 0.3) void stop();
+      if (mode === 'playing' && what?.kind === 'take' && p > what.until + 0.2) void stop();
+    }, 50);
+    return () => clearInterval(id);
+  }, [engine, mode, stop]);
+
+  // Mute, solo and volume changes reach the engine while it plays.
+  const mixKey = song ? JSON.stringify(mixOf(song)) : '';
+  useEffect(() => {
+    if (!engine || !song || mode === 'stopped' || playing.current?.kind !== 'song') return;
+    void engine.setMix(mixOf(song));
+    // Only the mix matters here, not the rest of the song.
+  }, [engine, mixKey, mode]);
+
+  useEffect(() => {
+    if (!engine) return;
+    const a = engine.addListener('onLevel', (e) => setLevel(e.level));
+    const b = engine.addListener('onStopped', (e) => {
+      void stop().then(() =>
+        setMessage(e.reason === 'interrupted' ? 'Recording stopped because another app needed the sound (a call, say). What was recorded is saved.' : 'Playback stopped because headphones were connected or disconnected.'),
+      );
+    });
+    return () => {
+      a.remove();
+      b.remove();
+    };
+  }, [engine, stop]);
+
+  // Leaving the song stops the engine (and saves a recording in progress).
+  const stopRef = useRef(stop);
+  stopRef.current = stop;
+  useEffect(() => () => void stopRef.current(), []);
+
+  return {
+    mode,
+    position,
+    setPosition: (t: number) => {
+      if (mode === 'stopped') setPosition(Math.max(0, t));
+    },
+    level,
+    playingTakeId,
+    recordingTrack,
+    message,
+    clearMessage: () => setMessage(null),
+    available: !!engine,
+    playSong,
+    playTake,
+    recordTake,
+    recordLayer,
+    stop,
+  };
+}

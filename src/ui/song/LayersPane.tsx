@@ -1,0 +1,589 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, Platform, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { newId } from '../../core/id';
+import { addTrack, editTrack, newTrack, nextTrackName, removeClip, removeTrack, replaceClip } from '../../core/song';
+import { barBeat, formatTenths, formatTime, moveClip, rulerStep, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
+import type { Clip, Settings, Song, Track } from '../../core/types';
+import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
+import type { Storage } from '../../state/storage';
+import type { Transport } from '../../state/useTransport';
+import { Body, Button, Card, Field, Icon, IconButton, Label, Slider, tap } from '../kit';
+import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
+import { Waveform } from '../Waveform';
+
+type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
+type Selection = { kind: 'clip'; id: string } | { kind: 'track'; id: string } | null;
+
+const HEADER_W = 132;
+const ROW_H = 64;
+const RULER_H = 28;
+const MIN_PPS = 4;
+const MAX_PPS = 200;
+
+/**
+ * The layered arrangement: one row per track, each clip drawn where it plays, a playhead, and the
+ * transport. Recording goes onto the track whose record button is on (or a new track), from the
+ * playhead, after the count-in. Tap the ruler or an empty spot to move the playhead; tap a clip or a
+ * track's name for its controls below.
+ */
+export function LayersPane({
+  song,
+  change,
+  transport,
+  storage,
+  settings,
+  updateSettings,
+}: {
+  song: Song;
+  change: Change;
+  transport: Transport;
+  storage: Storage | null;
+  settings: Settings;
+  updateSettings(changes: Partial<Settings>): Promise<void>;
+}) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const [pps, setPps] = useState(24);
+  const [selection, setSelection] = useState<Selection>(null);
+  const [armed, setArmed] = useState<string | 'new'>('new');
+  const [viewW, setViewW] = useState(300);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const scrollX = useRef(0);
+  const recordFrom = useRef(0);
+
+  const recording = transport.mode === 'recording';
+  const running = transport.mode !== 'stopped';
+  const end = songLength(song);
+  const shownEnd = Math.max(end, recording ? transport.position : 0);
+  const width = Math.max(viewW, (shownEnd + 30) * pps);
+  const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
+
+  // A deleted track can't stay armed.
+  useEffect(() => {
+    if (armed !== 'new' && !song.tracks.some((t) => t.id === armed)) setArmed('new');
+  }, [armed, song.tracks]);
+
+  // Keep the playhead in view while it runs.
+  useEffect(() => {
+    if (!running) return;
+    const x = transport.position * pps;
+    if (x > scrollX.current + viewW * 0.85 || x < scrollX.current) {
+      scroll.current?.scrollTo({ x: Math.max(0, x - viewW * 0.2), animated: false });
+    }
+  }, [running, transport.position, pps, viewW]);
+
+  const selectedClip = selection?.kind === 'clip' ? song.tracks.flatMap((t) => t.clips).find((cl) => cl.id === selection.id) ?? null : null;
+  const selectedTrack = selection?.kind === 'track' ? song.tracks.find((t) => t.id === selection.id) ?? null : null;
+
+  function startRecording() {
+    recordFrom.current = transport.position;
+    setSelection(null);
+    void transport.recordLayer(armedTrack ? armedTrack.id : null);
+  }
+
+  const lanes = [...song.tracks.map((t, i) => ({ track: t as Track | null, index: i })), { track: null, index: song.tracks.length }];
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: space.lg }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingBottom: space.sm }}>
+          <Button
+            title="Add track"
+            icon="plus"
+            kind="ghost"
+            disabled={running}
+            onPress={() => change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true })}
+          />
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <IconButton icon="minus.magnifyingglass" label="Zoom out" onPress={() => setPps((p) => Math.max(MIN_PPS, p / 1.5))} fallback="−" />
+            <IconButton icon="plus.magnifyingglass" label="Zoom in" onPress={() => setPps((p) => Math.min(MAX_PPS, p * 1.5))} fallback="+" />
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
+          {/* Track names and their buttons, beside the scrolling timeline. */}
+          <View style={{ width: HEADER_W, borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
+            <View style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border }} />
+            {lanes.map(({ track, index }) =>
+              track ? (
+                <TrackHeader
+                  key={track.id}
+                  track={track}
+                  color={trackColors[index % trackColors.length]}
+                  selected={selection?.kind === 'track' && selection.id === track.id}
+                  armed={armed === track.id}
+                  disabled={recording}
+                  onSelect={() => setSelection(selection?.kind === 'track' && selection.id === track.id ? null : { kind: 'track', id: track.id })}
+                  onArm={() => setArmed(armed === track.id ? 'new' : track.id)}
+                  onMute={() => change((s) => editTrack(s, track.id, { muted: !track.muted }, new Date()))}
+                  onSolo={() => change((s) => editTrack(s, track.id, { solo: !track.solo }, new Date()))}
+                />
+              ) : (
+                <NewTrackHeader key="new" armed={armed === 'new'} disabled={recording} onArm={() => setArmed('new')} />
+              ),
+            )}
+          </View>
+
+          <ScrollView
+            ref={scroll}
+            horizontal
+            onLayout={(e) => setViewW(e.nativeEvent.layout.width)}
+            onScroll={(e) => {
+              scrollX.current = e.nativeEvent.contentOffset.x;
+            }}
+            scrollEventThrottle={32}
+            style={{ flex: 1 }}
+          >
+            <View style={{ width }}>
+              <Ruler width={width} pps={pps} onSeek={(t) => !running && transport.setPosition(t)} />
+              {lanes.map(({ track, index }) => (
+                <Pressable
+                  key={track?.id ?? 'new'}
+                  accessibilityLabel={track ? `${track.name} timeline` : 'New track timeline'}
+                  onPress={(e) => {
+                    if (!running) transport.setPosition(e.nativeEvent.locationX / pps);
+                    setSelection(null);
+                  }}
+                  style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: index % 2 ? c.bg : c.surface }}
+                >
+                  {track
+                    ? track.clips.map((clip) => (
+                        <ClipBlock
+                          key={clip.id}
+                          song={song}
+                          clip={clip}
+                          pps={pps}
+                          color={trackColors[index % trackColors.length]}
+                          dim={track.muted || (song.tracks.some((t) => t.solo) && !track.solo)}
+                          selected={selection?.kind === 'clip' && selection.id === clip.id}
+                          storage={storage}
+                          onPress={() => !recording && setSelection({ kind: 'clip', id: clip.id })}
+                        />
+                      ))
+                    : null}
+                  {recording && (transport.recordingTrack === (track?.id ?? 'new')) ? (
+                    <View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        top: 4,
+                        bottom: 4,
+                        left: recordFrom.current * pps,
+                        width: Math.max(2, (transport.position - recordFrom.current) * pps),
+                        borderRadius: 6,
+                        backgroundColor: c.record,
+                        opacity: 0.35,
+                      }}
+                    />
+                  ) : null}
+                </Pressable>
+              ))}
+              <View
+                pointerEvents="none"
+                style={{ position: 'absolute', top: 0, bottom: 0, left: transport.position * pps - 1, width: 2, backgroundColor: c.playhead }}
+              />
+            </View>
+          </ScrollView>
+        </View>
+
+        {song.tracks.length === 0 ? (
+          <View style={{ padding: space.lg, gap: space.xs }}>
+            <Body>Record the first layer, or add a take from the Takes tab.</Body>
+            <Body soft>Then record over it: each new layer plays along with the ones before it. Use headphones so the microphone only hears you.</Body>
+          </View>
+        ) : null}
+
+        <View style={{ padding: space.lg }}>
+          {selectedClip ? (
+            <ClipPanel song={song} clip={selectedClip} change={change} position={transport.position} onDone={() => setSelection(null)} disabled={running} />
+          ) : selectedTrack ? (
+            <TrackPanel track={selectedTrack} change={change} onDone={() => setSelection(null)} disabled={running} />
+          ) : null}
+        </View>
+      </ScrollView>
+
+      <LayerTransport
+        song={song}
+        transport={transport}
+        bottom={insets.bottom}
+        armedName={armedTrack ? armedTrack.name : 'a new track'}
+        metronome={settings.metronome}
+        onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
+        onRecord={startRecording}
+      />
+    </View>
+  );
+}
+
+function TrackHeader({
+  track,
+  color,
+  selected,
+  armed,
+  disabled,
+  onSelect,
+  onArm,
+  onMute,
+  onSolo,
+}: {
+  track: Track;
+  color: string;
+  selected: boolean;
+  armed: boolean;
+  disabled: boolean;
+  onSelect: () => void;
+  onArm: () => void;
+  onMute: () => void;
+  onSolo: () => void;
+}) {
+  const c = useColors();
+  return (
+    <View style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, paddingHorizontal: space.sm, justifyContent: 'center', gap: 2, backgroundColor: selected ? c.fill : undefined }}>
+      <Pressable onPress={onSelect} accessibilityRole="button" accessibilityLabel={`${track.name}, track settings`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+        <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+          {track.name}
+        </Text>
+      </Pressable>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <IconButton
+          icon={track.muted ? 'speaker.slash.fill' : 'speaker.wave.2'}
+          label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
+          color={track.muted ? c.danger : c.inkSoft}
+          diameter={34}
+          onPress={onMute}
+          fallback={track.muted ? '🔇' : '🔈'}
+        />
+        <IconButton
+          icon={track.solo ? 'headphones.circle.fill' : 'headphones'}
+          label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
+          color={track.solo ? c.accent : c.inkSoft}
+          diameter={34}
+          onPress={onSolo}
+          fallback="🎧"
+        />
+        <IconButton
+          icon={armed ? 'record.circle.fill' : 'record.circle'}
+          label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
+          color={armed ? c.record : c.inkFaint}
+          diameter={34}
+          disabled={disabled}
+          onPress={onArm}
+          fallback={armed ? '●' : '○'}
+        />
+      </View>
+    </View>
+  );
+}
+
+function NewTrackHeader({ armed, disabled, onArm }: { armed: boolean; disabled: boolean; onArm: () => void }) {
+  const c = useColors();
+  return (
+    <View style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, paddingHorizontal: space.sm, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+      <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>New track</Text>
+      <IconButton
+        icon={armed ? 'record.circle.fill' : 'record.circle'}
+        label={armed ? 'Recording goes on a new track' : 'Record on a new track'}
+        color={armed ? c.record : c.inkFaint}
+        diameter={34}
+        disabled={disabled}
+        onPress={onArm}
+        fallback={armed ? '●' : '○'}
+      />
+    </View>
+  );
+}
+
+function Ruler({ width, pps, onSeek }: { width: number; pps: number; onSeek: (t: number) => void }) {
+  const c = useColors();
+  const step = rulerStep(pps);
+  const marks: number[] = [];
+  for (let t = 0; t * pps < width; t += step) marks.push(t);
+  return (
+    <Pressable
+      accessibilityLabel="Timeline ruler. Tap to move the playhead."
+      onPress={(e) => onSeek(e.nativeEvent.locationX / pps)}
+      style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.surface }}
+    >
+      {marks.map((t) => (
+        <View key={t} pointerEvents="none" style={{ position: 'absolute', left: t * pps, top: 0, bottom: 0, borderLeftWidth: 1, borderLeftColor: c.border, paddingLeft: 3, justifyContent: 'center' }}>
+          <Text style={{ color: c.inkFaint, fontSize: size.tiny, ...tabular }}>{formatTime(t)}</Text>
+        </View>
+      ))}
+    </Pressable>
+  );
+}
+
+function ClipBlock({
+  song,
+  clip,
+  pps,
+  color,
+  dim,
+  selected,
+  storage,
+  onPress,
+}: {
+  song: Song;
+  clip: Clip;
+  pps: number;
+  color: string;
+  dim: boolean;
+  selected: boolean;
+  storage: Storage | null;
+  onPress: () => void;
+}) {
+  const c = useColors();
+  const take = song.takes.find((t) => t.id === clip.takeId);
+  const path = storage && take ? storage.library.path(song.id, take.file) : null;
+  const peaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
+  const w = Math.max(4, clip.length * pps);
+  return (
+    <Pressable
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={`${take?.name ?? 'Clip'} at ${formatTenths(clip.start)}`}
+      style={{
+        position: 'absolute',
+        top: 4,
+        bottom: 4,
+        left: clip.start * pps,
+        width: w,
+        borderRadius: 6,
+        borderWidth: selected ? 2 : 1,
+        borderColor: selected ? c.ink : color,
+        backgroundColor: color + '33',
+        overflow: 'hidden',
+        opacity: dim ? 0.4 : 1,
+      }}
+    >
+      <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.tiny, fontWeight: weight.medium, paddingHorizontal: 4, paddingTop: 1 }}>
+        {take?.name ?? ''}
+      </Text>
+      <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={clip.offset} length={clip.length} width={w - 4} height={ROW_H - 30} color={color} />
+    </Pressable>
+  );
+}
+
+const noDownload = async () => undefined;
+
+function NudgeRow({ label, value, buttons }: { label: string; value: string; buttons: { title: string; onPress: () => void; label: string }[] }) {
+  const c = useColors();
+  return (
+    <View style={{ gap: space.xs }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
+        <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{value}</Text>
+      </View>
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        {buttons.map((b) => (
+          <Button key={b.title} title={b.title} accessibilityLabel={b.label} onPress={b.onPress} style={{ flex: 1, paddingHorizontal: space.xs }} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** Moving, trimming and splitting one clip, in small steps so a layer can be lined up by ear. */
+function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: Song; clip: Clip; change: Change; position: number; onDone: () => void; disabled: boolean }) {
+  const c = useColors();
+  const take = song.takes.find((t) => t.id === clip.takeId);
+  if (!take) return null;
+  const set = (next: Clip) => change((s) => replaceClip(s, next, new Date()));
+  const canSplit = !!splitClip(clip, position, 'x');
+  return (
+    <Card style={{ padding: space.lg, gap: space.lg }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Label>Clip</Label>
+          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>
+            {take.name}
+          </Text>
+        </View>
+        <IconButton icon="xmark.circle.fill" label="Close" color={c.inkFaint} onPress={onDone} fallback="×" />
+      </View>
+      <NudgeRow
+        label="Starts at"
+        value={formatTenths(clip.start) + ` (${clip.start.toFixed(2)} s)`}
+        buttons={[
+          { title: '−0.1 s', label: 'Move earlier by a tenth of a second', onPress: () => set(moveClip(clip, -0.1)) },
+          { title: '−0.01', label: 'Move earlier by a hundredth of a second', onPress: () => set(moveClip(clip, -0.01)) },
+          { title: '+0.01', label: 'Move later by a hundredth of a second', onPress: () => set(moveClip(clip, 0.01)) },
+          { title: '+0.1 s', label: 'Move later by a tenth of a second', onPress: () => set(moveClip(clip, 0.1)) },
+        ]}
+      />
+      <NudgeRow
+        label="Front edge"
+        value={`${clip.offset.toFixed(1)} s trimmed`}
+        buttons={[
+          { title: '−1 s', label: 'Bring back a second at the front', onPress: () => set(trimStart(clip, -1)) },
+          { title: '−0.1 s', label: 'Bring back a tenth of a second at the front', onPress: () => set(trimStart(clip, -0.1)) },
+          { title: '+0.1 s', label: 'Trim a tenth of a second off the front', onPress: () => set(trimStart(clip, 0.1)) },
+          { title: '+1 s', label: 'Trim a second off the front', onPress: () => set(trimStart(clip, 1)) },
+        ]}
+      />
+      <NudgeRow
+        label="Back edge"
+        value={`${Math.max(0, take.duration - clip.offset - clip.length).toFixed(1)} s trimmed`}
+        buttons={[
+          { title: '−1 s', label: 'Trim a second off the end', onPress: () => set(trimEnd(clip, take, -1)) },
+          { title: '−0.1 s', label: 'Trim a tenth of a second off the end', onPress: () => set(trimEnd(clip, take, -0.1)) },
+          { title: '+0.1 s', label: 'Bring back a tenth of a second at the end', onPress: () => set(trimEnd(clip, take, 0.1)) },
+          { title: '+1 s', label: 'Bring back a second at the end', onPress: () => set(trimEnd(clip, take, 1)) },
+        ]}
+      />
+      <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
+        <Button title="Move to playhead" icon="arrow.right.to.line" disabled={disabled} onPress={() => set({ ...clip, start: Math.max(0, position) })} />
+        <Button
+          title="Split at playhead"
+          icon="scissors"
+          disabled={disabled || !canSplit}
+          onPress={() => {
+            const parts = splitClip(clip, position, newId());
+            if (!parts) return;
+            change((s) => {
+              const track = s.tracks.find((t) => t.clips.some((x) => x.id === clip.id));
+              if (!track) return s;
+              const tracks = s.tracks.map((t) => (t.id === track.id ? { ...t, clips: t.clips.flatMap((x) => (x.id === clip.id ? parts : [x])) } : t));
+              return { ...s, tracks, updatedAt: new Date().toISOString() };
+            }, { now: true });
+          }}
+        />
+        <Button
+          title="Remove clip"
+          icon="trash"
+          kind="danger"
+          disabled={disabled}
+          onPress={() => {
+            change((s) => removeClip(s, clip.id, new Date()), { now: true });
+            onDone();
+          }}
+        />
+      </View>
+      <Body soft>Removing a clip keeps its take in the Takes tab.</Body>
+    </Card>
+  );
+}
+
+function TrackPanel({ track, change, onDone, disabled }: { track: Track; change: Change; onDone: () => void; disabled: boolean }) {
+  const c = useColors();
+  const [volume, setVolume] = useState(track.volume);
+  const [pan, setPan] = useState(track.pan);
+  useEffect(() => setVolume(track.volume), [track.volume]);
+  useEffect(() => setPan(track.pan), [track.pan]);
+  const edit = (changes: Parameters<typeof editTrack>[2]) => change((s) => editTrack(s, track.id, changes, new Date()));
+
+  function confirmDelete() {
+    const remove = () => {
+      change((s) => removeTrack(s, track.id, new Date()), { now: true });
+      onDone();
+    };
+    if (Platform.OS === 'web') return remove();
+    Alert.alert(`Delete ${track.name}?`, 'Its takes stay in the Takes tab.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: remove },
+    ]);
+  }
+
+  return (
+    <Card style={{ padding: space.lg, gap: space.lg }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Label>Track</Label>
+        <IconButton icon="xmark.circle.fill" label="Close" color={c.inkFaint} onPress={onDone} fallback="×" />
+      </View>
+      <Field label="Name" value={track.name} onChangeText={(name) => edit({ name })} />
+      <View style={{ gap: space.xs }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Volume</Text>
+          <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{Math.round(volume * 100)}%</Text>
+        </View>
+        <Slider label="Volume" value={volume} onChange={setVolume} onDone={(v) => edit({ volume: v })} />
+      </View>
+      <View style={{ gap: space.xs }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Left and right</Text>
+          <Text style={{ color: c.ink, fontSize: size.small }}>{Math.abs(pan) < 0.05 ? 'Center' : pan < 0 ? `${Math.round(-pan * 100)}% left` : `${Math.round(pan * 100)}% right`}</Text>
+        </View>
+        <Slider label="Left and right" value={pan} min={-1} max={1} onChange={setPan} onDone={(v) => edit({ pan: Math.abs(v) < 0.05 ? 0 : v })} />
+      </View>
+      <View style={{ flexDirection: 'row' }}>
+        <Button title="Delete track" icon="trash" kind="danger" disabled={disabled} onPress={confirmDelete} />
+      </View>
+    </Card>
+  );
+}
+
+function LayerTransport({
+  song,
+  transport,
+  bottom,
+  armedName,
+  metronome,
+  onMetronome,
+  onRecord,
+}: {
+  song: Song;
+  transport: Transport;
+  bottom: number;
+  armedName: string;
+  metronome: boolean;
+  onMetronome: () => void;
+  onRecord: () => void;
+}) {
+  const c = useColors();
+  const running = transport.mode !== 'stopped';
+  const recording = transport.mode === 'recording';
+  const counting = recording && transport.position < 0;
+  const bb = barBeat(transport.position, song.bpm, song.beatsPerBar);
+  return (
+    <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(bottom, space.sm), gap: space.xs }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+        <IconButton icon="backward.end.fill" label="Back to the start" disabled={running} onPress={() => transport.setPosition(0)} fallback="⏮" />
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: recording ? c.record : c.ink, fontSize: 22, fontWeight: weight.semibold, ...tabular }}>
+            {counting ? 'Count-in' : formatTenths(Math.max(0, transport.position))}
+          </Text>
+          {bb && !counting ? <Text style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Bar {bb.replace('.', ', beat ')}</Text> : null}
+        </View>
+        <IconButton
+          icon="metronome"
+          label={metronome ? 'Turn the metronome off' : 'Turn the metronome on'}
+          color={metronome && song.bpm ? c.accent : c.inkFaint}
+          background={metronome && song.bpm ? c.fill : undefined}
+          onPress={onMetronome}
+          fallback="♩"
+        />
+        <IconButton
+          icon={running && !recording ? 'stop.fill' : 'play.fill'}
+          label={running && !recording ? 'Stop' : 'Play'}
+          color={c.onAccent}
+          background={c.accent}
+          diameter={48}
+          disabled={recording}
+          onPress={() => (running ? void transport.stop() : void transport.playSong())}
+          fallback={running ? '■' : '▶'}
+        />
+        <IconButton
+          icon={recording ? 'stop.fill' : 'record.circle.fill'}
+          label={recording ? 'Stop recording' : `Record on ${armedName}`}
+          color={recording ? c.onRecord : c.record}
+          background={recording ? c.record : c.fill}
+          diameter={48}
+          disabled={running && !recording}
+          onPress={() => (recording ? void transport.stop() : onRecord())}
+          fallback={recording ? '■' : '●'}
+        />
+      </View>
+      {!running ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          <Icon name="record.circle" color={c.record} size={12} fallback="●" />
+          <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>Records on {armedName}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}

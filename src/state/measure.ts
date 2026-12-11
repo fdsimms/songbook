@@ -1,0 +1,39 @@
+import { SongAudio } from '../../modules/song-audio';
+import { MEASURE_BPM, MEASURE_CLICKS, extraFromMeasured, measureDelay } from '../core/delay';
+import type { OutputKind } from '../core/types';
+import type { Storage } from './storage';
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export type MeasureResult =
+  | { ok: true; output: OutputKind; measured: number; extra: number }
+  | { ok: false; reason: string };
+
+/**
+ * Plays a few clicks and records them (src/core/delay.ts says how the delay is worked out from that).
+ * Takes about six seconds. The temporary recording is deleted afterward.
+ */
+export async function measureRecordingDelay(storage: Storage): Promise<MeasureResult> {
+  const engine = SongAudio;
+  if (!engine) return { ok: false, reason: 'Measuring works in the iPhone and Mac app.' };
+  if (!(await engine.requestMicrophone())) {
+    return { ok: false, reason: "Songbook can't use the microphone. Turn it on in the Settings app, under Songbook." };
+  }
+  const beat = 60 / MEASURE_BPM;
+  const clicks = Array.from({ length: MEASURE_CLICKS }, (_, i) => ({ time: 0.6 + i * beat, accent: true }));
+  await engine.load([], []);
+  await engine.record(0, clicks);
+  await wait((clicks[clicks.length - 1].time + 1) * 1000);
+  const result = await engine.stop();
+  if (!result) return { ok: false, reason: 'Nothing was recorded. Try again.' };
+  try {
+    const envelope = await engine.peaks(result.path, 0.001);
+    const measured = measureDelay({ envelope, bucket: 0.001, firstSampleAt: result.firstSampleAt, clicks: clicks.map((c) => c.time) });
+    if (measured === null) {
+      return { ok: false, reason: "Couldn't hear the clicks clearly. Turn the volume up, find a quiet spot, and try again." };
+    }
+    return { ok: true, output: result.output, measured, extra: extraFromMeasured(measured, result) };
+  } finally {
+    await storage.files.remove(result.path).catch(() => undefined);
+  }
+}

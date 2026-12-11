@@ -1,0 +1,152 @@
+import ExpoModulesCore
+import Foundation
+
+/// The songs folder, read and written for src/native/files.ts (which implements `Files`,
+/// src/core/library.ts).
+///
+/// When iCloud is on, the folder is the app's iCloud Drive container (`Documents/`, which shows as
+/// "Songbook" in Files and Finder), so the iPhone and the Mac see the same songs. Files there have to
+/// be read and written through `NSFileCoordinator`, or a write can land while iCloud is replacing the
+/// file with the other device's copy. A file the other device made may not be downloaded yet: a
+/// coordinated read waits for it, and `ensureDownloaded` fetches one ahead of playback.
+///
+/// Paths in and out are plain absolute paths, never file:// URLs. Everything runs off the main queue.
+public class SongFilesModule: Module {
+  public func definition() -> ModuleDefinition {
+    Name("SongFiles")
+
+    /// The app's own Documents folder, and the iCloud Drive one when this device is signed in to iCloud
+    /// with iCloud Drive on (left out otherwise).
+    AsyncFunction("folders") { () -> [String: String] in
+      let fm = FileManager.default
+      var out = ["local": fm.urls(for: .documentDirectory, in: .userDomainMask)[0].path]
+      // Slow the first time and must not run on the main queue; AsyncFunction doesn't.
+      if let container = fm.url(forUbiquityContainerIdentifier: nil) {
+        let docs = container.appendingPathComponent("Documents", isDirectory: true)
+        try? fm.createDirectory(at: docs, withIntermediateDirectories: true)
+        out["icloud"] = docs.path
+      }
+      out["temp"] = NSTemporaryDirectory()
+      return out
+    }
+
+    /// Names in a folder. A file iCloud hasn't downloaded can show as ".<name>.icloud"; it is listed by
+    /// its real name. Empty when the folder isn't there.
+    AsyncFunction("list") { (path: String) -> [String] in
+      let names = (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []
+      var out = Set<String>()
+      for name in names {
+        if name.hasPrefix("."), name.hasSuffix(".icloud") {
+          out.insert(String(name.dropFirst().dropLast(".icloud".count)))
+        } else {
+          out.insert(name)
+        }
+      }
+      return Array(out).sorted()
+    }
+
+    AsyncFunction("exists") { (path: String) -> Bool in
+      Self.exists(path)
+    }
+
+    /// The file's text, or null when there's no such file. Waits for iCloud to download it first.
+    AsyncFunction("readText") { (path: String) throws -> String? in
+      guard Self.exists(path) else { return nil }
+      let url = URL(fileURLWithPath: path)
+      Self.startDownload(url)
+      var coordinationError: NSError?
+      var readError: Error?
+      var text: String?
+      NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { readURL in
+        do { text = try String(contentsOf: readURL, encoding: .utf8) } catch { readError = error }
+      }
+      if let error = coordinationError ?? readError { throw FileException("read \(path)", error) }
+      return text
+    }
+
+    /// Replaces the file's text in one step, so a reader never sees half of it.
+    AsyncFunction("writeText") { (path: String, text: String) throws in
+      let url = URL(fileURLWithPath: path)
+      try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+      var coordinationError: NSError?
+      var writeError: Error?
+      NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { writeURL in
+        do { try Data(text.utf8).write(to: writeURL, options: .atomic) } catch { writeError = error }
+      }
+      if let error = coordinationError ?? writeError { throw FileException("write \(path)", error) }
+    }
+
+    AsyncFunction("makeDir") { (path: String) throws in
+      try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+    }
+
+    /// Moves a file or folder. Fails when something is already at `to`.
+    AsyncFunction("move") { (from: String, to: String) throws in
+      let source = URL(fileURLWithPath: from)
+      let target = URL(fileURLWithPath: to)
+      try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+      let coordinator = NSFileCoordinator(filePresenter: nil)
+      var coordinationError: NSError?
+      var moveError: Error?
+      coordinator.coordinate(writingItemAt: source, options: .forMoving, writingItemAt: target, options: .forReplacing, error: &coordinationError) { a, b in
+        do {
+          try FileManager.default.moveItem(at: a, to: b)
+          coordinator.item(at: a, didMoveTo: b)
+        } catch {
+          moveError = error
+        }
+      }
+      if let error = coordinationError ?? moveError { throw FileException("move \(from)", error) }
+    }
+
+    /// Deletes a file or folder; nothing there is fine.
+    AsyncFunction("remove") { (path: String) throws in
+      guard Self.exists(path) else { return }
+      let url = URL(fileURLWithPath: path)
+      var coordinationError: NSError?
+      var removeError: Error?
+      NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forDeleting, error: &coordinationError) { deleteURL in
+        do { try FileManager.default.removeItem(at: deleteURL) } catch { removeError = error }
+      }
+      if let error = coordinationError ?? removeError { throw FileException("delete \(path)", error) }
+    }
+
+    /// Makes sure a recording the other device made is on this one before the engine opens it.
+    AsyncFunction("ensureDownloaded") { (path: String) throws in
+      let url = URL(fileURLWithPath: path)
+      Self.startDownload(url)
+      var coordinationError: NSError?
+      // A coordinated read waits until the file's contents are here.
+      NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { _ in }
+      if let error = coordinationError { throw FileException("download \(path)", error) }
+    }
+  }
+
+  private static func placeholder(_ path: String) -> String {
+    let url = URL(fileURLWithPath: path)
+    return url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud").path
+  }
+
+  static func exists(_ path: String) -> Bool {
+    FileManager.default.fileExists(atPath: path) || FileManager.default.fileExists(atPath: placeholder(path))
+  }
+
+  static func startDownload(_ url: URL) {
+    if FileManager.default.isUbiquitousItem(at: url) {
+      try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+    }
+  }
+}
+
+internal final class FileException: Exception {
+  private let action: String
+  private let underlying: Error
+
+  init(_ action: String, _ underlying: Error) {
+    self.action = action
+    self.underlying = underlying
+    super.init()
+  }
+
+  override var reason: String { "Couldn't \(action): \(underlying.localizedDescription)" }
+}
