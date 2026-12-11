@@ -267,12 +267,22 @@ public class SongAudioModule: Module {
   private var observers: [NSObjectProtocol] = []
   /// Moves sweeping filters along with the timeline while the transport runs, 100 times a second.
   private var sweepTimer: Timer?
+  /// The section looping now (`setSweepLoop`), so a filter sweep follows song time round it the way the
+  /// music does (src/core/loop.ts `loopTime`), not the run time of the unrolled passes. 0 long is none.
+  private var sweepLoopStart: Double = 0
+  private var sweepLoopLength: Double = 0
+  /// What iOS reported for the output and input when the recording began, for placing it: a recording
+  /// ended by headphones disconnecting must be moved back by the delay it was made with.
+  private var recordRoute: [String: Any]?
+  /// Set once a write to the recording fails (the device is full), so it's ended only once.
+  private var writeFailed = false
 
   public func definition() -> ModuleDefinition {
     Name("SongAudio")
 
     /// `onLevel` { level: 0...1 } about 20 times a second while recording, for the meter.
-    /// `onStopped` { reason: "interrupted" | "route" } when iOS stopped the transport itself; call
+    /// `onStopped` { reason: "interrupted" | "route" | "storage" } when iOS stopped the transport itself,
+  /// or a recording ran out of space; call
     /// `stop()` to collect any recording it ended.
     /// `onSamples` { samples, rate } about 12 times a second while the tuner is on: the latest
     /// `tunerWindow` samples of the microphone at `rate`.
@@ -384,6 +394,12 @@ public class SongAudioModule: Module {
     AsyncFunction("record") { (startAt: Double, clicks: [ClickRecord], monitor: Bool, segments: [SegmentRecord], monitorTrack: String) throws in
       let name = "take-\(UUID().uuidString)"
       try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (NSTemporaryDirectory() as NSString).appendingPathComponent(name), monitor: monitor, monitorTrack: monitorTrack)
+    }.runOnQueue(.main)
+
+    /// The section the next play or record loops round, for filter sweeps (`moveSweeps`); 0 long for none.
+    AsyncFunction("setSweepLoop") { (start: Double, length: Double) in
+      self.sweepLoopStart = start
+      self.sweepLoopLength = max(0, length)
     }.runOnQueue(.main)
 
     /// Copies `length` seconds of the audio file at `path`, from `from` seconds in, to a new temporary
@@ -621,9 +637,13 @@ public class SongAudioModule: Module {
 
   // MARK: - Filter sweeps
 
-  /// Sets every sweeping filter for where the timeline is now.
+  /// Sets every sweeping filter for where the timeline is now: in song time, so in a loop each pass
+  /// sweeps the way that part of the song does when it plays straight through.
   private func moveSweeps() {
-    let t = position()
+    var t = position()
+    if sweepLoopLength > 0, t >= sweepLoopStart {
+      t = sweepLoopStart + fmod(t - sweepLoopStart, sweepLoopLength)
+    }
     for (_, chain) in chains { chain.sweep(at: t) }
   }
 
@@ -752,6 +772,8 @@ public class SongAudioModule: Module {
     recordLock.lock()
     recordFile = file
     recordPath = path
+    recordRoute = Self.routeReport()
+    writeFailed = false
     recordRate = format.sampleRate
     firstSampleHost = nil
     recordedFrames = 0
@@ -773,11 +795,17 @@ public class SongAudioModule: Module {
     if firstSampleHost == nil {
       firstSampleHost = when.isHostTimeValid ? when.hostTime : mach_absolute_time()
     }
+    var failedNow = false
     do {
       try file.write(from: buffer)
       recordedFrames += AVAudioFramePosition(buffer.frameLength)
     } catch {
-      // A full disk: keep what was written.
+      // A full disk: nothing more can be written, so end the recording now, keeping what was, rather
+      // than let the timer run on over a recording that has stopped growing.
+      if !writeFailed {
+        writeFailed = true
+        failedNow = true
+      }
     }
     var peak: Float = 0
     if let data = buffer.floatChannelData {
@@ -792,6 +820,10 @@ public class SongAudioModule: Module {
       lastLevelAt = now
     }
     recordLock.unlock()
+    if failedNow {
+      DispatchQueue.main.async { [weak self] in self?.endByItself("storage") }
+      return
+    }
     if let level = send { sendEvent("onLevel", ["level": Double(min(1, level))]) }
   }
 
@@ -810,7 +842,8 @@ public class SongAudioModule: Module {
     recordPath = nil
     let duration = recordRate > 0 ? Double(recordedFrames) / recordRate : 0
     let first = firstSampleHost.map { startAt + rate * (AVAudioTime.seconds(forHostTime: $0) - AVAudioTime.seconds(forHostTime: startHost)) } ?? startAt
-    var out = Self.routeReport()
+    var out = recordRoute ?? Self.routeReport()
+    recordRoute = nil
     out["path"] = path
     out["duration"] = duration
     out["firstSampleAt"] = first

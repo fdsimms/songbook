@@ -195,7 +195,11 @@ export function LyricsPane({
                 buttons={[-1, 1].map((by) => ({
                   title: by < 0 ? 'Half step down' : 'Half step up',
                   label: by < 0 ? 'Move the chords down a half step' : 'Move the chords up a half step',
-                  onPress: () => change((s) => editSong(s, { lyrics: transposeLyrics(s.lyrics, by), key: transposeKey(s.key, by) }, new Date()), { now: true }),
+                  onPress: () =>
+                    change((s) => {
+                      const key = transposeKey(s.key, by);
+                      return editSong(s, { lyrics: transposeLyrics(s.lyrics, by, key), key }, new Date());
+                    }, { now: true }),
                 }))}
               />
               </View>

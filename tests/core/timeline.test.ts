@@ -285,3 +285,44 @@ describe('practiceClicks', () => {
   });
 });
 
+
+describe('the count-in on the beat grid', () => {
+  // 120 BPM: a beat is 0.5 s.
+  it('counts in to the next beat when recording starts between beats', () => {
+    const { startAt, clicks } = clicksFor({ bpm: 120, beatsPerBar: 4, from: 10.2, until: 11, countInBars: 1, metronome: true });
+    expect(clicks.slice(0, 4).map((c) => c.time)).toEqual([8.5, 9, 9.5, 10]);
+    // The next click is the metronome's, one beat after the last count-in click.
+    expect(clicks[4].time).toBeCloseTo(10.5);
+    expect(startAt).toBeCloseTo(8.5);
+  });
+
+  it('accents where the song has its bars', () => {
+    // From the 2nd beat of bar 6 (10.5 s): of the four clicks before it, only 10 s starts a bar.
+    const { clicks } = clicksFor({ bpm: 120, beatsPerBar: 4, from: 10.5, until: 10.5, countInBars: 1, metronome: false });
+    expect(clicks).toEqual([
+      { time: 8.5, accent: false },
+      { time: 9, accent: false },
+      { time: 9.5, accent: false },
+      { time: 10, accent: true },
+    ]);
+  });
+
+  it('is unchanged from the start of a bar, and starts at `from` with no count-in', () => {
+    expect(clicksFor({ bpm: 120, beatsPerBar: 4, from: 0, until: 0, countInBars: 1, metronome: false }).clicks).toEqual([
+      { time: -2, accent: true },
+      { time: -1.5, accent: false },
+      { time: -1, accent: false },
+      { time: -0.5, accent: false },
+    ]);
+    expect(clicksFor({ bpm: 120, beatsPerBar: 4, from: 10.2, until: 11, countInBars: 0, metronome: false }).startAt).toBe(10.2);
+  });
+});
+
+describe('trimming a very short clip', () => {
+  it('never moves it before the song or the take', () => {
+    const clip = { id: 'c', takeId: 't', start: 0, offset: 0, length: 0.02 };
+    const trimmed = trimStart(clip, 0.1);
+    expect(trimmed.start).toBeGreaterThanOrEqual(0);
+    expect(trimmed.offset).toBeGreaterThanOrEqual(0);
+  });
+});

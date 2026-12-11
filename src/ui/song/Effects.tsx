@@ -48,7 +48,7 @@ export function TrackEffectsEditor({
         <View style={{ gap: space.xs }}>
           <SubLabel>Time between echoes</SubLabel>
           <Segmented
-            options={ECHO_BEATS.map((b) => ({ value: String(b), label: echoTimeLabel(b, bpm) }))}
+            options={ECHO_BEATS.map((b) => ({ value: String(b), label: echoTimeLabel(b, bpm, beatsPerBar) }))}
             value={String(e.echo.beats)}
             onChange={(v) => set('echo', { beats: Number(v) })}
           />

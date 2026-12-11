@@ -19,6 +19,7 @@ import {
   songSegments,
   splitPasses,
   switchPass,
+  passLengthOf,
 } from '../../src/core/loop';
 import { newSong, parseSong, serializeSong } from '../../src/core/song';
 import { mergeSong } from '../../src/core/merge';
@@ -218,18 +219,25 @@ describe('switching a clip between passes', () => {
   const clip: Clip = { id: 'c', takeId: 'p1', start: 10, offset: 2.1, length: 8 };
 
   it('plays the same moment of the other pass at the same place', () => {
-    expect(switchPass(clip, p1, p2)).toEqual({ ...clip, takeId: 'p2', offset: 0, length: 8 });
-    expect(switchPass({ ...clip, takeId: 'p2', offset: 0 }, p2, p1)).toEqual({ ...clip, offset: expect.closeTo(2.1) });
+    expect(switchPass(clip, p1, p2, 8)).toEqual({ ...clip, takeId: 'p2', offset: 0, length: 8 });
+    expect(switchPass({ ...clip, takeId: 'p2', offset: 0 }, p2, p1, 8)).toEqual({ ...clip, offset: expect.closeTo(2.1) });
   });
 
   it('keeps a trim made on the clip', () => {
     const trimmed = { ...clip, start: 11, offset: 3.1, length: 6 };
-    expect(switchPass(trimmed, p1, p2)).toEqual({ ...trimmed, takeId: 'p2', offset: expect.closeTo(1), length: 6 });
+    expect(switchPass(trimmed, p1, p2, 8)).toEqual({ ...trimmed, takeId: 'p2', offset: expect.closeTo(1), length: 6 });
   });
 
   it('cuts the clip to fit a shorter pass', () => {
     const short = passTake('p3', 3, 0, 1.9);
-    expect(switchPass(clip, p1, short)).toEqual({ ...clip, takeId: 'p3', offset: 0, length: 1.9 });
+    expect(switchPass(clip, p1, short, 8)).toEqual({ ...clip, takeId: 'p3', offset: 0, length: 1.9 });
+  });
+
+  it('grows back to the whole pass after a short one', () => {
+    const short = passTake('p3', 3, 0, 1.9);
+    expect(passLengthOf([p1, p2, short])).toBeCloseTo(8);
+    const onShort = switchPass(clip, p1, short, 8)!;
+    expect(switchPass(onShort, short, p2, 8)).toEqual({ ...clip, takeId: 'p2', offset: 0, length: 8 });
   });
 
   it('lists the passes of one recording in order', () => {

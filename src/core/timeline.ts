@@ -163,7 +163,8 @@ export function moveClip(clip: Clip, by: number): Clip {
 export function trimStart(clip: Clip, by: number): Clip {
   const lo = Math.max(-clip.offset, -clip.start);
   const hi = clip.length - MIN_CLIP;
-  const d = Math.min(hi, Math.max(lo, by));
+  // The low bound wins: a clip already under MIN_CLIP can't be trimmed to before the take or the song.
+  const d = Math.max(lo, Math.min(hi, by));
   return withFadesFitted({ ...clip, start: clip.start + d, offset: clip.offset + d, length: clip.length - d });
 }
 
@@ -197,9 +198,26 @@ export interface Click {
 }
 
 /**
- * The clicks for one run of the transport. Playback starts at `startAt`, which is `from` less the
- * count-in. The count-in counts back from `from`; the metronome (when on) follows the song's own bar
- * grid from 0, so it lines up with what was recorded to it before. No tempo, no clicks.
+ * The count-in before `at`: `bars` bars of clicks on the song's own beat grid, counting back from the
+ * first beat at or after `at`, so they're in time with the music playing under them even when `at`
+ * (the playhead, or a section moved after a tempo change) falls between beats. Bar starts are
+ * accented where the song's bars start. `startAt` is where the run begins: the first count-in click,
+ * or `at` itself with no count-in.
+ */
+export function countIn(bpm: number, beatsPerBar: number, at: number, bars: number): { startAt: number; clicks: Click[] } {
+  const beat = 60 / bpm;
+  const beats = Math.max(0, Math.round(bars)) * beatsPerBar;
+  // Small tolerance so an `at` that is a beat, give or take float error, counts in to that beat.
+  const first = Math.ceil(at / beat - 1e-6);
+  const clicks: Click[] = [];
+  for (let n = first - beats; n < first; n++) clicks.push({ time: n * beat, accent: ((n % beatsPerBar) + beatsPerBar) % beatsPerBar === 0 });
+  return { startAt: Math.min(at, (first - beats) * beat), clicks };
+}
+
+/**
+ * The clicks for one run of the transport. Playback starts at `startAt`, before `from` by the count-in
+ * (`countIn`, on the song's beat grid); the metronome (when on) follows the same grid from 0, so it
+ * lines up with what was recorded to it before. No tempo, no clicks.
  */
 export function clicksFor(args: {
   bpm: number | null;
@@ -212,10 +230,7 @@ export function clicksFor(args: {
   const { bpm, beatsPerBar, from, until } = args;
   if (!bpm || bpm <= 0) return { startAt: from, clicks: [] };
   const beat = 60 / bpm;
-  const countInBeats = Math.max(0, Math.round(args.countInBars)) * beatsPerBar;
-  const startAt = from - countInBeats * beat;
-  const clicks: Click[] = [];
-  for (let i = countInBeats; i > 0; i--) clicks.push({ time: from - i * beat, accent: (countInBeats - i) % beatsPerBar === 0 });
+  const { startAt, clicks } = countIn(bpm, beatsPerBar, from, args.countInBars);
   if (args.metronome) {
     // Small tolerance so a `from` that is a beat, give or take float error, still clicks on it.
     let n = Math.ceil(from / beat - 1e-6) + 0; // + 0 turns -0 into 0

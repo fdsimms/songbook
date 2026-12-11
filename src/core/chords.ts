@@ -74,30 +74,69 @@ function noteIndex(note: string): number {
   return i >= 0 ? i : FLATS.indexOf(note);
 }
 
-function shiftNote(note: string, steps: number): string {
+/** Sharps or flats: how a note off the white keys is written. */
+export type Spelling = '#' | 'b';
+
+function shiftNote(note: string, steps: number, spelling: Spelling | null): string {
   const i = noteIndex(note);
   if (i < 0) return note;
   const j = (((i + steps) % 12) + 12) % 12;
-  // Keep the spelling the writer used: a flat stays a flat.
-  return (note.includes('b') ? FLATS : SHARPS)[j];
+  // In a key with sharps or flats, the key's; otherwise the spelling the writer used (a flat stays a flat).
+  return ((spelling ?? (note.includes('b') ? 'b' : '#')) === 'b' ? FLATS : SHARPS)[j];
 }
 
-/** "F#m7/C#" up 2 is "G#m7/D#". Anything that isn't a chord comes back unchanged. */
-export function transposeChord(chord: string, steps: number): string {
+/**
+ * "F#m7/C#" up 2 is "G#m7/D#". Anything that isn't a chord comes back unchanged. With a `spelling`
+ * (the key's, `keySpelling`), every note off the white keys is written that way.
+ */
+export function transposeChord(chord: string, steps: number, spelling: Spelling | null = null): string {
   if (!isChord(chord)) return chord;
   return chord.replace(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/, (_all, root: string, rest: string, bass?: string) =>
-    shiftNote(root, steps) + rest + (bass ? '/' + shiftNote(bass, steps) : ''),
+    shiftNote(root, steps, spelling) + rest + (bass ? '/' + shiftNote(bass, steps, spelling) : ''),
   );
 }
 
-/** Moves every chord in the lyrics by `steps` semitones (negative is down). */
-export function transposeLyrics(lyrics: string, steps: number): string {
-  return lyrics.replace(/\[([^\]]*)\]/g, (whole, inner: string) => (isChord(inner) ? `[${transposeChord(inner.trim(), steps)}]` : whole));
+/**
+ * Moves every chord in the lyrics by `steps` semitones (negative is down), spelled the way `toKey`
+ * (the song's key once moved, `transposeKey`) is written: in Ab, Bbm and Eb rather than A#m and D#.
+ * With no key, or one with no sharps or flats, each chord keeps the spelling it was written with.
+ */
+export function transposeLyrics(lyrics: string, steps: number, toKey: string): string {
+  const spelling = keySpelling(toKey);
+  return lyrics.replace(/\[([^\]]*)\]/g, (whole, inner: string) => (isChord(inner) ? `[${transposeChord(inner.trim(), steps, spelling)}]` : whole));
 }
 
-/** The song's key moved too: "G" up 2 is "A", "F#m" down 1 is "Fm". Blank stays blank. */
+// Each key by its tonic (C is 0) as it's usually written: Db and Ab, not C# and G#; F# but Ebm.
+const MAJOR_KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const MINOR_KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];
+const FLAT_MAJORS = new Set(['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb']);
+const FLAT_MINORS = new Set(['D', 'G', 'C', 'F', 'Bb', 'Eb']);
+
+function isMinorKey(key: string): boolean {
+  return /^[A-G][#b]?m(?!aj)/.test(key.trim());
+}
+
+/** Whether the key is written with sharps or flats: G and E with sharps, F and Bb with flats; null for C, Am or no key. */
+export function keySpelling(key: string): Spelling | null {
+  const m = /^([A-G][#b]?)/.exec(key.trim());
+  if (!m) return null;
+  const root = m[1];
+  if (root === 'C' && !isMinorKey(key)) return null;
+  if (root === 'A' && isMinorKey(key)) return null;
+  return (isMinorKey(key) ? FLAT_MINORS : FLAT_MAJORS).has(root) ? 'b' : '#';
+}
+
+/**
+ * The song's key moved too, written the usual way for its tonic: "G" up 2 is "A", up 1 is "Ab" (not
+ * "G#"), "F#m" down 1 is "Fm". Blank stays blank.
+ */
 export function transposeKey(key: string, steps: number): string {
-  return key.trim() ? transposeChord(key.trim(), steps) : key;
+  const k = key.trim();
+  if (!k) return key;
+  const moved = transposeChord(k, steps);
+  const tonic = keyTonic(moved);
+  if (tonic === null) return moved;
+  return moved.replace(/^[A-G][#b]?/, (isMinorKey(moved) ? MINOR_KEYS : MAJOR_KEYS)[tonic]);
 }
 
 // ==== Capo shapes and numbers ====

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
 import { EMPTY_HISTORY, recordEdit, redo as redoStep, undo as undoStep, type History } from '../core/history';
+import { failureText } from '../core/failure';
+import { SongGoneError } from '../core/library';
 import { rebaseOnSave } from '../core/merge';
 import type { Song } from '../core/types';
 import { useApp } from './AppState';
@@ -28,6 +30,8 @@ export function useSong(id: string): {
   redo(): void;
   canUndo: boolean;
   canRedo: boolean;
+  /** Why the last save failed, while it hasn't succeeded since; null once saved. */
+  saveError: string | null;
   /** Writes anything waiting, now. Resolves to the song as written, or null when the write failed. */
   flush(): Promise<Song | null>;
   reload(): Promise<void>;
@@ -35,6 +39,7 @@ export function useSong(id: string): {
   const { storage, refresh } = useApp();
   const [song, setSong] = useState<Song | null>(null);
   const [missing, setMissing] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const current = useRef<Song | null>(null);
   const base = useRef<Song | null>(null);
   const dirty = useRef(false);
@@ -71,10 +76,18 @@ export function useSong(id: string): {
           current.current = next;
           setSong(next);
         }
-      } catch {
-        // Try again with the next change; nothing is dropped from the screen.
+      } catch (e) {
+        // Said on the screen, and tried again shortly (and with the next change); nothing is dropped
+        // from the screen. A song deleted on the other device isn't written back, so isn't retried.
         dirty.current = true;
+        setSaveError(failureText("Couldn't save the song.", e));
+        if (!(e instanceof SongGoneError)) {
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(() => void save(), 5000);
+        }
+        return;
       }
+      setSaveError(null);
       void refresh();
     });
     return chain.current.then(() => saved);
@@ -157,5 +170,5 @@ export function useSong(id: string): {
     apply(done.song, true);
   }, [apply]);
 
-  return { song, missing, change, undo, redo, canUndo: steps.undo > 0, canRedo: steps.redo > 0, flush: save, reload };
+  return { song, missing, saveError, change, undo, redo, canUndo: steps.undo > 0, canRedo: steps.redo > 0, flush: save, reload };
 }

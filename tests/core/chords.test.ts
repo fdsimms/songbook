@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capoOf, chordNumber, chordViews, firstLyricLine, isChord, keyTonic, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, usableView } from '../../src/core/chords';
+import { capoOf, chordNumber, chordViews, firstLyricLine, isChord, keyTonic, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, keySpelling, usableView } from '../../src/core/chords';
 
 describe('isChord', () => {
   it('knows chords from words', () => {
@@ -65,7 +65,7 @@ describe('transposing', () => {
     expect(transposeChord('Chorus', 1)).toBe('Chorus');
   });
   it('moves every chord in the lyrics and nothing else', () => {
-    expect(transposeLyrics('[Chorus]\n[G]Hello [Em]there [soft]', 2)).toBe('[Chorus]\n[A]Hello [F#m]there [soft]');
+    expect(transposeLyrics('[Chorus]\n[G]Hello [Em]there [soft]', 2, 'A')).toBe('[Chorus]\n[A]Hello [F#m]there [soft]');
   });
   it('moves the key', () => {
     expect(transposeKey('G', 2)).toBe('A');
@@ -97,5 +97,29 @@ describe('capo shapes and numbers', () => {
     expect(usableView('shapes', { key: 'G' })).toBe('chords');
     expect(showChord('G', 'numbers', { key: '' })).toBe('G');
     expect(capoOf(14)).toBe(11);
+  });
+});
+
+describe('transposing into a key with flats', () => {
+  const lyrics = '[G]Leave the [Em]porch light [C]on [D]for me [Bm/F#]';
+  it('writes the key and chords the way the new key is written', () => {
+    const key = transposeKey('G', 1);
+    expect(key).toBe('Ab');
+    expect(transposeLyrics(lyrics, 1, key)).toBe('[Ab]Leave the [Fm]porch light [Db]on [Eb]for me [Cm/G]');
+    expect(transposeKey('G', 6)).toBe('Db');
+    expect(transposeKey('Em', 1)).toBe('Fm');
+    expect(transposeKey('Em', -1)).toBe('Ebm');
+    expect(transposeKey('Am', 1)).toBe('Bbm');
+    expect(transposeKey('Am', -1)).toBe('G#m');
+  });
+
+  it('uses sharps for a sharp key, and the writer\'s own spelling in C, Am or no key', () => {
+    expect(transposeLyrics('[Bb]x [Eb]y', 2, 'E')).toBe('[C]x [F]y');
+    expect(transposeLyrics('[Ab]x', 1, 'A')).toBe('[A]x');
+    expect(transposeLyrics('[Db]x [F#]y', 0, 'C')).toBe('[Db]x [F#]y');
+    expect(transposeLyrics('[Db]x [F#]y', 0, '')).toBe('[Db]x [F#]y');
+    expect(keySpelling('D')).toBe('#');
+    expect(keySpelling('Dm')).toBe('b');
+    expect(keySpelling('Cmaj7')).toBeNull();
   });
 });

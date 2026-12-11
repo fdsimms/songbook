@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { capoOf } from '../../core/chords';
-import { editSong } from '../../core/song';
+import { editSong, UNTITLED } from '../../core/song';
 import { TAP_RESET, tapTempo } from '../../core/timeline';
 import { STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
@@ -89,7 +89,17 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
 
   return (
     <View style={{ gap: space.md }}>
-      <Field label="Title" value={song.title} onChangeText={(title) => edit({ title })} returnKeyType="done" />
+      <Field
+        label="Title"
+        value={song.title}
+        onChangeText={(title) => edit({ title })}
+        // A new song's "Untitled song" is selected, so typing replaces it; a title left blank gets it back.
+        selectTextOnFocus={song.title === UNTITLED}
+        onBlur={() => {
+          if (!song.title.trim()) edit({ title: UNTITLED });
+        }}
+        returnKeyType="done"
+      />
       <View style={{ gap: space.xs }}>
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Where it's at</Text>
         <Segmented options={STATUSES.map((v) => ({ value: v, label: STATUS_LABEL[v] }))} value={song.status} onChange={(status) => edit({ status })} />

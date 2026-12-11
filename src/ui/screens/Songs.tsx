@@ -125,7 +125,7 @@ export function Songs() {
           songs.length === 0 ? (
             <Empty icon="music.note" fallback="♪" title="No songs yet" body="Start a song with New song. Each song keeps its words and recordings together. Record an idea saves a quick recording to Scraps." />
           ) : (
-            <Empty icon="magnifyingglass" fallback="⌕" title="No songs match" body="Try other words, or show all songs." />
+            <Empty icon="magnifyingglass" fallback="⌕" title="No songs match" body={query.trim() ? 'Try other words, or show all songs.' : 'Choose All to see every song.'} />
           )
         }
         renderItem={({ item }) => <SongRow song={item.song} line={item.line} onPress={() => router.push({ pathname: '/song/[id]', params: { id: item.song.id } })} />}

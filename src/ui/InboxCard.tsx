@@ -25,13 +25,13 @@ export function InboxCard() {
   }, [focused, reload]);
   if (items.length === 0) return null;
 
-  async function run(item: InboxItem, what: () => Promise<void>) {
+  async function run(item: InboxItem, failed: string, what: () => Promise<void>) {
     setBusy(item.id);
     setError(null);
     try {
       await what();
     } catch (e) {
-      setError(failureText(`Couldn't do that with ${item.name}.`, e));
+      setError(failureText(failed, e));
     } finally {
       setBusy(null);
     }
@@ -56,14 +56,14 @@ export function InboxCard() {
                   kind="primary"
                   busy={busy === item.id}
                   onPress={() =>
-                    void run(item, async () => {
+                    void run(item, `Couldn't start a song from ${item.name}.`, async () => {
                       const id = await toNewSong(item);
                       router.push({ pathname: '/song/[id]', params: { id, tab: 'takes' } });
                     })
                   }
                 />
                 <Button title="Add to a song" disabled={busy === item.id} onPress={() => router.push({ pathname: '/import', params: { id: item.id } })} />
-                <Button title="Delete" kind="danger" disabled={busy === item.id} onPress={() => void run(item, () => discard(item))} />
+                <Button title="Delete" kind="danger" disabled={busy === item.id} onPress={() => void run(item, `Couldn't delete ${item.name}.`, () => discard(item))} />
               </View>
             </View>
           </View>

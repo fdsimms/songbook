@@ -24,3 +24,15 @@ export function errorDetail(e: unknown): string {
 export function failureText(what: string, e: unknown): string {
   return `${what} ${errorDetail(e)}`.trim();
 }
+
+/**
+ * What a screen says when the engine stopped by itself (`onStopped`): why, and that a recording going
+ * at the time was kept. The song screen and Scraps both say it this way.
+ */
+export function stoppedMessage(reason: 'interrupted' | 'route' | 'storage', recording: boolean): string {
+  const why =
+    reason === 'interrupted' ? 'another app needed the sound (a call, say)' : reason === 'storage' ? "there's no space left on this device" : 'headphones were connected or disconnected';
+  const kept = recording ? ' What was recorded is saved.' : '';
+  const next = reason === 'storage' ? ' Free up some space before recording again.' : '';
+  return `${recording ? 'Recording' : 'Playback'} stopped because ${why}.${kept}${next}`;
+}

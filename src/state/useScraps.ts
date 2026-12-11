@@ -2,7 +2,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
-import { failureText } from '../core/failure';
+import { failureText, stoppedMessage } from '../core/failure';
 import { tooLoud } from '../core/levels';
 import { newScrap, scrapTakeName, type Scrap } from '../core/scraps';
 import { shouldMonitor } from '../core/timeline';
@@ -10,7 +10,7 @@ import type { Take } from '../core/types';
 import { useApp } from './AppState';
 import { engineLoaded } from './engineLoad';
 import type { Storage } from './storage';
-import { NO_ENGINE } from './useTransport';
+import { keepInScraps, NO_ENGINE } from './useTransport';
 
 /**
  * The rummage bin's scraps (src/core/scraps.ts), read again whenever the app comes to the front (the
@@ -36,6 +36,23 @@ export function useScraps(): {
       const r = await storage.library.listScraps();
       setScraps(r.scraps);
       setUnreadable(r.unreadable);
+      // Recordings found with no scrap saved for them (`listScraps`, `rescueRecordings`): measure each
+      // and save it, so it plays and can go into a song like any other.
+      if (r.found.length > 0 && SongAudio) {
+        const measured: Scrap[] = [];
+        for (const f of r.found) {
+          try {
+            const path = storage.library.scrapPath(f.audio!);
+            await storage.ensureDownloaded(path);
+            const scrap = { ...f, duration: await SongAudio.duration(path) };
+            await storage.library.saveScrap(scrap);
+            measured.push(scrap);
+          } catch {
+            // Left as found; tried again next time.
+          }
+        }
+        if (measured.length > 0) setScraps((cur) => cur.map((s) => measured.find((m) => m.id === s.id) ?? s));
+      }
     } catch {
       setScraps([]);
     }
@@ -141,6 +158,9 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
         const scrap = newScrap(text, tags, now);
         const file = await st.library.importScrapRecording(scrap.id, result.path);
         await latest.current.onRecorded({ ...scrap, audio: file, duration: result.duration });
+      } else if (result && st) {
+        // A recording this screen didn't start (two Scraps screens stacked): kept, never dropped.
+        await keepInScraps(st, result);
       }
     } catch (e) {
       setMessage(failureText("Couldn't save the recording.", e));
@@ -214,7 +234,12 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
       setLevel(e.level);
       if (tooLoud(e.level)) setLoud(true);
     });
-    const b = engine.addListener('onStopped', () => void stop());
+    const b = engine.addListener('onStopped', (e) => {
+      // Only the screen that started what stopped collects it (a song screen may be open underneath).
+      if (latest.current.mode === 'stopped') return;
+      setMessage(stoppedMessage(e.reason, latest.current.mode === 'recording'));
+      void stop();
+    });
     return () => {
       a.remove();
       b.remove();
