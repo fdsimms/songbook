@@ -5,7 +5,8 @@ import { relativeDay } from '../../core/dates';
 import type { Song, WorkItem } from '../../core/types';
 import { addWorkItem, fixedWorkItems, openWorkItems, removeWorkItem, setWorkItemFixed } from '../../core/workOn';
 import type { Change } from '../../state/useSong';
-import { Button, Card, Field, IconButton, Label, PanelHeader } from '../kit';
+import { Button, Card, Field, IconButton, Label } from '../kit';
+import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { size, space, useColors } from '../theme';
 
 /**
@@ -108,7 +109,12 @@ export function WorkOnSheet({ open, onClose, song, change }: { open: boolean; on
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: 760, width: '100%', alignSelf: 'center' }}
       >
-        <PanelHeader kind="To work on" title={song.title} onClose={onClose} closeLabel="Done" />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <View style={{ flex: 1 }}>
+            <BigTitle>To work on</BigTitle>
+          </View>
+          <HeaderButton icon="xmark" label="Done" onPress={onClose} fallback="×" />
+        </View>
         <WorkOnList song={song} change={change} heading={false} autoFocus />
       </ScrollView>
     </Modal>

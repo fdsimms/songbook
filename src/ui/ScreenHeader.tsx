@@ -1,0 +1,149 @@
+import type { SFSymbol } from 'expo-symbols';
+import { useRouter } from 'expo-router';
+import React from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { IconButton, tap } from './kit';
+import { MoreMenu, type MenuItem } from './MoreMenu';
+import { radius, size, space, useColors, weight } from './theme';
+
+/**
+ * The top of every screen, drawn by the app rather than the navigation bar: a round back button, the
+ * screen's buttons at the right, and its title large underneath. The song screens and the performance
+ * view use `ColorBand` instead, in the song's color. Swiping back from the edge still works.
+ */
+
+/** A round button at the top of a screen. `onBand` draws it for the song's colored band. */
+export function HeaderButton({ icon, label, onPress, disabled, fallback, onBand }: { icon: SFSymbol; label: string; onPress: () => void; disabled?: boolean; fallback?: string; onBand?: boolean }) {
+  const c = useColors();
+  return (
+    <IconButton
+      icon={icon}
+      label={label}
+      onPress={onPress}
+      disabled={disabled}
+      fallback={fallback}
+      diameter={40}
+      color={onBand ? c.onSong : c.ink}
+      background={onBand ? c.onSongSoft : c.fill}
+    />
+  );
+}
+
+/** A round button at the top of a screen that opens a short list of actions. */
+export function HeaderMenu({ items, label, icon = 'ellipsis', fallback = '⋯', onBand }: { items: MenuItem[]; label: string; icon?: SFSymbol; fallback?: string; onBand?: boolean }) {
+  const c = useColors();
+  return <MoreMenu items={items} label={label} icon={icon} fallback={fallback} diameter={40} color={onBand ? c.onSong : c.ink} background={onBand ? c.onSongSoft : c.fill} />;
+}
+
+function BackButton({ onBand, hidden }: { onBand?: boolean; hidden?: boolean }) {
+  const router = useRouter();
+  if (!router.canGoBack()) return null;
+  // Kept in place while hidden, so the title doesn't jump when it comes back.
+  return (
+    <View style={{ opacity: hidden ? 0 : 1 }} pointerEvents={hidden ? 'none' : 'auto'}>
+      <HeaderButton icon="chevron.left" label="Back" fallback="‹" onBand={onBand} onPress={() => router.back()} />
+    </View>
+  );
+}
+
+/** A screen's title, large. Songs puts it at the top of its list, so it scrolls away. */
+export function BigTitle({ children, large }: { children: string; large?: boolean }) {
+  const c = useColors();
+  const s = large ? 46 : size.display;
+  return (
+    <Text accessibilityRole="header" numberOfLines={2} style={{ color: c.ink, fontSize: s, lineHeight: s * 1.08, fontWeight: weight.bold, letterSpacing: large ? -1 : -0.8 }}>
+      {children}
+    </Text>
+  );
+}
+
+/** The back button and the screen's buttons, then its title when it has one. */
+export function ScreenHeader({ title, actions }: { title?: string; actions?: React.ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: title ? space.sm : 0, gap: space.sm + 2 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs + 2, minHeight: 44 }}>
+        <BackButton />
+        <View style={{ flex: 1 }} />
+        {actions}
+      </View>
+      {title ? <BigTitle>{title}</BigTitle> : null}
+    </View>
+  );
+}
+
+/**
+ * The top of a song's screens, in the song's color: back, the screen's buttons, the title, then
+ * `children` (the Lyrics, Takes and Layers tabs). `compact` puts the title beside the back button (the
+ * performance view, which needs the room for the words). `lockBack` hides the back button (recording).
+ */
+export function ColorBand({ title, actions, children, compact, lockBack }: { title: string; actions?: React.ReactNode; children?: React.ReactNode; compact?: boolean; lockBack?: boolean }) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const titleText = (
+    <Text
+      accessibilityRole="header"
+      numberOfLines={1}
+      style={{ flex: compact ? 1 : undefined, color: c.onSong, fontSize: compact ? size.title : 38, lineHeight: (compact ? size.title : 38) * 1.1, fontWeight: weight.bold, letterSpacing: -0.5, paddingHorizontal: compact ? 0 : space.xs }}
+    >
+      {title}
+    </Text>
+  );
+  return (
+    <View
+      style={{
+        backgroundColor: c.song,
+        paddingTop: insets.top + space.sm,
+        paddingHorizontal: space.md,
+        paddingBottom: space.md + 2,
+        borderBottomLeftRadius: 26,
+        borderBottomRightRadius: 26,
+        gap: space.md,
+      }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: compact ? space.sm + 2 : space.xs + 2, minHeight: 44 }}>
+        <BackButton onBand hidden={lockBack} />
+        {compact ? titleText : <View style={{ flex: 1 }} />}
+        {actions}
+      </View>
+      {compact ? null : titleText}
+      {children}
+    </View>
+  );
+}
+
+/** Tabs on the song's band: the picked one in the screen's color, the rest washed white. */
+export function BandTabs<T extends string>({ options, value, onChange, disabled }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; disabled?: boolean }) {
+  const c = useColors();
+  return (
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: space.xs + 2 }}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on, disabled: !!disabled && !on }}
+            disabled={disabled && !on}
+            onPress={() => {
+              if (!on) tap();
+              onChange(o.value);
+            }}
+            style={({ pressed }) => ({
+              flex: 1,
+              minHeight: 38,
+              borderRadius: radius.pill,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: on ? c.bg : 'rgba(255, 255, 255, 0.18)',
+              opacity: disabled && !on ? 0.5 : pressed ? 0.75 : 1,
+            })}
+          >
+            <Text style={{ color: on ? c.accent : c.onSong, fontSize: size.small + 1, fontWeight: weight.bold }}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}

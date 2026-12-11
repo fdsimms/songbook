@@ -1,6 +1,7 @@
 import { newId } from './id';
 import { capoOf, lyricTextLines } from './chords';
 import { parseEffects } from './effects';
+import { isSongColorKey, songColorOf } from './songColor';
 import { MIN_CLIP } from './timeline';
 import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
 
@@ -39,7 +40,7 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color'>>,
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
@@ -175,10 +176,19 @@ export function summarize(song: Song): SongSummary {
     takeCount: song.takes.length,
     trackCount: song.tracks.length,
     updatedAt: song.updatedAt,
+    color: songColorOf(song).key,
+    latestTake: latestTake(song),
     firstLine: lyricLines[0] ?? '',
     lyricLines,
     tags: song.tags,
   };
+}
+
+/** The take recorded last, for playing from the song list; null when the song has none. */
+export function latestTake(song: Song): { file: string; duration: number } | null {
+  let latest: Take | null = null;
+  for (const t of song.takes) if (t.duration > 0 && (!latest || t.recordedAt >= latest.recordedAt)) latest = t;
+  return latest ? { file: latest.file, duration: latest.duration } : null;
 }
 
 /** The name of an exported mix: the title, minus what a file name can't hold. */
@@ -348,6 +358,7 @@ export function parseSong(text: string): Song {
       .filter((x) => x.id && x.end > x.start),
     ...recallOf(raw.recall),
     ...alternatesOf(raw.alternates),
+    ...(isSongColorKey(raw.color) ? { color: raw.color } : {}),
     ...deletedOf(raw.deletedTakes, created, takeIds),
     ...workOnOf(raw.workOn, created),
     createdAt: created,

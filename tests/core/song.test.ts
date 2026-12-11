@@ -191,3 +191,28 @@ describe('untitled and untouched songs', () => {
     expect(layerAlongside(withShort, 'a', 'b', NOW2).tracks).toHaveLength(1);
   });
 });
+
+describe("a song's color", () => {
+  it('is read back when picked, and left out when not or when no longer offered', () => {
+    const s = newSong('Song', NOW);
+    expect(parseSong(serializeSong(s)).color).toBeUndefined();
+    expect(parseSong(serializeSong(editSong(s, { color: 'teal' }, NOW))).color).toBe('teal');
+    expect(parseSong(JSON.stringify({ ...s, color: 'chartreuse' })).color).toBeUndefined();
+  });
+
+  it('shows in the song list, picked or not', () => {
+    const s = newSong('Song', NOW);
+    expect(summarize(editSong(s, { color: 'teal' }, NOW)).color).toBe('teal');
+    expect(summarize(s).color).toMatch(/^[a-z]+$/);
+  });
+});
+
+describe('the latest take in the song list', () => {
+  it('is the take recorded last, whatever the order of the list', () => {
+    const s = newSong('Song', NOW);
+    const older = { ...take('a'), recordedAt: NOW.toISOString() };
+    const newer = { ...take('b', 'Take 2'), recordedAt: LATER.toISOString(), duration: 12 };
+    expect(summarize({ ...s, takes: [newer, older] }).latestTake).toEqual({ file: 'audio/b.m4a', duration: 12 });
+    expect(summarize(s).latestTake).toBeNull();
+  });
+});

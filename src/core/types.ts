@@ -12,6 +12,9 @@
  * Every time is in seconds. Dates are ISO strings.
  */
 
+import type { AppearanceSettings } from './appearance';
+import type { SongColorKey } from './songColor';
+
 import type { ChordView } from './chords';
 
 export type SongStatus = 'idea' | 'writing' | 'demo' | 'done';
@@ -161,6 +164,8 @@ export interface Song {
   recall?: LineRecall[];
   /** Other versions of lines of the lyrics (src/core/alternates.ts). Absent is none. */
   alternates?: LineAlternates[];
+  /** The color picked in Song details (src/core/songColor.ts). Absent is the one the song's id gives. */
+  color?: SongColorKey;
   /** Takes deleted in the last 30 days, newest last (src/core/trash.ts). Absent is none. */
   deletedTakes?: DeletedTake[];
   /** Things to work on next time it's played, in the order added (src/core/workOn.ts). Absent is none. */
@@ -186,6 +191,10 @@ export interface SongSummary {
   takeCount: number;
   trackCount: number;
   updatedAt: string;
+  /** The song's color, picked or given by its id (src/core/songColor.ts `songColorOf`). */
+  color: SongColorKey;
+  /** The newest take, for playing it from the song list; null when there's none. */
+  latestTake: { file: string; duration: number } | null;
   /** The first line of the lyrics with chords taken out, for the row. */
   firstLine: string;
   /** Every line of the lyrics with chords taken out, blank lines and section names left out, for search. */
@@ -234,6 +243,8 @@ export interface Settings {
   songSort: SongSort;
   /** Text size in the performance view, as a multiple of the usual (src/core/perform.ts `PERFORM_SIZES`). */
   performSize: number;
+  /** Light or dark, the fonts and the text size (src/core/appearance.ts). */
+  appearance: AppearanceSettings;
 }
 
 export type SongSort = 'edited' | 'title' | 'status';
