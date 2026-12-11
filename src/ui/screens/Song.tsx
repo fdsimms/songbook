@@ -1,6 +1,6 @@
 import { Stack, useRouter } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Platform, Pressable, ScrollView, Text, View, type HostInstance, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
@@ -9,6 +9,7 @@ import { useTransport } from '../../state/useTransport';
 import { Empty, Icon, IconButton, Segmented } from '../kit';
 import { LayersPane } from '../song/LayersPane';
 import { LyricsPane } from '../song/LyricsPane';
+import { PracticeBadge, PracticePanel } from '../song/Practice';
 import { TakesPane } from '../song/TakesPane';
 import { formatTime } from '../../core/timeline';
 import { size, space, tabular, useColors, useIsWide } from '../theme';
@@ -29,7 +30,16 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
   const { song, missing, change, flush } = useSong(id);
   const transport = useTransport({ song, change, storage, settings });
   const [tab, setTab] = useState<Tab>(startRecording ? 'takes' : startTab ?? 'lyrics');
+  const [practiceOpen, setPracticeOpen] = useState(false);
   const started = useRef(false);
+  const lyricsScroll = useRef<ScrollViewInstance>(null);
+  const lyricsContent = useRef<HostInstance>(null);
+  // Scrolls the lyrics so a part that's started playing is in view, a little below the top.
+  const reveal = useCallback((node: HostInstance) => {
+    const content = lyricsContent.current;
+    if (!content) return;
+    node.measureLayout(content, (_x, y) => lyricsScroll.current?.scrollTo({ y: Math.max(0, y - space.xxl), animated: true }), () => undefined);
+  }, []);
 
   // "Record an idea" on the song list opens a new song and starts recording straight away.
   useEffect(() => {
@@ -47,6 +57,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
       { input: ' ', title: 'Play or stop', unlessTyping: true, run: () => void (transport.mode === 'stopped' ? transport.playSong() : transport.stop()) },
       { input: 'r', modifiers: ['command'], title: 'Record a take', run: () => void (transport.mode === 'stopped' ? transport.recordTake() : transport.stop()) },
       { input: 'escape', title: 'Stop', unlessTyping: true, run: () => void transport.stop() },
+      { input: 'm', title: 'Mark this moment', unlessTyping: true, run: transport.mark },
     ],
     { active: !!song },
   );
@@ -83,7 +94,12 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
         headerBackVisible: !busy,
         gestureEnabled: !busy,
         headerRight: () =>
-          song ? <IconButton icon="trash" label="Delete song" color={busy ? c.inkFaint : c.danger} disabled={busy} onPress={confirmDelete} fallback="🗑" /> : null,
+          song ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <IconButton icon="speedometer" label="Speed and key" color={c.accent} onPress={() => setPracticeOpen((o) => !o)} fallback="⏱" />
+              <IconButton icon="trash" label="Delete song" color={busy ? c.inkFaint : c.danger} disabled={busy} onPress={confirmDelete} fallback="🗑" />
+            </View>
+          ) : null,
       }}
     />
   );
@@ -107,14 +123,23 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
     </Pressable>
   ) : null;
 
+  const practice = practiceOpen ? (
+    <PracticePanel transport={transport} songKey={song.key} onDone={() => setPracticeOpen(false)} />
+  ) : (
+    <PracticeBadge transport={transport} onPress={() => setPracticeOpen(true)} />
+  );
+
   const lyrics = (
     <ScrollView
+      ref={lyricsScroll}
       contentInsetAdjustmentBehavior="automatic"
       automaticallyAdjustKeyboardInsets
       keyboardDismissMode="interactive"
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom }}
     >
-      <LyricsPane song={song} change={change} settings={settings} updateSettings={updateSettings} transport={transport} />
+      <View ref={lyricsContent} collapsable={false}>
+        <LyricsPane song={song} change={change} settings={settings} updateSettings={updateSettings} transport={transport} reveal={reveal} />
+      </View>
     </ScrollView>
   );
 
@@ -131,6 +156,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
       <View style={{ flex: 1 }}>
         {header}
         {message}
+        {practice}
         <View style={{ flex: 1, flexDirection: 'row' }}>
           <View style={{ flex: 4, borderRightWidth: 1, borderRightColor: c.border }}>{lyrics}</View>
           <View style={{ flex: 5 }}>
@@ -166,6 +192,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
         />
       </View>
       {message}
+      {practice}
       {tab === 'lyrics' ? lyrics : recordingSide(tab)}
       {/* Reading the lyrics while a layer records or the song plays: the stop button stays in reach. */}
       {tab === 'lyrics' && busy && !transport.clicking ? <NowBar mode={transport.mode} position={transport.position} onStop={() => void transport.stop()} bottom={insets.bottom} /> : null}

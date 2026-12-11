@@ -36,7 +36,8 @@ struct MixRecord: Record {
 }
 
 /// One track's path to the output: its clips (and the microphone, when monitoring onto it) sum into
-/// `input`, then go through EQ, compression, echo and reverb, then `output` for its level and pan.
+/// `input`, then go through EQ, compression, echo and reverb, then `output` for its level and pan,
+/// into `destination` (the transport's music mixer, or an export's main mixer).
 /// Every effect is always in place and bypassed while off, so turning one on while playing needs no
 /// change to the graph. `apply` only sets what it's given.
 final class TrackChain {
@@ -56,14 +57,14 @@ final class TrackChain {
 
   var nodes: [AVAudioNode] { [input, eq, compressor, echo, reverb, output] }
 
-  init(engine: AVAudioEngine, format: AVAudioFormat) {
+  init(engine: AVAudioEngine, format: AVAudioFormat, destination: AVAudioNode) {
     for node in nodes { engine.attach(node) }
     engine.connect(input, to: eq, format: format)
     engine.connect(eq, to: compressor, format: format)
     engine.connect(compressor, to: echo, format: format)
     engine.connect(echo, to: reverb, format: format)
     engine.connect(reverb, to: output, format: format)
-    engine.connect(output, to: engine.mainMixerNode, format: format)
+    engine.connect(output, to: destination, format: format)
     // The low cut, then bass and treble shelves.
     eq.bands[0].filterType = .highPass
     eq.bands[0].frequency = 80
@@ -147,7 +148,9 @@ struct ClickRecord: Record {
 /// are all worked out in src/core/timeline.ts and handed over; this only schedules them sample-exactly.
 ///
 /// The graph: one `AVAudioPlayerNode` per clip (so each can have its own file format), into one
-/// `TrackChain` per track (its effects, volume and pan), into the main mixer; plus a player for the clicks.
+/// `TrackChain` per track (its effects, volume and pan), into `musicMixer` with the click player, then
+/// through `timePitch` (slower or in another key, src/core/speed.ts; bypassed at real speed) into the
+/// main mixer. Monitoring without a track goes straight to the main mixer.
 /// `load` rebuilds it while stopped; `play` and `record` start every player at one host time.
 ///
 /// Timeline times are seconds. Playback begins at `startAt` (the count-in is before the song's own
@@ -162,6 +165,11 @@ public class SongAudioModule: Module {
   private var chains: [String: TrackChain] = [:]
   private var clips: [(player: AVAudioPlayerNode, file: AVAudioFile, clip: ClipRecord)] = []
   private let clickPlayer = AVAudioPlayerNode()
+  private let musicMixer = AVAudioMixerNode()
+  private let timePitch = AVAudioUnitTimePitch()
+  /// How fast the timeline goes (1 is real time), as `setSpeed` last set it.
+  private var rate: Double = 1
+  private let transcriber = Transcriber()
   /// Carries the microphone to the output while recording, when monitoring is on (`shouldMonitor`).
   private let monitorMixer = AVAudioMixerNode()
   private var monitoring = false
@@ -233,8 +241,9 @@ public class SongAudioModule: Module {
       self.clips = []
       self.chains = [:]
       let mainFormat = self.engine.mainMixerNode.outputFormat(forBus: 0)
+      self.connectMusic(format: mainFormat)
       for m in mix {
-        let chain = TrackChain(engine: self.engine, format: mainFormat)
+        let chain = TrackChain(engine: self.engine, format: mainFormat, destination: self.musicMixer)
         chain.apply(m)
         self.chains[m.trackId] = chain
       }
@@ -256,6 +265,35 @@ public class SongAudioModule: Module {
     /// How loud the metronome and count-in click, 0 to 1. Takes effect at once, while playing too.
     AsyncFunction("setClickVolume") { (volume: Double) in
       self.clickPlayer.volume = Float(max(0, min(1, volume)))
+    }.runOnQueue(.main)
+
+    /// Slower or faster (`rate`, 1 is real time) and up or down (`cents`) at once, as src/core/speed.ts
+    /// `playbackSpeed` decides; JS sets it before every play and record (1 and 0 for a recording). While
+    /// playing, the position carries on from where it is.
+    AsyncFunction("setSpeed") { (rate: Double, cents: Double) in
+      self.attachMusic()
+      let r = max(1.0 / 32, min(32, rate))
+      let p = max(-2400, min(2400, cents))
+      if self.running {
+        let now = mach_absolute_time()
+        self.startAt = self.position(at: now)
+        self.startHost = now
+      }
+      self.rate = r
+      self.timePitch.rate = Float(r)
+      self.timePitch.pitch = Float(p)
+      self.timePitch.bypass = r == 1 && p == 0
+    }.runOnQueue(.main)
+
+    /// Asks the first time whether Tinpan may use speech recognition; true when it may.
+    AsyncFunction("requestSpeech") { (promise: Promise) in
+      self.transcriber.requestPermission(promise)
+    }.runOnQueue(.main)
+
+    /// The words heard in the audio file, each with where it starts and how long it lasts, recognized on
+    /// this device only. Refuses where the device can't recognize speech without sending it to Apple.
+    AsyncFunction("transcribe") { (path: String, promise: Promise) in
+      self.transcriber.transcribe(path: path, promise: promise)
     }.runOnQueue(.main)
 
     /// Plays these segments of the loaded clips, from timeline time `startAt`, with these clicks.
@@ -351,9 +389,29 @@ public class SongAudioModule: Module {
   // MARK: - The transport
 
   private func position() -> Double {
+    position(at: mach_absolute_time())
+  }
+
+  /// The timeline time at a host time: it moves at `rate` timeline seconds a second.
+  private func position(at host: UInt64) -> Double {
     guard running else { return startAt }
-    let now = AVAudioTime.seconds(forHostTime: mach_absolute_time())
-    return startAt + now - AVAudioTime.seconds(forHostTime: startHost)
+    return startAt + rate * (AVAudioTime.seconds(forHostTime: host) - AVAudioTime.seconds(forHostTime: startHost))
+  }
+
+  /// The music mixer and time-pitch, attached once.
+  private func attachMusic() {
+    guard musicMixer.engine == nil else { return }
+    engine.attach(musicMixer)
+    engine.attach(timePitch)
+    timePitch.bypass = true
+    connectMusic(format: engine.mainMixerNode.outputFormat(forBus: 0))
+  }
+
+  /// (Re)connects music mixer -> time-pitch -> main mixer in the output's current format. While stopped.
+  private func connectMusic(format: AVAudioFormat) {
+    attachMusic()
+    engine.connect(musicMixer, to: timePitch, format: format)
+    engine.connect(timePitch, to: engine.mainMixerNode, format: format)
   }
 
   private func activateSession() throws {
@@ -378,13 +436,15 @@ public class SongAudioModule: Module {
   }
 
   private func prepareClicks() {
+    attachMusic()
     let rate = engine.mainMixerNode.outputFormat(forBus: 0).sampleRate
     if clickPlayer.engine == nil { engine.attach(clickPlayer) }
     if rate != clickRate || accentClick == nil {
       clickRate = rate
       accentClick = makeClick(frequency: 1760, rate: rate, loud: 0.7)
       beatClick = makeClick(frequency: 1175, rate: rate, loud: 0.5)
-      if let format = accentClick?.format { engine.connect(clickPlayer, to: engine.mainMixerNode, format: format) }
+      // With the music, so the clicks keep in time with it when it's slowed down.
+      if let format = accentClick?.format { engine.connect(clickPlayer, to: musicMixer, format: format) }
     }
   }
 
@@ -553,7 +613,7 @@ public class SongAudioModule: Module {
     recordFile = nil
     recordPath = nil
     let duration = recordRate > 0 ? Double(recordedFrames) / recordRate : 0
-    let first = firstSampleHost.map { startAt + AVAudioTime.seconds(forHostTime: $0) - AVAudioTime.seconds(forHostTime: startHost) } ?? startAt
+    let first = firstSampleHost.map { startAt + rate * (AVAudioTime.seconds(forHostTime: $0) - AVAudioTime.seconds(forHostTime: startHost)) } ?? startAt
     var out = Self.routeReport()
     out["path"] = path
     out["duration"] = duration
@@ -638,7 +698,7 @@ public class SongAudioModule: Module {
     // The same chain per track as playback, so a mix sounds like what was heard.
     var mixers: [String: AVAudioMixerNode] = [:]
     for m in mix {
-      let chain = TrackChain(engine: engine, format: format)
+      let chain = TrackChain(engine: engine, format: format, destination: engine.mainMixerNode)
       chain.apply(m)
       mixers[m.trackId] = chain.input
     }

@@ -11,7 +11,7 @@ import { shareMix } from '../../state/share';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Field, Icon, IconButton, Label, Slider, tap } from '../kit';
+import { Body, Button, Card, Field, Icon, IconButton, Label, NudgeRow, Slider, tap } from '../kit';
 import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TrackEffectsEditor } from './Effects';
@@ -526,6 +526,8 @@ function ClipBlock({
           color={color}
           fadeIn={fadeIn}
           fadeOut={fadeOut}
+          marks={take?.marks?.map((m) => m.at)}
+          markColor={c.ink}
         />
       </Pressable>
       {selected ? (
@@ -550,23 +552,6 @@ function EdgeHandle({ side, handlers }: { side: 'start' | 'end'; handlers: objec
       style={{ position: 'absolute', top: 0, bottom: 0, width: 16, [side === 'start' ? 'left' : 'right']: -6, alignItems: 'center', justifyContent: 'center' }}
     >
       <View style={{ width: 5, height: 22, borderRadius: 3, backgroundColor: c.ink }} />
-    </View>
-  );
-}
-
-function NudgeRow({ label, value, buttons }: { label: string; value: string; buttons: { title: string; onPress: () => void; label: string }[] }) {
-  const c = useColors();
-  return (
-    <View style={{ gap: space.xs }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
-        <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{value}</Text>
-      </View>
-      <View style={{ flexDirection: 'row', gap: space.sm }}>
-        {buttons.map((b) => (
-          <Button key={b.title} title={b.title} accessibilityLabel={b.label} onPress={b.onPress} style={{ flex: 1, paddingHorizontal: space.xs }} />
-        ))}
-      </View>
     </View>
   );
 }
@@ -755,7 +740,17 @@ function LayerTransport({
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(bottom, space.sm), gap: space.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <IconButton icon="backward.end.fill" label="Back to the start" disabled={running} onPress={() => transport.setPosition(0)} fallback="⏮" />
+        {recording ? (
+          <IconButton
+            icon={transport.marksMade > 0 ? 'flag.fill' : 'flag'}
+            label={transport.marksMade > 0 ? `Mark this moment. ${transport.marksMade} marked so far.` : 'Mark this moment'}
+            color={c.accent}
+            onPress={transport.mark}
+            fallback="⚑"
+          />
+        ) : (
+          <IconButton icon="backward.end.fill" label="Back to the start" disabled={running} onPress={() => transport.setPosition(0)} fallback="⏮" />
+        )}
         <View style={{ flex: 1 }}>
           <Text style={{ color: recording ? c.record : c.ink, fontSize: 22, fontWeight: weight.semibold, ...tabular }}>
             {counting ? 'Count-in' : formatTenths(Math.max(0, transport.position))}

@@ -1,7 +1,7 @@
 import { newId } from './id';
 import { lyricTextLines } from './chords';
 import { parseEffects } from './effects';
-import { STATUSES, type Clip, type Song, type SongSummary, type Take, type Track } from './types';
+import { STATUSES, type Clip, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
 
 /**
  * Pure changes to a song. Each returns a new song (never edits the one given) with `updatedAt` set
@@ -182,6 +182,18 @@ function loopOf(v: unknown): Pick<Take, 'loop'> {
   return { loop: { id, pass: Math.max(1, Math.round(l.pass)), at: l.at } };
 }
 
+/** A take's marks in time order, when it has any; nothing otherwise, so a take without marks has no `marks` key. */
+function marksOf(v: unknown): Pick<Take, 'marks'> {
+  const marks: TakeMark[] = arr(v)
+    .map((m) => {
+      const x = obj(m);
+      return { id: str(x.id), at: Math.max(0, num(x.at, 0)), text: str(x.text) };
+    })
+    .filter((m) => m.id)
+    .sort((a, b) => a.at - b.at);
+  return marks.length > 0 ? { marks } : {};
+}
+
 /**
  * Reads `song.json`, filling in anything missing with its default rather than refusing the file:
  * a song edited by an older build, or half-written by a sync, still opens with its recordings.
@@ -205,6 +217,7 @@ export function parseSong(text: string): Song {
       starred: bool(t.starred),
       note: str(t.note),
       ...loopOf(t.loop),
+      ...marksOf(t.marks),
     };
   }).filter((t) => t.id);
   const takeIds = new Set(takes.map((t) => t.id));

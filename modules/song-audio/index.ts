@@ -37,6 +37,13 @@ export interface NativeClick {
   accent: boolean;
 }
 
+/** A word speech recognition heard (src/core/transcript.ts `HeardWord`). */
+export interface NativeWord {
+  text: string;
+  at: number;
+  length: number;
+}
+
 export interface RouteReport {
   output: 'speaker' | 'wired' | 'bluetooth' | 'other';
   inputLatency: number;
@@ -67,6 +74,12 @@ export interface SongAudioNative {
   export(clips: NativeClip[], mix: NativeMix[], length: number, name: string, segments: NativeSegment[]): Promise<string>;
   /** How loud the metronome and count-in click, 0 to 1. */
   setClickVolume(volume: number): Promise<void>;
+  /** Playback `rate` (1 is real time) and pitch change in `cents`, from src/core/speed.ts `playbackSpeed`. Takes effect at once. */
+  setSpeed(rate: number, cents: number): Promise<void>;
+  /** Asks to use speech recognition the first time; true when allowed. */
+  requestSpeech(): Promise<boolean>;
+  /** The words heard in an audio file, recognized on the device only (it refuses where that can't be done). */
+  transcribe(path: string): Promise<NativeWord[]>;
   stop(): Promise<FinishedRecording | null>;
   position(): number;
   isRunning(): boolean;

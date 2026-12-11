@@ -32,6 +32,15 @@ export interface Take {
    * take's file its pass begins (the first pass also holds the count-in before it).
    */
   loop?: { id: string; pass: number; at: number };
+  /** Moments marked in the take ("great line"), in time order (src/core/marks.ts). Absent is none. */
+  marks?: TakeMark[];
+}
+
+/** A moment in a take, `at` seconds into its file, with what it's about (blank is allowed). */
+export interface TakeMark {
+  id: string;
+  at: number;
+  text: string;
 }
 
 export interface Clip {

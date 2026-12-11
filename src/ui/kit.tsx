@@ -14,7 +14,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { radius, size, space, useColors, weight } from './theme';
+import { radius, size, space, tabular, useColors, weight } from './theme';
 
 /** The shared pieces every screen is built from. */
 
@@ -146,6 +146,24 @@ export function IconButton({
     >
       <Icon name={icon} color={color ?? c.ink} size={diameter * 0.45} fallback={fallback} />
     </Pressable>
+  );
+}
+
+/** A value with a row of buttons under it that move it in steps (a clip's position, the playback speed). */
+export function NudgeRow({ label, value, buttons }: { label: string; value: string; buttons: { title: string; onPress: () => void; label: string }[] }) {
+  const c = useColors();
+  return (
+    <View style={{ gap: space.xs }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
+        <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{value}</Text>
+      </View>
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        {buttons.map((b) => (
+          <Button key={b.title} title={b.title} accessibilityLabel={b.label} onPress={b.onPress} style={{ flex: 1, paddingHorizontal: space.xs }} />
+        ))}
+      </View>
+    </View>
   );
 }
 
