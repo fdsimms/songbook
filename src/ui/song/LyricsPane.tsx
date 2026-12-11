@@ -1,3 +1,4 @@
+import { LyricsFont } from '../AppFont';
 import React, { useState } from 'react';
 import { Text, TextInput, View, type HostInstance } from 'react-native';
 import { alternatesFor, orphanAlternates } from '../../core/alternates';
@@ -98,29 +99,31 @@ export function LyricsPane({
         ) : null}
         {mode === 'edit' ? (
           <>
-            <TextInput
-              value={song.lyrics}
-              onChangeText={(lyrics) => edit({ lyrics })}
-              onSelectionChange={(e) => setCursor(e.nativeEvent.selection.start)}
-              multiline
-              scrollEnabled={false}
-              placeholder={'e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me'}
-              placeholderTextColor={c.inkFaint}
-              accessibilityLabel="Lyrics"
-              autoCapitalize="sentences"
-              style={{
-                minHeight: 320,
-                color: c.ink,
-                fontSize: lyricSize,
-                lineHeight: lyricSize * 1.5,
-                backgroundColor: c.surface,
-                borderColor: c.border,
-                borderWidth: 1,
-                borderRadius: radius.sm,
-                padding: space.md,
-                textAlignVertical: 'top',
-              }}
-            />
+            <LyricsFont>
+              <TextInput
+                value={song.lyrics}
+                onChangeText={(lyrics) => edit({ lyrics })}
+                onSelectionChange={(e) => setCursor(e.nativeEvent.selection.start)}
+                multiline
+                scrollEnabled={false}
+                placeholder={'e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me'}
+                placeholderTextColor={c.inkFaint}
+                accessibilityLabel="Lyrics"
+                autoCapitalize="sentences"
+                style={{
+                  minHeight: 320,
+                  color: c.ink,
+                  fontSize: lyricSize,
+                  lineHeight: lyricSize * 1.5,
+                  backgroundColor: c.surface,
+                  borderColor: c.border,
+                  borderWidth: 1,
+                  borderRadius: radius.sm,
+                  padding: space.md,
+                  textAlignVertical: 'top',
+                }}
+              />
+            </LyricsFont>
             {currentKind === 'lyric' ? (
               <Text style={{ color: c.inkSoft, fontSize: size.small }}>
                 This line: {currentCount} {currentCount === 1 ? 'syllable' : 'syllables'}

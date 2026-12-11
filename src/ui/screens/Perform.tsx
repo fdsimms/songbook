@@ -1,4 +1,4 @@
-import { Stack, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
@@ -13,7 +13,10 @@ import { useSetlist } from '../../state/useSetlists';
 import { useSong } from '../../state/useSong';
 import { Body, Button, Empty, IconButton } from '../kit';
 import { ChordSheet } from '../song/ChordSheet';
-import { size, space, tabular, useColors, weight } from '../theme';
+import { songColorOf } from '../../core/songColor';
+import { NoTextScale } from '../AppFont';
+import { ColorBand } from '../ScreenHeader';
+import { size, space, SongColorContext, songPalette, tabular, useColors, useIsDark, weight } from '../theme';
 
 /**
  * A song to play from: the chord sheet large, with the screen kept on, scrolling by itself when asked
@@ -21,11 +24,15 @@ import { size, space, tabular, useColors, weight } from '../theme';
  */
 export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?: string; index?: number }) {
   useKeepAwake('perform');
-  const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { settings, updateSettings, songs } = useApp();
   const { song, missing } = useSong(id);
+  // In the song's color, like its own screen.
+  const songColor = song ? songColorOf(song) : null;
+  const base = useColors();
+  const dark = useIsDark();
+  const c = songColor ? songPalette(base, songColor, dark) : base;
   const { setlist } = useSetlist(setlistId);
   const [speed, setSpeed] = useState(0);
   const [running, setRunning] = useState(false);
@@ -86,7 +93,7 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
   );
 
   const length = song ? songLength(song) : 0;
-  const header = <Stack.Screen options={{ title: song?.title ?? '' }} />;
+  const header = <ColorBand title={song?.title ?? ''} compact />;
   if (missing) {
     return (
       <View style={{ flex: 1 }}>
@@ -99,67 +106,72 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
   const view = usableView(settings.chordView, song);
 
   return (
-    <View style={{ flex: 1 }}>
-      {header}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingBottom: space.sm, borderBottomWidth: 1, borderBottomColor: c.border }}>
-        <IconButton icon="textformat.size.smaller" label="Smaller text" disabled={scale <= PERFORM_SIZES[0]} onPress={() => void updateSettings({ performSize: nudgeSize(scale, -1) })} fallback="A−" />
-        <IconButton icon="textformat.size.larger" label="Larger text" disabled={scale >= PERFORM_SIZES[PERFORM_SIZES.length - 1]} onPress={() => void updateSettings({ performSize: nudgeSize(scale, 1) })} fallback="A+" />
-        <View style={{ flex: 1 }} />
-        <IconButton icon="tortoise" label="Scroll slower" disabled={speed <= 0} onPress={() => setSpeed((s) => nudgeScroll(s, -1))} fallback="−" />
-        <View style={{ minWidth: 64, alignItems: 'center' }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>Scrolling</Text>
-          <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{scrollLabel(speed)}</Text>
-        </View>
-        <IconButton icon="hare" label="Scroll faster" onPress={() => setSpeed((s) => nudgeScroll(s, 1))} fallback="+" />
-        <IconButton
-          icon={running ? 'pause.fill' : 'play.fill'}
-          label={running ? 'Stop scrolling' : 'Start scrolling'}
-          color={c.onAccent}
-          background={c.accent}
-          onPress={toggle}
-          fallback={running ? '❚❚' : '▶'}
-        />
-      </View>
-      {length > 0 ? (
-        <View style={{ flexDirection: 'row', paddingHorizontal: space.lg, paddingTop: space.sm }}>
-          <Button
-            title={`Scroll through in ${formatTime(length)}, the song's length`}
-            kind="ghost"
-            icon="timer"
-            onPress={() => {
-              const fitted = fitScroll(contentH.current, viewH.current, length);
-              if (fitted) setSpeed(fitted);
-            }}
+    <SongColorContext.Provider value={songColor}>
+      <View style={{ flex: 1 }}>
+        {header}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.sm, borderBottomWidth: 1, borderBottomColor: c.border }}>
+          <IconButton icon="textformat.size.smaller" label="Smaller text" color={c.accent} disabled={scale <= PERFORM_SIZES[0]} onPress={() => void updateSettings({ performSize: nudgeSize(scale, -1) })} fallback="A−" />
+          <IconButton icon="textformat.size.larger" label="Larger text" color={c.accent} disabled={scale >= PERFORM_SIZES[PERFORM_SIZES.length - 1]} onPress={() => void updateSettings({ performSize: nudgeSize(scale, 1) })} fallback="A+" />
+          <View style={{ flex: 1 }} />
+          <IconButton icon="tortoise" label="Scroll slower" color={c.accent} disabled={speed <= 0} onPress={() => setSpeed((s) => nudgeScroll(s, -1))} fallback="−" />
+          <View style={{ minWidth: 64, alignItems: 'center' }}>
+            <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>Scrolling</Text>
+            <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{scrollLabel(speed)}</Text>
+          </View>
+          <IconButton icon="hare" label="Scroll faster" color={c.accent} onPress={() => setSpeed((s) => nudgeScroll(s, 1))} fallback="+" />
+          <IconButton
+            icon={running ? 'pause.fill' : 'play.fill'}
+            label={running ? 'Stop scrolling' : 'Start scrolling'}
+            color={c.onAccent}
+            background={c.accent}
+            onPress={toggle}
+            fallback={running ? '❚❚' : '▶'}
           />
         </View>
-      ) : null}
-      <ScrollView
-        ref={scroll}
-        onLayout={(e) => (viewH.current = e.nativeEvent.layout.height)}
-        onContentSizeChange={(_w, h) => (contentH.current = h)}
-        onScroll={(e) => (offset.current = e.nativeEvent.contentOffset.y)}
-        onScrollBeginDrag={() => setRunning(false)}
-        scrollEventThrottle={32}
-        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 4 + insets.bottom }}
-      >
-        <Pressable onPress={toggle} accessibilityRole="button" accessibilityHint={running ? 'Stops scrolling' : 'Starts scrolling'}>
-          {song.lyrics.trim() ? (
-            <ChordSheet lyrics={song.lyrics} scale={scale} chordText={(chord) => showChord(chord, view, song)} />
-          ) : (
-            <Body soft>This song has no lyrics yet.</Body>
-          )}
-        </Pressable>
-      </ScrollView>
-      {step ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface }}>
-          <SetlistStep title={titleOf(step.previous)} which="previous" onPress={() => go(step.previous)} />
-          <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>
-            {step.place} of {step.count}
-          </Text>
-          <SetlistStep title={titleOf(step.next)} which="next" onPress={() => go(step.next)} />
-        </View>
-      ) : null}
-    </View>
+        {length > 0 ? (
+          <View style={{ flexDirection: 'row', paddingHorizontal: space.lg, paddingTop: space.sm }}>
+            <Button
+              title={`Scroll through in ${formatTime(length)}, the song's length`}
+              kind="ghost"
+              icon="timer"
+              onPress={() => {
+                const fitted = fitScroll(contentH.current, viewH.current, length);
+                if (fitted) setSpeed(fitted);
+              }}
+            />
+          </View>
+        ) : null}
+        <ScrollView
+          ref={scroll}
+          onLayout={(e) => (viewH.current = e.nativeEvent.layout.height)}
+          onContentSizeChange={(_w, h) => (contentH.current = h)}
+          onScroll={(e) => (offset.current = e.nativeEvent.contentOffset.y)}
+          onScrollBeginDrag={() => setRunning(false)}
+          scrollEventThrottle={32}
+          contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 4 + insets.bottom }}
+        >
+          <Pressable onPress={toggle} accessibilityRole="button" accessibilityHint={running ? 'Stops scrolling' : 'Starts scrolling'}>
+            {song.lyrics.trim() ? (
+              // The performance view has its own text size (`scale`), so the app's text size leaves it alone.
+              <NoTextScale>
+                <ChordSheet lyrics={song.lyrics} scale={scale} chordText={(chord) => showChord(chord, view, song)} />
+              </NoTextScale>
+            ) : (
+              <Body soft>This song has no lyrics yet.</Body>
+            )}
+          </Pressable>
+        </ScrollView>
+        {step ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface }}>
+            <SetlistStep title={titleOf(step.previous)} which="previous" onPress={() => go(step.previous)} />
+            <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>
+              {step.place} of {step.count}
+            </Text>
+            <SetlistStep title={titleOf(step.next)} which="next" onPress={() => go(step.next)} />
+          </View>
+        ) : null}
+      </View>
+    </SongColorContext.Provider>
   );
 }
 

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Image, View } from 'react-native';
 import { useApp } from '../../state/AppState';
 import { Icon } from '../kit';
-import { radius, useColors } from '../theme';
+import { useColors } from '../theme';
 
 /**
  * An album's cover art as a square, or a stack icon on a plain square when it has none or the picture
@@ -33,7 +33,8 @@ export function CoverArt({ file, side }: { file: string | null; side: number }) 
     };
   }, [storage, file]);
 
-  const box = { width: side, height: side, borderRadius: radius.sm, backgroundColor: c.fill };
+  // Rounded in proportion, like a song's tile (SongTile).
+  const box = { width: side, height: side, borderRadius: Math.round(side * 0.16), backgroundColor: c.fill };
   if (uri && !broken) {
     return <Image source={{ uri }} onError={() => setBroken(true)} accessibilityLabel="Cover art" accessibilityIgnoresInvertColors style={box} />;
   }

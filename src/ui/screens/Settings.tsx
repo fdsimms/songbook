@@ -3,10 +3,12 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
 import { failureText } from '../../core/failure';
+import { fontOption, THEME_CHOICES } from '../../core/appearance';
 import type { OutputKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { measureRecordingDelay } from '../../state/measure';
 import { Body, Button, Group, Row, Segmented, Slider, Stepper, Switch } from '../kit';
+import { ScreenHeader } from '../ScreenHeader';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 const OUTPUT_LABEL: Record<OutputKind, string> = {
@@ -21,7 +23,7 @@ function ms(seconds: number): string {
   return `${n > 0 ? '+' : ''}${n} ms`;
 }
 
-/** Where songs are kept, the metronome and count-in, and lining up new layers (this device only). */
+/** How the app looks, where songs are kept, the metronome and count-in, and lining up new layers (this device only). */
 export function SettingsScreen() {
   const c = useColors();
   const footerText = { color: c.inkSoft, fontSize: size.small, lineHeight: size.small * 1.4 };
@@ -79,130 +81,143 @@ export function SettingsScreen() {
   const inset = { paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.sm };
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
-      <Group
-        title="Where songs are kept"
-        footer={
-          <>
-            <Text style={footerText}>
-              {!storage
-                ? 'Opening your songs…'
-                : !storage.iCloudAvailable
-                  ? "iCloud Drive isn't available on this device, so songs are kept on it. To use iCloud Drive, sign in to iCloud and turn on iCloud Drive in the Settings app."
-                  : storage.location === 'icloud'
-                    ? 'Your songs are in iCloud Drive, in the Tinpan folder, so they show up on your Mac too. You can open the recordings in the Files app or Finder.'
-                    : 'Your songs are only on this device. Turn this on to see them on your Mac and keep a copy in iCloud.'}
-            </Text>
-            {moveNote ? <Text style={[footerText, { color: c.ink }]}>{moveNote}</Text> : null}
-          </>
-        }
-      >
-        <Row title="Keep songs in iCloud Drive">
-          <Switch
-            value={storage?.location === 'icloud'}
-            disabled={moving || !storage?.iCloudAvailable}
-            onValueChange={(on) => {
-              if (on || Platform.OS === 'web') return void toggleICloud(on);
-              // Taking songs out of iCloud Drive takes them off every other device too: say so first.
-              Alert.alert(
-                'Keep songs only on this device?',
-                "They'll be moved out of iCloud Drive, so your Mac and other devices won't have them anymore. Songs not downloaded yet are downloaded first, which can take a while.",
-                [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Move to this device', onPress: () => void toggleICloud(false) },
-                ],
-              );
-            }}
-            accessibilityLabel="Keep songs in iCloud Drive"
-          />
-        </Row>
-      </Group>
-
-      <Group title="Metronome" footer="The count-in plays even with the metronome off. Both need the song's tempo, set on its Lyrics tab.">
-        <Row title="Click while playing and recording layers">
-          <Switch value={settings.metronome} onValueChange={(metronome) => void updateSettings({ metronome })} accessibilityLabel="Metronome" />
-        </Row>
-        <View style={inset}>
-          <Text style={{ color: c.ink, fontSize: size.body }}>Count-in before recording a layer</Text>
-          <Segmented
-            options={[
-              { value: '0', label: 'None' },
-              { value: '1', label: '1 bar' },
-              { value: '2', label: '2 bars' },
-            ]}
-            value={String(Math.min(2, settings.countInBars))}
-            onChange={(v) => void updateSettings({ countInBars: Number(v) })}
-          />
-        </View>
-        <View style={[inset, { gap: space.xs }]}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <Text style={{ color: c.ink, fontSize: size.body }}>Click volume</Text>
-            <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium, ...tabular }}>{Math.round(clickVolume * 100)}%</Text>
+    <View style={{ flex: 1 }}>
+      <ScreenHeader title="Settings" />
+      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
+        <Group title="Appearance" footer="Automatic follows the phone's light or dark setting.">
+          <View style={inset}>
+            <Text style={{ color: c.ink, fontSize: size.body }}>Light or dark</Text>
+            <Segmented options={THEME_CHOICES} value={settings.appearance.theme} onChange={(theme) => void updateSettings((now) => ({ appearance: { ...now.appearance, theme } }))} />
           </View>
-          <Slider label="Click volume" value={clickVolume} onChange={setClickVolume} onDone={(v) => void updateSettings({ clickVolume: v })} />
-        </View>
-      </Group>
-
-      <Group
-        title="Hearing yourself"
-        footer="Only with wired headphones. Bluetooth headphones play it back too late to sing along to, and on the speaker the microphone would hear itself."
-      >
-        <Row title="Hear the microphone in headphones while recording">
-          <Switch value={settings.monitor} onValueChange={(monitor) => void updateSettings({ monitor })} accessibilityLabel="Hear the microphone while recording" />
-        </Row>
-      </Group>
-
-      <Group
-        title="Share mix"
-        footer="A quiet mix is turned up and one that would distort is turned down, so it plays at about the level of other songs. The layers themselves don't change."
-      >
-        <Row title="Make the mix a usual loudness">
-          <Switch value={settings.levelMix} onValueChange={(levelMix) => void updateSettings({ levelMix })} accessibilityLabel="Make the mix a usual loudness" />
-        </Row>
-      </Group>
-
-      <Group
-        title="Lining up new layers"
-        footer={
-          <>
-            <Text style={footerText}>
-              Sound takes a moment to reach your ears and come back through the microphone, so a new layer is moved back to line up with the others.
-              Bluetooth headphones add the most. Measure it once for each kind of headphones you use.
-            </Text>
-            <Text style={footerText}>
-              Measuring plays eight clicks and listens for them. Use a quiet spot with the volume up. With headphones, hold one right next to the bottom of the phone.
-            </Text>
-          </>
-        }
-      >
-        {route ? (
-          <Row title="Sound is going to" subtitle={`The phone reports ${Math.round((route.inputLatency + route.outputLatency) * 1000)} ms.`}>
-            <Text style={{ color: c.inkSoft, fontSize: size.body }}>{OUTPUT_LABEL[route.output]}</Text>
+          <Row title="Font and text size" onPress={() => router.push('/font')}>
+            <Text style={{ color: c.inkSoft, fontSize: size.body }}>{settings.appearance.randomFont ? 'Random' : fontOption(settings.appearance.font).label}</Text>
           </Row>
-        ) : null}
-        <View style={[inset, { paddingVertical: space.md }]}>
-          <Button title="Measure" icon="waveform" kind="primary" busy={measuring} disabled={!SongAudio} onPress={() => void measure()} />
-          {measureNote ? <Body>{measureNote}</Body> : null}
-        </View>
-      </Group>
+        </Group>
 
-      <Group footer="If a new layer still sounds late, add a little; if it sounds early, take some away. A single clip can also be moved on the Layers tab.">
-        {(Object.keys(OUTPUT_LABEL) as OutputKind[]).map((kind) => (
-          <Row key={kind} title={OUTPUT_LABEL[kind]} subtitle={`${ms(settings.extraDelay[kind])} on top of what the phone reports`}>
-            <Stepper
-              compact
-              buttons={[
-                { title: '−5', label: `${OUTPUT_LABEL[kind]}: 5 milliseconds less`, onPress: () => nudge(kind, -0.005) },
-                { title: '+5', label: `${OUTPUT_LABEL[kind]}: 5 milliseconds more`, onPress: () => nudge(kind, 0.005) },
-              ]}
+        <Group
+          title="Where songs are kept"
+          footer={
+            <>
+              <Text style={footerText}>
+                {!storage
+                  ? 'Opening your songs…'
+                  : !storage.iCloudAvailable
+                    ? "iCloud Drive isn't available on this device, so songs are kept on it. To use iCloud Drive, sign in to iCloud and turn on iCloud Drive in the Settings app."
+                    : storage.location === 'icloud'
+                      ? 'Your songs are in iCloud Drive, in the Tinpan folder, so they show up on your Mac too. You can open the recordings in the Files app or Finder.'
+                      : 'Your songs are only on this device. Turn this on to see them on your Mac and keep a copy in iCloud.'}
+              </Text>
+              {moveNote ? <Text style={[footerText, { color: c.ink }]}>{moveNote}</Text> : null}
+            </>
+          }
+        >
+          <Row title="Keep songs in iCloud Drive">
+            <Switch
+              value={storage?.location === 'icloud'}
+              disabled={moving || !storage?.iCloudAvailable}
+              onValueChange={(on) => {
+                if (on || Platform.OS === 'web') return void toggleICloud(on);
+                // Taking songs out of iCloud Drive takes them off every other device too: say so first.
+                Alert.alert(
+                  'Keep songs only on this device?',
+                  "They'll be moved out of iCloud Drive, so your Mac and other devices won't have them anymore. Songs not downloaded yet are downloaded first, which can take a while.",
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Move to this device', onPress: () => void toggleICloud(false) },
+                  ],
+                );
+              }}
+              accessibilityLabel="Keep songs in iCloud Drive"
             />
           </Row>
-        ))}
-      </Group>
+        </Group>
 
-      <Group>
-        <Row title="Recently Deleted" icon="trash" fallback="🗑" onPress={() => router.push('/deleted')} />
-      </Group>
-    </ScrollView>
+        <Group title="Metronome" footer="The count-in plays even with the metronome off. Both need the song's tempo, set on its Lyrics tab.">
+          <Row title="Click while playing and recording layers">
+            <Switch value={settings.metronome} onValueChange={(metronome) => void updateSettings({ metronome })} accessibilityLabel="Metronome" />
+          </Row>
+          <View style={inset}>
+            <Text style={{ color: c.ink, fontSize: size.body }}>Count-in before recording a layer</Text>
+            <Segmented
+              options={[
+                { value: '0', label: 'None' },
+                { value: '1', label: '1 bar' },
+                { value: '2', label: '2 bars' },
+              ]}
+              value={String(Math.min(2, settings.countInBars))}
+              onChange={(v) => void updateSettings({ countInBars: Number(v) })}
+            />
+          </View>
+          <View style={[inset, { gap: space.xs }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <Text style={{ color: c.ink, fontSize: size.body }}>Click volume</Text>
+              <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium, ...tabular }}>{Math.round(clickVolume * 100)}%</Text>
+            </View>
+            <Slider label="Click volume" value={clickVolume} onChange={setClickVolume} onDone={(v) => void updateSettings({ clickVolume: v })} />
+          </View>
+        </Group>
+
+        <Group
+          title="Hearing yourself"
+          footer="Only with wired headphones. Bluetooth headphones play it back too late to sing along to, and on the speaker the microphone would hear itself."
+        >
+          <Row title="Hear the microphone in headphones while recording">
+            <Switch value={settings.monitor} onValueChange={(monitor) => void updateSettings({ monitor })} accessibilityLabel="Hear the microphone while recording" />
+          </Row>
+        </Group>
+
+        <Group
+          title="Share mix"
+          footer="A quiet mix is turned up and one that would distort is turned down, so it plays at about the level of other songs. The layers themselves don't change."
+        >
+          <Row title="Make the mix a usual loudness">
+            <Switch value={settings.levelMix} onValueChange={(levelMix) => void updateSettings({ levelMix })} accessibilityLabel="Make the mix a usual loudness" />
+          </Row>
+        </Group>
+
+        <Group
+          title="Lining up new layers"
+          footer={
+            <>
+              <Text style={footerText}>
+                Sound takes a moment to reach your ears and come back through the microphone, so a new layer is moved back to line up with the others.
+                Bluetooth headphones add the most. Measure it once for each kind of headphones you use.
+              </Text>
+              <Text style={footerText}>
+                Measuring plays eight clicks and listens for them. Use a quiet spot with the volume up. With headphones, hold one right next to the bottom of the phone.
+              </Text>
+            </>
+          }
+        >
+          {route ? (
+            <Row title="Sound is going to" subtitle={`The phone reports ${Math.round((route.inputLatency + route.outputLatency) * 1000)} ms.`}>
+              <Text style={{ color: c.inkSoft, fontSize: size.body }}>{OUTPUT_LABEL[route.output]}</Text>
+            </Row>
+          ) : null}
+          <View style={[inset, { paddingVertical: space.md }]}>
+            <Button title="Measure" icon="waveform" kind="primary" busy={measuring} disabled={!SongAudio} onPress={() => void measure()} />
+            {measureNote ? <Body>{measureNote}</Body> : null}
+          </View>
+        </Group>
+
+        <Group footer="If a new layer still sounds late, add a little; if it sounds early, take some away. A single clip can also be moved on the Layers tab.">
+          {(Object.keys(OUTPUT_LABEL) as OutputKind[]).map((kind) => (
+            <Row key={kind} title={OUTPUT_LABEL[kind]} subtitle={`${ms(settings.extraDelay[kind])} on top of what the phone reports`}>
+              <Stepper
+                compact
+                buttons={[
+                  { title: '−5', label: `${OUTPUT_LABEL[kind]}: 5 milliseconds less`, onPress: () => nudge(kind, -0.005) },
+                  { title: '+5', label: `${OUTPUT_LABEL[kind]}: 5 milliseconds more`, onPress: () => nudge(kind, 0.005) },
+                ]}
+              />
+            </Row>
+          ))}
+        </Group>
+
+        <Group>
+          <Row title="Recently Deleted" icon="trash" fallback="🗑" onPress={() => router.push('/deleted')} />
+        </Group>
+      </ScrollView>
+    </View>
   );
 }

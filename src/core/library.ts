@@ -7,6 +7,7 @@ import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './so
 import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
 import { trashedFile } from './trash';
+import { DEFAULT_APPEARANCE, parseAppearance } from './appearance';
 import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types';
 
 /**
@@ -91,6 +92,7 @@ export const DEFAULT_SETTINGS: Settings = {
   levelMix: true,
   songSort: 'edited',
   performSize: DEFAULT_PERFORM_SIZE,
+  appearance: DEFAULT_APPEARANCE,
 };
 
 export function parseSettings(text: string | null): Settings {
@@ -116,6 +118,7 @@ export function parseSettings(text: string | null): Settings {
       levelMix: typeof raw.levelMix === 'boolean' ? raw.levelMix : DEFAULT_SETTINGS.levelMix,
       songSort: raw.songSort === 'title' || raw.songSort === 'status' ? raw.songSort : DEFAULT_SETTINGS.songSort,
       performSize: typeof raw.performSize === 'number' && raw.performSize > 0 ? Math.max(PERFORM_SIZES[0], Math.min(PERFORM_SIZES[PERFORM_SIZES.length - 1], raw.performSize)) : DEFAULT_SETTINGS.performSize,
+      appearance: parseAppearance(raw.appearance && typeof raw.appearance === 'object' ? (raw.appearance as unknown as Record<string, unknown>) : {}),
     };
   } catch {
     return DEFAULT_SETTINGS;

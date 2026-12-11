@@ -1,29 +1,30 @@
-import { Stack, useIsFocused, useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { editedLabel } from '../../core/dates';
 import { failureText } from '../../core/failure';
 import { isStale, searchSongs, sortSongs } from '../../core/search';
 import type { SongSort, SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
 import { createSong } from '../../state/startSong';
-import { Body, Button, Empty, Icon, IconButton, SearchField, Segmented } from '../kit';
+import { useFilePlayer } from '../../state/useFilePlayer';
+import { Body, Button, Empty, Icon, Pills, SearchField, tap } from '../kit';
 import { InboxCard } from '../InboxCard';
-import { MoreMenu } from '../MoreMenu';
-import { STATUS_LABEL, StatusBadge } from '../StatusBadge';
-import type { SFSymbol } from 'expo-symbols';
-import { radius, size, space, tabular, useColors, weight } from '../theme';
+import { LatestSongCard } from '../LatestSongCard';
+import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
+import { initialOf, SongTile } from '../SongTile';
+import { STATUS_PLURAL, StatusBadge } from '../StatusBadge';
+import { radius, size, space, useColors, weight } from '../theme';
 
 type Filter = 'all' | SongStatus;
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: 'All' },
-  { value: 'idea', label: STATUS_LABEL.idea },
-  { value: 'writing', label: STATUS_LABEL.writing },
-  { value: 'demo', label: STATUS_LABEL.demo },
-  { value: 'done', label: STATUS_LABEL.done },
+  { value: 'idea', label: STATUS_PLURAL.idea },
+  { value: 'writing', label: STATUS_PLURAL.writing },
+  { value: 'demo', label: STATUS_PLURAL.demo },
+  { value: 'done', label: STATUS_PLURAL.done },
 ];
 
 const SORT_LABEL: Record<SongSort, string> = { edited: 'Sort by last edited', title: 'Sort by title', status: 'Sort by status' };
@@ -35,6 +36,7 @@ function plural(n: number, one: string, many: string): string {
 /**
  * Every song, in the order chosen (newest change first unless set otherwise), with the two ways to
  * start: a new song, or recording an idea. Ideas left alone for a month are offered again at the top.
+ * The first song shown, when it has a take, is a large card in its color that plays that take.
  */
 export function Songs() {
   const c = useColors();
@@ -46,6 +48,8 @@ export function Songs() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [staleOnly, setStaleOnly] = useState(false);
+  const focused = useIsFocused();
+  const player = useFilePlayer(focused);
 
   const stale = useMemo(() => {
     const now = new Date();
@@ -61,7 +65,7 @@ export function Songs() {
       { input: 'n', modifiers: ['command'], title: 'New song', run: () => void start() },
       { input: 'r', modifiers: ['command'], title: 'Record an idea', run: recordIdea },
     ],
-    { active: useIsFocused() && !!storage && !busy },
+    { active: focused && !!storage && !busy },
   );
 
   async function start() {
@@ -84,38 +88,34 @@ export function Songs() {
     router.push({ pathname: '/scraps', params: { record: String(Date.now()) } });
   }
 
+  const open = (id: string) => router.push({ pathname: '/song/[id]', params: { id } });
+
   return (
     <View style={{ flex: 1 }}>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-              <MoreMenu
-                label="Sort songs"
-                icon="arrow.up.arrow.down"
-                fallback="⇅"
-                items={(Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ title: SORT_LABEL[by], disabled: settings.songSort === by, onPress: () => void updateSettings({ songSort: by }) }))}
-              />
-              <IconButton icon="music.note.list" label="Albums and setlists" color={c.accent} onPress={() => router.push('/setlists')} fallback="☰" />
-              <IconButton icon="tray.full" label="Scraps" color={c.accent} onPress={() => router.push('/scraps')} fallback="▤" />
-              <IconButton icon="ear" label="Ear training" color={c.accent} onPress={() => router.push('/ear')} fallback="♫" />
-              <IconButton icon="gearshape" label="Settings" color={c.accent} onPress={() => router.push('/settings')} fallback="⚙" />
-            </View>
-          ),
-        }}
-      />
+      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.sm, flexDirection: 'row', justifyContent: 'flex-end', gap: space.xs, minHeight: 44 }}>
+        <HeaderMenu
+          label="Sort songs"
+          icon="arrow.up.arrow.down"
+          fallback="⇅"
+          items={(Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ title: SORT_LABEL[by], disabled: settings.songSort === by, onPress: () => void updateSettings({ songSort: by }) }))}
+        />
+        <HeaderButton icon="music.note.list" label="Albums and setlists" onPress={() => router.push('/setlists')} fallback="☰" />
+        <HeaderButton icon="tray.full" label="Scraps" onPress={() => router.push('/scraps')} fallback="▤" />
+        <HeaderButton icon="ear" label="Ear training" onPress={() => router.push('/ear')} fallback="♫" />
+        <HeaderButton icon="gearshape" label="Settings" onPress={() => router.push('/settings')} fallback="⚙" />
+      </View>
       <FlatList
         data={shown}
         keyExtractor={(m) => m.song.id}
-        contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
         contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 + insets.bottom, gap: space.sm, maxWidth: 760, width: '100%', alignSelf: 'center' }}
         ListHeaderComponent={
-          <View style={{ gap: space.md, paddingTop: space.sm, paddingBottom: space.sm }}>
+          <View style={{ gap: space.md, paddingTop: space.xs, paddingBottom: space.sm }}>
+            <BigTitle large>Songs</BigTitle>
             <SearchField value={query} onChangeText={setQuery} placeholder="Search titles and lyrics" label="Search songs" />
-            {songs.length > 0 && !staleOnly ? <Segmented options={FILTERS} value={filter} onChange={setFilter} /> : null}
+            {songs.length > 0 && !staleOnly ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
             {stale.size > 0 || staleOnly ? <StaleCard count={stale.size} showing={staleOnly} onPress={() => setStaleOnly(!staleOnly)} /> : null}
-            {error || failed ? <Body style={{ color: c.danger }}>{error ?? failed}</Body> : null}
+            {error || failed || player.message ? <Body style={{ color: c.danger }}>{error ?? failed ?? player.message}</Body> : null}
             <InboxCard />
             {unreadable > 0 ? (
               <Body soft>{plural(unreadable, 'song is', 'songs are')} still downloading from iCloud, or couldn't be read.</Body>
@@ -129,7 +129,22 @@ export function Songs() {
             <Empty icon="magnifyingglass" fallback="⌕" title="No songs match" body={query.trim() ? 'Try other words, or show all songs.' : 'Choose All to see every song.'} />
           )
         }
-        renderItem={({ item }) => <SongRow song={item.song} line={item.line} onPress={() => router.push({ pathname: '/song/[id]', params: { id: item.song.id } })} />}
+        renderItem={({ item, index }) =>
+          index === 0 && item.song.latestTake ? (
+            <LatestSongCard
+              song={item.song}
+              line={item.line}
+              storage={storage}
+              playing={player.playingKey === item.song.id}
+              position={player.position}
+              onPlay={(path, duration) => void player.play(item.song.id, path, duration)}
+              onStop={() => void player.stop()}
+              onPress={() => open(item.song.id)}
+            />
+          ) : (
+            <SongRow song={item.song} line={item.line} first={index === 0} onPress={() => open(item.song.id)} />
+          )
+        }
       />
       <View
         style={{
@@ -141,16 +156,52 @@ export function Songs() {
           paddingTop: space.md,
           paddingBottom: Math.max(insets.bottom, space.md),
           backgroundColor: c.bg,
-          borderTopWidth: 1,
-          borderTopColor: c.border,
         }}
       >
         <View style={{ flexDirection: 'row', gap: space.md, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
-          <Button title="New song" icon="square.and.pencil" onPress={() => void start()} busy={busy} disabled={!storage} style={{ flex: 1 }} />
-          <Button title="Record an idea" icon="mic.fill" kind="record" onPress={recordIdea} disabled={!storage} style={{ flex: 1 }} />
+          <BarButton title="New song" icon="square.and.pencil" fallback="✎" onPress={() => void start()} disabled={!storage || busy} style={{ flex: 1 }} />
+          <BarButton title="Record an idea" record onPress={recordIdea} disabled={!storage} style={{ flex: 1.3 }} />
         </View>
       </View>
     </View>
+  );
+}
+
+/**
+ * The two ways to start, at the bottom of the list: New song outlined in ink, and Record an idea filled
+ * in ink with a red dot, so the two read as a pair and recording stands out.
+ */
+function BarButton({ title, icon, fallback, record, onPress, disabled, style }: { title: string; icon?: 'square.and.pencil'; fallback?: string; record?: boolean; onPress: () => void; disabled?: boolean; style?: { flex: number } }) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      disabled={disabled}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => [
+        {
+          minHeight: 52,
+          borderRadius: radius.pill,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: space.sm,
+          backgroundColor: record ? c.ink : c.bg,
+          borderWidth: record ? 0 : 2,
+          borderColor: c.ink,
+          opacity: disabled ? 0.4 : pressed ? 0.75 : 1,
+          transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
+        },
+        style,
+      ]}
+    >
+      {record ? <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={18} fallback={fallback} /> : null}
+      <Text style={{ color: record ? c.bg : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{title}</Text>
+    </Pressable>
   );
 }
 
@@ -172,60 +223,38 @@ function StaleCard({ count, showing, onPress }: { count: number; showing: boolea
   );
 }
 
-/**
- * One song: its title with where it's at, the first lyric line (or the line that matched the search),
- * then when it was last changed with how many takes and tracks it has.
- */
-function SongRow({ song, line, onPress }: { song: SongSummary; line: string | null; onPress: () => void }) {
+/** One song: its tile in its color, its title, the first lyric line (or the line that matched the search), and where it's at. */
+function SongRow({ song, line, first, onPress }: { song: SongSummary; line: string | null; first: boolean; onPress: () => void }) {
   const c = useColors();
-  const edited = editedLabel(song.updatedAt, new Date());
-  const first = line ?? song.firstLine;
+  const shown = line ?? song.firstLine;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       style={({ pressed }) => ({
-        backgroundColor: pressed ? c.fill : c.surface,
-        borderRadius: radius.md,
-        borderWidth: 1,
-        borderColor: c.border,
-        paddingHorizontal: space.lg,
-        paddingVertical: space.md + 2,
-        gap: space.xs,
-        transform: [{ scale: pressed ? 0.99 : 1 }],
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.md,
+        paddingVertical: space.sm + 2,
+        paddingHorizontal: space.xs,
+        borderTopWidth: first ? 0 : 1,
+        borderTopColor: c.border,
+        borderRadius: pressed ? radius.md : 0,
+        backgroundColor: pressed ? c.fill : 'transparent',
       })}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>
+      <SongTile color={song.color} text={initialOf(song.title)} />
+      <View style={{ flex: 1, gap: 1 }}>
+        <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body + 1, fontWeight: weight.bold }}>
           {song.title}
         </Text>
-        <StatusBadge status={song.status} />
-      </View>
-      {first ? (
-        <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.body, fontStyle: 'italic' }}>
-          {first}
-        </Text>
-      ) : null}
-      {edited || song.takeCount > 0 || song.trackCount > 0 ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: 2 }}>
-          <Text numberOfLines={1} style={{ flex: 1, color: c.inkFaint, fontSize: size.small }}>
-            {edited ?? ''}
+        {shown ? (
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small + 1 }}>
+            {shown}
           </Text>
-          {song.takeCount > 0 ? <Count icon="waveform" fallback="∿" n={song.takeCount} label={plural(song.takeCount, 'take', 'takes')} /> : null}
-          {song.trackCount > 0 ? <Count icon="square.stack.3d.up" fallback="≡" n={song.trackCount} label={plural(song.trackCount, 'track', 'tracks')} /> : null}
-        </View>
-      ) : null}
+        ) : null}
+      </View>
+      <StatusBadge status={song.status} />
     </Pressable>
-  );
-}
-
-/** A count with an icon for what's counted (takes, tracks); the label says it in words for VoiceOver. */
-function Count({ icon, fallback, n, label }: { icon: SFSymbol; fallback: string; n: number; label: string }) {
-  const c = useColors();
-  return (
-    <View accessible accessibilityLabel={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      <Icon name={icon} color={c.inkFaint} size={13} fallback={fallback} />
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium, ...tabular }}>{n}</Text>
-    </View>
   );
 }
