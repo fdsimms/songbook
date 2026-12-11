@@ -11,7 +11,7 @@ import { shareMix } from '../../state/share';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Field, Icon, IconButton, Label, NudgeRow, Slider, tap } from '../kit';
+import { Body, Button, Card, Field, Icon, IconButton, NudgeRow, PanelHeader, Slider, tap } from '../kit';
 import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TrackEffectsEditor } from './Effects';
@@ -287,6 +287,11 @@ export function LayersPane({
               onDone={() => setSelection(null)}
               disabled={running}
             />
+          ) : song.tracks.length > 0 ? (
+            <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center', justifyContent: 'center', paddingVertical: space.md }}>
+              <Icon name="hand.tap" color={c.inkFaint} size={14} fallback="i" />
+              <Text style={{ color: c.inkFaint, fontSize: size.small, flexShrink: 1 }}>Tap a clip to move, trim or fade it, or a track's name for its volume and effects.</Text>
+            </View>
           ) : null}
         </View>
       </ScrollView>
@@ -562,22 +567,13 @@ function fadeLabel(seconds: number): string {
 
 /** Moving, trimming, fading and splitting one clip, in small steps so a layer can be lined up by ear. */
 function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: Song; clip: Clip; change: Change; position: number; onDone: () => void; disabled: boolean }) {
-  const c = useColors();
   const take = song.takes.find((t) => t.id === clip.takeId);
   if (!take) return null;
   const set = (next: Clip) => change((s) => replaceClip(s, next, new Date()));
   const canSplit = !!splitClip(clip, position, 'x');
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Label>Clip</Label>
-          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>
-            {take.name}
-          </Text>
-        </View>
-        <IconButton icon="xmark.circle.fill" label="Close" color={c.inkFaint} onPress={onDone} fallback="×" />
-      </View>
+      <PanelHeader kind="Clip" title={take.name} onClose={onDone} />
       <PassPicker song={song} clip={clip} change={change} />
       <NudgeRow
         label="Starts at"
@@ -684,10 +680,7 @@ function TrackPanel({ track, bpm, change, onDone, disabled }: { track: Track; bp
 
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Label>Track</Label>
-        <IconButton icon="xmark.circle.fill" label="Close" color={c.inkFaint} onPress={onDone} fallback="×" />
-      </View>
+      <PanelHeader kind="Track" title={track.name} onClose={onDone} />
       <Field label="Name" value={track.name} onChangeText={(name) => edit({ name })} />
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

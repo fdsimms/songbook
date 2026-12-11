@@ -4,7 +4,7 @@ import { editSection, moveSection, moveSectionEdge, passesOf, removeSection, SEC
 import { replaceClip } from '../../core/song';
 import { formatTenths } from '../../core/timeline';
 import type { Clip, Section, Song } from '../../core/types';
-import { Body, Button, Card, Field, Icon, IconButton, Label, tap } from '../kit';
+import { Body, Button, Card, Field, Icon, Label, PanelHeader, tap } from '../kit';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 
 type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
@@ -138,7 +138,6 @@ export function SectionPanel({
   onDone: () => void;
   disabled: boolean;
 }) {
-  const c = useColors();
   const step = sectionStep(song.bpm);
   const unit = song.bpm ? 'beat' : '0.5 s';
   const set = (changes: Partial<Section>) => change((s) => editSection(s, section.id, changes, new Date()));
@@ -154,15 +153,7 @@ export function SectionPanel({
   const bar = song.bpm ? (song.beatsPerBar * 60) / song.bpm : 2;
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Label>Section</Label>
-          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>
-            {section.name}
-          </Text>
-        </View>
-        <IconButton icon="xmark.circle.fill" label="Close" color={c.inkFaint} onPress={onDone} fallback="×" />
-      </View>
+      <PanelHeader kind="Section" title={section.name} onClose={onDone} />
       <Button
         title={looping ? 'Stop looping' : 'Loop this section'}
         icon="repeat"

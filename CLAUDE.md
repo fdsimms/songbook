@@ -69,7 +69,7 @@ src/core     the model (types.ts), the share inbox (inbox.ts), changes to a song
 src/state    storage and settings (storage.ts, AppState.tsx), a song bound to its file (useSong.ts),
              the transport bound to the engine (useTransport.ts), writing down a take (transcribe.ts), waveforms (peaks.ts), keyboard
              shortcuts (keyCommands.ts), "Record an idea" from outside the app (useRecordRequests.ts)
-src/ui       screens/ (Songs, Song, Settings, Deleted), song/ (the Lyrics, Takes and Layers panes, Sections, RhymePanel,
+src/ui       screens/ (Songs, Song, Settings, Deleted), song/ (the Lyrics, Takes and Layers panes, SongDetails, Sections, RhymePanel,
              Practice for speed and key, TakeMarks, WriteDown),
              kit.tsx (shared pieces), theme.ts (every color and size)
 src/app      routes, each a thin wrapper around a screen
