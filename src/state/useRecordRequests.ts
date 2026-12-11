@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
 import { SongFiles } from '../../modules/song-files';
 import { isFreshRequest } from '../core/requests';
@@ -13,8 +13,8 @@ import { createSong } from './startSong';
  * the app and leaves a request; this takes it when the app starts or comes to the front, makes a new
  * idea and opens it recording, the same as "Record an idea" on the song list.
  *
- * Nothing happens while the engine is already playing or recording: a new idea would stop a
- * recording in progress on another screen, and that recording would never be saved.
+ * While the engine is already playing or recording, the request is turned down with a message: a new
+ * idea would stop a recording in progress on another screen, and that recording would never be saved.
  */
 export function useRecordRequests(): void {
   const router = useRouter();
@@ -31,7 +31,10 @@ export function useRecordRequests(): void {
       try {
         const madeAt = await SongFiles.takeRecordRequest();
         if (!isFreshRequest(madeAt, new Date())) return;
-        if (SongAudio?.isRunning()) return;
+        if (SongAudio?.isRunning()) {
+          Alert.alert("Couldn't record an idea", 'Tinpan is already playing or recording. Stop it first, then record an idea.');
+          return;
+        }
         const { storage: st, refresh: reload, router: nav } = latest.current;
         if (!st) return;
         const song = await createSong(st, 'idea');

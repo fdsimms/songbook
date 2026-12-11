@@ -7,7 +7,8 @@ import { radius, size, space, useColors, weight } from '../theme';
 /**
  * Rhymes for a word, from the pronouncing dictionary bundled with the app (src/core/words.ts), so it
  * works offline. Starts with the word it's given (the last word of the line being written); tapping a
- * rhyme looks up that word's rhymes in turn.
+ * rhyme looks up that word's rhymes in turn. A word the dictionary doesn't have is rhymed from a known
+ * word that ends the same way, and the panel says which.
  */
 export function RhymePanel({ word, onClose }: { word: string; onClose: () => void }) {
   const c = useColors();
@@ -38,6 +39,11 @@ export function RhymePanel({ word, onClose }: { word: string; onClose: () => voi
         <Body soft>No rhymes found for "{result.word}".</Body>
       ) : (
         <>
+          {result.soundsLike ? (
+            <Body soft>
+              Tinpan doesn't know "{result.word}", so these rhyme with "{result.soundsLike}", which ends the same way.
+            </Body>
+          ) : null}
           <WordGroup title="Rhymes" words={result.perfect} onPick={setQuery} />
           <WordGroup title="Near rhymes" words={result.near} onPick={setQuery} />
         </>

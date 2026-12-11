@@ -178,20 +178,66 @@ function indexes(): { byPart: Map<string, string[]>; byVowels: Map<string, strin
 
 export interface Rhymes {
   word: string;
+  /**
+   * Set when the dictionary doesn't have `word`: the known word whose spelling ends the same way
+   * ("zoomer" takes "boomer"), whose sounds the rhymes were found from. The screen says so.
+   */
+  soundsLike?: string;
   /** Words ending in the same sounds, most common first: "light", "night", "tonight". */
   perfect: string[];
   /** Words with the same vowels but other consonants: "light", "time", "ride". */
   near: string[];
 }
 
+/** Longest spelling ending looked up for a word the dictionary doesn't have. */
+const MAX_ENDING = 6;
+let byEnding: Map<string, string> | null = null;
+
+/** The most common word for each spelling ending of 2 to `MAX_ENDING` letters. */
+function endings(): Map<string, string> {
+  if (byEnding) return byEnding;
+  byEnding = new Map();
+  for (const word of dict().order) {
+    const letters = word.replace(/'/g, '');
+    for (let k = 2; k <= Math.min(MAX_ENDING, letters.length); k++) {
+      const end = letters.slice(-k);
+      if (!byEnding.has(end)) byEnding.set(end, word);
+    }
+  }
+  return byEnding;
+}
+
 /**
- * Rhymes for a word, most common first: perfect rhymes and near rhymes, each up to `limit`. Null
- * when the dictionary doesn't have the word, so the screen can say so rather than show nothing.
+ * For a word the dictionary doesn't have (a name, slang, a made-up word), the most common known word
+ * that ends with the most of the same letters, at least two of them and a vowel: "zoomer" gives
+ * "boomer", "brexit" gives "exit". Its sounds stand in for the word's own. Null when nothing ends the
+ * same way, or the word is in the dictionary.
+ */
+export function soundsLike(word: string): string | null {
+  const w = normalizeWord(word).replace(/'/g, '');
+  if (!w || soundsOf(w) !== null) return null;
+  const ends = endings();
+  for (let k = Math.min(MAX_ENDING, w.length - 1); k >= 2; k--) {
+    const end = w.slice(-k);
+    if (!/[aeiouy]/.test(end)) continue;
+    const match = ends.get(end);
+    if (match) return match;
+  }
+  return null;
+}
+
+/**
+ * Rhymes for a word, most common first: perfect rhymes and near rhymes, each up to `limit`. A word
+ * the dictionary doesn't have is rhymed from the known word that ends the same way (`soundsLike`).
+ * Null only when nothing can be found to go on, so the screen can say so rather than show nothing.
  */
 export function rhymesFor(word: string, limit = 60): Rhymes | null {
   const w = normalizeWord(word);
-  const s = soundsOf(w);
-  if (!w || s === null) return null;
+  if (!w) return null;
+  const known = soundsOf(w);
+  const stand = known === null ? soundsLike(w) : null;
+  const s = known ?? (stand ? soundsOf(stand) : null);
+  if (s === null) return null;
   const part = rhymePart(s);
   const { byPart, byVowels } = indexes();
   const perfectAll = (byPart.get(part) ?? []).filter((x) => x !== w);
@@ -205,5 +251,7 @@ export function rhymesFor(word: string, limit = 60): Rhymes | null {
     .map((n) => ({ ...n, score: consonantLikeness(part, n.p) }))
     .sort((a, b) => b.score - a.score || a.i - b.i)
     .map((n) => n.x);
-  return { word: w, perfect: perfectAll.slice(0, limit), near: near.slice(0, limit) };
+  const result: Rhymes = { word: w, perfect: perfectAll.slice(0, limit), near: near.slice(0, limit) };
+  if (stand) result.soundsLike = stand;
+  return result;
 }

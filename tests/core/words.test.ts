@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decode, guessSyllables, lastWord, lineSyllables, lyricWords, normalizeWord, rhymePart, rhymesFor, soundsOf, syllables } from '../../src/core/words';
+import { decode, guessSyllables, lastWord, lineSyllables, lyricWords, normalizeWord, rhymePart, rhymesFor, soundsLike, soundsOf, syllables } from '../../src/core/words';
 
 describe('pronunciations', () => {
   it('reads a word back from the compact form', () => {
@@ -75,8 +75,32 @@ describe('rhymes', () => {
     expect(r.perfect).toHaveLength(5);
   });
 
-  it('says when it does not know the word', () => {
-    expect(rhymesFor('zorblet')).toBeNull();
+  it('finds nothing for an empty word', () => {
     expect(rhymesFor('')).toBeNull();
+  });
+
+  describe('a word the dictionary does not have', () => {
+    it('stands in the most common known word that ends with the most of the same letters', () => {
+      expect(soundsLike('zoomer')).toBe('boomer');
+      expect(soundsLike('doomscroll')).toBe('scroll');
+    });
+
+    it('leaves a known word, or one with no vowel to go on, alone', () => {
+      expect(soundsLike('light')).toBeNull();
+      expect(soundsLike('skrrt')).toBeNull();
+      expect(rhymesFor('light')!.soundsLike).toBeUndefined();
+    });
+
+    it('rhymes it from the stand-in, and says which word that was', () => {
+      const r = rhymesFor('zoomer')!;
+      expect(r.word).toBe('zoomer');
+      expect(r.soundsLike).toBe('boomer');
+      expect(r.perfect).toContain('rumor');
+      expect(r.perfect).toContain('boomer');
+    });
+
+    it('finds nothing only when nothing ends the same way', () => {
+      expect(rhymesFor('skrrt')).toBeNull();
+    });
   });
 });

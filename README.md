@@ -22,7 +22,8 @@ the songs, and a timeline to line layers up on.
   a song with or add to one as a take.
 - **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read with the chords over
   the words, and transposed a half step at a time. The line being written shows its syllable count
-  (every line can, while reading), and Rhymes finds rhymes and near rhymes, offline.
+  (every line can, while reading), and Rhymes finds rhymes and near rhymes, offline. A word the
+  dictionary doesn't have is rhymed from a known word that ends the same way.
 - **Keyboard shortcuts** on the Mac (or with a keyboard): Space plays or stops, ⌘R records, Escape
   stops, and on the song list ⌘N starts a song and ⌘R records an idea. Hold ⌘ on an iPad to see them.
 - **iCloud Drive** keeps songs on the iPhone and the Mac in step. Each song is a folder of plain files

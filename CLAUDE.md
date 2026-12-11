@@ -106,8 +106,8 @@ recording something the owner can find in Finder and drag into another app.
 - **"Record an idea" from outside the app leaves a request in the App Group** (RecordIdeaIntent.swift)
   and opens the app, which acts on it (useRecordRequests.ts). The intent file compiles into both the
   app and the widget extension: an intent that opens the app has to be in the app target, or it
-  silently never opens it. The request is ignored while the engine runs, since a new idea would stop
-  a recording on another screen without saving it.
+  silently never opens it. The request is turned down with a message while the engine runs, since a
+  new idea would stop a recording on another screen without saving it.
 - **Settings are per device** (`settings.json` in the app's own Documents, never iCloud): the recording
   delay belongs to this iPhone's speaker, not the Mac's.
 
