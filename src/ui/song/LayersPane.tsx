@@ -758,7 +758,7 @@ function LayerTransport({
           icon="metronome"
           label={metronome ? 'Turn the metronome off' : 'Turn the metronome on'}
           color={metronome && song.bpm ? c.accent : c.inkFaint}
-          background={metronome && song.bpm ? c.fill : undefined}
+          background={metronome && song.bpm ? c.accentSoft : undefined}
           onPress={onMetronome}
           fallback="♩"
         />
@@ -792,7 +792,7 @@ function LayerTransport({
               accessibilityRole="button"
               accessibilityLabel={`Looping ${loop.name}. Tap to stop looping.`}
               onPress={onEndLoop}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.fill }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accentSoft }}
             >
               <Icon name="repeat" color={c.accent} size={12} fallback="↻" />
               <Text style={{ color: c.accent, fontSize: size.tiny, fontWeight: weight.medium }}>Looping {loop.name}</Text>

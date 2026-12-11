@@ -18,6 +18,8 @@ const light = {
   border: '#E2DACB',
   accent: '#2D5F8B',
   onAccent: '#FFFFFF',
+  /** A pale wash of the accent: behind something that's on (a toggle chip, a take's play button, the part playing). */
+  accentSoft: '#E1EAF2',
   record: '#D2382B',
   onRecord: '#FFFFFF',
   danger: '#B3261E',
@@ -37,6 +39,7 @@ const dark: typeof light = {
   border: '#332E27',
   accent: '#7FB2E5',
   onAccent: '#0F1A24',
+  accentSoft: '#1E2C3A',
   record: '#FF5A4C',
   onRecord: '#1A0B09',
   danger: '#FF7A6E',
