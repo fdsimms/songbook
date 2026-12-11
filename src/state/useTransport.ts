@@ -1,7 +1,7 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio, type FinishedRecording, type NativeClip, type NativeMix } from '../../modules/song-audio';
-import { failureText } from '../core/failure';
+import { failureText, stoppedMessage } from '../core/failure';
 import { newId } from '../core/id';
 import { tooLoud } from '../core/levels';
 import { addMark, marksInFile, marksInPasses, newMark } from '../core/marks';
@@ -10,7 +10,7 @@ import { addClip, addTake, addTrack, newTrack, nextTakeName, nextTrackName } fro
 import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
 import { PUNCH_TAIL, cutHole, prerollStart, punchSegments, punchedClip, type PunchRange } from '../core/punch';
 import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
-import type { Scrap } from '../core/scraps';
+import { newScrap, type Scrap } from '../core/scraps';
 import type { Section, Settings, Song, Take } from '../core/types';
 import { engineHolds, engineLoaded } from './engineLoad';
 import type { Storage } from './storage';
@@ -43,6 +43,16 @@ type Playing = { kind: 'song'; loop: Section | null } | { kind: 'take'; takeId: 
 
 /** How long Play click goes on for before stopping by itself. */
 const PRACTICE_MINUTES = 10;
+
+/**
+ * Saves a finished recording as a scrap in the rummage bin. For a recording no screen claims (one
+ * started elsewhere), so nothing that went through the microphone is dropped.
+ */
+export async function keepInScraps(storage: Storage, result: { path: string; duration: number }): Promise<void> {
+  const scrap = newScrap('', [], new Date());
+  const file = await storage.library.importScrapRecording(scrap.id, result.path);
+  await storage.library.saveScrap({ ...scrap, audio: file, duration: result.duration });
+}
 
 export const NO_ENGINE = 'Recording and playback work in the iPhone and Mac app, not in this preview.';
 /** What any screen that needs the microphone says when it's been refused. */
@@ -77,6 +87,8 @@ export interface Transport {
   /** The section going round while the transport runs a loop, and which pass it's on (0 during the count-in). */
   looping: Section | null;
   pass: number;
+  /** Whether a recording is in its count-in: before the place it was started from, or the loop's first pass. */
+  countingIn: boolean;
   /** The last thing that went wrong, for the screen to show. */
   message: string | null;
   clearMessage(): void;
@@ -135,7 +147,9 @@ export function useTransport(args: {
       if (!engine || !s || !st) return;
       // A clip's file is in the song's folder unless it gives its own absolute `path` (a scrap's recording).
       const native: NativeClip[] = clips.map((c) => ({ ...c, path: c.path ?? st.library.path(s.id, c.file) }));
-      const key = JSON.stringify(native);
+      // The tracks too, not only the clips: the engine makes a track's effects when it loads it, so a
+      // new track with no clips yet (armed to record onto, its reverb on) needs a load of its own.
+      const key = JSON.stringify({ native, tracks: mix.map((m) => m.trackId) });
       if (engineHolds(key)) {
         await engine.setMix(mix);
         return;
@@ -243,13 +257,15 @@ export function useTransport(args: {
     apply(
       (cur) => {
         let next = addTake(cur, take, now);
+        // Stopped during the count-in: the take is kept, but there's no clip, so no new track for one.
+        if (!placed) return next;
         let trackId = t.trackId && next.tracks.some((tr) => tr.id === t.trackId) ? t.trackId : null;
         if (!trackId) {
           const track = newTrack(nextTrackName(next), now);
           next = addTrack(next, track, now);
           trackId = track.id;
         }
-        return placed ? addClip(next, trackId, { id: newId(now), takeId: take.id, ...placed }, now) : next;
+        return addClip(next, trackId, { id: newId(now), takeId: take.id, ...placed }, now);
       },
       { now: true, history: false },
     );
@@ -260,6 +276,8 @@ export function useTransport(args: {
     stopping.current = true;
     try {
       const result = await engine.stop();
+      // Whatever plays next isn't the loop.
+      await engine.setSweepLoop(0, 0);
       const t = target.current;
       const what = playing.current;
       const p = engine.position();
@@ -281,6 +299,8 @@ export function useTransport(args: {
       else if (t?.kind === 'loop') setPosition(t.section.start);
       else if (what?.kind === 'song') setPosition(Math.max(0, what.loop ? loopTime(p, what.loop).time : p));
       if (result && t) await finish(result, t, marked);
+      // A recording this screen didn't start: keep it in Scraps rather than drop it.
+      else if (result && latest.current.storage) await keepInScraps(latest.current.storage, result);
     } catch (e) {
       setMessage(failureText("Couldn't save the recording.", e));
     } finally {
@@ -318,6 +338,7 @@ export function useTransport(args: {
           playing.current = { kind: 'song', loop };
           await engine.setClickVolume(set.clickVolume);
           await speedFor('song');
+          await engine.setSweepLoop(loop.start, loopLength(loop));
           await engine.play(startAt, clicks, withFades(loopSegments(schedule, loop), schedule));
           setPosition(loop.start);
           setLooping(loop);
@@ -428,6 +449,7 @@ export function useTransport(args: {
           pendingMarks.current = [];
           await engine.setClickVolume(set.clickVolume);
           await speedFor('record');
+          await engine.setSweepLoop(loop.start, loopLength(loop));
           await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), withFades(loopSegments(schedule, loop), schedule), trackId ?? '');
           void activateKeepAwakeAsync('recording');
           setRecordingTrack(trackId ?? 'new');
@@ -566,12 +588,14 @@ export function useTransport(args: {
       if (tooLoud(e.level)) setLoud(true);
     });
     const b = engine.addListener('onStopped', (e) => {
+      // Every screen holding the engine hears this. Only the one that started what stopped collects
+      // it: Scraps can be recording over a song screen that's stopped, and that screen's stop() would
+      // take the scrap's recording and, with nowhere to put it, drop it.
+      if (latest.current.mode === 'stopped') return;
       // Read before stopping: it says whether there was a recording to save.
       const recording = latest.current.mode === 'recording';
-      const what = recording ? 'Recording' : 'Playback';
-      const why = e.reason === 'interrupted' ? 'another app needed the sound (a call, say)' : 'headphones were connected or disconnected';
       // Said before stopping, so that a recording that then fails to save says so instead.
-      setMessage(`${what} stopped because ${why}.${recording ? ' What was recorded is saved.' : ''}`);
+      setMessage(stoppedMessage(e.reason, recording));
       void stop();
     });
     return () => {
@@ -604,6 +628,9 @@ export function useTransport(args: {
     clicking,
     looping,
     pass,
+    countingIn:
+      mode === 'recording' &&
+      (looping ? pass === 0 : target.current?.kind === 'layer' ? position < target.current.from - 1e-3 : position < 0),
     message,
     clearMessage: () => setMessage(null),
     available: !!engine,

@@ -4,6 +4,7 @@ import {
   clipsUsingTake,
   editSong,
   exportFileName,
+  isUntouched,
   layerAlongside,
   newSong,
   nextTakeName,
@@ -26,7 +27,7 @@ function take(id: string, name = 'Take 1'): Take {
 describe('newSong', () => {
   it('starts empty, as an idea', () => {
     const s = newSong('  ', NOW);
-    expect(s.title).toBe('Untitled');
+    expect(s.title).toBe('Untitled song');
     expect(s.status).toBe('idea');
     expect(s.createdAt).toBe(NOW.toISOString());
   });
@@ -111,7 +112,7 @@ describe('parseSong', () => {
         tracks: [{ id: 'tr', volume: 9, clips: [{ id: 'c1', takeId: 't', length: 2 }, { id: 'c2', takeId: 'gone' }] }],
       }),
     );
-    expect(s.title).toBe('Untitled');
+    expect(s.title).toBe('Untitled song');
     expect(s.status).toBe('idea');
     expect(s.bpm).toBeNull();
     expect(s.takes).toEqual([{ id: 't', file: 'audio/t.m4a', name: 'Take', duration: 0, recordedAt: s.createdAt, starred: false, note: '' }]);
@@ -165,5 +166,28 @@ describe('exportFileName', () => {
     expect(exportFileName('AC/DC: "Live"?')).toBe('AC-DC- -Live--');
     expect(exportFileName('  ...hidden ')).toBe('hidden');
     expect(exportFileName('   ')).toBe('Untitled');
+  });
+});
+
+describe('untitled and untouched songs', () => {
+  const NOW2 = new Date(2026, 11, 11, 12);
+  it('reads a blank title back as Untitled song', () => {
+    const s = editSong(newSong('Porch Light', NOW2), { title: '   ' }, NOW2);
+    expect(parseSong(JSON.stringify(s)).title).toBe('Untitled song');
+  });
+
+  it('knows a song nobody has changed since it was made', () => {
+    const s = newSong('', NOW2);
+    expect(isUntouched(s)).toBe(true);
+    expect(isUntouched(editSong(s, { status: 'writing' }, new Date(2026, 11, 11, 12, 1)))).toBe(false);
+    expect(isUntouched({ ...s, lyrics: 'a line' })).toBe(false);
+  });
+
+  it('leaves out a piece too short to be a clip when layering a take alongside', () => {
+    const song = takeToNewTrack(addTake(newSong('S', NOW2), { id: 'a', file: 'audio/a.m4a', name: 'a', duration: 10, recordedAt: NOW2.toISOString(), starred: false, note: '' }, NOW2), 'a', NOW2);
+    const clip = song.tracks[0].clips[0];
+    const moved = { ...song, tracks: [{ ...song.tracks[0], clips: [{ ...clip, offset: 4.99, length: 5 }] }] };
+    const withShort = addTake(moved, { id: 'b', file: 'audio/b.m4a', name: 'b', duration: 5, recordedAt: NOW2.toISOString(), starred: false, note: '' }, NOW2);
+    expect(layerAlongside(withShort, 'a', 'b', NOW2).tracks).toHaveLength(1);
   });
 });

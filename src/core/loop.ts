@@ -1,5 +1,5 @@
 import { newId } from './id';
-import { MIN_CLIP, type Click, type ScheduledClip } from './timeline';
+import { countIn, MIN_CLIP, type Click, type ScheduledClip } from './timeline';
 import type { Clip, Section, Song, Take } from './types';
 
 /**
@@ -235,10 +235,8 @@ export function loopClicks(args: {
   const { bpm, beatsPerBar, loop } = args;
   if (!bpm || bpm <= 0) return { startAt: loop.start, clicks: [] };
   const beat = 60 / bpm;
-  const countInBeats = Math.max(0, Math.round(args.countInBars)) * beatsPerBar;
-  const startAt = loop.start - countInBeats * beat;
-  const clicks: Click[] = [];
-  for (let i = countInBeats; i > 0; i--) clicks.push({ time: loop.start - i * beat, accent: (countInBeats - i) % beatsPerBar === 0 });
+  // On the song's beat grid, like the clicks inside the loop, even when the section's start isn't.
+  const { startAt, clicks } = countIn(bpm, beatsPerBar, loop.start, args.countInBars);
   if (!args.metronome) return { startAt, clicks };
   const inLoop: Click[] = [];
   for (let n = Math.ceil(loop.start / beat - 1e-6); n * beat < loop.end - 1e-6; n++) inLoop.push({ time: n * beat, accent: n % beatsPerBar === 0 });
@@ -340,15 +338,27 @@ export function passesOf(song: Song, takeId: string): Take[] {
 }
 
 /**
+ * How long one whole pass of a loop recording is: the longest stretch any pass's file holds after
+ * where its pass begins (the last pass may have been stopped short).
+ */
+export function passLengthOf(passes: readonly Take[]): number {
+  return Math.max(0, ...passes.map((t) => (t.loop ? t.duration - t.loop.at : 0)));
+}
+
+/**
  * The clip switched over to another pass of the same loop recording, keeping where it sits and how it
  * was trimmed relative to the pass: the same moment of the pass plays at the same place. Where the
- * other pass's file is shorter, the clip is cut to fit; null when nothing of it would be left.
+ * other pass's file is shorter, the clip is cut to fit; null when nothing of it would be left. A clip
+ * that runs to the end of its pass's file (cut short by a short pass, or never trimmed) runs to the
+ * end of the other pass too, up to `passLength` (`passLengthOf`), so picking a short pass and going
+ * back gives the whole pass again.
  */
-export function switchPass(clip: Clip, from: Take, to: Take): Clip | null {
+export function switchPass(clip: Clip, from: Take, to: Take, passLength: number): Clip | null {
   if (!from.loop || !to.loop) return null;
   let offset = to.loop.at + (clip.offset - from.loop.at);
   let start = clip.start;
-  let length = clip.length;
+  const toFileEnd = clip.offset + clip.length >= from.duration - 1e-6;
+  let length = toFileEnd ? Math.max(clip.length, passLength - (clip.offset - from.loop.at)) : clip.length;
   if (offset < 0) {
     start -= offset;
     length += offset;

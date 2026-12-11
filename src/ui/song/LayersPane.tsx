@@ -243,6 +243,8 @@ export function LayersPane({
                           selected={selection?.kind === 'clip' && selection.id === clip.id}
                           storage={storage}
                           onPress={() => !recording && setSelection({ kind: 'clip', id: clip.id })}
+                          // Not moved or trimmed while playing: the engine only hears the change at the next Play.
+                          locked={running}
                           onMove={(by) => change((s) => replaceClip(s, moveClip(clip, by), new Date()), { now: true })}
                           onTrim={(next) => change((s) => replaceClip(s, next, new Date()), { now: true })}
                         />
@@ -507,6 +509,7 @@ function ClipBlock({
   onPress,
   onMove,
   onTrim,
+  locked,
 }: {
   song: Song;
   clip: Clip;
@@ -520,6 +523,7 @@ function ClipBlock({
   onMove: (by: number) => void;
   /** The clip trimmed by dragging one of its edges. */
   onTrim: (next: Clip) => void;
+  locked: boolean;
 }) {
   const c = useColors();
   const take = song.takes.find((t) => t.id === clip.takeId);
@@ -531,8 +535,8 @@ function ClipBlock({
   const trimmed = (side: 'start' | 'end', dx: number): Clip => (side === 'start' ? trimStart(clip, dx / pps) : take ? trimEnd(clip, take, dx / pps) : clip);
   const shown = edge ? trimmed(edge.side, edge.dx) : clip;
   const w = Math.max(4, shown.length * pps);
-  const latest = useRef({ selected, pps, onMove, onTrim, trimmed });
-  latest.current = { selected, pps, onMove, onTrim, trimmed };
+  const latest = useRef({ selected: selected && !locked, pps, onMove, onTrim, trimmed });
+  latest.current = { selected: selected && !locked, pps, onMove, onTrim, trimmed };
   // Set while an edge handle has the touch, so the clip's own drag doesn't take it over.
   const onEdge = useRef(false);
   // Only a selected clip drags, so a swipe over the timeline still scrolls it.
@@ -654,8 +658,9 @@ function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: S
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
       <PanelHeader kind="Clip" title={take.name} onClose={onDone} />
-      <PassPicker song={song} clip={clip} change={change} />
+      <PassPicker song={song} clip={clip} change={change} disabled={disabled} />
       <NudgeRow
+        disabled={disabled}
         label="Starts at"
         value={formatTenths(clip.start) + ` (${clip.start.toFixed(2)} s)`}
         buttons={[
@@ -666,6 +671,7 @@ function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: S
         ]}
       />
       <NudgeRow
+        disabled={disabled}
         label="Front edge"
         value={`${clip.offset.toFixed(1)} s trimmed`}
         buttons={[
@@ -676,6 +682,7 @@ function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: S
         ]}
       />
       <NudgeRow
+        disabled={disabled}
         label="Back edge"
         value={`${Math.max(0, take.duration - clip.offset - clip.length).toFixed(1)} s trimmed`}
         buttons={[
@@ -686,6 +693,7 @@ function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: S
         ]}
       />
       <NudgeRow
+        disabled={disabled}
         label="Fade in"
         value={fadeLabel(fadesOf(clip).fadeIn)}
         buttons={[
@@ -696,6 +704,7 @@ function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: S
         ]}
       />
       <NudgeRow
+        disabled={disabled}
         label="Fade out"
         value={fadeLabel(fadesOf(clip).fadeOut)}
         buttons={[
@@ -832,7 +841,7 @@ function LayerTransport({
   const c = useColors();
   const running = transport.mode !== 'stopped';
   const recording = transport.mode === 'recording';
-  const counting = recording && (transport.looping ? transport.pass === 0 : transport.position < 0);
+  const counting = transport.countingIn;
   const bb = barBeat(transport.position, song.bpm, song.beatsPerBar);
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(bottom, space.sm), gap: space.xs }}>

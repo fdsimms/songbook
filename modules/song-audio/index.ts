@@ -70,6 +70,8 @@ export interface SongAudioNative {
   record(startAt: number, clicks: NativeClick[], monitor: boolean, segments: NativeSegment[], monitorTrack: string): Promise<void>;
   /** Copies part of an audio file to a new temporary file in the same format; returns its path. */
   extract(path: string, from: number, length: number): Promise<string>;
+  /** The section the next play or record loops round (start and length in seconds), so filter sweeps follow song time; 0 long for none. */
+  setSweepLoop(start: number, length: number): Promise<void>;
   /**
    * `length` seconds of an audio file from `from` (to its end when `length` is 0), mixed to mono at
    * `rate`, as base64 16-bit little-endian PCM (src/core/pcm.ts reads it).
@@ -102,8 +104,14 @@ export interface SongAudioNative {
   peaks(path: string, bucket: number): Promise<number[]>;
   route(): RouteReport;
   addListener(event: 'onLevel', listener: (e: { level: number }) => void): { remove(): void };
-  addListener(event: 'onStopped', listener: (e: { reason: 'interrupted' | 'route' }) => void): { remove(): void };
+  addListener(event: 'onStopped', listener: (e: { reason: StopReason }) => void): { remove(): void };
   addListener(event: 'onSamples', listener: (e: { samples: number[]; rate: number }) => void): { remove(): void };
 }
+
+/**
+ * Why the engine stopped by itself: a call or another app took the sound, headphones came or went,
+ * or the device ran out of space while recording (what was written is kept).
+ */
+export type StopReason = 'interrupted' | 'route' | 'storage';
 
 export const SongAudio = requireOptionalNativeModule<SongAudioNative>('SongAudio');

@@ -11,6 +11,10 @@ export interface SongFilesNative {
   move(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
   ensureDownloaded(path: string): Promise<void>;
+  /** The text of each version iCloud kept aside as a conflict (two devices saved while out of touch). */
+  conflicts(path: string): Promise<string[]>;
+  /** Marks the file's conflict versions dealt with and removes them. */
+  resolveConflicts(path: string): Promise<void>;
   /** When "Record an idea" was pressed outside the app and not yet acted on (an ISO date), taking it. */
   takeRecordRequest(): Promise<string | null>;
   /** Writes what the Recent songs widget shows (src/core/widget.ts `widgetJson`) and has it redrawn. */

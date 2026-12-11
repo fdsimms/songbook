@@ -10,7 +10,7 @@ import { space, useColors } from '../theme';
 export function Deleted() {
   const c = useColors();
   const { storage, refresh } = useApp();
-  const [songs, setSongs] = useState<SongSummary[] | null>(null);
+  const [songs, setSongs] = useState<(SongSummary & { folder: string })[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -26,10 +26,10 @@ export function Deleted() {
     void load();
   }, [load]);
 
-  async function restore(id: string) {
+  async function restore(folder: string) {
     if (!storage) return;
     try {
-      await storage.library.restoreSong(id);
+      await storage.library.restoreSong(folder);
       await Promise.all([load(), refresh()]);
     } catch (e) {
       setError(failureText("Couldn't bring the song back.", e));
@@ -41,7 +41,7 @@ export function Deleted() {
       if (!storage || !songs) return;
       try {
         // Only the songs shown: one deleted on the other device since stays until it has been seen.
-        await storage.library.emptyDeleted(songs.map((s) => s.id));
+        await storage.library.emptyDeleted(songs.map((s) => s.folder));
         await load();
       } catch (e) {
         setError(failureText("Couldn't delete the songs.", e));
@@ -63,8 +63,8 @@ export function Deleted() {
         <>
           <Group footer="Songs you delete wait here until you delete them for good.">
             {songs.map((s) => (
-              <Row key={s.id} title={s.title}>
-                <Button title="Bring back" icon="arrow.uturn.backward" onPress={() => void restore(s.id)} />
+              <Row key={s.folder} title={s.title}>
+                <Button title="Bring back" icon="arrow.uturn.backward" onPress={() => void restore(s.folder)} />
               </Row>
             ))}
           </Group>

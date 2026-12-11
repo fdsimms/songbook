@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { errorDetail, failureText } from '../../src/core/failure';
+import { errorDetail, failureText, stoppedMessage } from '../../src/core/failure';
 
 describe('errorDetail', () => {
   it("cuts an Expo native error down to its last cause", () => {
@@ -35,5 +35,13 @@ describe('failureText', () => {
   it('is only what failed when the error has no text', () => {
     expect(failureText("Couldn't make the song.", new Error(''))).toBe("Couldn't make the song.");
     expect(failureText("Couldn't make the song.", undefined)).toBe("Couldn't make the song.");
+  });
+});
+
+describe('stoppedMessage', () => {
+  it('says why the engine stopped and that a recording was kept', () => {
+    expect(stoppedMessage('interrupted', true)).toBe('Recording stopped because another app needed the sound (a call, say). What was recorded is saved.');
+    expect(stoppedMessage('route', false)).toBe('Playback stopped because headphones were connected or disconnected.');
+    expect(stoppedMessage('storage', true)).toBe("Recording stopped because there's no space left on this device. What was recorded is saved. Free up some space before recording again.");
   });
 });

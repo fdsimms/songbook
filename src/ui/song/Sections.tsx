@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { editSection, moveSection, moveSectionEdge, passesOf, removeSection, SECTION_NAMES, sectionStep, snapToBeat, switchPass } from '../../core/loop';
+import { editSection, moveSection, moveSectionEdge, passesOf, passLengthOf, removeSection, SECTION_NAMES, sectionStep, snapToBeat, switchPass } from '../../core/loop';
 import { replaceClip } from '../../core/song';
 import { formatTenths } from '../../core/timeline';
 import type { Clip, Section, Song } from '../../core/types';
@@ -138,6 +138,7 @@ export function SectionPanel({
         label={(t) => `Name it ${t}`}
       />
       <NudgeRow
+        disabled={disabled}
         label="Starts at"
         value={formatTenths(section.start)}
         buttons={[
@@ -147,6 +148,7 @@ export function SectionPanel({
         ]}
       />
       <NudgeRow
+        disabled={disabled}
         label="Ends at"
         value={formatTenths(section.end)}
         buttons={[
@@ -156,6 +158,7 @@ export function SectionPanel({
         ]}
       />
       <NudgeRow
+        disabled={disabled}
         label="Move the whole section"
         value={`${formatTenths(section.end - section.start)} long`}
         buttons={[
@@ -185,7 +188,7 @@ export function SectionPanel({
 }
 
 /** For a clip from a loop recording: switching it to another pass of the same recording. */
-export function PassPicker({ song, clip, change }: { song: Song; clip: Clip; change: Change }) {
+export function PassPicker({ song, clip, change, disabled }: { song: Song; clip: Clip; change: Change; disabled?: boolean }) {
   const passes = passesOf(song, clip.takeId);
   const current = song.takes.find((t) => t.id === clip.takeId);
   if (passes.length < 2 || !current?.loop) return null;
@@ -195,10 +198,11 @@ export function PassPicker({ song, clip, change }: { song: Song; clip: Clip; cha
       <Chips
         options={passes.map((t) => ({ value: t.id, title: String(t.loop!.pass) }))}
         value={clip.takeId}
+        disabled={disabled}
         label={(n) => `Use pass ${n}`}
         onPick={(takeId) => {
           const to = passes.find((t) => t.id === takeId);
-          const next = to ? switchPass(clip, current, to) : null;
+          const next = to ? switchPass(clip, current, to, passLengthOf(passes)) : null;
           if (next) change((s) => replaceClip(s, next, new Date()), { now: true });
         }}
       />

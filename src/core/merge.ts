@@ -10,7 +10,11 @@ import type { Song } from './types';
  * - A field changed here wins; otherwise the other device's value is kept.
  * - Takes, tracks, clips, sections, other versions of lines, what's known of each line, deleted takes and
  *   a take's marks merge by id: one added on either side is kept, one removed on either side
- *   is removed, and one changed on both takes this side's version.
+ *   is removed, and one changed on both takes this side's version. A take deleted on either side
+ *   stays deleted, even one changed on the other.
+ * - Two devices that each recorded a take since they last met both call it "Take 4" (`nextTakeName`
+ *   counts only the takes it can see); the later one is renumbered past the highest number used, and
+ *   the same for "Track 4" (`renumberClashes`).
  *
  * Lyrics are one field, so lyrics typed on both devices at once keep this side's. That is rare enough
  * for a person working alone to accept, and nothing recorded can be lost this way.
@@ -76,6 +80,11 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   });
   if (recall.length > 0) merged.recall = recall;
   else delete merged.recall;
+  // A take deleted on one device stays deleted even when the other changed it (starred it, say) before
+  // the two met: its file has already moved to the song's deleted/ folder, so keeping it as a take
+  // would list a recording that can't play. One put back on either side was in base's deleted list.
+  const wasDeleted = new Set((base.deletedTakes ?? []).map((d) => d.id));
+  const newlyDeleted = new Set([...(ours.deletedTakes ?? []), ...(theirs.deletedTakes ?? [])].map((d) => d.id).filter((id) => !wasDeleted.has(id)));
   merged.takes = mergeList(base.takes, ours.takes, theirs.takes, (b, o, t) => {
     const take = mergeFields(b, o, t, ['marks']);
     // Marks made on two devices at once are both kept, like clips.
@@ -83,7 +92,7 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
     if (marks.length > 0) take.marks = marks;
     else delete take.marks;
     return take;
-  });
+  }).filter((t) => !newlyDeleted.has(t.id));
   merged.tracks = mergeList(base.tracks, ours.tracks, theirs.tracks, (b, o, t) => {
     const track = mergeFields(b, o, t, ['clips']);
     track.clips = mergeList(b.clips, o.clips, t.clips, (bc, oc, tc) => mergeFields(bc, oc, tc, []));
@@ -96,8 +105,36 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   if (deleted.length > 0) merged.deletedTakes = deleted;
   else delete merged.deletedTakes;
   merged.tracks = merged.tracks.map((tr) => ({ ...tr, clips: tr.clips.filter((c) => takeIds.has(c.takeId)) }));
+  merged.takes = renumberClashes(base.takes, merged.takes, 'Take', (t) => `${t.recordedAt} ${t.id}`);
+  merged.tracks = renumberClashes(base.tracks, merged.tracks, 'Track', (t) => t.id);
   merged.updatedAt = ours.updatedAt > theirs.updatedAt ? ours.updatedAt : theirs.updatedAt;
   return merged;
+}
+
+/**
+ * Gives a new item a fresh "Take N" (or "Track N") when another item in the merged list has the same
+ * name. Of the items sharing a name, one that was in `base` keeps it, or else the earliest (by `order`,
+ * the same on both devices so either merge gives the same names); the other new ones are renumbered past the
+ * highest number in use. Names the person typed, and clashes that were already there, are left alone.
+ */
+function renumberClashes<T extends { id: string; name: string }>(base: T[], items: T[], word: string, order: (item: T) => string): T[] {
+  const pattern = new RegExp(`^${word} (\\d+)$`);
+  const before = new Set(base.map((x) => x.id));
+  const byName = new Map<string, T[]>();
+  for (const item of items) {
+    if (!pattern.test(item.name)) continue;
+    byName.set(item.name, [...(byName.get(item.name) ?? []), item]);
+  }
+  let highest = items.reduce((n, x) => Math.max(n, Number(pattern.exec(x.name)?.[1] ?? 0)), 0);
+  const renamed = new Map<string, string>();
+  for (const group of byName.values()) {
+    if (group.length < 2) continue;
+    // One that was already there keeps its name; among new ones, the earliest does.
+    const key = (x: T) => `${before.has(x.id) ? 0 : 1} ${order(x)}`;
+    const [, ...later] = [...group].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+    for (const item of later) if (!before.has(item.id)) renamed.set(item.id, `${word} ${++highest}`);
+  }
+  return renamed.size === 0 ? items : items.map((x) => (renamed.has(x.id) ? { ...x, name: renamed.get(x.id)! } : x));
 }
 
 /**
@@ -110,3 +147,41 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
 export function rebaseOnSave(sent: Song, written: Song, current: Song): Song {
   return written === sent || current === sent ? written : mergeSong(sent, current, written);
 }
+
+/**
+ * Two versions of a song saved at once with no version known to both: what iCloud keeps aside as a
+ * conflict when two devices saved while out of touch (`Library.loadSong`). With nothing to tell an
+ * addition on one side from a removal on the other, nothing is removed: takes, tracks, clips,
+ * sections and marks from either version are all kept, and where both have the same one, or the same
+ * field, the version saved last wins. A take deleted on either side stays deleted (it can be put back).
+ *
+ * Lyrics are one field, so the lyrics saved first would be lost; when they differ they're kept at the
+ * end of the notes instead (`CONFLICT_LYRICS`), for the person to take what they want from.
+ */
+export function mergeConflict(a: Song, b: Song): Song {
+  const [newer, older] = a.updatedAt >= b.updatedAt ? [a, b] : [b, a];
+  const inNewer = <T extends WithId>(list: T[] | undefined, other: T[] | undefined): T[] => {
+    const ids = new Set((other ?? []).map((x) => x.id));
+    return (list ?? []).filter((x) => ids.has(x.id));
+  };
+  // A base holding only what both have, emptied of what's inside it, so every item either side has
+  // reads as added there and nothing reads as removed.
+  const base: Song = {
+    ...older,
+    takes: inNewer(older.takes, newer.takes).map((t) => ({ ...t, marks: [] })),
+    tracks: inNewer(older.tracks, newer.tracks).map((t) => ({ ...t, clips: [] })),
+    sections: [],
+    alternates: [],
+    recall: [],
+    deletedTakes: [],
+  };
+  const merged = mergeSong(base, newer, older);
+  if (older.lyrics.trim() && older.lyrics !== newer.lyrics && !merged.notes.includes(older.lyrics)) {
+    merged.notes = [merged.notes.trimEnd(), `${CONFLICT_LYRICS}\n${older.lyrics}`].filter(Boolean).join('\n\n');
+  }
+  merged.updatedAt = newer.updatedAt;
+  return merged;
+}
+
+/** The heading over lyrics kept in the notes by `mergeConflict`. */
+export const CONFLICT_LYRICS = 'Lyrics saved on another device at the same time:';

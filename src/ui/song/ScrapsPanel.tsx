@@ -58,7 +58,10 @@ export function ScrapsPanel({
   const saved = !!line && scraps.some((s) => s.text === line);
 
   async function used(scrap: Scrap) {
-    await save(markUsed(scrap, { id: song.id, title: song.title }, new Date()));
+    // Onto the scrap as its file has it now: the other device may have changed it since this list was
+    // read, or deleted it (then there's nothing to note).
+    const fresh = storage ? await storage.library.loadScrap(scrap.id).catch(() => scrap) : scrap;
+    if (fresh) await save(markUsed(fresh, { id: song.id, title: song.title }, new Date()));
   }
 
   async function putInLyrics(scrap: Scrap) {
@@ -127,7 +130,7 @@ export function ScrapsPanel({
       {!loaded ? null : scraps.length === 0 ? (
         <Body soft>No scraps yet. Add lines, titles and recordings from Scraps on the song list, or save a line from here while writing.</Body>
       ) : found.length === 0 ? (
-        <Body soft>No scraps match. Try other words, or show all tags.</Body>
+        <Body soft>{query.trim() ? 'No scraps match. Try other words, or show all tags.' : 'No scraps match. Choose All to see every scrap.'}</Body>
       ) : (
         <View>
           {found.slice(0, SHOWN).map((s, i) => (

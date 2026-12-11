@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
 import { failureText } from '../../core/failure';
 import type { OutputKind } from '../../core/types';
@@ -101,7 +101,18 @@ export function SettingsScreen() {
           <Switch
             value={storage?.location === 'icloud'}
             disabled={moving || !storage?.iCloudAvailable}
-            onValueChange={(on) => void toggleICloud(on)}
+            onValueChange={(on) => {
+              if (on || Platform.OS === 'web') return void toggleICloud(on);
+              // Taking songs out of iCloud Drive takes them off every other device too: say so first.
+              Alert.alert(
+                'Keep songs only on this device?',
+                "They'll be moved out of iCloud Drive, so your Mac and other devices won't have them anymore. Songs not downloaded yet are downloaded first, which can take a while.",
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Move to this device', onPress: () => void toggleICloud(false) },
+                ],
+              );
+            }}
             accessibilityLabel="Keep songs in iCloud Drive"
           />
         </Row>

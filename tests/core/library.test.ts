@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, Library, MemoryFiles, join, moveSongs, parseSettings } from '../../src/core/library';
+import { DEFAULT_SETTINGS, Library, MemoryFiles, SongGoneError, join, moveSongs, parseSettings } from '../../src/core/library';
 import { addTake, editSong, newSong } from '../../src/core/song';
 import { markUsed, newScrap } from '../../src/core/scraps';
 import { addToSetlist, newSetlist, renameSetlist } from '../../src/core/setlist';
@@ -154,7 +154,7 @@ describe('the rummage bin', () => {
     const { lib, files } = setup();
     await files.writeText(lib.scrapPath('bad.json'), '{oops');
     await files.writeText(lib.scrapPath('bad.m4a'), 'sound');
-    expect(await lib.listScraps()).toEqual({ scraps: [], unreadable: 1 });
+    expect(await lib.listScraps()).toEqual({ scraps: [], unreadable: 1, found: [] });
   });
 });
 
@@ -170,7 +170,8 @@ describe('moveSongs', () => {
     await files.writeText(device.scrapPath('rec.m4a'), 'sound');
     await cloud.saveScrap({ ...b, text: 'From the Mac' });
     await moveSongs(files, '/device', '/cloud');
-    expect((await cloud.listScraps()).scraps.map((s) => s.text).sort()).toEqual(['From the Mac', 'From the phone']);
+    // rec.m4a has no scrap of its own, so it's listed as one found (`listScraps`).
+    expect((await cloud.listScraps()).scraps.map((s) => s.text).sort()).toEqual(['', 'From the Mac', 'From the phone']);
     expect(await files.readText(cloud.scrapPath('rec.m4a'))).toBe('sound');
     expect((await device.listScraps()).scraps.map((s) => s.text)).toEqual(['Both']);
   });
@@ -222,5 +223,126 @@ describe('setlists in the library', () => {
     await moveSongs(files, '/device', '/cloud');
     expect((await cloud.listSetlists()).map((s) => s.name)).toEqual(['Friday']);
     expect(await device.listSetlists()).toEqual([]);
+  });
+});
+
+describe('two devices and Finder', () => {
+  it('refuses to save a song deleted on the other device, and never writes it back', async () => {
+    const { lib, files } = setup();
+    const s = await lib.saveSong(newSong('Gone', NOW), null);
+    await files.writeText(lib.path(s.id, 'audio/t.m4a'), 'sound');
+    await lib.deleteSong(s.id);
+    await expect(lib.saveSong(editSong(s, { lyrics: 'typed on the Mac' }, LATER), s)).rejects.toBeInstanceOf(SongGoneError);
+    expect(await files.exists(lib.folder(s.id))).toBe(false);
+    const [deleted] = await lib.deletedSongs();
+    await lib.restoreSong(deleted.folder);
+    expect(await files.readText(lib.path(s.id, 'audio/t.m4a'))).toBe('sound');
+  });
+
+  it('keeps both copies of a song deleted twice, each to bring back', async () => {
+    const { lib, files } = setup();
+    const s = await lib.saveSong(newSong('Twice', NOW), null);
+    await files.writeText(lib.path(s.id, 'audio/t.m4a'), 'sound');
+    await lib.deleteSong(s.id);
+    // An older build saved it back without its recordings, and it was deleted again.
+    await lib.saveSong(s, null);
+    await lib.deleteSong(s.id);
+    const deleted = await lib.deletedSongs();
+    expect(deleted).toHaveLength(2);
+    for (const d of deleted) await lib.restoreSong(d.folder);
+    const { songs } = await lib.listSongs();
+    expect(songs).toHaveLength(2);
+    expect(new Set(songs.map((x) => x.id)).size).toBe(2);
+    const withSound = await Promise.all(songs.map((x) => files.readText(lib.path(x.id, 'audio/t.m4a'))));
+    expect(withSound).toContain('sound');
+  });
+
+  it('puts a song folder renamed in Finder back under its id, so it still opens', async () => {
+    const { lib, files } = setup();
+    const s = await lib.saveSong(newSong('Renamed', NOW), null);
+    await files.move(lib.folder(s.id), join(ROOT, 'My good song'));
+    // A name with a dot is a loose file, not a folder; this one has none.
+    await files.move(join(ROOT, 'My good song'), join(ROOT, 'My good song copy'));
+    const { songs, unreadable } = await lib.listSongs();
+    expect(unreadable).toBe(0);
+    expect(songs.map((x) => x.id)).toEqual([s.id]);
+    expect((await lib.loadSong(s.id))!.title).toBe('Renamed');
+  });
+
+  it('makes a folder duplicated in Finder a song of its own', async () => {
+    const { lib, files } = setup();
+    const s = await lib.saveSong(newSong('Twin', NOW), null);
+    await files.writeText(lib.path(s.id, 'audio/t.m4a'), 'sound');
+    for (const f of ['song.json', 'audio/t.m4a']) await files.writeText(join(ROOT, 'Twin copy', f), (await files.readText(lib.path(s.id, f)))!);
+    const { songs } = await lib.listSongs();
+    expect(songs).toHaveLength(2);
+    const other = songs.find((x) => x.id !== s.id)!;
+    expect(await lib.loadSong(other.id)).not.toBeNull();
+    expect(await files.readText(lib.path(other.id, 'audio/t.m4a'))).toBe('sound');
+    expect((await lib.listSongs()).songs).toHaveLength(2);
+  });
+
+  it("doesn't count a loose file in the songs folder as a song still downloading", async () => {
+    const { lib, files } = setup();
+    await lib.saveSong(newSong('A', NOW), null);
+    await files.writeText(join(ROOT, 'demo.m4a'), 'sound');
+    await files.writeText(join(ROOT, 'notes.txt'), 'words');
+    expect((await lib.listSongs()).unreadable).toBe(0);
+  });
+
+  it('merges versions iCloud kept aside as conflicts when the song is loaded, and resolves them', async () => {
+    const { lib, files } = setup();
+    const s = await lib.saveSong(newSong('Plane', NOW), null);
+    const onPlane = addTake(editSong(s, { key: 'D' }, NOW), { id: 'p', file: 'audio/p.m4a', name: 'On the plane', duration: 3, recordedAt: NOW.toISOString(), starred: false, note: '' }, NOW);
+    await lib.saveSong(editSong(s, { notes: 'From the Mac' }, LATER), s);
+    const path = join(lib.folder(s.id), 'song.json');
+    files.conflictData.set(path, [JSON.stringify(onPlane)]);
+    const loaded = (await lib.loadSong(s.id))!;
+    expect(loaded.takes.map((t) => t.id)).toEqual(['p']);
+    expect(loaded.notes).toBe('From the Mac');
+    expect(await files.conflicts(path)).toEqual([]);
+    expect((await lib.loadSong(s.id))!.takes).toHaveLength(1);
+  });
+
+  it('takes away a new song left untouched, and keeps one changed since', async () => {
+    const { lib } = setup();
+    const empty = await lib.saveSong(newSong('', NOW), null);
+    expect(await lib.discardIfUntouched(empty.id)).toBe(true);
+    expect(await lib.loadSong(empty.id)).toBeNull();
+    const named = await lib.saveSong(newSong('', NOW), null);
+    await lib.saveSong(editSong(named, { status: 'writing' }, LATER), named);
+    expect(await lib.discardIfUntouched(named.id)).toBe(false);
+    expect(await lib.loadSong(named.id)).not.toBeNull();
+  });
+});
+
+describe('recordings with no scrap', () => {
+  it('lists a recording whose details never saved as a scrap found in the bin', async () => {
+    const { lib, files } = setup();
+    const id = (await import('../../src/core/id')).newId(NOW);
+    await files.writeText(lib.scrapPath(`${id}.m4a`), 'sound');
+    const { scraps, found } = await lib.listScraps();
+    expect(found.map((s) => s.audio)).toEqual([`${id}.m4a`]);
+    expect(scraps).toHaveLength(1);
+    expect(found[0].createdAt).toBe(NOW.toISOString());
+  });
+
+  it('reads a scrap as its file has it now, and null once it is gone', async () => {
+    const { lib } = setup();
+    const s = newScrap('A line', [], NOW);
+    await lib.saveScrap(s);
+    await lib.saveScrap(markUsed(s, { id: 'song', title: 'Porch Light' }, LATER));
+    expect((await lib.loadScrap(s.id))!.usedIn.map((u) => u.songId)).toEqual(['song']);
+    await lib.deleteScrap(s);
+    expect(await lib.loadScrap(s.id)).toBeNull();
+  });
+
+  it('moves recordings left in the temporary folder into the bin, and nothing else', async () => {
+    const { lib, files } = setup();
+    for (const n of ['take-ABC-1.m4a', 'take-DEF.caf', 'pass-1.m4a', 'synth-2.m4a', 'Exports']) await files.writeText(join('/tmp', n), 'sound');
+    const moved = await lib.rescueRecordings('/tmp', await files.list('/tmp'), NOW);
+    expect(moved).toHaveLength(2);
+    expect(await files.list('/tmp')).toEqual(expect.arrayContaining(['pass-1.m4a', 'synth-2.m4a', 'Exports']));
+    expect((await lib.listScraps()).found.map((s) => s.audio).sort()).toEqual([...moved].sort());
   });
 });

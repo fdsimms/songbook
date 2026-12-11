@@ -5,7 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
 import { printSong } from '../../state/print';
+import { useDiscardUntouched } from '../../state/useDiscardUntouched';
 import { useSong } from '../../state/useSong';
+import { UNTITLED } from '../../core/song';
 import { useTransport } from '../../state/useTransport';
 import { Empty, Icon, IconButton, Segmented } from '../kit';
 import { LayersPane } from '../song/LayersPane';
@@ -31,7 +33,8 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
   const insets = useSafeAreaInsets();
   const wide = useIsWide();
   const { storage, settings, updateSettings, refresh } = useApp();
-  const { song, missing, change, undo, redo, canUndo, canRedo, flush } = useSong(id);
+  const { song, missing, saveError, change, undo, redo, canUndo, canRedo, flush } = useSong(id);
+  useDiscardUntouched(id, storage, flush, refresh);
   const transport = useTransport({ song, change, storage, settings });
   const [tab, setTab] = useState<Tab>(startTab ?? 'lyrics');
   const [practiceOpen, setPracticeOpen] = useState(false);
@@ -89,7 +92,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
       void remove();
       return;
     }
-    Alert.alert(`Delete "${song.title}"?`, 'It moves to Recently Deleted in Settings, where you can bring it back.', [
+    Alert.alert(`Delete "${song.title.trim() || UNTITLED}"?`, 'It moves to Recently Deleted in Settings, where you can bring it back.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => void remove() },
     ]);
@@ -135,11 +138,13 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
   }
   if (!song) return <View style={{ flex: 1 }}>{header}</View>;
 
-  const message = transport.message ? (
-    <Pressable onPress={transport.clearMessage} accessibilityRole="button" accessibilityHint="Dismisses the message">
+  // A recording's message first; a save that keeps failing stays up until a save succeeds.
+  const notice = transport.message ?? saveError;
+  const message = notice ? (
+    <Pressable onPress={transport.message ? transport.clearMessage : undefined} accessibilityRole="button" accessibilityHint="Dismisses the message">
       <View style={{ flexDirection: 'row', gap: space.sm, padding: space.md, marginHorizontal: space.lg, marginTop: space.sm, borderRadius: radius.md, backgroundColor: c.fill }}>
         <Icon name="exclamationmark.circle" color={c.danger} size={18} fallback="!" />
-        <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>{transport.message}</Text>
+        <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>{notice}</Text>
       </View>
     </Pressable>
   ) : null;
