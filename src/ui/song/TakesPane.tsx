@@ -25,7 +25,20 @@ type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
  * as lyrics, or deleted. A moment can be marked while a take records or plays (src/core/marks.ts).
  * Once any take is starred, the list can be narrowed to the starred ones.
  */
-export function TakesPane({ song, change, transport, storage }: { song: Song; change: Change; transport: Transport; storage: Storage | null }) {
+export function TakesPane({
+  song,
+  change,
+  flush,
+  transport,
+  storage,
+}: {
+  song: Song;
+  change: Change;
+  /** Writes the song now (`useSong`); the song as written, or null when that failed. */
+  flush: () => Promise<Song | null>;
+  transport: Transport;
+  storage: Storage | null;
+}) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState<string | null>(null);
@@ -34,6 +47,8 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
   // Set at once, so a second tap before the button shows it's busy does nothing.
   const recoveringNow = useRef(false);
   const [starredOnly, setStarredOnly] = useState(false);
+  // Files of deleted takes, kept until the song without them is saved: not strays meanwhile.
+  const deleting = useRef(new Set<string>());
   const anyStarred = song.takes.some((t) => t.starred);
   // Unstarring the last starred take shows every take again, rather than an empty list.
   const onlyStarred = starredOnly && anyStarred;
@@ -46,7 +61,7 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
     let live = true;
     storage.library
       .strayRecordings(song)
-      .then((s) => live && setStrays(s))
+      .then((s) => live && setStrays(s.filter((f) => !deleting.current.has(f))))
       .catch(() => undefined);
     return () => {
       live = false;
@@ -75,6 +90,24 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
     setStrays([]);
     recoveringNow.current = false;
     setRecovering(false);
+  }
+
+  /**
+   * Takes the take out of the song, and deletes its file once the song without it is saved. A save
+   * that fails leaves the file, so the take can still be played if the song file still lists it.
+   */
+  async function deleteTake(take: Take) {
+    const file = take.file;
+    deleting.current.add(file);
+    change((s) => removeTake(s, take.id, new Date()), { now: true });
+    try {
+      const saved = await flush();
+      if (storage && saved && !saved.takes.some((t) => t.file === file)) await storage.library.removeFile(song.id, file);
+    } catch {
+      // Left in the folder; it's offered back with the other strays.
+    } finally {
+      deleting.current.delete(file);
+    }
   }
 
   return (
@@ -117,6 +150,7 @@ export function TakesPane({ song, change, transport, storage }: { song: Song; ch
                   onPlayFrom={(at) => void transport.playTake(take, at)}
                   onMark={transport.mark}
                   change={change}
+                  onDelete={() => void deleteTake(take)}
                   storage={storage}
                 />
               </View>
@@ -141,6 +175,7 @@ function TakeRow({
   onPlayFrom,
   onMark,
   change,
+  onDelete,
   storage,
 }: {
   song: Song;
@@ -154,6 +189,7 @@ function TakeRow({
   onPlayFrom: (at: number) => void;
   onMark: () => void;
   change: Change;
+  onDelete: () => void;
   storage: Storage | null;
 }) {
   const c = useColors();
@@ -164,18 +200,13 @@ function TakeRow({
 
   function confirmDelete() {
     const used = clipsUsingTake(song, take.id);
-    const remove = () => {
-      change((s) => removeTake(s, take.id, new Date()), { now: true });
-      // The file goes once the song no longer lists it.
-      if (storage) void storage.library.removeFile(song.id, take.file).catch(() => undefined);
-    };
-    if (Platform.OS === 'web') return remove();
+    if (Platform.OS === 'web') return onDelete();
     Alert.alert(
       `Delete ${take.name}?`,
       used > 0 ? `It's also used ${used === 1 ? 'once' : `${used} times`} in Layers, and those clips will be removed too. This can't be undone.` : "This can't be undone.",
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: remove },
+        { text: 'Delete', style: 'destructive', onPress: onDelete },
       ],
     );
   }

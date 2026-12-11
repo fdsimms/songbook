@@ -1,3 +1,4 @@
+import { useCallback, useSyncExternalStore } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { transcriptLines } from '../core/transcript';
 import type { Song, Take } from '../core/types';
@@ -24,4 +25,38 @@ export async function writeDownTake(song: Song, take: Take, storage: Storage): P
   } catch (e) {
     return { ok: false, reason: e instanceof Error ? e.message : String(e) };
   }
+}
+
+// ==== Where a take's write-down is held ====
+
+export type WriteDownState = { kind: 'idle' } | { kind: 'busy' } | { kind: 'draft'; text: string } | { kind: 'failed'; reason: string } | { kind: 'added' };
+
+const IDLE: WriteDownState = { kind: 'idle' };
+
+/**
+ * Each take's write-down (by song and take), kept outside the screens for the session: its row closes
+ * when another take opens, and the Takes tab goes when another tab shows, and neither may lose a
+ * corrected draft or a transcription still running.
+ */
+const writeDowns = new Map<string, WriteDownState>();
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function setWriteDown(songId: string, takeId: string, state: WriteDownState): void {
+  const key = `${songId}/${takeId}`;
+  if (state.kind === 'idle') writeDowns.delete(key);
+  else writeDowns.set(key, state);
+  for (const l of listeners) l();
+}
+
+/** The take's write-down and a way to change it. */
+export function useWriteDown(songId: string, takeId: string): [WriteDownState, (state: WriteDownState) => void] {
+  const key = `${songId}/${takeId}`;
+  const state = useSyncExternalStore(subscribe, () => writeDowns.get(key) ?? IDLE);
+  const set = useCallback((next: WriteDownState) => setWriteDown(songId, takeId, next), [songId, takeId]);
+  return [state, set];
 }

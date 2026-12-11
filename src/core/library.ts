@@ -32,7 +32,10 @@ export interface Files {
 }
 
 export const DELETED = 'Recently Deleted';
-/** What counts as a recording in a song's audio folder: what the engine writes, and what can be imported. */
+/**
+ * What counts as a recording in a song's audio folder: what the engine writes, and what can be imported.
+ * The share extension takes only these (targets/share/ShareViewController.swift `audioExtensions`).
+ */
 export const AUDIO_FILE = /\.(m4a|caf|wav|aif|aiff|mp3|aac|flac)$/i;
 const SONG_FILE = 'song.json';
 
@@ -205,8 +208,12 @@ export class Library {
     await this.files.move(join(this.root, DELETED, id), this.folder(id));
   }
 
-  async emptyDeleted(): Promise<void> {
-    await this.files.remove(join(this.root, DELETED));
+  /**
+   * Deletes for good the deleted songs given: the ones the person was shown, never the whole folder,
+   * which may hold a song the other device deleted since (synced in unseen).
+   */
+  async emptyDeleted(ids: readonly string[]): Promise<void> {
+    for (const id of ids) await this.files.remove(join(this.root, DELETED, id));
   }
 }
 

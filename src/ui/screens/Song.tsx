@@ -146,7 +146,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
 
   const recordingSide = (which: 'takes' | 'layers') =>
     which === 'takes' ? (
-      <TakesPane song={song} change={change} transport={transport} storage={storage} />
+      <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} />
     ) : (
       <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} />
     );

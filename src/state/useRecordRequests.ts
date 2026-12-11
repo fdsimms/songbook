@@ -10,8 +10,9 @@ import { createSong } from './startSong';
 /**
  * Acts on "Record an idea" pressed outside the app: the Control Center or Lock Screen control, the
  * Action button, Shortcuts or Siri (modules/song-files/ios/RecordIdeaIntent.swift). The intent opens
- * the app and leaves a request; this takes it when the app starts or comes to the front, makes a new
- * idea and opens it recording, the same as "Record an idea" on the song list.
+ * the app and leaves a request; this takes it when the app starts or comes to the front, or at once
+ * when it's already open, makes a new idea and opens it recording, the same as "Record an idea" on the
+ * song list.
  *
  * While the engine is already playing or recording, the request is turned down with a message: a new
  * idea would stop a recording in progress on another screen, and that recording would never be saved.
@@ -50,6 +51,11 @@ export function useRecordRequests(): void {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') void check();
     });
-    return () => sub.remove();
+    // Pressed while the app is already open: nothing changes state, so the intent says so itself.
+    const left = SongFiles.addListener('onRecordRequest', () => void check());
+    return () => {
+      sub.remove();
+      left.remove();
+    };
   }, [storage]);
 }

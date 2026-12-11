@@ -39,10 +39,16 @@ enum RecordIdeaRequest {
       .appendingPathComponent("record-idea.txt")
   }
 
+  /// Posted once a request is left, for an app that's already open: opening it then changes nothing
+  /// the app would notice, so without this the request would wait until the app next came to the front.
+  /// A Darwin notification, since the intent may run in the widget extension's process.
+  static let posted = "com.fdsimms.tinpan.record-idea"
+
   static func leave() {
     guard let url = file() else { return }
     try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     try? ISO8601DateFormatter().string(from: Date()).write(to: url, atomically: true, encoding: .utf8)
+    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(posted as CFString), nil, nil, true)
   }
 
   /// When the waiting request was made (an ISO date), removing it; nil when there's none.
