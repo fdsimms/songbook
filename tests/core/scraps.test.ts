@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { allTags, editScrap, findScraps, insertScrap, markUsed, newScrap, parseScrap, parseTags, scrapAudioFile, scrapTakeName, serializeScrap } from '../../src/core/scraps';
+
+const NOW = new Date(2026, 11, 11, 12);
+const LATER = new Date(2026, 11, 11, 13);
+const LATEST = new Date(2026, 11, 11, 14);
+
+describe('newScrap', () => {
+  it('trims the words and cleans the tags', () => {
+    const s = newScrap('  Leave the light on  ', ['Title', ' title', '#Sad', ''], NOW);
+    expect(s.text).toBe('Leave the light on');
+    expect(s.tags).toEqual(['title', 'sad']);
+    expect(s.audio).toBeNull();
+    expect(s.duration).toBe(0);
+    expect(s.usedIn).toEqual([]);
+    expect(s.createdAt).toBe(NOW.toISOString());
+  });
+
+  it('keeps a recording', () => {
+    const s = newScrap('', [], NOW, { file: 'x.m4a', duration: 12.5 });
+    expect(s.audio).toBe('x.m4a');
+    expect(s.duration).toBe(12.5);
+  });
+});
+
+describe('scrapAudioFile', () => {
+  it('names the file after the scrap, with the recording’s extension', () => {
+    expect(scrapAudioFile('abc', 'caf')).toBe('abc.caf');
+    expect(scrapAudioFile('abc', '.m4a')).toBe('abc.m4a');
+    expect(scrapAudioFile('abc', '')).toBe('abc.m4a');
+  });
+});
+
+describe('parseTags', () => {
+  it('splits on commas and spaces, lowercases and drops repeats and #', () => {
+    expect(parseTags('Title, sad  chorus #sad')).toEqual(['title', 'sad', 'chorus']);
+    expect(parseTags('   ')).toEqual([]);
+  });
+});
+
+describe('editScrap', () => {
+  it('changes only what is given and stamps the time', () => {
+    const s = newScrap('a', ['x'], NOW);
+    const e = editScrap(s, { tags: ['Y', 'y'] }, LATER);
+    expect(e.text).toBe('a');
+    expect(e.tags).toEqual(['y']);
+    expect(e.updatedAt).toBe(LATER.toISOString());
+    expect(e.createdAt).toBe(NOW.toISOString());
+  });
+});
+
+describe('markUsed', () => {
+  it('puts the latest use first, once per song, with the title it had then', () => {
+    let s = newScrap('a', [], NOW);
+    s = markUsed(s, { id: 'one', title: 'Porch Light' }, NOW);
+    s = markUsed(s, { id: 'two', title: 'Rivers' }, LATER);
+    s = markUsed(s, { id: 'one', title: 'Porch Light (new)' }, LATEST);
+    expect(s.usedIn.map((u) => [u.songId, u.title])).toEqual([
+      ['one', 'Porch Light (new)'],
+      ['two', 'Rivers'],
+    ]);
+    expect(s.usedIn[0].at).toBe(LATEST.toISOString());
+  });
+});
+
+describe('allTags', () => {
+  it('lists the most used first, then alphabetically', () => {
+    const scraps = [newScrap('a', ['sad', 'title'], NOW), newScrap('b', ['title'], NOW), newScrap('c', ['chorus'], NOW)];
+    expect(allTags(scraps)).toEqual(['title', 'chorus', 'sad']);
+  });
+});
+
+describe('findScraps', () => {
+  const a = newScrap('Leave the porch light on', ['title'], NOW);
+  const b = newScrap("I'll be late but I'll be home", ['line', 'chorus'], LATER);
+  const c = newScrap('', ['hum'], LATEST, { file: 'c.m4a', duration: 3 });
+
+  it('shows everything newest first with no query or tag', () => {
+    expect(findScraps([a, b, c], '', null).map((s) => s.id)).toEqual([c.id, b.id, a.id]);
+  });
+
+  it('needs every word, in the words or the tags, ignoring case and apostrophes', () => {
+    expect(findScraps([a, b, c], 'ILL home', null)).toEqual([b]);
+    expect(findScraps([a, b, c], 'chorus late', null)).toEqual([b]);
+    expect(findScraps([a, b, c], 'porch home', null)).toEqual([]);
+  });
+
+  it('narrows to a tag', () => {
+    expect(findScraps([a, b, c], '', 'hum')).toEqual([c]);
+    expect(findScraps([a, b, c], 'porch', 'line')).toEqual([]);
+  });
+});
+
+describe('insertScrap', () => {
+  it('puts the words on a line of their own in the middle of a line', () => {
+    expect(insertScrap('abcdef', 3, 'NEW')).toEqual({ lyrics: 'abc\nNEW\ndef', cursor: 7 });
+  });
+
+  it('adds no extra breaks at the start or end of a line', () => {
+    expect(insertScrap('one\n\ntwo', 4, 'NEW')).toEqual({ lyrics: 'one\nNEW\ntwo', cursor: 7 });
+    expect(insertScrap('', 0, ' NEW ')).toEqual({ lyrics: 'NEW', cursor: 3 });
+    expect(insertScrap('one', 3, 'NEW')).toEqual({ lyrics: 'one\nNEW', cursor: 7 });
+    expect(insertScrap('one', 0, 'NEW')).toEqual({ lyrics: 'NEW\none', cursor: 3 });
+  });
+
+  it('keeps the cursor inside the lyrics and ignores blank words', () => {
+    expect(insertScrap('one', 99, 'NEW')).toEqual({ lyrics: 'one\nNEW', cursor: 7 });
+    expect(insertScrap('one', 1, '   ')).toEqual({ lyrics: 'one', cursor: 1 });
+  });
+});
+
+describe('parseScrap', () => {
+  it('reads back what was written', () => {
+    const s = markUsed(newScrap('a', ['x'], NOW, { file: 'a.m4a', duration: 2 }), { id: 's', title: 'Song' }, LATER);
+    expect(parseScrap(serializeScrap(s))).toEqual(s);
+  });
+
+  it('fills in what an older or hand-edited file leaves out', () => {
+    const s = parseScrap('{"id":"q","text":"hi","tags":["A",3],"usedIn":[{"songId":"s"},null]}');
+    expect(s).toMatchObject({ id: 'q', text: 'hi', tags: ['a'], audio: null, duration: 0 });
+    expect(s.usedIn).toEqual([{ songId: 's', title: '', at: s.createdAt }]);
+  });
+
+  it('refuses a file with no id', () => {
+    expect(() => parseScrap('{"text":"hi"}')).toThrow();
+  });
+});
+
+describe('scrapTakeName', () => {
+  it('uses the first line of the words, kept short', () => {
+    expect(scrapTakeName(newScrap('Bridge hum\nslower', [], NOW))).toBe('Bridge hum');
+    expect(scrapTakeName(newScrap('x'.repeat(60), [], NOW))).toBe(`${'x'.repeat(39)}…`);
+    expect(scrapTakeName(newScrap('', [], NOW))).toBe('Scrap recording');
+  });
+});

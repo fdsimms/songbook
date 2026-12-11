@@ -1,6 +1,6 @@
 import { SongFiles } from '../../modules/song-files';
 import { DEFAULT_SETTINGS, Library, MemoryFiles, join, moveSongs, parseSettings, type Files } from '../core/library';
-import { demoSong } from './demo';
+import { demoScraps, demoSong } from './demo';
 import type { Settings } from '../core/types';
 
 /**
@@ -47,6 +47,8 @@ async function memoryFiles(): Promise<MemoryFiles> {
     webFiles = new MemoryFiles();
     const song = demoSong(new Date());
     await webFiles.writeText(join('/songs', song.id, 'song.json'), JSON.stringify(song));
+    const library = new Library(webFiles, '/songs');
+    for (const scrap of demoScraps(new Date(), song.id)) await library.saveScrap(scrap);
   }
   return webFiles;
 }

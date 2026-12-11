@@ -5,23 +5,22 @@ import { SongAudio } from '../../modules/song-audio';
 import { SongFiles } from '../../modules/song-files';
 import { isFreshRequest } from '../core/requests';
 import { useApp } from './AppState';
-import { createSong } from './startSong';
 
 /**
  * Acts on "Record an idea" pressed outside the app: the Control Center or Lock Screen control, the
  * Action button, Shortcuts or Siri (modules/song-files/ios/RecordIdeaIntent.swift). The intent opens
  * the app and leaves a request; this takes it when the app starts or comes to the front, or at once
- * when it's already open, makes a new idea and opens it recording, the same as "Record an idea" on the
- * song list.
+ * when it's already open, and opens Scraps recording (src/ui/screens/Scraps.tsx), the same as "Record
+ * an idea" on the song list.
  *
  * While the engine is already playing or recording, the request is turned down with a message: a new
- * idea would stop a recording in progress on another screen, and that recording would never be saved.
+ * recording would stop one in progress on another screen, and that recording would never be saved.
  */
 export function useRecordRequests(): void {
   const router = useRouter();
-  const { storage, refresh } = useApp();
-  const latest = useRef({ storage, refresh, router });
-  latest.current = { storage, refresh, router };
+  const { storage } = useApp();
+  const latest = useRef({ router });
+  latest.current = { router };
   const checking = useRef(false);
 
   useEffect(() => {
@@ -36,13 +35,9 @@ export function useRecordRequests(): void {
           Alert.alert("Couldn't record an idea", 'Tinpan is already playing or recording. Stop it first, then record an idea.');
           return;
         }
-        const { storage: st, refresh: reload, router: nav } = latest.current;
-        if (!st) return;
-        const song = await createSong(st, 'idea');
-        void reload();
-        nav.push({ pathname: '/song/[id]', params: { id: song.id, record: '1' } });
+        latest.current.router.push({ pathname: '/scraps', params: { record: madeAt ?? String(Date.now()) } });
       } catch {
-        // Couldn't make the song: the app is open on the song list, where Record an idea is one tap.
+        // The request couldn't be read: the app is open on the song list, where Record an idea is one tap.
       } finally {
         checking.current = false;
       }

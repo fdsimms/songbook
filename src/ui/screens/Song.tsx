@@ -12,7 +12,7 @@ import { LyricsPane } from '../song/LyricsPane';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
 import { TakesPane } from '../song/TakesPane';
 import { formatTime } from '../../core/timeline';
-import { size, space, tabular, useColors, useIsWide } from '../theme';
+import { radius, size, space, tabular, useColors, useIsWide } from '../theme';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
 
@@ -21,7 +21,7 @@ type Tab = 'lyrics' | 'takes' | 'layers';
  * (the Mac, an iPad) the lyrics sit on the left beside the other two, so the words are in view while
  * recording.
  */
-export function SongScreen({ id, startRecording, startTab }: { id: string; startRecording: boolean; startTab?: 'takes' | 'layers' }) {
+export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 'layers' }) {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -29,9 +29,8 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
   const { storage, settings, updateSettings, refresh } = useApp();
   const { song, missing, change, flush } = useSong(id);
   const transport = useTransport({ song, change, storage, settings });
-  const [tab, setTab] = useState<Tab>(startRecording ? 'takes' : startTab ?? 'lyrics');
+  const [tab, setTab] = useState<Tab>(startTab ?? 'lyrics');
   const [practiceOpen, setPracticeOpen] = useState(false);
-  const started = useRef(false);
   const lyricsScroll = useRef<ScrollViewInstance>(null);
   const lyricsContent = useRef<HostInstance>(null);
   // Scrolls the lyrics so a part that's started playing is in view, a little below the top.
@@ -40,14 +39,6 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
     if (!content) return;
     node.measureLayout(content, (_x, y) => lyricsScroll.current?.scrollTo({ y: Math.max(0, y - space.xxl), animated: true }), () => undefined);
   }, []);
-
-  // "Record an idea" on the song list opens a new song and starts recording straight away.
-  useEffect(() => {
-    if (startRecording && song && !started.current) {
-      started.current = true;
-      void transport.recordTake();
-    }
-  }, [startRecording, song, transport]);
 
   const busy = transport.mode !== 'stopped';
 
@@ -98,7 +89,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
           song ? (
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <IconButton icon="speedometer" label="Speed and key" color={c.accent} onPress={() => setPracticeOpen((o) => !o)} fallback="⏱" />
-              <IconButton icon="trash" label="Delete song" color={busy ? c.inkFaint : c.danger} disabled={busy} onPress={confirmDelete} fallback="🗑" />
+              <IconButton icon="trash" label="Delete song" color={busy ? c.inkFaint : c.accent} disabled={busy} onPress={confirmDelete} fallback="🗑" />
             </View>
           ) : null,
       }}
@@ -109,7 +100,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
     return (
       <View style={{ flex: 1 }}>
         {header}
-        <Empty title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings." />
+        <Empty icon="questionmark.folder" fallback="?" title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings." />
       </View>
     );
   }
@@ -117,7 +108,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
 
   const message = transport.message ? (
     <Pressable onPress={transport.clearMessage} accessibilityRole="button" accessibilityHint="Dismisses the message">
-      <View style={{ flexDirection: 'row', gap: space.sm, padding: space.md, marginHorizontal: space.lg, marginTop: space.sm, borderRadius: 10, backgroundColor: c.fill }}>
+      <View style={{ flexDirection: 'row', gap: space.sm, padding: space.md, marginHorizontal: space.lg, marginTop: space.sm, borderRadius: radius.md, backgroundColor: c.fill }}>
         <Icon name="exclamationmark.circle" color={c.danger} size={18} fallback="!" />
         <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>{transport.message}</Text>
       </View>
