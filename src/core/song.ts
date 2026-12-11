@@ -22,6 +22,7 @@ export function newSong(title: string, now: Date): Song {
     tags: [],
     takes: [],
     tracks: [],
+    sections: [],
     createdAt: at,
     updatedAt: at,
   };
@@ -171,6 +172,14 @@ const bool = (v: unknown): boolean => v === true;
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 
+/** A take's `loop`, when it is a valid one; nothing otherwise, so a plain take has no `loop` key. */
+function loopOf(v: unknown): Pick<Take, 'loop'> {
+  const l = obj(v);
+  const id = str(l.id);
+  if (!id || typeof l.pass !== 'number' || typeof l.at !== 'number') return {};
+  return { loop: { id, pass: Math.max(1, Math.round(l.pass)), at: l.at } };
+}
+
 /**
  * Reads `song.json`, filling in anything missing with its default rather than refusing the file:
  * a song edited by an older build, or half-written by a sync, still opens with its recordings.
@@ -193,6 +202,7 @@ export function parseSong(text: string): Song {
       recordedAt: str(t.recordedAt, created),
       starred: bool(t.starred),
       note: str(t.note),
+      ...loopOf(t.loop),
     };
   }).filter((t) => t.id);
   const takeIds = new Set(takes.map((t) => t.id));
@@ -227,6 +237,12 @@ export function parseSong(text: string): Song {
     tags: arr(raw.tags).filter((t): t is string => typeof t === 'string'),
     takes,
     tracks,
+    sections: arr(raw.sections)
+      .map((v) => {
+        const x = obj(v);
+        return { id: str(x.id), name: str(x.name, 'Section'), start: Math.max(0, num(x.start, 0)), end: num(x.end, 0) };
+      })
+      .filter((x) => x.id && x.end > x.start),
     createdAt: created,
     updatedAt: str(raw.updatedAt, created),
   };

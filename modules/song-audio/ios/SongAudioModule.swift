@@ -17,6 +17,17 @@ struct MixRecord: Record {
   @Field var pan: Double = 0
 }
 
+/// One stretch of a loaded clip to play, from src/core/loop.ts: `clip` is its index in the list `load`
+/// was given, `at` the timeline time it starts, `offset` how far into the file, `length` how much.
+/// Playing a song straight through is one segment per clip (`songSegments`); a loop is the same
+/// clip's segment repeated once per pass (`loopSegments`).
+struct SegmentRecord: Record {
+  @Field var clip: Int = 0
+  @Field var at: Double = 0
+  @Field var offset: Double = 0
+  @Field var length: Double = 0
+}
+
 struct ClickRecord: Record {
   @Field var time: Double = 0
   @Field var accent: Bool = false
@@ -140,17 +151,24 @@ public class SongAudioModule: Module {
       }
     }.runOnQueue(.main)
 
-    /// Plays from timeline time `startAt` with these clicks.
-    AsyncFunction("play") { (startAt: Double, clicks: [ClickRecord]) throws in
-      try self.startTransport(startAt: startAt, clicks: clicks, recordTo: nil, monitor: false)
+    /// Plays these segments of the loaded clips, from timeline time `startAt`, with these clicks.
+    AsyncFunction("play") { (startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord]) throws in
+      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: nil, monitor: false)
     }.runOnQueue(.main)
 
     /// Plays from `startAt` and records the microphone to a new temporary file at the same time. With
     /// `monitor`, the microphone is also heard in the output (JS only asks for wired headphones).
-    AsyncFunction("record") { (startAt: Double, clicks: [ClickRecord], monitor: Bool) throws in
+    AsyncFunction("record") { (startAt: Double, clicks: [ClickRecord], monitor: Bool, segments: [SegmentRecord]) throws in
       let name = "take-\(UUID().uuidString)"
-      try self.startTransport(startAt: startAt, clicks: clicks, recordTo: (NSTemporaryDirectory() as NSString).appendingPathComponent(name), monitor: monitor)
+      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (NSTemporaryDirectory() as NSString).appendingPathComponent(name), monitor: monitor)
     }.runOnQueue(.main)
+
+    /// Copies `length` seconds of the audio file at `path`, from `from` seconds in, to a new temporary
+    /// file in the same format, and returns its path. Cuts a loop recording into one take per pass;
+    /// where the cuts go is decided in src/core/loop.ts (`splitPasses`).
+    AsyncFunction("extract") { (path: String, from: Double, length: Double) throws -> String in
+      try Self.extract(path: path, from: from, length: length)
+    }
 
     /// Mixes the clips down to one stereo AAC file named `name`.m4a in the temporary folder, faster
     /// than real time, and returns its path. Uses an engine of its own, so playback isn't disturbed.
@@ -261,7 +279,7 @@ public class SongAudioModule: Module {
     }
   }
 
-  private func startTransport(startAt: Double, clicks: [ClickRecord], recordTo base: String?, monitor: Bool) throws {
+  private func startTransport(startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord], recordTo base: String?, monitor: Bool) throws {
     stopTransport()
     finished = nil
     try activateSession()
@@ -289,16 +307,18 @@ public class SongAudioModule: Module {
     let host = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: lead)
     let when = AVAudioTime(hostTime: host)
 
-    for (player, file, clip) in clips {
+    // Each player's segments are queued in time order; JS never gives one player overlapping ones.
+    for segment in segments.sorted(by: { $0.clip == $1.clip ? $0.at < $1.at : $0.clip < $1.clip }) {
+      guard segment.clip >= 0, segment.clip < clips.count else { continue }
+      let (player, file, _) = clips[segment.clip]
       let rate = file.processingFormat.sampleRate
-      let end = clip.start + clip.length
-      if end <= startAt { continue }
-      let into = max(0, startAt - clip.start)
-      let first = AVAudioFramePosition((clip.offset + into) * rate)
+      if segment.at + segment.length <= startAt { continue }
+      let into = max(0, startAt - segment.at)
+      let first = AVAudioFramePosition((segment.offset + into) * rate)
       let available = file.length - first
-      let count = min(AVAudioFramePosition((clip.length - into) * rate), available)
-      if count <= 0 { continue }
-      let delay = max(0, clip.start - startAt)
+      let count = min(AVAudioFramePosition((segment.length - into) * rate), available)
+      if first < 0 || count <= 0 { continue }
+      let delay = max(0, segment.at - startAt)
       player.scheduleSegment(
         file,
         startingFrame: first,
@@ -443,6 +463,36 @@ public class SongAudioModule: Module {
     return out
   }
 
+  // MARK: - Cutting a file
+
+  static func extract(path: String, from: Double, length: Double) throws -> String {
+    let source = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+    let format = source.processingFormat
+    let rate = format.sampleRate
+    let first = max(0, min(source.length, AVAudioFramePosition(from * rate)))
+    let last = max(first, min(source.length, AVAudioFramePosition((from + length) * rate)))
+    let ext = (path as NSString).pathExtension.isEmpty ? "caf" : (path as NSString).pathExtension
+    let out = (NSTemporaryDirectory() as NSString).appendingPathComponent("pass-\(UUID().uuidString).\(ext)")
+    // Same settings as the source (lossless stays lossless), written from the same processing format.
+    let target = try AVAudioFile(
+      forWriting: URL(fileURLWithPath: out),
+      settings: source.fileFormat.settings,
+      commonFormat: format.commonFormat,
+      interleaved: format.isInterleaved
+    )
+    let chunk: AVAudioFrameCount = 65536
+    guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk) else { throw CutFailedException() }
+    source.framePosition = first
+    var left = last - first
+    while left > 0 {
+      try source.read(into: buffer, frameCount: AVAudioFrameCount(min(AVAudioFramePosition(chunk), left)))
+      if buffer.frameLength == 0 { break }
+      try target.write(from: buffer)
+      left -= AVAudioFramePosition(buffer.frameLength)
+    }
+    return out
+  }
+
   // MARK: - Export
 
   static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String) throws -> String {
@@ -545,6 +595,10 @@ public class SongAudioModule: Module {
 
 internal final class NothingToExportException: Exception {
   override var reason: String { "The mix couldn't be made." }
+}
+
+internal final class CutFailedException: Exception {
+  override var reason: String { "The recording couldn't be cut into passes." }
 }
 
 internal final class NoMicrophoneException: Exception {

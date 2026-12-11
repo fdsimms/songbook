@@ -2,19 +2,22 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, PanResponder, Platform, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { newId } from '../../core/id';
+import { addSection, newSection } from '../../core/loop';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, removeTrack, replaceClip } from '../../core/song';
 import { barBeat, formatTenths, formatTime, moveClip, rulerStep, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
-import type { Clip, Settings, Song, Track } from '../../core/types';
+import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { shareMix } from '../../state/share';
+import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { Body, Button, Card, Field, Icon, IconButton, Label, Slider, tap } from '../kit';
 import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
+import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 
 type Change = (fn: (s: Song) => Song, opts?: { now?: boolean }) => void;
-type Selection = { kind: 'clip'; id: string } | { kind: 'track'; id: string } | null;
+type Selection = { kind: 'clip'; id: string } | { kind: 'track'; id: string } | { kind: 'section'; id: string } | null;
 
 const HEADER_W = 132;
 const ROW_H = 64;
@@ -25,8 +28,9 @@ const MAX_PPS = 200;
 /**
  * The layered arrangement: one row per track, each clip drawn where it plays, a playhead, and the
  * transport. Recording goes onto the track whose record button is on (or a new track), from the
- * playhead, after the count-in. Tap the ruler or an empty spot to move the playhead; tap a clip or a
- * track's name for its controls below.
+ * playhead, after the count-in. Tap the ruler or an empty spot to move the playhead; tap a clip, a
+ * track's name or a section for its controls below. With a section looping, Play and Record go round
+ * it (src/core/loop.ts).
  */
 export function LayersPane({
   song,
@@ -48,6 +52,7 @@ export function LayersPane({
   const [pps, setPps] = useState(24);
   const [selection, setSelection] = useState<Selection>(null);
   const [armed, setArmed] = useState<string | 'new'>('new');
+  const [loopId, setLoopId] = useState<string | null>(null);
   const [viewW, setViewW] = useState(300);
   const scroll = useRef<ScrollViewInstance>(null);
   const scrollX = useRef(0);
@@ -75,11 +80,15 @@ export function LayersPane({
   const shownEnd = Math.max(end, recording ? transport.position : 0);
   const width = Math.max(viewW, (shownEnd + 30) * pps);
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
+  const loopSection = song.sections.find((s) => s.id === loopId) ?? null;
 
-  // A deleted track can't stay armed.
+  // A deleted track can't stay armed, and a deleted section can't keep looping.
   useEffect(() => {
     if (armed !== 'new' && !song.tracks.some((t) => t.id === armed)) setArmed('new');
   }, [armed, song.tracks]);
+  useEffect(() => {
+    if (loopId && !song.sections.some((s) => s.id === loopId)) setLoopId(null);
+  }, [loopId, song.sections]);
 
   // Keep the playhead in view while it runs.
   useEffect(() => {
@@ -92,11 +101,27 @@ export function LayersPane({
 
   const selectedClip = selection?.kind === 'clip' ? song.tracks.flatMap((t) => t.clips).find((cl) => cl.id === selection.id) ?? null : null;
   const selectedTrack = selection?.kind === 'track' ? song.tracks.find((t) => t.id === selection.id) ?? null : null;
+  const selectedSection = selection?.kind === 'section' ? song.sections.find((s) => s.id === selection.id) ?? null : null;
 
   function startRecording() {
-    recordFrom.current = transport.position;
+    recordFrom.current = loopSection ? loopSection.start : transport.position;
     setSelection(null);
-    void transport.recordLayer(armedTrack ? armedTrack.id : null);
+    void transport.recordLayer(armedTrack ? armedTrack.id : null, loopSection);
+  }
+
+  useKeyCommands(
+    [
+      { input: ' ', title: loopSection ? `Play ${loopSection.name} on a loop, or stop` : 'Play or stop', unlessTyping: true, run: () => void (running ? transport.stop() : transport.playSong(undefined, loopSection)) },
+      { input: 'r', modifiers: ['command'], title: 'Record a layer', run: () => (recording ? void transport.stop() : running ? undefined : startRecording()) },
+    ],
+    { priority: 1 },
+  );
+
+  function addSectionAtPlayhead() {
+    const now = new Date();
+    const section = newSection(song, transport.position, now);
+    change((s) => addSection(s, section, now), { now: true });
+    setSelection({ kind: 'section', id: section.id });
   }
 
   const lanes = [...song.tracks.map((t, i) => ({ track: t as Track | null, index: i })), { track: null, index: song.tracks.length }];
@@ -124,6 +149,16 @@ export function LayersPane({
           {/* Track names and their buttons, beside the scrolling timeline. */}
           <View style={{ width: HEADER_W, borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
             <View style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border }} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add a section at the playhead"
+              disabled={running}
+              onPress={addSectionAtPlayhead}
+              style={{ height: SECTION_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.sm, opacity: running ? 0.4 : 1 }}
+            >
+              <Icon name="plus" size={14} color={c.accent} fallback="+" />
+              <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>Section</Text>
+            </Pressable>
             {lanes.map(({ track, index }) =>
               track ? (
                 <TrackHeader
@@ -158,6 +193,14 @@ export function LayersPane({
           >
             <View style={{ width }}>
               <Ruler width={width} pps={pps} onSeek={(t) => !running && transport.setPosition(t)} />
+              <SectionLane
+                song={song}
+                pps={pps}
+                width={width}
+                selectedId={selectedSection?.id ?? null}
+                loopId={loopId}
+                onSelect={(id) => setSelection(id ? { kind: 'section', id } : null)}
+              />
               {lanes.map(({ track, index }) => (
                 <Pressable
                   key={track?.id ?? 'new'}
@@ -221,6 +264,17 @@ export function LayersPane({
             <ClipPanel song={song} clip={selectedClip} change={change} position={transport.position} onDone={() => setSelection(null)} disabled={running} />
           ) : selectedTrack ? (
             <TrackPanel track={selectedTrack} change={change} onDone={() => setSelection(null)} disabled={running} />
+          ) : selectedSection ? (
+            <SectionPanel
+              song={song}
+              section={selectedSection}
+              change={change}
+              position={transport.position}
+              looping={loopId === selectedSection.id}
+              onLoop={(on) => setLoopId(on ? selectedSection.id : null)}
+              onDone={() => setSelection(null)}
+              disabled={running}
+            />
           ) : null}
         </View>
       </ScrollView>
@@ -230,6 +284,8 @@ export function LayersPane({
         transport={transport}
         bottom={insets.bottom}
         armedName={armedTrack ? armedTrack.name : 'a new track'}
+        loop={loopSection}
+        onEndLoop={() => setLoopId(null)}
         metronome={settings.metronome}
         onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
         onRecord={startRecording}
@@ -451,6 +507,7 @@ function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: S
         </View>
         <IconButton icon="xmark.circle.fill" label="Close" color={c.inkFaint} onPress={onDone} fallback="×" />
       </View>
+      <PassPicker song={song} clip={clip} change={change} />
       <NudgeRow
         label="Starts at"
         value={formatTenths(clip.start) + ` (${clip.start.toFixed(2)} s)`}
@@ -567,6 +624,8 @@ function LayerTransport({
   transport,
   bottom,
   armedName,
+  loop,
+  onEndLoop,
   metronome,
   onMetronome,
   onRecord,
@@ -575,6 +634,8 @@ function LayerTransport({
   transport: Transport;
   bottom: number;
   armedName: string;
+  loop: Section | null;
+  onEndLoop: () => void;
   metronome: boolean;
   onMetronome: () => void;
   onRecord: () => void;
@@ -582,7 +643,7 @@ function LayerTransport({
   const c = useColors();
   const running = transport.mode !== 'stopped';
   const recording = transport.mode === 'recording';
-  const counting = recording && transport.position < 0;
+  const counting = recording && (transport.looping ? transport.pass === 0 : transport.position < 0);
   const bb = barBeat(transport.position, song.bpm, song.beatsPerBar);
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(bottom, space.sm), gap: space.xs }}>
@@ -592,7 +653,11 @@ function LayerTransport({
           <Text style={{ color: recording ? c.record : c.ink, fontSize: 22, fontWeight: weight.semibold, ...tabular }}>
             {counting ? 'Count-in' : formatTenths(Math.max(0, transport.position))}
           </Text>
-          {bb && !counting ? <Text style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Bar {bb.replace('.', ', beat ')}</Text> : null}
+          {transport.looping && transport.pass > 0 ? (
+            <Text style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Pass {transport.pass}</Text>
+          ) : bb && !counting ? (
+            <Text style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Bar {bb.replace('.', ', beat ')}</Text>
+          ) : null}
         </View>
         <IconButton
           icon="metronome"
@@ -609,7 +674,7 @@ function LayerTransport({
           background={c.accent}
           diameter={48}
           disabled={recording}
-          onPress={() => (running ? void transport.stop() : void transport.playSong())}
+          onPress={() => (running ? void transport.stop() : void transport.playSong(undefined, loop))}
           fallback={running ? '■' : '▶'}
         />
         <IconButton
@@ -626,7 +691,19 @@ function LayerTransport({
       {!running ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           <Icon name="record.circle" color={c.record} size={12} fallback="●" />
-          <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>Records on {armedName}</Text>
+          <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.tiny }}>Records on {armedName}</Text>
+          {loop ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Looping ${loop.name}. Tap to stop looping.`}
+              onPress={onEndLoop}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.fill }}
+            >
+              <Icon name="repeat" color={c.accent} size={12} fallback="↻" />
+              <Text style={{ color: c.accent, fontSize: size.tiny, fontWeight: weight.medium }}>Looping {loop.name}</Text>
+              <Icon name="xmark" color={c.inkFaint} size={10} fallback="×" />
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
     </View>

@@ -1,0 +1,48 @@
+/**
+ * Which keyboard shortcuts are live. Several parts of the screen register shortcuts at once (the song
+ * screen, and the Layers pane inside it), and for the same key the one with the higher priority wins:
+ * Space on the Layers pane plays round a looping section, where the song screen's own Space would
+ * play straight through. The native side (modules/key-commands) only reports which key was pressed.
+ */
+
+export type Modifier = 'command' | 'shift' | 'option' | 'control';
+
+export interface Shortcut {
+  /** A character ("r", " "), or one of escape, up, down, left, right, return, delete. */
+  input: string;
+  modifiers?: Modifier[];
+  /** Shown in the list iPadOS gives while ⌘ is held, e.g. "Play or stop". */
+  title: string;
+  /** Ignored while a text field has focus: Space and Escape belong to the field then. */
+  unlessTyping?: boolean;
+  run: () => void;
+}
+
+export interface Registration {
+  owner: number;
+  priority: number;
+  shortcuts: Shortcut[];
+}
+
+/** The key a shortcut answers to, modifiers in a fixed order: "command+shift+r". */
+export function keyOf(s: Pick<Shortcut, 'input' | 'modifiers'>): string {
+  const order: Modifier[] = ['command', 'shift', 'option', 'control'];
+  const mods = order.filter((m) => s.modifiers?.includes(m));
+  return [...mods, s.input.toLowerCase()].join('+');
+}
+
+/**
+ * One shortcut per key: the highest priority's, and among equals the one registered last (the part of
+ * the screen that appeared most recently).
+ */
+export function liveShortcuts(registrations: readonly Registration[]): Map<string, Shortcut> {
+  const out = new Map<string, { shortcut: Shortcut; priority: number }>();
+  for (const r of registrations) {
+    for (const s of r.shortcuts) {
+      const key = keyOf(s);
+      const had = out.get(key);
+      if (!had || r.priority >= had.priority) out.set(key, { shortcut: s, priority: r.priority });
+    }
+  }
+  return new Map([...out].map(([k, v]) => [k, v.shortcut]));
+}

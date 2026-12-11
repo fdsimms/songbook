@@ -3,7 +3,14 @@ import { StatusBar } from 'expo-status-bar';
 import React from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider } from '../state/AppState';
+import { useRecordRequests } from '../state/useRecordRequests';
 import { useColors } from '../ui/theme';
+
+/** "Record an idea" pressed outside the app; inside AppProvider for the storage it needs. */
+function RecordRequests() {
+  useRecordRequests();
+  return null;
+}
 
 /** The root: shared state, then a native stack of the song list, a song, and settings. */
 export default function RootLayout() {
@@ -12,6 +19,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <AppProvider>
         <StatusBar style="auto" />
+        <RecordRequests />
         <Stack
           screenOptions={{
             headerTintColor: c.accent,

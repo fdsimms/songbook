@@ -26,6 +26,12 @@ export interface Take {
   recordedAt: string;
   starred: boolean;
   note: string;
+  /**
+   * Set on each pass of a loop recording (src/core/loop.ts): every pass is its own take, and the
+   * takes of one recording share `id`, so a clip can switch between them. `at` is how far into this
+   * take's file its pass begins (the first pass also holds the count-in before it).
+   */
+  loop?: { id: string; pass: number; at: number };
 }
 
 export interface Clip {
@@ -51,6 +57,14 @@ export interface Track {
   clips: Clip[];
 }
 
+/** A named stretch of the timeline (a verse, a chorus), to loop while practicing or recording. */
+export interface Section {
+  id: string;
+  name: string;
+  start: number;
+  end: number;
+}
+
 export interface Song {
   /** The version of this shape, so an older file can be read forward (`parseSong`). */
   version: 1;
@@ -68,6 +82,7 @@ export interface Song {
   tags: string[];
   takes: Take[];
   tracks: Track[];
+  sections: Section[];
   createdAt: string;
   updatedAt: string;
 }
@@ -99,4 +114,6 @@ export interface Settings {
   metronome: boolean;
   /** Hear the microphone in headphones while recording (wired ones only, `shouldMonitor`). */
   monitor: boolean;
+  /** Show how many syllables each line of lyrics has (src/core/words.ts). */
+  syllables: boolean;
 }

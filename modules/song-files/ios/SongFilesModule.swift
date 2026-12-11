@@ -36,6 +36,13 @@ public class SongFilesModule: Module {
       return out
     }
 
+    /// When "Record an idea" was last pressed outside the app (the control, the Action button, Siri)
+    /// and not yet acted on, as an ISO date, taking the request; nil when there's none.
+    /// RecordIdeaIntent.swift leaves it.
+    AsyncFunction("takeRecordRequest") { () -> String? in
+      RecordIdeaRequest.take()
+    }
+
     /// Names in a folder. A file iCloud hasn't downloaded can show as ".<name>.icloud"; it is listed by
     /// its real name. Empty when the folder isn't there.
     AsyncFunction("list") { (path: String) -> [String] in

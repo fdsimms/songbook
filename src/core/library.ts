@@ -43,6 +43,7 @@ export const DEFAULT_SETTINGS: Settings = {
   countInBars: 1,
   metronome: true,
   monitor: false,
+  syllables: false,
 };
 
 export function parseSettings(text: string | null): Settings {
@@ -61,6 +62,7 @@ export function parseSettings(text: string | null): Settings {
       countInBars: typeof raw.countInBars === 'number' ? Math.max(0, Math.min(4, Math.round(raw.countInBars))) : DEFAULT_SETTINGS.countInBars,
       metronome: typeof raw.metronome === 'boolean' ? raw.metronome : DEFAULT_SETTINGS.metronome,
       monitor: typeof raw.monitor === 'boolean' ? raw.monitor : DEFAULT_SETTINGS.monitor,
+      syllables: typeof raw.syllables === 'boolean' ? raw.syllables : DEFAULT_SETTINGS.syllables,
     };
   } catch {
     return DEFAULT_SETTINGS;

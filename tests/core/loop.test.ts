@@ -1,0 +1,228 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addSection,
+  chosenPass,
+  loopClicks,
+  loopPasses,
+  loopSegments,
+  loopTime,
+  moveSection,
+  moveSectionEdge,
+  newSection,
+  nextSectionName,
+  passesOf,
+  passName,
+  snapToBeat,
+  songSegments,
+  splitPasses,
+  switchPass,
+} from '../../src/core/loop';
+import { newSong, parseSong, serializeSong } from '../../src/core/song';
+import { mergeSong } from '../../src/core/merge';
+import type { ScheduledClip } from '../../src/core/timeline';
+import type { Clip, Section, Take } from '../../src/core/types';
+
+const NOW = new Date(2026, 11, 11, 12);
+
+function section(id: string, name: string, start: number, end: number): Section {
+  return { id, name, start, end };
+}
+function passTake(id: string, pass: number, at: number, duration: number): Take {
+  return { id, file: `audio/${id}.m4a`, name: id, duration, recordedAt: NOW.toISOString(), starred: false, note: '', loop: { id: 'L', pass, at } };
+}
+
+describe('sections', () => {
+  it('names new sections Verse, Chorus, Bridge, then by number', () => {
+    let s = newSong('T', NOW);
+    const names: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const sec = newSection(s, i * 10, NOW);
+      names.push(sec.name);
+      s = addSection(s, sec, NOW);
+    }
+    expect(names).toEqual(['Verse', 'Chorus', 'Bridge', 'Section 4', 'Section 5']);
+  });
+
+  it('starts a new section on the beat and makes it four bars long', () => {
+    const s = { ...newSong('T', NOW), bpm: 120, beatsPerBar: 4 };
+    const sec = newSection(s, 3.1, NOW);
+    expect(sec.start).toBe(3);
+    expect(sec.end).toBe(11);
+  });
+
+  it('makes a section eight seconds long with no tempo, snapping to half seconds', () => {
+    const sec = newSection(newSong('T', NOW), 3.1, NOW);
+    expect(sec.start).toBe(3);
+    expect(sec.end).toBe(11);
+    expect(snapToBeat(-2, null)).toBe(0);
+  });
+
+  it('keeps sections in timeline order', () => {
+    let s = newSong('T', NOW);
+    s = addSection(s, section('b', 'Chorus', 20, 30), NOW);
+    s = addSection(s, section('a', 'Verse', 0, 10), NOW);
+    expect(s.sections.map((x) => x.id)).toEqual(['a', 'b']);
+  });
+
+  it('never lets a section get shorter than a beat or start before 0', () => {
+    const sec = section('a', 'Verse', 1, 3);
+    expect(moveSectionEdge(sec, 'start', -5, 120).start).toBe(0);
+    expect(moveSectionEdge(sec, 'start', 10, 120).start).toBe(2.5);
+    expect(moveSectionEdge(sec, 'end', -10, 120).end).toBe(1.5);
+    expect(moveSection(sec, -4)).toEqual({ ...sec, start: 0, end: 2 });
+  });
+
+  it('round-trips through the file and drops a section with no length', () => {
+    const s = { ...newSong('T', NOW), sections: [section('a', 'Verse', 0, 8)] };
+    expect(parseSong(serializeSong(s)).sections).toEqual(s.sections);
+    const raw = JSON.parse(serializeSong(s));
+    raw.sections.push({ id: 'b', name: 'Bad', start: 5, end: 5 });
+    expect(parseSong(JSON.stringify(raw)).sections.map((x) => x.id)).toEqual(['a']);
+    delete raw.sections;
+    expect(parseSong(JSON.stringify(raw)).sections).toEqual([]);
+  });
+
+  it('keeps a take loop marker through the file, and leaves plain takes without one', () => {
+    const s = { ...newSong('T', NOW), takes: [passTake('p1', 1, 2, 10)] };
+    expect(parseSong(serializeSong(s)).takes[0].loop).toEqual({ id: 'L', pass: 1, at: 2 });
+    const plain = { ...s, takes: [{ ...s.takes[0], loop: undefined }] };
+    expect('loop' in parseSong(serializeSong(plain)).takes[0]).toBe(false);
+  });
+
+  it('merges sections added on two devices', () => {
+    const base = newSong('T', NOW);
+    const ours = { ...base, sections: [section('a', 'Verse', 0, 8)] };
+    const theirs = { ...base, sections: [section('b', 'Chorus', 8, 16)] };
+    expect(mergeSong(base, ours, theirs).sections.map((x) => x.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('the unrolled loop', () => {
+  const loop = { start: 10, end: 18 };
+
+  it('maps run time back onto the loop', () => {
+    expect(loopTime(9, loop)).toEqual({ time: 9, pass: 0 });
+    expect(loopTime(10, loop)).toEqual({ time: 10, pass: 1 });
+    expect(loopTime(19, loop)).toEqual({ time: 11, pass: 2 });
+    expect(loopTime(26, loop)).toEqual({ time: 10, pass: 3 });
+  });
+
+  it('hands the engine ten minutes of passes, between 2 and 200', () => {
+    expect(loopPasses(loop)).toBe(75);
+    expect(loopPasses({ start: 0, end: 500 })).toBe(2);
+    expect(loopPasses({ start: 0, end: 1 })).toBe(200);
+    expect(loopPasses({ start: 5, end: 5 })).toBe(0);
+  });
+
+  it('plays the song straight through as one segment per clip', () => {
+    const schedule: ScheduledClip[] = [{ trackId: 't', file: 'a', start: 2, offset: 1, length: 5 }];
+    expect(songSegments(schedule)).toEqual([{ clip: 0, at: 2, offset: 1, length: 5 }]);
+  });
+
+  it('repeats the part of each clip inside the loop, after what plays before it', () => {
+    const schedule: ScheduledClip[] = [
+      { trackId: 't', file: 'a', start: 6, offset: 1, length: 8 }, // 6..14: crosses the loop's start
+      { trackId: 't', file: 'b', start: 20, offset: 0, length: 4 }, // after the loop: never plays
+    ];
+    expect(loopSegments(schedule, loop, 3)).toEqual([
+      { clip: 0, at: 6, offset: 1, length: 4 },
+      { clip: 0, at: 10, offset: 5, length: 4 },
+      { clip: 0, at: 18, offset: 5, length: 4 },
+      { clip: 0, at: 26, offset: 5, length: 4 },
+    ]);
+  });
+
+  it('clicks the count-in, then the loop beats once per pass', () => {
+    const { startAt, clicks } = loopClicks({ bpm: 120, beatsPerBar: 2, loop: { start: 4, end: 5 }, countInBars: 1, metronome: true, passes: 2 });
+    expect(startAt).toBe(3);
+    expect(clicks).toEqual([
+      { time: 3, accent: true },
+      { time: 3.5, accent: false },
+      { time: 4, accent: true },
+      { time: 4.5, accent: false },
+      { time: 5, accent: true },
+      { time: 5.5, accent: false },
+    ]);
+  });
+
+  it('clicks only the count-in with the metronome off, and nothing without a tempo', () => {
+    expect(loopClicks({ bpm: 120, beatsPerBar: 2, loop, countInBars: 1, metronome: false }).clicks).toHaveLength(2);
+    expect(loopClicks({ bpm: null, beatsPerBar: 4, loop, countInBars: 1, metronome: true })).toEqual({ startAt: 10, clicks: [] });
+  });
+});
+
+describe('splitPasses', () => {
+  const loop = { start: 10, end: 18 };
+  // Recording started with a 2 second count-in at run time 8; 0.1 s of delay, so the file's time 0 was
+  // performed at 7.9 and pass k begins 2.1 + 8k seconds into the file.
+  const base = { firstSampleAt: 8, delay: 0.1, loop };
+
+  it('cuts one piece per pass, the first keeping the count-in', () => {
+    const pieces = splitPasses({ ...base, duration: 20 });
+    expect(pieces.map((p) => [p.pass, p.from, p.length, p.complete])).toEqual([
+      [1, 0, expect.closeTo(10.1), true],
+      [2, expect.closeTo(10.1), expect.closeTo(8), true],
+      [3, expect.closeTo(18.1), expect.closeTo(1.9), false],
+    ]);
+    expect(pieces[0].clip).toEqual({ start: 10, offset: expect.closeTo(2.1), length: expect.closeTo(8) });
+    expect(pieces[0].at).toBeCloseTo(2.1);
+    expect(pieces[1].clip).toEqual({ start: 10, offset: 0, length: expect.closeTo(8) });
+    expect(pieces[2].clip).toEqual({ start: 10, offset: 0, length: expect.closeTo(1.9) });
+  });
+
+  it('keeps every recorded second in exactly one piece', () => {
+    const pieces = splitPasses({ ...base, duration: 37.3 });
+    expect(pieces.reduce((n, p) => n + p.length, 0)).toBeCloseTo(37.3);
+    for (let i = 1; i < pieces.length; i++) expect(pieces[i].from).toBeCloseTo(pieces[i - 1].from + pieces[i - 1].length);
+  });
+
+  it('leaves a moment past the last pass with that pass', () => {
+    const pieces = splitPasses({ ...base, duration: 18.2 });
+    expect(pieces).toHaveLength(2);
+    expect(pieces[1].length).toBeCloseTo(8.1);
+    expect(pieces[1].complete).toBe(true);
+    expect(pieces[1].clip?.length).toBeCloseTo(8);
+  });
+
+  it('keeps a recording stopped during the count-in as one piece with no clip', () => {
+    expect(splitPasses({ ...base, duration: 1.5 })).toEqual([{ pass: 1, from: 0, length: 1.5, at: expect.closeTo(2.1), clip: null, complete: false }]);
+  });
+
+  it('chooses the last complete pass, or the longest sung one', () => {
+    expect(chosenPass(splitPasses({ ...base, duration: 20 }))?.pass).toBe(2);
+    expect(chosenPass(splitPasses({ ...base, duration: 6 }))?.pass).toBe(1);
+    expect(chosenPass(splitPasses({ ...base, duration: 1.5 }))).toBeNull();
+  });
+
+  it('names passes', () => {
+    expect(passName('Chorus', 3)).toBe('Chorus, pass 3');
+  });
+});
+
+describe('switching a clip between passes', () => {
+  const p1 = passTake('p1', 1, 2.1, 10.1);
+  const p2 = passTake('p2', 2, 0, 8);
+  const clip: Clip = { id: 'c', takeId: 'p1', start: 10, offset: 2.1, length: 8 };
+
+  it('plays the same moment of the other pass at the same place', () => {
+    expect(switchPass(clip, p1, p2)).toEqual({ ...clip, takeId: 'p2', offset: 0, length: 8 });
+    expect(switchPass({ ...clip, takeId: 'p2', offset: 0 }, p2, p1)).toEqual({ ...clip, offset: expect.closeTo(2.1) });
+  });
+
+  it('keeps a trim made on the clip', () => {
+    const trimmed = { ...clip, start: 11, offset: 3.1, length: 6 };
+    expect(switchPass(trimmed, p1, p2)).toEqual({ ...trimmed, takeId: 'p2', offset: expect.closeTo(1), length: 6 });
+  });
+
+  it('cuts the clip to fit a shorter pass', () => {
+    const short = passTake('p3', 3, 0, 1.9);
+    expect(switchPass(clip, p1, short)).toEqual({ ...clip, takeId: 'p3', offset: 0, length: 1.9 });
+  });
+
+  it('lists the passes of one recording in order', () => {
+    const other = { ...passTake('x', 1, 0, 3), loop: { id: 'M', pass: 1, at: 0 } };
+    const s = { ...newSong('T', NOW), takes: [p2, other, p1] };
+    expect(passesOf(s, 'p2').map((t) => t.id)).toEqual(['p1', 'p2']);
+    expect(passesOf({ ...s, takes: [{ ...p1, loop: undefined }] }, 'p1')).toEqual([]);
+  });
+});

@@ -11,6 +11,8 @@ export interface SongFilesNative {
   move(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
   ensureDownloaded(path: string): Promise<void>;
+  /** When "Record an idea" was pressed outside the app and not yet acted on (an ISO date), taking it. */
+  takeRecordRequest(): Promise<string | null>;
 }
 
 export const SongFiles = requireOptionalNativeModule<SongFilesNative>('SongFiles');

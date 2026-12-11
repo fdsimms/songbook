@@ -17,6 +17,14 @@ export interface NativeMix {
   pan: number;
 }
 
+/** src/core/loop.ts `Segment`: a stretch of a loaded clip (by its index in `load`'s list) to play. */
+export interface NativeSegment {
+  clip: number;
+  at: number;
+  offset: number;
+  length: number;
+}
+
 export interface NativeClick {
   time: number;
   accent: boolean;
@@ -40,8 +48,10 @@ export interface SongAudioNative {
   requestMicrophone(): Promise<boolean>;
   load(clips: NativeClip[], mix: NativeMix[]): Promise<void>;
   setMix(mix: NativeMix[]): Promise<void>;
-  play(startAt: number, clicks: NativeClick[]): Promise<void>;
-  record(startAt: number, clicks: NativeClick[], monitor: boolean): Promise<void>;
+  play(startAt: number, clicks: NativeClick[], segments: NativeSegment[]): Promise<void>;
+  record(startAt: number, clicks: NativeClick[], monitor: boolean, segments: NativeSegment[]): Promise<void>;
+  /** Copies part of an audio file to a new temporary file in the same format; returns its path. */
+  extract(path: string, from: number, length: number): Promise<string>;
   /** Mixes the clips into `<temp>/Exports/<name>.m4a` and returns its path. */
   export(clips: NativeClip[], mix: NativeMix[], length: number, name: string): Promise<string>;
   stop(): Promise<FinishedRecording | null>;

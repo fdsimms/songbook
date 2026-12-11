@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import { decode, guessSyllables, lastWord, lineSyllables, lyricWords, normalizeWord, rhymePart, rhymesFor, soundsLike, soundsOf, syllables } from '../../src/core/words';
+
+describe('pronunciations', () => {
+  it('reads a word back from the compact form', () => {
+    expect(decode(soundsOf('light')!)).toBe('L AY1 T');
+    expect(decode(soundsOf('ocean')!)).toBe('OW1 SH AH0 N');
+  });
+
+  it('finds a word whatever its case, punctuation or apostrophe', () => {
+    expect(normalizeWord('Don’t,')).toBe("don't");
+    expect(soundsOf('Don’t,')).not.toBeNull();
+    expect(soundsOf('zorblet')).toBeNull();
+  });
+
+  it('takes the rhyming part from the last stressed vowel', () => {
+    expect(decode(rhymePart(soundsOf('tonight')!).replace(/([a-o])/g, '$10'))).toBe('AY0 T');
+    expect(rhymePart(soundsOf('light')!)).toBe(rhymePart(soundsOf('tonight')!));
+  });
+});
+
+describe('syllables', () => {
+  it('counts from the dictionary', () => {
+    expect(syllables('fire')).toBe(2);
+    expect(syllables('beautiful')).toBe(3);
+    expect(syllables('love')).toBe(1);
+  });
+
+  it('guesses words the dictionary lacks from their spelling', () => {
+    expect(guessSyllables('tinpan')).toBe(2);
+    expect(guessSyllables('strummed')).toBe(1);
+    expect(guessSyllables('cascade')).toBe(2);
+    expect(guessSyllables('a')).toBe(1);
+    expect(guessSyllables('')).toBe(0);
+    expect(syllables('zorblet')).toBe(2);
+  });
+
+  it('counts a lyric line with its chords and punctuation left out', () => {
+    expect(lyricWords('[G]Porch light [C]burning, all-night')).toEqual(['porch', 'light', 'burning', 'all', 'night']);
+    expect(lineSyllables('[G]Porch light [C]burning, all night')).toBe(6);
+    expect(lineSyllables('[G] [C]')).toBe(0);
+  });
+
+  it('finds the last word of a line', () => {
+    expect(lastWord('Leave the porch light on,  [D]')).toBe('on');
+    expect(lastWord('')).toBe('');
+  });
+});
+
+describe('rhymes', () => {
+  it('lists perfect rhymes, most common first, without the word itself', () => {
+    const r = rhymesFor('light')!;
+    expect(r.perfect.slice(0, 3)).toEqual(['right', 'night', 'might']);
+    expect(r.perfect).toContain('tonight');
+    expect(r.perfect).not.toContain('light');
+  });
+
+  it('lists near rhymes with the same vowels and other consonants', () => {
+    const r = rhymesFor('time')!;
+    expect(r.near).toContain('find');
+    expect(r.near).not.toContain('crime');
+    expect(r.perfect).toContain('crime');
+  });
+
+  it('puts the most alike near rhymes first, and leaves out a perfect rhyme with an ending added', () => {
+    const near = rhymesFor('heart', 200)!.near;
+    expect(near.slice(0, 30)).toContain('hard');
+    expect(near.slice(0, 30)).not.toContain('not');
+    expect(near).not.toContain('hearts');
+    expect(near).not.toContain('starts');
+  });
+
+  it('keeps to the limit', () => {
+    const r = rhymesFor('day', 5)!;
+    expect(r.perfect).toHaveLength(5);
+  });
+
+  it('finds nothing for an empty word', () => {
+    expect(rhymesFor('')).toBeNull();
+  });
+
+  describe('a word the dictionary does not have', () => {
+    it('stands in the most common known word that ends with the most of the same letters', () => {
+      expect(soundsLike('zoomer')).toBe('boomer');
+      expect(soundsLike('doomscroll')).toBe('scroll');
+    });
+
+    it('leaves a known word, or one with no vowel to go on, alone', () => {
+      expect(soundsLike('light')).toBeNull();
+      expect(soundsLike('skrrt')).toBeNull();
+      expect(rhymesFor('light')!.soundsLike).toBeUndefined();
+    });
+
+    it('rhymes it from the stand-in, and says which word that was', () => {
+      const r = rhymesFor('zoomer')!;
+      expect(r.word).toBe('zoomer');
+      expect(r.soundsLike).toBe('boomer');
+      expect(r.perfect).toContain('rumor');
+      expect(r.perfect).toContain('boomer');
+    });
+
+    it('finds nothing only when nothing ends the same way', () => {
+      expect(rhymesFor('skrrt')).toBeNull();
+    });
+  });
+});
