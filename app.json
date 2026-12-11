@@ -9,6 +9,10 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.fdsimms.tinpan",
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon-dark.png"
+      },
       "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
@@ -90,7 +94,7 @@
           "resizeMode": "contain",
           "backgroundColor": "#F6F2EA",
           "dark": {
-            "image": "./assets/splash.png",
+            "image": "./assets/splash-dark.png",
             "backgroundColor": "#14120F"
           }
         }
