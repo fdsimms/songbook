@@ -1,5 +1,5 @@
-// Draws Tinpan's icon (a pan seen from above, with a fried egg whose yolk is the record dot) and
-// writes every image app.json points at:
+// Draws Tinpan's icon (a pan seen from the side, with sound rising out of it as a waveform, its
+// tallest bar in the record red) and writes every image app.json points at:
 //
 //   assets/icon.png         the app icon, light (1024, opaque; iOS rounds the corners)
 //   assets/icon-dark.png    the app icon in dark mode (1024, transparent: iOS draws the background)
@@ -10,59 +10,49 @@
 // Run: node scripts/build-icons.mjs
 //
 // The drawing is here and nowhere else: change it here and run the script again, never edit the
-// PNGs. The colors are the paper, accent and record colors of src/ui/theme.ts, light and dark.
+// PNGs. The colors come from src/ui/theme.ts: the paper and ink, the first track color for the bars
+// (the accent in dark mode), and the record red.
 import { writeFileSync } from 'node:fs';
 import { Resvg } from '@resvg/resvg-js';
 
 const light = {
   bg: '#F6F2EA',
-  pan: '#2D5F8B',
-  inside: '#24507A',
-  white: '#FFFDF8',
-  yolk: '#D2382B',
+  pan: '#1F1B16',
+  bar: '#3E7CB1',
+  record: '#D2382B',
 };
 
 const dark = {
   bg: '#14120F',
-  pan: '#7FB2E5',
-  inside: '#5E93C7',
-  white: '#F3EEE6',
-  yolk: '#FF5A4C',
+  pan: '#F3EEE6',
+  bar: '#7FB2E5',
+  record: '#FF5A4C',
 };
 
-// The egg white: a smooth closed curve through eight points around the yolk, unevenly far out.
-function eggWhite(cx, cy, radii) {
-  const pts = radii.map((r, i) => [cx + r * Math.cos((i * Math.PI) / 4), cy + r * Math.sin((i * Math.PI) / 4)]);
-  const n = pts.length;
-  const f = (v) => Math.round(v);
-  let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
-  for (let i = 0; i < n; i++) {
-    const [p0, p1, p2, p3] = [pts[(i - 1 + n) % n], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]];
-    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-    d += ` C${f(c1[0])} ${f(c1[1])} ${f(c2[0])} ${f(c2[1])} ${f(p2[0])} ${f(p2[1])}`;
-  }
-  return `${d} Z`;
-}
+// The waveform's bars, left to right, standing on the pan's rim. The tallest is the record red.
+const BARS = [80, 150, 230, 300, 200, 260, 140, 190, 90];
+const TALLEST = BARS.indexOf(Math.max(...BARS));
 
-// The mark on a 1024 grid. The hole in the handle is cut out, so it shows whatever is behind it.
+// The pan and its handle are one outline, so the handle grows out of the side wall rather than
+// sitting on the rim; the hole near the handle's end is cut out (evenodd) and shows what's behind.
+const PAN =
+  'M184 584 H700 C750 584 780 574 830 562 L918 542 A20 20 0 0 1 927 581 L846 599 ' +
+  'C790 612 724 640 677 668 L660 712 Q652 730 632 730 H248 Q228 730 220 712 L180 616 ' +
+  'A16 16 0 0 1 184 584 Z M886 567 a10 10 0 1 0 20 0 a10 10 0 1 0 -20 0 Z';
+
+// The mark on a 1024 grid, shifted so it sits in the middle: it spans about 122-894 across and
+// 277-747 down.
 function mark(c) {
-  return `
-  <mask id="hole" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
-    <rect width="1024" height="1024" fill="#fff"/>
-    <circle cx="776" cy="248" r="20" fill="#000"/>
-  </mask>
-  <line x1="600" y1="424" x2="780" y2="244" stroke="${c.pan}" stroke-width="72" stroke-linecap="round" mask="url(#hole)"/>
-  <circle cx="452" cy="572" r="250" fill="${c.pan}"/>
-  <circle cx="452" cy="572" r="212" fill="${c.inside}"/>
-  <path d="${eggWhite(452, 580, [150, 172, 142, 166, 150, 178, 146, 162])}" fill="${c.white}"/>
-  <circle cx="440" cy="562" r="66" fill="${c.yolk}"/>`;
+  const bars = BARS.map(
+    (h, i) =>
+      `<rect x="${243 + i * 46}" y="${560 - h}" width="26" height="${h}" rx="13" fill="${i === TALLEST ? c.record : c.bar}"/>`,
+  ).join('');
+  return `<g transform="translate(-44 17)">${bars}<path d="${PAN}" fill="${c.pan}" fill-rule="evenodd"/></g>`;
 }
 
-// The whole icon is 0 0 1024 1024; the splash crops to the mark, which spans about 202-816 across
-// and 208-822 down.
+// The whole icon is 0 0 1024 1024; the splash crops to the mark with a little room around it.
 function svg(c, { background, cornerRadius = 0, crop = false }) {
-  const viewBox = crop ? '172 178 674 674' : '0 0 1024 1024';
+  const viewBox = crop ? '102 257 812 510' : '0 0 1024 1024';
   const bg = background ? `<rect width="1024" height="1024" rx="${cornerRadius}" fill="${c.bg}"/>` : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">${bg}${mark(c)}</svg>`;
 }
