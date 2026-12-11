@@ -54,7 +54,7 @@ export function LyricsPane({
       <SongDetails song={song} change={change} transport={transport} />
 
       <View style={{ gap: space.md }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
           <View style={{ width: 118 }}>
             <Segmented
               options={[
