@@ -369,12 +369,13 @@ function TrackHeader({
         <Pressable
           onPress={onSelect}
           accessibilityRole="button"
-          accessibilityLabel={`${track.name}, track settings${hasEffects(track) ? ', effects on' : ''}`}
+          accessibilityLabel={`${track.name}${track.reference ? ', reference' : ''}, track settings${hasEffects(track) ? ', effects on' : ''}`}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
         >
           <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
             {track.name}
           </Text>
+          {track.reference ? <Icon name="book" size={12} color={c.inkSoft} fallback="R" /> : null}
           {hasEffects(track) ? <Icon name="wand.and.stars" size={12} color={c.inkSoft} fallback="fx" /> : null}
         </Pressable>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -396,16 +397,19 @@ function TrackHeader({
             onPress={onSolo}
             fallback="🎧"
           />
-          <LaneToggle
-            icon={armed ? 'record.circle.fill' : 'record.circle'}
-            label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
-            on={armed}
-            onColor={c.record}
-            onBackground={c.recordSoft}
-            disabled={disabled}
-            onPress={onArm}
-            fallback={armed ? '●' : '○'}
-          />
+          {/* Nothing is recorded onto a reference: Share mix leaves it out, and a recording there would go with it. */}
+          {track.reference ? null : (
+            <LaneToggle
+              icon={armed ? 'record.circle.fill' : 'record.circle'}
+              label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
+              on={armed}
+              onColor={c.record}
+              onBackground={c.recordSoft}
+              disabled={disabled}
+              onPress={onArm}
+              fallback={armed ? '●' : '○'}
+            />
+          )}
         </View>
       </View>
     </View>

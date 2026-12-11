@@ -104,6 +104,33 @@ export function demoIdea(now: Date): Song {
   return { ...newSong('Late Train', then), status: 'idea', lyrics: 'The [Am]late train knows my name' };
 }
 
+/**
+ * A cover with the original recording as its reference (src/core/cover.ts), so the web preview shows
+ * the Covers filter, the artist and a Reference section. No audio behind it, like the other takes.
+ */
+export function demoCover(now: Date): Song {
+  const then = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
+  const song = newSong('Wagon Wheel', then);
+  return {
+    ...song,
+    kind: 'cover',
+    artist: 'Old Crow Medicine Show',
+    originalKey: 'A',
+    status: 'demo',
+    key: 'G',
+    bpm: 148,
+    capo: 2,
+    lyrics: ['[Chorus]', '[G]Rock me mama like a [D]wagon wheel', '[Em]Rock me mama any [C]way you feel'].join('\n'),
+    notes: 'Played in G with a capo on 2, so it sounds in A like the record.',
+    tags: ['cover'],
+    takes: [
+      { id: 'original', file: 'audio/original.m4a', name: 'Original recording', duration: 232, recordedAt: then.toISOString(), starred: false, note: '', reference: true },
+    ],
+    // The reference in Layers, where it can be looped with a section (and is left out of Share mix).
+    tracks: [{ id: 'ref', name: 'Original recording', volume: 1, pan: 0, muted: false, solo: false, reference: true, clips: [{ id: 'refclip', takeId: 'original', start: 0, offset: 0, length: 232 }] }],
+  };
+}
+
 /** A setlist with both songs in it. */
 export function demoSetlist(now: Date, songIds: string[]): Setlist {
   return { ...newSetlist('Friday at the cafe', now), songIds, notes: 'The set ran long. Cut a song next time.' };

@@ -43,7 +43,7 @@ export interface MergePlan {
  * were chosen to be merged), shifted so the first clip starts at 0. Null when they have no clips.
  */
 export function mergePlan(song: Song, trackIds: readonly string[]): MergePlan | null {
-  const chosen = song.tracks.filter((t) => trackIds.includes(t.id) && t.clips.length > 0);
+  const chosen = song.tracks.filter((t) => trackIds.includes(t.id) && t.clips.length > 0 && !t.reference);
   if (chosen.length === 0) return null;
   const start = Math.min(...chosen.flatMap((t) => t.clips.map((c) => c.start)));
   const alone: Song = {

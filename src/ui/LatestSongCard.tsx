@@ -62,6 +62,11 @@ export function LatestSongCard({
       <Text numberOfLines={2} style={{ color: white, fontSize: 32, lineHeight: 34, fontWeight: weight.bold, letterSpacing: -0.5, paddingTop: space.xs + 2 }}>
         {song.title}
       </Text>
+      {song.artist ? (
+        <Text numberOfLines={1} style={{ color: white, fontSize: size.body, fontWeight: weight.semibold }}>
+          {song.artist}
+        </Text>
+      ) : null}
       {first ? (
         <Text numberOfLines={1} style={{ color: white, fontSize: size.body }}>
           {first}
