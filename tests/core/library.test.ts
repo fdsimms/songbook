@@ -89,10 +89,11 @@ describe('parseSettings', () => {
   it('falls back to defaults', () => {
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings('nope')).toEqual(DEFAULT_SETTINGS);
-    expect(parseSettings(JSON.stringify({ useICloud: false, countInBars: 9, extraDelay: { bluetooth: 0.2, speaker: 'x' } }))).toEqual({
+    expect(parseSettings(JSON.stringify({ useICloud: false, countInBars: 9, clickVolume: -2, extraDelay: { bluetooth: 0.2, speaker: 'x' } }))).toEqual({
       ...DEFAULT_SETTINGS,
       useICloud: false,
       countInBars: 4,
+      clickVolume: 0,
       extraDelay: { ...DEFAULT_SETTINGS.extraDelay, bluetooth: 0.2 },
     });
   });

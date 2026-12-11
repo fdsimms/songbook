@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   addSection,
   chosenPass,
+  FADE_STEPS,
+  fadeGain,
   loopClicks,
   loopPasses,
   loopSegments,
   loopTime,
   moveSection,
   moveSectionEdge,
+  withFades,
   newSection,
   nextSectionName,
   passesOf,
@@ -115,14 +118,14 @@ describe('the unrolled loop', () => {
   });
 
   it('plays the song straight through as one segment per clip', () => {
-    const schedule: ScheduledClip[] = [{ trackId: 't', file: 'a', start: 2, offset: 1, length: 5 }];
+    const schedule: ScheduledClip[] = [{ trackId: 't', file: 'a', start: 2, offset: 1, length: 5, fadeIn: 0, fadeOut: 0 }];
     expect(songSegments(schedule)).toEqual([{ clip: 0, at: 2, offset: 1, length: 5 }]);
   });
 
   it('repeats the part of each clip inside the loop, after what plays before it', () => {
     const schedule: ScheduledClip[] = [
-      { trackId: 't', file: 'a', start: 6, offset: 1, length: 8 }, // 6..14: crosses the loop's start
-      { trackId: 't', file: 'b', start: 20, offset: 0, length: 4 }, // after the loop: never plays
+      { trackId: 't', file: 'a', start: 6, offset: 1, length: 8, fadeIn: 0, fadeOut: 0 }, // 6..14: crosses the loop's start
+      { trackId: 't', file: 'b', start: 20, offset: 0, length: 4, fadeIn: 0, fadeOut: 0 }, // after the loop: never plays
     ];
     expect(loopSegments(schedule, loop, 3)).toEqual([
       { clip: 0, at: 6, offset: 1, length: 4 },
@@ -226,3 +229,44 @@ describe('switching a clip between passes', () => {
     expect(passesOf({ ...s, takes: [{ ...p1, loop: undefined }] }, 'p1')).toEqual([]);
   });
 });
+
+describe('withFades', () => {
+  const faded: ScheduledClip = { trackId: 't', file: 'a', start: 10, offset: 2, length: 6, fadeIn: 1, fadeOut: 2 };
+
+  it('leaves a clip with no fades as one segment', () => {
+    const plain: ScheduledClip = { ...faded, fadeIn: 0, fadeOut: 0 };
+    expect(withFades(songSegments([plain]), [plain])).toEqual([{ clip: 0, at: 10, offset: 2, length: 6 }]);
+  });
+
+  it('ramps up over the fade in and down over the fade out, and plays the middle as recorded', () => {
+    const out = withFades(songSegments([faded]), [faded]);
+    expect(out).toHaveLength(FADE_STEPS * 2 + 1);
+    expect(out[0]).toMatchObject({ at: 10, offset: 2, gainFrom: 0 });
+    expect(out[FADE_STEPS - 1].gainTo).toBeCloseTo(1);
+    expect(out[FADE_STEPS]).toEqual({ clip: 0, at: 11, offset: 3, length: 3 });
+    expect(out[out.length - 1].gainTo).toBeCloseTo(0);
+    // The pieces cover the clip end to end, with no gap or overlap.
+    let at = 10;
+    for (const s of out) {
+      expect(s.at).toBeCloseTo(at);
+      at += s.length;
+    }
+    expect(at).toBeCloseTo(16);
+  });
+
+  it('follows an equal-power curve, so halfway through a fade is louder than half', () => {
+    expect(fadeGain(faded, 2.5)).toBeCloseTo(Math.SQRT1_2);
+    expect(fadeGain(faded, 5)).toBe(1);
+  });
+
+  it('fades a loop pass only where the clip itself fades', () => {
+    // The loop covers 12..14, the clip's middle: its passes don't fade, though the part before does.
+    const out = withFades(loopSegments([faded], { start: 12, end: 14 }, 2), [faded]);
+    expect(out.filter((s) => s.at >= 12)).toEqual([
+      { clip: 0, at: 12, offset: 4, length: 2 },
+      { clip: 0, at: 14, offset: 4, length: 2 },
+    ]);
+    expect(out.filter((s) => s.at < 11).every((s) => s.gainFrom !== undefined)).toBe(true);
+  });
+});
+

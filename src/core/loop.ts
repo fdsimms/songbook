@@ -112,12 +112,80 @@ export function loopTime(t: number, loop: Loop): { time: number; pass: number } 
 /**
  * One stretch of a loaded clip to play: `clip` is the clip's index in the list the engine loaded
  * (`scheduleOf`), `at` the run time it starts, `offset` how far into the file, `length` how much.
+ * `gainFrom` and `gainTo` ramp its level in a straight line from its start to its end (a piece of a
+ * fade, `withFades`); absent, it plays as recorded.
  */
 export interface Segment {
   clip: number;
   at: number;
   offset: number;
   length: number;
+  gainFrom?: number;
+  gainTo?: number;
+}
+
+/** Straight ramps a fade is drawn with; more follow its curve more closely. */
+export const FADE_STEPS = 8;
+
+/**
+ * The level a clip plays at, `x` seconds into its file: rising over the fade in and falling over the
+ * fade out on an equal-power curve (sin from 0 to 90°), which sounds even rather than sudden at the
+ * quiet end.
+ */
+export function fadeGain(c: Pick<ScheduledClip, 'offset' | 'length' | 'fadeIn' | 'fadeOut'>, x: number): number {
+  const curve = (f: number) => Math.sin((Math.min(1, Math.max(0, f)) * Math.PI) / 2);
+  const rise = c.fadeIn > 0 ? curve((x - c.offset) / c.fadeIn) : 1;
+  const fall = c.fadeOut > 0 ? curve((c.offset + c.length - x) / c.fadeOut) : 1;
+  return rise * fall;
+}
+
+/**
+ * The segments with their clips' fades put in: a segment that crosses a fade is cut where the fade's
+ * straight ramps meet (`FADE_STEPS` each), and each piece in a fade carries the level at its two ends.
+ * The engine plays a ramped piece by scaling it, and everything else straight from the file. A loop
+ * pass that only covers part of a clip fades only where the clip itself does.
+ */
+export function withFades(segments: readonly Segment[], schedule: readonly ScheduledClip[]): Segment[] {
+  const out: Segment[] = [];
+  for (const s of segments) {
+    const c = schedule[s.clip];
+    if (!c || (c.fadeIn <= 0 && c.fadeOut <= 0)) {
+      out.push(s);
+      continue;
+    }
+    // Where, in the file, the ramps meet.
+    const marks: number[] = [];
+    for (let k = 0; k <= FADE_STEPS; k++) {
+      if (c.fadeIn > 0) marks.push(c.offset + (k * c.fadeIn) / FADE_STEPS);
+      if (c.fadeOut > 0) marks.push(c.offset + c.length - c.fadeOut + (k * c.fadeOut) / FADE_STEPS);
+    }
+    const from = s.offset;
+    const to = s.offset + s.length;
+    const cuts = [from, ...marks.filter((m) => m > from + 1e-6 && m < to - 1e-6).sort((a, b) => a - b), to];
+    let pending: Segment | null = null;
+    for (let i = 0; i < cuts.length - 1; i++) {
+      const a = cuts[i];
+      const b = cuts[i + 1];
+      if (b - a < 1e-6) continue;
+      const gainFrom = fadeGain(c, a);
+      const gainTo = fadeGain(c, b);
+      const piece: Segment = { clip: s.clip, at: s.at + (a - from), offset: a, length: b - a };
+      const flat = Math.abs(gainFrom - 1) < 1e-9 && Math.abs(gainTo - 1) < 1e-9;
+      if (!flat) {
+        piece.gainFrom = gainFrom;
+        piece.gainTo = gainTo;
+      }
+      // Pieces at full level next to each other play as one.
+      if (flat && pending && pending.gainFrom === undefined) {
+        pending.length += piece.length;
+        continue;
+      }
+      if (pending) out.push(pending);
+      pending = piece;
+    }
+    if (pending) out.push(pending);
+  }
+  return out;
 }
 
 /** The segments for playing the song straight through: each clip once, where it sits. */

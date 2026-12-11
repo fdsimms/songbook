@@ -42,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   extraDelay: { speaker: 0, wired: 0, bluetooth: 0, other: 0 },
   countInBars: 1,
   metronome: true,
+  clickVolume: 1,
   monitor: false,
   syllables: false,
 };
@@ -61,6 +62,7 @@ export function parseSettings(text: string | null): Settings {
       extraDelay: delay,
       countInBars: typeof raw.countInBars === 'number' ? Math.max(0, Math.min(4, Math.round(raw.countInBars))) : DEFAULT_SETTINGS.countInBars,
       metronome: typeof raw.metronome === 'boolean' ? raw.metronome : DEFAULT_SETTINGS.metronome,
+      clickVolume: typeof raw.clickVolume === 'number' ? Math.max(0, Math.min(1, raw.clickVolume)) : DEFAULT_SETTINGS.clickVolume,
       monitor: typeof raw.monitor === 'boolean' ? raw.monitor : DEFAULT_SETTINGS.monitor,
       syllables: typeof raw.syllables === 'boolean' ? raw.syllables : DEFAULT_SETTINGS.syllables,
     };

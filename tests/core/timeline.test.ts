@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   barBeat,
   clicksFor,
+  fadesOf,
+  practiceClicks,
+  setFade,
+  tapTempo,
   formatTenths,
   formatTime,
   rulerStep,
@@ -39,8 +43,8 @@ describe('songLength and scheduleOf', () => {
     const s = song([track('a', [clip('1', 'x', 2, 0, 3)]), track('b', [clip('2', 'y', 0, 1, 7)])], [take('x', 5), take('y', 10)]);
     expect(songLength(s)).toBe(7);
     expect(scheduleOf(s)).toEqual([
-      { trackId: 'a', file: 'audio/x.m4a', start: 2, offset: 0, length: 3 },
-      { trackId: 'b', file: 'audio/y.m4a', start: 0, offset: 1, length: 7 },
+      { trackId: 'a', file: 'audio/x.m4a', start: 2, offset: 0, length: 3, fadeIn: 0, fadeOut: 0 },
+      { trackId: 'b', file: 'audio/y.m4a', start: 0, offset: 1, length: 7, fadeIn: 0, fadeOut: 0 },
     ]);
   });
 
@@ -194,3 +198,66 @@ describe('shouldMonitor', () => {
     expect(shouldMonitor(false, 'wired')).toBe(false);
   });
 });
+
+describe('fades', () => {
+  const c = (extra: Partial<Clip> = {}): Clip => ({ id: 'c', takeId: 't', start: 0, offset: 1, length: 4, ...extra });
+
+  it('sets a fade within what the clip has room for, leaving the other alone', () => {
+    expect(setFade(c(), 'in', 0.5)).toMatchObject({ fadeIn: 0.5 });
+    expect(setFade(c({ fadeOut: 3 }), 'in', 2)).toMatchObject({ fadeIn: 1, fadeOut: 3 });
+    expect(setFade(c(), 'out', -1).fadeOut).toBeUndefined();
+  });
+
+  it('leaves a fade of none off the clip, so an unfaded clip stays as it was', () => {
+    expect(setFade(c({ fadeIn: 1 }), 'in', 0)).toEqual(c());
+  });
+
+  it('shortens fades a trim leaves no room for, the fade in keeping its share first', () => {
+    const t = { id: 't', file: 'a', name: 't', duration: 10, recordedAt: '', starred: false, note: '' };
+    expect(fadesOf(trimEnd(c({ fadeIn: 2, fadeOut: 2 }), t, -1))).toEqual({ fadeIn: 2, fadeOut: 1 });
+    expect(fadesOf(trimStart(c({ fadeIn: 3, fadeOut: 1 }), 2))).toEqual({ fadeIn: 2, fadeOut: 0 });
+  });
+
+  it('gives a split clip\'s fade in to the first part and its fade out to the second', () => {
+    const [a, b] = splitClip(c({ fadeIn: 1, fadeOut: 1.5 }), 2, 'd')!;
+    expect(fadesOf(a)).toEqual({ fadeIn: 1, fadeOut: 0 });
+    expect(fadesOf(b)).toEqual({ fadeIn: 0, fadeOut: 1.5 });
+  });
+
+  it('hands the engine every clip\'s fades', () => {
+    const song = { ...newSong('S', NOW), takes: [take('a', 10)], tracks: [track('t', [{ ...clip('c', 'a', 0, 0, 4), fadeIn: 1 }])] };
+    expect(scheduleOf(song)[0]).toMatchObject({ fadeIn: 1, fadeOut: 0 });
+  });
+});
+
+describe('tapTempo', () => {
+  it('needs three taps, then averages the gaps', () => {
+    expect(tapTempo([0, 0.5])).toBeNull();
+    expect(tapTempo([0, 0.5, 1])).toBe(120);
+    expect(tapTempo([0, 0.6, 1.25, 1.9])).toBe(95);
+  });
+
+  it('starts again after a pause, and keeps to the latest taps', () => {
+    expect(tapTempo([0, 1, 2, 10, 10.5, 11])).toBe(120);
+    expect(tapTempo([0, 0.5, 1, 1.5, 2, 2.6, 3.2, 3.8, 4.4, 5, 5.6], 4)).toBe(100);
+  });
+
+  it('leaves out a tempo Tempo would refuse', () => {
+    expect(tapTempo([0, 0.1, 0.2])).toBeNull();
+  });
+});
+
+describe('practiceClicks', () => {
+  it('clicks every beat from the top, the first of each bar accented', () => {
+    const clicks = practiceClicks(120, 3, 0.05);
+    expect(clicks.slice(0, 4)).toEqual([
+      { time: 0, accent: true },
+      { time: 0.5, accent: false },
+      { time: 1, accent: false },
+      { time: 1.5, accent: true },
+    ]);
+    expect(clicks).toHaveLength(7);
+    expect(practiceClicks(null, 4)).toEqual([]);
+  });
+});
+

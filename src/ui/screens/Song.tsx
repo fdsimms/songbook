@@ -114,7 +114,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
       keyboardDismissMode="interactive"
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom }}
     >
-      <LyricsPane song={song} change={change} settings={settings} updateSettings={updateSettings} />
+      <LyricsPane song={song} change={change} settings={settings} updateSettings={updateSettings} transport={transport} />
     </ScrollView>
   );
 
@@ -168,7 +168,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
       {message}
       {tab === 'lyrics' ? lyrics : recordingSide(tab)}
       {/* Reading the lyrics while a layer records or the song plays: the stop button stays in reach. */}
-      {tab === 'lyrics' && busy ? <NowBar mode={transport.mode} position={transport.position} onStop={() => void transport.stop()} bottom={insets.bottom} /> : null}
+      {tab === 'lyrics' && busy && !transport.clicking ? <NowBar mode={transport.mode} position={transport.position} onStop={() => void transport.stop()} bottom={insets.bottom} /> : null}
     </View>
   );
 }

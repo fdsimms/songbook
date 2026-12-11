@@ -65,4 +65,22 @@ describe('mergeSong', () => {
     expect(ids).toContain('c-ours');
     expect(ids).toContain('c-theirs');
   });
+
+  it('keeps a fade taken off on one device when the other changed something else', () => {
+    const start = base();
+    const clipId = start.tracks[0].clips[0].id;
+    const withFade = (s: Song, fadeIn?: number): Song => ({
+      ...s,
+      tracks: s.tracks.map((t) => ({ ...t, clips: t.clips.map((c) => (c.id === clipId ? (fadeIn === undefined ? { ...c, fadeIn: undefined } : { ...c, fadeIn }) : c)) })),
+    });
+    const b = withFade(start, 1);
+    const { fadeIn: _gone, ...clipWithout } = b.tracks[0].clips[0];
+    const mac: Song = { ...b, tracks: [{ ...b.tracks[0], clips: [clipWithout] }] };
+    const phone = editSong(b, { lyrics: 'words' }, T2);
+    const merged = mergeSong(b, mac, phone);
+    expect(merged.tracks[0].clips[0].fadeIn).toBeUndefined();
+    expect('fadeIn' in merged.tracks[0].clips[0]).toBe(false);
+    expect(merged.lyrics).toBe('words');
+  });
 });
+

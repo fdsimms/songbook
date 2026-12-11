@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
 import type { OutputKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { measureRecordingDelay } from '../../state/measure';
-import { Body, Button, Card, Divider, Icon, Label, Segmented } from '../kit';
+import { Body, Button, Card, Divider, Icon, Label, Segmented, Slider } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 const OUTPUT_LABEL: Record<OutputKind, string> = {
@@ -29,6 +29,9 @@ export function SettingsScreen() {
   const [moveNote, setMoveNote] = useState<string | null>(null);
   const [measuring, setMeasuring] = useState(false);
   const [measureNote, setMeasureNote] = useState<string | null>(null);
+  // The slider moves smoothly and saves once it's let go.
+  const [clickVolume, setClickVolume] = useState(settings.clickVolume);
+  useEffect(() => setClickVolume(settings.clickVolume), [settings.clickVolume]);
   const route = SongAudio?.route() ?? null;
 
   async function toggleICloud(on: boolean) {
@@ -115,7 +118,14 @@ export function SettingsScreen() {
               onChange={(v) => void updateSettings({ countInBars: Number(v) })}
             />
           </View>
-          <Body soft>Both need the song's tempo, set on its Lyrics tab.</Body>
+          <View style={{ gap: space.xs }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Click volume</Text>
+              <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{Math.round(clickVolume * 100)}%</Text>
+            </View>
+            <Slider label="Click volume" value={clickVolume} onChange={setClickVolume} onDone={(v) => void updateSettings({ clickVolume: v })} />
+          </View>
+          <Body soft>The count-in plays even with the metronome off. Both need the song's tempo, set on its Lyrics tab.</Body>
         </Card>
       </View>
 

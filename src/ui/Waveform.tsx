@@ -1,10 +1,12 @@
 import React, { useMemo } from 'react';
 import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { fadeGain } from '../core/loop';
 
 /**
  * A recording's waveform: one bar every 3 points, the loudest moment in its slice, drawn centered.
- * Draws the part of the take from `offset` for `length` seconds. A flat line until the peaks are read.
+ * Draws the part of the take from `offset` for `length` seconds, quieter over a clip's fades as it will
+ * sound (`fadeGain`). A flat line until the peaks are read.
  */
 export function Waveform({
   peaks,
@@ -14,6 +16,8 @@ export function Waveform({
   width,
   height,
   color,
+  fadeIn = 0,
+  fadeOut = 0,
 }: {
   peaks: number[] | null;
   bucket: number;
@@ -22,6 +26,8 @@ export function Waveform({
   width: number;
   height: number;
   color: string;
+  fadeIn?: number;
+  fadeOut?: number;
 }) {
   const d = useMemo(() => {
     const mid = height / 2;
@@ -33,13 +39,14 @@ export function Waveform({
       const to = Math.max(from + 1, Math.floor((offset + ((i + 1) * length) / bars) / bucket));
       let v = 0;
       for (let j = from; j < to && j < peaks.length; j++) v = Math.max(v, peaks[j]);
+      if (fadeIn > 0 || fadeOut > 0) v *= fadeGain({ offset, length, fadeIn, fadeOut }, offset + ((i + 0.5) * length) / bars);
       // A gentle curve, so quiet singing still shows.
       const h = Math.max(1, Math.sqrt(v) * (height - 2));
       const x = (i * width) / bars;
       path += `M${x.toFixed(1)} ${(mid - h / 2).toFixed(1)} v${h.toFixed(1)} h2 v${(-h).toFixed(1)} Z `;
     }
     return path;
-  }, [peaks, bucket, offset, length, width, height]);
+  }, [peaks, bucket, offset, length, width, height, fadeIn, fadeOut]);
   if (width <= 0) return <View style={{ height }} />;
   return (
     <Svg width={width} height={height}>
