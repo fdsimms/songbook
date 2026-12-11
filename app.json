@@ -131,7 +131,15 @@
             "./assets/fonts/SpaceGrotesk_700Bold.ttf"
           ]
         }
-      ]
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Tinpan uses a picture you choose as an album's cover art.",
+          "cameraPermission": false
+        }
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": false

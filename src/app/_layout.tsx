@@ -15,8 +15,8 @@ function RecordRequests() {
 }
 
 /**
- * The screens, in a native stack: the song list, a song, the rummage bin, settings, setlists, the
- * performance view and ear training. Each draws its own top (src/ui/ScreenHeader.tsx), so the stack's
+ * The screens, in a native stack: the song list, a song, the rummage bin, settings, albums and
+ * setlists, an album, a setlist, the performance view and ear training. Each draws its own top (src/ui/ScreenHeader.tsx), so the stack's
  * bar is hidden, except over Add to a song, which opens as a sheet.
  */
 function Screens() {
@@ -44,6 +44,7 @@ function Screens() {
         <Stack.Screen name="deleted" />
         <Stack.Screen name="import" options={{ title: 'Add to a song', presentation: 'modal', headerShown: true }} />
         <Stack.Screen name="setlists" />
+        <Stack.Screen name="album/[id]" />
         <Stack.Screen name="setlist/[id]" />
         <Stack.Screen name="perform/[id]" />
         <Stack.Screen name="ear" />

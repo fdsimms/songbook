@@ -218,6 +218,25 @@ export interface Setlist {
   updatedAt: string;
 }
 
+export type AlbumKind = 'album' | 'ep';
+
+/** An album or EP: songs in track order, kept in the songs folder (`Albums/<id>.json`, src/core/album.ts). */
+export interface Album {
+  version: 1;
+  id: string;
+  name: string;
+  kind: AlbumKind;
+  /** In track order, each song once. One deleted since is skipped when shown. */
+  songIds: string[];
+  notes: string;
+  /** When it comes out or came out, as a calendar day ("2027-05-01", `dayKeyOf`); null when not set. */
+  releaseDate: string | null;
+  /** The cover art's file name, beside the album's own file in `Albums`; null when there's none. */
+  cover: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Settings {
   version: 1;
   /** Keep songs in iCloud Drive (shared with the Mac) rather than only on this device. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editedLabel, relativeDay, shortDateTime } from '../../src/core/dates';
+import { dateOfDayKey, dayKeyOf, editedLabel, longDay, relativeDay, shortDateTime } from '../../src/core/dates';
 
 // Local times, so the suite means the same in every zone.
 const at = (y: number, m: number, d: number, h = 12, min = 0) => new Date(y, m - 1, d, h, min).toISOString();
@@ -49,5 +49,23 @@ describe('relativeDay', () => {
     expect(relativeDay(at(2026, 12, 10), now)).toBe('yesterday');
     expect(relativeDay(at(2026, 12, 3), now)).toBe('Dec 3');
     expect(relativeDay('', now)).toBeNull();
+  });
+});
+
+describe('day keys', () => {
+  it('names the phone\'s own calendar day, late at night included', () => {
+    expect(dayKeyOf(new Date(2026, 11, 11, 23, 59))).toBe('2026-12-11');
+    expect(dayKeyOf(new Date(2027, 0, 5, 0, 1))).toBe('2027-01-05');
+  });
+
+  it('reads one back as local midnight, and refuses what isn\'t a real day', () => {
+    expect(dateOfDayKey('2027-05-01')).toEqual(new Date(2027, 4, 1));
+    expect(dateOfDayKey('2027-02-30')).toBeNull();
+    expect(dateOfDayKey('May 1')).toBeNull();
+  });
+
+  it('writes one out in full', () => {
+    expect(longDay('2027-05-01')).toBe('May 1, 2027');
+    expect(longDay(null)).toBeNull();
   });
 });
