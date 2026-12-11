@@ -1,0 +1,42 @@
+import { useCallback, useEffect, useState } from 'react';
+import { AppState as RNAppState } from 'react-native';
+import type { Album } from '../core/types';
+import { useApp } from './AppState';
+import { useDocument } from './useDocument';
+
+/** Every album, most recently changed first, read again when the app comes back. */
+export function useAlbums(): { albums: Album[] | null; reload(): Promise<void> } {
+  const { storage } = useApp();
+  const [albums, setAlbums] = useState<Album[] | null>(null);
+  const reload = useCallback(async () => {
+    if (!storage) return;
+    try {
+      setAlbums(await storage.library.listAlbums());
+    } catch {
+      setAlbums([]);
+    }
+  }, [storage]);
+  useEffect(() => {
+    void reload();
+    const sub = RNAppState.addEventListener('change', (s) => s === 'active' && void reload());
+    return () => sub.remove();
+  }, [reload]);
+  return { albums, reload };
+}
+
+/** One album, saved straight away on each change (`useDocument`). */
+export function useAlbum(id: string | undefined): {
+  album: Album | null;
+  missing: boolean;
+  change(fn: (a: Album) => Album): void;
+  /** Saves `album`'s changes, for leaving the screen. */
+  flush(): Promise<void>;
+} {
+  const { storage } = useApp();
+  const { doc, missing, change, flush } = useDocument<Album>(
+    [storage, id],
+    () => storage!.library.loadAlbum(id!),
+    (album, base) => storage!.library.saveAlbum(album, base),
+  );
+  return { album: doc, missing, change, flush };
+}

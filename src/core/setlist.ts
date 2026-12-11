@@ -1,4 +1,5 @@
 import { newId } from './id';
+import { liveSongs, mergeOrder, moveItem } from './order';
 import type { Setlist, SongSummary } from './types';
 
 /**
@@ -42,20 +43,13 @@ export function removeFromSetlist(setlist: Setlist, index: number, now: Date): S
 
 /** Moves the song at `from` to `to` (both positions in the list as it is). */
 export function moveInSetlist(setlist: Setlist, from: number, to: number, now: Date): Setlist {
-  const ids = [...setlist.songIds];
-  if (from < 0 || from >= ids.length || to < 0 || to >= ids.length || from === to) return setlist;
-  const [id] = ids.splice(from, 1);
-  ids.splice(to, 0, id);
-  return touched({ ...setlist, songIds: ids }, now);
+  const ids = moveItem(setlist.songIds, from, to);
+  return ids === setlist.songIds ? setlist : touched({ ...setlist, songIds: [...ids] }, now);
 }
 
 /** The songs of a setlist that are still there, in order, each with its position in `songIds`. */
 export function setlistSongs(setlist: Setlist, songs: readonly SongSummary[]): { index: number; song: SongSummary }[] {
-  const byId = new Map(songs.map((s) => [s.id, s]));
-  return setlist.songIds.flatMap((id, index) => {
-    const song = byId.get(id);
-    return song ? [{ index, song }] : [];
-  });
+  return liveSongs(setlist.songIds, songs);
 }
 
 /** Where `index` is among the songs still there, and the positions before and after it. */
@@ -95,35 +89,6 @@ export function serializeSetlist(setlist: Setlist): string {
  */
 export function mergeSetlist(base: Setlist, ours: Setlist, theirs: Setlist): Setlist {
   const name = ours.name !== base.name ? ours.name : theirs.name;
-  const count = (ids: readonly string[]) => {
-    const m = new Map<string, number>();
-    for (const id of ids) m.set(id, (m.get(id) ?? 0) + 1);
-    return m;
-  };
-  const was = count(base.songIds);
-  const theirCount = count(theirs.songIds);
-  const ids: string[] = [];
-  const kept = new Map<string, number>();
-  for (const id of ours.songIds) {
-    // Each removal on their side takes out one copy, from the end.
-    const removed = Math.max(0, (was.get(id) ?? 0) - (theirCount.get(id) ?? 0));
-    const total = ours.songIds.filter((x) => x === id).length;
-    const n = (kept.get(id) ?? 0) + 1;
-    if (n > total - removed) continue;
-    kept.set(id, n);
-    ids.push(id);
-  }
-  const ourCount = count(ours.songIds);
-  const added = new Map<string, number>();
-  for (const id of theirs.songIds) {
-    const extra = (theirCount.get(id) ?? 0) - (was.get(id) ?? 0);
-    const n = (added.get(id) ?? 0) + 1;
-    if (extra > 0 && n <= extra) {
-      added.set(id, n);
-      // Ours may have added the same song too; once is enough.
-      if ((ourCount.get(id) ?? 0) - (was.get(id) ?? 0) < n) ids.push(id);
-    }
-  }
   const updatedAt = ours.updatedAt > theirs.updatedAt ? ours.updatedAt : theirs.updatedAt;
-  return { ...ours, name, songIds: ids, updatedAt };
+  return { ...ours, name, songIds: mergeOrder(base.songIds, ours.songIds, theirs.songIds), updatedAt };
 }

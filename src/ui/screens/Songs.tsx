@@ -99,7 +99,7 @@ export function Songs() {
           fallback="⇅"
           items={(Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ title: SORT_LABEL[by], disabled: settings.songSort === by, onPress: () => void updateSettings({ songSort: by }) }))}
         />
-        <HeaderButton icon="music.note.list" label="Setlists" onPress={() => router.push('/setlists')} fallback="☰" />
+        <HeaderButton icon="music.note.list" label="Albums and setlists" onPress={() => router.push('/setlists')} fallback="☰" />
         <HeaderButton icon="tray.full" label="Scraps" onPress={() => router.push('/scraps')} fallback="▤" />
         <HeaderButton icon="ear" label="Ear training" onPress={() => router.push('/ear')} fallback="♫" />
         <HeaderButton icon="gearshape" label="Settings" onPress={() => router.push('/settings')} fallback="⚙" />

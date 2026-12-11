@@ -1,13 +1,15 @@
+import { newAlbum } from '../core/album';
+import { dayKeyOf } from '../core/dates';
 import { DEFAULT_EFFECTS } from '../core/effects';
 import { lineKey } from '../core/alternates';
 import { markUsed, newScrap, type Scrap } from '../core/scraps';
 import { newSetlist } from '../core/setlist';
 import { newSong } from '../core/song';
-import type { Setlist, Song } from '../core/types';
+import type { Album, Setlist, Song } from '../core/types';
 
 /**
  * What the web preview starts with, so its screens have something in them: a song with takes and
- * tracks (no audio behind them: the web preview can't play or record), an old idea and a setlist.
+ * tracks (no audio behind them: the web preview can't play or record), an old idea, a setlist and an EP.
  */
 /** One bar at the demo's 92 BPM in 4/4. */
 const BAR = (4 * 60) / 92;
@@ -111,4 +113,16 @@ export function demoScraps(now: Date, songId: string): Scrap[] {
     newScrap('G  Em  C  D, but the D rings on into the next bar', ['chords'], at(90)),
     newScrap('The Last Warm Day', ['title', 'sad'], at(20)),
   ];
+}
+
+/** An EP with both songs on it, coming out in three months. No cover art: the web preview has nowhere to keep a picture. */
+export function demoAlbum(now: Date, songIds: string[]): Album {
+  return {
+    ...newAlbum(now),
+    name: 'Kitchen Tapes',
+    kind: 'ep',
+    songIds,
+    notes: 'Record at home over the winter.',
+    releaseDate: dayKeyOf(new Date(now.getFullYear(), now.getMonth() + 3, 1)),
+  };
 }

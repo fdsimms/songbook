@@ -14,6 +14,7 @@ import { Learn } from './Learn';
 import { LineVersions, OrphanVersions } from './LineVersions';
 import { RhymePanel } from './RhymePanel';
 import { ScrapsPanel } from './ScrapsPanel';
+import { SongAlbums } from './SongAlbums';
 import { SongDetails } from './SongDetails';
 import { lyricSize, radius, size, space, useColors } from '../theme';
 
@@ -63,7 +64,10 @@ export function LyricsPane({
 
   return (
     <View style={{ gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
-      <SongDetails song={song} change={change} transport={transport} />
+      <View style={{ gap: space.sm }}>
+        <SongAlbums songId={song.id} />
+        <SongDetails song={song} change={change} transport={transport} />
+      </View>
 
       <View style={{ gap: space.md }}>
         <Segmented
