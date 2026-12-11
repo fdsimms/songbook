@@ -63,7 +63,7 @@ export function LyricsPane({
       <SongDetails song={song} change={change} transport={transport} />
 
       <View style={{ gap: space.md }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 }}>
           <Label style={{ flex: 1 }}>Lyrics</Label>
           {mode !== 'learn' ? (
             <Button
@@ -73,18 +73,16 @@ export function LyricsPane({
               onPress={() => setRhymeWord(rhymeWord === null ? (mode === 'edit' ? lastWord(currentLine) : '') : null)}
             />
           ) : null}
-          <View style={{ width: 230 }}>
-            <Segmented
-              options={[
-                { value: 'edit', label: 'Edit' },
-                { value: 'read', label: 'Read' },
-                { value: 'learn', label: 'Learn' },
-              ]}
-              value={mode}
-              onChange={setMode}
-            />
-          </View>
         </View>
+        <Segmented
+          options={[
+            { value: 'edit', label: 'Edit' },
+            { value: 'read', label: 'Read' },
+            { value: 'learn', label: 'Learn' },
+          ]}
+          value={mode}
+          onChange={setMode}
+        />
         {mode === 'edit' ? (
           <>
             <TextInput

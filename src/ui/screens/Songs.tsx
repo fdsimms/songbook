@@ -86,6 +86,7 @@ export function Songs() {
               <MoreMenu
                 label="Sort songs"
                 icon="arrow.up.arrow.down"
+                fallback="⇅"
                 items={(Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ title: SORT_LABEL[by], disabled: settings.songSort === by, onPress: () => void updateSettings({ songSort: by }) }))}
               />
               <IconButton icon="music.note.list" label="Setlists" color={c.accent} onPress={() => router.push('/setlists')} fallback="☰" />

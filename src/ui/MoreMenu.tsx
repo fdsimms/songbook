@@ -16,7 +16,7 @@ export interface MenuItem {
  * A button that opens a short list of actions: the system's action sheet on iPhone and the Mac (a
  * popover from the button on the Mac and iPad), and a small list under the button elsewhere (the web preview).
  */
-export function MoreMenu({ items, label, icon = 'ellipsis.circle', color }: { items: MenuItem[]; label: string; icon?: SFSymbol; color?: string }) {
+export function MoreMenu({ items, label, icon = 'ellipsis.circle', fallback = '⋯', color }: { items: MenuItem[]; label: string; icon?: SFSymbol; fallback?: string; color?: string }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const anchor = useRef<HostInstance>(null);
@@ -47,7 +47,7 @@ export function MoreMenu({ items, label, icon = 'ellipsis.circle', color }: { it
 
   return (
     <View ref={anchor} collapsable={false}>
-      <IconButton icon={icon} label={label} color={color ?? c.accent} onPress={show} fallback="⋯" />
+      <IconButton icon={icon} label={label} color={color ?? c.accent} onPress={show} fallback={fallback} />
       {Platform.OS !== 'ios' ? (
         <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
           <Pressable style={{ flex: 1 }} onPress={() => setOpen(false)} accessibilityLabel="Close the menu">

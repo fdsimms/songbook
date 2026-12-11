@@ -1,10 +1,12 @@
 import { DEFAULT_EFFECTS } from '../core/effects';
+import { lineKey } from '../core/alternates';
+import { newSetlist } from '../core/setlist';
 import { newSong } from '../core/song';
-import type { Song } from '../core/types';
+import type { Setlist, Song } from '../core/types';
 
 /**
- * The song the web preview starts with, so its screens have something in them. It has takes and
- * tracks with no audio behind them: the web preview can't play or record.
+ * What the web preview starts with, so its screens have something in them: a song with takes and
+ * tracks (no audio behind them: the web preview can't play or record), an old idea and a setlist.
  */
 /** One bar at the demo's 92 BPM in 4/4. */
 const BAR = (4 * 60) / 92;
@@ -27,6 +29,7 @@ export function demoSong(now: Date): Song {
     status: 'writing',
     key: 'G',
     bpm: 92,
+    capo: 2,
     lyrics: [
       '[Verse 1]',
       '[G]Leave the porch light [Em]on for me',
@@ -66,5 +69,18 @@ export function demoSong(now: Date): Song {
       { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, clips: [{ id: 'c3', takeId: 'harm2', start: CHORUS.start, offset: 0, length: CHORUS.end - CHORUS.start }] },
     ],
     sections: [{ id: 's1', name: 'Verse', start: 0, end: 8 * BAR }, CHORUS],
+    // Another way the first line could go (src/core/alternates.ts).
+    alternates: [{ id: 'alt1', line: lineKey('[G]Leave the porch light [Em]on for me'), options: ['Keep the porch light burning low'] }],
   };
+}
+
+/** An idea left alone for six weeks, so the song list has one to offer again (src/core/search.ts `isStale`). */
+export function demoIdea(now: Date): Song {
+  const then = new Date(now.getTime() - 42 * 24 * 60 * 60 * 1000);
+  return { ...newSong('Late Train', then), status: 'idea', lyrics: 'The [Am]late train knows my name' };
+}
+
+/** A setlist with both songs in it. */
+export function demoSetlist(now: Date, songIds: string[]): Setlist {
+  return { ...newSetlist('Friday at the cafe', now), songIds };
 }
