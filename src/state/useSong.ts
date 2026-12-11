@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
+import { rebaseOnSave } from '../core/merge';
 import type { Song } from '../core/types';
 import { useApp } from './AppState';
 
@@ -40,10 +41,11 @@ export function useSong(id: string): {
       try {
         const written = await lib.saveSong(ours, base.current);
         base.current = written;
-        // Show what the merge brought in, unless more was typed while it was saving.
-        if (written !== ours && current.current === ours) {
-          current.current = written;
-          setSong(written);
+        // Show what the merge brought in, keeping anything typed while it was saving.
+        if (written !== ours && current.current) {
+          const next = rebaseOnSave(ours, written, current.current);
+          current.current = next;
+          setSong(next);
         }
       } catch {
         // Try again with the next change; nothing is dropped from the screen.
@@ -56,6 +58,8 @@ export function useSong(id: string): {
 
   const reload = useCallback(async () => {
     const lib = storage?.library;
+    // A save still being written would be read back as it was before it, and shown in its place.
+    await chain.current;
     if (!lib || dirty.current) return;
     try {
       const loaded = await lib.loadSong(id);

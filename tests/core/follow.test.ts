@@ -64,6 +64,10 @@ describe('linkSections', () => {
   it('leaves out a section the lyrics have no heading for', () => {
     expect(linkSections([section('i', 'Intro', 0, 5)], lyricBlocks(LYRICS)).has('i')).toBe(false);
   });
+
+  it('links a section numbered 0 to the first of its kind rather than failing', () => {
+    expect(linkSections([section('v', 'Verse 0', 0, 5)], lyricBlocks('[Verse]\na\n[Verse]\nb')).get('v')).toBe(0);
+  });
 });
 
 describe('sectionAt and lyricsAt', () => {
