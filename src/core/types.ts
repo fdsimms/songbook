@@ -87,8 +87,11 @@ export interface TrackEffects {
   compression: { on: boolean; amount: number };
   /** `amount` 0 to 1, from dry to fully distorted. */
   distortion: { on: boolean; kind: DistortionKind; amount: number };
-  /** A synth's low-pass filter: `brightness` 0 (dark, muffled) to 1 (open), `resonance` 0 to 1 (how much it rings at the cutoff). */
-  filter: { on: boolean; brightness: number; resonance: number };
+  /**
+   * A synth's low-pass filter: `brightness` 0 (dark, muffled) to 1 (open), `resonance` 0 to 1 (how much it
+   * rings at the cutoff), and `sweep` the bars it takes to sweep down from the brightness and back (0 holds still).
+   */
+  filter: { on: boolean; brightness: number; resonance: number; sweep: number };
 }
 
 /** A named stretch of the timeline (a verse, a chorus), to loop while practicing or recording. */

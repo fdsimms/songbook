@@ -20,7 +20,7 @@ synth.
   volume and left/right, and move, trim (drag an edge), fade in and out, or split a clip.
 - **Effects** on a track: reverb (room, hall, plate or cathedral), echo timed to the song's tempo, EQ
   (bass, treble and a low cut for rumble), compression, distortion (fuzz, lo-fi, radio or robot) and a
-  synth's resonant low-pass filter. They never change the recordings, and
+  synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song. They never change the recordings, and
   they're heard in playback, Share mix and wired headphones while recording onto the track.
 - **Synth versions and pads**: Tinpan listens for the notes in a take and plays them on a synth
   (bright, hollow, soft or warm), as a new take that lines up with the first and can go in Layers
