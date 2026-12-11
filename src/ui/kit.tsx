@@ -60,6 +60,7 @@ export function Button({
   kind = 'secondary',
   disabled,
   busy,
+  small,
   style,
   accessibilityLabel,
 }: {
@@ -69,6 +70,8 @@ export function Button({
   kind?: ButtonKind;
   disabled?: boolean;
   busy?: boolean;
+  /** A shorter button with smaller text, for a toolbar. */
+  small?: boolean;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
 }) {
@@ -86,22 +89,22 @@ export function Button({
       }}
       style={({ pressed }) => [
         {
-          minHeight: 44,
-          paddingHorizontal: title ? space.lg : space.md,
+          minHeight: small ? 34 : 44,
+          paddingHorizontal: title ? (small ? space.md : space.lg) : space.md,
           borderRadius: radius.pill,
           backgroundColor: bg,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: space.sm,
+          gap: small ? space.xs + 2 : space.sm,
           opacity: disabled ? 0.4 : pressed ? 0.75 : 1,
           transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
         },
         style,
       ]}
     >
-      {busy ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} color={fg} size={18} /> : null}
-      {title ? <Text style={{ color: fg, fontSize: size.body, fontWeight: weight.semibold }}>{title}</Text> : null}
+      {busy ? <ActivityIndicator color={fg} size="small" /> : icon ? <Icon name={icon} color={fg} size={small ? 14 : 18} /> : null}
+      {title ? <Text style={{ color: fg, fontSize: small ? size.small : size.body, fontWeight: weight.semibold }}>{title}</Text> : null}
     </Pressable>
   );
 }
@@ -164,30 +167,39 @@ export function NudgeRow({ label, value, buttons }: { label: string; value: stri
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
         <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{value}</Text>
       </View>
-      <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, overflow: 'hidden' }}>
-        {buttons.map((b, i) => (
-          <Pressable
-            key={b.title}
-            accessibilityRole="button"
-            accessibilityLabel={b.label}
-            onPress={() => {
-              tap();
-              b.onPress();
-            }}
-            style={({ pressed }) => ({
-              flex: 1,
-              minHeight: 38,
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderLeftWidth: i > 0 ? 1 : 0,
-              borderLeftColor: c.border,
-              backgroundColor: pressed ? c.border : 'transparent',
-            })}
-          >
-            <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{b.title}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <Stepper buttons={buttons} />
+    </View>
+  );
+}
+
+/** Buttons side by side in one rounded group, for moving a value in steps. `compact` sizes it for the end of a row. */
+export function Stepper({ buttons, compact }: { buttons: { title: string; onPress: () => void; label: string }[]; compact?: boolean }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, overflow: 'hidden' }}>
+      {buttons.map((b, i) => (
+        <Pressable
+          key={b.title}
+          accessibilityRole="button"
+          accessibilityLabel={b.label}
+          onPress={() => {
+            tap();
+            b.onPress();
+          }}
+          style={({ pressed }) => ({
+            flex: compact ? undefined : 1,
+            minWidth: compact ? 48 : undefined,
+            minHeight: compact ? 34 : 38,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderLeftWidth: i > 0 ? 1 : 0,
+            borderLeftColor: c.border,
+            backgroundColor: pressed ? c.border : 'transparent',
+          })}
+        >
+          <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{b.title}</Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
@@ -386,14 +398,112 @@ export function Slider({
   );
 }
 
-/** A message in place of content: what's (not) here and what to do. */
-export function Empty({ title, body, children }: { title: string; body?: string; children?: React.ReactNode }) {
+/** A message in place of content: what's (not) here and what to do, under an icon for what kind of place this is. */
+export function Empty({ title, body, icon, fallback, children }: { title: string; body?: string; icon?: SFSymbol; fallback?: string; children?: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ alignItems: 'center', paddingVertical: space.xxl, paddingHorizontal: space.xl, gap: space.sm }}>
+      {icon ? (
+        <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm }}>
+          <Icon name={icon} color={c.inkSoft} size={28} fallback={fallback} />
+        </View>
+      ) : null}
       <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold, textAlign: 'center' }}>{title}</Text>
-      {body ? <Text style={{ color: c.inkSoft, fontSize: size.body, textAlign: 'center' }}>{body}</Text> : null}
+      {body ? <Text style={{ color: c.inkSoft, fontSize: size.body, lineHeight: size.body * 1.4, textAlign: 'center', maxWidth: 340 }}>{body}</Text> : null}
       {children}
     </View>
+  );
+}
+
+/**
+ * A small pill that turns something on and off in place (Rhymes, syllable counts, only the starred
+ * takes): pale when off, washed in the accent when on. Lighter than a Segmented for a single choice.
+ */
+export function Chip({ title, icon, fallback, on, onPress, disabled }: { title: string; icon?: SFSymbol; fallback?: string; on: boolean; onPress: () => void; disabled?: boolean }) {
+  const c = useColors();
+  const fg = on ? c.accent : c.inkSoft;
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={title}
+      accessibilityState={{ checked: on, disabled }}
+      disabled={disabled}
+      hitSlop={6}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        minHeight: 32,
+        paddingHorizontal: space.sm + 3,
+        borderRadius: radius.pill,
+        backgroundColor: on ? c.accentSoft : c.fill,
+        opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
+        transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
+      })}
+    >
+      {icon ? <Icon name={icon} color={fg} size={14} fallback={fallback} /> : null}
+      <Text style={{ color: fg, fontSize: size.small, fontWeight: weight.semibold }}>{title}</Text>
+    </Pressable>
+  );
+}
+
+/**
+ * A group of rows in a card, the way iOS Settings lays them out: a small heading above, and what the
+ * rows mean in a footer under the card rather than inside it.
+ */
+export function Group({ title, footer, children }: { title?: string; footer?: React.ReactNode; children: React.ReactNode }) {
+  const c = useColors();
+  const rows = React.Children.toArray(children).filter(Boolean);
+  return (
+    <View style={{ gap: space.sm }}>
+      {title ? <Label style={{ paddingHorizontal: space.lg, fontSize: size.tiny }}>{title}</Label> : null}
+      <Card>
+        {rows.map((row, i) => (
+          <View key={i}>
+            {i > 0 ? <Divider inset={space.lg} /> : null}
+            {row}
+          </View>
+        ))}
+      </Card>
+      {footer ? (
+        <View style={{ paddingHorizontal: space.lg, gap: space.xs }}>
+          {typeof footer === 'string' ? <Text style={{ color: c.inkSoft, fontSize: size.small, lineHeight: size.small * 1.4 }}>{footer}</Text> : footer}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** One row of a Group: what it is (and a line under it), with a control or a value at its right. Tappable with `onPress`. */
+export function Row({ title, subtitle, children, onPress, icon, fallback }: { title: string; subtitle?: string; children?: React.ReactNode; onPress?: () => void; icon?: SFSymbol; fallback?: string }) {
+  const c = useColors();
+  const body = (pressed: boolean) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 52, backgroundColor: pressed ? c.fill : undefined }}>
+      {icon ? <Icon name={icon} color={c.inkSoft} size={18} fallback={fallback} /> : null}
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.body }}>
+          {title}
+        </Text>
+        {subtitle ? <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>{subtitle}</Text> : null}
+      </View>
+      {children}
+      {onPress ? <Icon name="chevron.right" color={c.inkFaint} size={13} fallback="›" /> : null}
+    </View>
+  );
+  if (!onPress) return body(false);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+    >
+      {({ pressed }) => body(pressed)}
+    </Pressable>
   );
 }
