@@ -5,6 +5,7 @@ import { SongAudio } from '../../../modules/song-audio';
 import { addTake, clipsUsingTake, editTake, removeTake, takeToNewTrack } from '../../core/song';
 import { newId } from '../../core/id';
 import { shortDateTime } from '../../core/dates';
+import { errorDetail } from '../../core/failure';
 import { formatTime } from '../../core/timeline';
 import type { Song, Take } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
@@ -239,7 +240,7 @@ function TakeRow({
               disabled={!storage}
               onPress={() =>
                 storage &&
-                void shareTake(song, take, storage).catch((e: unknown) => Alert.alert(`Couldn't share ${take.name}`, e instanceof Error ? e.message : String(e)))
+                void shareTake(song, take, storage).catch((e: unknown) => Alert.alert(`Couldn't share ${take.name}`, errorDetail(e)))
               }
             />
             <Button title="Delete" icon="trash" kind="danger" onPress={confirmDelete} disabled={disabled} />

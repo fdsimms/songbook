@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
+import { failureText } from '../../core/failure';
 import type { SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { Body, Button, Card, Divider, Empty } from '../kit';
@@ -17,7 +18,7 @@ export function Deleted() {
     try {
       setSongs(await storage.library.deletedSongs());
     } catch (e) {
-      setError(`Couldn't read Recently Deleted. ${e instanceof Error ? e.message : ''}`.trim());
+      setError(failureText("Couldn't read Recently Deleted.", e));
     }
   }, [storage]);
 
@@ -31,7 +32,7 @@ export function Deleted() {
       await storage.library.restoreSong(id);
       await Promise.all([load(), refresh()]);
     } catch (e) {
-      setError(`Couldn't bring the song back. ${e instanceof Error ? e.message : ''}`.trim());
+      setError(failureText("Couldn't bring the song back.", e));
     }
   }
 
@@ -42,7 +43,7 @@ export function Deleted() {
         await storage.library.emptyDeleted();
         await load();
       } catch (e) {
-        setError(`Couldn't delete the songs. ${e instanceof Error ? e.message : ''}`.trim());
+        setError(failureText("Couldn't delete the songs.", e));
       }
     };
     if (Platform.OS === 'web') return void go();

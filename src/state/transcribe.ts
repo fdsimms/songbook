@@ -1,4 +1,5 @@
 import { SongAudio } from '../../modules/song-audio';
+import { errorDetail } from '../core/failure';
 import { transcriptLines } from '../core/transcript';
 import type { Song, Take } from '../core/types';
 import type { Storage } from './storage';
@@ -22,6 +23,6 @@ export async function writeDownTake(song: Song, take: Take, storage: Storage): P
     if (lines.length === 0) return { ok: false, reason: `No words were heard in ${take.name}.` };
     return { ok: true, text: lines.join('\n') };
   } catch (e) {
-    return { ok: false, reason: e instanceof Error ? e.message : String(e) };
+    return { ok: false, reason: errorDetail(e) };
   }
 }

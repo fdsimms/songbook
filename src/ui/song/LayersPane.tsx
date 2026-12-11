@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, PanResponder, Platform, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { newId } from '../../core/id';
+import { failureText } from '../../core/failure';
 import { addSection, newSection } from '../../core/loop';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, removeTrack, replaceClip } from '../../core/song';
 import { barBeat, fadesOf, formatTenths, formatTime, moveClip, rulerStep, setFade, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
@@ -78,7 +79,7 @@ export function LayersPane({
       const result = await shareMix(song, storage);
       if (!result.ok) setShareNote(result.reason);
     } catch (e) {
-      setShareNote(`Couldn't make the mix. ${e instanceof Error ? e.message : ''}`.trim());
+      setShareNote(failureText("Couldn't make the mix.", e));
     } finally {
       setSharing(false);
     }

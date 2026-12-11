@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { editedLabel } from '../../core/dates';
+import { failureText } from '../../core/failure';
 import { searchSongs } from '../../core/search';
 import type { SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
@@ -57,7 +58,7 @@ export function Songs() {
       void refresh();
       router.push({ pathname: '/song/[id]', params: kind === 'idea' ? { id: song.id, record: '1' } : { id: song.id } });
     } catch (e) {
-      setFailed(`Couldn't make the song. ${e instanceof Error ? e.message : ''}`.trim());
+      setFailed(failureText("Couldn't make the song.", e));
     } finally {
       setBusy(null);
     }

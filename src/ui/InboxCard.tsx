@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { shortDateTime } from '../core/dates';
+import { failureText } from '../core/failure';
 import type { InboxItem } from '../core/inbox';
 import { useInbox } from '../state/useInbox';
 import { Body, Button, Card, Divider, Label } from './kit';
@@ -25,7 +26,7 @@ export function InboxCard() {
     try {
       await what();
     } catch (e) {
-      setError(`Couldn't do that with ${item.name}. ${e instanceof Error ? e.message : ''}`.trim());
+      setError(failureText(`Couldn't do that with ${item.name}.`, e));
     } finally {
       setBusy(null);
     }

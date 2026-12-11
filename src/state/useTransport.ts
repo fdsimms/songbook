@@ -1,6 +1,7 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio, type FinishedRecording, type NativeClip, type NativeMix } from '../../modules/song-audio';
+import { failureText } from '../core/failure';
 import { newId } from '../core/id';
 import { addMark, marksInFile, marksInPasses, newMark } from '../core/marks';
 import { chosenPass, loopClicks, loopLength, loopPasses, loopSegments, loopTime, passName, songSegments, splitPasses, withFades, type Loop } from '../core/loop';
@@ -82,10 +83,6 @@ export interface Transport {
   stop(): Promise<void>;
 }
 
-function describe(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
 export function useTransport(args: {
   song: Song | null;
   change(fn: (s: Song) => Song, opts?: { now?: boolean }): void;
@@ -162,7 +159,7 @@ export function useTransport(args: {
       const wholeMarks = marksInFile(marked, result.firstSampleAt - result.inputLatency, result.duration).map((at) => newMark(at, now));
       const whole: Take = wholeMarks.length > 0 ? { ...imported, marks: wholeMarks } : imported;
       apply((cur) => [...takes.map((x) => x.take), whole].reduce((acc, tk) => addTake(acc, tk, now), cur), { now: true });
-      setMessage(`Couldn't cut the recording into passes, so it's saved as one take, "${whole.name}". ${describe(e)}`);
+      setMessage(failureText(`Couldn't cut the recording into passes, so it's saved as one take, "${whole.name}".`, e));
       return;
     }
     if (pieces.length > 1) void st.files.remove(result.path).catch(() => {});
@@ -246,7 +243,7 @@ export function useTransport(args: {
       else if (what?.kind === 'song') setPosition(Math.max(0, what.loop ? loopTime(p, what.loop).time : p));
       if (result && t) await finish(result, t, marked);
     } catch (e) {
-      setMessage(`Couldn't save the recording. ${describe(e)}`);
+      setMessage(failureText("Couldn't save the recording.", e));
     } finally {
       stopping.current = false;
     }
@@ -299,7 +296,7 @@ export function useTransport(args: {
         setPosition(at);
         setMode('playing');
       } catch (e) {
-        setMessage(`Couldn't play the song. ${describe(e)}`);
+        setMessage(failureText("Couldn't play the song.", e));
       }
     },
     [engine, load, position, speedFor, stop],
@@ -320,7 +317,7 @@ export function useTransport(args: {
         setMode('playing');
       } catch (e) {
         playing.current = null;
-        setMessage(`Couldn't play ${take.name}. ${describe(e)}`);
+        setMessage(failureText(`Couldn't play ${take.name}.`, e));
       }
     },
     [engine, load, speedFor, stop],
@@ -341,7 +338,7 @@ export function useTransport(args: {
       setMode('playing');
     } catch (e) {
       playing.current = null;
-      setMessage(`Couldn't play the click. ${describe(e)}`);
+      setMessage(failureText("Couldn't play the click.", e));
     }
   }, [engine, load, speedFor, stop]);
 
@@ -359,7 +356,7 @@ export function useTransport(args: {
       setMode('recording');
     } catch (e) {
       target.current = null;
-      setMessage(`Couldn't start recording. ${describe(e)}`);
+      setMessage(failureText("Couldn't start recording.", e));
     }
   }, [engine, ensureMicrophone, load, speedFor, stop]);
 
@@ -408,7 +405,7 @@ export function useTransport(args: {
         setMode('recording');
       } catch (e) {
         target.current = null;
-        setMessage(`Couldn't start recording. ${describe(e)}`);
+        setMessage(failureText("Couldn't start recording.", e));
       }
     },
     [engine, ensureMicrophone, load, position, speedFor, stop],

@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
+import { failureText } from '../core/failure';
 import { DEFAULT_SETTINGS } from '../core/library';
 import type { Settings, SongSummary } from '../core/types';
 import { loadSettings, openStorage, relocateSongs, saveSettings, type Storage } from './storage';
@@ -42,7 +43,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSongs(list.songs);
       setUnreadable(list.unreadable);
     } catch (e) {
-      setError(`Couldn't read your songs. ${e instanceof Error ? e.message : ''}`.trim());
+      setError(failureText("Couldn't read your songs.", e));
     }
   }, []);
 
@@ -63,7 +64,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSettings(loaded);
         await open(loaded);
       } catch (e) {
-        setError(`Couldn't open your songs. ${e instanceof Error ? e.message : ''}`.trim());
+        setError(failureText("Couldn't open your songs.", e));
       }
     })();
   }, [open]);

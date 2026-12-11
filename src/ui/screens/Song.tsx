@@ -11,6 +11,7 @@ import { LayersPane } from '../song/LayersPane';
 import { LyricsPane } from '../song/LyricsPane';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
 import { TakesPane } from '../song/TakesPane';
+import { errorDetail } from '../../core/failure';
 import { formatTime } from '../../core/timeline';
 import { size, space, tabular, useColors, useIsWide } from '../theme';
 
@@ -70,7 +71,7 @@ export function SongScreen({ id, startRecording, startTab }: { id: string; start
       try {
         await storage.library.deleteSong(song.id);
       } catch (e) {
-        Alert.alert("Couldn't delete the song", e instanceof Error ? e.message : String(e));
+        Alert.alert("Couldn't delete the song", errorDetail(e));
         return;
       }
       await refresh();
