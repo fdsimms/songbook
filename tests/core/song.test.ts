@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MOST_VOLUME } from '../../src/core/volume';
+import { reverbSpaceOf } from '../../src/core/effects';
 import {
   addTake,
   clipsUsingTake,
@@ -155,7 +156,7 @@ describe('parseSong', () => {
         tracks: [{ id: 'a', clips: [], effects: { reverb: { on: true, kind: 'hall', amount: 0.5 } } }, { id: 'b', clips: [] }],
       }),
     );
-    expect(s.tracks[0].effects?.reverb).toEqual({ on: true, kind: 'hall', amount: 0.5 });
+    expect(s.tracks[0].effects?.reverb).toEqual({ on: true, amount: 0.5, ...reverbSpaceOf('hall') });
     expect('effects' in s.tracks[1]).toBe(false);
   });
 

@@ -1,26 +1,42 @@
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import {
+  ATTACK_LABEL,
+  COMPRESSION_ATTACKS,
+  COMPRESSION_RELEASES,
   DISTORTION_KINDS,
   DISTORTION_LABEL,
   ECHO_BEATS,
+  EQ_MIDDLES,
+  EQ_MIDDLE_HINT,
   EQ_RANGE,
+  GATE_HIGHEST,
+  GATE_LOWEST,
+  RELEASE_LABEL,
   REVERB_KINDS,
   REVERB_LABEL,
+  REVERB_LONGEST,
+  REVERB_MOST_WAIT,
+  REVERB_SHORTEST,
   SWEEP_BARS,
   echoTimeLabel,
   effectsOf,
   filterFrequency,
   frequencyLabel,
+  gateLabel,
+  reverbLengthLabel,
+  reverbToneLabel,
+  reverbWaitLabel,
   sweepLabel,
+  withReverbKind,
 } from '../../core/effects';
-import type { DistortionKind, Track, TrackEffects } from '../../core/types';
+import type { DistortionKind, ReverbSpace, Track, TrackEffects } from '../../core/types';
 import { Body, Label, Segmented, Slider, Switch } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 /**
- * A track's effects, in its panel on Layers: reverb, echo, EQ, compression, distortion and a filter, each with a switch and,
- * while on, its settings. What each setting does to the sound is decided in src/core/effects.ts.
+ * A track's effects, in its panel on Layers: reverb, echo, EQ, compression, a gate, distortion and a filter, each with a
+ * switch and, while on, its settings. What each setting does to the sound is decided in src/core/effects.ts.
  */
 export function TrackEffectsEditor({
   track,
@@ -40,8 +56,8 @@ export function TrackEffectsEditor({
       <Label>Effects</Label>
 
       <Effect title="Reverb" on={e.reverb.on} onToggle={(on) => set('reverb', { on })}>
-        <Segmented options={REVERB_KINDS.map((k) => ({ value: k, label: REVERB_LABEL[k] }))} value={e.reverb.kind} onChange={(kind) => set('reverb', { kind })} />
-        <Level label="Amount" value={e.reverb.amount} shown={percent} onDone={(amount) => set('reverb', { amount })} />
+        <ReverbSpaceControls space={e.reverb} onChange={(space) => onChange({ ...e, reverb: { ...e.reverb, ...space } })} amount={e.reverb.amount} onAmount={(amount) => set('reverb', { amount })} />
+        <Body soft>Picking a kind sets Length and Tone to suit it. A short wait before it starts keeps the words clear in front of the reverb.</Body>
       </Effect>
 
       <Effect title="Echo" on={e.echo.on} onToggle={(on) => set('echo', { on })}>
@@ -59,13 +75,34 @@ export function TrackEffectsEditor({
 
       <Effect title="EQ" on={e.eq.on} onToggle={(on) => set('eq', { on })}>
         <Level label="Bass" value={e.eq.bass} min={-EQ_RANGE} max={EQ_RANGE} shown={decibels} onDone={(bass) => set('eq', { bass: Math.round(bass) })} />
+        <Level label="Middle" value={e.eq.middle} min={-EQ_RANGE} max={EQ_RANGE} shown={decibels} onDone={(middle) => set('eq', { middle: Math.round(middle) })} />
+        <View style={{ gap: space.xs }}>
+          <SubLabel>Middle at</SubLabel>
+          <Segmented options={EQ_MIDDLES.map((hz) => ({ value: String(hz), label: frequencyLabel(hz) }))} value={String(e.eq.middleAt)} onChange={(v) => set('eq', { middleAt: Number(v) as typeof e.eq.middleAt })} />
+          <Body soft>{EQ_MIDDLE_HINT[e.eq.middleAt]}</Body>
+        </View>
         <Level label="Treble" value={e.eq.treble} min={-EQ_RANGE} max={EQ_RANGE} shown={decibels} onDone={(treble) => set('eq', { treble: Math.round(treble) })} />
         <Toggle title="Cut low rumble" on={e.eq.lowCut} onToggle={(lowCut) => set('eq', { lowCut })} />
       </Effect>
 
       <Effect title="Compression" on={e.compression.on} onToggle={(on) => set('compression', { on })}>
         <Level label="Amount" value={e.compression.amount} shown={(v) => (v < 0.34 ? 'Gentle' : v < 0.67 ? 'Medium' : 'Strong')} onDone={(amount) => set('compression', { amount })} />
+        <View style={{ gap: space.xs }}>
+          <SubLabel>Attack</SubLabel>
+          <Segmented options={COMPRESSION_ATTACKS.map((a) => ({ value: a, label: ATTACK_LABEL[a] }))} value={e.compression.attack} onChange={(attack) => set('compression', { attack })} />
+          <Body soft>How quickly it turns a loud note down. Slow lets the start of each note through, so strums and drums keep their punch.</Body>
+        </View>
+        <View style={{ gap: space.xs }}>
+          <SubLabel>Release</SubLabel>
+          <Segmented options={COMPRESSION_RELEASES.map((r) => ({ value: r, label: RELEASE_LABEL[r] }))} value={e.compression.release} onChange={(release) => set('compression', { release })} />
+          <Body soft>How quickly it lets go after. Long sounds smoother. Short sounds livelier.</Body>
+        </View>
         <Body soft>Evens out the loud and quiet parts, so a voice sits steadily in the mix.</Body>
+      </Effect>
+
+      <Effect title="Gate" on={e.gate.on} onToggle={(on) => set('gate', { on })}>
+        <Level label="Quieter than this goes silent" value={e.gate.below} min={GATE_LOWEST} max={GATE_HIGHEST} shown={gateLabel} onDone={(below) => set('gate', { below: Math.round(below) })} />
+        <Body soft>Turns the track down between phrases, so hiss, breaths and room noise drop out. Raise it until the gaps go quiet but no words are cut.</Body>
       </Effect>
 
       <Effect title="Distortion" on={e.distortion.on} onToggle={(on) => set('distortion', { on })}>
@@ -104,7 +141,34 @@ const DISTORTION_HINT: Record<DistortionKind, string> = {
   robot: 'Rings the sound against a tone, so it turns metallic and robotic.',
 };
 
-const percent = (v: number) => `${Math.round(v * 100)}%`;
+/**
+ * A reverb's kind, length, wait and tone, with its amount first when it has one: the track's own Reverb
+ * here, and the song reverb (SongReverbPanel.tsx), which has no amount since each track sets its own.
+ */
+export function ReverbSpaceControls({
+  space: r,
+  onChange,
+  amount,
+  onAmount,
+}: {
+  space: ReverbSpace;
+  onChange: (space: ReverbSpace) => void;
+  amount?: number;
+  onAmount?: (amount: number) => void;
+}) {
+  const pick = ({ kind, length, wait, tone }: ReverbSpace) => onChange({ kind, length, wait, tone });
+  return (
+    <>
+      <Segmented options={REVERB_KINDS.map((k) => ({ value: k, label: REVERB_LABEL[k] }))} value={r.kind} onChange={(kind) => pick(withReverbKind(r, kind))} />
+      {amount !== undefined && onAmount ? <Level label="Amount" value={amount} shown={percent} onDone={onAmount} /> : null}
+      <Level label="Length" value={r.length} min={REVERB_SHORTEST} max={REVERB_LONGEST} shown={reverbLengthLabel} onDone={(length) => pick({ ...r, length: Math.round(length * 10) / 10 })} />
+      <Level label="Wait before it starts" value={r.wait} min={0} max={REVERB_MOST_WAIT} shown={reverbWaitLabel} onDone={(wait) => pick({ ...r, wait: Math.round(wait * 1000) / 1000 })} />
+      <Level label="Tone" value={r.tone} shown={reverbToneLabel} onDone={(tone) => pick({ ...r, tone })} />
+    </>
+  );
+}
+
+export const percent = (v: number) => `${Math.round(v * 100)}%`;
 const decibels = (v: number) => (Math.round(v) === 0 ? 'Flat' : `${Math.round(v) > 0 ? '+' : '−'}${Math.abs(Math.round(v))} dB`);
 
 function SubLabel({ children }: { children: string }) {
@@ -134,7 +198,7 @@ function Toggle({ title, on, onToggle, strong }: { title: string; on: boolean; o
 }
 
 /** A slider that moves smoothly and saves once it's let go, with its value shown beside its label. */
-function Level({
+export function Level({
   label,
   value,
   min = 0,

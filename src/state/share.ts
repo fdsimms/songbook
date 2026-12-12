@@ -7,6 +7,7 @@ import { kWeightingList, truePeakFilter } from '../core/loudness';
 import { songSegments, withFades } from '../core/loop';
 import { correctedPlan, masterPlan, mixReport, PLAIN_MASTER, stemsPlan, type MixReport, type StemSound } from '../core/mixdown';
 import { sectionClipLength, sectionClipName, sectionClipSegments } from '../core/sectionClip';
+import { nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { mixLength, mixOf, scheduleOf, songLength } from '../core/timeline';
 import type { Section, Settings, Song, Take } from '../core/types';
 import type { Storage } from './storage';
@@ -33,21 +34,31 @@ export type MixShareResult = { ok: true; report: MixReport } | { ok: false; reas
  * (`correctedPlan`), then written. The report says what the written file came out as.
  */
 async function shareRendered(
-  args: { clips: NativeClip[]; mix: NativeMix[]; length: number; segments: NativeSegment[]; from: number; name: string; title: string; lossless: boolean },
+  args: {
+    clips: NativeClip[];
+    mix: NativeMix[];
+    songReverb: NativeSongReverb;
+    length: number;
+    segments: NativeSegment[];
+    from: number;
+    name: string;
+    title: string;
+    lossless: boolean;
+  },
   settings: Pick<Settings, 'mixLoudness'>,
 ): Promise<MixShareResult> {
   const engine = SongAudio;
   if (!engine) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
-  const { clips, mix, length, segments, from } = args;
+  const { clips, mix, songReverb, length, segments, from } = args;
   const k = kWeightingList(EXPORT_RATE);
   const tp = truePeakFilter();
-  const first = await engine.measure(clips, mix, length, segments, PLAIN_MASTER, k, tp, from);
+  const first = await engine.measure(clips, mix, length, segments, PLAIN_MASTER, k, tp, from, songReverb);
   let plan = masterPlan(settings.mixLoudness, first);
   if (plan.limiter) {
-    const limited = await engine.measure(clips, mix, length, segments, plan, k, tp, from);
+    const limited = await engine.measure(clips, mix, length, segments, plan, k, tp, from, songReverb);
     plan = correctedPlan(settings.mixLoudness, plan, first, limited) ?? plan;
   }
-  const written = await engine.export(clips, mix, length, args.name, segments, plan, args.lossless ? 'lossless' : 'aac', k, tp, from);
+  const written = await engine.export(clips, mix, length, args.name, segments, plan, args.lossless ? 'lossless' : 'aac', k, tp, from, songReverb);
   await Share.share({ url: fileUrl(written.path), title: args.title });
   return { ok: true, report: mixReport(plan, first, written) };
 }
@@ -63,7 +74,10 @@ export async function shareMix(full: Song, storage: Storage, settings: Pick<Sett
   // Past the last clip by as long as reverb and echo ring on.
   const length = mixLength(song);
   const segments = withFades(songSegments(schedule), schedule);
-  return shareRendered({ clips, mix: mixOf(song), length, segments, from: 0, name: exportFileName(song.title), title: song.title, lossless: settings.mixLossless }, settings);
+  return shareRendered(
+    { clips, mix: mixOf(song), songReverb: nativeSongReverb(song), length, segments, from: 0, name: exportFileName(song.title), title: song.title, lossless: settings.mixLossless },
+    settings,
+  );
 }
 
 /**
@@ -81,7 +95,10 @@ export async function shareSection(full: Song, section: Section, label: string, 
   const clips = schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
   for (const path of new Set(segments.map((s) => clips[s.clip].path))) await storage.ensureDownloaded(path);
   const name = sectionClipName(song.title, label);
-  return shareRendered({ clips, mix: mixOf(song), length: sectionClipLength(section), segments, from: section.start, name, title: `${song.title} (${label})`, lossless: false }, settings);
+  return shareRendered(
+    { clips, mix: mixOf(song), songReverb: nativeSongReverb(song), length: sectionClipLength(section), segments, from: section.start, name, title: `${song.title} (${label})`, lossless: false },
+    settings,
+  );
 }
 
 /**
@@ -102,7 +119,7 @@ export async function shareStems(full: Song, storage: Storage, trackIds: readonl
     for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
     const segments = withFades(songSegments(stem.schedule), stem.schedule);
     // Stems aren't leveled, so their true peak isn't worth the time it takes to find.
-    const written = await engine.export(clips, stem.mix, plan.length, stem.name, segments, PLAIN_MASTER, 'wav', k, [], 0);
+    const written = await engine.export(clips, stem.mix, plan.length, stem.name, segments, PLAIN_MASTER, 'wav', k, [], 0, plan.songReverb);
     paths.push(written.path);
   }
   await files.shareFiles(paths);

@@ -11,6 +11,7 @@ import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, sched
 import { PUNCH_TAIL, cutHole, prerollStart, punchSegments, punchedClip, type PunchRange } from '../core/punch';
 import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
 import { newScrap, type Scrap } from '../core/scraps';
+import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import type { Section, Settings, Song, Take } from '../core/types';
 import { engineHolds, engineLoaded } from './engineLoad';
 import type { Storage } from './storage';
@@ -142,7 +143,7 @@ export function useTransport(args: {
 
   /** Loads clips into the engine unless they're what it already holds. */
   const load = useCallback(
-    async (clips: (ScheduledClip & { path?: string })[], mix: NativeMix[]) => {
+    async (clips: (ScheduledClip & { path?: string })[], mix: NativeMix[], songReverb: NativeSongReverb) => {
       const { song: s, storage: st } = latest.current;
       if (!engine || !s || !st) return;
       // A clip's file is in the song's folder unless it gives its own absolute `path` (a scrap's recording).
@@ -151,12 +152,12 @@ export function useTransport(args: {
       // new track with no clips yet (armed to record onto, its reverb on) needs a load of its own.
       const key = JSON.stringify({ native, tracks: mix.map((m) => m.trackId) });
       if (engineHolds(key)) {
-        await engine.setMix(mix);
+        await engine.setMix(mix, songReverb);
         return;
       }
       for (const path of new Set(native.map((c) => c.path))) await st.ensureDownloaded(path);
       engineLoaded(null);
-      await engine.load(native, mix);
+      await engine.load(native, mix, songReverb);
       engineLoaded(key);
     },
     [engine],
@@ -332,7 +333,7 @@ export function useTransport(args: {
       try {
         if (latest.current.mode !== 'stopped') await stop();
         const schedule = scheduleOf(s);
-        await load(schedule, mixOf(s));
+        await load(schedule, mixOf(s), nativeSongReverb(s));
         if (loop && loopLength(loop) > 0) {
           const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: 0, metronome: set.metronome });
           playing.current = { kind: 'song', loop };
@@ -368,7 +369,7 @@ export function useTransport(args: {
       if (!engine) return setMessage(NO_ENGINE);
       try {
         if (latest.current.mode !== 'stopped') await stop();
-        await load([{ trackId: 'take', file: what.file, path: what.path, start: 0, offset: 0, length: what.duration, fadeIn: 0, fadeOut: 0 }], [{ trackId: 'take', gain: 1, pan: 0 }]);
+        await load([{ trackId: 'take', file: what.file, path: what.path, start: 0, offset: 0, length: what.duration, fadeIn: 0, fadeOut: 0 }], [{ trackId: 'take', gain: 1, pan: 0 }], NO_SONG_REVERB);
         playing.current = { kind: 'take', takeId: what.id, until: what.duration };
         const at = Math.min(Math.max(0, from), Math.max(0, what.duration - 0.05));
         await speedFor('take');
@@ -401,7 +402,7 @@ export function useTransport(args: {
     if (!s.bpm) return setMessage('Add a tempo to play the click.');
     try {
       if (latest.current.mode !== 'stopped') await stop();
-      await load([], []);
+      await load([], [], NO_SONG_REVERB);
       playing.current = { kind: 'click', until: PRACTICE_MINUTES * 60 };
       await engine.setClickVolume(set.clickVolume);
       await speedFor('click');
@@ -419,7 +420,7 @@ export function useTransport(args: {
     try {
       if (latest.current.mode !== 'stopped') await stop();
       if (!(await ensureMicrophone())) return;
-      await load([], []);
+      await load([], [], NO_SONG_REVERB);
       target.current = { kind: 'take' };
       pendingMarks.current = [];
       await speedFor('record');
@@ -441,7 +442,7 @@ export function useTransport(args: {
         if (latest.current.mode !== 'stopped') await stop();
         if (!(await ensureMicrophone())) return;
         const schedule = scheduleOf(s);
-        await load(schedule, mixOf(s));
+        await load(schedule, mixOf(s), nativeSongReverb(s));
         if (loop && loopLength(loop) > 0) {
           const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: set.countInBars, metronome: set.metronome });
           target.current = { kind: 'loop', trackId, section: loop };
@@ -495,7 +496,7 @@ export function useTransport(args: {
         if (latest.current.mode !== 'stopped') await stop();
         if (!(await ensureMicrophone())) return;
         const schedule = scheduleOf(s);
-        await load(schedule, mixOf(s));
+        await load(schedule, mixOf(s), nativeSongReverb(s));
         const from = prerollStart(range, s.bpm, s.beatsPerBar);
         // The run-up before the stretch stands in for a count-in.
         const { startAt, clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, from, until: range.end + PUNCH_TAIL + 1, countInBars: 0, metronome: set.metronome });
@@ -574,10 +575,10 @@ export function useTransport(args: {
   }, [engine, mode, settings.clickVolume]);
 
   // Mute, solo and volume changes reach the engine while it plays.
-  const mixKey = song ? JSON.stringify(mixOf(song)) : '';
+  const mixKey = song ? JSON.stringify([mixOf(song), nativeSongReverb(song)]) : '';
   useEffect(() => {
     if (!engine || !song || mode === 'stopped' || playing.current?.kind !== 'song') return;
-    void engine.setMix(mixOf(song));
+    void engine.setMix(mixOf(song), nativeSongReverb(song));
     // Only the mix matters here, not the rest of the song.
   }, [engine, mixKey, mode]);
 

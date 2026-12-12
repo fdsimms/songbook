@@ -1,6 +1,6 @@
 import { newAlbum } from '../core/album';
 import { dayKeyOf } from '../core/dates';
-import { DEFAULT_EFFECTS } from '../core/effects';
+import { DEFAULT_EFFECTS, reverbSpaceOf } from '../core/effects';
 import { fromDb } from '../core/loudness';
 import { lineKey } from '../core/alternates';
 import { markUsed, newScrap, type Scrap } from '../core/scraps';
@@ -65,14 +65,22 @@ export function demoSong(now: Date): Song {
       take('synth', 'Synth of Guitar, verse and chorus', 48),
     ],
     tracks: [
-      { id: 't1', name: 'Guitar', volume: 0.9, pan: -0.2, muted: false, solo: false, clips: [{ id: 'c1', takeId: 'guitar', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeOut: 4 }] },
+      // Both send some of themselves to the song reverb, so they sound like one room (src/core/songReverb.ts).
+      { id: 't1', name: 'Guitar', volume: 0.9, pan: -0.2, muted: false, solo: false, songReverbSend: 0.2, clips: [{ id: 'c1', takeId: 'guitar', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeOut: 4 }] },
       {
         id: 't2',
         name: 'Vocal',
         pan: 0,
         muted: false,
         solo: false,
-        effects: { ...DEFAULT_EFFECTS, reverb: { on: true, kind: 'plate', amount: 0.3 }, compression: { on: true, amount: 0.5 } },
+        effects: {
+          ...DEFAULT_EFFECTS,
+          reverb: { on: true, amount: 0.3, ...reverbSpaceOf('plate') },
+          eq: { ...DEFAULT_EFFECTS.eq, on: true, middle: 3, middleAt: 3000 },
+          compression: { on: true, amount: 0.5, attack: 'medium', release: 'medium' },
+          gate: { on: true, below: -50 },
+        },
+        songReverbSend: 0.35,
         // Brought up past 0 dB, and up again for the chorus on its volume line (src/core/volume.ts).
         volume: fromDb(2),
         volumeLine: { on: true, points: [{ at: CHORUS.start - 1, db: 0 }, { at: CHORUS.start, db: 3 }, { at: 31, db: 3 }, { at: 35, db: -6 }] },

@@ -28,10 +28,14 @@ synth.
   recorded. Turn on **Change over the song** to draw a volume line on the track's lane: tap to add a
   point, tap one to move it or change its level. It plays as drawn, in playback, Share mix, stems and
   Merge tracks.
-- **Effects** on a track: reverb (room, hall, plate or cathedral), echo timed to the song's tempo, EQ
-  (bass, treble and a low cut for rumble), compression, distortion (fuzz, lo-fi, radio or robot) and a
-  synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song. They never change the recordings, and
+- **Effects** on a track: reverb (room, hall, plate or cathedral as a starting point, then its length,
+  a wait before it starts and its tone), echo timed to the song's tempo, EQ (bass, a middle band at
+  300 Hz, 1 kHz or 3 kHz, treble and a low cut for rumble), compression with a fast, medium or slow
+  attack and release, a gate that silences the gaps between phrases, distortion (fuzz, lo-fi, radio or
+  robot) and a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song. They never change the recordings, and
   they're heard in playback, Share mix and wired headphones while recording onto the track.
+- **Song reverb**: one reverb every track can send some of itself to, so the parts sound like they
+  were played in one room. Its row is under the tracks in Layers, with how much of each track goes to it.
 - **Punch in**: record over just one section of a track, with a run-up before it; the new part
   fades in and out over the old one.
 - **Merge tracks** into one take on a new track (effects, volume and left/right included), and the

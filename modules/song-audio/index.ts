@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 import type { NativeEffects } from '../../src/core/effects';
 import type { MasterPlan, MixMeasure } from '../../src/core/mixdown';
+import type { NativeSongReverb } from '../../src/core/songReverb';
 
 /** modules/song-audio/ios/SongAudioModule.swift. Null where it isn't built in (the web preview). */
 
@@ -21,6 +22,8 @@ export interface NativeMix extends Partial<NativeEffects> {
   pan: number;
   /** src/core/volume.ts `nativeLine`: time and dB, point after point, in song time; empty or absent for none. */
   volumeLine?: number[];
+  /** How much goes to the song reverb, 0 to 1, after the level and pan (src/core/songReverb.ts); absent is none. */
+  send?: number;
 }
 
 /**
@@ -69,8 +72,9 @@ export interface FinishedRecording extends RouteReport {
 
 export interface SongAudioNative {
   requestMicrophone(): Promise<boolean>;
-  load(clips: NativeClip[], mix: NativeMix[]): Promise<void>;
-  setMix(mix: NativeMix[]): Promise<void>;
+  /** `songReverb` is the reverb every track's `send` goes to (src/core/songReverb.ts `nativeSongReverb`, or `NO_SONG_REVERB`). */
+  load(clips: NativeClip[], mix: NativeMix[], songReverb: NativeSongReverb): Promise<void>;
+  setMix(mix: NativeMix[], songReverb: NativeSongReverb): Promise<void>;
   play(startAt: number, clicks: NativeClick[], segments: NativeSegment[]): Promise<void>;
   /**
    * With `monitor`, the microphone is heard through `monitorTrack`'s effects (the track being recorded
@@ -95,7 +99,7 @@ export interface SongAudioNative {
    * `kWeights` is src/core/loudness.ts `kWeightingList` at `EXPORT_RATE`; `truePeak` is its
    * `truePeakFilter` (empty to skip the true peak, which is then the sample peak). `from` is the song
    * time the mix starts at (a section's start, the first merged clip's), so filter sweeps and volume
-   * lines are where they are in the song.
+   * lines are where they are in the song. `songReverb` as for `load`.
    */
   export(
     clips: NativeClip[],
@@ -108,9 +112,20 @@ export interface SongAudioNative {
     kWeights: number[],
     truePeak: number[],
     from: number,
+    songReverb: NativeSongReverb,
   ): Promise<MixMeasure & { path: string }>;
   /** The same mix measured without writing it: its loudest sample and true peak (over 1 where it would clip), and its 100 ms K-weighted mean squares. */
-  measure(clips: NativeClip[], mix: NativeMix[], length: number, segments: NativeSegment[], master: MasterPlan, kWeights: number[], truePeak: number[], from: number): Promise<MixMeasure>;
+  measure(
+    clips: NativeClip[],
+    mix: NativeMix[],
+    length: number,
+    segments: NativeSegment[],
+    master: MasterPlan,
+    kWeights: number[],
+    truePeak: number[],
+    from: number,
+    songReverb: NativeSongReverb,
+  ): Promise<MixMeasure>;
   /** Starts sending the microphone for the tuner (`onSamples`). Does nothing while the transport runs. */
   startTuner(): Promise<void>;
   stopTuner(): Promise<void>;
