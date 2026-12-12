@@ -87,6 +87,12 @@ export interface Track {
   volumeLine?: VolumeLine;
   /** How much of the track goes to the song reverb, 0 to 1, after its volume and pan (src/core/songReverb.ts). Absent is none. */
   songReverbSend?: number;
+  /**
+   * Recordings a stretch of the track can be taken from (src/core/comp.ts), each placed whole: kept when
+   * a newer recording went over them. They don't play; the clips do. Passes of a loop recording aren't
+   * listed here, since they're found from the takes. Absent is none.
+   */
+  lanes?: Clip[];
 }
 
 /** A point on a track's volume line: `at` seconds on the timeline, `db` up or down from the track's volume. */

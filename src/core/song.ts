@@ -307,6 +307,14 @@ function workOnOf(v: unknown, created: string): Pick<Song, 'workOn'> {
   return workOn.length > 0 ? { workOn } : {};
 }
 
+/** A track's kept recordings to comp from (src/core/comp.ts), when there are any whose take is kept. */
+function parseLanes(v: unknown, takeIds: Set<string>): Pick<Track, 'lanes'> {
+  const lanes = arr(v)
+    .map(parseClip)
+    .filter((c) => c.id && takeIds.has(c.takeId));
+  return lanes.length > 0 ? { lanes } : {};
+}
+
 /** Deleted takes waiting to be put back (src/core/trash.ts), when there are any; nothing otherwise. */
 function deletedOf(v: unknown, created: string, liveTakes: Set<string>): Pick<Song, 'deletedTakes'> {
   const deleted: DeletedTake[] = arr(v)
@@ -343,6 +351,8 @@ export function parseSong(text: string): Song {
   const status = STATUSES.includes(raw.status as never) ? (raw.status as Song['status']) : 'idea';
   const takes: Take[] = arr(raw.takes).map((v) => parseTake(v, created)).filter((t) => t.id);
   const takeIds = new Set(takes.map((t) => t.id));
+  // A lane whose take is deleted stays, so putting the take back brings the lane back too.
+  const keptTakeIds = new Set([...takeIds, ...arr(raw.deletedTakes).map((d) => str(obj(obj(d).take).id))]);
   const tracks: Track[] = arr(raw.tracks).map((v) => {
     const t = obj(v);
     return {
@@ -360,6 +370,7 @@ export function parseSong(text: string): Song {
       ...(t.effects !== undefined ? { effects: parseEffects(t.effects) } : {}),
       ...(parseVolumeLine(t.volumeLine) ? { volumeLine: parseVolumeLine(t.volumeLine) } : {}),
       ...parseSend(t.songReverbSend),
+      ...parseLanes(t.lanes, keptTakeIds),
     };
   }).filter((t) => t.id);
   return {

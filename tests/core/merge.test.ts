@@ -28,6 +28,16 @@ describe('mergeSong', () => {
     expect(merged.updatedAt).toBe(T2.toISOString());
   });
 
+  it('keeps recordings to comp from kept on both devices, and drops one whose take is gone', () => {
+    const b = addTake(addTake(base(), take('b'), T0), take('c'), T0);
+    const lane = (id: string, takeId: string) => ({ id, takeId, start: 0, offset: 0, length: 8 });
+    const withLanes = (s: Song, lanes: ReturnType<typeof lane>[]): Song => ({ ...s, tracks: s.tracks.map((t) => ({ ...t, lanes: [...(t.lanes ?? []), ...lanes] })) });
+    const mac = withLanes(b, [lane('l1', 'b')]);
+    const phone = withLanes({ ...b, takes: b.takes.filter((t) => t.id !== 'c') }, [lane('l2', 'a')]);
+    const merged = mergeSong(withLanes(b, [lane('l0', 'c')]), withLanes(mac, [lane('l0', 'c')]), withLanes(phone, [lane('l0', 'c')]));
+    expect(merged.tracks[0].lanes?.map((l) => l.id).sort()).toEqual(['l1', 'l2']);
+  });
+
   it('is the same whichever side saves second', () => {
     const b = base();
     const mac = editSong(b, { lyrics: 'new words', bpm: 80 }, T1);

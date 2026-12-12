@@ -113,6 +113,31 @@ describe('parseSong', () => {
     expect(s.tracks[1].volumeLine).toBeUndefined();
   });
 
+  it("reads a track's kept recordings, and keeps one whose take is deleted, not one whose take is gone", () => {
+    const t = { file: 'audio/a.m4a', name: 'a', duration: 8, recordedAt: '2026-12-01T10:00:00Z', starred: false, note: '' };
+    const s = parseSong(
+      JSON.stringify({
+        id: 'x',
+        takes: [{ ...t, id: 'a' }],
+        deletedTakes: [{ id: 'd', take: { ...t, id: 'd' }, clips: [], deletedAt: '2026-12-02T10:00:00Z' }],
+        tracks: [
+          {
+            id: 'tr',
+            clips: [],
+            lanes: [
+              { id: 'l1', takeId: 'a', start: 0, offset: 0, length: 8 },
+              { id: 'l2', takeId: 'd', start: 0, offset: 0, length: 8 },
+              { id: 'l3', takeId: 'gone', start: 0, offset: 0, length: 8 },
+            ],
+          },
+          { id: 'tr2', clips: [], lanes: [{ id: 'l4', takeId: 'gone', start: 0, offset: 0, length: 8 }] },
+        ],
+      }),
+    );
+    expect(s.tracks[0].lanes?.map((l) => l.id)).toEqual(['l1', 'l2']);
+    expect(s.tracks[1].lanes).toBeUndefined();
+  });
+
   it('reads back what was written', () => {
     let s = addTake(newSong('A', NOW), take('a'), NOW);
     s = takeToNewTrack(editSong(s, { bpm: 92, key: 'G', tags: ['love'] }, NOW), 'a', NOW);
