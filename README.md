@@ -204,3 +204,19 @@ record or play, and nothing it does is saved.
   don't edit the PNGs.
 
 CLAUDE.md has the rules that come with each part.
+
+## MCP for Claude
+
+`mcp/` is a small MCP server that runs on the Mac, against the songs folder in iCloud Drive. It lets
+Claude find songs and scraps, point out inconsistencies in a lyrics sheet (a chord spelled two ways, a
+chorus that differs from its repeat by a letter, a line missing its chords), and tidy details (status,
+key, tempo, capo, take names and notes, the to-work-on list, scrap tags). It never writes or suggests
+lyrics, chords or musical ideas, and no tool can.
+
+```bash
+npm install --prefix mcp
+claude mcp add tinpan -- /path/to/songbook/mcp/node_modules/.bin/tsx /path/to/songbook/mcp/src/server.ts
+```
+
+It reads `~/Library/Mobile Documents/iCloud~com~fdsimms~tinpan/Documents/Songs`; set `TINPAN_SONGS` to
+use another folder. Changes reach the phone at its next iCloud sync.

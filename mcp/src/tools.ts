@@ -1,0 +1,258 @@
+import { checkSong } from './check';
+import { keyTonic } from '../../src/core/chords';
+import type { Library } from '../../src/core/library';
+import { editScrap } from '../../src/core/scraps';
+import { searchSongs } from '../../src/core/search';
+import { editSong, editTake } from '../../src/core/song';
+import { STATUSES, type Song } from '../../src/core/types';
+import { addWorkItem, setWorkItemFixed } from '../../src/core/workOn';
+
+/**
+ * What the MCP lets an agent do. The rule behind the list: the agent finds, files and points at what
+ * the songwriter already made, and never writes a lyric, a chord or a line of any kind.
+ *
+ * - No tool takes the lyrics, and none returns words that aren't the songwriter's (`check_song`
+ *   reports lines and kinds, not replacement text).
+ * - Every input is declared here with a `kind`. `text` is the only way for free words to reach a
+ *   file, and `tests/mcp/tools.test.ts` pins the exact set of them, so adding one is a decision.
+ *
+ * Kept free of the MCP SDK so the tests can import it: `server.ts` turns these into SDK tools.
+ */
+
+export type InputKind = 'id' | 'query' | 'text' | 'number' | 'boolean' | 'status';
+
+export interface Input {
+  kind: InputKind;
+  description: string;
+  optional?: boolean;
+  /** A list of that kind instead of one value. */
+  many?: boolean;
+}
+
+export interface Context {
+  library: Library;
+  now: Date;
+}
+
+export interface Tool {
+  name: string;
+  description: string;
+  /** Whether it changes a file. */
+  write: boolean;
+  input: Record<string, Input>;
+  run(ctx: Context, args: Record<string, unknown>): Promise<unknown>;
+}
+
+const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+
+async function loadOrThrow(library: Library, id: unknown): Promise<Song> {
+  const song = await library.loadSong(String(id));
+  if (!song) throw new Error(`There is no song with the id ${String(id)}. list_songs shows the ids.`);
+  return song;
+}
+
+/** Saves the change against the version it was made from, so a recording made on the phone meanwhile is merged, not lost. */
+async function change(library: Library, id: unknown, edit: (song: Song) => Song): Promise<Song> {
+  const base = await loadOrThrow(library, id);
+  return library.saveSong(edit(base), base);
+}
+
+const SCALAR_SONG = (s: Song) => ({
+  id: s.id,
+  title: s.title,
+  status: s.status,
+  key: s.key,
+  bpm: s.bpm,
+  capo: s.capo ?? 0,
+  tags: s.tags,
+  kind: s.kind ?? 'original',
+});
+
+export const TOOLS: Tool[] = [
+  {
+    name: 'list_songs',
+    description: 'Every song, newest edit first: id, title, status, tags, how many takes and tracks, and its first line. Start here for ids.',
+    write: false,
+    input: {},
+    async run({ library }) {
+      const { songs, unreadable } = await library.listSongs();
+      return {
+        songs: songs.map((s) => ({ id: s.id, title: s.title, status: s.status, kind: s.kind, artist: s.artist || undefined, tags: s.tags, takes: s.takeCount, tracks: s.trackCount, updatedAt: s.updatedAt, firstLine: s.firstLine })),
+        ...(unreadable > 0 ? { unreadable, note: `${unreadable} song files couldn't be read (still downloading from iCloud, or damaged).` } : {}),
+      };
+    },
+  },
+  {
+    name: 'get_song',
+    description: 'One song in full: details, the lyrics with chords as written, section marks, notes, every take with its note and marked moments, and the to-work-on list. Audio is not included.',
+    write: false,
+    input: { id: { kind: 'id', description: 'The song id from list_songs.' } },
+    async run({ library }, { id }) {
+      const s = await loadOrThrow(library, id);
+      return {
+        ...SCALAR_SONG(s),
+        artist: s.artist,
+        originalKey: s.originalKey,
+        beatsPerBar: s.beatsPerBar,
+        notes: s.notes,
+        lyrics: s.lyrics,
+        sections: s.sections.map((x) => ({ name: x.name, start: x.start, end: x.end })),
+        takes: s.takes
+          .filter((t) => !t.drums)
+          .map((t) => ({ id: t.id, name: t.name, seconds: Math.round(t.duration), recordedAt: t.recordedAt, starred: t.starred, note: t.note, reference: t.reference, marks: (t.marks ?? []).map((m) => ({ at: Math.round(m.at), text: m.text })) })),
+        workOn: (s.workOn ?? []).map((w) => ({ id: w.id, text: w.text, fixed: !!w.fixedAt })),
+        otherVersionsOfLines: s.alternates?.length ?? 0,
+        updatedAt: s.updatedAt,
+      };
+    },
+  },
+  {
+    name: 'search_songs',
+    description: 'Songs whose title, artist, tags or any lyric line contain every word of the query, the same search the app does. For a fuzzy ask ("the one about the harbor") try several words and synonyms one query at a time.',
+    write: false,
+    input: { query: { kind: 'query', description: 'Words to look for. All of them must be in the song.' } },
+    async run({ library }, { query }) {
+      const { songs } = await library.listSongs();
+      return searchSongs(songs, String(query)).map((m) => ({ id: m.song.id, title: m.song.title, status: m.song.status, matchedLine: m.line ?? undefined }));
+    },
+  },
+  {
+    name: 'list_scraps',
+    description: 'The rummage bin: loose lines, titles and recordings that are not a song yet, newest first, with their tags and the songs they went into. Optionally only those with a tag.',
+    write: false,
+    input: { tag: { kind: 'query', description: 'Only scraps with this tag.', optional: true } },
+    async run({ library }, { tag }) {
+      const { scraps, unreadable } = await library.listScraps();
+      const want = str(tag)?.trim().toLowerCase().replace(/^#/, '');
+      return {
+        scraps: scraps
+          .filter((s) => !want || s.tags.includes(want))
+          .map((s) => ({ id: s.id, text: s.text, tags: s.tags, recording: s.audio ? { seconds: Math.round(s.duration) } : undefined, createdAt: s.createdAt, usedIn: s.usedIn.map((u) => u.title) })),
+        ...(unreadable > 0 ? { unreadable } : {}),
+      };
+    },
+  },
+  {
+    name: 'check_song',
+    description: "Points at what looks inconsistent in a song's lyrics sheet: a note spelled as both a sharp and a flat, a section heading written two ways, two lines a letter or two apart, a line with no chords between lines that have them, chords outside the key's scale, other versions of a line that no longer match. Reports line numbers and what is off, never new words. Some findings are on purpose.",
+    write: false,
+    input: { id: { kind: 'id', description: 'The song id from list_songs.' } },
+    async run({ library }, { id }) {
+      const song = await loadOrThrow(library, id);
+      return { title: song.title, findings: checkSong(song) };
+    },
+  },
+  {
+    name: 'update_song_details',
+    description: 'Changes a song\'s title, status, key, tempo or capo. Only what is passed changes. The lyrics cannot be changed here.',
+    write: true,
+    input: {
+      id: { kind: 'id', description: 'The song id from list_songs.' },
+      title: { kind: 'text', description: 'The new title.', optional: true },
+      status: { kind: 'status', description: `One of ${STATUSES.join(', ')}.`, optional: true },
+      key: { kind: 'text', description: 'The key, e.g. "G" or "F#m". Empty clears it.', optional: true },
+      bpm: { kind: 'number', description: 'Beats per minute, 20 to 400. 0 clears it.', optional: true },
+      capo: { kind: 'number', description: 'The fret the capo is on, 0 to 11. 0 is no capo.', optional: true },
+    },
+    async run({ library, now }, args) {
+      const changes: Parameters<typeof editSong>[1] = {};
+      const title = str(args.title)?.trim();
+      if (args.title !== undefined) {
+        if (!title) throw new Error("A song needs a title. Pass the title you want, or leave title out.");
+        changes.title = title;
+      }
+      if (args.status !== undefined) {
+        if (!(STATUSES as readonly string[]).includes(String(args.status))) throw new Error(`Status has to be one of ${STATUSES.join(', ')}.`);
+        changes.status = args.status as Song['status'];
+      }
+      if (args.key !== undefined) {
+        const key = String(args.key).trim();
+        if (key && keyTonic(key) === null) throw new Error(`"${key}" isn't a key. Write it like "G", "F#m" or "Bb".`);
+        changes.key = key;
+      }
+      if (args.bpm !== undefined) {
+        const bpm = Math.round(Number(args.bpm));
+        if (bpm !== 0 && !(bpm >= 20 && bpm <= 400)) throw new Error('Tempo has to be between 20 and 400 beats per minute, or 0 to clear it.');
+        changes.bpm = bpm === 0 ? null : bpm;
+      }
+      if (args.capo !== undefined) {
+        const capo = Number(args.capo);
+        if (!Number.isInteger(capo) || capo < 0 || capo > 11) throw new Error('The capo fret has to be a whole number from 0 to 11.');
+        changes.capo = capo;
+      }
+      if (Object.keys(changes).length === 0) throw new Error('Nothing to change. Pass at least one of title, status, key, bpm or capo.');
+      return SCALAR_SONG(await change(library, args.id, (s) => editSong(s, changes, now)));
+    },
+  },
+  {
+    name: 'update_take',
+    description: "Renames a take, stars or unstars it, or sets its note. Only what is passed changes.",
+    write: true,
+    input: {
+      songId: { kind: 'id', description: 'The song id.' },
+      takeId: { kind: 'id', description: 'The take id from get_song.' },
+      name: { kind: 'text', description: 'The new name.', optional: true },
+      starred: { kind: 'boolean', description: 'Whether the take is starred.', optional: true },
+      note: { kind: 'text', description: "The take's note. Empty clears it.", optional: true },
+    },
+    async run({ library, now }, args) {
+      const base = await loadOrThrow(library, args.songId);
+      const take = base.takes.find((t) => t.id === args.takeId && !t.drums);
+      if (!take) throw new Error(`That song has no take with the id ${String(args.takeId)}. get_song lists its takes.`);
+      const changes: Parameters<typeof editTake>[2] = {};
+      if (args.name !== undefined) {
+        if (!String(args.name).trim()) throw new Error('A take needs a name. Pass the name you want, or leave name out.');
+        changes.name = String(args.name).trim();
+      }
+      if (args.starred !== undefined) changes.starred = !!args.starred;
+      if (args.note !== undefined) changes.note = String(args.note);
+      if (Object.keys(changes).length === 0) throw new Error('Nothing to change. Pass at least one of name, starred or note.');
+      const saved = await library.saveSong(editTake(base, take.id, changes, now), base);
+      const t = saved.takes.find((x) => x.id === take.id)!;
+      return { id: t.id, name: t.name, starred: t.starred, note: t.note };
+    },
+  },
+  {
+    name: 'add_work_item',
+    description: 'Adds something to a song\'s to-work-on list ("rushed the second chorus"), in the songwriter\'s words as they gave them.',
+    write: true,
+    input: { songId: { kind: 'id', description: 'The song id.' }, text: { kind: 'text', description: 'What to work on.' } },
+    async run({ library, now }, args) {
+      if (!String(args.text ?? '').trim()) throw new Error('There is nothing to add. Pass what to work on as text.');
+      const saved = await change(library, args.songId, (s) => addWorkItem(s, String(args.text), now));
+      return { workOn: (saved.workOn ?? []).map((w) => ({ id: w.id, text: w.text, fixed: !!w.fixedAt })) };
+    },
+  },
+  {
+    name: 'set_work_item_fixed',
+    description: 'Checks a to-work-on item off as fixed, or puts it back on the list.',
+    write: true,
+    input: {
+      songId: { kind: 'id', description: 'The song id.' },
+      itemId: { kind: 'id', description: 'The item id from get_song.' },
+      fixed: { kind: 'boolean', description: 'true to check it off, false to put it back.' },
+    },
+    async run({ library, now }, args) {
+      const base = await loadOrThrow(library, args.songId);
+      if (!(base.workOn ?? []).some((w) => w.id === args.itemId)) throw new Error(`That song has no to-work-on item with the id ${String(args.itemId)}. get_song lists them.`);
+      const saved = await library.saveSong(setWorkItemFixed(base, String(args.itemId), !!args.fixed, now), base);
+      return { workOn: (saved.workOn ?? []).map((w) => ({ id: w.id, text: w.text, fixed: !!w.fixedAt })) };
+    },
+  },
+  {
+    name: 'tag_scrap',
+    description: 'Sets the tags on a scrap in the rummage bin (replaces its list). The scrap itself is not changed.',
+    write: true,
+    input: {
+      id: { kind: 'id', description: 'The scrap id from list_scraps.' },
+      tags: { kind: 'text', description: 'All the tags the scrap should have.', many: true },
+    },
+    async run({ library, now }, args) {
+      const scrap = await library.loadScrap(String(args.id));
+      if (!scrap) throw new Error(`There is no scrap with the id ${String(args.id)}. list_scraps shows the ids.`);
+      const next = editScrap(scrap, { tags: Array.isArray(args.tags) ? args.tags.map(String) : [] }, now);
+      await library.saveScrap(next);
+      return { id: next.id, tags: next.tags };
+    },
+  },
+];
