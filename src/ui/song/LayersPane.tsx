@@ -14,7 +14,7 @@ import { VolumeControls, VolumeLineLane, withPointAdded } from './VolumeLine';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Field, Icon, IconButton, NudgeRow, PanelHeader, Slider, Stepper, tap } from '../kit';
+import { Body, Button, Card, Field, Icon, IconButton, NudgeRow, PanelHeader, pressPosition, Slider, Stepper, tap } from '../kit';
 import type { SFSymbol } from 'expo-symbols';
 import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
@@ -218,7 +218,8 @@ export function LayersPane({
                   accessibilityLabel={track ? `${track.name} timeline` : 'New track timeline'}
                   onPress={(e) => {
                     if (justDragged()) return;
-                    if (!running) transport.setPosition(e.nativeEvent.locationX / pps);
+                    const x = pressPosition(e).x;
+                    if (!running && Number.isFinite(x)) transport.setPosition(x / pps);
                     setSelection(null);
                   }}
                   style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: index % 2 ? c.bg : c.surface }}
@@ -503,7 +504,10 @@ function Ruler({ width, pps, onSeek }: { width: number; pps: number; onSeek: (t:
   return (
     <Pressable
       accessibilityLabel="Timeline ruler. Tap to move the playhead."
-      onPress={(e) => onSeek(e.nativeEvent.locationX / pps)}
+      onPress={(e) => {
+        const x = pressPosition(e).x;
+        if (Number.isFinite(x)) onSeek(x / pps);
+      }}
       style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.surface }}
     >
       {marks.map((t) => (

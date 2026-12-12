@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   View,
+  type GestureResponderEvent,
   type StyleProp,
   type SwitchProps,
   type TextInputProps,
@@ -26,6 +27,18 @@ export function tap(): void {
 }
 
 /** An SF Symbol; on the web preview, `fallback` (a plain character) stands in, or nothing. */
+/**
+ * Where in the pressed view a press landed. The web's click carries no locationX/Y, only the mouse
+ * event's offset in the view, so that's the fallback. NaN when neither is there.
+ */
+export function pressPosition(e: GestureResponderEvent): { x: number; y: number } {
+  const n = e.nativeEvent as GestureResponderEvent['nativeEvent'] & { offsetX?: number; offsetY?: number };
+  return {
+    x: Number.isFinite(n.locationX) ? n.locationX : n.offsetX ?? NaN,
+    y: Number.isFinite(n.locationY) ? n.locationY : n.offsetY ?? NaN,
+  };
+}
+
 export function Icon({ name, color, size: s = 20, fallback }: { name: SFSymbol; color?: string; size?: number; fallback?: string }) {
   const c = useColors();
   return (

@@ -15,7 +15,7 @@ import {
   volumeLabel,
   volumeOfFader,
 } from '../../core/volume';
-import { Body, Button, NudgeRow, Slider, Switch } from '../kit';
+import { Body, Button, NudgeRow, pressPosition, Slider, Switch } from '../kit';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 
 /** Room above and below the line in a lane, so a point at the top or bottom can still be seen and tapped. */
@@ -60,10 +60,7 @@ export function VolumeLineLane({
           accessibilityRole="button"
           accessibilityLabel="Add a volume point"
           onPress={(e) => {
-            // The web's click has no locationX/Y, only the mouse event's offset in the lane.
-            const n = e.nativeEvent as typeof e.nativeEvent & { offsetX?: number; offsetY?: number };
-            const x = Number.isFinite(n.locationX) ? n.locationX : n.offsetX ?? NaN;
-            const y = Number.isFinite(n.locationY) ? n.locationY : n.offsetY ?? NaN;
+            const { x, y } = pressPosition(e);
             onAdd(x / pps, dbAtHeight(1 - (y - PAD) / (height - 2 * PAD)));
           }}
           style={{ position: 'absolute', left: 0, top: 0, width, height }}
