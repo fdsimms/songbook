@@ -40,6 +40,9 @@ synth.
   attack and release, a de-esser that turns down sharp "s" sounds, a gate that silences the gaps between phrases, distortion (fuzz, lo-fi, radio or
   robot) and a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song. They never change the recordings, and
   they're heard in playback, Share mix and wired headphones while recording onto the track.
+  The Order list at the top of a track's effects shows what's on, plugins included, in the order
+  it plays, and moves any of them earlier or later (compression before an amp plugin, say, or EQ
+  after distortion). Each one hears what the one above it made.
 - **Song reverb**: one reverb every track can send some of itself to, so the parts sound like they
   were played in one room. Its row is under the tracks in Layers, with how much of each track goes to it.
 - **Whole mix**: an EQ and Glue, a gentle compressor, on every track at once, after the song reverb
@@ -64,9 +67,9 @@ synth.
   played tuned, in Share mix and Merge tracks as well (stems "As recorded" leave it out). Or make a
   tuned version of one take, as a new take, from the Takes tab. Tuned recordings are mono.
 - **Plugins**: put a track through effect plugins from other apps (Audio Units, the kind GarageBand
-  lists), such as an amp sim for a guitar recorded clean from an interface. Add several and they play
-  in order, before the track's own EQ and the rest. Each has its own switch, its presets, its own
-  controls (saved with the song) and a place in the order you can change. They're heard on playback,
+  lists), such as an amp sim for a guitar recorded clean from an interface. A new one plays after the
+  plugins already there and before the track's own EQ and the rest, and the Order list moves it.
+  Each has its own switch, its presets and its own controls (saved with the song). They're heard on playback,
   in Share mix and Merge tracks, and in wired headphones while recording onto the track; stems "As
   recorded" leave them out. A plugin that isn't installed on a device is skipped there, with a note
   saying so, and its settings are kept.

@@ -28,10 +28,12 @@ export interface NativeMix extends Partial<NativeEffects> {
   /** How much goes to the song reverb, 0 to 1, after the level and pan (src/core/songReverb.ts); absent is none. */
   send?: number;
   /**
-   * Its effect plugins, in the order they play, before its effects (src/core/plugins.ts `nativePlugins`),
-   * each `state` an absolute path (`withPluginPaths`); absent is none.
+   * Its effect plugins (src/core/plugins.ts `nativePlugins`), wired in where `order` puts them, each
+   * `state` an absolute path (`withPluginPaths`); absent is none.
    */
   plugins?: NativePlugin[];
+  /** Every step of its chain in the order it plays (src/core/effectOrder.ts `effectOrderOf`); empty or absent is the usual order. */
+  order?: string[];
 }
 
 /** What the engine could find out about one plugin on a track, by opening it (`pluginDetails`). */

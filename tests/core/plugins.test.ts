@@ -15,7 +15,6 @@ import {
   samePlugin,
   withLatency,
   withPluginAdded,
-  withPluginMoved,
   withPluginOn,
   withPluginPaths,
   withPluginRemoved,
@@ -62,14 +61,6 @@ describe('a track\'s plugins', () => {
     const list = withPluginAdded([], CRUNCH, 'a');
     expect(list).toEqual([{ id: 'a', type: 'aufx', subtype: 'crbx', manufacturer: 'Hllw', name: 'Crunchbox', maker: 'Hollow Audio', on: true }]);
     expect(chain().map((p) => p.id)).toEqual(['a', 'b', 'c']);
-  });
-
-  it('moves one place earlier or later, and stays put at either end', () => {
-    expect(withPluginMoved(chain(), 'b', -1).map((p) => p.id)).toEqual(['b', 'a', 'c']);
-    expect(withPluginMoved(chain(), 'b', 1).map((p) => p.id)).toEqual(['a', 'c', 'b']);
-    expect(withPluginMoved(chain(), 'a', -1).map((p) => p.id)).toEqual(['a', 'b', 'c']);
-    expect(withPluginMoved(chain(), 'c', 1).map((p) => p.id)).toEqual(['a', 'b', 'c']);
-    expect(withPluginMoved(chain(), 'gone', 1).map((p) => p.id)).toEqual(['a', 'b', 'c']);
   });
 
   it('switches one off, and removes one', () => {
@@ -168,6 +159,7 @@ describe('what the engine is told', () => {
     song = addTake(song, { id: 'k', file: 'audio/k.m4a', name: 'Take', duration: 10, recordedAt: NOW.toISOString(), starred: false, note: '' }, NOW);
     song = addTrack(song, { ...newTrack('Guitar', NOW), id: 't', clips: [{ id: 'c', takeId: 'k', start: 0, offset: 0, length: 10 }], plugins: chain() }, NOW);
     expect(mixOf(song)[0].plugins.map((p) => p.id)).toEqual(['a', 'b', 'c']);
+    expect(mixOf(song)[0].order.slice(0, 4)).toEqual(['plugin:a', 'plugin:b', 'plugin:c', 'eq']);
     expect(stemsPlan(song, ['t'], 'mix')!.stems[0].mix[0].plugins.map((p) => p.id)).toEqual(['a', 'b', 'c']);
     expect(stemsPlan(song, ['t'], 'dry')!.stems[0].mix[0].plugins).toEqual([]);
     // Ringing on for a plugin as mixed; as recorded there's nothing to ring.

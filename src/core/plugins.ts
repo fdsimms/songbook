@@ -69,16 +69,6 @@ export function withPluginRemoved(list: readonly TrackPlugin[], id: string): Tra
   return list.filter((p) => p.id !== id);
 }
 
-/** The plugin moved one place earlier (-1) or later (1) in the order the track plays them; unchanged at either end. */
-export function withPluginMoved(list: readonly TrackPlugin[], id: string, by: -1 | 1): TrackPlugin[] {
-  const from = list.findIndex((p) => p.id === id);
-  const to = from + by;
-  if (from < 0 || to < 0 || to >= list.length) return [...list];
-  const out = [...list];
-  [out[from], out[to]] = [out[to], out[from]];
-  return out;
-}
-
 /** The plugin switched on or off. */
 export function withPluginOn(list: readonly TrackPlugin[], id: string, on: boolean): TrackPlugin[] {
   return list.map((p) => (p.id === id ? { ...p, on } : p));

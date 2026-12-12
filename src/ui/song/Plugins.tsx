@@ -10,7 +10,6 @@ import {
   pluginsHint,
   pluginsOf,
   withPluginAdded,
-  withPluginMoved,
   withPluginOn,
   withPluginRemoved,
   withPluginState,
@@ -21,13 +20,13 @@ import type { Song, Track, TrackPlugin } from '../../core/types';
 import { deviceName, enginePlugin, notePluginFailure, pluginsUnavailable, savePluginState, useInstalledPlugins, usePluginFailure } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Chips, Icon, IconButton, Switch } from '../kit';
+import { Body, Button, Chips, Icon, Switch } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /**
- * A track's effect plugins, among its effects on Layers (src/core/plugins.ts): the ones on it in the order
- * they play, each with its own switch and, opened, its presets, its own controls, its place in the order
- * and Remove; and Add a plugin, which lists what's installed. A plugin this device doesn't have says so
+ * A track's effect plugins, among its effects on Layers (src/core/plugins.ts): the ones on it, each with its
+ * own switch and, opened, its presets, its own controls and Remove (the Order list, EffectOrder.tsx,
+ * moves them); and Add a plugin, which lists what's installed. A plugin this device doesn't have says so
  * and keeps its settings.
  */
 /** Starting and stopping the song from a plugin's controls sheet, so a change can be heard as it's made. */
@@ -74,17 +73,13 @@ export function TrackPlugins({
     <View style={{ gap: space.sm + 2, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
       <View style={{ gap: 2 }}>
         <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Plugins</Text>
-        {plugins.length > 1 ? <Body soft>Played in this order, top to bottom.</Body> : null}
       </View>
-      {plugins.map((p, i) => (
+      {plugins.map((p) => (
         <PluginCard
           key={p.id}
           song={song}
           track={track}
           plugin={p}
-          number={i + 1}
-          first={i === 0}
-          last={i === plugins.length - 1}
           installed={installed}
           storage={storage}
           open={openId === p.id}
@@ -158,9 +153,6 @@ function PluginCard({
   song,
   track,
   plugin,
-  number,
-  first,
-  last,
   installed,
   storage,
   open,
@@ -171,9 +163,6 @@ function PluginCard({
   song: Song;
   track: Track;
   plugin: TrackPlugin;
-  number: number;
-  first: boolean;
-  last: boolean;
   installed: PluginInfo[] | null;
   storage: Storage | null;
   open: boolean;
@@ -255,13 +244,10 @@ function PluginCard({
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
-          accessibilityLabel={`${plugin.name}${plugin.maker ? `, by ${plugin.maker}` : ''}, number ${number}`}
+          accessibilityLabel={`${plugin.name}${plugin.maker ? `, by ${plugin.maker}` : ''}`}
           onPress={() => onOpen(!open)}
           style={{ flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space.sm + 2 }}
         >
-          <View style={{ width: 24, height: 24, borderRadius: radius.pill, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: c.inkSoft, fontSize: size.tiny + 1, fontWeight: weight.semibold }}>{number}</Text>
-          </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{plugin.name}</Text>
             {plugin.maker ? <Text style={{ color: c.inkSoft, fontSize: size.tiny + 1 }}>{plugin.maker}</Text> : null}
@@ -300,22 +286,6 @@ function PluginCard({
             {usable && details?.hasControls !== false ? (
               <Button title="Show its controls" icon="slider.horizontal.3" busy={busy === 'controls'} disabled={busy !== null} onPress={() => void showControls()} />
             ) : null}
-            <IconButton
-              icon="chevron.up"
-              label={`Move ${plugin.name} earlier`}
-              background={c.fill}
-              disabled={first}
-              onPress={() => editPlugins((list) => withPluginMoved(list, plugin.id, -1))}
-              fallback="▴"
-            />
-            <IconButton
-              icon="chevron.down"
-              label={`Move ${plugin.name} later`}
-              background={c.fill}
-              disabled={last}
-              onPress={() => editPlugins((list) => withPluginMoved(list, plugin.id, 1))}
-              fallback="▾"
-            />
             <Button title="Remove" kind="danger" onPress={() => editPlugins((list) => withPluginRemoved(list, plugin.id))} />
           </View>
           {usable && details && !details.hasControls ? <Body soft>{plugin.name} has no controls of its own. Pick one of its presets instead.</Body> : null}

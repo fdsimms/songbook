@@ -1,6 +1,7 @@
 import { effectsTail, nativeEffects, type NativeEffects } from './effects';
 import type { Clip, OutputKind, Settings, Song, Take, Track } from './types';
 import { nativePlugins, type NativePlugin } from './plugins';
+import { effectOrderOf } from './effectOrder';
 import { sendOf, songReverbOf } from './songReverb';
 import { nativeLine } from './volume';
 
@@ -40,8 +41,13 @@ export interface MixEntry extends NativeEffects {
   volumeLine: number[];
   /** How much goes to the song reverb (src/core/songReverb.ts), 0 to 1, after the level and pan. */
   send: number;
-  /** Its plugins, in the order they play, before the effects (src/core/plugins.ts). */
+  /** Its plugins (src/core/plugins.ts), wired in where `order` puts them. */
   plugins: NativePlugin[];
+  /**
+   * Every step of its chain in the order it plays (src/core/effectOrder.ts `effectOrderOf`): effects by
+   * name, plugins as `plugin:` and their id. Empty is the usual order.
+   */
+  order: string[];
 }
 
 export function mixOf(song: Song): MixEntry[] {
@@ -52,6 +58,7 @@ export function mixOf(song: Song): MixEntry[] {
     volumeLine: nativeLine(t),
     send: sendOf(t),
     plugins: nativePlugins(t),
+    order: effectOrderOf(t),
     ...nativeEffects(t.effects, song.bpm, song.beatsPerBar),
   }));
 }

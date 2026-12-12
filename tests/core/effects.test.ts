@@ -96,14 +96,14 @@ describe('reverb', () => {
 });
 
 describe('gate', () => {
-  it('uses the compressor with nothing squeezed when compression is off', () => {
+  it('is its own step, on without the compressor', () => {
     const n = nativeEffects({ ...DEFAULT_EFFECTS, gate: { on: true, below: -40 } }, null, 4);
-    expect(n).toMatchObject({ compOn: true, compThreshold: 20, compGain: 0, gateThreshold: -40, gateRatio: 20 });
+    expect(n).toMatchObject({ gateOn: true, compOn: false, gateThreshold: -40, gateRatio: 20 });
   });
 
-  it('expands nothing while off', () => {
-    expect(nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true } }, null, 4).gateRatio).toBe(1);
-    expect(nativeEffects(undefined, null, 4).compOn).toBe(false);
+  it('is off with the compressor on, and both off to start', () => {
+    expect(nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true } }, null, 4)).toMatchObject({ gateOn: false, compOn: true });
+    expect(nativeEffects(undefined, null, 4)).toMatchObject({ gateOn: false, compOn: false });
   });
 
   it('names its level', () => {
