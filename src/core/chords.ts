@@ -112,7 +112,8 @@ const MINOR_KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 
 const FLAT_MAJORS = new Set(['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb']);
 const FLAT_MINORS = new Set(['D', 'G', 'C', 'F', 'Bb', 'Eb']);
 
-function isMinorKey(key: string): boolean {
+/** Whether `key` is a minor one: "Am", "F#m", "A minor". */
+export function isMinorKey(key: string): boolean {
   return /^[A-G][#b]?m(?!aj)/.test(key.trim());
 }
 

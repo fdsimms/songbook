@@ -97,6 +97,47 @@ export interface Track {
   lanes?: Clip[];
   /** A Drums track's beats (src/core/drums.ts): its one clip is made from them, and nothing is recorded onto it. Absent is a track of recordings. */
   drums?: Drums;
+  /** Pitch correction on everything the track plays (src/core/tune.ts). Absent is none. */
+  tune?: TrackTune;
+  /**
+   * The tuned copy of each take the track plays, by the take's id: `key` says what it was made from
+   * (`tuneKey`), and `file` is where it is (`tuned/<key>.m4a`). Played in the take's place while
+   * `tune` is on. Absent is none made.
+   */
+  tuned?: Record<string, { key: string; file: string }>;
+}
+
+/** The notes pitch correction pulls to: a key's scale, or all twelve (src/core/tune.ts). */
+export type TuneScale =
+  | 'major'
+  | 'minor'
+  | 'majorPentatonic'
+  | 'minorPentatonic'
+  | 'blues'
+  | 'dorian'
+  | 'phrygian'
+  | 'lydian'
+  | 'mixolydian'
+  | 'locrian'
+  | 'chromatic';
+
+/** How pitch correction pulls notes to pitch, for a track or a tuned version of a take. */
+export interface TuneSettings {
+  /** The key's note, 0 (C) to 11 (B). */
+  tonic: number;
+  scale: TuneScale;
+  /** Shows Speed and Amount; otherwise one Strength slider, which sets both. */
+  detailed: boolean;
+  /** 0 (Natural) to 4 (Robot), as last picked in Simple. */
+  strength: number;
+  /** How quickly a note is pulled to pitch, 0 (Slow) to 4 (Instant). */
+  speed: number;
+  /** How far, 0 (20%) to 4 (all the way). */
+  amount: number;
+}
+
+export interface TrackTune extends TuneSettings {
+  on: boolean;
 }
 
 /** The sounds a Drums track plays, in the order the step editor lists them (src/core/drums.ts). */

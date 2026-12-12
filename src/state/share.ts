@@ -9,6 +9,7 @@ import { correctedPlan, masterPlan, mixReport, PLAIN_MASTER, stemsPlan, type Mix
 import { sectionClipLength, sectionClipName, sectionClipSegments } from '../core/sectionClip';
 import { nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { mixLength, mixOf, scheduleOf, songLength } from '../core/timeline';
+import { stillTuning } from '../core/tune';
 import type { Section, Settings, Song, Take } from '../core/types';
 import type { Storage } from './storage';
 
@@ -67,6 +68,8 @@ async function shareRendered(
 export async function shareMix(full: Song, storage: Storage, settings: Pick<Settings, 'mixLoudness' | 'mixLossless'>): Promise<MixShareResult> {
   const song = withoutReference(full);
   if (!SongAudio) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
+  const tuning = stillTuning(song);
+  if (tuning) return { ok: false, reason: tuning };
   if (songLength(song) <= 0) return { ok: false, reason: 'There are no layers to mix yet. Record one, or add a take to Layers.' };
   const schedule = scheduleOf(song);
   const clips = schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
@@ -89,6 +92,8 @@ export async function shareMix(full: Song, storage: Storage, settings: Pick<Sett
 export async function shareSection(full: Song, section: Section, label: string, storage: Storage, settings: Pick<Settings, 'mixLoudness'>): Promise<MixShareResult> {
   const song = withoutReference(full);
   if (!SongAudio) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
+  const tuning = stillTuning(song);
+  if (tuning) return { ok: false, reason: tuning };
   const schedule = scheduleOf(song);
   const segments = sectionClipSegments(schedule, section);
   if (segments.length === 0) return { ok: false, reason: `Nothing plays in ${label} yet. Record a layer there, or move the section.` };
@@ -112,6 +117,9 @@ export async function shareStems(full: Song, storage: Storage, trackIds: readonl
   if (!engine || !files) return { ok: false, reason: 'Sharing tracks works in the iPhone and Mac app.' };
   const plan = stemsPlan(song, trackIds, sound);
   if (!plan) return { ok: false, reason: 'Those tracks have nothing on them to share.' };
+  // As recorded leaves pitch correction out, so it needn't wait for it.
+  const tuning = sound === 'mix' ? stillTuning(song, trackIds) : null;
+  if (tuning) return { ok: false, reason: tuning };
   const k = kWeightingList(EXPORT_RATE);
   const paths: string[] = [];
   for (const stem of plan.stems) {

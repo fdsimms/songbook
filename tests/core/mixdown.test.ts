@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { tuneStart } from '../../src/core/tune';
 import { fromDb, toDb } from '../../src/core/loudness';
 import {
   addMerge,
@@ -176,6 +177,12 @@ describe('stemsPlan', () => {
     const dry = stemsPlan(sent, ['vox'], 'dry')!;
     expect(dry.songReverb.on).toBe(false);
     expect(dry.stems[0].mix[0].send).toBe(0);
+  });
+
+  it('as in the mix, plays the tuned copies; as recorded, the takes as sung', () => {
+    const tuned = { ...s, tracks: s.tracks.map((t) => (t.id === 'vox' ? { ...t, tune: { ...tuneStart('G'), on: true }, tuned: { b: { key: 'k', file: 'tuned/k.m4a' } } } : t)) };
+    expect(stemsPlan(tuned, ['vox'], 'mix')!.stems[0].schedule.map((c) => c.file)).toEqual(['tuned/k.m4a']);
+    expect(stemsPlan(tuned, ['vox'], 'dry')!.stems[0].schedule.map((c) => c.file)).toEqual(['audio/b.m4a']);
   });
 
   it("never includes a reference track (a cover's original recording)", () => {

@@ -43,17 +43,21 @@ export function TrackEffectsEditor({
   bpm,
   beatsPerBar,
   onChange,
+  first,
 }: {
   track: Track;
   bpm: number | null;
   beatsPerBar: number;
   onChange: (effects: TrackEffects) => void;
+  /** An effect kept outside `TrackEffects`, listed before the rest: pitch correction (PitchCorrection.tsx). */
+  first?: React.ReactNode;
 }) {
   const e = effectsOf(track);
   const set = <K extends keyof TrackEffects>(key: K, changes: Partial<TrackEffects[K]>) => onChange({ ...e, [key]: { ...e[key], ...changes } });
   return (
     <View style={{ gap: space.md }}>
       <Label>Effects</Label>
+      {first}
 
       <Effect title="Reverb" on={e.reverb.on} onToggle={(on) => set('reverb', { on })}>
         <ReverbSpaceControls space={e.reverb} onChange={(space) => onChange({ ...e, reverb: { ...e.reverb, ...space } })} amount={e.reverb.amount} onAmount={(amount) => set('reverb', { amount })} />
@@ -177,7 +181,7 @@ function SubLabel({ children }: { children: string }) {
 }
 
 /** One effect: its switch, and its settings below while it's on. */
-function Effect({ title, on, onToggle, children }: { title: string; on: boolean; onToggle: (on: boolean) => void; children: React.ReactNode }) {
+export function Effect({ title, on, onToggle, children }: { title: string; on: boolean; onToggle: (on: boolean) => void; children: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>

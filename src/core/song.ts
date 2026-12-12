@@ -2,6 +2,7 @@ import { newId } from './id';
 import { capoOf, lyricTextLines } from './chords';
 import { isCover, ownTakes } from './cover';
 import { parseDrums, withoutUnusedDrums } from './drums';
+import { parseTune, parseTuned } from './tune';
 import { parseEffects } from './effects';
 import { isSongColorKey, songColorOf } from './songColor';
 import { parseSend, parseSongReverb } from './songReverb';
@@ -115,7 +116,7 @@ export function addTrack(song: Song, track: Track, now: Date): Song {
 export function editTrack(
   song: Song,
   trackId: string,
-  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'songReverbSend'>>,
+  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'songReverbSend' | 'tune'>>,
   now: Date,
 ): Song {
   return touched(
@@ -375,6 +376,8 @@ export function parseSong(text: string): Song {
       ...parseSend(t.songReverbSend),
       ...parseLanes(t.lanes, keptTakeIds),
       ...(parseDrums(t.drums) ? { drums: parseDrums(t.drums)! } : {}),
+      ...(parseTune(t.tune) ? { tune: parseTune(t.tune)! } : {}),
+      ...(parseTuned(t.tuned) ? { tuned: parseTuned(t.tuned)! } : {}),
     };
   }).filter((t) => t.id);
   return {

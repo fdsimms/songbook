@@ -226,7 +226,7 @@ export function effectsOf(track: Track): TrackEffects {
 /** Whether any effect is on for the track. */
 export function hasEffects(track: Track): boolean {
   const e = effectsOf(track);
-  return e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.gate.on || e.distortion.on || e.filter.on;
+  return !!track.tune?.on || e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.gate.on || e.distortion.on || e.filter.on;
 }
 
 /** Seconds between echoes: `beats` at the song's tempo (or 120 BPM without one), at most 2 seconds. */
