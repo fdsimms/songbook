@@ -30,9 +30,10 @@ synth.
   volume and left/right, and move, trim (drag an edge), fade in and out, or split a clip. While the
   song plays, a meter under each track's buttons shows how loud it is, and one under the clock shows
   the whole mix and says when it went over full volume.
-- **Tighten to the beat**: in a clip's panel, cut the clip where each note starts and move each note
-  toward the nearest beat, eighth or sixteenth note, from Light (takes the edge off) to Full (exactly
-  on the grid). Each cut gets a short crossfade, and nothing is stretched, so the notes sound as they
+- **Tighten to the beat**: in a clip's panel, cut the clip (or every clip on its track) where each
+  note starts and move each note toward the nearest beat, eighth note, eighth-note triplet or
+  sixteenth note, from Light (takes the edge off) to Full (exactly on the grid). Eighth and sixteenth
+  notes can swing, on the same scale as a drum beat's swing, so a shuffle stays a shuffle. Each cut gets a short crossfade, and nothing is stretched, so the notes sound as they
   did. It needs the song's tempo, and it works best on clear notes played to the click: drums, bass,
   strumming. Undo puts the clip back.
 - **Volume** in dB, from silent up to +12 dB, so a quiet take can be brought up past how it was

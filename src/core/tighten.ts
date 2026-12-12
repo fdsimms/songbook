@@ -1,10 +1,13 @@
+import { clampSwing } from './drums';
+import type { Levels } from './duck';
 import { replaceClipWith } from './song';
-import { MIN_CLIP, fadesOf } from './timeline';
+import { MIN_CLIP, fadesOf, playedFile } from './timeline';
 import type { Clip, Song } from './types';
 
 /**
  * Tightening a take to the beat: finding where each note starts in a clip, cutting the clip there
- * and moving each piece part or all of the way to the nearest beat, eighth or sixteenth note.
+ * and moving each piece part or all of the way to the nearest beat, eighth note (straight, swung or
+ * a triplet) or sixteenth note, for one clip or every clip on its track.
  *
  * The engine only reads the recording's loudness (`peaks`, `ONSET_BUCKET` seconds a value) and plays
  * the clips this makes, as it plays any others. Nothing is time-stretched, so the sound of each note
@@ -18,6 +21,7 @@ export const ONSET_BUCKET = 0.005;
 export const TIGHTEN_GRIDS = [
   { beats: 1, title: 'Beat', name: 'beat' },
   { beats: 0.5, title: '1/8 note', name: 'eighth note' },
+  { beats: 1 / 3, title: '1/8 triplet', name: 'eighth-note triplet' },
   { beats: 0.25, title: '1/16 note', name: 'sixteenth note' },
 ] as const;
 export type TightenGrid = (typeof TIGHTEN_GRIDS)[number]['beats'];
@@ -38,9 +42,39 @@ export function strengthName(strength: number): 'Light' | 'Medium' | 'Full' {
   return strength < 0.45 ? 'Light' : strength < STRENGTH_MOST ? 'Medium' : 'Full';
 }
 
-/** What Tighten will do, said before it's pressed. */
-export function tightenHint(strength: number, gridName: string): string {
-  return `Cuts the clip where each note starts and moves each one ${strength < STRENGTH_MOST ? 'part of the way' : 'all the way'} to the nearest ${gridName}.`;
+/** Whether a grid can swing: eighth and sixteenth notes can, a beat and a triplet can't. */
+export function swingApplies(beats: number): boolean {
+  return beats === 0.5 || beats === 0.25;
+}
+
+/** The grid's name for the panel's sentences: "swung eighth note" when it swings. */
+export function gridName(beats: number, swing: number): string {
+  const name = TIGHTEN_GRIDS.find((g) => g.beats === beats)?.name ?? 'beat';
+  return swingApplies(beats) && swing >= 0.025 ? `swung ${name}` : name;
+}
+
+/**
+ * The grid point nearest `t`, in seconds from the song's start: every `step` seconds, with every
+ * second point `swing` of a step late (the same swing a Drums track's beat has, src/core/drums.ts).
+ */
+export function nearestOnGrid(t: number, step: number, swing: number): number {
+  const k0 = Math.floor(t / step);
+  let best = 0;
+  let gap = Infinity;
+  for (let k = k0 - 1; k <= k0 + 2; k++) {
+    const point = k * step + (Math.abs(k) % 2 === 1 ? swing * step : 0);
+    if (Math.abs(point - t) < gap) {
+      gap = Math.abs(point - t);
+      best = point;
+    }
+  }
+  return best;
+}
+
+/** What Tighten will do, said before it's pressed: to the clip, or (`trackName`) every clip on its track. */
+export function tightenHint(strength: number, grid: string, trackName: string | null): string {
+  const what = trackName === null ? 'the clip' : `every clip on the ${trackName} track`;
+  return `Cuts ${what} where each note starts and moves each one ${strength < STRENGTH_MOST ? 'part of the way' : 'all the way'} to the nearest ${grid}.`;
 }
 
 /**
@@ -115,7 +149,8 @@ interface Piece {
 
 /**
  * The clip cut at each note (`noteOnsets` in `levels`, read at `bucket`) and each piece moved
- * `strength` of the way to the nearest `beats` of a beat at `bpm`, counted from the song's start.
+ * `strength` of the way to the nearest `beats` of a beat at `bpm` (`nearestOnGrid`, swung by
+ * `swing`), counted from the song's start.
  *
  * Where two pieces meet is chosen so nothing is lost or heard twice: a note that moved later than
  * the one before it starts its piece earlier in the take, so the sound before it (the note before
@@ -130,10 +165,13 @@ export function tightenClip(args: {
   bucket: number;
   bpm: number;
   beats: number;
+  /** Every second grid point this share of a step late; only where the grid can swing (`swingApplies`). */
+  swing: number;
   strength: number;
   newId: () => string;
 }): Tightened {
   const { clip, levels, bucket, bpm, beats, newId } = args;
+  const swing = swingApplies(beats) ? clampSwing(args.swing) : 0;
   const strength = Math.min(STRENGTH_MOST, Math.max(0, args.strength));
   const from = clip.offset;
   const to = clip.offset + clip.length;
@@ -141,7 +179,7 @@ export function tightenClip(args: {
   const onsets = noteOnsets(levels, bucket, from, to);
   const shiftOf = (note: number) => {
     const t = clip.start + note - clip.offset;
-    return (Math.round(t / step) * step - t) * strength;
+    return (nearestOnGrid(t, step, swing) - t) * strength;
   };
 
   const pieces: Piece[] = [{ from, to, shift: 0, note: null }];
@@ -201,12 +239,15 @@ function withFades(clip: Clip, fadeIn: number, fadeOut: number): Clip {
 }
 
 /** What the panel says after tightening: how many notes moved and by how much, or why none did. */
-export function tightenedText(result: Pick<Tightened, 'notes' | 'moved' | 'furthest'>, gridName: string): string {
-  if (result.notes === 0) return "Couldn't find where the notes start in this clip. It works best on clear notes played to the click, like drums, bass or strumming.";
-  if (result.moved === 0) return `The notes in this clip are already on the nearest ${gridName}.`;
+export function tightenedText(result: Pick<TrackTightened, 'notes' | 'moved' | 'furthest' | 'clips'>, grid: string, whole: boolean): string {
+  const where = whole ? 'on this track' : 'in this clip';
+  if (result.notes === 0) return `Couldn't find where the notes start ${where}. It works best on clear notes played to the click, like drums, bass or strumming.`;
+  if (result.moved === 0) return `The notes ${where} are already on the nearest ${grid}.`;
   const ms = Math.max(1, Math.round(result.furthest * 1000));
   const notes = result.moved === 1 ? '1 note' : `${result.moved} notes`;
-  return `Moved ${notes}. The furthest moved ${ms} ms. Undo, at the top of the screen, puts the clip back as it was.`;
+  if (!whole) return `Moved ${notes}. The furthest moved ${ms} ms. Undo, at the top of the screen, puts the clip back as it was.`;
+  const clips = result.clips === 1 ? '1 clip' : `${result.clips} clips`;
+  return `Moved ${notes} in ${clips}. The furthest moved ${ms} ms. Undo, at the top of the screen, puts the track back as it was.`;
 }
 
 /** Whether every piece a tightening made is still in the song as it was made: not moved, trimmed or removed since. */
@@ -232,4 +273,83 @@ export function rejoinTightened(song: Song, original: Clip, pieces: readonly Cli
   const others = new Set(pieces.slice(1).map((p) => p.id));
   const joined = replaceClipWith(song, pieces[0].id, [original], now);
   return { ...joined, tracks: joined.tracks.map((t) => ({ ...t, clips: t.clips.filter((c) => !others.has(c.id)) })) };
+}
+
+/** One clip a tightening cut into pieces: kept so pressing Tighten again can start over from it. */
+export interface ClipTightening {
+  original: Clip;
+  pieces: Clip[];
+}
+
+export interface TrackTightened extends Omit<Tightened, 'clips'> {
+  /** How many clips were cut into pieces. */
+  clips: number;
+}
+
+/** The recordings `tightenInSong` reads for the clip `clipId`, or every clip on its track (`whole`). */
+export function tightenFiles(song: Song, clipId: string, whole: boolean): string[] {
+  const track = song.tracks.find((t) => t.clips.some((c) => c.id === clipId));
+  if (!track) return [];
+  const clips = whole ? track.clips : track.clips.filter((c) => c.id === clipId);
+  const files = clips.flatMap((c) => {
+    const take = song.takes.find((t) => t.id === c.takeId);
+    return take ? [playedFile(track, take)] : [];
+  });
+  return [...new Set(files)];
+}
+
+/**
+ * Tightens the clip `clipId`, or every clip on its track (`whole`), from `levels` (each recording's,
+ * read at `ONSET_BUCKET`, by its file as `tightenFiles` names it). Each earlier tightening in `made`
+ * whose pieces are still as it left them (`piecesIntact`) is put back together first, so another
+ * strength or grid starts over from the clips as they were, in one step. A clip whose recording
+ * isn't in `levels` is left as it is. Null when the clip is gone.
+ */
+export function tightenInSong(args: {
+  song: Song;
+  clipId: string;
+  whole: boolean;
+  made: readonly ClipTightening[];
+  levels: Levels;
+  bpm: number;
+  beats: number;
+  swing: number;
+  strength: number;
+  newId: () => string;
+  now: Date;
+}): { song: Song; result: TrackTightened; made: ClipTightening[]; pieces: Clip[] } | null {
+  const { clipId, whole, levels, now } = args;
+  const trackId = args.song.tracks.find((t) => t.clips.some((c) => c.id === clipId))?.id;
+  if (!trackId) return null;
+  let song = args.song;
+  const made = [...args.made];
+  // Latest first: a later tightening's pieces may sit inside what an earlier one is put back from.
+  for (let i = made.length - 1; i >= 0; i--) {
+    const m = made[i];
+    if (!whole && m.pieces[0]?.id !== clipId) continue;
+    if (!song.tracks.find((t) => t.id === trackId)?.clips.some((c) => c.id === m.pieces[0]?.id)) continue;
+    const joined = rejoinTightened(song, m.original, m.pieces, now);
+    if (!joined) continue;
+    song = joined;
+    made.splice(i, 1);
+  }
+  const track = song.tracks.find((t) => t.id === trackId)!;
+  const targets = whole ? track.clips : track.clips.filter((c) => c.id === clipId);
+  const result: TrackTightened = { clips: 0, notes: 0, moved: 0, furthest: 0 };
+  const pieces: Clip[] = [];
+  for (const clip of targets) {
+    const take = song.takes.find((t) => t.id === clip.takeId);
+    const clipLevels = take ? levels[playedFile(track, take)] : undefined;
+    if (!clipLevels) continue;
+    const r = tightenClip({ clip, levels: clipLevels, bucket: ONSET_BUCKET, bpm: args.bpm, beats: args.beats, swing: args.swing, strength: args.strength, newId: args.newId });
+    result.notes += r.notes;
+    if (r.moved === 0) continue;
+    result.moved += r.moved;
+    result.clips += 1;
+    result.furthest = Math.max(result.furthest, r.furthest);
+    song = replaceClipWith(song, clip.id, r.clips, now);
+    made.push({ original: clip, pieces: r.clips });
+    pieces.push(...r.clips);
+  }
+  return { song, result, made: made.slice(-50), pieces };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addTake, addTrack, newSong, newTrack, replaceClipWith } from '../../src/core/song';
-import { CUT_BEFORE, CUT_FADE, MIN_NOTE_GAP, noteOnsets, ONSET_BUCKET, rejoinTightened, strengthName, strengthOf, tightenClip, tightenedText, tightenHint } from '../../src/core/tighten';
+import { CUT_BEFORE, CUT_FADE, gridName, MIN_NOTE_GAP, nearestOnGrid, noteOnsets, swingApplies, tightenFiles, tightenInSong, type ClipTightening, ONSET_BUCKET, rejoinTightened, strengthName, strengthOf, tightenClip, tightenedText, tightenHint } from '../../src/core/tighten';
 import type { Clip } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 12, 12);
@@ -50,7 +50,7 @@ describe('tightenClip', () => {
   // 120 BPM: a beat is 0.5 s and an eighth note 0.25 s.
   const notes = [0.27, 0.49, 0.77, 0.98, 1.26];
   const levels = struck(4, notes);
-  const run = (strength: number, clip = clipOf(), beats = 0.5) => tightenClip({ clip, levels, bucket: B, bpm: 120, beats, strength, newId });
+  const run = (strength: number, clip = clipOf(), beats = 0.5) => tightenClip({ clip, levels, bucket: B, bpm: 120, beats, swing: 0, strength, newId });
 
   it('at full strength puts every note on the nearest eighth note', () => {
     const r = run(1);
@@ -94,7 +94,7 @@ describe('tightenClip', () => {
 
   it('keeps the clip with no cuts when the notes are already on the grid', () => {
     const onGrid = struck(4, [0.25, 0.5, 0.75]);
-    const r = tightenClip({ clip: clipOf(), levels: onGrid, bucket: B, bpm: 120, beats: 0.5, strength: 1, newId });
+    const r = tightenClip({ clip: clipOf(), levels: onGrid, bucket: B, bpm: 120, beats: 0.5, swing: 0, strength: 1, newId });
     expect(r.moved).toBe(0);
     expect(r.clips).toEqual([clipOf()]);
   });
@@ -102,7 +102,7 @@ describe('tightenClip', () => {
   it('keeps a note that would land on the one before it with that one', () => {
     // On the beat, 0.44 and 0.56 both go to 0.5: one piece for both.
     const close = struck(4, [0.44, 0.56, 1.03]);
-    const r = tightenClip({ clip: clipOf(), levels: close, bucket: B, bpm: 120, beats: 1, strength: 1, newId });
+    const r = tightenClip({ clip: clipOf(), levels: close, bucket: B, bpm: 120, beats: 1, swing: 0, strength: 1, newId });
     expect(r.notes).toBe(3);
     expect(r.clips).toHaveLength(3);
     expect(r.clips[2].offset).toBeGreaterThan(0.56 + MIN_NOTE_GAP);
@@ -112,7 +112,7 @@ describe('tightenClip', () => {
     // The clip plays take time 1 to 4 from song time 2, so take time 1.27 plays at 2.27.
     const clip = clipOf({ start: 2, offset: 1, length: 3, fadeIn: 0.2, fadeOut: 0.5 });
     const late = struck(5, [1.27, 1.77]);
-    const r = tightenClip({ clip, levels: late, bucket: B, bpm: 120, beats: 0.5, strength: 1, newId });
+    const r = tightenClip({ clip, levels: late, bucket: B, bpm: 120, beats: 0.5, swing: 0, strength: 1, newId });
     landings(r.clips, [1.27, 1.77]).forEach((t, i) => expect(t).toBeCloseTo([2.25, 2.75][i], 2));
     expect(r.clips[0].fadeIn).toBe(0.2);
     expect(r.clips[r.clips.length - 1].fadeOut).toBe(0.5);
@@ -122,7 +122,7 @@ describe('tightenClip', () => {
   it('gives a clip that starts on its first note no piece before it, and never starts before the song', () => {
     const clip = clipOf({ start: 0, offset: 0.02, length: 2 });
     const early = struck(3, [0.03, 0.52]);
-    const r = tightenClip({ clip, levels: early, bucket: B, bpm: 120, beats: 0.5, strength: 1, newId });
+    const r = tightenClip({ clip, levels: early, bucket: B, bpm: 120, beats: 0.5, swing: 0, strength: 1, newId });
     expect(r.clips).toHaveLength(2);
     expect(r.clips[0].start).toBe(0);
     expect(r.clips[0].offset).toBeCloseTo(0.03, 6);
@@ -131,17 +131,17 @@ describe('tightenClip', () => {
 
 describe('tightenedText', () => {
   it('says how far the notes moved, or why none did', () => {
-    expect(tightenedText({ notes: 16, moved: 16, furthest: 0.0312 }, 'eighth note')).toBe('Moved 16 notes. The furthest moved 31 ms. Undo, at the top of the screen, puts the clip back as it was.');
-    expect(tightenedText({ notes: 3, moved: 1, furthest: 0.0002 }, 'beat')).toMatch(/^Moved 1 note\. The furthest moved 1 ms\./);
-    expect(tightenedText({ notes: 3, moved: 0, furthest: 0 }, 'beat')).toBe('The notes in this clip are already on the nearest beat.');
-    expect(tightenedText({ notes: 0, moved: 0, furthest: 0 }, 'beat')).toMatch(/^Couldn't find where the notes start/);
+    expect(tightenedText({ notes: 16, moved: 16, furthest: 0.0312, clips: 1 }, 'eighth note', false)).toBe('Moved 16 notes. The furthest moved 31 ms. Undo, at the top of the screen, puts the clip back as it was.');
+    expect(tightenedText({ notes: 3, moved: 1, furthest: 0.0002, clips: 1 }, 'beat', false)).toMatch(/^Moved 1 note\. The furthest moved 1 ms\./);
+    expect(tightenedText({ notes: 3, moved: 0, furthest: 0, clips: 0 }, 'beat', false)).toBe('The notes in this clip are already on the nearest beat.');
+    expect(tightenedText({ notes: 0, moved: 0, furthest: 0, clips: 0 }, 'beat', false)).toMatch(/^Couldn't find where the notes start/);
   });
 
   it('names a strength, and says how far it moves the notes', () => {
     expect([0.25, 0.6, 0.95, 1].map(strengthName)).toEqual(['Light', 'Medium', 'Medium', 'Full']);
     expect([0.1, 0.62, 0.98, 2].map(strengthOf)).toEqual([0.25, 0.6, 1, 1]);
-    expect(tightenHint(0.6, 'eighth note')).toBe('Cuts the clip where each note starts and moves each one part of the way to the nearest eighth note.');
-    expect(tightenHint(1, 'beat')).toBe('Cuts the clip where each note starts and moves each one all the way to the nearest beat.');
+    expect(tightenHint(0.6, 'eighth note', null)).toBe('Cuts the clip where each note starts and moves each one part of the way to the nearest eighth note.');
+    expect(tightenHint(1, 'beat', null)).toBe('Cuts the clip where each note starts and moves each one all the way to the nearest beat.');
   });
 });
 
@@ -161,7 +161,7 @@ describe('rejoinTightened', () => {
     s = addTake(s, { id: 'g', file: 'audio/g.m4a', name: 'Guitar', duration: 10, recordedAt: NOW.toISOString(), starred: false, note: '' }, NOW);
     const original = clipOf();
     s = addTrack(s, { ...newTrack('Guitar', NOW), id: 'gt', clips: [clipOf({ id: 'a', start: 5, length: 1 }), original] }, NOW);
-    const r = tightenClip({ clip: original, levels: struck(4, [0.27, 0.49, 0.77]), bucket: B, bpm: 120, beats: 0.5, strength: 1, newId });
+    const r = tightenClip({ clip: original, levels: struck(4, [0.27, 0.49, 0.77]), bucket: B, bpm: 120, beats: 0.5, swing: 0, strength: 1, newId });
     return { song: replaceClipWith(s, 'c', r.clips, NOW), original, pieces: r.clips };
   }
 
@@ -177,5 +177,86 @@ describe('rejoinTightened', () => {
     const moved = replaceClipWith(song, pieces[2].id, [{ ...pieces[2], start: pieces[2].start + 0.1 }], NOW);
     expect(rejoinTightened(moved, original, pieces, NOW)).toBeNull();
     expect(rejoinTightened(replaceClipWith(song, pieces[1].id, [], NOW), original, pieces, NOW)).toBeNull();
+  });
+});
+
+describe('swing and triplets', () => {
+  it('puts every second grid point late by the swing, as a drum beat swings', () => {
+    // Eighth notes at 120 BPM are 0.25 s apart: with 30% swing the off-beats are at 0.325, 0.825...
+    expect(nearestOnGrid(0.31, 0.25, 0.3)).toBeCloseTo(0.325, 9);
+    expect(nearestOnGrid(0.52, 0.25, 0.3)).toBeCloseTo(0.5, 9);
+    expect(nearestOnGrid(0.8, 0.25, 0.3)).toBeCloseTo(0.825, 9);
+    expect(nearestOnGrid(0.8, 0.25, 0)).toBeCloseTo(0.75, 9);
+  });
+
+  it('pulls a shuffle to its swing rather than straight', () => {
+    const notes = [0.51, 0.84, 1.02, 1.31];
+    const levels = struck(3, notes);
+    const swung = tightenClip({ clip: clipOf(), levels, bucket: B, bpm: 120, beats: 0.5, swing: 0.3, strength: 1, newId });
+    landings(swung.clips, notes).forEach((t, i) => expect(t).toBeCloseTo([0.5, 0.825, 1, 1.325][i], 2));
+  });
+
+  it('divides a beat in three for triplets, and never swings a beat or a triplet', () => {
+    const notes = [0.51, 0.68, 0.82, 1.01];
+    const levels = struck(3, notes);
+    const r = tightenClip({ clip: clipOf(), levels, bucket: B, bpm: 120, beats: 1 / 3, swing: 0.3, strength: 1, newId });
+    landings(r.clips, notes).forEach((t, i) => expect(t).toBeCloseTo([0.5, 0.5 + 1 / 6, 0.5 + 2 / 6, 1][i], 2));
+    expect([1, 0.5, 1 / 3, 0.25].map(swingApplies)).toEqual([false, true, false, true]);
+    expect(gridName(0.5, 0.3)).toBe('swung eighth note');
+    expect(gridName(0.5, 0.01)).toBe('eighth note');
+    expect(gridName(1 / 3, 0.3)).toBe('eighth-note triplet');
+  });
+});
+
+describe('tightenInSong', () => {
+  // A Guitar with two clips of one take: take time 0 to 2 at song time 0, and take time 4 to 6 at song time 4.
+  const notes = [0.27, 0.49, 0.77, 4.27, 4.49, 4.77];
+  const levels = { 'audio/g.m4a': struck(8, notes) };
+  function song() {
+    let s = newSong('Porch Light', NOW);
+    s = addTake(s, { id: 'g', file: 'audio/g.m4a', name: 'Guitar', duration: 8, recordedAt: NOW.toISOString(), starred: false, note: '' }, NOW);
+    return addTrack(s, { ...newTrack('Guitar', NOW), id: 'gt', clips: [clipOf({ id: 'v', length: 2 }), clipOf({ id: 'k', start: 4, offset: 4, length: 2 })] }, NOW);
+  }
+  const run = (s: ReturnType<typeof song>, clipId: string, whole: boolean, made: ClipTightening[] = [], strength = 1) =>
+    tightenInSong({ song: s, clipId, whole, made, levels, bpm: 120, beats: 0.5, swing: 0, strength, newId, now: NOW })!;
+
+  it('reads the recordings of the clip, or of every clip on its track', () => {
+    expect(tightenFiles(song(), 'v', false)).toEqual(['audio/g.m4a']);
+    expect(tightenFiles(song(), 'v', true)).toEqual(['audio/g.m4a']);
+    expect(tightenFiles(song(), 'gone', true)).toEqual([]);
+  });
+
+  it('tightens one clip, or every clip on the track', () => {
+    const one = run(song(), 'v', false);
+    expect(one.result).toMatchObject({ clips: 1, moved: 3 });
+    expect(one.song.tracks[0].clips.filter((c) => c.id === 'k')).toHaveLength(1);
+    const all = run(song(), 'v', true);
+    expect(all.result).toMatchObject({ clips: 2, moved: 6, notes: 6 });
+    expect(all.made).toHaveLength(2);
+    landings(all.song.tracks[0].clips, notes).forEach((t, i) => expect(t).toBeCloseTo([0.25, 0.5, 0.75, 4.25, 4.5, 4.75][i], 2));
+  });
+
+  it('starts over from the clips as they were when pressed again', () => {
+    const first = run(song(), 'v', true);
+    const again = run(first.song, 'v', true, first.made, 0.5);
+    expect(again.made).toHaveLength(2);
+    landings(again.song.tracks[0].clips, notes).forEach((t, i) => expect(t).toBeCloseTo((notes[i] + [0.25, 0.5, 0.75, 4.25, 4.5, 4.75][i]) / 2, 2));
+    expect(again.song.tracks[0].clips).toHaveLength(first.song.tracks[0].clips.length);
+    // Back to one clip only: the other clip's pieces stay as they are.
+    const single = run(first.song, 'v', false, first.made, 0.5);
+    expect(single.made).toHaveLength(2);
+    expect(single.song.tracks[0].clips.filter((c) => c.start >= 4)).toEqual(first.song.tracks[0].clips.filter((c) => c.start >= 4));
+  });
+
+  it("leaves a clip whose recording wasn't read as it is", () => {
+    const r = tightenInSong({ song: song(), clipId: 'v', whole: true, made: [], levels: {}, bpm: 120, beats: 0.5, swing: 0, strength: 1, newId, now: NOW })!;
+    expect(r.result).toMatchObject({ clips: 0, notes: 0 });
+    expect(r.song.tracks[0].clips.map((c) => c.id)).toEqual(['v', 'k']);
+  });
+
+  it('says how many clips moved for a track', () => {
+    expect(tightenedText({ notes: 6, moved: 6, furthest: 0.03, clips: 2 }, 'eighth note', true)).toBe('Moved 6 notes in 2 clips. The furthest moved 30 ms. Undo, at the top of the screen, puts the track back as it was.');
+    expect(tightenedText({ notes: 0, moved: 0, furthest: 0, clips: 0 }, 'beat', true)).toMatch(/^Couldn't find where the notes start on this track\./);
+    expect(tightenHint(1, 'beat', 'Guitar')).toBe('Cuts every clip on the Guitar track where each note starts and moves each one all the way to the nearest beat.');
   });
 });
