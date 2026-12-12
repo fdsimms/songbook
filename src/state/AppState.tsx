@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from '../core/library';
 import { widgetJson } from '../core/widget';
 import type { Settings, SongSummary } from '../core/types';
 import { loadSettings, openStorage, relocateSongs, saveSettings, type Storage } from './storage';
+import { useInputOptions } from './useInputOptions';
 
 /**
  * What every screen shares: where songs are stored, this device's settings, and the song list. The
@@ -38,6 +39,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const widgetWritten = useRef<string | null>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  useInputOptions(settings);
 
   const refresh = useCallback(async () => {
     const s = storageRef.current;

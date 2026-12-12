@@ -8,6 +8,7 @@ import type { OutputKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { measureRecordingDelay } from '../../state/measure';
 import { Body, Button, Group, Row, Segmented, Slider, Stepper, Switch } from '../kit';
+import { RecordingGroup } from '../RecordingGroup';
 import { ScreenHeader } from '../ScreenHeader';
 import { size, space, tabular, useColors, weight } from '../theme';
 
@@ -23,7 +24,7 @@ function ms(seconds: number): string {
   return `${n > 0 ? '+' : ''}${n} ms`;
 }
 
-/** How the app looks, where songs are kept, the metronome and count-in, and lining up new layers (this device only). */
+/** How the app looks, where songs are kept, the metronome and count-in, the microphone, and lining up new layers (this device only). */
 export function SettingsScreen() {
   const c = useColors();
   const footerText = { color: c.inkSoft, fontSize: size.small, lineHeight: size.small * 1.4 };
@@ -156,6 +157,8 @@ export function SettingsScreen() {
             <Slider label="Click volume" value={clickVolume} onChange={setClickVolume} onDone={(v) => void updateSettings({ clickVolume: v })} />
           </View>
         </Group>
+
+        <RecordingGroup />
 
         <Group
           title="Hearing yourself"

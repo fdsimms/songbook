@@ -6,6 +6,7 @@ import { lineKey } from '../core/alternates';
 import { markUsed, newScrap, type Scrap } from '../core/scraps';
 import { newSetlist } from '../core/setlist';
 import { newSong } from '../core/song';
+import type { InputInfo } from '../core/recordingInput';
 import type { Album, Setlist, Song } from '../core/types';
 
 /**
@@ -170,4 +171,13 @@ export function demoAlbum(now: Date, songIds: string[]): Album {
     notes: 'Record at home over the winter.',
     releaseDate: dayKeyOf(new Date(now.getFullYear(), now.getMonth() + 3, 1)),
   };
+}
+
+/** The microphones Settings lists in the web preview, which has none of its own: one whose level can be set. */
+export function demoInputs(): InputInfo[] {
+  return [
+    { uid: 'Built-In Microphone', name: 'iPhone Microphone', kind: 'builtIn', stereo: true, current: true, gainSettable: false, gain: null },
+    { uid: 'Wired Microphone', name: 'Headset Microphone', kind: 'headset', stereo: false, current: false, gainSettable: false, gain: null },
+    { uid: 'USB-Scarlett', name: 'Scarlett Solo USB', kind: 'usb', stereo: false, current: false, gainSettable: true, gain: 0.6 },
+  ];
 }

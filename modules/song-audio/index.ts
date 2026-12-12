@@ -1,5 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 import type { NativeEffects } from '../../src/core/effects';
+import type { InputInfo, NativeInputOptions } from '../../src/core/recordingInput';
 import type { MasterPlan, MixMeasure } from '../../src/core/mixdown';
 import type { NativeSongReverb } from '../../src/core/songReverb';
 
@@ -129,6 +130,16 @@ export interface SongAudioNative {
   /** Starts sending the microphone for the tuner (`onSamples`). Does nothing while the transport runs. */
   startTuner(): Promise<void>;
   stopTuner(): Promise<void>;
+  /**
+   * The microphones the phone can record from now (Bluetooth ones aren't: using one would turn what's
+   * heard down to call quality). Sets the session's category to list them; doesn't start it.
+   */
+  inputs(): Promise<InputInfo[]>;
+  /**
+   * Which microphone records and how (src/core/recordingInput.ts `nativeInputOptions`). Kept, and
+   * applied each time the transport or the tuner starts.
+   */
+  setInputOptions(options: NativeInputOptions): Promise<void>;
   /** How loud the metronome and count-in click, 0 to 1. */
   setClickVolume(volume: number): Promise<void>;
   /** Playback `rate` (1 is real time) and pitch change in `cents`, from src/core/speed.ts `playbackSpeed`. Takes effect at once. */
@@ -144,8 +155,19 @@ export interface SongAudioNative {
   peaks(path: string, bucket: number): Promise<number[]>;
   route(): RouteReport;
   addListener(event: 'onLevel', listener: (e: { level: number }) => void): { remove(): void };
+  addListener(event: 'onMeters', listener: (e: MetersEvent) => void): { remove(): void };
   addListener(event: 'onStopped', listener: (e: { reason: StopReason }) => void): { remove(): void };
   addListener(event: 'onSamples', listener: (e: { samples: number[]; rate: number }) => void): { remove(): void };
+}
+
+/**
+ * Each track's loudest sample since the last report (by track id) and the whole mix's, 0 to 1, about
+ * 20 times a second while the transport runs. `done` comes once when it stops: the meters go blank.
+ */
+export interface MetersEvent {
+  levels: Record<string, number>;
+  mix: number;
+  done?: boolean;
 }
 
 /**

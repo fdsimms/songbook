@@ -18,12 +18,18 @@ synth.
 - **Undo and redo** every edit to a song (⌘Z and ⇧⌘Z on the Mac) while it's open. Recording isn't
   undone this way; delete the take instead.
 - **Too loud**: the meter says so while recording, and a take that clipped says where.
+- **Recording settings**: pick the microphone (the iPhone's own, a headset's or a USB interface;
+  Bluetooth ones aren't offered, since they turn what you hear down to phone-call quality), record in
+  stereo on the iPhone's own microphone, leave out the phone's processing for speech, and set the input
+  level where the microphone allows it. Recordings are 24-bit lossless.
 - **Write down the words** of a sung idea: speech recognition turns a take into lines to check and
   add to the lyrics. It runs on the device only; where the device can't do that, Tinpan says so
   rather than send the recording to Apple.
 - **Layers** put takes on tracks along a timeline. Record a new layer while the others play, with a
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
-  volume and left/right, and move, trim (drag an edge), fade in and out, or split a clip.
+  volume and left/right, and move, trim (drag an edge), fade in and out, or split a clip. While the
+  song plays, a meter under each track's buttons shows how loud it is, and one under the clock shows
+  the whole mix and says when it went over full volume.
 - **Volume** in dB, from silent up to +12 dB, so a quiet take can be brought up past how it was
   recorded. Turn on **Change over the song** to draw a volume line on the track's lane: tap to add a
   point, tap one to move it or change its level. It plays as drawn, in playback, Share mix, stems and

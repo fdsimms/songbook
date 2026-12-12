@@ -69,6 +69,36 @@ struct SongReverbRecord: Record {
   @Field var lastReflection: Double = 0.095
 }
 
+/// Which microphone records and how (src/core/recordingInput.ts `nativeInputOptions`): its id ('' for the
+/// phone's own choice), stereo, measurement mode, and the level set for each microphone by id.
+struct InputOptionsRecord: Record {
+  @Field var uid: String = ""
+  @Field var stereo: Bool = false
+  @Field var raw: Bool = false
+  @Field var gains: [String: Double] = [:]
+}
+
+/// One meter's loudest sample since its last report (`onMeters`). With nothing new heard since (a tap
+/// handed a long buffer), the report repeats the last one rather than dropping to silence for a moment.
+struct Meter {
+  private var peak: Float = 0
+  private var fresh = false
+  private var last: Double = 0
+
+  mutating func heard(_ p: Float) {
+    peak = fresh ? max(peak, p) : p
+    fresh = true
+  }
+
+  mutating func report() -> Double {
+    if fresh {
+      last = Double(min(1, peak))
+      fresh = false
+    }
+    return last
+  }
+}
+
 /// Apple's second reverb (`kAudioUnitSubType_Reverb2`), which, unlike `AVAudioUnitReverb`'s presets, has
 /// settings for how long it rings and how dark it is. Parameter ids from AudioUnitParameters.h
 /// (kReverb2Param_...), written as numbers as the dynamics processor's are: 0 dry/wet mix (%), 1 gain
@@ -446,7 +476,7 @@ struct ClickRecord: Record {
 /// Timeline times are seconds. Playback begins at `startAt` (the count-in is before the song's own
 /// position), so a node's sample time 0 is timeline time `startAt`.
 ///
-/// Recording goes to a temporary file in lossless ALAC (.m4a), or plain PCM (.caf) if the encoder
+/// Recording goes to a temporary file in 24-bit lossless ALAC (.m4a), or 24-bit PCM (.caf) if the encoder
 /// can't be made. JS moves it into the song's folder (src/core/library.ts `importRecording`).
 /// `stop` reports when the first sample arrived on the timeline and the latencies iOS reports, and
 /// `placeRecording` (timeline.ts) moves the take back by the delay.
@@ -507,16 +537,36 @@ public class SongAudioModule: Module {
   /// Set once a write to the recording fails (the device is full), so it's ended only once.
   private var writeFailed = false
 
+  /// Which microphone records and how, as `setInputOptions` last gave it; applied by `activateSession`.
+  private var inputOptions = InputOptionsRecord()
+  /// The choice `activateSession` last applied ("uid|stereo|raw"), so it's changed only when it changed.
+  private var appliedInput: String?
+  /// Until when (`Self.now()`, seconds) a configuration change is taken to be the one `activateSession`
+  /// just made, before the engine started: see the observer in `OnCreate`.
+  private var ownConfigUntil: Double = 0
+  /// Whether `activateSession` last turned the iPhone microphone's stereo on, so it's turned off only then.
+  private var stereoApplied = false
+
+  /// The meters (`onMeters`): what each chain's and the mix's taps heard since the last report, filled
+  /// on the taps' threads, sent from the sweep timer about 20 times a second.
+  private let meterLock = NSLock()
+  private var meterLevels: [String: Meter] = [:]
+  private var mixMeter = Meter()
+  private var metered: [AVAudioNode] = []
+  private var lastMetersAt: Double = 0
+
   public func definition() -> ModuleDefinition {
     Name("SongAudio")
 
     /// `onLevel` { level: 0...1 } about 20 times a second while recording, for the meter.
+    /// `onMeters` { levels: { trackId: 0...1 }, mix: 0...1, done? } about 20 times a second while the
+    /// transport runs: each track's and the whole mix's loudest sample lately. `done` once when it stops.
     /// `onStopped` { reason: "interrupted" | "route" | "storage" } when iOS stopped the transport itself,
   /// or a recording ran out of space; call
     /// `stop()` to collect any recording it ended.
     /// `onSamples` { samples, rate } about 12 times a second while the tuner is on: the latest
     /// `tunerWindow` samples of the microphone at `rate`.
-    Events("onLevel", "onStopped", "onSamples")
+    Events("onLevel", "onMeters", "onStopped", "onSamples")
 
     OnCreate {
       let center = NotificationCenter.default
@@ -527,7 +577,12 @@ public class SongAudioModule: Module {
       })
       // A route change (headphones in or out) reconfigures the hardware and stops the engine.
       self.observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: self.engine, queue: .main) { [weak self] _ in
-        self?.endByItself("route")
+        guard let self = self else { return }
+        // A change of microphone, stereo or mode that `activateSession` made just before starting is
+        // reported after the engine has started. A real change stops the engine before it's reported;
+        // that one has left it running, so it was the earlier, harmless one.
+        if self.engine.isRunning && Self.now() < self.ownConfigUntil { return }
+        self.endByItself("route")
       })
     }
 
@@ -582,6 +637,34 @@ public class SongAudioModule: Module {
       for m in mix { self.chains[m.trackId]?.apply(m) }
       self.songReverb?.apply(songReverb)
       self.moveSweeps()
+    }.runOnQueue(.main)
+
+    /// The microphones the phone can record from now (src/core/recordingInput.ts `InputInfo`). The
+    /// category is set first, so the list is what a recording would choose from; while the transport
+    /// or the tuner runs it's already set, and setting it again could change the mode mid-run.
+    /// Only the one in use can say whether its level can be set: iOS answers for the current input.
+    AsyncFunction("inputs") { () -> [[String: Any]] in
+      let session = AVAudioSession.sharedInstance()
+      if !self.running && !self.tuning { try? self.setCategory(session) }
+      let current = session.currentRoute.inputs.first?.uid
+      return (session.availableInputs ?? []).map { port in
+        let isCurrent = port.uid == current
+        let settable = isCurrent && session.isInputGainSettable
+        return [
+          "uid": port.uid,
+          "name": port.portName,
+          "kind": Self.inputKind(port.portType),
+          "stereo": port.dataSources?.contains { $0.supportedPolarPatterns?.contains(.stereo) == true } ?? false,
+          "current": isCurrent,
+          "gainSettable": settable,
+          "gain": settable ? (Double(session.inputGain) as Any) : (NSNull() as Any),
+        ]
+      }
+    }.runOnQueue(.main)
+
+    /// Which microphone records and how. Kept, and applied each time the transport or the tuner starts.
+    AsyncFunction("setInputOptions") { (options: InputOptionsRecord) in
+      self.inputOptions = options
     }.runOnQueue(.main)
 
     /// How loud the metronome and count-in click, 0 to 1. Takes effect at once, while playing too.
@@ -780,11 +863,66 @@ public class SongAudioModule: Module {
 
   private func activateSession() throws {
     let session = AVAudioSession.sharedInstance()
-    // Bluetooth A2DP lets AirPods play in full quality; the microphone is then the iPhone's own,
-    // which is better for singing than the headset's anyway.
-    try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+    let choice = "\(inputOptions.uid)|\(inputOptions.stereo)|\(inputOptions.raw)"
+    if choice != appliedInput { ownConfigUntil = Self.now() + 1.5 }
+    try setCategory(session)
     try? session.setPreferredIOBufferDuration(0.005)
     try session.setActive(true)
+    applyInput(session)
+    appliedInput = choice
+  }
+
+  /// Bluetooth A2DP lets AirPods play in full quality; the microphone is then the iPhone's own, which is
+  /// better for singing than the headset's anyway (and Bluetooth microphones aren't offered: HFP would
+  /// turn what's heard down to call quality). Measurement mode leaves out the processing for speech.
+  private func setCategory(_ session: AVAudioSession) throws {
+    try session.setCategory(.playAndRecord, mode: inputOptions.raw ? .measurement : .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+  }
+
+  /// The chosen microphone if it's plugged in (otherwise the phone's own choice), stereo on the iPhone's
+  /// own microphone, and the level set for the microphone in use where iOS lets it be set. Each is
+  /// best effort: a recording still goes ahead with what the phone would have used.
+  /// Unconfirmed without a device: that the stereo data source and orientation take effect when set
+  /// after activation, before the engine reads the input's format (Apple's stereo sample does it in
+  /// this order), and that `setPreferredDataSource(nil)` puts the microphone back as it was.
+  private func applyInput(_ session: AVAudioSession) {
+    let available = session.availableInputs ?? []
+    let chosen = available.first { $0.uid == inputOptions.uid }
+    try? session.setPreferredInput(chosen)
+    let inUse = chosen ?? session.currentRoute.inputs.first
+    if let builtIn = available.first(where: { $0.portType == .builtInMic }) {
+      if inputOptions.stereo, inUse?.portType == .builtInMic, let source = Self.stereoSource(builtIn) {
+        try? source.setPreferredPolarPattern(.stereo)
+        try? builtIn.setPreferredDataSource(source)
+        try? session.setPreferredInputOrientation(.portrait)
+        stereoApplied = true
+      } else if stereoApplied {
+        for source in builtIn.dataSources ?? [] where source.preferredPolarPattern == .stereo {
+          try? source.setPreferredPolarPattern(nil)
+        }
+        try? builtIn.setPreferredDataSource(nil)
+        stereoApplied = false
+      }
+    }
+    if session.isInputGainSettable, let uid = session.currentRoute.inputs.first?.uid, let gain = inputOptions.gains[uid] {
+      try? session.setInputGain(Float(max(0, min(1, gain))))
+    }
+  }
+
+  /// The iPhone microphone's data source that records in stereo, the front one where it can (the phone
+  /// held upright, screen toward you, as Settings says).
+  private static func stereoSource(_ port: AVAudioSessionPortDescription) -> AVAudioSessionDataSourceDescription? {
+    let sources = (port.dataSources ?? []).filter { $0.supportedPolarPatterns?.contains(.stereo) == true }
+    return sources.first { $0.orientation == .front } ?? sources.first
+  }
+
+  private static func inputKind(_ type: AVAudioSession.Port) -> String {
+    switch type {
+    case .builtInMic: return "builtIn"
+    case .headsetMic: return "headset"
+    case .usbAudio: return "usb"
+    default: return "other"
+    }
   }
 
   private func makeClick(frequency: Double, rate: Double, loud: Float) -> AVAudioPCMBuffer? {
@@ -864,6 +1002,7 @@ public class SongAudioModule: Module {
     self.running = true
     for (player, _, _) in clips { player.play(at: when) }
     clickPlayer.play(at: when)
+    startMeters()
     startSweeps()
   }
 
@@ -885,6 +1024,7 @@ public class SongAudioModule: Module {
     let timer = Timer(timeInterval: 0.01, repeats: true) { [weak self] _ in
       guard let self = self, self.running else { return }
       self.moveSweeps()
+      self.sendMeters()
     }
     // In the common modes, so scrolling a list doesn't pause the sweep.
     RunLoop.main.add(timer, forMode: .common)
@@ -896,11 +1036,82 @@ public class SongAudioModule: Module {
     sweepTimer = nil
   }
 
+  // MARK: - Meters
+
+  /// A tap on each track's chain, after its level, pan and volume line, and on the mix before speed and
+  /// key. Unconfirmed without a device: that a mixer node's tap hears it after its `outputVolume` (a
+  /// track's level); if the meters don't move with the volume slider, it's before. iOS may hand a tap
+  /// more than the 1024 frames asked for (about a tenth of a second), which only makes them steadier.
+  private func startMeters() {
+    stopMeters(report: false)
+    lastMetersAt = 0
+    for (id, chain) in chains where chain.output.engine != nil {
+      chain.output.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
+        self?.heard(buffer, on: id)
+      }
+      metered.append(chain.output)
+    }
+    if musicMixer.engine != nil {
+      musicMixer.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
+        self?.heard(buffer, on: nil)
+      }
+      metered.append(musicMixer)
+    }
+  }
+
+  /// Takes the taps off. `report` sends a last `onMeters` with `done`, so the meters go blank.
+  private func stopMeters(report: Bool) {
+    // Outside the lock: removing a tap waits for a tap call in progress, which may be waiting on it.
+    for node in metered where node.engine != nil { node.removeTap(onBus: 0) }
+    let had = !metered.isEmpty
+    metered = []
+    meterLock.lock()
+    meterLevels = [:]
+    mixMeter = Meter()
+    meterLock.unlock()
+    if report && had { sendEvent("onMeters", ["levels": [String: Double](), "mix": 0.0, "done": true]) }
+  }
+
+  private func heard(_ buffer: AVAudioPCMBuffer, on track: String?) {
+    let peak = Self.peak(of: buffer)
+    meterLock.lock()
+    if let id = track { meterLevels[id, default: Meter()].heard(peak) } else { mixMeter.heard(peak) }
+    meterLock.unlock()
+  }
+
+  private func sendMeters() {
+    let now = Self.now()
+    guard !metered.isEmpty, now - lastMetersAt >= 0.05 else { return }
+    lastMetersAt = now
+    meterLock.lock()
+    var levels: [String: Double] = [:]
+    for id in Array(meterLevels.keys) { levels[id] = meterLevels[id]!.report() }
+    let mix = mixMeter.report()
+    meterLock.unlock()
+    sendEvent("onMeters", ["levels": levels, "mix": mix])
+  }
+
+  /// Seconds on the host clock, for the meters' pace and `ownConfigUntil`.
+  static func now() -> Double {
+    AVAudioTime.seconds(forHostTime: mach_absolute_time())
+  }
+
+  /// The loudest sample in a buffer, over every channel.
+  static func peak(of buffer: AVAudioPCMBuffer) -> Float {
+    guard let data = buffer.floatChannelData else { return 0 }
+    var peak: Float = 0
+    for ch in 0..<Int(buffer.format.channelCount) {
+      for i in 0..<Int(buffer.frameLength) { peak = max(peak, abs(data[ch][i])) }
+    }
+    return peak
+  }
+
   /// Stops everything. Returns the finished recording, if one was going.
   @discardableResult
   private func stopTransport() -> [String: Any]? {
     let stoppedAt = position()
     stopSweeps()
+    stopMeters(report: true)
     for (player, _, _) in clips { player.stop() }
     clickPlayer.stop()
     if monitoring {
@@ -982,13 +1193,13 @@ public class SongAudioModule: Module {
       AVFormatIDKey: kAudioFormatAppleLossless,
       AVSampleRateKey: format.sampleRate,
       AVNumberOfChannelsKey: format.channelCount,
-      AVEncoderBitDepthHintKey: 16,
+      AVEncoderBitDepthHintKey: 24,
     ]
     let pcm: [String: Any] = [
       AVFormatIDKey: kAudioFormatLinearPCM,
       AVSampleRateKey: format.sampleRate,
       AVNumberOfChannelsKey: format.channelCount,
-      AVLinearPCMBitDepthKey: 16,
+      AVLinearPCMBitDepthKey: 24,
       AVLinearPCMIsFloatKey: false,
       AVLinearPCMIsBigEndianKey: false,
     ]
@@ -1039,11 +1250,8 @@ public class SongAudioModule: Module {
         failedNow = true
       }
     }
-    var peak: Float = 0
-    if let data = buffer.floatChannelData {
-      for i in 0..<Int(buffer.frameLength) { peak = max(peak, abs(data[0][i])) }
-    }
-    levelPeak = max(levelPeak, peak)
+    // Every channel, for a stereo recording.
+    levelPeak = max(levelPeak, Self.peak(of: buffer))
     let now = AVAudioTime.seconds(forHostTime: mach_absolute_time())
     var send: Float?
     if now - lastLevelAt >= 0.05 {
