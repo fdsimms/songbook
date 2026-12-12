@@ -3,7 +3,7 @@ import { DEFAULT_EFFECTS } from '../../src/core/effects';
 import { newSong, parseSong, serializeSong } from '../../src/core/song';
 import { DEFAULT_WHOLE_MIX, nativeWholeMix, NO_WHOLE_MIX, parseWholeMix, wholeMixOf, wholeMixSummary, wholeMixUsed, type WholeMix } from '../../src/core/wholeMix';
 
-const on: WholeMix = { eq: { ...DEFAULT_EFFECTS.eq, on: true, bass: -2, middle: 4, middleAt: 3000, treble: 2, lowCut: false }, glue: { on: true, amount: 0.25 } };
+const on: WholeMix = { eq: { ...DEFAULT_EFFECTS.eq, on: true, bass: -2, middle: 4, middleAt: 3000, treble: 2, lowCut: false }, glue: { on: true, amount: 0.25 }, width: { on: true, amount: 0.8 } };
 
 describe('parseWholeMix', () => {
   it('reads back what was written, through a song file', () => {
@@ -20,9 +20,10 @@ describe('parseWholeMix', () => {
 
   it('fills in what is missing or out of range with the defaults', () => {
     expect(parseWholeMix({})).toEqual(DEFAULT_WHOLE_MIX);
-    expect(parseWholeMix({ eq: { on: true, bass: 40, middleAt: 7 }, glue: { on: 'yes', amount: 3 } })).toEqual({
+    expect(parseWholeMix({ eq: { on: true, bass: 40, middleAt: 7 }, glue: { on: 'yes', amount: 3 }, width: { on: true, amount: 7 } })).toEqual({
       eq: { ...DEFAULT_EFFECTS.eq, on: true, bass: 12 },
       glue: { on: false, amount: 1 },
+      width: { on: true, amount: 2 },
     });
   });
 });
@@ -30,9 +31,13 @@ describe('parseWholeMix', () => {
 describe('wholeMixSummary', () => {
   it("says what's on, or that nothing is", () => {
     expect(wholeMixSummary({})).toBe('Nothing on the whole mix');
-    expect(wholeMixSummary({ wholeMix: on })).toBe('EQ and Glue on');
-    expect(wholeMixSummary({ wholeMix: { ...on, glue: { ...on.glue, on: false } } })).toBe('EQ on');
-    expect(wholeMixSummary({ wholeMix: { ...on, eq: { ...on.eq, on: false } } })).toBe('Glue on');
+    const off = { eq: { ...on.eq, on: false }, glue: { ...on.glue, on: false }, width: { ...on.width, on: false } };
+    expect(wholeMixSummary({ wholeMix: on })).toBe('EQ, Glue and Stereo width on');
+    expect(wholeMixSummary({ wholeMix: { ...on, width: off.width } })).toBe('EQ and Glue on');
+    expect(wholeMixSummary({ wholeMix: { ...off, eq: on.eq } })).toBe('EQ on');
+    expect(wholeMixSummary({ wholeMix: { ...off, glue: on.glue } })).toBe('Glue on');
+    expect(wholeMixSummary({ wholeMix: { ...off, width: on.width } })).toBe('Stereo width on');
+    expect(wholeMixUsed({ wholeMix: { ...off, width: on.width } })).toBe(true);
     expect(wholeMixUsed({})).toBe(false);
     expect(wholeMixUsed({ wholeMix: on })).toBe(true);
     expect(wholeMixOf({})).toBe(DEFAULT_WHOLE_MIX);
@@ -54,6 +59,8 @@ describe('nativeWholeMix', () => {
       glueGain: 2.1,
       glueAttack: 0.03,
       glueRelease: 0.15,
+      widthOn: true,
+      widthSides: 0.8,
     });
   });
 
@@ -65,9 +72,9 @@ describe('nativeWholeMix', () => {
     expect(strong.glueGain).toBeGreaterThan(gentle.glueGain);
   });
 
-  it('leaves Glue off stems and everything off a merge', () => {
-    expect(nativeWholeMix({ wholeMix: on }, 'stems')).toMatchObject({ eqOn: true, glueOn: false });
-    expect(nativeWholeMix({ wholeMix: on }, 'none')).toMatchObject({ eqOn: false, glueOn: false });
-    expect(NO_WHOLE_MIX).toMatchObject({ eqOn: false, glueOn: false });
+  it('leaves Glue and width off stems and everything off a merge', () => {
+    expect(nativeWholeMix({ wholeMix: on }, 'stems')).toMatchObject({ eqOn: true, glueOn: false, widthOn: false });
+    expect(nativeWholeMix({ wholeMix: on }, 'none')).toMatchObject({ eqOn: false, glueOn: false, widthOn: false });
+    expect(NO_WHOLE_MIX).toMatchObject({ eqOn: false, glueOn: false, widthOn: false });
   });
 });

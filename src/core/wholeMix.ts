@@ -1,25 +1,30 @@
 import { DEFAULT_EFFECTS, parseEffects } from './effects';
 import type { Song, TrackEffects } from './types';
+import { nativeWidth, parseWidth, WIDTH_START } from './width';
 
 /**
- * Effects on the whole mix: an EQ (the one a track has) and Glue, a slow, gentle compressor so the parts
- * move together. Every track and the song reverb go through them, the click doesn't, and Share mix sets
- * the loudness after them (src/core/mixdown.ts `masterPlan`). The engine's `WholeMixBus` only sets these
- * numbers on Apple's EQ and dynamics processor, the same two a track uses.
+ * Effects on the whole mix: an EQ (the one a track has), Glue, a slow, gentle compressor so the parts
+ * move together, and stereo width (src/core/width.ts). Every track and the song reverb go through them,
+ * the click doesn't, and Share mix sets the loudness after them (src/core/mixdown.ts `masterPlan`). The
+ * engine's `WholeMixBus` only sets these numbers on Apple's EQ and dynamics processor, the same two a
+ * track uses, and on its own width unit.
  */
 export interface WholeMix {
   eq: TrackEffects['eq'];
   /** `amount` 0 (gentle) to 1 (strong). */
   glue: { on: boolean; amount: number };
+  /** `amount` 0 (mono) to 2, with 1 as it was. */
+  width: TrackEffects['width'];
 }
 
-/** Both off, each set to where it starts when turned on. */
+/** All off, each set to where it starts when turned on. */
 export const DEFAULT_WHOLE_MIX: WholeMix = {
   eq: DEFAULT_EFFECTS.eq,
   glue: { on: false, amount: 0.5 },
+  width: { on: false, amount: WIDTH_START },
 };
 
-/** The song's whole-mix effects, or both off. */
+/** The song's whole-mix effects, or all off. */
 export function wholeMixOf(song: Pick<Song, 'wholeMix'>): WholeMix {
   return song.wholeMix ?? DEFAULT_WHOLE_MIX;
 }
@@ -30,25 +35,27 @@ export function parseWholeMix(raw: unknown): WholeMix | undefined {
   const r = raw as Record<string, unknown>;
   const glue = r.glue && typeof r.glue === 'object' ? (r.glue as Record<string, unknown>) : {};
   const amount = typeof glue.amount === 'number' && Number.isFinite(glue.amount) ? Math.min(1, Math.max(0, glue.amount)) : DEFAULT_WHOLE_MIX.glue.amount;
+  const width = r.width && typeof r.width === 'object' ? (r.width as Record<string, unknown>) : {};
   return {
     eq: parseEffects({ eq: r.eq }).eq,
     glue: { on: glue.on === true, amount },
+    width: { on: width.on === true, amount: parseWidth(width.amount, DEFAULT_WHOLE_MIX.width.amount) },
   };
 }
 
-/** Whether either is on, so the whole mix changes how the song sounds at all. */
+/** Whether any is on, so the whole mix changes how the song sounds at all. */
 export function wholeMixUsed(song: Pick<Song, 'wholeMix'>): boolean {
   const m = wholeMixOf(song);
-  return m.eq.on || m.glue.on;
+  return m.eq.on || m.glue.on || m.width.on;
 }
 
-/** What the Whole mix row on Layers says: what's on, or that nothing is. */
+/** What the Whole mix row on Layers says: what's on ("EQ, Glue and Stereo width on"), or that nothing is. */
 export function wholeMixSummary(song: Pick<Song, 'wholeMix'>): string {
   const m = wholeMixOf(song);
-  if (m.eq.on && m.glue.on) return 'EQ and Glue on';
-  if (m.eq.on) return 'EQ on';
-  if (m.glue.on) return 'Glue on';
-  return 'Nothing on the whole mix';
+  const on = [m.eq.on && 'EQ', m.glue.on && 'Glue', m.width.on && 'Stereo width'].filter((n): n is string => !!n);
+  if (on.length === 0) return 'Nothing on the whole mix';
+  const names = on.length === 1 ? on[0] : `${on.slice(0, -1).join(', ')} and ${on[on.length - 1]}`;
+  return `${names} on`;
 }
 
 /** The numbers modules/song-audio's whole mix takes: EQ as a track's (dB, Hz), Glue as Apple's dynamics processor (dB, seconds). */
@@ -65,6 +72,8 @@ export interface NativeWholeMix {
   glueGain: number;
   glueAttack: number;
   glueRelease: number;
+  widthOn: boolean;
+  widthSides: number;
 }
 
 /** Glue's attack and release, in seconds: slow enough to let a drum's hit through, back in time for the next. */
@@ -75,7 +84,8 @@ const GLUE_RELEASE = 0.15;
  * Where the whole mix goes: all of it on a mix of the song (playback, Share mix, a section's alarm
  * clip), the EQ alone on stems as in the mix, and nothing on a merge, which becomes a track and so goes
  * through the whole mix again when it plays. The EQ is the same on stems summed as on the mix; Glue
- * isn't, since it would answer to each stem's own loudest moments, so stems leave it out.
+ * isn't, since it would answer to each stem's own loudest moments, so stems leave it out. Width is left
+ * out of stems with it, so a stem is each part as it was placed, to be mixed again elsewhere.
  */
 export type WholeMixUse = 'mix' | 'stems' | 'none';
 
@@ -97,6 +107,7 @@ export function nativeWholeMix(song: Pick<Song, 'wholeMix'>, use: WholeMixUse): 
     glueGain: Math.round(-threshold * 0.2 * 10) / 10,
     glueAttack: GLUE_ATTACK,
     glueRelease: GLUE_RELEASE,
+    ...nativeWidth({ on: use === 'mix' && m.width.on, amount: m.width.amount }),
   };
 }
 

@@ -79,6 +79,9 @@ export interface Transport {
   /** Slower or in another key, for playing the song and takes (src/core/speed.ts). Not saved. */
   practice: Practice;
   setPractice(p: Practice): void;
+  /** Hear in mono (the whole mix panel): the song plays summed to mono while it's on. Not saved, never in Share mix. */
+  mono: boolean;
+  setMono(on: boolean): void;
   /**
    * Marks this moment: on the take playing, or (while recording) on the take being recorded, which
    * gets it when the recording is saved. Does nothing otherwise.
@@ -135,6 +138,7 @@ export function useTransport(args: {
   const [clicking, setClicking] = useState(false);
   const [takePosition, setTakePosition] = useState(0);
   const [practice, setPractice] = useState<Practice>(AS_RECORDED);
+  const [mono, setMono] = useState(false);
   const [marksMade, setMarksMade] = useState(0);
   // Run times of the moments marked while recording, for the take(s) the recording becomes.
   const pendingMarks = useRef<number[]>([]);
@@ -142,8 +146,8 @@ export function useTransport(args: {
   // The latest of everything, for callbacks that outlive a render (the poll, engine events).
   // The levels a track turned down under another needs (src/core/duck.ts), read as the song changes.
   const levels = useDuckLevels(song, storage);
-  const latest = useRef({ song, storage, settings, change, mode, practice, levels });
-  latest.current = { song, storage, settings, change, mode, practice, levels };
+  const latest = useRef({ song, storage, settings, change, mode, practice, levels, mono });
+  latest.current = { song, storage, settings, change, mode, practice, levels, mono };
   const target = useRef<Target | null>(null);
   /** The song's mix as the engine takes it: plugin settings files made absolute. */
   const mixWithPaths = (s: Song): NativeMix[] => {
@@ -326,12 +330,16 @@ export function useTransport(args: {
     }
   }, [engine, finish]);
 
-  /** Sets the engine's speed for what is about to play (`playbackSpeed`). */
+  /**
+   * Sets the engine's speed for what is about to play (`playbackSpeed`), and Hear in mono, which only
+   * the song played back hears: a take, the click and a recording stay as they are.
+   */
   const speedFor = useCallback(
     async (what: 'song' | 'take' | 'click' | 'record') => {
       if (!engine) return;
       const { rate, cents } = playbackSpeed(latest.current.practice, what);
       await engine.setSpeed(rate, cents);
+      await engine.setMono(what === 'song' && latest.current.mono);
     },
     [engine],
   );
@@ -592,6 +600,14 @@ export function useTransport(args: {
     void engine.setSpeed(rate, cents);
   }, [engine, mode, practice]);
 
+  // Hear in mono reaches the engine while the song plays, and is let go once it stops, since the engine
+  // is the whole app's and nothing else that plays sets it.
+  useEffect(() => {
+    if (!engine) return;
+    if (mode === 'stopped') void engine.setMono(false).catch(() => {});
+    else if (mode === 'playing' && playing.current?.kind === 'song') void engine.setMono(mono).catch(() => {});
+  }, [engine, mode, mono]);
+
   // A click volume change reaches the engine while it plays.
   useEffect(() => {
     if (!engine || mode === 'stopped') return;
@@ -647,6 +663,8 @@ export function useTransport(args: {
     takePosition,
     practice,
     setPractice,
+    mono,
+    setMono,
     mark,
     marksMade,
     recordingTrack,

@@ -256,6 +256,8 @@ export interface TrackEffects {
    * rings at the cutoff), and `sweep` the bars it takes to sweep down from the brightness and back (0 holds still).
    */
   filter: { on: boolean; brightness: number; resonance: number; sweep: number };
+  /** How far apart left and right are, `amount` 0 (mono) to 2, with 1 as recorded (src/core/width.ts). */
+  width: { on: boolean; amount: number };
 }
 
 /**
@@ -338,7 +340,7 @@ export interface Song {
   /** The reverb every track can send to (`Track.songReverbSend`), so they sound like one room (src/core/songReverb.ts). Absent is the default space. */
   songReverb?: ReverbSpace;
   /** Effects on the whole mix, after every track and the song reverb (src/core/wholeMix.ts). Absent is none. */
-  wholeMix?: { eq: TrackEffects['eq']; glue: { on: boolean; amount: number } };
+  wholeMix?: { eq: TrackEffects['eq']; glue: { on: boolean; amount: number }; width: TrackEffects['width'] };
   createdAt: string;
   updatedAt: string;
 }

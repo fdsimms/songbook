@@ -44,7 +44,8 @@ synth.
   a wait before it starts and its tone), echo timed to the song's tempo, EQ (bass, a middle band at
   300 Hz, 1 kHz or 3 kHz, treble and a low cut for rumble), compression with a fast, medium or slow
   attack and release, a de-esser that turns down sharp "s" sounds, a gate that silences the gaps between phrases, distortion (fuzz, lo-fi, radio or
-  robot) and a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song. They never change the recordings, and
+  robot), a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song, and stereo width, which
+  spreads left and right further apart or draws them together (a stereo recording, or the reverb and echo on one from a single microphone). They never change the recordings, and
   they're heard in playback, Share mix and wired headphones while recording onto the track.
   The Order list at the top of a track's effects shows what's on, plugins included, in the order
   it plays, and moves any of them earlier or later (compression before an amp plugin, say, or EQ
@@ -55,8 +56,10 @@ synth.
   in playback, Share mix, stems "As in the mix" and Merge tracks.
 - **Song reverb**: one reverb every track can send some of itself to, so the parts sound like they
   were played in one room. Its row is under the tracks in Layers, with how much of each track goes to it.
-- **Whole mix**: an EQ and Glue, a gentle compressor, on every track at once, after the song reverb
-  and before Share mix sets the loudness. Its row is under Song reverb in Layers.
+- **Whole mix**: an EQ, Glue (a gentle compressor) and stereo width on every track at once, after the
+  song reverb and before Share mix sets the loudness. Its row is under Song reverb in Layers. Hear in mono
+  there plays the song in mono while it's on, to check nothing disappears on one speaker; it isn't saved
+  and Share mix stays stereo.
 - **Comping**: make one part from the best bits of several recordings of it. Tap the number by a
   track's name to see its recordings as lanes under it (every pass of a loop recording, and anything
   recorded over since), then drag across one to use it for that stretch, or tap for the whole bar.

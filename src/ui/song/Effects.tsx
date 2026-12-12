@@ -31,9 +31,11 @@ import {
   withReverbKind,
 } from '../../core/effects';
 import { DE_ESS_AT, DE_ESS_HINT } from '../../core/deess';
+import { WIDTH_MOST, widthName } from '../../core/width';
 import type { DistortionKind, ReverbSpace, Track, TrackEffects } from '../../core/types';
 import { Body, Label, Segmented, Slider, Switch } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
+import { WidthPicture } from './WidthPicture';
 
 /**
  * A track's effects, in its panel on Layers: reverb, echo, EQ, compression, a de-esser, a gate, distortion and a filter, each with a
@@ -136,6 +138,13 @@ export function TrackEffectsEditor({
         </Body>
       </Effect>
 
+      <StereoWidthEffect
+        width={e.width}
+        pan={track.pan}
+        hint="Spreads the track's left and right further apart, or draws them together. A recording from one microphone has no left and right of its own, so then only its reverb and echo change."
+        onChange={(changes) => set('width', changes)}
+      />
+
       <Body soft>Effects don't change the recordings. They're heard when the song plays, in Share mix, and in wired headphones while recording onto this track.</Body>
     </View>
   );
@@ -189,6 +198,31 @@ export function strength(v: number): string {
   return v < 0.34 ? 'Gentle' : v < 0.67 ? 'Medium' : 'Strong';
 }
 
+/** Stereo width (src/core/width.ts), on a track and on the whole mix: off until turned on, then the picture, the slider and `hint`. */
+export function StereoWidthEffect({
+  width,
+  pan,
+  hint,
+  onChange,
+}: {
+  width: TrackEffects['width'];
+  /** Where the track sits between left and right (the whole mix is centered). */
+  pan: number;
+  hint: string;
+  onChange: (changes: Partial<TrackEffects['width']>) => void;
+}) {
+  // The picture follows the slider while it moves; the setting is saved once it's let go.
+  const [moving, setMoving] = useState(width.amount);
+  useEffect(() => setMoving(width.amount), [width.amount]);
+  return (
+    <Effect title="Stereo width" on={width.on} onToggle={(on) => onChange({ on })}>
+      <WidthPicture width={moving} pan={pan} />
+      <Level label="Width" value={width.amount} max={WIDTH_MOST} shown={widthName} onMove={setMoving} onDone={(amount) => onChange({ amount: Math.abs(amount - 1) < 0.03 ? 1 : amount })} />
+      <Body soft>{hint}</Body>
+    </Effect>
+  );
+}
+
 /** The EQ's settings, as a track has them and as the whole mix has them (WholeMixPanel.tsx). */
 export function EqControls({ eq, onChange }: { eq: TrackEffects['eq']; onChange: (changes: Partial<TrackEffects['eq']>) => void }) {
   return (
@@ -216,7 +250,7 @@ export function Effect({ title, on, onToggle, children }: { title: string; on: b
   );
 }
 
-function Toggle({ title, on, onToggle, strong }: { title: string; on: boolean; onToggle: (on: boolean) => void; strong?: boolean }) {
+export function Toggle({ title, on, onToggle, strong }: { title: string; on: boolean; onToggle: (on: boolean) => void; strong?: boolean }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
@@ -233,6 +267,7 @@ export function Level({
   min = 0,
   max = 1,
   shown,
+  onMove,
   onDone,
 }: {
   label: string;
@@ -240,6 +275,8 @@ export function Level({
   min?: number;
   max?: number;
   shown: (v: number) => string;
+  /** While the slider moves, for something shown beside it to follow. */
+  onMove?: (v: number) => void;
   onDone: (v: number) => void;
 }) {
   const c = useColors();
@@ -251,7 +288,17 @@ export function Level({
         <SubLabel>{label}</SubLabel>
         <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{shown(v)}</Text>
       </View>
-      <Slider label={label} value={v} min={min} max={max} onChange={setV} onDone={onDone} />
+      <Slider
+        label={label}
+        value={v}
+        min={min}
+        max={max}
+        onChange={(next) => {
+          setV(next);
+          onMove?.(next);
+        }}
+        onDone={onDone}
+      />
     </View>
   );
 }

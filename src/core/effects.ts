@@ -1,6 +1,7 @@
 import { DE_ESS_AT, deEssSettings } from './deess';
 import { hasPluginsOn, PLUGIN_TAIL } from './plugins';
 import type { CompressionAttack, CompressionRelease, DeEssAt, DistortionKind, EqMiddleAt, ReverbKind, ReverbSpace, Track, TrackEffects } from './types';
+import { nativeWidth, parseWidth, WIDTH_START } from './width';
 
 /**
  * A track's effects: reverb, echo, EQ, compression, a de-esser, a gate, distortion and a filter, applied to everything on the track as it plays
@@ -163,6 +164,7 @@ export const DEFAULT_EFFECTS: TrackEffects = {
   gate: { on: false, below: -50 },
   distortion: { on: false, kind: 'fuzz', amount: 0.5 },
   filter: { on: false, brightness: 0.5, resonance: 0.4, sweep: 0 },
+  width: { on: false, amount: WIDTH_START },
 };
 
 const unit = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback);
@@ -182,6 +184,7 @@ export function parseEffects(raw: unknown): TrackEffects {
   const gate = obj(r.gate);
   const dist = obj(r.distortion);
   const filter = obj(r.filter);
+  const width = obj(r.width);
   const d = DEFAULT_EFFECTS;
   const db = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(EQ_RANGE, Math.max(-EQ_RANGE, v)) : 0);
   return {
@@ -220,6 +223,7 @@ export function parseEffects(raw: unknown): TrackEffects {
       resonance: unit(filter.resonance, d.filter.resonance),
       sweep: SWEEP_BARS.includes(filter.sweep as number) ? (filter.sweep as number) : d.filter.sweep,
     },
+    width: { on: flag(width.on, false), amount: parseWidth(width.amount, d.width.amount) },
   };
 }
 
@@ -231,7 +235,7 @@ export function effectsOf(track: Pick<Track, 'effects'>): TrackEffects {
 /** Whether any effect is on for the track, pitch correction and plugins included. */
 export function hasEffects(track: Track): boolean {
   const e = effectsOf(track);
-  return !!track.tune?.on || hasPluginsOn(track) || e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.deEsser.on || e.gate.on || e.distortion.on || e.filter.on;
+  return !!track.tune?.on || hasPluginsOn(track) || e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.deEsser.on || e.gate.on || e.distortion.on || e.filter.on || e.width.on;
 }
 
 /** Seconds between echoes: `beats` at the song's tempo (or 120 BPM without one), at most 2 seconds. */
@@ -311,6 +315,9 @@ export interface NativeEffects {
   filterFrequency: number;
   /** How wide the filter's peak at the cutoff is, in octaves: narrower rings more. */
   filterBandwidth: number;
+  /** Stereo width (src/core/width.ts `nativeWidth`). */
+  widthOn: boolean;
+  widthSides: number;
   /**
    * Seconds for one sweep of the filter, down and back up; 0 holds it at `filterFrequency`. While
    * sweeping, the cutoff at each moment is `sweepFrequency`, which the engine works out the same way.
@@ -436,6 +443,7 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
     filterSweepPeriod: e.filter.sweep > 0 ? Math.round(sweepPeriod(e.filter.sweep, bpm, beatsPerBar) * 1000) / 1000 : 0,
     filterSweepLow: Math.round(Math.max(FILTER_LOWEST, filterFrequency(e.filter.brightness) / Math.pow(2, SWEEP_DEPTH))),
     filterBandwidth: Math.round(FILTER_WIDEST * Math.pow(FILTER_NARROWEST / FILTER_WIDEST, e.filter.resonance) * 1000) / 1000,
+    ...nativeWidth(e.width),
   };
 }
 

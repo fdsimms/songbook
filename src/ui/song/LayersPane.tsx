@@ -389,7 +389,7 @@ export function LayersPane({
           ) : selection?.kind === 'songReverb' ? (
             <SongReverbPanel song={song} change={change} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'wholeMix' ? (
-            <WholeMixPanel song={song} change={change} onDone={() => setSelection(null)} />
+            <WholeMixPanel song={song} change={change} mono={transport.mono} onMono={transport.setMono} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'merge' ? (
             <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
           ) : selectedSection ? (
