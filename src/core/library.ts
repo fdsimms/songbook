@@ -8,6 +8,7 @@ import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './so
 import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
 import { trashedFile } from './trash';
+import { parseInputGains } from './recordingInput';
 import { DEFAULT_APPEARANCE, parseAppearance } from './appearance';
 import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types';
 
@@ -87,6 +88,10 @@ export const DEFAULT_SETTINGS: Settings = {
   metronome: true,
   clickVolume: 1,
   monitor: false,
+  input: null,
+  stereo: false,
+  rawInput: false,
+  inputGains: {},
   syllables: false,
   stresses: false,
   chordView: 'chords',
@@ -122,6 +127,10 @@ export function parseSettings(text: string | null): Settings {
       metronome: typeof raw.metronome === 'boolean' ? raw.metronome : DEFAULT_SETTINGS.metronome,
       clickVolume: typeof raw.clickVolume === 'number' ? Math.max(0, Math.min(1, raw.clickVolume)) : DEFAULT_SETTINGS.clickVolume,
       monitor: typeof raw.monitor === 'boolean' ? raw.monitor : DEFAULT_SETTINGS.monitor,
+      input: typeof raw.input === 'string' && raw.input !== '' ? raw.input : DEFAULT_SETTINGS.input,
+      stereo: typeof raw.stereo === 'boolean' ? raw.stereo : DEFAULT_SETTINGS.stereo,
+      rawInput: typeof raw.rawInput === 'boolean' ? raw.rawInput : DEFAULT_SETTINGS.rawInput,
+      inputGains: parseInputGains(raw.inputGains),
       syllables: typeof raw.syllables === 'boolean' ? raw.syllables : DEFAULT_SETTINGS.syllables,
       stresses: typeof raw.stresses === 'boolean' ? raw.stresses : DEFAULT_SETTINGS.stresses,
       chordView: raw.chordView === 'shapes' || raw.chordView === 'numbers' ? raw.chordView : DEFAULT_SETTINGS.chordView,

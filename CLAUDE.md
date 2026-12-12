@@ -85,7 +85,7 @@ PR descriptions included (code comments are exempt). One fact per line: no " · 
 ```
 src/core     the model (types.ts), the share inbox (inbox.ts), the rummage bin of loose lines and recordings (scraps.ts), changes to a
              song (song.ts), the timeline (timeline.ts: clips, fades, the metronome, tap tempo), punching in (punch.ts), a track's
-             effects (effects.ts), the reverb every track can send to (songReverb.ts), mixing down, stems and merging tracks (mixdown.ts), how loud a mix is in LUFS (loudness.ts), a track's volume in dB and its volume line (volume.ts), searching and sorting the song list (search.ts),
+             effects (effects.ts), the reverb every track can send to (songReverb.ts), mixing down, stems and merging tracks (mixdown.ts), how loud a mix is in LUFS (loudness.ts), the meters on the Layers tab (meters.ts), which microphone records and how (recordingInput.ts), a track's volume in dB and its volume line (volume.ts), searching and sorting the song list (search.ts),
              lyrics following playback (follow.ts), speed and key (speed.ts), the tuner (tuner.ts), marks on a take (marks.ts),
              synth versions and pads (synth.ts, its audio carried as base64 PCM by pcm.ts), deleted takes (trash.ts), undo
              (history.ts), comparing takes (compare.ts), clipping (levels.ts), a take written down as lyrics (transcript.ts),
@@ -99,7 +99,7 @@ src/core     the model (types.ts), the share inbox (inbox.ts), the rummage bin o
              light or dark, font and text size settings (appearance.ts). Pure
              TypeScript, tested.
 src/state    storage and settings (storage.ts, AppState.tsx), a song bound to its file (useSong.ts),
-             the transport bound to the engine (useTransport.ts), writing down a take (transcribe.ts), making a synth
+             the transport bound to the engine (useTransport.ts), the Layers tab's meters (meters.ts), the microphone settings handed to the engine (useInputOptions.ts), writing down a take (transcribe.ts), making a synth
              version or a pad (synth.ts), waveforms (peaks.ts), keyboard shortcuts (keyCommands.ts), "Record an idea" from
              outside the app (useRecordRequests.ts), the rummage bin and recording into it (useScraps.ts), the tuner
              (useTuner.ts), Share mix and stems (share.ts), merging tracks (mergeTracks.ts), setlists and albums (useSetlists.ts, useAlbums.ts,
@@ -109,9 +109,9 @@ src/state    storage and settings (storage.ts, AppState.tsx), a song bound to it
 src/ui       screens/ (Songs, Song, Scraps, Settings, FontSettings, Deleted, AlbumsAndSetlists with Albums and Setlists as its
              tabs, Album, Setlist, Perform, EarTraining), album/ (cover art, release date), ear/ (its drills), song/ (the Lyrics,
              Takes and Layers panes, SongDetails, Sections, RhymePanel, ScrapsPanel, ChordSheet, LineVersions, Learn, Practice
-             for speed and key, Tuner, MergePanel, SharePanel, TakeMarks, WriteDown, SynthVersion, SongAlbums), MoreMenu.tsx, kit.tsx (shared
+             for speed and key, LayerMeters, Tuner, MergePanel, SharePanel, TakeMarks, WriteDown, SynthVersion, SongAlbums), MoreMenu.tsx, kit.tsx (shared
              pieces), theme.ts (every color and size), ScreenHeader.tsx (the back button, big title and a song's colored band),
-             SongTile.tsx and LatestSongCard.tsx, AppFont.tsx (the font, light or dark and text size, applied to every Text)
+             SongTile.tsx and LatestSongCard.tsx, RecordingGroup.tsx (Settings' microphone choices), AppFont.tsx (the font, light or dark and text size, applied to every Text)
 src/app      routes, each a thin wrapper around a screen
 modules/     song-audio (AVAudioEngine: playback, recording, monitoring, mixdown, cutting a file, speed and key,
              a take's samples handed to TypeScript and written back;
@@ -189,7 +189,7 @@ the engine's `readSamples` and `writeSamples` only hand a take's samples over an
 says what plays slower or shifted (never a recording) and the engine's time-pitch only applies it, with
 its position moving at that rate. Speech recognition only reports words and their times; the lines are
 `transcriptLines`. The tuner only sends microphone samples; the pitch is `detectPitch` (src/core/tuner.ts).
-Share mix, stems and merging tracks only render with the gain and limiter they're given (`masterPlan`, `mergeGain`), and only measure what they render: the loudness is `integratedLoudness`. A track's volume line too: the engine only follows `lineDbAt` (src/core/volume.ts) as the timeline moves, in song time, so a mix of a section or a merge tells it the song time it starts at. Keep it that way: a decision in Swift is one nothing here can test.
+Share mix, stems and merging tracks only render with the gain and limiter they're given (`masterPlan`, `mergeGain`), and only measure what they render: the loudness is `integratedLoudness`. A track's volume line too: the engine only follows `lineDbAt` (src/core/volume.ts) as the timeline moves, in song time, so a mix of a section or a merge tells it the song time it starts at. The meters only report each track's and the mix's loudest sample; the bar, its peak mark and "went over" are `meters.ts`. The microphone, stereo, measurement mode and level are chosen in `recordingInput.ts`, and the engine applies them where the phone allows. Keep it that way: a decision in Swift is one nothing here can test.
 
 - **Timeline time is seconds from the song's start.** Playback starts at `startAt`, which is before
   `from` by the count-in, so it can be negative.

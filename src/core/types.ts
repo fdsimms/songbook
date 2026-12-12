@@ -308,6 +308,14 @@ export interface Settings {
   clickVolume: number;
   /** Hear the microphone in headphones while recording (wired ones only, `shouldMonitor`). */
   monitor: boolean;
+  /** The microphone to record from (iOS's id for it), or null for the phone's own choice (src/core/recordingInput.ts). */
+  input: string | null;
+  /** Record in stereo where the microphone can (the iPhone's own). */
+  stereo: boolean;
+  /** Record without the phone's processing for speech (iOS's measurement mode). */
+  rawInput: boolean;
+  /** The level set for each microphone, 0 to 1, by its id; one not listed keeps the phone's own. */
+  inputGains: Record<string, number>;
   /** Show how many syllables each line of lyrics has (src/core/words.ts). */
   syllables: boolean;
   /** Show which syllables of each line are stressed (src/core/words.ts `lineStresses`). */

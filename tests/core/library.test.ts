@@ -112,6 +112,16 @@ describe('parseSettings', () => {
     });
   });
 
+  it('keeps the microphone settings', () => {
+    expect(parseSettings(JSON.stringify({ input: 'USB-1', stereo: true, rawInput: true, inputGains: { 'USB-1': 0.4, loud: 3, bad: 'x' } }))).toMatchObject({
+      input: 'USB-1',
+      stereo: true,
+      rawInput: true,
+      inputGains: { 'USB-1': 0.4, loud: 1 },
+    });
+    expect(parseSettings(JSON.stringify({ input: '', inputGains: [1] }))).toMatchObject({ input: null, inputGains: {} });
+  });
+
   it('keeps how Share mix and stems come out', () => {
     expect(parseSettings(JSON.stringify({ mixLoudness: 'loud', mixLossless: true, stemSound: 'dry' }))).toMatchObject({ mixLoudness: 'loud', mixLossless: true, stemSound: 'dry' });
     expect(parseSettings(JSON.stringify({ mixLoudness: 'deafening', stemSound: 'wet' }))).toMatchObject({ mixLoudness: 'streaming', stemSound: 'mix' });

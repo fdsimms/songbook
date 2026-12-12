@@ -22,6 +22,7 @@ import { Waveform } from '../Waveform';
 import { TrackEffectsEditor } from './Effects';
 import { hasEffects } from '../../core/effects';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
+import { MixMeter, TrackMeter } from './LayerMeters';
 import { Meter } from './TakesPane';
 import type { Change } from '../../state/useSong';
 
@@ -441,6 +442,7 @@ function TrackHeader({
           )}
         </View>
       </View>
+      <TrackMeter trackId={track.id} color={color} />
     </View>
   );
 }
@@ -931,7 +933,7 @@ function LayerTransport({
           fallback={recording ? '■' : '●'}
         />
       </View>
-      {recording ? <Meter level={transport.level} tooLoud={transport.tooLoud} /> : null}
+      {recording ? <Meter level={transport.level} tooLoud={transport.tooLoud} /> : running ? <MixMeter /> : null}
       {!running ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           <Icon name="record.circle" color={c.record} size={12} fallback="●" />
