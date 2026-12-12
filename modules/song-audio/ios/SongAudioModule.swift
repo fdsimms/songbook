@@ -55,9 +55,10 @@ struct MixRecord: Record {
   @Field var deEssRatio: Double = 4
   @Field var deEssAttack: Double = 0.001
   @Field var deEssRelease: Double = 0.06
-  /// The gate: downward expansion under `gateThreshold` dB by `gateRatio` (1 is off).
+  /// The gate: a dynamics processor of its own, expanding downward under `gateThreshold` dB by `gateRatio`.
+  @Field var gateOn: Bool = false
   @Field var gateThreshold: Double = -50
-  @Field var gateRatio: Double = 1
+  @Field var gateRatio: Double = 20
   @Field var distortionOn: Bool = false
   @Field var distortionPreset: String = "multiDistortedSquared"
   @Field var distortionMix: Double = 50
@@ -66,8 +67,11 @@ struct MixRecord: Record {
   @Field var filterBandwidth: Double = 1
   @Field var filterSweepPeriod: Double = 0
   @Field var filterSweepLow: Double = 150
-  /// Its effect plugins, in the order they play, before the effects (src/core/plugins.ts `nativePlugins`).
+  /// Its effect plugins (src/core/plugins.ts `nativePlugins`), wired in where `order` puts them.
   @Field var plugins: [PluginRecord] = []
+  /// Every step of the chain in the order it plays (src/core/effectOrder.ts `effectOrderOf`): effects by
+  /// name, plugins as `plugin:` and their id. Empty is the usual order (`TrackChain.usualSteps`).
+  @Field var order: [String] = []
 }
 
 /// The song reverb, from src/core/songReverb.ts `nativeSongReverb`: off when no track sends to it, and
@@ -193,13 +197,7 @@ struct WholeMixRecord: Record {
 final class WholeMixBus {
   let input = AVAudioMixerNode()
   let eq = AVAudioUnitEQ(numberOfBands: 4)
-  let glue = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
-    componentType: kAudioUnitType_Effect,
-    componentSubType: kAudioUnitSubType_DynamicsProcessor,
-    componentManufacturer: kAudioUnitManufacturer_Apple,
-    componentFlags: 0,
-    componentFlagsMask: 0
-  ))
+  let glue = TrackChain.dynamics()
 
   init(engine: AVAudioEngine, format: AVAudioFormat, destination: AVAudioMixerNode) {
     for node in [input, eq, glue] { engine.attach(node) }
@@ -263,7 +261,8 @@ final class SongReverbBus {
 
 /// One track's path to the output: its clips (and the microphone, when monitoring onto it) sum into
 /// `input`, then go through its plugins that are on and open (`setPlugins`), each followed by a mixer
-/// that turns its sound back into the chain's format, then EQ, compression (and the gate), distortion, the filter, echo and reverb, then
+/// that turns its sound back into the chain's format, and its effects (EQ, the gate, compression, the
+/// de-esser, distortion, the filter, echo and reverb), all in the order `MixRecord.order` gives (`rewire`), then
 /// `trim` and `output` for its level and pan, into `destination` (the transport's music mixer, or an
 /// export's main mixer), and from `output` through `send` into the song reverb as well.
 /// Every effect is always in place and bypassed while off, so turning one on while playing needs no
@@ -271,14 +270,10 @@ final class SongReverbBus {
 final class TrackChain {
   let input = AVAudioMixerNode()
   let eq = AVAudioUnitEQ(numberOfBands: 4)
-  let compressor = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
-    componentType: kAudioUnitType_Effect,
-    componentSubType: kAudioUnitSubType_DynamicsProcessor,
-    componentManufacturer: kAudioUnitManufacturer_Apple,
-    componentFlags: 0,
-    componentFlagsMask: 0
-  ))
-  /// Turns down sharp "s" sounds (DeEsser.swift), after compression so it hears the evened-out voice.
+  let compressor = TrackChain.dynamics()
+  /// Another dynamics processor, set to expand downward only.
+  let gate = TrackChain.dynamics()
+  /// Turns down sharp "s" sounds (DeEsser.swift).
   let deEsser = DeEsserUnit.make()
   let distortion = AVAudioUnitDistortion()
   /// A synth's resonant low-pass, as one band of its own (the EQ above is bypassed as a whole).
@@ -309,7 +304,29 @@ final class TrackChain {
   /// Whether anything on the track changes with the timeline (`follow(at:)`).
   var moving: Bool { sweeping || hasLine }
 
-  var nodes: [AVAudioNode] { [input, eq, compressor, deEsser, distortion, filter, echo, reverb, trim, output, send] }
+  var nodes: [AVAudioNode] { [input, eq, gate, compressor, deEsser, distortion, filter, echo, reverb, trim, output, send] }
+
+  /// The effects by the names `order` uses.
+  private var effects: [String: AVAudioNode] {
+    ["eq": eq, "gate": gate, "compression": compressor, "deEsser": deEsser, "distortion": distortion, "filter": filter, "echo": echo, "reverb": reverb]
+  }
+
+  /// The usual order of the effects, after the plugins: src/core/effectOrder.ts `EFFECT_STEPS`. Change one, change the other.
+  static let usualSteps = ["eq", "gate", "compression", "deEsser", "distortion", "filter", "echo", "reverb"]
+
+  /// The order the chain plays in, as `apply` last set it (empty is the usual order).
+  private var order: [String] = []
+
+  /// Apple's dynamics processor: a track's compressor and gate, and the whole mix's Glue.
+  static func dynamics() -> AVAudioUnitEffect {
+    AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+      componentType: kAudioUnitType_Effect,
+      componentSubType: kAudioUnitSubType_DynamicsProcessor,
+      componentManufacturer: kAudioUnitManufacturer_Apple,
+      componentFlags: 0,
+      componentFlagsMask: 0
+    ))
+  }
 
   /// Its plugins in the order they play (`setPlugins`), and the engine and format they're wired in with.
   private(set) var plugins: [PluginSlot] = []
@@ -317,21 +334,14 @@ final class TrackChain {
   private let format: AVAudioFormat
   /// Told when a plugin couldn't be opened (its id and why), or opened (nil): set for playback only.
   var reported: ((String, String?) -> Void)?
-  /// The plugins wired in now, in order (input straight to EQ when none).
-  private var wired: [ObjectIdentifier] = []
+  /// What's wired in now, in order: each effect's name, and each plugin heard as its slot (`rewire`).
+  private var wired: [String] = []
 
   init(engine: AVAudioEngine, format: AVAudioFormat, destination: AVAudioMixerNode, songReverb: SongReverbBus) {
     self.engine = engine
     self.format = format
     for node in nodes { engine.attach(node) }
-    engine.connect(input, to: eq, format: format)
-    engine.connect(eq, to: compressor, format: format)
-    engine.connect(compressor, to: deEsser, format: format)
-    engine.connect(deEsser, to: distortion, format: format)
-    engine.connect(distortion, to: filter, format: format)
-    engine.connect(filter, to: echo, format: format)
-    engine.connect(echo, to: reverb, format: format)
-    engine.connect(reverb, to: trim, format: format)
+    // From input to trim is `rewire`'s, in the usual order until `apply` gives another.
     engine.connect(trim, to: output, format: format)
     // To the mix and to the song reverb at once.
     engine.connect(output, to: [
@@ -348,6 +358,9 @@ final class TrackChain {
     trim.bands[0].bypass = true
     trim.bypass = false
     trim.globalGain = 0
+    gate.bypass = true
+    compressor.bypass = true
+    rewire()
   }
 
   func detach(from engine: AVAudioEngine) {
@@ -462,31 +475,45 @@ final class TrackChain {
     }
   }
 
-  /// Wires input, the plugins that are on and open, then EQ. Unconfirmed without a build: that changing
-  /// these connections while the engine runs (a plugin switched on mid-song) is heard as no more than a
-  /// moment's gap. AVAudioEngine allows connections to change while it runs; how it sounds isn't known.
+  /// Wires input, the effects and the plugins that are on and open, in `order`, then trim. Unconfirmed
+  /// without a build: that changing these connections while the engine runs (a plugin switched on
+  /// mid-song, a step moved in the Order list) is heard as no more than a moment's gap. AVAudioEngine
+  /// allows connections to change while it runs; how it sounds isn't known.
   private func rewire() {
     guard let engine = engine else { return }
+    let steps = order.isEmpty ? plugins.map { "plugin:" + $0.id } + Self.usualSteps : order
+    let heard = steps.compactMap { step -> String? in
+      if effects[step] != nil { return step }
+      guard let slot = plugins.first(where: { "plugin:" + $0.id == step }), slot.on, slot.unit != nil, slot.formats != nil else { return nil }
+      return "\(step) \(ObjectIdentifier(slot).hashValue)"
+    }
     // Only when what's wired changes: `setMix` calls this on every volume drag.
-    let heard = plugins.filter { $0.on && $0.unit != nil && $0.formats != nil }.map { ObjectIdentifier($0) }
     if heard == wired { return }
     wired = heard
     engine.disconnectNodeOutput(input)
+    for node in effects.values { engine.disconnectNodeOutput(node) }
     for slot in plugins {
       if let unit = slot.unit, unit.engine != nil { engine.disconnectNodeOutput(unit) }
       if slot.after.engine != nil { engine.disconnectNodeOutput(slot.after) }
     }
     var last: AVAudioNode = input
-    for slot in plugins where slot.on {
-      guard let unit = slot.unit, let formats = slot.formats else { continue }
+    for step in steps {
+      if let node = effects[step] {
+        engine.connect(last, to: node, format: format)
+        last = node
+        continue
+      }
+      guard let slot = plugins.first(where: { "plugin:" + $0.id == step }), slot.on, let unit = slot.unit, let formats = slot.formats else { continue }
       engine.connect(last, to: unit, format: formats.input)
       engine.connect(unit, to: slot.after, format: formats.output)
       last = slot.after
     }
-    engine.connect(last, to: eq, format: format)
+    engine.connect(last, to: trim, format: format)
   }
 
   func apply(_ m: MixRecord) {
+    order = m.order
+    rewire()
     gain = max(0, m.gain)
     line = m.volumeLine.count % 2 == 0 ? m.volumeLine : []
     level(at: levelAt)
@@ -495,22 +522,32 @@ final class TrackChain {
 
     ToneEq.set(eq, on: m.eqOn, lowCut: m.eqLowCut, bass: m.eqBass, middle: m.eqMiddle, middleAt: m.eqMiddleAt, treble: m.eqTreble)
 
-    compressor.bypass = !m.compOn
     // The dynamics processor's parameters (AudioUnitParameters.h): 0 threshold (dB), 1 headroom (dB),
-    // 2 expansion ratio and 3 expansion threshold (dB; the gate), 4 attack and 5 release (seconds), 6
-    // output gain (dB; once named OverallGain, now OutputGain). Unconfirmed without a build and a listen:
-    // that expansion at this ratio is heard as a gate. If the gaps don't go quiet, this is why.
-    let unit = compressor.audioUnit
-    func put(_ id: UInt32, _ value: Double) {
-      AudioUnitSetParameter(unit, AudioUnitParameterID(id), kAudioUnitScope_Global, 0, AudioUnitParameterValue(value), 0)
+    // 2 expansion ratio and 3 expansion threshold (dB), 4 attack and 5 release (seconds), 6 output gain
+    // (dB; once named OverallGain, now OutputGain).
+    func put(_ effect: AVAudioUnitEffect, _ id: UInt32, _ value: Double) {
+      AudioUnitSetParameter(effect.audioUnit, AudioUnitParameterID(id), kAudioUnitScope_Global, 0, AudioUnitParameterValue(value), 0)
     }
-    put(0, max(-40, min(20, m.compThreshold)))
-    put(1, max(0.1, min(40, m.compHeadroom)))
-    put(2, max(1, min(50, m.gateRatio)))
-    put(3, max(-120, min(0, m.gateThreshold)))
-    put(4, max(0.0001, min(0.2, m.compAttack)))
-    put(5, max(0.01, min(3, m.compRelease)))
-    put(6, max(-40, min(40, m.compGain)))
+    compressor.bypass = !m.compOn
+    put(compressor, 0, max(-40, min(20, m.compThreshold)))
+    put(compressor, 1, max(0.1, min(40, m.compHeadroom)))
+    put(compressor, 2, 1)
+    put(compressor, 3, -100)
+    put(compressor, 4, max(0.0001, min(0.2, m.compAttack)))
+    put(compressor, 5, max(0.01, min(3, m.compRelease)))
+    put(compressor, 6, max(-40, min(40, m.compGain)))
+
+    // The gate squeezes nothing (its threshold is the most the unit takes, above anything a track plays)
+    // and only expands under its own level. Unconfirmed without a build and a listen: that expansion at
+    // this ratio is heard as a gate. If the gaps don't go quiet, this is why.
+    gate.bypass = !m.gateOn
+    put(gate, 0, 20)
+    put(gate, 1, 12)
+    put(gate, 2, max(1, min(50, m.gateRatio)))
+    put(gate, 3, max(-120, min(0, m.gateThreshold)))
+    put(gate, 4, max(0.0001, min(0.2, m.compAttack)))
+    put(gate, 5, max(0.01, min(3, m.compRelease)))
+    put(gate, 6, 0)
 
     // Its own switch rather than `bypass`, which the unit doesn't read: off, it passes the sound through.
     if let tree = deEsser.auAudioUnit.parameterTree {

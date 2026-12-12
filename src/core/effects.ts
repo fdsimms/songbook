@@ -224,7 +224,7 @@ export function parseEffects(raw: unknown): TrackEffects {
 }
 
 /** The track's effects, or every one off when it has none. */
-export function effectsOf(track: Track): TrackEffects {
+export function effectsOf(track: Pick<Track, 'effects'>): TrackEffects {
   return track.effects ?? DEFAULT_EFFECTS;
 }
 
@@ -280,10 +280,7 @@ export interface NativeEffects {
   eqTreble: number;
   /** Cuts rumble and handling noise below about 80 Hz. */
   eqLowCut: boolean;
-  /**
-   * Whether Apple's dynamics processor is in: for compression, the gate, or both. With only the gate,
-   * the threshold is above anything the track can reach, so nothing is squeezed.
-   */
+  /** Whether the compressor (Apple's dynamics processor) is in. */
   compOn: boolean;
   compThreshold: number;
   compHeadroom: number;
@@ -298,7 +295,11 @@ export interface NativeEffects {
   deEssRatio: number;
   deEssAttack: number;
   deEssRelease: number;
-  /** The gate is the same processor's downward expansion: under `gateThreshold` dB, turned down `gateRatio` times as fast. A ratio of 1 is off. */
+  /**
+   * The gate, a dynamics processor of its own that only expands downward: under `gateThreshold` dB,
+   * turned down `gateRatio` times as fast. It opens and closes at the compressor's attack and release.
+   */
+  gateOn: boolean;
   gateThreshold: number;
   gateRatio: number;
   distortionOn: boolean;
@@ -375,9 +376,6 @@ export function frequencyLabel(hz: number): string {
   return `${(hz / 1000).toFixed(1).replace(/\.0$/, '')} kHz`;
 }
 
-/** The compressor's threshold with only the gate on: above full scale, so nothing is squeezed. */
-const GATE_ONLY_THRESHOLD = 20;
-
 /** How hard the gate turns down what's under its level: steep enough to sound like silence, short of a hard cut that clicks. */
 const GATE_RATIO = 20;
 
@@ -393,7 +391,7 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
   // Compression: a gentle amount squeezes only the loudest moments a little; a strong one evens out
   // much more and lifts the result back up so it doesn't come out quieter.
   const squeeze = e.compression.amount;
-  const threshold = e.compression.on ? -6 - 24 * squeeze : GATE_ONLY_THRESHOLD;
+  const threshold = -6 - 24 * squeeze;
   const shape = reverbShape(e.reverb);
   const deEss = deEssSettings(e.deEsser.amount, e.deEsser.at);
   return {
@@ -414,10 +412,10 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
     eqMiddleAt: e.eq.middleAt,
     eqTreble: e.eq.treble,
     eqLowCut: e.eq.lowCut,
-    compOn: e.compression.on || e.gate.on,
+    compOn: e.compression.on,
     compThreshold: threshold,
-    compHeadroom: e.compression.on ? 12 - 8 * squeeze : 12,
-    compGain: e.compression.on ? Math.round(-threshold * 0.4 * 10) / 10 : 0,
+    compHeadroom: 12 - 8 * squeeze,
+    compGain: Math.round(-threshold * 0.4 * 10) / 10,
     compAttack: ATTACK_TIME[e.compression.attack],
     compRelease: RELEASE_TIME[e.compression.release],
     deEssOn: e.deEsser.on,
@@ -427,8 +425,9 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
     deEssRatio: deEss.ratio,
     deEssAttack: deEss.attack,
     deEssRelease: deEss.release,
+    gateOn: e.gate.on,
     gateThreshold: e.gate.below,
-    gateRatio: e.gate.on ? GATE_RATIO : 1,
+    gateRatio: GATE_RATIO,
     distortionOn: e.distortion.on,
     distortionPreset: DISTORTION_PRESET[e.distortion.kind],
     distortionMix: Math.round(e.distortion.amount * 100 * 10) / 10,

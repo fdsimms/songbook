@@ -25,6 +25,7 @@ import { Waveform } from '../Waveform';
 import { TrackEffectsEditor } from './Effects';
 import { TrackPitchCorrection } from './PitchCorrection';
 import { TrackPlugins, type PluginPlayback } from './Plugins';
+import { EffectOrder } from './EffectOrder';
 import { hasEffects } from '../../core/effects';
 import { canTune } from '../../core/tune';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
@@ -934,6 +935,7 @@ function TrackPanel({
         onChange={(effects) => edit({ effects })}
         first={
           <>
+            <EffectOrder track={track} onChange={(effectOrder) => edit({ effectOrder })} />
             {canTune(track) ? <TrackPitchCorrection track={track} songKey={songKey} onChange={(tune) => edit({ tune })} /> : null}
             <TrackPlugins song={song} track={track} storage={storage} change={change} playback={playback} />
           </>

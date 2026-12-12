@@ -107,6 +107,11 @@ export interface Track {
   tuned?: Record<string, { key: string; file: string }>;
   /** Effect plugins (Audio Units from other apps) on everything the track plays, in the order they play (src/core/plugins.ts). Absent is none. */
   plugins?: TrackPlugin[];
+  /**
+   * The order its plugins and effects play in, when it isn't the usual one (src/core/effectOrder.ts):
+   * effects by name, plugins as `plugin:` and their id. Absent is the usual order.
+   */
+  effectOrder?: string[];
 }
 
 /** An effect plugin on a track: an Audio Unit another app installed, such as an amp sim (src/core/plugins.ts). */

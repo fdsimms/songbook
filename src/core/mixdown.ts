@@ -1,5 +1,6 @@
 import { effectsTail, nativeEffects } from './effects';
 import { nativePlugins } from './plugins';
+import { effectOrderOf } from './effectOrder';
 import { fromDb, integratedLoudness, toDb } from './loudness';
 import { newId } from './id';
 import { exportFileName } from './song';
@@ -165,8 +166,8 @@ export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSo
     if (sound === 'mix') length = Math.max(length, last + effectsTail(t, t.volume, song.bpm, songReverbOf(song)));
     const entry: MixEntry =
       sound === 'mix'
-        ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: nativeLine(t), send: sendOf(t), plugins: nativePlugins(t), ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }
-        : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, plugins: [], ...nativeEffects(undefined, song.bpm, song.beatsPerBar) };
+        ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: nativeLine(t), send: sendOf(t), plugins: nativePlugins(t), order: effectOrderOf(t), ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }
+        : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, plugins: [], order: [], ...nativeEffects(undefined, song.bpm, song.beatsPerBar) };
     return { trackId: t.id, name: stemName(song.title, i + 1, t.name), schedule: schedule.filter((c) => c.trackId === t.id), mix: [entry] };
   });
   return { stems, length, songReverb: sound === 'mix' ? nativeSongReverb(song) : NO_SONG_REVERB, wholeMix: sound === 'mix' ? nativeWholeMix(song, 'stems') : NO_WHOLE_MIX };

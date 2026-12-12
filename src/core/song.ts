@@ -3,6 +3,7 @@ import { capoOf, lyricTextLines } from './chords';
 import { isCover, ownTakes } from './cover';
 import { parseDrums, withoutUnusedDrums } from './drums';
 import { parsePlugins } from './plugins';
+import { parseEffectOrder } from './effectOrder';
 import { parseTune, parseTuned } from './tune';
 import { parseEffects } from './effects';
 import { isSongColorKey, songColorOf } from './songColor';
@@ -118,7 +119,7 @@ export function addTrack(song: Song, track: Track, now: Date): Song {
 export function editTrack(
   song: Song,
   trackId: string,
-  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'songReverbSend' | 'tune' | 'plugins'>>,
+  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'songReverbSend' | 'tune' | 'plugins' | 'effectOrder'>>,
   now: Date,
 ): Song {
   return touched(
@@ -131,6 +132,8 @@ export function editTrack(
         if ('songReverbSend' in changes && !(changes.songReverbSend! > 0)) delete next.songReverbSend;
         // Likewise no plugins.
         if ('plugins' in changes && !changes.plugins?.length) delete next.plugins;
+        // And the usual order.
+        if ('effectOrder' in changes && !changes.effectOrder?.length) delete next.effectOrder;
         return next;
       }),
     },
@@ -383,6 +386,7 @@ export function parseSong(text: string): Song {
       ...(parseTune(t.tune) ? { tune: parseTune(t.tune)! } : {}),
       ...(parseTuned(t.tuned) ? { tuned: parseTuned(t.tuned)! } : {}),
       ...(parsePlugins(t.plugins) ? { plugins: parsePlugins(t.plugins)! } : {}),
+      ...(parseEffectOrder(t.effectOrder) ? { effectOrder: parseEffectOrder(t.effectOrder)! } : {}),
     };
   }).filter((t) => t.id);
   return {

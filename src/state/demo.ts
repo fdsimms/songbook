@@ -87,6 +87,9 @@ export function demoSong(now: Date): Song {
           { id: 'p1', type: 'aufx', subtype: 'crbx', manufacturer: 'Hllw', name: 'Crunchbox', maker: 'Hollow Audio', on: true, preset: 'Edge of breakup' },
           { id: 'p2', type: 'aufx', subtype: 'sprt', manufacturer: 'Moss', name: 'Spring Tank', maker: 'Moss Pedals', on: true },
         ],
+        effects: { ...DEFAULT_EFFECTS, compression: { on: true, amount: 0.3, attack: 'medium', release: 'medium' } },
+        // Compressed before the amp rather than after it (src/core/effectOrder.ts); the rest follow in their usual places.
+        effectOrder: ['compression', 'plugin:p1', 'plugin:p2'],
       },
       {
         id: 't2',
