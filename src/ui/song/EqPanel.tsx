@@ -1,0 +1,136 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Text, View } from 'react-native';
+import {
+  EQ_KINDS,
+  EQ_KIND_HINT,
+  EQ_KIND_LABEL,
+  EQ_MOST_BANDS,
+  EQ_NARROWEST,
+  EQ_RANGE,
+  EQ_WIDEST,
+  bandName,
+  boostLabel,
+  pitchLabel,
+  pitchToSlider,
+  sliderToPitch,
+  widthLabel,
+  withBandAdded,
+  withBandChanged,
+  withBandRemoved,
+} from '../../core/eq';
+import { alreadyCut, cutFor } from '../../core/spectrum';
+import type { Eq, EqBand, EqBandKind } from '../../core/types';
+import { useSpectrum, type SpectrumSource } from '../../state/spectrum';
+import { Body, Button, Chips, Segmented } from '../kit';
+import { radius, size, space, useColors, weight } from '../theme';
+import { Level, Toggle } from './EffectParts';
+import { EqGraph } from './EqGraph';
+
+/**
+ * The EQ a track has and the whole mix has (src/core/eq.ts), while it's on: the graph with the spectrum
+ * behind it (src/state/spectrum.ts), a pitch that rings out with a button to cut it, the bands as chips
+ * with the picked one's settings, and the low cut. A drag or a slider moves the curve as it goes and
+ * saves once it's let go.
+ */
+export function EqControls({ eq, onChange, spectrum }: { eq: Eq; onChange: (eq: Eq) => void; spectrum: SpectrumSource }) {
+  const c = useColors();
+  const view = useSpectrum(spectrum);
+  const [selected, setSelected] = useState(Math.min(1, eq.bands.length - 1));
+  // What the curve shows while a dot or a slider is moving, before it's saved.
+  const [draft, setDraftState] = useState<Eq | null>(null);
+  const draftRef = useRef<Eq | null>(null);
+  const setDraft = (next: Eq | null) => {
+    draftRef.current = next;
+    setDraftState(next);
+  };
+  useEffect(() => setDraft(null), [eq]);
+  const shown = draft ?? eq;
+  const index = Math.min(selected, eq.bands.length - 1);
+  const band = index >= 0 ? eq.bands[index] : null;
+  const move = (changes: Partial<EqBand>) => setDraft(withBandChanged(draftRef.current ?? eq, index, changes));
+  const save = (changes: Partial<EqBand>) => onChange(withBandChanged(eq, index, changes));
+
+  const ring = view.ringing && !alreadyCut(eq, view.ringing) ? view.ringing : null;
+  const full = eq.bands.length >= EQ_MOST_BANDS;
+
+  return (
+    <>
+      <View style={{ gap: space.xs }}>
+        <EqGraph
+          eq={shown}
+          spectrum={view.spectrum}
+          ringing={ring}
+          selected={index}
+          onSelect={setSelected}
+          onDrag={(i, changes) => setDraft(withBandChanged(draftRef.current ?? eq, i, changes))}
+          onDragEnd={() => {
+            if (draftRef.current) onChange(draftRef.current);
+          }}
+        />
+        <Text style={{ color: c.inkSoft, fontSize: size.small }}>{view.note}</Text>
+      </View>
+
+      {ring ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.sm, backgroundColor: c.accentSoft }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Rings out at {pitchLabel(ring.at)}</Text>
+            <Text style={{ color: c.inkSoft, fontSize: size.small }}>
+              {full ? 'The EQ has six bands already. Remove one to cut this.' : 'Louder than the pitches around it all through the song.'}
+            </Text>
+          </View>
+          {full ? null : (
+            <Button
+              title="Cut it"
+              kind="primary"
+              small
+              onPress={() => {
+                onChange(withBandAdded(eq, cutFor(ring)));
+                setSelected(eq.bands.length);
+              }}
+            />
+          )}
+        </View>
+      ) : null}
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        <View style={{ flex: 1 }}>
+          <Chips options={eq.bands.map((b, i) => ({ value: i, title: bandName(b) }))} value={band ? index : null} onPick={setSelected} label={(t) => `Band ${t}`} />
+        </View>
+        {full ? null : (
+          <Button
+            title="Add a band"
+            kind="ghost"
+            small
+            onPress={() => {
+              onChange(withBandAdded(eq));
+              setSelected(eq.bands.length);
+            }}
+          />
+        )}
+      </View>
+
+      {band ? (
+        <View style={{ gap: space.md }}>
+          <Segmented<EqBandKind> options={EQ_KINDS.map((k) => ({ value: k, label: EQ_KIND_LABEL[k] }))} value={band.kind} onChange={(kind) => save({ kind })} />
+          <Level label="Pitch" value={pitchToSlider(band.at)} shown={(v) => pitchLabel(sliderToPitch(v))} onMove={(v) => move({ at: sliderToPitch(v) })} onDone={(v) => save({ at: sliderToPitch(v) })} />
+          <Level
+            label="Boost or cut"
+            value={band.db}
+            min={-EQ_RANGE}
+            max={EQ_RANGE}
+            shown={boostLabel}
+            onMove={(db) => move({ db })}
+            onDone={(db) => save({ db: Math.round(db) })}
+          />
+          {band.kind === 'bell' ? (
+            <Level label="Width" value={band.width} min={EQ_NARROWEST} max={EQ_WIDEST} shown={widthLabel} onMove={(width) => move({ width })} onDone={(width) => save({ width: Math.round(width * 100) / 100 })} />
+          ) : null}
+          <Body soft>{EQ_KIND_HINT[band.kind]}</Body>
+          <Button title="Remove band" kind="ghost" small onPress={() => onChange(withBandRemoved(eq, index))} style={{ alignSelf: 'flex-start' }} />
+        </View>
+      ) : null}
+
+      <Toggle title="Cut low rumble" on={eq.lowCut} onToggle={(lowCut) => onChange({ ...eq, lowCut })} />
+    </>
+  );
+}

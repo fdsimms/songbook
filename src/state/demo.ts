@@ -1,6 +1,7 @@
 import { newAlbum } from '../core/album';
 import { dayKeyOf } from '../core/dates';
 import { DEFAULT_EFFECTS, reverbSpaceOf } from '../core/effects';
+import { DEFAULT_EQ, STARTING_BANDS } from '../core/eq';
 import { fromDb } from '../core/loudness';
 import { lineKey } from '../core/alternates';
 import { markUsed, newScrap, type Scrap } from '../core/scraps';
@@ -10,7 +11,7 @@ import { newSong } from '../core/song';
 import { tuneStart } from '../core/tune';
 import type { InputInfo } from '../core/recordingInput';
 import { OTHER_BARS, STARTER_BEATS, STARTER_FILL, drumFile, drumPlan, newDrumTrack, placeDrums } from '../core/drums';
-import type { Album, Setlist, Song, Track } from '../core/types';
+import type { Album, EqBand, Setlist, Song, Track } from '../core/types';
 
 /**
  * What the web preview starts with, so its screens have something in them: a song with takes and
@@ -42,7 +43,7 @@ export function demoSong(now: Date): Song {
     bpm: 92,
     capo: 2,
     // Glue, a little treble and a little more width on the whole mix (src/core/wholeMix.ts).
-    wholeMix: { eq: { ...DEFAULT_EFFECTS.eq, on: true, treble: 2 }, glue: { on: true, amount: 0.2 }, width: { on: true, amount: 1.1 } },
+    wholeMix: { eq: { ...DEFAULT_EQ, on: true, bands: withDb(STARTING_BANDS, [0, 0, 2]) }, glue: { on: true, amount: 0.2 }, width: { on: true, amount: 1.1 } },
     lyrics: [
       '[Verse 1]',
       '[G]Leave the porch light [Em]on for me',
@@ -102,7 +103,8 @@ export function demoSong(now: Date): Song {
         effects: {
           ...DEFAULT_EFFECTS,
           reverb: { on: true, amount: 0.3, ...reverbSpaceOf('plate') },
-          eq: { ...DEFAULT_EFFECTS.eq, on: true, middle: 3, middleAt: 3000 },
+          // A lift at 3 kHz, and a narrow cut where it rings (src/core/eq.ts).
+          eq: { ...DEFAULT_EQ, on: true, bands: [...withDb(STARTING_BANDS, [0, 3, 0]).map((b) => (b.kind === 'bell' ? { ...b, at: 3000 } : b)), { kind: 'bell', at: 420, db: -5, width: 0.25 }] },
           compression: { on: true, amount: 0.5, attack: 'medium', release: 'medium' },
           deEsser: { on: true, amount: 0.5, at: 6000 },
           gate: { on: true, below: -50 },
@@ -227,4 +229,9 @@ export function demoInputs(): InputInfo[] {
     { uid: 'Wired Microphone', name: 'Headset Microphone', kind: 'headset', stereo: false, current: false, gainSettable: false, gain: null },
     { uid: 'USB-Scarlett', name: 'Scarlett Solo USB', kind: 'usb', stereo: false, current: false, gainSettable: true, gain: 0.6 },
   ];
+}
+
+/** The starting bands with their boosts or cuts set. */
+function withDb(bands: readonly EqBand[], db: number[]): EqBand[] {
+  return bands.map((b, i) => ({ ...b, db: db[i] ?? 0 }));
 }

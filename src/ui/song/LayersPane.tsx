@@ -102,6 +102,8 @@ export function LayersPane({
 
   const recording = transport.mode === 'recording';
   const running = transport.mode !== 'stopped';
+  // The song itself playing (not a take on its own or the click), for an EQ's spectrum.
+  const songPlaying = running && transport.playingTakeId === null && !transport.clicking;
   const end = songLength(song);
   const shownEnd = Math.max(end, recording ? transport.position : 0);
   const width = Math.max(viewW, (shownEnd + 30) * pps);
@@ -380,6 +382,7 @@ export function LayersPane({
               onDone={() => setSelection(null)}
               onMerge={song.tracks.length > 1 ? () => setSelection({ kind: 'merge', id: selectedTrack.id }) : undefined}
               disabled={running}
+              playing={songPlaying}
               position={transport.position}
               point={point}
               onPoint={setPoint}
@@ -389,7 +392,7 @@ export function LayersPane({
           ) : selection?.kind === 'songReverb' ? (
             <SongReverbPanel song={song} change={change} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'wholeMix' ? (
-            <WholeMixPanel song={song} change={change} mono={transport.mono} onMono={transport.setMono} onDone={() => setSelection(null)} />
+            <WholeMixPanel song={song} change={change} mono={transport.mono} onMono={transport.setMono} playing={songPlaying} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'merge' ? (
             <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
           ) : selectedSection ? (
@@ -879,6 +882,7 @@ function TrackPanel({
   onDone,
   onMerge,
   disabled,
+  playing,
   position,
   point,
   onPoint,
@@ -894,6 +898,8 @@ function TrackPanel({
   onDone: () => void;
   onMerge?: () => void;
   disabled: boolean;
+  /** Whether the song is playing, for the EQ's spectrum. */
+  playing: boolean;
   /** The playhead, where a new volume line's first point goes. */
   position: number;
   point: number | null;
@@ -936,6 +942,7 @@ function TrackPanel({
         bpm={bpm}
         beatsPerBar={beatsPerBar}
         onChange={(effects) => edit({ effects })}
+        spectrum={{ kind: 'track', song, track, storage, live: playing }}
         first={
           <>
             <EffectOrder track={track} onChange={(effectOrder) => edit({ effectOrder })} />

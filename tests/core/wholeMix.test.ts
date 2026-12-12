@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_EFFECTS } from '../../src/core/effects';
+import { DEFAULT_EQ, STARTING_BANDS } from '../../src/core/eq';
 import { newSong, parseSong, serializeSong } from '../../src/core/song';
 import { DEFAULT_WHOLE_MIX, nativeWholeMix, NO_WHOLE_MIX, parseWholeMix, wholeMixOf, wholeMixSummary, wholeMixUsed, type WholeMix } from '../../src/core/wholeMix';
 
-const on: WholeMix = { eq: { ...DEFAULT_EFFECTS.eq, on: true, bass: -2, middle: 4, middleAt: 3000, treble: 2, lowCut: false }, glue: { on: true, amount: 0.25 }, width: { on: true, amount: 0.8 } };
+const on: WholeMix = { eq: { on: true, lowCut: false, bands: [{ kind: 'bell', at: 3000, db: 4, width: 1 }] }, glue: { on: true, amount: 0.25 }, width: { on: true, amount: 0.8 } };
 
 describe('parseWholeMix', () => {
   it('reads back what was written, through a song file', () => {
@@ -21,7 +21,8 @@ describe('parseWholeMix', () => {
   it('fills in what is missing or out of range with the defaults', () => {
     expect(parseWholeMix({})).toEqual(DEFAULT_WHOLE_MIX);
     expect(parseWholeMix({ eq: { on: true, bass: 40, middleAt: 7 }, glue: { on: 'yes', amount: 3 }, width: { on: true, amount: 7 } })).toEqual({
-      eq: { ...DEFAULT_EFFECTS.eq, on: true, bass: 12 },
+      // An EQ saved before bands, read as the three it had.
+      eq: { ...DEFAULT_EQ, on: true, bands: [{ ...STARTING_BANDS[0], db: 12 }, STARTING_BANDS[1], STARTING_BANDS[2]] },
       glue: { on: false, amount: 1 },
       width: { on: true, amount: 2 },
     });
@@ -48,11 +49,8 @@ describe('nativeWholeMix', () => {
   it('gives the engine the EQ as a track has it, and Glue as the dynamics processor takes it', () => {
     expect(nativeWholeMix({ wholeMix: on }, 'mix')).toEqual({
       eqOn: true,
-      eqBass: -2,
-      eqMiddle: 4,
-      eqMiddleAt: 3000,
-      eqTreble: 2,
       eqLowCut: false,
+      eqBands: [{ kind: 'bell', frequency: 3000, gain: 4, bandwidth: 1 }],
       glueOn: true,
       glueThreshold: -10.5,
       glueHeadroom: 8.5,

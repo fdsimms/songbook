@@ -1,0 +1,212 @@
+import { roundPitch } from './eq';
+import type { Eq } from './types';
+
+/**
+ * The spectrum behind the EQ's curve: how loud each pitch is, on a log scale of `SPECTRUM_POINTS`
+ * points from 20 Hz to 20 kHz, a twelfth of an octave apart. While the song plays it's what the engine
+ * hears from the track (or the whole mix) after its effects, a block at a time (`blockSpectrum`,
+ * smoothed by `blendSpectra`). When it's stopped it's the track's recordings, read in pieces spread
+ * through the song (`spectrumReads`) and averaged (`addToSpectrum`, `spectrumDb`). From that average
+ * `ringingPitch` finds a pitch that rings out above those around it, for the EQ to offer to cut.
+ */
+
+export const SPECTRUM_LOWEST = 20;
+export const SPECTRUM_POINTS = 121;
+/** Points a twelfth of an octave apart: 20 Hz to 20.5 kHz. */
+export const SPECTRUM_FREQS: readonly number[] = Array.from({ length: SPECTRUM_POINTS }, (_, i) => SPECTRUM_LOWEST * Math.pow(2, i / 12));
+
+/** dB at each of `SPECTRUM_FREQS`; null above what the samples' rate can hold. */
+export type Spectrum = (number | null)[];
+
+/** Samples per block: at 48 kHz, 85 ms, and 12 Hz between the pitches it tells apart. */
+export const FFT_SIZE = 4096;
+/** The quietest a block can be and still count toward an average, so the gaps between phrases don't. */
+const QUIET_DB = -60;
+/** Where a spectrum's dB starts: nothing is drawn quieter than this. */
+export const SPECTRUM_FLOOR = -100;
+
+/** In place: `re` and `im` become their transform. Their length is a power of two. */
+function fft(re: Float64Array, im: Float64Array): void {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      [re[i], re[j]] = [re[j], re[i]];
+      [im[i], im[j]] = [im[j], im[i]];
+    }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = (-2 * Math.PI) / len;
+    const wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const a = i + k, b = a + len / 2;
+        const tr = re[b] * cr - im[b] * ci;
+        const ti = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - tr;
+        im[b] = im[a] - ti;
+        re[a] += tr;
+        im[a] += ti;
+        const nr = cr * wr - ci * wi;
+        ci = cr * wi + ci * wr;
+        cr = nr;
+      }
+    }
+  }
+}
+
+const hann = Array.from({ length: FFT_SIZE }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (FFT_SIZE - 1)));
+/** The window's own loss, so a full-scale sine reads about 0 dB. */
+const WINDOW_GAIN = FFT_SIZE / 4;
+
+/** The power at each of `SPECTRUM_FREQS` in one block of `FFT_SIZE` samples (from `start`), or null when it's quieter than `QUIET_DB`. */
+function blockPower(samples: ArrayLike<number>, start: number, rate: number): number[] | null {
+  let sum = 0;
+  for (let i = 0; i < FFT_SIZE; i++) sum += samples[start + i] * samples[start + i];
+  if (10 * Math.log10(sum / FFT_SIZE + 1e-20) < QUIET_DB) return null;
+  const re = new Float64Array(FFT_SIZE);
+  const im = new Float64Array(FFT_SIZE);
+  for (let i = 0; i < FFT_SIZE; i++) re[i] = samples[start + i] * hann[i];
+  fft(re, im);
+  const binHz = rate / FFT_SIZE;
+  const top = FFT_SIZE / 2;
+  return SPECTRUM_FREQS.map((f) => {
+    if (f >= rate / 2) return 0;
+    // A twelfth of an octave around the point, or the nearest bin where that's narrower than one.
+    const lo = Math.max(1, Math.round((f * Math.pow(2, -1 / 24)) / binHz));
+    const hi = Math.min(top - 1, Math.max(lo, Math.round((f * Math.pow(2, 1 / 24)) / binHz)));
+    let p = 0;
+    for (let k = lo; k <= hi; k++) p += (re[k] * re[k] + im[k] * im[k]) / (WINDOW_GAIN * WINDOW_GAIN);
+    return p / (hi - lo + 1);
+  });
+}
+
+function toDb(power: readonly number[], rate: number): Spectrum {
+  return SPECTRUM_FREQS.map((f, i) => (f >= rate / 2 ? null : Math.max(SPECTRUM_FLOOR, 10 * Math.log10(power[i] + 1e-20))));
+}
+
+/** One block's spectrum (the latest `FFT_SIZE` samples), or null when there aren't enough or it's near silent. */
+export function blockSpectrum(samples: ArrayLike<number>, rate: number): Spectrum | null {
+  if (samples.length < FFT_SIZE) return null;
+  const p = blockPower(samples, samples.length - FFT_SIZE, rate);
+  return p ? toDb(p, rate) : null;
+}
+
+/** What's shown while playing: most of the last picture and some of the new, so it moves smoothly. */
+export function blendSpectra(last: Spectrum | null, next: Spectrum, keep = 0.6): Spectrum {
+  if (!last) return next;
+  return next.map((v, i) => {
+    const l = last[i];
+    return v === null || l === null ? v : l * keep + v * (1 - keep);
+  });
+}
+
+/** Power summed over many blocks, for an average. */
+export interface SpectrumSum {
+  power: number[];
+  blocks: number;
+  rate: number;
+}
+
+export function emptySpectrumSum(rate: number): SpectrumSum {
+  return { power: SPECTRUM_FREQS.map(() => 0), blocks: 0, rate };
+}
+
+/** Adds every whole block of `samples` (half overlapping) that isn't near silent. */
+export function addToSpectrum(sum: SpectrumSum, samples: ArrayLike<number>): SpectrumSum {
+  const power = [...sum.power];
+  let blocks = sum.blocks;
+  for (let start = 0; start + FFT_SIZE <= samples.length; start += FFT_SIZE / 2) {
+    const p = blockPower(samples, start, sum.rate);
+    if (!p) continue;
+    for (let i = 0; i < p.length; i++) power[i] += p[i];
+    blocks++;
+  }
+  return { power, blocks, rate: sum.rate };
+}
+
+/** The average, or null with nothing loud enough heard. */
+export function spectrumDb(sum: SpectrumSum): Spectrum | null {
+  if (sum.blocks === 0) return null;
+  return toDb(sum.power.map((p) => p / sum.blocks), sum.rate);
+}
+
+/** The rate recordings are read at for their spectrum, and how much is read from each place. */
+export const READ_RATE = 44100;
+export const READ_PIECE = 0.5;
+/** How many places are read: enough to hear the whole song, few enough to be quick. */
+export const READ_PIECES = 40;
+
+/** Where to read a track's recordings: `count` pieces of `piece` seconds, spread evenly through its clips. */
+export function spectrumReads(
+  clips: readonly { takeId: string; offset: number; length: number }[],
+  count = READ_PIECES,
+  piece = READ_PIECE,
+): { takeId: string; from: number; length: number }[] {
+  const total = clips.reduce((s, c) => s + Math.max(0, c.length), 0);
+  if (total <= 0) return [];
+  const n = Math.max(1, Math.min(count, Math.floor(total / piece)));
+  const step = total / n;
+  const reads: { takeId: string; from: number; length: number }[] = [];
+  for (let k = 0; k < n; k++) {
+    let at = k * step + (step - Math.min(piece, step)) / 2;
+    for (const c of clips) {
+      if (at < c.length) {
+        reads.push({ takeId: c.takeId, from: c.offset + at, length: Math.min(piece, c.length - at) });
+        break;
+      }
+      at -= Math.max(0, c.length);
+    }
+  }
+  return reads;
+}
+
+/** A pitch that rings out above the rest: where, and by how many dB over the pitches around it. */
+export interface Ringing {
+  at: number;
+  by: number;
+}
+
+/** How far above the pitches around it a peak has to stand to be pointed out. */
+const RINGS_BY = 6;
+/** Where a ringing note is looked for: below this is the low cut's and bass's, above it the de-esser's. */
+const RINGING_LOWEST = 100;
+const RINGING_HIGHEST = 8000;
+
+/**
+ * The pitch that stands furthest above the ones around it (the middle of those within an octave either
+ * side, not counting the sixth of an octave next to it), if one stands `RINGS_BY` dB or more above them.
+ */
+export function ringingPitch(spectrum: Spectrum): Ringing | null {
+  let best: Ringing | null = null;
+  for (let i = 0; i < spectrum.length; i++) {
+    const f = SPECTRUM_FREQS[i];
+    const v = spectrum[i];
+    if (v === null || f < RINGING_LOWEST || f > RINGING_HIGHEST) continue;
+    if ((spectrum[i - 1] ?? -Infinity)! > v || (spectrum[i + 1] ?? -Infinity)! > v) continue;
+    const around: number[] = [];
+    for (let j = i - 12; j <= i + 12; j++) {
+      if (Math.abs(j - i) <= 2) continue;
+      const w = spectrum[j];
+      if (w !== null && w !== undefined) around.push(w);
+    }
+    if (around.length < 12) continue;
+    around.sort((a, b) => a - b);
+    const by = v - around[Math.floor(around.length / 2)];
+    if (by >= RINGS_BY && (!best || by > best.by)) best = { at: Math.round(f), by: Math.round(by * 10) / 10 };
+  }
+  return best;
+}
+
+/** The cut the EQ offers for a ringing pitch: a narrow bell down by what it stands out, within 3 to 9 dB. */
+export function cutFor(ring: Ringing): { kind: 'bell'; at: number; db: number; width: number } {
+  return { kind: 'bell', at: roundPitch(ring.at), db: -Math.min(9, Math.max(3, Math.round(ring.by))), width: 0.25 };
+}
+
+/** Whether the EQ already cuts near the ringing pitch (a bell turned down within a sixth of an octave), so it needn't be offered again. */
+export function alreadyCut(eq: Eq, ring: Ringing): boolean {
+  return eq.on && eq.bands.some((b) => b.kind === 'bell' && b.db < 0 && Math.abs(Math.log2(b.at / ring.at)) <= 1 / 6);
+}

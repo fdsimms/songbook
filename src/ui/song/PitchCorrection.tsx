@@ -19,7 +19,7 @@ import { tuneUnavailable } from '../../state/tune';
 import { useTuneStatus } from '../../state/useTune';
 import { Body, Chips, Segmented, Slider } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
-import { Effect } from './Effects';
+import { Effect } from './EffectParts';
 
 /**
  * Pitch correction's settings (src/core/tune.ts): the notes to pull to, as a key and a scale, and how

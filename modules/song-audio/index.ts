@@ -195,6 +195,11 @@ export interface SongAudioNative {
   setSpeed(rate: number, cents: number): Promise<void>;
   /** Hear in mono: the song summed to mono on its way out while on, for listening only (never in Share mix). Kept until set again. */
   setMono(on: boolean): Promise<void>;
+  /**
+   * The spectrum behind an EQ: while the transport runs, `onSpectrum` sends what `target` plays (a track's
+   * id, or 'mix' for the whole mix, the click included), after its effects. Null stops it.
+   */
+  setSpectrum(target: string | null): void;
   /** Asks to use speech recognition the first time; true when allowed. */
   requestSpeech(): Promise<boolean>;
   /** The words heard in an audio file, recognized on the device only (it refuses where that can't be done). */
@@ -209,6 +214,7 @@ export interface SongAudioNative {
   addListener(event: 'onMeters', listener: (e: MetersEvent) => void): { remove(): void };
   addListener(event: 'onStopped', listener: (e: { reason: StopReason }) => void): { remove(): void };
   addListener(event: 'onSamples', listener: (e: { samples: number[]; rate: number }) => void): { remove(): void };
+  addListener(event: 'onSpectrum', listener: (e: { samples: number[]; rate: number }) => void): { remove(): void };
   /**
    * A loaded track's plugin couldn't be opened (`reason`), or opened after failing before (`reason`
    * null), so the track plays without it or with it again.

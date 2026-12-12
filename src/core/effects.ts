@@ -1,6 +1,7 @@
 import { DE_ESS_AT, deEssSettings } from './deess';
 import { hasPluginsOn, PLUGIN_TAIL } from './plugins';
-import type { CompressionAttack, CompressionRelease, DeEssAt, DistortionKind, EqMiddleAt, ReverbKind, ReverbSpace, Track, TrackEffects } from './types';
+import { DEFAULT_EQ, nativeEq, parseEq, type NativeEq } from './eq';
+import type { CompressionAttack, CompressionRelease, DeEssAt, DistortionKind, ReverbKind, ReverbSpace, Track, TrackEffects } from './types';
 import { nativeWidth, parseWidth, WIDTH_START } from './width';
 
 /**
@@ -107,16 +108,6 @@ export function reverbTail(space: ReverbSpace): number {
   return space.length + space.wait;
 }
 
-/** Where EQ's middle band can go, in Hz. */
-export const EQ_MIDDLES: readonly EqMiddleAt[] = [300, 1000, 3000];
-
-/** What turning each middle up or down does. */
-export const EQ_MIDDLE_HINT: Record<EqMiddleAt, string> = {
-  300: 'Around 300 Hz. Turn it down to clear up a muddy or boxy sound.',
-  1000: 'Around 1 kHz. Turn it up to push a part forward, or down if it sounds nasal.',
-  3000: 'Around 3 kHz. Turn it up so a voice is clearer, or down if it sounds harsh.',
-};
-
 export const COMPRESSION_ATTACKS: readonly CompressionAttack[] = ['fast', 'medium', 'slow'];
 export const COMPRESSION_RELEASES: readonly CompressionRelease[] = ['short', 'medium', 'long'];
 export const ATTACK_LABEL: Record<CompressionAttack, string> = { fast: 'Fast', medium: 'Medium', slow: 'Slow' };
@@ -151,14 +142,11 @@ export const ECHO_FALLBACK_BPM = 120;
 /** Most the engine's echo can wait before repeating, in seconds. */
 export const ECHO_MAX_TIME = 2;
 
-/** How far bass and treble go either way, in dB. */
-export const EQ_RANGE = 12;
-
 /** Every effect off, each set to where it starts when turned on. */
 export const DEFAULT_EFFECTS: TrackEffects = {
   reverb: { on: false, amount: 0.3, ...reverbSpaceOf('room') },
   echo: { on: false, beats: 0.75, repeats: 0.3, amount: 0.25 },
-  eq: { on: false, bass: 0, middle: 0, middleAt: 1000, treble: 0, lowCut: true },
+  eq: DEFAULT_EQ,
   compression: { on: false, amount: 0.5, attack: 'medium', release: 'medium' },
   deEsser: { on: false, amount: 0.5, at: 6000 },
   gate: { on: false, below: -50 },
@@ -178,7 +166,6 @@ export function parseEffects(raw: unknown): TrackEffects {
   const r = obj(raw);
   const reverb = obj(r.reverb);
   const echo = obj(r.echo);
-  const eq = obj(r.eq);
   const comp = obj(r.compression);
   const deEsser = obj(r.deEsser);
   const gate = obj(r.gate);
@@ -186,7 +173,6 @@ export function parseEffects(raw: unknown): TrackEffects {
   const filter = obj(r.filter);
   const width = obj(r.width);
   const d = DEFAULT_EFFECTS;
-  const db = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(EQ_RANGE, Math.max(-EQ_RANGE, v)) : 0);
   return {
     // A reverb from before length, wait and tone could be set starts where its kind does.
     reverb: { on: flag(reverb.on, false), amount: unit(reverb.amount, d.reverb.amount), ...parseReverbSpace(reverb, d.reverb) },
@@ -196,14 +182,7 @@ export function parseEffects(raw: unknown): TrackEffects {
       repeats: unit(echo.repeats, d.echo.repeats),
       amount: unit(echo.amount, d.echo.amount),
     },
-    eq: {
-      on: flag(eq.on, false),
-      bass: db(eq.bass),
-      middle: db(eq.middle),
-      middleAt: oneOf(eq.middleAt, EQ_MIDDLES, d.eq.middleAt),
-      treble: db(eq.treble),
-      lowCut: flag(eq.lowCut, d.eq.lowCut),
-    },
+    eq: parseEq(r.eq),
     compression: {
       on: flag(comp.on, false),
       amount: unit(comp.amount, d.compression.amount),
@@ -262,7 +241,7 @@ export function echoTimeLabel(beats: number, bpm: number | null, beatsPerBar: nu
  * is bypassed unless its `...On` is true. Units are what Apple's effects take: the dry/wet mixes and
  * echo feedback are percentages, EQ and compression levels are dB, times are seconds.
  */
-export interface NativeEffects {
+export interface NativeEffects extends NativeEq {
   reverbOn: boolean;
   reverbMix: number;
   /** `reverbShape`: seconds the low and the high end ring on, and when the reflections start and end. */
@@ -276,14 +255,6 @@ export interface NativeEffects {
   echoMix: number;
   /** Echoes lose their top end, as a real one does, so they sit behind the voice rather than on it. */
   echoLowPass: number;
-  eqOn: boolean;
-  eqBass: number;
-  /** A peak or dip of `eqMiddle` dB, an octave wide, centered on `eqMiddleAt` Hz. */
-  eqMiddle: number;
-  eqMiddleAt: number;
-  eqTreble: number;
-  /** Cuts rumble and handling noise below about 80 Hz. */
-  eqLowCut: boolean;
   /** Whether the compressor (Apple's dynamics processor) is in. */
   compOn: boolean;
   compThreshold: number;
@@ -413,12 +384,7 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
     echoFeedback: Math.round(e.echo.repeats * ECHO_MAX_FEEDBACK * 10) / 10,
     echoMix: Math.round(e.echo.amount * ECHO_MAX_MIX * 10) / 10,
     echoLowPass: 6000,
-    eqOn: e.eq.on,
-    eqBass: e.eq.bass,
-    eqMiddle: e.eq.middle,
-    eqMiddleAt: e.eq.middleAt,
-    eqTreble: e.eq.treble,
-    eqLowCut: e.eq.lowCut,
+    ...nativeEq(e.eq),
     compOn: e.compression.on,
     compThreshold: threshold,
     compHeadroom: 12 - 8 * squeeze,
