@@ -19,7 +19,7 @@ struct MixRecord: Record {
   /// Up to src/core/volume.ts `MOST_VOLUME` (+12 dB): past 1 is louder than recorded.
   @Field var gain: Double = 1
   @Field var pan: Double = 0
-  /// src/core/volume.ts `nativeLine`: time and dB, point after point, in song time; empty for none.
+  /// src/core/duck.ts `trackLines`: time and dB, point after point, in song time, with any dips; empty for none.
   @Field var volumeLine: [Double] = []
   /// How much goes to the song reverb, 0 to 1, after the level and pan (src/core/songReverb.ts).
   @Field var send: Double = 0

@@ -5,6 +5,7 @@ import { songSegments, withFades } from '../core/loop';
 import { addMerge, mergedName, mergeGain, mergePlan, PLAIN_MASTER } from '../core/mixdown';
 import type { Song } from '../core/types';
 import { NO_WHOLE_MIX } from '../core/wholeMix';
+import { duckLevels } from './levels';
 import type { ShareResult } from './share';
 import { engineMix, lateFor } from './plugins';
 import type { Storage } from './storage';
@@ -18,7 +19,7 @@ import type { Change } from './useSong';
 export async function mergeTracks(song: Song, trackIds: readonly string[], storage: Storage, change: Change): Promise<ShareResult> {
   const engine = SongAudio;
   if (!engine) return { ok: false, reason: 'Merging tracks works in the iPhone and Mac app.' };
-  const plan = mergePlan(song, trackIds);
+  const plan = mergePlan(song, trackIds, await duckLevels(song, storage));
   if (!plan) return { ok: false, reason: 'Those tracks have nothing on them to merge.' };
   const tuning = stillTuning(song, trackIds);
   if (tuning) return { ok: false, reason: tuning };

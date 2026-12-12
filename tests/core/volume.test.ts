@@ -11,7 +11,6 @@ import {
   lineOn,
   MOST_VOLUME,
   MOST_VOLUME_DB,
-  nativeLine,
   nudgePoint,
   parseVolumeLine,
   removePoint,
@@ -99,8 +98,6 @@ describe('a track with a line', () => {
     expect(lineOn({ volumeLine: { on: false, points } })).toBe(false);
     expect(lineOn({ volumeLine: { on: true, points: [] } })).toBe(false);
     expect(lineOn({})).toBe(false);
-    expect(nativeLine({ volumeLine: { on: true, points: [{ at: 1, db: -3 }, { at: 2, db: 1 }] } })).toEqual([1, -3, 2, 1]);
-    expect(nativeLine({ volumeLine: { on: false, points } })).toEqual([]);
   });
 
   it('starts with one point at the playhead at 0 dB, and keeps its points while off', () => {

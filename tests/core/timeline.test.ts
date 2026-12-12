@@ -59,32 +59,32 @@ describe('songLength and scheduleOf', () => {
 describe('mixOf', () => {
   it('silences muted tracks, and unsoloed ones while any is soloed', () => {
     const s = song([track('a', [], { volume: 0.5 }), track('b', [], { muted: true }), track('c', [], { solo: true, pan: -1 })], []);
-    expect(mixOf(s).map(({ trackId, gain, pan }) => ({ trackId, gain, pan }))).toEqual([
+    expect(mixOf(s, {}).map(({ trackId, gain, pan }) => ({ trackId, gain, pan }))).toEqual([
       { trackId: 'a', gain: 0, pan: 0 },
       { trackId: 'b', gain: 0, pan: 0 },
       { trackId: 'c', gain: 1, pan: -1 },
     ]);
     const noSolo = song([track('a', [], { volume: 0.5 })], []);
-    expect(mixOf(noSolo)[0].gain).toBe(0.5);
+    expect(mixOf(noSolo, {})[0].gain).toBe(0.5);
   });
 
   it('hands over each track\'s effects, all off for a track with none', () => {
     const fx = { ...DEFAULT_EFFECTS, reverb: { on: true, amount: 0.5, ...reverbSpaceOf('hall') } };
     const s = song([track('a', [], { effects: fx }), track('b', [])], []);
-    expect(mixOf(s)[0]).toMatchObject({ reverbOn: true, reverbDecay: 2.4, echoOn: false });
-    expect(mixOf(s)[1]).toMatchObject({ reverbOn: false, echoOn: false, eqOn: false, compOn: false });
+    expect(mixOf(s, {})[0]).toMatchObject({ reverbOn: true, reverbDecay: 2.4, echoOn: false });
+    expect(mixOf(s, {})[1]).toMatchObject({ reverbOn: false, echoOn: false, eqOn: false, compOn: false });
   });
 
   it("hands over how much of each track goes to the song reverb", () => {
     const s = song([track('a', [], { songReverbSend: 0.3 }), track('b', [])], []);
-    expect(mixOf(s).map((m) => m.send)).toEqual([0.3, 0]);
+    expect(mixOf(s, {}).map((m) => m.send)).toEqual([0.3, 0]);
   });
 
   it("hands over a track's volume line when it's on, and none when it's off", () => {
     const points = [{ at: 2, db: 0 }, { at: 6, db: -12 }];
     const s = song([track('a', [], { volume: 2, volumeLine: { on: true, points } }), track('b', [], { volumeLine: { on: false, points } })], []);
-    expect(mixOf(s)[0]).toMatchObject({ gain: 2, volumeLine: [2, 0, 6, -12] });
-    expect(mixOf(s)[1].volumeLine).toEqual([]);
+    expect(mixOf(s, {})[0]).toMatchObject({ gain: 2, volumeLine: [2, 0, 6, -12] });
+    expect(mixOf(s, {})[1].volumeLine).toEqual([]);
   });
 });
 

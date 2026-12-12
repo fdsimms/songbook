@@ -43,6 +43,10 @@ synth.
   The Order list at the top of a track's effects shows what's on, plugins included, in the order
   it plays, and moves any of them earlier or later (compression before an amp plugin, say, or EQ
   after distortion). Each one hears what the one above it made.
+- **Turn down under another track**: a track can go down a few dB while another one sounds and come
+  back up in the gaps, so a guitar makes room for the vocal without being turned down all song. It
+  follows how loud the other track's recordings are, and the dips show on the track's lane. It's heard
+  in playback, Share mix, stems "As in the mix" and Merge tracks.
 - **Song reverb**: one reverb every track can send some of itself to, so the parts sound like they
   were played in one room. Its row is under the tracks in Layers, with how much of each track goes to it.
 - **Whole mix**: an EQ and Glue, a gentle compressor, on every track at once, after the song reverb

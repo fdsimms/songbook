@@ -1,10 +1,28 @@
 import { useEffect, useState } from 'react';
 import { SongAudio } from '../../modules/song-audio';
+import { LEVEL_BUCKET } from '../core/duck';
 
-/** Seconds of audio per waveform value. */
-export const PEAK_BUCKET = 0.05;
+/** Seconds of audio per waveform value: the same as the levels ducking reads, so one read serves both. */
+export const PEAK_BUCKET = LEVEL_BUCKET;
 
 const cache = new Map<string, Promise<number[]>>();
+
+/**
+ * A recording's loudness, read once per file and kept for the session (`PEAK_BUCKET` seconds a value).
+ * Rejects on the web preview (no engine) and while iCloud hasn't brought the file over, and a failed
+ * read is tried again next time.
+ */
+export function readPeaks(path: string, ensureDownloaded: (path: string) => Promise<void>): Promise<number[]> {
+  const engine = SongAudio;
+  if (!engine) return Promise.reject(new Error('No engine'));
+  let pending = cache.get(path);
+  if (!pending) {
+    pending = ensureDownloaded(path).then(() => engine.peaks(path, PEAK_BUCKET));
+    cache.set(path, pending);
+    pending.catch(() => cache.delete(path));
+  }
+  return pending;
+}
 
 /**
  * A recording's loudness for drawing its waveform, read once per file and kept for the session.
@@ -16,17 +34,11 @@ export function usePeaks(path: string | null, ensureDownloaded: (path: string) =
   useEffect(() => {
     // Another file (a clip switched to another pass): not the last one's shape while this one loads.
     setPeaks(null);
-    const engine = SongAudio;
-    if (!engine || !path) return;
+    if (!SongAudio || !path) return;
     let live = true;
-    let pending = cache.get(path);
-    if (!pending) {
-      pending = ensureDownloaded(path).then(() => engine.peaks(path, PEAK_BUCKET));
-      cache.set(path, pending);
-      // A failed read (the file is still downloading) is tried again next time.
-      pending.catch(() => cache.delete(path));
-    }
-    pending.then((p) => live && setPeaks(p)).catch(() => undefined);
+    readPeaks(path, ensureDownloaded)
+      .then((p) => live && setPeaks(p))
+      .catch(() => undefined);
     return () => {
       live = false;
     };

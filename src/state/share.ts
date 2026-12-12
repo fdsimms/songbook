@@ -12,6 +12,7 @@ import { nativeWholeMix, type NativeWholeMix } from '../core/wholeMix';
 import { mixLength, mixOf, scheduleOf, songLength } from '../core/timeline';
 import { stillTuning } from '../core/tune';
 import type { Section, Settings, Song, Take } from '../core/types';
+import { duckLevels } from './levels';
 import { engineMix, lateFor } from './plugins';
 import type { Storage } from './storage';
 
@@ -82,8 +83,9 @@ export async function shareMix(full: Song, storage: Storage, settings: Pick<Sett
   // Past the last clip by as long as reverb and echo ring on.
   const length = mixLength(song);
   const segments = withFades(songSegments(schedule), schedule);
+  const levels = await duckLevels(song, storage);
   return shareRendered(
-    { clips, mix: engineMix(song, mixOf(song), storage), songReverb: nativeSongReverb(song), wholeMix: nativeWholeMix(song, 'mix'), length, segments, from: 0, name: exportFileName(song.title), title: song.title, lossless: settings.mixLossless },
+    { clips, mix: engineMix(song, mixOf(song, levels), storage), songReverb: nativeSongReverb(song), wholeMix: nativeWholeMix(song, 'mix'), length, segments, from: 0, name: exportFileName(song.title), title: song.title, lossless: settings.mixLossless },
     settings,
   );
 }
@@ -105,8 +107,9 @@ export async function shareSection(full: Song, section: Section, label: string, 
   const clips = schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
   for (const path of new Set(segments.map((s) => clips[s.clip].path))) await storage.ensureDownloaded(path);
   const name = sectionClipName(song.title, label);
+  const levels = await duckLevels(song, storage);
   return shareRendered(
-    { clips, mix: engineMix(song, mixOf(song), storage), songReverb: nativeSongReverb(song), wholeMix: nativeWholeMix(song, 'mix'), length: sectionClipLength(section), segments, from: section.start, name, title: `${song.title} (${label})`, lossless: false },
+    { clips, mix: engineMix(song, mixOf(song, levels), storage), songReverb: nativeSongReverb(song), wholeMix: nativeWholeMix(song, 'mix'), length: sectionClipLength(section), segments, from: section.start, name, title: `${song.title} (${label})`, lossless: false },
     settings,
   );
 }
@@ -120,7 +123,7 @@ export async function shareStems(full: Song, storage: Storage, trackIds: readonl
   const engine = SongAudio;
   const files = SongFiles;
   if (!engine || !files) return { ok: false, reason: 'Sharing tracks works in the iPhone and Mac app.' };
-  const plan = stemsPlan(song, trackIds, sound);
+  const plan = stemsPlan(song, trackIds, sound, sound === 'mix' ? await duckLevels(song, storage) : {});
   if (!plan) return { ok: false, reason: 'Those tracks have nothing on them to share.' };
   // As recorded leaves pitch correction out, so it needn't wait for it.
   const tuning = sound === 'mix' ? stillTuning(song, trackIds) : null;

@@ -23,7 +23,7 @@ export interface NativeMix extends Partial<NativeEffects> {
   /** A gain, up to src/core/volume.ts `MOST_VOLUME` (past 1 is louder than recorded). */
   gain: number;
   pan: number;
-  /** src/core/volume.ts `nativeLine`: time and dB, point after point, in song time; empty or absent for none. */
+  /** src/core/duck.ts `trackLines`: time and dB, point after point, in song time, with any dips; empty or absent for none. */
   volumeLine?: number[];
   /** How much goes to the song reverb, 0 to 1, after the level and pan (src/core/songReverb.ts); absent is none. */
   send?: number;

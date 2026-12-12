@@ -26,6 +26,8 @@ import { TrackEffectsEditor } from './Effects';
 import { TrackPitchCorrection } from './PitchCorrection';
 import { TrackPlugins, type PluginPlayback } from './Plugins';
 import { EffectOrder } from './EffectOrder';
+import { DuckControls, DuckLane } from './Duck';
+import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
 import { canTune } from '../../core/tune';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
@@ -82,6 +84,8 @@ export function LayersPane({
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [pps, setPps] = useState(24);
+  // The recordings' levels a track turned down under another draws its dips from (src/core/duck.ts).
+  const levels = useDuckLevels(song, storage);
   const [selection, setSelection] = useState<Selection>(null);
   const [armed, setArmed] = useState<string | 'new'>('new');
   const [loopId, setLoopId] = useState<string | null>(null);
@@ -292,6 +296,7 @@ export function LayersPane({
                         />
                       ))
                     : null}
+                  {track ? <DuckLane song={song} track={track} levels={levels} pps={pps} width={width} height={ROW_H} color={trackColors[index % trackColors.length]} /> : null}
                   {track?.volumeLine?.on ? (
                     <VolumeLineLane
                       line={track.volumeLine}
@@ -921,6 +926,7 @@ function TrackPanel({
       <PanelHeader kind="Track" title={track.name} onClose={onDone} />
       <Field label="Name" value={track.name} onChangeText={(name) => edit({ name })} />
       <VolumeControls track={track} position={position} picked={point} onPick={onPoint} edit={edit} disabled={disabled} />
+      <DuckControls song={song} track={track} edit={edit} disabled={disabled} />
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Left and right</Text>

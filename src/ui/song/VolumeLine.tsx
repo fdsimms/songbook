@@ -21,6 +21,11 @@ import { radius, size, space, tabular, useColors, weight } from '../theme';
 /** Room above and below the line in a lane, so a point at the top or bottom can still be seen and tapped. */
 const PAD = 6;
 
+/** Where `db` is drawn in a lane `height` tall: the volume line and a track's dips (Duck.tsx) alike. */
+export function lineY(db: number, height: number): number {
+  return PAD + (1 - lineHeightOf(db)) * (height - 2 * PAD);
+}
+
 /**
  * A track's volume line drawn over its lane (src/core/volume.ts). While its track's panel is open
  * (`editing`) the lane takes taps: one on a point picks it, one anywhere else adds a point there.
@@ -47,7 +52,7 @@ export function VolumeLineLane({
   onAdd: (at: number, db: number) => void;
 }) {
   const c = useColors();
-  const yOf = (db: number) => PAD + (1 - lineHeightOf(db)) * (height - 2 * PAD);
+  const yOf = (db: number) => lineY(db, height);
   const points = line.points;
   const path =
     points.length === 0

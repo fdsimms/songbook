@@ -3,7 +3,8 @@ import type { Clip, OutputKind, Settings, Song, Take, Track } from './types';
 import { nativePlugins, type NativePlugin } from './plugins';
 import { effectOrderOf } from './effectOrder';
 import { sendOf, songReverbOf } from './songReverb';
-import { nativeLine } from './volume';
+import { trackGain } from './volume';
+import { trackLines, type Levels } from './duck';
 
 /**
  * The arithmetic of the layered timeline, kept here rather than in Swift so it can be tested.
@@ -25,19 +26,12 @@ export function songLength(song: Song): number {
   return end;
 }
 
-/** How loud a track plays: silent when muted, or when another track is soloed and this one isn't. */
-export function trackGain(track: Track, tracks: readonly Track[]): number {
-  if (track.muted) return 0;
-  if (tracks.some((t) => t.solo) && !track.solo) return 0;
-  return track.volume;
-}
-
 /** One track's level, pan and effects, as the engine applies them. */
 export interface MixEntry extends NativeEffects {
   trackId: string;
   gain: number;
   pan: number;
-  /** The volume line in song time (src/core/volume.ts `nativeLine`), on top of `gain`; empty for none. */
+  /** The volume line in song time with any dips (src/core/duck.ts `trackLines`), on top of `gain`; empty for none. */
   volumeLine: number[];
   /** How much goes to the song reverb (src/core/songReverb.ts), 0 to 1, after the level and pan. */
   send: number;
@@ -50,12 +44,17 @@ export interface MixEntry extends NativeEffects {
   order: string[];
 }
 
-export function mixOf(song: Song): MixEntry[] {
+/**
+ * Each track's mix entry. `levels` are its recordings' levels, for the dips of a track turned down
+ * under another (src/core/duck.ts); a recording not read yet makes no dips.
+ */
+export function mixOf(song: Song, levels: Levels): MixEntry[] {
+  const lines = trackLines(song, scheduleOf(song), levels);
   return song.tracks.map((t) => ({
     trackId: t.id,
     gain: trackGain(t, song.tracks),
     pan: t.pan,
-    volumeLine: nativeLine(t),
+    volumeLine: lines[t.id],
     send: sendOf(t),
     plugins: nativePlugins(t),
     order: effectOrderOf(t),

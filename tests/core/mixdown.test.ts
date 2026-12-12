@@ -149,7 +149,7 @@ describe('stemsPlan', () => {
   };
 
   it('makes one file per picked track with clips, all from the start and as long as the longest', () => {
-    const plan = stemsPlan(s, ['gtr', 'vox', 'empty'], 'mix')!;
+    const plan = stemsPlan(s, ['gtr', 'vox', 'empty'], 'mix', {})!;
     expect(plan.stems.map((x) => x.name)).toEqual(['Porch Light - 01 gtr', 'Porch Light - 02 vox']);
     // The guitar's hall rings on 2.4 seconds, after a 20 ms wait, past its end at 14.
     expect(plan.length).toBeCloseTo(16.42);
@@ -158,48 +158,48 @@ describe('stemsPlan', () => {
   });
 
   it("as in the mix, keeps each track's volume, pan and effects, whatever mute and solo say", () => {
-    const [gtr] = stemsPlan(s, ['gtr'], 'mix')!.stems;
+    const [gtr] = stemsPlan(s, ['gtr'], 'mix', {})!.stems;
     expect(gtr.mix).toHaveLength(1);
     expect(gtr.mix[0]).toMatchObject({ trackId: 'gtr', gain: 0.5, pan: -0.4, reverbOn: true, volumeLine: [5, 0, 9, -6] });
   });
 
   it('as recorded, has no volume, pan or effects, and no reverb tail', () => {
-    const plan = stemsPlan(s, ['gtr'], 'dry')!;
+    const plan = stemsPlan(s, ['gtr'], 'dry', {})!;
     expect(plan.stems[0].mix[0]).toMatchObject({ trackId: 'gtr', gain: 1, pan: 0, reverbOn: false, echoOn: false, compOn: false, volumeLine: [] });
     expect(plan.length).toBe(14);
   });
 
   it('as in the mix, carries each track\'s share of the song reverb; as recorded, none', () => {
     const sent = { ...s, songReverb: reverbSpaceOf('room'), tracks: s.tracks.map((t) => (t.id === 'vox' ? { ...t, songReverbSend: 0.4 } : t)) };
-    const mix = stemsPlan(sent, ['gtr', 'vox'], 'mix')!;
+    const mix = stemsPlan(sent, ['gtr', 'vox'], 'mix', {})!;
     expect(mix.songReverb).toMatchObject({ on: true, decay: 0.8 });
     expect(mix.stems.map((x) => x.mix[0].send)).toEqual([0, 0.4]);
-    const dry = stemsPlan(sent, ['vox'], 'dry')!;
+    const dry = stemsPlan(sent, ['vox'], 'dry', {})!;
     expect(dry.songReverb.on).toBe(false);
     expect(dry.stems[0].mix[0].send).toBe(0);
   });
 
   it("as in the mix, goes through the whole mix's EQ but not its Glue; as recorded, neither", () => {
     const whole = { ...s, wholeMix: { eq: { ...DEFAULT_EFFECTS.eq, on: true, treble: 3 }, glue: { on: true, amount: 0.5 } } };
-    expect(stemsPlan(whole, ['gtr'], 'mix')!.wholeMix).toMatchObject({ eqOn: true, eqTreble: 3, glueOn: false });
-    expect(stemsPlan(whole, ['gtr'], 'dry')!.wholeMix).toMatchObject({ eqOn: false, glueOn: false });
+    expect(stemsPlan(whole, ['gtr'], 'mix', {})!.wholeMix).toMatchObject({ eqOn: true, eqTreble: 3, glueOn: false });
+    expect(stemsPlan(whole, ['gtr'], 'dry', {})!.wholeMix).toMatchObject({ eqOn: false, glueOn: false });
   });
 
   it('as in the mix, plays the tuned copies; as recorded, the takes as sung', () => {
     const tuned = { ...s, tracks: s.tracks.map((t) => (t.id === 'vox' ? { ...t, tune: { ...tuneStart('G'), on: true }, tuned: { b: { key: 'k', file: 'tuned/k.m4a' } } } : t)) };
-    expect(stemsPlan(tuned, ['vox'], 'mix')!.stems[0].schedule.map((c) => c.file)).toEqual(['tuned/k.m4a']);
-    expect(stemsPlan(tuned, ['vox'], 'dry')!.stems[0].schedule.map((c) => c.file)).toEqual(['audio/b.m4a']);
+    expect(stemsPlan(tuned, ['vox'], 'mix', {})!.stems[0].schedule.map((c) => c.file)).toEqual(['tuned/k.m4a']);
+    expect(stemsPlan(tuned, ['vox'], 'dry', {})!.stems[0].schedule.map((c) => c.file)).toEqual(['audio/b.m4a']);
   });
 
   it("never includes a reference track (a cover's original recording)", () => {
     const withRef = { ...s, tracks: [...s.tracks, track('orig', [clip('c9', 'a', 0, 10)], { reference: true })] };
-    expect(stemsPlan(withRef, ['vox', 'orig'], 'mix')!.stems.map((x) => x.trackId)).toEqual(['vox']);
-    expect(stemsPlan(withRef, ['orig'], 'mix')).toBeNull();
+    expect(stemsPlan(withRef, ['vox', 'orig'], 'mix', {})!.stems.map((x) => x.trackId)).toEqual(['vox']);
+    expect(stemsPlan(withRef, ['orig'], 'mix', {})).toBeNull();
   });
 
   it('is nothing when no picked track has a clip', () => {
-    expect(stemsPlan(s, ['empty'], 'mix')).toBeNull();
-    expect(stemsPlan(s, [], 'mix')).toBeNull();
+    expect(stemsPlan(s, ['empty'], 'mix', {})).toBeNull();
+    expect(stemsPlan(s, [], 'mix', {})).toBeNull();
   });
 });
 
@@ -228,7 +228,7 @@ describe('mergePlan', () => {
   );
 
   it('mixes only the chosen tracks, from their first clip, whatever mute and solo say', () => {
-    const plan = mergePlan(s, ['gtr', 'vox'])!;
+    const plan = mergePlan(s, ['gtr', 'vox'], {})!;
     expect(plan.start).toBe(4);
     expect(plan.length).toBe(10);
     expect(plan.schedule.map((c) => [c.trackId, c.start])).toEqual([
@@ -243,20 +243,20 @@ describe('mergePlan', () => {
 
   it('keeps a volume line in song time, since the merge is rendered from its start', () => {
     const lined = { ...s, tracks: s.tracks.map((t) => (t.id === 'vox' ? { ...t, volumeLine: { on: true, points: [{ at: 8, db: -6 }] } } : t)) };
-    expect(mergePlan(lined, ['gtr', 'vox'])!.mix[1].volumeLine).toEqual([8, -6]);
+    expect(mergePlan(lined, ['gtr', 'vox'], {})!.mix[1].volumeLine).toEqual([8, -6]);
   });
 
   it('puts in the song reverb only for the merged tracks that send to it', () => {
     const sent = { ...s, tracks: s.tracks.map((t) => (t.id === 'bass' ? { ...t, songReverbSend: 0.5 } : t)) };
-    expect(mergePlan(sent, ['gtr', 'vox'])!.songReverb.on).toBe(false);
-    expect(mergePlan(sent, ['bass', 'vox'])!.songReverb.on).toBe(true);
+    expect(mergePlan(sent, ['gtr', 'vox'], {})!.songReverb.on).toBe(false);
+    expect(mergePlan(sent, ['bass', 'vox'], {})!.songReverb.on).toBe(true);
     // The bass's last clip ends at 20; the hall rings on 2.4 seconds after a 20 ms wait.
-    expect(mergePlan(sent, ['bass'])!.length).toBeCloseTo(22.42);
+    expect(mergePlan(sent, ['bass'], {})!.length).toBeCloseTo(22.42);
   });
 
   it('is nothing for tracks with no clips', () => {
-    expect(mergePlan(song([track('empty', [])], []), ['empty'])).toBeNull();
-    expect(mergePlan(s, [])).toBeNull();
+    expect(mergePlan(song([track('empty', [])], []), ['empty'], {})).toBeNull();
+    expect(mergePlan(s, [], {})).toBeNull();
   });
 });
 

@@ -8,7 +8,7 @@ import { mixLength, mixOf, scheduleOf, songLength, type MixEntry, type Scheduled
 import type { Song, Take, Track } from './types';
 import { nativeSongReverb, NO_SONG_REVERB, sendOf, songReverbOf, type NativeSongReverb } from './songReverb';
 import { nativeWholeMix, NO_WHOLE_MIX, type NativeWholeMix } from './wholeMix';
-import { nativeLine } from './volume';
+import { trackLines, type Levels } from './duck';
 
 /**
  * Mixing down: how loud Share mix comes out (a gain and a limiter on the whole mix), each track as a
@@ -154,19 +154,21 @@ export interface StemPlan {
  * whole mix's EQ (not its Glue: src/core/wholeMix.ts `WholeMixUse`). As
  * recorded, each is without volume, pan, effects, plugins or pitch correction.
  */
-export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSound): { stems: StemPlan[]; length: number; songReverb: NativeSongReverb; wholeMix: NativeWholeMix } | null {
+export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSound, levels: Levels): { stems: StemPlan[]; length: number; songReverb: NativeSongReverb; wholeMix: NativeWholeMix } | null {
   // A reference (a cover's original recording) never leaves the app (src/core/cover.ts).
   const chosen = song.tracks.filter((t) => trackIds.includes(t.id) && t.clips.length > 0 && !t.reference);
   if (chosen.length === 0) return null;
   // As recorded is without pitch correction too: each track plays its takes' own files.
   const schedule = scheduleOf(sound === 'mix' ? song : { ...song, tracks: song.tracks.map((t) => (t.tune ? { ...t, tune: { ...t.tune, on: false } } : t)) });
   let length = songLength(song);
+  // Dips from the whole song: a track turned down under one that isn't a stem still is, so the stems add up to the mix.
+  const lines = sound === 'mix' ? trackLines(song, schedule, levels) : {};
   const stems = chosen.map((t, i): StemPlan => {
     const last = t.clips.reduce((m, c) => Math.max(m, c.start + c.length), 0);
     if (sound === 'mix') length = Math.max(length, last + effectsTail(t, t.volume, song.bpm, songReverbOf(song)));
     const entry: MixEntry =
       sound === 'mix'
-        ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: nativeLine(t), send: sendOf(t), plugins: nativePlugins(t), order: effectOrderOf(t), ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }
+        ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: lines[t.id] ?? [], send: sendOf(t), plugins: nativePlugins(t), order: effectOrderOf(t), ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }
         : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, plugins: [], order: [], ...nativeEffects(undefined, song.bpm, song.beatsPerBar) };
     return { trackId: t.id, name: stemName(song.title, i + 1, t.name), schedule: schedule.filter((c) => c.trackId === t.id), mix: [entry] };
   });
@@ -196,7 +198,7 @@ export interface MergePlan {
  * The mix of just `trackIds`, each at its own volume, pan and effects whatever mute and solo say (they
  * were chosen to be merged), shifted so the first clip starts at 0. Null when they have no clips.
  */
-export function mergePlan(song: Song, trackIds: readonly string[]): MergePlan | null {
+export function mergePlan(song: Song, trackIds: readonly string[], levels: Levels): MergePlan | null {
   const chosen = song.tracks.filter((t) => trackIds.includes(t.id) && t.clips.length > 0 && !t.reference);
   if (chosen.length === 0) return null;
   const start = Math.min(...chosen.flatMap((t) => t.clips.map((c) => c.start)));
@@ -206,7 +208,10 @@ export function mergePlan(song: Song, trackIds: readonly string[]): MergePlan | 
   };
   const length = mixLength(alone);
   if (length <= 0) return null;
-  return { schedule: scheduleOf(alone), mix: mixOf(alone), start, length, songReverb: nativeSongReverb(alone) };
+  // Dips from the whole song, in song time like every volume line: the track it's turned down under may not be merged.
+  const lines = trackLines(song, scheduleOf(song), levels);
+  const mix = mixOf(alone, levels).map((e) => ({ ...e, volumeLine: lines[e.trackId] ?? [] }));
+  return { schedule: scheduleOf(alone), mix, start, length, songReverb: nativeSongReverb(alone) };
 }
 
 /** The name a merge of these tracks gets: their names joined, or a plain one past three. */

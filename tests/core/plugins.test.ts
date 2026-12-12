@@ -158,13 +158,13 @@ describe('what the engine is told', () => {
     let song = newSong('Song', NOW);
     song = addTake(song, { id: 'k', file: 'audio/k.m4a', name: 'Take', duration: 10, recordedAt: NOW.toISOString(), starred: false, note: '' }, NOW);
     song = addTrack(song, { ...newTrack('Guitar', NOW), id: 't', clips: [{ id: 'c', takeId: 'k', start: 0, offset: 0, length: 10 }], plugins: chain() }, NOW);
-    expect(mixOf(song)[0].plugins.map((p) => p.id)).toEqual(['a', 'b', 'c']);
-    expect(mixOf(song)[0].order.slice(0, 4)).toEqual(['plugin:a', 'plugin:b', 'plugin:c', 'eq']);
-    expect(stemsPlan(song, ['t'], 'mix')!.stems[0].mix[0].plugins.map((p) => p.id)).toEqual(['a', 'b', 'c']);
-    expect(stemsPlan(song, ['t'], 'dry')!.stems[0].mix[0].plugins).toEqual([]);
+    expect(mixOf(song, {})[0].plugins.map((p) => p.id)).toEqual(['a', 'b', 'c']);
+    expect(mixOf(song, {})[0].order.slice(0, 4)).toEqual(['plugin:a', 'plugin:b', 'plugin:c', 'eq']);
+    expect(stemsPlan(song, ['t'], 'mix', {})!.stems[0].mix[0].plugins.map((p) => p.id)).toEqual(['a', 'b', 'c']);
+    expect(stemsPlan(song, ['t'], 'dry', {})!.stems[0].mix[0].plugins).toEqual([]);
     // Ringing on for a plugin as mixed; as recorded there's nothing to ring.
-    expect(stemsPlan(song, ['t'], 'mix')!.length).toBe(10 + PLUGIN_TAIL);
-    expect(stemsPlan(song, ['t'], 'dry')!.length).toBe(10);
+    expect(stemsPlan(song, ['t'], 'mix', {})!.length).toBe(10 + PLUGIN_TAIL);
+    expect(stemsPlan(song, ['t'], 'dry', {})!.length).toBe(10);
   });
 });
 

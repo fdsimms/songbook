@@ -112,6 +112,15 @@ export interface Track {
    * effects by name, plugins as `plugin:` and their id. Absent is the usual order.
    */
   effectOrder?: string[];
+  /** Turned down while another track sounds (src/core/duck.ts). Absent is never. */
+  duck?: TrackDuck;
+}
+
+/** Turning a track down under another: `under` is that track's id, `db` how far down (src/core/duck.ts). */
+export interface TrackDuck {
+  on: boolean;
+  under: string;
+  db: number;
 }
 
 /** An effect plugin on a track: an Audio Unit another app installed, such as an amp sim (src/core/plugins.ts). */

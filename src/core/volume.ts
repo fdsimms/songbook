@@ -87,11 +87,6 @@ export function lineDbAt(points: readonly VolumePoint[], t: number): number {
   return points[points.length - 1].db;
 }
 
-/** The line as the engine takes it: time and dB, point after point; empty when the line is off. */
-export function nativeLine(track: Pick<Track, 'volumeLine'>): number[] {
-  return lineOn(track) ? track.volumeLine!.points.flatMap((p) => [p.at, p.db]) : [];
-}
-
 const tidy = (p: VolumePoint): VolumePoint => ({
   at: Math.max(0, Math.round(p.at * 100) / 100),
   db: Math.round(clamp(p.db, LEAST_VOLUME_DB, MOST_VOLUME_DB) * 10) / 10,
@@ -142,4 +137,11 @@ export function parseVolumeLine(raw: unknown): VolumeLine | undefined {
     .map((v) => tidy({ at: v.at as number, db: v.db as number }));
   if (points.length === 0 && r.on !== true) return undefined;
   return { on: r.on === true, points: inOrder(points) };
+}
+
+/** How loud a track plays: silent when muted, or when another track is soloed and this one isn't. */
+export function trackGain(track: Track, tracks: readonly Track[]): number {
+  if (track.muted) return 0;
+  if (tracks.some((t) => t.solo) && !track.solo) return 0;
+  return track.volume;
 }
