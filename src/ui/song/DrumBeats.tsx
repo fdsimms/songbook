@@ -1,0 +1,325 @@
+import React, { useState } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import {
+  DRUM_SOUND_LABEL,
+  DRUM_SOUNDS,
+  MOST_SWING,
+  OTHER_BARS,
+  STARTER_BEATS,
+  beatFor,
+  cycleStep,
+  drumBars,
+  drumsRefusal,
+  editBeat,
+  rowOf,
+  starterOf,
+  stepsPerBar,
+  tidySteps,
+  withFill,
+} from '../../core/drums';
+import type { DrumBeat, DrumSound, Song, Track } from '../../core/types';
+import { drumsUnavailable, useDrumsStatus } from '../../state/useDrums';
+import type { Transport } from '../../state/useTransport';
+import type { Change } from '../../state/useSong';
+import { Body, Button, Card, Chips, Label, Segmented, Slider, Switch, tap } from '../kit';
+import { radius, size, space, useColors, weight } from '../theme';
+
+/**
+ * A Drums track's beats (src/core/drums.ts): one for each section and one for the bars outside them,
+ * each a grid of steps with an optional fill for the stretch's last bar. Shown above the track's own
+ * panel. On a phone the grid shows half a bar (two beats) at a time, so each step is big enough to
+ * tap; where there's room, the whole bar.
+ */
+
+const LABEL_W = 62;
+const GAP = 3;
+const BEAT_GAP = 8;
+/** The narrowest a step is drawn before the grid goes to half a bar at a time: a phone pages, a Mac window shows the bar. */
+const MIN_STEP = 24;
+/** Beats on one page of the grid when the whole bar doesn't fit. */
+const PAGE_BEATS = 2;
+
+export function DrumBeats({ song, track, color, change, transport, disabled }: { song: Song; track: Track; color: string; change: Change; transport: Transport; disabled: boolean }) {
+  const c = useColors();
+  const status = useDrumsStatus(track.id);
+  const [section, setSection] = useState<string>(song.sections[0]?.id ?? OTHER_BARS);
+  const [part, setPart] = useState<'beat' | 'fill'>('beat');
+  const [page, setPage] = useState(0);
+  const [width, setWidth] = useState(0);
+  const [swing, setSwing] = useState<number | null>(null);
+  const drums = track.drums;
+  if (!drums) return null;
+
+  const key = section === OTHER_BARS || song.sections.some((s) => s.id === section) ? section : OTHER_BARS;
+  const names = [...song.sections.map((s) => ({ value: s.id, title: s.name })), { value: OTHER_BARS, title: song.sections.length > 0 ? 'Other bars' : 'Every bar' }];
+  const name = names.find((n) => n.value === key)!.title;
+  const beat = beatFor(drums, key);
+  const showing = part === 'fill' && beat.fill ? 'fill' : 'beat';
+  const steps = showing === 'fill' ? beat.fill! : beat.steps;
+  const n = stepsPerBar(song.beatsPerBar);
+  const beats = n / 4;
+
+  // The whole bar where every step can be at least MIN_STEP wide; otherwise two beats at a time.
+  const room = width - LABEL_W;
+  const fitsWhole = width > 0 && (room - (beats - 1) * BEAT_GAP - (n - beats) * GAP) / n >= MIN_STEP;
+  const perPage = fitsWhole ? n : PAGE_BEATS * 4;
+  const pages = Math.ceil(n / perPage);
+  const shownPage = Math.min(page, pages - 1);
+  const from = shownPage * perPage;
+  const shown = Math.min(perPage, n - from);
+  const shownBeats = shown / 4;
+  const cellW = width > 0 ? Math.max(12, (room - (Math.ceil(shownBeats) - 1) * BEAT_GAP - (shown - Math.ceil(shownBeats)) * GAP) / shown) : 0;
+
+  const edit = (fn: (b: DrumBeat) => DrumBeat) => change((s) => editBeat(s, track.id, key, fn, new Date()), { now: true });
+  const editSteps = (fn: (steps: typeof beat.steps) => typeof beat.steps) =>
+    edit((b) => (showing === 'fill' && b.fill ? { ...b, fill: fn(b.fill) } : { ...b, steps: fn(b.steps) }));
+
+  const sectionOf = song.sections.find((s) => s.id === key) ?? null;
+  const playFrom = sectionOf ? sectionOf.start : (drumBars(song).find((b) => b.beat === OTHER_BARS)?.start ?? 0);
+  const running = transport.mode !== 'stopped';
+  const refusal = drumsRefusal(song) ?? drumsUnavailable();
+  const shownSwing = swing ?? beat.swing;
+
+  return (
+    <Card style={{ padding: space.lg, gap: space.md }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Label>Beats</Label>
+          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>
+            {showing === 'fill' ? `${name}, last bar` : name}
+          </Text>
+        </View>
+        <Button
+          title={running ? 'Stop' : 'Play'}
+          icon={running ? 'stop.fill' : 'play.fill'}
+          small
+          kind="primary"
+          accessibilityLabel={running ? 'Stop' : sectionOf ? `Play ${sectionOf.name} on a loop` : 'Play from the first of the other bars'}
+          disabled={transport.mode === 'recording'}
+          onPress={() => void (running ? transport.stop() : transport.playSong(playFrom, sectionOf))}
+        />
+      </View>
+
+      {names.length > 1 ? (
+        <Chips
+          options={names}
+          value={key}
+          onPick={(v) => {
+            setSection(v);
+            setPart('beat');
+          }}
+          label={(t) => `Beats for ${t}`}
+        />
+      ) : null}
+
+      <View style={{ gap: space.xs }}>
+        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Start from</Text>
+        <Chips
+          options={STARTER_BEATS.map((s) => ({ value: s.name, title: s.name }))}
+          value={showing === 'beat' ? starterOf(beat.steps, n) : null}
+          disabled={disabled}
+          onPick={(v) => {
+            const starter = STARTER_BEATS.find((s) => s.name === v)!;
+            setPart('beat');
+            edit((b) => ({ ...b, steps: tidySteps(starter.steps, n), swing: starter.swing }));
+          }}
+          label={(t) => `Start ${name} from ${t}`}
+        />
+      </View>
+
+      {beat.fill ? (
+        <Segmented
+          options={[
+            { value: 'beat', label: 'Every bar' },
+            { value: 'fill', label: 'Last bar' },
+          ]}
+          value={showing}
+          onChange={setPart}
+        />
+      ) : null}
+
+      {pages > 1 ? (
+        <View style={{ flexDirection: 'row', gap: space.xs }}>
+          {Array.from({ length: pages }, (_, p) => (
+            <PageButton key={p} page={p} perPage={perPage} n={n} steps={steps} on={p === shownPage} color={color} onPress={() => setPage(p)} />
+          ))}
+        </View>
+      ) : null}
+
+      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: pages > 1 ? 6 : 4 }}>
+        {width > 0
+          ? DRUM_SOUNDS.map((sound) => (
+              <StepRow
+                key={sound}
+                sound={sound}
+                row={rowOf(steps, sound, n)}
+                from={from}
+                shown={shown}
+                cellW={cellW}
+                cellH={pages > 1 ? 34 : 28}
+                color={color}
+                disabled={disabled}
+                onTap={(s) => editSteps((st) => cycleStep(st, sound, s, n))}
+              />
+            ))
+          : null}
+      </View>
+      <Body soft style={{ fontSize: size.small }}>Tap a step for a hit, again for a louder hit, again to clear.</Body>
+
+      <View style={{ gap: space.xs }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Swing</Text>
+          <Text style={{ color: c.ink, fontSize: size.small }}>{swingLabel(shownSwing)}</Text>
+        </View>
+        <Slider
+          label="Swing"
+          value={shownSwing}
+          min={0}
+          max={MOST_SWING}
+          onChange={setSwing}
+          onDone={(v) => {
+            setSwing(null);
+            edit((b) => ({ ...b, swing: Math.round(v * 20) / 20 }));
+          }}
+        />
+      </View>
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ color: c.ink, fontSize: size.body }}>Fill in the last bar</Text>
+          <Text style={{ color: c.inkSoft, fontSize: size.small }}>
+            {sectionOf ? `A different beat in the ${sectionOf.name}'s last bar, leading into what comes next.` : 'A different beat in the last bar before each section.'}
+          </Text>
+        </View>
+        <Switch
+          value={!!beat.fill}
+          disabled={disabled}
+          accessibilityLabel="Fill in the last bar"
+          onValueChange={(on) => {
+            setPart(on ? 'fill' : 'beat');
+            edit((b) => withFill(b, on));
+          }}
+        />
+      </View>
+
+      {refusal ? (
+        <Body soft style={{ fontSize: size.small }}>{refusal}</Body>
+      ) : status?.making ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <ActivityIndicator size="small" color={c.inkSoft} />
+          <Body soft style={{ fontSize: size.small }}>Updating the Drums track</Body>
+        </View>
+      ) : status && !status.making ? (
+        <Body soft style={{ fontSize: size.small }}>Couldn't make the drums. {status.failed}</Body>
+      ) : null}
+    </Card>
+  );
+}
+
+function swingLabel(swing: number): string {
+  return swing < 0.025 ? 'None' : `${Math.round(swing * 100)}%`;
+}
+
+function beatName(step: number): string {
+  const beat = Math.floor(step / 4) + 1;
+  return step % 4 === 0 ? `beat ${beat}` : `beat ${beat}, ${['', 'e', 'and', 'a'][step % 4]}`;
+}
+
+function StepRow({
+  sound,
+  row,
+  from,
+  shown,
+  cellW,
+  cellH,
+  color,
+  disabled,
+  onTap,
+}: {
+  sound: DrumSound;
+  row: number[];
+  from: number;
+  shown: number;
+  cellW: number;
+  cellH: number;
+  color: string;
+  disabled: boolean;
+  onTap: (step: number) => void;
+}) {
+  const c = useColors();
+  const label = DRUM_SOUND_LABEL[sound];
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <Text numberOfLines={1} style={{ width: LABEL_W, color: c.inkSoft, fontSize: size.small }}>
+        {label}
+      </Text>
+      {Array.from({ length: shown }, (_, i) => {
+        const s = from + i;
+        const v = row[s];
+        return (
+          <Pressable
+            key={s}
+            accessibilityRole="button"
+            accessibilityLabel={`${label}, ${beatName(s)}`}
+            accessibilityValue={{ text: v === 2 ? 'Louder hit' : v === 1 ? 'Hit' : 'Off' }}
+            disabled={disabled}
+            onPress={() => {
+              tap();
+              onTap(s);
+            }}
+            style={{
+              width: cellW,
+              height: cellH,
+              marginLeft: i === 0 ? 0 : s % 4 === 0 ? BEAT_GAP : GAP,
+              borderRadius: cellW > 20 ? radius.sm - 2 : 4,
+              backgroundColor: v === 2 ? color : v === 1 ? `${color}80` : c.fill,
+              borderWidth: v === 0 && s % 4 === 0 ? 1 : 0,
+              borderColor: c.border,
+            }}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+/** Switches the grid to one page (two beats): its beats, and a dot for each step with a hit, so the other half's beat shows too. */
+function PageButton({ page, perPage, n, steps, on, color, onPress }: { page: number; perPage: number; n: number; steps: DrumBeat['steps']; on: boolean; color: string; onPress: () => void }) {
+  const c = useColors();
+  const from = page * perPage;
+  const to = Math.min(n, from + perPage);
+  const first = from / 4 + 1;
+  const last = Math.ceil(to / 4);
+  const title = first === last ? `Beat ${first}` : last === first + 1 ? `Beats ${first} and ${last}` : `Beats ${first} to ${last}`;
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected: on }}
+      accessibilityLabel={title}
+      onPress={() => {
+        if (!on) tap();
+        onPress();
+      }}
+      style={{
+        flex: 1,
+        minHeight: 44,
+        borderRadius: radius.sm,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 4,
+        backgroundColor: on ? c.raised : c.fill,
+        borderWidth: 1,
+        borderColor: on ? color : 'transparent',
+      }}
+    >
+      <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: weight.semibold }}>{title}</Text>
+      <View style={{ flexDirection: 'row', gap: 2 }}>
+        {Array.from({ length: to - from }, (_, i) => {
+          const s = from + i;
+          const hit = DRUM_SOUNDS.some((sound) => (steps[sound]?.[s] ?? 0) > 0);
+          return <View key={s} style={{ width: 6, height: 6, borderRadius: 2, marginLeft: i > 0 && s % 4 === 0 ? 3 : 0, backgroundColor: hit ? color : c.border }} />;
+        })}
+      </View>
+    </Pressable>
+  );
+}

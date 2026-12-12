@@ -1,0 +1,467 @@
+import { newId } from './id';
+import { OUTPUT_RATE, seeded } from './synth';
+import type { DrumBeat, Drums, DrumSound, DrumSteps, Song, Take, Track } from './types';
+
+/**
+ * Drum beats. A Drums track holds a beat for each section of the song (and one for the bars outside
+ * every section), each a grid of steps, four to a beat. Its sound is made here, in TypeScript, as a
+ * drum machine does it: a kick from a falling sine, a snare and claps from noise, and so on. The whole
+ * track is made into one take (`renderDrums`), which the engine writes as it writes a synth version
+ * (`writeSamples`) and plays like any other clip, so it mixes, shares and merges like a recording.
+ *
+ * What it's made from is summed up by `drumsKey`: the same beats at the same tempo over the same bars
+ * make the same key, the take's id and its file's name come from it, and a track is up to date when its
+ * clip plays that take (`drumsPlaced`). src/state/useDrums.ts makes it again whenever that changes.
+ */
+
+export const DRUM_SOUNDS: readonly DrumSound[] = ['kick', 'snare', 'clap', 'hat', 'openHat', 'tom'];
+
+export const DRUM_SOUND_LABEL: Record<DrumSound, string> = { kick: 'Kick', snare: 'Snare', clap: 'Clap', hat: 'Hat', openHat: 'Open hat', tom: 'Tom' };
+
+/** The key in `Drums.beats` for the bars outside every section. */
+export const OTHER_BARS = 'other';
+
+/** The most swing: every second 16th 40% of a 16th late, a little past a triplet feel. */
+export const MOST_SWING = 0.4;
+
+/** The longest a Drums track is made: ten minutes of 16-bit samples is about 50 MB to hand the engine. */
+export const MAX_DRUM_SECONDS = 600;
+
+/** How long a song with nothing on it yet gets drums for, in bars. */
+export const EMPTY_SONG_BARS = 8;
+
+/** Left on after the last bar, so the last hit rings out rather than being cut off. */
+const TAIL = 1;
+
+/** Bumped when the sounds change, so every Drums track is made again with the new ones. */
+const KIT_VERSION = 1;
+
+/** A step a sound is hit on (negative: a louder hit), for writing the starter beats. */
+type Hits = Partial<Record<DrumSound, number[]>>;
+
+function stepsOf(hits: Hits): DrumSteps {
+  const out: DrumSteps = {};
+  for (const sound of DRUM_SOUNDS) {
+    const list = hits[sound];
+    if (!list) continue;
+    const row = new Array<number>(16).fill(0);
+    for (const s of list) row[Math.abs(s)] = s < 0 || Object.is(s, -0) ? 2 : 1;
+    out[sound] = row;
+  }
+  return out;
+}
+
+/** Ready beats to start from, written for four beats to the bar. */
+export const STARTER_BEATS: readonly { name: string; steps: DrumSteps; swing: number }[] = [
+  { name: 'Rock', steps: stepsOf({ kick: [-0, 7, 8, 10], snare: [-4, -12], hat: [0, 2, 4, 6, 8, 10, 12, 14] }), swing: 0 },
+  { name: 'Pop', steps: stepsOf({ kick: [-0, 6, 8, 11], snare: [-4, -12], clap: [12], hat: [-0, 2, -4, 6, -8, 10, -12, 14] }), swing: 0 },
+  { name: 'Four on the floor', steps: stepsOf({ kick: [-0, -4, -8, -12], clap: [4, 12], hat: [0, 4, 8, 12], openHat: [2, 6, 10, 14] }), swing: 0 },
+  { name: 'Hip-hop', steps: stepsOf({ kick: [-0, 3, 10], snare: [-4, -12], hat: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] }), swing: 0.1 },
+  { name: 'Shuffle', steps: stepsOf({ kick: [-0, 8], snare: [-4, -12], hat: [-0, 2, -4, 6, -8, 10, -12, 14] }), swing: 0.3 },
+];
+
+/** The fill a section's last bar starts with when one is turned on: the toms and snare rolling into the next bar. */
+export const STARTER_FILL: DrumSteps = stepsOf({ kick: [-0, 8], snare: [4, 10, 11, -12, 13, -14, -15], tom: [6, 7, 8, 9], hat: [0, 2] });
+
+/** Steps in a bar: four to a beat. */
+export function stepsPerBar(beatsPerBar: number): number {
+  return Math.max(1, beatsPerBar) * 4;
+}
+
+/** A sound's row `n` steps long: cut short, or filled out with rests, for a bar of another length. */
+export function rowOf(steps: DrumSteps, sound: DrumSound, n: number): number[] {
+  const row = steps[sound] ?? [];
+  const out = new Array<number>(n).fill(0);
+  for (let i = 0; i < n && i < row.length; i++) out[i] = row[i] === 2 ? 2 : row[i] === 1 ? 1 : 0;
+  return out;
+}
+
+/** `steps` with only rows that have a hit, each `n` long: how a beat is kept. */
+export function tidySteps(steps: DrumSteps, n: number): DrumSteps {
+  const out: DrumSteps = {};
+  for (const sound of DRUM_SOUNDS) {
+    const row = rowOf(steps, sound, n);
+    if (row.some((v) => v > 0)) out[sound] = row;
+  }
+  return out;
+}
+
+/** A tap on a step: off to a hit, a hit to a louder hit, a louder hit to off. */
+export function cycleStep(steps: DrumSteps, sound: DrumSound, step: number, n: number): DrumSteps {
+  if (step < 0 || step >= n) return steps;
+  const row = rowOf(steps, sound, n);
+  row[step] = (row[step] + 1) % 3;
+  return tidySteps({ ...steps, [sound]: row }, n);
+}
+
+/** Whether two beats' steps hit the same steps, at the same strength, through a bar of `n` steps. */
+export function sameSteps(a: DrumSteps, b: DrumSteps, n: number): boolean {
+  return DRUM_SOUNDS.every((sound) => rowOf(a, sound, n).join() === rowOf(b, sound, n).join());
+}
+
+/** The starter beat `steps` matches, for showing which one it still is; null once it's been changed. */
+export function starterOf(steps: DrumSteps, n: number): string | null {
+  return STARTER_BEATS.find((s) => sameSteps(s.steps, steps, n))?.name ?? null;
+}
+
+export function clampSwing(swing: number): number {
+  return Number.isFinite(swing) ? Math.min(MOST_SWING, Math.max(0, swing)) : 0;
+}
+
+/** The beat a new Drums track starts with, for every bar. */
+export function firstBeat(beatsPerBar: number): DrumBeat {
+  const rock = STARTER_BEATS[0];
+  return { steps: tidySteps(rock.steps, stepsPerBar(beatsPerBar)), swing: rock.swing };
+}
+
+/** A new Drums track, playing the first starter beat everywhere. Made into sound once it's added. */
+export function newDrumTrack(song: Pick<Song, 'beatsPerBar'>, now: Date): Track {
+  return { id: newId(now), name: 'Drums', volume: 0.8, pan: 0, muted: false, solo: false, clips: [], drums: { beats: { [OTHER_BARS]: firstBeat(song.beatsPerBar) } } };
+}
+
+/** Why drums can't be made for the song, or null when they can. */
+export function drumsRefusal(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'tracks' | 'sections'>): string | null {
+  if (!song.bpm) return 'Drums need a tempo. Set one in Song details.';
+  if (drumBars(song).length * barSeconds(song) > MAX_DRUM_SECONDS) return `Drums go up to ${MAX_DRUM_SECONDS / 60} minutes. This song is longer.`;
+  return null;
+}
+
+function barSeconds(song: Pick<Song, 'bpm' | 'beatsPerBar'>): number {
+  return song.bpm ? (60 / song.bpm) * Math.max(1, song.beatsPerBar) : 0;
+}
+
+/** The beat a section (or `OTHER_BARS`) plays: its own, else the other bars', else none. */
+export function beatFor(drums: Drums, key: string): DrumBeat {
+  return drums.beats[key] ?? drums.beats[OTHER_BARS] ?? { steps: {}, swing: 0 };
+}
+
+/** One bar of a Drums track: where it starts, whose beat it plays, and whether it's the last bar of that stretch. */
+export interface DrumBar {
+  start: number;
+  /** A section's id, or `OTHER_BARS`. */
+  beat: string;
+  last: boolean;
+}
+
+/**
+ * The bars drums play under: from the start of the song to the end of the last recording or section,
+ * whichever is later, in whole bars (`EMPTY_SONG_BARS` when there's nothing yet). Drums tracks don't
+ * count, or they would keep themselves long. A bar plays the beat of the section it starts in; where
+ * sections overlap, the one that started later.
+ */
+export function drumBars(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'tracks' | 'sections'>): DrumBar[] {
+  const bar = barSeconds(song);
+  if (bar <= 0) return [];
+  let end = 0;
+  for (const t of song.tracks) if (!t.drums) for (const c of t.clips) end = Math.max(end, c.start + c.length);
+  for (const s of song.sections) end = Math.max(end, s.end);
+  // A hair under a whole bar still counts as that bar, not one more.
+  const count = end > 0 ? Math.max(1, Math.ceil(end / bar - 1e-6)) : EMPTY_SONG_BARS;
+  const bars: DrumBar[] = [];
+  for (let i = 0; i < count; i++) {
+    const start = i * bar;
+    let section: { id: string; start: number } | null = null;
+    for (const s of song.sections) {
+      if (s.start <= start + 1e-3 && start + 1e-3 < s.end && (!section || s.start > section.start)) section = s;
+    }
+    bars.push({ start, beat: section ? section.id : OTHER_BARS, last: false });
+  }
+  for (let i = 0; i < bars.length; i++) bars[i].last = i === bars.length - 1 || bars[i + 1].beat !== bars[i].beat;
+  return bars;
+}
+
+/** A drum hit: `at` seconds into the song, `level` 1 or 2 (louder). */
+export interface DrumHit {
+  at: number;
+  sound: DrumSound;
+  level: number;
+}
+
+/** Every hit a Drums track plays, in time order. */
+export function drumHits(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'tracks' | 'sections'>, drums: Drums): DrumHit[] {
+  const n = stepsPerBar(song.beatsPerBar);
+  const step = barSeconds(song) / n;
+  const hits: DrumHit[] = [];
+  for (const bar of drumBars(song)) {
+    const beat = beatFor(drums, bar.beat);
+    const steps = bar.last && beat.fill ? beat.fill : beat.steps;
+    const swing = clampSwing(beat.swing);
+    for (const sound of DRUM_SOUNDS) {
+      const row = rowOf(steps, sound, n);
+      for (let s = 0; s < n; s++) {
+        if (row[s] > 0) hits.push({ at: bar.start + s * step + (s % 2 === 1 ? swing * step : 0), sound, level: row[s] });
+      }
+    }
+  }
+  return hits.sort((a, b) => a.at - b.at || DRUM_SOUNDS.indexOf(a.sound) - DRUM_SOUNDS.indexOf(b.sound));
+}
+
+/** What a Drums track is made from, worked out once: its hits, how long it runs, and the key that names it. */
+export interface DrumPlan {
+  hits: DrumHit[];
+  seconds: number;
+  key: string;
+}
+
+/** The plan for `track`'s drums, or null when the track has none or they can't be made (`drumsRefusal`). */
+export function drumPlan(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'tracks' | 'sections'>, track: Track): DrumPlan | null {
+  if (!track.drums || drumsRefusal(song)) return null;
+  const hits = drumHits(song, track.drums);
+  const seconds = drumBars(song).length * barSeconds(song) + TAIL;
+  return { hits, seconds, key: drumsKey(hits, seconds) };
+}
+
+/** A short name for exactly this sound: the hits to the millisecond, the length and the kit's version. */
+export function drumsKey(hits: readonly DrumHit[], seconds: number): string {
+  let text = `v${KIT_VERSION};${Math.round(seconds * 1000)};`;
+  for (const h of hits) text += `${Math.round(h.at * 1000)}${h.sound[0]}${h.sound === 'openHat' ? 'o' : ''}${h.level};`;
+  return hash(text, 0x811c9dc5) + hash(text, 0x01000193);
+}
+
+/** FNV-1a, 32 bits, as 8 hex digits. */
+function hash(text: string, seed: number): string {
+  let h = seed >>> 0;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+/** The take a key's drums are: its id, from the key, so two devices making the same drums make one take. */
+export function drumTakeId(key: string): string {
+  return `drums-${key}`;
+}
+
+/** Where a key's drums are kept in the song's folder, apart from the recordings in `audio/`. */
+export function drumFile(key: string, ext: string): string {
+  return `drums/${key}.${ext}`;
+}
+
+/** Whether `track` plays the drums `plan` describes, as its only clip, from the start of the song. */
+export function drumsPlaced(song: Pick<Song, 'takes'>, track: Track, plan: DrumPlan): boolean {
+  const id = drumTakeId(plan.key);
+  return track.clips.length === 1 && track.clips[0].takeId === id && track.clips[0].start === 0 && song.takes.some((t) => t.id === id);
+}
+
+/** The take for a key's drums, kept at `file`. */
+export function drumTake(plan: DrumPlan, file: string, now: Date): Take {
+  return { id: drumTakeId(plan.key), file, name: 'Drums', duration: plan.seconds, recordedAt: now.toISOString(), starred: false, note: '', drums: true };
+}
+
+/**
+ * Puts the made drums on their track: `take` as its only clip, from the start. Drum takes no track
+ * plays any more are dropped (`withoutUnusedDrums`).
+ */
+export function placeDrums(song: Song, trackId: string, take: Take, now: Date): Song {
+  if (!song.tracks.some((t) => t.id === trackId && t.drums)) return song;
+  // Already there (made on the other device, or undone back to): it keeps its id, with the file found here.
+  const takes = song.takes.some((t) => t.id === take.id) ? song.takes.map((t) => (t.id === take.id ? { ...t, file: take.file } : t)) : [...song.takes, take];
+  const clip = { id: `${take.id}-clip`, takeId: take.id, start: 0, offset: 0, length: take.duration };
+  const tracks = song.tracks.map((t) => (t.id === trackId ? { ...t, clips: [clip] } : t));
+  return withoutUnusedDrums({ ...song, takes, tracks, updatedAt: now.toISOString() });
+}
+
+/** The song without drum takes that no clip plays: they're made from beats, so there's nothing to keep. Their files go when the song is next opened (`Library.cleanDrums`). */
+export function withoutUnusedDrums(song: Song): Song {
+  const used = new Set(song.tracks.flatMap((t) => t.clips.map((c) => c.takeId)));
+  return song.takes.some((t) => t.drums && !used.has(t.id)) ? { ...song, takes: song.takes.filter((t) => !t.drums || used.has(t.id)) } : song;
+}
+
+/** Changes one beat of a Drums track: `fn` is given the beat the stretch plays now (its own or the other bars'), and its answer becomes the stretch's own. */
+export function editBeat(song: Song, trackId: string, key: string, fn: (beat: DrumBeat) => DrumBeat, now: Date): Song {
+  const n = stepsPerBar(song.beatsPerBar);
+  let changed = false;
+  const tracks = song.tracks.map((t) => {
+    if (t.id !== trackId || !t.drums) return t;
+    const next = fn(beatFor(t.drums, key));
+    const beat: DrumBeat = { steps: tidySteps(next.steps, n), swing: clampSwing(next.swing), ...(next.fill ? { fill: tidySteps(next.fill, n) } : {}) };
+    changed = true;
+    return { ...t, drums: { beats: { ...t.drums.beats, [key]: beat } } };
+  });
+  return changed ? { ...song, tracks, updatedAt: now.toISOString() } : song;
+}
+
+/** A fill turned on (starting from `STARTER_FILL`) or off. */
+export function withFill(beat: DrumBeat, on: boolean): DrumBeat {
+  if (!on) {
+    const { fill: _gone, ...rest } = beat;
+    return rest;
+  }
+  return beat.fill ? beat : { ...beat, fill: STARTER_FILL };
+}
+
+/** A track's beats as read from a song file: rows of 0, 1 and 2, swing in range. Null when it has none. */
+export function parseDrums(v: unknown): Drums | null {
+  if (!v || typeof v !== 'object') return null;
+  const raw = (v as { beats?: unknown }).beats;
+  if (!raw || typeof raw !== 'object') return null;
+  const beats: Record<string, DrumBeat> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object') continue;
+    const b = value as { steps?: unknown; fill?: unknown; swing?: unknown };
+    const fill = parseSteps(b.fill);
+    beats[key] = { steps: parseSteps(b.steps) ?? {}, swing: clampSwing(typeof b.swing === 'number' ? b.swing : 0), ...(fill ? { fill } : {}) };
+  }
+  return { beats };
+}
+
+function parseSteps(v: unknown): DrumSteps | null {
+  if (!v || typeof v !== 'object') return null;
+  const out: DrumSteps = {};
+  for (const sound of DRUM_SOUNDS) {
+    const row = (v as Record<string, unknown>)[sound];
+    if (Array.isArray(row)) out[sound] = row.slice(0, 64).map((x) => (x === 2 ? 2 : x === 1 ? 1 : 0));
+  }
+  return out;
+}
+
+// ==== The sounds ====
+
+/** A biquad filter (Robert Bristow-Johnson's cookbook), run over `x` in place. */
+function biquad(x: Float32Array, kind: 'highpass' | 'bandpass', freq: number, q: number, rate: number): void {
+  const w = (2 * Math.PI * Math.min(freq, rate * 0.45)) / rate;
+  const alpha = Math.sin(w) / (2 * q);
+  const cos = Math.cos(w);
+  let b0: number, b1: number, b2: number;
+  if (kind === 'highpass') {
+    b0 = (1 + cos) / 2;
+    b1 = -(1 + cos);
+    b2 = (1 + cos) / 2;
+  } else {
+    b0 = alpha;
+    b1 = 0;
+    b2 = -alpha;
+  }
+  const a0 = 1 + alpha;
+  const a1 = -2 * cos;
+  const a2 = 1 - alpha;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) {
+    const y = (b0 * x[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0;
+    x2 = x1;
+    x1 = x[i];
+    y2 = y1;
+    y1 = y;
+    x[i] = y;
+  }
+}
+
+function noise(length: number, seed: number): Float32Array {
+  const rand = seeded(seed);
+  const out = new Float32Array(length);
+  for (let i = 0; i < length; i++) out[i] = rand() * 2 - 1;
+  return out;
+}
+
+/** A sine whose pitch falls from `high` to `low` (`fall` seconds to get most of the way), dying away over `decay`. */
+function drop(length: number, rate: number, high: number, low: number, fall: number, decay: number): Float32Array {
+  const out = new Float32Array(length);
+  let phase = 0;
+  for (let i = 0; i < length; i++) {
+    const t = i / rate;
+    phase += (2 * Math.PI * (low + (high - low) * Math.exp(-t / fall))) / rate;
+    out[i] = Math.sin(phase) * Math.exp(-t / decay);
+  }
+  return out;
+}
+
+/** Scaled so its loudest sample is `peak`, with a 1 ms fade in so it doesn't click. */
+function shaped(x: Float32Array, rate: number, peak: number): Float32Array {
+  let most = 0;
+  for (const v of x) most = Math.max(most, Math.abs(v));
+  const gain = most > 0 ? peak / most : 0;
+  const ramp = Math.max(1, Math.round(rate * 0.001));
+  for (let i = 0; i < x.length; i++) x[i] *= gain * (i < ramp ? i / ramp : 1);
+  return x;
+}
+
+/** Each sound once, at full strength, at `rate`. The same every time, so the same beats make the same file. */
+export function drumVoices(rate = OUTPUT_RATE): Record<DrumSound, Float32Array> {
+  const len = (s: number) => Math.round(s * rate);
+
+  const kick = drop(len(0.5), rate, 160, 48, 0.035, 0.18);
+  const click = noise(len(0.006), 1);
+  for (let i = 0; i < click.length; i++) kick[i] += click[i] * 0.25 * (1 - i / click.length);
+
+  const snareLen = len(0.3);
+  const snare = drop(snareLen, rate, 240, 185, 0.02, 0.06);
+  const snareNoise = noise(snareLen, 2);
+  biquad(snareNoise, 'highpass', 1800, 0.7, rate);
+  for (let i = 0; i < snareLen; i++) snare[i] = snare[i] * 0.6 + snareNoise[i] * 1.4 * Math.exp(-i / rate / 0.075);
+
+  const clapLen = len(0.35);
+  const clap = noise(clapLen, 3);
+  biquad(clap, 'bandpass', 1200, 1.4, rate);
+  for (let i = 0; i < clapLen; i++) {
+    const t = i / rate;
+    // Three quick slaps, then the room after them.
+    let env = 0;
+    for (const at of [0, 0.011, 0.022]) if (t >= at) env = Math.max(env, Math.exp(-(t - at) / 0.005));
+    if (t >= 0.03) env = Math.max(env, 0.7 * Math.exp(-(t - 0.03) / 0.1));
+    clap[i] *= env;
+  }
+
+  const hatSource = (length: number, seed: number) => {
+    const x = noise(length, seed);
+    biquad(x, 'highpass', 7000, 0.7, rate);
+    return x;
+  };
+  const hat = hatSource(len(0.1), 4);
+  for (let i = 0; i < hat.length; i++) hat[i] *= Math.exp(-i / rate / 0.025);
+  const openHat = hatSource(len(0.6), 5);
+  for (let i = 0; i < openHat.length; i++) openHat[i] *= Math.exp(-i / rate / 0.2);
+
+  const tom = drop(len(0.45), rate, 170, 100, 0.06, 0.15);
+
+  return {
+    kick: shaped(kick, rate, 0.9),
+    snare: shaped(snare, rate, 0.7),
+    clap: shaped(clap, rate, 0.6),
+    hat: shaped(hat, rate, 0.3),
+    openHat: shaped(openHat, rate, 0.3),
+    tom: shaped(tom, rate, 0.65),
+  };
+}
+
+/** How loud a hit plays: a plain hit is a little over half a louder one. */
+function levelGain(level: number): number {
+  return level >= 2 ? 1 : 0.55;
+}
+
+/**
+ * The drums as samples at `rate`, `seconds` long, yielding how far along it is (0 to 1) now and then
+ * so a screen can draw. An open hat is cut short by the next hat, as on a drum machine. Where hits
+ * pile up past full scale they're bent back rather than clipped.
+ */
+export function* renderDrums(hits: readonly DrumHit[], seconds: number, rate = OUTPUT_RATE): Generator<number, Float32Array> {
+  const voices = drumVoices(rate);
+  const out = new Float32Array(Math.max(1, Math.round(seconds * rate)));
+  // When the next hat after each hit comes, for cutting an open hat short.
+  const nextHat = new Array<number>(hits.length).fill(Infinity);
+  for (let h = hits.length - 2; h >= 0; h--) {
+    const after = hits[h + 1];
+    nextHat[h] = after.sound === 'hat' || after.sound === 'openHat' ? after.at : nextHat[h + 1];
+  }
+  for (let h = 0; h < hits.length; h++) {
+    const hit = hits[h];
+    const at = Math.round(hit.at * rate);
+    const voice = voices[hit.sound];
+    let length = voice.length;
+    if (hit.sound === 'openHat' && Number.isFinite(nextHat[h])) length = Math.min(length, Math.round(nextHat[h] * rate) - at);
+    const fade = Math.min(length, Math.round(rate * 0.005));
+    const gain = levelGain(hit.level);
+    for (let i = 0; i < length && at + i < out.length; i++) {
+      if (at + i < 0) continue;
+      const end = i >= length - fade && length < voice.length ? (length - i) / fade : 1;
+      out[at + i] += voice[i] * gain * end;
+    }
+    if (h % 64 === 63) yield h / hits.length;
+  }
+  for (let i = 0; i < out.length; i++) {
+    const v = out[i];
+    const a = Math.abs(v);
+    if (a > 0.9) out[i] = Math.sign(v) * (0.9 + 0.1 * Math.tanh((a - 0.9) / 0.1));
+  }
+  return out;
+}

@@ -361,7 +361,7 @@ function TakeRow({
           <Field label="Name" value={take.name} onChangeText={(name) => edit({ name })} placeholder="e.g. Chorus idea" returnKeyType="done" />
           <Field label="Note" optional value={take.note} onChangeText={(note) => edit({ note })} placeholder="e.g. Good feel, flat on the high note" multiline />
           <WriteDown song={song} take={take} storage={storage} change={change} />
-          {song.takes.length > 1 ? (
+          {compareChoices(song.takes, take).length > 0 ? (
             <View style={{ gap: space.xs }}>
               <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Compare with</Text>
               <Chips options={compareChoices(song.takes, take).map((t) => ({ value: t.id, title: t.name }))} value={null} onPick={onCompare} label={(name) => `Compare ${take.name} with ${name}`} />

@@ -1,0 +1,277 @@
+import { describe, expect, it } from 'vitest';
+import {
+  MAX_DRUM_SECONDS,
+  OTHER_BARS,
+  STARTER_BEATS,
+  STARTER_FILL,
+  beatFor,
+  cycleStep,
+  drumBars,
+  drumHits,
+  drumPlan,
+  drumTake,
+  drumTakeId,
+  drumVoices,
+  drumsPlaced,
+  drumsRefusal,
+  editBeat,
+  newDrumTrack,
+  parseDrums,
+  placeDrums,
+  renderDrums,
+  rowOf,
+  starterOf,
+  stepsPerBar,
+  withFill,
+  withoutUnusedDrums,
+} from '../../src/core/drums';
+import { addTake, addTrack, editSong, newSong, newTrack, parseSong, removeTrack, serializeSong } from '../../src/core/song';
+import { ownTakes } from '../../src/core/cover';
+import type { Song, Take, Track } from '../../src/core/types';
+
+const NOW = new Date(2026, 11, 12, 12);
+// 120 bpm in 4/4: a bar is two seconds, a 16th an eighth of a second.
+const BAR = 2;
+
+function song(): Song {
+  return editSong(newSong('Beat', NOW), { bpm: 120, beatsPerBar: 4 }, NOW);
+}
+
+function withDrums(s: Song): { s: Song; track: Track } {
+  const track = newDrumTrack(s, NOW);
+  return { s: addTrack(s, track, NOW), track };
+}
+
+function take(id: string, duration: number): Take {
+  return { id, file: `audio/${id}.m4a`, name: id, duration, recordedAt: NOW.toISOString(), starred: false, note: '' };
+}
+
+function withRecording(s: Song, length: number): Song {
+  const t = take('guitar', length);
+  const track = newTrack('Guitar', NOW);
+  track.clips = [{ id: 'c1', takeId: t.id, start: 0, offset: 0, length }];
+  return addTrack(addTake(s, t, NOW), track, NOW);
+}
+
+describe('steps', () => {
+  it('has four steps a beat', () => {
+    expect(stepsPerBar(4)).toBe(16);
+    expect(stepsPerBar(3)).toBe(12);
+  });
+
+  it('cycles a step through a hit, a louder hit and off', () => {
+    let steps = cycleStep({}, 'snare', 4, 16);
+    expect(rowOf(steps, 'snare', 16)[4]).toBe(1);
+    steps = cycleStep(steps, 'snare', 4, 16);
+    expect(rowOf(steps, 'snare', 16)[4]).toBe(2);
+    steps = cycleStep(steps, 'snare', 4, 16);
+    // A row with no hits left isn't kept.
+    expect(steps.snare).toBeUndefined();
+  });
+
+  it('cuts a 4/4 beat to a 3/4 bar and pads it back', () => {
+    const rock = STARTER_BEATS[0].steps;
+    expect(rowOf(rock, 'kick', 12)).toHaveLength(12);
+    expect(rowOf({ kick: [2, 0] }, 'kick', 4)).toEqual([2, 0, 0, 0]);
+  });
+
+  it('knows a starter beat until it is changed', () => {
+    const pop = STARTER_BEATS[1].steps;
+    expect(starterOf(pop, 16)).toBe('Pop');
+    expect(starterOf(cycleStep(pop, 'tom', 0, 16), 16)).toBeNull();
+  });
+});
+
+describe('drumBars', () => {
+  it('runs to the end of the last recording, in whole bars', () => {
+    const s = withRecording(song(), 7.5);
+    const bars = drumBars(s);
+    expect(bars).toHaveLength(4);
+    expect(bars.map((b) => b.start)).toEqual([0, 2, 4, 6]);
+  });
+
+  it('gives an empty song eight bars, and a Drums track does not make itself longer', () => {
+    const { s } = withDrums(song());
+    expect(drumBars(s)).toHaveLength(8);
+  });
+
+  it('plays the section a bar starts in, and marks the last bar of each stretch', () => {
+    let s = withRecording(song(), 6 * BAR);
+    s = { ...s, sections: [{ id: 'v', name: 'Verse', start: 2 * BAR, end: 4 * BAR }] };
+    const bars = drumBars(s);
+    expect(bars.map((b) => b.beat)).toEqual([OTHER_BARS, OTHER_BARS, 'v', 'v', OTHER_BARS, OTHER_BARS]);
+    expect(bars.map((b) => b.last)).toEqual([false, true, false, true, false, true]);
+  });
+
+  it('is nothing without a tempo', () => {
+    expect(drumBars(editSong(song(), { bpm: null }, NOW))).toEqual([]);
+  });
+});
+
+describe('drumsRefusal', () => {
+  it('needs a tempo', () => {
+    expect(drumsRefusal(editSong(song(), { bpm: null }, NOW))).toBe('Drums need a tempo. Set one in Song details.');
+    expect(drumsRefusal(song())).toBeNull();
+  });
+
+  it('refuses a song longer than ten minutes', () => {
+    expect(drumsRefusal(withRecording(song(), MAX_DRUM_SECONDS + 5))).toMatch(/up to 10 minutes/);
+  });
+});
+
+describe('drumHits', () => {
+  it("plays a section's own beat, its fill in its last bar, and the other bars' beat elsewhere", () => {
+    let { s, track } = withDrums(withRecording(song(), 3 * BAR));
+    s = { ...s, sections: [{ id: 'v', name: 'Verse', start: 0, end: 2 * BAR }] };
+    s = editBeat(s, track.id, 'v', () => ({ steps: { kick: [2] }, swing: 0, fill: { tom: [1] } }), NOW);
+    s = editBeat(s, track.id, OTHER_BARS, () => ({ steps: { clap: [0, 0, 0, 0, 1] }, swing: 0 }), NOW);
+    const hits = drumHits(s, s.tracks.find((t) => t.id === track.id)!.drums!);
+    expect(hits).toEqual([
+      { at: 0, sound: 'kick', level: 2 },
+      { at: BAR, sound: 'tom', level: 1 },
+      { at: 2 * BAR + 0.5, sound: 'clap', level: 1 },
+    ]);
+  });
+
+  it('plays every second 16th late by the swing', () => {
+    let { s, track } = withDrums(withRecording(song(), BAR));
+    s = editBeat(s, track.id, OTHER_BARS, () => ({ steps: { hat: [1, 1] }, swing: 0.2 }), NOW);
+    const hits = drumHits(s, s.tracks.find((t) => t.id === track.id)!.drums!);
+    expect(hits.map((h) => h.at)).toEqual([0, 0.125 + 0.2 * 0.125]);
+  });
+
+  it('lets a section without a beat of its own play the other bars', () => {
+    const { track } = withDrums(song());
+    expect(beatFor(track.drums!, 'chorus')).toBe(track.drums!.beats[OTHER_BARS]);
+  });
+});
+
+describe('drumPlan and the key', () => {
+  it('names the same drums the same, and changes with the beat, the tempo or the length', () => {
+    const { s, track } = withDrums(withRecording(song(), 4 * BAR));
+    const plan = drumPlan(s, track)!;
+    expect(plan.seconds).toBe(4 * BAR + 1);
+    expect(drumPlan(s, track)!.key).toBe(plan.key);
+    const louder = editBeat(s, track.id, OTHER_BARS, (b) => ({ ...b, steps: cycleStep(b.steps, 'tom', 0, 16) }), NOW);
+    expect(drumPlan(louder, louder.tracks.find((t) => t.id === track.id)!)!.key).not.toBe(plan.key);
+    expect(drumPlan(editSong(s, { bpm: 100 }, NOW), track)!.key).not.toBe(plan.key);
+    expect(drumPlan(withRecording(s, 9 * BAR), track)!.key).not.toBe(plan.key);
+  });
+
+  it('has no plan for a track of recordings or a song without a tempo', () => {
+    const { s, track } = withDrums(song());
+    expect(drumPlan(s, newTrack('Vocal', NOW))).toBeNull();
+    expect(drumPlan(editSong(s, { bpm: null }, NOW), track)).toBeNull();
+  });
+});
+
+describe('placing the drums', () => {
+  it('puts the take on the track as its one clip, and drops the drums it replaces', () => {
+    let { s, track } = withDrums(song());
+    const first = drumPlan(s, track)!;
+    s = placeDrums(s, track.id, drumTake(first, `drums/${first.key}.m4a`, NOW), NOW);
+    let placed = s.tracks.find((t) => t.id === track.id)!;
+    expect(drumsPlaced(s, placed, first)).toBe(true);
+    expect(placed.clips).toEqual([{ id: `${drumTakeId(first.key)}-clip`, takeId: drumTakeId(first.key), start: 0, offset: 0, length: first.seconds }]);
+
+    s = editBeat(s, track.id, OTHER_BARS, (b) => ({ ...b, swing: 0.3 }), NOW);
+    placed = s.tracks.find((t) => t.id === track.id)!;
+    const second = drumPlan(s, placed)!;
+    expect(drumsPlaced(s, placed, second)).toBe(false);
+    s = placeDrums(s, track.id, drumTake(second, `drums/${second.key}.m4a`, NOW), NOW);
+    expect(s.takes.map((t) => t.id)).toEqual([drumTakeId(second.key)]);
+  });
+
+  it("keeps the drums out of the person's takes, and takes them away with their track", () => {
+    let { s, track } = withDrums(song());
+    const plan = drumPlan(s, track)!;
+    s = placeDrums(s, track.id, drumTake(plan, 'drums/x.m4a', NOW), NOW);
+    expect(s.takes).toHaveLength(1);
+    expect(ownTakes(s)).toEqual([]);
+    expect(removeTrack(s, track.id, NOW).takes).toEqual([]);
+  });
+
+  it('leaves a song with no unused drums as it is', () => {
+    const s = song();
+    expect(withoutUnusedDrums(s)).toBe(s);
+  });
+});
+
+describe('editing a beat', () => {
+  it("gives a section its own beat, starting from the one it played", () => {
+    let { s, track } = withDrums(song());
+    s = editBeat(s, track.id, 'chorus', (b) => ({ ...b, steps: cycleStep(b.steps, 'clap', 4, 16) }), NOW);
+    const drums = s.tracks.find((t) => t.id === track.id)!.drums!;
+    expect(rowOf(drums.beats.chorus.steps, 'clap', 16)[4]).toBe(1);
+    expect(rowOf(drums.beats.chorus.steps, 'kick', 16)).toEqual(rowOf(drums.beats[OTHER_BARS].steps, 'kick', 16));
+  });
+
+  it('turns a fill on from the starter fill, and off again', () => {
+    const beat = STARTER_BEATS[0];
+    expect(withFill({ steps: beat.steps, swing: 0 }, true).fill).toBe(STARTER_FILL);
+    expect(withFill({ steps: beat.steps, swing: 0, fill: {} }, false)).toEqual({ steps: beat.steps, swing: 0 });
+  });
+
+  it('keeps swing in range', () => {
+    let { s, track } = withDrums(song());
+    s = editBeat(s, track.id, OTHER_BARS, (b) => ({ ...b, swing: 3 }), NOW);
+    expect(s.tracks.find((t) => t.id === track.id)!.drums!.beats[OTHER_BARS].swing).toBe(0.4);
+  });
+});
+
+describe('reading and writing', () => {
+  it('reads back what it wrote', () => {
+    let { s, track } = withDrums(song());
+    s = editBeat(s, track.id, 'v', (b) => withFill(b, true), NOW);
+    const plan = drumPlan(s, s.tracks.find((t) => t.id === track.id)!)!;
+    s = placeDrums(s, track.id, drumTake(plan, 'drums/x.m4a', NOW), NOW);
+    expect(parseSong(serializeSong(s))).toEqual(s);
+  });
+
+  it('cleans up a damaged beat', () => {
+    expect(parseDrums({ beats: { other: { steps: { kick: [2, 7, 'x'], bongo: [1] }, swing: 9 } } })).toEqual({ beats: { other: { steps: { kick: [2, 0, 0] }, swing: 0.4 } } });
+    expect(parseDrums('nope')).toBeNull();
+  });
+});
+
+describe('the sound', () => {
+  it('makes each sound, none past full scale', () => {
+    const voices = drumVoices(8000);
+    for (const v of Object.values(voices)) {
+      expect(v.length).toBeGreaterThan(0);
+      expect(Math.max(...v.map(Math.abs))).toBeLessThanOrEqual(0.9 + 1e-6);
+    }
+  });
+
+  it('puts each hit where it falls, the same every time', () => {
+    const run = () => {
+      const work = renderDrums([{ at: 0.5, sound: 'kick', level: 2 }], 1, 8000);
+      let step = work.next();
+      while (!step.done) step = work.next();
+      return step.value;
+    };
+    const out = run();
+    expect(out).toHaveLength(8000);
+    expect(Math.max(...out.slice(0, 3999).map(Math.abs))).toBe(0);
+    expect(Math.max(...out.slice(4000).map(Math.abs))).toBeGreaterThan(0.5);
+    expect(run()).toEqual(out);
+  });
+
+  it('cuts an open hat short at the next hat, and never goes past full scale', () => {
+    const work = renderDrums(
+      [
+        { at: 0, sound: 'openHat', level: 2 },
+        { at: 0.1, sound: 'kick', level: 2 },
+        { at: 0.1, sound: 'snare', level: 2 },
+        { at: 0.1, sound: 'clap', level: 2 },
+        { at: 0.1, sound: 'tom', level: 2 },
+        { at: 0.25, sound: 'hat', level: 1 },
+      ],
+      1,
+      8000,
+    );
+    let step = work.next();
+    while (!step.done) step = work.next();
+    expect(Math.max(...step.value.map(Math.abs))).toBeLessThanOrEqual(1);
+  });
+});

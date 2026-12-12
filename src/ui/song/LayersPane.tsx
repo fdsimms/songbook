@@ -4,6 +4,8 @@ import { Alert, PanResponder, Platform, Pressable, ScrollView, Text, View, type 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { newId } from '../../core/id';
 import { addSection, newSection } from '../../core/loop';
+import { newDrumTrack } from '../../core/drums';
+import { DrumBeats } from './DrumBeats';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, removeTrack, replaceClip } from '../../core/song';
 import { barBeat, fadesOf, formatTenths, formatTime, moveClip, rulerStep, setFade, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
@@ -148,7 +150,7 @@ export function LayersPane({
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ paddingBottom: space.lg }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingBottom: space.sm }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
             <Button
               title="Add track"
               icon="plus"
@@ -156,6 +158,19 @@ export function LayersPane({
               disabled={running}
               onPress={() => change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true })}
             />
+            {song.tracks.some((t) => t.drums) ? null : (
+              <Button
+                title="Add drums"
+                icon="square.grid.3x3.fill"
+                small
+                disabled={running}
+                onPress={() => {
+                  const track = newDrumTrack(song, new Date());
+                  change((s) => addTrack(s, track, new Date()), { now: true });
+                  setSelection({ kind: 'track', id: track.id });
+                }}
+              />
+            )}
             <Button title="Share" icon="square.and.arrow.up" small disabled={song.tracks.length === 0} onPress={() => setSharing((s) => !s)} />
           </View>
           <Stepper
@@ -257,7 +272,8 @@ export function LayersPane({
                           dim={track.muted || (song.tracks.some((t) => t.solo) && !track.solo)}
                           selected={selection?.kind === 'clip' && selection.id === clip.id}
                           storage={storage}
-                          onPress={() => !recording && setSelection({ kind: 'clip', id: clip.id })}
+                          // A Drums track's clip is made from its beats, so a tap opens the beats instead.
+                          onPress={() => !recording && setSelection(track.drums ? { kind: 'track', id: track.id } : { kind: 'clip', id: clip.id })}
                           // Not moved or trimmed while playing: the engine only hears the change at the next Play.
                           locked={running}
                           onMove={(by) => change((s) => replaceClip(s, moveClip(clip, by), new Date()), { now: true })}
@@ -324,6 +340,17 @@ export function LayersPane({
           {selectedClip ? (
             <ClipPanel song={song} clip={selectedClip} change={change} position={transport.position} onDone={() => setSelection(null)} disabled={running} />
           ) : selectedTrack ? (
+            <View style={{ gap: space.md }}>
+            {selectedTrack.drums ? (
+              <DrumBeats
+                song={song}
+                track={selectedTrack}
+                color={trackColors[song.tracks.indexOf(selectedTrack) % trackColors.length]}
+                change={change}
+                transport={transport}
+                disabled={running}
+              />
+            ) : null}
             <TrackPanel
               track={selectedTrack}
               bpm={song.bpm}
@@ -336,6 +363,7 @@ export function LayersPane({
               point={point}
               onPoint={setPoint}
             />
+            </View>
           ) : selection?.kind === 'songReverb' ? (
             <SongReverbPanel song={song} change={change} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'merge' ? (
@@ -454,8 +482,9 @@ function TrackHeader({
             onPress={onSolo}
             fallback="🎧"
           />
-          {/* Nothing is recorded onto a reference: Share mix leaves it out, and a recording there would go with it. */}
-          {track.reference ? null : (
+          {/* Nothing is recorded onto a reference: Share mix leaves it out, and a recording there would go with it. Nor onto
+              Drums, whose clip is made again from the beats. */}
+          {track.reference || track.drums ? null : (
             <LaneToggle
               icon={armed ? 'record.circle.fill' : 'record.circle'}
               label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
