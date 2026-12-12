@@ -13,7 +13,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm ci --prefix mcp
       - run: npx tsc --noEmit
+      # The MCP compiles src/core, so a change to a shared type can break it with no diff in mcp/.
+      - run: npx tsc -p mcp/tsconfig.json
       # In UTC+14, so a UTC/local day mix-up shows, and shuffled, so tests can't lean on each other.
       - run: npx vitest run --sequence.shuffle
         env:
