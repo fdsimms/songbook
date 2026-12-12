@@ -15,6 +15,8 @@ import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
 import { newScrap, type Scrap } from '../core/scraps';
 import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { NO_WHOLE_MIX, nativeWholeMix, type NativeWholeMix } from '../core/wholeMix';
+import { comparedSound, type Comparing } from '../core/reference';
+import { useLoudnessMatch, type LoudnessMatch } from './loudnessMatch';
 import type { Section, Settings, Song, Take } from '../core/types';
 import { duckLevels, useDuckLevels } from './levels';
 import { engineHolds, engineLoaded } from './engineLoad';
@@ -82,6 +84,11 @@ export interface Transport {
   /** Hear in mono (the whole mix panel): the song plays summed to mono while it's on. Not saved, never in Share mix. */
   mono: boolean;
   setMono(on: boolean): void;
+  /** Comparing the mix with a reference (src/core/reference.ts), null when not; not saved with the song. */
+  comparing: Comparing | null;
+  setComparing(fn: (c: Comparing | null) => Comparing | null): void;
+  /** How Same loudness is getting on (src/state/loudnessMatch.ts). */
+  loudnessMatch: LoudnessMatch;
   /**
    * Marks this moment: on the take playing, or (while recording) on the take being recorded, which
    * gets it when the recording is saved. Does nothing otherwise.
@@ -139,6 +146,7 @@ export function useTransport(args: {
   const [takePosition, setTakePosition] = useState(0);
   const [practice, setPractice] = useState<Practice>(AS_RECORDED);
   const [mono, setMono] = useState(false);
+  const [comparing, setComparing] = useState<Comparing | null>(null);
   const [marksMade, setMarksMade] = useState(0);
   // Run times of the moments marked while recording, for the take(s) the recording becomes.
   const pendingMarks = useRef<number[]>([]);
@@ -146,14 +154,19 @@ export function useTransport(args: {
   // The latest of everything, for callbacks that outlive a render (the poll, engine events).
   // The levels a track turned down under another needs (src/core/duck.ts), read as the song changes.
   const levels = useDuckLevels(song, storage);
-  const latest = useRef({ song, storage, settings, change, mode, practice, levels, mono });
-  latest.current = { song, storage, settings, change, mode, practice, levels, mono };
+  const loudnessMatch = useLoudnessMatch(song, storage, levels, comparing, setComparing, mode === 'recording');
+  const latest = useRef({ song, storage, settings, change, mode, practice, levels, mono, comparing });
+  latest.current = { song, storage, settings, change, mode, practice, levels, mono, comparing };
   const target = useRef<Target | null>(null);
-  /** The song's mix as the engine takes it: plugin settings files made absolute. */
-  const mixWithPaths = (s: Song): NativeMix[] => {
-    const mix = mixOf(s, latest.current.levels);
-    return latest.current.storage ? engineMix(s, mix, latest.current.storage) : mix;
+  /**
+   * The song as the engine plays it: its mix (plugin settings files made absolute), song reverb and whole
+   * mix, with the mix or a reference silenced while comparing them (src/core/reference.ts).
+   */
+  const soundOf = (s: Song): { mix: NativeMix[]; songReverb: NativeSongReverb; wholeMix: NativeWholeMix } => {
+    const { mix, songReverb, wholeMix } = comparedSound(s, { mix: mixOf(s, latest.current.levels), songReverb: nativeSongReverb(s), wholeMix: nativeWholeMix(s, 'mix') }, latest.current.comparing);
+    return { mix: latest.current.storage ? engineMix(s, mix, latest.current.storage) : mix, songReverb, wholeMix };
   };
+  const mixWithPaths = (s: Song): NativeMix[] => soundOf(s).mix;
   /** Waits for the levels the song's dips need, so a Play straight after turning one down under another isn't without them. */
   const readLevels = async (s: Song) => {
     latest.current.levels = await duckLevels(s, latest.current.storage);
@@ -359,7 +372,8 @@ export function useTransport(args: {
         if (latest.current.mode !== 'stopped') await stop();
         const schedule = scheduleOf(s);
         await readLevels(s);
-        await load(schedule, mixWithPaths(s), nativeSongReverb(s), nativeWholeMix(s, 'mix'));
+        const sound = soundOf(s);
+        await load(schedule, sound.mix, sound.songReverb, sound.wholeMix);
         if (loop && loopLength(loop) > 0) {
           const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: 0, metronome: set.metronome });
           playing.current = { kind: 'song', loop };
@@ -470,7 +484,8 @@ export function useTransport(args: {
         // Drums go on past the end of the song, so a layer that runs on still has a beat under it (src/core/drums.ts).
         const schedule = scheduleOf(loop ? s : drumsRunOn(s));
         await readLevels(s);
-        await load(schedule, mixWithPaths(s), nativeSongReverb(s), nativeWholeMix(s, 'mix'));
+        const sound = soundOf(s);
+        await load(schedule, sound.mix, sound.songReverb, sound.wholeMix);
         if (loop && loopLength(loop) > 0) {
           const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: set.countInBars, metronome: set.metronome });
           target.current = { kind: 'loop', trackId, section: loop };
@@ -527,7 +542,8 @@ export function useTransport(args: {
         if (!(await ensureMicrophone())) return;
         const schedule = scheduleOf(s);
         await readLevels(s);
-        await load(schedule, mixWithPaths(s), nativeSongReverb(s), nativeWholeMix(s, 'mix'));
+        const sound = soundOf(s);
+        await load(schedule, sound.mix, sound.songReverb, sound.wholeMix);
         const from = prerollStart(range, s.bpm, s.beatsPerBar);
         // The run-up before the stretch stands in for a count-in.
         const { startAt, clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, from, until: range.end + PUNCH_TAIL + 1, countInBars: 0, metronome: set.metronome });
@@ -614,11 +630,13 @@ export function useTransport(args: {
     void engine.setClickVolume(settings.clickVolume);
   }, [engine, mode, settings.clickVolume]);
 
-  // Mute, solo and volume changes reach the engine while it plays.
-  const mixKey = song ? JSON.stringify([mixOf(song, levels), nativeSongReverb(song), nativeWholeMix(song, 'mix')]) : '';
+  // Mute, solo and volume changes reach the engine while it plays, and so does switching between the
+  // mix and a reference.
+  const mixKey = song ? JSON.stringify([mixOf(song, levels), nativeSongReverb(song), nativeWholeMix(song, 'mix'), comparing]) : '';
   useEffect(() => {
     if (!engine || !song || mode === 'stopped' || playing.current?.kind !== 'song') return;
-    void engine.setMix(mixWithPaths(song), nativeSongReverb(song), nativeWholeMix(song, 'mix'));
+    const sound = soundOf(song);
+    void engine.setMix(sound.mix, sound.songReverb, sound.wholeMix);
     // Only the mix matters here, not the rest of the song.
   }, [engine, mixKey, mode]);
 
@@ -665,6 +683,9 @@ export function useTransport(args: {
     setPractice,
     mono,
     setMono,
+    comparing,
+    setComparing,
+    loudnessMatch,
     mark,
     marksMade,
     recordingTrack,

@@ -14,6 +14,7 @@ import { MergePanel } from './MergePanel';
 import { SharePanel } from './SharePanel';
 import { SONG_REVERB_H, SongReverbHeader, SongReverbLane, SongReverbPanel } from './SongReverbPanel';
 import { WholeMixHeader, WholeMixLane, WholeMixPanel } from './WholeMixPanel';
+import { ABButton, CompareHeader, CompareLane, ComparePanel, HearingReference } from './ComparePanel';
 import { VolumeControls, VolumeLineLane, withPointAdded } from './VolumeLine';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
@@ -52,6 +53,7 @@ type Selection =
   | { kind: 'merge'; id: string }
   | { kind: 'songReverb' }
   | { kind: 'wholeMix' }
+  | { kind: 'compare' }
   | null;
 
 const HEADER_W = 132;
@@ -138,6 +140,10 @@ export function LayersPane({
 
   function toggleWholeMix() {
     setSelection(selection?.kind === 'wholeMix' ? null : { kind: 'wholeMix' });
+  }
+
+  function toggleCompare() {
+    setSelection(selection?.kind === 'compare' ? null : { kind: 'compare' });
   }
 
   function startRecording() {
@@ -243,6 +249,7 @@ export function LayersPane({
             )}
             {song.tracks.length > 0 ? <SongReverbHeader selected={selection?.kind === 'songReverb'} onPress={toggleSongReverb} /> : null}
             {song.tracks.length > 0 ? <WholeMixHeader selected={selection?.kind === 'wholeMix'} onPress={toggleWholeMix} /> : null}
+            {song.tracks.length > 0 ? <CompareHeader selected={selection?.kind === 'compare'} onPress={toggleCompare} /> : null}
           </View>
 
           <ScrollView
@@ -341,6 +348,7 @@ export function LayersPane({
               ))}
               {song.tracks.length > 0 ? <SongReverbLane song={song} width={width} onPress={toggleSongReverb} /> : null}
               {song.tracks.length > 0 ? <WholeMixLane song={song} width={width} onPress={toggleWholeMix} /> : null}
+              {song.tracks.length > 0 ? <CompareLane song={song} comparing={transport.comparing} width={width} onPress={toggleCompare} /> : null}
               <View
                 pointerEvents="none"
                 style={{ position: 'absolute', top: 0, bottom: song.tracks.length > 0 ? 2 * SONG_REVERB_H : 0, left: transport.position * pps - 1, width: 2, backgroundColor: c.playhead }}
@@ -393,6 +401,8 @@ export function LayersPane({
             <SongReverbPanel song={song} change={change} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'wholeMix' ? (
             <WholeMixPanel song={song} change={change} mono={transport.mono} onMono={transport.setMono} playing={songPlaying} onDone={() => setSelection(null)} />
+          ) : selection?.kind === 'compare' ? (
+            <ComparePanel song={song} storage={storage} change={change} transport={transport} playing={songPlaying} disabled={recording} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'merge' ? (
             <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
           ) : selectedSection ? (
@@ -1006,9 +1016,10 @@ function LayerTransport({
           {transport.looping && transport.pass > 0 ? (
             <Text style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Pass {transport.pass}</Text>
           ) : bb && !counting ? (
-            <Text style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Bar {bb.replace('.', ', beat ')}</Text>
+            <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Bar {bb.replace('.', ', beat ')}</Text>
           ) : null}
         </View>
+        <ABButton song={song} transport={transport} />
         <IconButton
           icon="metronome"
           label={metronome ? 'Turn the metronome off' : 'Turn the metronome on'}
@@ -1039,6 +1050,7 @@ function LayerTransport({
         />
       </View>
       {recording ? <Meter level={transport.level} tooLoud={transport.tooLoud} /> : running ? <MixMeter /> : null}
+      <HearingReference song={song} transport={transport} />
       {!running ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           <Icon name="record.circle" color={c.record} size={12} fallback="●" />

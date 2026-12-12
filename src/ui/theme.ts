@@ -34,6 +34,9 @@ const light = {
   scrim: 'rgba(20, 16, 10, 0.4)',
   /** A switch that's on. */
   switchOn: '#C9501D',
+  /** Someone else's recording being heard: the A/B button and its note while the reference plays, and its spectrum. Only that. */
+  reference: '#3E7CB1',
+  onReference: '#FFFFFF',
   /** The song's own color, for the band at the top of its screen: dark enough for `onSong` in light and dark alike. */
   song: '#C9501D',
   onSong: '#FFFFFF',
@@ -61,6 +64,8 @@ const dark: typeof light = {
   playhead: '#FF5A4C',
   scrim: 'rgba(0, 0, 0, 0.6)',
   switchOn: '#C9501D',
+  reference: '#6FA3D2',
+  onReference: '#0E1A24',
   song: '#C9501D',
   onSong: '#FFFFFF',
   onSongSoft: 'rgba(255, 255, 255, 0.2)',
