@@ -85,7 +85,7 @@ PR descriptions included (code comments are exempt). One fact per line: no " · 
 ```
 src/core     the model (types.ts), the share inbox (inbox.ts), the rummage bin of loose lines and recordings (scraps.ts), changes to a
              song (song.ts), the timeline (timeline.ts: clips, fades, the metronome, tap tempo), punching in (punch.ts), a track's
-             effects (effects.ts), mixing down, stems and merging tracks (mixdown.ts), how loud a mix is in LUFS (loudness.ts), searching and sorting the song list (search.ts),
+             effects (effects.ts), mixing down, stems and merging tracks (mixdown.ts), how loud a mix is in LUFS (loudness.ts), a track's volume in dB and its volume line (volume.ts), searching and sorting the song list (search.ts),
              lyrics following playback (follow.ts), speed and key (speed.ts), the tuner (tuner.ts), marks on a take (marks.ts),
              synth versions and pads (synth.ts, its audio carried as base64 PCM by pcm.ts), deleted takes (trash.ts), undo
              (history.ts), comparing takes (compare.ts), clipping (levels.ts), a take written down as lyrics (transcript.ts),
@@ -189,7 +189,7 @@ the engine's `readSamples` and `writeSamples` only hand a take's samples over an
 says what plays slower or shifted (never a recording) and the engine's time-pitch only applies it, with
 its position moving at that rate. Speech recognition only reports words and their times; the lines are
 `transcriptLines`. The tuner only sends microphone samples; the pitch is `detectPitch` (src/core/tuner.ts).
-Share mix, stems and merging tracks only render with the gain and limiter they're given (`masterPlan`, `mergeGain`), and only measure what they render: the loudness is `integratedLoudness`. Keep it that way: a decision in Swift is one nothing here can test.
+Share mix, stems and merging tracks only render with the gain and limiter they're given (`masterPlan`, `mergeGain`), and only measure what they render: the loudness is `integratedLoudness`. A track's volume line too: the engine only follows `lineDbAt` (src/core/volume.ts) as the timeline moves, in song time, so a mix of a section or a merge tells it the song time it starts at. Keep it that way: a decision in Swift is one nothing here can test.
 
 - **Timeline time is seconds from the song's start.** Playback starts at `startAt`, which is before
   `from` by the count-in, so it can be negative.

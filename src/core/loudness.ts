@@ -130,3 +130,9 @@ export function truePeakFilter(): number[] {
   }
   return out;
 }
+
+/** A level in dB as the screens show it, to one decimal with a real minus sign ("−14.0"). */
+export function dbLabel(db: number): string {
+  const v = Math.round(db * 10) / 10;
+  return (v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
+}

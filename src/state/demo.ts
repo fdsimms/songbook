@@ -1,6 +1,7 @@
 import { newAlbum } from '../core/album';
 import { dayKeyOf } from '../core/dates';
 import { DEFAULT_EFFECTS } from '../core/effects';
+import { fromDb } from '../core/loudness';
 import { lineKey } from '../core/alternates';
 import { markUsed, newScrap, type Scrap } from '../core/scraps';
 import { newSetlist } from '../core/setlist';
@@ -68,11 +69,13 @@ export function demoSong(now: Date): Song {
       {
         id: 't2',
         name: 'Vocal',
-        volume: 1,
         pan: 0,
         muted: false,
         solo: false,
         effects: { ...DEFAULT_EFFECTS, reverb: { on: true, kind: 'plate', amount: 0.3 }, compression: { on: true, amount: 0.5 } },
+        // Brought up past 0 dB, and up again for the chorus on its volume line (src/core/volume.ts).
+        volume: fromDb(2),
+        volumeLine: { on: true, points: [{ at: CHORUS.start - 1, db: 0 }, { at: CHORUS.start, db: 3 }, { at: 31, db: 3 }, { at: 35, db: -6 }] },
         clips: [{ id: 'c2', takeId: 'vox', start: 5.2, offset: 0.4, length: 30 }] },
       {
         id: 't4',

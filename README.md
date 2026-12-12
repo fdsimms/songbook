@@ -24,6 +24,10 @@ synth.
 - **Layers** put takes on tracks along a timeline. Record a new layer while the others play, with a
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
   volume and left/right, and move, trim (drag an edge), fade in and out, or split a clip.
+- **Volume** in dB, from silent up to +12 dB, so a quiet take can be brought up past how it was
+  recorded. Turn on **Change over the song** to draw a volume line on the track's lane: tap to add a
+  point, tap one to move it or change its level. It plays as drawn, in playback, Share mix, stems and
+  Merge tracks.
 - **Effects** on a track: reverb (room, hall, plate or cathedral), echo timed to the song's tempo, EQ
   (bass, treble and a low cut for rumble), compression, distortion (fuzz, lo-fi, radio or robot) and a
   synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song. They never change the recordings, and

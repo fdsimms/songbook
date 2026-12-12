@@ -10,6 +10,7 @@ import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { MergePanel } from './MergePanel';
 import { SharePanel } from './SharePanel';
+import { VolumeControls, VolumeLineLane, withPointAdded } from './VolumeLine';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
@@ -71,6 +72,8 @@ export function LayersPane({
   const scrollX = useRef(0);
   const recordFrom = useRef(0);
   const [sharing, setSharing] = useState(false);
+  // The point picked on the open track's volume line (src/ui/song/VolumeLine.tsx).
+  const [point, setPoint] = useState<number | null>(null);
 
   const recording = transport.mode === 'recording';
   const running = transport.mode !== 'stopped';
@@ -100,6 +103,7 @@ export function LayersPane({
   const selectedClip = selection?.kind === 'clip' ? song.tracks.flatMap((t) => t.clips).find((cl) => cl.id === selection.id) ?? null : null;
   const selectedTrack = selection?.kind === 'track' ? song.tracks.find((t) => t.id === selection.id) ?? null : null;
   const selectedSection = selection?.kind === 'section' ? song.sections.find((s) => s.id === selection.id) ?? null : null;
+  useEffect(() => setPoint(null), [selectedTrack?.id]);
 
   function startRecording() {
     recordFrom.current = loopSection ? loopSection.start : transport.position;
@@ -238,6 +242,24 @@ export function LayersPane({
                         />
                       ))
                     : null}
+                  {track?.volumeLine?.on ? (
+                    <VolumeLineLane
+                      line={track.volumeLine}
+                      pps={pps}
+                      width={width}
+                      height={ROW_H}
+                      color={trackColors[index % trackColors.length]}
+                      editing={selectedTrack?.id === track.id && !recording}
+                      picked={selectedTrack?.id === track.id ? point : null}
+                      onPick={setPoint}
+                      onAdd={(at, db) => {
+                        const added = withPointAdded(track.volumeLine!, at, db);
+                        if (added.index === null) return;
+                        change((s) => editTrack(s, track.id, { volumeLine: added.line }, new Date()), { now: true });
+                        setPoint(added.index);
+                      }}
+                    />
+                  ) : null}
                   {recording && (transport.recordingTrack === (track?.id ?? 'new')) ? (
                     <View
                       pointerEvents="none"
@@ -282,6 +304,9 @@ export function LayersPane({
               onDone={() => setSelection(null)}
               onMerge={song.tracks.length > 1 ? () => setSelection({ kind: 'merge', id: selectedTrack.id }) : undefined}
               disabled={running}
+              position={transport.position}
+              point={point}
+              onPoint={setPoint}
             />
           ) : selection?.kind === 'merge' ? (
             <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
@@ -754,6 +779,9 @@ function TrackPanel({
   onDone,
   onMerge,
   disabled,
+  position,
+  point,
+  onPoint,
 }: {
   track: Track;
   bpm: number | null;
@@ -762,11 +790,13 @@ function TrackPanel({
   onDone: () => void;
   onMerge?: () => void;
   disabled: boolean;
+  /** The playhead, where a new volume line's first point goes. */
+  position: number;
+  point: number | null;
+  onPoint: (index: number | null) => void;
 }) {
   const c = useColors();
-  const [volume, setVolume] = useState(track.volume);
   const [pan, setPan] = useState(track.pan);
-  useEffect(() => setVolume(track.volume), [track.volume]);
   useEffect(() => setPan(track.pan), [track.pan]);
   const edit = (changes: Parameters<typeof editTrack>[2]) => change((s) => editTrack(s, track.id, changes, new Date()));
 
@@ -786,13 +816,7 @@ function TrackPanel({
     <Card style={{ padding: space.lg, gap: space.lg }}>
       <PanelHeader kind="Track" title={track.name} onClose={onDone} />
       <Field label="Name" value={track.name} onChangeText={(name) => edit({ name })} />
-      <View style={{ gap: space.xs }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Volume</Text>
-          <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{Math.round(volume * 100)}%</Text>
-        </View>
-        <Slider label="Volume" value={volume} onChange={setVolume} onDone={(v) => edit({ volume: v })} />
-      </View>
+      <VolumeControls track={track} position={position} picked={point} onPick={onPoint} edit={edit} disabled={disabled} />
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Left and right</Text>

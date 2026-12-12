@@ -4,7 +4,6 @@ import {
   addMerge,
   CEILING_DB,
   correctedPlan,
-  dbLabel,
   masterPlan,
   mergedName,
   mergeGain,
@@ -129,20 +128,17 @@ describe('mixReport', () => {
   });
 });
 
-describe('dbLabel', () => {
-  it('shows one decimal with a real minus sign', () => {
-    expect(dbLabel(-14)).toBe('−14.0');
-    expect(dbLabel(-0.96)).toBe('−1.0');
-    expect(dbLabel(2.54)).toBe('2.5');
-    expect(dbLabel(-0.01)).toBe('0.0');
-  });
-});
-
 describe('stemsPlan', () => {
   const s = {
     ...song(
       [
-        track('gtr', [clip('c1', 'a', 4, 10)], { volume: 0.5, pan: -0.4, muted: true, effects: { ...DEFAULT_EFFECTS, reverb: { on: true, kind: 'hall', amount: 0.5 } } }),
+        track('gtr', [clip('c1', 'a', 4, 10)], {
+          volume: 0.5,
+          pan: -0.4,
+          muted: true,
+          effects: { ...DEFAULT_EFFECTS, reverb: { on: true, kind: 'hall', amount: 0.5 } },
+          volumeLine: { on: true, points: [{ at: 5, db: 0 }, { at: 9, db: -6 }] },
+        }),
         track('vox', [clip('c2', 'b', 6, 8)], { solo: true }),
         track('empty', []),
       ],
@@ -163,12 +159,12 @@ describe('stemsPlan', () => {
   it("as in the mix, keeps each track's volume, pan and effects, whatever mute and solo say", () => {
     const [gtr] = stemsPlan(s, ['gtr'], 'mix')!.stems;
     expect(gtr.mix).toHaveLength(1);
-    expect(gtr.mix[0]).toMatchObject({ trackId: 'gtr', gain: 0.5, pan: -0.4, reverbOn: true });
+    expect(gtr.mix[0]).toMatchObject({ trackId: 'gtr', gain: 0.5, pan: -0.4, reverbOn: true, volumeLine: [5, 0, 9, -6] });
   });
 
   it('as recorded, has no volume, pan or effects, and no reverb tail', () => {
     const plan = stemsPlan(s, ['gtr'], 'dry')!;
-    expect(plan.stems[0].mix[0]).toMatchObject({ trackId: 'gtr', gain: 1, pan: 0, reverbOn: false, echoOn: false, compOn: false });
+    expect(plan.stems[0].mix[0]).toMatchObject({ trackId: 'gtr', gain: 1, pan: 0, reverbOn: false, echoOn: false, compOn: false, volumeLine: [] });
     expect(plan.length).toBe(14);
   });
 
@@ -220,6 +216,11 @@ describe('mergePlan', () => {
       ['gtr', 0.5, 0],
       ['vox', 1, -0.5],
     ]);
+  });
+
+  it('keeps a volume line in song time, since the merge is rendered from its start', () => {
+    const lined = { ...s, tracks: s.tracks.map((t) => (t.id === 'vox' ? { ...t, volumeLine: { on: true, points: [{ at: 8, db: -6 }] } } : t)) };
+    expect(mergePlan(lined, ['gtr', 'vox'])!.mix[1].volumeLine).toEqual([8, -6]);
   });
 
   it('is nothing for tracks with no clips', () => {

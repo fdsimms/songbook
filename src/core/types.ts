@@ -72,7 +72,7 @@ export interface Clip {
 export interface Track {
   id: string;
   name: string;
-  /** 0 to 1 (1 is the take as recorded). */
+  /** A gain, 0 (silent) to `MOST_VOLUME` (+12 dB); 1 is the take as recorded (src/core/volume.ts). */
   volume: number;
   /** -1 (left) to 1 (right). */
   pan: number;
@@ -83,6 +83,21 @@ export interface Track {
   reference?: true;
   /** Reverb, echo, EQ, compression, distortion and a filter on everything the track plays (src/core/effects.ts). Absent is none. */
   effects?: TrackEffects;
+  /** How the volume changes over the song, on top of `volume` (src/core/volume.ts). Absent is none. */
+  volumeLine?: VolumeLine;
+}
+
+/** A point on a track's volume line: `at` seconds on the timeline, `db` up or down from the track's volume. */
+export interface VolumePoint {
+  at: number;
+  db: number;
+}
+
+/** The points stay while it's off, so turning it back on brings back the line that was drawn. */
+export interface VolumeLine {
+  on: boolean;
+  /** By time; two at the same time make a jump. */
+  points: VolumePoint[];
 }
 
 export type ReverbKind = 'room' | 'hall' | 'plate' | 'cathedral';

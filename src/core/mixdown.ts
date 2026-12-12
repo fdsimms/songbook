@@ -4,6 +4,7 @@ import { newId } from './id';
 import { exportFileName } from './song';
 import { mixLength, mixOf, scheduleOf, songLength, type MixEntry, type ScheduledClip } from './timeline';
 import type { Song, Take, Track } from './types';
+import { nativeLine } from './volume';
 
 /**
  * Mixing down: how loud Share mix comes out (a gain and a limiter on the whole mix), each track as a
@@ -128,12 +129,6 @@ export function mixReport(plan: MasterPlan, first: MixMeasure, written: MixMeasu
   };
 }
 
-/** A level in dB as the report shows it: one decimal, with a real minus sign ("−14.0"). */
-export function dbLabel(db: number): string {
-  const v = Math.round(db * 10) / 10;
-  return (v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
-}
-
 // ==== Each track as a file of its own ====
 
 /** How stems sound: as each track plays in the mix (volume, pan, effects), or as recorded. */
@@ -163,8 +158,8 @@ export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSo
     if (sound === 'mix') length = Math.max(length, last + effectsTail(t, t.volume, song.bpm));
     const entry: MixEntry =
       sound === 'mix'
-        ? { trackId: t.id, gain: t.volume, pan: t.pan, ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }
-        : { trackId: t.id, gain: 1, pan: 0, ...nativeEffects(undefined, song.bpm, song.beatsPerBar) };
+        ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: nativeLine(t), ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }
+        : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], ...nativeEffects(undefined, song.bpm, song.beatsPerBar) };
     return { trackId: t.id, name: stemName(song.title, i + 1, t.name), schedule: schedule.filter((c) => c.trackId === t.id), mix: [entry] };
   });
   return { stems, length };

@@ -16,8 +16,11 @@ export interface NativeClip {
 /** A track's level and pan, and its effects (src/core/effects.ts `nativeEffects`); an effect left out is off. */
 export interface NativeMix extends Partial<NativeEffects> {
   trackId: string;
+  /** A gain, up to src/core/volume.ts `MOST_VOLUME` (past 1 is louder than recorded). */
   gain: number;
   pan: number;
+  /** src/core/volume.ts `nativeLine`: time and dB, point after point, in song time; empty or absent for none. */
+  volumeLine?: number[];
 }
 
 /**
@@ -90,7 +93,9 @@ export interface SongAudioNative {
    * written measured (`measure`). `master` is the gain and limiter on the whole mix (src/core/mixdown.ts
    * `masterPlan`). `format`: AAC or ALAC in an .m4a, or 32-bit float WAV (stems, which can't clip).
    * `kWeights` is src/core/loudness.ts `kWeightingList` at `EXPORT_RATE`; `truePeak` is its
-   * `truePeakFilter` (empty to skip the true peak, which is then the sample peak).
+   * `truePeakFilter` (empty to skip the true peak, which is then the sample peak). `from` is the song
+   * time the mix starts at (a section's start, the first merged clip's), so filter sweeps and volume
+   * lines are where they are in the song.
    */
   export(
     clips: NativeClip[],
@@ -102,9 +107,10 @@ export interface SongAudioNative {
     format: ExportFormat,
     kWeights: number[],
     truePeak: number[],
+    from: number,
   ): Promise<MixMeasure & { path: string }>;
   /** The same mix measured without writing it: its loudest sample and true peak (over 1 where it would clip), and its 100 ms K-weighted mean squares. */
-  measure(clips: NativeClip[], mix: NativeMix[], length: number, segments: NativeSegment[], master: MasterPlan, kWeights: number[], truePeak: number[]): Promise<MixMeasure>;
+  measure(clips: NativeClip[], mix: NativeMix[], length: number, segments: NativeSegment[], master: MasterPlan, kWeights: number[], truePeak: number[], from: number): Promise<MixMeasure>;
   /** Starts sending the microphone for the tuner (`onSamples`). Does nothing while the transport runs. */
   startTuner(): Promise<void>;
   stopTuner(): Promise<void>;

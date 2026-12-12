@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromDb, integratedLoudness, kWeighting, kWeightingList, OVERSAMPLE, SUB_BLOCK, TAPS_PER_PHASE, toDb, truePeakFilter, type Biquad } from '../../src/core/loudness';
+import { dbLabel, fromDb, integratedLoudness, kWeighting, kWeightingList, OVERSAMPLE, SUB_BLOCK, TAPS_PER_PHASE, toDb, truePeakFilter, type Biquad } from '../../src/core/loudness';
 
 const RATE = 48000;
 
@@ -144,5 +144,14 @@ describe('truePeakFilter', () => {
         expect(db).toBeGreaterThan(-0.25);
       }
     }
+  });
+});
+
+describe('dbLabel', () => {
+  it('shows one decimal with a real minus sign', () => {
+    expect(dbLabel(-14)).toBe('−14.0');
+    expect(dbLabel(-0.96)).toBe('−1.0');
+    expect(dbLabel(2.54)).toBe('2.5');
+    expect(dbLabel(-0.01)).toBe('0.0');
   });
 });

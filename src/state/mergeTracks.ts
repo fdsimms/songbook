@@ -22,9 +22,9 @@ export async function mergeTracks(song: Song, trackIds: readonly string[], stora
   const segments = withFades(songSegments(plan.schedule), plan.schedule);
   const k = kWeightingList(EXPORT_RATE);
   // Only the sample peak matters to a merge (`mergeGain`), so no true peak.
-  const { peak } = await engine.measure(clips, plan.mix, plan.length, segments, PLAIN_MASTER, k, []);
+  const { peak } = await engine.measure(clips, plan.mix, plan.length, segments, PLAIN_MASTER, k, [], plan.start);
   const master = { ...PLAIN_MASTER, gain: mergeGain(peak) };
-  const { path: temp } = await engine.export(clips, plan.mix, plan.length, `merge-${Date.now()}`, segments, master, 'lossless', k, []);
+  const { path: temp } = await engine.export(clips, plan.mix, plan.length, `merge-${Date.now()}`, segments, master, 'lossless', k, [], plan.start);
   const duration = await engine.duration(temp);
   const name = mergedName(song.tracks.filter((t) => trackIds.includes(t.id)));
   const now = new Date();

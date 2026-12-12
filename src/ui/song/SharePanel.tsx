@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { failureText } from '../../core/failure';
-import { dbLabel, type MixLoudness, type MixReport, type StemSound } from '../../core/mixdown';
+import { dbLabel } from '../../core/loudness';
+import { type MixLoudness, type MixReport, type StemSound } from '../../core/mixdown';
 import { sectionLabels } from '../../core/sectionClip';
 import type { Settings, Song } from '../../core/types';
 import { shareMix, shareSection, shareStems, type MixShareResult } from '../../state/share';
