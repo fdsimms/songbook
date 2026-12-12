@@ -1,0 +1,49 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z, type ZodTypeAny } from 'zod';
+import { Library } from '../../src/core/library';
+import { NodeFiles } from './nodeFiles';
+import { TOOLS, type Input } from './tools';
+
+/**
+ * Tinpan's MCP: reads and tidies the songs folder on this Mac, in iCloud Drive. It finds, files and
+ * points at what the songwriter wrote and never writes any of it (see tools.ts). Run on the Mac the
+ * folder syncs to: `npm start --prefix mcp`, or point TINPAN_SONGS at the folder.
+ */
+
+const root = process.env.TINPAN_SONGS ?? join(homedir(), 'Library/Mobile Documents/iCloud~com~fdsimms~tinpan/Documents/Songs');
+const library = new Library(new NodeFiles(), root);
+
+function schema(input: Input): ZodTypeAny {
+  const one = input.kind === 'number' ? z.number() : input.kind === 'boolean' ? z.boolean() : z.string();
+  const typed = (input.many ? z.array(one) : one).describe(input.description);
+  return input.optional ? typed.optional() : typed;
+}
+
+const server = new McpServer({ name: 'tinpan', version: '1.0.0' }, {
+  instructions:
+    "Tinpan is the owner's own songwriting app. This server finds, files and points at what they already wrote. It never writes lyrics, chords or lines of any kind, and neither should you: do not suggest rewrites, rhymes, new lines or chord changes. check_song reports inconsistencies by line number so they can decide. Songs sync with their phone, so a change appears there at its next sync. Say what you are about to change before a write tool.",
+});
+
+for (const tool of TOOLS) {
+  server.registerTool(
+    tool.name,
+    {
+      description: tool.description,
+      inputSchema: Object.fromEntries(Object.entries(tool.input).map(([k, v]) => [k, schema(v)])),
+      annotations: { readOnlyHint: !tool.write, destructiveHint: false },
+    },
+    async (args: Record<string, unknown>) => {
+      try {
+        const result = await tool.run({ library, now: new Date() }, args);
+        return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      } catch (e) {
+        return { isError: true, content: [{ type: 'text' as const, text: e instanceof Error ? e.message : "That didn't work." }] };
+      }
+    },
+  );
+}
+
+await server.connect(new StdioServerTransport());

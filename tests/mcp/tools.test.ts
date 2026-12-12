@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import { TOOLS, type Context } from '../../mcp/src/tools';
+import { Library, MemoryFiles } from '../../src/core/library';
+import { newScrap } from '../../src/core/scraps';
+import { addTake, editSong, newSong } from '../../src/core/song';
+import type { Take } from '../../src/core/types';
+
+const NOW = new Date(2026, 11, 11, 12);
+const LATER = new Date(2026, 11, 11, 13);
+const tool = (name: string) => TOOLS.find((t) => t.name === name)!;
+
+const TAKE: Take = { id: 't1', file: 'audio/t1.m4a', name: 'Take 1', duration: 30, recordedAt: NOW.toISOString(), starred: false, note: '' };
+
+async function setup() {
+  const library = new Library(new MemoryFiles(), '/songs');
+  let song = editSong(newSong('Porch Light', NOW), { lyrics: '[G]Hello [C]there', key: 'G' }, NOW);
+  song = addTake(song, TAKE, NOW);
+  const saved = await library.saveSong(song, null);
+  const ctx: Context = { library, now: LATER };
+  return { library, ctx, id: saved.id };
+}
+
+describe('the tool list', () => {
+  it('has no tool that takes lyrics or lines', () => {
+    for (const t of TOOLS) for (const name of Object.keys(t.input)) expect(name).not.toMatch(/lyric|line|word|chord|verse|chorus/i);
+  });
+
+  it('lets free words in only through these inputs, so adding one is a decision', () => {
+    const text = TOOLS.flatMap((t) => Object.entries(t.input).filter(([, i]) => i.kind === 'text').map(([n]) => `${t.name}.${n}`)).sort();
+    expect(text).toEqual(['add_work_item.text', 'tag_scrap.tags', 'update_song_details.key', 'update_song_details.title', 'update_take.name', 'update_take.note'].sort());
+  });
+
+  it('keeps free words out of read tools', () => {
+    for (const t of TOOLS.filter((x) => !x.write)) for (const i of Object.values(t.input)) expect(i.kind).not.toBe('text');
+  });
+
+  it('has unique names', () => {
+    expect(new Set(TOOLS.map((t) => t.name)).size).toBe(TOOLS.length);
+  });
+});
+
+describe('reading', () => {
+  it('lists, gets and searches songs', async () => {
+    const { ctx, id } = await setup();
+    expect(await tool('list_songs').run(ctx, {})).toMatchObject({ songs: [{ id, title: 'Porch Light', firstLine: 'Hello there' }] });
+    expect(await tool('get_song').run(ctx, { id })).toMatchObject({ lyrics: '[G]Hello [C]there', takes: [{ id: 't1', name: 'Take 1' }] });
+    expect(await tool('search_songs').run(ctx, { query: 'hello' })).toEqual([expect.objectContaining({ id })]);
+    expect(await tool('search_songs').run(ctx, { query: 'zebra' })).toEqual([]);
+  });
+
+  it('says how to fix an unknown id', async () => {
+    const { ctx } = await setup();
+    await expect(tool('get_song').run(ctx, { id: 'nope' })).rejects.toThrow('list_songs');
+  });
+
+  it('checks a song', async () => {
+    const { ctx, id } = await setup();
+    expect(await tool('check_song').run(ctx, { id })).toEqual({ title: 'Porch Light', findings: [] });
+  });
+
+  it('lists scraps, filtered by tag', async () => {
+    const { ctx, library } = await setup();
+    await library.saveScrap(newScrap('a loose line', ['sad'], NOW));
+    await library.saveScrap(newScrap('another', ['happy'], NOW));
+    const r = (await tool('list_scraps').run(ctx, { tag: '#sad' })) as { scraps: { text: string }[] };
+    expect(r.scraps.map((s) => s.text)).toEqual(['a loose line']);
+  });
+});
+
+describe('writing', () => {
+  it('changes details without touching the lyrics', async () => {
+    const { ctx, library, id } = await setup();
+    await tool('update_song_details').run(ctx, { id, title: 'Porch Light 2', status: 'demo', key: 'D', bpm: 96, capo: 2 });
+    const song = (await library.loadSong(id))!;
+    expect(song).toMatchObject({ title: 'Porch Light 2', status: 'demo', key: 'D', bpm: 96, capo: 2, lyrics: '[G]Hello [C]there' });
+  });
+
+  it('refuses what the app would not accept, and says how to fix it', async () => {
+    const { ctx, id } = await setup();
+    const run = (args: Record<string, unknown>) => tool('update_song_details').run(ctx, { id, ...args });
+    await expect(run({})).rejects.toThrow('Nothing to change');
+    await expect(run({ status: 'finished' })).rejects.toThrow('idea, writing, demo, done');
+    await expect(run({ key: 'H' })).rejects.toThrow('"G", "F#m" or "Bb"');
+    await expect(run({ bpm: 5 })).rejects.toThrow('between 20 and 400');
+    await expect(run({ capo: 12 })).rejects.toThrow('0 to 11');
+    await expect(run({ title: '  ' })).rejects.toThrow('needs a title');
+  });
+
+  it('edits a take, and refuses one the song does not have', async () => {
+    const { ctx, id } = await setup();
+    expect(await tool('update_take').run(ctx, { songId: id, takeId: 't1', name: 'Best', starred: true, note: 'warm' })).toEqual({ id: 't1', name: 'Best', starred: true, note: 'warm' });
+    await expect(tool('update_take').run(ctx, { songId: id, takeId: 'zzz', starred: true })).rejects.toThrow('get_song');
+  });
+
+  it('adds and checks off a work item', async () => {
+    const { ctx, id } = await setup();
+    const added = (await tool('add_work_item').run(ctx, { songId: id, text: 'rushed the chorus' })) as { workOn: { id: string; fixed: boolean }[] };
+    expect(added.workOn).toEqual([expect.objectContaining({ fixed: false })]);
+    const fixed = (await tool('set_work_item_fixed').run(ctx, { songId: id, itemId: added.workOn[0].id, fixed: true })) as { workOn: { fixed: boolean }[] };
+    expect(fixed.workOn[0].fixed).toBe(true);
+    await expect(tool('set_work_item_fixed').run(ctx, { songId: id, itemId: 'nope', fixed: true })).rejects.toThrow('get_song');
+  });
+
+  it('tags a scrap and leaves its words alone', async () => {
+    const { ctx, library } = await setup();
+    const scrap = newScrap('a loose line', [], NOW);
+    await library.saveScrap(scrap);
+    expect(await tool('tag_scrap').run(ctx, { id: scrap.id, tags: ['#Sad', 'sad', 'slow'] })).toEqual({ id: scrap.id, tags: ['sad', 'slow'] });
+    expect((await library.loadScrap(scrap.id))!.text).toBe('a loose line');
+  });
+
+  it('keeps a take another device saved first', async () => {
+    const { ctx, library, id } = await setup();
+    const phone = (await library.loadSong(id))!;
+    await library.saveSong(addTake(phone, { ...TAKE, id: 't2', file: 'audio/t2.m4a', name: 'Take 2' }, LATER), phone);
+    await tool('update_song_details').run(ctx, { id, status: 'writing' });
+    const song = (await library.loadSong(id))!;
+    expect(song.status).toBe('writing');
+    expect(song.takes.map((t) => t.id).sort()).toEqual(['t1', 't2']);
+  });
+});

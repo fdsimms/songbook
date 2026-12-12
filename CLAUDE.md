@@ -13,7 +13,8 @@ npm run ios:device   # development build on a plugged-in iPhone
 npm run web          # the screens in a browser, with a sample song (no recording)
 npm test             # vitest, a second or so
 npm run test:tz      # the suite in UTC+14, UTC-11 and Newfoundland
-npm run verify       # tsc, the suite in your zone and in UTC+14, git status: before every commit
+npm run verify       # tsc (app and mcp/), the suite in your zone and in UTC+14, git status: before every commit
+npm install --prefix mcp   # the MCP's own dependencies, which `verify` needs for its tsc
 ```
 
 Read the closing `git status` of `npm run verify`: an uncommitted file looks exactly like a passing
@@ -113,6 +114,7 @@ src/ui       screens/ (Songs, Song, Scraps, Settings, FontSettings, Deleted, Alb
              pieces), theme.ts (every color and size), ScreenHeader.tsx (the back button, big title and a song's colored band),
              SongTile.tsx and LatestSongCard.tsx, RecordingGroup.tsx (Settings' microphone choices), AppFont.tsx (the font, light or dark and text size, applied to every Text)
 src/app      routes, each a thin wrapper around a screen
+mcp/         Tinpan's MCP for Claude, run on the Mac against the iCloud songs folder (see "The MCP" below)
 modules/     song-audio (AVAudioEngine: playback, recording, monitoring, mixdown, cutting a file, speed and key, the de-esser (DeEsser.swift),
              a take's samples handed to TypeScript and written back, effect plugins (Audio Units, Plugins.swift);
              speech recognition held to the device, Transcriber.swift),
@@ -209,6 +211,23 @@ Share mix, stems and merging tracks only render with the gain and limiter they'r
 can close while a recording is being moved into place; `useTransport` reads the song through a ref
 (`latest`) and applies the change with `change(fn)`, a function of the song as it is then, never a
 copy captured before the await.
+
+## The MCP
+
+`mcp/` lets an agent find, file and point at what the owner wrote, never write any of it. It reuses
+`src/core` (`Library` over `NodeFiles`), so a write goes through `saveSong(song, base)` and merges
+with what the phone saved meanwhile.
+
+- **No tool takes or returns lyrics to write, and none writes a lyric, chord or line.** The owner does
+  not want generated musical or lyrical ideas. `check_song` points at lines by number and kind and
+  carries no replacement words.
+- **Every input is declared with a `kind` in `mcp/src/tools.ts`**, and `tests/mcp/tools.test.ts` pins the
+  exact set of `text` inputs (a title, a take's name and note, a to-work-on item, scrap tags, a key).
+  Adding one fails that test on purpose: decide that it is not a way to put an idea into a file.
+- **A file iCloud hasn't downloaded reads as an error, never as missing** (`NodeFiles`): `saveSong`
+  treats a missing file as a song deleted elsewhere and refuses to write.
+- **A tool offers only what the app can show and undo on the phone.** Song tags are searchable but have
+  no screen to edit, so the MCP doesn't set them.
 
 ## Working style
 
