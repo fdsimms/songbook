@@ -208,34 +208,53 @@ struct MasterRecord: Record {
   @Field var gain: Double = 1
 }
 
-/// Measures a render as it goes, for src/core/loudness.ts: the loudest sample, and the mean square of
+/// Measures a render as it goes, for src/core/loudness.ts: the loudest sample, the mean square of
 /// every 100 ms after BS.1770's K-weighting (the two biquads `kWeights` gives, b0 b1 b2 a1 a2 each),
-/// summed over the channels. A last stretch shorter than 100 ms is left out, as the standard does.
+/// summed over the channels, and the true peak: the loudest the wave gets between samples too, found by
+/// running each of `truePeak`'s four phases (`truePeakFilter`, newest sample first) over the last
+/// samples. A last stretch shorter than 100 ms is left out, as the standard does.
 final class LoudnessMeter {
   private let coefficients: [Double]
   private let perBlock: Int
+  private let oversample: [Double]
+  private let taps: Int
   /// Each channel's two filters' state: x1, x2, y1, y2 for the shelf, then for the high-pass.
   private var state: [[Double]] = []
+  /// Each channel's last `taps` samples, as a ring that `ringAt` writes next.
+  private var ring: [[Double]] = []
+  private var ringAt = 0
   private var sum: Double = 0
   private var filled = 0
   private(set) var peak: Float = 0
+  private(set) var truePeak: Double = 0
   private(set) var blocks: [Double] = []
 
-  init(kWeights: [Double], rate: Double) {
+  init(kWeights: [Double], truePeak filter: [Double], rate: Double) {
     coefficients = kWeights.count == 10 ? kWeights : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0]
     perBlock = max(1, Int(rate * 0.1))
+    oversample = filter.count % 4 == 0 ? filter : []
+    taps = oversample.count / 4
   }
 
   func add(_ buffer: AVAudioPCMBuffer) {
     guard let data = buffer.floatChannelData else { return }
     let channels = Int(buffer.format.channelCount)
     while state.count < channels { state.append([Double](repeating: 0, count: 8)) }
+    while ring.count < channels { ring.append([Double](repeating: 0, count: max(1, taps))) }
     let c = coefficients
     for i in 0..<Int(buffer.frameLength) {
       var square: Double = 0
       for ch in 0..<channels {
         let x = data[ch][i]
         peak = max(peak, abs(x))
+        if taps > 0 {
+          ring[ch][ringAt] = Double(x)
+          for p in 0..<4 {
+            var y: Double = 0
+            for k in 0..<taps { y += oversample[p * taps + k] * ring[ch][(ringAt - k + taps) % taps] }
+            truePeak = max(truePeak, abs(y))
+          }
+        }
         var st = state[ch]
         let x0 = Double(x)
         let y0 = c[0] * x0 + c[1] * st[0] + c[2] * st[1] - c[3] * st[2] - c[4] * st[3]
@@ -245,6 +264,7 @@ final class LoudnessMeter {
         state[ch] = st
         square += z0 * z0
       }
+      if taps > 0 { ringAt = (ringAt + 1) % taps }
       sum += square
       filled += 1
       if filled == perBlock {
@@ -255,7 +275,7 @@ final class LoudnessMeter {
     }
   }
 
-  var report: [String: Any] { ["peak": Double(peak), "blocks": blocks] }
+  var report: [String: Any] { ["peak": Double(peak), "truePeak": max(truePeak, Double(peak)), "blocks": blocks] }
 }
 
 struct ClickRecord: Record {
@@ -487,13 +507,13 @@ public class SongAudioModule: Module {
     /// `master` is the gain and limiter on the whole mix (src/core/mixdown.ts `masterPlan`). `format` is
     /// "aac" or "lossless" (ALAC, for a mix that becomes a take of its own) in an .m4a, or "wav", 32-bit
     /// float, for stems.
-    AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double]) throws -> [String: Any] in
-      try Self.exportMix(clips: clips, mix: mix, length: length, name: name, segments: segments, master: master, format: format, kWeights: kWeights)
+    AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double]) throws -> [String: Any] in
+      try Self.exportMix(clips: clips, mix: mix, length: length, name: name, segments: segments, master: master, format: format, kWeights: kWeights, truePeak: truePeak)
     }
 
     /// The same mix measured without writing it: its loudest sample and loudness, for `masterPlan`.
-    AsyncFunction("measure") { (clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord], master: MasterRecord, kWeights: [Double]) throws -> [String: Any] in
-      let meter = LoudnessMeter(kWeights: kWeights, rate: Self.exportRate)
+    AsyncFunction("measure") { (clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord], master: MasterRecord, kWeights: [Double], truePeak: [Double]) throws -> [String: Any] in
+      let meter = LoudnessMeter(kWeights: kWeights, truePeak: truePeak, rate: Self.exportRate)
       try Self.renderMix(clips: clips, mix: mix, length: length, segments: segments, master: master) { meter.add($0) }
       return meter.report
     }
@@ -1202,7 +1222,7 @@ public class SongAudioModule: Module {
   /// modules/song-audio/index.ts `EXPORT_RATE`: change one, change the other.
   static let exportRate = 48000.0
 
-  static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double]) throws -> [String: Any] {
+  static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double]) throws -> [String: Any] {
     let folder = (NSTemporaryDirectory() as NSString).appendingPathComponent("Exports")
     try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
     let path = (folder as NSString).appendingPathComponent(format == "wav" ? "\(name).wav" : "\(name).m4a")
@@ -1236,7 +1256,7 @@ public class SongAudioModule: Module {
       ]
     }
     let out = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
-    let meter = LoudnessMeter(kWeights: kWeights, rate: exportRate)
+    let meter = LoudnessMeter(kWeights: kWeights, truePeak: truePeak, rate: exportRate)
     try renderMix(clips: clips, mix: mix, length: length, segments: segments, master: master) { buffer in
       meter.add(buffer)
       try out.write(from: buffer)

@@ -84,3 +84,49 @@ export function toDb(linear: number): number {
 export function fromDb(db: number): number {
   return Math.pow(10, db / 20);
 }
+
+// ==== True peak ====
+
+/** How many times over the engine resamples a mix to find the peaks between its samples (BS.1770's 4x). */
+export const OVERSAMPLE = 4;
+/** Taps in each of the filter's four phases. */
+export const TAPS_PER_PHASE = 12;
+
+/** The zeroth-order modified Bessel function, for the Kaiser window. */
+function bessel0(x: number): number {
+  let sum = 1;
+  let term = 1;
+  for (let k = 1; k < 30; k++) {
+    term *= (x / (2 * k)) * (x / (2 * k));
+    sum += term;
+  }
+  return sum;
+}
+
+/**
+ * The filter that finds the peaks between samples: a Kaiser-windowed sinc low-pass at the original
+ * rate's Nyquist, split into `OVERSAMPLE` phases of `TAPS_PER_PHASE` taps, phase by phase (phase p's
+ * taps run from the newest sample back). Running each phase over the samples gives the signal at p/4 of
+ * the way between two of them; the loudest of all of those is the true peak. Each phase is scaled to
+ * pass a steady level unchanged.
+ */
+export function truePeakFilter(): number[] {
+  const n = OVERSAMPLE * TAPS_PER_PHASE;
+  const beta = 6;
+  const middle = (n - 1) / 2;
+  const h: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const t = (i - middle) / OVERSAMPLE;
+    const sinc = t === 0 ? 1 : Math.sin(Math.PI * t) / (Math.PI * t);
+    const r = (i - middle) / middle;
+    h.push(sinc * (bessel0(beta * Math.sqrt(Math.max(0, 1 - r * r))) / bessel0(beta)));
+  }
+  const out: number[] = [];
+  for (let p = 0; p < OVERSAMPLE; p++) {
+    const taps: number[] = [];
+    for (let k = 0; k < TAPS_PER_PHASE; k++) taps.push(h[p + OVERSAMPLE * k]);
+    const sum = taps.reduce((a, b) => a + b, 0);
+    out.push(...taps.map((v) => v / sum));
+  }
+  return out;
+}

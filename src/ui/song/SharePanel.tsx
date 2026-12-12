@@ -216,7 +216,7 @@ function LastMix({ report }: { report: MixReport }) {
   const c = useColors();
   const rows: [string, string][] = [];
   if (report.loudness !== null) rows.push(['Loudness', `${dbLabel(report.loudness)} LUFS`]);
-  if (report.peakDb !== null) rows.push(['Loudest peak', `${dbLabel(report.peakDb)} dB`]);
+  if (report.truePeakDb !== null) rows.push(['Loudest peak', `${dbLabel(report.truePeakDb)} dBTP`]);
   if (report.limited !== null) rows.push(['Limiter', report.limited < 0.05 ? 'Not needed' : `Up to ${dbLabel(report.limited)} dB`]);
   if (rows.length === 0) return null;
   return (

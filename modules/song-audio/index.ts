@@ -89,7 +89,8 @@ export interface SongAudioNative {
    * Mixes the segments of the clips into `<temp>/Exports/<name>` and returns its path, with what was
    * written measured (`measure`). `master` is the gain and limiter on the whole mix (src/core/mixdown.ts
    * `masterPlan`). `format`: AAC or ALAC in an .m4a, or 32-bit float WAV (stems, which can't clip).
-   * `kWeights` is src/core/loudness.ts `kWeightingList` at `EXPORT_RATE`.
+   * `kWeights` is src/core/loudness.ts `kWeightingList` at `EXPORT_RATE`; `truePeak` is its
+   * `truePeakFilter` (empty to skip the true peak, which is then the sample peak).
    */
   export(
     clips: NativeClip[],
@@ -100,9 +101,10 @@ export interface SongAudioNative {
     master: MasterPlan,
     format: ExportFormat,
     kWeights: number[],
+    truePeak: number[],
   ): Promise<MixMeasure & { path: string }>;
-  /** The same mix measured without writing it: its loudest sample (over 1 where it would clip) and its 100 ms K-weighted mean squares. */
-  measure(clips: NativeClip[], mix: NativeMix[], length: number, segments: NativeSegment[], master: MasterPlan, kWeights: number[]): Promise<MixMeasure>;
+  /** The same mix measured without writing it: its loudest sample and true peak (over 1 where it would clip), and its 100 ms K-weighted mean squares. */
+  measure(clips: NativeClip[], mix: NativeMix[], length: number, segments: NativeSegment[], master: MasterPlan, kWeights: number[], truePeak: number[]): Promise<MixMeasure>;
   /** Starts sending the microphone for the tuner (`onSamples`). Does nothing while the transport runs. */
   startTuner(): Promise<void>;
   stopTuner(): Promise<void>;

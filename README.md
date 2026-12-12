@@ -52,7 +52,7 @@ synth.
   recording, so a quick idea doesn't need a song yet.
 - **Share** a whole song mixed down to one .m4a (mute and solo included), or a single take as recorded.
   The mix can be left as mixed or brought to a streaming loudness (about -14 LUFS) or louder (about -9),
-  with a limiter holding the loudest moments under -1 dB, and says how loud it came out.
+  with a limiter holding the true peak (between samples too) at -1 dBTP, and says how loud it came out.
 - **Stems**: each track as its own 32-bit float WAV, all starting at the song's start, as they sound in
   the mix or as recorded, sent together in one share sheet for finishing in another app.
 - **Alarm sound**: one section as a clip of up to 29 seconds that fades out at its end, at the mix's

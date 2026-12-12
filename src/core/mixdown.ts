@@ -21,8 +21,14 @@ export const MIX_LOUDNESS: readonly MixLoudness[] = ['asis', 'streaming', 'loud'
 /** The integrated loudness (LUFS) each choice aims for. */
 export const LOUDNESS_TARGET: Record<Exclude<MixLoudness, 'asis'>, number> = { streaming: -14, loud: -9 };
 
-/** The most the limiter lets through, in dB under full scale: room for the encoder's own overshoot. */
+/**
+ * The loudest a shared mix may be, as a true peak (the signal between samples too, `truePeakFilter`), in
+ * dB under full scale: the -1 dBTP streaming services ask for, room for the encoder's own overshoot.
+ */
 export const CEILING_DB = -1;
+
+/** The furthest the limiter's own ceiling is lowered to keep the true peak under `CEILING_DB`. */
+const LOWEST_CEILING_DB = -3;
 
 /** The most a quiet mix is turned up, in dB, so a near-silent one doesn't become all hiss. */
 export const MOST_GAIN_DB = 18;
@@ -30,21 +36,30 @@ export const MOST_GAIN_DB = 18;
 /** The limiter's own input gain only goes so far either way (Apple's peak limiter, in dB). */
 const LIMITER_RANGE = 40;
 
-/** What the engine does to the whole mix: `preGain` dB into the limiter when it's on, then `gain` (linear) on what comes out. */
+/**
+ * What the engine does to the whole mix: `preGain` dB into the limiter when it's on, then `gain`
+ * (linear) on what comes out. The limiter stops samples at full scale, so `gain` sets where they stop:
+ * `ceiling` (dB), kept here so a second look can lower it.
+ */
 export interface MasterPlan {
   limiter: boolean;
   preGain: number;
   gain: number;
+  ceiling: number;
 }
 
-/** What a render of the mix measured: its loudest sample (linear) and its 100 ms K-weighted mean squares (src/core/loudness.ts). */
+/**
+ * What a render of the mix measured (src/core/loudness.ts): its loudest sample and loudest true peak
+ * (linear; the true peak is the sample peak when it wasn't asked for), and its 100 ms K-weighted mean squares.
+ */
 export interface MixMeasure {
   peak: number;
+  truePeak: number;
   blocks: number[];
 }
 
 /** The whole mix untouched. */
-export const PLAIN_MASTER: MasterPlan = { limiter: false, preGain: 0, gain: 1 };
+export const PLAIN_MASTER: MasterPlan = { limiter: false, preGain: 0, gain: 1, ceiling: CEILING_DB };
 
 /** How much to scale a merge whose loudest sample is `peak`: only down, and only when it would clip. */
 export function mergeGain(peak: number): number {
@@ -55,54 +70,61 @@ const clampGain = (db: number) => Math.max(-LIMITER_RANGE, Math.min(MOST_GAIN_DB
 
 /**
  * The plan for a mix that measured `first` untouched. As mixed, it's only turned down if it would
- * clip. Otherwise it's turned up or down to the target, and when that would push its loudest moment
- * past the ceiling the limiter holds it there: the gain goes in before the limiter, which stops at full
+ * clip. Otherwise it's turned up or down to the target, and when that would push its true peak past
+ * `CEILING_DB` the limiter holds it there: the gain goes in before the limiter, which stops at full
  * scale, and the ceiling comes off after it.
  */
 export function masterPlan(choice: MixLoudness, first: MixMeasure): MasterPlan {
   if (choice === 'asis') return { ...PLAIN_MASTER, gain: mergeGain(first.peak) };
   const loudness = integratedLoudness(first.blocks);
   const gainDb = Number.isFinite(loudness) ? clampGain(LOUDNESS_TARGET[choice] - loudness) : 0;
-  return planAt(gainDb, first.peak);
+  return planAt(gainDb, first.truePeak, CEILING_DB);
 }
 
-function planAt(gainDb: number, peak: number): MasterPlan {
-  if (toDb(peak) + gainDb <= CEILING_DB) return { limiter: false, preGain: 0, gain: fromDb(gainDb) };
-  return { limiter: true, preGain: gainDb - CEILING_DB, gain: fromDb(CEILING_DB) };
+function planAt(gainDb: number, truePeak: number, ceiling: number): MasterPlan {
+  if (toDb(truePeak) + gainDb <= CEILING_DB) return { limiter: false, preGain: 0, gain: fromDb(gainDb), ceiling: CEILING_DB };
+  return { limiter: true, preGain: gainDb - ceiling, gain: fromDb(ceiling), ceiling };
 }
 
 /** The gain in dB a plan puts on the mix before anything is held down. */
 export function planGainDb(plan: MasterPlan): number {
-  return plan.limiter ? plan.preGain + CEILING_DB : toDb(plan.gain);
+  return plan.limiter ? plan.preGain + plan.ceiling : toDb(plan.gain);
 }
 
 /**
- * Holding the loudest moments down takes a little off the loudness, so a limited mix is measured again
- * (`limited`, rendered with `plan`) and turned up by what it came out short. Null when the plan needs no
- * second look (no limiter, or as mixed).
+ * A limited mix is measured again (`limited`, rendered with `plan`) and corrected twice over: turned
+ * up by what it came out short of the target, since holding the loudest moments down takes a little off
+ * the loudness, and with the limiter's ceiling lowered by however far its true peak still went past
+ * `CEILING_DB` (the limiter stops samples, and the wave between two of them can go higher). Null when
+ * the plan needs no second look (no limiter, or as mixed).
  */
 export function correctedPlan(choice: MixLoudness, plan: MasterPlan, first: MixMeasure, limited: MixMeasure): MasterPlan | null {
   if (choice === 'asis' || !plan.limiter) return null;
   const loudness = integratedLoudness(limited.blocks);
   if (!Number.isFinite(loudness)) return null;
-  return planAt(clampGain(planGainDb(plan) + LOUDNESS_TARGET[choice] - loudness), first.peak);
+  const over = Math.max(0, toDb(limited.truePeak) - CEILING_DB);
+  const ceiling = Math.max(LOWEST_CEILING_DB, plan.ceiling - over);
+  return planAt(clampGain(planGainDb(plan) + LOUDNESS_TARGET[choice] - loudness), first.truePeak, ceiling);
 }
 
-/** What the last mix came out as: its loudness (null when too short or silent to measure), loudest peak in dB, and how far the limiter pulled the loudest moment down (null when it didn't run). */
+/**
+ * What the last mix came out as: its loudness (null when too short or silent to measure), its true peak
+ * in dB, and how far the limiter pulled the loudest sample down (null when it didn't run).
+ */
 export interface MixReport {
   loudness: number | null;
-  peakDb: number | null;
+  truePeakDb: number | null;
   limited: number | null;
 }
 
 /** The report for a mix that measured `first` untouched and `written` as written with `plan`. */
 export function mixReport(plan: MasterPlan, first: MixMeasure, written: MixMeasure): MixReport {
   const loudness = integratedLoudness(written.blocks);
-  const peakDb = toDb(written.peak);
+  const truePeakDb = toDb(written.truePeak);
   return {
     loudness: Number.isFinite(loudness) ? loudness : null,
-    peakDb: Number.isFinite(peakDb) ? peakDb : null,
-    limited: plan.limiter ? Math.max(0, toDb(first.peak) + planGainDb(plan) - CEILING_DB) : null,
+    truePeakDb: Number.isFinite(truePeakDb) ? truePeakDb : null,
+    limited: plan.limiter ? Math.max(0, toDb(first.peak) + planGainDb(plan) - plan.ceiling) : null,
   };
 }
 

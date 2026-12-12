@@ -35,14 +35,14 @@ function song(tracks: Track[], takes: Take[]): Song {
   return { ...newSong('T', NOW), tracks, takes };
 }
 
-/** A measure of steady sound at `lufs` for 10 seconds, with its loudest sample at `peakDb`. */
-function measure(lufs: number, peakDb: number): MixMeasure {
-  return { peak: fromDb(peakDb), blocks: Array.from({ length: 100 }, () => Math.pow(10, (lufs + 0.691) / 10)) };
+/** A measure of steady sound at `lufs` for 10 seconds, with its loudest sample at `peakDb` and its true peak at `truePeakDb` (the same unless given). */
+function measure(lufs: number, peakDb: number, truePeakDb = peakDb): MixMeasure {
+  return { peak: fromDb(peakDb), truePeak: fromDb(truePeakDb), blocks: Array.from({ length: 100 }, () => Math.pow(10, (lufs + 0.691) / 10)) };
 }
 
 describe('masterPlan', () => {
   it('as mixed, leaves a mix alone unless it would clip', () => {
-    expect(masterPlan('asis', measure(-20, -3))).toEqual({ limiter: false, preGain: 0, gain: 1 });
+    expect(masterPlan('asis', measure(-20, -3))).toEqual({ limiter: false, preGain: 0, gain: 1, ceiling: CEILING_DB });
     expect(masterPlan('asis', measure(-10, 3)).gain).toBeCloseTo(0.99 / fromDb(3));
   });
 
@@ -66,12 +66,18 @@ describe('masterPlan', () => {
     expect(toDb(plan.gain)).toBeCloseTo(CEILING_DB);
   });
 
+  it('decides by the true peak, not only the samples', () => {
+    // Samples 2 dB under the ceiling once turned up, but the wave between them 0.5 dB over it.
+    expect(masterPlan('streaming', measure(-20, -9, -6.5)).limiter).toBe(true);
+    expect(masterPlan('streaming', measure(-20, -9, -7.5)).limiter).toBe(false);
+  });
+
   it('turns a very quiet mix up only so far', () => {
     expect(planGainDb(masterPlan('streaming', measure(-60, -40)))).toBeCloseTo(MOST_GAIN_DB);
   });
 
   it('leaves a mix too short or silent to measure at its own level', () => {
-    expect(masterPlan('streaming', { peak: 0, blocks: [] })).toEqual({ limiter: false, preGain: 0, gain: 1 });
+    expect(masterPlan('streaming', { peak: 0, truePeak: 0, blocks: [] })).toEqual({ limiter: false, preGain: 0, gain: 1, ceiling: CEILING_DB });
   });
 });
 
@@ -82,6 +88,21 @@ describe('correctedPlan', () => {
     const fixed = correctedPlan('loud', plan, first, measure(-9.8, -1))!;
     expect(fixed.limiter).toBe(true);
     expect(planGainDb(fixed)).toBeCloseTo(7.8);
+  });
+
+  it("lowers the limiter's ceiling by however far the true peak still went over, keeping the loudness", () => {
+    const first = measure(-16, -3);
+    const plan = masterPlan('loud', first);
+    const fixed = correctedPlan('loud', plan, first, measure(-9, -1, -0.4))!;
+    expect(fixed.ceiling).toBeCloseTo(CEILING_DB - 0.6);
+    expect(toDb(fixed.gain)).toBeCloseTo(CEILING_DB - 0.6);
+    expect(planGainDb(fixed)).toBeCloseTo(7);
+  });
+
+  it('lowers the ceiling only so far', () => {
+    const first = measure(-16, -3);
+    const plan = masterPlan('loud', first);
+    expect(correctedPlan('loud', plan, first, measure(-9, -1, 4))!.ceiling).toBe(-3);
   });
 
   it('has nothing to correct without the limiter, or as mixed', () => {
@@ -95,15 +116,16 @@ describe('mixReport', () => {
   it('says what was written, and how far the limiter pulled the loudest moment down', () => {
     const first = measure(-16, -3);
     const plan = masterPlan('loud', first);
-    const report = mixReport(plan, first, measure(-9, -1));
+    const report = mixReport(plan, first, measure(-9, -1.2, -1));
     expect(report.loudness).toBeCloseTo(-9);
-    expect(report.peakDb).toBeCloseTo(-1);
+    expect(report.truePeakDb).toBeCloseTo(-1);
     expect(report.limited).toBeCloseTo(-3 + 7 - CEILING_DB);
   });
 
   it("has no limiter line when it didn't run, and no loudness for silence", () => {
-    const report = mixReport({ limiter: false, preGain: 0, gain: 1 }, { peak: 0, blocks: [] }, { peak: 0, blocks: [] });
-    expect(report).toEqual({ loudness: null, peakDb: null, limited: null });
+    const silent = { peak: 0, truePeak: 0, blocks: [] };
+    const report = mixReport({ limiter: false, preGain: 0, gain: 1, ceiling: CEILING_DB }, silent, silent);
+    expect(report).toEqual({ loudness: null, truePeakDb: null, limited: null });
   });
 });
 
