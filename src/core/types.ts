@@ -81,10 +81,12 @@ export interface Track {
   clips: Clip[];
   /** A track made from a reference take (src/core/cover.ts): heard in playback and loops, but never in Share mix or Merge tracks, and nothing is recorded onto it. Absent is the person's own. */
   reference?: true;
-  /** Reverb, echo, EQ, compression, distortion and a filter on everything the track plays (src/core/effects.ts). Absent is none. */
+  /** Reverb, echo, EQ, compression, a gate, distortion and a filter on everything the track plays (src/core/effects.ts). Absent is none. */
   effects?: TrackEffects;
   /** How the volume changes over the song, on top of `volume` (src/core/volume.ts). Absent is none. */
   volumeLine?: VolumeLine;
+  /** How much of the track goes to the song reverb, 0 to 1, after its volume and pan (src/core/songReverb.ts). Absent is none. */
+  songReverbSend?: number;
 }
 
 /** A point on a track's volume line: `at` seconds on the timeline, `db` up or down from the track's volume. */
@@ -104,16 +106,36 @@ export type ReverbKind = 'room' | 'hall' | 'plate' | 'cathedral';
 
 export type DistortionKind = 'fuzz' | 'lofi' | 'radio' | 'robot';
 
+/** Where EQ's middle band is centered, in Hz. */
+export type EqMiddleAt = 300 | 1000 | 3000;
+
+export type CompressionAttack = 'fast' | 'medium' | 'slow';
+
+export type CompressionRelease = 'short' | 'medium' | 'long';
+
+/**
+ * The space a reverb makes: `kind` a starting point, `length` seconds it rings on, `wait` seconds before
+ * it starts, `tone` 0 (darker) to 1 (brighter). Picking a kind sets length and tone to suit it (src/core/effects.ts).
+ */
+export interface ReverbSpace {
+  kind: ReverbKind;
+  length: number;
+  wait: number;
+  tone: number;
+}
+
 /** Each effect keeps its settings while off, so turning it back on brings back what was set. */
 export interface TrackEffects {
   /** `amount` 0 to 1, from dry to as wet as it goes. */
-  reverb: { on: boolean; kind: ReverbKind; amount: number };
+  reverb: { on: boolean; amount: number } & ReverbSpace;
   /** `beats` between echoes (worked out at the song's tempo), `repeats` 0 to 1 (how long they go on), `amount` 0 to 1. */
   echo: { on: boolean; beats: number; repeats: number; amount: number };
-  /** `bass` and `treble` in dB either way; `lowCut` takes out rumble and handling noise. */
-  eq: { on: boolean; bass: number; treble: number; lowCut: boolean };
-  /** `amount` 0 (gentle) to 1 (strong). */
-  compression: { on: boolean; amount: number };
+  /** `bass`, `middle` (centered at `middleAt`) and `treble` in dB either way; `lowCut` takes out rumble and handling noise. */
+  eq: { on: boolean; bass: number; middle: number; middleAt: EqMiddleAt; treble: number; lowCut: boolean };
+  /** `amount` 0 (gentle) to 1 (strong); `attack` how quickly it turns a loud note down, `release` how quickly it lets go. */
+  compression: { on: boolean; amount: number; attack: CompressionAttack; release: CompressionRelease };
+  /** Turns the track down to silence while it's quieter than `below` dB (between phrases). */
+  gate: { on: boolean; below: number };
   /** `amount` 0 to 1, from dry to fully distorted. */
   distortion: { on: boolean; kind: DistortionKind; amount: number };
   /**
@@ -200,6 +222,8 @@ export interface Song {
   deletedTakes?: DeletedTake[];
   /** Things to work on next time it's played, in the order added (src/core/workOn.ts). Absent is none. */
   workOn?: WorkItem[];
+  /** The reverb every track can send to (`Track.songReverbSend`), so they sound like one room (src/core/songReverb.ts). Absent is the default space. */
+  songReverb?: ReverbSpace;
   createdAt: string;
   updatedAt: string;
 }

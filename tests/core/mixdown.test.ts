@@ -15,7 +15,7 @@ import {
   stemsPlan,
   type MixMeasure,
 } from '../../src/core/mixdown';
-import { DEFAULT_EFFECTS } from '../../src/core/effects';
+import { DEFAULT_EFFECTS, reverbSpaceOf } from '../../src/core/effects';
 import { newSong } from '../../src/core/song';
 import type { Clip, Song, Take, Track } from '../../src/core/types';
 
@@ -136,7 +136,7 @@ describe('stemsPlan', () => {
           volume: 0.5,
           pan: -0.4,
           muted: true,
-          effects: { ...DEFAULT_EFFECTS, reverb: { on: true, kind: 'hall', amount: 0.5 } },
+          effects: { ...DEFAULT_EFFECTS, reverb: { on: true, amount: 0.5, ...reverbSpaceOf('hall') } },
           volumeLine: { on: true, points: [{ at: 5, db: 0 }, { at: 9, db: -6 }] },
         }),
         track('vox', [clip('c2', 'b', 6, 8)], { solo: true }),
@@ -150,8 +150,8 @@ describe('stemsPlan', () => {
   it('makes one file per picked track with clips, all from the start and as long as the longest', () => {
     const plan = stemsPlan(s, ['gtr', 'vox', 'empty'], 'mix')!;
     expect(plan.stems.map((x) => x.name)).toEqual(['Porch Light - 01 gtr', 'Porch Light - 02 vox']);
-    // The guitar's hall rings on 3 seconds past its end at 14.
-    expect(plan.length).toBe(17);
+    // The guitar's hall rings on 2.4 seconds, after a 20 ms wait, past its end at 14.
+    expect(plan.length).toBeCloseTo(16.42);
     expect(plan.stems[0].schedule.map((c) => [c.trackId, c.start])).toEqual([['gtr', 4]]);
     expect(plan.stems[1].schedule.map((c) => [c.trackId, c.start])).toEqual([['vox', 6]]);
   });
@@ -166,6 +166,16 @@ describe('stemsPlan', () => {
     const plan = stemsPlan(s, ['gtr'], 'dry')!;
     expect(plan.stems[0].mix[0]).toMatchObject({ trackId: 'gtr', gain: 1, pan: 0, reverbOn: false, echoOn: false, compOn: false, volumeLine: [] });
     expect(plan.length).toBe(14);
+  });
+
+  it('as in the mix, carries each track\'s share of the song reverb; as recorded, none', () => {
+    const sent = { ...s, songReverb: reverbSpaceOf('room'), tracks: s.tracks.map((t) => (t.id === 'vox' ? { ...t, songReverbSend: 0.4 } : t)) };
+    const mix = stemsPlan(sent, ['gtr', 'vox'], 'mix')!;
+    expect(mix.songReverb).toMatchObject({ on: true, decay: 0.8 });
+    expect(mix.stems.map((x) => x.mix[0].send)).toEqual([0, 0.4]);
+    const dry = stemsPlan(sent, ['vox'], 'dry')!;
+    expect(dry.songReverb.on).toBe(false);
+    expect(dry.stems[0].mix[0].send).toBe(0);
   });
 
   it("never includes a reference track (a cover's original recording)", () => {
@@ -221,6 +231,14 @@ describe('mergePlan', () => {
   it('keeps a volume line in song time, since the merge is rendered from its start', () => {
     const lined = { ...s, tracks: s.tracks.map((t) => (t.id === 'vox' ? { ...t, volumeLine: { on: true, points: [{ at: 8, db: -6 }] } } : t)) };
     expect(mergePlan(lined, ['gtr', 'vox'])!.mix[1].volumeLine).toEqual([8, -6]);
+  });
+
+  it('puts in the song reverb only for the merged tracks that send to it', () => {
+    const sent = { ...s, tracks: s.tracks.map((t) => (t.id === 'bass' ? { ...t, songReverbSend: 0.5 } : t)) };
+    expect(mergePlan(sent, ['gtr', 'vox'])!.songReverb.on).toBe(false);
+    expect(mergePlan(sent, ['bass', 'vox'])!.songReverb.on).toBe(true);
+    // The bass's last clip ends at 20; the hall rings on 2.4 seconds after a 20 ms wait.
+    expect(mergePlan(sent, ['bass'])!.length).toBeCloseTo(22.42);
   });
 
   it('is nothing for tracks with no clips', () => {

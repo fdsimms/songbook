@@ -1,5 +1,6 @@
 import { effectsTail, nativeEffects, type NativeEffects } from './effects';
 import type { Clip, OutputKind, Settings, Song, Take, Track } from './types';
+import { sendOf, songReverbOf } from './songReverb';
 import { nativeLine } from './volume';
 
 /**
@@ -36,6 +37,8 @@ export interface MixEntry extends NativeEffects {
   pan: number;
   /** The volume line in song time (src/core/volume.ts `nativeLine`), on top of `gain`; empty for none. */
   volumeLine: number[];
+  /** How much goes to the song reverb (src/core/songReverb.ts), 0 to 1, after the level and pan. */
+  send: number;
 }
 
 export function mixOf(song: Song): MixEntry[] {
@@ -44,6 +47,7 @@ export function mixOf(song: Song): MixEntry[] {
     gain: trackGain(t, song.tracks),
     pan: t.pan,
     volumeLine: nativeLine(t),
+    send: sendOf(t),
     ...nativeEffects(t.effects, song.bpm, song.beatsPerBar),
   }));
 }
@@ -58,7 +62,7 @@ export function mixLength(song: Song): number {
   let out = end;
   for (const t of song.tracks) {
     const last = t.clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0);
-    out = Math.max(out, last + effectsTail(t, trackGain(t, song.tracks), song.bpm));
+    out = Math.max(out, last + effectsTail(t, trackGain(t, song.tracks), song.bpm, songReverbOf(song)));
   }
   return out;
 }

@@ -1,0 +1,56 @@
+import { parseReverbSpace, REVERB_LABEL, reverbShape, reverbSpaceOf, type ReverbShape } from './effects';
+import type { ReverbSpace, Song, Track } from './types';
+
+/**
+ * The song reverb: one reverb every track can send some of itself to (`Track.songReverbSend`), so the
+ * parts sound like they were played in one room. A track's own Reverb still works beside it, for a part
+ * that needs a different space. The engine runs it fully wet on a bus of its own; each track's send is
+ * taken after its volume and pan, so muting a track or turning it down takes its reverb with it.
+ */
+
+/** The space a song reverb starts as. */
+export const DEFAULT_SONG_REVERB: ReverbSpace = reverbSpaceOf('hall');
+
+/** The song's reverb space, or the one it starts as. */
+export function songReverbOf(song: Pick<Song, 'songReverb'>): ReverbSpace {
+  return song.songReverb ?? DEFAULT_SONG_REVERB;
+}
+
+/** A song reverb as read from a song file: anything missing or out of range is the default's. Absent stays absent. */
+export function parseSongReverb(raw: unknown): ReverbSpace | undefined {
+  return raw && typeof raw === 'object' ? parseReverbSpace(raw, DEFAULT_SONG_REVERB) : undefined;
+}
+
+/** How much of a track goes to the song reverb, 0 to 1. */
+export function sendOf(track: Pick<Track, 'songReverbSend'>): number {
+  const v = track.songReverbSend;
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
+}
+
+/** A send as read from a song file: absent unless it's above 0. */
+export function parseSend(raw: unknown): Pick<Track, 'songReverbSend'> {
+  const v = sendOf({ songReverbSend: raw as number });
+  return v > 0 ? { songReverbSend: v } : {};
+}
+
+/** Whether any track sends to the song reverb, so it's heard at all. */
+export function songReverbUsed(song: Pick<Song, 'tracks'>): boolean {
+  return song.tracks.some((t) => sendOf(t) > 0);
+}
+
+/** The numbers modules/song-audio's song reverb takes: off when nothing sends to it, and its shape (src/core/effects.ts `reverbShape`). */
+export interface NativeSongReverb extends ReverbShape {
+  on: boolean;
+}
+
+export function nativeSongReverb(song: Pick<Song, 'tracks' | 'songReverb'>): NativeSongReverb {
+  return { on: songReverbUsed(song), ...reverbShape(songReverbOf(song)) };
+}
+
+/** The song reverb off: for a mix with no song around it (one take, the click, a dry stem). */
+export const NO_SONG_REVERB: NativeSongReverb = { on: false, ...reverbShape(DEFAULT_SONG_REVERB) };
+
+/** What the song reverb's row on Layers says: its kind, or that nothing is sent to it yet. */
+export function songReverbSummary(song: Pick<Song, 'tracks' | 'songReverb'>): string {
+  return songReverbUsed(song) ? REVERB_LABEL[songReverbOf(song).kind] : 'No tracks sent to it';
+}

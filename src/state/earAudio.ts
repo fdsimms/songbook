@@ -4,6 +4,7 @@ import { pcmToBase64 } from '../core/pcm';
 import { OUTPUT_RATE } from '../core/synth';
 import { engineLoaded } from './engineLoad';
 import { NO_ENGINE } from './useTransport';
+import { NO_SONG_REVERB } from '../core/songReverb';
 
 /**
  * Plays ear training's sounds (src/core/ear.ts decides them): rendered on the synth here, written to a
@@ -44,7 +45,7 @@ export async function playSound(s: Sound): Promise<void> {
   }
   if (engine.isRunning()) await engine.stop();
   engineLoaded(null);
-  await engine.load([{ trackId: 'ear', path: file.path, start: 0, offset: 0, length: file.duration }], [{ trackId: 'ear', gain: 1, pan: 0 }]);
+  await engine.load([{ trackId: 'ear', path: file.path, start: 0, offset: 0, length: file.duration }], [{ trackId: 'ear', gain: 1, pan: 0 }], NO_SONG_REVERB);
   await engine.setSpeed(1, 0);
   if (mine !== latest) return;
   await engine.play(0, [], [{ clip: 0, at: 0, offset: 0, length: file.duration }]);

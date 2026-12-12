@@ -85,7 +85,7 @@ PR descriptions included (code comments are exempt). One fact per line: no " · 
 ```
 src/core     the model (types.ts), the share inbox (inbox.ts), the rummage bin of loose lines and recordings (scraps.ts), changes to a
              song (song.ts), the timeline (timeline.ts: clips, fades, the metronome, tap tempo), punching in (punch.ts), a track's
-             effects (effects.ts), mixing down, stems and merging tracks (mixdown.ts), how loud a mix is in LUFS (loudness.ts), a track's volume in dB and its volume line (volume.ts), searching and sorting the song list (search.ts),
+             effects (effects.ts), the reverb every track can send to (songReverb.ts), mixing down, stems and merging tracks (mixdown.ts), how loud a mix is in LUFS (loudness.ts), a track's volume in dB and its volume line (volume.ts), searching and sorting the song list (search.ts),
              lyrics following playback (follow.ts), speed and key (speed.ts), the tuner (tuner.ts), marks on a take (marks.ts),
              synth versions and pads (synth.ts, its audio carried as base64 PCM by pcm.ts), deleted takes (trash.ts), undo
              (history.ts), comparing takes (compare.ts), clipping (levels.ts), a take written down as lyrics (transcript.ts),
@@ -183,8 +183,8 @@ segments and clicks up front (`loopSegments`, `loopClicks`), and a loop recordin
 per pass by `splitPasses`, with the engine's `extract` only copying the ranges it's given. Fades too:
 `withFades` cuts each segment into pieces that each carry the level at both ends, and the engine only
 ramps between the two (playback and Share mix alike). Effects as well: what a track's reverb, echo, EQ,
-compression, distortion and filter settings mean is `nativeEffects` (src/core/effects.ts), and the engine's `TrackChain`
-only sets those numbers on Apple's built-in effects. A synth version or a pad is all TypeScript (src/core/synth.ts):
+compression, gate, distortion and filter settings mean is `nativeEffects` (src/core/effects.ts), and the engine's `TrackChain`
+only sets those numbers on Apple's built-in effects; the song reverb's is `nativeSongReverb` (src/core/songReverb.ts). A synth version or a pad is all TypeScript (src/core/synth.ts):
 the engine's `readSamples` and `writeSamples` only hand a take's samples over and write the new file. Speed and key too: `playbackSpeed` (src/core/speed.ts)
 says what plays slower or shifted (never a recording) and the engine's time-pitch only applies it, with
 its position moving at that rate. Speech recognition only reports words and their times; the lines are

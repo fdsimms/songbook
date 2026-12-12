@@ -8,7 +8,7 @@ import type { Storage } from './storage';
 import type { Change } from './useSong';
 
 /**
- * Merges tracks into one: mixes them (effects, volume and pan included) to a lossless file, moves it into
+ * Merges tracks into one: mixes them (effects, volume, pan and their share of the song reverb included) to a lossless file, moves it into
  * the song as a take, and puts that on a new track with the merged ones muted (src/core/mixdown.ts).
  * Not undoable, like a recording: the new take's file is already in the song by then.
  */
@@ -22,9 +22,9 @@ export async function mergeTracks(song: Song, trackIds: readonly string[], stora
   const segments = withFades(songSegments(plan.schedule), plan.schedule);
   const k = kWeightingList(EXPORT_RATE);
   // Only the sample peak matters to a merge (`mergeGain`), so no true peak.
-  const { peak } = await engine.measure(clips, plan.mix, plan.length, segments, PLAIN_MASTER, k, [], plan.start);
+  const { peak } = await engine.measure(clips, plan.mix, plan.length, segments, PLAIN_MASTER, k, [], plan.start, plan.songReverb);
   const master = { ...PLAIN_MASTER, gain: mergeGain(peak) };
-  const { path: temp } = await engine.export(clips, plan.mix, plan.length, `merge-${Date.now()}`, segments, master, 'lossless', k, [], plan.start);
+  const { path: temp } = await engine.export(clips, plan.mix, plan.length, `merge-${Date.now()}`, segments, master, 'lossless', k, [], plan.start, plan.songReverb);
   const duration = await engine.duration(temp);
   const name = mergedName(song.tracks.filter((t) => trackIds.includes(t.id)));
   const now = new Date();

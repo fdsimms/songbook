@@ -3,6 +3,7 @@ import { capoOf, lyricTextLines } from './chords';
 import { isCover, ownTakes } from './cover';
 import { parseEffects } from './effects';
 import { isSongColorKey, songColorOf } from './songColor';
+import { parseSend, parseSongReverb } from './songReverb';
 import { MIN_CLIP } from './timeline';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
@@ -42,7 +43,7 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'kind' | 'artist' | 'originalKey'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'kind' | 'artist' | 'originalKey' | 'songReverb'>>,
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
@@ -113,10 +114,22 @@ export function addTrack(song: Song, track: Track, now: Date): Song {
 export function editTrack(
   song: Song,
   trackId: string,
-  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine'>>,
+  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'songReverbSend'>>,
   now: Date,
 ): Song {
-  return touched({ ...song, tracks: song.tracks.map((t) => (t.id === trackId ? { ...t, ...changes } : t)) }, now);
+  return touched(
+    {
+      ...song,
+      tracks: song.tracks.map((t) => {
+        if (t.id !== trackId) return t;
+        const next = { ...t, ...changes };
+        // No send is no key at all, so a track that doesn't use the song reverb reads back the same.
+        if ('songReverbSend' in changes && !(changes.songReverbSend! > 0)) delete next.songReverbSend;
+        return next;
+      }),
+    },
+    now,
+  );
 }
 
 export function removeTrack(song: Song, trackId: string, now: Date): Song {
@@ -346,6 +359,7 @@ export function parseSong(text: string): Song {
         .filter((c) => c.id && takeIds.has(c.takeId)),
       ...(t.effects !== undefined ? { effects: parseEffects(t.effects) } : {}),
       ...(parseVolumeLine(t.volumeLine) ? { volumeLine: parseVolumeLine(t.volumeLine) } : {}),
+      ...parseSend(t.songReverbSend),
     };
   }).filter((t) => t.id);
   return {
@@ -376,6 +390,7 @@ export function parseSong(text: string): Song {
     ...(isSongColorKey(raw.color) ? { color: raw.color } : {}),
     ...deletedOf(raw.deletedTakes, created, takeIds),
     ...workOnOf(raw.workOn, created),
+    ...(parseSongReverb(raw.songReverb) ? { songReverb: parseSongReverb(raw.songReverb) } : {}),
     createdAt: created,
     updatedAt: str(raw.updatedAt, created),
   };

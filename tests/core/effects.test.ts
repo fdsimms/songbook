@@ -13,6 +13,13 @@ import {
   parseEffects,
   sweepFrequency,
   sweepLabel,
+  reverbSpaceOf,
+  gateLabel,
+  reverbLengthLabel,
+  reverbShape,
+  reverbToneLabel,
+  reverbWaitLabel,
+  withReverbKind,
 } from '../../src/core/effects';
 import type { Track, TrackEffects } from '../../src/core/types';
 
@@ -23,10 +30,11 @@ function track(effects?: TrackEffects): Track {
 describe('parseEffects', () => {
   it('reads back what was written', () => {
     const fx: TrackEffects = {
-      reverb: { on: true, kind: 'plate', amount: 0.4 },
+      reverb: { on: true, kind: 'plate', amount: 0.4, length: 3.2, wait: 0.05, tone: 0.9 },
       echo: { on: true, beats: 1, repeats: 0.5, amount: 0.2 },
-      eq: { on: true, bass: -3, treble: 4, lowCut: false },
-      compression: { on: true, amount: 0.8 },
+      eq: { on: true, bass: -3, middle: 5, middleAt: 3000, treble: 4, lowCut: false },
+      compression: { on: true, amount: 0.8, attack: 'slow', release: 'long' },
+      gate: { on: true, below: -42 },
       distortion: { on: true, kind: 'robot', amount: 0.7 },
       filter: { on: true, brightness: 0.2, resonance: 0.9, sweep: 2 },
     };
@@ -35,11 +43,22 @@ describe('parseEffects', () => {
 
   it('fills in what is missing or out of range with the defaults', () => {
     const fx = parseEffects({ reverb: { on: true, kind: 'spring', amount: 4 }, echo: { beats: 3 }, eq: { bass: -40 } });
-    expect(fx.reverb).toEqual({ on: true, kind: 'room', amount: 1 });
+    expect(fx.reverb).toEqual({ on: true, amount: 1, ...reverbSpaceOf('room') });
     expect(fx.echo.beats).toBe(DEFAULT_EFFECTS.echo.beats);
     expect(fx.eq.bass).toBe(-12);
     expect(fx.compression).toEqual(DEFAULT_EFFECTS.compression);
     expect(parseEffects('nonsense')).toEqual(DEFAULT_EFFECTS);
+    expect(parseEffects({ eq: { middleAt: 500 }, compression: { attack: 'instant', release: 9 }, gate: { on: true, below: -200 } })).toMatchObject({
+      eq: { middleAt: 1000 },
+      compression: { attack: 'medium', release: 'medium' },
+      gate: { on: true, below: -70 },
+    });
+    expect(parseEffects({ reverb: { length: 40, wait: -1, tone: 3 } }).reverb).toMatchObject({ length: 8, wait: 0, tone: 1 });
+  });
+
+  it('starts a reverb saved before length, wait and tone where its kind starts', () => {
+    expect(parseEffects({ reverb: { on: true, kind: 'cathedral', amount: 0.5 } }).reverb).toEqual({ on: true, amount: 0.5, ...reverbSpaceOf('cathedral') });
+    expect(parseEffects({}).gate).toEqual(DEFAULT_EFFECTS.gate);
   });
 
   it('reads a song saved before distortion and the filter with both off', () => {
@@ -48,6 +67,44 @@ describe('parseEffects', () => {
     expect(fx.filter).toEqual(DEFAULT_EFFECTS.filter);
     expect(parseEffects({ distortion: { on: true, kind: 'chorus', amount: 2 } }).distortion).toEqual({ on: true, kind: 'fuzz', amount: 1 });
     expect(parseEffects({ filter: { on: true, sweep: 3 } }).filter.sweep).toBe(0);
+  });
+});
+
+describe('reverb', () => {
+  it('sets length and tone to suit a kind picked, and keeps the wait', () => {
+    const plate = { ...reverbSpaceOf('plate'), wait: 0.06, amount: 0.4, on: true };
+    expect(withReverbKind(plate, 'cathedral')).toEqual({ on: true, amount: 0.4, kind: 'cathedral', length: 5, tone: 0.35, wait: 0.06 });
+  });
+
+  it('dies away sooner at the top the darker it is, and waits before its reflections', () => {
+    const hall = reverbSpaceOf('hall');
+    expect(reverbShape({ ...hall, tone: 1 }).decayHigh).toBe(2.4);
+    expect(reverbShape({ ...hall, tone: 0 }).decayHigh).toBeCloseTo(0.48);
+    expect(reverbShape({ ...hall, wait: 0 }).firstReflection).toBe(0.005);
+    expect(reverbShape({ ...hall, wait: 0.05 })).toMatchObject({ firstReflection: 0.055, lastReflection: 0.125 });
+    expect(reverbShape({ ...hall, length: 30 }).decay).toBe(8);
+  });
+
+  it('names its settings', () => {
+    expect(reverbLengthLabel(2.4)).toBe('2.4 s');
+    expect(reverbWaitLabel(0.02)).toBe('20 ms');
+    expect([0, 0.5, 1].map(reverbToneLabel)).toEqual(['Darker', 'Natural', 'Brighter']);
+  });
+});
+
+describe('gate', () => {
+  it('uses the compressor with nothing squeezed when compression is off', () => {
+    const n = nativeEffects({ ...DEFAULT_EFFECTS, gate: { on: true, below: -40 } }, null, 4);
+    expect(n).toMatchObject({ compOn: true, compThreshold: 20, compGain: 0, gateThreshold: -40, gateRatio: 20 });
+  });
+
+  it('expands nothing while off', () => {
+    expect(nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true } }, null, 4).gateRatio).toBe(1);
+    expect(nativeEffects(undefined, null, 4).compOn).toBe(false);
+  });
+
+  it('names its level', () => {
+    expect(gateLabel(-45)).toBe('−45 dB');
   });
 });
 
@@ -77,18 +134,20 @@ describe('nativeEffects', () => {
   it('turns the settings into what the engine takes', () => {
     const n = nativeEffects(
       {
-        reverb: { on: true, kind: 'cathedral', amount: 0.5 },
+        reverb: { on: true, kind: 'cathedral', amount: 0.5, length: 5, wait: 0.02, tone: 0.5 },
         echo: { on: true, beats: 0.5, repeats: 0.5, amount: 1 },
-        eq: { on: true, bass: 2, treble: -1, lowCut: true },
-        compression: { on: true, amount: 1 },
+        eq: { on: true, bass: 2, middle: -4, middleAt: 300, treble: -1, lowCut: true },
+        compression: { on: true, amount: 1, attack: 'slow', release: 'short' },
+        gate: { on: true, below: -45 },
         distortion: { on: true, kind: 'lofi', amount: 0.25 },
         filter: { on: true, brightness: 0, resonance: 1, sweep: 0 },
       },
       120,
       4,
     );
-    expect(n).toMatchObject({ reverbPreset: 'cathedral', reverbMix: 30, echoTime: 0.25, echoFeedback: 40, echoMix: 50, eqBass: 2, eqTreble: -1, eqLowCut: true });
-    expect(n).toMatchObject({ compThreshold: -30, compHeadroom: 4, compGain: 12 });
+    expect(n).toMatchObject({ reverbMix: 30, reverbDecay: 5, reverbDecayHigh: 3, reverbFirstReflection: 0.025, reverbLastReflection: 0.125 });
+    expect(n).toMatchObject({ echoTime: 0.25, echoFeedback: 40, echoMix: 50, eqBass: 2, eqMiddle: -4, eqMiddleAt: 300, eqTreble: -1, eqLowCut: true });
+    expect(n).toMatchObject({ compOn: true, compThreshold: -30, compHeadroom: 4, compGain: 12, compAttack: 0.03, compRelease: 0.06, gateThreshold: -45, gateRatio: 20 });
     expect(n).toMatchObject({ distortionOn: true, distortionPreset: 'multiDecimated2', distortionMix: 25, filterOn: true, filterFrequency: 150, filterBandwidth: 0.1 });
   });
 
@@ -151,7 +210,7 @@ describe('nativeEffects', () => {
   });
 
   it('compresses harder, and makes up more level, as the amount goes up', () => {
-    const at = (amount: number) => nativeEffects({ ...DEFAULT_EFFECTS, compression: { on: true, amount } }, null, 4);
+    const at = (amount: number) => nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true, amount } }, null, 4);
     expect(at(0.2).compThreshold).toBeGreaterThan(at(0.8).compThreshold);
     expect(at(0.2).compHeadroom).toBeGreaterThan(at(0.8).compHeadroom);
     expect(at(0.2).compGain).toBeLessThan(at(0.8).compGain);
@@ -165,13 +224,22 @@ describe('effects on a track', () => {
     expect(hasEffects(track({ ...DEFAULT_EFFECTS, eq: { ...DEFAULT_EFFECTS.eq, on: true } }))).toBe(true);
     expect(hasEffects(track({ ...DEFAULT_EFFECTS, filter: { ...DEFAULT_EFFECTS.filter, on: true } }))).toBe(true);
     expect(hasEffects(track({ ...DEFAULT_EFFECTS, distortion: { ...DEFAULT_EFFECTS.distortion, on: true } }))).toBe(true);
+    expect(hasEffects(track({ ...DEFAULT_EFFECTS, gate: { ...DEFAULT_EFFECTS.gate, on: true } }))).toBe(true);
   });
 
   it('rings on for the reverb\'s tail, or until the echoes die away', () => {
-    expect(effectsTail(track(), 1, 120)).toBe(0);
-    expect(effectsTail(track({ ...DEFAULT_EFFECTS, reverb: { on: true, kind: 'cathedral', amount: 0.3 } }), 1, 120)).toBe(6);
+    const room = reverbSpaceOf('room');
+    expect(effectsTail(track(), 1, 120, room)).toBe(0);
+    expect(effectsTail(track({ ...DEFAULT_EFFECTS, reverb: { on: true, amount: 0.3, ...reverbSpaceOf('cathedral') } }), 1, 120, room)).toBeCloseTo(5.02);
     // Feedback 0.4: 8 repeats to a thousandth, a quarter second apart.
-    expect(effectsTail(track({ ...DEFAULT_EFFECTS, echo: { on: true, beats: 0.5, repeats: 0.5, amount: 0.3 } }), 1, 120)).toBe(2);
-    expect(effectsTail(track({ ...DEFAULT_EFFECTS, reverb: { on: true, kind: 'hall', amount: 0.3 } }), 0, 120)).toBe(0);
+    expect(effectsTail(track({ ...DEFAULT_EFFECTS, echo: { on: true, beats: 0.5, repeats: 0.5, amount: 0.3 } }), 1, 120, room)).toBe(2);
+    expect(effectsTail(track({ ...DEFAULT_EFFECTS, reverb: { on: true, amount: 0.3, ...reverbSpaceOf('hall') } }), 0, 120, room)).toBe(0);
+  });
+
+  it("rings on for the song reverb's tail when the track sends to it", () => {
+    const hall = reverbSpaceOf('hall');
+    expect(effectsTail({ ...track(), songReverbSend: 0.3 }, 1, 120, hall)).toBeCloseTo(2.42);
+    expect(effectsTail({ ...track(), songReverbSend: 0.3 }, 0, 120, hall)).toBe(0);
+    expect(effectsTail(track(), 1, 120, hall)).toBe(0);
   });
 });

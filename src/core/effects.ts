@@ -1,7 +1,7 @@
-import type { DistortionKind, ReverbKind, Track, TrackEffects } from './types';
+import type { CompressionAttack, CompressionRelease, DistortionKind, EqMiddleAt, ReverbKind, ReverbSpace, Track, TrackEffects } from './types';
 
 /**
- * A track's effects: reverb, echo, EQ, compression, distortion and a filter, applied to everything on the track as it plays
+ * A track's effects: reverb, echo, EQ, compression, a gate, distortion and a filter, applied to everything on the track as it plays
  * (and in Share mix, and in the headphones while recording onto it). They change nothing in the
  * recordings, so they can be turned off or changed at any time.
  *
@@ -12,6 +12,125 @@ import type { DistortionKind, ReverbKind, Track, TrackEffects } from './types';
 export const REVERB_KINDS: readonly ReverbKind[] = ['room', 'hall', 'plate', 'cathedral'];
 
 export const REVERB_LABEL: Record<ReverbKind, string> = { room: 'Room', hall: 'Hall', plate: 'Plate', cathedral: 'Cathedral' };
+
+/** Where each kind of reverb starts: picking a kind sets length and tone to these (`withReverbKind`). */
+export const REVERB_START: Record<ReverbKind, Pick<ReverbSpace, 'length' | 'tone'>> = {
+  room: { length: 0.8, tone: 0.5 },
+  hall: { length: 2.4, tone: 0.45 },
+  plate: { length: 1.8, tone: 0.75 },
+  cathedral: { length: 5, tone: 0.35 },
+};
+
+/**
+ * How far apart each kind's reflections are spread, in seconds after the wait: a small room's come
+ * close together, a cathedral's far apart. The kind's character beyond length and tone.
+ */
+const REVERB_SPREAD: Record<ReverbKind, number> = { room: 0.03, hall: 0.07, plate: 0.02, cathedral: 0.1 };
+
+/** The shortest and longest a reverb rings on, in seconds, and the longest wait before it starts. */
+export const REVERB_SHORTEST = 0.4;
+export const REVERB_LONGEST = 8;
+export const REVERB_MOST_WAIT = 0.1;
+
+/** The wait a reverb starts with: a little, so the words stay clear in front of it. */
+export const REVERB_WAIT = 0.02;
+
+/** A reverb's space as picked by kind, with the wait it starts with. */
+export function reverbSpaceOf(kind: ReverbKind): ReverbSpace {
+  return { kind, ...REVERB_START[kind], wait: REVERB_WAIT };
+}
+
+/** A reverb switched to `kind`: its length and tone set to suit it, its wait kept. */
+export function withReverbKind<T extends ReverbSpace>(space: T, kind: ReverbKind): T {
+  return { ...space, kind, ...REVERB_START[kind] };
+}
+
+/** "2.4 s". */
+export function reverbLengthLabel(length: number): string {
+  return `${length.toFixed(1)} s`;
+}
+
+/** "20 ms". */
+export function reverbWaitLabel(wait: number): string {
+  return `${Math.round(wait * 1000)} ms`;
+}
+
+/** What a tone is called: darker, natural or brighter. */
+export function reverbToneLabel(tone: number): string {
+  return tone < 0.34 ? 'Darker' : tone < 0.67 ? 'Natural' : 'Brighter';
+}
+
+/** A reverb's space as read from a song file: anything missing or out of range is what `fallback` (or its kind) has. */
+export function parseReverbSpace(raw: unknown, fallback: ReverbSpace): ReverbSpace {
+  const r = obj(raw);
+  const kind = REVERB_KINDS.includes(r.kind as ReverbKind) ? (r.kind as ReverbKind) : fallback.kind;
+  const start = kind === fallback.kind ? fallback : reverbSpaceOf(kind);
+  return {
+    kind,
+    length: within(r.length, REVERB_SHORTEST, REVERB_LONGEST, start.length),
+    wait: within(r.wait, 0, REVERB_MOST_WAIT, start.wait),
+    tone: unit(r.tone, start.tone),
+  };
+}
+
+/** How quickly the low end and the high end of a reverb die away, and when its reflections start and end, in seconds (Apple's second reverb). */
+export interface ReverbShape {
+  decay: number;
+  decayHigh: number;
+  firstReflection: number;
+  lastReflection: number;
+}
+
+/**
+ * The numbers for Apple's second reverb: `length` is how long the low end rings on; the high end dies
+ * away sooner the darker the tone (at a fifth of the length when darkest, as long when brightest); the
+ * reflections start after the wait and spread out by the kind's size.
+ */
+export function reverbShape(space: ReverbSpace): ReverbShape {
+  const length = Math.min(REVERB_LONGEST, Math.max(REVERB_SHORTEST, space.length));
+  const tone = Math.min(1, Math.max(0, space.tone));
+  const first = 0.005 + Math.min(REVERB_MOST_WAIT, Math.max(0, space.wait));
+  const round = (v: number) => Math.round(v * 10000) / 10000;
+  return {
+    decay: round(length),
+    decayHigh: round(length * (0.2 + 0.8 * tone)),
+    firstReflection: round(first),
+    lastReflection: round(first + REVERB_SPREAD[space.kind]),
+  };
+}
+
+/** Seconds a reverb rings on after the last note: its length, after its wait. */
+export function reverbTail(space: ReverbSpace): number {
+  return space.length + space.wait;
+}
+
+/** Where EQ's middle band can go, in Hz. */
+export const EQ_MIDDLES: readonly EqMiddleAt[] = [300, 1000, 3000];
+
+/** What turning each middle up or down does. */
+export const EQ_MIDDLE_HINT: Record<EqMiddleAt, string> = {
+  300: 'Around 300 Hz. Turn it down to clear up a muddy or boxy sound.',
+  1000: 'Around 1 kHz. Turn it up to push a part forward, or down if it sounds nasal.',
+  3000: 'Around 3 kHz. Turn it up so a voice is clearer, or down if it sounds harsh.',
+};
+
+export const COMPRESSION_ATTACKS: readonly CompressionAttack[] = ['fast', 'medium', 'slow'];
+export const COMPRESSION_RELEASES: readonly CompressionRelease[] = ['short', 'medium', 'long'];
+export const ATTACK_LABEL: Record<CompressionAttack, string> = { fast: 'Fast', medium: 'Medium', slow: 'Slow' };
+export const RELEASE_LABEL: Record<CompressionRelease, string> = { short: 'Short', medium: 'Medium', long: 'Long' };
+
+/** Seconds each attack and release takes. Medium is what compression always had before they could be picked. */
+const ATTACK_TIME: Record<CompressionAttack, number> = { fast: 0.001, medium: 0.005, slow: 0.03 };
+const RELEASE_TIME: Record<CompressionRelease, number> = { short: 0.06, medium: 0.15, long: 0.5 };
+
+/** The gate's level can be set between these, in dB under full scale. */
+export const GATE_LOWEST = -70;
+export const GATE_HIGHEST = -20;
+
+/** "−45 dB". */
+export function gateLabel(below: number): string {
+  return `−${Math.abs(Math.round(below))} dB`;
+}
 
 export const DISTORTION_KINDS: readonly DistortionKind[] = ['fuzz', 'lofi', 'radio', 'robot'];
 
@@ -34,10 +153,11 @@ export const EQ_RANGE = 12;
 
 /** Every effect off, each set to where it starts when turned on. */
 export const DEFAULT_EFFECTS: TrackEffects = {
-  reverb: { on: false, kind: 'room', amount: 0.3 },
+  reverb: { on: false, amount: 0.3, ...reverbSpaceOf('room') },
   echo: { on: false, beats: 0.75, repeats: 0.3, amount: 0.25 },
-  eq: { on: false, bass: 0, treble: 0, lowCut: true },
-  compression: { on: false, amount: 0.5 },
+  eq: { on: false, bass: 0, middle: 0, middleAt: 1000, treble: 0, lowCut: true },
+  compression: { on: false, amount: 0.5, attack: 'medium', release: 'medium' },
+  gate: { on: false, below: -50 },
   distortion: { on: false, kind: 'fuzz', amount: 0.5 },
   filter: { on: false, brightness: 0.5, resonance: 0.4, sweep: 0 },
 };
@@ -45,6 +165,8 @@ export const DEFAULT_EFFECTS: TrackEffects = {
 const unit = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback);
 const flag = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
+const within = (v: unknown, lo: number, hi: number, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback);
+const oneOf = <T>(v: unknown, options: readonly T[], fallback: T): T => (options.includes(v as T) ? (v as T) : fallback);
 
 /** A track's effects as read from a song file: anything missing or out of range is the default. */
 export function parseEffects(raw: unknown): TrackEffects {
@@ -53,24 +175,35 @@ export function parseEffects(raw: unknown): TrackEffects {
   const echo = obj(r.echo);
   const eq = obj(r.eq);
   const comp = obj(r.compression);
+  const gate = obj(r.gate);
   const dist = obj(r.distortion);
   const filter = obj(r.filter);
   const d = DEFAULT_EFFECTS;
   const db = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(EQ_RANGE, Math.max(-EQ_RANGE, v)) : 0);
   return {
-    reverb: {
-      on: flag(reverb.on, false),
-      kind: REVERB_KINDS.includes(reverb.kind as ReverbKind) ? (reverb.kind as ReverbKind) : d.reverb.kind,
-      amount: unit(reverb.amount, d.reverb.amount),
-    },
+    // A reverb from before length, wait and tone could be set starts where its kind does.
+    reverb: { on: flag(reverb.on, false), amount: unit(reverb.amount, d.reverb.amount), ...parseReverbSpace(reverb, d.reverb) },
     echo: {
       on: flag(echo.on, false),
       beats: ECHO_BEATS.includes(echo.beats as number) ? (echo.beats as number) : d.echo.beats,
       repeats: unit(echo.repeats, d.echo.repeats),
       amount: unit(echo.amount, d.echo.amount),
     },
-    eq: { on: flag(eq.on, false), bass: db(eq.bass), treble: db(eq.treble), lowCut: flag(eq.lowCut, d.eq.lowCut) },
-    compression: { on: flag(comp.on, false), amount: unit(comp.amount, d.compression.amount) },
+    eq: {
+      on: flag(eq.on, false),
+      bass: db(eq.bass),
+      middle: db(eq.middle),
+      middleAt: oneOf(eq.middleAt, EQ_MIDDLES, d.eq.middleAt),
+      treble: db(eq.treble),
+      lowCut: flag(eq.lowCut, d.eq.lowCut),
+    },
+    compression: {
+      on: flag(comp.on, false),
+      amount: unit(comp.amount, d.compression.amount),
+      attack: oneOf(comp.attack, COMPRESSION_ATTACKS, d.compression.attack),
+      release: oneOf(comp.release, COMPRESSION_RELEASES, d.compression.release),
+    },
+    gate: { on: flag(gate.on, false), below: within(gate.below, GATE_LOWEST, GATE_HIGHEST, d.gate.below) },
     distortion: {
       on: flag(dist.on, false),
       kind: DISTORTION_KINDS.includes(dist.kind as DistortionKind) ? (dist.kind as DistortionKind) : d.distortion.kind,
@@ -93,7 +226,7 @@ export function effectsOf(track: Track): TrackEffects {
 /** Whether any effect is on for the track. */
 export function hasEffects(track: Track): boolean {
   const e = effectsOf(track);
-  return e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.distortion.on || e.filter.on;
+  return e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.gate.on || e.distortion.on || e.filter.on;
 }
 
 /** Seconds between echoes: `beats` at the song's tempo (or 120 BPM without one), at most 2 seconds. */
@@ -122,9 +255,12 @@ export function echoTimeLabel(beats: number, bpm: number | null, beatsPerBar: nu
  */
 export interface NativeEffects {
   reverbOn: boolean;
-  /** One of `AVAudioUnitReverbPreset`'s names. */
-  reverbPreset: 'mediumRoom' | 'largeHall' | 'plate' | 'cathedral';
   reverbMix: number;
+  /** `reverbShape`: seconds the low and the high end ring on, and when the reflections start and end. */
+  reverbDecay: number;
+  reverbDecayHigh: number;
+  reverbFirstReflection: number;
+  reverbLastReflection: number;
   echoOn: boolean;
   echoTime: number;
   echoFeedback: number;
@@ -133,13 +269,25 @@ export interface NativeEffects {
   echoLowPass: number;
   eqOn: boolean;
   eqBass: number;
+  /** A peak or dip of `eqMiddle` dB, an octave wide, centered on `eqMiddleAt` Hz. */
+  eqMiddle: number;
+  eqMiddleAt: number;
   eqTreble: number;
   /** Cuts rumble and handling noise below about 80 Hz. */
   eqLowCut: boolean;
+  /**
+   * Whether Apple's dynamics processor is in: for compression, the gate, or both. With only the gate,
+   * the threshold is above anything the track can reach, so nothing is squeezed.
+   */
   compOn: boolean;
   compThreshold: number;
   compHeadroom: number;
   compGain: number;
+  compAttack: number;
+  compRelease: number;
+  /** The gate is the same processor's downward expansion: under `gateThreshold` dB, turned down `gateRatio` times as fast. A ratio of 1 is off. */
+  gateThreshold: number;
+  gateRatio: number;
   distortionOn: boolean;
   /** One of `AVAudioUnitDistortionPreset`'s names. */
   distortionPreset: 'multiDistortedSquared' | 'multiDecimated2' | 'speechRadioTower' | 'speechAlienChatter';
@@ -157,8 +305,6 @@ export interface NativeEffects {
   /** The bottom of the sweep, in Hz; `filterFrequency` is the top. */
   filterSweepLow: number;
 }
-
-const PRESET: Record<ReverbKind, NativeEffects['reverbPreset']> = { room: 'mediumRoom', hall: 'largeHall', plate: 'plate', cathedral: 'cathedral' };
 
 /**
  * Apple's distortion presets for each kind: squared waveshaping for fuzz, a decimator (fewer samples
@@ -216,6 +362,12 @@ export function frequencyLabel(hz: number): string {
   return `${(hz / 1000).toFixed(1).replace(/\.0$/, '')} kHz`;
 }
 
+/** The compressor's threshold with only the gate on: above full scale, so nothing is squeezed. */
+const GATE_ONLY_THRESHOLD = 20;
+
+/** How hard the gate turns down what's under its level: steep enough to sound like silence, short of a hard cut that clicks. */
+const GATE_RATIO = 20;
+
 /** Most of the reverb's mix at full amount: fully wet would lose the voice in it. */
 const REVERB_MAX_MIX = 60;
 /** Most of the echo's mix at full amount. */
@@ -228,11 +380,15 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
   // Compression: a gentle amount squeezes only the loudest moments a little; a strong one evens out
   // much more and lifts the result back up so it doesn't come out quieter.
   const squeeze = e.compression.amount;
-  const threshold = -6 - 24 * squeeze;
+  const threshold = e.compression.on ? -6 - 24 * squeeze : GATE_ONLY_THRESHOLD;
+  const shape = reverbShape(e.reverb);
   return {
     reverbOn: e.reverb.on,
-    reverbPreset: PRESET[e.reverb.kind],
     reverbMix: Math.round(e.reverb.amount * REVERB_MAX_MIX * 10) / 10,
+    reverbDecay: shape.decay,
+    reverbDecayHigh: shape.decayHigh,
+    reverbFirstReflection: shape.firstReflection,
+    reverbLastReflection: shape.lastReflection,
     echoOn: e.echo.on,
     echoTime: echoTime(e.echo.beats, bpm),
     echoFeedback: Math.round(e.echo.repeats * ECHO_MAX_FEEDBACK * 10) / 10,
@@ -240,12 +396,18 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
     echoLowPass: 6000,
     eqOn: e.eq.on,
     eqBass: e.eq.bass,
+    eqMiddle: e.eq.middle,
+    eqMiddleAt: e.eq.middleAt,
     eqTreble: e.eq.treble,
     eqLowCut: e.eq.lowCut,
-    compOn: e.compression.on,
+    compOn: e.compression.on || e.gate.on,
     compThreshold: threshold,
-    compHeadroom: 12 - 8 * squeeze,
-    compGain: Math.round(-threshold * 0.4 * 10) / 10,
+    compHeadroom: e.compression.on ? 12 - 8 * squeeze : 12,
+    compGain: e.compression.on ? Math.round(-threshold * 0.4 * 10) / 10 : 0,
+    compAttack: ATTACK_TIME[e.compression.attack],
+    compRelease: RELEASE_TIME[e.compression.release],
+    gateThreshold: e.gate.below,
+    gateRatio: e.gate.on ? GATE_RATIO : 1,
     distortionOn: e.distortion.on,
     distortionPreset: DISTORTION_PRESET[e.distortion.kind],
     distortionMix: Math.round(e.distortion.amount * 100 * 10) / 10,
@@ -257,19 +419,18 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
   };
 }
 
-/** Seconds the reverb rings on after the last note, by kind, roughly. */
-const REVERB_TAIL: Record<ReverbKind, number> = { room: 1.5, hall: 3, plate: 2.5, cathedral: 6 };
-
 /**
- * How long the effects ring on after a track's last clip ends: the reverb's tail, or the echoes until
- * they've died away to a thousandth. Share mix adds the longest of these to the song, so a mix doesn't
- * cut off the last echo. Zero for a track that's silent or has neither.
+ * How long the effects ring on after a track's last clip ends: its reverb's tail, the song reverb's
+ * when the track sends to it (`songReverb`, the song's), or the echoes until they've died away to a
+ * thousandth. Share mix adds the longest of these to the song, so a mix doesn't cut off the last echo.
+ * Zero for a track that's silent or has none of them.
  */
-export function effectsTail(track: Track, gain: number, bpm: number | null): number {
+export function effectsTail(track: Track, gain: number, bpm: number | null, songReverb: ReverbSpace): number {
   if (gain <= 0) return 0;
   const e = effectsOf(track);
   let tail = 0;
-  if (e.reverb.on && e.reverb.amount > 0) tail = Math.max(tail, REVERB_TAIL[e.reverb.kind]);
+  if (e.reverb.on && e.reverb.amount > 0) tail = Math.max(tail, reverbTail(e.reverb));
+  if ((track.songReverbSend ?? 0) > 0) tail = Math.max(tail, reverbTail(songReverb));
   if (e.echo.on && e.echo.amount > 0) {
     const feedback = (e.echo.repeats * ECHO_MAX_FEEDBACK) / 100;
     const repeats = feedback > 0 ? Math.ceil(Math.log(0.001) / Math.log(feedback)) : 1;

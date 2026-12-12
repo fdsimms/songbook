@@ -11,6 +11,7 @@ import { useApp } from './AppState';
 import { engineLoaded } from './engineLoad';
 import type { Storage } from './storage';
 import { keepInScraps, NO_ENGINE } from './useTransport';
+import { NO_SONG_REVERB } from '../core/songReverb';
 
 /**
  * The rummage bin's scraps (src/core/scraps.ts), read again whenever the app comes to the front (the
@@ -179,7 +180,7 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
           return;
         }
         engineLoaded(null);
-        await engine.load([], []);
+        await engine.load([], [], NO_SONG_REVERB);
         await engine.setSpeed(1, 0);
         details.current = ask;
         await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
@@ -204,7 +205,7 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
         const path = st.library.scrapPath(scrap.audio);
         await st.ensureDownloaded(path);
         engineLoaded(null);
-        await engine.load([{ trackId: 'scrap', path, start: 0, offset: 0, length: scrap.duration }], [{ trackId: 'scrap', gain: 1, pan: 0 }]);
+        await engine.load([{ trackId: 'scrap', path, start: 0, offset: 0, length: scrap.duration }], [{ trackId: 'scrap', gain: 1, pan: 0 }], NO_SONG_REVERB);
         await engine.setSpeed(1, 0);
         until.current = scrap.duration;
         await engine.play(0, [], [{ clip: 0, at: 0, offset: 0, length: scrap.duration }]);

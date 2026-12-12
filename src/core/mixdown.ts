@@ -4,6 +4,7 @@ import { newId } from './id';
 import { exportFileName } from './song';
 import { mixLength, mixOf, scheduleOf, songLength, type MixEntry, type ScheduledClip } from './timeline';
 import type { Song, Take, Track } from './types';
+import { nativeSongReverb, NO_SONG_REVERB, sendOf, songReverbOf, type NativeSongReverb } from './songReverb';
 import { nativeLine } from './volume';
 
 /**
@@ -146,8 +147,9 @@ export interface StemPlan {
  * One file per track in `trackIds` (those with clips, in the song's order), every one starting at the
  * song's start and running as long as the longest, so they line up wherever they're dropped. Mute and
  * solo don't apply: these tracks were picked. Reference tracks are left out. Null when none of them has a clip.
+ * As mixed, each stem has its share of the song reverb in it, so the stems add up to the mix.
  */
-export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSound): { stems: StemPlan[]; length: number } | null {
+export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSound): { stems: StemPlan[]; length: number; songReverb: NativeSongReverb } | null {
   // A reference (a cover's original recording) never leaves the app (src/core/cover.ts).
   const chosen = song.tracks.filter((t) => trackIds.includes(t.id) && t.clips.length > 0 && !t.reference);
   if (chosen.length === 0) return null;
@@ -155,14 +157,14 @@ export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSo
   let length = songLength(song);
   const stems = chosen.map((t, i): StemPlan => {
     const last = t.clips.reduce((m, c) => Math.max(m, c.start + c.length), 0);
-    if (sound === 'mix') length = Math.max(length, last + effectsTail(t, t.volume, song.bpm));
+    if (sound === 'mix') length = Math.max(length, last + effectsTail(t, t.volume, song.bpm, songReverbOf(song)));
     const entry: MixEntry =
       sound === 'mix'
-        ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: nativeLine(t), ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }
-        : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], ...nativeEffects(undefined, song.bpm, song.beatsPerBar) };
+        ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: nativeLine(t), send: sendOf(t), ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }
+        : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, ...nativeEffects(undefined, song.bpm, song.beatsPerBar) };
     return { trackId: t.id, name: stemName(song.title, i + 1, t.name), schedule: schedule.filter((c) => c.trackId === t.id), mix: [entry] };
   });
-  return { stems, length };
+  return { stems, length, songReverb: sound === 'mix' ? nativeSongReverb(song) : NO_SONG_REVERB };
 }
 
 /** A stem's file name: the song, then the track numbered so they sort in order ("Porch Light - 01 Guitar"). */
@@ -180,6 +182,8 @@ export interface MergePlan {
   start: number;
   /** How long the mix runs, with any reverb or echo ringing on at the end. */
   length: number;
+  /** The song reverb, with only the merged tracks sending to it, so their share of it is in the merge. */
+  songReverb: NativeSongReverb;
 }
 
 /**
@@ -196,7 +200,7 @@ export function mergePlan(song: Song, trackIds: readonly string[]): MergePlan | 
   };
   const length = mixLength(alone);
   if (length <= 0) return null;
-  return { schedule: scheduleOf(alone), mix: mixOf(alone), start, length };
+  return { schedule: scheduleOf(alone), mix: mixOf(alone), start, length, songReverb: nativeSongReverb(alone) };
 }
 
 /** The name a merge of these tracks gets: their names joined, or a plain one past three. */

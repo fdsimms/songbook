@@ -10,6 +10,7 @@ import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { MergePanel } from './MergePanel';
 import { SharePanel } from './SharePanel';
+import { SONG_REVERB_H, SongReverbHeader, SongReverbLane, SongReverbPanel } from './SongReverbPanel';
 import { VolumeControls, VolumeLineLane, withPointAdded } from './VolumeLine';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
@@ -31,7 +32,13 @@ import type { Change } from '../../state/useSong';
  */
 let dragEndedAt = 0;
 const justDragged = () => Date.now() - dragEndedAt < 300;
-type Selection = { kind: 'clip'; id: string } | { kind: 'track'; id: string } | { kind: 'section'; id: string } | { kind: 'merge'; id: string } | null;
+type Selection =
+  | { kind: 'clip'; id: string }
+  | { kind: 'track'; id: string }
+  | { kind: 'section'; id: string }
+  | { kind: 'merge'; id: string }
+  | { kind: 'songReverb' }
+  | null;
 
 const HEADER_W = 132;
 const ROW_H = 64;
@@ -104,6 +111,10 @@ export function LayersPane({
   const selectedTrack = selection?.kind === 'track' ? song.tracks.find((t) => t.id === selection.id) ?? null : null;
   const selectedSection = selection?.kind === 'section' ? song.sections.find((s) => s.id === selection.id) ?? null : null;
   useEffect(() => setPoint(null), [selectedTrack?.id]);
+
+  function toggleSongReverb() {
+    setSelection(selection?.kind === 'songReverb' ? null : { kind: 'songReverb' });
+  }
 
   function startRecording() {
     recordFrom.current = loopSection ? loopSection.start : transport.position;
@@ -188,6 +199,7 @@ export function LayersPane({
                 <NewTrackHeader key="new" armed={armed === 'new'} disabled={recording} onArm={() => setArmed('new')} />
               ),
             )}
+            {song.tracks.length > 0 ? <SongReverbHeader selected={selection?.kind === 'songReverb'} onPress={toggleSongReverb} /> : null}
           </View>
 
           <ScrollView
@@ -278,9 +290,10 @@ export function LayersPane({
                   ) : null}
                 </Pressable>
               ))}
+              {song.tracks.length > 0 ? <SongReverbLane song={song} width={width} onPress={toggleSongReverb} /> : null}
               <View
                 pointerEvents="none"
-                style={{ position: 'absolute', top: 0, bottom: 0, left: transport.position * pps - 1, width: 2, backgroundColor: c.playhead }}
+                style={{ position: 'absolute', top: 0, bottom: song.tracks.length > 0 ? SONG_REVERB_H : 0, left: transport.position * pps - 1, width: 2, backgroundColor: c.playhead }}
               />
             </View>
           </ScrollView>
@@ -309,6 +322,8 @@ export function LayersPane({
               point={point}
               onPoint={setPoint}
             />
+          ) : selection?.kind === 'songReverb' ? (
+            <SongReverbPanel song={song} change={change} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'merge' ? (
             <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
           ) : selectedSection ? (
