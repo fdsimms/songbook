@@ -155,7 +155,7 @@ function withDemoDrums(song: Song, now: Date): Song {
   const pop = STARTER_BEATS.find((b) => b.name === 'Pop')!;
   const track: Track = {
     ...newDrumTrack(song, now),
-    id: 't5',
+    id: 't5', // taken: a track added to the sample song above needs another id, or it collides with this one
     drums: { beats: { s1: { steps: rock.steps, swing: 0, fill: STARTER_FILL }, s2: { steps: pop.steps, swing: 0 }, [OTHER_BARS]: { steps: rock.steps, swing: 0 } } },
   };
   const withTrack = { ...song, tracks: [...song.tracks, track] };
