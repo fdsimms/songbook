@@ -47,6 +47,14 @@ struct MixRecord: Record {
   @Field var compGain: Double = 0
   @Field var compAttack: Double = 0.005
   @Field var compRelease: Double = 0.15
+  /// The de-esser (src/core/deess.ts `deEssSettings`, run by DeEsser.swift).
+  @Field var deEssOn: Bool = false
+  @Field var deEssFrequency: Double = 6000
+  @Field var deEssThreshold: Double = -10.5
+  @Field var deEssRange: Double = 6.5
+  @Field var deEssRatio: Double = 4
+  @Field var deEssAttack: Double = 0.001
+  @Field var deEssRelease: Double = 0.06
   /// The gate: downward expansion under `gateThreshold` dB by `gateRatio` (1 is off).
   @Field var gateThreshold: Double = -50
   @Field var gateRatio: Double = 1
@@ -134,6 +142,97 @@ enum Reverb2 {
   }
 }
 
+/// The EQ a track has and the whole mix has (src/core/effects.ts): a low cut, bass and treble shelves,
+/// and a middle band an octave wide.
+enum ToneEq {
+  static func setUp(_ eq: AVAudioUnitEQ) {
+    // The low cut, then bass and treble shelves, then the middle.
+    eq.bands[0].filterType = .highPass
+    eq.bands[0].frequency = 80
+    eq.bands[1].filterType = .lowShelf
+    eq.bands[1].frequency = 200
+    eq.bands[1].bypass = false
+    eq.bands[2].filterType = .highShelf
+    eq.bands[2].frequency = 5000
+    eq.bands[2].bypass = false
+    eq.bands[3].filterType = .parametric
+    eq.bands[3].frequency = 1000
+    eq.bands[3].bandwidth = 1
+    eq.bands[3].bypass = false
+  }
+
+  static func set(_ eq: AVAudioUnitEQ, on: Bool, lowCut: Bool, bass: Double, middle: Double, middleAt: Double, treble: Double) {
+    eq.bypass = !on
+    eq.bands[0].bypass = !lowCut
+    eq.bands[1].gain = Float(bass)
+    eq.bands[2].gain = Float(treble)
+    eq.bands[3].frequency = Float(max(20, min(20000, middleAt)))
+    eq.bands[3].gain = Float(middle)
+  }
+}
+
+/// The whole mix, from src/core/wholeMix.ts `nativeWholeMix`: the EQ and Glue (Apple's dynamics processor).
+struct WholeMixRecord: Record {
+  @Field var eqOn: Bool = false
+  @Field var eqBass: Double = 0
+  @Field var eqMiddle: Double = 0
+  @Field var eqMiddleAt: Double = 1000
+  @Field var eqTreble: Double = 0
+  @Field var eqLowCut: Bool = false
+  @Field var glueOn: Bool = false
+  @Field var glueThreshold: Double = -13
+  @Field var glueHeadroom: Double = 7
+  @Field var glueGain: Double = 0
+  @Field var glueAttack: Double = 0.03
+  @Field var glueRelease: Double = 0.15
+}
+
+/// The whole mix: every track and the song reverb go into `input`, then through the EQ and Glue, into
+/// the destination the tracks went to before (the music mixer, where the click joins them, or a
+/// render's bus, ahead of Share mix's limiter). Built before the song reverb and the tracks.
+final class WholeMixBus {
+  let input = AVAudioMixerNode()
+  let eq = AVAudioUnitEQ(numberOfBands: 4)
+  let glue = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+    componentType: kAudioUnitType_Effect,
+    componentSubType: kAudioUnitSubType_DynamicsProcessor,
+    componentManufacturer: kAudioUnitManufacturer_Apple,
+    componentFlags: 0,
+    componentFlagsMask: 0
+  ))
+
+  init(engine: AVAudioEngine, format: AVAudioFormat, destination: AVAudioMixerNode) {
+    for node in [input, eq, glue] { engine.attach(node) }
+    engine.connect(input, to: eq, format: format)
+    engine.connect(eq, to: glue, format: format)
+    engine.connect(glue, to: destination, fromBus: 0, toBus: destination.nextAvailableInputBus, format: format)
+    ToneEq.setUp(eq)
+    apply(WholeMixRecord())
+  }
+
+  func apply(_ r: WholeMixRecord) {
+    ToneEq.set(eq, on: r.eqOn, lowCut: r.eqLowCut, bass: r.eqBass, middle: r.eqMiddle, middleAt: r.eqMiddleAt, treble: r.eqTreble)
+    glue.bypass = !r.glueOn
+    // The dynamics processor's parameters, as `TrackChain.apply` sets them: 0 threshold, 1 headroom,
+    // 2 expansion ratio (1: no gate), 3 expansion threshold, 4 attack, 5 release, 6 output gain.
+    let unit = glue.audioUnit
+    func put(_ id: UInt32, _ value: Double) {
+      AudioUnitSetParameter(unit, AudioUnitParameterID(id), kAudioUnitScope_Global, 0, AudioUnitParameterValue(value), 0)
+    }
+    put(0, max(-40, min(20, r.glueThreshold)))
+    put(1, max(0.1, min(40, r.glueHeadroom)))
+    put(2, 1)
+    put(3, -100)
+    put(4, max(0.0001, min(0.2, r.glueAttack)))
+    put(5, max(0.01, min(3, r.glueRelease)))
+    put(6, max(-40, min(40, r.glueGain)))
+  }
+
+  func detach(from engine: AVAudioEngine) {
+    for node in [glue, eq, input] { engine.detach(node) }
+  }
+}
+
 /// The song reverb: every track's `send` sums into `bus`, which goes through `reverb`, fully wet, into
 /// the same destination as the tracks. Built before the tracks, so each can connect its send to it.
 final class SongReverbBus {
@@ -179,6 +278,8 @@ final class TrackChain {
     componentFlags: 0,
     componentFlagsMask: 0
   ))
+  /// Turns down sharp "s" sounds (DeEsser.swift), after compression so it hears the evened-out voice.
+  let deEsser = DeEsserUnit.make()
   let distortion = AVAudioUnitDistortion()
   /// A synth's resonant low-pass, as one band of its own (the EQ above is bypassed as a whole).
   let filter = AVAudioUnitEQ(numberOfBands: 1)
@@ -208,7 +309,7 @@ final class TrackChain {
   /// Whether anything on the track changes with the timeline (`follow(at:)`).
   var moving: Bool { sweeping || hasLine }
 
-  var nodes: [AVAudioNode] { [input, eq, compressor, distortion, filter, echo, reverb, trim, output, send] }
+  var nodes: [AVAudioNode] { [input, eq, compressor, deEsser, distortion, filter, echo, reverb, trim, output, send] }
 
   /// Its plugins in the order they play (`setPlugins`), and the engine and format they're wired in with.
   private(set) var plugins: [PluginSlot] = []
@@ -225,7 +326,8 @@ final class TrackChain {
     for node in nodes { engine.attach(node) }
     engine.connect(input, to: eq, format: format)
     engine.connect(eq, to: compressor, format: format)
-    engine.connect(compressor, to: distortion, format: format)
+    engine.connect(compressor, to: deEsser, format: format)
+    engine.connect(deEsser, to: distortion, format: format)
     engine.connect(distortion, to: filter, format: format)
     engine.connect(filter, to: echo, format: format)
     engine.connect(echo, to: reverb, format: format)
@@ -238,19 +340,7 @@ final class TrackChain {
     ], fromBus: 0, format: format)
     engine.connect(send, to: songReverb.bus, fromBus: 0, toBus: songReverb.bus.nextAvailableInputBus, format: format)
     send.outputVolume = 0
-    // The low cut, then bass and treble shelves, then the middle.
-    eq.bands[0].filterType = .highPass
-    eq.bands[0].frequency = 80
-    eq.bands[1].filterType = .lowShelf
-    eq.bands[1].frequency = 200
-    eq.bands[1].bypass = false
-    eq.bands[2].filterType = .highShelf
-    eq.bands[2].frequency = 5000
-    eq.bands[2].bypass = false
-    eq.bands[3].filterType = .parametric
-    eq.bands[3].frequency = 1000
-    eq.bands[3].bandwidth = 1
-    eq.bands[3].bypass = false
+    ToneEq.setUp(eq)
     filter.bands[0].filterType = .resonantLowPass
     filter.bands[0].bypass = false
     distortion.bypass = true
@@ -403,12 +493,7 @@ final class TrackChain {
     output.pan = Float(max(-1, min(1, m.pan)))
     send.outputVolume = Float(max(0, min(1, m.send)))
 
-    eq.bypass = !m.eqOn
-    eq.bands[0].bypass = !m.eqLowCut
-    eq.bands[1].gain = Float(m.eqBass)
-    eq.bands[2].gain = Float(m.eqTreble)
-    eq.bands[3].frequency = Float(max(20, min(20000, m.eqMiddleAt)))
-    eq.bands[3].gain = Float(m.eqMiddle)
+    ToneEq.set(eq, on: m.eqOn, lowCut: m.eqLowCut, bass: m.eqBass, middle: m.eqMiddle, middleAt: m.eqMiddleAt, treble: m.eqTreble)
 
     compressor.bypass = !m.compOn
     // The dynamics processor's parameters (AudioUnitParameters.h): 0 threshold (dB), 1 headroom (dB),
@@ -426,6 +511,18 @@ final class TrackChain {
     put(4, max(0.0001, min(0.2, m.compAttack)))
     put(5, max(0.01, min(3, m.compRelease)))
     put(6, max(-40, min(40, m.compGain)))
+
+    // Its own switch rather than `bypass`, which the unit doesn't read: off, it passes the sound through.
+    if let tree = deEsser.auAudioUnit.parameterTree {
+      func put(_ p: DeEsserUnit.Param, _ value: Double) { tree.parameter(withAddress: p.rawValue)?.value = AUValue(value) }
+      put(.frequency, max(1000, min(16000, m.deEssFrequency)))
+      put(.threshold, max(-40, min(0, m.deEssThreshold)))
+      put(.range, max(0, min(20, m.deEssRange)))
+      put(.ratio, max(1, min(20, m.deEssRatio)))
+      put(.attack, max(0.0001, min(0.1, m.deEssAttack)))
+      put(.release, max(0.005, min(1, m.deEssRelease)))
+      put(.on, m.deEssOn ? 1 : 0)
+    }
 
     distortion.bypass = !m.distortionOn
     // Loading a preset sets its own mix, so only when the kind changes, and the mix after it.
@@ -614,9 +711,9 @@ struct ClickRecord: Record {
 /// are all worked out in src/core/timeline.ts and handed over; this only schedules them sample-exactly.
 ///
 /// The graph: one `AVAudioPlayerNode` per clip (so each can have its own file format), into one
-/// `TrackChain` per track (its effects, volume and pan), into `musicMixer` with the click player and the
-/// song reverb (`SongReverbBus`, which every chain also sends some of itself to), then
-/// through `timePitch` (slower or in another key, src/core/speed.ts; bypassed at real speed) into the
+/// `TrackChain` per track (its effects, volume and pan), with the song reverb (`SongReverbBus`, which
+/// every chain also sends some of itself to), through the whole mix's EQ and Glue (`WholeMixBus`), into
+/// `musicMixer` with the click player, then through `timePitch` (slower or in another key, src/core/speed.ts; bypassed at real speed) into the
 /// main mixer. Monitoring without a track goes straight to the main mixer.
 /// `load` rebuilds it while stopped; `play` and `record` start every player at one host time.
 ///
@@ -632,6 +729,8 @@ public class SongAudioModule: Module {
   private var chains: [String: TrackChain] = [:]
   /// The song reverb the chains send to, made fresh with them by `load`.
   private var songReverb: SongReverbBus?
+  /// The whole mix's EQ and Glue the chains and the song reverb go through, made fresh with them by `load`.
+  private var wholeMix: WholeMixBus?
   private var clips: [(player: AVAudioPlayerNode, file: AVAudioFile, clip: ClipRecord)] = []
   private let clickPlayer = AVAudioPlayerNode()
   private let musicMixer = AVAudioMixerNode()
@@ -756,9 +855,9 @@ public class SongAudioModule: Module {
     /// Replaces the arrangement. Stops the transport first. Every path must be downloaded already
     /// (SongFiles `ensureDownloaded`). Resolves once every track's plugins are open or have failed to
     /// (or after 8 seconds, leaving the rest to join when they open), so `pluginLatency` can be read.
-    AsyncFunction("load") { (clips: [ClipRecord], mix: [MixRecord], songReverb: SongReverbRecord, promise: Promise) in
+    AsyncFunction("load") { (clips: [ClipRecord], mix: [MixRecord], songReverb: SongReverbRecord, wholeMix: WholeMixRecord, promise: Promise) in
       do {
-        let opening = try self.load(clips: clips, mix: mix, songReverb: songReverb)
+        let opening = try self.load(clips: clips, mix: mix, songReverb: songReverb, wholeMix: wholeMix)
         var settled = false
         let settle = {
           if settled { return }
@@ -773,12 +872,13 @@ public class SongAudioModule: Module {
     }.runOnQueue(.main)
 
     /// Changes levels, effects and plugins while playing (mute, solo, a volume drag, reverb turned on).
-    AsyncFunction("setMix") { (mix: [MixRecord], songReverb: SongReverbRecord) in
+    AsyncFunction("setMix") { (mix: [MixRecord], songReverb: SongReverbRecord, wholeMix: WholeMixRecord) in
       for m in mix {
         self.chains[m.trackId]?.apply(m)
         self.chains[m.trackId]?.setPlugins(m.plugins, opening: nil)
       }
       self.songReverb?.apply(songReverb)
+      self.wholeMix?.apply(wholeMix)
       self.moveSweeps()
     }.runOnQueue(.main)
 
@@ -972,14 +1072,14 @@ public class SongAudioModule: Module {
     /// `master` is the gain and limiter on the whole mix (src/core/mixdown.ts `masterPlan`). `format` is
     /// "aac" or "lossless" (ALAC, for a mix that becomes a take of its own) in an .m4a, or "wav", 32-bit
     /// float, for stems.
-    AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double], from: Double, songReverb: SongReverbRecord) throws -> [String: Any] in
-      try Self.exportMix(clips: clips, mix: mix, length: length, name: name, segments: segments, master: master, format: format, kWeights: kWeights, truePeak: truePeak, from: from, songReverb: songReverb)
+    AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double], from: Double, songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> [String: Any] in
+      try Self.exportMix(clips: clips, mix: mix, length: length, name: name, segments: segments, master: master, format: format, kWeights: kWeights, truePeak: truePeak, from: from, songReverb: songReverb, wholeMix: wholeMix)
     }
 
     /// The same mix measured without writing it: its loudest sample and loudness, for `masterPlan`.
-    AsyncFunction("measure") { (clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord], master: MasterRecord, kWeights: [Double], truePeak: [Double], from: Double, songReverb: SongReverbRecord) throws -> [String: Any] in
+    AsyncFunction("measure") { (clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord], master: MasterRecord, kWeights: [Double], truePeak: [Double], from: Double, songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> [String: Any] in
       let meter = LoudnessMeter(kWeights: kWeights, truePeak: truePeak, rate: Self.exportRate)
-      try Self.renderMix(clips: clips, mix: mix, length: length, segments: segments, master: master, from: from, songReverb: songReverb) { meter.add($0) }
+      try Self.renderMix(clips: clips, mix: mix, length: length, segments: segments, master: master, from: from, songReverb: songReverb, wholeMix: wholeMix) { meter.add($0) }
       return meter.report
     }
 
@@ -1071,7 +1171,7 @@ public class SongAudioModule: Module {
   }
 
   /// Replaces the arrangement (`load`); the group is left once every track's plugins are open or failed.
-  private func load(clips: [ClipRecord], mix: [MixRecord], songReverb: SongReverbRecord) throws -> DispatchGroup {
+  private func load(clips: [ClipRecord], mix: [MixRecord], songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> DispatchGroup {
     stopTransport()
     for c in self.clips { engine.detach(c.player) }
     // Plugins stay open from one load to the next, by track, plugin and which Audio Unit it is; any the
@@ -1081,16 +1181,20 @@ public class SongAudioModule: Module {
       for slot in chain.release(from: engine) { kept["\(trackId)|\(slot.id)|\(slot.component)"] = slot }
     }
     self.songReverb?.detach(from: engine)
+    self.wholeMix?.detach(from: engine)
     self.clips = []
     chains = [:]
     let mainFormat = engine.mainMixerNode.outputFormat(forBus: 0)
     connectMusic(format: mainFormat)
-    let room = SongReverbBus(engine: engine, format: mainFormat, destination: musicMixer)
+    let whole = WholeMixBus(engine: engine, format: mainFormat, destination: musicMixer)
+    whole.apply(wholeMix)
+    self.wholeMix = whole
+    let room = SongReverbBus(engine: engine, format: mainFormat, destination: whole.input)
     room.apply(songReverb)
     self.songReverb = room
     let opening = DispatchGroup()
     for m in mix {
-      let chain = TrackChain(engine: engine, format: mainFormat, destination: musicMixer, songReverb: room)
+      let chain = TrackChain(engine: engine, format: mainFormat, destination: whole.input, songReverb: room)
       chain.apply(m)
       let trackId = m.trackId
       chain.reported = { [weak self] pluginId, reason in
@@ -1812,7 +1916,7 @@ public class SongAudioModule: Module {
   /// Mixes the segments as playback would and hands each rendered buffer to `each`, in order, through
   /// `length` seconds. Uses an engine of its own, so playback isn't disturbed. Render time 0 is song time
   /// `from`, for filter sweeps and volume lines.
-  static func renderMix(clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord], master: MasterRecord, from: Double, songReverb: SongReverbRecord, each: (AVAudioPCMBuffer) throws -> Void) throws {
+  static func renderMix(clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord], master: MasterRecord, from: Double, songReverb: SongReverbRecord, wholeMix: WholeMixRecord, each: (AVAudioPCMBuffer) throws -> Void) throws {
     let rate = exportRate
     guard length > 0, let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else { throw NothingToExportException() }
     let engine = AVAudioEngine()
@@ -1845,10 +1949,13 @@ public class SongAudioModule: Module {
     // renders in AVAudioEngine's offline mode. Apple's say they do; a plugin from another maker may not.
     var mixers: [String: AVAudioMixerNode] = [:]
     var moving: [TrackChain] = []
-    let room = SongReverbBus(engine: engine, format: format, destination: bus)
+    // The whole mix's EQ and Glue, ahead of the limiter, as in playback.
+    let whole = WholeMixBus(engine: engine, format: format, destination: bus)
+    whole.apply(wholeMix)
+    let room = SongReverbBus(engine: engine, format: format, destination: whole.input)
     room.apply(songReverb)
     for m in mix {
-      let chain = TrackChain(engine: engine, format: format, destination: bus, songReverb: room)
+      let chain = TrackChain(engine: engine, format: format, destination: whole.input, songReverb: room)
       chain.apply(m)
       chain.setPlugins(m.plugins, opening: nil, now: true)
       chain.follow(at: from)
@@ -1919,7 +2026,7 @@ public class SongAudioModule: Module {
   /// modules/song-audio/index.ts `EXPORT_RATE`: change one, change the other.
   static let exportRate = 48000.0
 
-  static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double], from: Double, songReverb: SongReverbRecord) throws -> [String: Any] {
+  static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double], from: Double, songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> [String: Any] {
     let folder = (NSTemporaryDirectory() as NSString).appendingPathComponent("Exports")
     try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
     let path = (folder as NSString).appendingPathComponent(format == "wav" ? "\(name).wav" : "\(name).m4a")
@@ -1954,7 +2061,7 @@ public class SongAudioModule: Module {
     }
     let out = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
     let meter = LoudnessMeter(kWeights: kWeights, truePeak: truePeak, rate: exportRate)
-    try renderMix(clips: clips, mix: mix, length: length, segments: segments, master: master, from: from, songReverb: songReverb) { buffer in
+    try renderMix(clips: clips, mix: mix, length: length, segments: segments, master: master, from: from, songReverb: songReverb, wholeMix: wholeMix) { buffer in
       meter.add(buffer)
       try out.write(from: buffer)
     }

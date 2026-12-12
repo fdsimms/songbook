@@ -30,12 +30,13 @@ import {
   sweepLabel,
   withReverbKind,
 } from '../../core/effects';
+import { DE_ESS_AT, DE_ESS_HINT } from '../../core/deess';
 import type { DistortionKind, ReverbSpace, Track, TrackEffects } from '../../core/types';
 import { Body, Label, Segmented, Slider, Switch } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 /**
- * A track's effects, in its panel on Layers: reverb, echo, EQ, compression, a gate, distortion and a filter, each with a
+ * A track's effects, in its panel on Layers: reverb, echo, EQ, compression, a de-esser, a gate, distortion and a filter, each with a
  * switch and, while on, its settings. What each setting does to the sound is decided in src/core/effects.ts.
  */
 export function TrackEffectsEditor({
@@ -78,19 +79,11 @@ export function TrackEffectsEditor({
       </Effect>
 
       <Effect title="EQ" on={e.eq.on} onToggle={(on) => set('eq', { on })}>
-        <Level label="Bass" value={e.eq.bass} min={-EQ_RANGE} max={EQ_RANGE} shown={decibels} onDone={(bass) => set('eq', { bass: Math.round(bass) })} />
-        <Level label="Middle" value={e.eq.middle} min={-EQ_RANGE} max={EQ_RANGE} shown={decibels} onDone={(middle) => set('eq', { middle: Math.round(middle) })} />
-        <View style={{ gap: space.xs }}>
-          <SubLabel>Middle at</SubLabel>
-          <Segmented options={EQ_MIDDLES.map((hz) => ({ value: String(hz), label: frequencyLabel(hz) }))} value={String(e.eq.middleAt)} onChange={(v) => set('eq', { middleAt: Number(v) as typeof e.eq.middleAt })} />
-          <Body soft>{EQ_MIDDLE_HINT[e.eq.middleAt]}</Body>
-        </View>
-        <Level label="Treble" value={e.eq.treble} min={-EQ_RANGE} max={EQ_RANGE} shown={decibels} onDone={(treble) => set('eq', { treble: Math.round(treble) })} />
-        <Toggle title="Cut low rumble" on={e.eq.lowCut} onToggle={(lowCut) => set('eq', { lowCut })} />
+        <EqControls eq={e.eq} onChange={(changes) => set('eq', changes)} />
       </Effect>
 
       <Effect title="Compression" on={e.compression.on} onToggle={(on) => set('compression', { on })}>
-        <Level label="Amount" value={e.compression.amount} shown={(v) => (v < 0.34 ? 'Gentle' : v < 0.67 ? 'Medium' : 'Strong')} onDone={(amount) => set('compression', { amount })} />
+        <Level label="Amount" value={e.compression.amount} shown={strength} onDone={(amount) => set('compression', { amount })} />
         <View style={{ gap: space.xs }}>
           <SubLabel>Attack</SubLabel>
           <Segmented options={COMPRESSION_ATTACKS.map((a) => ({ value: a, label: ATTACK_LABEL[a] }))} value={e.compression.attack} onChange={(attack) => set('compression', { attack })} />
@@ -102,6 +95,16 @@ export function TrackEffectsEditor({
           <Body soft>How quickly it lets go after. Long sounds smoother. Short sounds livelier.</Body>
         </View>
         <Body soft>Evens out the loud and quiet parts, so a voice sits steadily in the mix.</Body>
+      </Effect>
+
+      <Effect title="De-esser" on={e.deEsser.on} onToggle={(on) => set('deEsser', { on })}>
+        <Level label="Amount" value={e.deEsser.amount} shown={strength} onDone={(amount) => set('deEsser', { amount })} />
+        <View style={{ gap: space.xs }}>
+          <SubLabel>Sounds at</SubLabel>
+          <Segmented options={DE_ESS_AT.map((hz) => ({ value: String(hz), label: frequencyLabel(hz) }))} value={String(e.deEsser.at)} onChange={(v) => set('deEsser', { at: Number(v) as typeof e.deEsser.at })} />
+          <Body soft>{DE_ESS_HINT[e.deEsser.at]}</Body>
+        </View>
+        <Body soft>Turns down sharp "s" and "t" sounds the moment they happen, so a bright vocal stops hissing without sounding dull. Raise Amount until they stop jumping out.</Body>
       </Effect>
 
       <Effect title="Gate" on={e.gate.on} onToggle={(on) => set('gate', { on })}>
@@ -181,6 +184,28 @@ function SubLabel({ children }: { children: string }) {
 }
 
 /** One effect: its switch, and its settings below while it's on. */
+/** How strong an amount from 0 to 1 is, for compression, the de-esser and Glue. */
+export function strength(v: number): string {
+  return v < 0.34 ? 'Gentle' : v < 0.67 ? 'Medium' : 'Strong';
+}
+
+/** The EQ's settings, as a track has them and as the whole mix has them (WholeMixPanel.tsx). */
+export function EqControls({ eq, onChange }: { eq: TrackEffects['eq']; onChange: (changes: Partial<TrackEffects['eq']>) => void }) {
+  return (
+    <>
+      <Level label="Bass" value={eq.bass} min={-EQ_RANGE} max={EQ_RANGE} shown={decibels} onDone={(bass) => onChange({ bass: Math.round(bass) })} />
+      <Level label="Middle" value={eq.middle} min={-EQ_RANGE} max={EQ_RANGE} shown={decibels} onDone={(middle) => onChange({ middle: Math.round(middle) })} />
+      <View style={{ gap: space.xs }}>
+        <SubLabel>Middle at</SubLabel>
+        <Segmented options={EQ_MIDDLES.map((hz) => ({ value: String(hz), label: frequencyLabel(hz) }))} value={String(eq.middleAt)} onChange={(v) => onChange({ middleAt: Number(v) as typeof eq.middleAt })} />
+        <Body soft>{EQ_MIDDLE_HINT[eq.middleAt]}</Body>
+      </View>
+      <Level label="Treble" value={eq.treble} min={-EQ_RANGE} max={EQ_RANGE} shown={decibels} onDone={(treble) => onChange({ treble: Math.round(treble) })} />
+      <Toggle title="Cut low rumble" on={eq.lowCut} onToggle={(lowCut) => onChange({ lowCut })} />
+    </>
+  );
+}
+
 export function Effect({ title, on, onToggle, children }: { title: string; on: boolean; onToggle: (on: boolean) => void; children: React.ReactNode }) {
   const c = useColors();
   return (

@@ -1,8 +1,9 @@
+import { DE_ESS_AT, deEssSettings } from './deess';
 import { hasPluginsOn, PLUGIN_TAIL } from './plugins';
-import type { CompressionAttack, CompressionRelease, DistortionKind, EqMiddleAt, ReverbKind, ReverbSpace, Track, TrackEffects } from './types';
+import type { CompressionAttack, CompressionRelease, DeEssAt, DistortionKind, EqMiddleAt, ReverbKind, ReverbSpace, Track, TrackEffects } from './types';
 
 /**
- * A track's effects: reverb, echo, EQ, compression, a gate, distortion and a filter, applied to everything on the track as it plays
+ * A track's effects: reverb, echo, EQ, compression, a de-esser, a gate, distortion and a filter, applied to everything on the track as it plays
  * (and in Share mix, and in the headphones while recording onto it). They change nothing in the
  * recordings, so they can be turned off or changed at any time.
  *
@@ -158,6 +159,7 @@ export const DEFAULT_EFFECTS: TrackEffects = {
   echo: { on: false, beats: 0.75, repeats: 0.3, amount: 0.25 },
   eq: { on: false, bass: 0, middle: 0, middleAt: 1000, treble: 0, lowCut: true },
   compression: { on: false, amount: 0.5, attack: 'medium', release: 'medium' },
+  deEsser: { on: false, amount: 0.5, at: 6000 },
   gate: { on: false, below: -50 },
   distortion: { on: false, kind: 'fuzz', amount: 0.5 },
   filter: { on: false, brightness: 0.5, resonance: 0.4, sweep: 0 },
@@ -176,6 +178,7 @@ export function parseEffects(raw: unknown): TrackEffects {
   const echo = obj(r.echo);
   const eq = obj(r.eq);
   const comp = obj(r.compression);
+  const deEsser = obj(r.deEsser);
   const gate = obj(r.gate);
   const dist = obj(r.distortion);
   const filter = obj(r.filter);
@@ -204,6 +207,7 @@ export function parseEffects(raw: unknown): TrackEffects {
       attack: oneOf(comp.attack, COMPRESSION_ATTACKS, d.compression.attack),
       release: oneOf(comp.release, COMPRESSION_RELEASES, d.compression.release),
     },
+    deEsser: { on: flag(deEsser.on, false), amount: unit(deEsser.amount, d.deEsser.amount), at: oneOf<DeEssAt>(deEsser.at, DE_ESS_AT, d.deEsser.at) },
     gate: { on: flag(gate.on, false), below: within(gate.below, GATE_LOWEST, GATE_HIGHEST, d.gate.below) },
     distortion: {
       on: flag(dist.on, false),
@@ -227,7 +231,7 @@ export function effectsOf(track: Track): TrackEffects {
 /** Whether any effect is on for the track, pitch correction and plugins included. */
 export function hasEffects(track: Track): boolean {
   const e = effectsOf(track);
-  return !!track.tune?.on || hasPluginsOn(track) || e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.gate.on || e.distortion.on || e.filter.on;
+  return !!track.tune?.on || hasPluginsOn(track) || e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.deEsser.on || e.gate.on || e.distortion.on || e.filter.on;
 }
 
 /** Seconds between echoes: `beats` at the song's tempo (or 120 BPM without one), at most 2 seconds. */
@@ -286,6 +290,14 @@ export interface NativeEffects {
   compGain: number;
   compAttack: number;
   compRelease: number;
+  /** The de-esser (src/core/deess.ts `deEssSettings`): where the highs start in Hz, the threshold and range in dB, times in seconds. */
+  deEssOn: boolean;
+  deEssFrequency: number;
+  deEssThreshold: number;
+  deEssRange: number;
+  deEssRatio: number;
+  deEssAttack: number;
+  deEssRelease: number;
   /** The gate is the same processor's downward expansion: under `gateThreshold` dB, turned down `gateRatio` times as fast. A ratio of 1 is off. */
   gateThreshold: number;
   gateRatio: number;
@@ -383,6 +395,7 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
   const squeeze = e.compression.amount;
   const threshold = e.compression.on ? -6 - 24 * squeeze : GATE_ONLY_THRESHOLD;
   const shape = reverbShape(e.reverb);
+  const deEss = deEssSettings(e.deEsser.amount, e.deEsser.at);
   return {
     reverbOn: e.reverb.on,
     reverbMix: Math.round(e.reverb.amount * REVERB_MAX_MIX * 10) / 10,
@@ -407,6 +420,13 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
     compGain: e.compression.on ? Math.round(-threshold * 0.4 * 10) / 10 : 0,
     compAttack: ATTACK_TIME[e.compression.attack],
     compRelease: RELEASE_TIME[e.compression.release],
+    deEssOn: e.deEsser.on,
+    deEssFrequency: deEss.frequency,
+    deEssThreshold: deEss.threshold,
+    deEssRange: deEss.range,
+    deEssRatio: deEss.ratio,
+    deEssAttack: deEss.attack,
+    deEssRelease: deEss.release,
     gateThreshold: e.gate.below,
     gateRatio: e.gate.on ? GATE_RATIO : 1,
     distortionOn: e.distortion.on,

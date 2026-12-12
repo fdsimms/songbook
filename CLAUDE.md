@@ -85,7 +85,7 @@ PR descriptions included (code comments are exempt). One fact per line: no " · 
 ```
 src/core     the model (types.ts), the share inbox (inbox.ts), the rummage bin of loose lines and recordings (scraps.ts), changes to a
              song (song.ts), the timeline (timeline.ts: clips, fades, the metronome, tap tempo), punching in (punch.ts), comping from a track's recordings (comp.ts), drum beats and their sounds (drums.ts), pitch correction (tune.ts), effect plugins on a track (plugins.ts), a track's
-             effects (effects.ts), the reverb every track can send to (songReverb.ts), mixing down, stems and merging tracks (mixdown.ts), how loud a mix is in LUFS (loudness.ts), the meters on the Layers tab (meters.ts), which microphone records and how (recordingInput.ts), a track's volume in dB and its volume line (volume.ts), searching and sorting the song list (search.ts),
+             effects (effects.ts), the de-esser (deess.ts), the reverb every track can send to (songReverb.ts), the EQ and Glue on the whole mix (wholeMix.ts), mixing down, stems and merging tracks (mixdown.ts), how loud a mix is in LUFS (loudness.ts), the meters on the Layers tab (meters.ts), which microphone records and how (recordingInput.ts), a track's volume in dB and its volume line (volume.ts), searching and sorting the song list (search.ts),
              lyrics following playback (follow.ts), speed and key (speed.ts), the tuner (tuner.ts), marks on a take (marks.ts),
              synth versions and pads (synth.ts, its audio carried as base64 PCM by pcm.ts), deleted takes (trash.ts), undo
              (history.ts), comparing takes (compare.ts), clipping (levels.ts), a take written down as lyrics (transcript.ts),
@@ -109,11 +109,11 @@ src/state    storage and settings (storage.ts, AppState.tsx), a song bound to it
 src/ui       screens/ (Songs, Song, Scraps, Settings, FontSettings, Deleted, AlbumsAndSetlists with Albums and Setlists as its
              tabs, Album, Setlist, Perform, EarTraining), album/ (cover art, release date), ear/ (its drills), song/ (the Lyrics,
              Takes and Layers panes, SongDetails, Sections, RhymePanel, ScrapsPanel, ChordSheet, LineVersions, Learn, Practice
-             for speed and key, LayerMeters, TakeLanes (comping), DrumBeats, PitchCorrection, Plugins, Tuner, MergePanel, SharePanel, TakeMarks, WriteDown, SynthVersion, SongAlbums), MoreMenu.tsx, kit.tsx (shared
+             for speed and key, LayerMeters, TakeLanes (comping), DrumBeats, PitchCorrection, Plugins, Tuner, MergePanel, SharePanel, WholeMixPanel (EQ and Glue on the whole mix), TakeMarks, WriteDown, SynthVersion, SongAlbums), MoreMenu.tsx, kit.tsx (shared
              pieces), theme.ts (every color and size), ScreenHeader.tsx (the back button, big title and a song's colored band),
              SongTile.tsx and LatestSongCard.tsx, RecordingGroup.tsx (Settings' microphone choices), AppFont.tsx (the font, light or dark and text size, applied to every Text)
 src/app      routes, each a thin wrapper around a screen
-modules/     song-audio (AVAudioEngine: playback, recording, monitoring, mixdown, cutting a file, speed and key,
+modules/     song-audio (AVAudioEngine: playback, recording, monitoring, mixdown, cutting a file, speed and key, the de-esser (DeEsser.swift),
              a take's samples handed to TypeScript and written back, effect plugins (Audio Units, Plugins.swift);
              speech recognition held to the device, Transcriber.swift),
              song-files (iCloud Drive, the share inbox, the "Record an idea" intent and App Shortcut) and
@@ -183,8 +183,8 @@ segments and clicks up front (`loopSegments`, `loopClicks`), and a loop recordin
 per pass by `splitPasses`, with the engine's `extract` only copying the ranges it's given. Fades too:
 `withFades` cuts each segment into pieces that each carry the level at both ends, and the engine only
 ramps between the two (playback and Share mix alike). Effects as well: what a track's reverb, echo, EQ,
-compression, gate, distortion and filter settings mean is `nativeEffects` (src/core/effects.ts), and the engine's `TrackChain`
-only sets those numbers on Apple's built-in effects; the song reverb's is `nativeSongReverb` (src/core/songReverb.ts). A synth version, a pad, a Drums track's sound or a tuned take is all TypeScript (src/core/synth.ts, src/core/drums.ts, src/core/tune.ts):
+compression, de-esser, gate, distortion and filter settings mean is `nativeEffects` (src/core/effects.ts), and the engine's `TrackChain`
+only sets those numbers on Apple's built-in effects and on its own de-esser, whose every step is `deEss` (src/core/deess.ts, mirrored by DeEsser.swift); the song reverb's is `nativeSongReverb` (src/core/songReverb.ts) and the whole mix's `nativeWholeMix` (src/core/wholeMix.ts). A synth version, a pad, a Drums track's sound or a tuned take is all TypeScript (src/core/synth.ts, src/core/drums.ts, src/core/tune.ts):
 the engine's `readSamples` and `writeSamples` only hand a take's samples over and write the new file. Effect plugins (Audio Units from other apps) too: which are offered, their order, what's loaded (`nativePlugins`) and how far each track starts early for the delay they add (`withLatency`) are src/core/plugins.ts; the engine only opens them, wires them in before the effects, and saves and restores the settings each one writes. Speed and key too: `playbackSpeed` (src/core/speed.ts)
 says what plays slower or shifted (never a recording) and the engine's time-pitch only applies it, with
 its position moving at that rate. Speech recognition only reports words and their times; the lines are

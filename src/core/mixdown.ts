@@ -6,6 +6,7 @@ import { exportFileName } from './song';
 import { mixLength, mixOf, scheduleOf, songLength, type MixEntry, type ScheduledClip } from './timeline';
 import type { Song, Take, Track } from './types';
 import { nativeSongReverb, NO_SONG_REVERB, sendOf, songReverbOf, type NativeSongReverb } from './songReverb';
+import { nativeWholeMix, NO_WHOLE_MIX, type NativeWholeMix } from './wholeMix';
 import { nativeLine } from './volume';
 
 /**
@@ -148,10 +149,11 @@ export interface StemPlan {
  * One file per track in `trackIds` (those with clips, in the song's order), every one starting at the
  * song's start and running as long as the longest, so they line up wherever they're dropped. Mute and
  * solo don't apply: these tracks were picked. Reference tracks are left out. Null when none of them has a clip.
- * As mixed, each stem has its share of the song reverb in it, so the stems add up to the mix. As
+ * As mixed, each stem has its share of the song reverb in it, so the stems add up to the mix, and the
+ * whole mix's EQ (not its Glue: src/core/wholeMix.ts `WholeMixUse`). As
  * recorded, each is without volume, pan, effects, plugins or pitch correction.
  */
-export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSound): { stems: StemPlan[]; length: number; songReverb: NativeSongReverb } | null {
+export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSound): { stems: StemPlan[]; length: number; songReverb: NativeSongReverb; wholeMix: NativeWholeMix } | null {
   // A reference (a cover's original recording) never leaves the app (src/core/cover.ts).
   const chosen = song.tracks.filter((t) => trackIds.includes(t.id) && t.clips.length > 0 && !t.reference);
   if (chosen.length === 0) return null;
@@ -167,7 +169,7 @@ export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSo
         : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, plugins: [], ...nativeEffects(undefined, song.bpm, song.beatsPerBar) };
     return { trackId: t.id, name: stemName(song.title, i + 1, t.name), schedule: schedule.filter((c) => c.trackId === t.id), mix: [entry] };
   });
-  return { stems, length, songReverb: sound === 'mix' ? nativeSongReverb(song) : NO_SONG_REVERB };
+  return { stems, length, songReverb: sound === 'mix' ? nativeSongReverb(song) : NO_SONG_REVERB, wholeMix: sound === 'mix' ? nativeWholeMix(song, 'stems') : NO_WHOLE_MIX };
 }
 
 /** A stem's file name: the song, then the track numbered so they sort in order ("Porch Light - 01 Guitar"). */

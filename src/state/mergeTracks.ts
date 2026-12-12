@@ -4,6 +4,7 @@ import { kWeightingList } from '../core/loudness';
 import { songSegments, withFades } from '../core/loop';
 import { addMerge, mergedName, mergeGain, mergePlan, PLAIN_MASTER } from '../core/mixdown';
 import type { Song } from '../core/types';
+import { NO_WHOLE_MIX } from '../core/wholeMix';
 import type { ShareResult } from './share';
 import { engineMix, lateFor } from './plugins';
 import type { Storage } from './storage';
@@ -27,9 +28,10 @@ export async function mergeTracks(song: Song, trackIds: readonly string[], stora
   const segments = await lateFor(mix, withFades(songSegments(plan.schedule), plan.schedule), clips);
   const k = kWeightingList(EXPORT_RATE);
   // Only the sample peak matters to a merge (`mergeGain`), so no true peak.
-  const { peak } = await engine.measure(clips, mix, plan.length, segments, PLAIN_MASTER, k, [], plan.start, plan.songReverb);
+  // Not the whole mix: the merge becomes a track, which goes through it again when it plays.
+  const { peak } = await engine.measure(clips, mix, plan.length, segments, PLAIN_MASTER, k, [], plan.start, plan.songReverb, NO_WHOLE_MIX);
   const master = { ...PLAIN_MASTER, gain: mergeGain(peak) };
-  const { path: temp } = await engine.export(clips, mix, plan.length, `merge-${Date.now()}`, segments, master, 'lossless', k, [], plan.start, plan.songReverb);
+  const { path: temp } = await engine.export(clips, mix, plan.length, `merge-${Date.now()}`, segments, master, 'lossless', k, [], plan.start, plan.songReverb, NO_WHOLE_MIX);
   const duration = await engine.duration(temp);
   const name = mergedName(song.tracks.filter((t) => trackIds.includes(t.id)));
   const now = new Date();

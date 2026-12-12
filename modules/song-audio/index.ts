@@ -4,6 +4,7 @@ import type { InputInfo, NativeInputOptions } from '../../src/core/recordingInpu
 import type { MasterPlan, MixMeasure } from '../../src/core/mixdown';
 import type { NativePlugin, PluginInfo } from '../../src/core/plugins';
 import type { NativeSongReverb } from '../../src/core/songReverb';
+import type { NativeWholeMix } from '../../src/core/wholeMix';
 
 /** modules/song-audio/ios/SongAudioModule.swift. Null where it isn't built in (the web preview). */
 
@@ -91,10 +92,12 @@ export interface SongAudioNative {
   requestMicrophone(): Promise<boolean>;
   /**
    * `songReverb` is the reverb every track's `send` goes to (src/core/songReverb.ts `nativeSongReverb`,
-   * or `NO_SONG_REVERB`). Resolves once every track's plugins have been opened, or have failed to.
+   * or `NO_SONG_REVERB`). `wholeMix` is the EQ and Glue every track and the song reverb go through
+   * (src/core/wholeMix.ts `nativeWholeMix`, or `NO_WHOLE_MIX`); the click doesn't. Resolves once every
+   * track's plugins have been opened, or have failed to.
    */
-  load(clips: NativeClip[], mix: NativeMix[], songReverb: NativeSongReverb): Promise<void>;
-  setMix(mix: NativeMix[], songReverb: NativeSongReverb): Promise<void>;
+  load(clips: NativeClip[], mix: NativeMix[], songReverb: NativeSongReverb, wholeMix: NativeWholeMix): Promise<void>;
+  setMix(mix: NativeMix[], songReverb: NativeSongReverb, wholeMix: NativeWholeMix): Promise<void>;
   play(startAt: number, clicks: NativeClick[], segments: NativeSegment[]): Promise<void>;
   /**
    * With `monitor`, the microphone is heard through `monitorTrack`'s effects (the track being recorded
@@ -119,7 +122,7 @@ export interface SongAudioNative {
    * `kWeights` is src/core/loudness.ts `kWeightingList` at `EXPORT_RATE`; `truePeak` is its
    * `truePeakFilter` (empty to skip the true peak, which is then the sample peak). `from` is the song
    * time the mix starts at (a section's start, the first merged clip's), so filter sweeps and volume
-   * lines are where they are in the song. `songReverb` as for `load`.
+   * lines are where they are in the song. `songReverb` and `wholeMix` as for `load`.
    */
   export(
     clips: NativeClip[],
@@ -133,6 +136,7 @@ export interface SongAudioNative {
     truePeak: number[],
     from: number,
     songReverb: NativeSongReverb,
+    wholeMix: NativeWholeMix,
   ): Promise<MixMeasure & { path: string }>;
   /** The same mix measured without writing it: its loudest sample and true peak (over 1 where it would clip), and its 100 ms K-weighted mean squares. */
   measure(
@@ -145,6 +149,7 @@ export interface SongAudioNative {
     truePeak: number[],
     from: number,
     songReverb: NativeSongReverb,
+    wholeMix: NativeWholeMix,
   ): Promise<MixMeasure>;
   /** Whether this is the app running on a Mac (as an iPad app), for "on this Mac". */
   onMac(): boolean;

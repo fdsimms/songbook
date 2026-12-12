@@ -41,6 +41,8 @@ export function demoSong(now: Date): Song {
     key: 'G',
     bpm: 92,
     capo: 2,
+    // Glue and a little treble on the whole mix (src/core/wholeMix.ts).
+    wholeMix: { eq: { ...DEFAULT_EFFECTS.eq, on: true, treble: 2 }, glue: { on: true, amount: 0.2 } },
     lyrics: [
       '[Verse 1]',
       '[G]Leave the porch light [Em]on for me',
@@ -97,6 +99,7 @@ export function demoSong(now: Date): Song {
           reverb: { on: true, amount: 0.3, ...reverbSpaceOf('plate') },
           eq: { ...DEFAULT_EFFECTS.eq, on: true, middle: 3, middleAt: 3000 },
           compression: { on: true, amount: 0.5, attack: 'medium', release: 'medium' },
+          deEsser: { on: true, amount: 0.5, at: 6000 },
           gate: { on: true, below: -50 },
         },
         songReverbSend: 0.35,
