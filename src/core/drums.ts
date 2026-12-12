@@ -115,6 +115,11 @@ export function clampSwing(swing: number): number {
   return Number.isFinite(swing) ? Math.min(MOST_SWING, Math.max(0, swing)) : 0;
 }
 
+/** How a swing reads on a slider: None, or how late every second note is, as a share of a step. */
+export function swingLabel(swing: number): string {
+  return swing < 0.025 ? 'None' : `${Math.round(swing * 100)}%`;
+}
+
 /** The beat a new Drums track starts with, for every bar. */
 export function firstBeat(beatsPerBar: number): DrumBeat {
   const rock = STARTER_BEATS[0];

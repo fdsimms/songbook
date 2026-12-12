@@ -16,6 +16,7 @@ import { newScrap, type Scrap } from '../core/scraps';
 import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { NO_WHOLE_MIX, nativeWholeMix, type NativeWholeMix } from '../core/wholeMix';
 import type { Section, Settings, Song, Take } from '../core/types';
+import { duckLevels, useDuckLevels } from './levels';
 import { engineHolds, engineLoaded } from './engineLoad';
 import { engineMix, lateFor } from './plugins';
 import type { Storage } from './storage';
@@ -139,11 +140,20 @@ export function useTransport(args: {
   const pendingMarks = useRef<number[]>([]);
 
   // The latest of everything, for callbacks that outlive a render (the poll, engine events).
-  const latest = useRef({ song, storage, settings, change, mode, practice });
-  latest.current = { song, storage, settings, change, mode, practice };
+  // The levels a track turned down under another needs (src/core/duck.ts), read as the song changes.
+  const levels = useDuckLevels(song, storage);
+  const latest = useRef({ song, storage, settings, change, mode, practice, levels });
+  latest.current = { song, storage, settings, change, mode, practice, levels };
   const target = useRef<Target | null>(null);
   /** The song's mix as the engine takes it: plugin settings files made absolute. */
-  const mixWithPaths = (s: Song): NativeMix[] => (latest.current.storage ? engineMix(s, mixOf(s), latest.current.storage) : mixOf(s));
+  const mixWithPaths = (s: Song): NativeMix[] => {
+    const mix = mixOf(s, latest.current.levels);
+    return latest.current.storage ? engineMix(s, mix, latest.current.storage) : mix;
+  };
+  /** Waits for the levels the song's dips need, so a Play straight after turning one down under another isn't without them. */
+  const readLevels = async (s: Song) => {
+    latest.current.levels = await duckLevels(s, latest.current.storage);
+  };
   const playing = useRef<Playing | null>(null);
   const stopping = useRef(false);
 
@@ -340,6 +350,7 @@ export function useTransport(args: {
       try {
         if (latest.current.mode !== 'stopped') await stop();
         const schedule = scheduleOf(s);
+        await readLevels(s);
         await load(schedule, mixWithPaths(s), nativeSongReverb(s), nativeWholeMix(s, 'mix'));
         if (loop && loopLength(loop) > 0) {
           const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: 0, metronome: set.metronome });
@@ -450,6 +461,7 @@ export function useTransport(args: {
         if (!(await ensureMicrophone())) return;
         // Drums go on past the end of the song, so a layer that runs on still has a beat under it (src/core/drums.ts).
         const schedule = scheduleOf(loop ? s : drumsRunOn(s));
+        await readLevels(s);
         await load(schedule, mixWithPaths(s), nativeSongReverb(s), nativeWholeMix(s, 'mix'));
         if (loop && loopLength(loop) > 0) {
           const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: set.countInBars, metronome: set.metronome });
@@ -506,6 +518,7 @@ export function useTransport(args: {
         if (latest.current.mode !== 'stopped') await stop();
         if (!(await ensureMicrophone())) return;
         const schedule = scheduleOf(s);
+        await readLevels(s);
         await load(schedule, mixWithPaths(s), nativeSongReverb(s), nativeWholeMix(s, 'mix'));
         const from = prerollStart(range, s.bpm, s.beatsPerBar);
         // The run-up before the stretch stands in for a count-in.
@@ -586,7 +599,7 @@ export function useTransport(args: {
   }, [engine, mode, settings.clickVolume]);
 
   // Mute, solo and volume changes reach the engine while it plays.
-  const mixKey = song ? JSON.stringify([mixOf(song), nativeSongReverb(song), nativeWholeMix(song, 'mix')]) : '';
+  const mixKey = song ? JSON.stringify([mixOf(song, levels), nativeSongReverb(song), nativeWholeMix(song, 'mix')]) : '';
   useEffect(() => {
     if (!engine || !song || mode === 'stopped' || playing.current?.kind !== 'song') return;
     void engine.setMix(mixWithPaths(song), nativeSongReverb(song), nativeWholeMix(song, 'mix'));

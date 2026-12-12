@@ -90,6 +90,8 @@ export function demoSong(now: Date): Song {
         effects: { ...DEFAULT_EFFECTS, compression: { on: true, amount: 0.3, attack: 'medium', release: 'medium' } },
         // Compressed before the amp rather than after it (src/core/effectOrder.ts); the rest follow in their usual places.
         effectOrder: ['compression', 'plugin:p1', 'plugin:p2'],
+        // Turned down under the Vocal while it sings (src/core/duck.ts); the web preview has no levels to read, so it draws no dips.
+        duck: { on: true, under: 't2', db: 4 },
       },
       {
         id: 't2',

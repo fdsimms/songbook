@@ -19,7 +19,7 @@ struct MixRecord: Record {
   /// Up to src/core/volume.ts `MOST_VOLUME` (+12 dB): past 1 is louder than recorded.
   @Field var gain: Double = 1
   @Field var pan: Double = 0
-  /// src/core/volume.ts `nativeLine`: time and dB, point after point, in song time; empty for none.
+  /// src/core/duck.ts `trackLines`: time and dB, point after point, in song time, with any dips; empty for none.
   @Field var volumeLine: [Double] = []
   /// How much goes to the song reverb, 0 to 1, after the level and pan (src/core/songReverb.ts).
   @Field var send: Double = 0
@@ -1161,13 +1161,19 @@ public class SongAudioModule: Module {
     AsyncFunction("peaks") { (path: String, bucket: Double) throws -> [Float] in
       let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
       let format = file.processingFormat
-      let perBucket = max(1, Int(bucket * format.sampleRate))
+      let rate = format.sampleRate
       let chunk: AVAudioFrameCount = 65536
       guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk) else { return [] }
       var out: [Float] = []
-      out.reserveCapacity(Int(file.length) / perBucket + 1)
+      out.reserveCapacity(Int(Double(file.length) / max(1, bucket * rate)) + 1)
       var current: Float = 0
       var filled = 0
+      // Each value ends at the frame nearest its own time (value n at n times `bucket`), not after a
+      // whole number of frames: 5 ms at 44.1 kHz is 220.5 frames, and counting 220 drifted the
+      // times finding notes reads by about 0.14 s a minute. 50 ms is whole at 44.1 and 48 kHz.
+      var frame = 0
+      var index = 1
+      var end = max(1, Int((bucket * rate).rounded()))
       while file.framePosition < file.length {
         try file.read(into: buffer, frameCount: chunk)
         let frames = Int(buffer.frameLength)
@@ -1178,10 +1184,13 @@ public class SongAudioModule: Module {
           for ch in 0..<Int(format.channelCount) { v = max(v, abs(data[ch][i])) }
           current = max(current, v)
           filled += 1
-          if filled == perBucket {
+          frame += 1
+          if frame >= end {
             out.append(current)
             current = 0
             filled = 0
+            index += 1
+            end = max(frame + 1, Int((Double(index) * bucket * rate).rounded()))
           }
         }
       }

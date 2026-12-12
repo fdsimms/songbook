@@ -60,7 +60,7 @@ describe('reference takes', () => {
     expect(mixed.tracks.map((t) => t.name)).toEqual(['mine']);
     expect(scheduleOf(mixed).map((c) => c.file)).toEqual(['audio/mine.m4a']);
     // Even picked on purpose, a reference track is not merged.
-    expect(mergePlan(layered, layered.tracks.map((t) => t.id))?.schedule.map((c) => c.file)).toEqual(['audio/mine.m4a']);
+    expect(mergePlan(layered, layered.tracks.map((t) => t.id), {})?.schedule.map((c) => c.file)).toEqual(['audio/mine.m4a']);
     expect(withoutReference(song)).toBe(song);
   });
 

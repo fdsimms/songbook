@@ -4,6 +4,7 @@ import { isCover, ownTakes } from './cover';
 import { parseDrums, withoutUnusedDrums } from './drums';
 import { parsePlugins } from './plugins';
 import { parseEffectOrder } from './effectOrder';
+import { parseDuck } from './duck';
 import { parseTune, parseTuned } from './tune';
 import { parseEffects } from './effects';
 import { isSongColorKey, songColorOf } from './songColor';
@@ -119,7 +120,7 @@ export function addTrack(song: Song, track: Track, now: Date): Song {
 export function editTrack(
   song: Song,
   trackId: string,
-  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'songReverbSend' | 'tune' | 'plugins' | 'effectOrder'>>,
+  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'songReverbSend' | 'tune' | 'plugins' | 'effectOrder' | 'duck'>>,
   now: Date,
 ): Song {
   return touched(
@@ -191,6 +192,11 @@ export function replaceClip(song: Song, clip: Clip, now: Date): Song {
     { ...song, tracks: song.tracks.map((t) => ({ ...t, clips: t.clips.map((c) => (c.id === clip.id ? clip : c)) })) },
     now,
   );
+}
+
+/** The clip `clipId` swapped for `clips` (its pieces, after a split or tightening) where it was in its track. */
+export function replaceClipWith(song: Song, clipId: string, clips: readonly Clip[], now: Date): Song {
+  return touched({ ...song, tracks: song.tracks.map((t) => ({ ...t, clips: t.clips.flatMap((c) => (c.id === clipId ? [...clips] : [c])) })) }, now);
 }
 
 export function removeClip(song: Song, clipId: string, now: Date): Song {
@@ -387,6 +393,7 @@ export function parseSong(text: string): Song {
       ...(parseTuned(t.tuned) ? { tuned: parseTuned(t.tuned)! } : {}),
       ...(parsePlugins(t.plugins) ? { plugins: parsePlugins(t.plugins)! } : {}),
       ...(parseEffectOrder(t.effectOrder) ? { effectOrder: parseEffectOrder(t.effectOrder)! } : {}),
+      ...(parseDuck(t.duck) ? { duck: parseDuck(t.duck)! } : {}),
     };
   }).filter((t) => t.id);
   return {

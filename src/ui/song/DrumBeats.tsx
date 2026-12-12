@@ -4,6 +4,7 @@ import {
   DRUM_SOUND_LABEL,
   DRUM_SOUNDS,
   MOST_SWING,
+  swingLabel,
   OTHER_BARS,
   STARTER_BEATS,
   beatFor,
@@ -214,10 +215,6 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
       ) : null}
     </Card>
   );
-}
-
-function swingLabel(swing: number): string {
-  return swing < 0.025 ? 'None' : `${Math.round(swing * 100)}%`;
 }
 
 function beatName(step: number): string {

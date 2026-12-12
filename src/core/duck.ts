@@ -1,0 +1,149 @@
+import type { ScheduledClip } from './timeline';
+import type { Song, Track, TrackDuck, VolumePoint } from './types';
+import { lineDbAt, lineOn, trackGain } from './volume';
+
+/**
+ * Turning a track down under another (ducking): while the track it's under sounds, it goes down by
+ * `db`, and it comes back up in the gaps. The dips are worked out here, from how loud the other
+ * track's recordings are, and added to the track's own volume line, which the engine already follows
+ * as the song plays and in a mixdown. So nothing listens live: the dips follow the other track's
+ * recordings as they were recorded, before its own volume and effects.
+ */
+
+/** Seconds of a recording per level read (`Levels`), the same as a waveform's. */
+export const LEVEL_BUCKET = 0.05;
+
+/** The loudest sample in each `LEVEL_BUCKET` of a recording, 0 to 1, by file as `Take.file` names it. */
+export type Levels = Readonly<Record<string, readonly number[]>>;
+
+/** How far a track can be turned down, in dB. */
+export const DUCK_LEAST = 2;
+export const DUCK_MOST = 12;
+export const DEFAULT_DUCK_DB = 6;
+
+/** How far under the loudest moment of the other track's takes it still counts as sounding: below this is breath and room. */
+export const DUCK_BELOW_LOUDEST = 24;
+/** Quieter than this (dB below full scale) never counts, so a take of near silence doesn't. */
+export const DUCK_FLOOR_DB = -50;
+/** Seconds to go down once the other track sounds: fast, so its first word isn't covered. */
+export const DUCK_ATTACK = 0.05;
+/** Gaps shorter than this stay down, so the track doesn't flutter between words. */
+export const DUCK_HOLD = 0.3;
+/** Seconds to come back up after the other track stops. */
+export const DUCK_RELEASE = 0.5;
+
+/** The track's ducking when it's on and under another track of the song, or null. */
+export function duckOf(track: Pick<Track, 'id' | 'duck'>, tracks: readonly Pick<Track, 'id'>[]): TrackDuck | null {
+  const d = track.duck;
+  if (!d?.on || d.under === track.id || !tracks.some((t) => t.id === d.under)) return null;
+  return d;
+}
+
+/** The recordings whose levels the dips need: what plays on each track some track is under, and is heard. */
+export function duckFiles(song: Song, schedule: readonly ScheduledClip[]): string[] {
+  const keys = new Set(song.tracks.map((t) => duckOf(t, song.tracks)?.under).filter((id): id is string => !!id && isHeard(song, id)));
+  return [...new Set(schedule.filter((c) => keys.has(c.trackId)).map((c) => c.file))];
+}
+
+/** Whether `trackId` can be heard now: not muted, and not left out by another track's solo. */
+export function isHeard(song: Song, trackId: string): boolean {
+  const t = song.tracks.find((x) => x.id === trackId);
+  return !!t && trackGain(t, song.tracks) > 0;
+}
+
+/**
+ * The spans of song time (start, end) when `trackId` sounds: its recordings' levels within
+ * `DUCK_BELOW_LOUDEST` of the loudest in its takes and above `DUCK_FLOOR_DB`, with gaps shorter than `DUCK_HOLD` filled in. A recording
+ * whose levels aren't read yet counts as silent.
+ */
+export function soundingSpans(trackId: string, schedule: readonly ScheduledClip[], levels: Levels): [number, number][] {
+  const clips = schedule.filter((c) => c.trackId === trackId && levels[c.file]);
+  const buckets: { at: number; level: number }[] = [];
+  for (const c of clips) {
+    const read = levels[c.file];
+    const first = Math.floor(c.offset / LEVEL_BUCKET);
+    const last = Math.ceil((c.offset + c.length) / LEVEL_BUCKET);
+    for (let i = Math.max(0, first); i < Math.min(read.length, last); i++) {
+      const from = Math.max(c.offset, i * LEVEL_BUCKET);
+      const to = Math.min(c.offset + c.length, (i + 1) * LEVEL_BUCKET);
+      if (to > from) buckets.push({ at: c.start + from - c.offset, level: read[i] });
+    }
+  }
+  // Against the whole of each take, not only the part a clip plays: a quiet stretch of a loud take isn't singing.
+  const loudest = clips.reduce((m, c) => levels[c.file].reduce((n, v) => Math.max(n, v), m), 0);
+  const floor = Math.max(loudest * Math.pow(10, -DUCK_BELOW_LOUDEST / 20), Math.pow(10, DUCK_FLOOR_DB / 20));
+  const loud = buckets.filter((b) => b.level >= floor).sort((a, b) => a.at - b.at);
+  const spans: [number, number][] = [];
+  for (const b of loud) {
+    const end = b.at + LEVEL_BUCKET;
+    const prev = spans[spans.length - 1];
+    if (prev && b.at - prev[1] < DUCK_HOLD) prev[1] = Math.max(prev[1], end);
+    else spans.push([b.at, end]);
+  }
+  return spans.map(([a, b]) => [round(a), round(b)]);
+}
+
+const round = (t: number) => Math.round(t * 1000) / 1000;
+
+/**
+ * The track's dips, as volume points (dB, 0 or below): down over `DUCK_ATTACK` before each span the
+ * track it's under sounds, and back up over `DUCK_RELEASE` after. Where one span's way back up meets
+ * the next one's way down, the lower of the two holds. Empty when it isn't ducking.
+ */
+export function duckDips(song: Song, track: Track, schedule: readonly ScheduledClip[], levels: Levels): VolumePoint[] {
+  const d = duckOf(track, song.tracks);
+  if (!d || !isHeard(song, d.under)) return [];
+  const depth = Math.min(DUCK_MOST, Math.max(DUCK_LEAST, d.db));
+  const spans = soundingSpans(d.under, schedule, levels);
+  if (spans.length === 0) return [];
+  // How far down at t: the deepest of every span's shape there.
+  const down = (t: number) => {
+    let most = 0;
+    for (const [a, b] of spans) {
+      const share = t < a - DUCK_ATTACK || t > b + DUCK_RELEASE ? 0 : t < a ? 1 - (a - t) / DUCK_ATTACK : t <= b ? 1 : 1 - (t - b) / DUCK_RELEASE;
+      most = Math.max(most, share);
+    }
+    return most;
+  };
+  const times = [...new Set(spans.flatMap(([a, b]) => [a - DUCK_ATTACK, a, b, b + DUCK_RELEASE]).map((t) => round(Math.max(0, t))))].sort((x, y) => x - y);
+  return times.map((at) => ({ at, db: Math.round(-depth * down(at) * 10) / 10 + 0 }));
+}
+
+/**
+ * Each track's volume line as the engine takes it (time, dB, time, dB...): its own line, if it's on,
+ * with its dips added. Empty for a track with neither.
+ */
+export function trackLines(song: Song, schedule: readonly ScheduledClip[], levels: Levels): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const t of song.tracks) {
+    const own = lineOn(t) ? t.volumeLine!.points : [];
+    const dips = duckDips(song, t, schedule, levels);
+    out[t.id] = withDips(own, dips).flatMap((p) => [p.at, p.db]);
+  }
+  return out;
+}
+
+/**
+ * A line with dips added, read at every point either has. The own line's points are all kept, so two at
+ * the same time (a jump) still jump.
+ */
+export function withDips(own: readonly VolumePoint[], dips: readonly VolumePoint[]): VolumePoint[] {
+  if (dips.length === 0) return [...own];
+  if (own.length === 0) return [...dips];
+  const owned = new Set(own.map((p) => p.at));
+  const all = [
+    ...own.map((p) => ({ at: p.at, db: p.db + lineDbAt(dips, p.at) })),
+    ...dips.filter((p) => !owned.has(p.at)).map((p) => ({ at: p.at, db: lineDbAt(own, p.at) + p.db })),
+  ];
+  // Stable, so a jump's two points keep their order.
+  return all.map((p, i) => ({ p, i })).sort((x, y) => x.p.at - y.p.at || x.i - y.i).map(({ p }) => ({ at: p.at, db: Math.round(p.db * 10) / 10 }));
+}
+
+/** A track's ducking as read from a song file, or null for none. */
+export function parseDuck(raw: unknown): TrackDuck | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.under !== 'string' || !r.under) return null;
+  const db = typeof r.db === 'number' && Number.isFinite(r.db) ? Math.min(DUCK_MOST, Math.max(DUCK_LEAST, Math.round(r.db))) : DEFAULT_DUCK_DB;
+  return { on: r.on === true, under: r.under, db };
+}

@@ -30,6 +30,12 @@ synth.
   volume and left/right, and move, trim (drag an edge), fade in and out, or split a clip. While the
   song plays, a meter under each track's buttons shows how loud it is, and one under the clock shows
   the whole mix and says when it went over full volume.
+- **Tighten to the beat**: in a clip's panel, cut the clip (or every clip on its track) where each
+  note starts and move each note toward the nearest beat, eighth note, eighth-note triplet or
+  sixteenth note, from Light (takes the edge off) to Full (exactly on the grid). Eighth and sixteenth
+  notes can swing, on the same scale as a drum beat's swing, so a shuffle stays a shuffle. Each cut gets a short crossfade, and nothing is stretched, so the notes sound as they
+  did. It needs the song's tempo, and it works best on clear notes played to the click: drums, bass,
+  strumming. Undo puts the clip back.
 - **Volume** in dB, from silent up to +12 dB, so a quiet take can be brought up past how it was
   recorded. Turn on **Change over the song** to draw a volume line on the track's lane: tap to add a
   point, tap one to move it or change its level. It plays as drawn, in playback, Share mix, stems and
@@ -43,6 +49,10 @@ synth.
   The Order list at the top of a track's effects shows what's on, plugins included, in the order
   it plays, and moves any of them earlier or later (compression before an amp plugin, say, or EQ
   after distortion). Each one hears what the one above it made.
+- **Turn down under another track**: a track can go down a few dB while another one sounds and come
+  back up in the gaps, so a guitar makes room for the vocal without being turned down all song. It
+  follows how loud the other track's recordings are, and the dips show on the track's lane. It's heard
+  in playback, Share mix, stems "As in the mix" and Merge tracks.
 - **Song reverb**: one reverb every track can send some of itself to, so the parts sound like they
   were played in one room. Its row is under the tracks in Layers, with how much of each track goes to it.
 - **Whole mix**: an EQ and Glue, a gentle compressor, on every track at once, after the song reverb
