@@ -1,0 +1,157 @@
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { SongAudio } from '../../modules/song-audio';
+import { clearDrums, drumPlan, drumsPlaced, drumTakeId, placeDrums, renderDrums, type DrumPlan } from '../core/drums';
+import { errorDetail } from '../core/failure';
+import { pcmToBase64 } from '../core/pcm';
+import { OUTPUT_RATE } from '../core/synth';
+import type { Song } from '../core/types';
+import type { Storage } from './storage';
+import type { Change } from './useSong';
+
+/**
+ * Keeps each Drums track's sound up to date with its beats (src/core/drums.ts decides what it plays).
+ * A short while after the beats, the tempo or the song's length last changed, the drums are made
+ * again in the background: found where the same beats were made before (on this device or the
+ * other), or rendered here and written by the engine (`writeSamples`), then put on the track. Not
+ * while the transport runs: the engine hears a changed clip only at the next Play anyway, and a
+ * recording shouldn't share the phone with it.
+ *
+ * Making drums never becomes an undo step: undoing a beat brings back the old beat, and this puts
+ * the matching drums back (their file is kept until the song is next opened, `Library.cleanDrums`).
+ */
+
+/** How long after the last change to wait, so a run of taps on the grid makes the drums once. */
+const SETTLE_MS = 700;
+
+export type DrumsStatus = { making: true } | { making: false; failed: string };
+
+let statuses = new Map<string, DrumsStatus>();
+const listeners = new Set<() => void>();
+
+function setStatus(trackId: string, status: DrumsStatus | null) {
+  statuses = new Map(statuses);
+  if (status) statuses.set(trackId, status);
+  else statuses.delete(trackId);
+  for (const l of listeners) l();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Whether a Drums track's sound is being made, or why it couldn't be; null when it's up to date. */
+export function useDrumsStatus(trackId: string): DrumsStatus | null {
+  return useSyncExternalStore(subscribe, () => statuses.get(trackId) ?? null);
+}
+
+/** Why drums can't be made here, or null when they can. */
+export function drumsUnavailable(): string | null {
+  return SongAudio ? null : 'Drums are made in the iPhone and Mac app.';
+}
+
+const breather = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+export function useDrums(song: Song | null, change: Change, storage: Storage | null, busy: boolean): void {
+  const latest = useRef(song);
+  latest.current = song;
+  // Drums files known to be there this session, so a placed track isn't checked again and again.
+  const present = useRef(new Set<string>());
+  const cleaned = useRef<string | null>(null);
+
+  // What each Drums track should play, and whether it does: the work there is, as one string, so the
+  // effect below runs again only when it changes.
+  // Worked out again only when the song changes, not on every redraw of the playhead.
+  const work = useMemo(
+    () =>
+      (song?.tracks ?? [])
+        .flatMap((t) => {
+          if (!song || !t.drums) return [];
+          const plan = drumPlan(song, t);
+          // Drums that can't be made now (no tempo) are taken off rather than left playing out of date.
+          if (!plan) return t.clips.length > 0 ? [`${t.id}::clear`] : [];
+          const placed = drumsPlaced(song, t, plan);
+          return placed && present.current.has(plan.key) ? [] : [`${t.id}:${plan.key}:${placed ? 'check' : 'make'}`];
+        })
+        .join(','),
+    [song],
+  );
+  const songId = song?.id ?? null;
+
+  useEffect(() => {
+    const engine = SongAudio;
+    if (!songId || !storage || !engine || busy) return;
+    let stopped = false;
+    const timer = setTimeout(async () => {
+      // Drums made from beats since changed are cleared out once, when the song opens.
+      const opened = latest.current;
+      if (cleaned.current !== songId && opened) {
+        cleaned.current = songId;
+        await storage.library.cleanDrums(opened).catch(() => undefined);
+      }
+      for (const item of work ? work.split(',') : []) {
+        const [trackId, key, what] = item.split(':');
+        if (stopped) return;
+        if (what === 'clear') {
+          change((s) => {
+            const t = s.tracks.find((x) => x.id === trackId);
+            return t && !drumPlan(s, t) ? clearDrums(s, trackId, new Date()) : s;
+          }, { now: true, history: false });
+          continue;
+        }
+        const now = latest.current;
+        const track = now?.tracks.find((t) => t.id === trackId);
+        const plan = now && track ? drumPlan(now, track) : null;
+        if (!now || !plan || plan.key !== key) continue;
+        try {
+          let file = await storage.library.findDrums(now.id, plan.key);
+          if (!file) {
+            setStatus(trackId, { making: true });
+            file = await make(now.id, plan);
+          }
+          if (!file) return setStatus(trackId, null);
+          present.current.add(plan.key);
+          const made = file;
+          change(
+            (s) => {
+              // Only if the beats still make these drums: they may have changed while they were made.
+              const t = s.tracks.find((x) => x.id === trackId);
+              const p = t ? drumPlan(s, t) : null;
+              if (!t || !p || p.key !== plan.key) return s;
+              if (drumsPlaced(s, t, p) && s.takes.find((x) => x.id === drumTakeId(p.key))?.file === made) return s;
+              return placeDrums(s, trackId, p, made, new Date());
+            },
+            { now: true, history: false },
+          );
+          setStatus(trackId, null);
+        } catch (e) {
+          setStatus(trackId, { making: false, failed: errorDetail(e) });
+        }
+      }
+    }, SETTLE_MS);
+
+    /** Renders `plan`, letting the screen draw between pieces, and moves the file into the song. Null when stopped first. */
+    async function make(id: string, plan: DrumPlan): Promise<string | null> {
+      const render = renderDrums(plan.hits, plan.seconds, OUTPUT_RATE);
+      let step = render.next();
+      while (!step.done) {
+        if (stopped) return null;
+        await breather();
+        step = render.next();
+      }
+      const temp = await engine!.writeSamples(pcmToBase64(step.value), OUTPUT_RATE);
+      return storage!.library.importDrums(id, temp, plan.key);
+    }
+
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [work, songId, storage, busy, change]);
+
+  // Nothing is being made once the song is closed.
+  useEffect(() => () => {
+    statuses = new Map();
+    for (const l of listeners) l();
+  }, []);
+}

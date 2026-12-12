@@ -7,6 +7,7 @@ import { MIX_LOUDNESS, type MixLoudness } from './mixdown';
 import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './song';
 import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
+import { drumFile } from './drums';
 import { trashedFile } from './trash';
 import { parseInputGains } from './recordingInput';
 import { DEFAULT_APPEARANCE, parseAppearance } from './appearance';
@@ -18,6 +19,7 @@ import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types'
  *     <songs>/<id>/song.json       the Song
  *     <songs>/<id>/audio/<take>.m4a  one file per take
  *     <songs>/<id>/deleted/<take>.m4a  a deleted take's file, until it's put back or 30 days pass
+ *     <songs>/<id>/drums/<key>.m4a  what a Drums track made from its beats (src/core/drums.ts)
  *     <songs>/Recently Deleted/<id>/  a deleted song, until it is emptied
  *     <songs>/Setlists/<id>.json   a setlist (src/core/setlist.ts)
  *     <songs>/Albums/<id>.json     an album or EP (src/core/album.ts)
@@ -291,6 +293,39 @@ export class Library {
     await this.files.makeDir(join(this.folder(songId), 'audio'));
     await this.files.move(tempPath, this.path(songId, file));
     return { id, file, name, duration, recordedAt: now.toISOString(), starred: false, note: '' };
+  }
+
+  /**
+   * Where drums made from `key` already are (`drumFile`, either extension `writeSamples` writes), or
+   * null when they haven't been made on this device or the other: the same beats make the same file.
+   */
+  async findDrums(songId: string, key: string): Promise<string | null> {
+    for (const ext of ['m4a', 'caf']) {
+      const file = drumFile(key, ext);
+      if (await this.files.exists(this.path(songId, file))) return file;
+    }
+    return null;
+  }
+
+  /** Moves drums the engine wrote to `tempPath` into the song as `drumFile(key)`, over any copy already there; returns that file. */
+  async importDrums(songId: string, tempPath: string, key: string): Promise<string> {
+    const file = drumFile(key, /\.(\w+)$/.exec(tempPath)?.[1] ?? 'm4a');
+    await this.files.makeDir(join(this.folder(songId), 'drums'));
+    const to = this.path(songId, file);
+    if (await this.files.exists(to)) await this.files.remove(to);
+    await this.files.move(tempPath, to);
+    return file;
+  }
+
+  /**
+   * Removes drums no take lists: made from beats since changed. Only when a song is opened, so undo,
+   * which can bring an older beat back while it's open, finds its file still there.
+   */
+  async cleanDrums(song: Song): Promise<void> {
+    const known = new Set([...song.takes, ...(song.deletedTakes ?? []).map((d) => d.take)].map((t) => t.file));
+    for (const name of await this.files.list(join(this.folder(song.id), 'drums'))) {
+      if (!known.has(`drums/${name}`)) await this.files.remove(this.path(song.id, `drums/${name}`));
+    }
   }
 
   /** Moves a deleted take's file out of `audio/` into the song's `deleted/` folder (src/core/trash.ts). */

@@ -8,7 +8,8 @@ import { newSetlist } from '../core/setlist';
 import { PUNCH_FADE } from '../core/punch';
 import { newSong } from '../core/song';
 import type { InputInfo } from '../core/recordingInput';
-import type { Album, Setlist, Song } from '../core/types';
+import { OTHER_BARS, STARTER_BEATS, STARTER_FILL, drumFile, drumPlan, newDrumTrack, placeDrums } from '../core/drums';
+import type { Album, Setlist, Song, Track } from '../core/types';
 
 /**
  * What the web preview starts with, so its screens have something in them: a song with takes and
@@ -31,7 +32,7 @@ export function demoSong(now: Date): Song {
     starred,
     note: id === 'guitar' ? 'The keeper. Capo on 2.' : id === 'synth' ? 'Made from Guitar, verse and chorus with the Warm sound.' : '',
   });
-  return {
+  return withDemoDrums({
     ...song,
     status: 'writing',
     // A color picked in Song details; Late Train keeps the one its id gives.
@@ -113,7 +114,21 @@ export function demoSong(now: Date): Song {
       { id: 'w2', text: 'Capo on 2 sounds better live than on 4.', addedAt: daysAgo(now, 17), fixedAt: daysAgo(now, 9) },
       { id: 'w3', text: 'Rushed the second chorus. Count it in at 88.', addedAt: daysAgo(now, 2) },
     ],
+  }, now);
+}
+
+/** A Drums track (src/core/drums.ts): a rock beat with a fill into the chorus, and a pop beat for the chorus. Placed as if made, with no audio behind it. */
+function withDemoDrums(song: Song, now: Date): Song {
+  const rock = STARTER_BEATS.find((b) => b.name === 'Rock')!;
+  const pop = STARTER_BEATS.find((b) => b.name === 'Pop')!;
+  const track: Track = {
+    ...newDrumTrack(song, now),
+    id: 't5',
+    drums: { beats: { s1: { steps: rock.steps, swing: 0, fill: STARTER_FILL }, s2: { steps: pop.steps, swing: 0 }, [OTHER_BARS]: { steps: rock.steps, swing: 0 } } },
   };
+  const withTrack = { ...song, tracks: [...song.tracks, track] };
+  const plan = drumPlan(withTrack, track)!;
+  return placeDrums(withTrack, track.id, plan, drumFile(plan.key, 'm4a'), new Date(song.updatedAt));
 }
 
 /** An idea left alone for six weeks, so the song list has one to offer again (src/core/search.ts `isStale`). */

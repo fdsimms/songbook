@@ -1,6 +1,7 @@
 import { newId } from './id';
 import { capoOf, lyricTextLines } from './chords';
 import { isCover, ownTakes } from './cover';
+import { parseDrums, withoutUnusedDrums } from './drums';
 import { parseEffects } from './effects';
 import { isSongColorKey, songColorOf } from './songColor';
 import { parseSend, parseSongReverb } from './songReverb';
@@ -77,7 +78,7 @@ export function nextTakeName(song: Song): string {
     const m = /^Take (\d+)$/.exec(t.name);
     if (m) highest = Math.max(highest, Number(m[1]));
   }
-  return `Take ${Math.max(highest, song.takes.length) + 1}`;
+  return `Take ${Math.max(highest, song.takes.filter((t) => !t.drums).length) + 1}`;
 }
 
 export function addTake(song: Song, take: Take, now: Date): Song {
@@ -133,7 +134,8 @@ export function editTrack(
 }
 
 export function removeTrack(song: Song, trackId: string, now: Date): Song {
-  return touched({ ...song, tracks: song.tracks.filter((t) => t.id !== trackId) }, now);
+  // A Drums track's take goes with it: it's made from the beats, which are gone too.
+  return touched(withoutUnusedDrums({ ...song, tracks: song.tracks.filter((t) => t.id !== trackId) }), now);
 }
 
 /** Puts a whole take on a new track of its own, starting at the beginning of the song. */
@@ -261,6 +263,7 @@ function parseTake(v: unknown, created: string): Take {
     ...loopOf(t.loop),
     ...marksOf(t.marks),
     ...(t.reference === true ? { reference: true as const } : {}),
+    ...(t.drums === true ? { drums: true as const } : {}),
   };
 }
 
@@ -371,6 +374,7 @@ export function parseSong(text: string): Song {
       ...(parseVolumeLine(t.volumeLine) ? { volumeLine: parseVolumeLine(t.volumeLine) } : {}),
       ...parseSend(t.songReverbSend),
       ...parseLanes(t.lanes, keptTakeIds),
+      ...(parseDrums(t.drums) ? { drums: parseDrums(t.drums)! } : {}),
     };
   }).filter((t) => t.id);
   return {

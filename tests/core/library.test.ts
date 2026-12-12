@@ -75,6 +75,28 @@ describe('Library', () => {
     expect(take.file).toBe(`audio/${take.id}.caf`);
   });
 
+  it('keeps made drums apart from the recordings, finds them by key and clears out old ones', async () => {
+    const { lib, files } = setup();
+    const song = await lib.saveSong(newSong('Song', NOW), null);
+    expect(await lib.findDrums(song.id, 'abc')).toBeNull();
+    await files.writeText('/tmp/synth-1.m4a', 'drums');
+    const file = await lib.importDrums(song.id, '/tmp/synth-1.m4a', 'abc');
+    expect(file).toBe('drums/abc.m4a');
+    expect(await lib.findDrums(song.id, 'abc')).toBe('drums/abc.m4a');
+    // Made again (the file went missing on the other device): the copy is replaced, not refused.
+    await files.writeText('/tmp/synth-2.m4a', 'drums again');
+    await lib.importDrums(song.id, '/tmp/synth-2.m4a', 'abc');
+    expect(await files.readText(lib.path(song.id, file))).toBe('drums again');
+    // Drums are never offered back as a stray recording.
+    expect(await lib.strayRecordings(song)).toEqual([]);
+    await files.writeText('/tmp/synth-3.caf', 'kept');
+    const kept = await lib.importDrums(song.id, '/tmp/synth-3.caf', 'def');
+    const listed = addTake(song, { id: 'drums-def', file: kept, name: 'Drums', duration: 1, recordedAt: NOW.toISOString(), starred: false, note: '', drums: true }, NOW);
+    await lib.cleanDrums(listed);
+    expect(await lib.findDrums(song.id, 'abc')).toBeNull();
+    expect(await lib.findDrums(song.id, 'def')).toBe('drums/def.caf');
+  });
+
   it('deletes into Recently Deleted and restores', async () => {
     const { lib } = setup();
     const s = await lib.saveSong(newSong('Gone', NOW), null);

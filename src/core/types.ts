@@ -46,6 +46,8 @@ export interface Take {
    * out of Share mix and Merge tracks. Absent is a take of the person's own.
    */
   reference?: true;
+  /** Made by a Drums track from its beats (src/core/drums.ts), and made again when they change: not listed in Takes. Absent is a recording. */
+  drums?: true;
 }
 
 /** A moment in a take, `at` seconds into its file, with what it's about (blank is allowed). */
@@ -93,6 +95,31 @@ export interface Track {
    * listed here, since they're found from the takes. Absent is none.
    */
   lanes?: Clip[];
+  /** A Drums track's beats (src/core/drums.ts): its one clip is made from them, and nothing is recorded onto it. Absent is a track of recordings. */
+  drums?: Drums;
+}
+
+/** The sounds a Drums track plays, in the order the step editor lists them (src/core/drums.ts). */
+export type DrumSound = 'kick' | 'snare' | 'clap' | 'hat' | 'openHat' | 'tom';
+
+/** Each sound's steps through one bar, four to a beat: 0 is off, 1 a hit, 2 a louder hit. A sound with no hits can be absent. */
+export type DrumSteps = Partial<Record<DrumSound, number[]>>;
+
+/** The beat a stretch of the song plays. */
+export interface DrumBeat {
+  steps: DrumSteps;
+  /** What the stretch's last bar plays instead, leading into what comes next. Absent is the beat there too. */
+  fill?: DrumSteps;
+  /** How late every second 16th plays, as a share of a 16th, 0 to `MOST_SWING`. */
+  swing: number;
+}
+
+export interface Drums {
+  /**
+   * The beat each section plays, by the section's id, and the bars outside every section under
+   * `OTHER_BARS`. A section with no beat of its own plays the other bars' beat.
+   */
+  beats: Record<string, DrumBeat>;
 }
 
 /** A point on a track's volume line: `at` seconds on the timeline, `db` up or down from the track's volume. */

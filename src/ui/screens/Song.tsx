@@ -9,6 +9,7 @@ import { useDiscardUntouched } from '../../state/useDiscardUntouched';
 import { useSong } from '../../state/useSong';
 import { isCover } from '../../core/cover';
 import { UNTITLED } from '../../core/song';
+import { useDrums } from '../../state/useDrums';
 import { useTransport } from '../../state/useTransport';
 import { Empty, Icon, IconButton } from '../kit';
 import { LayersPane } from '../song/LayersPane';
@@ -45,6 +46,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
   }, [focused, reload]);
   useDiscardUntouched(id, storage, flush, refresh);
   const transport = useTransport({ song, change, storage, settings });
+  useDrums(song, change, storage, transport.mode !== 'stopped');
   const [tab, setTab] = useState<Tab>(startTab ?? 'lyrics');
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [tunerOpen, setTunerOpen] = useState(false);
