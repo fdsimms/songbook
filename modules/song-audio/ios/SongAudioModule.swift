@@ -67,6 +67,9 @@ struct MixRecord: Record {
   @Field var filterBandwidth: Double = 1
   @Field var filterSweepPeriod: Double = 0
   @Field var filterSweepLow: Double = 150
+  /// Stereo width (src/core/width.ts `nativeWidth`, run by Width.swift): how loud the sides are, 1 as recorded.
+  @Field var widthOn: Bool = false
+  @Field var widthSides: Double = 1
   /// Its effect plugins (src/core/plugins.ts `nativePlugins`), wired in where `order` puts them.
   @Field var plugins: [PluginRecord] = []
   /// Every step of the chain in the order it plays (src/core/effectOrder.ts `effectOrderOf`): effects by
@@ -175,7 +178,7 @@ enum ToneEq {
   }
 }
 
-/// The whole mix, from src/core/wholeMix.ts `nativeWholeMix`: the EQ and Glue (Apple's dynamics processor).
+/// The whole mix, from src/core/wholeMix.ts `nativeWholeMix`: the EQ, Glue (Apple's dynamics processor) and width.
 struct WholeMixRecord: Record {
   @Field var eqOn: Bool = false
   @Field var eqBass: Double = 0
@@ -189,21 +192,26 @@ struct WholeMixRecord: Record {
   @Field var glueGain: Double = 0
   @Field var glueAttack: Double = 0.03
   @Field var glueRelease: Double = 0.15
+  /// Stereo width on the whole mix, after the Glue (Width.swift).
+  @Field var widthOn: Bool = false
+  @Field var widthSides: Double = 1
 }
 
-/// The whole mix: every track and the song reverb go into `input`, then through the EQ and Glue, into
+/// The whole mix: every track and the song reverb go into `input`, then through the EQ, Glue and width, into
 /// the destination the tracks went to before (the music mixer, where the click joins them, or a
 /// render's bus, ahead of Share mix's limiter). Built before the song reverb and the tracks.
 final class WholeMixBus {
   let input = AVAudioMixerNode()
   let eq = AVAudioUnitEQ(numberOfBands: 4)
   let glue = TrackChain.dynamics()
+  let width = WidthUnit.make()
 
   init(engine: AVAudioEngine, format: AVAudioFormat, destination: AVAudioMixerNode) {
-    for node in [input, eq, glue] { engine.attach(node) }
+    for node in [input, eq, glue, width] { engine.attach(node) }
     engine.connect(input, to: eq, format: format)
     engine.connect(eq, to: glue, format: format)
-    engine.connect(glue, to: destination, fromBus: 0, toBus: destination.nextAvailableInputBus, format: format)
+    engine.connect(glue, to: width, format: format)
+    engine.connect(width, to: destination, fromBus: 0, toBus: destination.nextAvailableInputBus, format: format)
     ToneEq.setUp(eq)
     apply(WholeMixRecord())
   }
@@ -224,10 +232,11 @@ final class WholeMixBus {
     put(4, max(0.0001, min(0.2, r.glueAttack)))
     put(5, max(0.01, min(3, r.glueRelease)))
     put(6, max(-40, min(40, r.glueGain)))
+    WidthUnit.set(width, on: r.widthOn, sides: r.widthSides)
   }
 
   func detach(from engine: AVAudioEngine) {
-    for node in [glue, eq, input] { engine.detach(node) }
+    for node in [width, glue, eq, input] { engine.detach(node) }
   }
 }
 
@@ -275,6 +284,8 @@ final class TrackChain {
   let gate = TrackChain.dynamics()
   /// Turns down sharp "s" sounds (DeEsser.swift).
   let deEsser = DeEsserUnit.make()
+  /// Spreads or narrows left and right (Width.swift).
+  let width = WidthUnit.make()
   let distortion = AVAudioUnitDistortion()
   /// A synth's resonant low-pass, as one band of its own (the EQ above is bypassed as a whole).
   let filter = AVAudioUnitEQ(numberOfBands: 1)
@@ -304,15 +315,15 @@ final class TrackChain {
   /// Whether anything on the track changes with the timeline (`follow(at:)`).
   var moving: Bool { sweeping || hasLine }
 
-  var nodes: [AVAudioNode] { [input, eq, gate, compressor, deEsser, distortion, filter, echo, reverb, trim, output, send] }
+  var nodes: [AVAudioNode] { [input, eq, gate, compressor, deEsser, distortion, filter, echo, reverb, width, trim, output, send] }
 
   /// The effects by the names `order` uses.
   private var effects: [String: AVAudioNode] {
-    ["eq": eq, "gate": gate, "compression": compressor, "deEsser": deEsser, "distortion": distortion, "filter": filter, "echo": echo, "reverb": reverb]
+    ["eq": eq, "gate": gate, "compression": compressor, "deEsser": deEsser, "distortion": distortion, "filter": filter, "echo": echo, "reverb": reverb, "width": width]
   }
 
   /// The usual order of the effects, after the plugins: src/core/effectOrder.ts `EFFECT_STEPS`. Change one, change the other.
-  static let usualSteps = ["eq", "gate", "compression", "deEsser", "distortion", "filter", "echo", "reverb"]
+  static let usualSteps = ["eq", "gate", "compression", "deEsser", "distortion", "filter", "echo", "reverb", "width"]
 
   /// The order the chain plays in, as `apply` last set it (empty is the usual order).
   private var order: [String] = []
@@ -560,6 +571,7 @@ final class TrackChain {
       put(.release, max(0.005, min(1, m.deEssRelease)))
       put(.on, m.deEssOn ? 1 : 0)
     }
+    WidthUnit.set(width, on: m.widthOn, sides: m.widthSides)
 
     distortion.bypass = !m.distortionOn
     // Loading a preset sets its own mix, so only when the kind changes, and the mix after it.
@@ -749,9 +761,9 @@ struct ClickRecord: Record {
 ///
 /// The graph: one `AVAudioPlayerNode` per clip (so each can have its own file format), into one
 /// `TrackChain` per track (its effects, volume and pan), with the song reverb (`SongReverbBus`, which
-/// every chain also sends some of itself to), through the whole mix's EQ and Glue (`WholeMixBus`), into
-/// `musicMixer` with the click player, then through `timePitch` (slower or in another key, src/core/speed.ts; bypassed at real speed) into the
-/// main mixer. Monitoring without a track goes straight to the main mixer.
+/// every chain also sends some of itself to), through the whole mix's EQ, Glue and width (`WholeMixBus`), into
+/// `musicMixer` with the click player, then through `timePitch` (slower or in another key, src/core/speed.ts; bypassed at real speed)
+/// and `monoCheck` (Hear in mono, off unless `setMono` turns it on) into the main mixer. Monitoring without a track goes straight to the main mixer.
 /// `load` rebuilds it while stopped; `play` and `record` start every player at one host time.
 ///
 /// Timeline times are seconds. Playback begins at `startAt` (the count-in is before the song's own
@@ -772,6 +784,8 @@ public class SongAudioModule: Module {
   private let clickPlayer = AVAudioPlayerNode()
   private let musicMixer = AVAudioMixerNode()
   private let timePitch = AVAudioUnitTimePitch()
+  /// Hear in mono (`setMono`): the music summed to mono on its way out, for listening only. Share mix never has it.
+  private let monoCheck = WidthUnit.make()
   /// How fast the timeline goes (1 is real time), as `setSpeed` last set it.
   private var rate: Double = 1
   private let transcriber = Transcriber()
@@ -1052,6 +1066,13 @@ public class SongAudioModule: Module {
       self.timePitch.bypass = r == 1 && p == 0
     }.runOnQueue(.main)
 
+    /// Hear in mono: the song (not the microphone while monitoring) summed to mono on its way out while
+    /// `on`, to check nothing disappears on one speaker. Kept until set again; Share mix is never mono.
+    AsyncFunction("setMono") { (on: Bool) in
+      self.attachMusic()
+      WidthUnit.set(self.monoCheck, on: on, sides: 0)
+    }.runOnQueue(.main)
+
     /// Asks the first time whether Tinpan may use speech recognition; true when it may.
     AsyncFunction("requestSpeech") { (promise: Promise) in
       self.transcriber.requestPermission(promise)
@@ -1324,15 +1345,17 @@ public class SongAudioModule: Module {
     guard musicMixer.engine == nil else { return }
     engine.attach(musicMixer)
     engine.attach(timePitch)
+    engine.attach(monoCheck)
     timePitch.bypass = true
     connectMusic(format: engine.mainMixerNode.outputFormat(forBus: 0))
   }
 
-  /// (Re)connects music mixer -> time-pitch -> main mixer in the output's current format. While stopped.
+  /// (Re)connects music mixer -> time-pitch -> mono check -> main mixer in the output's current format. While stopped.
   private func connectMusic(format: AVAudioFormat) {
     attachMusic()
     engine.connect(musicMixer, to: timePitch, format: format)
-    engine.connect(timePitch, to: engine.mainMixerNode, format: format)
+    engine.connect(timePitch, to: monoCheck, format: format)
+    engine.connect(monoCheck, to: engine.mainMixerNode, format: format)
   }
 
   private func activateSession() throws {

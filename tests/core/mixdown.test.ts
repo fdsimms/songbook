@@ -180,8 +180,8 @@ describe('stemsPlan', () => {
   });
 
   it("as in the mix, goes through the whole mix's EQ but not its Glue; as recorded, neither", () => {
-    const whole = { ...s, wholeMix: { eq: { ...DEFAULT_EFFECTS.eq, on: true, treble: 3 }, glue: { on: true, amount: 0.5 } } };
-    expect(stemsPlan(whole, ['gtr'], 'mix', {})!.wholeMix).toMatchObject({ eqOn: true, eqTreble: 3, glueOn: false });
+    const whole = { ...s, wholeMix: { eq: { ...DEFAULT_EFFECTS.eq, on: true, treble: 3 }, glue: { on: true, amount: 0.5 }, width: { on: true, amount: 1.5 } } };
+    expect(stemsPlan(whole, ['gtr'], 'mix', {})!.wholeMix).toMatchObject({ eqOn: true, eqTreble: 3, glueOn: false, widthOn: false });
     expect(stemsPlan(whole, ['gtr'], 'dry', {})!.wholeMix).toMatchObject({ eqOn: false, glueOn: false });
   });
 

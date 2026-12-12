@@ -1,17 +1,18 @@
 import React from 'react';
-import { Pressable, Text } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { editSong } from '../../core/song';
 import { wholeMixOf, wholeMixSummary, wholeMixUsed, type WholeMix } from '../../core/wholeMix';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Card, Icon, PanelHeader } from '../kit';
 import { size, space, useColors, weight } from '../theme';
-import { Effect, EqControls, Level, strength } from './Effects';
+import { Effect, EqControls, Level, StereoWidthEffect, strength, Toggle } from './Effects';
 import { SONG_REVERB_H } from './SongReverbPanel';
 
 /**
  * The whole mix on Layers (src/core/wholeMix.ts): a row under the song reverb, beside a lane that says
- * what's on, and the panel the row opens, with the EQ and Glue every track goes through.
+ * what's on, and the panel the row opens, with the EQ, Glue and stereo width every track goes through,
+ * and Hear in mono.
  */
 
 /** The row under the track names: tap it for the panel. As tall as the song reverb's. */
@@ -56,7 +57,20 @@ export function WholeMixLane({ song, width, onPress }: { song: Song; width: numb
   );
 }
 
-export function WholeMixPanel({ song, change, onDone }: { song: Song; change: Change; onDone: () => void }) {
+export function WholeMixPanel({
+  song,
+  change,
+  mono,
+  onMono,
+  onDone,
+}: {
+  song: Song;
+  change: Change;
+  /** Hear in mono, the transport's (not saved with the song). */
+  mono: boolean;
+  onMono: (on: boolean) => void;
+  onDone: () => void;
+}) {
   const m = wholeMixOf(song);
   const set = <K extends keyof WholeMix>(key: K, changes: Partial<WholeMix[K]>) =>
     change((s) => {
@@ -74,6 +88,28 @@ export function WholeMixPanel({ song, change, onDone }: { song: Song; change: Ch
         <Level label="Amount" value={m.glue.amount} shown={strength} onDone={(amount) => set('glue', { amount })} />
         <Body soft>A gentle compressor on the whole song, so the parts move together. It's slow to act, so drums keep their punch.</Body>
       </Effect>
+      <StereoWidthEffect
+        width={m.width}
+        pan={0}
+        hint="Spreads the whole mix wider or draws it together. Much past 130% can sound hollow on one speaker, so check it with Hear in mono."
+        onChange={(changes) => set('width', changes)}
+      />
+      <HearInMono on={mono} onToggle={onMono} />
     </Card>
+  );
+}
+
+/** Hear in mono: for listening only, so it's the transport's (`Transport.mono`), not the song's. */
+function HearInMono({ on, onToggle }: { on: boolean; onToggle: (on: boolean) => void }) {
+  const c = useColors();
+  return (
+    <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
+      <Toggle title="Hear in mono" on={on} onToggle={onToggle} strong />
+      <Body soft>
+        {on
+          ? 'Playing in mono, the way one speaker plays it. Listen for anything that goes quiet or disappears.'
+          : "Plays the song in mono while it's on, to check nothing disappears on one speaker. Share mix stays stereo."}
+      </Body>
+    </View>
   );
 }

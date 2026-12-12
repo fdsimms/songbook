@@ -39,6 +39,7 @@ describe('parseEffects', () => {
       gate: { on: true, below: -42 },
       distortion: { on: true, kind: 'robot', amount: 0.7 },
       filter: { on: true, brightness: 0.2, resonance: 0.9, sweep: 2 },
+      width: { on: true, amount: 0.6 },
     };
     expect(parseEffects(JSON.parse(JSON.stringify(fx)))).toEqual(fx);
   });
@@ -145,6 +146,7 @@ describe('nativeEffects', () => {
         gate: { on: true, below: -45 },
         distortion: { on: true, kind: 'lofi', amount: 0.25 },
         filter: { on: true, brightness: 0, resonance: 1, sweep: 0 },
+        width: { on: true, amount: 1.5 },
       },
       120,
       4,
@@ -154,6 +156,7 @@ describe('nativeEffects', () => {
     expect(n).toMatchObject({ compOn: true, compThreshold: -30, compHeadroom: 4, compGain: 12, compAttack: 0.03, compRelease: 0.06, gateThreshold: -45, gateRatio: 20 });
     expect(n).toMatchObject({ deEssOn: true, deEssFrequency: 4000, deEssThreshold: -15, deEssRange: 10, deEssRatio: 4 });
     expect(n).toMatchObject({ distortionOn: true, distortionPreset: 'multiDecimated2', distortionMix: 25, filterOn: true, filterFrequency: 150, filterBandwidth: 0.1 });
+    expect(n).toMatchObject({ widthOn: true, widthSides: 1.5 });
   });
 
   it('gives every distortion kind its own preset', () => {

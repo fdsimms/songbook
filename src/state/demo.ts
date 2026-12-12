@@ -41,8 +41,8 @@ export function demoSong(now: Date): Song {
     key: 'G',
     bpm: 92,
     capo: 2,
-    // Glue and a little treble on the whole mix (src/core/wholeMix.ts).
-    wholeMix: { eq: { ...DEFAULT_EFFECTS.eq, on: true, treble: 2 }, glue: { on: true, amount: 0.2 } },
+    // Glue, a little treble and a little more width on the whole mix (src/core/wholeMix.ts).
+    wholeMix: { eq: { ...DEFAULT_EFFECTS.eq, on: true, treble: 2 }, glue: { on: true, amount: 0.2 }, width: { on: true, amount: 1.1 } },
     lyrics: [
       '[Verse 1]',
       '[G]Leave the porch light [Em]on for me',
@@ -121,7 +121,8 @@ export function demoSong(now: Date): Song {
         pan: 0.2,
         muted: true,
         solo: false,
-        effects: { ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0.35, resonance: 0.6, sweep: 2 } },
+        // Spread wider than it was made (src/core/width.ts).
+        effects: { ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0.35, resonance: 0.6, sweep: 2 }, width: { on: true, amount: 1.5 } },
         clips: [{ id: 'c4', takeId: 'synth', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeOut: 4 }],
       },
       { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, effects: { ...DEFAULT_EFFECTS, distortion: { on: true, kind: 'radio', amount: 0.4 } }, clips: [

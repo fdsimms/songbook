@@ -193,6 +193,8 @@ export interface SongAudioNative {
   setClickVolume(volume: number): Promise<void>;
   /** Playback `rate` (1 is real time) and pitch change in `cents`, from src/core/speed.ts `playbackSpeed`. Takes effect at once. */
   setSpeed(rate: number, cents: number): Promise<void>;
+  /** Hear in mono: the song summed to mono on its way out while on, for listening only (never in Share mix). Kept until set again. */
+  setMono(on: boolean): Promise<void>;
   /** Asks to use speech recognition the first time; true when allowed. */
   requestSpeech(): Promise<boolean>;
   /** The words heard in an audio file, recognized on the device only (it refuses where that can't be done). */
