@@ -197,7 +197,7 @@ export interface SongAudioNative {
   setMono(on: boolean): Promise<void>;
   /**
    * The spectrum behind an EQ: while the transport runs, `onSpectrum` sends what `target` plays (a track's
-   * id, or 'mix' for the whole mix, the click included), after its effects. Null stops it.
+   * id, or 'mix' for the whole mix, without the click), after its effects. Null stops it.
    */
   setSpectrum(target: string | null): void;
   /** Asks to use speech recognition the first time; true when allowed. */
