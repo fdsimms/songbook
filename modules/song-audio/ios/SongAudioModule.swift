@@ -47,6 +47,14 @@ struct MixRecord: Record {
   @Field var compGain: Double = 0
   @Field var compAttack: Double = 0.005
   @Field var compRelease: Double = 0.15
+  /// The de-esser (src/core/deess.ts `deEssSettings`, run by DeEsser.swift).
+  @Field var deEssOn: Bool = false
+  @Field var deEssFrequency: Double = 6000
+  @Field var deEssThreshold: Double = -10.5
+  @Field var deEssRange: Double = 6.5
+  @Field var deEssRatio: Double = 4
+  @Field var deEssAttack: Double = 0.001
+  @Field var deEssRelease: Double = 0.06
   /// The gate: downward expansion under `gateThreshold` dB by `gateRatio` (1 is off).
   @Field var gateThreshold: Double = -50
   @Field var gateRatio: Double = 1
@@ -179,6 +187,8 @@ final class TrackChain {
     componentFlags: 0,
     componentFlagsMask: 0
   ))
+  /// Turns down sharp "s" sounds (DeEsser.swift), after compression so it hears the evened-out voice.
+  let deEsser = DeEsserUnit.make()
   let distortion = AVAudioUnitDistortion()
   /// A synth's resonant low-pass, as one band of its own (the EQ above is bypassed as a whole).
   let filter = AVAudioUnitEQ(numberOfBands: 1)
@@ -208,7 +218,7 @@ final class TrackChain {
   /// Whether anything on the track changes with the timeline (`follow(at:)`).
   var moving: Bool { sweeping || hasLine }
 
-  var nodes: [AVAudioNode] { [input, eq, compressor, distortion, filter, echo, reverb, trim, output, send] }
+  var nodes: [AVAudioNode] { [input, eq, compressor, deEsser, distortion, filter, echo, reverb, trim, output, send] }
 
   /// Its plugins in the order they play (`setPlugins`), and the engine and format they're wired in with.
   private(set) var plugins: [PluginSlot] = []
@@ -225,7 +235,8 @@ final class TrackChain {
     for node in nodes { engine.attach(node) }
     engine.connect(input, to: eq, format: format)
     engine.connect(eq, to: compressor, format: format)
-    engine.connect(compressor, to: distortion, format: format)
+    engine.connect(compressor, to: deEsser, format: format)
+    engine.connect(deEsser, to: distortion, format: format)
     engine.connect(distortion, to: filter, format: format)
     engine.connect(filter, to: echo, format: format)
     engine.connect(echo, to: reverb, format: format)
@@ -426,6 +437,18 @@ final class TrackChain {
     put(4, max(0.0001, min(0.2, m.compAttack)))
     put(5, max(0.01, min(3, m.compRelease)))
     put(6, max(-40, min(40, m.compGain)))
+
+    // Its own switch rather than `bypass`, which the unit doesn't read: off, it passes the sound through.
+    if let tree = deEsser.auAudioUnit.parameterTree {
+      func put(_ p: DeEsserUnit.Param, _ value: Double) { tree.parameter(withAddress: p.rawValue)?.value = AUValue(value) }
+      put(.frequency, max(1000, min(16000, m.deEssFrequency)))
+      put(.threshold, max(-40, min(0, m.deEssThreshold)))
+      put(.range, max(0, min(20, m.deEssRange)))
+      put(.ratio, max(1, min(20, m.deEssRatio)))
+      put(.attack, max(0.0001, min(0.1, m.deEssAttack)))
+      put(.release, max(0.005, min(1, m.deEssRelease)))
+      put(.on, m.deEssOn ? 1 : 0)
+    }
 
     distortion.bypass = !m.distortionOn
     // Loading a preset sets its own mix, so only when the kind changes, and the mix after it.

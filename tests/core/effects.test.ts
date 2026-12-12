@@ -35,6 +35,7 @@ describe('parseEffects', () => {
       echo: { on: true, beats: 1, repeats: 0.5, amount: 0.2 },
       eq: { on: true, bass: -3, middle: 5, middleAt: 3000, treble: 4, lowCut: false },
       compression: { on: true, amount: 0.8, attack: 'slow', release: 'long' },
+      deEsser: { on: true, amount: 0.3, at: 8000 },
       gate: { on: true, below: -42 },
       distortion: { on: true, kind: 'robot', amount: 0.7 },
       filter: { on: true, brightness: 0.2, resonance: 0.9, sweep: 2 },
@@ -54,6 +55,7 @@ describe('parseEffects', () => {
       compression: { attack: 'medium', release: 'medium' },
       gate: { on: true, below: -70 },
     });
+    expect(parseEffects({ deEsser: { on: true, amount: 7, at: 5000 } }).deEsser).toEqual({ on: true, amount: 1, at: 6000 });
     expect(parseEffects({ reverb: { length: 40, wait: -1, tone: 3 } }).reverb).toMatchObject({ length: 8, wait: 0, tone: 1 });
   });
 
@@ -139,6 +141,7 @@ describe('nativeEffects', () => {
         echo: { on: true, beats: 0.5, repeats: 0.5, amount: 1 },
         eq: { on: true, bass: 2, middle: -4, middleAt: 300, treble: -1, lowCut: true },
         compression: { on: true, amount: 1, attack: 'slow', release: 'short' },
+        deEsser: { on: true, amount: 1, at: 4000 },
         gate: { on: true, below: -45 },
         distortion: { on: true, kind: 'lofi', amount: 0.25 },
         filter: { on: true, brightness: 0, resonance: 1, sweep: 0 },
@@ -149,6 +152,7 @@ describe('nativeEffects', () => {
     expect(n).toMatchObject({ reverbMix: 30, reverbDecay: 5, reverbDecayHigh: 3, reverbFirstReflection: 0.025, reverbLastReflection: 0.125 });
     expect(n).toMatchObject({ echoTime: 0.25, echoFeedback: 40, echoMix: 50, eqBass: 2, eqMiddle: -4, eqMiddleAt: 300, eqTreble: -1, eqLowCut: true });
     expect(n).toMatchObject({ compOn: true, compThreshold: -30, compHeadroom: 4, compGain: 12, compAttack: 0.03, compRelease: 0.06, gateThreshold: -45, gateRatio: 20 });
+    expect(n).toMatchObject({ deEssOn: true, deEssFrequency: 4000, deEssThreshold: -15, deEssRange: 10, deEssRatio: 4 });
     expect(n).toMatchObject({ distortionOn: true, distortionPreset: 'multiDecimated2', distortionMix: 25, filterOn: true, filterFrequency: 150, filterBandwidth: 0.1 });
   });
 
@@ -226,6 +230,7 @@ describe('effects on a track', () => {
     expect(hasEffects(track({ ...DEFAULT_EFFECTS, filter: { ...DEFAULT_EFFECTS.filter, on: true } }))).toBe(true);
     expect(hasEffects(track({ ...DEFAULT_EFFECTS, distortion: { ...DEFAULT_EFFECTS.distortion, on: true } }))).toBe(true);
     expect(hasEffects(track({ ...DEFAULT_EFFECTS, gate: { ...DEFAULT_EFFECTS.gate, on: true } }))).toBe(true);
+    expect(hasEffects(track({ ...DEFAULT_EFFECTS, deEsser: { ...DEFAULT_EFFECTS.deEsser, on: true } }))).toBe(true);
     expect(hasEffects({ ...track(), tune: { ...tuneStart('G'), on: true } })).toBe(true);
     expect(hasEffects({ ...track(), tune: { ...tuneStart('G'), on: false } })).toBe(false);
   });

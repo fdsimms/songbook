@@ -97,6 +97,7 @@ export function demoSong(now: Date): Song {
           reverb: { on: true, amount: 0.3, ...reverbSpaceOf('plate') },
           eq: { ...DEFAULT_EFFECTS.eq, on: true, middle: 3, middleAt: 3000 },
           compression: { on: true, amount: 0.5, attack: 'medium', release: 'medium' },
+          deEsser: { on: true, amount: 0.5, at: 6000 },
           gate: { on: true, below: -50 },
         },
         songReverbSend: 0.35,

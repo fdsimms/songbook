@@ -30,12 +30,13 @@ import {
   sweepLabel,
   withReverbKind,
 } from '../../core/effects';
+import { DE_ESS_AT, DE_ESS_HINT } from '../../core/deess';
 import type { DistortionKind, ReverbSpace, Track, TrackEffects } from '../../core/types';
 import { Body, Label, Segmented, Slider, Switch } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 /**
- * A track's effects, in its panel on Layers: reverb, echo, EQ, compression, a gate, distortion and a filter, each with a
+ * A track's effects, in its panel on Layers: reverb, echo, EQ, compression, a de-esser, a gate, distortion and a filter, each with a
  * switch and, while on, its settings. What each setting does to the sound is decided in src/core/effects.ts.
  */
 export function TrackEffectsEditor({
@@ -102,6 +103,16 @@ export function TrackEffectsEditor({
           <Body soft>How quickly it lets go after. Long sounds smoother. Short sounds livelier.</Body>
         </View>
         <Body soft>Evens out the loud and quiet parts, so a voice sits steadily in the mix.</Body>
+      </Effect>
+
+      <Effect title="De-esser" on={e.deEsser.on} onToggle={(on) => set('deEsser', { on })}>
+        <Level label="Amount" value={e.deEsser.amount} shown={(v) => (v < 0.34 ? 'Gentle' : v < 0.67 ? 'Medium' : 'Strong')} onDone={(amount) => set('deEsser', { amount })} />
+        <View style={{ gap: space.xs }}>
+          <SubLabel>Sounds at</SubLabel>
+          <Segmented options={DE_ESS_AT.map((hz) => ({ value: String(hz), label: frequencyLabel(hz) }))} value={String(e.deEsser.at)} onChange={(v) => set('deEsser', { at: Number(v) as typeof e.deEsser.at })} />
+          <Body soft>{DE_ESS_HINT[e.deEsser.at]}</Body>
+        </View>
+        <Body soft>Turns down sharp "s" and "t" sounds the moment they happen, so a bright vocal stops hissing without sounding dull. Raise Amount until they stop jumping out.</Body>
       </Effect>
 
       <Effect title="Gate" on={e.gate.on} onToggle={(on) => set('gate', { on })}>

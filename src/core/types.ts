@@ -83,7 +83,7 @@ export interface Track {
   clips: Clip[];
   /** A track made from a reference take (src/core/cover.ts): heard in playback and loops, but never in Share mix or Merge tracks, and nothing is recorded onto it. Absent is the person's own. */
   reference?: true;
-  /** Reverb, echo, EQ, compression, a gate, distortion and a filter on everything the track plays (src/core/effects.ts). Absent is none. */
+  /** Reverb, echo, EQ, compression, a de-esser, a gate, distortion and a filter on everything the track plays (src/core/effects.ts). Absent is none. */
   effects?: TrackEffects;
   /** How the volume changes over the song, on top of `volume` (src/core/volume.ts). Absent is none. */
   volumeLine?: VolumeLine;
@@ -203,6 +203,9 @@ export type DistortionKind = 'fuzz' | 'lofi' | 'radio' | 'robot';
 /** Where EQ's middle band is centered, in Hz. */
 export type EqMiddleAt = 300 | 1000 | 3000;
 
+/** Where a de-esser listens for s sounds, in Hz (src/core/deess.ts). */
+export type DeEssAt = 4000 | 6000 | 8000;
+
 export type CompressionAttack = 'fast' | 'medium' | 'slow';
 
 export type CompressionRelease = 'short' | 'medium' | 'long';
@@ -228,6 +231,8 @@ export interface TrackEffects {
   eq: { on: boolean; bass: number; middle: number; middleAt: EqMiddleAt; treble: number; lowCut: boolean };
   /** `amount` 0 (gentle) to 1 (strong); `attack` how quickly it turns a loud note down, `release` how quickly it lets go. */
   compression: { on: boolean; amount: number; attack: CompressionAttack; release: CompressionRelease };
+  /** Turns down sharp "s" and "t" sounds around `at` Hz, by `amount` 0 (gentle) to 1 (strong) (src/core/deess.ts). */
+  deEsser: { on: boolean; amount: number; at: DeEssAt };
   /** Turns the track down to silence while it's quieter than `below` dB (between phrases). */
   gate: { on: boolean; below: number };
   /** `amount` 0 to 1, from dry to fully distorted. */

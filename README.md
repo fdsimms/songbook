@@ -37,7 +37,7 @@ synth.
 - **Effects** on a track: reverb (room, hall, plate or cathedral as a starting point, then its length,
   a wait before it starts and its tone), echo timed to the song's tempo, EQ (bass, a middle band at
   300 Hz, 1 kHz or 3 kHz, treble and a low cut for rumble), compression with a fast, medium or slow
-  attack and release, a gate that silences the gaps between phrases, distortion (fuzz, lo-fi, radio or
+  attack and release, a de-esser that turns down sharp "s" sounds, a gate that silences the gaps between phrases, distortion (fuzz, lo-fi, radio or
   robot) and a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song. They never change the recordings, and
   they're heard in playback, Share mix and wired headphones while recording onto the track.
 - **Song reverb**: one reverb every track can send some of itself to, so the parts sound like they
