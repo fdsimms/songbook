@@ -74,6 +74,13 @@ describe('mixOf', () => {
     expect(mixOf(s)[0]).toMatchObject({ reverbOn: true, reverbPreset: 'largeHall', echoOn: false });
     expect(mixOf(s)[1]).toMatchObject({ reverbOn: false, echoOn: false, eqOn: false, compOn: false });
   });
+
+  it("hands over a track's volume line when it's on, and none when it's off", () => {
+    const points = [{ at: 2, db: 0 }, { at: 6, db: -12 }];
+    const s = song([track('a', [], { volume: 2, volumeLine: { on: true, points } }), track('b', [], { volumeLine: { on: false, points } })], []);
+    expect(mixOf(s)[0]).toMatchObject({ gain: 2, volumeLine: [2, 0, 6, -12] });
+    expect(mixOf(s)[1].volumeLine).toEqual([]);
+  });
 });
 
 describe('mixLength', () => {

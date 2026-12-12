@@ -1,0 +1,145 @@
+import { dbLabel, fromDb, toDb } from './loudness';
+import type { Track, VolumeLine, VolumePoint } from './types';
+
+/**
+ * A track's volume, and how it changes over the song.
+ *
+ * `Track.volume` is a gain: 1 is the take as recorded, and it goes past 1 up to `MOST_VOLUME` (+12 dB),
+ * so a quiet take can be brought up to sit with the rest. The screens show it in dB on a slider laid
+ * out like a mixing desk's fader (`faderOf`).
+ *
+ * The volume line is points on the timeline, each some dB up or down from the track's volume, joined
+ * by straight lines in dB. The engine follows it about every 10 ms, in playback and in every mix
+ * (SongAudioModule.swift's `TrackChain.lineDb` is `lineDbAt`; change one, change the other).
+ */
+
+/** The loudest a track's volume goes, in dB over the take as recorded. */
+export const MOST_VOLUME_DB = 12;
+/** The bottom of the volume slider (and of a point on the line), in dB, just above silent. */
+export const LEAST_VOLUME_DB = -36;
+/** `MOST_VOLUME_DB` as a gain: a track's `volume` is never more. */
+export const MOST_VOLUME = fromDb(MOST_VOLUME_DB);
+/** Within this of 0 dB, the slider lands on 0 dB, so the take as recorded is easy to get back to. */
+const SNAP_DB = 0.4;
+
+const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
+
+/**
+ * Where a volume sits on the slider, 0 (silent) to 1 (+12 dB), even in dB in between, so 0 dB is
+ * three quarters of the way along. A volume below the slider's bottom sits at 0.
+ */
+export function faderOf(gain: number): number {
+  if (!(gain > 0)) return 0;
+  return clamp((toDb(gain) - LEAST_VOLUME_DB) / (MOST_VOLUME_DB - LEAST_VOLUME_DB), 0, 1);
+}
+
+/** The volume at a slider position (`faderOf` the other way): silent at 0, to a tenth of a dB above it. */
+export function volumeOfFader(position: number): number {
+  if (!(position > 0)) return 0;
+  const db = Math.round((LEAST_VOLUME_DB + clamp(position, 0, 1) * (MOST_VOLUME_DB - LEAST_VOLUME_DB)) * 10) / 10;
+  return Math.abs(db) < SNAP_DB ? 1 : fromDb(db);
+}
+
+/** A change in dB as the screens show it: "+3.0 dB", "0.0 dB", "−6.0 dB". */
+export function dbChangeLabel(db: number): string {
+  const text = dbLabel(db);
+  return `${Math.round(db * 10) > 0 ? '+' : ''}${text} dB`;
+}
+
+/** A track's volume as the screens show it: "Silent", or its dB from the take as recorded. */
+export function volumeLabel(gain: number): string {
+  return gain > 0 ? dbChangeLabel(toDb(gain)) : 'Silent';
+}
+
+/** Where a point's dB sits up a lane, 0 at the bottom (`LEAST_VOLUME_DB`) to 1 at the top (+12 dB). */
+export function lineHeightOf(db: number): number {
+  return clamp((db - LEAST_VOLUME_DB) / (MOST_VOLUME_DB - LEAST_VOLUME_DB), 0, 1);
+}
+
+/**
+ * The dB of a tap `height` up a lane (`lineHeightOf` the other way), to half a dB, landing on 0 dB
+ * within a dB of it, since a finger is too wide to hit it exactly.
+ */
+export function dbAtHeight(height: number): number {
+  const db = Math.round((LEAST_VOLUME_DB + clamp(height, 0, 1) * (MOST_VOLUME_DB - LEAST_VOLUME_DB)) * 2) / 2;
+  return Math.abs(db) < 1 ? 0 : db;
+}
+
+/** Whether a track's volume changes over the song: its line is on and has a point. */
+export function lineOn(track: Pick<Track, 'volumeLine'>): boolean {
+  return !!track.volumeLine?.on && track.volumeLine.points.length > 0;
+}
+
+/**
+ * The line's dB at timeline time `t`: the first point's before it, the last point's after it, and on
+ * a straight line between the two points either side. 0 with no points.
+ */
+export function lineDbAt(points: readonly VolumePoint[], t: number): number {
+  if (points.length === 0) return 0;
+  if (t <= points[0].at) return points[0].db;
+  for (let i = 1; i < points.length; i++) {
+    const b = points[i];
+    if (t < b.at) {
+      const a = points[i - 1];
+      return a.db + ((b.db - a.db) * (t - a.at)) / (b.at - a.at);
+    }
+  }
+  return points[points.length - 1].db;
+}
+
+/** The line as the engine takes it: time and dB, point after point; empty when the line is off. */
+export function nativeLine(track: Pick<Track, 'volumeLine'>): number[] {
+  return lineOn(track) ? track.volumeLine!.points.flatMap((p) => [p.at, p.db]) : [];
+}
+
+const tidy = (p: VolumePoint): VolumePoint => ({
+  at: Math.max(0, Math.round(p.at * 100) / 100),
+  db: Math.round(clamp(p.db, LEAST_VOLUME_DB, MOST_VOLUME_DB) * 10) / 10,
+});
+
+/** Puts points in time order; points at the same time keep the order they were in. */
+function inOrder(points: VolumePoint[]): VolumePoint[] {
+  return points.map((p, i) => ({ p, i })).sort((a, b) => a.p.at - b.p.at || a.i - b.i).map((e) => e.p);
+}
+
+/** Adds a point, returning the line and where the new point is in it: -1, and the line as it was, for a point that isn't a number. */
+export function addPoint(points: readonly VolumePoint[], point: VolumePoint): { points: VolumePoint[]; index: number } {
+  if (!Number.isFinite(point.at) || !Number.isFinite(point.db)) return { points: [...points], index: -1 };
+  const added = tidy(point);
+  const next = inOrder([...points, added]);
+  return { points: next, index: next.indexOf(added) };
+}
+
+/** Moves point `index` by `by` seconds and `db`, returning the line and where that point is now. */
+export function nudgePoint(points: readonly VolumePoint[], index: number, by: { at?: number; db?: number }): { points: VolumePoint[]; index: number } {
+  const p = points[index];
+  if (!p) return { points: [...points], index };
+  const moved = tidy({ at: p.at + (by.at ?? 0), db: p.db + (by.db ?? 0) });
+  const next = inOrder(points.map((q, i) => (i === index ? moved : q)));
+  return { points: next, index: next.indexOf(moved) };
+}
+
+export function removePoint(points: readonly VolumePoint[], index: number): VolumePoint[] {
+  return points.filter((_, i) => i !== index);
+}
+
+/**
+ * Turns the line on or off. Turned on with no points, it gets one at `at` (the playhead) at 0 dB, so
+ * there's a line to see and tap, and the track sounds as it did.
+ */
+export function switchLine(line: VolumeLine | undefined, on: boolean, at: number): VolumeLine {
+  const points = line?.points ?? [];
+  return { on, points: on && points.length === 0 ? [tidy({ at, db: 0 })] : points };
+}
+
+/** Reads a saved line, dropping points that aren't numbers; undefined when there's nothing to keep. */
+export function parseVolumeLine(raw: unknown): VolumeLine | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = raw as { on?: unknown; points?: unknown };
+  const points = (Array.isArray(r.points) ? r.points : [])
+    .map((v) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {}))
+    .filter((v) => typeof v.at === 'number' && Number.isFinite(v.at) && typeof v.db === 'number' && Number.isFinite(v.db))
+    .map((v) => tidy({ at: v.at as number, db: v.db as number }));
+  if (points.length === 0 && r.on !== true) return undefined;
+  return { on: r.on === true, points: inOrder(points) };
+}

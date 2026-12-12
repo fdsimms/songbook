@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest';
+import { fromDb, toDb } from '../../src/core/loudness';
+import {
+  addPoint,
+  dbAtHeight,
+  dbChangeLabel,
+  faderOf,
+  LEAST_VOLUME_DB,
+  lineDbAt,
+  lineHeightOf,
+  lineOn,
+  MOST_VOLUME,
+  MOST_VOLUME_DB,
+  nativeLine,
+  nudgePoint,
+  parseVolumeLine,
+  removePoint,
+  switchLine,
+  volumeLabel,
+  volumeOfFader,
+} from '../../src/core/volume';
+
+describe('the volume slider', () => {
+  it('is silent at the bottom, 0 dB three quarters along and +12 dB at the top', () => {
+    expect(faderOf(0)).toBe(0);
+    expect(faderOf(1)).toBeCloseTo(0.75, 9);
+    expect(faderOf(MOST_VOLUME)).toBeCloseTo(1, 9);
+    expect(volumeOfFader(0)).toBe(0);
+    expect(volumeOfFader(0.75)).toBe(1);
+    expect(toDb(volumeOfFader(1))).toBeCloseTo(MOST_VOLUME_DB, 6);
+  });
+
+  it('goes back and forth to a tenth of a dB, and lands on 0 dB near it', () => {
+    expect(toDb(volumeOfFader(faderOf(fromDb(-6))))).toBeCloseTo(-6, 6);
+    expect(toDb(volumeOfFader(0.5))).toBeCloseTo(LEAST_VOLUME_DB + 24, 6);
+    expect(volumeOfFader(0.755)).toBe(1);
+  });
+
+  it('keeps an old percent volume where it was', () => {
+    // A track at 50% from before the slider went past 100% plays at -6 dB.
+    expect(volumeLabel(0.5)).toBe('−6.0 dB');
+    // Below the slider's bottom it sits at the bottom, but still says what it is.
+    expect(faderOf(0.001)).toBe(0);
+    expect(volumeLabel(0.001)).toBe('−60.0 dB');
+  });
+
+  it('labels a volume in dB with its sign', () => {
+    expect(volumeLabel(0)).toBe('Silent');
+    expect(volumeLabel(1)).toBe('0.0 dB');
+    expect(volumeLabel(fromDb(3))).toBe('+3.0 dB');
+    expect(dbChangeLabel(0.04)).toBe('0.0 dB');
+    expect(dbChangeLabel(-0.04)).toBe('0.0 dB');
+  });
+});
+
+describe('a point up a lane', () => {
+  it('puts 0 dB three quarters of the way up, and a tap back to half a dB', () => {
+    expect(lineHeightOf(0)).toBe(0.75);
+    expect(lineHeightOf(100)).toBe(1);
+    expect(dbAtHeight(0.5)).toBe(-12);
+    expect(dbAtHeight(0.7)).toBe(-2.5);
+    expect(dbAtHeight(0.76)).toBe(0);
+    expect(dbAtHeight(lineHeightOf(-6.5))).toBe(-6.5);
+  });
+});
+
+describe('lineDbAt', () => {
+  const points = [
+    { at: 2, db: 0 },
+    { at: 6, db: -12 },
+    { at: 6, db: 3 },
+    { at: 10, db: 3 },
+  ];
+
+  it('is flat before the first point and after the last', () => {
+    expect(lineDbAt(points, 0)).toBe(0);
+    expect(lineDbAt(points, 30)).toBe(3);
+  });
+
+  it('runs straight in dB between two points', () => {
+    expect(lineDbAt(points, 4)).toBe(-6);
+    expect(lineDbAt(points, 5)).toBe(-9);
+  });
+
+  it('jumps at two points at the same time, landing on the later one', () => {
+    expect(lineDbAt(points, 5.999)).toBeCloseTo(-12, 2);
+    expect(lineDbAt(points, 6)).toBe(3);
+  });
+
+  it('is 0 dB with no points', () => {
+    expect(lineDbAt([], 3)).toBe(0);
+  });
+});
+
+describe('a track with a line', () => {
+  it('plays it only when it is on and has a point', () => {
+    const points = [{ at: 1, db: -3 }];
+    expect(lineOn({ volumeLine: { on: true, points } })).toBe(true);
+    expect(lineOn({ volumeLine: { on: false, points } })).toBe(false);
+    expect(lineOn({ volumeLine: { on: true, points: [] } })).toBe(false);
+    expect(lineOn({})).toBe(false);
+    expect(nativeLine({ volumeLine: { on: true, points: [{ at: 1, db: -3 }, { at: 2, db: 1 }] } })).toEqual([1, -3, 2, 1]);
+    expect(nativeLine({ volumeLine: { on: false, points } })).toEqual([]);
+  });
+
+  it('starts with one point at the playhead at 0 dB, and keeps its points while off', () => {
+    expect(switchLine(undefined, true, 12.345)).toEqual({ on: true, points: [{ at: 12.35, db: 0 }] });
+    const drawn = { on: true, points: [{ at: 1, db: -3 }] };
+    expect(switchLine(drawn, false, 5)).toEqual({ on: false, points: drawn.points });
+    expect(switchLine({ on: false, points: drawn.points }, true, 5)).toEqual(drawn);
+  });
+});
+
+describe('editing points', () => {
+  const points = [
+    { at: 2, db: 0 },
+    { at: 6, db: -6 },
+  ];
+
+  it('adds a point in time order and says where it went', () => {
+    expect(addPoint(points, { at: 4, db: -3 })).toEqual({ points: [points[0], { at: 4, db: -3 }, points[1]], index: 1 });
+    expect(addPoint(points, { at: 9, db: 40 })).toEqual({ points: [...points, { at: 9, db: MOST_VOLUME_DB }], index: 2 });
+  });
+
+  it("doesn't add a point that isn't a number", () => {
+    expect(addPoint(points, { at: NaN, db: 0 })).toEqual({ points, index: -1 });
+    expect(addPoint(points, { at: 1, db: Infinity })).toEqual({ points, index: -1 });
+  });
+
+  it('moves a point past another, following it to its new place', () => {
+    expect(nudgePoint(points, 0, { at: 5 })).toEqual({ points: [points[1], { at: 7, db: 0 }], index: 1 });
+    expect(nudgePoint(points, 1, { db: -0.5 })).toEqual({ points: [points[0], { at: 6, db: -6.5 }], index: 1 });
+  });
+
+  it('keeps a point on the timeline and in range', () => {
+    expect(nudgePoint(points, 0, { at: -5 }).points[0].at).toBe(0);
+    expect(nudgePoint(points, 1, { db: -100 }).points[1].db).toBe(LEAST_VOLUME_DB);
+  });
+
+  it('removes a point', () => {
+    expect(removePoint(points, 0)).toEqual([points[1]]);
+  });
+});
+
+describe('parseVolumeLine', () => {
+  it('reads a line, sorting its points and dropping any that are not numbers', () => {
+    expect(parseVolumeLine({ on: true, points: [{ at: 5, db: 1 }, { at: 1, db: 'x' }, { at: 2, db: -2 }] })).toEqual({
+      on: true,
+      points: [
+        { at: 2, db: -2 },
+        { at: 5, db: 1 },
+      ],
+    });
+  });
+
+  it('is nothing for a line that is off with no points, or not a line at all', () => {
+    expect(parseVolumeLine({ on: false, points: [] })).toBeUndefined();
+    expect(parseVolumeLine('x')).toBeUndefined();
+    expect(parseVolumeLine(undefined)).toBeUndefined();
+  });
+});

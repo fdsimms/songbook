@@ -1,5 +1,6 @@
 import { effectsTail, nativeEffects, type NativeEffects } from './effects';
 import type { Clip, OutputKind, Settings, Song, Take, Track } from './types';
+import { nativeLine } from './volume';
 
 /**
  * The arithmetic of the layered timeline, kept here rather than in Swift so it can be tested.
@@ -33,10 +34,18 @@ export interface MixEntry extends NativeEffects {
   trackId: string;
   gain: number;
   pan: number;
+  /** The volume line in song time (src/core/volume.ts `nativeLine`), on top of `gain`; empty for none. */
+  volumeLine: number[];
 }
 
 export function mixOf(song: Song): MixEntry[] {
-  return song.tracks.map((t) => ({ trackId: t.id, gain: trackGain(t, song.tracks), pan: t.pan, ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }));
+  return song.tracks.map((t) => ({
+    trackId: t.id,
+    gain: trackGain(t, song.tracks),
+    pan: t.pan,
+    volumeLine: nativeLine(t),
+    ...nativeEffects(t.effects, song.bpm, song.beatsPerBar),
+  }));
 }
 
 /**

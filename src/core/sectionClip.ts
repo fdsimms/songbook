@@ -4,7 +4,7 @@ import type { ScheduledClip } from './timeline';
 import type { Section } from './types';
 
 /**
- * A section of the song shared as a short clip, made to be an alarm sound: Share mix offers one for
+ * A section of the song shared as a short clip, made to be an alarm sound: Share's Alarm sound offers one for
  * each section (src/state/share.ts `shareSection`). iOS won't ring an alarm sound longer than 30
  * seconds, and an app given a longer one (dundundun's `ALARM_SOUND_MAX_SECONDS`) keeps only the start,
  * so a clip stops at `ALARM_CLIP_SECONDS` and fades out over its last `ALARM_CLIP_FADE`: it ends
@@ -82,7 +82,7 @@ export function sectionClipSegments(schedule: readonly ScheduledClip[], section:
 }
 
 /**
- * What each section is called in Share mix and in its clip's name: its own name, numbered when two
+ * What each section is called in Share's Alarm sound and in its clip's name: its own name, numbered when two
  * share one ("Verse", "Verse 2"), so the choices can be told apart and so can the files.
  */
 export function sectionLabels(sections: readonly Pick<Section, 'name'>[]): string[] {

@@ -1,9 +1,11 @@
 import { Share } from 'react-native';
-import { SongAudio } from '../../modules/song-audio';
-import { exportFileName } from '../core/song';
-import { songSegments, withFades } from '../core/loop';
+import { EXPORT_RATE, SongAudio, type NativeClip, type NativeMix, type NativeSegment } from '../../modules/song-audio';
+import { SongFiles } from '../../modules/song-files';
 import { withoutReference } from '../core/cover';
-import { levelGain } from '../core/mixdown';
+import { exportFileName } from '../core/song';
+import { kWeightingList, truePeakFilter } from '../core/loudness';
+import { songSegments, withFades } from '../core/loop';
+import { correctedPlan, masterPlan, mixReport, PLAIN_MASTER, stemsPlan, type MixReport, type StemSound } from '../core/mixdown';
 import { sectionClipLength, sectionClipName, sectionClipSegments } from '../core/sectionClip';
 import { mixLength, mixOf, scheduleOf, songLength } from '../core/timeline';
 import type { Section, Settings, Song, Take } from '../core/types';
@@ -11,7 +13,9 @@ import type { Storage } from './storage';
 
 /**
  * Sending recordings out of the app with the share sheet: a whole song mixed down to one file, one
- * section of it as a short clip for an alarm sound, or a single take as it was recorded.
+ * section of it as a short clip for an alarm sound, each track as a file of its own (stems), or a
+ * single take as it was recorded. A reference (the original recording of a cover) is for practice and
+ * is never in any of them (src/core/cover.ts `withoutReference`).
  */
 
 /** A file:// URL for the share sheet. Paths in iCloud Drive have spaces and tildes in them. */
@@ -21,48 +25,87 @@ export function fileUrl(path: string): string {
 
 export type ShareResult = { ok: true } | { ok: false; reason: string };
 
+export type MixShareResult = { ok: true; report: MixReport } | { ok: false; reason: string };
+
 /**
- * Mixes the song as it sounds now (mute and solo included) and opens the share sheet with it. With
- * `levelMix` on, the mix is rendered once to measure it and again at the level `levelGain` gives.
+ * Writes a mix at the loudness picked (src/core/mixdown.ts `masterPlan`) and opens the share sheet with
+ * it: rendered once to measure it, again with the limiter when it holds the loudest moments down
+ * (`correctedPlan`), then written. The report says what the written file came out as.
  */
-export async function shareMix(full: Song, storage: Storage, settings: Pick<Settings, 'levelMix'>): Promise<ShareResult> {
-  // A reference (the original recording of a cover) is for practice, never part of the mix.
-  const song = withoutReference(full);
+async function shareRendered(
+  args: { clips: NativeClip[]; mix: NativeMix[]; length: number; segments: NativeSegment[]; from: number; name: string; title: string; lossless: boolean },
+  settings: Pick<Settings, 'mixLoudness'>,
+): Promise<MixShareResult> {
   const engine = SongAudio;
   if (!engine) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
+  const { clips, mix, length, segments, from } = args;
+  const k = kWeightingList(EXPORT_RATE);
+  const tp = truePeakFilter();
+  const first = await engine.measure(clips, mix, length, segments, PLAIN_MASTER, k, tp, from);
+  let plan = masterPlan(settings.mixLoudness, first);
+  if (plan.limiter) {
+    const limited = await engine.measure(clips, mix, length, segments, plan, k, tp, from);
+    plan = correctedPlan(settings.mixLoudness, plan, first, limited) ?? plan;
+  }
+  const written = await engine.export(clips, mix, length, args.name, segments, plan, args.lossless ? 'lossless' : 'aac', k, tp, from);
+  await Share.share({ url: fileUrl(written.path), title: args.title });
+  return { ok: true, report: mixReport(plan, first, written) };
+}
+
+/** Mixes the song as it sounds now (mute and solo included) and opens the share sheet with it (`shareRendered`). */
+export async function shareMix(full: Song, storage: Storage, settings: Pick<Settings, 'mixLoudness' | 'mixLossless'>): Promise<MixShareResult> {
+  const song = withoutReference(full);
+  if (!SongAudio) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
   if (songLength(song) <= 0) return { ok: false, reason: 'There are no layers to mix yet. Record one, or add a take to Layers.' };
   const schedule = scheduleOf(song);
   const clips = schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
   for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
-  const mix = mixOf(song);
   // Past the last clip by as long as reverb and echo ring on.
   const length = mixLength(song);
   const segments = withFades(songSegments(schedule), schedule);
-  const gain = settings.levelMix ? levelGain(await engine.measureMix(clips, mix, length, segments)) : 1;
-  const path = await engine.export(clips, mix, length, exportFileName(song.title), segments, gain, false);
-  await Share.share({ url: fileUrl(path), title: song.title });
-  return { ok: true };
+  return shareRendered({ clips, mix: mixOf(song), length, segments, from: 0, name: exportFileName(song.title), title: song.title, lossless: settings.mixLossless }, settings);
 }
 
 /**
  * Mixes one section as it sounds now into a clip of at most 29 seconds that fades out at its end
  * (src/core/sectionClip.ts), named "Song (Chorus)", and opens the share sheet with it: shared to
- * dundundun, it becomes an alarm sound. `label` is the section's name as Share mix showed it
- * (`sectionLabels`). Leveled like the whole mix when `levelMix` is on.
+ * dundundun, it becomes an alarm sound. `label` is the section's name as Share showed it
+ * (`sectionLabels`). At the loudness picked for the mix, as AAC.
  */
-export async function shareSection(song: Song, section: Section, label: string, storage: Storage, settings: Pick<Settings, 'levelMix'>): Promise<ShareResult> {
-  const engine = SongAudio;
-  if (!engine) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
+export async function shareSection(full: Song, section: Section, label: string, storage: Storage, settings: Pick<Settings, 'mixLoudness'>): Promise<MixShareResult> {
+  const song = withoutReference(full);
+  if (!SongAudio) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
   const schedule = scheduleOf(song);
   const segments = sectionClipSegments(schedule, section);
   if (segments.length === 0) return { ok: false, reason: `Nothing plays in ${label} yet. Record a layer there, or move the section.` };
   const clips = schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
   for (const path of new Set(segments.map((s) => clips[s.clip].path))) await storage.ensureDownloaded(path);
-  const mix = mixOf(song);
-  const length = sectionClipLength(section);
-  const gain = settings.levelMix ? levelGain(await engine.measureMix(clips, mix, length, segments)) : 1;
-  const path = await engine.export(clips, mix, length, sectionClipName(song.title, label), segments, gain, false);
-  await Share.share({ url: fileUrl(path), title: `${song.title} (${label})` });
+  const name = sectionClipName(song.title, label);
+  return shareRendered({ clips, mix: mixOf(song), length: sectionClipLength(section), segments, from: section.start, name, title: `${song.title} (${label})`, lossless: false }, settings);
+}
+
+/**
+ * Each track in `trackIds` as a file of its own (src/core/mixdown.ts `stemsPlan`), all from the song's
+ * start, opened together in one share sheet.
+ */
+export async function shareStems(full: Song, storage: Storage, trackIds: readonly string[], sound: StemSound): Promise<ShareResult> {
+  const song = withoutReference(full);
+  const engine = SongAudio;
+  const files = SongFiles;
+  if (!engine || !files) return { ok: false, reason: 'Sharing tracks works in the iPhone and Mac app.' };
+  const plan = stemsPlan(song, trackIds, sound);
+  if (!plan) return { ok: false, reason: 'Those tracks have nothing on them to share.' };
+  const k = kWeightingList(EXPORT_RATE);
+  const paths: string[] = [];
+  for (const stem of plan.stems) {
+    const clips = stem.schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
+    for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
+    const segments = withFades(songSegments(stem.schedule), stem.schedule);
+    // Stems aren't leveled, so their true peak isn't worth the time it takes to find.
+    const written = await engine.export(clips, stem.mix, plan.length, stem.name, segments, PLAIN_MASTER, 'wav', k, [], 0);
+    paths.push(written.path);
+  }
+  await files.shareFiles(paths);
   return { ok: true };
 }
 

@@ -16,6 +16,7 @@ import type { AppearanceSettings } from './appearance';
 import type { SongColorKey } from './songColor';
 
 import type { ChordView } from './chords';
+import type { MixLoudness, StemSound } from './mixdown';
 
 export type SongStatus = 'idea' | 'writing' | 'demo' | 'done';
 
@@ -71,7 +72,7 @@ export interface Clip {
 export interface Track {
   id: string;
   name: string;
-  /** 0 to 1 (1 is the take as recorded). */
+  /** A gain, 0 (silent) to `MOST_VOLUME` (+12 dB); 1 is the take as recorded (src/core/volume.ts). */
   volume: number;
   /** -1 (left) to 1 (right). */
   pan: number;
@@ -82,6 +83,21 @@ export interface Track {
   reference?: true;
   /** Reverb, echo, EQ, compression, distortion and a filter on everything the track plays (src/core/effects.ts). Absent is none. */
   effects?: TrackEffects;
+  /** How the volume changes over the song, on top of `volume` (src/core/volume.ts). Absent is none. */
+  volumeLine?: VolumeLine;
+}
+
+/** A point on a track's volume line: `at` seconds on the timeline, `db` up or down from the track's volume. */
+export interface VolumePoint {
+  at: number;
+  db: number;
+}
+
+/** The points stay while it's off, so turning it back on brings back the line that was drawn. */
+export interface VolumeLine {
+  on: boolean;
+  /** By time; two at the same time make a jump. */
+  points: VolumePoint[];
 }
 
 export type ReverbKind = 'room' | 'hall' | 'plate' | 'cathedral';
@@ -274,8 +290,12 @@ export interface Settings {
   stresses: boolean;
   /** How the chord sheet shows chords: as written, as capo shapes, or as numbers (src/core/chords.ts). */
   chordView: ChordView;
-  /** Bring Share mix to a usual loudness (src/core/mixdown.ts `levelGain`). */
-  levelMix: boolean;
+  /** How loud Share mix comes out (src/core/mixdown.ts `masterPlan`). */
+  mixLoudness: MixLoudness;
+  /** Share mix as lossless audio (ALAC) rather than the smaller AAC. */
+  mixLossless: boolean;
+  /** How shared stems sound (src/core/mixdown.ts `stemsPlan`). */
+  stemSound: StemSound;
   /** How the song list is ordered (src/core/search.ts `sortSongs`). */
   songSort: SongSort;
   /** Text size in the performance view, as a multiple of the usual (src/core/perform.ts `PERFORM_SIZES`). */

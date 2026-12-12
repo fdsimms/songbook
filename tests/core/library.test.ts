@@ -112,6 +112,17 @@ describe('parseSettings', () => {
     });
   });
 
+  it('keeps how Share mix and stems come out', () => {
+    expect(parseSettings(JSON.stringify({ mixLoudness: 'loud', mixLossless: true, stemSound: 'dry' }))).toMatchObject({ mixLoudness: 'loud', mixLossless: true, stemSound: 'dry' });
+    expect(parseSettings(JSON.stringify({ mixLoudness: 'deafening', stemSound: 'wet' }))).toMatchObject({ mixLoudness: 'streaming', stemSound: 'mix' });
+  });
+
+  it('carries the old "Make the mix a usual loudness" switch over to the loudness', () => {
+    expect(parseSettings(JSON.stringify({ levelMix: false })).mixLoudness).toBe('asis');
+    expect(parseSettings(JSON.stringify({ levelMix: true })).mixLoudness).toBe('streaming');
+    expect(parseSettings(JSON.stringify({ levelMix: false, mixLoudness: 'loud' })).mixLoudness).toBe('loud');
+  });
+
   it('keeps how the app looks', () => {
     const appearance = { theme: 'dark', font: 'lora', randomFont: false, fontPool: ['lora'], lyricsFont: 'courier', textSize: 'large' };
     expect(parseSettings(JSON.stringify({ appearance })).appearance).toEqual(appearance);

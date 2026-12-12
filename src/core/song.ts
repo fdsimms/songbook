@@ -4,6 +4,7 @@ import { isCover, ownTakes } from './cover';
 import { parseEffects } from './effects';
 import { isSongColorKey, songColorOf } from './songColor';
 import { MIN_CLIP } from './timeline';
+import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
 
 /**
@@ -112,7 +113,7 @@ export function addTrack(song: Song, track: Track, now: Date): Song {
 export function editTrack(
   song: Song,
   trackId: string,
-  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects'>>,
+  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine'>>,
   now: Date,
 ): Song {
   return touched({ ...song, tracks: song.tracks.map((t) => (t.id === trackId ? { ...t, ...changes } : t)) }, now);
@@ -334,7 +335,7 @@ export function parseSong(text: string): Song {
     return {
       id: str(t.id),
       name: str(t.name, 'Track'),
-      volume: Math.min(1, Math.max(0, num(t.volume, 1))),
+      volume: Math.min(MOST_VOLUME, Math.max(0, num(t.volume, 1))),
       pan: Math.min(1, Math.max(-1, num(t.pan, 0))),
       muted: bool(t.muted),
       solo: bool(t.solo),
@@ -344,6 +345,7 @@ export function parseSong(text: string): Song {
         // A clip whose take is gone would play nothing; drop it rather than keep a hole.
         .filter((c) => c.id && takeIds.has(c.takeId)),
       ...(t.effects !== undefined ? { effects: parseEffects(t.effects) } : {}),
+      ...(parseVolumeLine(t.volumeLine) ? { volumeLine: parseVolumeLine(t.volumeLine) } : {}),
     };
   }).filter((t) => t.id);
   return {

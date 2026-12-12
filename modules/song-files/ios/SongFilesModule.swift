@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import Foundation
+import UIKit
 import WidgetKit
 
 /// The songs folder, read and written for src/native/files.ts (which implements `Files`,
@@ -206,6 +207,24 @@ public class SongFilesModule: Module {
       if let error = coordinationError ?? removeError { throw FileException("resolve \(path)", error) }
     }
 
+    /// Opens the share sheet with several files at once (stems), so AirDrop or Save to Files takes them
+    /// all together; React Native's own share sheet takes one. Resolves once the sheet is closed.
+    AsyncFunction("shareFiles") { (paths: [String], promise: Promise) in
+      guard let presenter = self.appContext?.utilities?.currentViewController() else {
+        promise.reject(NoScreenException())
+        return
+      }
+      let sheet = UIActivityViewController(activityItems: paths.map { URL(fileURLWithPath: $0) }, applicationActivities: nil)
+      sheet.completionWithItemsHandler = { _, _, _, _ in promise.resolve(nil) }
+      // On an iPad, and on the Mac, the sheet is a popover and needs somewhere to point.
+      if let popover = sheet.popoverPresentationController {
+        popover.sourceView = presenter.view
+        popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
+        popover.permittedArrowDirections = []
+      }
+      presenter.present(sheet, animated: true)
+    }.runOnQueue(.main)
+
     /// Makes sure a recording the other device made is on this one before the engine opens it.
     AsyncFunction("ensureDownloaded") { (path: String) throws in
       let url = URL(fileURLWithPath: path)
@@ -284,4 +303,8 @@ internal final class FileException: Exception {
   }
 
   override var reason: String { "Couldn't \(action): \(underlying.localizedDescription)" }
+}
+
+internal final class NoScreenException: Exception {
+  override var reason: String { "The share sheet couldn't be opened." }
 }

@@ -15,8 +15,11 @@ struct ClipRecord: Record {
 /// `...On` is true, so a record with only the first three fields plays the track as recorded.
 struct MixRecord: Record {
   @Field var trackId: String = ""
+  /// Up to src/core/volume.ts `MOST_VOLUME` (+12 dB): past 1 is louder than recorded.
   @Field var gain: Double = 1
   @Field var pan: Double = 0
+  /// src/core/volume.ts `nativeLine`: time and dB, point after point, in song time; empty for none.
+  @Field var volumeLine: [Double] = []
   @Field var reverbOn: Bool = false
   @Field var reverbPreset: String = "mediumRoom"
   @Field var reverbMix: Double = 0
@@ -44,8 +47,8 @@ struct MixRecord: Record {
 }
 
 /// One track's path to the output: its clips (and the microphone, when monitoring onto it) sum into
-/// `input`, then go through EQ, compression, distortion, the filter, echo and reverb, then `output` for its level and pan,
-/// into `destination` (the transport's music mixer, or an export's main mixer).
+/// `input`, then go through EQ, compression, distortion, the filter, echo and reverb, then `trim` and
+/// `output` for its level and pan, into `destination` (the transport's music mixer, or an export's main mixer).
 /// Every effect is always in place and bypassed while off, so turning one on while playing needs no
 /// change to the graph. `apply` only sets what it's given.
 final class TrackChain {
@@ -63,8 +66,16 @@ final class TrackChain {
   let filter = AVAudioUnitEQ(numberOfBands: 1)
   let echo = AVAudioUnitDelay()
   let reverb = AVAudioUnitReverb()
+  /// The part of the level above unity, as the EQ's overall gain with its one band off: a mixer's
+  /// volume stops at 1. Never bypassed. Unconfirmed without a build: that `globalGain` applies with
+  /// every band bypassed. If a volume past 0 dB sounds no louder, this is why.
+  let trim = AVAudioUnitEQ(numberOfBands: 1)
   let output = AVAudioMixerNode()
   private var preset: String?
+  /// The level and volume line as `apply` last set them, and the time the level was last set for.
+  private var gain: Double = 1
+  private var line: [Double] = []
+  private var levelAt: Double = 0
   private var distortionPreset: String?
   /// The filter's sweep as `apply` last set it: seconds per sweep (0 is still), and its top and bottom in Hz.
   private var sweepPeriod: Double = 0
@@ -73,8 +84,12 @@ final class TrackChain {
 
   /// Whether the filter is sweeping, so the transport has to move it as the timeline moves.
   var sweeping: Bool { !filter.bypass && sweepPeriod > 0 && sweepLow < sweepHigh }
+  /// Whether the track's volume follows a line, so the transport has to move it as the timeline moves.
+  var hasLine: Bool { line.count >= 2 }
+  /// Whether anything on the track changes with the timeline (`follow(at:)`).
+  var moving: Bool { sweeping || hasLine }
 
-  var nodes: [AVAudioNode] { [input, eq, compressor, distortion, filter, echo, reverb, output] }
+  var nodes: [AVAudioNode] { [input, eq, compressor, distortion, filter, echo, reverb, trim, output] }
 
   init(engine: AVAudioEngine, format: AVAudioFormat, destination: AVAudioNode) {
     for node in nodes { engine.attach(node) }
@@ -84,7 +99,8 @@ final class TrackChain {
     engine.connect(distortion, to: filter, format: format)
     engine.connect(filter, to: echo, format: format)
     engine.connect(echo, to: reverb, format: format)
-    engine.connect(reverb, to: output, format: format)
+    engine.connect(reverb, to: trim, format: format)
+    engine.connect(trim, to: output, format: format)
     engine.connect(output, to: destination, format: format)
     // The low cut, then bass and treble shelves.
     eq.bands[0].filterType = .highPass
@@ -99,6 +115,9 @@ final class TrackChain {
     filter.bands[0].bypass = false
     distortion.bypass = true
     filter.bypass = true
+    trim.bands[0].bypass = true
+    trim.bypass = false
+    trim.globalGain = 0
   }
 
   func detach(from engine: AVAudioEngine) {
@@ -106,7 +125,9 @@ final class TrackChain {
   }
 
   func apply(_ m: MixRecord) {
-    output.outputVolume = Float(max(0, min(1, m.gain)))
+    gain = max(0, m.gain)
+    line = m.volumeLine.count % 2 == 0 ? m.volumeLine : []
+    level(at: levelAt)
     output.pan = Float(max(-1, min(1, m.pan)))
 
     eq.bypass = !m.eqOn
@@ -175,6 +196,43 @@ final class TrackChain {
     filter.bands[0].frequency = Float(sweepLow * pow(sweepHigh / sweepLow, position))
   }
 
+  /// Moves whatever follows the timeline (a sweeping filter, the volume line) to timeline time `t`.
+  func follow(at t: Double) {
+    sweep(at: t)
+    if hasLine { level(at: t) }
+  }
+
+  /// Sets the level for timeline time `t`: the track's gain times its volume line there, the part up
+  /// to 1 on the mixer and the rest on `trim`, up to +24 dB in all.
+  func level(at t: Double) {
+    levelAt = t
+    let g = max(0, min(pow(10, 24.0 / 20), gain * pow(10, Self.lineDb(line, at: t) / 20)))
+    if g <= 1 {
+      output.outputVolume = Float(g)
+      if trim.globalGain != 0 { trim.globalGain = 0 }
+    } else {
+      output.outputVolume = 1
+      trim.globalGain = Float(20 * log10(g))
+    }
+  }
+
+  /// The line's dB at timeline time `t`, from its points (time, dB, time, dB...): the same formula as
+  /// src/core/volume.ts `lineDbAt` (flat before the first point and after the last, straight in dB
+  /// between); change one, change the other.
+  static func lineDb(_ line: [Double], at t: Double) -> Double {
+    let n = line.count / 2
+    guard n > 0 else { return 0 }
+    if t <= line[0] { return line[1] }
+    for i in 1..<n {
+      let bAt = line[2 * i]
+      if t < bAt {
+        let aAt = line[2 * i - 2], aDb = line[2 * i - 1], bDb = line[2 * i + 1]
+        return aDb + (bDb - aDb) * (t - aAt) / (bAt - aAt)
+      }
+    }
+    return line[2 * n - 1]
+  }
+
   /// Picked from Apple's preset names, not by ear (src/core/effects.ts `DISTORTION_PRESET` says which is which).
   static func distortionPreset(_ name: String) -> AVAudioUnitDistortionPreset {
     switch name {
@@ -198,6 +256,84 @@ struct SegmentRecord: Record {
   @Field var length: Double = 0
   @Field var gainFrom: Double = 1
   @Field var gainTo: Double = 1
+}
+
+/// What happens to the whole mix, from src/core/mixdown.ts `masterPlan`: `preGain` dB into Apple's peak
+/// limiter (which stops at full scale) when `limiter` is on, then every sample scaled by `gain`.
+struct MasterRecord: Record {
+  @Field var limiter: Bool = false
+  @Field var preGain: Double = 0
+  @Field var gain: Double = 1
+}
+
+/// Measures a render as it goes, for src/core/loudness.ts: the loudest sample, the mean square of
+/// every 100 ms after BS.1770's K-weighting (the two biquads `kWeights` gives, b0 b1 b2 a1 a2 each),
+/// summed over the channels, and the true peak: the loudest the wave gets between samples too, found by
+/// running each of `truePeak`'s four phases (`truePeakFilter`, newest sample first) over the last
+/// samples. A last stretch shorter than 100 ms is left out, as the standard does.
+final class LoudnessMeter {
+  private let coefficients: [Double]
+  private let perBlock: Int
+  private let oversample: [Double]
+  private let taps: Int
+  /// Each channel's two filters' state: x1, x2, y1, y2 for the shelf, then for the high-pass.
+  private var state: [[Double]] = []
+  /// Each channel's last `taps` samples, as a ring that `ringAt` writes next.
+  private var ring: [[Double]] = []
+  private var ringAt = 0
+  private var sum: Double = 0
+  private var filled = 0
+  private(set) var peak: Float = 0
+  private(set) var truePeak: Double = 0
+  private(set) var blocks: [Double] = []
+
+  init(kWeights: [Double], truePeak filter: [Double], rate: Double) {
+    coefficients = kWeights.count == 10 ? kWeights : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0]
+    perBlock = max(1, Int(rate * 0.1))
+    oversample = filter.count % 4 == 0 ? filter : []
+    taps = oversample.count / 4
+  }
+
+  func add(_ buffer: AVAudioPCMBuffer) {
+    guard let data = buffer.floatChannelData else { return }
+    let channels = Int(buffer.format.channelCount)
+    while state.count < channels { state.append([Double](repeating: 0, count: 8)) }
+    while ring.count < channels { ring.append([Double](repeating: 0, count: max(1, taps))) }
+    let c = coefficients
+    for i in 0..<Int(buffer.frameLength) {
+      var square: Double = 0
+      for ch in 0..<channels {
+        let x = data[ch][i]
+        peak = max(peak, abs(x))
+        if taps > 0 {
+          ring[ch][ringAt] = Double(x)
+          for p in 0..<4 {
+            var y: Double = 0
+            for k in 0..<taps { y += oversample[p * taps + k] * ring[ch][(ringAt - k + taps) % taps] }
+            truePeak = max(truePeak, abs(y))
+          }
+        }
+        var st = state[ch]
+        let x0 = Double(x)
+        let y0 = c[0] * x0 + c[1] * st[0] + c[2] * st[1] - c[3] * st[2] - c[4] * st[3]
+        st[1] = st[0]; st[0] = x0; st[3] = st[2]; st[2] = y0
+        let z0 = c[5] * y0 + c[6] * st[4] + c[7] * st[5] - c[8] * st[6] - c[9] * st[7]
+        st[5] = st[4]; st[4] = y0; st[7] = st[6]; st[6] = z0
+        state[ch] = st
+        square += z0 * z0
+      }
+      if taps > 0 { ringAt = (ringAt + 1) % taps }
+      sum += square
+      filled += 1
+      if filled == perBlock {
+        blocks.append(sum / Double(perBlock))
+        sum = 0
+        filled = 0
+      }
+    }
+  }
+
+  var report: [String: Any] { ["peak": Double(peak), "truePeak": max(truePeak, Double(peak)), "blocks": blocks] }
 }
 
 struct ClickRecord: Record {
@@ -265,7 +401,7 @@ public class SongAudioModule: Module {
   private static let tunerWindow = 2048
 
   private var observers: [NSObjectProtocol] = []
-  /// Moves sweeping filters along with the timeline while the transport runs, 100 times a second.
+  /// Moves sweeping filters and volume lines along with the timeline while the transport runs, 100 times a second.
   private var sweepTimer: Timer?
   /// The section looping now (`setSweepLoop`), so a filter sweep follows song time round it the way the
   /// music does (src/core/loop.ts `loopTime`), not the run time of the unrolled passes. 0 long is none.
@@ -424,24 +560,20 @@ public class SongAudioModule: Module {
     }
 
     /// Mixes the segments of the clips (with their fades, as `play` takes them) down to one stereo file
-    /// named `name`.m4a in the temporary folder, faster than real time, and returns its path. Uses an
-    /// engine of its own, so playback isn't disturbed.
-    /// `gain` scales the whole mix (src/core/mixdown.ts `levelGain`). With `lossless` the file is ALAC
-    /// instead of AAC, for a mix that becomes a take of its own (merging tracks).
-    AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], gain: Double, lossless: Bool) throws -> String in
-      try Self.exportMix(clips: clips, mix: mix, length: length, name: name, segments: segments, gain: gain, lossless: lossless)
+    /// named `name` in the temporary folder, faster than real time, and returns its path with what was
+    /// written measured (`LoudnessMeter`). Uses an engine of its own, so playback isn't disturbed.
+    /// `master` is the gain and limiter on the whole mix (src/core/mixdown.ts `masterPlan`). `format` is
+    /// "aac" or "lossless" (ALAC, for a mix that becomes a take of its own) in an .m4a, or "wav", 32-bit
+    /// float, for stems.
+    AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double], from: Double) throws -> [String: Any] in
+      try Self.exportMix(clips: clips, mix: mix, length: length, name: name, segments: segments, master: master, format: format, kWeights: kWeights, truePeak: truePeak, from: from)
     }
 
-    /// The loudest sample the same mix would have, without writing it: what `levelGain` needs.
-    AsyncFunction("measureMix") { (clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord]) throws -> Double in
-      var peak: Float = 0
-      try Self.renderMix(clips: clips, mix: mix, length: length, segments: segments) { buffer in
-        guard let data = buffer.floatChannelData else { return }
-        for ch in 0..<Int(buffer.format.channelCount) {
-          for i in 0..<Int(buffer.frameLength) { peak = max(peak, abs(data[ch][i])) }
-        }
-      }
-      return Double(peak)
+    /// The same mix measured without writing it: its loudest sample and loudness, for `masterPlan`.
+    AsyncFunction("measure") { (clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord], master: MasterRecord, kWeights: [Double], truePeak: [Double], from: Double) throws -> [String: Any] in
+      let meter = LoudnessMeter(kWeights: kWeights, truePeak: truePeak, rate: Self.exportRate)
+      try Self.renderMix(clips: clips, mix: mix, length: length, segments: segments, master: master, from: from) { meter.add($0) }
+      return meter.report
     }
 
     /// Starts sending the microphone to JS for the tuner. Not while the transport runs.
@@ -638,14 +770,14 @@ public class SongAudioModule: Module {
 
   // MARK: - Filter sweeps
 
-  /// Sets every sweeping filter for where the timeline is now: in song time, so in a loop each pass
-  /// sweeps the way that part of the song does when it plays straight through.
+  /// Sets every sweeping filter and volume line for where the timeline is now: in song time, so in a
+  /// loop each pass sounds the way that part of the song does when it plays straight through.
   private func moveSweeps() {
     var t = position()
     if sweepLoopLength > 0, t >= sweepLoopStart {
       t = sweepLoopStart + fmod(t - sweepLoopStart, sweepLoopLength)
     }
-    for (_, chain) in chains { chain.sweep(at: t) }
+    for (_, chain) in chains where chain.moving { chain.follow(at: t) }
   }
 
   private func startSweeps() {
@@ -1047,22 +1179,44 @@ public class SongAudioModule: Module {
   // MARK: - Export
 
   /// Mixes the segments as playback would and hands each rendered buffer to `each`, in order, through
-  /// `length` seconds. Uses an engine of its own, so playback isn't disturbed.
-  static func renderMix(clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord], each: (AVAudioPCMBuffer) throws -> Void) throws {
+  /// `length` seconds. Uses an engine of its own, so playback isn't disturbed. Render time 0 is song time
+  /// `from`, for filter sweeps and volume lines.
+  static func renderMix(clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord], master: MasterRecord, from: Double, each: (AVAudioPCMBuffer) throws -> Void) throws {
     let rate = exportRate
     guard length > 0, let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else { throw NothingToExportException() }
     let engine = AVAudioEngine()
     // Manual rendering has to be on before anything is connected, so the graph takes its format.
     try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
 
+    // The whole mix goes through Apple's peak limiter, bypassed unless the plan turns it on. Its
+    // parameters (AudioUnitParameters.h): 0 attack and 1 decay (seconds), 2 pre-gain (dB).
+    let bus = AVAudioMixerNode()
+    let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+      componentType: kAudioUnitType_Effect,
+      componentSubType: kAudioUnitSubType_PeakLimiter,
+      componentManufacturer: kAudioUnitManufacturer_Apple,
+      componentFlags: 0,
+      componentFlagsMask: 0
+    ))
+    engine.attach(bus)
+    engine.attach(limiter)
+    engine.connect(bus, to: limiter, format: format)
+    engine.connect(limiter, to: engine.mainMixerNode, format: format)
+    limiter.bypass = !master.limiter
+    AudioUnitSetParameter(limiter.audioUnit, AudioUnitParameterID(kLimiterParam_AttackTime), kAudioUnitScope_Global, 0, 0.005, 0)
+    AudioUnitSetParameter(limiter.audioUnit, AudioUnitParameterID(kLimiterParam_DecayTime), kAudioUnitScope_Global, 0, 0.06, 0)
+    AudioUnitSetParameter(limiter.audioUnit, AudioUnitParameterID(kLimiterParam_PreGain), kAudioUnitScope_Global, 0, AudioUnitParameterValue(max(-40, min(40, master.preGain))), 0)
+    let scale = Float(master.gain)
+
     // The same chain per track as playback, so a mix sounds like what was heard.
     var mixers: [String: AVAudioMixerNode] = [:]
-    var sweeping: [TrackChain] = []
+    var moving: [TrackChain] = []
     for m in mix {
-      let chain = TrackChain(engine: engine, format: format, destination: engine.mainMixerNode)
+      let chain = TrackChain(engine: engine, format: format, destination: bus)
       chain.apply(m)
+      chain.follow(at: from)
       mixers[m.trackId] = chain.input
-      if chain.sweeping { sweeping.append(chain) }
+      if chain.moving { moving.append(chain) }
     }
     // One player per clip, as in playback, and the same segments queued on them from time 0.
     var players: [AVAudioPlayerNode] = []
@@ -1098,16 +1252,21 @@ public class SongAudioModule: Module {
     // Offline rendering has no live input, so a render that produces nothing shouldn't repeat; stop
     // rather than spin if it does.
     var stalls = 0
-    // A sweeping filter is moved between pieces of the render, so the pieces are kept to about 10 ms
-    // (as often as playback moves it) rather than the 85 ms a full buffer holds.
-    let piece = sweeping.isEmpty ? AVAudioFramePosition(buffer.frameCapacity) : min(AVAudioFramePosition(buffer.frameCapacity), 480)
+    // A sweeping filter or a volume line is moved between pieces of the render, so the pieces are kept
+    // to about 10 ms (as often as playback moves them) rather than the 85 ms a full buffer holds.
+    let piece = moving.isEmpty ? AVAudioFramePosition(buffer.frameCapacity) : min(AVAudioFramePosition(buffer.frameCapacity), 480)
     while engine.manualRenderingSampleTime < total {
       let left = total - engine.manualRenderingSampleTime
       let frames = AVAudioFrameCount(min(piece, left))
-      let t = Double(engine.manualRenderingSampleTime) / rate
-      for chain in sweeping { chain.sweep(at: t) }
+      let t = from + Double(engine.manualRenderingSampleTime) / rate
+      for chain in moving { chain.follow(at: t) }
       switch try engine.renderOffline(frames, to: buffer) {
       case .success:
+        if scale != 1, let data = buffer.floatChannelData {
+          for ch in 0..<Int(buffer.format.channelCount) {
+            for i in 0..<Int(buffer.frameLength) { data[ch][i] *= scale }
+          }
+        }
         try each(buffer)
       case .insufficientDataFromInputNode, .cannotDoInCurrentContext:
         stalls += 1
@@ -1120,37 +1279,51 @@ public class SongAudioModule: Module {
     }
   }
 
+  /// modules/song-audio/index.ts `EXPORT_RATE`: change one, change the other.
   static let exportRate = 48000.0
 
-  static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], gain: Double, lossless: Bool) throws -> String {
+  static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double], from: Double) throws -> [String: Any] {
     let folder = (NSTemporaryDirectory() as NSString).appendingPathComponent("Exports")
     try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-    let path = (folder as NSString).appendingPathComponent("\(name).m4a")
+    let path = (folder as NSString).appendingPathComponent(format == "wav" ? "\(name).wav" : "\(name).m4a")
     try? FileManager.default.removeItem(atPath: path)
-    let settings: [String: Any] = lossless
-      ? [
+    let settings: [String: Any]
+    switch format {
+    case "wav":
+      // Float, so a stem louder than full scale is kept whole rather than clipped.
+      settings = [
+        AVFormatIDKey: kAudioFormatLinearPCM,
+        AVSampleRateKey: exportRate,
+        AVNumberOfChannelsKey: 2,
+        AVLinearPCMBitDepthKey: 32,
+        AVLinearPCMIsFloatKey: true,
+        AVLinearPCMIsBigEndianKey: false,
+        AVLinearPCMIsNonInterleaved: false,
+      ]
+    case "lossless":
+      settings = [
         AVFormatIDKey: kAudioFormatAppleLossless,
         AVSampleRateKey: exportRate,
         AVNumberOfChannelsKey: 2,
         AVEncoderBitDepthHintKey: 24,
       ]
-      : [
+    default:
+      settings = [
         AVFormatIDKey: kAudioFormatMPEG4AAC,
         AVSampleRateKey: exportRate,
         AVNumberOfChannelsKey: 2,
         AVEncoderBitRateKey: 256_000,
       ]
+    }
     let out = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
-    let scale = Float(gain)
-    try renderMix(clips: clips, mix: mix, length: length, segments: segments) { buffer in
-      if scale != 1, let data = buffer.floatChannelData {
-        for ch in 0..<Int(buffer.format.channelCount) {
-          for i in 0..<Int(buffer.frameLength) { data[ch][i] *= scale }
-        }
-      }
+    let meter = LoudnessMeter(kWeights: kWeights, truePeak: truePeak, rate: exportRate)
+    try renderMix(clips: clips, mix: mix, length: length, segments: segments, master: master, from: from) { buffer in
+      meter.add(buffer)
       try out.write(from: buffer)
     }
-    return path
+    var result = meter.report
+    result["path"] = path
+    return result
   }
 
   static func routeReport() -> [String: Any] {

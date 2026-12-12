@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MOST_VOLUME } from '../../src/core/volume';
 import {
   addTake,
   clipsUsingTake,
@@ -96,6 +97,21 @@ describe('layerAlongside', () => {
 });
 
 describe('parseSong', () => {
+  it('reads a volume line and a volume past 0 dB, and leaves off a line of no points that is off', () => {
+    const s = parseSong(
+      JSON.stringify({
+        id: 'x',
+        tracks: [
+          { id: 'a', volume: 2, clips: [], volumeLine: { on: true, points: [{ at: 4, db: -3 }, { at: 1, db: 2 }, { at: 'x', db: 1 }] } },
+          { id: 'b', clips: [], volumeLine: { on: false, points: [] } },
+        ],
+      }),
+    );
+    expect(s.tracks[0].volume).toBe(2);
+    expect(s.tracks[0].volumeLine).toEqual({ on: true, points: [{ at: 1, db: 2 }, { at: 4, db: -3 }] });
+    expect(s.tracks[1].volumeLine).toBeUndefined();
+  });
+
   it('reads back what was written', () => {
     let s = addTake(newSong('A', NOW), take('a'), NOW);
     s = takeToNewTrack(editSong(s, { bpm: 92, key: 'G', tags: ['love'] }, NOW), 'a', NOW);
@@ -116,7 +132,8 @@ describe('parseSong', () => {
     expect(s.status).toBe('idea');
     expect(s.bpm).toBeNull();
     expect(s.takes).toEqual([{ id: 't', file: 'audio/t.m4a', name: 'Take', duration: 0, recordedAt: s.createdAt, starred: false, note: '' }]);
-    expect(s.tracks[0].volume).toBe(1);
+    // Past +12 dB is as loud as a track goes.
+    expect(s.tracks[0].volume).toBe(MOST_VOLUME);
     expect(s.tracks[0].clips.map((c) => c.id)).toEqual(['c1']);
   });
 

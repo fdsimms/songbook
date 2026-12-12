@@ -3,19 +3,18 @@ import { useIsFocused } from 'expo-router';
 import { Alert, PanResponder, Platform, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { newId } from '../../core/id';
-import { failureText } from '../../core/failure';
 import { addSection, newSection } from '../../core/loop';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, removeTrack, replaceClip } from '../../core/song';
 import { barBeat, fadesOf, formatTenths, formatTime, moveClip, rulerStep, setFade, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
-import { shareMix, shareSection } from '../../state/share';
-import { ShareMixButton, type SharePick } from './ShareMixButton';
 import { MergePanel } from './MergePanel';
+import { SharePanel } from './SharePanel';
+import { VolumeControls, VolumeLineLane, withPointAdded } from './VolumeLine';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Field, Icon, IconButton, NudgeRow, PanelHeader, Slider, Stepper, tap } from '../kit';
+import { Body, Button, Card, Field, Icon, IconButton, NudgeRow, PanelHeader, pressPosition, Slider, Stepper, tap } from '../kit';
 import type { SFSymbol } from 'expo-symbols';
 import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
@@ -73,21 +72,8 @@ export function LayersPane({
   const scrollX = useRef(0);
   const recordFrom = useRef(0);
   const [sharing, setSharing] = useState(false);
-  const [shareNote, setShareNote] = useState<string | null>(null);
-
-  async function share(pick: SharePick) {
-    if (!storage) return;
-    setSharing(true);
-    setShareNote(null);
-    try {
-      const result = pick ? await shareSection(song, pick.section, pick.label, storage, settings) : await shareMix(song, storage, settings);
-      if (!result.ok) setShareNote(result.reason);
-    } catch (e) {
-      setShareNote(failureText("Couldn't make the mix.", e));
-    } finally {
-      setSharing(false);
-    }
-  }
+  // The point picked on the open track's volume line (src/ui/song/VolumeLine.tsx).
+  const [point, setPoint] = useState<number | null>(null);
 
   const recording = transport.mode === 'recording';
   const running = transport.mode !== 'stopped';
@@ -117,6 +103,7 @@ export function LayersPane({
   const selectedClip = selection?.kind === 'clip' ? song.tracks.flatMap((t) => t.clips).find((cl) => cl.id === selection.id) ?? null : null;
   const selectedTrack = selection?.kind === 'track' ? song.tracks.find((t) => t.id === selection.id) ?? null : null;
   const selectedSection = selection?.kind === 'section' ? song.sections.find((s) => s.id === selection.id) ?? null : null;
+  useEffect(() => setPoint(null), [selectedTrack?.id]);
 
   function startRecording() {
     recordFrom.current = loopSection ? loopSection.start : transport.position;
@@ -153,7 +140,7 @@ export function LayersPane({
               disabled={running}
               onPress={() => change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true })}
             />
-            <ShareMixButton sections={song.sections} busy={sharing} disabled={running || song.tracks.length === 0} onShare={(pick) => void share(pick)} />
+            <Button title="Share" icon="square.and.arrow.up" small disabled={song.tracks.length === 0} onPress={() => setSharing((s) => !s)} />
           </View>
           <Stepper
             compact
@@ -164,7 +151,11 @@ export function LayersPane({
           />
         </View>
 
-        {shareNote ? <Body style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}>{shareNote}</Body> : null}
+        {sharing ? (
+          <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}>
+            <SharePanel song={song} storage={storage} settings={settings} updateSettings={updateSettings} disabled={running} onClose={() => setSharing(false)} />
+          </View>
+        ) : null}
         <View style={{ flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
           {/* Track names and their buttons, beside the scrolling timeline. */}
           <View style={{ width: HEADER_W, borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
@@ -227,7 +218,8 @@ export function LayersPane({
                   accessibilityLabel={track ? `${track.name} timeline` : 'New track timeline'}
                   onPress={(e) => {
                     if (justDragged()) return;
-                    if (!running) transport.setPosition(e.nativeEvent.locationX / pps);
+                    const x = pressPosition(e).x;
+                    if (!running && Number.isFinite(x)) transport.setPosition(x / pps);
                     setSelection(null);
                   }}
                   style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: index % 2 ? c.bg : c.surface }}
@@ -251,6 +243,24 @@ export function LayersPane({
                         />
                       ))
                     : null}
+                  {track?.volumeLine?.on ? (
+                    <VolumeLineLane
+                      line={track.volumeLine}
+                      pps={pps}
+                      width={width}
+                      height={ROW_H}
+                      color={trackColors[index % trackColors.length]}
+                      editing={selectedTrack?.id === track.id && !recording}
+                      picked={selectedTrack?.id === track.id ? point : null}
+                      onPick={setPoint}
+                      onAdd={(at, db) => {
+                        const added = withPointAdded(track.volumeLine!, at, db);
+                        if (added.index === null) return;
+                        change((s) => editTrack(s, track.id, { volumeLine: added.line }, new Date()), { now: true });
+                        setPoint(added.index);
+                      }}
+                    />
+                  ) : null}
                   {recording && (transport.recordingTrack === (track?.id ?? 'new')) ? (
                     <View
                       pointerEvents="none"
@@ -295,6 +305,9 @@ export function LayersPane({
               onDone={() => setSelection(null)}
               onMerge={song.tracks.length > 1 ? () => setSelection({ kind: 'merge', id: selectedTrack.id }) : undefined}
               disabled={running}
+              position={transport.position}
+              point={point}
+              onPoint={setPoint}
             />
           ) : selection?.kind === 'merge' ? (
             <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
@@ -491,7 +504,10 @@ function Ruler({ width, pps, onSeek }: { width: number; pps: number; onSeek: (t:
   return (
     <Pressable
       accessibilityLabel="Timeline ruler. Tap to move the playhead."
-      onPress={(e) => onSeek(e.nativeEvent.locationX / pps)}
+      onPress={(e) => {
+        const x = pressPosition(e).x;
+        if (Number.isFinite(x)) onSeek(x / pps);
+      }}
       style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.surface }}
     >
       {marks.map((t) => (
@@ -767,6 +783,9 @@ function TrackPanel({
   onDone,
   onMerge,
   disabled,
+  position,
+  point,
+  onPoint,
 }: {
   track: Track;
   bpm: number | null;
@@ -775,11 +794,13 @@ function TrackPanel({
   onDone: () => void;
   onMerge?: () => void;
   disabled: boolean;
+  /** The playhead, where a new volume line's first point goes. */
+  position: number;
+  point: number | null;
+  onPoint: (index: number | null) => void;
 }) {
   const c = useColors();
-  const [volume, setVolume] = useState(track.volume);
   const [pan, setPan] = useState(track.pan);
-  useEffect(() => setVolume(track.volume), [track.volume]);
   useEffect(() => setPan(track.pan), [track.pan]);
   const edit = (changes: Parameters<typeof editTrack>[2]) => change((s) => editTrack(s, track.id, changes, new Date()));
 
@@ -799,13 +820,7 @@ function TrackPanel({
     <Card style={{ padding: space.lg, gap: space.lg }}>
       <PanelHeader kind="Track" title={track.name} onClose={onDone} />
       <Field label="Name" value={track.name} onChangeText={(name) => edit({ name })} />
-      <View style={{ gap: space.xs }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Volume</Text>
-          <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{Math.round(volume * 100)}%</Text>
-        </View>
-        <Slider label="Volume" value={volume} onChange={setVolume} onDone={(v) => edit({ volume: v })} />
-      </View>
+      <VolumeControls track={track} position={position} picked={point} onPick={onPoint} edit={edit} disabled={disabled} />
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Left and right</Text>

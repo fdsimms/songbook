@@ -24,6 +24,10 @@ synth.
 - **Layers** put takes on tracks along a timeline. Record a new layer while the others play, with a
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
   volume and left/right, and move, trim (drag an edge), fade in and out, or split a clip.
+- **Volume** in dB, from silent up to +12 dB, so a quiet take can be brought up past how it was
+  recorded. Turn on **Change over the song** to draw a volume line on the track's lane: tap to add a
+  point, tap one to move it or change its level. It plays as drawn, in playback, Share mix, stems and
+  Merge tracks.
 - **Effects** on a track: reverb (room, hall, plate or cathedral), echo timed to the song's tempo, EQ
   (bass, treble and a low cut for rumble), compression, distortion (fuzz, lo-fi, radio or robot) and a
   synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song. They never change the recordings, and
@@ -51,7 +55,12 @@ synth.
   Screen control, the Action button, Shortcuts and Siri ("Record an idea in Tinpan") open Scraps
   recording, so a quick idea doesn't need a song yet.
 - **Share** a whole song mixed down to one .m4a (mute and solo included), or a single take as recorded.
-  The mix is brought to a usual loudness unless that's off in Settings.
+  The mix can be left as mixed or brought to a streaming loudness (about -14 LUFS) or louder (about -9),
+  with a limiter holding the true peak (between samples too) at -1 dBTP, and says how loud it came out.
+- **Stems**: each track as its own 32-bit float WAV, all starting at the song's start, as they sound in
+  the mix or as recorded, sent together in one share sheet for finishing in another app.
+- **Alarm sound**: one section as a clip of up to 29 seconds that fades out at its end, at the mix's
+  loudness, to share to dundundun as an alarm sound.
 - **Tuner**: a chromatic tuner for a guitar or a voice, in the song screen's More menu.
 - **Hear yourself** in wired headphones while recording, when that's on in Settings.
 - **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start
