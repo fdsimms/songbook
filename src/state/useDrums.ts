@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { SongAudio } from '../../modules/song-audio';
-import { drumPlan, drumsPlaced, drumTake, drumTakeId, placeDrums, renderDrums, type DrumPlan } from '../core/drums';
+import { clearDrums, drumPlan, drumsPlaced, drumTake, drumTakeId, placeDrums, renderDrums, type DrumPlan } from '../core/drums';
 import { errorDetail } from '../core/failure';
 import { pcmToBase64 } from '../core/pcm';
 import { OUTPUT_RATE } from '../core/synth';
@@ -66,8 +66,10 @@ export function useDrums(song: Song | null, change: Change, storage: Storage | n
     () =>
       (song?.tracks ?? [])
         .flatMap((t) => {
-          const plan = song ? drumPlan(song, t) : null;
-          if (!song || !plan) return [];
+          if (!song || !t.drums) return [];
+          const plan = drumPlan(song, t);
+          // Drums that can't be made now (no tempo) are taken off rather than left playing out of date.
+          if (!plan) return t.clips.length > 0 ? [`${t.id}::clear`] : [];
           const placed = drumsPlaced(song, t, plan);
           return placed && present.current.has(plan.key) ? [] : [`${t.id}:${plan.key}:${placed ? 'check' : 'make'}`];
         })
@@ -88,8 +90,15 @@ export function useDrums(song: Song | null, change: Change, storage: Storage | n
         await storage.library.cleanDrums(opened).catch(() => undefined);
       }
       for (const item of work ? work.split(',') : []) {
-        const [trackId, key] = item.split(':');
+        const [trackId, key, what] = item.split(':');
         if (stopped) return;
+        if (what === 'clear') {
+          change((s) => {
+            const t = s.tracks.find((x) => x.id === trackId);
+            return t && !drumPlan(s, t) ? clearDrums(s, trackId, new Date()) : s;
+          }, { now: true, history: false });
+          continue;
+        }
         const now = latest.current;
         const track = now?.tracks.find((t) => t.id === trackId);
         const plan = now && track ? drumPlan(now, track) : null;

@@ -262,6 +262,13 @@ export function placeDrums(song: Song, trackId: string, take: Take, now: Date): 
   return withoutUnusedDrums({ ...song, takes, tracks, updatedAt: now.toISOString() });
 }
 
+/** A Drums track gone quiet: its drums can't be made (`drumsRefusal`), so the ones it had are out of date. Its beats are kept. */
+export function clearDrums(song: Song, trackId: string, now: Date): Song {
+  if (!song.tracks.some((t) => t.id === trackId && t.drums && t.clips.length > 0)) return song;
+  const tracks = song.tracks.map((t) => (t.id === trackId ? { ...t, clips: [] } : t));
+  return withoutUnusedDrums({ ...song, tracks, updatedAt: now.toISOString() });
+}
+
 /** The song without drum takes that no clip plays: they're made from beats, so there's nothing to keep. Their files go when the song is next opened (`Library.cleanDrums`). */
 export function withoutUnusedDrums(song: Song): Song {
   const used = new Set(song.tracks.flatMap((t) => t.clips.map((c) => c.takeId)));

@@ -5,6 +5,7 @@ import {
   STARTER_BEATS,
   STARTER_FILL,
   beatFor,
+  clearDrums,
   cycleStep,
   drumBars,
   drumHits,
@@ -189,6 +190,15 @@ describe('placing the drums', () => {
     expect(s.takes).toHaveLength(1);
     expect(ownTakes(s)).toEqual([]);
     expect(removeTrack(s, track.id, NOW).takes).toEqual([]);
+  });
+
+  it('takes the drums off a track whose drums can no longer be made, keeping its beats', () => {
+    let { s, track } = withDrums(song());
+    const plan = drumPlan(s, track)!;
+    s = placeDrums(s, track.id, drumTake(plan, 'drums/x.m4a', NOW), NOW);
+    const cleared = clearDrums(editSong(s, { bpm: null }, NOW), track.id, NOW);
+    expect(cleared.tracks.find((t) => t.id === track.id)).toMatchObject({ clips: [], drums: track.drums });
+    expect(cleared.takes).toEqual([]);
   });
 
   it('leaves a song with no unused drums as it is', () => {
