@@ -23,7 +23,7 @@ import { radius, size, space, tabular, trackColors, useColors, weight } from '..
 import { Waveform } from '../Waveform';
 import { TrackEffectsEditor } from './Effects';
 import { TrackPitchCorrection } from './PitchCorrection';
-import { TrackPlugins } from './Plugins';
+import { TrackPlugins, type PluginPlayback } from './Plugins';
 import { hasEffects } from '../../core/effects';
 import { canTune } from '../../core/tune';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
@@ -368,6 +368,7 @@ export function LayersPane({
               position={transport.position}
               point={point}
               onPoint={setPoint}
+              playback={{ play: () => void (running || transport.playSong(undefined, loopSection)), stop: () => void transport.stop() }}
             />
             </View>
           ) : selection?.kind === 'songReverb' ? (
@@ -868,6 +869,7 @@ function TrackPanel({
   position,
   point,
   onPoint,
+  playback,
 }: {
   song: Song;
   storage: Storage | null;
@@ -883,6 +885,8 @@ function TrackPanel({
   position: number;
   point: number | null;
   onPoint: (index: number | null) => void;
+  /** Play and Stop for a plugin's controls sheet, the same as the Space key. */
+  playback: PluginPlayback;
 }) {
   const c = useColors();
   const [pan, setPan] = useState(track.pan);
@@ -921,7 +925,7 @@ function TrackPanel({
         first={
           <>
             {canTune(track) ? <TrackPitchCorrection track={track} songKey={songKey} onChange={(tune) => edit({ tune })} /> : null}
-            <TrackPlugins song={song} track={track} storage={storage} change={change} />
+            <TrackPlugins song={song} track={track} storage={storage} change={change} playback={playback} />
           </>
         }
       />

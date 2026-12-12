@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { SongAudio, type NativePluginDetails } from '../../../modules/song-audio';
 import { errorDetail, failureText } from '../../core/failure';
@@ -30,7 +30,25 @@ import { radius, size, space, useColors, weight } from '../theme';
  * and Remove; and Add a plugin, which lists what's installed. A plugin this device doesn't have says so
  * and keeps its settings.
  */
-export function TrackPlugins({ song, track, storage, change }: { song: Song; track: Track; storage: Storage | null; change: Change }) {
+/** Starting and stopping the song from a plugin's controls sheet, so a change can be heard as it's made. */
+export interface PluginPlayback {
+  play(): void;
+  stop(): void;
+}
+
+export function TrackPlugins({
+  song,
+  track,
+  storage,
+  change,
+  playback,
+}: {
+  song: Song;
+  track: Track;
+  storage: Storage | null;
+  change: Change;
+  playback: PluginPlayback;
+}) {
   const c = useColors();
   const plugins = pluginsOf(track);
   const installed = useInstalledPlugins();
@@ -72,6 +90,7 @@ export function TrackPlugins({ song, track, storage, change }: { song: Song; tra
           open={openId === p.id}
           onOpen={(open) => setOpenId(open ? p.id : null)}
           editPlugins={editPlugins}
+          playback={playback}
         />
       ))}
       {unavailable ? null : picking ? (
@@ -147,6 +166,7 @@ function PluginCard({
   open,
   onOpen,
   editPlugins,
+  playback,
 }: {
   song: Song;
   track: Track;
@@ -159,8 +179,12 @@ function PluginCard({
   open: boolean;
   onOpen: (open: boolean) => void;
   editPlugins: (fn: (list: TrackPlugin[]) => TrackPlugin[]) => void;
+  playback: PluginPlayback;
 }) {
   const c = useColors();
+  // The sheet stays open across renders: its button reaches the playback as it is now, not as it was.
+  const playbackNow = useRef(playback);
+  playbackNow.current = playback;
   const failure = usePluginFailure(track.id, plugin.id);
   const status = pluginStatus(plugin, installed, failure, false);
   const notice = pluginNotice(plugin, status, track.name, deviceName());
@@ -195,7 +219,8 @@ function PluginCard({
     setMessage(null);
     try {
       const native = enginePlugin(song.id, plugin, storage);
-      const temp = await engine.showPlugin(track.id, native, plugin.name);
+      const tapped = engine.addListener('onPluginSheet', (e) => (e.action === 'play' ? playbackNow.current.play() : playbackNow.current.stop()));
+      const temp = await engine.showPlugin(track.id, native, plugin.name).finally(() => tapped.remove());
       // Whatever preset it's on now, if the knobs still match one.
       const after = await engine.pluginDetails(track.id, native).catch(() => null);
       const file = await savePluginState(storage, song.id, temp, plugin.id);

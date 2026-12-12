@@ -266,6 +266,15 @@ final class TrackChain {
     for node in nodes { engine.detach(node) }
   }
 
+  /// `detach`, giving back the plugins that were open: still open, for the next `load` to wire in again
+  /// (`setPlugins`' `kept`) instead of opening each afresh, which with a heavy plugin is a wait and can be
+  /// heard. A plugin whose controls are showing stays the one they change.
+  func release(from engine: AVAudioEngine) -> [PluginSlot] {
+    let open = plugins.filter { $0.isOpen }
+    detach(from: engine)
+    return open
+  }
+
   private func detach(_ slot: PluginSlot, from engine: AVAudioEngine) {
     if let unit = slot.unit, unit.engine != nil { engine.detach(unit) }
     if slot.after.engine != nil { engine.detach(slot.after) }
@@ -280,13 +289,14 @@ final class TrackChain {
   }
 
   /// Makes the chain's plugins `records`, in that order: ones already open are kept (with a newer settings
-  /// file applied), new ones are opened, and the rest are taken out. Opening is asynchronous for playback
-  /// (`opening` is left when each is done) and waited for in a mixdown (`now`), which also renders offline.
-  func setPlugins(_ records: [PluginRecord], opening: DispatchGroup?, now: Bool = false) {
+  /// file applied), ones the last `load` left open (`kept`) are wired in again, new ones are opened, and
+  /// the rest are taken out. Opening is asynchronous for playback (`opening` is left when each is done)
+  /// and waited for in a mixdown (`now`), which also renders offline.
+  func setPlugins(_ records: [PluginRecord], opening: DispatchGroup?, now: Bool = false, kept reusable: ((PluginRecord) -> PluginSlot?)? = nil) {
     guard let engine = engine else { return }
     var next: [PluginSlot] = []
     for r in records where !r.id.isEmpty {
-      if let kept = plugins.first(where: { $0.id == r.id && $0.component == PluginHost.key(r) }) {
+      if let kept = plugins.first(where: { $0.id == r.id && $0.component == PluginHost.key(r) }) ?? reusable?(r).flatMap({ self.adopt($0) ? $0 : nil }) {
         kept.on = r.on
         Self.applyState(r.state, to: kept)
         next.append(kept)
@@ -320,6 +330,22 @@ final class TrackChain {
     for gone in plugins where !next.contains(where: { $0 === gone }) { detach(gone, from: engine) }
     plugins = next
     rewire()
+  }
+
+  /// Attaches a plugin another chain had open (`release`), settling its formats again if the rate changed
+  /// (headphones in or out between loads). False when it can't be, so it's opened afresh instead.
+  /// Unconfirmed without a build: that a plugin detached from the engine and attached again plays as it
+  /// did, and that its bus formats can be set once it's detached. If a reloaded song's plugin is silent or
+  /// sounds wrong until the song is opened again, this is why.
+  private func adopt(_ slot: PluginSlot) -> Bool {
+    guard let engine = engine, let unit = slot.unit, let formats = slot.formats else { return false }
+    if formats.input.sampleRate != format.sampleRate || formats.output.sampleRate != format.sampleRate {
+      guard let settled = PluginHost.formats(for: unit, rate: format.sampleRate) else { return false }
+      slot.formats = settled
+    }
+    engine.attach(slot.after)
+    engine.attach(unit)
+    return true
   }
 
   /// Attaches an opened plugin, once its formats are settled; one that takes neither stereo nor mono fails.
@@ -689,7 +715,9 @@ public class SongAudioModule: Module {
     /// `tunerWindow` samples of the microphone at `rate`.
     /// `onPlugin` { trackId, pluginId, reason } when a loaded track's plugin couldn't be opened (`reason`)
     /// or opened (`reason` null): the track plays without it, or with it.
-    Events("onLevel", "onMeters", "onStopped", "onSamples", "onPlugin")
+    /// `onPluginSheet` { action: "play" | "stop" } when the Play/Stop button in a plugin's controls sheet
+    /// is tapped (`showPlugin`): JS starts or stops the transport, as the Space key does.
+    Events("onLevel", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet")
 
     OnCreate {
       let center = NotificationCenter.default
@@ -806,9 +834,9 @@ public class SongAudioModule: Module {
       }
     }.runOnQueue(.main)
 
-    /// Shows the plugin's own controls in a sheet titled `title`; once it's closed, writes its settings
-    /// to a new temporary file. The plugin on the loaded track is the one shown, so what's playing
-    /// changes as its knobs are turned.
+    /// Shows the plugin's own controls in a sheet titled `title`, with a Play/Stop button (`onPluginSheet`);
+    /// once it's closed, writes its settings to a new temporary file. The plugin on the loaded track is the
+    /// one shown, so what's playing changes as its knobs are turned.
     AsyncFunction("showPlugin") { (trackId: String, plugin: PluginRecord, title: String, promise: Promise) in
       self.withPlugin(trackId, plugin, promise) { unit in
         unit.auAudioUnit.requestViewController { view in
@@ -821,7 +849,11 @@ public class SongAudioModule: Module {
               promise.reject(NoScreenException())
               return
             }
-            let sheet = PluginSheet(content: view, title: title) {
+            let playback = PluginSheet.Playback(
+              isRunning: { [weak self] in self?.running ?? false },
+              ask: { [weak self] play in self?.sendEvent("onPluginSheet", ["action": play ? "play" : "stop"]) }
+            )
+            let sheet = PluginSheet(content: view, title: title, playback: playback) {
               self.saveState(of: unit, trackId: trackId, plugin: plugin, promise: promise)
             }
             let nav = UINavigationController(rootViewController: sheet)
@@ -1042,7 +1074,12 @@ public class SongAudioModule: Module {
   private func load(clips: [ClipRecord], mix: [MixRecord], songReverb: SongReverbRecord) throws -> DispatchGroup {
     stopTransport()
     for c in self.clips { engine.detach(c.player) }
-    for (_, chain) in chains { chain.detach(from: engine) }
+    // Plugins stay open from one load to the next, by track, plugin and which Audio Unit it is; any the
+    // new arrangement doesn't wire in again are let go when this returns.
+    var kept: [String: PluginSlot] = [:]
+    for (trackId, chain) in chains {
+      for slot in chain.release(from: engine) { kept["\(trackId)|\(slot.id)|\(slot.component)"] = slot }
+    }
     self.songReverb?.detach(from: engine)
     self.clips = []
     chains = [:]
@@ -1059,7 +1096,7 @@ public class SongAudioModule: Module {
       chain.reported = { [weak self] pluginId, reason in
         self?.sendEvent("onPlugin", ["trackId": trackId, "pluginId": pluginId, "reason": (reason as Any?) ?? NSNull()])
       }
-      chain.setPlugins(m.plugins, opening: opening)
+      chain.setPlugins(m.plugins, opening: opening, kept: { r in kept.removeValue(forKey: "\(trackId)|\(r.id)|\(PluginHost.key(r))") })
       chains[m.trackId] = chain
     }
     moveSweeps()

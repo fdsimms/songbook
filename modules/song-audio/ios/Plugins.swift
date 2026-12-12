@@ -36,6 +36,9 @@ final class PluginSlot {
     appliedState = record.state
   }
 
+  /// Whether it's open with its formats settled, so a reload can wire it in again rather than open it afresh.
+  var isOpen: Bool { unit != nil && formats != nil }
+
   /// Seconds it delays what goes through it, when it's wired in.
   var latency: Double {
     guard on, let unit = unit, formats != nil else { return 0 }
@@ -174,18 +177,56 @@ enum PluginHost {
   }
 }
 
-/// The sheet a plugin's own controls are shown in: its title, Done, the plugin's view, and a line under it.
-/// `closed` is called once, whether Done was tapped or the sheet swiped away.
+/// The sheet a plugin's own controls are shown in: Play or Stop, its title, Done, the plugin's view, and a
+/// line under it. `closed` is called once, whether Done was tapped or the sheet swiped away.
 final class PluginSheet: UIViewController, UIAdaptivePresentationControllerDelegate {
+  /// Whether the song is playing, and asking for it to start (true) or stop: the transport is JS's, so the
+  /// button only asks, and shows what's happening by checking a few times a second.
+  struct Playback {
+    let isRunning: () -> Bool
+    let ask: (Bool) -> Void
+  }
+
   private let content: UIViewController
   private var closed: (() -> Void)?
+  private let playback: Playback
+  private var shownRunning: Bool?
+  private var timer: Timer?
 
-  init(content: UIViewController, title: String, closed: @escaping () -> Void) {
+  init(content: UIViewController, title: String, playback: Playback, closed: @escaping () -> Void) {
     self.content = content
     self.closed = closed
+    self.playback = playback
     super.init(nibName: nil, bundle: nil)
     navigationItem.title = title
     navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(done))
+    showPlayback()
+  }
+
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    timer?.invalidate()
+    timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.showPlayback() }
+  }
+
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    timer?.invalidate()
+    timer = nil
+  }
+
+  /// Play while stopped, Stop while playing or recording; changed only when that changes.
+  private func showPlayback() {
+    let running = playback.isRunning()
+    if running == shownRunning { return }
+    shownRunning = running
+    let item = UIBarButtonItem(image: UIImage(systemName: running ? "stop.fill" : "play.fill"), style: .plain, target: self, action: #selector(togglePlayback))
+    item.accessibilityLabel = running ? "Stop" : "Play"
+    navigationItem.leftBarButtonItem = item
+  }
+
+  @objc private func togglePlayback() {
+    playback.ask(!playback.isRunning())
   }
 
   required init?(coder: NSCoder) { nil }
@@ -227,6 +268,8 @@ final class PluginSheet: UIViewController, UIAdaptivePresentationControllerDeleg
   }
 
   private func finish() {
+    timer?.invalidate()
+    timer = nil
     let call = closed
     closed = nil
     call?()
