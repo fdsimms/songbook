@@ -71,7 +71,21 @@ export function demoSong(now: Date): Song {
     ],
     tracks: [
       // Both send some of themselves to the song reverb, so they sound like one room (src/core/songReverb.ts).
-      { id: 't1', name: 'Guitar', volume: 0.9, pan: -0.2, muted: false, solo: false, songReverbSend: 0.2, clips: [{ id: 'c1', takeId: 'guitar', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeOut: 4 }] },
+      {
+        id: 't1',
+        name: 'Guitar',
+        volume: 0.9,
+        pan: -0.2,
+        muted: false,
+        solo: false,
+        songReverbSend: 0.2,
+        clips: [{ id: 'c1', takeId: 'guitar', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeOut: 4 }],
+        // Made-up plugins: the preview can't open any, so these show as the cards look.
+        plugins: [
+          { id: 'p1', type: 'aufx', subtype: 'crbx', manufacturer: 'Hllw', name: 'Crunchbox', maker: 'Hollow Audio', on: true, preset: 'Edge of breakup' },
+          { id: 'p2', type: 'aufx', subtype: 'sprt', manufacturer: 'Moss', name: 'Spring Tank', maker: 'Moss Pedals', on: true },
+        ],
+      },
       {
         id: 't2',
         name: 'Vocal',

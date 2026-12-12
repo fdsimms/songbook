@@ -61,6 +61,13 @@ synth.
   first effect on a track, and everything on it, new recordings too, is tuned in the background and
   played tuned, in Share mix and Merge tracks as well (stems "As recorded" leave it out). Or make a
   tuned version of one take, as a new take, from the Takes tab. Tuned recordings are mono.
+- **Plugins**: put a track through effect plugins from other apps (Audio Units, the kind GarageBand
+  lists), such as an amp sim for a guitar recorded clean from an interface. Add several and they play
+  in order, before the track's own EQ and the rest. Each has its own switch, its presets, its own
+  controls (saved with the song) and a place in the order you can change. They're heard on playback,
+  in Share mix and Merge tracks, and in wired headphones while recording onto the track; stems "As
+  recorded" leave them out. A plugin that isn't installed on a device is skipped there, with a note
+  saying so, and its settings are kept.
 - **Punch in**: record over just one section of a track, with a run-up before it; the new part
   fades in and out over the old one.
 - **Merge tracks** into one take on a new track (effects, volume and left/right included), and the

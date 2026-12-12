@@ -1,0 +1,110 @@
+import { useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
+import { SongAudio, type NativeMix } from '../../modules/song-audio';
+import { nativePlugins, pluginStateFile, withLatency, withPluginPaths, type NativePlugin, type PluginInfo } from '../core/plugins';
+import type { Segment } from '../core/loop';
+import type { Song, TrackPlugin } from '../core/types';
+import { statusStore } from './statusStore';
+import type { Storage } from './storage';
+
+/**
+ * Effect plugins on the phone's side: the list of what's installed, why a loaded plugin couldn't be
+ * opened, its settings saved into the song, and the delay its plugins add made up for before playing
+ * or mixing. What's offered and what a track does with them is src/core/plugins.ts.
+ */
+
+/** Why the plugins can't be used here at all (the web preview), or null. */
+export function pluginsUnavailable(): string | null {
+  return SongAudio ? null : 'Plugins play in the app on your iPhone, not in this preview.';
+}
+
+/** What this device is called, for "isn't installed on this iPhone". */
+export function deviceName(): string {
+  if (SongAudio?.onMac()) return 'Mac';
+  return Platform.OS === 'ios' && Platform.isPad ? 'iPad' : 'iPhone';
+}
+
+/**
+ * The effect plugins installed on this device, read again each time a screen shows them (one can be
+ * installed while the app is open). Null until read, and always on the web preview.
+ */
+export function useInstalledPlugins(): PluginInfo[] | null {
+  const [installed, setInstalled] = useState<PluginInfo[] | null>(null);
+  useEffect(() => {
+    const engine = SongAudio;
+    if (!engine) return;
+    let stopped = false;
+    engine
+      .installedPlugins()
+      .then((list) => !stopped && setInstalled(list))
+      .catch(() => !stopped && setInstalled([]));
+    return () => {
+      stopped = true;
+    };
+  }, []);
+  return installed;
+}
+
+/** Why a plugin on a loaded track couldn't be opened, by `<trackId>:<pluginId>`. */
+const failures = statusStore<{ reason: string }>();
+let listening = false;
+
+/** Why the engine couldn't open this plugin, or null when it did (or hasn't tried). */
+export function usePluginFailure(trackId: string, pluginId: string): string | null {
+  const ref = useRef(false);
+  if (!ref.current) {
+    ref.current = true;
+    listen();
+  }
+  return failures.use(`${trackId}:${pluginId}`)?.reason ?? null;
+}
+
+/** Notes, once, every plugin the engine fails to open or opens after all. */
+function listen(): void {
+  const engine = SongAudio;
+  if (listening || !engine) return;
+  listening = true;
+  engine.addListener('onPlugin', (e) => failures.set(`${e.trackId}:${e.pluginId}`, e.reason === null ? null : { reason: e.reason }));
+}
+
+/** Notes why a plugin couldn't be opened when asked something of it directly, or that it could. */
+export function notePluginFailure(trackId: string, pluginId: string, reason: string | null): void {
+  failures.set(`${trackId}:${pluginId}`, reason === null ? null : { reason });
+}
+
+/** The plugin as the engine takes it, its settings file an absolute path in the song's folder. */
+export function enginePlugin(songId: string, plugin: TrackPlugin, storage: Storage): NativePlugin {
+  const n = nativePlugins({ plugins: [plugin] })[0];
+  return n.state ? { ...n, state: storage.library.path(songId, n.state) } : n;
+}
+
+/** Mix entries with their plugins' settings files made absolute for the engine (`withPluginPaths`). */
+export function engineMix<T extends { plugins: NativePlugin[] }>(song: Song, mix: readonly T[], storage: Storage): T[] {
+  return withPluginPaths(mix, (file) => storage.library.path(song.id, file));
+}
+
+/** Moves the settings the engine wrote to `tempPath` into the song for `pluginId`; returns the file to list on it. */
+export async function savePluginState(storage: Storage, songId: string, tempPath: string, pluginId: string): Promise<string> {
+  return storage.library.importPluginState(songId, tempPath, pluginStateFile(pluginId, new Date()));
+}
+
+/**
+ * The segments with each track started early by the delay its plugins add (`withLatency`), as the
+ * engine measures it now. Unchanged when no track has a plugin on, so a song without any isn't slowed.
+ */
+export async function lateFor<S extends Segment>(mix: readonly NativeMix[], segments: S[], clips: readonly { trackId: string }[]): Promise<S[]> {
+  const engine = SongAudio;
+  if (!engine || !mix.some((m) => m.plugins?.some((p) => p.on))) return segments;
+  const latency = await engine.pluginLatency([...mix]);
+  return withLatency(segments, clips, latency);
+}
+
+/** Clears out plugin settings no track uses, once each time a song is opened (`Library.cleanPluginStates`). */
+export function usePluginFiles(song: Song | null, storage: Storage | null): void {
+  const cleaned = useRef<string | null>(null);
+  useEffect(() => {
+    if (!song || !storage || cleaned.current === song.id) return;
+    cleaned.current = song.id;
+    void storage.library.cleanPluginStates(song).catch(() => undefined);
+  }, [song, storage]);
+}

@@ -23,6 +23,7 @@ import { radius, size, space, tabular, trackColors, useColors, weight } from '..
 import { Waveform } from '../Waveform';
 import { TrackEffectsEditor } from './Effects';
 import { TrackPitchCorrection } from './PitchCorrection';
+import { TrackPlugins, type PluginPlayback } from './Plugins';
 import { hasEffects } from '../../core/effects';
 import { canTune } from '../../core/tune';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
@@ -354,6 +355,8 @@ export function LayersPane({
               />
             ) : null}
             <TrackPanel
+              song={song}
+              storage={storage}
               track={selectedTrack}
               songKey={song.key}
               bpm={song.bpm}
@@ -365,6 +368,7 @@ export function LayersPane({
               position={transport.position}
               point={point}
               onPoint={setPoint}
+              playback={{ play: () => void (running || transport.playSong(undefined, loopSection)), stop: () => void transport.stop() }}
             />
             </View>
           ) : selection?.kind === 'songReverb' ? (
@@ -852,6 +856,8 @@ function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: S
 }
 
 function TrackPanel({
+  song,
+  storage,
   track,
   songKey,
   bpm,
@@ -863,7 +869,10 @@ function TrackPanel({
   position,
   point,
   onPoint,
+  playback,
 }: {
+  song: Song;
+  storage: Storage | null;
   track: Track;
   songKey: string;
   bpm: number | null;
@@ -876,6 +885,8 @@ function TrackPanel({
   position: number;
   point: number | null;
   onPoint: (index: number | null) => void;
+  /** Play and Stop for a plugin's controls sheet, the same as the Space key. */
+  playback: PluginPlayback;
 }) {
   const c = useColors();
   const [pan, setPan] = useState(track.pan);
@@ -911,7 +922,12 @@ function TrackPanel({
         bpm={bpm}
         beatsPerBar={beatsPerBar}
         onChange={(effects) => edit({ effects })}
-        first={canTune(track) ? <TrackPitchCorrection track={track} songKey={songKey} onChange={(tune) => edit({ tune })} /> : null}
+        first={
+          <>
+            {canTune(track) ? <TrackPitchCorrection track={track} songKey={songKey} onChange={(tune) => edit({ tune })} /> : null}
+            <TrackPlugins song={song} track={track} storage={storage} change={change} playback={playback} />
+          </>
+        }
       />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {onMerge ? <Button title="Merge with other tracks" icon="arrow.triangle.merge" small disabled={disabled} onPress={onMerge} /> : null}

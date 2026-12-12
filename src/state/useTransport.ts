@@ -16,6 +16,7 @@ import { newScrap, type Scrap } from '../core/scraps';
 import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import type { Section, Settings, Song, Take } from '../core/types';
 import { engineHolds, engineLoaded } from './engineLoad';
+import { engineMix, lateFor } from './plugins';
 import type { Storage } from './storage';
 import type { Change } from './useSong';
 
@@ -140,6 +141,8 @@ export function useTransport(args: {
   const latest = useRef({ song, storage, settings, change, mode, practice });
   latest.current = { song, storage, settings, change, mode, practice };
   const target = useRef<Target | null>(null);
+  /** The song's mix as the engine takes it: plugin settings files made absolute. */
+  const mixWithPaths = (s: Song): NativeMix[] => (latest.current.storage ? engineMix(s, mixOf(s), latest.current.storage) : mixOf(s));
   const playing = useRef<Playing | null>(null);
   const stopping = useRef(false);
 
@@ -336,14 +339,14 @@ export function useTransport(args: {
       try {
         if (latest.current.mode !== 'stopped') await stop();
         const schedule = scheduleOf(s);
-        await load(schedule, mixOf(s), nativeSongReverb(s));
+        await load(schedule, mixWithPaths(s), nativeSongReverb(s));
         if (loop && loopLength(loop) > 0) {
           const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: 0, metronome: set.metronome });
           playing.current = { kind: 'song', loop };
           await engine.setClickVolume(set.clickVolume);
           await speedFor('song');
           await engine.setSweepLoop(loop.start, loopLength(loop));
-          await engine.play(startAt, clicks, withFades(loopSegments(schedule, loop), schedule));
+          await engine.play(startAt, clicks, await lateFor(mixWithPaths(s), withFades(loopSegments(schedule, loop), schedule), schedule));
           setPosition(loop.start);
           setLooping(loop);
           setPass(1);
@@ -356,7 +359,7 @@ export function useTransport(args: {
         playing.current = { kind: 'song', loop: null };
         await engine.setClickVolume(set.clickVolume);
         await speedFor('song');
-        await engine.play(at, clicks, withFades(songSegments(schedule), schedule));
+        await engine.play(at, clicks, await lateFor(mixWithPaths(s), withFades(songSegments(schedule), schedule), schedule));
         setPosition(at);
         setMode('playing');
       } catch (e) {
@@ -446,7 +449,7 @@ export function useTransport(args: {
         if (!(await ensureMicrophone())) return;
         // Drums go on past the end of the song, so a layer that runs on still has a beat under it (src/core/drums.ts).
         const schedule = scheduleOf(loop ? s : drumsRunOn(s));
-        await load(schedule, mixOf(s), nativeSongReverb(s));
+        await load(schedule, mixWithPaths(s), nativeSongReverb(s));
         if (loop && loopLength(loop) > 0) {
           const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: set.countInBars, metronome: set.metronome });
           target.current = { kind: 'loop', trackId, section: loop };
@@ -455,7 +458,8 @@ export function useTransport(args: {
           await engine.setClickVolume(set.clickVolume);
           await speedFor('record');
           await engine.setSweepLoop(loop.start, loopLength(loop));
-          await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), withFades(loopSegments(schedule, loop), schedule), trackId ?? '');
+          const segments = await lateFor(mixWithPaths(s), withFades(loopSegments(schedule, loop), schedule), schedule);
+          await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId ?? '');
           void activateKeepAwakeAsync('recording');
           setRecordingTrack(trackId ?? 'new');
           setLooping(loop);
@@ -479,7 +483,8 @@ export function useTransport(args: {
         pendingMarks.current = [];
         await engine.setClickVolume(set.clickVolume);
         await speedFor('record');
-        await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), withFades(songSegments(schedule), schedule), trackId ?? '');
+        const segments = await lateFor(mixWithPaths(s), withFades(songSegments(schedule), schedule), schedule);
+        await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId ?? '');
         void activateKeepAwakeAsync('recording');
         setRecordingTrack(trackId ?? 'new');
         setLoud(false);
@@ -500,7 +505,7 @@ export function useTransport(args: {
         if (latest.current.mode !== 'stopped') await stop();
         if (!(await ensureMicrophone())) return;
         const schedule = scheduleOf(s);
-        await load(schedule, mixOf(s), nativeSongReverb(s));
+        await load(schedule, mixWithPaths(s), nativeSongReverb(s));
         const from = prerollStart(range, s.bpm, s.beatsPerBar);
         // The run-up before the stretch stands in for a count-in.
         const { startAt, clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, from, until: range.end + PUNCH_TAIL + 1, countInBars: 0, metronome: set.metronome });
@@ -509,7 +514,8 @@ export function useTransport(args: {
         pendingMarks.current = [];
         await engine.setClickVolume(set.clickVolume);
         await speedFor('record');
-        await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), withFades(punchSegments(schedule, trackId, range), schedule), trackId);
+        const segments = await lateFor(mixWithPaths(s), withFades(punchSegments(schedule, trackId, range), schedule), schedule);
+        await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId);
         void activateKeepAwakeAsync('recording');
         setRecordingTrack(trackId);
         setLoud(false);
@@ -582,7 +588,7 @@ export function useTransport(args: {
   const mixKey = song ? JSON.stringify([mixOf(song), nativeSongReverb(song)]) : '';
   useEffect(() => {
     if (!engine || !song || mode === 'stopped' || playing.current?.kind !== 'song') return;
-    void engine.setMix(mixOf(song), nativeSongReverb(song));
+    void engine.setMix(mixWithPaths(song), nativeSongReverb(song));
     // Only the mix matters here, not the rest of the song.
   }, [engine, mixKey, mode]);
 

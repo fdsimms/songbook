@@ -49,7 +49,7 @@ export function TrackEffectsEditor({
   bpm: number | null;
   beatsPerBar: number;
   onChange: (effects: TrackEffects) => void;
-  /** An effect kept outside `TrackEffects`, listed before the rest: pitch correction (PitchCorrection.tsx). */
+  /** What's kept outside `TrackEffects`, listed before the rest: pitch correction (PitchCorrection.tsx) and plugins (Plugins.tsx). */
   first?: React.ReactNode;
 }) {
   const e = effectsOf(track);

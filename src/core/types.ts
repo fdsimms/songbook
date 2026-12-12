@@ -105,6 +105,26 @@ export interface Track {
    * `tune` is on. Absent is none made.
    */
   tuned?: Record<string, { key: string; file: string }>;
+  /** Effect plugins (Audio Units from other apps) on everything the track plays, in the order they play (src/core/plugins.ts). Absent is none. */
+  plugins?: TrackPlugin[];
+}
+
+/** An effect plugin on a track: an Audio Unit another app installed, such as an amp sim (src/core/plugins.ts). */
+export interface TrackPlugin {
+  /** This plugin on this track: the same plugin can be on a track twice. */
+  id: string;
+  /** Which Audio Unit it is: its type, subtype and maker codes, four characters each. */
+  type: string;
+  subtype: string;
+  manufacturer: string;
+  /** Its name and its maker's, as they were when it was added, for a device it isn't installed on. */
+  name: string;
+  maker: string;
+  on: boolean;
+  /** Its settings as the plugin saved them: `plugins/<file>` in the song's folder. Absent is how it starts. */
+  state?: string;
+  /** The preset last picked, until its controls are changed. Absent is none. */
+  preset?: string;
 }
 
 /** The notes pitch correction pulls to: a key's scale, or all twelve (src/core/tune.ts). */
