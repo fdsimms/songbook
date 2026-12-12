@@ -23,6 +23,8 @@ import { TrackEffectsEditor } from './Effects';
 import { hasEffects } from '../../core/effects';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { MixMeter, TrackMeter } from './LayerMeters';
+import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
+import { lanesOf } from '../../core/comp';
 import { Meter } from './TakesPane';
 import type { Change } from '../../state/useSong';
 
@@ -82,6 +84,8 @@ export function LayersPane({
   const [sharing, setSharing] = useState(false);
   // The point picked on the open track's volume line (src/ui/song/VolumeLine.tsx).
   const [point, setPoint] = useState<number | null>(null);
+  // The track whose recordings to comp from are shown under it (src/ui/song/TakeLanes.tsx).
+  const [lanesOpen, setLanesOpen] = useState<string | null>(null);
 
   const recording = transport.mode === 'recording';
   const running = transport.mode !== 'stopped';
@@ -184,9 +188,12 @@ export function LayersPane({
             </Pressable>
             {lanes.map(({ track, index }) =>
               track ? (
+                <React.Fragment key={track.id}>
                 <TrackHeader
-                  key={track.id}
                   track={track}
+                  lanes={lanesOf(song, track).length}
+                  lanesOpen={lanesOpen === track.id}
+                  onLanes={() => setLanesOpen(lanesOpen === track.id ? null : track.id)}
                   color={trackColors[index % trackColors.length]}
                   selected={selection?.kind === 'track' && selection.id === track.id}
                   armed={armed === track.id}
@@ -196,6 +203,8 @@ export function LayersPane({
                   onMute={() => change((s) => editTrack(s, track.id, { muted: !track.muted }, new Date()))}
                   onSolo={() => change((s) => editTrack(s, track.id, { solo: !track.solo }, new Date()))}
                 />
+                {lanesOpen === track.id && lanesOf(song, track).length > 1 ? <LaneHeaders song={song} track={track} color={trackColors[index % trackColors.length]} transport={transport} /> : null}
+                </React.Fragment>
               ) : (
                 <NewTrackHeader key="new" armed={armed === 'new'} disabled={recording} onArm={() => setArmed('new')} />
               ),
@@ -226,8 +235,8 @@ export function LayersPane({
                 onSelect={(id) => setSelection(id ? { kind: 'section', id } : null)}
               />
               {lanes.map(({ track, index }) => (
+                <React.Fragment key={track?.id ?? 'new'}>
                 <Pressable
-                  key={track?.id ?? 'new'}
                   accessibilityLabel={track ? `${track.name} timeline` : 'New track timeline'}
                   onPress={(e) => {
                     if (justDragged()) return;
@@ -290,6 +299,10 @@ export function LayersPane({
                     />
                   ) : null}
                 </Pressable>
+                {track && lanesOpen === track.id && lanesOf(song, track).length > 1 ? (
+                  <LaneRows song={song} track={track} color={trackColors[index % trackColors.length]} pps={pps} width={width} storage={storage} change={change} locked={running} />
+                ) : null}
+                </React.Fragment>
               ))}
               {song.tracks.length > 0 ? <SongReverbLane song={song} width={width} onPress={toggleSongReverb} /> : null}
               <View
@@ -348,7 +361,11 @@ export function LayersPane({
           ) : song.tracks.length > 0 ? (
             <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center', justifyContent: 'center', paddingVertical: space.md }}>
               <Icon name="hand.tap" color={c.inkFaint} size={14} fallback="i" />
-              <Text style={{ color: c.inkFaint, fontSize: size.small, flexShrink: 1 }}>Tap a clip to move, trim or fade it, or a track's name for its volume and effects.</Text>
+              <Text style={{ color: c.inkFaint, fontSize: size.small, flexShrink: 1 }}>
+                {lanesOpen
+                  ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.'
+                  : "Tap a clip to move, trim or fade it, or a track's name for its volume and effects."}
+              </Text>
             </View>
           ) : null}
         </View>
@@ -379,6 +396,9 @@ function TrackHeader({
   onArm,
   onMute,
   onSolo,
+  lanes,
+  lanesOpen,
+  onLanes,
 }: {
   track: Track;
   color: string;
@@ -389,6 +409,10 @@ function TrackHeader({
   onArm: () => void;
   onMute: () => void;
   onSolo: () => void;
+  /** How many recordings the track can comp from (src/core/comp.ts); the toggle shows from two. */
+  lanes: number;
+  lanesOpen: boolean;
+  onLanes: () => void;
 }) {
   const c = useColors();
   return (
@@ -396,11 +420,12 @@ function TrackHeader({
       {/* The track's color, the same as its clips'. */}
       <View style={{ width: 4, backgroundColor: color }} />
       <View style={{ flex: 1, paddingLeft: space.sm, paddingRight: space.xs, justifyContent: 'center', gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
         <Pressable
           onPress={onSelect}
           accessibilityRole="button"
           accessibilityLabel={`${track.name}${track.reference ? ', reference' : ''}, track settings${hasEffects(track) ? ', effects on' : ''}`}
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
+          style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
         >
           <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
             {track.name}
@@ -408,6 +433,8 @@ function TrackHeader({
           {track.reference ? <Icon name="book" size={12} color={c.inkSoft} fallback="R" /> : null}
           {hasEffects(track) ? <Icon name="wand.and.stars" size={12} color={c.inkSoft} fallback="fx" /> : null}
         </Pressable>
+        {lanes > 1 ? <LanesToggle count={lanes} open={lanesOpen} name={track.name} onPress={onLanes} /> : null}
+        </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <LaneToggle
             icon={track.muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'}

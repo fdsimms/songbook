@@ -5,6 +5,7 @@ import { fromDb } from '../core/loudness';
 import { lineKey } from '../core/alternates';
 import { markUsed, newScrap, type Scrap } from '../core/scraps';
 import { newSetlist } from '../core/setlist';
+import { PUNCH_FADE } from '../core/punch';
 import { newSong } from '../core/song';
 import type { InputInfo } from '../core/recordingInput';
 import type { Album, Setlist, Song } from '../core/types';
@@ -59,9 +60,10 @@ export function demoSong(now: Date): Song {
           { id: 'm2', at: 22, text: '' },
         ],
       },
-      // Two passes of a harmony recorded over the looping chorus (src/core/loop.ts).
+      // Three passes of a harmony recorded over the looping chorus (src/core/loop.ts).
       { ...take('harm1', 'Chorus, pass 1', 23.5), loop: { id: 'demo-loop', pass: 1, at: BAR } },
       { ...take('harm2', 'Chorus, pass 2', CHORUS.end - CHORUS.start), loop: { id: 'demo-loop', pass: 2, at: 0 } },
+      { ...take('harm3', 'Chorus, pass 3', CHORUS.end - CHORUS.start), loop: { id: 'demo-loop', pass: 3, at: 0 } },
       // A synth version of the guitar (src/core/synth.ts), in Layers alongside it.
       take('synth', 'Synth of Guitar, verse and chorus', 48),
     ],
@@ -96,7 +98,11 @@ export function demoSong(now: Date): Song {
         effects: { ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0.35, resonance: 0.6, sweep: 2 } },
         clips: [{ id: 'c4', takeId: 'synth', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeOut: 4 }],
       },
-      { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, effects: { ...DEFAULT_EFFECTS, distortion: { on: true, kind: 'radio', amount: 0.4 } }, clips: [{ id: 'c3', takeId: 'harm2', start: CHORUS.start, offset: 0, length: CHORUS.end - CHORUS.start }] },
+      { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, effects: { ...DEFAULT_EFFECTS, distortion: { on: true, kind: 'radio', amount: 0.4 } }, clips: [
+          // Comped (src/core/comp.ts): pass 2 for the first half of the chorus, pass 3 for the second.
+          { id: 'c3', takeId: 'harm2', start: CHORUS.start, offset: 0, length: 4 * BAR, fadeOut: PUNCH_FADE },
+          { id: 'c5', takeId: 'harm3', start: CHORUS.start + 4 * BAR, offset: 4 * BAR, length: 4 * BAR, fadeIn: PUNCH_FADE },
+        ] },
     ],
     sections: [{ id: 's1', name: 'Verse', start: 0, end: 8 * BAR }, CHORUS],
     // Another way the first line could go (src/core/alternates.ts).

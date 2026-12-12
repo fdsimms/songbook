@@ -84,7 +84,7 @@ PR descriptions included (code comments are exempt). One fact per line: no " · 
 
 ```
 src/core     the model (types.ts), the share inbox (inbox.ts), the rummage bin of loose lines and recordings (scraps.ts), changes to a
-             song (song.ts), the timeline (timeline.ts: clips, fades, the metronome, tap tempo), punching in (punch.ts), a track's
+             song (song.ts), the timeline (timeline.ts: clips, fades, the metronome, tap tempo), punching in (punch.ts), comping from a track's recordings (comp.ts), a track's
              effects (effects.ts), the reverb every track can send to (songReverb.ts), mixing down, stems and merging tracks (mixdown.ts), how loud a mix is in LUFS (loudness.ts), the meters on the Layers tab (meters.ts), which microphone records and how (recordingInput.ts), a track's volume in dB and its volume line (volume.ts), searching and sorting the song list (search.ts),
              lyrics following playback (follow.ts), speed and key (speed.ts), the tuner (tuner.ts), marks on a take (marks.ts),
              synth versions and pads (synth.ts, its audio carried as base64 PCM by pcm.ts), deleted takes (trash.ts), undo
@@ -109,7 +109,7 @@ src/state    storage and settings (storage.ts, AppState.tsx), a song bound to it
 src/ui       screens/ (Songs, Song, Scraps, Settings, FontSettings, Deleted, AlbumsAndSetlists with Albums and Setlists as its
              tabs, Album, Setlist, Perform, EarTraining), album/ (cover art, release date), ear/ (its drills), song/ (the Lyrics,
              Takes and Layers panes, SongDetails, Sections, RhymePanel, ScrapsPanel, ChordSheet, LineVersions, Learn, Practice
-             for speed and key, LayerMeters, Tuner, MergePanel, SharePanel, TakeMarks, WriteDown, SynthVersion, SongAlbums), MoreMenu.tsx, kit.tsx (shared
+             for speed and key, LayerMeters, TakeLanes (comping), Tuner, MergePanel, SharePanel, TakeMarks, WriteDown, SynthVersion, SongAlbums), MoreMenu.tsx, kit.tsx (shared
              pieces), theme.ts (every color and size), ScreenHeader.tsx (the back button, big title and a song's colored band),
              SongTile.tsx and LatestSongCard.tsx, RecordingGroup.tsx (Settings' microphone choices), AppFont.tsx (the font, light or dark and text size, applied to every Text)
 src/app      routes, each a thin wrapper around a screen

@@ -2,13 +2,14 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio, type FinishedRecording, type NativeClip, type NativeMix } from '../../modules/song-audio';
 import { failureText, stoppedMessage } from '../core/failure';
+import { landRecording } from '../core/comp';
 import { newId } from '../core/id';
 import { tooLoud } from '../core/levels';
 import { addMark, marksInFile, marksInPasses, newMark } from '../core/marks';
 import { chosenPass, loopClicks, loopLength, loopPasses, loopSegments, loopTime, passName, songSegments, splitPasses, withFades, type Loop } from '../core/loop';
-import { addClip, addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
+import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
 import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
-import { PUNCH_TAIL, cutHole, prerollStart, punchSegments, punchedClip, type PunchRange } from '../core/punch';
+import { PUNCH_TAIL, prerollStart, punchSegments, punchedClip, type PunchRange } from '../core/punch';
 import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
 import { newScrap, type Scrap } from '../core/scraps';
 import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
@@ -208,7 +209,9 @@ export function useTransport(args: {
           next = addTrack(next, track, now);
           trackId = track.id;
         }
-        return addClip(next, trackId, { id: newId(now), takeId: onTrack.take.id, ...onTrack.piece.clip }, now);
+        // Over what's on the track already: the chosen pass plays, and the rest are kept to comp from.
+        const clip = { takeId: onTrack.take.id, ...onTrack.piece.clip };
+        return landRecording(next, trackId, { id: newId(now), ...clip }, clip, () => newId(now), now);
       },
       { now: true, history: false },
     );
@@ -233,17 +236,15 @@ export function useTransport(args: {
       apply(
         (cur) => {
           let next = addTake(cur, take, now);
-          if (!cut) return next;
+          if (!cut || !placed) return next;
           let trackId = t.trackId;
           if (!next.tracks.some((tr) => tr.id === trackId)) {
             const track = newTrack(nextTrackName(next), now);
             next = addTrack(next, track, now);
             trackId = track.id;
           }
-          const tracks = next.tracks.map((tr) =>
-            tr.id === trackId ? { ...tr, clips: [...cutHole(tr.clips, t.range, () => newId(now)), { id: newId(now), takeId: take.id, ...cut }] } : tr,
-          );
-          return { ...next, tracks, updatedAt: now.toISOString() };
+          // The stretch plays; what it replaced and the whole recording, run-up included, are kept to comp from.
+          return landRecording(next, trackId, { id: newId(now), takeId: take.id, ...cut }, { takeId: take.id, ...placed }, () => newId(now), now);
         },
         { now: true, history: false },
       );
@@ -266,7 +267,8 @@ export function useTransport(args: {
           next = addTrack(next, track, now);
           trackId = track.id;
         }
-        return addClip(next, trackId, { id: newId(now), takeId: take.id, ...placed }, now);
+        // Recorded over audio on the track: the new one plays there, and what it covered is kept to comp from.
+        return landRecording(next, trackId, { id: newId(now), takeId: take.id, ...placed }, { takeId: take.id, ...placed }, () => newId(now), now);
       },
       { now: true, history: false },
     );

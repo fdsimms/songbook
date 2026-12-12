@@ -42,6 +42,11 @@ synth.
   they're heard in playback, Share mix and wired headphones while recording onto the track.
 - **Song reverb**: one reverb every track can send some of itself to, so the parts sound like they
   were played in one room. Its row is under the tracks in Layers, with how much of each track goes to it.
+- **Comping**: make one part from the best bits of several recordings of it. Tap the number by a
+  track's name to see its recordings as lanes under it (every pass of a loop recording, and anything
+  recorded over since), then drag across one to use it for that stretch, or tap for the whole bar.
+  Recording again over part of a track plays the new recording there and keeps the old one as a lane,
+  so nothing is lost. The joins fade over a moment so they don't click.
 - **Punch in**: record over just one section of a track, with a run-up before it; the new part
   fades in and out over the old one.
 - **Merge tracks** into one take on a new track (effects, volume and left/right included), and the

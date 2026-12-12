@@ -98,8 +98,12 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
     return take;
   }).filter((t) => !newlyDeleted.has(t.id));
   merged.tracks = mergeList(base.tracks, ours.tracks, theirs.tracks, (b, o, t) => {
-    const track = mergeFields(b, o, t, ['clips']);
+    const track = mergeFields(b, o, t, ['clips', 'lanes']);
     track.clips = mergeList(b.clips, o.clips, t.clips, (bc, oc, tc) => mergeFields(bc, oc, tc, []));
+    // Recordings kept to comp from, made on two devices at once, are both kept, like clips.
+    const lanes = mergeList(b.lanes ?? [], o.lanes ?? [], t.lanes ?? [], (bc, oc, tc) => mergeFields(bc, oc, tc, []));
+    if (lanes.length > 0) track.lanes = lanes;
+    else delete track.lanes;
     return track;
   });
   // A clip whose take was removed on the other side goes with it.
@@ -109,6 +113,14 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   if (deleted.length > 0) merged.deletedTakes = deleted;
   else delete merged.deletedTakes;
   merged.tracks = merged.tracks.map((tr) => ({ ...tr, clips: tr.clips.filter((c) => takeIds.has(c.takeId)) }));
+  // A kept recording goes when its take is gone for good, and stays while the take can be put back.
+  const keptIds = new Set([...takeIds, ...deleted.map((d) => d.id)]);
+  merged.tracks = merged.tracks.map((tr) => {
+    if (!tr.lanes) return tr;
+    const lanes = tr.lanes.filter((c) => keptIds.has(c.takeId));
+    const { lanes: _old, ...rest } = tr;
+    return lanes.length > 0 ? { ...rest, lanes } : rest;
+  });
   merged.takes = renumberClashes(base.takes, merged.takes, 'Take', (t) => `${t.recordedAt} ${t.id}`);
   merged.tracks = renumberClashes(base.tracks, merged.tracks, 'Track', (t) => t.id);
   merged.updatedAt = ours.updatedAt > theirs.updatedAt ? ours.updatedAt : theirs.updatedAt;
