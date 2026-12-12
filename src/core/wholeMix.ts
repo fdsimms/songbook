@@ -1,4 +1,4 @@
-import { DEFAULT_EFFECTS, parseEffects } from './effects';
+import { DEFAULT_EQ, nativeEq, parseEq, type NativeEq } from './eq';
 import type { Song, TrackEffects } from './types';
 import { nativeWidth, parseWidth, WIDTH_START } from './width';
 
@@ -19,7 +19,7 @@ export interface WholeMix {
 
 /** All off, each set to where it starts when turned on. */
 export const DEFAULT_WHOLE_MIX: WholeMix = {
-  eq: DEFAULT_EFFECTS.eq,
+  eq: DEFAULT_EQ,
   glue: { on: false, amount: 0.5 },
   width: { on: false, amount: WIDTH_START },
 };
@@ -37,7 +37,7 @@ export function parseWholeMix(raw: unknown): WholeMix | undefined {
   const amount = typeof glue.amount === 'number' && Number.isFinite(glue.amount) ? Math.min(1, Math.max(0, glue.amount)) : DEFAULT_WHOLE_MIX.glue.amount;
   const width = r.width && typeof r.width === 'object' ? (r.width as Record<string, unknown>) : {};
   return {
-    eq: parseEffects({ eq: r.eq }).eq,
+    eq: parseEq(r.eq),
     glue: { on: glue.on === true, amount },
     width: { on: width.on === true, amount: parseWidth(width.amount, DEFAULT_WHOLE_MIX.width.amount) },
   };
@@ -58,14 +58,8 @@ export function wholeMixSummary(song: Pick<Song, 'wholeMix'>): string {
   return `${names} on`;
 }
 
-/** The numbers modules/song-audio's whole mix takes: EQ as a track's (dB, Hz), Glue as Apple's dynamics processor (dB, seconds). */
-export interface NativeWholeMix {
-  eqOn: boolean;
-  eqBass: number;
-  eqMiddle: number;
-  eqMiddleAt: number;
-  eqTreble: number;
-  eqLowCut: boolean;
+/** The numbers modules/song-audio's whole mix takes: EQ as a track's (`nativeEq`), Glue as Apple's dynamics processor (dB, seconds). */
+export interface NativeWholeMix extends NativeEq {
   glueOn: boolean;
   glueThreshold: number;
   glueHeadroom: number;
@@ -95,12 +89,7 @@ export function nativeWholeMix(song: Pick<Song, 'wholeMix'>, use: WholeMixUse): 
   // it takes off is given back so turning Glue on doesn't make the song noticeably quieter.
   const threshold = Math.round((-8 - 10 * m.glue.amount) * 10) / 10;
   return {
-    eqOn: use !== 'none' && m.eq.on,
-    eqBass: m.eq.bass,
-    eqMiddle: m.eq.middle,
-    eqMiddleAt: m.eq.middleAt,
-    eqTreble: m.eq.treble,
-    eqLowCut: m.eq.lowCut,
+    ...nativeEq(m.eq, use !== 'none' && m.eq.on),
     glueOn: use === 'mix' && m.glue.on,
     glueThreshold: threshold,
     glueHeadroom: Math.round((10 - 6 * m.glue.amount) * 10) / 10,

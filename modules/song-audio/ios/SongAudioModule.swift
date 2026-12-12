@@ -36,11 +36,9 @@ struct MixRecord: Record {
   @Field var echoMix: Double = 0
   @Field var echoLowPass: Double = 6000
   @Field var eqOn: Bool = false
-  @Field var eqBass: Double = 0
-  @Field var eqMiddle: Double = 0
-  @Field var eqMiddleAt: Double = 1000
-  @Field var eqTreble: Double = 0
   @Field var eqLowCut: Bool = false
+  /// The EQ's bands (src/core/eq.ts `nativeEq`), at most `ToneEq.mostBands`.
+  @Field var eqBands: [EqBandRecord] = []
   @Field var compOn: Bool = false
   @Field var compThreshold: Double = -20
   @Field var compHeadroom: Double = 5
@@ -149,43 +147,57 @@ enum Reverb2 {
   }
 }
 
-/// The EQ a track has and the whole mix has (src/core/effects.ts): a low cut, bass and treble shelves,
-/// and a middle band an octave wide.
+/// One band of an EQ, from src/core/eq.ts `nativeEq`: `kind` "bell", "low" or "high", Hz, dB and (a
+/// bell's) width in octaves.
+struct EqBandRecord: Record {
+  @Field var kind: String = "bell"
+  @Field var frequency: Double = 1000
+  @Field var gain: Double = 0
+  @Field var bandwidth: Double = 1
+}
+
+/// The EQ a track has and the whole mix has (src/core/eq.ts): a low cut and up to `mostBands` bands,
+/// each a bell, a low shelf or a high shelf, placed where TypeScript says. Bands it isn't given are left out.
 enum ToneEq {
-  static func setUp(_ eq: AVAudioUnitEQ) {
-    // The low cut, then bass and treble shelves, then the middle.
-    eq.bands[0].filterType = .highPass
-    eq.bands[0].frequency = 80
-    eq.bands[1].filterType = .lowShelf
-    eq.bands[1].frequency = 200
-    eq.bands[1].bypass = false
-    eq.bands[2].filterType = .highShelf
-    eq.bands[2].frequency = 5000
-    eq.bands[2].bypass = false
-    eq.bands[3].filterType = .parametric
-    eq.bands[3].frequency = 1000
-    eq.bands[3].bandwidth = 1
-    eq.bands[3].bypass = false
+  static let mostBands = 6
+  /// Apple's EQ with room for the low cut and every band.
+  static func make() -> AVAudioUnitEQ {
+    AVAudioUnitEQ(numberOfBands: mostBands + 1)
   }
 
-  static func set(_ eq: AVAudioUnitEQ, on: Bool, lowCut: Bool, bass: Double, middle: Double, middleAt: Double, treble: Double) {
+  static func setUp(_ eq: AVAudioUnitEQ) {
+    eq.bands[0].filterType = .highPass
+    eq.bands[0].frequency = 80
+    for band in eq.bands.dropFirst() {
+      band.filterType = .parametric
+      band.bypass = true
+    }
+  }
+
+  static func set(_ eq: AVAudioUnitEQ, on: Bool, lowCut: Bool, bands: [EqBandRecord]) {
     eq.bypass = !on
     eq.bands[0].bypass = !lowCut
-    eq.bands[1].gain = Float(bass)
-    eq.bands[2].gain = Float(treble)
-    eq.bands[3].frequency = Float(max(20, min(20000, middleAt)))
-    eq.bands[3].gain = Float(middle)
+    for (i, band) in eq.bands.dropFirst().enumerated() {
+      guard i < bands.count else {
+        band.bypass = true
+        continue
+      }
+      let b = bands[i]
+      band.filterType = b.kind == "low" ? .lowShelf : b.kind == "high" ? .highShelf : .parametric
+      band.frequency = Float(max(20, min(20000, b.frequency)))
+      band.gain = Float(max(-24, min(24, b.gain)))
+      band.bandwidth = Float(max(0.05, min(5, b.bandwidth)))
+      band.bypass = false
+    }
   }
 }
 
 /// The whole mix, from src/core/wholeMix.ts `nativeWholeMix`: the EQ, Glue (Apple's dynamics processor) and width.
 struct WholeMixRecord: Record {
   @Field var eqOn: Bool = false
-  @Field var eqBass: Double = 0
-  @Field var eqMiddle: Double = 0
-  @Field var eqMiddleAt: Double = 1000
-  @Field var eqTreble: Double = 0
   @Field var eqLowCut: Bool = false
+  /// The EQ's bands (src/core/eq.ts `nativeEq`), at most `ToneEq.mostBands`.
+  @Field var eqBands: [EqBandRecord] = []
   @Field var glueOn: Bool = false
   @Field var glueThreshold: Double = -13
   @Field var glueHeadroom: Double = 7
@@ -202,7 +214,7 @@ struct WholeMixRecord: Record {
 /// render's bus, ahead of Share mix's limiter). Built before the song reverb and the tracks.
 final class WholeMixBus {
   let input = AVAudioMixerNode()
-  let eq = AVAudioUnitEQ(numberOfBands: 4)
+  let eq = ToneEq.make()
   let glue = TrackChain.dynamics()
   let width = WidthUnit.make()
 
@@ -217,7 +229,7 @@ final class WholeMixBus {
   }
 
   func apply(_ r: WholeMixRecord) {
-    ToneEq.set(eq, on: r.eqOn, lowCut: r.eqLowCut, bass: r.eqBass, middle: r.eqMiddle, middleAt: r.eqMiddleAt, treble: r.eqTreble)
+    ToneEq.set(eq, on: r.eqOn, lowCut: r.eqLowCut, bands: r.eqBands)
     glue.bypass = !r.glueOn
     // The dynamics processor's parameters, as `TrackChain.apply` sets them: 0 threshold, 1 headroom,
     // 2 expansion ratio (1: no gate), 3 expansion threshold, 4 attack, 5 release, 6 output gain.
@@ -278,7 +290,7 @@ final class SongReverbBus {
 /// change to the graph. `apply` only sets what it's given.
 final class TrackChain {
   let input = AVAudioMixerNode()
-  let eq = AVAudioUnitEQ(numberOfBands: 4)
+  let eq = ToneEq.make()
   let compressor = TrackChain.dynamics()
   /// Another dynamics processor, set to expand downward only.
   let gate = TrackChain.dynamics()
@@ -531,7 +543,7 @@ final class TrackChain {
     output.pan = Float(max(-1, min(1, m.pan)))
     send.outputVolume = Float(max(0, min(1, m.send)))
 
-    ToneEq.set(eq, on: m.eqOn, lowCut: m.eqLowCut, bass: m.eqBass, middle: m.eqMiddle, middleAt: m.eqMiddleAt, treble: m.eqTreble)
+    ToneEq.set(eq, on: m.eqOn, lowCut: m.eqLowCut, bands: m.eqBands)
 
     // The dynamics processor's parameters (AudioUnitParameters.h): 0 threshold (dB), 1 headroom (dB),
     // 2 expansion ratio and 3 expansion threshold (dB), 4 attack and 5 release (seconds), 6 output gain
@@ -851,6 +863,13 @@ public class SongAudioModule: Module {
   private var mixMeter = Meter()
   private var metered: [AVAudioNode] = []
   private var lastMetersAt: Double = 0
+  /// What `setSpectrum` asked for, and its samples since the last `onSpectrum` (both under `meterLock`).
+  private var spectrumTarget: String?
+  private var spectrumSamples: [Float] = []
+  private var spectrumRate: Double = 48000
+  private var sentSpectrumLast = false
+  /// src/core/spectrum.ts `FFT_SIZE`.
+  private static let spectrumWindow = 4096
 
   public func definition() -> ModuleDefinition {
     Name("SongAudio")
@@ -867,7 +886,9 @@ public class SongAudioModule: Module {
     /// or opened (`reason` null): the track plays without it, or with it.
     /// `onPluginSheet` { action: "play" | "stop" } when the Play/Stop button in a plugin's controls sheet
     /// is tapped (`showPlugin`): JS starts or stops the transport, as the Space key does.
-    Events("onLevel", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet")
+    /// `onSpectrum` { samples, rate } about 10 times a second while the transport runs and `setSpectrum`
+    /// names a target: the latest `spectrumWindow` samples it played, mixed to mono, after its effects.
+    Events("onLevel", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum")
 
     OnCreate {
       let center = NotificationCenter.default
@@ -1072,6 +1093,15 @@ public class SongAudioModule: Module {
       self.attachMusic()
       WidthUnit.set(self.monoCheck, on: on, sides: 0)
     }.runOnQueue(.main)
+
+    /// The spectrum behind an EQ (src/core/spectrum.ts): while the transport runs, what the meters' tap
+    /// hears from `target` (a track's id, or "mix" for the whole mix) is sent as `onSpectrum`. Null stops.
+    Function("setSpectrum") { (target: String?) in
+      self.meterLock.lock()
+      self.spectrumTarget = target
+      self.spectrumSamples = []
+      self.meterLock.unlock()
+    }
 
     /// Asks the first time whether Tinpan may use speech recognition; true when it may.
     AsyncFunction("requestSpeech") { (promise: Promise) in
@@ -1573,7 +1603,26 @@ public class SongAudioModule: Module {
     let peak = Self.peak(of: buffer)
     meterLock.lock()
     if let id = track { meterLevels[id, default: Meter()].heard(peak) } else { mixMeter.heard(peak) }
+    if let target = spectrumTarget, target == (track ?? "mix") { collectSpectrum(buffer) }
     meterLock.unlock()
+  }
+
+  /// Keeps the buffer, mixed to mono, for the next `onSpectrum` (under `meterLock`, on the tap's thread,
+  /// which isn't the render thread, so it may allocate). Only the latest window is kept.
+  private func collectSpectrum(_ buffer: AVAudioPCMBuffer) {
+    guard let data = buffer.floatChannelData else { return }
+    let frames = Int(buffer.frameLength)
+    let channels = Int(buffer.format.channelCount)
+    guard frames > 0, channels > 0 else { return }
+    spectrumRate = buffer.format.sampleRate
+    let scale = 1 / Float(channels)
+    for n in 0..<frames {
+      var sum: Float = 0
+      for ch in 0..<channels { sum += data[ch][n] }
+      spectrumSamples.append(sum * scale)
+    }
+    let window = Self.spectrumWindow
+    if spectrumSamples.count > window * 2 { spectrumSamples.removeFirst(spectrumSamples.count - window) }
   }
 
   private func sendMeters() {
@@ -1584,8 +1633,17 @@ public class SongAudioModule: Module {
     var levels: [String: Double] = [:]
     for id in Array(meterLevels.keys) { levels[id] = meterLevels[id]!.report() }
     let mix = mixMeter.report()
+    // A window every other report (about 10 a second), once a whole one has come in.
+    var spectrum: [Float]? = nil
+    if spectrumTarget != nil, spectrumSamples.count >= Self.spectrumWindow, !sentSpectrumLast {
+      spectrum = Array(spectrumSamples.suffix(Self.spectrumWindow))
+      spectrumSamples.removeFirst(spectrumSamples.count - Self.spectrumWindow / 2)
+    }
+    sentSpectrumLast = spectrum != nil
+    let rate = spectrumRate
     meterLock.unlock()
     sendEvent("onMeters", ["levels": levels, "mix": mix])
+    if let samples = spectrum { sendEvent("onSpectrum", ["samples": samples.map { Double($0) }, "rate": rate]) }
   }
 
   /// Seconds on the host clock, for the meters' pace and `ownConfigUntil`.

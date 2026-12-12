@@ -214,8 +214,23 @@ export type ReverbKind = 'room' | 'hall' | 'plate' | 'cathedral';
 
 export type DistortionKind = 'fuzz' | 'lofi' | 'radio' | 'robot';
 
-/** Where EQ's middle band is centered, in Hz. */
-export type EqMiddleAt = 300 | 1000 | 3000;
+/** What an EQ band turns up or down: one spot (`bell`), or everything below (`low`) or above (`high`) its pitch. */
+export type EqBandKind = 'bell' | 'low' | 'high';
+
+/** One band of an EQ (src/core/eq.ts): `at` Hz, `db` either way, and for a bell its `width` in octaves. */
+export interface EqBand {
+  kind: EqBandKind;
+  at: number;
+  db: number;
+  width: number;
+}
+
+/** A track's or the whole mix's EQ: up to six bands, and `lowCut`, which takes out rumble and handling noise. */
+export interface Eq {
+  on: boolean;
+  lowCut: boolean;
+  bands: EqBand[];
+}
 
 /** Where a de-esser listens for s sounds, in Hz (src/core/deess.ts). */
 export type DeEssAt = 4000 | 6000 | 8000;
@@ -241,8 +256,7 @@ export interface TrackEffects {
   reverb: { on: boolean; amount: number } & ReverbSpace;
   /** `beats` between echoes (worked out at the song's tempo), `repeats` 0 to 1 (how long they go on), `amount` 0 to 1. */
   echo: { on: boolean; beats: number; repeats: number; amount: number };
-  /** `bass`, `middle` (centered at `middleAt`) and `treble` in dB either way; `lowCut` takes out rumble and handling noise. */
-  eq: { on: boolean; bass: number; middle: number; middleAt: EqMiddleAt; treble: number; lowCut: boolean };
+  eq: Eq;
   /** `amount` 0 (gentle) to 1 (strong); `attack` how quickly it turns a loud note down, `release` how quickly it lets go. */
   compression: { on: boolean; amount: number; attack: CompressionAttack; release: CompressionRelease };
   /** Turns down sharp "s" and "t" sounds around `at` Hz, by `amount` 0 (gentle) to 1 (strong) (src/core/deess.ts). */

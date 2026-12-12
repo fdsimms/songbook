@@ -7,9 +7,6 @@ import {
   DISTORTION_KINDS,
   DISTORTION_LABEL,
   ECHO_BEATS,
-  EQ_MIDDLES,
-  EQ_MIDDLE_HINT,
-  EQ_RANGE,
   GATE_HIGHEST,
   GATE_LOWEST,
   RELEASE_LABEL,
@@ -33,9 +30,12 @@ import {
 import { DE_ESS_AT, DE_ESS_HINT } from '../../core/deess';
 import { WIDTH_MOST, widthName } from '../../core/width';
 import type { DistortionKind, ReverbSpace, Track, TrackEffects } from '../../core/types';
-import { Body, Label, Segmented, Slider, Switch } from '../kit';
+import { Body, Label, Segmented } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 import { WidthPicture } from './WidthPicture';
+import { Effect, Level, SubLabel, percent, strength } from './EffectParts';
+import { EqControls } from './EqPanel';
+import type { SpectrumSource } from '../../state/spectrum';
 
 /**
  * A track's effects, in its panel on Layers: reverb, echo, EQ, compression, a de-esser, a gate, distortion and a filter, each with a
@@ -47,6 +47,7 @@ export function TrackEffectsEditor({
   beatsPerBar,
   onChange,
   first,
+  spectrum,
 }: {
   track: Track;
   bpm: number | null;
@@ -54,6 +55,8 @@ export function TrackEffectsEditor({
   onChange: (effects: TrackEffects) => void;
   /** What's kept outside `TrackEffects`, listed before the rest: pitch correction (PitchCorrection.tsx) and plugins (Plugins.tsx). */
   first?: React.ReactNode;
+  /** Where the EQ's spectrum comes from: this track, playing or not. */
+  spectrum: SpectrumSource;
 }) {
   const e = effectsOf(track);
   const set = <K extends keyof TrackEffects>(key: K, changes: Partial<TrackEffects[K]>) => onChange({ ...e, [key]: { ...e[key], ...changes } });
@@ -81,7 +84,7 @@ export function TrackEffectsEditor({
       </Effect>
 
       <Effect title="EQ" on={e.eq.on} onToggle={(on) => set('eq', { on })}>
-        <EqControls eq={e.eq} onChange={(changes) => set('eq', changes)} />
+        <EqControls eq={e.eq} onChange={(eq) => onChange({ ...e, eq })} spectrum={spectrum} />
       </Effect>
 
       <Effect title="Compression" on={e.compression.on} onToggle={(on) => set('compression', { on })}>
@@ -184,20 +187,6 @@ export function ReverbSpaceControls({
   );
 }
 
-export const percent = (v: number) => `${Math.round(v * 100)}%`;
-const decibels = (v: number) => (Math.round(v) === 0 ? 'Flat' : `${Math.round(v) > 0 ? '+' : '−'}${Math.abs(Math.round(v))} dB`);
-
-function SubLabel({ children }: { children: string }) {
-  const c = useColors();
-  return <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{children}</Text>;
-}
-
-/** One effect: its switch, and its settings below while it's on. */
-/** How strong an amount from 0 to 1 is, for compression, the de-esser and Glue. */
-export function strength(v: number): string {
-  return v < 0.34 ? 'Gentle' : v < 0.67 ? 'Medium' : 'Strong';
-}
-
 /** Stereo width (src/core/width.ts), on a track and on the whole mix: off until turned on, then the picture, the slider and `hint`. */
 export function StereoWidthEffect({
   width,
@@ -223,82 +212,3 @@ export function StereoWidthEffect({
   );
 }
 
-/** The EQ's settings, as a track has them and as the whole mix has them (WholeMixPanel.tsx). */
-export function EqControls({ eq, onChange }: { eq: TrackEffects['eq']; onChange: (changes: Partial<TrackEffects['eq']>) => void }) {
-  return (
-    <>
-      <Level label="Bass" value={eq.bass} min={-EQ_RANGE} max={EQ_RANGE} shown={decibels} onDone={(bass) => onChange({ bass: Math.round(bass) })} />
-      <Level label="Middle" value={eq.middle} min={-EQ_RANGE} max={EQ_RANGE} shown={decibels} onDone={(middle) => onChange({ middle: Math.round(middle) })} />
-      <View style={{ gap: space.xs }}>
-        <SubLabel>Middle at</SubLabel>
-        <Segmented options={EQ_MIDDLES.map((hz) => ({ value: String(hz), label: frequencyLabel(hz) }))} value={String(eq.middleAt)} onChange={(v) => onChange({ middleAt: Number(v) as typeof eq.middleAt })} />
-        <Body soft>{EQ_MIDDLE_HINT[eq.middleAt]}</Body>
-      </View>
-      <Level label="Treble" value={eq.treble} min={-EQ_RANGE} max={EQ_RANGE} shown={decibels} onDone={(treble) => onChange({ treble: Math.round(treble) })} />
-      <Toggle title="Cut low rumble" on={eq.lowCut} onToggle={(lowCut) => onChange({ lowCut })} />
-    </>
-  );
-}
-
-export function Effect({ title, on, onToggle, children }: { title: string; on: boolean; onToggle: (on: boolean) => void; children: React.ReactNode }) {
-  const c = useColors();
-  return (
-    <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
-      <Toggle title={title} on={on} onToggle={onToggle} strong />
-      {on ? children : null}
-    </View>
-  );
-}
-
-export function Toggle({ title, on, onToggle, strong }: { title: string; on: boolean; onToggle: (on: boolean) => void; strong?: boolean }) {
-  const c = useColors();
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-      <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontWeight: strong ? weight.semibold : weight.regular }}>{title}</Text>
-      <Switch value={on} onValueChange={onToggle} accessibilityLabel={title} />
-    </View>
-  );
-}
-
-/** A slider that moves smoothly and saves once it's let go, with its value shown beside its label. */
-export function Level({
-  label,
-  value,
-  min = 0,
-  max = 1,
-  shown,
-  onMove,
-  onDone,
-}: {
-  label: string;
-  value: number;
-  min?: number;
-  max?: number;
-  shown: (v: number) => string;
-  /** While the slider moves, for something shown beside it to follow. */
-  onMove?: (v: number) => void;
-  onDone: (v: number) => void;
-}) {
-  const c = useColors();
-  const [v, setV] = useState(value);
-  useEffect(() => setV(value), [value]);
-  return (
-    <View style={{ gap: space.xs }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <SubLabel>{label}</SubLabel>
-        <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{shown(v)}</Text>
-      </View>
-      <Slider
-        label={label}
-        value={v}
-        min={min}
-        max={max}
-        onChange={(next) => {
-          setV(next);
-          onMove?.(next);
-        }}
-        onDone={onDone}
-      />
-    </View>
-  );
-}

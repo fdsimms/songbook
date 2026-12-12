@@ -7,7 +7,8 @@ import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Card, Icon, Label, PanelHeader } from '../kit';
 import { size, space, useColors, weight } from '../theme';
-import { Level, percent, ReverbSpaceControls } from './Effects';
+import { Level, percent } from './EffectParts';
+import { ReverbSpaceControls } from './Effects';
 
 /**
  * The song reverb on Layers (src/core/songReverb.ts): a row under the tracks, beside a lane that says

@@ -33,7 +33,7 @@ describe('parseEffects', () => {
     const fx: TrackEffects = {
       reverb: { on: true, kind: 'plate', amount: 0.4, length: 3.2, wait: 0.05, tone: 0.9 },
       echo: { on: true, beats: 1, repeats: 0.5, amount: 0.2 },
-      eq: { on: true, bass: -3, middle: 5, middleAt: 3000, treble: 4, lowCut: false },
+      eq: { on: true, lowCut: false, bands: [{ kind: 'low', at: 150, db: -3, width: 1 }, { kind: 'bell', at: 420, db: -6, width: 0.25 }] },
       compression: { on: true, amount: 0.8, attack: 'slow', release: 'long' },
       deEsser: { on: true, amount: 0.3, at: 8000 },
       gate: { on: true, below: -42 },
@@ -45,14 +45,13 @@ describe('parseEffects', () => {
   });
 
   it('fills in what is missing or out of range with the defaults', () => {
-    const fx = parseEffects({ reverb: { on: true, kind: 'spring', amount: 4 }, echo: { beats: 3 }, eq: { bass: -40 } });
+    const fx = parseEffects({ reverb: { on: true, kind: 'spring', amount: 4 }, echo: { beats: 3 }, eq: { bands: [{ kind: 'bell', at: 9, db: -40, width: 9 }] } });
     expect(fx.reverb).toEqual({ on: true, amount: 1, ...reverbSpaceOf('room') });
     expect(fx.echo.beats).toBe(DEFAULT_EFFECTS.echo.beats);
-    expect(fx.eq.bass).toBe(-12);
+    expect(fx.eq.bands).toEqual([{ kind: 'bell', at: 20, db: -18, width: 3 }]);
     expect(fx.compression).toEqual(DEFAULT_EFFECTS.compression);
     expect(parseEffects('nonsense')).toEqual(DEFAULT_EFFECTS);
-    expect(parseEffects({ eq: { middleAt: 500 }, compression: { attack: 'instant', release: 9 }, gate: { on: true, below: -200 } })).toMatchObject({
-      eq: { middleAt: 1000 },
+    expect(parseEffects({ compression: { attack: 'instant', release: 9 }, gate: { on: true, below: -200 } })).toMatchObject({
       compression: { attack: 'medium', release: 'medium' },
       gate: { on: true, below: -70 },
     });
@@ -140,7 +139,7 @@ describe('nativeEffects', () => {
       {
         reverb: { on: true, kind: 'cathedral', amount: 0.5, length: 5, wait: 0.02, tone: 0.5 },
         echo: { on: true, beats: 0.5, repeats: 0.5, amount: 1 },
-        eq: { on: true, bass: 2, middle: -4, middleAt: 300, treble: -1, lowCut: true },
+        eq: { on: true, lowCut: true, bands: [{ kind: 'high', at: 6000, db: -1, width: 1 }] },
         compression: { on: true, amount: 1, attack: 'slow', release: 'short' },
         deEsser: { on: true, amount: 1, at: 4000 },
         gate: { on: true, below: -45 },
@@ -152,7 +151,8 @@ describe('nativeEffects', () => {
       4,
     );
     expect(n).toMatchObject({ reverbMix: 30, reverbDecay: 5, reverbDecayHigh: 3, reverbFirstReflection: 0.025, reverbLastReflection: 0.125 });
-    expect(n).toMatchObject({ echoTime: 0.25, echoFeedback: 40, echoMix: 50, eqBass: 2, eqMiddle: -4, eqMiddleAt: 300, eqTreble: -1, eqLowCut: true });
+    expect(n).toMatchObject({ echoTime: 0.25, echoFeedback: 40, echoMix: 50, eqOn: true, eqLowCut: true });
+    expect(n.eqBands).toEqual([{ kind: 'high', frequency: 6000, gain: -1, bandwidth: 1 }]);
     expect(n).toMatchObject({ compOn: true, compThreshold: -30, compHeadroom: 4, compGain: 12, compAttack: 0.03, compRelease: 0.06, gateThreshold: -45, gateRatio: 20 });
     expect(n).toMatchObject({ deEssOn: true, deEssFrequency: 4000, deEssThreshold: -15, deEssRange: 10, deEssRatio: 4 });
     expect(n).toMatchObject({ distortionOn: true, distortionPreset: 'multiDecimated2', distortionMix: 25, filterOn: true, filterFrequency: 150, filterBandwidth: 0.1 });
