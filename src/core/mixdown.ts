@@ -1,4 +1,5 @@
 import { effectsTail, nativeEffects } from './effects';
+import { nativePlugins } from './plugins';
 import { fromDb, integratedLoudness, toDb } from './loudness';
 import { newId } from './id';
 import { exportFileName } from './song';
@@ -148,7 +149,7 @@ export interface StemPlan {
  * song's start and running as long as the longest, so they line up wherever they're dropped. Mute and
  * solo don't apply: these tracks were picked. Reference tracks are left out. Null when none of them has a clip.
  * As mixed, each stem has its share of the song reverb in it, so the stems add up to the mix. As
- * recorded, each is without volume, pan, effects or pitch correction.
+ * recorded, each is without volume, pan, effects, plugins or pitch correction.
  */
 export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSound): { stems: StemPlan[]; length: number; songReverb: NativeSongReverb } | null {
   // A reference (a cover's original recording) never leaves the app (src/core/cover.ts).
@@ -162,8 +163,8 @@ export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSo
     if (sound === 'mix') length = Math.max(length, last + effectsTail(t, t.volume, song.bpm, songReverbOf(song)));
     const entry: MixEntry =
       sound === 'mix'
-        ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: nativeLine(t), send: sendOf(t), ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }
-        : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, ...nativeEffects(undefined, song.bpm, song.beatsPerBar) };
+        ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: nativeLine(t), send: sendOf(t), plugins: nativePlugins(t), ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }
+        : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, plugins: [], ...nativeEffects(undefined, song.bpm, song.beatsPerBar) };
     return { trackId: t.id, name: stemName(song.title, i + 1, t.name), schedule: schedule.filter((c) => c.trackId === t.id), mix: [entry] };
   });
   return { stems, length, songReverb: sound === 'mix' ? nativeSongReverb(song) : NO_SONG_REVERB };

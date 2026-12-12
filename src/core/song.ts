@@ -2,6 +2,7 @@ import { newId } from './id';
 import { capoOf, lyricTextLines } from './chords';
 import { isCover, ownTakes } from './cover';
 import { parseDrums, withoutUnusedDrums } from './drums';
+import { parsePlugins } from './plugins';
 import { parseTune, parseTuned } from './tune';
 import { parseEffects } from './effects';
 import { isSongColorKey, songColorOf } from './songColor';
@@ -116,7 +117,7 @@ export function addTrack(song: Song, track: Track, now: Date): Song {
 export function editTrack(
   song: Song,
   trackId: string,
-  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'songReverbSend' | 'tune'>>,
+  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'songReverbSend' | 'tune' | 'plugins'>>,
   now: Date,
 ): Song {
   return touched(
@@ -127,6 +128,8 @@ export function editTrack(
         const next = { ...t, ...changes };
         // No send is no key at all, so a track that doesn't use the song reverb reads back the same.
         if ('songReverbSend' in changes && !(changes.songReverbSend! > 0)) delete next.songReverbSend;
+        // Likewise no plugins.
+        if ('plugins' in changes && !changes.plugins?.length) delete next.plugins;
         return next;
       }),
     },
@@ -378,6 +381,7 @@ export function parseSong(text: string): Song {
       ...(parseDrums(t.drums) ? { drums: parseDrums(t.drums)! } : {}),
       ...(parseTune(t.tune) ? { tune: parseTune(t.tune)! } : {}),
       ...(parseTuned(t.tuned) ? { tuned: parseTuned(t.tuned)! } : {}),
+      ...(parsePlugins(t.plugins) ? { plugins: parsePlugins(t.plugins)! } : {}),
     };
   }).filter((t) => t.id);
   return {

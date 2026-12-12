@@ -1,0 +1,254 @@
+import AVFoundation
+import ExpoModulesCore
+import UIKit
+
+/// One effect plugin on a track, from src/core/plugins.ts `nativePlugins`: which Audio Unit (four-character
+/// codes), whether it's heard, and its saved settings (an absolute path, empty for how it starts).
+struct PluginRecord: Record {
+  @Field var id: String = ""
+  @Field var type: String = ""
+  @Field var subtype: String = ""
+  @Field var manufacturer: String = ""
+  @Field var on: Bool = true
+  @Field var state: String = ""
+}
+
+/// One plugin in a track's chain: the Audio Unit once it's open, and a mixer after it that turns what it
+/// gives back into the chain's format (a plugin may take or give mono). Off, or not open, it isn't wired in.
+final class PluginSlot {
+  let id: String
+  let component: String
+  var on: Bool
+  var unit: AVAudioUnit?
+  var formats: (input: AVAudioFormat, output: AVAudioFormat)?
+  let after = AVAudioMixerNode()
+  var opening = true
+  var failure: String?
+  /// The settings file last applied, and the settings this unit last wrote, so a file it wrote itself
+  /// (saved by JS, then sent back by `setMix`) isn't applied over it again.
+  var appliedState: String
+  var ownState: Data?
+
+  init(_ record: PluginRecord) {
+    id = record.id
+    component = PluginHost.key(record)
+    on = record.on
+    appliedState = record.state
+  }
+
+  /// Seconds it delays what goes through it, when it's wired in.
+  var latency: Double {
+    guard on, let unit = unit, formats != nil else { return 0 }
+    return max(0, unit.auAudioUnit.latency)
+  }
+}
+
+/// Finding, opening, saving and showing effect plugins (Audio Units other apps install). What's offered,
+/// the order and what a missing one says are decided in src/core/plugins.ts.
+enum PluginHost {
+  /// A four-character code as iOS stores it.
+  static func code(_ text: String) -> OSType {
+    var value: OSType = 0
+    for byte in text.utf8.prefix(4) { value = (value << 8) | OSType(byte) }
+    return value
+  }
+
+  static func text(_ code: OSType) -> String {
+    let bytes = [24, 16, 8, 0].map { UInt8((code >> OSType($0)) & 0xFF) }
+    return String(bytes: bytes, encoding: .macOSRoman) ?? ""
+  }
+
+  static func description(_ p: PluginRecord) -> AudioComponentDescription {
+    AudioComponentDescription(componentType: code(p.type), componentSubType: code(p.subtype), componentManufacturer: code(p.manufacturer), componentFlags: 0, componentFlagsMask: 0)
+  }
+
+  static func key(_ p: PluginRecord) -> String {
+    "\(p.type)|\(p.subtype)|\(p.manufacturer)"
+  }
+
+  /// Every effect installed, plain and MIDI-controlled (src/core/plugins.ts `pluginChoices` leaves out Apple's).
+  static func installed() -> [[String: Any]] {
+    var out: [[String: Any]] = []
+    for type in [kAudioUnitType_Effect, kAudioUnitType_MusicEffect] {
+      let any = AudioComponentDescription(componentType: type, componentSubType: 0, componentManufacturer: 0, componentFlags: 0, componentFlagsMask: 0)
+      for c in AVAudioUnitComponentManager.shared().components(matching: any) {
+        let d = c.audioComponentDescription
+        out.append([
+          "type": text(d.componentType),
+          "subtype": text(d.componentSubType),
+          "manufacturer": text(d.componentManufacturer),
+          "name": c.name,
+          "maker": c.manufacturerName,
+        ])
+      }
+    }
+    return out
+  }
+
+  static func isInstalled(_ p: PluginRecord) -> Bool {
+    !AVAudioUnitComponentManager.shared().components(matching: description(p)).isEmpty
+  }
+
+  /// Opens the plugin with its saved settings and calls `done` on the main queue with it, or with why it couldn't be.
+  static func open(_ p: PluginRecord, done: @escaping (AVAudioUnit?, String?) -> Void) {
+    guard isInstalled(p) else {
+      DispatchQueue.main.async { done(nil, "It isn't installed on this device.") }
+      return
+    }
+    // Out of process on iOS whatever the options say: each plugin runs in its own app extension.
+    AVAudioUnit.instantiate(with: description(p), options: []) { unit, error in
+      DispatchQueue.main.async {
+        guard let unit = unit else {
+          done(nil, error.map { "It said: \($0.localizedDescription)" } ?? "")
+          return
+        }
+        if !p.state.isEmpty, let state = try? readState(p.state) {
+          unit.auAudioUnit.fullState = state
+        }
+        done(unit, nil)
+      }
+    }
+  }
+
+  /// `open`, waited for: for a mixdown, which runs off the main queue. Gives up after 10 seconds.
+  static func openNow(_ p: PluginRecord) -> AVAudioUnit? {
+    guard isInstalled(p) else { return nil }
+    let waiting = DispatchSemaphore(value: 0)
+    var opened: AVAudioUnit?
+    // Unconfirmed without a build: which queue iOS calls this on. It isn't the one waiting here (a
+    // mixdown's), so waiting can't keep it from being called.
+    AVAudioUnit.instantiate(with: description(p), options: []) { unit, _ in
+      opened = unit
+      waiting.signal()
+    }
+    guard waiting.wait(timeout: .now() + 10) == .success, let unit = opened else { return nil }
+    if !p.state.isEmpty, let state = try? readState(p.state) {
+      unit.auAudioUnit.fullState = state
+    }
+    return unit
+  }
+
+  /// Settles the plugin's formats at `rate`: stereo in and out where it takes them, else mono on that side.
+  /// Nil when it takes neither, so it's left out rather than wired in a way AVAudioEngine refuses (which
+  /// it does by raising an exception Swift can't catch).
+  static func formats(for unit: AVAudioUnit, rate: Double) -> (input: AVAudioFormat, output: AVAudioFormat)? {
+    let au = unit.auAudioUnit
+    guard au.inputBusses.count > 0, au.outputBusses.count > 0 else { return nil }
+    func settle(_ bus: AUAudioUnitBus) -> AVAudioFormat? {
+      for channels: AVAudioChannelCount in [2, 1] {
+        guard let f = AVAudioFormat(standardFormatWithSampleRate: rate, channels: channels) else { continue }
+        if (try? bus.setFormat(f)) != nil { return f }
+      }
+      return nil
+    }
+    guard let input = settle(au.inputBusses[0]), let output = settle(au.outputBusses[0]) else { return nil }
+    return (input, output)
+  }
+
+  static func readState(_ path: String) throws -> [String: Any]? {
+    let data = try Data(contentsOf: URL(fileURLWithPath: path))
+    return try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+  }
+
+  /// Writes the plugin's settings as it gives them to a new temporary file; returns its path and what was written.
+  static func writeState(_ unit: AVAudioUnit) throws -> (path: String, data: Data) {
+    let state = unit.auAudioUnit.fullState ?? [:]
+    let data = try PropertyListSerialization.data(fromPropertyList: state, format: .binary, options: 0)
+    let path = (NSTemporaryDirectory() as NSString).appendingPathComponent("plugin-\(UUID().uuidString).aupreset")
+    try data.write(to: URL(fileURLWithPath: path), options: .atomic)
+    return (path, data)
+  }
+
+  /// The plugin's presets, its maker's first, then any saved in it.
+  static func presets(_ unit: AVAudioUnit) -> [AUAudioUnitPreset] {
+    let au = unit.auAudioUnit
+    return (au.factoryPresets ?? []) + (au.supportsUserPresets ? au.userPresets : [])
+  }
+
+  static func details(_ unit: AVAudioUnit) -> [String: Any] {
+    [
+      "presets": presets(unit).map { $0.name },
+      "preset": (unit.auAudioUnit.currentPreset?.name as Any?) ?? NSNull(),
+      "hasControls": unit.auAudioUnit.providesUserInterface,
+    ]
+  }
+}
+
+/// The sheet a plugin's own controls are shown in: its title, Done, the plugin's view, and a line under it.
+/// `closed` is called once, whether Done was tapped or the sheet swiped away.
+final class PluginSheet: UIViewController, UIAdaptivePresentationControllerDelegate {
+  private let content: UIViewController
+  private var closed: (() -> Void)?
+
+  init(content: UIViewController, title: String, closed: @escaping () -> Void) {
+    self.content = content
+    self.closed = closed
+    super.init(nibName: nil, bundle: nil)
+    navigationItem.title = title
+    navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(done))
+  }
+
+  required init?(coder: NSCoder) { nil }
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    view.backgroundColor = .systemBackground
+    let note = UILabel()
+    note.text = "The plugin's own controls, as its maker designed them. What you set here is saved with the song."
+    note.font = .preferredFont(forTextStyle: .footnote)
+    note.adjustsFontForContentSizeCategory = true
+    note.textColor = .secondaryLabel
+    note.textAlignment = .center
+    note.numberOfLines = 0
+    note.translatesAutoresizingMaskIntoConstraints = false
+    addChild(content)
+    content.view.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(content.view)
+    view.addSubview(note)
+    let guide = view.safeAreaLayoutGuide
+    NSLayoutConstraint.activate([
+      content.view.topAnchor.constraint(equalTo: guide.topAnchor),
+      content.view.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+      content.view.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+      note.topAnchor.constraint(equalTo: content.view.bottomAnchor, constant: 12),
+      note.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 20),
+      note.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -20),
+      note.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -12),
+    ])
+    content.didMove(toParent: self)
+  }
+
+  @objc private func done() {
+    dismiss(animated: true) { [weak self] in self?.finish() }
+  }
+
+  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+    finish()
+  }
+
+  private func finish() {
+    let call = closed
+    closed = nil
+    call?()
+  }
+}
+
+internal final class PluginMissingException: Exception {
+  override var reason: String { "It isn't installed on this device." }
+}
+
+internal final class PluginFailedException: GenericException<String> {
+  override var reason: String { param.isEmpty ? "It couldn't be opened." : param }
+}
+
+internal final class NoPluginControlsException: Exception {
+  override var reason: String { "It has no controls of its own. Pick one of its presets instead." }
+}
+
+internal final class NoPresetException: Exception {
+  override var reason: String { "That preset is no longer in the plugin." }
+}
+
+internal final class NoScreenException: Exception {
+  override var reason: String { "There's nowhere to show its controls right now." }
+}

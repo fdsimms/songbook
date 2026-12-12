@@ -8,6 +8,7 @@ import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './so
 import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
 import { drumFile } from './drums';
+import { pluginStateFiles } from './plugins';
 import { tunedFile } from './tune';
 import { trashedFile } from './trash';
 import { parseInputGains } from './recordingInput';
@@ -22,6 +23,7 @@ import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types'
  *     <songs>/<id>/deleted/<take>.m4a  a deleted take's file, until it's put back or 30 days pass
  *     <songs>/<id>/drums/<key>.m4a  what a Drums track made from its beats (src/core/drums.ts)
  *     <songs>/<id>/tuned/<key>.m4a  a take tuned by a track's pitch correction (src/core/tune.ts)
+ *     <songs>/<id>/plugins/<id>-<time>.aupreset  a track's plugin's settings (src/core/plugins.ts)
  *     <songs>/Recently Deleted/<id>/  a deleted song, until it is emptied
  *     <songs>/Setlists/<id>.json   a setlist (src/core/setlist.ts)
  *     <songs>/Albums/<id>.json     an album or EP (src/core/album.ts)
@@ -332,6 +334,18 @@ export class Library {
   /** Removes tuned takes no track lists: made with settings since changed. Only when a song is opened, as `cleanDrums`. */
   async cleanTuned(song: Song): Promise<void> {
     await this.cleanMade(song.id, 'tuned', new Set(song.tracks.flatMap((t) => Object.values(t.tuned ?? {}).map((x) => x.file))));
+  }
+
+  /** Moves a plugin's settings the engine wrote to `tempPath` into the song as `file` (`pluginStateFile`); returns that file. */
+  async importPluginState(songId: string, tempPath: string, file: string): Promise<string> {
+    await this.files.makeDir(join(this.folder(songId), 'plugins'));
+    await this.files.move(tempPath, this.path(songId, file));
+    return file;
+  }
+
+  /** Removes plugin settings no track uses: since changed, or the plugin removed. Only when a song is opened, as `cleanDrums`. */
+  async cleanPluginStates(song: Song): Promise<void> {
+    await this.cleanMade(song.id, 'plugins', pluginStateFiles(song.tracks));
   }
 
   private async findMade(songId: string, fileOf: (ext: string) => string): Promise<string | null> {

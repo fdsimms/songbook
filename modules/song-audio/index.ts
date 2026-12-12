@@ -2,6 +2,7 @@ import { requireOptionalNativeModule } from 'expo';
 import type { NativeEffects } from '../../src/core/effects';
 import type { InputInfo, NativeInputOptions } from '../../src/core/recordingInput';
 import type { MasterPlan, MixMeasure } from '../../src/core/mixdown';
+import type { NativePlugin, PluginInfo } from '../../src/core/plugins';
 import type { NativeSongReverb } from '../../src/core/songReverb';
 
 /** modules/song-audio/ios/SongAudioModule.swift. Null where it isn't built in (the web preview). */
@@ -25,6 +26,21 @@ export interface NativeMix extends Partial<NativeEffects> {
   volumeLine?: number[];
   /** How much goes to the song reverb, 0 to 1, after the level and pan (src/core/songReverb.ts); absent is none. */
   send?: number;
+  /**
+   * Its effect plugins, in the order they play, before its effects (src/core/plugins.ts `nativePlugins`),
+   * each `state` an absolute path (`withPluginPaths`); absent is none.
+   */
+  plugins?: NativePlugin[];
+}
+
+/** What the engine could find out about one plugin on a track, by opening it (`pluginDetails`). */
+export interface NativePluginDetails {
+  /** The plugin's own presets by name, the maker's first and then any the person saved in it. */
+  presets: string[];
+  /** The preset its settings are now, if they're one. */
+  preset: string | null;
+  /** Whether it has controls of its own to show (`showPlugin`). */
+  hasControls: boolean;
 }
 
 /**
@@ -73,7 +89,10 @@ export interface FinishedRecording extends RouteReport {
 
 export interface SongAudioNative {
   requestMicrophone(): Promise<boolean>;
-  /** `songReverb` is the reverb every track's `send` goes to (src/core/songReverb.ts `nativeSongReverb`, or `NO_SONG_REVERB`). */
+  /**
+   * `songReverb` is the reverb every track's `send` goes to (src/core/songReverb.ts `nativeSongReverb`,
+   * or `NO_SONG_REVERB`). Resolves once every track's plugins have been opened, or have failed to.
+   */
   load(clips: NativeClip[], mix: NativeMix[], songReverb: NativeSongReverb): Promise<void>;
   setMix(mix: NativeMix[], songReverb: NativeSongReverb): Promise<void>;
   play(startAt: number, clicks: NativeClick[], segments: NativeSegment[]): Promise<void>;
@@ -127,6 +146,28 @@ export interface SongAudioNative {
     from: number,
     songReverb: NativeSongReverb,
   ): Promise<MixMeasure>;
+  /** Whether this is the app running on a Mac (as an iPad app), for "on this Mac". */
+  onMac(): boolean;
+  /** The effect plugins installed on this device, as iOS lists them (src/core/plugins.ts `pluginChoices` picks which are offered). */
+  installedPlugins(): Promise<PluginInfo[]>;
+  /**
+   * How long each track's plugins that are on take to give back what they're given, in seconds, by
+   * track id (src/core/plugins.ts `withLatency`): read from the loaded plugins, or from ones opened for
+   * the purpose for a mix the engine hasn't loaded (Share mix). A track with none is left out.
+   */
+  pluginLatency(mix: NativeMix[]): Promise<Record<string, number>>;
+  /**
+   * Opens `plugin` (the one on `trackId` while that's loaded, or a copy with its settings) and says what
+   * it offers. Rejects with the reason when it can't be opened.
+   */
+  pluginDetails(trackId: string, plugin: NativePlugin): Promise<NativePluginDetails>;
+  /** Sets the plugin to its preset named `preset`, and writes its settings to a new temporary file; returns its path. */
+  setPluginPreset(trackId: string, plugin: NativePlugin, preset: string): Promise<string>;
+  /**
+   * Shows the plugin's own controls in a sheet titled `title`. Resolves when it's closed, with a new
+   * temporary file of its settings as they are then.
+   */
+  showPlugin(trackId: string, plugin: NativePlugin, title: string): Promise<string>;
   /** Starts sending the microphone for the tuner (`onSamples`). Does nothing while the transport runs. */
   startTuner(): Promise<void>;
   stopTuner(): Promise<void>;
@@ -158,6 +199,11 @@ export interface SongAudioNative {
   addListener(event: 'onMeters', listener: (e: MetersEvent) => void): { remove(): void };
   addListener(event: 'onStopped', listener: (e: { reason: StopReason }) => void): { remove(): void };
   addListener(event: 'onSamples', listener: (e: { samples: number[]; rate: number }) => void): { remove(): void };
+  /**
+   * A loaded track's plugin couldn't be opened (`reason`), or opened after failing before (`reason`
+   * null), so the track plays without it or with it again.
+   */
+  addListener(event: 'onPlugin', listener: (e: { trackId: string; pluginId: string; reason: string | null }) => void): { remove(): void };
 }
 
 /**

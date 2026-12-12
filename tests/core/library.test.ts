@@ -114,6 +114,21 @@ describe('Library', () => {
     expect(await lib.findTuned(song.id, 'def')).toBe('tuned/def.caf');
   });
 
+  it('keeps plugin settings in their own folder and clears out ones no track uses', async () => {
+    const { lib, files } = setup();
+    const song = await lib.saveSong(newSong('Song', NOW), null);
+    await files.writeText('/tmp/plugin-1.aupreset', 'old');
+    const old = await lib.importPluginState(song.id, '/tmp/plugin-1.aupreset', 'plugins/a-1.aupreset');
+    await files.writeText('/tmp/plugin-2.aupreset', 'new');
+    const kept = await lib.importPluginState(song.id, '/tmp/plugin-2.aupreset', 'plugins/a-2.aupreset');
+    expect(await files.exists(lib.path(song.id, old))).toBe(true);
+    expect(await lib.strayRecordings(song)).toEqual([]);
+    const plugin = { id: 'a', type: 'aufx', subtype: 'crbx', manufacturer: 'Hllw', name: 'Crunchbox', maker: '', on: true, state: kept };
+    await lib.cleanPluginStates(addTrack(song, { ...newTrack('Guitar', NOW), plugins: [plugin] }, NOW));
+    expect(await files.exists(lib.path(song.id, old))).toBe(false);
+    expect(await files.readText(lib.path(song.id, kept))).toBe('new');
+  });
+
   it('deletes into Recently Deleted and restores', async () => {
     const { lib } = setup();
     const s = await lib.saveSong(newSong('Gone', NOW), null);

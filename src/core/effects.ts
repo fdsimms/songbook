@@ -1,3 +1,4 @@
+import { hasPluginsOn, PLUGIN_TAIL } from './plugins';
 import type { CompressionAttack, CompressionRelease, DistortionKind, EqMiddleAt, ReverbKind, ReverbSpace, Track, TrackEffects } from './types';
 
 /**
@@ -223,10 +224,10 @@ export function effectsOf(track: Track): TrackEffects {
   return track.effects ?? DEFAULT_EFFECTS;
 }
 
-/** Whether any effect is on for the track. */
+/** Whether any effect is on for the track, pitch correction and plugins included. */
 export function hasEffects(track: Track): boolean {
   const e = effectsOf(track);
-  return !!track.tune?.on || e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.gate.on || e.distortion.on || e.filter.on;
+  return !!track.tune?.on || hasPluginsOn(track) || e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.gate.on || e.distortion.on || e.filter.on;
 }
 
 /** Seconds between echoes: `beats` at the song's tempo (or 120 BPM without one), at most 2 seconds. */
@@ -422,8 +423,8 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
 /**
  * How long the effects ring on after a track's last clip ends: its reverb's tail, the song reverb's
  * when the track sends to it (`songReverb`, the song's), or the echoes until they've died away to a
- * thousandth. Share mix adds the longest of these to the song, so a mix doesn't cut off the last echo.
- * Zero for a track that's silent or has none of them.
+ * thousandth, or `PLUGIN_TAIL` with a plugin on. Share mix adds the longest of these to the song, so a
+ * mix doesn't cut off the last echo. Zero for a track that's silent or has none of them.
  */
 export function effectsTail(track: Track, gain: number, bpm: number | null, songReverb: ReverbSpace): number {
   if (gain <= 0) return 0;
@@ -431,6 +432,7 @@ export function effectsTail(track: Track, gain: number, bpm: number | null, song
   let tail = 0;
   if (e.reverb.on && e.reverb.amount > 0) tail = Math.max(tail, reverbTail(e.reverb));
   if ((track.songReverbSend ?? 0) > 0) tail = Math.max(tail, reverbTail(songReverb));
+  if (hasPluginsOn(track)) tail = Math.max(tail, PLUGIN_TAIL);
   if (e.echo.on && e.echo.amount > 0) {
     const feedback = (e.echo.repeats * ECHO_MAX_FEEDBACK) / 100;
     const repeats = feedback > 0 ? Math.ceil(Math.log(0.001) / Math.log(feedback)) : 1;

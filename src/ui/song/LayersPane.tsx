@@ -23,6 +23,7 @@ import { radius, size, space, tabular, trackColors, useColors, weight } from '..
 import { Waveform } from '../Waveform';
 import { TrackEffectsEditor } from './Effects';
 import { TrackPitchCorrection } from './PitchCorrection';
+import { TrackPlugins } from './Plugins';
 import { hasEffects } from '../../core/effects';
 import { canTune } from '../../core/tune';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
@@ -354,6 +355,8 @@ export function LayersPane({
               />
             ) : null}
             <TrackPanel
+              song={song}
+              storage={storage}
               track={selectedTrack}
               songKey={song.key}
               bpm={song.bpm}
@@ -852,6 +855,8 @@ function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: S
 }
 
 function TrackPanel({
+  song,
+  storage,
   track,
   songKey,
   bpm,
@@ -864,6 +869,8 @@ function TrackPanel({
   point,
   onPoint,
 }: {
+  song: Song;
+  storage: Storage | null;
   track: Track;
   songKey: string;
   bpm: number | null;
@@ -911,7 +918,12 @@ function TrackPanel({
         bpm={bpm}
         beatsPerBar={beatsPerBar}
         onChange={(effects) => edit({ effects })}
-        first={canTune(track) ? <TrackPitchCorrection track={track} songKey={songKey} onChange={(tune) => edit({ tune })} /> : null}
+        first={
+          <>
+            {canTune(track) ? <TrackPitchCorrection track={track} songKey={songKey} onChange={(tune) => edit({ tune })} /> : null}
+            <TrackPlugins song={song} track={track} storage={storage} change={change} />
+          </>
+        }
       />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {onMerge ? <Button title="Merge with other tracks" icon="arrow.triangle.merge" small disabled={disabled} onPress={onMerge} /> : null}
