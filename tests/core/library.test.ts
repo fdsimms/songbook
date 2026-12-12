@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, Library, MemoryFiles, SongGoneError, join, moveSongs, parseSettings } from '../../src/core/library';
-import { addTake, editSong, newSong } from '../../src/core/song';
+import { addTake, addTrack, editSong, newSong, newTrack } from '../../src/core/song';
 import { markUsed, newScrap } from '../../src/core/scraps';
 import { addToSetlist, newSetlist, renameSetlist } from '../../src/core/setlist';
 import { NO_PROGRESS, recordAnswer } from '../../src/core/ear';
@@ -95,6 +95,23 @@ describe('Library', () => {
     await lib.cleanDrums(listed);
     expect(await lib.findDrums(song.id, 'abc')).toBeNull();
     expect(await lib.findDrums(song.id, 'def')).toBe('drums/def.caf');
+  });
+
+  it('keeps tuned takes in their own folder, finds them by key and clears out ones no track plays', async () => {
+    const { lib, files } = setup();
+    const song = await lib.saveSong(newSong('Song', NOW), null);
+    expect(await lib.findTuned(song.id, 'abc')).toBeNull();
+    await files.writeText('/tmp/tuned-1.m4a', 'tuned');
+    const old = await lib.importTuned(song.id, '/tmp/tuned-1.m4a', 'abc');
+    expect(old).toBe('tuned/abc.m4a');
+    expect(await lib.findTuned(song.id, 'abc')).toBe('tuned/abc.m4a');
+    await files.writeText('/tmp/tuned-2.caf', 'tuned again');
+    const kept = await lib.importTuned(song.id, '/tmp/tuned-2.caf', 'def');
+    expect(await lib.strayRecordings(song)).toEqual([]);
+    const track = { ...newTrack('Vocal', NOW), tuned: { t1: { key: 'def', file: kept } } };
+    await lib.cleanTuned(addTrack(song, track, NOW));
+    expect(await lib.findTuned(song.id, 'abc')).toBeNull();
+    expect(await lib.findTuned(song.id, 'def')).toBe('tuned/def.caf');
   });
 
   it('deletes into Recently Deleted and restores', async () => {

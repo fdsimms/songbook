@@ -1,0 +1,521 @@
+import { isMinorKey, keySpelling, keyTonic, transposeChord } from './chords';
+import { hash } from './drums';
+import { detectPitch } from './tuner';
+import type { Song, Take, Track, TrackTune, TuneScale, TuneSettings } from './types';
+
+/**
+ * Pitch correction: each sung note pulled toward the nearest note of a scale, for a whole track (made
+ * again in the background whenever its settings or its recordings change, src/state/useTune.ts) or as
+ * a tuned version of one take (src/state/tune.ts).
+ *
+ * The pitch is followed frame by frame with YIN (`detectPitch`, the tuner's), each frame's correction
+ * is how far it is from its note, smoothed by Speed and scaled by Amount (`corrections`), and the
+ * recording is moved by that much with PSOLA (`shiftPitch`): two-period slices of the waveform, one
+ * per cycle of the voice, laid down closer together to go up or further apart to go down. The voice
+ * keeps its own tone (only the spacing changes, not what's in each slice) and its timing (each slice
+ * is taken from the moment it's laid at).
+ *
+ * The engine only reads the take's samples and writes the tuned file; everything here is tested.
+ */
+
+// ==== Scales ====
+
+export const TUNE_SCALES: readonly TuneScale[] = [
+  'major',
+  'minor',
+  'majorPentatonic',
+  'minorPentatonic',
+  'blues',
+  'dorian',
+  'phrygian',
+  'lydian',
+  'mixolydian',
+  'locrian',
+  'chromatic',
+];
+
+export const TUNE_SCALE_LABEL: Record<TuneScale, string> = {
+  major: 'Major',
+  minor: 'Minor',
+  majorPentatonic: 'Major pentatonic',
+  minorPentatonic: 'Minor pentatonic',
+  blues: 'Blues',
+  dorian: 'Dorian',
+  phrygian: 'Phrygian',
+  lydian: 'Lydian',
+  mixolydian: 'Mixolydian',
+  locrian: 'Locrian',
+  chromatic: 'All twelve',
+};
+
+/** Each scale's notes, in semitones above its first. */
+const SCALE_STEPS: Record<TuneScale, readonly number[]> = {
+  major: [0, 2, 4, 5, 7, 9, 11],
+  minor: [0, 2, 3, 5, 7, 8, 10],
+  majorPentatonic: [0, 2, 4, 7, 9],
+  minorPentatonic: [0, 3, 5, 7, 10],
+  blues: [0, 3, 5, 6, 7, 10],
+  dorian: [0, 2, 3, 5, 7, 9, 10],
+  phrygian: [0, 1, 3, 5, 7, 8, 10],
+  lydian: [0, 2, 4, 6, 7, 9, 11],
+  mixolydian: [0, 2, 4, 5, 7, 9, 10],
+  locrian: [0, 1, 3, 5, 6, 8, 10],
+  chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+};
+
+/** How far each scale's first note is above the major key whose notes it shares, so its notes are spelled the way that key writes them. */
+const ABOVE_MAJOR: Record<TuneScale, number> = {
+  major: 0,
+  majorPentatonic: 0,
+  dorian: 2,
+  phrygian: 4,
+  lydian: 5,
+  mixolydian: 7,
+  minor: 9,
+  minorPentatonic: 9,
+  blues: 9,
+  locrian: 11,
+  chromatic: 0,
+};
+
+/** The twelve keys the picker offers, by their note from C. */
+export const TUNE_KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+const pc = (n: number) => ((Math.round(n) % 12) + 12) % 12;
+
+/** The scale's notes as pitch classes (0 is C), from its first. */
+export function scaleNotes(tonic: number, scale: TuneScale): number[] {
+  return SCALE_STEPS[scale].map((s) => pc(tonic + s));
+}
+
+/** The scale's notes by name, spelled with sharps or flats the way its key is: "G, A, B, C, D, E, F#". */
+export function scaleNoteNames(tonic: number, scale: TuneScale): string[] {
+  if (scale === 'chromatic') return [...TUNE_KEYS];
+  const spelling = keySpelling(TUNE_KEYS[pc(tonic - ABOVE_MAJOR[scale])]);
+  return scaleNotes(tonic, scale).map((n) => transposeChord('C', n, spelling));
+}
+
+/** "G major", "E minor pentatonic", "A blues", "D Dorian". */
+export function scaleName(tonic: number, scale: TuneScale): string {
+  const label = TUNE_SCALE_LABEL[scale];
+  // The modes are named after places, so they keep their capital.
+  const lower = ['major', 'minor', 'majorPentatonic', 'minorPentatonic', 'blues'].includes(scale);
+  const first = scaleNoteNames(tonic, scale)[0];
+  return `${first} ${lower ? label.toLowerCase() : label}`;
+}
+
+/** What the picked notes do, for under the picker. */
+export function notesHint(s: Pick<TuneSettings, 'tonic' | 'scale'>): string {
+  if (s.scale === 'chromatic') return 'Pulls each note to the nearest of all twelve notes, for a song that leaves its key.';
+  return `Pulls each note to the nearest of ${scaleName(s.tonic, s.scale)}: ${scaleNoteNames(s.tonic, s.scale).join(', ')}.`;
+}
+
+// ==== Strength ====
+
+export const STRENGTH_LABELS = ['Natural', 'Light', 'Medium', 'Strong', 'Robot'];
+export const SPEED_LABELS = ['Slow', 'Easy', 'Medium', 'Quick', 'Instant'];
+export const AMOUNT_LABELS = ['20%', '40%', '60%', '80%', '100%'];
+/** The highest step of Strength, Speed and Amount (each has five). */
+export const TOP_STEP = 4;
+
+/** The Speed and Amount each Strength stands for. */
+const STRENGTH_IS: readonly { speed: number; amount: number }[] = [
+  { speed: 0, amount: 3 },
+  { speed: 1, amount: 3 },
+  { speed: 2, amount: 4 },
+  { speed: 3, amount: 4 },
+  { speed: 4, amount: 4 },
+];
+
+/** How long a note takes to be pulled most of the way to pitch at each Speed, in seconds; Instant is at once. */
+const RETUNE_SECONDS = [0.25, 0.12, 0.06, 0.025, 0];
+
+const step = (v: number) => Math.min(TOP_STEP, Math.max(0, Math.round(v)));
+
+/** Settings with Strength set, and the Speed and Amount it stands for with it. */
+export function withStrength<T extends TuneSettings>(s: T, strength: number): T {
+  const at = step(strength);
+  return { ...s, strength: at, ...STRENGTH_IS[at] };
+}
+
+/**
+ * Switched between Simple and Detailed. To Detailed, Speed and Amount are already what the Strength
+ * stood for, so nothing heard changes; back to Simple, the nearest Strength is picked, with its Speed
+ * and Amount.
+ */
+export function withDetailed<T extends TuneSettings>(s: T, detailed: boolean): T {
+  if (detailed) return { ...s, detailed: true };
+  let nearest = 0;
+  let distance = Infinity;
+  STRENGTH_IS.forEach((x, i) => {
+    const d = Math.abs(x.speed - s.speed) + Math.abs(x.amount - s.amount);
+    if (d < distance) {
+      distance = d;
+      nearest = i;
+    }
+  });
+  return withStrength({ ...s, detailed: false }, nearest);
+}
+
+/** What the strength hint says, in each mode. */
+export function strengthHint(detailed: boolean): string {
+  return detailed
+    ? 'Speed is how quickly a note is pulled to pitch: slow keeps slides and vibrato. Amount is how far: all the way lands right on the note.'
+    : 'Natural leaves slides and vibrato alone and only steadies long notes. Robot snaps every note to pitch at once.';
+}
+
+/** Where a track or a tuned version starts: the song's key and scale, or all twelve notes without one, at Medium. */
+export function tuneStart(songKey: string): TuneSettings {
+  const tonic = keyTonic(songKey);
+  const base: TuneSettings = { tonic: tonic ?? 0, scale: tonic === null ? 'chromatic' : isMinorKey(songKey) ? 'minor' : 'major', detailed: false, strength: 2, speed: 0, amount: 0 };
+  return withStrength(base, 2);
+}
+
+/** A track's pitch correction, or where it would start (off) when it has none yet. */
+export function tuneOf(track: Pick<Track, 'tune'>, songKey: string): TrackTune {
+  return track.tune ?? { ...tuneStart(songKey), on: false };
+}
+
+/** Whether a track can have pitch correction: not a Drums track, which has no voice, nor a reference, which is someone else's recording. */
+export function canTune(track: Pick<Track, 'drums' | 'reference'>): boolean {
+  return !track.drums && !track.reference;
+}
+
+// ==== Following the pitch ====
+
+/** The rate the pitch is followed at: enough for a voice's notes, and a quarter of the work of the file's own. */
+export const TUNE_ANALYSIS_RATE = 11025;
+/** Samples looked at for each frame's pitch (46 ms at the analysis rate: two periods of the lowest note). */
+export const TUNE_WINDOW = 512;
+/** Samples between frames (20 ms). */
+export const TUNE_HOP = 220;
+/** The longest take that can be tuned, in seconds: its samples are all held at once. */
+export const MAX_TUNE_SECONDS = 300;
+
+/** Frames of the same note shorter than this (60 ms) are taken as a glitch, not a note. */
+const SHORTEST_NOTE = 3;
+/** Gaps in a note this short or shorter (40 ms) are bridged: a consonant or a crackle, not the end of the note. */
+const LONGEST_GAP = 2;
+
+const midiOf = (hz: number) => 69 + 12 * Math.log2(hz / 440);
+const hzOf = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
+
+/**
+ * The pitch of each frame, `TUNE_HOP` samples apart from the first sample, as a MIDI note with its
+ * fraction (60.3 is a little sharp of middle C), or NaN where nothing is sung. Yields how far along it is.
+ */
+export function* trackPitch(samples: Float32Array, rate = TUNE_ANALYSIS_RATE): Generator<number, Float32Array> {
+  const frames = Math.ceil(samples.length / TUNE_HOP);
+  const raw = new Float32Array(frames);
+  for (let j = 0; j < frames; j++) {
+    const centre = j * TUNE_HOP;
+    const window = samples.subarray(Math.max(0, centre - TUNE_WINDOW / 2), Math.min(samples.length, centre + TUNE_WINDOW / 2));
+    const p = detectPitch(window, rate);
+    raw[j] = p ? midiOf(p.frequency) : NaN;
+    if (j % 50 === 49) yield j / frames;
+  }
+  return cleanPitch(raw);
+}
+
+/**
+ * A frame-by-frame pitch tidied: a frame an octave out from both neighbors is put back between them,
+ * notes too short to be notes are dropped, and short gaps inside a note are bridged.
+ */
+export function cleanPitch(raw: Float32Array): Float32Array {
+  const n = raw.length;
+  const out = Float32Array.from(raw);
+  // The middle of each three, where all three are sung: one frame jumping an octave is YIN's slip.
+  for (let j = 1; j < n - 1; j++) {
+    const a = raw[j - 1];
+    const b = raw[j];
+    const c = raw[j + 1];
+    if (Number.isNaN(a) || Number.isNaN(b) || Number.isNaN(c)) continue;
+    out[j] = Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
+  }
+  // Bridge short gaps between sung frames.
+  for (let j = 0; j < n; j++) {
+    if (!Number.isNaN(out[j])) continue;
+    let end = j;
+    while (end < n && Number.isNaN(out[end])) end++;
+    const gap = end - j;
+    if (j > 0 && end < n && gap <= LONGEST_GAP) {
+      const from = out[j - 1];
+      const to = out[end];
+      for (let k = 0; k < gap; k++) out[j + k] = from + ((to - from) * (k + 1)) / (gap + 1);
+    }
+    j = end;
+  }
+  // Drop what's too short to be a note.
+  for (let j = 0; j < n; j++) {
+    if (Number.isNaN(out[j])) continue;
+    let end = j;
+    while (end < n && !Number.isNaN(out[end])) end++;
+    if (end - j < SHORTEST_NOTE) out.fill(NaN, j, end);
+    j = end;
+  }
+  return out;
+}
+
+// ==== How far to move each frame ====
+
+/** How much nearer a new note has to be before the pitch is pulled to it rather than the one it was going to: so a note sung between two doesn't flip back and forth. */
+const HOLD = 0.25;
+
+/**
+ * The note in `notes` (pitch classes) nearest `midi`. `held` is the note the frame before was pulled
+ * to, kept unless another is nearer by more than a quarter of a semitone.
+ */
+export function nearestNote(midi: number, notes: readonly number[], held: number | null): number {
+  let best = Math.round(midi);
+  let distance = Infinity;
+  for (let k = -6; k <= 6; k++) {
+    const candidate = Math.round(midi) + k;
+    if (!notes.includes(pc(candidate))) continue;
+    const d = Math.abs(candidate - midi);
+    if (d < distance) {
+      distance = d;
+      best = candidate;
+    }
+  }
+  if (held !== null && notes.includes(pc(held)) && Math.abs(held - midi) <= distance + HOLD) return held;
+  return best;
+}
+
+/**
+ * How far to move each frame, in semitones (up is positive): toward its note, by a share that grows
+ * at the rate Speed sets (so slow lets slides and vibrato through, and steadies only what's held), and
+ * only as far as Amount says. Nothing where nothing is sung, and each note starts again from nothing.
+ */
+export function corrections(pitch: Float32Array, s: TuneSettings, frameSeconds = TUNE_HOP / TUNE_ANALYSIS_RATE): Float32Array {
+  const notes = scaleNotes(s.tonic, s.scale);
+  const time = RETUNE_SECONDS[step(s.speed)];
+  const follow = time > 0 ? 1 - Math.exp(-frameSeconds / time) : 1;
+  const share = (step(s.amount) + 1) / (TOP_STEP + 1);
+  const out = new Float32Array(pitch.length);
+  let held: number | null = null;
+  let pull = 0;
+  for (let j = 0; j < pitch.length; j++) {
+    const m = pitch[j];
+    if (Number.isNaN(m)) {
+      held = null;
+      pull = 0;
+      continue;
+    }
+    held = nearestNote(m, notes, held);
+    pull += (held - m - pull) * follow;
+    out[j] = pull * share;
+  }
+  return out;
+}
+
+// ==== Moving the pitch ====
+
+/** The slice spacing where nothing is sung (10 ms): there's no cycle to follow, and nothing moves there. */
+const UNSUNG_PERIOD = 0.01;
+
+/** Hann windows by half-length, made once each. */
+const windows = new Map<number, Float32Array>();
+function windowOf(half: number): Float32Array {
+  let w = windows.get(half);
+  if (!w) {
+    w = new Float32Array(2 * half + 1);
+    for (let k = -half; k <= half; k++) w[k + half] = 0.5 + 0.5 * Math.cos((Math.PI * k) / half);
+    if (windows.size > 4000) windows.clear();
+    windows.set(half, w);
+  }
+  return w;
+}
+
+/**
+ * `samples` (at `rate`) with each moment moved by `shift` semitones, given the sung `pitch` (MIDI, NaN
+ * where nothing is sung), both a frame each `frameSeconds` from the start. As long as the input.
+ * Where nothing moves, it's the input exactly.
+ */
+export function* shiftPitch(samples: Float32Array, rate: number, pitch: Float32Array, shift: Float32Array, frameSeconds: number): Generator<number, Float32Array> {
+  const n = samples.length;
+  const frames = pitch.length;
+  const frameAt = (t: number) => Math.min(frames - 1, Math.max(0, Math.round(t / rate / frameSeconds)));
+  const periodAt = (t: number) => {
+    const m = frames > 0 ? pitch[frameAt(t)] : NaN;
+    return Number.isNaN(m) ? UNSUNG_PERIOD * rate : rate / hzOf(m);
+  };
+  const ratioAt = (t: number) => {
+    if (frames === 0) return 1;
+    const f = Math.min(frames - 1, Math.max(0, t / rate / frameSeconds));
+    const j = Math.floor(f);
+    const k = Math.min(frames - 1, j + 1);
+    return 2 ** ((shift[j] + (shift[k] - shift[j]) * (f - j)) / 12);
+  };
+
+  // Where each cycle of the voice starts in the recording, one period after the last.
+  const marks: number[] = [];
+  const periods: number[] = [];
+  for (let t = 0; t < n; ) {
+    const p = periodAt(t);
+    marks.push(t);
+    periods.push(p);
+    t += p;
+  }
+
+  const out = new Float32Array(n);
+  const weight = new Float32Array(n);
+  let i = 0;
+  let next = rate;
+  for (let at = 0; at < n; ) {
+    // The cycle nearest where this slice is laid down, so the timing stays as sung.
+    while (i + 1 < marks.length && Math.abs(marks[i + 1] - at) <= Math.abs(marks[i] - at)) i++;
+    const period = periods[i];
+    const spacing = period / ratioAt(at);
+    // Two periods wide, or wider where slices are laid further apart than that, so they always overlap.
+    const half = Math.max(1, Math.round(Math.max(period, spacing)));
+    const w = windowOf(half);
+    const from = Math.round(marks[i]);
+    const to = Math.round(at);
+    const lo = Math.max(-half, -to, -from);
+    const hi = Math.min(half, n - 1 - to, n - 1 - from);
+    for (let k = lo; k <= hi; k++) {
+      const g = w[k + half];
+      out[to + k] += samples[from + k] * g;
+      weight[to + k] += g;
+    }
+    at += spacing;
+    if (at >= next) {
+      next += rate;
+      yield at / n;
+    }
+  }
+  for (let x = 0; x < n; x++) {
+    const v = weight[x] > 1e-3 ? out[x] / weight[x] : samples[x];
+    out[x] = v > 1 ? 1 : v < -1 ? -1 : v;
+  }
+  return out;
+}
+
+/** Runs `work`, reporting its progress as `from`..`to` of the whole. */
+function* part<T>(work: Generator<number, T>, from: number, to: number): Generator<number, T> {
+  for (;;) {
+    const s = work.next();
+    if (s.done) return s.value;
+    yield from + (to - from) * s.value;
+  }
+}
+
+/**
+ * A take tuned: its pitch followed in `low` (at `lowRate`) and moved in `full` (at `rate`), the same
+ * recording read at two rates. Yields how far along it is.
+ */
+export function* tuneSamples(low: Float32Array, lowRate: number, full: Float32Array, rate: number, s: TuneSettings): Generator<number, Float32Array> {
+  const pitch = yield* part(trackPitch(low, lowRate), 0, 0.5);
+  const frameSeconds = TUNE_HOP / lowRate;
+  return yield* part(shiftPitch(full, rate, pitch, corrections(pitch, s, frameSeconds), frameSeconds), 0.5, 1);
+}
+
+// ==== A tuned track ====
+
+/** Raised when what `tuneSamples` makes changes, so every tuned file is made again. */
+const TUNE_VERSION = 1;
+
+/**
+ * What a tuned copy is made from, as a file name: the same recording pulled to the same notes the same
+ * way makes the same key. A key and its relative minor have the same notes, so they share a file.
+ */
+export function tuneKey(take: Pick<Take, 'file'>, s: TuneSettings): string {
+  const text = `v${TUNE_VERSION};${take.file};${[...scaleNotes(s.tonic, s.scale)].sort((a, b) => a - b).join('.')};${step(s.speed)};${step(s.amount)}`;
+  return hash(text, 0x811c9dc5) + hash(text, 0x01000193);
+}
+
+/** Where a tuned copy made from `key` goes in the song's folder. */
+export function tunedFile(key: string, ext: string): string {
+  return `tuned/${key}.${ext}`;
+}
+
+/** Why a take can't be tuned, or null when it can. */
+export function tuneRefusal(take: Pick<Take, 'name' | 'duration'>): string | null {
+  return take.duration > MAX_TUNE_SECONDS ? `${take.name} is longer than ${MAX_TUNE_SECONDS / 60} minutes, the longest take pitch correction can tune.` : null;
+}
+
+/** The tuned copies a track with pitch correction on should play: one for each take its clips play, with the key it'd be made from. */
+export function tuneWork(song: Pick<Song, 'takes'>, track: Track): { take: Take; key: string }[] {
+  if (!track.tune?.on || !canTune(track)) return [];
+  const ids = [...new Set(track.clips.map((c) => c.takeId))];
+  return ids.flatMap((id) => {
+    const take = song.takes.find((t) => t.id === id);
+    return take && !take.drums ? [{ take, key: tuneKey(take, track.tune!) }] : [];
+  });
+}
+
+/**
+ * The song with `file` as the tuned copy of `takeId` on the track, and copies of takes its clips no
+ * longer play let go. Unchanged when the track's gone or no longer tuned.
+ */
+export function placeTuned(song: Song, trackId: string, takeId: string, key: string, file: string, now: Date): Song {
+  const track = song.tracks.find((t) => t.id === trackId);
+  if (!track || !track.tune?.on) return song;
+  const playing = new Set(track.clips.map((c) => c.takeId));
+  const tuned: NonNullable<Track['tuned']> = {};
+  for (const [id, made] of Object.entries(track.tuned ?? {})) if (playing.has(id)) tuned[id] = made;
+  if (playing.has(takeId)) tuned[takeId] = { key, file };
+  return { ...song, tracks: song.tracks.map((t) => (t.id === trackId ? { ...t, tuned } : t)), updatedAt: now.toISOString() };
+}
+
+/**
+ * Why a mix or a merge of `trackIds` (every track when absent) should wait, or null when it needn't: a
+ * track with pitch correction on whose takes aren't all tuned as it's set yet would go out as sung.
+ * A take too long to tune never will be, so it doesn't hold anything up.
+ */
+export function stillTuning(song: Pick<Song, 'takes' | 'tracks'>, trackIds?: readonly string[]): string | null {
+  for (const t of song.tracks) {
+    if (trackIds && !trackIds.includes(t.id)) continue;
+    if (tuneWork(song, t).some(({ take, key }) => t.tuned?.[take.id]?.key !== key && !tuneRefusal(take))) return `${t.name} is still being tuned. Try again when it's done.`;
+  }
+  return null;
+}
+
+// ==== A tuned version of a take ====
+
+/** Where a tuned version of a take starts: as a track it plays on is tuned, or from the song's key. */
+export function tunedVersionStart(song: Pick<Song, 'key' | 'tracks'>, take: Pick<Take, 'id'>): TuneSettings {
+  const tuned = song.tracks.find((t) => t.tune && t.clips.some((c) => c.takeId === take.id));
+  if (!tuned?.tune) return tuneStart(song.key);
+  const { on: _on, ...settings } = tuned.tune;
+  return settings;
+}
+
+export function tunedTakeName(source: Pick<Take, 'name'>): string {
+  return `${source.name} (tuned)`;
+}
+
+export function tunedTakeNote(source: Pick<Take, 'name'>, s: Pick<TuneSettings, 'tonic' | 'scale'>): string {
+  return `Made from ${source.name}, tuned to ${s.scale === 'chromatic' ? 'all twelve notes' : scaleName(s.tonic, s.scale)}.`;
+}
+
+// ==== Reading a song file ====
+
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
+const stepOf = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? step(v) : fallback);
+
+/** A track's pitch correction as read from a song file: null when there's none, anything missing or out of range its start. */
+export function parseTune(raw: unknown): TrackTune | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = obj(raw);
+  const start = tuneStart('');
+  return {
+    on: r.on === true,
+    tonic: typeof r.tonic === 'number' && Number.isFinite(r.tonic) ? pc(r.tonic) : start.tonic,
+    scale: TUNE_SCALES.includes(r.scale as TuneScale) ? (r.scale as TuneScale) : start.scale,
+    detailed: r.detailed === true,
+    strength: stepOf(r.strength, start.strength),
+    speed: stepOf(r.speed, start.speed),
+    amount: stepOf(r.amount, start.amount),
+  };
+}
+
+/** A track's tuned copies as read from a song file: only well-formed ones in the tuned folder; null when none. */
+export function parseTuned(raw: unknown): Track['tuned'] | null {
+  const out: NonNullable<Track['tuned']> = {};
+  for (const [id, v] of Object.entries(obj(raw))) {
+    const x = obj(v);
+    if (typeof x.key === 'string' && x.key && typeof x.file === 'string' && x.file.startsWith('tuned/') && !x.file.includes('..')) out[id] = { key: x.key, file: x.file };
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}

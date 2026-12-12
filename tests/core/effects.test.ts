@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { tuneStart } from '../../src/core/tune';
 import {
   DEFAULT_EFFECTS,
   FILTER_HIGHEST,
@@ -225,6 +226,8 @@ describe('effects on a track', () => {
     expect(hasEffects(track({ ...DEFAULT_EFFECTS, filter: { ...DEFAULT_EFFECTS.filter, on: true } }))).toBe(true);
     expect(hasEffects(track({ ...DEFAULT_EFFECTS, distortion: { ...DEFAULT_EFFECTS.distortion, on: true } }))).toBe(true);
     expect(hasEffects(track({ ...DEFAULT_EFFECTS, gate: { ...DEFAULT_EFFECTS.gate, on: true } }))).toBe(true);
+    expect(hasEffects({ ...track(), tune: { ...tuneStart('G'), on: true } })).toBe(true);
+    expect(hasEffects({ ...track(), tune: { ...tuneStart('G'), on: false } })).toBe(false);
   });
 
   it('rings on for the reverb\'s tail, or until the echoes die away', () => {

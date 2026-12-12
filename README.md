@@ -54,6 +54,13 @@ synth.
   phone, and the track is made again in the background whenever a beat, the tempo or the song's
   length changes, so it mixes, shares and merges like any recording. While you record a layer, the
   beat goes on for a minute past the end of the song, so you can play on. It needs a tempo.
+- **Pitch correction**: pull each sung note toward the nearest note of a key: major, minor, major or
+  minor pentatonic, blues, the modes (Dorian, Phrygian, Lydian, Mixolydian, Locrian), or all twelve
+  notes. Simple has one Strength slider from Natural (slides and vibrato left alone, long notes
+  steadied) to Robot (every note snapped at once); Detailed has Speed and Amount. Turn it on as the
+  first effect on a track, and everything on it, new recordings too, is tuned in the background and
+  played tuned, in Share mix and Merge tracks as well (stems "As recorded" leave it out). Or make a
+  tuned version of one take, as a new take, from the Takes tab. Tuned recordings are mono.
 - **Punch in**: record over just one section of a track, with a run-up before it; the new part
   fades in and out over the old one.
 - **Merge tracks** into one take on a new track (effects, volume and left/right included), and the

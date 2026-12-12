@@ -80,6 +80,14 @@ export interface ScheduledClip {
   fadeOut: number;
 }
 
+/**
+ * The file a track plays for `take`: its tuned copy while pitch correction is on and one has been made
+ * (src/core/tune.ts), or the take's own.
+ */
+export function playedFile(track: Pick<Track, 'tune' | 'tuned'>, take: Pick<Take, 'id' | 'file'>): string {
+  return (track.tune?.on && track.tuned?.[take.id]?.file) || take.file;
+}
+
 export function scheduleOf(song: Song): ScheduledClip[] {
   const takes = new Map(song.takes.map((t) => [t.id, t]));
   const out: ScheduledClip[] = [];
@@ -87,7 +95,7 @@ export function scheduleOf(song: Song): ScheduledClip[] {
     for (const c of track.clips) {
       const take = takes.get(c.takeId);
       if (!take || c.length <= 0) continue;
-      out.push({ trackId: track.id, file: take.file, start: c.start, offset: c.offset, length: c.length, ...fadesOf(c) });
+      out.push({ trackId: track.id, file: playedFile(track, take), start: c.start, offset: c.offset, length: c.length, ...fadesOf(c) });
     }
   }
   return out;

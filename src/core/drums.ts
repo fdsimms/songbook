@@ -257,8 +257,8 @@ export function drumsKey(hits: readonly DrumHit[], seconds: number, played: numb
   return hash(text, 0x811c9dc5) + hash(text, 0x01000193);
 }
 
-/** FNV-1a, 32 bits, as 8 hex digits. */
-function hash(text: string, seed: number): string {
+/** FNV-1a, 32 bits, as 8 hex digits: a file's name made from what's in it (`drumsKey`, `tuneKey`). */
+export function hash(text: string, seed: number): string {
   let h = seed >>> 0;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);

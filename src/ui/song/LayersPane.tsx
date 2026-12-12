@@ -22,7 +22,9 @@ import type { SFSymbol } from 'expo-symbols';
 import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TrackEffectsEditor } from './Effects';
+import { TrackPitchCorrection } from './PitchCorrection';
 import { hasEffects } from '../../core/effects';
+import { canTune } from '../../core/tune';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { MixMeter, TrackMeter } from './LayerMeters';
 import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
@@ -353,6 +355,7 @@ export function LayersPane({
             ) : null}
             <TrackPanel
               track={selectedTrack}
+              songKey={song.key}
               bpm={song.bpm}
               beatsPerBar={song.beatsPerBar}
               change={change}
@@ -850,6 +853,7 @@ function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: S
 
 function TrackPanel({
   track,
+  songKey,
   bpm,
   beatsPerBar,
   change,
@@ -861,6 +865,7 @@ function TrackPanel({
   onPoint,
 }: {
   track: Track;
+  songKey: string;
   bpm: number | null;
   beatsPerBar: number;
   change: Change;
@@ -901,7 +906,13 @@ function TrackPanel({
         </View>
         <Slider label="Left and right" value={pan} min={-1} max={1} onChange={setPan} onDone={(v) => edit({ pan: Math.abs(v) < 0.05 ? 0 : v })} />
       </View>
-      <TrackEffectsEditor track={track} bpm={bpm} beatsPerBar={beatsPerBar} onChange={(effects) => edit({ effects })} />
+      <TrackEffectsEditor
+        track={track}
+        bpm={bpm}
+        beatsPerBar={beatsPerBar}
+        onChange={(effects) => edit({ effects })}
+        first={canTune(track) ? <TrackPitchCorrection track={track} songKey={songKey} onChange={(tune) => edit({ tune })} /> : null}
+      />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {onMerge ? <Button title="Merge with other tracks" icon="arrow.triangle.merge" small disabled={disabled} onPress={onMerge} /> : null}
         <Button title="Delete track" icon="trash" kind="danger" small disabled={disabled} onPress={confirmDelete} />

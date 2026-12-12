@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { clearDrums, drumPlan, drumsPlaced, drumTakeId, placeDrums, renderDrums, type DrumPlan } from '../core/drums';
 import { errorDetail } from '../core/failure';
@@ -6,6 +6,7 @@ import { pcmToBase64 } from '../core/pcm';
 import { OUTPUT_RATE } from '../core/synth';
 import type { Song } from '../core/types';
 import type { Storage } from './storage';
+import { statusStore } from './statusStore';
 import type { Change } from './useSong';
 
 /**
@@ -25,24 +26,12 @@ const SETTLE_MS = 700;
 
 export type DrumsStatus = { making: true } | { making: false; failed: string };
 
-let statuses = new Map<string, DrumsStatus>();
-const listeners = new Set<() => void>();
-
-function setStatus(trackId: string, status: DrumsStatus | null) {
-  statuses = new Map(statuses);
-  if (status) statuses.set(trackId, status);
-  else statuses.delete(trackId);
-  for (const l of listeners) l();
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+const status = statusStore<DrumsStatus>();
+const setStatus = status.set;
 
 /** Whether a Drums track's sound is being made, or why it couldn't be; null when it's up to date. */
 export function useDrumsStatus(trackId: string): DrumsStatus | null {
-  return useSyncExternalStore(subscribe, () => statuses.get(trackId) ?? null);
+  return status.use(trackId);
 }
 
 /** Why drums can't be made here, or null when they can. */
@@ -150,8 +139,5 @@ export function useDrums(song: Song | null, change: Change, storage: Storage | n
   }, [work, songId, storage, busy, change]);
 
   // Nothing is being made once the song is closed.
-  useEffect(() => () => {
-    statuses = new Map();
-    for (const l of listeners) l();
-  }, []);
+  useEffect(() => () => status.clear(), []);
 }

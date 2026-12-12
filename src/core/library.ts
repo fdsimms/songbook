@@ -8,6 +8,7 @@ import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './so
 import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
 import { drumFile } from './drums';
+import { tunedFile } from './tune';
 import { trashedFile } from './trash';
 import { parseInputGains } from './recordingInput';
 import { DEFAULT_APPEARANCE, parseAppearance } from './appearance';
@@ -20,6 +21,7 @@ import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types'
  *     <songs>/<id>/audio/<take>.m4a  one file per take
  *     <songs>/<id>/deleted/<take>.m4a  a deleted take's file, until it's put back or 30 days pass
  *     <songs>/<id>/drums/<key>.m4a  what a Drums track made from its beats (src/core/drums.ts)
+ *     <songs>/<id>/tuned/<key>.m4a  a take tuned by a track's pitch correction (src/core/tune.ts)
  *     <songs>/Recently Deleted/<id>/  a deleted song, until it is emptied
  *     <songs>/Setlists/<id>.json   a setlist (src/core/setlist.ts)
  *     <songs>/Albums/<id>.json     an album or EP (src/core/album.ts)
@@ -300,21 +302,12 @@ export class Library {
    * null when they haven't been made on this device or the other: the same beats make the same file.
    */
   async findDrums(songId: string, key: string): Promise<string | null> {
-    for (const ext of ['m4a', 'caf']) {
-      const file = drumFile(key, ext);
-      if (await this.files.exists(this.path(songId, file))) return file;
-    }
-    return null;
+    return this.findMade(songId, (ext) => drumFile(key, ext));
   }
 
   /** Moves drums the engine wrote to `tempPath` into the song as `drumFile(key)`, over any copy already there; returns that file. */
   async importDrums(songId: string, tempPath: string, key: string): Promise<string> {
-    const file = drumFile(key, /\.(\w+)$/.exec(tempPath)?.[1] ?? 'm4a');
-    await this.files.makeDir(join(this.folder(songId), 'drums'));
-    const to = this.path(songId, file);
-    if (await this.files.exists(to)) await this.files.remove(to);
-    await this.files.move(tempPath, to);
-    return file;
+    return this.importMade(songId, tempPath, (ext) => drumFile(key, ext));
   }
 
   /**
@@ -323,8 +316,45 @@ export class Library {
    */
   async cleanDrums(song: Song): Promise<void> {
     const known = new Set([...song.takes, ...(song.deletedTakes ?? []).map((d) => d.take)].map((t) => t.file));
-    for (const name of await this.files.list(join(this.folder(song.id), 'drums'))) {
-      if (!known.has(`drums/${name}`)) await this.files.remove(this.path(song.id, `drums/${name}`));
+    await this.cleanMade(song.id, 'drums', known);
+  }
+
+  /** Where a take tuned as `key` says already is (`tunedFile`), or null when it hasn't been made on this device or the other. */
+  async findTuned(songId: string, key: string): Promise<string | null> {
+    return this.findMade(songId, (ext) => tunedFile(key, ext));
+  }
+
+  /** Moves a tuned take the engine wrote to `tempPath` into the song as `tunedFile(key)`; returns that file. */
+  async importTuned(songId: string, tempPath: string, key: string): Promise<string> {
+    return this.importMade(songId, tempPath, (ext) => tunedFile(key, ext));
+  }
+
+  /** Removes tuned takes no track lists: made with settings since changed. Only when a song is opened, as `cleanDrums`. */
+  async cleanTuned(song: Song): Promise<void> {
+    await this.cleanMade(song.id, 'tuned', new Set(song.tracks.flatMap((t) => Object.values(t.tuned ?? {}).map((x) => x.file))));
+  }
+
+  private async findMade(songId: string, fileOf: (ext: string) => string): Promise<string | null> {
+    for (const ext of ['m4a', 'caf']) {
+      const file = fileOf(ext);
+      if (await this.files.exists(this.path(songId, file))) return file;
+    }
+    return null;
+  }
+
+  private async importMade(songId: string, tempPath: string, fileOf: (ext: string) => string): Promise<string> {
+    const file = fileOf(/\.(\w+)$/.exec(tempPath)?.[1] ?? 'm4a');
+    await this.files.makeDir(join(this.folder(songId), file.split('/')[0]));
+    const to = this.path(songId, file);
+    if (await this.files.exists(to)) await this.files.remove(to);
+    await this.files.move(tempPath, to);
+    return file;
+  }
+
+  /** Removes every file in the song's `folder` that `known` doesn't list (as `<folder>/<name>`). */
+  private async cleanMade(songId: string, folder: string, known: Set<string>): Promise<void> {
+    for (const name of await this.files.list(join(this.folder(songId), folder))) {
+      if (!known.has(`${folder}/${name}`)) await this.files.remove(this.path(songId, `${folder}/${name}`));
     }
   }
 

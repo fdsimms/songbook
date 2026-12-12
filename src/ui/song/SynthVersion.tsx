@@ -4,10 +4,13 @@ import { SongAudio } from '../../../modules/song-audio';
 import { addTake, clipsUsingTake, layerAlongside } from '../../core/song';
 import { PAD_SOURCE_SECONDS, SYNTH_VOICES, SYNTH_VOICE_LABEL, loudestMoment, padLengths, type SynthVoice } from '../../core/synth';
 import { formatTime } from '../../core/timeline';
-import type { Song, Take } from '../../core/types';
+import type { Song, Take, TuneSettings } from '../../core/types';
 import { PEAK_BUCKET } from '../../state/peaks';
 import type { Storage } from '../../state/storage';
 import { makePad, makeSynthVersion, synthRefusal, type MakeResult } from '../../state/synth';
+import { makeTunedVersion, tuneUnavailable } from '../../state/tune';
+import { tuneRefusal, tunedTakeName, tunedVersionStart } from '../../core/tune';
+import { TuneControls } from './PitchCorrection';
 import { Body, Button, Segmented, Slider } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 
@@ -20,18 +23,24 @@ const VOICE_HINT: Record<SynthVoice, string> = {
   warm: 'Three slightly detuned sawtooths that swell in and fade out slowly, like strings.',
 };
 
+type What = 'synth' | 'pad' | 'tune';
+
 type State =
   | { kind: 'idle' }
   | { kind: 'synth'; voice: SynthVoice }
   | { kind: 'pad'; at: number; length: number }
-  | { kind: 'busy'; what: 'synth' | 'pad'; done: number }
-  | { kind: 'made'; take: Take; what: 'synth' | 'pad'; layered: boolean }
-  | { kind: 'failed'; what: 'synth' | 'pad'; reason: string };
+  | { kind: 'tune'; settings: TuneSettings }
+  | { kind: 'busy'; what: What; done: number }
+  | { kind: 'made'; take: Take; what: What; layered: boolean }
+  | { kind: 'failed'; what: What; reason: string };
+
+const MAKING: Record<What, string> = { synth: 'Making the synth version', pad: 'Making the pad', tune: 'Making the tuned version' };
+const COULDNT: Record<What, string> = { synth: "Couldn't make the synth version.", pad: "Couldn't make the pad.", tune: "Couldn't make the tuned version." };
 
 /**
- * "Make a synth version" and "Make a pad" on an open take (src/core/synth.ts): each makes a new take,
- * newest at the top of the list. A synth version lines up with the take, so when the take is in
- * Layers it can go on a track beside it in one tap.
+ * "Make a synth version", "Make a pad" and "Make a tuned version" on an open take (src/core/synth.ts,
+ * src/core/tune.ts): each makes a new take, newest at the top of the list. A synth or tuned version
+ * lines up with the take, so when the take is in Layers it can go on a track beside it in one tap.
  */
 export function SynthVersion({
   song,
@@ -63,7 +72,7 @@ export function SynthVersion({
   const lengths = padLengths(song.bpm, song.beatsPerBar);
   const lastStart = Math.max(0, take.duration - PAD_SOURCE_SECONDS);
 
-  async function run(what: 'synth' | 'pad', work: (progress: { onProgress(d: number): void; cancelled(): boolean }) => Promise<MakeResult>) {
+  async function run(what: What, work: (progress: { onProgress(d: number): void; cancelled(): boolean }) => Promise<MakeResult>) {
     if (!storage) return;
     stop.current = false;
     setState({ kind: 'busy', what, done: 0 });
@@ -128,17 +137,43 @@ export function SynthVersion({
     );
   }
 
+  if (state.kind === 'tune') {
+    const refusal = tuneUnavailable() ?? tuneRefusal(take);
+    return (
+      <View style={{ gap: space.md }}>
+        <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Tuned version</Text>
+        <TuneControls settings={state.settings} songKey={song.key} onChange={(settings) => setState({ kind: 'tune', settings })} />
+        {refusal ? <Body soft>{refusal}</Body> : null}
+        <View style={{ gap: space.xs }}>
+          <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
+            <Button
+              title="Make the tuned version"
+              icon="tuningfork"
+              kind="primary"
+              disabled={!!refusal || !storage || disabled}
+              onPress={() => storage && void run('tune', (p) => makeTunedVersion(song, take, state.settings, storage, p))}
+            />
+            <Button title="Cancel" kind="ghost" onPress={() => setState({ kind: 'idle' })} />
+          </View>
+          <Body soft>
+            Makes a new take, {tunedTakeName(take)}. {take.name} stays as it was. Tuned recordings are mono.
+          </Body>
+        </View>
+      </View>
+    );
+  }
+
   if (state.kind === 'busy') {
     return (
       <View style={{ gap: space.sm }}>
-        <Button title={state.what === 'synth' ? 'Making the synth version' : 'Making the pad'} busy disabled onPress={() => undefined} />
+        <Button title={MAKING[state.what]} busy disabled onPress={() => undefined} />
         <Body soft>{Math.round(state.done * 100)}% done</Body>
         <Button title="Stop" kind="ghost" onPress={() => (stop.current = true)} />
       </View>
     );
   }
 
-  const inLayers = state.kind === 'made' && state.what === 'synth' && clipsUsingTake(song, take.id) > 0;
+  const inLayers = state.kind === 'made' && state.what !== 'pad' && clipsUsingTake(song, take.id) > 0;
   return (
     <View style={{ gap: space.xs }}>
       <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
@@ -149,10 +184,11 @@ export function SynthVersion({
           disabled={!storage || disabled}
           onPress={() => setState({ kind: 'pad', at: Math.min(lastStart, loudestMoment(peaks, PEAK_BUCKET)), length: Math.min(1, lengths.length - 1) })}
         />
+        <Button title="Make a tuned version" icon="tuningfork" disabled={!storage || disabled} onPress={() => setState({ kind: 'tune', settings: tunedVersionStart(song, take) })} />
       </View>
       {state.kind === 'failed' ? (
         <Body soft>
-          {state.what === 'synth' ? "Couldn't make the synth version." : "Couldn't make the pad."} {state.reason}
+          {COULDNT[state.what]} {state.reason}
         </Body>
       ) : null}
       {state.kind === 'made' ? <Body soft>Added {state.take.name} to the takes.</Body> : null}

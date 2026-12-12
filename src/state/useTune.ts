@@ -1,0 +1,119 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { SongAudio } from '../../modules/song-audio';
+import { errorDetail } from '../core/failure';
+import { pcmToBase64 } from '../core/pcm';
+import { OUTPUT_RATE } from '../core/synth';
+import { placeTuned, tuneRefusal, tuneWork } from '../core/tune';
+import type { Song } from '../core/types';
+import { statusStore } from './statusStore';
+import type { Storage } from './storage';
+import { renderTuned } from './tune';
+import type { Change } from './useSong';
+
+/**
+ * Keeps each track's pitch correction up to date (src/core/tune.ts decides what it does): a short
+ * while after its settings or its clips last changed, every take the track plays is tuned in the
+ * background, found where the same take was tuned the same way before (on this device or the other),
+ * or tuned here and written by the engine, then listed on the track (`placeTuned`), which plays it in
+ * the take's place. Not while the transport runs, as with drums (useDrums.ts).
+ *
+ * Tuning never becomes an undo step: undoing a setting brings back the old setting, and this puts the
+ * matching copy back (its file is kept until the song is next opened, `Library.cleanTuned`).
+ */
+
+/** How long after the last change to wait, so a slider moved a few times tunes once. */
+const SETTLE_MS = 700;
+
+export type TuneStatus = { making: true } | { making: false; failed: string };
+
+const status = statusStore<TuneStatus>();
+
+/** Whether a track's takes are being tuned, or why one couldn't be; null when they're up to date. */
+export function useTuneStatus(trackId: string): TuneStatus | null {
+  return status.use(trackId);
+}
+
+export function useTune(song: Song | null, change: Change, storage: Storage | null, busy: boolean): void {
+  const latest = useRef(song);
+  latest.current = song;
+  // Tuned files known to be there this session, so a placed copy isn't checked again and again.
+  const present = useRef(new Set<string>());
+  const cleaned = useRef<string | null>(null);
+
+  // The tuning there is to do, as one string, so the effect below runs again only when it changes.
+  const work = useMemo(
+    () =>
+      (song?.tracks ?? [])
+        .flatMap((t) =>
+          tuneWork(song!, t).flatMap(({ take, key }) => {
+            const placed = t.tuned?.[take.id]?.key === key;
+            return placed && present.current.has(key) ? [] : [`${t.id}:${take.id}:${key}:${placed ? 'check' : 'make'}`];
+          }),
+        )
+        .join(','),
+    [song],
+  );
+  const songId = song?.id ?? null;
+
+  useEffect(() => {
+    const engine = SongAudio;
+    if (!songId || !storage || !engine || busy) return;
+    let stopped = false;
+    const timer = setTimeout(async () => {
+      // Copies tuned with settings since changed are cleared out once, when the song opens.
+      const opened = latest.current;
+      if (cleaned.current !== songId && opened) {
+        cleaned.current = songId;
+        await storage.library.cleanTuned(opened).catch(() => undefined);
+      }
+      for (const item of work ? work.split(',') : []) {
+        const [trackId, takeId, key] = item.split(':');
+        if (stopped) return;
+        const now = latest.current;
+        const track = now?.tracks.find((t) => t.id === trackId);
+        const wanted = now && track ? tuneWork(now, track).find((w) => w.take.id === takeId && w.key === key) : undefined;
+        if (!now || !track?.tune || !wanted) continue;
+        try {
+          let file = await storage.library.findTuned(now.id, key);
+          if (!file) {
+            const refusal = tuneRefusal(wanted.take);
+            if (refusal) {
+              status.set(trackId, { making: false, failed: refusal });
+              continue;
+            }
+            status.set(trackId, { making: true });
+            const out = await renderTuned(storage.library.path(now.id, wanted.take.file), track.tune, storage, { onProgress: () => undefined, cancelled: () => stopped });
+            if (stopped) return;
+            const temp = await engine.writeSamples(pcmToBase64(out), OUTPUT_RATE);
+            file = await storage.library.importTuned(now.id, temp, key);
+          }
+          present.current.add(key);
+          const made = file;
+          change(
+            (s) => {
+              // Only if the track still wants this copy: its settings or clips may have changed meanwhile.
+              const t = s.tracks.find((x) => x.id === trackId);
+              if (!t || !tuneWork(s, t).some((w) => w.take.id === takeId && w.key === key)) return s;
+              if (t.tuned?.[takeId]?.key === key && t.tuned[takeId].file === made) return s;
+              return placeTuned(s, trackId, takeId, key, made, new Date());
+            },
+            { now: true, history: false },
+          );
+          status.set(trackId, null);
+        } catch (e) {
+          if (stopped) return;
+          status.set(trackId, { making: false, failed: errorDetail(e) });
+        }
+      }
+    }, SETTLE_MS);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      // Started again with what's changed, or not at all once tuning's off: nothing is being made now.
+      status.clear();
+    };
+  }, [work, songId, storage, busy, change]);
+
+  // Nothing is being made once the song is closed.
+  useEffect(() => () => status.clear(), []);
+}

@@ -7,6 +7,7 @@ import { markUsed, newScrap, type Scrap } from '../core/scraps';
 import { newSetlist } from '../core/setlist';
 import { PUNCH_FADE } from '../core/punch';
 import { newSong } from '../core/song';
+import { tuneStart } from '../core/tune';
 import type { InputInfo } from '../core/recordingInput';
 import { OTHER_BARS, STARTER_BEATS, STARTER_FILL, drumFile, drumPlan, newDrumTrack, placeDrums } from '../core/drums';
 import type { Album, Setlist, Song, Track } from '../core/types';
@@ -85,6 +86,8 @@ export function demoSong(now: Date): Song {
           gate: { on: true, below: -50 },
         },
         songReverbSend: 0.35,
+        // Pitch correction to G major (src/core/tune.ts); the web preview has no engine to tune with, so it plays as sung.
+        tune: { ...tuneStart('G'), on: true },
         // Brought up past 0 dB, and up again for the chorus on its volume line (src/core/volume.ts).
         volume: fromDb(2),
         volumeLine: { on: true, points: [{ at: CHORUS.start - 1, db: 0 }, { at: CHORUS.start, db: 3 }, { at: 31, db: 3 }, { at: 35, db: -6 }] },

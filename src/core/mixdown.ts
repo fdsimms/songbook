@@ -147,13 +147,15 @@ export interface StemPlan {
  * One file per track in `trackIds` (those with clips, in the song's order), every one starting at the
  * song's start and running as long as the longest, so they line up wherever they're dropped. Mute and
  * solo don't apply: these tracks were picked. Reference tracks are left out. Null when none of them has a clip.
- * As mixed, each stem has its share of the song reverb in it, so the stems add up to the mix.
+ * As mixed, each stem has its share of the song reverb in it, so the stems add up to the mix. As
+ * recorded, each is without volume, pan, effects or pitch correction.
  */
 export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSound): { stems: StemPlan[]; length: number; songReverb: NativeSongReverb } | null {
   // A reference (a cover's original recording) never leaves the app (src/core/cover.ts).
   const chosen = song.tracks.filter((t) => trackIds.includes(t.id) && t.clips.length > 0 && !t.reference);
   if (chosen.length === 0) return null;
-  const schedule = scheduleOf(song);
+  // As recorded is without pitch correction too: each track plays its takes' own files.
+  const schedule = scheduleOf(sound === 'mix' ? song : { ...song, tracks: song.tracks.map((t) => (t.tune ? { ...t, tune: { ...t.tune, on: false } } : t)) });
   let length = songLength(song);
   const stems = chosen.map((t, i): StemPlan => {
     const last = t.clips.reduce((m, c) => Math.max(m, c.start + c.length), 0);

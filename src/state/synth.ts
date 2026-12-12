@@ -39,8 +39,8 @@ class Cancelled extends Error {}
 
 const breather = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-/** Runs one of src/core/synth.ts's generators, letting the screen draw between pieces, mapping its progress to `from`..`to`. */
-async function drive<T>(work: Generator<number, T>, progress: Progress, from: number, to: number): Promise<T> {
+/** Runs one of src/core/synth.ts's (or tune.ts's) generators, letting the screen draw between pieces, mapping its progress to `from`..`to`. */
+export async function drive<T>(work: Generator<number, T>, progress: Progress, from: number, to: number): Promise<T> {
   for (;;) {
     if (progress.cancelled()) throw new Cancelled();
     const step = work.next();
@@ -92,14 +92,16 @@ export async function makePad(song: Song, take: Take, at: number, seconds: numbe
   }
 }
 
-async function saveAsTake(song: Song, samples: Float32Array, name: string, note: string, storage: Storage): Promise<Take> {
+/** `samples` written by the engine and moved into the song as a new take, with `note` saying where it came from. */
+export async function saveAsTake(song: Song, samples: Float32Array, name: string, note: string, storage: Storage): Promise<Take> {
   const engine = SongAudio!;
   const temp = await engine.writeSamples(pcmToBase64(samples), OUTPUT_RATE);
   const made = await storage.library.importRecording(song.id, temp, samples.length / OUTPUT_RATE, name, new Date());
   return { ...made, note };
 }
 
-function failed(e: unknown): MakeResult {
+/** What a stopped or failed make comes back as. */
+export function failed(e: unknown): MakeResult {
   if (e instanceof Cancelled) return { ok: false, cancelled: true };
   return { ok: false, reason: errorDetail(e) };
 }

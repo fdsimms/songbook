@@ -1,4 +1,5 @@
 import { EXPORT_RATE, SongAudio } from '../../modules/song-audio';
+import { stillTuning } from '../core/tune';
 import { kWeightingList } from '../core/loudness';
 import { songSegments, withFades } from '../core/loop';
 import { addMerge, mergedName, mergeGain, mergePlan, PLAIN_MASTER } from '../core/mixdown';
@@ -17,6 +18,8 @@ export async function mergeTracks(song: Song, trackIds: readonly string[], stora
   if (!engine) return { ok: false, reason: 'Merging tracks works in the iPhone and Mac app.' };
   const plan = mergePlan(song, trackIds);
   if (!plan) return { ok: false, reason: 'Those tracks have nothing on them to merge.' };
+  const tuning = stillTuning(song, trackIds);
+  if (tuning) return { ok: false, reason: tuning };
   const clips = plan.schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
   for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
   const segments = withFades(songSegments(plan.schedule), plan.schedule);

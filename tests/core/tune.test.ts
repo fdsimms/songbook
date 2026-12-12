@@ -1,0 +1,338 @@
+import { describe, expect, it } from 'vitest';
+import { addTake, addTrack, editTrack, newSong, newTrack, parseSong, serializeSong } from '../../src/core/song';
+import { playedFile, scheduleOf } from '../../src/core/timeline';
+import { detectPitch } from '../../src/core/tuner';
+import {
+  MAX_TUNE_SECONDS,
+  TUNE_ANALYSIS_RATE,
+  TUNE_HOP,
+  TUNE_KEYS,
+  canTune,
+  cleanPitch,
+  corrections,
+  nearestNote,
+  notesHint,
+  parseTune,
+  parseTuned,
+  placeTuned,
+  scaleName,
+  scaleNoteNames,
+  scaleNotes,
+  shiftPitch,
+  stillTuning,
+  trackPitch,
+  tuneKey,
+  tuneOf,
+  tuneRefusal,
+  tuneSamples,
+  tuneStart,
+  tuneWork,
+  tunedFile,
+  tunedTakeName,
+  tunedTakeNote,
+  tunedVersionStart,
+  withDetailed,
+  withStrength,
+} from '../../src/core/tune';
+import type { Song, Take, TrackTune, TuneSettings } from '../../src/core/types';
+
+const NOW = new Date(2026, 11, 12, 12);
+const RATE = 44100;
+const FRAME = TUNE_HOP / TUNE_ANALYSIS_RATE;
+
+function run<T>(g: Generator<number, T>): T {
+  for (;;) {
+    const s = g.next();
+    if (s.done) return s.value;
+  }
+}
+
+function sine(hz: number, seconds: number, rate: number, level = 0.5): Float32Array {
+  const out = new Float32Array(Math.round(seconds * rate));
+  for (let i = 0; i < out.length; i++) out[i] = level * Math.sin((2 * Math.PI * hz * i) / rate);
+  return out;
+}
+
+/** A voice-like tone: a fundamental with falling overtones. */
+function voice(hz: number, seconds: number, rate: number): Float32Array {
+  const out = new Float32Array(Math.round(seconds * rate));
+  for (let i = 0; i < out.length; i++) {
+    let v = 0;
+    for (let h = 1; h <= 6; h++) v += Math.sin((2 * Math.PI * hz * h * i) / rate) / h;
+    out[i] = 0.25 * v;
+  }
+  return out;
+}
+
+const pitchIn = (samples: Float32Array, rate: number, at: number) => detectPitch(samples.subarray(Math.round(at * rate), Math.round(at * rate) + 2048), rate)!.frequency;
+
+const settings = (changes: Partial<TuneSettings> = {}): TuneSettings => ({ ...tuneStart('C'), ...changes });
+
+function take(id: string, duration = 10): Take {
+  return { id, file: `audio/${id}.m4a`, name: id, duration, recordedAt: NOW.toISOString(), starred: false, note: '' };
+}
+
+function tunedSong(tune: TrackTune | undefined): { s: Song; trackId: string } {
+  const a = take('a');
+  const b = take('b');
+  const track = newTrack('Vocal', NOW);
+  track.clips = [
+    { id: 'c1', takeId: 'a', start: 0, offset: 0, length: 4 },
+    { id: 'c2', takeId: 'b', start: 4, offset: 4, length: 4 },
+    { id: 'c3', takeId: 'a', start: 8, offset: 8, length: 2 },
+  ];
+  if (tune) track.tune = tune;
+  return { s: addTrack(addTake(addTake(newSong('Song', NOW), a, NOW), b, NOW), track, NOW), trackId: track.id };
+}
+
+describe('scales', () => {
+  it('names the notes the way the key writes them', () => {
+    expect(scaleNoteNames(7, 'major')).toEqual(['G', 'A', 'B', 'C', 'D', 'E', 'F#']);
+    expect(scaleNoteNames(5, 'major')).toEqual(['F', 'G', 'A', 'Bb', 'C', 'D', 'E']);
+    expect(scaleNoteNames(4, 'minor')).toEqual(['E', 'F#', 'G', 'A', 'B', 'C', 'D']);
+    expect(scaleNoteNames(2, 'dorian')).toEqual(['D', 'E', 'F', 'G', 'A', 'B', 'C']);
+    expect(scaleNoteNames(0, 'blues')).toEqual(['C', 'Eb', 'F', 'Gb', 'G', 'Bb']);
+    expect(scaleNoteNames(9, 'minorPentatonic')).toEqual(['A', 'C', 'D', 'E', 'G']);
+    expect(scaleNoteNames(5, 'lydian')).toEqual(['F', 'G', 'A', 'B', 'C', 'D', 'E']);
+    expect(scaleNoteNames(0, 'chromatic')).toEqual(TUNE_KEYS);
+  });
+
+  it('names a scale', () => {
+    expect(scaleName(7, 'major')).toBe('G major');
+    expect(scaleName(4, 'minorPentatonic')).toBe('E minor pentatonic');
+    expect(scaleName(2, 'dorian')).toBe('D Dorian');
+    expect(scaleName(10, 'mixolydian')).toBe('Bb Mixolydian');
+  });
+
+  it('says what the notes do', () => {
+    expect(notesHint({ tonic: 7, scale: 'major' })).toBe('Pulls each note to the nearest of G major: G, A, B, C, D, E, F#.');
+    expect(notesHint({ tonic: 7, scale: 'chromatic' })).toBe('Pulls each note to the nearest of all twelve notes, for a song that leaves its key.');
+  });
+
+  it('starts from the song key', () => {
+    expect(tuneStart('G')).toMatchObject({ tonic: 7, scale: 'major', detailed: false, strength: 2 });
+    expect(tuneStart('Am')).toMatchObject({ tonic: 9, scale: 'minor' });
+    expect(tuneStart('F#m')).toMatchObject({ tonic: 6, scale: 'minor' });
+    expect(tuneStart('')).toMatchObject({ tonic: 0, scale: 'chromatic' });
+  });
+});
+
+describe('strength', () => {
+  it('sets Speed and Amount from Strength', () => {
+    expect(withStrength(settings(), 0)).toMatchObject({ strength: 0, speed: 0, amount: 3 });
+    expect(withStrength(settings(), 4)).toMatchObject({ strength: 4, speed: 4, amount: 4 });
+    expect(withStrength(settings(), 9).strength).toBe(4);
+  });
+
+  it('keeps the sound when switching to Detailed, and picks the nearest Strength back', () => {
+    const simple = withStrength(settings(), 1);
+    expect(withDetailed(simple, true)).toEqual({ ...simple, detailed: true });
+    const moved = { ...withDetailed(simple, true), speed: 4, amount: 3 };
+    expect(withDetailed(moved, false)).toMatchObject({ detailed: false, strength: 4, speed: 4, amount: 4 });
+  });
+});
+
+describe('following the pitch', () => {
+  it('finds a held note', () => {
+    const pitch = run(trackPitch(voice(220, 1, TUNE_ANALYSIS_RATE)));
+    expect(pitch.length).toBe(Math.ceil(TUNE_ANALYSIS_RATE / TUNE_HOP));
+    for (let j = 2; j < pitch.length - 2; j++) expect(pitch[j]).toBeCloseTo(57, 1);
+  });
+
+  it('finds nothing in silence', () => {
+    const pitch = run(trackPitch(new Float32Array(TUNE_ANALYSIS_RATE)));
+    expect(pitch.every((m) => Number.isNaN(m))).toBe(true);
+  });
+
+  it('puts back a frame an octave out, drops a blip and bridges a short gap', () => {
+    const N = NaN;
+    expect([...cleanPitch(Float32Array.from([60, 60, 72, 60, 60]))]).toEqual([60, 60, 60, 60, 60]);
+    expect([...cleanPitch(Float32Array.from([N, 60, 61, N, N, N]))].every(Number.isNaN)).toBe(true);
+    expect([...cleanPitch(Float32Array.from([60, 60, 60, N, N, 63, 63, 63]))]).toEqual([60, 60, 60, 61, 62, 63, 63, 63]);
+    const gap = cleanPitch(Float32Array.from([60, 60, 60, N, N, N, 63, 63, 63]));
+    expect([3, 4, 5].every((j) => Number.isNaN(gap[j]))).toBe(true);
+  });
+});
+
+describe('how far to move', () => {
+  const C_MAJOR = scaleNotes(0, 'major');
+
+  it('picks the nearest note of the scale', () => {
+    expect(nearestNote(61.4, C_MAJOR, null)).toBe(62);
+    expect(nearestNote(60.4, C_MAJOR, null)).toBe(60);
+    expect(nearestNote(61.4, scaleNotes(0, 'chromatic'), null)).toBe(61);
+  });
+
+  it('holds the note it was going to unless another is clearly nearer', () => {
+    expect(nearestNote(61.1, C_MAJOR, 60)).toBe(60);
+    expect(nearestNote(61.3, C_MAJOR, 60)).toBe(62);
+  });
+
+  it('moves all the way at once on Robot', () => {
+    const out = corrections(Float32Array.from([60.3, 60.3, 60.3]), withStrength(settings(), 4));
+    for (const v of out) expect(v).toBeCloseTo(-0.3, 5);
+  });
+
+  it('pulls gradually on Slow, and only by Amount', () => {
+    const pitch = new Float32Array(200).fill(60.3);
+    const slow = corrections(pitch, { ...settings(), speed: 0, amount: 4 }, FRAME);
+    expect(Math.abs(slow[0])).toBeLessThan(0.05);
+    expect(slow[199]).toBeCloseTo(-0.3, 3);
+    const some = corrections(pitch, { ...settings(), speed: 4, amount: 1 }, FRAME);
+    expect(some[0]).toBeCloseTo(-0.3 * 0.4, 5);
+  });
+
+  it('lets vibrato through on Slow and flattens it on Instant', () => {
+    // 6 Hz vibrato half a semitone either way around a sharp A.
+    const pitch = Float32Array.from({ length: 300 }, (_, j) => 69.2 + 0.5 * Math.sin(2 * Math.PI * 6 * j * FRAME));
+    const swing = (s: TuneSettings) => {
+      const out = corrections(pitch, s, FRAME);
+      const moved = [...pitch.slice(150)].map((m, i) => m + out[150 + i]);
+      return Math.max(...moved) - Math.min(...moved);
+    };
+    expect(swing({ ...settings(), speed: 0, amount: 4 })).toBeGreaterThan(0.8);
+    expect(swing({ ...settings(), speed: 4, amount: 4 })).toBeLessThan(0.05);
+  });
+
+  it('moves nothing where nothing is sung', () => {
+    const out = corrections(Float32Array.from([60.3, NaN, 60.3]), withStrength(settings(), 4));
+    expect(out[1]).toBe(0);
+    expect(out[2]).toBeCloseTo(-0.3, 5);
+  });
+});
+
+describe('moving the pitch', () => {
+  it('leaves the recording exactly as it was when nothing moves', () => {
+    const input = voice(200, 0.5, RATE);
+    const frames = Math.ceil(0.5 / FRAME);
+    const pitch = new Float32Array(frames).fill(69 + 12 * Math.log2(200 / 440));
+    const out = run(shiftPitch(input, RATE, pitch, new Float32Array(frames), FRAME));
+    expect(out.length).toBe(input.length);
+    for (let i = 0; i < input.length; i += 97) expect(out[i]).toBeCloseTo(input[i], 5);
+  });
+
+  it('moves a note up or down and keeps its length', () => {
+    const input = voice(220, 1, RATE);
+    const frames = Math.ceil(1 / FRAME);
+    const pitch = new Float32Array(frames).fill(57);
+    const up = run(shiftPitch(input, RATE, pitch, new Float32Array(frames).fill(1), FRAME));
+    const down = run(shiftPitch(input, RATE, pitch, new Float32Array(frames).fill(-2), FRAME));
+    expect(up.length).toBe(input.length);
+    expect(pitchIn(up, RATE, 0.5)).toBeCloseTo(220 * 2 ** (1 / 12), -0.5);
+    expect(pitchIn(down, RATE, 0.5)).toBeCloseTo(220 * 2 ** (-2 / 12), -0.5);
+  });
+
+  it('pulls a sharp note onto pitch', () => {
+    // 228 Hz is about 60 cents sharp of A3; A is in C major.
+    const out = run(tuneSamples(voice(228, 1, TUNE_ANALYSIS_RATE), TUNE_ANALYSIS_RATE, voice(228, 1, RATE), RATE, withStrength(settings(), 4)));
+    expect(Math.abs(1200 * Math.log2(pitchIn(out, RATE, 0.6) / 220))).toBeLessThan(10);
+  });
+
+  it('leaves a sine as loud as it was', () => {
+    const input = sine(300, 0.5, RATE);
+    const frames = Math.ceil(0.5 / FRAME);
+    const pitch = new Float32Array(frames).fill(69 + 12 * Math.log2(300 / 440));
+    const out = run(shiftPitch(input, RATE, pitch, new Float32Array(frames).fill(0.5), FRAME));
+    const peak = Math.max(...out.slice(RATE * 0.1, RATE * 0.4).map(Math.abs));
+    expect(peak).toBeGreaterThan(0.4);
+    expect(peak).toBeLessThanOrEqual(0.55);
+  });
+});
+
+describe('a tuned track', () => {
+  const on = (changes: Partial<TrackTune> = {}): TrackTune => ({ ...tuneStart('C'), on: true, ...changes });
+
+  it('shares a file between keys with the same notes', () => {
+    const t = take('a');
+    expect(tuneKey(t, { ...settings(), tonic: 0, scale: 'major' })).toBe(tuneKey(t, { ...settings(), tonic: 9, scale: 'minor' }));
+    expect(tuneKey(t, settings())).not.toBe(tuneKey(t, { ...settings(), speed: 4 }));
+    expect(tuneKey(t, settings())).not.toBe(tuneKey(take('b'), settings()));
+    // Simple and Detailed at the same Speed and Amount sound the same.
+    expect(tuneKey(t, settings())).toBe(tuneKey(t, { ...settings(), detailed: true, strength: 0 }));
+    expect(tunedFile('abc', 'm4a')).toBe('tuned/abc.m4a');
+  });
+
+  it('tunes each take its clips play, once', () => {
+    const { s, trackId } = tunedSong(on());
+    const track = s.tracks.find((t) => t.id === trackId)!;
+    expect(tuneWork(s, track).map((w) => w.take.id)).toEqual(['a', 'b']);
+    expect(tuneWork(s, { ...track, tune: on({ on: false }) })).toEqual([]);
+    expect(tuneWork(s, { ...track, drums: { beats: {} } })).toEqual([]);
+  });
+
+  it('plays the tuned copy while it is on', () => {
+    const { s, trackId } = tunedSong(on());
+    const placed = placeTuned(s, trackId, 'a', 'k1', 'tuned/k1.m4a', NOW);
+    expect(scheduleOf(placed).map((c) => c.file)).toEqual(['tuned/k1.m4a', 'audio/b.m4a', 'tuned/k1.m4a']);
+    const off = editTrack(placed, trackId, { tune: on({ on: false }) }, NOW);
+    expect(scheduleOf(off).map((c) => c.file)).toEqual(['audio/a.m4a', 'audio/b.m4a', 'audio/a.m4a']);
+    expect(playedFile({}, take('a'))).toBe('audio/a.m4a');
+  });
+
+  it('lets go of copies for takes no longer played, and changes nothing once off', () => {
+    const { s, trackId } = tunedSong(on());
+    const withStale = { ...s, tracks: s.tracks.map((t) => ({ ...t, tuned: { gone: { key: 'x', file: 'tuned/x.m4a' } } })) };
+    expect(placeTuned(withStale, trackId, 'b', 'k2', 'tuned/k2.m4a', NOW).tracks[0].tuned).toEqual({ b: { key: 'k2', file: 'tuned/k2.m4a' } });
+    const off = editTrack(s, trackId, { tune: on({ on: false }) }, NOW);
+    expect(placeTuned(off, trackId, 'a', 'k', 'tuned/k.m4a', NOW)).toBe(off);
+  });
+
+  it('holds up a mix until every take is tuned as set', () => {
+    const { s, trackId } = tunedSong(on());
+    expect(stillTuning(s)).toBe("Vocal is still being tuned. Try again when it's done.");
+    expect(stillTuning(s, ['other'])).toBeNull();
+    const track = s.tracks[0];
+    let done = s;
+    for (const w of tuneWork(s, track)) done = placeTuned(done, trackId, w.take.id, w.key, `tuned/${w.key}.m4a`, NOW);
+    expect(stillTuning(done)).toBeNull();
+    // Changed since: the copies are out of date again.
+    expect(stillTuning(editTrack(done, trackId, { tune: on({ speed: 4 }) }, NOW))).not.toBeNull();
+    // A take too long to tune never will be, so it holds nothing up.
+    const long = { ...done, takes: done.takes.map((t) => (t.id === 'b' ? { ...t, duration: MAX_TUNE_SECONDS + 1, file: 'audio/long.m4a' } : t)) };
+    expect(stillTuning(long)).toBeNull();
+  });
+
+  it('is offered on a recorded track only', () => {
+    expect(canTune(newTrack('Vocal', NOW))).toBe(true);
+    expect(canTune({ drums: { beats: {} } })).toBe(false);
+    expect(canTune({ reference: true })).toBe(false);
+    expect(tuneOf({}, 'G')).toMatchObject({ on: false, tonic: 7, scale: 'major' });
+  });
+
+  it('refuses a take too long to hold', () => {
+    expect(tuneRefusal(take('a', MAX_TUNE_SECONDS))).toBeNull();
+    expect(tuneRefusal({ name: 'Long one', duration: MAX_TUNE_SECONDS + 1 })).toBe('Long one is longer than 5 minutes, the longest take pitch correction can tune.');
+  });
+});
+
+describe('song file', () => {
+  it('keeps pitch correction and its copies', () => {
+    const { s, trackId } = tunedSong({ ...tuneStart('G'), on: true, detailed: true, speed: 1, amount: 2 });
+    const placed = placeTuned(s, trackId, 'a', 'k1', 'tuned/k1.m4a', NOW);
+    const back = parseSong(serializeSong(placed));
+    expect(back.tracks[0].tune).toEqual(placed.tracks[0].tune);
+    expect(back.tracks[0].tuned).toEqual({ a: { key: 'k1', file: 'tuned/k1.m4a' } });
+    expect(parseSong(serializeSong(tunedSong(undefined).s)).tracks[0]).not.toHaveProperty('tune');
+  });
+
+  it('reads what it can of a damaged one', () => {
+    expect(parseTune('nonsense')).toBeNull();
+    expect(parseTune({ on: true, tonic: 14, scale: 'weird', speed: 9 })).toMatchObject({ on: true, tonic: 2, scale: 'chromatic', speed: 4 });
+    expect(parseTuned({ a: { key: 'k', file: 'tuned/k.m4a' }, b: { key: 'k', file: '../escape.m4a' }, c: 3 })).toEqual({ a: { key: 'k', file: 'tuned/k.m4a' } });
+    expect(parseTuned({})).toBeNull();
+  });
+});
+
+describe('a tuned version of a take', () => {
+  it('starts as the track it plays on is tuned, or from the song key', () => {
+    const { s } = tunedSong({ ...tuneStart('E'), on: false, detailed: true, speed: 1 });
+    expect(tunedVersionStart(s, take('a'))).toEqual({ ...tuneStart('E'), detailed: true, speed: 1 });
+    expect(tunedVersionStart({ ...s, key: 'Bb' }, take('elsewhere'))).toEqual(tuneStart('Bb'));
+  });
+
+  it('names the new take and where it came from', () => {
+    expect(tunedTakeName(take('Melody idea'))).toBe('Melody idea (tuned)');
+    expect(tunedTakeNote(take('Melody idea'), { tonic: 7, scale: 'major' })).toBe('Made from Melody idea, tuned to G major.');
+    expect(tunedTakeNote(take('Melody idea'), { tonic: 0, scale: 'chromatic' })).toBe('Made from Melody idea, tuned to all twelve notes.');
+  });
+});
