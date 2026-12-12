@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { SongAudio } from '../../modules/song-audio';
-import { clearDrums, drumPlan, drumsPlaced, drumTake, drumTakeId, placeDrums, renderDrums, type DrumPlan } from '../core/drums';
+import { clearDrums, drumPlan, drumsPlaced, drumTakeId, placeDrums, renderDrums, type DrumPlan } from '../core/drums';
 import { errorDetail } from '../core/failure';
 import { pcmToBase64 } from '../core/pcm';
 import { OUTPUT_RATE } from '../core/synth';
@@ -119,7 +119,7 @@ export function useDrums(song: Song | null, change: Change, storage: Storage | n
               const p = t ? drumPlan(s, t) : null;
               if (!t || !p || p.key !== plan.key) return s;
               if (drumsPlaced(s, t, p) && s.takes.find((x) => x.id === drumTakeId(p.key))?.file === made) return s;
-              return placeDrums(s, trackId, drumTake(p, made, new Date()), new Date());
+              return placeDrums(s, trackId, p, made, new Date());
             },
             { now: true, history: false },
           );

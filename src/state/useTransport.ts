@@ -9,6 +9,7 @@ import { addMark, marksInFile, marksInPasses, newMark } from '../core/marks';
 import { chosenPass, loopClicks, loopLength, loopPasses, loopSegments, loopTime, passName, songSegments, splitPasses, withFades, type Loop } from '../core/loop';
 import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
 import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
+import { drumsRunOn } from '../core/drums';
 import { PUNCH_TAIL, prerollStart, punchSegments, punchedClip, type PunchRange } from '../core/punch';
 import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
 import { newScrap, type Scrap } from '../core/scraps';
@@ -443,7 +444,8 @@ export function useTransport(args: {
       try {
         if (latest.current.mode !== 'stopped') await stop();
         if (!(await ensureMicrophone())) return;
-        const schedule = scheduleOf(s);
+        // Drums go on past the end of the song, so a layer that runs on still has a beat under it (src/core/drums.ts).
+        const schedule = scheduleOf(loop ? s : drumsRunOn(s));
         await load(schedule, mixOf(s), nativeSongReverb(s));
         if (loop && loopLength(loop) > 0) {
           const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: set.countInBars, metronome: set.metronome });

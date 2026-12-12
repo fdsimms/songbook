@@ -52,7 +52,8 @@ synth.
   a hit and another for a louder one. Start from a ready beat (Rock, Pop, Four on the floor, Hip-hop,
   Shuffle), add swing, and turn on a fill for a section's last bar. The sounds are made on the
   phone, and the track is made again in the background whenever a beat, the tempo or the song's
-  length changes, so it mixes, shares and merges like any recording. It needs a tempo.
+  length changes, so it mixes, shares and merges like any recording. While you record a layer, the
+  beat goes on for a minute past the end of the song, so you can play on. It needs a tempo.
 - **Punch in**: record over just one section of a track, with a run-up before it; the new part
   fades in and out over the old one.
 - **Merge tracks** into one take on a new track (effects, volume and left/right included), and the

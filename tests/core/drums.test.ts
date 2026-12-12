@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_DRUM_SECONDS,
   OTHER_BARS,
+  RUN_ON_SECONDS,
   STARTER_BEATS,
   STARTER_FILL,
   beatFor,
@@ -10,10 +11,10 @@ import {
   drumBars,
   drumHits,
   drumPlan,
-  drumTake,
   drumTakeId,
   drumVoices,
   drumsPlaced,
+  drumsRunOn,
   drumsRefusal,
   editBeat,
   newDrumTrack,
@@ -151,7 +152,9 @@ describe('drumPlan and the key', () => {
   it('names the same drums the same, and changes with the beat, the tempo or the length', () => {
     const { s, track } = withDrums(withRecording(song(), 4 * BAR));
     const plan = drumPlan(s, track)!;
-    expect(plan.seconds).toBe(4 * BAR + 1);
+    // The song's four bars and a second to ring out, then the run-on and its own second.
+    expect(plan.played).toBe(4 * BAR + 1);
+    expect(plan.seconds).toBe(4 * BAR + 1 + RUN_ON_SECONDS + 1);
     expect(drumPlan(s, track)!.key).toBe(plan.key);
     const louder = editBeat(s, track.id, OTHER_BARS, (b) => ({ ...b, steps: cycleStep(b.steps, 'tom', 0, 16) }), NOW);
     expect(drumPlan(louder, louder.tracks.find((t) => t.id === track.id)!)!.key).not.toBe(plan.key);
@@ -170,23 +173,23 @@ describe('placing the drums', () => {
   it('puts the take on the track as its one clip, and drops the drums it replaces', () => {
     let { s, track } = withDrums(song());
     const first = drumPlan(s, track)!;
-    s = placeDrums(s, track.id, drumTake(first, `drums/${first.key}.m4a`, NOW), NOW);
+    s = placeDrums(s, track.id, first, `drums/${first.key}.m4a`, NOW);
     let placed = s.tracks.find((t) => t.id === track.id)!;
     expect(drumsPlaced(s, placed, first)).toBe(true);
-    expect(placed.clips).toEqual([{ id: `${drumTakeId(first.key)}-clip`, takeId: drumTakeId(first.key), start: 0, offset: 0, length: first.seconds }]);
+    expect(placed.clips).toEqual([{ id: `${drumTakeId(first.key)}-clip`, takeId: drumTakeId(first.key), start: 0, offset: 0, length: first.played }]);
 
     s = editBeat(s, track.id, OTHER_BARS, (b) => ({ ...b, swing: 0.3 }), NOW);
     placed = s.tracks.find((t) => t.id === track.id)!;
     const second = drumPlan(s, placed)!;
     expect(drumsPlaced(s, placed, second)).toBe(false);
-    s = placeDrums(s, track.id, drumTake(second, `drums/${second.key}.m4a`, NOW), NOW);
+    s = placeDrums(s, track.id, second, `drums/${second.key}.m4a`, NOW);
     expect(s.takes.map((t) => t.id)).toEqual([drumTakeId(second.key)]);
   });
 
   it("keeps the drums out of the person's takes, and takes them away with their track", () => {
     let { s, track } = withDrums(song());
     const plan = drumPlan(s, track)!;
-    s = placeDrums(s, track.id, drumTake(plan, 'drums/x.m4a', NOW), NOW);
+    s = placeDrums(s, track.id, plan, 'drums/x.m4a', NOW);
     expect(s.takes).toHaveLength(1);
     expect(ownTakes(s)).toEqual([]);
     expect(removeTrack(s, track.id, NOW).takes).toEqual([]);
@@ -195,7 +198,7 @@ describe('placing the drums', () => {
   it('takes the drums off a track whose drums can no longer be made, keeping its beats', () => {
     let { s, track } = withDrums(song());
     const plan = drumPlan(s, track)!;
-    s = placeDrums(s, track.id, drumTake(plan, 'drums/x.m4a', NOW), NOW);
+    s = placeDrums(s, track.id, plan, 'drums/x.m4a', NOW);
     const cleared = clearDrums(editSong(s, { bpm: null }, NOW), track.id, NOW);
     expect(cleared.tracks.find((t) => t.id === track.id)).toMatchObject({ clips: [], drums: track.drums });
     expect(cleared.takes).toEqual([]);
@@ -204,6 +207,43 @@ describe('placing the drums', () => {
   it('leaves a song with no unused drums as it is', () => {
     const s = song();
     expect(withoutUnusedDrums(s)).toBe(s);
+  });
+});
+
+describe('the run-on', () => {
+  it("plays the other bars' beat, with no fill, after the song's ring-out", () => {
+    let { s, track } = withDrums(withRecording(song(), BAR));
+    s = editBeat(s, track.id, OTHER_BARS, () => ({ steps: { kick: [2] }, swing: 0, fill: { tom: [1] } }), NOW);
+    const plan = drumPlan(s, s.tracks.find((t) => t.id === track.id)!)!;
+    // The song's one bar is its last, so it plays the fill; the run-on plays the beat, a bar at a time, from the ring-out's end.
+    expect(plan.hits[0]).toEqual({ at: 0, sound: 'tom', level: 1 });
+    expect(plan.hits.slice(1, 3)).toEqual([
+      { at: BAR + 1, sound: 'kick', level: 2 },
+      { at: 2 * BAR + 1, sound: 'kick', level: 2 },
+    ]);
+    expect(plan.hits.filter((h) => h.at >= BAR + 1)).toHaveLength(RUN_ON_SECONDS / BAR);
+  });
+
+  it('stops short of the longest drums there can be', () => {
+    const { s, track } = withDrums(withRecording(song(), MAX_DRUM_SECONDS - BAR));
+    const plan = drumPlan(s, track)!;
+    expect(plan.seconds).toBe(MAX_DRUM_SECONDS + 2);
+  });
+
+  it('carries the drums on past the end while a layer records, joined at the bar line', () => {
+    let { s, track } = withDrums(withRecording(song(), 2 * BAR));
+    const plan = drumPlan(s, track)!;
+    s = placeDrums(s, track.id, plan, 'drums/x.m4a', NOW);
+    const clipId = `${drumTakeId(plan.key)}-clip`;
+    const running = drumsRunOn(s).tracks.find((t) => t.id === track.id)!;
+    expect(running.clips).toEqual([
+      { id: clipId, takeId: drumTakeId(plan.key), start: 0, offset: 0, length: 2 * BAR, fadeOut: 0.02 },
+      { id: `${clipId}-on`, takeId: drumTakeId(plan.key), start: 2 * BAR, offset: 2 * BAR + 1, length: RUN_ON_SECONDS + 1, fadeIn: 0.02 },
+    ]);
+    // The song itself is untouched, and a song with no drums comes back as it is.
+    expect(s.tracks.find((t) => t.id === track.id)!.clips).toHaveLength(1);
+    const plain = song();
+    expect(drumsRunOn(plain)).toBe(plain);
   });
 });
 
@@ -234,7 +274,7 @@ describe('reading and writing', () => {
     let { s, track } = withDrums(song());
     s = editBeat(s, track.id, 'v', (b) => withFill(b, true), NOW);
     const plan = drumPlan(s, s.tracks.find((t) => t.id === track.id)!)!;
-    s = placeDrums(s, track.id, drumTake(plan, 'drums/x.m4a', NOW), NOW);
+    s = placeDrums(s, track.id, plan, 'drums/x.m4a', NOW);
     expect(parseSong(serializeSong(s))).toEqual(s);
   });
 

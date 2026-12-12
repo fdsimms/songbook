@@ -1,4 +1,5 @@
 import { newId } from './id';
+import { PUNCH_FADE } from './punch';
 import { OUTPUT_RATE, seeded } from './synth';
 import type { DrumBeat, Drums, DrumSound, DrumSteps, Song, Take, Track } from './types';
 
@@ -32,6 +33,12 @@ export const EMPTY_SONG_BARS = 8;
 
 /** Left on after the last bar, so the last hit rings out rather than being cut off. */
 const TAIL = 1;
+
+/**
+ * How long the drums go on past the end of the song while a layer is recorded (`drumsRunOn`), so
+ * playing on past the last bar still has a beat under it. Rounded up to whole bars.
+ */
+export const RUN_ON_SECONDS = 60;
 
 /** Bumped when the sounds change, so every Drums track is made again with the new ones. */
 const KIT_VERSION = 1;
@@ -196,24 +203,56 @@ export function drumHits(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'tracks' | 'se
   return hits.sort((a, b) => a.at - b.at || DRUM_SOUNDS.indexOf(a.sound) - DRUM_SOUNDS.indexOf(b.sound));
 }
 
-/** What a Drums track is made from, worked out once: its hits, how long it runs, and the key that names it. */
+/**
+ * What a Drums track is made from, worked out once. The file holds the song's bars and a second to
+ * ring out (`played`, what the track's clip plays), then the run-on: `RUN_ON_SECONDS` more of the
+ * other bars' beat, with no fill, which only a layer recording plays (`drumsRunOn`).
+ */
 export interface DrumPlan {
+  /** Every hit in the file, the run-on's included, at its time in the file. */
   hits: DrumHit[];
+  /** How long the file is. */
   seconds: number;
+  /** How much of it the track's clip plays: the song's bars and the ring-out after them. */
+  played: number;
   key: string;
 }
 
 /** The plan for `track`'s drums, or null when the track has none or they can't be made (`drumsRefusal`). */
 export function drumPlan(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'tracks' | 'sections'>, track: Track): DrumPlan | null {
   if (!track.drums || drumsRefusal(song)) return null;
-  const hits = drumHits(song, track.drums);
-  const seconds = drumBars(song).length * barSeconds(song) + TAIL;
-  return { hits, seconds, key: drumsKey(hits, seconds) };
+  const bar = barSeconds(song);
+  const end = drumBars(song).length * bar;
+  const played = end + TAIL;
+  // Never past the longest drums there can be.
+  const runOnBars = Math.max(0, Math.min(Math.ceil(RUN_ON_SECONDS / bar - 1e-6), Math.floor((MAX_DRUM_SECONDS - end) / bar + 1e-6)));
+  const hits = [...drumHits(song, track.drums), ...runOnHits(song, track.drums, runOnBars, played)];
+  const seconds = runOnBars > 0 ? played + runOnBars * bar + TAIL : played;
+  return { hits, seconds, played, key: drumsKey(hits, seconds, played) };
 }
 
-/** A short name for exactly this sound: the hits to the millisecond, the length and the kit's version. */
-export function drumsKey(hits: readonly DrumHit[], seconds: number): string {
-  let text = `v${KIT_VERSION};${Math.round(seconds * 1000)};`;
+/** The run-on's hits: `bars` bars of the other bars' beat, no fill, from `at` seconds into the file. */
+function runOnHits(song: Pick<Song, 'bpm' | 'beatsPerBar'>, drums: Drums, bars: number, at: number): DrumHit[] {
+  const n = stepsPerBar(song.beatsPerBar);
+  const bar = barSeconds(song);
+  const step = bar / n;
+  const beat = beatFor(drums, OTHER_BARS);
+  const swing = clampSwing(beat.swing);
+  const hits: DrumHit[] = [];
+  for (let b = 0; b < bars; b++) {
+    for (const sound of DRUM_SOUNDS) {
+      const row = rowOf(beat.steps, sound, n);
+      for (let s = 0; s < n; s++) {
+        if (row[s] > 0) hits.push({ at: at + b * bar + s * step + (s % 2 === 1 ? swing * step : 0), sound, level: row[s] });
+      }
+    }
+  }
+  return hits.sort((a, b) => a.at - b.at || DRUM_SOUNDS.indexOf(a.sound) - DRUM_SOUNDS.indexOf(b.sound));
+}
+
+/** A short name for exactly this sound: the hits to the millisecond, the lengths and the kit's version. */
+export function drumsKey(hits: readonly DrumHit[], seconds: number, played: number): string {
+  let text = `v${KIT_VERSION};${Math.round(seconds * 1000)};${Math.round(played * 1000)};`;
   for (const h of hits) text += `${Math.round(h.at * 1000)}${h.sound[0]}${h.sound === 'openHat' ? 'o' : ''}${h.level};`;
   return hash(text, 0x811c9dc5) + hash(text, 0x01000193);
 }
@@ -241,25 +280,49 @@ export function drumFile(key: string, ext: string): string {
 /** Whether `track` plays the drums `plan` describes, as its only clip, from the start of the song. */
 export function drumsPlaced(song: Pick<Song, 'takes'>, track: Track, plan: DrumPlan): boolean {
   const id = drumTakeId(plan.key);
-  return track.clips.length === 1 && track.clips[0].takeId === id && track.clips[0].start === 0 && song.takes.some((t) => t.id === id);
-}
-
-/** The take for a key's drums, kept at `file`. */
-export function drumTake(plan: DrumPlan, file: string, now: Date): Take {
-  return { id: drumTakeId(plan.key), file, name: 'Drums', duration: plan.seconds, recordedAt: now.toISOString(), starred: false, note: '', drums: true };
+  const clip = track.clips[0];
+  return track.clips.length === 1 && clip.takeId === id && clip.start === 0 && clip.length === plan.played && song.takes.some((t) => t.id === id);
 }
 
 /**
- * Puts the made drums on their track: `take` as its only clip, from the start. Drum takes no track
- * plays any more are dropped (`withoutUnusedDrums`).
+ * Puts the drums `plan` describes, made into `file`, on their track: its only clip, from the start,
+ * playing the song's bars and their ring-out (never the run-on). Drum takes no track plays any more
+ * are dropped (`withoutUnusedDrums`).
  */
-export function placeDrums(song: Song, trackId: string, take: Take, now: Date): Song {
+export function placeDrums(song: Song, trackId: string, plan: DrumPlan, file: string, now: Date): Song {
   if (!song.tracks.some((t) => t.id === trackId && t.drums)) return song;
+  const take: Take = { id: drumTakeId(plan.key), file, name: 'Drums', duration: plan.seconds, recordedAt: now.toISOString(), starred: false, note: '', drums: true };
   // Already there (made on the other device, or undone back to): it keeps its id, with the file found here.
-  const takes = song.takes.some((t) => t.id === take.id) ? song.takes.map((t) => (t.id === take.id ? { ...t, file: take.file } : t)) : [...song.takes, take];
-  const clip = { id: `${take.id}-clip`, takeId: take.id, start: 0, offset: 0, length: take.duration };
+  const takes = song.takes.some((t) => t.id === take.id) ? song.takes.map((t) => (t.id === take.id ? { ...t, file } : t)) : [...song.takes, take];
+  const clip = { id: `${take.id}-clip`, takeId: take.id, start: 0, offset: 0, length: plan.played };
   const tracks = song.tracks.map((t) => (t.id === trackId ? { ...t, clips: [clip] } : t));
   return withoutUnusedDrums({ ...song, takes, tracks, updatedAt: now.toISOString() });
+}
+
+/**
+ * The song as a layer recording plays it: each Drums track goes on past the end of the song into its
+ * run-on, so there's still a beat under a recording that runs past the last bar. The song's own bars
+ * are cut at the bar line and the run-on joins there, both with a short fade so the join doesn't
+ * click. Only for what the engine plays; the song itself never holds these clips.
+ */
+export function drumsRunOn(song: Song): Song {
+  let changed = false;
+  const tracks = song.tracks.map((t) => {
+    const clip = t.clips[0];
+    const take = clip && t.drums && t.clips.length === 1 ? song.takes.find((x) => x.id === clip.takeId && x.drums) : undefined;
+    // Drums made before there was a run-on, or with none left under the longest there can be.
+    if (!clip || !take || take.duration <= clip.offset + clip.length + TAIL + 1e-3) return t;
+    const end = clip.length - TAIL;
+    changed = true;
+    return {
+      ...t,
+      clips: [
+        { ...clip, length: end, fadeOut: PUNCH_FADE },
+        { id: `${clip.id}-on`, takeId: take.id, start: clip.start + end, offset: clip.offset + clip.length, length: take.duration - clip.offset - clip.length, fadeIn: PUNCH_FADE },
+      ],
+    };
+  });
+  return changed ? { ...song, tracks } : song;
 }
 
 /** A Drums track gone quiet: its drums can't be made (`drumsRefusal`), so the ones it had are out of date. Its beats are kept. */

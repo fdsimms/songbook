@@ -8,7 +8,7 @@ import { newSetlist } from '../core/setlist';
 import { PUNCH_FADE } from '../core/punch';
 import { newSong } from '../core/song';
 import type { InputInfo } from '../core/recordingInput';
-import { OTHER_BARS, STARTER_BEATS, STARTER_FILL, drumFile, drumPlan, drumTake, newDrumTrack, placeDrums } from '../core/drums';
+import { OTHER_BARS, STARTER_BEATS, STARTER_FILL, drumFile, drumPlan, newDrumTrack, placeDrums } from '../core/drums';
 import type { Album, Setlist, Song, Track } from '../core/types';
 
 /**
@@ -128,7 +128,7 @@ function withDemoDrums(song: Song, now: Date): Song {
   };
   const withTrack = { ...song, tracks: [...song.tracks, track] };
   const plan = drumPlan(withTrack, track)!;
-  return placeDrums(withTrack, track.id, drumTake(plan, drumFile(plan.key, 'm4a'), now), new Date(song.updatedAt));
+  return placeDrums(withTrack, track.id, plan, drumFile(plan.key, 'm4a'), new Date(song.updatedAt));
 }
 
 /** An idea left alone for six weeks, so the song list has one to offer again (src/core/search.ts `isStale`). */
