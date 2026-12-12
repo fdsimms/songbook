@@ -6,7 +6,7 @@ import { newId } from '../../core/id';
 import { addSection, newSection } from '../../core/loop';
 import { newDrumTrack } from '../../core/drums';
 import { DrumBeats } from './DrumBeats';
-import { addTrack, editTrack, newTrack, nextTrackName, removeClip, removeTrack, replaceClip } from '../../core/song';
+import { addTrack, editTrack, newTrack, nextTrackName, removeClip, removeTrack, replaceClip, replaceClipWith } from '../../core/song';
 import { barBeat, fadesOf, formatTenths, formatTime, moveClip, rulerStep, setFade, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
@@ -27,6 +27,7 @@ import { TrackPitchCorrection } from './PitchCorrection';
 import { TrackPlugins, type PluginPlayback } from './Plugins';
 import { EffectOrder } from './EffectOrder';
 import { DuckControls, DuckLane } from './Duck';
+import { TightenClip } from './Tighten';
 import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
 import { canTune } from '../../core/tune';
@@ -355,7 +356,7 @@ export function LayersPane({
 
         <View style={{ padding: space.lg }}>
           {selectedClip ? (
-            <ClipPanel song={song} clip={selectedClip} change={change} position={transport.position} onDone={() => setSelection(null)} disabled={running} />
+            <ClipPanel song={song} storage={storage} clip={selectedClip} change={change} position={transport.position} onDone={() => setSelection(null)} disabled={running} />
           ) : selectedTrack ? (
             <View style={{ gap: space.md }}>
             {selectedTrack.drums ? (
@@ -767,7 +768,7 @@ function fadeLabel(seconds: number): string {
 }
 
 /** Moving, trimming, fading and splitting one clip, in small steps so a layer can be lined up by ear. */
-function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: Song; clip: Clip; change: Change; position: number; onDone: () => void; disabled: boolean }) {
+function ClipPanel({ song, storage, clip, change, position, onDone, disabled }: { song: Song; storage: Storage | null; clip: Clip; change: Change; position: number; onDone: () => void; disabled: boolean }) {
   const take = song.takes.find((t) => t.id === clip.takeId);
   if (!take) return null;
   const set = (next: Clip) => change((s) => replaceClip(s, next, new Date()));
@@ -842,15 +843,11 @@ function ClipPanel({ song, clip, change, position, onDone, disabled }: { song: S
           onPress={() => {
             const parts = splitClip(clip, position, newId());
             if (!parts) return;
-            change((s) => {
-              const track = s.tracks.find((t) => t.clips.some((x) => x.id === clip.id));
-              if (!track) return s;
-              const tracks = s.tracks.map((t) => (t.id === track.id ? { ...t, clips: t.clips.flatMap((x) => (x.id === clip.id ? parts : [x])) } : t));
-              return { ...s, tracks, updatedAt: new Date().toISOString() };
-            }, { now: true });
+            change((s) => replaceClipWith(s, clip.id, parts, new Date()), { now: true });
           }}
         />
       </View>
+      <TightenClip song={song} clip={clip} storage={storage} change={change} disabled={disabled} />
       <Body soft style={{ fontSize: size.small, lineHeight: size.small * 1.4 }}>
         Drag the clip to move it, or drag one of its edges to trim it. Close this to scroll the timeline again. Removing a clip keeps its take in the Takes tab.
       </Body>

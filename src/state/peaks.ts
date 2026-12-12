@@ -8,18 +8,20 @@ export const PEAK_BUCKET = LEVEL_BUCKET;
 const cache = new Map<string, Promise<number[]>>();
 
 /**
- * A recording's loudness, read once per file and kept for the session (`PEAK_BUCKET` seconds a value).
- * Rejects on the web preview (no engine) and while iCloud hasn't brought the file over, and a failed
- * read is tried again next time.
+ * A recording's loudness, read once per file and size of step and kept for the session (`bucket`
+ * seconds a value: `PEAK_BUCKET` for waveforms and ducking, finer for finding notes). Rejects on the
+ * web preview (no engine) and while iCloud hasn't brought the file over, and a failed read is tried
+ * again next time.
  */
-export function readPeaks(path: string, ensureDownloaded: (path: string) => Promise<void>): Promise<number[]> {
+export function readPeaks(path: string, ensureDownloaded: (path: string) => Promise<void>, bucket: number = PEAK_BUCKET): Promise<number[]> {
   const engine = SongAudio;
   if (!engine) return Promise.reject(new Error('No engine'));
-  let pending = cache.get(path);
+  const key = `${bucket}\n${path}`;
+  let pending = cache.get(key);
   if (!pending) {
-    pending = ensureDownloaded(path).then(() => engine.peaks(path, PEAK_BUCKET));
-    cache.set(path, pending);
-    pending.catch(() => cache.delete(path));
+    pending = ensureDownloaded(path).then(() => engine.peaks(path, bucket));
+    cache.set(key, pending);
+    pending.catch(() => cache.delete(key));
   }
   return pending;
 }

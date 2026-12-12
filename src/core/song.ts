@@ -194,6 +194,11 @@ export function replaceClip(song: Song, clip: Clip, now: Date): Song {
   );
 }
 
+/** The clip `clipId` swapped for `clips` (its pieces, after a split or tightening) where it was in its track. */
+export function replaceClipWith(song: Song, clipId: string, clips: readonly Clip[], now: Date): Song {
+  return touched({ ...song, tracks: song.tracks.map((t) => ({ ...t, clips: t.clips.flatMap((c) => (c.id === clipId ? [...clips] : [c])) })) }, now);
+}
+
 export function removeClip(song: Song, clipId: string, now: Date): Song {
   return touched({ ...song, tracks: song.tracks.map((t) => ({ ...t, clips: t.clips.filter((c) => c.id !== clipId) })) }, now);
 }
