@@ -4,6 +4,7 @@ import { failureText } from '../core/failure';
 import { useApp } from './AppState';
 import { engineLoaded } from './engineLoad';
 import { NO_SONG_REVERB } from '../core/songReverb';
+import { NO_WHOLE_MIX } from '../core/wholeMix';
 
 /**
  * Playing one recording on its own, from a screen where no song is open (the song list's newest song
@@ -44,7 +45,7 @@ export function useFilePlayer(active: boolean): {
         if (engine.isRunning()) await engine.stop();
         await storage.ensureDownloaded(path);
         engineLoaded(null);
-        await engine.load([{ trackId: 'file', path, start: 0, offset: 0, length: duration }], [{ trackId: 'file', gain: 1, pan: 0 }], NO_SONG_REVERB);
+        await engine.load([{ trackId: 'file', path, start: 0, offset: 0, length: duration }], [{ trackId: 'file', gain: 1, pan: 0 }], NO_SONG_REVERB, NO_WHOLE_MIX);
         await engine.setSpeed(1, 0);
         until.current = duration;
         await engine.play(0, [], [{ clip: 0, at: 0, offset: 0, length: duration }]);

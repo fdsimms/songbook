@@ -42,6 +42,8 @@ synth.
   they're heard in playback, Share mix and wired headphones while recording onto the track.
 - **Song reverb**: one reverb every track can send some of itself to, so the parts sound like they
   were played in one room. Its row is under the tracks in Layers, with how much of each track goes to it.
+- **Whole mix**: an EQ and Glue, a gentle compressor, on every track at once, after the song reverb
+  and before Share mix sets the loudness. Its row is under Song reverb in Layers.
 - **Comping**: make one part from the best bits of several recordings of it. Tap the number by a
   track's name to see its recordings as lanes under it (every pass of a loop recording, and anything
   recorded over since), then drag across one to use it for that stretch, or tap for the whole bar.

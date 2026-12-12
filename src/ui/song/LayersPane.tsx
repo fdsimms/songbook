@@ -13,6 +13,7 @@ import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { MergePanel } from './MergePanel';
 import { SharePanel } from './SharePanel';
 import { SONG_REVERB_H, SongReverbHeader, SongReverbLane, SongReverbPanel } from './SongReverbPanel';
+import { WholeMixHeader, WholeMixLane, WholeMixPanel } from './WholeMixPanel';
 import { VolumeControls, VolumeLineLane, withPointAdded } from './VolumeLine';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
@@ -46,6 +47,7 @@ type Selection =
   | { kind: 'section'; id: string }
   | { kind: 'merge'; id: string }
   | { kind: 'songReverb' }
+  | { kind: 'wholeMix' }
   | null;
 
 const HEADER_W = 132;
@@ -124,6 +126,10 @@ export function LayersPane({
 
   function toggleSongReverb() {
     setSelection(selection?.kind === 'songReverb' ? null : { kind: 'songReverb' });
+  }
+
+  function toggleWholeMix() {
+    setSelection(selection?.kind === 'wholeMix' ? null : { kind: 'wholeMix' });
   }
 
   function startRecording() {
@@ -228,6 +234,7 @@ export function LayersPane({
               ),
             )}
             {song.tracks.length > 0 ? <SongReverbHeader selected={selection?.kind === 'songReverb'} onPress={toggleSongReverb} /> : null}
+            {song.tracks.length > 0 ? <WholeMixHeader selected={selection?.kind === 'wholeMix'} onPress={toggleWholeMix} /> : null}
           </View>
 
           <ScrollView
@@ -324,9 +331,10 @@ export function LayersPane({
                 </React.Fragment>
               ))}
               {song.tracks.length > 0 ? <SongReverbLane song={song} width={width} onPress={toggleSongReverb} /> : null}
+              {song.tracks.length > 0 ? <WholeMixLane song={song} width={width} onPress={toggleWholeMix} /> : null}
               <View
                 pointerEvents="none"
-                style={{ position: 'absolute', top: 0, bottom: song.tracks.length > 0 ? SONG_REVERB_H : 0, left: transport.position * pps - 1, width: 2, backgroundColor: c.playhead }}
+                style={{ position: 'absolute', top: 0, bottom: song.tracks.length > 0 ? 2 * SONG_REVERB_H : 0, left: transport.position * pps - 1, width: 2, backgroundColor: c.playhead }}
               />
             </View>
           </ScrollView>
@@ -373,6 +381,8 @@ export function LayersPane({
             </View>
           ) : selection?.kind === 'songReverb' ? (
             <SongReverbPanel song={song} change={change} onDone={() => setSelection(null)} />
+          ) : selection?.kind === 'wholeMix' ? (
+            <WholeMixPanel song={song} change={change} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'merge' ? (
             <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
           ) : selectedSection ? (

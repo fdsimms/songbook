@@ -323,6 +323,8 @@ export interface Song {
   workOn?: WorkItem[];
   /** The reverb every track can send to (`Track.songReverbSend`), so they sound like one room (src/core/songReverb.ts). Absent is the default space. */
   songReverb?: ReverbSpace;
+  /** Effects on the whole mix, after every track and the song reverb (src/core/wholeMix.ts). Absent is none. */
+  wholeMix?: { eq: TrackEffects['eq']; glue: { on: boolean; amount: number } };
   createdAt: string;
   updatedAt: string;
 }

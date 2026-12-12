@@ -41,6 +41,8 @@ export function demoSong(now: Date): Song {
     key: 'G',
     bpm: 92,
     capo: 2,
+    // Glue and a little treble on the whole mix (src/core/wholeMix.ts).
+    wholeMix: { eq: { ...DEFAULT_EFFECTS.eq, on: true, treble: 2 }, glue: { on: true, amount: 0.2 } },
     lyrics: [
       '[Verse 1]',
       '[G]Leave the porch light [Em]on for me',

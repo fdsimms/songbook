@@ -179,6 +179,12 @@ describe('stemsPlan', () => {
     expect(dry.stems[0].mix[0].send).toBe(0);
   });
 
+  it("as in the mix, goes through the whole mix's EQ but not its Glue; as recorded, neither", () => {
+    const whole = { ...s, wholeMix: { eq: { ...DEFAULT_EFFECTS.eq, on: true, treble: 3 }, glue: { on: true, amount: 0.5 } } };
+    expect(stemsPlan(whole, ['gtr'], 'mix')!.wholeMix).toMatchObject({ eqOn: true, eqTreble: 3, glueOn: false });
+    expect(stemsPlan(whole, ['gtr'], 'dry')!.wholeMix).toMatchObject({ eqOn: false, glueOn: false });
+  });
+
   it('as in the mix, plays the tuned copies; as recorded, the takes as sung', () => {
     const tuned = { ...s, tracks: s.tracks.map((t) => (t.id === 'vox' ? { ...t, tune: { ...tuneStart('G'), on: true }, tuned: { b: { key: 'k', file: 'tuned/k.m4a' } } } : t)) };
     expect(stemsPlan(tuned, ['vox'], 'mix')!.stems[0].schedule.map((c) => c.file)).toEqual(['tuned/k.m4a']);
