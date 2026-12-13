@@ -36,6 +36,8 @@ export interface NativeMix extends Partial<NativeEffects> {
   plugins?: NativePlugin[];
   /** Every step of its chain in the order it plays (src/core/effectOrder.ts `effectOrderOf`); empty or absent is the usual order. */
   order?: string[];
+  /** The track id of the group it plays through (src/core/groups.ts); empty or absent is straight into the mix. */
+  into?: string;
 }
 
 /** What the engine could find out about one plugin on a track, by opening it (`pluginDetails`). */

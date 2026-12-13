@@ -1,6 +1,7 @@
 import { parseDuck } from './duck';
 import { parseEffectOrder } from './effectOrder';
 import { parseEffects } from './effects';
+import { canJoinGroup } from './groups';
 import { newId } from './id';
 import { parsePlugins } from './plugins';
 import { parseSend, parseSongReverb } from './songReverb';
@@ -13,7 +14,7 @@ import { parseWholeMix } from './wholeMix';
  * compared by switching between them while the song plays (src/ui/song/MixVersions.tsx).
  *
  * A version holds every track's mix (`TrackMix`: volume, pan, mute, volume line, effects, their order,
- * plugins, the song reverb send and ducking) and the song reverb and whole mix. Not the arrangement
+ * plugins, the song reverb send, ducking and the group it plays through) and the song reverb and whole mix. Not the arrangement
  * (clips and their volumes), nor what's done to the recordings (Clean up, pitch correction), nor solo,
  * which is for listening. Switching is an ordinary change to the song, so undo goes back.
  *
@@ -22,7 +23,7 @@ import { parseWholeMix } from './wholeMix';
  */
 
 /** The fields of a track a version holds, in the order they're kept. */
-const MIX_FIELDS = ['volume', 'pan', 'muted', 'volumeLine', 'effects', 'effectOrder', 'plugins', 'songReverbSend', 'duck'] as const;
+const MIX_FIELDS = ['volume', 'pan', 'muted', 'volumeLine', 'effects', 'effectOrder', 'plugins', 'songReverbSend', 'duck', 'group'] as const;
 
 /** A track's mix as a version keeps it: only the fields it has. */
 export function trackMixOf(track: Track): TrackMix {
@@ -115,6 +116,8 @@ export function switchMixVersion(song: Song, id: string, now: Date): Song {
       if (mix[key] === undefined) delete next[key];
       else next[key] = mix[key];
     }
+    // A group deleted since, or one this track can't be in, isn't put back (src/core/groups.ts).
+    if (mix.group !== undefined && (!canJoinGroup(t) || !song.tracks.some((g) => g.id === mix.group && g.isGroup))) delete next.group;
     return next as unknown as Track;
   });
   const { songReverb: _r, wholeMix: _w, ...rest } = song;
@@ -150,6 +153,7 @@ function parseTrackMix(raw: unknown): TrackMix {
     ...(plugins ? { plugins } : {}),
     ...parseSend(t.songReverbSend),
     ...(duck ? { duck } : {}),
+    ...(typeof t.group === 'string' && t.group ? { group: t.group } : {}),
   };
 }
 

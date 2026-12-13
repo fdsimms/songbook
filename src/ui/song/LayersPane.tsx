@@ -30,6 +30,8 @@ import { TrackPitchCorrection } from './PitchCorrection';
 import { TrackPlugins, type PluginPlayback } from './Plugins';
 import { EffectOrder } from './EffectOrder';
 import { DuckControls, DuckLane } from './Duck';
+import { GroupLane, GroupTracks, TrackGroupPicker } from './Groups';
+import { groupOf, layerRows } from '../../core/groups';
 import { TightenClip } from './Tighten';
 import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
 import { useDuckLevels } from '../../state/levels';
@@ -176,7 +178,14 @@ export function LayersPane({
     setSelection({ kind: 'section', id: section.id });
   }
 
-  const lanes = [...song.tracks.map((t, i) => ({ track: t as Track | null, index: i })), { track: null, index: song.tracks.length }];
+  // In the order Layers shows them, each group with its tracks under it (src/core/groups.ts); a track
+  // keeps its color by where it is in the song.
+  // A group's own color is the soft ink, so it never looks like one of its tracks.
+  const colorOf = (track: Track | null, index: number) => (track?.isGroup ? c.inkSoft : trackColors[index % trackColors.length]);
+  const lanes = [
+    ...layerRows(song.tracks).map((t) => ({ track: t as Track | null, index: song.tracks.indexOf(t), member: !!groupOf(song.tracks, t) })),
+    { track: null, index: song.tracks.length, member: false },
+  ];
 
   return (
     <View style={{ flex: 1 }}>
@@ -233,15 +242,16 @@ export function LayersPane({
               <Icon name="plus" size={14} color={c.accent} fallback="+" />
               <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>Section</Text>
             </Pressable>
-            {lanes.map(({ track, index }) =>
+            {lanes.map(({ track, index, member }) =>
               track ? (
                 <React.Fragment key={track.id}>
                 <TrackHeader
                   track={track}
+                  member={member}
                   lanes={lanesOf(song, track).length}
                   lanesOpen={lanesOpen === track.id}
                   onLanes={() => setLanesOpen(lanesOpen === track.id ? null : track.id)}
-                  color={trackColors[index % trackColors.length]}
+                  color={colorOf(track, index)}
                   selected={selection?.kind === 'track' && selection.id === track.id}
                   armed={armed === track.id}
                   disabled={recording}
@@ -250,7 +260,7 @@ export function LayersPane({
                   onMute={() => change((s) => editTrack(s, track.id, { muted: !track.muted }, new Date()))}
                   onSolo={() => change((s) => editTrack(s, track.id, { solo: !track.solo }, new Date()))}
                 />
-                {lanesOpen === track.id && lanesOf(song, track).length > 1 ? <LaneHeaders song={song} track={track} color={trackColors[index % trackColors.length]} transport={transport} /> : null}
+                {lanesOpen === track.id && lanesOf(song, track).length > 1 ? <LaneHeaders song={song} track={track} color={colorOf(track, index)} transport={transport} /> : null}
                 </React.Fragment>
               ) : (
                 <NewTrackHeader key="new" armed={armed === 'new'} disabled={recording} onArm={() => setArmed('new')} />
@@ -296,6 +306,7 @@ export function LayersPane({
                   }}
                   style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: index % 2 ? c.bg : c.surface }}
                 >
+                  {track?.isGroup ? <GroupLane song={song} group={track} pps={pps} height={ROW_H} /> : null}
                   {track
                     ? track.clips.map((clip) => (
                         <ClipBlock
@@ -303,7 +314,7 @@ export function LayersPane({
                           song={song}
                           clip={clip}
                           pps={pps}
-                          color={trackColors[index % trackColors.length]}
+                          color={colorOf(track, index)}
                           dim={track.muted || (song.tracks.some((t) => t.solo) && !track.solo)}
                           selected={selection?.kind === 'clip' && selection.id === clip.id}
                           storage={storage}
@@ -316,14 +327,14 @@ export function LayersPane({
                         />
                       ))
                     : null}
-                  {track ? <DuckLane song={song} track={track} levels={levels} pps={pps} width={width} height={ROW_H} color={trackColors[index % trackColors.length]} /> : null}
+                  {track ? <DuckLane song={song} track={track} levels={levels} pps={pps} width={width} height={ROW_H} color={colorOf(track, index)} /> : null}
                   {track?.volumeLine?.on ? (
                     <VolumeLineLane
                       line={track.volumeLine}
                       pps={pps}
                       width={width}
                       height={ROW_H}
-                      color={trackColors[index % trackColors.length]}
+                      color={colorOf(track, index)}
                       editing={selectedTrack?.id === track.id && !recording}
                       picked={selectedTrack?.id === track.id ? point : null}
                       onPick={setPoint}
@@ -352,7 +363,7 @@ export function LayersPane({
                   ) : null}
                 </Pressable>
                 {track && lanesOpen === track.id && lanesOf(song, track).length > 1 ? (
-                  <LaneRows song={song} track={track} color={trackColors[index % trackColors.length]} pps={pps} width={width} storage={storage} change={change} locked={running} />
+                  <LaneRows song={song} track={track} color={colorOf(track, index)} pps={pps} width={width} storage={storage} change={change} locked={running} />
                 ) : null}
                 </React.Fragment>
               ))}
@@ -466,6 +477,7 @@ export function LayersPane({
 
 function TrackHeader({
   track,
+  member,
   color,
   selected,
   armed,
@@ -479,6 +491,8 @@ function TrackHeader({
   onLanes,
 }: {
   track: Track;
+  /** In a group, so set in under the group's row. */
+  member: boolean;
   color: string;
   selected: boolean;
   armed: boolean;
@@ -497,15 +511,16 @@ function TrackHeader({
     <View style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
       {/* The track's color, the same as its clips'. */}
       <View style={{ width: 4, backgroundColor: color }} />
-      <View style={{ flex: 1, paddingLeft: space.sm, paddingRight: space.xs, justifyContent: 'center', gap: 4 }}>
+      <View style={{ flex: 1, paddingLeft: member ? space.lg : space.sm, paddingRight: space.xs, justifyContent: 'center', gap: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
         <Pressable
           onPress={onSelect}
           accessibilityRole="button"
-          accessibilityLabel={`${track.name}${track.reference ? ', reference' : ''}, track settings${hasEffects(track) ? ', effects on' : ''}`}
+          accessibilityLabel={`${track.name}${track.reference ? ', reference' : ''}${track.isGroup ? ', group' : ''}, ${track.isGroup ? 'group' : 'track'} settings${hasEffects(track) ? ', effects on' : ''}`}
           style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
         >
-          <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+          {track.isGroup ? <Icon name="square.stack.3d.up" size={12} color={c.inkSoft} fallback="▤" /> : null}
+          <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
             {track.name}
           </Text>
           {track.reference ? <Icon name="book" size={12} color={c.inkSoft} fallback="R" /> : null}
@@ -533,8 +548,8 @@ function TrackHeader({
             fallback="🎧"
           />
           {/* Nothing is recorded onto a reference: Share mix leaves it out, and a recording there would go with it. Nor onto
-              Drums, whose clip is made again from the beats. */}
-          {track.reference || track.drums ? null : (
+              Drums, whose clip is made again from the beats, nor a group, which plays only its tracks. */}
+          {track.reference || track.drums || track.isGroup ? null : (
             <LaneToggle
               icon={armed ? 'record.circle.fill' : 'record.circle'}
               label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
@@ -944,7 +959,7 @@ function TrackPanel({
       onDone();
     };
     if (Platform.OS === 'web') return remove();
-    Alert.alert(`Delete ${track.name}?`, 'Its takes stay in the Takes tab.', [
+    Alert.alert(`Delete ${track.name}?`, track.isGroup ? 'Its tracks stay, and play straight into the mix.' : 'Its takes stay in the Takes tab.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: remove },
     ]);
@@ -952,8 +967,9 @@ function TrackPanel({
 
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
-      <PanelHeader kind="Track" title={track.name} onClose={onDone} />
+      <PanelHeader kind={track.isGroup ? 'Group' : 'Track'} title={track.name} onClose={onDone} />
       <Field label="Name" value={track.name} onChangeText={(name) => edit({ name })} />
+      {track.isGroup ? <GroupTracks song={song} group={track} change={change} disabled={disabled} /> : null}
       <VolumeControls track={track} position={position} picked={point} onPick={onPoint} edit={edit} disabled={disabled} />
       <DuckControls song={song} track={track} edit={edit} disabled={disabled} />
       <View style={{ gap: space.xs }}>
@@ -963,6 +979,7 @@ function TrackPanel({
         </View>
         <Slider label="Left and right" value={pan} min={-1} max={1} onChange={setPan} onDone={(v) => edit({ pan: Math.abs(v) < 0.05 ? 0 : v })} />
       </View>
+      <TrackGroupPicker song={song} track={track} change={change} disabled={disabled} />
       <TrackEffectsEditor
         track={track}
         bpm={bpm}
@@ -979,8 +996,8 @@ function TrackPanel({
         }
       />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-        {onMerge ? <Button title="Merge with other tracks" icon="arrow.triangle.merge" small disabled={disabled} onPress={onMerge} /> : null}
-        <Button title="Delete track" icon="trash" kind="danger" small disabled={disabled} onPress={confirmDelete} />
+        {onMerge && !track.isGroup ? <Button title="Merge with other tracks" icon="arrow.triangle.merge" small disabled={disabled} onPress={onMerge} /> : null}
+        <Button title={track.isGroup ? 'Delete group' : 'Delete track'} icon="trash" kind="danger" small disabled={disabled} onPress={confirmDelete} />
       </View>
     </Card>
   );

@@ -101,6 +101,16 @@ struct MixRecord: Record {
   /// Every step of the chain in the order it plays (src/core/effectOrder.ts `effectOrderOf`): effects by
   /// name, plugins as `plugin:` and their id. Empty is the usual order (`TrackChain.usualSteps`).
   @Field var order: [String] = []
+  /// The track id of the group it plays through (src/core/groups.ts): that group's chain, rather than the
+  /// whole mix, is where its output goes. Empty is straight into the whole mix.
+  @Field var into: String = ""
+}
+
+/// The chains in the order they can be built: everything that goes into the whole mix (groups among
+/// them) first, then the tracks that go into a group, whose chain is there by then. Groups aren't put
+/// inside groups (src/core/groups.ts), so one pass of each is enough.
+func wiringOrder(_ mix: [MixRecord]) -> [MixRecord] {
+  mix.filter { $0.into.isEmpty } + mix.filter { !$0.into.isEmpty }
 }
 
 /// The song reverb, from src/core/songReverb.ts `nativeSongReverb`: off when no track sends to it, and
@@ -387,18 +397,18 @@ final class TrackChain {
   var reported: ((String, String?) -> Void)?
   /// What's wired in now, in order: each effect's name, and each plugin heard as its slot (`rewire`).
   private var wired: [String] = []
+  /// Where the output goes: the whole mix, or a group's chain (`route(to:)`).
+  private var destination: AVAudioMixerNode
 
   init(engine: AVAudioEngine, format: AVAudioFormat, destination: AVAudioMixerNode, songReverb: SongReverbBus) {
     self.engine = engine
     self.format = format
+    self.destination = destination
     for node in nodes { engine.attach(node) }
     // From input to trim is `rewire`'s, in the usual order until `apply` gives another.
     engine.connect(trim, to: output, format: format)
     // To the mix and to the song reverb at once.
-    engine.connect(output, to: [
-      AVAudioConnectionPoint(node: destination, bus: destination.nextAvailableInputBus),
-      AVAudioConnectionPoint(node: send, bus: 0),
-    ], fromBus: 0, format: format)
+    connectOutput(engine: engine)
     engine.connect(send, to: songReverb.bus, fromBus: 0, toBus: songReverb.bus.nextAvailableInputBus, format: format)
     send.outputVolume = 0
     ToneEq.setUp(eq)
@@ -412,6 +422,25 @@ final class TrackChain {
     gate.bypass = true
     compressor.bypass = true
     rewire()
+  }
+
+  /// The output to `destination` and to the song reverb's send at once.
+  private func connectOutput(engine: AVAudioEngine) {
+    engine.connect(output, to: [
+      AVAudioConnectionPoint(node: destination, bus: destination.nextAvailableInputBus),
+      AVAudioConnectionPoint(node: send, bus: 0),
+    ], fromBus: 0, format: format)
+  }
+
+  /// Sends the output to `destination` instead (a track put in a group or taken out of one while the
+  /// song plays, src/core/groups.ts). Unchanged when it already goes there. Rewired the way `rewire`
+  /// moves an effect while playing, so the same short gap can be heard. The bus it leaves on the old
+  /// destination stays empty, and `nextAvailableInputBus` hands out another.
+  func route(to destination: AVAudioMixerNode) {
+    guard let engine, destination !== self.destination, destination !== input else { return }
+    engine.disconnectNodeOutput(output)
+    self.destination = destination
+    connectOutput(engine: engine)
   }
 
   func detach(from engine: AVAudioEngine) {
@@ -976,6 +1005,11 @@ public class SongAudioModule: Module {
       for m in mix {
         self.chains[m.trackId]?.apply(m)
         self.chains[m.trackId]?.setPlugins(m.plugins, opening: nil)
+        // Put in a group or taken out of one while playing: a group added since the last load has no
+        // chain yet, so its tracks go to the whole mix until the next one (the app loads again then).
+        if let whole = self.wholeMix?.input {
+          self.chains[m.trackId]?.route(to: self.chains[m.into]?.input ?? whole)
+        }
       }
       self.songReverb?.apply(songReverb)
       self.wholeMix?.apply(wholeMix)
@@ -1334,8 +1368,9 @@ public class SongAudioModule: Module {
     room.apply(songReverb)
     self.songReverb = room
     let opening = DispatchGroup()
-    for m in mix {
-      let chain = TrackChain(engine: engine, format: mainFormat, destination: whole.input, songReverb: room)
+    for m in wiringOrder(mix) {
+      // Into its group's chain, built first (`wiringOrder`), or the whole mix.
+      let chain = TrackChain(engine: engine, format: mainFormat, destination: chains[m.into]?.input ?? whole.input, songReverb: room)
       chain.apply(m)
       let trackId = m.trackId
       chain.reported = { [weak self] pluginId, reason in
@@ -2142,8 +2177,9 @@ public class SongAudioModule: Module {
     whole.apply(wholeMix)
     let room = SongReverbBus(engine: engine, format: format, destination: whole.input)
     room.apply(songReverb)
-    for m in mix {
-      let chain = TrackChain(engine: engine, format: format, destination: whole.input, songReverb: room)
+    for m in wiringOrder(mix) {
+      // Into its group's chain, built first (`wiringOrder`), or the whole mix, as in playback.
+      let chain = TrackChain(engine: engine, format: format, destination: mixers[m.into] ?? whole.input, songReverb: room)
       chain.apply(m)
       chain.setPlugins(m.plugins, opening: nil, now: true)
       chain.follow(at: from)

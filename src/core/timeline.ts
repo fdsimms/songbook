@@ -7,6 +7,7 @@ import { sendOf, songReverbOf } from './songReverb';
 import { LEAST_VOLUME_DB, MOST_VOLUME_DB, trackGain } from './volume';
 import { fromDb } from './loudness';
 import { trackLines, type Levels } from './duck';
+import { groupOf } from './groups';
 
 /**
  * The arithmetic of the layered timeline, kept here rather than in Swift so it can be tested.
@@ -44,6 +45,8 @@ export interface MixEntry extends NativeEffects {
    * name, plugins as `plugin:` and their id. Empty is the usual order.
    */
   order: string[];
+  /** The group it plays through (src/core/groups.ts `groupOf`), by its track id; empty for straight into the mix. */
+  into: string;
 }
 
 /**
@@ -60,6 +63,7 @@ export function mixOf(song: Song, levels: Levels): MixEntry[] {
     send: sendOf(t),
     plugins: nativePlugins(t),
     order: effectOrderOf(t),
+    into: groupOf(song.tracks, t)?.id ?? '',
     ...nativeEffects(t.effects, song.bpm, song.beatsPerBar),
   }));
 }
@@ -75,6 +79,9 @@ export function mixLength(song: Song): number {
   for (const t of song.tracks) {
     const last = t.clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0);
     out = Math.max(out, last + effectsTail(t, trackGain(t, song.tracks), song.bpm, songReverbOf(song)));
+    // Its group's reverb and echo ring on after it too.
+    const group = groupOf(song.tracks, t);
+    if (group && last > 0) out = Math.max(out, last + effectsTail(group, trackGain(group, song.tracks), song.bpm, songReverbOf(song)));
   }
   return out;
 }

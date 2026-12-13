@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { DEFAULT_DUCK_DB, DUCK_LEAST, DUCK_MOST, duckDips, isHeard, withDips, type Levels } from '../../core/duck';
+import { DEFAULT_DUCK_DB, DUCK_LEAST, DUCK_MOST, duckChoices, duckDips, isHeard, withDips, type Levels } from '../../core/duck';
 import { scheduleOf } from '../../core/timeline';
 import type { Song, Track, TrackDuck } from '../../core/types';
 import { lineOn } from '../../core/volume';
@@ -15,7 +15,7 @@ import { lineY } from './VolumeLine';
  */
 export function DuckControls({ song, track, edit, disabled }: { song: Song; track: Track; edit: (changes: { duck: TrackDuck }) => void; disabled: boolean }) {
   const c = useColors();
-  const others = song.tracks.filter((t) => t.id !== track.id);
+  const others = duckChoices(song.tracks, track);
   const d = track.duck;
   const [db, setDb] = useState(d?.db ?? DEFAULT_DUCK_DB);
   useEffect(() => setDb(d?.db ?? DEFAULT_DUCK_DB), [d?.db]);

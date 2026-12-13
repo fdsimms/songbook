@@ -16,7 +16,8 @@ import {
   type Spectrum,
   type SpectrumSum,
 } from '../core/spectrum';
-import type { Song, Track } from '../core/types';
+import type { Clip, Song, Track } from '../core/types';
+import { membersOf } from '../core/groups';
 import type { Storage } from './storage';
 
 /**
@@ -41,16 +42,21 @@ export interface SpectrumView {
 const read = new Map<string, Spectrum | null>();
 const KEEP = 24;
 
+/** The clips a track's spectrum reads when stopped: a group's tracks' (src/core/groups.ts), or its own. */
+function clipsOf(song: Song, track: Track): Clip[] {
+  return track.isGroup ? membersOf(song.tracks, track.id).flatMap((t) => t.clips) : track.clips;
+}
+
 /** What a track's spectrum depends on: its clips and the files they play. */
 function readKey(song: Song, track: Track): string {
   const files = new Map(song.takes.map((t) => [t.id, t.file]));
-  return `${song.id}:${track.id}:${track.clips.map((c) => `${files.get(c.takeId) ?? '?'}@${c.offset}+${c.length}`).join(',')}`;
+  return `${song.id}:${track.id}:${clipsOf(song, track).map((c) => `${files.get(c.takeId) ?? '?'}@${c.offset}+${c.length}`).join(',')}`;
 }
 
 async function readRecordings(song: Song, track: Track, storage: Storage): Promise<Spectrum | null> {
   const engine = SongAudio!;
   const takes = new Map(song.takes.map((t) => [t.id, t]));
-  const clips = track.clips.filter((c) => takes.has(c.takeId));
+  const clips = clipsOf(song, track).filter((c) => takes.has(c.takeId));
   let sum = emptySpectrumSum(READ_RATE);
   const ready = new Set<string>();
   for (const r of spectrumReads(clips)) {
@@ -88,7 +94,8 @@ export function useSpectrum(source: SpectrumSource): SpectrumView {
 
   // Stopped: the track's recordings, read in pieces through the song.
   const key = source.kind === 'track' ? readKey(source.song, source.track) : null;
-  const hasClips = source.kind === 'track' && source.track.clips.length > 0;
+  const hasClips = source.kind === 'track' && clipsOf(source.song, source.track).length > 0;
+  const group = source.kind === 'track' && !!source.track.isGroup;
   const [recordings, setRecordings] = useState<{ key: string; spectrum: Spectrum | null; error: string | null } | null>(null);
   useEffect(() => {
     const s = latest.current;
@@ -106,7 +113,7 @@ export function useSpectrum(source: SpectrumSource): SpectrumView {
         // The panel may have closed, or the clips changed, while the recordings were read.
         if (current) setRecordings({ key, spectrum, error: null });
       } catch (e) {
-        if (current) setRecordings({ key, spectrum: null, error: failureText("Couldn't read the recordings on this track.", e) });
+        if (current) setRecordings({ key, spectrum: null, error: failureText(s.track.isGroup ? "Couldn't read the recordings in this group." : "Couldn't read the recordings on this track.", e) });
       }
     })();
     return () => {
@@ -116,15 +123,16 @@ export function useSpectrum(source: SpectrumSource): SpectrumView {
 
   if (!engine) return { spectrum: null, ringing: null, note: 'The spectrum shows in the iPhone and Mac app, not in this preview.' };
   if (source.live) {
-    return { spectrum: live, ringing: null, note: source.kind === 'mix' ? 'What you hear from the whole mix.' : 'What you hear from this track, after its effects.' };
+    return { spectrum: live, ringing: null, note: source.kind === 'mix' ? 'What you hear from the whole mix.' : group ? 'What you hear from this group, after its effects.' : 'What you hear from this track, after its effects.' };
   }
   if (source.kind === 'mix') return { spectrum: null, ringing: null, note: 'Play the song to see how loud each pitch is in the whole mix.' };
-  if (!hasClips) return { spectrum: null, ringing: null, note: 'Record onto this track to see how loud each pitch is in it.' };
+  if (!hasClips) return { spectrum: null, ringing: null, note: group ? 'Put a track with recordings in this group to see how loud each pitch is in it.' : 'Record onto this track to see how loud each pitch is in it.' };
+  const where = group ? 'in this group' : 'on this track';
   const now = recordings?.key === key ? recordings : null;
-  if (!now) return { spectrum: null, ringing: null, note: 'Reading the recordings on this track…' };
+  if (!now) return { spectrum: null, ringing: null, note: `Reading the recordings ${where}…` };
   if (now.error) return { spectrum: null, ringing: null, note: now.error };
-  if (!now.spectrum) return { spectrum: null, ringing: null, note: 'The recordings on this track are too quiet to show.' };
-  return { spectrum: now.spectrum, ringing: ringingPitch(now.spectrum), note: 'The recordings on this track, over the whole song.' };
+  if (!now.spectrum) return { spectrum: null, ringing: null, note: `The recordings ${where} are too quiet to show.` };
+  return { spectrum: now.spectrum, ringing: ringingPitch(now.spectrum), note: `The recordings ${where}, over the whole song.` };
 }
 
 /** How much each block already in the mix's average still counts as the next comes in (about ten a second): it follows the last few seconds. */
