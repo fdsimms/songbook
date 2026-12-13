@@ -6,8 +6,8 @@ import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Card, Icon, PanelHeader } from '../kit';
 import { size, space, useColors, weight } from '../theme';
-import { StereoWidthEffect } from './Effects';
-import { Effect, Level, strength, Toggle } from './EffectParts';
+import { SATURATION_HINT, StereoWidthEffect } from './Effects';
+import { Effect, Level, percent, strength, Toggle } from './EffectParts';
 import { EqControls } from './EqPanel';
 import { SONG_REVERB_H } from './SongReverbPanel';
 
@@ -85,9 +85,13 @@ export function WholeMixPanel({
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
       <PanelHeader kind="Whole mix" onClose={onDone} />
-      <Body soft>Effects on every track at once, after the song reverb. Share mix sets the loudness after these.</Body>
+      <Body soft>Effects on every track at once, after the song reverb and song echo. Share mix sets the loudness after these.</Body>
       <Effect title="EQ" on={m.eq.on} onToggle={(on) => set('eq', { on })}>
         <EqControls eq={m.eq} onChange={(eq) => set('eq', eq)} spectrum={{ kind: 'mix', live: playing }} />
+      </Effect>
+      <Effect title="Saturation" on={m.saturation.on} onToggle={(on) => set('saturation', { on })}>
+        <Level label="Amount" value={m.saturation.amount} shown={percent} onDone={(amount) => set('saturation', { amount })} />
+        <Body soft>{`${SATURATION_HINT} On the whole mix, a little is usually enough.`}</Body>
       </Effect>
       <Effect title="Glue" on={m.glue.on} onToggle={(on) => set('glue', { on })}>
         <Level label="Amount" value={m.glue.amount} shown={strength} onDone={(amount) => set('glue', { amount })} />

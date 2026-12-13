@@ -29,7 +29,8 @@ import {
 } from '../../core/effects';
 import { DE_ESS_AT, DE_ESS_HINT } from '../../core/deess';
 import { WIDTH_MOST, widthName } from '../../core/width';
-import type { DistortionKind, ReverbSpace, Track, TrackEffects } from '../../core/types';
+import { lineIsOn } from '../../core/lines';
+import type { DistortionKind, EffectLineKind, ReverbSpace, Track, TrackEffects } from '../../core/types';
 import { Body, Label, Segmented } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 import { WidthPicture } from './WidthPicture';
@@ -38,8 +39,9 @@ import { EqControls } from './EqPanel';
 import type { SpectrumSource } from '../../state/spectrum';
 
 /**
- * A track's effects, in its panel on Layers: reverb, echo, EQ, compression, a de-esser, a gate, distortion and a filter, each with a
- * switch and, while on, its settings. What each setting does to the sound is decided in src/core/effects.ts.
+ * A track's effects, in its panel on Layers: reverb, echo, EQ, compression, a de-esser, a gate, saturation, distortion and a filter, each with a
+ * switch and, while on, its settings. What each setting does to the sound is decided in src/core/effects.ts. A setting a line
+ * changes over the song (src/core/lines.ts) says "Follows the line" and waits until the line is off.
  */
 export function TrackEffectsEditor({
   track,
@@ -60,13 +62,21 @@ export function TrackEffectsEditor({
 }) {
   const e = effectsOf(track);
   const set = <K extends keyof TrackEffects>(key: K, changes: Partial<TrackEffects[K]>) => onChange({ ...e, [key]: { ...e[key], ...changes } });
+  const follows = (kind: EffectLineKind) => lineIsOn(track, kind);
+  const shownOr = (kind: EffectLineKind, shown: (v: number) => string) => (v: number) => (follows(kind) ? 'Follows the line' : shown(v));
   return (
     <View style={{ gap: space.md }}>
       <Label>Effects</Label>
       {first}
 
       <Effect title="Reverb" on={e.reverb.on} onToggle={(on) => set('reverb', { on })}>
-        <ReverbSpaceControls space={e.reverb} onChange={(space) => onChange({ ...e, reverb: { ...e.reverb, ...space } })} amount={e.reverb.amount} onAmount={(amount) => set('reverb', { amount })} />
+        <ReverbSpaceControls
+          space={e.reverb}
+          onChange={(space) => onChange({ ...e, reverb: { ...e.reverb, ...space } })}
+          amount={e.reverb.amount}
+          onAmount={(amount) => set('reverb', { amount })}
+          amountFollowsLine={follows('reverb')}
+        />
         <Body soft>Picking a kind sets Length and Tone to suit it. A short wait before it starts keeps the words clear in front of the reverb.</Body>
       </Effect>
 
@@ -80,7 +90,7 @@ export function TrackEffectsEditor({
           />
         </View>
         <Level label="Repeats" value={e.echo.repeats} shown={(v) => (v < 0.15 ? 'One' : v < 0.5 ? 'A few' : 'Many')} onDone={(repeats) => set('echo', { repeats })} />
-        <Level label="Amount" value={e.echo.amount} shown={percent} onDone={(amount) => set('echo', { amount })} />
+        <Level label="Amount" value={e.echo.amount} shown={shownOr('echo', percent)} disabled={follows('echo')} onDone={(amount) => set('echo', { amount })} />
       </Effect>
 
       <Effect title="EQ" on={e.eq.on} onToggle={(on) => set('eq', { on })}>
@@ -117,14 +127,25 @@ export function TrackEffectsEditor({
         <Body soft>Turns the track down between phrases, so hiss, breaths and room noise drop out. Raise it until the gaps go quiet but no words are cut.</Body>
       </Effect>
 
+      <Effect title="Saturation" on={e.saturation.on} onToggle={(on) => set('saturation', { on })}>
+        <Level label="Amount" value={e.saturation.amount} shown={shownOr('saturation', percent)} disabled={follows('saturation')} onDone={(amount) => set('saturation', { amount })} />
+        <Body soft>{`${SATURATION_HINT} Try a little on vocals, bass and drums.`}</Body>
+      </Effect>
+
       <Effect title="Distortion" on={e.distortion.on} onToggle={(on) => set('distortion', { on })}>
         <Segmented options={DISTORTION_KINDS.map((k) => ({ value: k, label: DISTORTION_LABEL[k] }))} value={e.distortion.kind} onChange={(kind) => set('distortion', { kind })} />
-        <Level label="Amount" value={e.distortion.amount} shown={percent} onDone={(amount) => set('distortion', { amount })} />
+        <Level label="Amount" value={e.distortion.amount} shown={shownOr('distortion', percent)} disabled={follows('distortion')} onDone={(amount) => set('distortion', { amount })} />
         <Body soft>{DISTORTION_HINT[e.distortion.kind]}</Body>
       </Effect>
 
       <Effect title="Filter" on={e.filter.on} onToggle={(on) => set('filter', { on })}>
-        <Level label="Brightness" value={e.filter.brightness} shown={(v) => frequencyLabel(filterFrequency(v))} onDone={(brightness) => set('filter', { brightness })} />
+        <Level
+          label="Brightness"
+          value={e.filter.brightness}
+          shown={shownOr('filter', (v) => frequencyLabel(filterFrequency(v)))}
+          disabled={follows('filter')}
+          onDone={(brightness) => set('filter', { brightness })}
+        />
         <Level label="Resonance" value={e.filter.resonance} shown={percent} onDone={(resonance) => set('filter', { resonance })} />
         <View style={{ gap: space.xs }}>
           <SubLabel>Sweep</SubLabel>
@@ -153,6 +174,9 @@ export function TrackEffectsEditor({
   );
 }
 
+/** What Saturation does, for a track and the whole mix alike. */
+export const SATURATION_HINT = 'Rounds off the loudest moments and adds warmth, the way tape and tube amps do. Quiet parts stay as they are.';
+
 const DISTORTION_HINT: Record<DistortionKind, string> = {
   fuzz: 'Clips the sound into a thick, buzzing fuzz.',
   lofi: 'Lowers the sample rate and bit depth, like an old sampler or a video game.',
@@ -169,17 +193,22 @@ export function ReverbSpaceControls({
   onChange,
   amount,
   onAmount,
+  amountFollowsLine,
 }: {
   space: ReverbSpace;
   onChange: (space: ReverbSpace) => void;
   amount?: number;
   onAmount?: (amount: number) => void;
+  /** While a line sets the amount over the song (src/core/lines.ts), the slider waits. */
+  amountFollowsLine?: boolean;
 }) {
   const pick = ({ kind, length, wait, tone }: ReverbSpace) => onChange({ kind, length, wait, tone });
   return (
     <>
       <Segmented options={REVERB_KINDS.map((k) => ({ value: k, label: REVERB_LABEL[k] }))} value={r.kind} onChange={(kind) => pick(withReverbKind(r, kind))} />
-      {amount !== undefined && onAmount ? <Level label="Amount" value={amount} shown={percent} onDone={onAmount} /> : null}
+      {amount !== undefined && onAmount ? (
+        <Level label="Amount" value={amount} shown={(v) => (amountFollowsLine ? 'Follows the line' : percent(v))} disabled={amountFollowsLine} onDone={onAmount} />
+      ) : null}
       <Level label="Length" value={r.length} min={REVERB_SHORTEST} max={REVERB_LONGEST} shown={reverbLengthLabel} onDone={(length) => pick({ ...r, length: Math.round(length * 10) / 10 })} />
       <Level label="Wait before it starts" value={r.wait} min={0} max={REVERB_MOST_WAIT} shown={reverbWaitLabel} onDone={(wait) => pick({ ...r, wait: Math.round(wait * 1000) / 1000 })} />
       <Level label="Tone" value={r.tone} shown={reverbToneLabel} onDone={(tone) => pick({ ...r, tone })} />

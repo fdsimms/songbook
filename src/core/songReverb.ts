@@ -1,6 +1,7 @@
 import { parseReverbSpace, REVERB_LABEL, reverbShape, reverbSpaceOf, type ReverbShape } from './effects';
 import { sendHeard } from './lines';
 import type { ReverbSpace, Song, Track } from './types';
+import { nativeSongEcho, type NativeSongEcho } from './songEcho';
 
 /**
  * The song reverb: one reverb every track can send some of itself to (`Track.songReverbSend`), so the
@@ -39,17 +40,21 @@ export function songReverbUsed(song: Pick<Song, 'tracks'>): boolean {
   return song.tracks.some(sendHeard);
 }
 
-/** The numbers modules/song-audio's song reverb takes: off when nothing sends to it, and its shape (src/core/effects.ts `reverbShape`). */
-export interface NativeSongReverb extends ReverbShape {
+/**
+ * The numbers modules/song-audio's song reverb takes: off when nothing sends to it, and its shape
+ * (src/core/effects.ts `reverbShape`). The song echo (src/core/songEcho.ts) rides along in the same
+ * record, `echo...`, since the engine builds the two buses together and every mix carries both.
+ */
+export interface NativeSongReverb extends ReverbShape, NativeSongEcho {
   on: boolean;
 }
 
-export function nativeSongReverb(song: Pick<Song, 'tracks' | 'songReverb'>): NativeSongReverb {
-  return { on: songReverbUsed(song), ...reverbShape(songReverbOf(song)) };
+export function nativeSongReverb(song: Pick<Song, 'tracks' | 'songReverb'> & Partial<Pick<Song, 'songEcho' | 'bpm'>>): NativeSongReverb {
+  return { on: songReverbUsed(song), ...reverbShape(songReverbOf(song)), ...nativeSongEcho(song) };
 }
 
-/** The song reverb off: for a mix with no song around it (one take, the click, a dry stem). */
-export const NO_SONG_REVERB: NativeSongReverb = { on: false, ...reverbShape(DEFAULT_SONG_REVERB) };
+/** The song reverb and echo off: for a mix with no song around it (one take, the click, a dry stem). */
+export const NO_SONG_REVERB: NativeSongReverb = { on: false, ...reverbShape(DEFAULT_SONG_REVERB), ...nativeSongEcho({ tracks: [] }) };
 
 /** What the song reverb's row on Layers says: its kind, or that nothing is sent to it yet. */
 export function songReverbSummary(song: Pick<Song, 'tracks' | 'songReverb'>): string {

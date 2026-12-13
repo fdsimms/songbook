@@ -11,6 +11,7 @@ import { parseTune, parseTuned } from './tune';
 import { parseEffects } from './effects';
 import { isSongColorKey, songColorOf } from './songColor';
 import { parseSend, parseSongReverb } from './songReverb';
+import { parseEchoSend, parseSongEcho } from './songEcho';
 import { parseWholeMix } from './wholeMix';
 import { parseMixVersions } from './mixVersions';
 import { MIN_CLIP, setClipDb } from './timeline';
@@ -53,7 +54,7 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'kind' | 'artist' | 'originalKey' | 'songReverb' | 'wholeMix'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'kind' | 'artist' | 'originalKey' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
@@ -124,7 +125,7 @@ export function addTrack(song: Song, track: Track, now: Date): Song {
 export function editTrack(
   song: Song,
   trackId: string,
-  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'panLine' | 'sendLine' | 'songReverbSend' | 'clean' | 'tune' | 'plugins' | 'effectOrder' | 'duck'>>,
+  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'panLine' | 'sendLine' | 'echoSendLine' | 'effectLines' | 'songReverbSend' | 'songEchoSend' | 'clean' | 'tune' | 'plugins' | 'effectOrder' | 'duck'>>,
   now: Date,
 ): Song {
   return touched(
@@ -135,6 +136,7 @@ export function editTrack(
         const next = { ...t, ...changes };
         // No send is no key at all, so a track that doesn't use the song reverb reads back the same.
         if ('songReverbSend' in changes && !(changes.songReverbSend! > 0)) delete next.songReverbSend;
+        if ('songEchoSend' in changes && !(changes.songEchoSend! > 0)) delete next.songEchoSend;
         // Likewise no plugins.
         if ('plugins' in changes && !changes.plugins?.length) delete next.plugins;
         // And the usual order.
@@ -417,6 +419,7 @@ export function parseSong(text: string): Song {
       ...(t.effects !== undefined ? { effects: parseEffects(t.effects) } : {}),
       ...(parseVolumeLine(t.volumeLine) ? { volumeLine: parseVolumeLine(t.volumeLine) } : {}),
       ...parseSend(t.songReverbSend),
+      ...parseEchoSend(t.songEchoSend),
       ...parseLines(t),
       ...parseLanes(t.lanes, keptTakeIds),
       ...(parseDrums(t.drums) ? { drums: parseDrums(t.drums)! } : {}),
@@ -458,6 +461,7 @@ export function parseSong(text: string): Song {
     ...deletedOf(raw.deletedTakes, created, takeIds),
     ...workOnOf(raw.workOn, created),
     ...(parseSongReverb(raw.songReverb) ? { songReverb: parseSongReverb(raw.songReverb) } : {}),
+    ...(parseSongEcho(raw.songEcho) ? { songEcho: parseSongEcho(raw.songEcho) } : {}),
     ...(parseWholeMix(raw.wholeMix) ? { wholeMix: parseWholeMix(raw.wholeMix) } : {}),
     ...(parseMixVersions(raw.mixVersions) ? { mixVersions: parseMixVersions(raw.mixVersions) } : {}),
     ...(typeof raw.mixVersion === 'string' && raw.mixVersion ? { mixVersion: raw.mixVersion } : {}),

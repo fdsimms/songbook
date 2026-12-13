@@ -96,6 +96,12 @@ export interface Track {
   panLine?: ValueLine;
   /** How much goes to the song reverb over the song, in place of `songReverbSend` while it's on (src/core/lines.ts). Absent is none. */
   sendLine?: ValueLine;
+  /** How much of the track goes to the song echo, 0 to 1, after its volume and pan (src/core/songEcho.ts). Absent is none. */
+  songEchoSend?: number;
+  /** How much goes to the song echo over the song, in place of `songEchoSend` while it's on (src/core/lines.ts). Absent is none. */
+  echoSendLine?: ValueLine;
+  /** An effect's setting over the song, in place of that setting while the line is on (src/core/lines.ts). Absent is none. */
+  effectLines?: Partial<Record<EffectLineKind, ValueLine>>;
   /**
    * Recordings a stretch of the track can be taken from (src/core/comp.ts), each placed whole: kept when
    * a newer recording went over them. They don't play; the clips do. Passes of a loop recording aren't
@@ -260,6 +266,22 @@ export interface ValueLine {
   points: LinePoint[];
 }
 
+/**
+ * The effects whose setting a line can change over the song (src/core/lines.ts): the amount of the
+ * track's reverb, echo, distortion and saturation, and the filter's brightness. Each value is 0 to 1.
+ */
+export type EffectLineKind = 'reverb' | 'echo' | 'distortion' | 'saturation' | 'filter';
+
+/** The echo every track can send to (`Track.songEchoSend`), as the song reverb is a reverb (src/core/songEcho.ts). */
+export interface SongEcho {
+  /** Beats between echoes, worked out at the song's tempo (src/core/effects.ts `ECHO_BEATS`). */
+  beats: number;
+  /** 0 (one echo) to 1 (many). */
+  repeats: number;
+  /** 0 (darker) to 1 (brighter). */
+  tone: number;
+}
+
 export type ReverbKind = 'room' | 'hall' | 'plate' | 'cathedral';
 
 export type DistortionKind = 'fuzz' | 'lofi' | 'radio' | 'robot';
@@ -315,6 +337,8 @@ export interface TrackEffects {
   gate: { on: boolean; below: number };
   /** `amount` 0 to 1, from dry to fully distorted. */
   distortion: { on: boolean; kind: DistortionKind; amount: number };
+  /** Rounds off the loudest moments and adds warmth, `amount` 0 (a little) to 1 (driven) (src/core/saturation.ts). */
+  saturation: { on: boolean; amount: number };
   /**
    * A synth's low-pass filter: `brightness` 0 (dark, muffled) to 1 (open), `resonance` 0 to 1 (how much it
    * rings at the cutoff), and `sweep` the bars it takes to sweep down from the brightness and back (0 holds still).
@@ -403,8 +427,10 @@ export interface Song {
   workOn?: WorkItem[];
   /** The reverb every track can send to (`Track.songReverbSend`), so they sound like one room (src/core/songReverb.ts). Absent is the default space. */
   songReverb?: ReverbSpace;
+  /** The echo every track can send to (`Track.songEchoSend`) (src/core/songEcho.ts). Absent is the default. */
+  songEcho?: SongEcho;
   /** Effects on the whole mix, after every track and the song reverb (src/core/wholeMix.ts). Absent is none. */
-  wholeMix?: { eq: TrackEffects['eq']; glue: { on: boolean; amount: number }; width: TrackEffects['width'] };
+  wholeMix?: { eq: TrackEffects['eq']; saturation: TrackEffects['saturation']; glue: { on: boolean; amount: number }; width: TrackEffects['width'] };
   /** The mix kept under names, to switch between (src/core/mixVersions.ts). Absent is none. */
   mixVersions?: MixVersion[];
   /** The id of the version last saved or switched to. Absent is none. */
@@ -414,7 +440,7 @@ export interface Song {
 }
 
 /** What a mix version keeps of a track: its mix, not its clips or what's done to its recordings. */
-export type TrackMix = Pick<Track, 'volume' | 'pan' | 'muted'> & Partial<Pick<Track, 'volumeLine' | 'panLine' | 'sendLine' | 'effects' | 'effectOrder' | 'plugins' | 'songReverbSend' | 'duck' | 'group'>>;
+export type TrackMix = Pick<Track, 'volume' | 'pan' | 'muted'> & Partial<Pick<Track, 'volumeLine' | 'panLine' | 'sendLine' | 'echoSendLine' | 'effectLines' | 'effects' | 'effectOrder' | 'plugins' | 'songReverbSend' | 'songEchoSend' | 'duck' | 'group'>>;
 
 /** The mix kept under a name (src/core/mixVersions.ts). */
 export interface MixVersion {
@@ -424,6 +450,7 @@ export interface MixVersion {
   /** Each track's mix, by the track's id. */
   tracks: Record<string, TrackMix>;
   songReverb?: Song['songReverb'];
+  songEcho?: Song['songEcho'];
   wholeMix?: Song['wholeMix'];
 }
 

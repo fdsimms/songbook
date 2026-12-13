@@ -1,5 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
-import type { NativeEffects } from '../../src/core/effects';
+import type { NativeEffectLines, NativeEffects } from '../../src/core/effects';
 import type { InputInfo, NativeInputOptions } from '../../src/core/recordingInput';
 import type { MasterPlan, MixMeasure } from '../../src/core/mixdown';
 import type { NativePlugin, PluginInfo } from '../../src/core/plugins';
@@ -19,8 +19,11 @@ export interface NativeClip {
   gain?: number;
 }
 
-/** A track's level and pan, and its effects (src/core/effects.ts `nativeEffects`); an effect left out is off. */
-export interface NativeMix extends Partial<NativeEffects> {
+/**
+ * A track's level and pan, and its effects (src/core/effects.ts `nativeEffects`) and the lines that move
+ * them over the song (`nativeEffectLines`); an effect left out is off, a line left out is none.
+ */
+export interface NativeMix extends Partial<NativeEffects>, Partial<NativeEffectLines> {
   trackId: string;
   /** A gain, up to src/core/volume.ts `MOST_VOLUME` (past 1 is louder than recorded). */
   gain: number;
@@ -33,6 +36,10 @@ export interface NativeMix extends Partial<NativeEffects> {
   panLine?: number[];
   /** src/core/lines.ts `sendLineOf`: time and send, point after point, in song time, in place of `send`; empty or absent for none. */
   sendLine?: number[];
+  /** How much goes to the song echo, 0 to 1, after the level and pan (src/core/songEcho.ts); absent is none. */
+  echoSend?: number;
+  /** src/core/lines.ts `echoSendLineOf`: time and send, point after point, in song time, in place of `echoSend`; empty or absent for none. */
+  echoSendLine?: number[];
   /**
    * Its effect plugins (src/core/plugins.ts `nativePlugins`), wired in where `order` puts them, each
    * `state` an absolute path (`withPluginPaths`); absent is none.
@@ -101,8 +108,8 @@ export interface FinishedRecording extends RouteReport {
 export interface SongAudioNative {
   requestMicrophone(): Promise<boolean>;
   /**
-   * `songReverb` is the reverb every track's `send` goes to (src/core/songReverb.ts `nativeSongReverb`,
-   * or `NO_SONG_REVERB`). `wholeMix` is the EQ and Glue every track and the song reverb go through
+   * `songReverb` is the reverb every track's `send` goes to and the echo every `echoSend` goes to
+   * (src/core/songReverb.ts `nativeSongReverb`, or `NO_SONG_REVERB`). `wholeMix` is the EQ and Glue every track and the song reverb go through
    * (src/core/wholeMix.ts `nativeWholeMix`, or `NO_WHOLE_MIX`); the click doesn't. Resolves once every
    * track's plugins have been opened, or have failed to.
    */
@@ -175,7 +182,8 @@ export interface SongAudioNative {
   /**
    * How long each track's plugins that are on take to give back what they're given, in seconds, by
    * track id (src/core/plugins.ts `withLatency`): read from the loaded plugins, or from ones opened for
-   * the purpose for a mix the engine hasn't loaded (Share mix). A track with none is left out.
+   * the purpose for a mix the engine hasn't loaded (Share mix), plus saturation's few samples
+   * (src/core/saturation.ts `SATURATION_DELAY`) where it's on. A track with neither is left out.
    */
   pluginLatency(mix: NativeMix[]): Promise<Record<string, number>>;
   /**

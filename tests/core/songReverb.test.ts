@@ -35,9 +35,10 @@ describe('the song reverb', () => {
   it('is heard only once a track sends to it', () => {
     expect(songReverbUsed(withTracks([undefined, 0]))).toBe(false);
     expect(songReverbUsed(withTracks([undefined, 0.3]))).toBe(true);
-    expect(nativeSongReverb(withTracks([0]))).toEqual({ on: false, ...reverbShape(DEFAULT_SONG_REVERB) });
-    expect(nativeSongReverb({ ...withTracks([0.5]), songReverb: reverbSpaceOf('room') })).toEqual({ on: true, ...reverbShape(reverbSpaceOf('room')) });
+    expect(nativeSongReverb(withTracks([0]))).toMatchObject({ on: false, ...reverbShape(DEFAULT_SONG_REVERB), echoOn: false });
+    expect(nativeSongReverb({ ...withTracks([0.5]), songReverb: reverbSpaceOf('room') })).toMatchObject({ on: true, ...reverbShape(reverbSpaceOf('room')) });
     expect(NO_SONG_REVERB.on).toBe(false);
+    expect(NO_SONG_REVERB.echoOn).toBe(false);
   });
 
   it('says what it is on Layers, or that nothing is sent to it', () => {

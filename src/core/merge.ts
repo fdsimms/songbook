@@ -78,10 +78,10 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   else delete merged.workOn;
   // Mix versions saved on both devices are both kept; one updated on each keeps the newer save.
   const mixVersions = mergeList(base.mixVersions ?? [], ours.mixVersions ?? [], theirs.mixVersions ?? [], (b, o, t) => {
-    const named = mergeFields(b, o, t, ['tracks', 'songReverb', 'wholeMix', 'savedAt']);
+    const named = mergeFields(b, o, t, ['tracks', 'songReverb', 'songEcho', 'wholeMix', 'savedAt']);
     const mix = o.savedAt >= t.savedAt ? o : t;
-    const { tracks: _t, songReverb: _r, wholeMix: _w, ...rest } = named;
-    return { ...rest, savedAt: mix.savedAt, tracks: mix.tracks, ...(mix.songReverb ? { songReverb: mix.songReverb } : {}), ...(mix.wholeMix ? { wholeMix: mix.wholeMix } : {}) };
+    const { tracks: _t, songReverb: _r, songEcho: _e, wholeMix: _w, ...rest } = named;
+    return { ...rest, savedAt: mix.savedAt, tracks: mix.tracks, ...(mix.songReverb ? { songReverb: mix.songReverb } : {}), ...(mix.songEcho ? { songEcho: mix.songEcho } : {}), ...(mix.wholeMix ? { wholeMix: mix.wholeMix } : {}) };
   });
   if (mixVersions.length > 0) merged.mixVersions = mixVersions;
   else delete merged.mixVersions;

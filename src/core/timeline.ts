@@ -1,10 +1,11 @@
 import { cleanActive } from './clean';
-import { effectsTail, nativeEffects, type NativeEffects } from './effects';
+import { effectsTail, nativeEffectLines, nativeEffects, type NativeEffectLines, type NativeEffects } from './effects';
 import type { Clip, OutputKind, Settings, Song, Take, Track } from './types';
 import { nativePlugins, type NativePlugin } from './plugins';
 import { effectOrderOf } from './effectOrder';
 import { sendOf, songReverbOf } from './songReverb';
-import { panLineOf, sendLineOf } from './lines';
+import { echoSendOf, songEchoOf } from './songEcho';
+import { echoSendLineOf, panLineOf, sendLineOf } from './lines';
 import { LEAST_VOLUME_DB, MOST_VOLUME_DB, trackGain } from './volume';
 import { fromDb } from './loudness';
 import { trackLines, type Levels } from './duck';
@@ -31,7 +32,7 @@ export function songLength(song: Song): number {
 }
 
 /** One track's level, pan and effects, as the engine applies them. */
-export interface MixEntry extends NativeEffects {
+export interface MixEntry extends NativeEffects, NativeEffectLines {
   trackId: string;
   gain: number;
   pan: number;
@@ -43,6 +44,10 @@ export interface MixEntry extends NativeEffects {
   panLine: number[];
   /** The send line (src/core/lines.ts `sendLineOf`), in song time, in place of `send`; empty for none. */
   sendLine: number[];
+  /** How much goes to the song echo (src/core/songEcho.ts), 0 to 1, after the level and pan. */
+  echoSend: number;
+  /** The echo send line (src/core/lines.ts `echoSendLineOf`), in song time, in place of `echoSend`; empty for none. */
+  echoSendLine: number[];
   /** Its plugins (src/core/plugins.ts), wired in where `order` puts them. */
   plugins: NativePlugin[];
   /**
@@ -68,10 +73,13 @@ export function mixOf(song: Song, levels: Levels): MixEntry[] {
     send: sendOf(t),
     panLine: panLineOf(t),
     sendLine: sendLineOf(t),
+    echoSend: echoSendOf(t),
+    echoSendLine: echoSendLineOf(t),
     plugins: nativePlugins(t),
     order: effectOrderOf(t),
     into: groupOf(song.tracks, t)?.id ?? '',
     ...nativeEffects(t.effects, song.bpm, song.beatsPerBar),
+    ...nativeEffectLines(t),
   }));
 }
 
@@ -85,10 +93,10 @@ export function mixLength(song: Song): number {
   let out = end;
   for (const t of song.tracks) {
     const last = t.clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0);
-    out = Math.max(out, last + effectsTail(t, trackGain(t, song.tracks), song.bpm, songReverbOf(song)));
+    out = Math.max(out, last + effectsTail(t, trackGain(t, song.tracks), song.bpm, songReverbOf(song), songEchoOf(song)));
     // Its group's reverb and echo ring on after it too.
     const group = groupOf(song.tracks, t);
-    if (group && last > 0) out = Math.max(out, last + effectsTail(group, trackGain(group, song.tracks), song.bpm, songReverbOf(song)));
+    if (group && last > 0) out = Math.max(out, last + effectsTail(group, trackGain(group, song.tracks), song.bpm, songReverbOf(song), songEchoOf(song)));
   }
   return out;
 }

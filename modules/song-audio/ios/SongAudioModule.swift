@@ -55,6 +55,10 @@ struct MixRecord: Record {
   @Field var panLine: [Double] = []
   /// src/core/lines.ts `sendLineOf`: time and send, point after point, in song time, in place of `send`; empty for none.
   @Field var sendLine: [Double] = []
+  /// How much goes to the song echo, 0 to 1, after the level and pan (src/core/songEcho.ts).
+  @Field var echoSend: Double = 0
+  /// src/core/lines.ts `echoSendLineOf`: time and send, point after point, in song time, in place of `echoSend`; empty for none.
+  @Field var echoSendLine: [Double] = []
   @Field var reverbOn: Bool = false
   @Field var reverbMix: Double = 0
   /// src/core/effects.ts `reverbShape`: seconds the low and high end ring on, when reflections start and end.
@@ -92,6 +96,9 @@ struct MixRecord: Record {
   @Field var distortionOn: Bool = false
   @Field var distortionPreset: String = "multiDistortedSquared"
   @Field var distortionMix: Double = 50
+  /// Saturation (src/core/saturation.ts `nativeSaturation`, run by Saturation.swift): its drive in dB.
+  @Field var saturationOn: Bool = false
+  @Field var saturationDrive: Double = 3.6
   @Field var filterOn: Bool = false
   @Field var filterFrequency: Double = 1300
   @Field var filterBandwidth: Double = 1
@@ -100,6 +107,17 @@ struct MixRecord: Record {
   /// Stereo width (src/core/width.ts `nativeWidth`, run by Width.swift): how loud the sides are, 1 as recorded.
   @Field var widthOn: Bool = false
   @Field var widthSides: Double = 1
+  /// The effect lines (src/core/effects.ts `nativeEffectLines`): time and value, point after point, in
+  /// song time, each in place of its setting while it has points. The reverb's, echo's and distortion's
+  /// mix in percent, saturation's drive in dB, and the filter's cutoff as log2 of Hz.
+  @Field var reverbLine: [Double] = []
+  @Field var echoLine: [Double] = []
+  @Field var distortionLine: [Double] = []
+  @Field var saturationLine: [Double] = []
+  @Field var filterLine: [Double] = []
+  /// While the filter follows its line and sweeps: the sweep's bottom is this many octaves under the line, no lower than `filterLowest` Hz.
+  @Field var filterSweepOctaves: Double = 3
+  @Field var filterLowest: Double = 150
   /// Its effect plugins (src/core/plugins.ts `nativePlugins`), wired in where `order` puts them.
   @Field var plugins: [PluginRecord] = []
   /// Every step of the chain in the order it plays (src/core/effectOrder.ts `effectOrderOf`): effects by
@@ -118,13 +136,19 @@ func wiringOrder(_ mix: [MixRecord]) -> [MixRecord] {
 }
 
 /// The song reverb, from src/core/songReverb.ts `nativeSongReverb`: off when no track sends to it, and
-/// the shape of its space (src/core/effects.ts `reverbShape`).
+/// the shape of its space (src/core/effects.ts `reverbShape`). The song echo rides along (src/core/songEcho.ts
+/// `nativeSongEcho`): off when no track sends to it, the seconds between echoes, feedback in percent and
+/// where its top end goes, in Hz.
 struct SongReverbRecord: Record {
   @Field var on: Bool = false
   @Field var decay: Double = 2.4
   @Field var decayHigh: Double = 1.2
   @Field var firstReflection: Double = 0.025
   @Field var lastReflection: Double = 0.095
+  @Field var echoOn: Bool = false
+  @Field var echoTime: Double = 0.375
+  @Field var echoFeedback: Double = 28
+  @Field var echoLowPass: Double = 6000
 }
 
 /// Which microphone records and how (src/core/recordingInput.ts `nativeInputOptions`): its id ('' for the
@@ -234,12 +258,15 @@ enum ToneEq {
   }
 }
 
-/// The whole mix, from src/core/wholeMix.ts `nativeWholeMix`: the EQ, Glue (Apple's dynamics processor) and width.
+/// The whole mix, from src/core/wholeMix.ts `nativeWholeMix`: the EQ, saturation, Glue (Apple's dynamics processor) and width.
 struct WholeMixRecord: Record {
   @Field var eqOn: Bool = false
   @Field var eqLowCut: Bool = false
   /// The EQ's bands (src/core/eq.ts `nativeEq`), at most `ToneEq.mostBands`.
   @Field var eqBands: [EqBandRecord] = []
+  /// Saturation on the whole mix, after the EQ (Saturation.swift).
+  @Field var saturationOn: Bool = false
+  @Field var saturationDrive: Double = 3.6
   @Field var glueOn: Bool = false
   @Field var glueThreshold: Double = -13
   @Field var glueHeadroom: Double = 7
@@ -251,19 +278,21 @@ struct WholeMixRecord: Record {
   @Field var widthSides: Double = 1
 }
 
-/// The whole mix: every track and the song reverb go into `input`, then through the EQ, Glue and width, into
+/// The whole mix: every track and the song reverb and echo go into `input`, then through the EQ, saturation, Glue and width, into
 /// the destination the tracks went to before (the music mixer, where the click joins them, or a
 /// render's bus, ahead of Share mix's limiter). Built before the song reverb and the tracks.
 final class WholeMixBus {
   let input = AVAudioMixerNode()
   let eq = ToneEq.make()
+  let saturation = SaturationUnit.make()
   let glue = TrackChain.dynamics()
   let width = WidthUnit.make()
 
   init(engine: AVAudioEngine, format: AVAudioFormat, destination: AVAudioMixerNode) {
-    for node in [input, eq, glue, width] { engine.attach(node) }
+    for node in [input, eq, saturation, glue, width] { engine.attach(node) }
     engine.connect(input, to: eq, format: format)
-    engine.connect(eq, to: glue, format: format)
+    engine.connect(eq, to: saturation, format: format)
+    engine.connect(saturation, to: glue, format: format)
     engine.connect(glue, to: width, format: format)
     engine.connect(width, to: destination, fromBus: 0, toBus: destination.nextAvailableInputBus, format: format)
     ToneEq.setUp(eq)
@@ -272,6 +301,7 @@ final class WholeMixBus {
 
   func apply(_ r: WholeMixRecord) {
     ToneEq.set(eq, on: r.eqOn, lowCut: r.eqLowCut, bands: r.eqBands)
+    SaturationUnit.set(saturation, on: r.saturationOn, drive: r.saturationDrive)
     glue.bypass = !r.glueOn
     // The dynamics processor's parameters, as `TrackChain.apply` sets them: 0 threshold, 1 headroom,
     // 2 expansion ratio (1: no gate), 3 expansion threshold, 4 attack, 5 release, 6 output gain.
@@ -290,44 +320,55 @@ final class WholeMixBus {
   }
 
   func detach(from engine: AVAudioEngine) {
-    for node in [width, glue, eq, input] { engine.detach(node) }
+    for node in [width, glue, saturation, eq, input] { engine.detach(node) }
   }
 }
 
-/// The song reverb: every track's `send` sums into `bus`, which goes through `reverb`, fully wet, into
-/// the same destination as the tracks. Built before the tracks, so each can connect its send to it.
+/// The song reverb and the song echo: every track's `send` sums into `bus`, which goes through `reverb`,
+/// fully wet, and every track's echo send into `echoBus`, through `echo`, fully wet, both into the same
+/// destination as the tracks. Built before the tracks, so each can connect its sends to them.
 final class SongReverbBus {
   let bus = AVAudioMixerNode()
   let reverb = Reverb2.make()
+  let echoBus = AVAudioMixerNode()
+  let echo = AVAudioUnitDelay()
 
   init(engine: AVAudioEngine, format: AVAudioFormat, destination: AVAudioMixerNode) {
-    engine.attach(bus)
-    engine.attach(reverb)
+    for node in [bus, reverb, echoBus, echo] { engine.attach(node) }
     engine.connect(bus, to: reverb, format: format)
     engine.connect(reverb, to: destination, format: format)
+    engine.connect(echoBus, to: echo, format: format)
+    // To a mixer, `connect` takes its next free input, as the reverb's does.
+    engine.connect(echo, to: destination, format: format)
     apply(SongReverbRecord())
   }
 
   func apply(_ r: SongReverbRecord) {
     // Off, nothing reaches it, and the reverb is bypassed so it costs nothing; bypassed, it would pass
-    // the sends through dry, so the bus is silenced as well.
+    // the sends through dry, so the bus is silenced as well. The echo the same.
     reverb.bypass = !r.on
     bus.outputVolume = r.on ? 1 : 0
     Reverb2.set(reverb, mix: 100, decay: r.decay, decayHigh: r.decayHigh, first: r.firstReflection, last: r.lastReflection)
+    echo.bypass = !r.echoOn
+    echoBus.outputVolume = r.echoOn ? 1 : 0
+    echo.wetDryMix = 100
+    echo.delayTime = max(0, min(2, r.echoTime))
+    echo.feedback = Float(max(0, min(95, r.echoFeedback)))
+    echo.lowPassCutoff = Float(max(10, min(20000, r.echoLowPass)))
   }
 
   func detach(from engine: AVAudioEngine) {
-    engine.detach(reverb)
-    engine.detach(bus)
+    for node in [echo, echoBus, reverb, bus] { engine.detach(node) }
   }
 }
 
 /// One track's path to the output: its clips (and the microphone, when monitoring onto it) sum into
 /// `input`, then go through its plugins that are on and open (`setPlugins`), each followed by a mixer
 /// that turns its sound back into the chain's format, and its effects (EQ, the gate, compression, the
-/// de-esser, distortion, the filter, echo and reverb), all in the order `MixRecord.order` gives (`rewire`), then
+/// de-esser, saturation, distortion, the filter, echo and reverb), all in the order `MixRecord.order` gives (`rewire`), then
 /// `trim` and `output` for its level and pan, into `destination` (the transport's music mixer, or an
-/// export's main mixer), and from `output` through `send` into the song reverb as well.
+/// export's main mixer), and from `output` through `send` into the song reverb and through `echoSend`
+/// into the song echo as well.
 /// Every effect is always in place and bypassed while off, so turning one on while playing needs no
 /// change to the graph. `apply` only sets what it's given.
 final class TrackChain {
@@ -340,6 +381,8 @@ final class TrackChain {
   let deEsser = DeEsserUnit.make()
   /// Spreads or narrows left and right (Width.swift).
   let width = WidthUnit.make()
+  /// Rounds off the loudest moments and adds warmth (Saturation.swift).
+  let saturation = SaturationUnit.make()
   let distortion = AVAudioUnitDistortion()
   /// A synth's resonant low-pass, as one band of its own (the EQ above is bypassed as a whole).
   let filter = AVAudioUnitEQ(numberOfBands: 1)
@@ -352,6 +395,8 @@ final class TrackChain {
   let output = AVAudioMixerNode()
   /// How much of the track goes to the song reverb, after its level and pan.
   let send = AVAudioMixerNode()
+  /// How much goes to the song echo, the same way.
+  let echoSend = AVAudioMixerNode()
   /// The level and volume line as `apply` last set them, and the timeline time last followed (`follow`, `level`).
   private var gain: Double = 1
   private var line: [Double] = []
@@ -359,6 +404,15 @@ final class TrackChain {
   /// The pan and send lines as `apply` last set them (src/core/lines.ts): empty while the track keeps its pan and send.
   private var panLine: [Double] = []
   private var sendLine: [Double] = []
+  private var echoSendLine: [Double] = []
+  /// The effect lines as `apply` last set them (src/core/effects.ts `nativeEffectLines`): empty while an effect keeps its setting.
+  private var reverbLine: [Double] = []
+  private var echoLine: [Double] = []
+  private var distortionLine: [Double] = []
+  private var saturationLine: [Double] = []
+  private var filterLine: [Double] = []
+  private var filterSweepOctaves: Double = 3
+  private var filterLowest: Double = 150
   private var distortionPreset: String?
   /// The filter's sweep as `apply` last set it: seconds per sweep (0 is still), and its top and bottom in Hz.
   private var sweepPeriod: Double = 0
@@ -369,20 +423,22 @@ final class TrackChain {
   var sweeping: Bool { !filter.bypass && sweepPeriod > 0 && sweepLow < sweepHigh }
   /// Whether the track's volume follows a line, so the transport has to move it as the timeline moves.
   var hasLine: Bool { line.count >= 2 }
-  /// Whether its pan or send follows a line.
-  var hasPanOrSendLine: Bool { panLine.count >= 2 || sendLine.count >= 2 }
+  /// Whether its pan or a send follows a line.
+  var hasPanOrSendLine: Bool { panLine.count >= 2 || sendLine.count >= 2 || echoSendLine.count >= 2 }
+  /// Whether an effect's setting follows a line.
+  var hasEffectLine: Bool { [reverbLine, echoLine, distortionLine, saturationLine, filterLine].contains { $0.count >= 2 } }
   /// Whether anything on the track changes with the timeline (`follow(at:)`).
-  var moving: Bool { sweeping || hasLine || hasPanOrSendLine }
+  var moving: Bool { sweeping || hasLine || hasPanOrSendLine || hasEffectLine }
 
-  var nodes: [AVAudioNode] { [input, eq, gate, compressor, deEsser, distortion, filter, echo, reverb, width, trim, output, send] }
+  var nodes: [AVAudioNode] { [input, eq, gate, compressor, deEsser, saturation, distortion, filter, echo, reverb, width, trim, output, send, echoSend] }
 
   /// The effects by the names `order` uses.
   private var effects: [String: AVAudioNode] {
-    ["eq": eq, "gate": gate, "compression": compressor, "deEsser": deEsser, "distortion": distortion, "filter": filter, "echo": echo, "reverb": reverb, "width": width]
+    ["eq": eq, "gate": gate, "compression": compressor, "deEsser": deEsser, "saturation": saturation, "distortion": distortion, "filter": filter, "echo": echo, "reverb": reverb, "width": width]
   }
 
   /// The usual order of the effects, after the plugins: src/core/effectOrder.ts `EFFECT_STEPS`. Change one, change the other.
-  static let usualSteps = ["eq", "gate", "compression", "deEsser", "distortion", "filter", "echo", "reverb", "width"]
+  static let usualSteps = ["eq", "gate", "compression", "deEsser", "saturation", "distortion", "filter", "echo", "reverb", "width"]
 
   /// The order the chain plays in, as `apply` last set it (empty is the usual order).
   private var order: [String] = []
@@ -420,6 +476,8 @@ final class TrackChain {
     connectOutput(engine: engine)
     engine.connect(send, to: songReverb.bus, fromBus: 0, toBus: songReverb.bus.nextAvailableInputBus, format: format)
     send.outputVolume = 0
+    engine.connect(echoSend, to: songReverb.echoBus, fromBus: 0, toBus: songReverb.echoBus.nextAvailableInputBus, format: format)
+    echoSend.outputVolume = 0
     ToneEq.setUp(eq)
     filter.bands[0].filterType = .resonantLowPass
     filter.bands[0].bypass = false
@@ -433,11 +491,12 @@ final class TrackChain {
     rewire()
   }
 
-  /// The output to `destination` and to the song reverb's send at once.
+  /// The output to `destination` and to the song reverb's and song echo's sends at once.
   private func connectOutput(engine: AVAudioEngine) {
     engine.connect(output, to: [
       AVAudioConnectionPoint(node: destination, bus: destination.nextAvailableInputBus),
       AVAudioConnectionPoint(node: send, bus: 0),
+      AVAudioConnectionPoint(node: echoSend, bus: 0),
     ], fromBus: 0, format: format)
   }
 
@@ -608,9 +667,19 @@ final class TrackChain {
     level(at: levelAt)
     output.pan = Float(max(-1, min(1, m.pan)))
     send.outputVolume = Float(max(0, min(1, m.send)))
-    panLine = m.panLine.count % 2 == 0 ? m.panLine : []
-    sendLine = m.sendLine.count % 2 == 0 ? m.sendLine : []
+    echoSend.outputVolume = Float(max(0, min(1, m.echoSend)))
+    let pairs: ([Double]) -> [Double] = { $0.count % 2 == 0 ? $0 : [] }
+    panLine = pairs(m.panLine)
+    sendLine = pairs(m.sendLine)
+    echoSendLine = pairs(m.echoSendLine)
     panAndSend(at: levelAt)
+    reverbLine = pairs(m.reverbLine)
+    echoLine = pairs(m.echoLine)
+    distortionLine = pairs(m.distortionLine)
+    saturationLine = pairs(m.saturationLine)
+    filterLine = pairs(m.filterLine)
+    filterSweepOctaves = max(0, m.filterSweepOctaves)
+    filterLowest = max(20, m.filterLowest)
 
     ToneEq.set(eq, on: m.eqOn, lowCut: m.eqLowCut, bands: m.eqBands)
 
@@ -653,6 +722,7 @@ final class TrackChain {
       put(.on, m.deEssOn ? 1 : 0)
     }
     WidthUnit.set(width, on: m.widthOn, sides: m.widthSides)
+    SaturationUnit.set(saturation, on: m.saturationOn, drive: m.saturationDrive)
 
     distortion.bypass = !m.distortionOn
     // Loading a preset sets its own mix, so only when the kind changes, and the mix after it.
@@ -680,6 +750,26 @@ final class TrackChain {
 
     reverb.bypass = !m.reverbOn
     Reverb2.set(reverb, mix: m.reverbMix, decay: m.reverbDecay, decayHigh: m.reverbDecayHigh, first: m.reverbFirstReflection, last: m.reverbLastReflection)
+
+    // A line sets its effect's setting in place of what was just set, from where the timeline is.
+    effectLines(at: levelAt)
+  }
+
+  /// Sets each effect setting that follows a line for timeline time `t` (src/core/effects.ts
+  /// `nativeEffectLines`, read as `lineDb` reads the volume line). The filter's line moves the top of
+  /// its sweep, the bottom `filterSweepOctaves` under it, as src/core/effects.ts `nativeEffects` places it.
+  func effectLines(at t: Double) {
+    if reverbLine.count >= 2 {
+      AudioUnitSetParameter(reverb.audioUnit, 0, kAudioUnitScope_Global, 0, AudioUnitParameterValue(max(0, min(100, Self.lineDb(reverbLine, at: t)))), 0)
+    }
+    if echoLine.count >= 2 { echo.wetDryMix = Float(max(0, min(100, Self.lineDb(echoLine, at: t)))) }
+    if distortionLine.count >= 2 { distortion.wetDryMix = Float(max(0, min(100, Self.lineDb(distortionLine, at: t)))) }
+    if saturationLine.count >= 2 { SaturationUnit.setDrive(saturation, Self.lineDb(saturationLine, at: t)) }
+    if filterLine.count >= 2 {
+      sweepHigh = max(20, min(20000, pow(2, Self.lineDb(filterLine, at: t))))
+      sweepLow = max(filterLowest, sweepHigh / pow(2, filterSweepOctaves))
+      if !sweeping { filter.bands[0].frequency = Float(sweepHigh) }
+    }
   }
 
   /// Sets the sweeping filter's cutoff for timeline time `t`. The same formula as src/core/effects.ts
@@ -691,19 +781,21 @@ final class TrackChain {
     filter.bands[0].frequency = Float(sweepLow * pow(sweepHigh / sweepLow, position))
   }
 
-  /// Moves whatever follows the timeline (a sweeping filter, the volume line) to timeline time `t`.
+  /// Moves whatever follows the timeline (a sweeping filter, the volume line, the other lines) to timeline time `t`.
   func follow(at t: Double) {
     levelAt = t
+    if hasEffectLine { effectLines(at: t) }
     sweep(at: t)
     if hasLine { level(at: t) }
     if hasPanOrSendLine { panAndSend(at: t) }
   }
 
-  /// Sets the pan and the send for timeline time `t` from their lines, where they have one
+  /// Sets the pan and the sends for timeline time `t` from their lines, where they have one
   /// (src/core/lines.ts `lineValueAt`, the same formula as `lineDb`).
   func panAndSend(at t: Double) {
     if panLine.count >= 2 { output.pan = Float(max(-1, min(1, Self.lineDb(panLine, at: t)))) }
     if sendLine.count >= 2 { send.outputVolume = Float(max(0, min(1, Self.lineDb(sendLine, at: t)))) }
+    if echoSendLine.count >= 2 { echoSend.outputVolume = Float(max(0, min(1, Self.lineDb(echoSendLine, at: t)))) }
   }
 
   /// Sets the level for timeline time `t`: the track's gain times its volume line there, the part up
@@ -1049,10 +1141,13 @@ public class SongAudioModule: Module {
 
     /// Seconds each track's plugins that are on delay it, by track id (src/core/plugins.ts `withLatency`):
     /// from the loaded chain's plugins, or from copies opened to ask, for tracks or plugins it doesn't have.
+    /// Saturation's oversampling (Saturation.swift, `SaturationKernel.delay`) adds its few samples too.
     AsyncFunction("pluginLatency") { (mix: [MixRecord], promise: Promise) in
       var latency: [String: Double] = [:]
       let asking = DispatchGroup()
+      let rate = self.engine.mainMixerNode.outputFormat(forBus: 0).sampleRate
       for m in mix {
+        if m.saturationOn { latency[m.trackId, default: 0] += Double(SaturationKernel.delay) / (rate > 0 ? rate : 48000) }
         for p in m.plugins where p.on {
           if let slot = self.chains[m.trackId]?.plugin(p.id, component: PluginHost.key(p)) {
             TrackChain.applyState(p.state, to: slot)

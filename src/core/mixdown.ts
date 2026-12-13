@@ -1,4 +1,4 @@
-import { effectsTail, nativeEffects } from './effects';
+import { effectsTail, nativeEffectLines, nativeEffects, NO_EFFECT_LINES } from './effects';
 import { nativePlugins } from './plugins';
 import { effectOrderOf } from './effectOrder';
 import { fromDb, integratedLoudness, toDb } from './loudness';
@@ -6,7 +6,8 @@ import { newId } from './id';
 import { exportFileName } from './song';
 import { mixLength, mixOf, scheduleOf, songLength, type MixEntry, type ScheduledClip } from './timeline';
 import type { Song, Take, Track } from './types';
-import { panLineOf, sendLineOf } from './lines';
+import { echoSendLineOf, panLineOf, sendLineOf } from './lines';
+import { echoSendOf, songEchoOf } from './songEcho';
 import { nativeSongReverb, NO_SONG_REVERB, sendOf, songReverbOf, type NativeSongReverb } from './songReverb';
 import { nativeWholeMix, NO_WHOLE_MIX, type NativeWholeMix } from './wholeMix';
 import { trackLines, type Levels } from './duck';
@@ -167,12 +168,12 @@ export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSo
   // Dips from the whole song: a track turned down under one that isn't a stem still is, so the stems add up to the mix.
   const lines = sound === 'mix' ? trackLines(song, schedule, levels) : {};
   const tail = (t: Track, last: number) => {
-    if (sound === 'mix') length = Math.max(length, last + effectsTail(t, t.volume, song.bpm, songReverbOf(song)));
+    if (sound === 'mix') length = Math.max(length, last + effectsTail(t, t.volume, song.bpm, songReverbOf(song), songEchoOf(song)));
   };
   const entryOf = (t: Track, into: string): MixEntry =>
     sound === 'mix'
-      ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: lines[t.id] ?? [], send: sendOf(t), panLine: panLineOf(t), sendLine: sendLineOf(t), plugins: nativePlugins(t), order: effectOrderOf(t), into, ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }
-      : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, panLine: [], sendLine: [], plugins: [], order: [], into: '', ...nativeEffects(undefined, song.bpm, song.beatsPerBar) };
+      ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: lines[t.id] ?? [], send: sendOf(t), panLine: panLineOf(t), sendLine: sendLineOf(t), echoSend: echoSendOf(t), echoSendLine: echoSendLineOf(t), plugins: nativePlugins(t), order: effectOrderOf(t), into, ...nativeEffects(t.effects, song.bpm, song.beatsPerBar), ...nativeEffectLines(t) }
+      : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, panLine: [], sendLine: [], echoSend: 0, echoSendLine: [], plugins: [], order: [], into: '', ...nativeEffects(undefined, song.bpm, song.beatsPerBar), ...NO_EFFECT_LINES };
   const stems = chosen.map((t, i): StemPlan => {
     const tracks = stemTracks(song, t);
     const group = t.isGroup ? t : groupOf(song.tracks, t);
