@@ -230,7 +230,8 @@ export function summarize(song: Song): SongSummary {
     title: song.title,
     status: song.status,
     takeCount: ownTakes(song).length,
-    trackCount: song.tracks.length,
+    // A group isn't a track of its own to count (src/core/groups.ts).
+    trackCount: song.tracks.filter((t) => !t.isGroup).length,
     updatedAt: song.updatedAt,
     color: songColorOf(song).key,
     kind: isCover(song) ? 'cover' : 'original',

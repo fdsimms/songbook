@@ -3,7 +3,7 @@ import { duckChoices, duckDips, duckFiles } from '../../src/core/duck';
 import { addGroup, canJoinGroup, groupLatency, groupOf, layerRows, membersOf, nextGroupName, setGroup } from '../../src/core/groups';
 import { addMerge, mergePlan, stemsPlan } from '../../src/core/mixdown';
 import { saveMixVersion, switchMixVersion } from '../../src/core/mixVersions';
-import { newSong, parseSong, removeTrack, serializeSong } from '../../src/core/song';
+import { newSong, parseSong, removeTrack, serializeSong, summarize } from '../../src/core/song';
 import { mixLength, mixOf } from '../../src/core/timeline';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
 import type { Clip, Song, Take, Track } from '../../src/core/types';
@@ -83,6 +83,10 @@ describe('who is in a group', () => {
     expect(layerRows(empty).map((t) => t.id)).toEqual(['gtr', 'bv', 'har', 'dbl', 'empty', 'bass']);
     const apart = [track('a', [], { group: 'bv' }), track('b', []), group('bv'), track('c', [], { group: 'bv' })];
     expect(layerRows(apart).map((t) => t.id)).toEqual(['bv', 'a', 'c', 'b']);
+  });
+
+  it('isn’t counted as a track in the song list', () => {
+    expect(summarize(song()).trackCount).toBe(3);
   });
 
   it('reads back from the file, and a group never has clips', () => {
