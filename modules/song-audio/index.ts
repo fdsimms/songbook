@@ -29,6 +29,10 @@ export interface NativeMix extends Partial<NativeEffects> {
   volumeLine?: number[];
   /** How much goes to the song reverb, 0 to 1, after the level and pan (src/core/songReverb.ts); absent is none. */
   send?: number;
+  /** src/core/lines.ts `panLineOf`: time and pan, point after point, in song time, in place of `pan`; empty or absent for none. */
+  panLine?: number[];
+  /** src/core/lines.ts `sendLineOf`: time and send, point after point, in song time, in place of `send`; empty or absent for none. */
+  sendLine?: number[];
   /**
    * Its effect plugins (src/core/plugins.ts `nativePlugins`), wired in where `order` puts them, each
    * `state` an absolute path (`withPluginPaths`); absent is none.

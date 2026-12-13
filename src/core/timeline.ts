@@ -4,6 +4,7 @@ import type { Clip, OutputKind, Settings, Song, Take, Track } from './types';
 import { nativePlugins, type NativePlugin } from './plugins';
 import { effectOrderOf } from './effectOrder';
 import { sendOf, songReverbOf } from './songReverb';
+import { panLineOf, sendLineOf } from './lines';
 import { LEAST_VOLUME_DB, MOST_VOLUME_DB, trackGain } from './volume';
 import { fromDb } from './loudness';
 import { trackLines, type Levels } from './duck';
@@ -38,6 +39,10 @@ export interface MixEntry extends NativeEffects {
   volumeLine: number[];
   /** How much goes to the song reverb (src/core/songReverb.ts), 0 to 1, after the level and pan. */
   send: number;
+  /** The pan line (src/core/lines.ts `panLineOf`), in song time, in place of `pan`; empty for none. */
+  panLine: number[];
+  /** The send line (src/core/lines.ts `sendLineOf`), in song time, in place of `send`; empty for none. */
+  sendLine: number[];
   /** Its plugins (src/core/plugins.ts), wired in where `order` puts them. */
   plugins: NativePlugin[];
   /**
@@ -61,6 +66,8 @@ export function mixOf(song: Song, levels: Levels): MixEntry[] {
     pan: t.pan,
     volumeLine: lines[t.id],
     send: sendOf(t),
+    panLine: panLineOf(t),
+    sendLine: sendLineOf(t),
     plugins: nativePlugins(t),
     order: effectOrderOf(t),
     into: groupOf(song.tracks, t)?.id ?? '',

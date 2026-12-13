@@ -15,6 +15,7 @@ import { parseWholeMix } from './wholeMix';
 import { parseMixVersions } from './mixVersions';
 import { MIN_CLIP, setClipDb } from './timeline';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
+import { parseLines } from './lines';
 import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
 
 /**
@@ -123,7 +124,7 @@ export function addTrack(song: Song, track: Track, now: Date): Song {
 export function editTrack(
   song: Song,
   trackId: string,
-  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'songReverbSend' | 'clean' | 'tune' | 'plugins' | 'effectOrder' | 'duck'>>,
+  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'panLine' | 'sendLine' | 'songReverbSend' | 'clean' | 'tune' | 'plugins' | 'effectOrder' | 'duck'>>,
   now: Date,
 ): Song {
   return touched(
@@ -416,6 +417,7 @@ export function parseSong(text: string): Song {
       ...(t.effects !== undefined ? { effects: parseEffects(t.effects) } : {}),
       ...(parseVolumeLine(t.volumeLine) ? { volumeLine: parseVolumeLine(t.volumeLine) } : {}),
       ...parseSend(t.songReverbSend),
+      ...parseLines(t),
       ...parseLanes(t.lanes, keptTakeIds),
       ...(parseDrums(t.drums) ? { drums: parseDrums(t.drums)! } : {}),
       ...(parseClean(t.clean) ? { clean: parseClean(t.clean)! } : {}),

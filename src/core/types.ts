@@ -92,6 +92,10 @@ export interface Track {
   volumeLine?: VolumeLine;
   /** How much of the track goes to the song reverb, 0 to 1, after its volume and pan (src/core/songReverb.ts). Absent is none. */
   songReverbSend?: number;
+  /** Where it sits between left and right over the song, in place of `pan` while it's on (src/core/lines.ts). Absent is none. */
+  panLine?: ValueLine;
+  /** How much goes to the song reverb over the song, in place of `songReverbSend` while it's on (src/core/lines.ts). Absent is none. */
+  sendLine?: ValueLine;
   /**
    * Recordings a stretch of the track can be taken from (src/core/comp.ts), each placed whole: kept when
    * a newer recording went over them. They don't play; the clips do. Passes of a loop recording aren't
@@ -241,6 +245,19 @@ export interface VolumeLine {
   on: boolean;
   /** By time; two at the same time make a jump. */
   points: VolumePoint[];
+}
+
+/** A point on a track's pan or send line: `at` seconds on the timeline, and the pan (-1 to 1) or send (0 to 1) there. */
+export interface LinePoint {
+  at: number;
+  value: number;
+}
+
+/** A pan or send line (src/core/lines.ts). The points stay while it's off, as a volume line's do. */
+export interface ValueLine {
+  on: boolean;
+  /** By time; two at the same time make a jump. */
+  points: LinePoint[];
 }
 
 export type ReverbKind = 'room' | 'hall' | 'plate' | 'cathedral';
@@ -397,7 +414,7 @@ export interface Song {
 }
 
 /** What a mix version keeps of a track: its mix, not its clips or what's done to its recordings. */
-export type TrackMix = Pick<Track, 'volume' | 'pan' | 'muted'> & Partial<Pick<Track, 'volumeLine' | 'effects' | 'effectOrder' | 'plugins' | 'songReverbSend' | 'duck' | 'group'>>;
+export type TrackMix = Pick<Track, 'volume' | 'pan' | 'muted'> & Partial<Pick<Track, 'volumeLine' | 'panLine' | 'sendLine' | 'effects' | 'effectOrder' | 'plugins' | 'songReverbSend' | 'duck' | 'group'>>;
 
 /** The mix kept under a name (src/core/mixVersions.ts). */
 export interface MixVersion {

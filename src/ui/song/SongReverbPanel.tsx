@@ -7,7 +7,8 @@ import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Card, Icon, Label, PanelHeader } from '../kit';
 import { size, space, useColors, weight } from '../theme';
-import { Level, percent } from './EffectParts';
+import { Level } from './EffectParts';
+import { lineIsOn, sendLabel } from '../../core/lines';
 import { ReverbSpaceControls } from './Effects';
 
 /**
@@ -78,7 +79,9 @@ export function SongReverbPanel({ song, change, onDone }: { song: Song; change: 
             key={t.id}
             label={t.name}
             value={sendOf(t)}
-            shown={(v) => (v < 0.005 ? 'Off' : percent(v))}
+            // While its send line is on, the line sets it (src/core/lines.ts).
+            shown={(v) => (lineIsOn(t, 'send') ? 'Follows the line' : sendLabel(v))}
+            disabled={lineIsOn(t, 'send')}
             onDone={(v) => change((s) => editTrack(s, t.id, { songReverbSend: v < 0.005 ? 0 : Math.round(v * 100) / 100 }, new Date()))}
           />
         ))}

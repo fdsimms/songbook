@@ -50,9 +50,12 @@ export function Level({
   shown,
   onMove,
   onDone,
+  disabled,
 }: {
   label: string;
   value: number;
+  /** Faded and not moved, for a value something else sets for now. */
+  disabled?: boolean;
   min?: number;
   max?: number;
   shown: (v: number) => string;
@@ -79,6 +82,7 @@ export function Level({
           onMove?.(next);
         }}
         onDone={onDone}
+        disabled={disabled}
       />
     </View>
   );

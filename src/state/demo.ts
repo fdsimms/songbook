@@ -1,3 +1,4 @@
+import { MIX_CHECKS, type MixCheckKind, type MixCheckResult } from '../core/mixCheck';
 import { newAlbum } from '../core/album';
 import { dayKeyOf } from '../core/dates';
 import { DEFAULT_EFFECTS, reverbSpaceOf } from '../core/effects';
@@ -96,6 +97,8 @@ export function demoSong(now: Date): Song {
         effectOrder: ['compression', 'plugin:p1', 'plugin:p2'],
         // Turned down under the Vocal while it sings (src/core/duck.ts); the web preview has no levels to read, so it draws no dips.
         duck: { on: true, under: 't2', db: 4 },
+        // Moves further left for the chorus, out of the Vocal's way (src/core/lines.ts).
+        panLine: { on: true, points: [{ at: CHORUS.start - 1, value: -0.2 }, { at: CHORUS.start, value: -0.6 }] },
       },
       {
         id: 't2',
@@ -113,6 +116,8 @@ export function demoSong(now: Date): Song {
           gate: { on: true, below: -50 },
         },
         songReverbSend: 0.35,
+        // More of the song reverb at the end of the chorus (src/core/lines.ts).
+        sendLine: { on: true, points: [{ at: 31, value: 0.35 }, { at: 35, value: 0.55 }] },
         // Clean up taking out its hiss and a 60 Hz hum (src/core/clean.ts); the web preview has no engine to clean with, so it plays as recorded.
         clean: { on: true, hiss: 2, hum: 60 },
         // Pitch correction to G major (src/core/tune.ts); the web preview has no engine to tune with, so it plays as sung.
@@ -264,4 +269,42 @@ export function demoInputs(): InputInfo[] {
 /** The starting bands with their boosts or cuts set. */
 function withDb(bands: readonly EqBand[], db: number[]): EqBand[] {
   return bands.map((b, i) => ({ ...b, db: db[i] ?? 0 }));
+}
+
+/**
+ * What Check the mix shows in the web preview, which has no engine to render with: the six checks for
+ * the song's first two tracks that are heard, as a check of the sample song might come out
+ * (src/core/mixCheck.ts says what each means).
+ */
+export function demoMixCheck(song: Song): MixCheckResult[] {
+  const heard = song.tracks.filter((t) => !t.isGroup && !t.reference && t.clips.length > 0 && !t.muted);
+  const [a, b] = heard;
+  const results: Record<MixCheckKind, Omit<MixCheckResult, 'kind' | 'name'>> = {
+    crowding:
+      a && b
+        ? {
+            flagged: true,
+            text: `${a.name} and ${b.name} crowd each other. Both are strongest from 250 Hz to 500 Hz, so each is harder to hear.`,
+            fix: { kind: 'cut', trackId: a.id, band: { kind: 'bell', at: 350, db: -3, width: 1 }, label: `Cut ${a.name} at 350 Hz` },
+          }
+        : { flagged: false, text: 'No two tracks are strongest at the same pitches.', fix: null },
+    ringing: b
+      ? {
+          flagged: true,
+          text: `${b.name} rings at 2.5 kHz. One pitch stands 8 dB above the ones around it.`,
+          fix: { kind: 'cut', trackId: b.id, band: { kind: 'bell', at: 2500, db: -8, width: 0.25 }, label: `Cut ${b.name} at 2.5 kHz` },
+        }
+      : { flagged: false, text: 'No track rings at one pitch.', fix: null },
+    mono: { flagged: false, text: 'Every track holds up in mono.', fix: null },
+    clipping: { flagged: false, text: 'No recording clipped.', fix: null },
+    balance: a
+      ? { flagged: true, text: `The mix leans left. The left side is 2.5 dB louder over the song. ${a.name} puts the most there.`, fix: { kind: 'track', trackId: a.id, label: `Open ${a.name}` } }
+      : { flagged: false, text: 'Left and right are in balance.', fix: null },
+    loudness: {
+      flagged: true,
+      text: 'The limiter will work hard. Share mix at -14 LUFS takes off up to 6 dB at the loudest moments, which can sound squashed. Glue in Whole mix evens the mix out first.',
+      fix: { kind: 'wholeMix', label: 'Open Whole mix' },
+    },
+  };
+  return MIX_CHECKS.map(({ kind, name }) => ({ kind, name, ...results[kind] }));
 }

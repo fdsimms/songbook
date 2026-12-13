@@ -40,9 +40,11 @@ synth.
   did. It needs the song's tempo, and it works best on clear notes played to the click: drums, bass,
   strumming. Undo puts the clip back.
 - **Volume** in dB, from silent up to +12 dB, so a quiet take can be brought up past how it was
-  recorded. Turn on **Change over the song** to draw a volume line on the track's lane: tap to add a
-  point, tap one to move it or change its level. It plays as drawn, in playback, Share mix, stems and
-  Merge tracks.
+  recorded. Under **Over the song**, pick Volume, Left and right or Reverb send and turn on its line
+  to draw it on the track's lane: tap to add a point, tap one to move it or change it. A volume line
+  goes up and down from the track's volume; a left and right or reverb send line sets it, and the
+  slider waits until the line is off. They play as drawn, in playback, Share mix, stems and Merge
+  tracks.
 - **Effects** on a track: reverb (room, hall, plate or cathedral as a starting point, then its length,
   a wait before it starts and its tone), echo timed to the song's tempo, an EQ of up to six bands
   (each a bell, a low shelf or a high shelf, dragged on a graph or set with sliders) and a low cut for
@@ -94,9 +96,15 @@ synth.
   stays stereo.
 - **Mix versions**: keep the mix under a name ("Louder vocal"), try another, and switch between them
   while the song plays to hear which is better. A version keeps every track's volume, pan, mute,
-  volume line, effects, plugins and group, with the song reverb and the whole mix, but not the clips or Clean
+  volume, pan and send lines, effects, plugins and group, with the song reverb and the whole mix, but not the clips or Clean
   up and pitch correction. Update keeps a change in the version playing; undo goes back after a
   switch. In Layers, beside Whole mix and Compare.
+- **Check the mix**: plays each track and the whole mix through once without sound, then goes through
+  six checks, each passed or flagged: tracks crowding each other (strongest at the same pitches), a
+  track ringing at one pitch, a track or the mix thinning out in mono, recordings that clipped, the
+  mix leaning to one side, and how hard Share mix's limiter will work. A flagged check's button goes
+  to the fix: an EQ cut added to the track (undo takes it back), the track, or Whole mix. In Layers,
+  beside Mix versions.
 - **Group tracks**: put several tracks in a group (the backing vocals, the drums and a shaker) and
   they play through it together, so its volume, effects, plugins and song reverb send act on all of
   them as one sound. A group is a row among the tracks, with its own mute, solo and meter, and its

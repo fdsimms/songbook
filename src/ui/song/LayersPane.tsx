@@ -15,8 +15,11 @@ import { SharePanel } from './SharePanel';
 import { SONG_REVERB_H, SongReverbHeader, SongReverbLane, SongReverbPanel } from './SongReverbPanel';
 import { WholeMixHeader, WholeMixLane, WholeMixPanel } from './WholeMixPanel';
 import { MixVersionsHeader, MixVersionsLane, MixVersionsPanel } from './MixVersions';
+import { MixCheckHeader, MixCheckLane, MixCheckPanel } from './MixCheck';
+import { withCut, type MixFix } from '../../core/mixCheck';
 import { ABButton, CompareHeader, CompareLane, ComparePanel, HearingReference } from './ComparePanel';
-import { VolumeControls, VolumeLineLane, withPointAdded } from './VolumeLine';
+import { LineLanes, OverTheSong, PanSlider, SendSlider, VolumeSlider, withPointAdded } from './OverTheSong';
+import type { LineKind } from '../../core/lines';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
@@ -61,6 +64,7 @@ type Selection =
   | { kind: 'wholeMix' }
   | { kind: 'compare' }
   | { kind: 'mixVersions' }
+  | { kind: 'mixCheck' }
   | null;
 
 const HEADER_W = 132;
@@ -104,7 +108,8 @@ export function LayersPane({
   const scrollX = useRef(0);
   const recordFrom = useRef(0);
   const [sharing, setSharing] = useState(false);
-  // The point picked on the open track's volume line (src/ui/song/VolumeLine.tsx).
+  // The line picked under Over the song, and the point picked on it (src/ui/song/OverTheSong.tsx).
+  const [lineKind, setLineKind] = useState<LineKind>('volume');
   const [point, setPoint] = useState<number | null>(null);
   // The track whose recordings to comp from are shown under it (src/ui/song/TakeLanes.tsx).
   const [lanesOpen, setLanesOpen] = useState<string | null>(null);
@@ -155,6 +160,21 @@ export function LayersPane({
 
   function toggleMixVersions() {
     setSelection(selection?.kind === 'mixVersions' ? null : { kind: 'mixVersions' });
+  }
+
+  function toggleMixCheck() {
+    setSelection(selection?.kind === 'mixCheck' ? null : { kind: 'mixCheck' });
+  }
+
+  // A fix from Check the mix (src/core/mixCheck.ts): a cut is added to the track's EQ, then the track opens to hear it.
+  function applyMixFix(fix: MixFix) {
+    if (fix.kind === 'wholeMix') return setSelection({ kind: 'wholeMix' });
+    if (fix.kind === 'cut') {
+      const track = song.tracks.find((t) => t.id === fix.trackId);
+      if (!track) return;
+      change((s) => editTrack(s, track.id, { effects: withCut(track, fix.band) }, new Date()), { now: true });
+    }
+    setSelection({ kind: 'track', id: fix.trackId });
   }
 
   function startRecording() {
@@ -270,6 +290,7 @@ export function LayersPane({
             {song.tracks.length > 0 ? <WholeMixHeader selected={selection?.kind === 'wholeMix'} onPress={toggleWholeMix} /> : null}
             {song.tracks.length > 0 ? <CompareHeader selected={selection?.kind === 'compare'} onPress={toggleCompare} /> : null}
             {song.tracks.length > 0 ? <MixVersionsHeader selected={selection?.kind === 'mixVersions'} onPress={toggleMixVersions} /> : null}
+            {song.tracks.length > 0 ? <MixCheckHeader selected={selection?.kind === 'mixCheck'} onPress={toggleMixCheck} /> : null}
           </View>
 
           <ScrollView
@@ -328,9 +349,10 @@ export function LayersPane({
                       ))
                     : null}
                   {track ? <DuckLane song={song} track={track} levels={levels} pps={pps} width={width} height={ROW_H} color={colorOf(track, index)} /> : null}
-                  {track?.volumeLine?.on ? (
-                    <VolumeLineLane
-                      line={track.volumeLine}
+                  {track ? (
+                    <LineLanes
+                      track={track}
+                      kind={lineKind}
                       pps={pps}
                       width={width}
                       height={ROW_H}
@@ -338,10 +360,10 @@ export function LayersPane({
                       editing={selectedTrack?.id === track.id && !recording}
                       picked={selectedTrack?.id === track.id ? point : null}
                       onPick={setPoint}
-                      onAdd={(at, db) => {
-                        const added = withPointAdded(track.volumeLine!, at, db);
-                        if (added.index === null) return;
-                        change((s) => editTrack(s, track.id, { volumeLine: added.line }, new Date()), { now: true });
+                      onAdd={(at, value) => {
+                        const added = withPointAdded(track, lineKind, at, value);
+                        if (!added) return;
+                        change((s) => editTrack(s, track.id, added.changes, new Date()), { now: true });
                         setPoint(added.index);
                       }}
                     />
@@ -371,6 +393,7 @@ export function LayersPane({
               {song.tracks.length > 0 ? <WholeMixLane song={song} width={width} onPress={toggleWholeMix} /> : null}
               {song.tracks.length > 0 ? <CompareLane song={song} comparing={transport.comparing} width={width} onPress={toggleCompare} /> : null}
               {song.tracks.length > 0 ? <MixVersionsLane song={song} width={width} onPress={toggleMixVersions} /> : null}
+              {song.tracks.length > 0 ? <MixCheckLane song={song} width={width} onPress={toggleMixCheck} /> : null}
               <View
                 pointerEvents="none"
                 style={{ position: 'absolute', top: 0, bottom: song.tracks.length > 0 ? 2 * SONG_REVERB_H : 0, left: transport.position * pps - 1, width: 2, backgroundColor: c.playhead }}
@@ -414,6 +437,8 @@ export function LayersPane({
               disabled={running}
               playing={songPlaying}
               position={transport.position}
+              lineKind={lineKind}
+              onLineKind={setLineKind}
               point={point}
               onPoint={setPoint}
               playback={{ play: () => void (running || transport.playSong(undefined, loopSection)), stop: () => void transport.stop() }}
@@ -427,6 +452,8 @@ export function LayersPane({
             <ComparePanel song={song} storage={storage} change={change} transport={transport} playing={songPlaying} disabled={recording} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'mixVersions' ? (
             <MixVersionsPanel song={song} change={change} disabled={recording} onDone={() => setSelection(null)} />
+          ) : selection?.kind === 'mixCheck' ? (
+            <MixCheckPanel song={song} storage={storage} settings={settings} disabled={running} onFix={applyMixFix} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'merge' ? (
             <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
           ) : selectedSection ? (
@@ -926,6 +953,8 @@ function TrackPanel({
   playing,
   position,
   point,
+  lineKind,
+  onLineKind,
   onPoint,
   playback,
 }: {
@@ -941,16 +970,15 @@ function TrackPanel({
   disabled: boolean;
   /** Whether the song is playing, for the EQ's spectrum. */
   playing: boolean;
-  /** The playhead, where a new volume line's first point goes. */
+  /** The playhead, where a new line's first point goes. */
   position: number;
+  lineKind: LineKind;
+  onLineKind: (kind: LineKind) => void;
   point: number | null;
   onPoint: (index: number | null) => void;
   /** Play and Stop for a plugin's controls sheet, the same as the Space key. */
   playback: PluginPlayback;
 }) {
-  const c = useColors();
-  const [pan, setPan] = useState(track.pan);
-  useEffect(() => setPan(track.pan), [track.pan]);
   const edit = (changes: Parameters<typeof editTrack>[2]) => change((s) => editTrack(s, track.id, changes, new Date()));
 
   function confirmDelete() {
@@ -970,15 +998,12 @@ function TrackPanel({
       <PanelHeader kind={track.isGroup ? 'Group' : 'Track'} title={track.name} onClose={onDone} />
       <Field label="Name" value={track.name} onChangeText={(name) => edit({ name })} />
       {track.isGroup ? <GroupTracks song={song} group={track} change={change} disabled={disabled} /> : null}
-      <VolumeControls track={track} position={position} picked={point} onPick={onPoint} edit={edit} disabled={disabled} />
+      <VolumeSlider track={track} edit={edit} />
+      <PanSlider track={track} edit={edit} />
+      {/* A reference never goes into a mix, so it sends nothing to the song reverb. */}
+      {track.reference ? null : <SendSlider track={track} edit={edit} />}
+      <OverTheSong track={track} kind={lineKind} onKind={onLineKind} position={position} picked={point} onPick={onPoint} edit={edit} disabled={disabled} />
       <DuckControls song={song} track={track} edit={edit} disabled={disabled} />
-      <View style={{ gap: space.xs }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Left and right</Text>
-          <Text style={{ color: c.ink, fontSize: size.small }}>{Math.abs(pan) < 0.05 ? 'Center' : pan < 0 ? `${Math.round(-pan * 100)}% left` : `${Math.round(pan * 100)}% right`}</Text>
-        </View>
-        <Slider label="Left and right" value={pan} min={-1} max={1} onChange={setPan} onDone={(v) => edit({ pan: Math.abs(v) < 0.05 ? 0 : v })} />
-      </View>
       <TrackGroupPicker song={song} track={track} change={change} disabled={disabled} />
       <TrackEffectsEditor
         track={track}

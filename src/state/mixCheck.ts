@@ -1,0 +1,162 @@
+import { useCallback, useSyncExternalStore } from 'react';
+import { EXPORT_RATE, SongAudio } from '../../modules/song-audio';
+import { stillCleaning } from '../core/clean';
+import { withoutReference } from '../core/cover';
+import { failureText } from '../core/failure';
+import { kWeightingList, truePeakFilter } from '../core/loudness';
+import { songSegments, withFades } from '../core/loop';
+import { addHeard, checkMix, checkReads, clippedPlaces, mixCheckKey, nothingHeard, type Heard, type MixCheckResult, type TrackHeard } from '../core/mixCheck';
+import { masterPlan, mixReport, PLAIN_MASTER, stemsPlan } from '../core/mixdown';
+import { pcmFromBase64 } from '../core/pcm';
+import { nativeSongReverb } from '../core/songReverb';
+import { READ_RATE } from '../core/spectrum';
+import { mixLength, mixOf, scheduleOf, songLength } from '../core/timeline';
+import { stillTuning } from '../core/tune';
+import type { Settings, Song } from '../core/types';
+import { trackGain } from '../core/volume';
+import { nativeWholeMix } from '../core/wholeMix';
+import { demoMixCheck } from './demo';
+import { duckLevels } from './levels';
+import { PEAK_BUCKET, readPeaks } from './peaks';
+import { engineMix, lateFor } from './plugins';
+import type { Storage } from './storage';
+
+/**
+ * Check the mix (src/core/mixCheck.ts) on the phone: each track that's heard rendered alone through its
+ * effects and group (as Share, each track does it), then the whole mix, each to a temporary file read
+ * in short pieces spread through it and deleted after. Takes about as long as sharing each track.
+ *
+ * The last check of each song is kept for the session with the mix it was made of (`mixCheckKey`), so
+ * the panel can say when the mix has changed since; a check running goes on with the panel closed.
+ */
+
+export type MixCheckState =
+  | { kind: 'idle' }
+  | { kind: 'checking'; step: string; done: number; of: number }
+  | { kind: 'done'; results: MixCheckResult[]; key: string; at: Date }
+  | { kind: 'failed'; reason: string };
+
+const IDLE: MixCheckState = { kind: 'idle' };
+const states = new Map<string, MixCheckState>();
+const stops = new Set<string>();
+const listeners = new Set<() => void>();
+
+function set(songId: string, state: MixCheckState) {
+  states.set(songId, state);
+  for (const l of listeners) l();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** The song's check: idle, running, done or failed. */
+export function useMixCheck(songId: string): MixCheckState {
+  return useSyncExternalStore(subscribe, useCallback(() => states.get(songId) ?? IDLE, [songId]));
+}
+
+/** Stops a check after the step it's on. */
+export function stopMixCheck(songId: string): void {
+  if (states.get(songId)?.kind === 'checking') stops.add(songId);
+}
+
+class Stopped extends Error {}
+
+/** Checks the song's mix as it sounds now. A check already running for it is left to finish. */
+export async function startMixCheck(full: Song, storage: Storage, settings: Pick<Settings, 'mixLoudness'>): Promise<void> {
+  if (states.get(full.id)?.kind === 'checking') return;
+  // The web preview has no engine: it shows what a check of the sample song might find.
+  if (!SongAudio) return set(full.id, { kind: 'done', results: demoMixCheck(full), key: mixCheckKey(full), at: new Date() });
+  stops.delete(full.id);
+  const key = mixCheckKey(full);
+  try {
+    const results = await check(full, storage, settings, (step, done, of) => {
+      if (stops.has(full.id)) throw new Stopped();
+      set(full.id, { kind: 'checking', step, done, of });
+    });
+    set(full.id, typeof results === 'string' ? { kind: 'failed', reason: results } : { kind: 'done', results, key, at: new Date() });
+  } catch (e) {
+    set(full.id, e instanceof Stopped ? IDLE : { kind: 'failed', reason: failureText("Couldn't check the mix.", e) });
+  } finally {
+    stops.delete(full.id);
+  }
+}
+
+/** The results, or why it couldn't check. `step` is told before each render, and throws to stop. */
+async function check(
+  full: Song,
+  storage: Storage,
+  settings: Pick<Settings, 'mixLoudness'>,
+  step: (text: string, done: number, of: number) => void,
+): Promise<MixCheckResult[] | string> {
+  const engine = SongAudio!;
+  const song = withoutReference(full);
+  if (songLength(song) <= 0) return 'There are no layers to check yet. Record one, or add a take to Layers.';
+  const waiting = stillCleaning(song) ?? stillTuning(song);
+  if (waiting) return waiting;
+  const levels = await duckLevels(song, storage);
+  // Every track that's heard: not a group (its tracks are checked through it), and not muted or soloed away.
+  const heardIds = song.tracks.filter((t) => !t.isGroup && t.clips.length > 0 && trackGain(t, song.tracks) > 0).map((t) => t.id);
+  const plan = stemsPlan(song, heardIds, 'mix', levels);
+  const stems = plan?.stems ?? [];
+  const of = stems.length + 1;
+  const k = kWeightingList(EXPORT_RATE);
+  const made: string[] = [];
+
+  // Reads a render in pieces, then deletes it.
+  async function hear(path: string, length: number): Promise<Heard> {
+    let heard = nothingHeard(READ_RATE);
+    for (const r of checkReads(length)) {
+      const { channels, samples } = await engine!.readChannels(path, READ_RATE, r.from, r.length);
+      heard = addHeard(heard, pcmFromBase64(samples), channels);
+    }
+    return heard;
+  }
+
+  try {
+    const tracks: TrackHeard[] = [];
+    for (const [i, stem] of stems.entries()) {
+      const track = song.tracks.find((t) => t.id === stem.trackId)!;
+      step(`Checking ${track.name} (${i + 1} of ${of})`, i, of);
+      const clips = stem.schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
+      for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
+      const mix = engineMix(song, stem.mix, storage);
+      const segments = await lateFor(mix, withFades(songSegments(stem.schedule), stem.schedule), clips);
+      const written = await engine.export(clips, mix, plan!.length, `Mix check ${i + 1}`, segments, PLAIN_MASTER, 'wav', k, [], 0, plan!.songReverb, plan!.wholeMix);
+      made.push(written.path);
+      tracks.push({ track, heard: await hear(written.path, plan!.length) });
+    }
+
+    step(`Checking the whole mix (${of} of ${of})`, of - 1, of);
+    const schedule = scheduleOf(song);
+    const clips = schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
+    for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
+    const length = mixLength(song);
+    const mix = engineMix(song, mixOf(song, levels), storage);
+    const segments = await lateFor(mix, withFades(songSegments(schedule), schedule), clips);
+    const written = await engine.export(clips, mix, length, 'Mix check', segments, PLAIN_MASTER, 'wav', k, truePeakFilter(), 0, nativeSongReverb(song), nativeWholeMix(song, 'mix'));
+    made.push(written.path);
+    const mixHeard = await hear(written.path, length);
+    // How hard Share mix's limiter would work on this mix, measured untouched as Share mix measures it first.
+    const limitedDb = mixReport(masterPlan(settings.mixLoudness, written), written, written).limited;
+
+    // Clipping is in the recordings themselves, so it's read from each take's waveform.
+    const peaks = new Map<string, number[]>();
+    const clipped = [];
+    for (const t of tracks) {
+      for (const c of t.track.clips) {
+        if (peaks.has(c.takeId)) continue;
+        const take = song.takes.find((x) => x.id === c.takeId);
+        if (!take) continue;
+        const read = await readPeaks(storage.library.path(song.id, take.file), storage.ensureDownloaded).catch(() => null);
+        if (read) peaks.set(c.takeId, read);
+      }
+      clipped.push({ track: t.track, places: clippedPlaces(t.track.clips, peaks, PEAK_BUCKET) });
+    }
+
+    return checkMix({ tracks, mix: mixHeard, clipped, loudness: settings.mixLoudness, limitedDb });
+  } finally {
+    for (const path of made) await storage.files.remove(path).catch(() => undefined);
+  }
+}

@@ -51,6 +51,10 @@ struct MixRecord: Record {
   @Field var volumeLine: [Double] = []
   /// How much goes to the song reverb, 0 to 1, after the level and pan (src/core/songReverb.ts).
   @Field var send: Double = 0
+  /// src/core/lines.ts `panLineOf`: time and pan, point after point, in song time, in place of `pan`; empty for none.
+  @Field var panLine: [Double] = []
+  /// src/core/lines.ts `sendLineOf`: time and send, point after point, in song time, in place of `send`; empty for none.
+  @Field var sendLine: [Double] = []
   @Field var reverbOn: Bool = false
   @Field var reverbMix: Double = 0
   /// src/core/effects.ts `reverbShape`: seconds the low and high end ring on, when reflections start and end.
@@ -348,10 +352,13 @@ final class TrackChain {
   let output = AVAudioMixerNode()
   /// How much of the track goes to the song reverb, after its level and pan.
   let send = AVAudioMixerNode()
-  /// The level and volume line as `apply` last set them, and the time the level was last set for.
+  /// The level and volume line as `apply` last set them, and the timeline time last followed (`follow`, `level`).
   private var gain: Double = 1
   private var line: [Double] = []
   private var levelAt: Double = 0
+  /// The pan and send lines as `apply` last set them (src/core/lines.ts): empty while the track keeps its pan and send.
+  private var panLine: [Double] = []
+  private var sendLine: [Double] = []
   private var distortionPreset: String?
   /// The filter's sweep as `apply` last set it: seconds per sweep (0 is still), and its top and bottom in Hz.
   private var sweepPeriod: Double = 0
@@ -362,8 +369,10 @@ final class TrackChain {
   var sweeping: Bool { !filter.bypass && sweepPeriod > 0 && sweepLow < sweepHigh }
   /// Whether the track's volume follows a line, so the transport has to move it as the timeline moves.
   var hasLine: Bool { line.count >= 2 }
+  /// Whether its pan or send follows a line.
+  var hasPanOrSendLine: Bool { panLine.count >= 2 || sendLine.count >= 2 }
   /// Whether anything on the track changes with the timeline (`follow(at:)`).
-  var moving: Bool { sweeping || hasLine }
+  var moving: Bool { sweeping || hasLine || hasPanOrSendLine }
 
   var nodes: [AVAudioNode] { [input, eq, gate, compressor, deEsser, distortion, filter, echo, reverb, width, trim, output, send] }
 
@@ -599,6 +608,9 @@ final class TrackChain {
     level(at: levelAt)
     output.pan = Float(max(-1, min(1, m.pan)))
     send.outputVolume = Float(max(0, min(1, m.send)))
+    panLine = m.panLine.count % 2 == 0 ? m.panLine : []
+    sendLine = m.sendLine.count % 2 == 0 ? m.sendLine : []
+    panAndSend(at: levelAt)
 
     ToneEq.set(eq, on: m.eqOn, lowCut: m.eqLowCut, bands: m.eqBands)
 
@@ -681,8 +693,17 @@ final class TrackChain {
 
   /// Moves whatever follows the timeline (a sweeping filter, the volume line) to timeline time `t`.
   func follow(at t: Double) {
+    levelAt = t
     sweep(at: t)
     if hasLine { level(at: t) }
+    if hasPanOrSendLine { panAndSend(at: t) }
+  }
+
+  /// Sets the pan and the send for timeline time `t` from their lines, where they have one
+  /// (src/core/lines.ts `lineValueAt`, the same formula as `lineDb`).
+  func panAndSend(at t: Double) {
+    if panLine.count >= 2 { output.pan = Float(max(-1, min(1, Self.lineDb(panLine, at: t)))) }
+    if sendLine.count >= 2 { send.outputVolume = Float(max(0, min(1, Self.lineDb(sendLine, at: t)))) }
   }
 
   /// Sets the level for timeline time `t`: the track's gain times its volume line there, the part up
@@ -701,7 +722,7 @@ final class TrackChain {
 
   /// The line's dB at timeline time `t`, from its points (time, dB, time, dB...): the same formula as
   /// src/core/volume.ts `lineDbAt` (flat before the first point and after the last, straight in dB
-  /// between); change one, change the other.
+  /// between); change one, change the other. A pan or send line is read the same way (`lineValueAt`).
   static func lineDb(_ line: [Double], at t: Double) -> Double {
     let n = line.count / 2
     guard n > 0 else { return 0 }

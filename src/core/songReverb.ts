@@ -1,4 +1,5 @@
 import { parseReverbSpace, REVERB_LABEL, reverbShape, reverbSpaceOf, type ReverbShape } from './effects';
+import { sendHeard } from './lines';
 import type { ReverbSpace, Song, Track } from './types';
 
 /**
@@ -33,9 +34,9 @@ export function parseSend(raw: unknown): Pick<Track, 'songReverbSend'> {
   return v > 0 ? { songReverbSend: v } : {};
 }
 
-/** Whether any track sends to the song reverb, so it's heard at all. */
+/** Whether any track sends to the song reverb, so it's heard at all: by its send, or by its send line (src/core/lines.ts). */
 export function songReverbUsed(song: Pick<Song, 'tracks'>): boolean {
-  return song.tracks.some((t) => sendOf(t) > 0);
+  return song.tracks.some(sendHeard);
 }
 
 /** The numbers modules/song-audio's song reverb takes: off when nothing sends to it, and its shape (src/core/effects.ts `reverbShape`). */
