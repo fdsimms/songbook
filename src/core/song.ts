@@ -11,6 +11,7 @@ import { parseEffects } from './effects';
 import { isSongColorKey, songColorOf } from './songColor';
 import { parseSend, parseSongReverb } from './songReverb';
 import { parseWholeMix } from './wholeMix';
+import { parseMixVersions } from './mixVersions';
 import { MIN_CLIP, setClipDb } from './timeline';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
@@ -446,6 +447,8 @@ export function parseSong(text: string): Song {
     ...workOnOf(raw.workOn, created),
     ...(parseSongReverb(raw.songReverb) ? { songReverb: parseSongReverb(raw.songReverb) } : {}),
     ...(parseWholeMix(raw.wholeMix) ? { wholeMix: parseWholeMix(raw.wholeMix) } : {}),
+    ...(parseMixVersions(raw.mixVersions) ? { mixVersions: parseMixVersions(raw.mixVersions) } : {}),
+    ...(typeof raw.mixVersion === 'string' && raw.mixVersion ? { mixVersion: raw.mixVersion } : {}),
     createdAt: created,
     updatedAt: str(raw.updatedAt, created),
   };

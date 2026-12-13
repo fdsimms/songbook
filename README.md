@@ -92,6 +92,11 @@ synth.
   and Merge tracks as well (stems "As recorded" leave it out). Or make a cleaned version of one take, as
   a new take, from the Takes tab, and put it in Layers in place of the original. A stereo recording
   stays stereo.
+- **Mix versions**: keep the mix under a name ("Louder vocal"), try another, and switch between them
+  while the song plays to hear which is better. A version keeps every track's volume, pan, mute,
+  volume line, effects and plugins, with the song reverb and the whole mix, but not the clips or Clean
+  up and pitch correction. Update keeps a change in the version playing; undo goes back after a
+  switch. In Layers, beside Whole mix and Compare.
 - **Pitch correction**: pull each sung note toward the nearest note of a key: major, minor, major or
   minor pentatonic, blues, the modes (Dorian, Phrygian, Lydian, Mixolydian, Locrian), or all twelve
   notes. Simple has one Strength slider from Natural (slides and vibrato left alone, long notes

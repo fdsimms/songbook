@@ -381,8 +381,26 @@ export interface Song {
   songReverb?: ReverbSpace;
   /** Effects on the whole mix, after every track and the song reverb (src/core/wholeMix.ts). Absent is none. */
   wholeMix?: { eq: TrackEffects['eq']; glue: { on: boolean; amount: number }; width: TrackEffects['width'] };
+  /** The mix kept under names, to switch between (src/core/mixVersions.ts). Absent is none. */
+  mixVersions?: MixVersion[];
+  /** The id of the version last saved or switched to. Absent is none. */
+  mixVersion?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** What a mix version keeps of a track: its mix, not its clips or what's done to its recordings. */
+export type TrackMix = Pick<Track, 'volume' | 'pan' | 'muted'> & Partial<Pick<Track, 'volumeLine' | 'effects' | 'effectOrder' | 'plugins' | 'songReverbSend' | 'duck'>>;
+
+/** The mix kept under a name (src/core/mixVersions.ts). */
+export interface MixVersion {
+  id: string;
+  name: string;
+  savedAt: string;
+  /** Each track's mix, by the track's id. */
+  tracks: Record<string, TrackMix>;
+  songReverb?: Song['songReverb'];
+  wholeMix?: Song['wholeMix'];
 }
 
 /** Something to work on in a song ("rushed the second chorus"), shown when it's played until it's fixed. */
