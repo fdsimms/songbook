@@ -1,15 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
-import { addTake, clipsUsingTake, layerAlongside } from '../../core/song';
+import { cleanedVersionStart } from '../../core/clean';
+import { addTake, clipsUsingTake, layerAlongside, layerInPlaceOf } from '../../core/song';
 import { PAD_SOURCE_SECONDS, SYNTH_VOICES, SYNTH_VOICE_LABEL, loudestMoment, padLengths, type SynthVoice } from '../../core/synth';
 import { formatTime } from '../../core/timeline';
-import type { Song, Take, TuneSettings } from '../../core/types';
+import type { CleanSettings, Song, Take, TuneSettings } from '../../core/types';
 import { PEAK_BUCKET } from '../../state/peaks';
 import type { Storage } from '../../state/storage';
 import { makePad, makeSynthVersion, synthRefusal, type MakeResult } from '../../state/synth';
+import { makeCleanedVersion } from '../../state/clean';
 import { makeTunedVersion, tuneUnavailable } from '../../state/tune';
 import { tuneRefusal, tunedTakeName, tunedVersionStart } from '../../core/tune';
+import { CleanedVersionForm } from './CleanUp';
 import { TuneControls } from './PitchCorrection';
 import { Body, Button, Segmented, Slider } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
@@ -23,24 +26,31 @@ const VOICE_HINT: Record<SynthVoice, string> = {
   warm: 'Three slightly detuned sawtooths that swell in and fade out slowly, like strings.',
 };
 
-type What = 'synth' | 'pad' | 'tune';
+type What = 'synth' | 'pad' | 'tune' | 'clean';
 
 type State =
   | { kind: 'idle' }
   | { kind: 'synth'; voice: SynthVoice }
   | { kind: 'pad'; at: number; length: number }
   | { kind: 'tune'; settings: TuneSettings }
+  | { kind: 'clean'; settings: CleanSettings; humSet: boolean }
   | { kind: 'busy'; what: What; done: number }
   | { kind: 'made'; take: Take; what: What; layered: boolean }
   | { kind: 'failed'; what: What; reason: string };
 
-const MAKING: Record<What, string> = { synth: 'Making the synth version', pad: 'Making the pad', tune: 'Making the tuned version' };
-const COULDNT: Record<What, string> = { synth: "Couldn't make the synth version.", pad: "Couldn't make the pad.", tune: "Couldn't make the tuned version." };
+const MAKING: Record<What, string> = { synth: 'Making the synth version', pad: 'Making the pad', tune: 'Making the tuned version', clean: 'Making the cleaned version' };
+const COULDNT: Record<What, string> = {
+  synth: "Couldn't make the synth version.",
+  pad: "Couldn't make the pad.",
+  tune: "Couldn't make the tuned version.",
+  clean: "Couldn't make the cleaned version.",
+};
 
 /**
- * "Make a synth version", "Make a pad" and "Make a tuned version" on an open take (src/core/synth.ts,
- * src/core/tune.ts): each makes a new take, newest at the top of the list. A synth or tuned version
- * lines up with the take, so when the take is in Layers it can go on a track beside it in one tap.
+ * "Make a synth version", "Make a pad", "Make a tuned version" and "Make a cleaned version" on an open
+ * take (src/core/synth.ts, src/core/tune.ts, src/core/clean.ts): each makes a new take, newest at the
+ * top of the list. A synth or tuned version lines up with the take, so when the take is in Layers it can
+ * go on a track beside it in one tap; a cleaned version can take its place there.
  */
 export function SynthVersion({
   song,
@@ -69,6 +79,7 @@ export function SynthVersion({
     },
     [],
   );
+  const setClean = useCallback((settings: CleanSettings, humSet: boolean) => setState({ kind: 'clean', settings, humSet }), []);
   const lengths = padLengths(song.bpm, song.beatsPerBar);
   const lastStart = Math.max(0, take.duration - PAD_SOURCE_SECONDS);
 
@@ -156,10 +167,27 @@ export function SynthVersion({
             <Button title="Cancel" kind="ghost" onPress={() => setState({ kind: 'idle' })} />
           </View>
           <Body soft>
-            Makes a new take, {tunedTakeName(take)}. {take.name} stays as it was. Tuned recordings are mono.
+            Makes a new take, {tunedTakeName(take)}. {take.name} stays as it was.
           </Body>
         </View>
       </View>
+    );
+  }
+
+  if (state.kind === 'clean') {
+    const settings = state.settings;
+    return (
+      <CleanedVersionForm
+        song={song}
+        take={take}
+        storage={storage}
+        disabled={disabled}
+        settings={settings}
+        humSet={state.humSet}
+        onChange={setClean}
+        onMake={() => storage && void run('clean', (p) => makeCleanedVersion(song, take, settings, storage, p))}
+        onCancel={() => setState({ kind: 'idle' })}
+      />
     );
   }
 
@@ -185,6 +213,16 @@ export function SynthVersion({
           onPress={() => setState({ kind: 'pad', at: Math.min(lastStart, loudestMoment(peaks, PEAK_BUCKET)), length: Math.min(1, lengths.length - 1) })}
         />
         <Button title="Make a tuned version" icon="tuningfork" disabled={!storage || disabled} onPress={() => setState({ kind: 'tune', settings: tunedVersionStart(song, take) })} />
+        <Button
+          title="Make a cleaned version"
+          icon="wand.and.stars"
+          disabled={!storage || disabled}
+          // A hum already set on a track that plays the take stands; otherwise the hum found is picked once it's heard.
+          onPress={() => {
+            const settings = cleanedVersionStart(song, take, null);
+            setState({ kind: 'clean', settings, humSet: settings.hum !== null });
+          }}
+        />
       </View>
       {state.kind === 'failed' ? (
         <Body soft>
@@ -193,16 +231,29 @@ export function SynthVersion({
       ) : null}
       {state.kind === 'made' ? <Body soft>Added {state.take.name} to the takes.</Body> : null}
       {inLayers && state.kind === 'made' && !state.layered ? (
-        <Button
-          title={`Add to Layers alongside ${take.name}`}
-          icon="square.stack.3d.up"
-          onPress={() => {
-            change((s) => layerAlongside(s, take.id, state.take.id, new Date()), { now: true });
-            setState({ ...state, layered: true });
-          }}
-        />
+        state.what === 'clean' ? (
+          <Button
+            title={`Use in Layers in place of ${take.name}`}
+            icon="square.stack.3d.up"
+            onPress={() => {
+              change((s) => layerInPlaceOf(s, take.id, state.take.id, new Date()), { now: true });
+              setState({ ...state, layered: true });
+            }}
+          />
+        ) : (
+          <Button
+            title={`Add to Layers alongside ${take.name}`}
+            icon="square.stack.3d.up"
+            onPress={() => {
+              change((s) => layerAlongside(s, take.id, state.take.id, new Date()), { now: true });
+              setState({ ...state, layered: true });
+            }}
+          />
+        )
       ) : null}
-      {state.kind === 'made' && state.layered ? <Body soft>Added to Layers on a new track, in time with {take.name}.</Body> : null}
+      {state.kind === 'made' && state.layered ? (
+        <Body soft>{state.what === 'clean' ? `${state.take.name} now plays in Layers in place of ${take.name}.` : `Added to Layers on a new track, in time with ${take.name}.`}</Body>
+      ) : null}
     </View>
   );
 }

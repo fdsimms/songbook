@@ -112,6 +112,8 @@ export function demoSong(now: Date): Song {
           gate: { on: true, below: -50 },
         },
         songReverbSend: 0.35,
+        // Clean up taking out its hiss and a 60 Hz hum (src/core/clean.ts); the web preview has no engine to clean with, so it plays as recorded.
+        clean: { on: true, hiss: 2, hum: 60 },
         // Pitch correction to G major (src/core/tune.ts); the web preview has no engine to tune with, so it plays as sung.
         tune: { ...tuneStart('G'), on: true },
         // Brought up past 0 dB, and up again for the chorus on its volume line (src/core/volume.ts).

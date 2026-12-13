@@ -1,6 +1,6 @@
 import { SongAudio } from '../../modules/song-audio';
 import { errorDetail } from '../core/failure';
-import { pcmFromBase64, pcmToBase64 } from '../core/pcm';
+import { joinChannels, pcmFromBase64, pcmToBase64 } from '../core/pcm';
 import {
   ANALYSIS_RATE,
   MAX_SYNTH_SECONDS,
@@ -92,11 +92,20 @@ export async function makePad(song: Song, take: Take, at: number, seconds: numbe
   }
 }
 
-/** `samples` written by the engine and moved into the song as a new take, with `note` saying where it came from. */
-export async function saveAsTake(song: Song, samples: Float32Array, name: string, note: string, storage: Storage): Promise<Take> {
+/** Samples at `OUTPUT_RATE`, one array or one per channel, written by the engine to a temporary file; returns its path. */
+export async function writeAudio(samples: Float32Array | readonly Float32Array[]): Promise<string> {
   const engine = SongAudio!;
-  const temp = await engine.writeSamples(pcmToBase64(samples), OUTPUT_RATE);
-  const made = await storage.library.importRecording(song.id, temp, samples.length / OUTPUT_RATE, name, new Date());
+  const channels = samples instanceof Float32Array ? [samples] : samples;
+  // Mono through the call every synth version has always used; two channels interleaved through the other.
+  if (channels.length === 1) return engine.writeSamples(pcmToBase64(channels[0]), OUTPUT_RATE);
+  return engine.writeChannels(pcmToBase64(joinChannels(channels)), OUTPUT_RATE, channels.length);
+}
+
+/** `samples` (one array, or one per channel) written by the engine and moved into the song as a new take, with `note` saying where it came from. */
+export async function saveAsTake(song: Song, samples: Float32Array | readonly Float32Array[], name: string, note: string, storage: Storage): Promise<Take> {
+  const length = samples instanceof Float32Array ? samples.length : samples[0].length;
+  const temp = await writeAudio(samples);
+  const made = await storage.library.importRecording(song.id, temp, length / OUTPUT_RATE, name, new Date());
   return { ...made, note };
 }
 

@@ -224,8 +224,17 @@ describe('moving the pitch', () => {
 
   it('pulls a sharp note onto pitch', () => {
     // 228 Hz is about 60 cents sharp of A3; A is in C major.
-    const out = run(tuneSamples(voice(228, 1, TUNE_ANALYSIS_RATE), TUNE_ANALYSIS_RATE, voice(228, 1, RATE), RATE, withStrength(settings(), 4)));
+    const [out] = run(tuneSamples(voice(228, 1, TUNE_ANALYSIS_RATE), TUNE_ANALYSIS_RATE, [voice(228, 1, RATE)], RATE, withStrength(settings(), 4)));
     expect(Math.abs(1200 * Math.log2(pitchIn(out, RATE, 0.6) / 220))).toBeLessThan(10);
+  });
+
+  it('tunes both channels of a stereo take the same way, keeping its left and right', () => {
+    // The same voice, louder on the left: tuned, both sides land on pitch and keep their levels.
+    const left = voice(228, 1, RATE);
+    const right = left.map((v) => v * 0.5);
+    const [l, r] = run(tuneSamples(voice(228, 1, TUNE_ANALYSIS_RATE), TUNE_ANALYSIS_RATE, [left, right], RATE, withStrength(settings(), 4)));
+    expect(Math.abs(1200 * Math.log2(pitchIn(l, RATE, 0.6) / 220))).toBeLessThan(10);
+    for (let i = 0; i < l.length; i += 997) expect(r[i]).toBeCloseTo(l[i] * 0.5, 4);
   });
 
   it('leaves a sine as loud as it was', () => {

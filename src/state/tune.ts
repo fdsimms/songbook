@@ -1,5 +1,5 @@
 import { SongAudio } from '../../modules/song-audio';
-import { pcmFromBase64 } from '../core/pcm';
+import { pcmFromBase64, splitChannels } from '../core/pcm';
 import { OUTPUT_RATE } from '../core/synth';
 import { TUNE_ANALYSIS_RATE, tuneRefusal, tuneSamples, tunedTakeName, tunedTakeNote } from '../core/tune';
 import type { Song, Take, TuneSettings } from '../core/types';
@@ -17,14 +17,14 @@ export function tuneUnavailable(): string | null {
   return SongAudio ? null : 'Pitch correction works in the iPhone and Mac app.';
 }
 
-/** The take's file tuned, at `OUTPUT_RATE`. Throws when stopped through `progress`, or when the engine fails. */
-export async function renderTuned(path: string, settings: TuneSettings, storage: Storage, progress: Progress): Promise<Float32Array> {
+/** The take's file tuned, at `OUTPUT_RATE`, one array per channel (two for a stereo file). Throws when stopped through `progress`, or when the engine fails. */
+export async function renderTuned(path: string, settings: TuneSettings, storage: Storage, progress: Progress): Promise<Float32Array[]> {
   const engine = SongAudio;
   if (!engine) throw new Error(tuneUnavailable()!);
   await storage.ensureDownloaded(path);
   const low = pcmFromBase64(await engine.readSamples(path, TUNE_ANALYSIS_RATE, 0, 0));
-  const full = pcmFromBase64(await engine.readSamples(path, OUTPUT_RATE, 0, 0));
-  return drive(tuneSamples(low, TUNE_ANALYSIS_RATE, full, OUTPUT_RATE, settings), progress, 0.05, 0.95);
+  const full = await engine.readChannels(path, OUTPUT_RATE, 0, 0);
+  return drive(tuneSamples(low, TUNE_ANALYSIS_RATE, splitChannels(pcmFromBase64(full.samples), full.channels), OUTPUT_RATE, settings), progress, 0.05, 0.95);
 }
 
 /** The take tuned with `settings`, as a new take as long as the take. */

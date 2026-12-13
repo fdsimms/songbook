@@ -8,6 +8,7 @@ import {
   exportFileName,
   isUntouched,
   layerAlongside,
+  layerInPlaceOf,
   newSong,
   nextTakeName,
   nextTrackName,
@@ -94,6 +95,29 @@ describe('layerAlongside', () => {
     const s = addTake(addTake(newSong('A', NOW), take('a'), NOW), take('b'), NOW);
     expect(layerAlongside(s, 'a', 'b', LATER)).toBe(s);
     expect(layerAlongside(s, 'a', 'gone', LATER)).toBe(s);
+  });
+});
+
+describe('layerInPlaceOf', () => {
+  it('plays the new take wherever the first one played, on the same tracks', () => {
+    let s = addTake(addTake(newSong('A', NOW), take('a'), NOW), take('b', 'Take 1 (cleaned)'), NOW);
+    s = addTrack(s, newTrack('Vocal', NOW), NOW);
+    const vocal = s.tracks[0].id;
+    s = addClip(s, vocal, { id: 'c1', takeId: 'a', start: 4, offset: 0, length: 8, fadeIn: 1 }, NOW);
+    s = addClip(s, vocal, { id: 'c2', takeId: 'x', start: 20, offset: 0, length: 2 }, NOW);
+    const out = layerInPlaceOf(s, 'a', 'b', LATER);
+    expect(out.tracks).toHaveLength(1);
+    expect(out.tracks[0].clips).toEqual([
+      { id: 'c1', takeId: 'b', start: 4, offset: 0, length: 8, fadeIn: 1 },
+      { id: 'c2', takeId: 'x', start: 20, offset: 0, length: 2 },
+    ]);
+    expect(out.updatedAt).toBe(LATER.toISOString());
+  });
+
+  it('changes nothing when the first take is not in Layers', () => {
+    const s = addTake(addTake(newSong('A', NOW), take('a'), NOW), take('b'), NOW);
+    expect(layerInPlaceOf(s, 'a', 'b', LATER)).toBe(s);
+    expect(layerInPlaceOf(takeToNewTrack(s, 'a', NOW), 'a', 'gone', LATER).tracks[0].clips[0].takeId).toBe('a');
   });
 });
 

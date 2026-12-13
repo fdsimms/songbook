@@ -10,6 +10,7 @@ import { sectionClipLength, sectionClipName, sectionClipSegments } from '../core
 import { nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { nativeWholeMix, type NativeWholeMix } from '../core/wholeMix';
 import { mixLength, mixOf, scheduleOf, songLength } from '../core/timeline';
+import { stillCleaning } from '../core/clean';
 import { stillTuning } from '../core/tune';
 import type { Section, Settings, Song, Take } from '../core/types';
 import { duckLevels } from './levels';
@@ -74,7 +75,7 @@ async function shareRendered(
 export async function shareMix(full: Song, storage: Storage, settings: Pick<Settings, 'mixLoudness' | 'mixLossless'>): Promise<MixShareResult> {
   const song = withoutReference(full);
   if (!SongAudio) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
-  const tuning = stillTuning(song);
+  const tuning = stillCleaning(song) ?? stillTuning(song);
   if (tuning) return { ok: false, reason: tuning };
   if (songLength(song) <= 0) return { ok: false, reason: 'There are no layers to mix yet. Record one, or add a take to Layers.' };
   const schedule = scheduleOf(song);
@@ -99,7 +100,7 @@ export async function shareMix(full: Song, storage: Storage, settings: Pick<Sett
 export async function shareSection(full: Song, section: Section, label: string, storage: Storage, settings: Pick<Settings, 'mixLoudness'>): Promise<MixShareResult> {
   const song = withoutReference(full);
   if (!SongAudio) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
-  const tuning = stillTuning(song);
+  const tuning = stillCleaning(song) ?? stillTuning(song);
   if (tuning) return { ok: false, reason: tuning };
   const schedule = scheduleOf(song);
   const segments = sectionClipSegments(schedule, section);
@@ -125,8 +126,8 @@ export async function shareStems(full: Song, storage: Storage, trackIds: readonl
   if (!engine || !files) return { ok: false, reason: 'Sharing tracks works in the iPhone and Mac app.' };
   const plan = stemsPlan(song, trackIds, sound, sound === 'mix' ? await duckLevels(song, storage) : {});
   if (!plan) return { ok: false, reason: 'Those tracks have nothing on them to share.' };
-  // As recorded leaves pitch correction out, so it needn't wait for it.
-  const tuning = sound === 'mix' ? stillTuning(song, trackIds) : null;
+  // As recorded leaves clean up and pitch correction out, so it needn't wait for them.
+  const tuning = sound === 'mix' ? (stillCleaning(song, trackIds) ?? stillTuning(song, trackIds)) : null;
   if (tuning) return { ok: false, reason: tuning };
   const k = kWeightingList(EXPORT_RATE);
   const paths: string[] = [];

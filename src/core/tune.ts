@@ -1,4 +1,5 @@
 import { isMinorKey, keySpelling, keyTonic, transposeChord } from './chords';
+import { cleanedSource } from './clean';
 import { hash } from './drums';
 import { detectPitch } from './tuner';
 import type { Song, Take, Track, TrackTune, TuneScale, TuneSettings } from './types';
@@ -401,13 +402,19 @@ function* part<T>(work: Generator<number, T>, from: number, to: number): Generat
 }
 
 /**
- * A take tuned: its pitch followed in `low` (at `lowRate`) and moved in `full` (at `rate`), the same
- * recording read at two rates. Yields how far along it is.
+ * A take tuned: its pitch followed in `low` (at `lowRate`, the channels mixed into one) and moved in
+ * each of `full`'s channels (at `rate`), the same recording read at two rates. Every channel is moved
+ * the same way at the same moments, since where `shiftPitch` lays each slice depends only on the pitch,
+ * so a stereo recording keeps its left and right. Yields how far along it is.
  */
-export function* tuneSamples(low: Float32Array, lowRate: number, full: Float32Array, rate: number, s: TuneSettings): Generator<number, Float32Array> {
+export function* tuneSamples(low: Float32Array, lowRate: number, full: readonly Float32Array[], rate: number, s: TuneSettings): Generator<number, Float32Array[]> {
   const pitch = yield* part(trackPitch(low, lowRate), 0, 0.5);
   const frameSeconds = TUNE_HOP / lowRate;
-  return yield* part(shiftPitch(full, rate, pitch, corrections(pitch, s, frameSeconds), frameSeconds), 0.5, 1);
+  const shift = corrections(pitch, s, frameSeconds);
+  const share = 0.5 / Math.max(1, full.length);
+  const out: Float32Array[] = [];
+  for (const [i, channel] of full.entries()) out.push(yield* part(shiftPitch(channel, rate, pitch, shift, frameSeconds), 0.5 + share * i, 0.5 + share * (i + 1)));
+  return out;
 }
 
 // ==== A tuned track ====
@@ -434,13 +441,18 @@ export function tuneRefusal(take: Pick<Take, 'name' | 'duration'>): string | nul
   return take.duration > MAX_TUNE_SECONDS ? `${take.name} is longer than ${MAX_TUNE_SECONDS / 60} minutes, the longest take pitch correction can tune.` : null;
 }
 
-/** The tuned copies a track with pitch correction on should play: one for each take its clips play, with the key it'd be made from. */
-export function tuneWork(song: Pick<Song, 'takes'>, track: Track): { take: Take; key: string }[] {
+/**
+ * The tuned copies a track with pitch correction on should play: one for each take its clips play, with
+ * the file it's tuned from (the cleaned copy while Clean up is on, `cleanedSource`) and the key it'd be
+ * made from. A take still being cleaned isn't listed until it's been cleaned.
+ */
+export function tuneWork(song: Pick<Song, 'takes'>, track: Track): { take: Take; file: string; key: string }[] {
   if (!track.tune?.on || !canTune(track)) return [];
   const ids = [...new Set(track.clips.map((c) => c.takeId))];
   return ids.flatMap((id) => {
     const take = song.takes.find((t) => t.id === id);
-    return take && !take.drums ? [{ take, key: tuneKey(take, track.tune!) }] : [];
+    const file = take && !take.drums ? cleanedSource(track, take) : null;
+    return take && file ? [{ take, file, key: tuneKey({ file }, track.tune!) }] : [];
   });
 }
 

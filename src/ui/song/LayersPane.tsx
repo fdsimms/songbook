@@ -24,6 +24,7 @@ import type { SFSymbol } from 'expo-symbols';
 import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TrackEffectsEditor } from './Effects';
+import { TrackCleanUp } from './CleanUp';
 import { TrackPitchCorrection } from './PitchCorrection';
 import { TrackPlugins, type PluginPlayback } from './Plugins';
 import { EffectOrder } from './EffectOrder';
@@ -32,6 +33,7 @@ import { TightenClip } from './Tighten';
 import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
 import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
+import { canClean } from '../../core/clean';
 import { canTune } from '../../core/tune';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { MixMeter, TrackMeter } from './LayerMeters';
@@ -960,6 +962,7 @@ function TrackPanel({
         first={
           <>
             <EffectOrder track={track} onChange={(effectOrder) => edit({ effectOrder })} />
+            {canClean(track) ? <TrackCleanUp song={song} track={track} storage={storage} onChange={(clean) => edit({ clean })} /> : null}
             {canTune(track) ? <TrackPitchCorrection track={track} songKey={songKey} onChange={(tune) => edit({ tune })} /> : null}
             <TrackPlugins song={song} track={track} storage={storage} change={change} playback={playback} />
           </>

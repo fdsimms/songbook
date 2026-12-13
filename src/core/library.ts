@@ -7,6 +7,7 @@ import { MIX_LOUDNESS, type MixLoudness } from './mixdown';
 import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './song';
 import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
+import { cleanedFile } from './clean';
 import { drumFile } from './drums';
 import { pluginStateFiles } from './plugins';
 import { tunedFile } from './tune';
@@ -334,6 +335,21 @@ export class Library {
   /** Removes tuned takes no track lists: made with settings since changed. Only when a song is opened, as `cleanDrums`. */
   async cleanTuned(song: Song): Promise<void> {
     await this.cleanMade(song.id, 'tuned', new Set(song.tracks.flatMap((t) => Object.values(t.tuned ?? {}).map((x) => x.file))));
+  }
+
+  /** Where a take cleaned as `key` says already is (`cleanedFile`), or null when it hasn't been made on this device or the other. */
+  async findCleaned(songId: string, key: string): Promise<string | null> {
+    return this.findMade(songId, (ext) => cleanedFile(key, ext));
+  }
+
+  /** Moves a cleaned take the engine wrote to `tempPath` into the song as `cleanedFile(key)`; returns that file. */
+  async importCleaned(songId: string, tempPath: string, key: string): Promise<string> {
+    return this.importMade(songId, tempPath, (ext) => cleanedFile(key, ext));
+  }
+
+  /** Removes cleaned takes no track lists: made with settings since changed. Only when a song is opened, as `cleanDrums`. */
+  async clearOldCleaned(song: Song): Promise<void> {
+    await this.cleanMade(song.id, 'cleaned', new Set(song.tracks.flatMap((t) => Object.values(t.cleaned ?? {}).map((x) => x.file))));
   }
 
   /** Moves a plugin's settings the engine wrote to `tempPath` into the song as `file` (`pluginStateFile`); returns that file. */

@@ -100,6 +100,14 @@ export interface Track {
   lanes?: Clip[];
   /** A Drums track's beats (src/core/drums.ts): its one clip is made from them, and nothing is recorded onto it. Absent is a track of recordings. */
   drums?: Drums;
+  /** Hiss and hum taken out of everything the track plays, before pitch correction (src/core/clean.ts). Absent is none. */
+  clean?: TrackClean;
+  /**
+   * The cleaned copy of each take the track plays, by the take's id: `key` says what it was made from
+   * (`cleanKey`), and `file` is where it is (`cleaned/<key>.m4a`). Played in the take's place, or tuned
+   * in its place, while `clean` is on. Absent is none made.
+   */
+  cleaned?: Record<string, { key: string; file: string }>;
   /** Pitch correction on everything the track plays (src/core/tune.ts). Absent is none. */
   tune?: TrackTune;
   /**
@@ -174,6 +182,21 @@ export interface TuneSettings {
 }
 
 export interface TrackTune extends TuneSettings {
+  on: boolean;
+}
+
+/** A mains hum's note: 60 Hz in North America, 50 Hz in most other places. */
+export type HumAt = 50 | 60;
+
+/** How a recording's hiss and hum are taken out, for a track or a cleaned version of a take (src/core/clean.ts). */
+export interface CleanSettings {
+  /** How much hiss is taken out: 0 (Off), 1 (Light), 2 (Medium) or 3 (Strong). */
+  hiss: number;
+  /** The hum's note, taken out with the notes above it; null leaves any hum alone. */
+  hum: HumAt | null;
+}
+
+export interface TrackClean extends CleanSettings {
   on: boolean;
 }
 

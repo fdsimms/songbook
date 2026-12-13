@@ -1175,11 +1175,24 @@ public class SongAudioModule: Module {
       try Self.readSamples(path: path, rate: rate, from: from, length: length)
     }
 
+    /// The same as `readSamples`, keeping a stereo file's two channels: `channels` is 1 or 2 (a file with
+    /// more is mixed to two), and `samples` interleaves them, left first. For tuning and cleaning a take
+    /// (src/state/tune.ts, src/state/clean.ts), so a stereo recording stays stereo.
+    AsyncFunction("readChannels") { (path: String, rate: Double, from: Double, length: Double) throws -> [String: Any] in
+      let channels = try Self.channelCount(path: path)
+      return ["channels": channels, "samples": try Self.readSamples(path: path, rate: rate, from: from, length: length, channels: channels)]
+    }
+
     /// Writes mono 16-bit little-endian PCM at `rate` (base64, as `readSamples` gives it) to a new
     /// temporary file the way a recording is written (lossless ALAC, or PCM .caf without the encoder),
     /// and returns its path, to be moved into the song like one (`Library.importRecording`).
     AsyncFunction("writeSamples") { (samples: String, rate: Double) throws -> String in
       try Self.writeSamples(samples, rate: rate)
+    }
+
+    /// `writeSamples` for 1 or 2 interleaved channels (as `readChannels` gives them).
+    AsyncFunction("writeChannels") { (samples: String, rate: Double, channels: Int) throws -> String in
+      try Self.writeSamples(samples, rate: rate, channels: channels)
     }
 
     /// Mixes the segments of the clips (with their fades, as `play` takes them) down to one stereo file
@@ -1962,15 +1975,23 @@ public class SongAudioModule: Module {
 
   // MARK: - Samples for TypeScript
 
-  static func readSamples(path: String, rate: Double, from: Double, length: Double) throws -> String {
+  /// How many channels `readChannels` gives for the file: 2 for stereo or more, 1 for mono.
+  static func channelCount(path: String) throws -> Int {
+    let source = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+    return source.processingFormat.channelCount >= 2 ? 2 : 1
+  }
+
+  static func readSamples(path: String, rate: Double, from: Double, length: Double, channels: Int = 1) throws -> String {
     let source = try AVAudioFile(forReading: URL(fileURLWithPath: path))
     let inFormat = source.processingFormat
+    let count = channels >= 2 ? 2 : 1
     guard rate > 0,
-          let outFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: rate, channels: 1, interleaved: true),
+          let outFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: rate, channels: AVAudioChannelCount(count), interleaved: true),
           let converter = AVAudioConverter(from: inFormat, to: outFormat) else { throw SamplesFailedException() }
-    // Mixes every channel into the one, rather than keeping only the first. Unconfirmed without a build
-    // that a converter mixes stereo down to mono this way; a mono recording (the iPhone's own) doesn't need it.
-    converter.downmix = true
+    // Mixes every channel into the ones asked for, rather than keeping only the first. Unconfirmed without a
+    // build that a converter mixes stereo down to mono this way; a mono recording (the iPhone's own) doesn't
+    // need it, and a stereo one read as two channels is copied as it is.
+    converter.downmix = inFormat.channelCount > AVAudioChannelCount(count)
     let first = max(0, min(source.length, AVAudioFramePosition(from * inFormat.sampleRate)))
     let end = length > 0 ? min(source.length, first + AVAudioFramePosition(length * inFormat.sampleRate)) : source.length
     source.framePosition = first
@@ -2013,8 +2034,9 @@ public class SongAudioModule: Module {
         if let error = error { throw error }
         throw SamplesFailedException()
       }
+      // Interleaved, so the one buffer holds every channel's samples, frame by frame.
       if outBuffer.frameLength > 0, let channel = outBuffer.int16ChannelData?[0] {
-        data.append(UnsafeBufferPointer(start: channel, count: Int(outBuffer.frameLength)))
+        data.append(UnsafeBufferPointer(start: channel, count: Int(outBuffer.frameLength) * count))
       }
       if status == .endOfStream || status == .inputRanDry { break }
     }
@@ -2022,22 +2044,23 @@ public class SongAudioModule: Module {
     return data.base64EncodedString()
   }
 
-  static func writeSamples(_ samples: String, rate: Double) throws -> String {
-    guard rate > 0, let data = Data(base64Encoded: samples), data.count >= 2,
-          let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false) else {
+  static func writeSamples(_ samples: String, rate: Double, channels: Int = 1) throws -> String {
+    let count = channels >= 2 ? 2 : 1
+    guard rate > 0, let data = Data(base64Encoded: samples), data.count >= 2 * count,
+          let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: AVAudioChannelCount(count), interleaved: false) else {
       throw SamplesFailedException()
     }
     let base = (NSTemporaryDirectory() as NSString).appendingPathComponent("synth-\(UUID().uuidString)")
     let lossless: [String: Any] = [
       AVFormatIDKey: kAudioFormatAppleLossless,
       AVSampleRateKey: rate,
-      AVNumberOfChannelsKey: 1,
+      AVNumberOfChannelsKey: count,
       AVEncoderBitDepthHintKey: 16,
     ]
     let pcm: [String: Any] = [
       AVFormatIDKey: kAudioFormatLinearPCM,
       AVSampleRateKey: rate,
-      AVNumberOfChannelsKey: 1,
+      AVNumberOfChannelsKey: count,
       AVLinearPCMBitDepthKey: 16,
       AVLinearPCMIsFloatKey: false,
       AVLinearPCMIsBigEndianKey: false,
@@ -2050,18 +2073,22 @@ public class SongAudioModule: Module {
       path = base + ".caf"
       file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: pcm, commonFormat: .pcmFormatFloat32, interleaved: false)
     }
-    let total = data.count / 2
+    // Frames, each `count` samples interleaved; the file's buffer keeps each channel apart.
+    let total = data.count / (2 * count)
     let chunk = 65536
-    guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(chunk)), let out = buffer.floatChannelData?[0] else {
+    guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(chunk)), let outs = buffer.floatChannelData else {
       throw SamplesFailedException()
     }
     try data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
       var at = 0
       while at < total {
         let frames = min(chunk, total - at)
-        for i in 0..<frames {
-          let s = Int16(littleEndian: raw.loadUnaligned(fromByteOffset: (at + i) * 2, as: Int16.self))
-          out[i] = Float(s) / 32768
+        for ch in 0..<count {
+          let out = outs[ch]
+          for i in 0..<frames {
+            let s = Int16(littleEndian: raw.loadUnaligned(fromByteOffset: ((at + i) * count + ch) * 2, as: Int16.self))
+            out[i] = Float(s) / 32768
+          }
         }
         buffer.frameLength = AVAudioFrameCount(frames)
         try file.write(from: buffer)

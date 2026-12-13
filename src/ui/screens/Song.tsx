@@ -10,6 +10,7 @@ import { useSong } from '../../state/useSong';
 import { isCover } from '../../core/cover';
 import { UNTITLED } from '../../core/song';
 import { useDrums } from '../../state/useDrums';
+import { useClean } from '../../state/useClean';
 import { useTune } from '../../state/useTune';
 import { usePluginFiles } from '../../state/plugins';
 import { useTransport } from '../../state/useTransport';
@@ -49,6 +50,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
   useDiscardUntouched(id, storage, flush, refresh);
   const transport = useTransport({ song, change, storage, settings });
   useDrums(song, change, storage, transport.mode !== 'stopped');
+  useClean(song, change, storage, transport.mode !== 'stopped');
   useTune(song, change, storage, transport.mode !== 'stopped');
   usePluginFiles(song, storage);
   const [tab, setTab] = useState<Tab>(startTab ?? 'lyrics');

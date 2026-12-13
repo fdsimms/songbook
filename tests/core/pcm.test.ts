@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pcmFromBase64, pcmToBase64 } from '../../src/core/pcm';
+import { joinChannels, mixChannels, pcmFromBase64, pcmToBase64, splitChannels } from '../../src/core/pcm';
 
 /** What Swift's `Data.base64EncodedString()` gives for these 16-bit little-endian samples. */
 function reference(samples: number[]): string {
@@ -37,5 +37,26 @@ describe('pcm', () => {
   it('reads an empty string as no samples and refuses what isn\'t base64', () => {
     expect(pcmFromBase64('')).toHaveLength(0);
     expect(() => pcmFromBase64('not*base64')).toThrow();
+  });
+});
+
+describe('channels', () => {
+  it('splits interleaved stereo into left and right, and joins them back', () => {
+    const both = new Float32Array([0.1, -0.1, 0.2, -0.2, 0.3, -0.3]);
+    const [l, r] = splitChannels(both, 2);
+    expect([...l]).toEqual([0.1, 0.2, 0.3].map((v) => Math.fround(v)));
+    expect([...r]).toEqual([-0.1, -0.2, -0.3].map((v) => Math.fround(v)));
+    expect([...joinChannels([l, r])]).toEqual([...both]);
+  });
+
+  it('leaves one channel as it is', () => {
+    const one = new Float32Array([0.5, 0.25]);
+    expect(splitChannels(one, 1)[0]).toBe(one);
+    expect(joinChannels([one])).toBe(one);
+    expect(mixChannels([one])).toBe(one);
+  });
+
+  it('mixes channels to their average', () => {
+    expect([...mixChannels([new Float32Array([1, 0.5]), new Float32Array([0, -0.5])])]).toEqual([0.5, 0]);
   });
 });
