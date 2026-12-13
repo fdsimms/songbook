@@ -1,3 +1,4 @@
+import { cleanActive } from './clean';
 import { effectsTail, nativeEffects, type NativeEffects } from './effects';
 import type { Clip, OutputKind, Settings, Song, Take, Track } from './types';
 import { nativePlugins, type NativePlugin } from './plugins';
@@ -95,10 +96,11 @@ export interface ScheduledClip {
 
 /**
  * The file a track plays for `take`: its tuned copy while pitch correction is on and one has been made
- * (src/core/tune.ts), or the take's own.
+ * (src/core/tune.ts, made from the cleaned copy while Clean up is on), else its cleaned copy while Clean
+ * up is on and one has been made (src/core/clean.ts), or the take's own.
  */
-export function playedFile(track: Pick<Track, 'tune' | 'tuned'>, take: Pick<Take, 'id' | 'file'>): string {
-  return (track.tune?.on && track.tuned?.[take.id]?.file) || take.file;
+export function playedFile(track: Pick<Track, 'tune' | 'tuned' | 'clean' | 'cleaned' | 'drums' | 'reference'>, take: Pick<Take, 'id' | 'file'>): string {
+  return (track.tune?.on && track.tuned?.[take.id]?.file) || (cleanActive(track) && track.cleaned?.[take.id]?.file) || take.file;
 }
 
 export function scheduleOf(song: Song): ScheduledClip[] {

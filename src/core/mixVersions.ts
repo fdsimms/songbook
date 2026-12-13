@@ -1,0 +1,177 @@
+import { parseDuck } from './duck';
+import { parseEffectOrder } from './effectOrder';
+import { parseEffects } from './effects';
+import { newId } from './id';
+import { parsePlugins } from './plugins';
+import { parseSend, parseSongReverb } from './songReverb';
+import type { MixVersion, Song, Track, TrackMix } from './types';
+import { MOST_VOLUME, parseVolumeLine } from './volume';
+import { parseWholeMix } from './wholeMix';
+
+/**
+ * Mix versions: the mix kept under a name ("Louder vocal") so another can be tried and the two
+ * compared by switching between them while the song plays (src/ui/song/MixVersions.tsx).
+ *
+ * A version holds every track's mix (`TrackMix`: volume, pan, mute, volume line, effects, their order,
+ * plugins, the song reverb send and ducking) and the song reverb and whole mix. Not the arrangement
+ * (clips and their volumes), nor what's done to the recordings (Clean up, pitch correction), nor solo,
+ * which is for listening. Switching is an ordinary change to the song, so undo goes back.
+ *
+ * `Song.mixVersion` names the version last saved or switched to; `mixChanged` says whether the mix has
+ * moved on since.
+ */
+
+/** The fields of a track a version holds, in the order they're kept. */
+const MIX_FIELDS = ['volume', 'pan', 'muted', 'volumeLine', 'effects', 'effectOrder', 'plugins', 'songReverbSend', 'duck'] as const;
+
+/** A track's mix as a version keeps it: only the fields it has. */
+export function trackMixOf(track: Track): TrackMix {
+  const out: Record<string, unknown> = {};
+  for (const key of MIX_FIELDS) if (track[key] !== undefined) out[key] = track[key];
+  return out as unknown as TrackMix;
+}
+
+/** The song's mix as it is now, as a version would keep it (without its name). */
+export function songMixOf(song: Song): Pick<MixVersion, 'tracks' | 'songReverb' | 'wholeMix'> {
+  // Reference tracks (a cover's original) play the same in every mix, so they're left out.
+  const tracks: Record<string, TrackMix> = {};
+  for (const t of song.tracks) if (!t.reference) tracks[t.id] = trackMixOf(t);
+  return { tracks, ...(song.songReverb ? { songReverb: song.songReverb } : {}), ...(song.wholeMix ? { wholeMix: song.wholeMix } : {}) };
+}
+
+export function mixVersionsOf(song: Pick<Song, 'mixVersions'>): MixVersion[] {
+  return song.mixVersions ?? [];
+}
+
+/** The version the mix was last saved as or switched to, while it's still there; null when none. */
+export function currentMixVersion(song: Pick<Song, 'mixVersions' | 'mixVersion'>): MixVersion | null {
+  return mixVersionsOf(song).find((v) => v.id === song.mixVersion) ?? null;
+}
+
+/** The name a new version gets: "Mix 1", "Mix 2" and so on, past any already used. */
+export function nextMixName(song: Pick<Song, 'mixVersions'>): string {
+  const used = new Set(mixVersionsOf(song).map((v) => v.name.trim().toLowerCase()));
+  for (let n = mixVersionsOf(song).length + 1; ; n++) if (!used.has(`mix ${n}`)) return `Mix ${n}`;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Whether the mix has changed since `version` was saved: a track's mix differs, a track has been
+ * added since, or the song reverb or the whole mix differs. A track deleted since doesn't count.
+ */
+export function mixChanged(song: Song, version: MixVersion): boolean {
+  const now = songMixOf(song);
+  for (const [id, mix] of Object.entries(now.tracks)) if (!version.tracks[id] || !same(trackMixOrdered(mix), trackMixOrdered(version.tracks[id]))) return true;
+  return !same(now.songReverb, version.songReverb) || !same(now.wholeMix, version.wholeMix);
+}
+
+/** A track's mix with its fields in one order, so two the same compare the same however they were read. */
+function trackMixOrdered(mix: TrackMix): unknown[] {
+  return MIX_FIELDS.map((k) => mix[k] ?? null);
+}
+
+const touched = (song: Song, now: Date): Song => ({ ...song, updatedAt: now.toISOString() });
+
+/** The song with its mix as it is now saved as a new version named `name` (`nextMixName` when blank), which becomes the current one. */
+export function saveMixVersion(song: Song, name: string, now: Date): Song {
+  const version: MixVersion = { id: newId(now), name: name.trim() || nextMixName(song), savedAt: now.toISOString(), ...songMixOf(song) };
+  return touched({ ...song, mixVersions: [...mixVersionsOf(song), version], mixVersion: version.id }, now);
+}
+
+/** The song with `id` holding the mix as it is now (keeping its name), as the current version. */
+export function updateMixVersion(song: Song, id: string, now: Date): Song {
+  if (!mixVersionsOf(song).some((v) => v.id === id)) return song;
+  const mixVersions = mixVersionsOf(song).map((v) => (v.id === id ? { id: v.id, name: v.name, savedAt: now.toISOString(), ...songMixOf(song) } : v));
+  return touched({ ...song, mixVersions, mixVersion: id }, now);
+}
+
+/** The song with the version's name changed; unchanged for a blank name. */
+export function renameMixVersion(song: Song, id: string, name: string, now: Date): Song {
+  if (!name.trim() || !mixVersionsOf(song).some((v) => v.id === id)) return song;
+  return touched({ ...song, mixVersions: mixVersionsOf(song).map((v) => (v.id === id ? { ...v, name: name.trim() } : v)) }, now);
+}
+
+/** The song without the version. The mix itself is left as it is. */
+export function deleteMixVersion(song: Song, id: string, now: Date): Song {
+  const left = mixVersionsOf(song).filter((v) => v.id !== id);
+  if (left.length === mixVersionsOf(song).length) return song;
+  const { mixVersions: _v, mixVersion, ...rest } = song;
+  return touched({ ...rest, ...(left.length > 0 ? { mixVersions: left } : {}), ...(mixVersion && mixVersion !== id ? { mixVersion } : {}) }, now);
+}
+
+/**
+ * The song playing the version's mix: each track it has a mix for takes it (fields the version doesn't
+ * have are cleared), and so do the song reverb and whole mix. A track added since keeps its own mix.
+ */
+export function switchMixVersion(song: Song, id: string, now: Date): Song {
+  const version = mixVersionsOf(song).find((v) => v.id === id);
+  if (!version) return song;
+  const tracks = song.tracks.map((t) => {
+    const mix = version.tracks[t.id];
+    if (!mix || t.reference) return t;
+    const next: Record<string, unknown> = { ...t };
+    for (const key of MIX_FIELDS) {
+      if (mix[key] === undefined) delete next[key];
+      else next[key] = mix[key];
+    }
+    return next as unknown as Track;
+  });
+  const { songReverb: _r, wholeMix: _w, ...rest } = song;
+  return touched(
+    { ...rest, tracks, ...(version.songReverb ? { songReverb: version.songReverb } : {}), ...(version.wholeMix ? { wholeMix: version.wholeMix } : {}), mixVersion: id },
+    now,
+  );
+}
+
+/** Every track mix the versions keep, for the plugin settings files they still need (`Library.cleanPluginStates`). */
+export function versionTrackMixes(song: Pick<Song, 'mixVersions'>): TrackMix[] {
+  return mixVersionsOf(song).flatMap((v) => Object.values(v.tracks));
+}
+
+// ==== Reading a song file ====
+
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+
+function parseTrackMix(raw: unknown): TrackMix {
+  const t = obj(raw);
+  const volumeLine = parseVolumeLine(t.volumeLine);
+  const effectOrder = parseEffectOrder(t.effectOrder);
+  const plugins = parsePlugins(t.plugins);
+  const duck = parseDuck(t.duck);
+  return {
+    volume: Math.min(MOST_VOLUME, Math.max(0, num(t.volume, 1))),
+    pan: Math.min(1, Math.max(-1, num(t.pan, 0))),
+    muted: t.muted === true,
+    ...(volumeLine ? { volumeLine } : {}),
+    ...(t.effects !== undefined ? { effects: parseEffects(t.effects) } : {}),
+    ...(effectOrder ? { effectOrder } : {}),
+    ...(plugins ? { plugins } : {}),
+    ...parseSend(t.songReverbSend),
+    ...(duck ? { duck } : {}),
+  };
+}
+
+/** A song's mix versions as read from its file: only ones with an id and a name; undefined when none. */
+export function parseMixVersions(raw: unknown): MixVersion[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: MixVersion[] = [];
+  for (const item of raw) {
+    const v = obj(item);
+    if (typeof v.id !== 'string' || !v.id || typeof v.name !== 'string' || !v.name.trim() || out.some((x) => x.id === v.id)) continue;
+    const tracks: Record<string, TrackMix> = {};
+    for (const [id, mix] of Object.entries(obj(v.tracks))) tracks[id] = parseTrackMix(mix);
+    const songReverb = parseSongReverb(v.songReverb);
+    const wholeMix = parseWholeMix(v.wholeMix);
+    out.push({
+      id: v.id,
+      name: v.name.trim(),
+      savedAt: typeof v.savedAt === 'string' ? v.savedAt : new Date(0).toISOString(),
+      tracks,
+      ...(songReverb ? { songReverb } : {}),
+      ...(wholeMix ? { wholeMix } : {}),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}

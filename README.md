@@ -85,13 +85,25 @@ synth.
   phone, and the track is made again in the background whenever a beat, the tempo or the song's
   length changes, so it mixes, shares and merges like any recording. While you record a layer, the
   beat goes on for a minute past the end of the song, so you can play on. It needs a tempo.
+- **Clean up**: take out a recording's steady background hiss and a 50 or 60 Hz mains hum (from a
+  cable, an amp or lights). Hiss goes from Light to Strong; the noise is learned from the quietest parts
+  of the recording, and the hum found there is shown. Turn it on first in a track's effects, before
+  pitch correction, and everything on it is cleaned in the background and played cleaned, in Share mix
+  and Merge tracks as well (stems "As recorded" leave it out). Or make a cleaned version of one take, as
+  a new take, from the Takes tab, and put it in Layers in place of the original. A stereo recording
+  stays stereo.
+- **Mix versions**: keep the mix under a name ("Louder vocal"), try another, and switch between them
+  while the song plays to hear which is better. A version keeps every track's volume, pan, mute,
+  volume line, effects and plugins, with the song reverb and the whole mix, but not the clips or Clean
+  up and pitch correction. Update keeps a change in the version playing; undo goes back after a
+  switch. In Layers, beside Whole mix and Compare.
 - **Pitch correction**: pull each sung note toward the nearest note of a key: major, minor, major or
   minor pentatonic, blues, the modes (Dorian, Phrygian, Lydian, Mixolydian, Locrian), or all twelve
   notes. Simple has one Strength slider from Natural (slides and vibrato left alone, long notes
   steadied) to Robot (every note snapped at once); Detailed has Speed and Amount. Turn it on as the
   first effect on a track, and everything on it, new recordings too, is tuned in the background and
   played tuned, in Share mix and Merge tracks as well (stems "As recorded" leave it out). Or make a
-  tuned version of one take, as a new take, from the Takes tab. Tuned recordings are mono.
+  tuned version of one take, as a new take, from the Takes tab. A stereo recording stays stereo.
 - **Plugins**: put a track through effect plugins from other apps (Audio Units, the kind GarageBand
   lists), such as an amp sim for a guitar recorded clean from an interface. A new one plays after the
   plugins already there and before the track's own EQ and the rest, and the Order list moves it.

@@ -120,6 +120,13 @@ export interface SongAudioNative {
   /** Writes base64 16-bit mono PCM at `rate` to a new temporary file, as a recording is written; returns its path. */
   writeSamples(samples: string, rate: number): Promise<string>;
   /**
+   * `readSamples` keeping a stereo file's two channels: `channels` is 1 or 2, and `samples` interleaves
+   * them, left first (src/core/pcm.ts `splitChannels`). A file with more than two is mixed to two.
+   */
+  readChannels(path: string, rate: number, from: number, length: number): Promise<{ channels: number; samples: string }>;
+  /** `writeSamples` for `channels` (1 or 2) interleaved channels, as `readChannels` gives them. */
+  writeChannels(samples: string, rate: number, channels: number): Promise<string>;
+  /**
    * Mixes the segments of the clips into `<temp>/Exports/<name>` and returns its path, with what was
    * written measured (`measure`). `master` is the gain and limiter on the whole mix (src/core/mixdown.ts
    * `masterPlan`). `format`: AAC or ALAC in an .m4a, or 32-bit float WAV (stems, which can't clip).

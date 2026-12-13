@@ -67,7 +67,7 @@ function mergeFields<T extends object>(base: T, ours: T, theirs: T, skip: (keyof
 }
 
 export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
-  const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'sections', 'alternates', 'recall', 'deletedTakes', 'workOn', 'updatedAt']);
+  const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'sections', 'alternates', 'recall', 'deletedTakes', 'workOn', 'mixVersions', 'updatedAt']);
   merged.sections = mergeList(base.sections, ours.sections, theirs.sections, (b, o, t) => mergeFields(b, o, t, []));
   const alternates = mergeList(base.alternates ?? [], ours.alternates ?? [], theirs.alternates ?? [], (b, o, t) => mergeFields(b, o, t, []));
   if (alternates.length > 0) merged.alternates = alternates;
@@ -76,6 +76,15 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   const workOn = mergeList(base.workOn ?? [], ours.workOn ?? [], theirs.workOn ?? [], (b, o, t) => mergeFields(b, o, t, []));
   if (workOn.length > 0) merged.workOn = workOn;
   else delete merged.workOn;
+  // Mix versions saved on both devices are both kept; one updated on each keeps the newer save.
+  const mixVersions = mergeList(base.mixVersions ?? [], ours.mixVersions ?? [], theirs.mixVersions ?? [], (b, o, t) => {
+    const named = mergeFields(b, o, t, ['tracks', 'songReverb', 'wholeMix', 'savedAt']);
+    const mix = o.savedAt >= t.savedAt ? o : t;
+    const { tracks: _t, songReverb: _r, wholeMix: _w, ...rest } = named;
+    return { ...rest, savedAt: mix.savedAt, tracks: mix.tracks, ...(mix.songReverb ? { songReverb: mix.songReverb } : {}), ...(mix.wholeMix ? { wholeMix: mix.wholeMix } : {}) };
+  });
+  if (mixVersions.length > 0) merged.mixVersions = mixVersions;
+  else delete merged.mixVersions;
   // Lines practiced on both devices: each keeps whichever answer was given last.
   const theirRecall = new Map((theirs.recall ?? []).map((r) => [r.id, r]));
   const recall = mergeList(base.recall ?? [], ours.recall ?? [], theirs.recall ?? [], (_b, o) => o).map((r) => {
@@ -191,6 +200,7 @@ export function mergeConflict(a: Song, b: Song): Song {
     recall: [],
     deletedTakes: [],
     workOn: [],
+    mixVersions: [],
   };
   const merged = mergeSong(base, newer, older);
   if (older.lyrics.trim() && older.lyrics !== newer.lyrics && !merged.notes.includes(older.lyrics)) {

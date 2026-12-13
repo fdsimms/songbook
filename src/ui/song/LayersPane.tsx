@@ -14,6 +14,7 @@ import { MergePanel } from './MergePanel';
 import { SharePanel } from './SharePanel';
 import { SONG_REVERB_H, SongReverbHeader, SongReverbLane, SongReverbPanel } from './SongReverbPanel';
 import { WholeMixHeader, WholeMixLane, WholeMixPanel } from './WholeMixPanel';
+import { MixVersionsHeader, MixVersionsLane, MixVersionsPanel } from './MixVersions';
 import { ABButton, CompareHeader, CompareLane, ComparePanel, HearingReference } from './ComparePanel';
 import { VolumeControls, VolumeLineLane, withPointAdded } from './VolumeLine';
 import { useKeyCommands } from '../../state/keyCommands';
@@ -24,6 +25,7 @@ import type { SFSymbol } from 'expo-symbols';
 import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TrackEffectsEditor } from './Effects';
+import { TrackCleanUp } from './CleanUp';
 import { TrackPitchCorrection } from './PitchCorrection';
 import { TrackPlugins, type PluginPlayback } from './Plugins';
 import { EffectOrder } from './EffectOrder';
@@ -32,6 +34,7 @@ import { TightenClip } from './Tighten';
 import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
 import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
+import { canClean } from '../../core/clean';
 import { canTune } from '../../core/tune';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { MixMeter, TrackMeter } from './LayerMeters';
@@ -55,6 +58,7 @@ type Selection =
   | { kind: 'songReverb' }
   | { kind: 'wholeMix' }
   | { kind: 'compare' }
+  | { kind: 'mixVersions' }
   | null;
 
 const HEADER_W = 132;
@@ -145,6 +149,10 @@ export function LayersPane({
 
   function toggleCompare() {
     setSelection(selection?.kind === 'compare' ? null : { kind: 'compare' });
+  }
+
+  function toggleMixVersions() {
+    setSelection(selection?.kind === 'mixVersions' ? null : { kind: 'mixVersions' });
   }
 
   function startRecording() {
@@ -251,6 +259,7 @@ export function LayersPane({
             {song.tracks.length > 0 ? <SongReverbHeader selected={selection?.kind === 'songReverb'} onPress={toggleSongReverb} /> : null}
             {song.tracks.length > 0 ? <WholeMixHeader selected={selection?.kind === 'wholeMix'} onPress={toggleWholeMix} /> : null}
             {song.tracks.length > 0 ? <CompareHeader selected={selection?.kind === 'compare'} onPress={toggleCompare} /> : null}
+            {song.tracks.length > 0 ? <MixVersionsHeader selected={selection?.kind === 'mixVersions'} onPress={toggleMixVersions} /> : null}
           </View>
 
           <ScrollView
@@ -350,6 +359,7 @@ export function LayersPane({
               {song.tracks.length > 0 ? <SongReverbLane song={song} width={width} onPress={toggleSongReverb} /> : null}
               {song.tracks.length > 0 ? <WholeMixLane song={song} width={width} onPress={toggleWholeMix} /> : null}
               {song.tracks.length > 0 ? <CompareLane song={song} comparing={transport.comparing} width={width} onPress={toggleCompare} /> : null}
+              {song.tracks.length > 0 ? <MixVersionsLane song={song} width={width} onPress={toggleMixVersions} /> : null}
               <View
                 pointerEvents="none"
                 style={{ position: 'absolute', top: 0, bottom: song.tracks.length > 0 ? 2 * SONG_REVERB_H : 0, left: transport.position * pps - 1, width: 2, backgroundColor: c.playhead }}
@@ -404,6 +414,8 @@ export function LayersPane({
             <WholeMixPanel song={song} change={change} mono={transport.mono} onMono={transport.setMono} playing={songPlaying} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'compare' ? (
             <ComparePanel song={song} storage={storage} change={change} transport={transport} playing={songPlaying} disabled={recording} onDone={() => setSelection(null)} />
+          ) : selection?.kind === 'mixVersions' ? (
+            <MixVersionsPanel song={song} change={change} disabled={recording} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'merge' ? (
             <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
           ) : selectedSection ? (
@@ -960,6 +972,7 @@ function TrackPanel({
         first={
           <>
             <EffectOrder track={track} onChange={(effectOrder) => edit({ effectOrder })} />
+            {canClean(track) ? <TrackCleanUp song={song} track={track} storage={storage} onChange={(clean) => edit({ clean })} /> : null}
             {canTune(track) ? <TrackPitchCorrection track={track} songKey={songKey} onChange={(tune) => edit({ tune })} /> : null}
             <TrackPlugins song={song} track={track} storage={storage} change={change} playback={playback} />
           </>

@@ -7,6 +7,7 @@ import { lineKey } from '../core/alternates';
 import { markUsed, newScrap, type Scrap } from '../core/scraps';
 import { newSetlist } from '../core/setlist';
 import { PUNCH_FADE } from '../core/punch';
+import { saveMixVersion } from '../core/mixVersions';
 import { newSong } from '../core/song';
 import { tuneStart } from '../core/tune';
 import type { InputInfo } from '../core/recordingInput';
@@ -34,7 +35,7 @@ export function demoSong(now: Date): Song {
     starred,
     note: id === 'guitar' ? 'The keeper. Capo on 2.' : id === 'synth' ? 'Made from Guitar, verse and chorus with the Warm sound.' : '',
   });
-  return withDemoDrums({
+  return withDemoMixVersions(withDemoDrums({
     ...song,
     status: 'writing',
     // A color picked in Song details; Late Train keeps the one its id gives.
@@ -112,6 +113,8 @@ export function demoSong(now: Date): Song {
           gate: { on: true, below: -50 },
         },
         songReverbSend: 0.35,
+        // Clean up taking out its hiss and a 60 Hz hum (src/core/clean.ts); the web preview has no engine to clean with, so it plays as recorded.
+        clean: { on: true, hiss: 2, hum: 60 },
         // Pitch correction to G major (src/core/tune.ts); the web preview has no engine to tune with, so it plays as sung.
         tune: { ...tuneStart('G'), on: true },
         // Brought up past 0 dB, and up again for the chorus on its volume line (src/core/volume.ts).
@@ -147,7 +150,13 @@ export function demoSong(now: Date): Song {
       { id: 'w2', text: 'Capo on 2 sounds better live than on 4.', addedAt: daysAgo(now, 17), fixedAt: daysAgo(now, 9) },
       { id: 'w3', text: 'Rushed the second chorus. Count it in at 88.', addedAt: daysAgo(now, 2) },
     ],
-  }, now);
+  }, now), now);
+}
+
+/** Two mix versions (src/core/mixVersions.ts): yesterday's "First mix" with the Vocal at 0 dB, and "Louder vocal", the mix playing now. */
+function withDemoMixVersions(song: Song, now: Date): Song {
+  const first = saveMixVersion({ ...song, tracks: song.tracks.map((t) => (t.id === 't2' ? { ...t, volume: 1 } : t)) }, 'First mix', new Date(daysAgo(now, 1)));
+  return { ...saveMixVersion({ ...first, tracks: song.tracks }, 'Louder vocal', now), updatedAt: song.updatedAt };
 }
 
 /** A Drums track (src/core/drums.ts): a rock beat with a fill into the chorus, and a pop beat for the chorus. Placed as if made, with no audio behind it. */

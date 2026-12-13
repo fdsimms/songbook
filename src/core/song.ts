@@ -5,11 +5,13 @@ import { parseDrums, withoutUnusedDrums } from './drums';
 import { parsePlugins } from './plugins';
 import { parseEffectOrder } from './effectOrder';
 import { parseDuck } from './duck';
+import { parseClean, parseCleaned } from './clean';
 import { parseTune, parseTuned } from './tune';
 import { parseEffects } from './effects';
 import { isSongColorKey, songColorOf } from './songColor';
 import { parseSend, parseSongReverb } from './songReverb';
 import { parseWholeMix } from './wholeMix';
+import { parseMixVersions } from './mixVersions';
 import { MIN_CLIP, setClipDb } from './timeline';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
@@ -120,7 +122,7 @@ export function addTrack(song: Song, track: Track, now: Date): Song {
 export function editTrack(
   song: Song,
   trackId: string,
-  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'songReverbSend' | 'tune' | 'plugins' | 'effectOrder' | 'duck'>>,
+  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'songReverbSend' | 'clean' | 'tune' | 'plugins' | 'effectOrder' | 'duck'>>,
   now: Date,
 ): Song {
   return touched(
@@ -178,6 +180,20 @@ export function layerAlongside(song: Song, fromTakeId: string, toTakeId: string,
   const track = newTrack(to.name, now);
   track.clips = clips;
   return addTrack(song, track, now);
+}
+
+/**
+ * Plays a take in Layers wherever another take plays, with the same timing: every clip that plays
+ * `fromTakeId` plays `toTakeId` instead, on the same track. For a cleaned version, which lines up with
+ * the take it was made from and replaces it. Unchanged when the first take isn't in Layers.
+ */
+export function layerInPlaceOf(song: Song, fromTakeId: string, toTakeId: string, now: Date): Song {
+  const to = song.takes.find((t) => t.id === toTakeId);
+  if (!to || !song.tracks.some((t) => t.clips.some((c) => c.takeId === fromTakeId))) return song;
+  const swapped = (c: Clip): Clip =>
+    // A clip that starts past the new take's end is left as it was, as `layerAlongside` leaves it out.
+    c.takeId !== fromTakeId || c.offset >= to.duration - MIN_CLIP ? c : { ...c, takeId: toTakeId, length: Math.min(c.length, to.duration - c.offset) };
+  return touched({ ...song, tracks: song.tracks.map((t) => ({ ...t, clips: t.clips.map(swapped) })) }, now);
 }
 
 export function addClip(song: Song, trackId: string, clip: Clip, now: Date): Song {
@@ -392,6 +408,8 @@ export function parseSong(text: string): Song {
       ...parseSend(t.songReverbSend),
       ...parseLanes(t.lanes, keptTakeIds),
       ...(parseDrums(t.drums) ? { drums: parseDrums(t.drums)! } : {}),
+      ...(parseClean(t.clean) ? { clean: parseClean(t.clean)! } : {}),
+      ...(parseCleaned(t.cleaned) ? { cleaned: parseCleaned(t.cleaned)! } : {}),
       ...(parseTune(t.tune) ? { tune: parseTune(t.tune)! } : {}),
       ...(parseTuned(t.tuned) ? { tuned: parseTuned(t.tuned)! } : {}),
       ...(parsePlugins(t.plugins) ? { plugins: parsePlugins(t.plugins)! } : {}),
@@ -429,6 +447,8 @@ export function parseSong(text: string): Song {
     ...workOnOf(raw.workOn, created),
     ...(parseSongReverb(raw.songReverb) ? { songReverb: parseSongReverb(raw.songReverb) } : {}),
     ...(parseWholeMix(raw.wholeMix) ? { wholeMix: parseWholeMix(raw.wholeMix) } : {}),
+    ...(parseMixVersions(raw.mixVersions) ? { mixVersions: parseMixVersions(raw.mixVersions) } : {}),
+    ...(typeof raw.mixVersion === 'string' && raw.mixVersion ? { mixVersion: raw.mixVersion } : {}),
     createdAt: created,
     updatedAt: str(raw.updatedAt, created),
   };

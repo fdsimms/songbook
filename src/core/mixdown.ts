@@ -152,14 +152,14 @@ export interface StemPlan {
  * solo don't apply: these tracks were picked. Reference tracks are left out. Null when none of them has a clip.
  * As mixed, each stem has its share of the song reverb in it, so the stems add up to the mix, and the
  * whole mix's EQ (not its Glue: src/core/wholeMix.ts `WholeMixUse`). As
- * recorded, each is without volume, pan, effects, plugins or pitch correction.
+ * recorded, each is without volume, pan, effects, plugins, clean up or pitch correction.
  */
 export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSound, levels: Levels): { stems: StemPlan[]; length: number; songReverb: NativeSongReverb; wholeMix: NativeWholeMix } | null {
   // A reference (a cover's original recording) never leaves the app (src/core/cover.ts).
   const chosen = song.tracks.filter((t) => trackIds.includes(t.id) && t.clips.length > 0 && !t.reference);
   if (chosen.length === 0) return null;
-  // As recorded is without pitch correction too: each track plays its takes' own files.
-  const schedule = scheduleOf(sound === 'mix' ? song : { ...song, tracks: song.tracks.map((t) => (t.tune ? { ...t, tune: { ...t.tune, on: false } } : t)) });
+  // As recorded is without clean up and pitch correction too: each track plays its takes' own files.
+  const schedule = scheduleOf(sound === 'mix' ? song : { ...song, tracks: song.tracks.map((t) => ({ ...t, ...(t.tune ? { tune: { ...t.tune, on: false } } : {}), ...(t.clean ? { clean: { ...t.clean, on: false } } : {}) })) });
   let length = songLength(song);
   // Dips from the whole song: a track turned down under one that isn't a stem still is, so the stems add up to the mix.
   const lines = sound === 'mix' ? trackLines(song, schedule, levels) : {};

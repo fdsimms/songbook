@@ -114,6 +114,22 @@ describe('Library', () => {
     expect(await lib.findTuned(song.id, 'def')).toBe('tuned/def.caf');
   });
 
+  it('keeps cleaned takes in their own folder, finds them by key and clears out ones no track plays', async () => {
+    const { lib, files } = setup();
+    const song = await lib.saveSong(newSong('Song', NOW), null);
+    expect(await lib.findCleaned(song.id, 'abc')).toBeNull();
+    await files.writeText('/tmp/cleaned-1.m4a', 'cleaned');
+    expect(await lib.importCleaned(song.id, '/tmp/cleaned-1.m4a', 'abc')).toBe('cleaned/abc.m4a');
+    expect(await lib.findCleaned(song.id, 'abc')).toBe('cleaned/abc.m4a');
+    await files.writeText('/tmp/cleaned-2.caf', 'cleaned again');
+    const kept = await lib.importCleaned(song.id, '/tmp/cleaned-2.caf', 'def');
+    expect(await lib.strayRecordings(song)).toEqual([]);
+    const track = { ...newTrack('Vocal', NOW), cleaned: { t1: { key: 'def', file: kept } } };
+    await lib.clearOldCleaned(addTrack(song, track, NOW));
+    expect(await lib.findCleaned(song.id, 'abc')).toBeNull();
+    expect(await lib.findCleaned(song.id, 'def')).toBe('cleaned/def.caf');
+  });
+
   it('keeps plugin settings in their own folder and clears out ones no track uses', async () => {
     const { lib, files } = setup();
     const song = await lib.saveSong(newSong('Song', NOW), null);

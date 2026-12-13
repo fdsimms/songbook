@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { errorDetail } from '../core/failure';
-import { pcmToBase64 } from '../core/pcm';
-import { OUTPUT_RATE } from '../core/synth';
 import { placeTuned, tuneRefusal, tuneWork } from '../core/tune';
 import type { Song } from '../core/types';
 import { statusStore } from './statusStore';
 import type { Storage } from './storage';
+import { writeAudio } from './synth';
 import { renderTuned } from './tune';
 import type { Change } from './useSong';
 
@@ -82,9 +81,9 @@ export function useTune(song: Song | null, change: Change, storage: Storage | nu
               continue;
             }
             status.set(trackId, { making: true });
-            const out = await renderTuned(storage.library.path(now.id, wanted.take.file), track.tune, storage, { onProgress: () => undefined, cancelled: () => stopped });
+            const out = await renderTuned(storage.library.path(now.id, wanted.file), track.tune, storage, { onProgress: () => undefined, cancelled: () => stopped });
             if (stopped) return;
-            const temp = await engine.writeSamples(pcmToBase64(out), OUTPUT_RATE);
+            const temp = await writeAudio(out);
             file = await storage.library.importTuned(now.id, temp, key);
           }
           present.current.add(key);

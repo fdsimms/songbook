@@ -78,8 +78,7 @@ export function TrackPitchCorrection({ track, songKey, onChange }: { track: Trac
     <Effect title="Pitch correction" on={tune.on} onToggle={(on) => onChange({ ...tune, on })}>
       <TuneControls settings={tune} songKey={songKey} onChange={(s) => onChange({ ...s, on: tune.on })} />
       <Body soft>
-        Everything on {track.name} is tuned, new recordings too. It's made again in the background when you change these. Turn it off to hear it as sung. Tuned recordings
-        are mono.
+        Everything on {track.name} is tuned, new recordings too. It's made again in the background when you change these. Turn it off to hear it as sung.
       </Body>
       {unavailable ? (
         <Body soft>{unavailable}</Body>

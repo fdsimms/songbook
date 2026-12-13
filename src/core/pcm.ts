@@ -1,6 +1,7 @@
 /**
  * Audio samples carried between the engine and TypeScript as one base64 string of 16-bit little-endian
- * mono PCM (modules/song-audio `readSamples` and `writeSamples`). One string crosses the bridge far
+ * PCM (modules/song-audio `readSamples` and `writeSamples` for mono, `readChannels` and `writeChannels`
+ * for one or two channels interleaved). One string crosses the bridge far
  * faster than an array of a million numbers, and 16 bits is as much as a recording holds.
  */
 
@@ -31,6 +32,40 @@ export function pcmFromBase64(text: string): Float32Array {
     let s = bytes[i * 2] | (bytes[i * 2 + 1] << 8);
     if (s >= 0x8000) s -= 0x10000;
     out[i] = s / 32768;
+  }
+  return out;
+}
+
+/**
+ * Interleaved samples (left, right, left, right... as modules/song-audio `readChannels` gives a stereo
+ * file) as one array per channel. One channel comes back as it is.
+ */
+export function splitChannels(samples: Float32Array, channels: number): Float32Array[] {
+  if (channels <= 1) return [samples];
+  const n = Math.floor(samples.length / channels);
+  const out = Array.from({ length: channels }, () => new Float32Array(n));
+  for (let i = 0; i < n; i++) for (let c = 0; c < channels; c++) out[c][i] = samples[i * channels + c];
+  return out;
+}
+
+/** One array per channel, interleaved for `writeChannels`, as long as the shortest. One channel comes back as it is. */
+export function joinChannels(channels: readonly Float32Array[]): Float32Array {
+  if (channels.length === 1) return channels[0];
+  const n = Math.min(...channels.map((c) => c.length));
+  const out = new Float32Array(n * channels.length);
+  for (let i = 0; i < n; i++) for (let c = 0; c < channels.length; c++) out[i * channels.length + c] = channels[c][i];
+  return out;
+}
+
+/** The channels mixed into one, each sample their average: what a stereo recording sounds like in mono. */
+export function mixChannels(channels: readonly Float32Array[]): Float32Array {
+  if (channels.length === 1) return channels[0];
+  const n = Math.min(...channels.map((c) => c.length));
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let sum = 0;
+    for (const c of channels) sum += c[i];
+    out[i] = sum / channels.length;
   }
   return out;
 }
