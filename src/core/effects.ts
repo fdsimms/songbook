@@ -1,12 +1,16 @@
-import { sendHeard } from './lines';
+import { echoSendHeard, effectLineHeard, nativeLine, sendHeard } from './lines';
 import { DE_ESS_AT, deEssSettings } from './deess';
 import { hasPluginsOn, PLUGIN_TAIL } from './plugins';
 import { DEFAULT_EQ, nativeEq, parseEq, type NativeEq } from './eq';
-import type { CompressionAttack, CompressionRelease, DeEssAt, DistortionKind, ReverbKind, ReverbSpace, Track, TrackEffects } from './types';
+import type { CompressionAttack, CompressionRelease, DeEssAt, DistortionKind, EffectLineKind, ReverbKind, ReverbSpace, SongEcho, Track, TrackEffects } from './types';
 import { nativeWidth, parseWidth, WIDTH_START } from './width';
+import { nativeSaturation, parseSaturation, saturationDrive, SATURATION_START, type NativeSaturation } from './saturation';
+import { FILTER_LOWEST, filterFrequency } from './frequency';
+
+export { FILTER_HIGHEST, FILTER_LOWEST, filterFrequency, frequencyLabel } from './frequency';
 
 /**
- * A track's effects: reverb, echo, EQ, compression, a de-esser, a gate, distortion and a filter, applied to everything on the track as it plays
+ * A track's effects: reverb, echo, EQ, compression, a de-esser, a gate, distortion, saturation and a filter, applied to everything on the track as it plays
  * (and in Share mix, and in the headphones while recording onto it). They change nothing in the
  * recordings, so they can be turned off or changed at any time.
  *
@@ -152,6 +156,7 @@ export const DEFAULT_EFFECTS: TrackEffects = {
   deEsser: { on: false, amount: 0.5, at: 6000 },
   gate: { on: false, below: -50 },
   distortion: { on: false, kind: 'fuzz', amount: 0.5 },
+  saturation: { on: false, amount: SATURATION_START },
   filter: { on: false, brightness: 0.5, resonance: 0.4, sweep: 0 },
   width: { on: false, amount: WIDTH_START },
 };
@@ -197,6 +202,7 @@ export function parseEffects(raw: unknown): TrackEffects {
       kind: DISTORTION_KINDS.includes(dist.kind as DistortionKind) ? (dist.kind as DistortionKind) : d.distortion.kind,
       amount: unit(dist.amount, d.distortion.amount),
     },
+    saturation: parseSaturation(r.saturation, d.saturation),
     filter: {
       on: flag(filter.on, false),
       brightness: unit(filter.brightness, d.filter.brightness),
@@ -215,7 +221,7 @@ export function effectsOf(track: Pick<Track, 'effects'>): TrackEffects {
 /** Whether any effect is on for the track, pitch correction and plugins included. */
 export function hasEffects(track: Track): boolean {
   const e = effectsOf(track);
-  return !!track.tune?.on || hasPluginsOn(track) || e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.deEsser.on || e.gate.on || e.distortion.on || e.filter.on || e.width.on;
+  return !!track.tune?.on || hasPluginsOn(track) || e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.deEsser.on || e.gate.on || e.distortion.on || e.saturation.on || e.filter.on || e.width.on;
 }
 
 /** Seconds between echoes: `beats` at the song's tempo (or 120 BPM without one), at most 2 seconds. */
@@ -242,7 +248,7 @@ export function echoTimeLabel(beats: number, bpm: number | null, beatsPerBar: nu
  * is bypassed unless its `...On` is true. Units are what Apple's effects take: the dry/wet mixes and
  * echo feedback are percentages, EQ and compression levels are dB, times are seconds.
  */
-export interface NativeEffects extends NativeEq {
+export interface NativeEffects extends NativeEq, NativeSaturation {
   reverbOn: boolean;
   reverbMix: number;
   /** `reverbShape`: seconds the low and the high end ring on, and when the reflections start and end. */
@@ -310,17 +316,10 @@ const DISTORTION_PRESET: Record<DistortionKind, NativeEffects['distortionPreset'
   robot: 'speechAlienChatter',
 };
 
-/** The filter's cutoff at no brightness and at full, in Hz: it sweeps between them on a log scale, the way it's heard. */
-export const FILTER_LOWEST = 150;
-export const FILTER_HIGHEST = 12000;
 /** The filter's bandwidth at no resonance (a gentle slope) and at full (a sharp, ringing peak), in octaves. */
 const FILTER_WIDEST = 2;
 const FILTER_NARROWEST = 0.1;
 
-/** The filter's cutoff for a brightness from 0 to 1, in Hz. */
-export function filterFrequency(brightness: number): number {
-  return FILTER_LOWEST * Math.pow(FILTER_HIGHEST / FILTER_LOWEST, Math.min(1, Math.max(0, brightness)));
-}
 
 /** How far a sweep goes down from the brightness, in octaves (no lower than `FILTER_LOWEST`). */
 export const SWEEP_DEPTH = 3;
@@ -349,11 +348,6 @@ export function sweepFrequency(n: Pick<NativeEffects, 'filterFrequency' | 'filte
   return n.filterSweepLow * Math.pow(n.filterFrequency / n.filterSweepLow, position);
 }
 
-/** What a cutoff is called: "450 Hz", "2.4 kHz". */
-export function frequencyLabel(hz: number): string {
-  if (hz < 1000) return `${Math.round(hz / 10) * 10} Hz`;
-  return `${(hz / 1000).toFixed(1).replace(/\.0$/, '')} kHz`;
-}
 
 /** How hard the gate turns down what's under its level: steep enough to sound like silence, short of a hard cut that clicks. */
 const GATE_RATIO = 20;
@@ -382,7 +376,7 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
     reverbLastReflection: shape.lastReflection,
     echoOn: e.echo.on,
     echoTime: echoTime(e.echo.beats, bpm),
-    echoFeedback: Math.round(e.echo.repeats * ECHO_MAX_FEEDBACK * 10) / 10,
+    echoFeedback: echoFeedback(e.echo.repeats),
     echoMix: Math.round(e.echo.amount * ECHO_MAX_MIX * 10) / 10,
     echoLowPass: 6000,
     ...nativeEq(e.eq),
@@ -405,6 +399,7 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
     distortionOn: e.distortion.on,
     distortionPreset: DISTORTION_PRESET[e.distortion.kind],
     distortionMix: Math.round(e.distortion.amount * 100 * 10) / 10,
+    ...nativeSaturation(e.saturation),
     filterOn: e.filter.on,
     filterFrequency: Math.round(filterFrequency(e.filter.brightness)),
     filterSweepPeriod: e.filter.sweep > 0 ? Math.round(sweepPeriod(e.filter.sweep, bpm, beatsPerBar) * 1000) / 1000 : 0,
@@ -415,22 +410,74 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
 }
 
 /**
+ * A track's effect lines (src/core/lines.ts) as the engine follows them, each as time and value point
+ * after point, in the unit the effect's setting takes, so the engine only goes straight between points:
+ * the reverb's, echo's and distortion's mix in percent, saturation's drive in dB, and the filter's
+ * cutoff as octaves above 1 Hz (log2 of Hz), so going straight between two is a steady sweep as heard.
+ * Empty while a line is off or its effect is.
+ */
+export interface NativeEffectLines {
+  reverbLine: number[];
+  echoLine: number[];
+  distortionLine: number[];
+  saturationLine: number[];
+  filterLine: number[];
+  /** While the filter follows its line and sweeps, the sweep's bottom is this many octaves under the line, and no lower than `filterLowest` Hz. */
+  filterSweepOctaves: number;
+  filterLowest: number;
+}
+
+/** What each effect's line value becomes for the engine. */
+const LINE_SCALE: Record<EffectLineKind, (value: number) => number> = {
+  reverb: (v) => Math.round(v * REVERB_MAX_MIX * 10) / 10,
+  echo: (v) => Math.round(v * ECHO_MAX_MIX * 10) / 10,
+  distortion: (v) => Math.round(v * 1000) / 10,
+  saturation: (v) => saturationDrive(v),
+  filter: (v) => Math.round(Math.log2(filterFrequency(v)) * 1000) / 1000,
+};
+
+export function nativeEffectLines(track: Pick<Track, 'effects' | 'effectLines'>): NativeEffectLines {
+  const line = (kind: EffectLineKind) => (effectLineHeard(track, kind) ? nativeLine(track, kind, LINE_SCALE[kind]) : []);
+  return {
+    reverbLine: line('reverb'),
+    echoLine: line('echo'),
+    distortionLine: line('distortion'),
+    saturationLine: line('saturation'),
+    filterLine: line('filter'),
+    filterSweepOctaves: SWEEP_DEPTH,
+    filterLowest: FILTER_LOWEST,
+  };
+}
+
+/** No effect lines: for a track played as recorded. */
+export const NO_EFFECT_LINES: NativeEffectLines = nativeEffectLines({});
+
+/**
  * How long the effects ring on after a track's last clip ends: its reverb's tail, the song reverb's
- * when the track sends to it (`songReverb`, the song's), or the echoes until they've died away to a
+ * or the song echo's when the track sends to them (`songReverb` and `songEcho`, the song's), or the echoes until they've died away to a
  * thousandth, or `PLUGIN_TAIL` with a plugin on. Share mix adds the longest of these to the song, so a
  * mix doesn't cut off the last echo. Zero for a track that's silent or has none of them.
  */
-export function effectsTail(track: Track, gain: number, bpm: number | null, songReverb: ReverbSpace): number {
+export function effectsTail(track: Track, gain: number, bpm: number | null, songReverb: ReverbSpace, songEcho: SongEcho): number {
   if (gain <= 0) return 0;
   const e = effectsOf(track);
   let tail = 0;
   if (e.reverb.on && e.reverb.amount > 0) tail = Math.max(tail, reverbTail(e.reverb));
   if (sendHeard(track)) tail = Math.max(tail, reverbTail(songReverb));
+  if (echoSendHeard(track)) tail = Math.max(tail, echoTail(songEcho.beats, songEcho.repeats, bpm));
   if (hasPluginsOn(track)) tail = Math.max(tail, PLUGIN_TAIL);
-  if (e.echo.on && e.echo.amount > 0) {
-    const feedback = (e.echo.repeats * ECHO_MAX_FEEDBACK) / 100;
-    const repeats = feedback > 0 ? Math.ceil(Math.log(0.001) / Math.log(feedback)) : 1;
-    tail = Math.max(tail, Math.min(10, echoTime(e.echo.beats, bpm) * Math.max(1, repeats)));
-  }
+  if (e.echo.on && e.echo.amount > 0) tail = Math.max(tail, echoTail(e.echo.beats, e.echo.repeats, bpm));
   return tail;
+}
+
+/** An echo's feedback as the engine takes it, a percentage, for `repeats` 0 to 1. */
+export function echoFeedback(repeats: number): number {
+  return Math.round(Math.min(1, Math.max(0, repeats)) * ECHO_MAX_FEEDBACK * 10) / 10;
+}
+
+/** Seconds until an echo's repeats have died away to a thousandth, at most 10. */
+export function echoTail(beats: number, repeats: number, bpm: number | null): number {
+  const feedback = echoFeedback(repeats) / 100;
+  const count = feedback > 0 ? Math.ceil(Math.log(0.001) / Math.log(feedback)) : 1;
+  return Math.min(10, echoTime(beats, bpm) * Math.max(1, count));
 }

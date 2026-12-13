@@ -40,17 +40,18 @@ synth.
   did. It needs the song's tempo, and it works best on clear notes played to the click: drums, bass,
   strumming. Undo puts the clip back.
 - **Volume** in dB, from silent up to +12 dB, so a quiet take can be brought up past how it was
-  recorded. Under **Over the song**, pick Volume, Left and right or Reverb send and turn on its line
-  to draw it on the track's lane: tap to add a point, tap one to move it or change it. A volume line
-  goes up and down from the track's volume; a left and right or reverb send line sets it, and the
-  slider waits until the line is off. They play as drawn, in playback, Share mix, stems and Merge
-  tracks.
+  recorded. Under **Over the song**, pick Volume, Left and right, Reverb send, Echo send or the amount
+  of an effect that's on (reverb, echo, distortion, saturation, or the filter's brightness) and turn on
+  its line to draw it on the track's lane: tap to add a point, tap one to move it or change it. A
+  volume line goes up and down from the track's volume; every other line sets its value, and the
+  slider waits ("Follows the line") until the line is off. They play as drawn, in playback, Share mix,
+  stems and Merge tracks.
 - **Effects** on a track: reverb (room, hall, plate or cathedral as a starting point, then its length,
   a wait before it starts and its tone), echo timed to the song's tempo, an EQ of up to six bands
   (each a bell, a low shelf or a high shelf, dragged on a graph or set with sliders) and a low cut for
   rumble, compression with a fast, medium or slow
-  attack and release, a de-esser that turns down sharp "s" sounds, a gate that silences the gaps between phrases, distortion (fuzz, lo-fi, radio or
-  robot), a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song, and stereo width, which
+  attack and release, a de-esser that turns down sharp "s" sounds, a gate that silences the gaps between phrases, saturation (rounds off the loudest
+  moments and adds warmth, like tape or a tube amp), distortion (fuzz, lo-fi, radio or robot), a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song, and stereo width, which
   spreads left and right further apart or draws them together (a stereo recording, or the reverb and echo on one from a single microphone). They never change the recordings, and
   they're heard in playback, Share mix and wired headphones while recording onto the track.
   Behind the EQ's curve is how loud each pitch is: what you hear from the track while the song plays,
@@ -65,14 +66,17 @@ synth.
   in playback, Share mix, stems "As in the mix" and Merge tracks.
 - **Song reverb**: one reverb every track can send some of itself to, so the parts sound like they
   were played in one room. Its row is under the tracks in Layers, with how much of each track goes to it.
+- **Song echo**: one echo every track can send some of itself to, timed to the song's tempo, so the
+  parts repeat in time together. Set the time between echoes, how many repeats and how bright they
+  are. Its row is under Song reverb in Layers; an Echo send line pushes it up on one phrase.
 - **Compare with a reference**: add a finished song you'd like yours to sound like (from the music
   library, or shared to Tinpan As a reference), and switch between it and your mix while the song plays,
   with the A/B button by Play or in Compare under the whole mix. The reference plays as it is, without
   your effects or the whole mix, and with Same loudness on it's turned to match how loud your mix is,
   measured the way Share mix measures. Compare shows how loud each pitch is in both and says where they
   differ most ("More around 300 Hz"). The bar says when you're hearing the reference.
-- **Whole mix**: an EQ (the same as a track's, its spectrum the whole mix while the song plays), Glue (a gentle compressor) and stereo width on every track at once, after the
-  song reverb and before Share mix sets the loudness. Its row is under Song reverb in Layers. Hear in mono
+- **Whole mix**: an EQ (the same as a track's, its spectrum the whole mix while the song plays), saturation, Glue (a gentle compressor) and stereo width on every track at once, after the
+  song reverb and song echo, and before Share mix sets the loudness. Its row is under Song echo in Layers. Hear in mono
   there plays the song in mono while it's on, to check nothing disappears on one speaker; it isn't saved
   and Share mix stays stereo.
 - **Comping**: make one part from the best bits of several recordings of it. Tap the number by a
@@ -96,7 +100,7 @@ synth.
   stays stereo.
 - **Mix versions**: keep the mix under a name ("Louder vocal"), try another, and switch between them
   while the song plays to hear which is better. A version keeps every track's volume, pan, mute,
-  volume, pan and send lines, effects, plugins and group, with the song reverb and the whole mix, but not the clips or Clean
+  lines, effects, plugins and group, with the song reverb, the song echo and the whole mix, but not the clips or Clean
   up and pitch correction. Update keeps a change in the version playing; undo goes back after a
   switch. In Layers, beside Whole mix and Compare.
 - **Check the mix**: plays each track and the whole mix through once without sound, then goes through

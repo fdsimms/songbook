@@ -18,7 +18,8 @@ import {
   valueAtHeight,
   withLine,
 } from '../../src/core/lines';
-import { effectsTail } from '../../src/core/effects';
+import { DEFAULT_EFFECTS, effectsTail, nativeEffectLines } from '../../src/core/effects';
+import { DEFAULT_SONG_ECHO, songEchoUsed } from '../../src/core/songEcho';
 import { mixOf } from '../../src/core/timeline';
 import { comparedSound } from '../../src/core/reference';
 import { DEFAULT_SONG_REVERB, songReverbUsed } from '../../src/core/songReverb';
@@ -66,12 +67,12 @@ describe('lineOf and withLine', () => {
     const t = track({ volumeLine: { on: true, points: [{ at: 1, db: -3 }] } });
     const line = lineOf(t, 'volume')!;
     expect(line.points).toEqual([{ at: 1, value: -3 }]);
-    expect(withLine('volume', line)).toEqual({ volumeLine: { on: true, points: [{ at: 1, db: -3 }] } });
+    expect(withLine({}, 'volume', line)).toEqual({ volumeLine: { on: true, points: [{ at: 1, db: -3 }] } });
   });
   it('put a pan or send line in its own field', () => {
     const line = { on: true, points: [{ at: 1, value: 0.5 }] };
-    expect(withLine('pan', line)).toEqual({ panLine: line });
-    expect(withLine('send', line)).toEqual({ sendLine: line });
+    expect(withLine({}, 'pan', line)).toEqual({ panLine: line });
+    expect(withLine({}, 'send', line)).toEqual({ sendLine: line });
   });
   it('count a line as on only with a point', () => {
     expect(lineIsOn(track({ panLine: { on: true, points: [] } }), 'pan')).toBe(false);
@@ -81,9 +82,13 @@ describe('lineOf and withLine', () => {
 });
 
 describe('lineKindsOf', () => {
-  it('leaves the send out for a reference track', () => {
-    expect(lineKindsOf(track())).toEqual(['volume', 'pan', 'send']);
+  it('leaves the sends out for a reference track', () => {
+    expect(lineKindsOf(track())).toEqual(['volume', 'pan', 'send', 'echoSend']);
     expect(lineKindsOf(track({ reference: true }))).toEqual(['volume', 'pan']);
+  });
+  it("offers a line for each effect that's on, in the order their panels come", () => {
+    const effects = { ...DEFAULT_EFFECTS, filter: { ...DEFAULT_EFFECTS.filter, on: true }, reverb: { ...DEFAULT_EFFECTS.reverb, on: true }, eq: { ...DEFAULT_EFFECTS.eq, on: true } };
+    expect(lineKindsOf(track({ effects }))).toEqual(['volume', 'pan', 'send', 'echoSend', 'reverb', 'filter']);
   });
 });
 
@@ -174,7 +179,7 @@ describe('the mix', () => {
     const t = track({ sendLine: { on: true, points: [{ at: 0, value: 0 }, { at: 30, value: 0.4 }] } });
     expect(sendHeard(t)).toBe(true);
     expect(songReverbUsed(song([t]))).toBe(true);
-    expect(effectsTail(t, 1, 100, DEFAULT_SONG_REVERB)).toBeGreaterThan(0);
+    expect(effectsTail(t, 1, 100, DEFAULT_SONG_REVERB, DEFAULT_SONG_ECHO)).toBeGreaterThan(0);
   });
   it('does not hear it from a send line that stays at 0, whatever the send says', () => {
     const t = track({ songReverbSend: 0.5, sendLine: { on: true, points: [{ at: 0, value: 0 }] } });
@@ -215,5 +220,63 @@ describe('saving', () => {
     expect(mixChanged(drawn, saved.mixVersions![0])).toBe(true);
     const back = switchMixVersion(drawn, saved.mixVersions![0].id, now);
     expect(back.tracks[0].panLine).toBeUndefined();
+  });
+});
+
+describe('effect lines', () => {
+  const effects = {
+    ...DEFAULT_EFFECTS,
+    filter: { ...DEFAULT_EFFECTS.filter, on: true, brightness: 0.4 },
+    reverb: { ...DEFAULT_EFFECTS.reverb, on: true, amount: 0.3 },
+  };
+  const opening = { on: true, points: [{ at: 20, value: 0.2 }, { at: 30, value: 1 }] };
+
+  it('keeps each effect line beside the others', () => {
+    const first = withLine({}, 'filter', opening);
+    const both = withLine(first, 'reverb', { on: true, points: [{ at: 0, value: 0.5 }] });
+    expect(both.effectLines).toEqual({ filter: opening, reverb: { on: true, points: [{ at: 0, value: 0.5 }] } });
+    expect(lineOf(both, 'filter')).toEqual(opening);
+  });
+  it("starts a line where the effect's setting is now", () => {
+    expect(switchValueLine(track({ effects }), 'filter', true, 12)).toEqual({ on: true, points: [{ at: 12, value: 0.4 }] });
+    expect(switchValueLine(track({ effects }), 'reverb', true, 3)).toEqual({ on: true, points: [{ at: 3, value: 0.3 }] });
+  });
+  it('shows the filter as a frequency and the amounts as a percent', () => {
+    expect(lineValueLabel('filter', 1)).toMatch(/kHz|Hz/);
+    expect(lineValueLabel('saturation', 0.25)).toBe('25%');
+    expect(lineValueLabel('echoSend', 0)).toBe('Off');
+  });
+  it('hands the engine a line only while both it and its effect are on, in the units the effect takes', () => {
+    const t = track({ effects, effectLines: { filter: opening, echo: { on: true, points: [{ at: 0, value: 1 }] } } });
+    const lines = nativeEffectLines(t);
+    expect(lines.filterLine).toHaveLength(4);
+    expect(lines.filterLine[0]).toBe(20);
+    expect(lines.filterLine[3]).toBeGreaterThan(lines.filterLine[1]);
+    expect(lines.echoLine).toEqual([]);
+    expect(nativeEffectLines({ ...t, effectLines: { reverb: { on: true, points: [{ at: 0, value: 1 }] } } }).reverbLine).toEqual([0, 60]);
+    const [entry] = mixOf(song([t]), {});
+    expect(entry.filterLine).toEqual(lines.filterLine);
+    expect(entry.echoLine).toEqual([]);
+  });
+  it('reads effect lines from a song file, keeping only the kinds it knows', () => {
+    expect(parseLines({ effectLines: { filter: opening, wobble: opening, echo: 'no' } })).toEqual({ effectLines: { filter: opening } });
+    const read = parseSong(JSON.stringify(song([track({ effects, effectLines: { filter: opening }, echoSendLine: { on: true, points: [{ at: 1, value: 0.4 }] } })])));
+    expect(read.tracks[0].effectLines).toEqual({ filter: opening });
+    expect(read.tracks[0].echoSendLine).toEqual({ on: true, points: [{ at: 1, value: 0.4 }] });
+  });
+  it('hears the song echo from an echo send line', () => {
+    const t = track({ echoSendLine: { on: true, points: [{ at: 0, value: 0 }, { at: 10, value: 0.5 }] } });
+    expect(songEchoUsed(song([t]))).toBe(true);
+    expect(effectsTail(t, 1, 100, DEFAULT_SONG_REVERB, DEFAULT_SONG_ECHO)).toBeGreaterThan(0);
+    expect(songEchoUsed(song([track({ songEchoSend: 0.5, echoSendLine: { on: true, points: [{ at: 0, value: 0 }] } })]))).toBe(false);
+  });
+  it('keeps effect lines and echo sends in a mix version', () => {
+    const plain = song([track({ effects })]);
+    const saved = saveMixVersion(plain, 'Dry', now);
+    const drawn: Song = { ...saved, tracks: [track({ effects, effectLines: { filter: opening }, songEchoSend: 0.3 })] };
+    expect(mixChanged(drawn, saved.mixVersions![0])).toBe(true);
+    const back = switchMixVersion(drawn, saved.mixVersions![0].id, now);
+    expect(back.tracks[0].effectLines).toBeUndefined();
+    expect(back.tracks[0].songEchoSend).toBeUndefined();
   });
 });

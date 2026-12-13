@@ -44,8 +44,10 @@ export function demoSong(now: Date): Song {
     key: 'G',
     bpm: 92,
     capo: 2,
-    // Glue, a little treble and a little more width on the whole mix (src/core/wholeMix.ts).
-    wholeMix: { eq: { ...DEFAULT_EQ, on: true, bands: withDb(STARTING_BANDS, [0, 0, 2]) }, glue: { on: true, amount: 0.2 }, width: { on: true, amount: 1.1 } },
+    // A little treble, some saturation, Glue and a little more width on the whole mix (src/core/wholeMix.ts).
+    // A dotted-eighth song echo the Vocal sends to (src/core/songEcho.ts).
+    songEcho: { beats: 0.75, repeats: 0.3, tone: 0.4 },
+    wholeMix: { eq: { ...DEFAULT_EQ, on: true, bands: withDb(STARTING_BANDS, [0, 0, 2]) }, saturation: { on: true, amount: 0.25 }, glue: { on: true, amount: 0.2 }, width: { on: true, amount: 1.1 } },
     lyrics: [
       '[Verse 1]',
       '[G]Leave the porch light [Em]on for me',
@@ -92,7 +94,8 @@ export function demoSong(now: Date): Song {
           { id: 'p1', type: 'aufx', subtype: 'crbx', manufacturer: 'Hllw', name: 'Crunchbox', maker: 'Hollow Audio', on: true, preset: 'Edge of breakup' },
           { id: 'p2', type: 'aufx', subtype: 'sprt', manufacturer: 'Moss', name: 'Spring Tank', maker: 'Moss Pedals', on: true },
         ],
-        effects: { ...DEFAULT_EFFECTS, compression: { on: true, amount: 0.3, attack: 'medium', release: 'medium' } },
+        // Some saturation for warmth (src/core/saturation.ts).
+        effects: { ...DEFAULT_EFFECTS, compression: { on: true, amount: 0.3, attack: 'medium', release: 'medium' }, saturation: { on: true, amount: 0.3 } },
         // Compressed before the amp rather than after it (src/core/effectOrder.ts); the rest follow in their usual places.
         effectOrder: ['compression', 'plugin:p1', 'plugin:p2'],
         // Turned down under the Vocal while it sings (src/core/duck.ts); the web preview has no levels to read, so it draws no dips.
@@ -118,6 +121,9 @@ export function demoSong(now: Date): Song {
         songReverbSend: 0.35,
         // More of the song reverb at the end of the chorus (src/core/lines.ts).
         sendLine: { on: true, points: [{ at: 31, value: 0.35 }, { at: 35, value: 0.55 }] },
+        // Sent to the song echo too, pushed up on the chorus's last line (src/core/songEcho.ts).
+        songEchoSend: 0.15,
+        echoSendLine: { on: true, points: [{ at: 31, value: 0.15 }, { at: 32, value: 0.4 }, { at: 35, value: 0.4 }, { at: 36, value: 0.15 }] },
         // Clean up taking out its hiss and a 60 Hz hum (src/core/clean.ts); the web preview has no engine to clean with, so it plays as recorded.
         clean: { on: true, hiss: 2, hum: 60 },
         // Pitch correction to G major (src/core/tune.ts); the web preview has no engine to tune with, so it plays as sung.
@@ -135,6 +141,8 @@ export function demoSong(now: Date): Song {
         solo: false,
         // Spread wider than it was made (src/core/width.ts).
         effects: { ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0.35, resonance: 0.6, sweep: 2 }, width: { on: true, amount: 1.5 } },
+        // Its filter opens up into the chorus (src/core/lines.ts, an effect's line).
+        effectLines: { filter: { on: true, points: [{ at: CHORUS.start - 4, value: 0.35 }, { at: CHORUS.start, value: 0.85 }] } },
         clips: [{ id: 'c4', takeId: 'synth', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeOut: 4 }],
       },
       { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, effects: { ...DEFAULT_EFFECTS, distortion: { on: true, kind: 'radio', amount: 0.4 } }, clips: [

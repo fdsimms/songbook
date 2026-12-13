@@ -1,4 +1,4 @@
-import { DEFAULT_EFFECTS, nativeEffects } from './effects';
+import { DEFAULT_EFFECTS, nativeEffects, NO_EFFECT_LINES } from './effects';
 import { pitchLabel } from './eq';
 import { fromDb } from './loudness';
 import { NO_SONG_REVERB, type NativeSongReverb } from './songReverb';
@@ -58,7 +58,7 @@ export interface Sound {
 /**
  * The sound while comparing. Hearing the mix, every reference track is silent. Hearing the reference,
  * every other track is, and the reference plays as it was recorded: no effects (plugins turned off,
- * so nothing has to be opened again on the way back), no pan, volume line or song reverb, and no whole
+ * so nothing has to be opened again on the way back), no pan, volume line, song reverb or song echo, and no whole
  * mix. Unchanged when not comparing or with no reference to compare with.
  */
 export function comparedSound(song: Pick<Song, 'tracks' | 'bpm' | 'beatsPerBar'>, sound: Sound, comparing: Comparing | null): Sound {
@@ -69,12 +69,12 @@ export function comparedSound(song: Pick<Song, 'tracks' | 'bpm' | 'beatsPerBar'>
     const references = new Set(song.tracks.filter((t) => t.reference).map((t) => t.id));
     return { ...sound, mix: sound.mix.map((m) => (references.has(m.trackId) ? { ...m, gain: 0 } : m)) };
   }
-  const flat = nativeEffects(DEFAULT_EFFECTS, song.bpm, song.beatsPerBar);
+  const flat = { ...nativeEffects(DEFAULT_EFFECTS, song.bpm, song.beatsPerBar), ...NO_EFFECT_LINES };
   return {
     mix: sound.mix.map((m) =>
       m.trackId === ref.id
-        ? { ...m, ...flat, gain: referenceGain(comparing), pan: 0, volumeLine: [], send: 0, panLine: [], sendLine: [], plugins: m.plugins.map((p) => ({ ...p, on: false })) }
-        : { ...m, gain: 0, send: 0, sendLine: [] },
+        ? { ...m, ...flat, gain: referenceGain(comparing), pan: 0, volumeLine: [], send: 0, panLine: [], sendLine: [], echoSend: 0, echoSendLine: [], plugins: m.plugins.map((p) => ({ ...p, on: false })) }
+        : { ...m, gain: 0, send: 0, sendLine: [], echoSend: 0, echoSendLine: [] },
     ),
     songReverb: NO_SONG_REVERB,
     wholeMix: NO_WHOLE_MIX,

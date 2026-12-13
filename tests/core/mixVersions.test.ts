@@ -65,7 +65,7 @@ describe('switching', () => {
   it('plays the version: its fields, and fields it lacks cleared', () => {
     const first = saveMixVersion(song(), 'First mix', T1);
     let s = editTrack(first, 'vox', { volume: 1.4, songReverbSend: 0.5, muted: true }, T1);
-    s = editSong(s, { wholeMix: { eq: DEFAULT_EFFECTS.eq, glue: { on: true, amount: 0.5 }, width: DEFAULT_EFFECTS.width } }, T1);
+    s = editSong(s, { wholeMix: { eq: DEFAULT_EFFECTS.eq, saturation: DEFAULT_EFFECTS.saturation, glue: { on: true, amount: 0.5 }, width: DEFAULT_EFFECTS.width } }, T1);
     s = saveMixVersion(s, 'Louder vocal', T1);
     const firstId = first.mixVersion!;
     const back = switchMixVersion(s, firstId, T2);
@@ -99,7 +99,7 @@ describe('changed since saved', () => {
     expect(mixChanged(s, v)).toBe(false);
     expect(mixChanged(editTrack(s, 'gtr', { pan: 0.5 }, T1), v)).toBe(true);
     expect(mixChanged(addTrack(s, newTrack('Bass', T1), T1), v)).toBe(true);
-    expect(mixChanged(editSong(s, { wholeMix: { eq: DEFAULT_EFFECTS.eq, glue: { on: true, amount: 0.5 }, width: DEFAULT_EFFECTS.width } }, T1), v)).toBe(true);
+    expect(mixChanged(editSong(s, { wholeMix: { eq: DEFAULT_EFFECTS.eq, saturation: DEFAULT_EFFECTS.saturation, glue: { on: true, amount: 0.5 }, width: DEFAULT_EFFECTS.width } }, T1), v)).toBe(true);
     // Solo is for listening, and a deleted track can't be heard.
     expect(mixChanged(editTrack(s, 'gtr', { solo: true }, T1), v)).toBe(false);
     expect(mixChanged({ ...s, tracks: s.tracks.filter((t) => t.id !== 'gtr') }, v)).toBe(false);

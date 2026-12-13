@@ -1,3 +1,4 @@
+import { DEFAULT_SONG_ECHO } from '../../src/core/songEcho';
 import { describe, expect, it } from 'vitest';
 import { tuneStart } from '../../src/core/tune';
 import {
@@ -38,6 +39,7 @@ describe('parseEffects', () => {
       deEsser: { on: true, amount: 0.3, at: 8000 },
       gate: { on: true, below: -42 },
       distortion: { on: true, kind: 'robot', amount: 0.7 },
+      saturation: { on: true, amount: 0.6 },
       filter: { on: true, brightness: 0.2, resonance: 0.9, sweep: 2 },
       width: { on: true, amount: 0.6 },
     };
@@ -144,6 +146,7 @@ describe('nativeEffects', () => {
         deEsser: { on: true, amount: 1, at: 4000 },
         gate: { on: true, below: -45 },
         distortion: { on: true, kind: 'lofi', amount: 0.25 },
+        saturation: { on: true, amount: 0.5 },
         filter: { on: true, brightness: 0, resonance: 1, sweep: 0 },
         width: { on: true, amount: 1.5 },
       },
@@ -240,17 +243,26 @@ describe('effects on a track', () => {
 
   it('rings on for the reverb\'s tail, or until the echoes die away', () => {
     const room = reverbSpaceOf('room');
-    expect(effectsTail(track(), 1, 120, room)).toBe(0);
-    expect(effectsTail(track({ ...DEFAULT_EFFECTS, reverb: { on: true, amount: 0.3, ...reverbSpaceOf('cathedral') } }), 1, 120, room)).toBeCloseTo(5.02);
+    expect(effectsTail(track(), 1, 120, room, DEFAULT_SONG_ECHO)).toBe(0);
+    expect(effectsTail(track({ ...DEFAULT_EFFECTS, reverb: { on: true, amount: 0.3, ...reverbSpaceOf('cathedral') } }), 1, 120, room, DEFAULT_SONG_ECHO)).toBeCloseTo(5.02);
     // Feedback 0.4: 8 repeats to a thousandth, a quarter second apart.
-    expect(effectsTail(track({ ...DEFAULT_EFFECTS, echo: { on: true, beats: 0.5, repeats: 0.5, amount: 0.3 } }), 1, 120, room)).toBe(2);
-    expect(effectsTail(track({ ...DEFAULT_EFFECTS, reverb: { on: true, amount: 0.3, ...reverbSpaceOf('hall') } }), 0, 120, room)).toBe(0);
+    expect(effectsTail(track({ ...DEFAULT_EFFECTS, echo: { on: true, beats: 0.5, repeats: 0.5, amount: 0.3 } }), 1, 120, room, DEFAULT_SONG_ECHO)).toBe(2);
+    expect(effectsTail(track({ ...DEFAULT_EFFECTS, reverb: { on: true, amount: 0.3, ...reverbSpaceOf('hall') } }), 0, 120, room, DEFAULT_SONG_ECHO)).toBe(0);
   });
 
   it("rings on for the song reverb's tail when the track sends to it", () => {
     const hall = reverbSpaceOf('hall');
-    expect(effectsTail({ ...track(), songReverbSend: 0.3 }, 1, 120, hall)).toBeCloseTo(2.42);
-    expect(effectsTail({ ...track(), songReverbSend: 0.3 }, 0, 120, hall)).toBe(0);
-    expect(effectsTail(track(), 1, 120, hall)).toBe(0);
+    expect(effectsTail({ ...track(), songReverbSend: 0.3 }, 1, 120, hall, DEFAULT_SONG_ECHO)).toBeCloseTo(2.42);
+    expect(effectsTail({ ...track(), songReverbSend: 0.3 }, 0, 120, hall, DEFAULT_SONG_ECHO)).toBe(0);
+    expect(effectsTail(track(), 1, 120, hall, DEFAULT_SONG_ECHO)).toBe(0);
+  });
+
+  it("rings on for the song echo's repeats when the track sends to it", () => {
+    const hall = reverbSpaceOf('hall');
+    // Feedback 0.4 (repeats 0.5): 8 repeats to a thousandth, a quarter second apart at 120 BPM.
+    const echo = { beats: 0.5, repeats: 0.5, tone: 0.5 };
+    expect(effectsTail({ ...track(), songEchoSend: 0.3 }, 1, 120, hall, echo)).toBe(2);
+    expect(effectsTail({ ...track(), songEchoSend: 0.3 }, 0, 120, hall, echo)).toBe(0);
+    expect(effectsTail(track(), 1, 120, hall, echo)).toBe(0);
   });
 });

@@ -340,8 +340,8 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
   );
 }
 
-/** A row of small choices that scrolls sideways when there are many. */
-export function Chips<T extends string | number>({ options, value, onPick, label, disabled }: { options: { value: T; title: string }[]; value: T | null; onPick: (v: T) => void; label: (title: string) => string; disabled?: boolean }) {
+/** A row of small choices that scrolls sideways when there are many. A `marked` one gets a dot after its title, for a choice that's in use (a line that's on). */
+export function Chips<T extends string | number>({ options, value, onPick, label, disabled }: { options: { value: T; title: string; marked?: boolean }[]; value: T | null; onPick: (v: T) => void; label: (title: string) => string; disabled?: boolean }) {
   const c = useColors();
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs }}>
@@ -352,7 +352,7 @@ export function Chips<T extends string | number>({ options, value, onPick, label
             key={String(o.value)}
             accessibilityRole="button"
             accessibilityState={{ selected: on, disabled: !!disabled }}
-            accessibilityLabel={label(o.title)}
+            accessibilityLabel={o.marked ? `${label(o.title)}, in use` : label(o.title)}
             disabled={disabled}
             onPress={() => {
               tap();
@@ -360,7 +360,10 @@ export function Chips<T extends string | number>({ options, value, onPick, label
             }}
             style={{ minHeight: 34, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? c.accent : c.fill, opacity: disabled ? 0.4 : 1 }}
           >
-            <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{o.title}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{o.title}</Text>
+              {o.marked ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: on ? c.onAccent : c.accent }} /> : null}
+            </View>
           </Pressable>
         );
       })}

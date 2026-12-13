@@ -23,13 +23,13 @@ import { formatTenths } from '../../core/timeline';
 import type { Track, ValueLine } from '../../core/types';
 import { faderOf, lineHeightOf, volumeLabel, volumeOfFader } from '../../core/volume';
 import { editTrack } from '../../core/song';
-import { Body, Button, NudgeRow, pressPosition, Segmented, Slider, Switch } from '../kit';
+import { Body, Button, Chips, NudgeRow, pressPosition, Slider, Switch } from '../kit';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 
 /**
- * A track's Volume, Left and right and Reverb send, and the lines that change them over the song
- * (src/core/lines.ts): the sliders, the Over the song section that picks which line to edit, and the
- * lines drawn over the track's lane.
+ * A track's Volume, Left and right, Reverb send and Echo send, and the lines that change them and its
+ * effects' settings over the song (src/core/lines.ts): the sliders, the Over the song section that picks
+ * which line to edit, and the lines drawn over the track's lane.
  */
 
 type Edit = (changes: Parameters<typeof editTrack>[2]) => void;
@@ -154,7 +154,7 @@ export function withPointAdded(track: Track, kind: LineKind, at: number, value: 
   const line = lineOf(track, kind);
   if (!line) return null;
   const added = addLinePoint(kind, line.points, { at, value });
-  return added.index < 0 ? null : { changes: withLine(kind, { ...line, points: added.points }), index: added.index };
+  return added.index < 0 ? null : { changes: withLine(track, kind, { ...line, points: added.points }), index: added.index };
 }
 
 function SliderRow({ label, value, children }: { label: string; value: string; children: React.ReactNode }) {
@@ -202,23 +202,37 @@ export function PanSlider({ track, edit }: { track: Track; edit: Edit }) {
   );
 }
 
-/** How much of a track goes to the song reverb (src/core/songReverb.ts). While its line is on, the line sets it. */
-export function SendSlider({ track, edit }: { track: Track; edit: Edit }) {
-  const [send, setSend] = useState(track.songReverbSend ?? 0);
-  useEffect(() => setSend(track.songReverbSend ?? 0), [track.songReverbSend]);
-  const follows = lineIsOn(track, 'send');
+/**
+ * How much of a track goes to the song reverb (src/core/songReverb.ts) or the song echo
+ * (src/core/songEcho.ts). While its line is on, the line sets it.
+ */
+export function SendSlider({ track, edit, to }: { track: Track; edit: Edit; to: 'reverb' | 'echo' }) {
+  const kind = to === 'reverb' ? 'send' : 'echoSend';
+  const saved = (to === 'reverb' ? track.songReverbSend : track.songEchoSend) ?? 0;
+  const [send, setSend] = useState(saved);
+  useEffect(() => setSend(saved), [saved]);
+  const follows = lineIsOn(track, kind);
+  const label = LINE_NAME[kind];
   return (
-    <SliderRow label="Reverb send" value={follows ? 'Follows the line' : sendLabel(send)}>
+    <SliderRow label={label} value={follows ? 'Follows the line' : sendLabel(send)}>
       <Slider
-        label="Reverb send"
+        label={label}
         value={send}
         disabled={follows}
         onChange={setSend}
-        onDone={(v) => edit({ songReverbSend: v < 0.005 ? 0 : Math.round(v * 100) / 100 })}
+        onDone={(v) => {
+          const value = v < 0.005 ? 0 : Math.round(v * 100) / 100;
+          edit(to === 'reverb' ? { songReverbSend: value } : { songEchoSend: value });
+        }}
       />
     </SliderRow>
   );
 }
+
+const AMOUNT_NUDGES = [
+  { title: '−5%', label: 'Turn the amount down 5% at the point', by: -0.05 },
+  { title: '+5%', label: 'Turn the amount up 5% at the point', by: 0.05 },
+];
 
 /** The buttons that move a picked point up or down, for each kind of line. */
 const NUDGES: Record<LineKind, { title: string; label: string; by: number }[]> = {
@@ -235,6 +249,18 @@ const NUDGES: Record<LineKind, { title: string; label: string; by: number }[]> =
   send: [
     { title: '−5%', label: 'Send 5% less at the point', by: -0.05 },
     { title: '+5%', label: 'Send 5% more at the point', by: 0.05 },
+  ],
+  echoSend: [
+    { title: '−5%', label: 'Send 5% less at the point', by: -0.05 },
+    { title: '+5%', label: 'Send 5% more at the point', by: 0.05 },
+  ],
+  reverb: AMOUNT_NUDGES,
+  echo: AMOUNT_NUDGES,
+  distortion: AMOUNT_NUDGES,
+  saturation: AMOUNT_NUDGES,
+  filter: [
+    { title: 'Darker', label: 'Make the filter 5% darker at the point', by: -0.05 },
+    { title: 'Brighter', label: 'Make the filter 5% brighter at the point', by: 0.05 },
   ],
 };
 
@@ -263,7 +289,7 @@ export function OverTheSong({
 }) {
   const c = useColors();
   const kinds = lineKindsOf(track);
-  // A reference track has no send: show its volume line instead.
+  // A reference track has no send, and an effect turned off has no line: show the volume line instead.
   const shown = kinds.includes(kind) ? kind : 'volume';
   const line = lineOf(track, shown);
   const on = !!line?.on;
@@ -271,7 +297,7 @@ export function OverTheSong({
   const name = LINE_NAME[shown];
 
   function setLine(next: ValueLine, index: number | null) {
-    edit(withLine(shown, next));
+    edit(withLine(track, shown, next));
     onPick(index);
   }
   const nudge = (by: { at?: number; value?: number }) => {
@@ -283,10 +309,11 @@ export function OverTheSong({
   return (
     <View style={{ gap: space.sm, borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
       <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Over the song</Text>
-      <Segmented
-        options={kinds.map((k) => ({ value: k, label: LINE_NAME[k], marked: lineIsOn(track, k) }))}
+      <Chips
+        options={kinds.map((k) => ({ value: k, title: LINE_NAME[k], marked: lineIsOn(track, k) }))}
         value={shown}
-        onChange={(k) => {
+        label={(title) => `Show the ${title.toLowerCase()} line`}
+        onPick={(k) => {
           if (k === shown) return;
           onKind(k);
           onPick(null);

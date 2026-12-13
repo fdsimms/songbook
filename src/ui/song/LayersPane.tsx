@@ -13,6 +13,7 @@ import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { MergePanel } from './MergePanel';
 import { SharePanel } from './SharePanel';
 import { SONG_REVERB_H, SongReverbHeader, SongReverbLane, SongReverbPanel } from './SongReverbPanel';
+import { SongEchoHeader, SongEchoLane, SongEchoPanel } from './SongEchoPanel';
 import { WholeMixHeader, WholeMixLane, WholeMixPanel } from './WholeMixPanel';
 import { MixVersionsHeader, MixVersionsLane, MixVersionsPanel } from './MixVersions';
 import { MixCheckHeader, MixCheckLane, MixCheckPanel } from './MixCheck';
@@ -61,6 +62,7 @@ type Selection =
   | { kind: 'section'; id: string }
   | { kind: 'merge'; id: string }
   | { kind: 'songReverb' }
+  | { kind: 'songEcho' }
   | { kind: 'wholeMix' }
   | { kind: 'compare' }
   | { kind: 'mixVersions' }
@@ -70,6 +72,8 @@ type Selection =
 const HEADER_W = 132;
 const ROW_H = 64;
 const RULER_H = 28;
+/** The rows under the tracks (Song reverb, Song echo, Whole mix, Compare, Mix versions, Check the mix), which the playhead stops above. */
+const MIX_ROWS = 6;
 const MIN_PPS = 4;
 const MAX_PPS = 200;
 
@@ -148,6 +152,10 @@ export function LayersPane({
 
   function toggleSongReverb() {
     setSelection(selection?.kind === 'songReverb' ? null : { kind: 'songReverb' });
+  }
+
+  function toggleSongEcho() {
+    setSelection(selection?.kind === 'songEcho' ? null : { kind: 'songEcho' });
   }
 
   function toggleWholeMix() {
@@ -287,6 +295,7 @@ export function LayersPane({
               ),
             )}
             {song.tracks.length > 0 ? <SongReverbHeader selected={selection?.kind === 'songReverb'} onPress={toggleSongReverb} /> : null}
+            {song.tracks.length > 0 ? <SongEchoHeader selected={selection?.kind === 'songEcho'} onPress={toggleSongEcho} /> : null}
             {song.tracks.length > 0 ? <WholeMixHeader selected={selection?.kind === 'wholeMix'} onPress={toggleWholeMix} /> : null}
             {song.tracks.length > 0 ? <CompareHeader selected={selection?.kind === 'compare'} onPress={toggleCompare} /> : null}
             {song.tracks.length > 0 ? <MixVersionsHeader selected={selection?.kind === 'mixVersions'} onPress={toggleMixVersions} /> : null}
@@ -390,13 +399,14 @@ export function LayersPane({
                 </React.Fragment>
               ))}
               {song.tracks.length > 0 ? <SongReverbLane song={song} width={width} onPress={toggleSongReverb} /> : null}
+              {song.tracks.length > 0 ? <SongEchoLane song={song} width={width} onPress={toggleSongEcho} /> : null}
               {song.tracks.length > 0 ? <WholeMixLane song={song} width={width} onPress={toggleWholeMix} /> : null}
               {song.tracks.length > 0 ? <CompareLane song={song} comparing={transport.comparing} width={width} onPress={toggleCompare} /> : null}
               {song.tracks.length > 0 ? <MixVersionsLane song={song} width={width} onPress={toggleMixVersions} /> : null}
               {song.tracks.length > 0 ? <MixCheckLane song={song} width={width} onPress={toggleMixCheck} /> : null}
               <View
                 pointerEvents="none"
-                style={{ position: 'absolute', top: 0, bottom: song.tracks.length > 0 ? 2 * SONG_REVERB_H : 0, left: transport.position * pps - 1, width: 2, backgroundColor: c.playhead }}
+                style={{ position: 'absolute', top: 0, bottom: song.tracks.length > 0 ? MIX_ROWS * SONG_REVERB_H : 0, left: transport.position * pps - 1, width: 2, backgroundColor: c.playhead }}
               />
             </View>
           </ScrollView>
@@ -446,6 +456,8 @@ export function LayersPane({
             </View>
           ) : selection?.kind === 'songReverb' ? (
             <SongReverbPanel song={song} change={change} onDone={() => setSelection(null)} />
+          ) : selection?.kind === 'songEcho' ? (
+            <SongEchoPanel song={song} change={change} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'wholeMix' ? (
             <WholeMixPanel song={song} change={change} mono={transport.mono} onMono={transport.setMono} playing={songPlaying} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'compare' ? (
@@ -1000,8 +1012,9 @@ function TrackPanel({
       {track.isGroup ? <GroupTracks song={song} group={track} change={change} disabled={disabled} /> : null}
       <VolumeSlider track={track} edit={edit} />
       <PanSlider track={track} edit={edit} />
-      {/* A reference never goes into a mix, so it sends nothing to the song reverb. */}
-      {track.reference ? null : <SendSlider track={track} edit={edit} />}
+      {/* A reference never goes into a mix, so it sends nothing to the song reverb or the song echo. */}
+      {track.reference ? null : <SendSlider track={track} edit={edit} to="reverb" />}
+      {track.reference ? null : <SendSlider track={track} edit={edit} to="echo" />}
       <OverTheSong track={track} kind={lineKind} onKind={onLineKind} position={position} picked={point} onPick={onPoint} edit={edit} disabled={disabled} />
       <DuckControls song={song} track={track} edit={edit} disabled={disabled} />
       <TrackGroupPicker song={song} track={track} change={change} disabled={disabled} />

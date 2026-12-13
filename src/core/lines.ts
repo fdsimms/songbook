@@ -1,4 +1,4 @@
-import type { LinePoint, Track, ValueLine } from './types';
+import type { EffectLineKind, LinePoint, Track, ValueLine } from './types';
 import {
   addPoint,
   dbAtHeight,
@@ -10,56 +10,95 @@ import {
   removePoint as removeVolumePoint,
   switchLine as switchVolumeLine,
 } from './volume';
+import { filterFrequency, frequencyLabel } from './frequency';
 
 /**
  * The lines a track can draw over the song: its volume (src/core/volume.ts), where it sits between
- * left and right, and how much it sends to the song reverb (src/core/songReverb.ts).
+ * left and right, how much it sends to the song reverb (src/core/songReverb.ts) and to the song echo
+ * (src/core/songEcho.ts), and the settings of its effects that a line can move: the amount of its
+ * reverb, echo, distortion and saturation, and its filter's brightness (`EffectLineKind`).
  *
- * The volume line is dB on top of the track's volume. A pan or send line is the value itself: while it's
- * on, the track's `pan` or `songReverbSend` waits until it's off. The engine follows each the same way,
- * flat before the first point and after the last and straight between (SongAudioModule.swift's
- * `TrackChain.lineDb` is `lineValueAt`; change one, change the other).
+ * The volume line is dB on top of the track's volume. Every other line is the value itself: while it's
+ * on, the track's `pan`, send or effect setting waits until it's off. An effect's line is heard only
+ * while that effect is on. The engine follows each the same way, flat before the first point and after
+ * the last and straight between (SongAudioModule.swift's `TrackChain.lineDb` is `lineValueAt`; change
+ * one, change the other).
  *
  * Here every kind is points of `{ at, value }`, a volume point's `value` being its dB, so one lane and
- * one point editor serve all three.
+ * one point editor serve them all.
  */
 
-export type LineKind = 'volume' | 'pan' | 'send';
+export type LineKind = 'volume' | 'pan' | 'send' | 'echoSend' | EffectLineKind;
 
-export const LINE_KINDS: readonly LineKind[] = ['volume', 'pan', 'send'];
+/** The lines of the mix itself, which every track but a reference has. */
+const MIX_KINDS: readonly LineKind[] = ['volume', 'pan', 'send', 'echoSend'];
+
+/** The effects a line can move, in the order their panels come (src/ui/song/Effects.tsx). */
+export const EFFECT_LINE_KINDS: readonly EffectLineKind[] = ['reverb', 'echo', 'distortion', 'saturation', 'filter'];
 
 /** What the screens call each line. */
-export const LINE_NAME: Record<LineKind, string> = { volume: 'Volume', pan: 'Left and right', send: 'Reverb send' };
+export const LINE_NAME: Record<LineKind, string> = {
+  volume: 'Volume',
+  pan: 'Left and right',
+  send: 'Reverb send',
+  echoSend: 'Echo send',
+  reverb: 'Reverb amount',
+  echo: 'Echo amount',
+  distortion: 'Distortion amount',
+  saturation: 'Saturation amount',
+  filter: 'Filter brightness',
+};
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 
-/** The range of each kind's value. */
-const RANGE: Record<LineKind, [number, number]> = { volume: [LEAST_VOLUME_DB, MOST_VOLUME_DB], pan: [-1, 1], send: [0, 1] };
+/** The range of each kind's value: every kind but volume and pan is 0 to 1. */
+function rangeOf(kind: LineKind): [number, number] {
+  return kind === 'volume' ? [LEAST_VOLUME_DB, MOST_VOLUME_DB] : kind === 'pan' ? [-1, 1] : [0, 1];
+}
 
-/** The lines a track can have: no send on a reference track, which never goes into a mix (src/core/cover.ts). */
-export function lineKindsOf(track: Pick<Track, 'reference'>): LineKind[] {
-  return track.reference ? ['volume', 'pan'] : [...LINE_KINDS];
+type Lined = Pick<Track, 'volumeLine' | 'panLine' | 'sendLine' | 'echoSendLine' | 'effectLines'>;
+
+/**
+ * The lines a track can have: volume and pan on a reference track, which never goes into a mix
+ * (src/core/cover.ts); the sends as well on any other; and a line for each effect of `EFFECT_LINE_KINDS`
+ * that's on, since an effect's line is heard only while it is.
+ */
+export function lineKindsOf(track: Pick<Track, 'reference' | 'effects'>): LineKind[] {
+  if (track.reference) return ['volume', 'pan'];
+  const effects = track.effects;
+  return [...MIX_KINDS, ...EFFECT_LINE_KINDS.filter((k) => !!effects?.[k].on)];
 }
 
 /** The track's line of this kind, as points of `{ at, value }`; undefined when it has none. */
-export function lineOf(track: Pick<Track, 'volumeLine' | 'panLine' | 'sendLine'>, kind: LineKind): ValueLine | undefined {
+export function lineOf(track: Lined, kind: LineKind): ValueLine | undefined {
   if (kind === 'volume') {
     const v = track.volumeLine;
     return v ? { on: v.on, points: v.points.map((p) => ({ at: p.at, value: p.db })) } : undefined;
   }
-  return kind === 'pan' ? track.panLine : track.sendLine;
+  if (kind === 'pan') return track.panLine;
+  if (kind === 'send') return track.sendLine;
+  if (kind === 'echoSend') return track.echoSendLine;
+  return track.effectLines?.[kind];
 }
 
 /** Whether the line is on and has a point, so the track follows it. */
-export function lineIsOn(track: Pick<Track, 'volumeLine' | 'panLine' | 'sendLine'>, kind: LineKind): boolean {
+export function lineIsOn(track: Lined, kind: LineKind): boolean {
   const line = lineOf(track, kind);
   return !!line?.on && line.points.length > 0;
 }
 
+/** Whether an effect's line is heard: the line is on and so is the effect. */
+export function effectLineHeard(track: Lined & Pick<Track, 'effects'>, kind: EffectLineKind): boolean {
+  return !!track.effects?.[kind].on && lineIsOn(track, kind);
+}
+
 /** The change to a track that puts `line` in as its line of this kind (for `editTrack`). */
-export function withLine(kind: LineKind, line: ValueLine): Pick<Track, 'volumeLine'> | Pick<Track, 'panLine'> | Pick<Track, 'sendLine'> {
+export function withLine(track: Pick<Track, 'effectLines'>, kind: LineKind, line: ValueLine): Partial<Pick<Track, 'volumeLine' | 'panLine' | 'sendLine' | 'echoSendLine' | 'effectLines'>> {
   if (kind === 'volume') return { volumeLine: { on: line.on, points: line.points.map((p) => ({ at: p.at, db: p.value })) } };
-  return kind === 'pan' ? { panLine: line } : { sendLine: line };
+  if (kind === 'pan') return { panLine: line };
+  if (kind === 'send') return { sendLine: line };
+  if (kind === 'echoSend') return { echoSendLine: line };
+  return { effectLines: { ...track.effectLines, [kind]: line } };
 }
 
 /** The line's value at timeline time `t`: the first point's before it, the last point's after it, and on a straight line between. */
@@ -78,7 +117,7 @@ export function lineValueAt(points: readonly LinePoint[], t: number): number {
 
 const tidy = (kind: LineKind, p: LinePoint): LinePoint => ({
   at: Math.max(0, Math.round(p.at * 100) / 100),
-  value: Math.round(clamp(p.value, ...RANGE[kind]) * 100) / 100,
+  value: Math.round(clamp(p.value, ...rangeOf(kind)) * 100) / 100,
 });
 
 function inOrder(points: LinePoint[]): LinePoint[] {
@@ -111,17 +150,31 @@ export function removeLinePoint(points: readonly LinePoint[], index: number): Li
   return asValue({ points: removeVolumePoint(asDb(points), index), index }).points;
 }
 
+/** Where the track is now on a kind of line, without one: its pan, a send, or an effect's setting. */
+function valueNow(track: Pick<Track, 'pan' | 'songReverbSend' | 'songEchoSend' | 'effects'>, kind: Exclude<LineKind, 'volume'>): number {
+  if (kind === 'pan') return track.pan;
+  if (kind === 'send') return track.songReverbSend ?? 0;
+  if (kind === 'echoSend') return track.songEchoSend ?? 0;
+  const e = track.effects;
+  if (!e) return 0;
+  return kind === 'filter' ? e.filter.brightness : e[kind].amount;
+}
+
 /**
  * Turns the line on or off. Turned on with no points, it gets one at `at` (the playhead) where the
- * track is now (0 dB for volume, its pan, its send), so there's a line to see and tap and the track
- * sounds as it did.
+ * track is now (0 dB for volume, its pan, its send, its effect's setting), so there's a line to see and
+ * tap and the track sounds as it did.
  */
-export function switchValueLine(track: Pick<Track, 'volumeLine' | 'panLine' | 'sendLine' | 'pan' | 'songReverbSend'>, kind: LineKind, on: boolean, at: number): ValueLine {
+export function switchValueLine(
+  track: Lined & Pick<Track, 'pan' | 'songReverbSend' | 'songEchoSend' | 'effects'>,
+  kind: LineKind,
+  on: boolean,
+  at: number,
+): ValueLine {
   if (kind === 'volume') return lineOf({ volumeLine: switchVolumeLine(track.volumeLine, on, at) }, 'volume')!;
   const line = lineOf(track, kind);
   const points = line?.points ?? [];
-  const now = kind === 'pan' ? track.pan : track.songReverbSend ?? 0;
-  return { on, points: on && points.length === 0 ? [tidy(kind, { at, value: now })] : points };
+  return { on, points: on && points.length === 0 ? [tidy(kind, { at, value: valueNow(track, kind) })] : points };
 }
 
 /** Where a value sits up a lane, 0 at the bottom to 1 at the top. Left is up, so a part moving left goes up. */
@@ -132,20 +185,20 @@ export function lineHeight(kind: LineKind, value: number): number {
 }
 
 /**
- * The value of a tap `height` up a lane (`lineHeight` the other way): for pan and send to 5%, the pan
- * landing on center within 10% of it, since a finger is too wide to hit it exactly.
+ * The value of a tap `height` up a lane (`lineHeight` the other way): for every kind but volume to 5%,
+ * the pan landing on center within 10% of it, since a finger is too wide to hit it exactly.
  */
 export function valueAtHeight(kind: LineKind, height: number): number {
   const h = clamp(height, 0, 1);
   if (kind === 'volume') return dbAtHeight(h);
-  if (kind === 'send') return Math.round(h * 20) / 20;
+  if (kind !== 'pan') return Math.round(h * 20) / 20;
   const pan = 1 - 2 * h;
   return Math.abs(pan) < 0.1 ? 0 : Math.round(pan * 20) / 20;
 }
 
-/** The value the lane's dashed line marks: 0 dB, center; none for a send. */
+/** The value the lane's dashed line marks: 0 dB, center; none for the rest. */
 export function lineRest(kind: LineKind): number | null {
-  return kind === 'send' ? null : 0;
+  return kind === 'volume' || kind === 'pan' ? 0 : null;
 }
 
 /** Where a track sits between left and right as the screens show it: "Center", "60% left", "20% right". */
@@ -161,11 +214,15 @@ export function sendLabel(send: number): string {
 
 /** A point's value as the screens show it. */
 export function lineValueLabel(kind: LineKind, value: number): string {
-  return kind === 'volume' ? dbChangeLabel(value) : kind === 'pan' ? panLabel(value) : sendLabel(value);
+  if (kind === 'volume') return dbChangeLabel(value);
+  if (kind === 'pan') return panLabel(value);
+  if (kind === 'send' || kind === 'echoSend') return sendLabel(value);
+  if (kind === 'filter') return frequencyLabel(filterFrequency(value));
+  return `${Math.round(value * 100)}%`;
 }
 
-/** Reads a saved pan or send line, dropping points that aren't numbers; undefined when there's nothing to keep. */
-export function parseValueLine(raw: unknown, kind: 'pan' | 'send'): ValueLine | undefined {
+/** Reads a saved line other than volume, dropping points that aren't numbers; undefined when there's nothing to keep. */
+export function parseValueLine(raw: unknown, kind: Exclude<LineKind, 'volume'>): ValueLine | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const r = raw as { on?: unknown; points?: unknown };
   const points = (Array.isArray(r.points) ? r.points : [])
@@ -176,16 +233,28 @@ export function parseValueLine(raw: unknown, kind: 'pan' | 'send'): ValueLine | 
   return { on: r.on === true, points: inOrder(points) };
 }
 
-/** A track's saved pan and send lines, for a song file or a mix version: only those there are. */
-export function parseLines(raw: { panLine?: unknown; sendLine?: unknown }): Pick<Track, 'panLine' | 'sendLine'> {
+/** A track's saved lines other than volume, for a song file or a mix version: only those there are. */
+export function parseLines(raw: { panLine?: unknown; sendLine?: unknown; echoSendLine?: unknown; effectLines?: unknown }): Pick<Track, 'panLine' | 'sendLine' | 'echoSendLine' | 'effectLines'> {
   const panLine = parseValueLine(raw.panLine, 'pan');
   const sendLine = parseValueLine(raw.sendLine, 'send');
-  return { ...(panLine ? { panLine } : {}), ...(sendLine ? { sendLine } : {}) };
+  const echoSendLine = parseValueLine(raw.echoSendLine, 'echoSend');
+  const saved = raw.effectLines && typeof raw.effectLines === 'object' ? (raw.effectLines as Record<string, unknown>) : {};
+  const effectLines: Partial<Record<EffectLineKind, ValueLine>> = {};
+  for (const kind of EFFECT_LINE_KINDS) {
+    const line = parseValueLine(saved[kind], kind);
+    if (line) effectLines[kind] = line;
+  }
+  return {
+    ...(panLine ? { panLine } : {}),
+    ...(sendLine ? { sendLine } : {}),
+    ...(echoSendLine ? { echoSendLine } : {}),
+    ...(Object.keys(effectLines).length > 0 ? { effectLines } : {}),
+  };
 }
 
 /** A line as the engine takes it: time and value, point after point; empty when it's off. */
-function nativeLine(track: Pick<Track, 'panLine' | 'sendLine'>, kind: 'pan' | 'send'): number[] {
-  return lineIsOn(track, kind) ? lineOf(track, kind)!.points.flatMap((p) => [p.at, p.value]) : [];
+export function nativeLine(track: Lined, kind: Exclude<LineKind, 'volume'>, scale: (value: number) => number = (v) => v): number[] {
+  return lineIsOn(track, kind) ? lineOf(track, kind)!.points.flatMap((p) => [p.at, scale(p.value)]) : [];
 }
 
 /** The track's pan line for the engine (`MixEntry.panLine`). */
@@ -198,8 +267,19 @@ export function sendLineOf(track: Pick<Track, 'sendLine'>): number[] {
   return nativeLine(track, 'send');
 }
 
+/** The track's echo send line for the engine (`MixEntry.echoSendLine`). */
+export function echoSendLineOf(track: Pick<Track, 'echoSendLine'>): number[] {
+  return nativeLine(track, 'echoSend');
+}
+
 /** Whether a track sends anything to the song reverb: its send, or its send line while that's on. */
 export function sendHeard(track: Pick<Track, 'songReverbSend' | 'sendLine'>): boolean {
   if (lineIsOn(track, 'send')) return track.sendLine!.points.some((p) => p.value > 0);
   return (track.songReverbSend ?? 0) > 0;
+}
+
+/** Whether a track sends anything to the song echo: its send, or its echo send line while that's on. */
+export function echoSendHeard(track: Pick<Track, 'songEchoSend' | 'echoSendLine'>): boolean {
+  if (lineIsOn(track, 'echoSend')) return track.echoSendLine!.points.some((p) => p.value > 0);
+  return (track.songEchoSend ?? 0) > 0;
 }
