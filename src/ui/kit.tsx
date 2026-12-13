@@ -299,8 +299,7 @@ export function Field({
 }
 
 /** A row of choices where one is picked. */
-/** Choices side by side. A `marked` one gets a dot after its label, for a choice that's in use (a line that's on). */
-export function Segmented<T extends string>({ options, value, onChange }: { options: { value: T; label: string; marked?: boolean }[]; value: T; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, padding: 2 }}>
@@ -310,7 +309,6 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
           <Pressable
             key={o.value}
             accessibilityRole="tab"
-            accessibilityLabel={o.marked ? `${o.label}, in use` : o.label}
             accessibilityState={{ selected: on }}
             onPress={() => {
               if (!on) tap();
@@ -329,10 +327,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
               shadowOffset: { width: 0, height: 1 },
             }}
           >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>{o.label}</Text>
-              {o.marked ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.accent }} /> : null}
-            </View>
+            <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>{o.label}</Text>
           </Pressable>
         );
       })}
