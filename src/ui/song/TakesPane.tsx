@@ -101,7 +101,7 @@ export function TakesPane({
 
   const [adding, setAdding] = useState(false);
 
-  // The original recording of a cover, from the music library (src/state/musicLibrary.ts). After the picker
+  // A reference from the music library (src/state/musicLibrary.ts): a cover's original, or a finished song to compare the mix with. After the picker
   // closes the song may have changed, so the take is added to the song as it is then (`change`).
   async function addFromLibrary() {
     if (!storage || adding) return;
@@ -194,8 +194,14 @@ export function TakesPane({
           </Card>
         ) : null}
         {pair.length === 2 ? <CompareBar pair={pair} transport={transport} onDone={() => setComparing(null)} /> : null}
-        {isCover(song) && canPickFromMusicLibrary ? (
-          <Button title="Add the original from your music library" icon="music.note" busy={adding} disabled={!storage || recording} onPress={() => void addFromLibrary()} />
+        {canPickFromMusicLibrary ? (
+          <Button
+            title={isCover(song) ? 'Add the original from your music library' : 'Add a reference from your music library'}
+            icon="music.note"
+            busy={adding}
+            disabled={!storage || recording}
+            onPress={() => void addFromLibrary()}
+          />
         ) : null}
         {references.length > 0 ? (
           <View style={{ gap: space.sm }}>
@@ -208,7 +214,7 @@ export function TakesPane({
                 </View>
               ))}
             </Card>
-            <Body soft>Speed and key work on a reference, like a take. Add it to Layers to loop a section with it. It stays out of Share mix.</Body>
+            <Body soft>Speed and key work on a reference, like a take. Add it to Layers to loop a section with it, or to compare your mix with it. It stays out of Share mix.</Body>
           </View>
         ) : null}
         {ownTakes(song).length > 0 ? (

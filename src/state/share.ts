@@ -19,7 +19,7 @@ import type { Storage } from './storage';
 /**
  * Sending recordings out of the app with the share sheet: a whole song mixed down to one file, one
  * section of it as a short clip for an alarm sound, each track as a file of its own (stems), or a
- * single take as it was recorded. A reference (the original recording of a cover) is for practice and
+ * single take as it was recorded. A reference (someone else's recording, src/core/cover.ts) is for listening to and
  * is never in any of them (src/core/cover.ts `withoutReference`).
  */
 

@@ -8,11 +8,13 @@ import {
   blendSpectra,
   blockSpectrum,
   emptySpectrumSum,
+  fadedSpectrum,
   ringingPitch,
   spectrumDb,
   spectrumReads,
   type Ringing,
   type Spectrum,
+  type SpectrumSum,
 } from '../core/spectrum';
 import type { Song, Track } from '../core/types';
 import type { Storage } from './storage';
@@ -124,3 +126,32 @@ export function useSpectrum(source: SpectrumSource): SpectrumView {
   if (!now.spectrum) return { spectrum: null, ringing: null, note: 'The recordings on this track are too quiet to show.' };
   return { spectrum: now.spectrum, ringing: ringingPitch(now.spectrum), note: 'The recordings on this track, over the whole song.' };
 }
+
+/** How much each block already in the mix's average still counts as the next comes in (about ten a second): it follows the last few seconds. */
+const MIX_KEEP = 0.98;
+
+/**
+ * The whole mix's spectrum averaged over the last few seconds it was heard, for comparing it with a
+ * reference (CompareGraph.tsx): listened to only while `listening`, and kept, not cleared, while it
+ * isn't (the reference playing instead), so the graph still shows the mix. Null until some is heard.
+ */
+export function useMixAverage(listening: boolean): Spectrum | null {
+  const engine = SongAudio;
+  const sum = useRef<SpectrumSum | null>(null);
+  const [average, setAverage] = useState<Spectrum | null>(null);
+  useEffect(() => {
+    if (!engine || !listening) return;
+    engine.setSpectrum('mix');
+    const sub = engine.addListener('onSpectrum', (e) => {
+      const last = sum.current && sum.current.rate === e.rate ? sum.current : emptySpectrumSum(e.rate);
+      sum.current = addToSpectrum(fadedSpectrum(last, MIX_KEEP), e.samples);
+      setAverage(spectrumDb(sum.current));
+    });
+    return () => {
+      sub.remove();
+      engine.setSpectrum(null);
+    };
+  }, [engine, listening]);
+  return average;
+}
+

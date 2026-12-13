@@ -128,6 +128,15 @@ export function addToSpectrum(sum: SpectrumSum, samples: ArrayLike<number>): Spe
   return { power, blocks, rate: sum.rate };
 }
 
+/**
+ * The sum with what came before counting for less: each block already in it weighs `keep` of what it
+ * did. Called before each `addToSpectrum`, the average follows the latest few seconds of a live
+ * sound instead of everything since it started.
+ */
+export function fadedSpectrum(sum: SpectrumSum, keep: number): SpectrumSum {
+  return { power: sum.power.map((p) => p * keep), blocks: sum.blocks * keep, rate: sum.rate };
+}
+
 /** The average, or null with nothing loud enough heard. */
 export function spectrumDb(sum: SpectrumSum): Spectrum | null {
   if (sum.blocks === 0) return null;

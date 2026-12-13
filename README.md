@@ -9,7 +9,7 @@ synth.
 
 - **Songs** hold lyrics, chords, key, tempo, notes and a status (idea, writing, demo, done). Search
   finds a song by its title, tags or any line of its lyrics.
-- **Covers**: mark a song as a cover in Song details and give it an artist and the key the original is in. The song list can show just originals or just covers, and a cover's artist is searchable and printed on its chord sheet. A recording of the original can be added as a **reference**, from the music library (songs you own, not ones Apple Music protects) or by sharing it to Tinpan and choosing As a reference. It plays with speed and key like a take. In Layers it sits on a reference track that you can loop a section of and record along with, and it's left out of Share mix and Merge tracks.
+- **Covers**: mark a song as a cover in Song details and give it an artist and the key the original is in. The song list can show just originals or just covers, and a cover's artist is searchable and printed on its chord sheet. A recording of the original can be added as a **reference** (any song can have one, see Compare with a reference), from the music library (songs you own, not ones Apple Music protects) or by sharing it to Tinpan and choosing As a reference. It plays with speed and key like a take. In Layers it sits on a reference track that you can loop a section of and record along with, and it's left out of Share mix and Merge tracks.
 - **Takes** are every recording made for a song, like a voice memo list. Star the good ones, add a
   note, and show only the starred ones. Mark a moment ("great line") while a take records or plays:
   marks show on the take and on its clips in Layers, and tapping one plays from there. Compare two
@@ -60,6 +60,12 @@ synth.
   in playback, Share mix, stems "As in the mix" and Merge tracks.
 - **Song reverb**: one reverb every track can send some of itself to, so the parts sound like they
   were played in one room. Its row is under the tracks in Layers, with how much of each track goes to it.
+- **Compare with a reference**: add a finished song you'd like yours to sound like (from the music
+  library, or shared to Tinpan As a reference), and switch between it and your mix while the song plays,
+  with the A/B button by Play or in Compare under the whole mix. The reference plays as it is, without
+  your effects or the whole mix, and with Same loudness on it's turned to match how loud your mix is,
+  measured the way Share mix measures. Compare shows how loud each pitch is in both and says where they
+  differ most ("More around 300 Hz"). The bar says when you're hearing the reference.
 - **Whole mix**: an EQ (the same as a track's, its spectrum the whole mix while the song plays), Glue (a gentle compressor) and stereo width on every track at once, after the
   song reverb and before Share mix sets the loudness. Its row is under Song reverb in Layers. Hear in mono
   there plays the song in mono while it's on, to check nothing disappears on one speaker; it isn't saved

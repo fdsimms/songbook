@@ -71,6 +71,8 @@ export function demoSong(now: Date): Song {
       { ...take('harm3', 'Chorus, pass 3', CHORUS.end - CHORUS.start), loop: { id: 'demo-loop', pass: 3, at: 0 } },
       // A synth version of the guitar (src/core/synth.ts), in Layers alongside it.
       take('synth', 'Synth of Guitar, verse and chorus', 48),
+      // A finished song to compare the mix with (src/core/reference.ts), on a reference track below.
+      { ...take('harbor', 'Harbor Lights', 214), reference: true as const },
     ],
     tracks: [
       // Both send some of themselves to the song reverb, so they sound like one room (src/core/songReverb.ts).
@@ -132,6 +134,8 @@ export function demoSong(now: Date): Song {
           { id: 'c3', takeId: 'harm2', start: CHORUS.start, offset: 0, length: 4 * BAR, fadeOut: PUNCH_FADE },
           { id: 'c5', takeId: 'harm3', start: CHORUS.start + 4 * BAR, offset: 4 * BAR, length: 4 * BAR, fadeIn: PUNCH_FADE },
         ] },
+      // Its chorus lined up with this song's, for comparing the two (Compare, under the whole mix).
+      { id: 'tref', name: 'Harbor Lights', volume: 1, pan: 0, muted: false, solo: false, reference: true, clips: [{ id: 'cref', takeId: 'harbor', start: 0, offset: 62, length: 48 }] },
     ],
     sections: [{ id: 's1', name: 'Verse', start: 0, end: 8 * BAR }, CHORUS],
     // Another way the first line could go (src/core/alternates.ts).
@@ -151,7 +155,7 @@ function withDemoDrums(song: Song, now: Date): Song {
   const pop = STARTER_BEATS.find((b) => b.name === 'Pop')!;
   const track: Track = {
     ...newDrumTrack(song, now),
-    id: 't5',
+    id: 't5', // taken: a track added to the sample song above needs another id, or it collides with this one
     drums: { beats: { s1: { steps: rock.steps, swing: 0, fill: STARTER_FILL }, s2: { steps: pop.steps, swing: 0 }, [OTHER_BARS]: { steps: rock.steps, swing: 0 } } },
   };
   const withTrack = { ...song, tracks: [...song.tracks, track] };

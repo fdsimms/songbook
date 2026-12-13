@@ -9,6 +9,7 @@ import {
   blockSpectrum,
   cutFor,
   emptySpectrumSum,
+  fadedSpectrum,
   ringingPitch,
   spectrumDb,
   spectrumReads,
@@ -117,5 +118,15 @@ describe('ringingPitch', () => {
     expect(alreadyCut(cut, ring)).toBe(true);
     expect(alreadyCut({ ...cut, on: false }, ring)).toBe(false);
     expect(alreadyCut({ ...DEFAULT_EQ, on: true }, ring)).toBe(false);
+  });
+});
+
+describe('fadedSpectrum', () => {
+  it('lets the latest sound outweigh what came before', () => {
+    let sum = addToSpectrum(emptySpectrumSum(RATE), sine(200, 0.5, 2));
+    for (let i = 0; i < 40; i++) sum = addToSpectrum(fadedSpectrum(sum, 0.5), sine(2000, 0.5, FFT_SIZE / RATE));
+    const db = spectrumDb(sum)!;
+    const at = (hz: number) => db[SPECTRUM_FREQS.findIndex((f) => f >= hz)]!;
+    expect(at(2000)).toBeGreaterThan(at(200) + 20);
   });
 });

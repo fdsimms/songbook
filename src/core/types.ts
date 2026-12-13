@@ -41,7 +41,8 @@ export interface Take {
   /** Moments marked in the take ("great line"), in time order (src/core/marks.ts). Absent is none. */
   marks?: TakeMark[];
   /**
-   * The original recording of a cover, brought in to learn the song from (src/core/cover.ts). It plays
+   * Someone else's recording: a cover's original to learn it from, or a finished song to compare the mix
+   * with (src/core/cover.ts, src/core/reference.ts). It plays
    * with speed and key like any take. In Layers it goes on a reference track, which plays and loops but is left
    * out of Share mix and Merge tracks. Absent is a take of the person's own.
    */

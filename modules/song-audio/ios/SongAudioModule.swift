@@ -1565,8 +1565,8 @@ public class SongAudioModule: Module {
 
   // MARK: - Meters
 
-  /// A tap on each track's chain, after its level, pan and volume line, and on the mix before speed and
-  /// key. Unconfirmed without a device: that a mixer node's tap hears it after its `outputVolume` (a
+  /// A tap on each track's chain, after its level, pan and volume line, and on the mix (the whole mix bus,
+  /// without the click) before speed and key. Unconfirmed without a device: that a mixer node's tap hears it after its `outputVolume` (a
   /// track's level); if the meters don't move with the volume slider, it's before. iOS may hand a tap
   /// more than the 1024 frames asked for (about a tenth of a second), which only makes them steadier.
   private func startMeters() {
@@ -1578,11 +1578,13 @@ public class SongAudioModule: Module {
       }
       metered.append(chain.output)
     }
-    if musicMixer.engine != nil {
-      musicMixer.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
+    // The mix's tap is on the whole mix bus's last node, before the click joins it in `musicMixer`: the
+    // meter and the spectrum show the music, as Share mix has it, and the click can't make it go over.
+    if let last = wholeMix?.width, last.engine != nil {
+      last.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
         self?.heard(buffer, on: nil)
       }
-      metered.append(musicMixer)
+      metered.append(last)
     }
   }
 
