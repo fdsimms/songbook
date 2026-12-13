@@ -20,7 +20,7 @@ import { MixCheckHeader, MixCheckLane, MixCheckPanel } from './MixCheck';
 import { withCut, type MixFix } from '../../core/mixCheck';
 import { ABButton, CompareHeader, CompareLane, ComparePanel, HearingReference } from './ComparePanel';
 import { LineLanes, OverTheSong, PanSlider, SendSlider, VolumeSlider, withPointAdded } from './OverTheSong';
-import type { LineKind } from '../../core/lines';
+import { shownLineKind, type LineKind } from '../../core/lines';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
@@ -361,7 +361,7 @@ export function LayersPane({
                   {track ? (
                     <LineLanes
                       track={track}
-                      kind={lineKind}
+                      kind={shownLineKind(track, lineKind)}
                       pps={pps}
                       width={width}
                       height={ROW_H}
@@ -370,7 +370,7 @@ export function LayersPane({
                       picked={selectedTrack?.id === track.id ? point : null}
                       onPick={setPoint}
                       onAdd={(at, value) => {
-                        const added = withPointAdded(track, lineKind, at, value);
+                        const added = withPointAdded(track, shownLineKind(track, lineKind), at, value);
                         if (!added) return;
                         change((s) => editTrack(s, track.id, added.changes, new Date()), { now: true });
                         setPoint(added.index);

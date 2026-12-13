@@ -42,6 +42,8 @@ describe('which plugins are offered', () => {
     const offered = pluginChoices([
       SPRING,
       info('AUDelay', 'Apple', 'dely', 'appl'),
+      // Tinpan's own units are in Effects already.
+      info('Tinpan: De-esser', 'Tinpan', 'dees', 'Tinp'),
       CRUNCH,
       info('Synth', 'Someone', 'synt', 'Smon', 'aumu'),
       { ...CRUNCH },

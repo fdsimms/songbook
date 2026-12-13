@@ -14,6 +14,7 @@ import {
   panLabel,
   removeLinePoint,
   sendLabel,
+  shownLineKind,
   switchValueLine,
   valueAtHeight,
   withLine,
@@ -289,8 +290,7 @@ export function OverTheSong({
 }) {
   const c = useColors();
   const kinds = lineKindsOf(track);
-  // A reference track has no send, and an effect turned off has no line: show the volume line instead.
-  const shown = kinds.includes(kind) ? kind : 'volume';
+  const shown = shownLineKind(track, kind);
   const line = lineOf(track, shown);
   const on = !!line?.on;
   const point = on && picked !== null ? line!.points[picked] ?? null : null;
@@ -359,7 +359,12 @@ export function OverTheSong({
               kind="danger"
               small
               disabled={disabled}
-              onPress={() => line && picked !== null && setLine({ ...line, points: removeLinePoint(line.points, picked) }, null)}
+              onPress={() => {
+                if (!line || picked === null) return;
+                const points = removeLinePoint(line.points, picked);
+                // A line with no points left has nothing to follow, so it goes off with its last point.
+                setLine({ ...line, on: line.on && points.length > 0, points }, null);
+              }}
             />
           </View>
         </View>

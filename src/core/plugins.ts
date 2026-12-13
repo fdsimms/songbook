@@ -29,6 +29,8 @@ export interface PluginInfo {
 
 /** Apple's maker code. Apple's own effects are already the track's EQ, compression, echo and reverb, so they aren't offered. */
 const APPLE = 'appl';
+/** Tinpan's own de-esser, saturation and width units (DeEsser.swift and its siblings), which iOS may list with the rest. They're in Effects already. */
+const TINPAN = 'Tinp';
 
 /** Effects that take sound in and give sound out: plain effects and the ones that also take MIDI. */
 const EFFECT_TYPES = ['aufx', 'aumf'];
@@ -38,11 +40,11 @@ export function samePlugin(a: Pick<PluginInfo, 'type' | 'subtype' | 'manufacture
   return a.type === b.type && a.subtype === b.subtype && a.manufacturer === b.manufacturer;
 }
 
-/** The plugins offered for a track, from what's installed: effects not made by Apple, each once, by name. */
+/** The plugins offered for a track, from what's installed: effects not made by Apple or by Tinpan itself, each once, by name. */
 export function pluginChoices(installed: readonly PluginInfo[]): PluginInfo[] {
   const out: PluginInfo[] = [];
   for (const p of installed) {
-    if (!EFFECT_TYPES.includes(p.type) || p.manufacturer === APPLE) continue;
+    if (!EFFECT_TYPES.includes(p.type) || p.manufacturer === APPLE || p.manufacturer === TINPAN) continue;
     if (out.some((o) => samePlugin(o, p))) continue;
     out.push(p);
   }

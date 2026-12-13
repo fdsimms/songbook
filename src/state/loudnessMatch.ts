@@ -29,7 +29,7 @@ async function measureLoudness(song: Song, storage: Storage, sound: Sound): Prom
   for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
   const mix = engineMix(song, sound.mix, storage);
   const segments = await lateFor(mix, withFades(songSegments(schedule), schedule), clips);
-  const measured = await engine.measure(clips, mix, mixLength(song), segments, PLAIN_MASTER, kWeightingList(EXPORT_RATE), [], 0, sound.songReverb, sound.wholeMix);
+  const measured = await engine.measure(clips, mix, segments, PLAIN_MASTER, sound.songReverb, sound.wholeMix, { length: mixLength(song), from: 0, kWeights: kWeightingList(EXPORT_RATE), truePeak: [] });
   return integratedLoudness(measured.blocks);
 }
 

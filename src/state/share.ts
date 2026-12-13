@@ -60,13 +60,14 @@ async function shareRendered(
   const segments = await lateFor(mix, args.segments, clips);
   const k = kWeightingList(EXPORT_RATE);
   const tp = truePeakFilter();
-  const first = await engine.measure(clips, mix, length, segments, PLAIN_MASTER, k, tp, from, songReverb, wholeMix);
+  const render = { length, from, kWeights: k, truePeak: tp };
+  const first = await engine.measure(clips, mix, segments, PLAIN_MASTER, songReverb, wholeMix, render);
   let plan = masterPlan(settings.mixLoudness, first);
   if (plan.limiter) {
-    const limited = await engine.measure(clips, mix, length, segments, plan, k, tp, from, songReverb, wholeMix);
+    const limited = await engine.measure(clips, mix, segments, plan, songReverb, wholeMix, render);
     plan = correctedPlan(settings.mixLoudness, plan, first, limited) ?? plan;
   }
-  const written = await engine.export(clips, mix, length, args.name, segments, plan, args.lossless ? 'lossless' : 'aac', k, tp, from, songReverb, wholeMix);
+  const written = await engine.export(clips, mix, segments, plan, songReverb, wholeMix, { ...render, name: args.name, format: args.lossless ? 'lossless' : 'aac' });
   await Share.share({ url: fileUrl(written.path), title: args.title });
   return { ok: true, report: mixReport(plan, first, written) };
 }
@@ -139,7 +140,7 @@ export async function shareStems(full: Song, storage: Storage, trackIds: readonl
     const mix = engineMix(song, stem.mix, storage);
     const segments = await lateFor(mix, withFades(songSegments(stem.schedule), stem.schedule), clips);
     // Stems aren't leveled, so their true peak isn't worth the time it takes to find.
-    const written = await engine.export(clips, mix, plan.length, stem.name, segments, PLAIN_MASTER, 'wav', k, [], 0, plan.songReverb, plan.wholeMix);
+    const written = await engine.export(clips, mix, segments, PLAIN_MASTER, plan.songReverb, plan.wholeMix, { length: plan.length, from: 0, kWeights: k, truePeak: [], name: stem.name, format: 'wav' });
     paths.push(written.path);
   }
   await files.shareFiles(paths);
