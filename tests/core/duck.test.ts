@@ -35,9 +35,9 @@ describe('turning a track down under another', () => {
   it('is on only when switched on and under another track of the song', () => {
     const s = song();
     expect(duckOf(guitar(s), s.tracks)).toEqual({ on: true, under: 'vt', db: 6 });
-    expect(duckOf({ id: 'gt', duck: { on: false, under: 'vt', db: 6 } }, s.tracks)).toBeNull();
-    expect(duckOf({ id: 'gt', duck: { on: true, under: 'gt', db: 6 } }, s.tracks)).toBeNull();
-    expect(duckOf({ id: 'gt', duck: { on: true, under: 'gone', db: 6 } }, s.tracks)).toBeNull();
+    expect(duckOf({ ...guitar(s), duck: { on: false, under: 'vt', db: 6 } }, s.tracks)).toBeNull();
+    expect(duckOf({ ...guitar(s), duck: { on: true, under: 'gt', db: 6 } }, s.tracks)).toBeNull();
+    expect(duckOf({ ...guitar(s), duck: { on: true, under: 'gone', db: 6 } }, s.tracks)).toBeNull();
   });
 
   it('reads only the recordings of a track something is under, and only while it can be heard', () => {
@@ -50,26 +50,26 @@ describe('turning a track down under another', () => {
 
   it('finds when the other track sounds, in song time, filling in short breaths', () => {
     const s = song();
-    expect(soundingSpans('vt', scheduleOf(s), LEVELS)).toEqual([
+    expect(soundingSpans(['vt'], scheduleOf(s), LEVELS)).toEqual([
       [3, 5],
       [7, 7.5],
     ]);
     // Only what the clip plays: past its end (7 s into the take) nothing counts, and the quiet part it
     // does play is quiet next to the rest of the take.
     const loudAfter: Levels = { 'audio/v.m4a': levelsOf(10, [[7.5, 9]]) };
-    expect(soundingSpans('vt', scheduleOf(s), loudAfter)).toEqual([]);
+    expect(soundingSpans(['vt'], scheduleOf(s), loudAfter)).toEqual([]);
     // A recording not read yet counts as silent.
-    expect(soundingSpans('vt', scheduleOf(s), {})).toEqual([]);
+    expect(soundingSpans(['vt'], scheduleOf(s), {})).toEqual([]);
     // A take of near silence never counts, however loud its loudest moment is next to the rest.
     const hiss: Levels = { 'audio/v.m4a': levelsOf(10, [[2, 3]], 0.002).map((v) => (v === 0.01 ? 0.0001 : v)) };
-    expect(soundingSpans('vt', scheduleOf(s), hiss)).toEqual([]);
+    expect(soundingSpans(['vt'], scheduleOf(s), hiss)).toEqual([]);
   });
 
   it('hears each clip at its own volume', () => {
     // The same singing again at 12 s, turned down 30 dB: far under the loudest, so it isn't counted.
     let s = song();
     s = { ...s, tracks: s.tracks.map((t) => (t.id === 'vt' ? { ...t, clips: [...t.clips, { id: 'c3', takeId: 'v', start: 12, offset: 1, length: 6, db: -30 }] } : t)) };
-    expect(soundingSpans('vt', scheduleOf(s), LEVELS)).toEqual([
+    expect(soundingSpans(['vt'], scheduleOf(s), LEVELS)).toEqual([
       [3, 5],
       [7, 7.5],
     ]);

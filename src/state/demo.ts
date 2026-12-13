@@ -35,7 +35,7 @@ export function demoSong(now: Date): Song {
     starred,
     note: id === 'guitar' ? 'The keeper. Capo on 2.' : id === 'synth' ? 'Made from Guitar, verse and chorus with the Warm sound.' : '',
   });
-  return withDemoMixVersions(withDemoDrums({
+  return withDemoMixVersions(withDemoGroup(withDemoDrums({
     ...song,
     status: 'writing',
     // A color picked in Song details; Late Train keeps the one its id gives.
@@ -150,7 +150,23 @@ export function demoSong(now: Date): Song {
       { id: 'w2', text: 'Capo on 2 sounds better live than on 4.', addedAt: daysAgo(now, 17), fixedAt: daysAgo(now, 9) },
       { id: 'w3', text: 'Rushed the second chorus. Count it in at 88.', addedAt: daysAgo(now, 2) },
     ],
-  }, now), now);
+  }, now)), now);
+}
+
+/** A group (src/core/groups.ts): the Vocal and the Harmony play through "Vocals", which compresses them together. */
+function withDemoGroup(song: Song): Song {
+  const group: Track = {
+    id: 'tg',
+    name: 'Vocals',
+    volume: 1,
+    pan: 0,
+    muted: false,
+    solo: false,
+    clips: [],
+    isGroup: true,
+    effects: { ...DEFAULT_EFFECTS, compression: { on: true, amount: 0.4, attack: 'medium', release: 'medium' } },
+  };
+  return { ...song, tracks: [...song.tracks.map((t) => (t.id === 't2' || t.id === 't3' ? { ...t, group: group.id } : t)), group] };
 }
 
 /** Two mix versions (src/core/mixVersions.ts): yesterday's "First mix" with the Vocal at 0 dB, and "Louder vocal", the mix playing now. */

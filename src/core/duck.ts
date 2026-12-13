@@ -1,6 +1,7 @@
 import type { ScheduledClip } from './timeline';
 import type { Song, Track, TrackDuck, VolumePoint } from './types';
 import { lineDbAt, lineOn, trackGain } from './volume';
+import { groupOf, membersOf } from './groups';
 
 /**
  * Turning a track down under another (ducking): while the track it's under sounds, it goes down by
@@ -32,16 +33,32 @@ export const DUCK_HOLD = 0.3;
 /** Seconds to come back up after the other track stops. */
 export const DUCK_RELEASE = 0.5;
 
-/** The track's ducking when it's on and under another track of the song, or null. */
-export function duckOf(track: Pick<Track, 'id' | 'duck'>, tracks: readonly Pick<Track, 'id'>[]): TrackDuck | null {
+/**
+ * The tracks and groups `track` can go under: every other one, except the group it's in and, for a
+ * group, the tracks in it, since it would be going under itself (src/core/groups.ts).
+ */
+export function duckChoices(tracks: readonly Track[], track: Track): Track[] {
+  const own = groupOf(tracks, track)?.id;
+  return tracks.filter((t) => t.id !== track.id && t.id !== own && !(track.isGroup && groupOf(tracks, t)?.id === track.id));
+}
+
+/** The track's ducking when it's on and under another track or group it can go under (`duckChoices`), or null. */
+export function duckOf(track: Track, tracks: readonly Track[]): TrackDuck | null {
   const d = track.duck;
-  if (!d?.on || d.under === track.id || !tracks.some((t) => t.id === d.under)) return null;
+  if (!d?.on || !duckChoices(tracks, track).some((t) => t.id === d.under)) return null;
   return d;
 }
 
-/** The recordings whose levels the dips need: what plays on each track some track is under, and is heard. */
+/** The tracks whose recordings sound when `trackId` does: a group's tracks, or the track itself. */
+export function soundingTracks(tracks: readonly Track[], trackId: string): string[] {
+  const t = tracks.find((x) => x.id === trackId);
+  return t?.isGroup ? membersOf(tracks, t.id).map((m) => m.id) : [trackId];
+}
+
+/** The recordings whose levels the dips need: what plays on each track or group some track is under, and is heard. */
 export function duckFiles(song: Song, schedule: readonly ScheduledClip[]): string[] {
-  const keys = new Set(song.tracks.map((t) => duckOf(t, song.tracks)?.under).filter((id): id is string => !!id && isHeard(song, id)));
+  const under = song.tracks.map((t) => duckOf(t, song.tracks)?.under).filter((id): id is string => !!id && isHeard(song, id));
+  const keys = new Set(under.flatMap((id) => soundingTracks(song.tracks, id)));
   return [...new Set(schedule.filter((c) => keys.has(c.trackId)).map((c) => c.file))];
 }
 
@@ -52,12 +69,12 @@ export function isHeard(song: Song, trackId: string): boolean {
 }
 
 /**
- * The spans of song time (start, end) when `trackId` sounds: its recordings' levels within
+ * The spans of song time (start, end) when any of `trackIds` sounds (a group's tracks together): its recordings' levels within
  * `DUCK_BELOW_LOUDEST` of the loudest in its takes and above `DUCK_FLOOR_DB`, with gaps shorter than `DUCK_HOLD` filled in. A recording
  * whose levels aren't read yet counts as silent.
  */
-export function soundingSpans(trackId: string, schedule: readonly ScheduledClip[], levels: Levels): [number, number][] {
-  const clips = schedule.filter((c) => c.trackId === trackId && levels[c.file]);
+export function soundingSpans(trackIds: readonly string[], schedule: readonly ScheduledClip[], levels: Levels): [number, number][] {
+  const clips = schedule.filter((c) => trackIds.includes(c.trackId) && levels[c.file]);
   const buckets: { at: number; level: number }[] = [];
   for (const c of clips) {
     const read = levels[c.file];
@@ -95,7 +112,7 @@ export function duckDips(song: Song, track: Track, schedule: readonly ScheduledC
   const d = duckOf(track, song.tracks);
   if (!d || !isHeard(song, d.under)) return [];
   const depth = Math.min(DUCK_MOST, Math.max(DUCK_LEAST, d.db));
-  const spans = soundingSpans(d.under, schedule, levels);
+  const spans = soundingSpans(soundingTracks(song.tracks, d.under), schedule, levels);
   if (spans.length === 0) return [];
   // How far down at t: the deepest of every span's shape there.
   const down = (t: number) => {

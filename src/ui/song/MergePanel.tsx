@@ -53,7 +53,8 @@ export function MergePanel({
       <PanelHeader kind="Merge tracks" onClose={onDone} />
       <Body soft>Mixes the tracks you pick into one new track, with their volume, left and right, and effects. The tracks you merge are muted, not deleted.</Body>
       <View>
-        {song.tracks.filter((t) => !t.reference).map((t) => {
+        {/* Not a group, which has no recordings of its own to merge. */}
+        {song.tracks.filter((t) => !t.reference && !t.isGroup).map((t) => {
           const on = picked.includes(t.id);
           return (
             <Pressable

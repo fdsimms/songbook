@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { failureText } from '../../core/failure';
 import { dbLabel } from '../../core/loudness';
-import { type MixLoudness, type MixReport, type StemSound } from '../../core/mixdown';
+import { stemChoices, type MixLoudness, type MixReport, type StemSound } from '../../core/mixdown';
 import { sectionLabels } from '../../core/sectionClip';
 import type { Settings, Song } from '../../core/types';
 import { shareMix, shareSection, shareStems, type MixShareResult } from '../../state/share';
@@ -45,12 +45,13 @@ export function SharePanel({
 }) {
   const c = useColors();
   const [mode, setMode] = useState<'mix' | 'stems' | 'alarm'>('mix');
-  // Muted tracks start unpicked: they aren't part of the song as it sounds.
-  const [picked, setPicked] = useState<string[]>(() => song.tracks.filter((t) => !t.muted && !t.reference && t.clips.length > 0).map((t) => t.id));
+  // Muted tracks start unpicked: they aren't part of the song as it sounds. Groups too, which would be
+  // their tracks a second time.
+  const [picked, setPicked] = useState<string[]>(() => stemChoices(song).filter((t) => !t.muted && !t.isGroup).map((t) => t.id));
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [report, setReport] = useState<MixReport | null>(null);
-  const withClips = song.tracks.filter((t) => t.clips.length > 0 && !t.reference);
+  const withClips = stemChoices(song);
   const labels = sectionLabels(song.sections);
   const chosen = withClips.filter((t) => picked.includes(t.id));
 
@@ -152,7 +153,7 @@ export function SharePanel({
         </>
       ) : (
         <>
-          <Body soft>Each track as its own WAV file, all starting at the beginning of the song, so they line up when you drop them into Logic or another app.</Body>
+          <Body soft>Each track or group as its own WAV file, all starting at the beginning of the song, so they line up when you drop them into Logic or another app.</Body>
           <Choice label="Sound" hint={SOUND_HINT[settings.stemSound]}>
             <Segmented
               options={[
@@ -166,7 +167,8 @@ export function SharePanel({
           <View>
             {withClips.map((t) => {
               const on = picked.includes(t.id);
-              const color = trackColors[song.tracks.indexOf(t) % trackColors.length];
+              // A group's own color is the soft ink, as on Layers.
+              const color = t.isGroup ? c.inkSoft : trackColors[song.tracks.indexOf(t) % trackColors.length];
               return (
                 <Pressable
                   key={t.id}
@@ -180,6 +182,7 @@ export function SharePanel({
                   <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: color }} />
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: c.ink, fontSize: size.body }}>{t.name}</Text>
+                    {t.isGroup ? <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>Its tracks in one file</Text> : null}
                     {t.muted ? <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>Muted</Text> : null}
                   </View>
                 </Pressable>
@@ -188,7 +191,7 @@ export function SharePanel({
           </View>
           {note ? <Body>{note}</Body> : null}
           <Button
-            title={chosen.length === 0 ? 'Pick a track' : chosen.length === 1 ? 'Share 1 track' : `Share ${chosen.length} tracks`}
+            title={chosen.length === 0 ? 'Pick a track' : chosen.length === 1 ? 'Share 1 file' : `Share ${chosen.length} files`}
             icon="square.and.arrow.up"
             kind="primary"
             busy={busy}

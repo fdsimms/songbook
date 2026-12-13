@@ -116,7 +116,7 @@ export async function shareSection(full: Song, section: Section, label: string, 
 }
 
 /**
- * Each track in `trackIds` as a file of its own (src/core/mixdown.ts `stemsPlan`), all from the song's
+ * Each track or group in `trackIds` as a file of its own (src/core/mixdown.ts `stemsPlan`), all from the song's
  * start, opened together in one share sheet.
  */
 export async function shareStems(full: Song, storage: Storage, trackIds: readonly string[], sound: StemSound): Promise<ShareResult> {
@@ -127,7 +127,9 @@ export async function shareStems(full: Song, storage: Storage, trackIds: readonl
   const plan = stemsPlan(song, trackIds, sound, sound === 'mix' ? await duckLevels(song, storage) : {});
   if (!plan) return { ok: false, reason: 'Those tracks have nothing on them to share.' };
   // As recorded leaves clean up and pitch correction out, so it needn't wait for them.
-  const tuning = sound === 'mix' ? (stillCleaning(song, trackIds) ?? stillTuning(song, trackIds)) : null;
+  // Every track that plays, a group's included.
+  const playing = [...new Set(plan.stems.flatMap((stem) => stem.schedule.map((c) => c.trackId)))];
+  const tuning = sound === 'mix' ? (stillCleaning(song, playing) ?? stillTuning(song, playing)) : null;
   if (tuning) return { ok: false, reason: tuning };
   const k = kWeightingList(EXPORT_RATE);
   const paths: string[] = [];

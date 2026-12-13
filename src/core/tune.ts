@@ -178,8 +178,9 @@ export function tuneOf(track: Pick<Track, 'tune'>, songKey: string): TrackTune {
 }
 
 /** Whether a track can have pitch correction: not a Drums track, which has no voice, nor a reference, which is someone else's recording. */
-export function canTune(track: Pick<Track, 'drums' | 'reference'>): boolean {
-  return !track.drums && !track.reference;
+export function canTune(track: Pick<Track, 'drums' | 'reference' | 'isGroup'>): boolean {
+  // A group plays no recordings of its own (src/core/groups.ts).
+  return !track.drums && !track.reference && !track.isGroup;
 }
 
 // ==== Following the pitch ====

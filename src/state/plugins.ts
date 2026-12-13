@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { SongAudio, type NativeMix } from '../../modules/song-audio';
 import { nativePlugins, pluginStateFile, withLatency, withPluginPaths, type NativePlugin, type PluginInfo } from '../core/plugins';
 import type { Segment } from '../core/loop';
+import { groupLatency } from '../core/groups';
 import type { Song, TrackPlugin } from '../core/types';
 import { statusStore } from './statusStore';
 import type { Storage } from './storage';
@@ -95,7 +96,8 @@ export async function savePluginState(storage: Storage, songId: string, tempPath
 export async function lateFor<S extends Segment>(mix: readonly NativeMix[], segments: S[], clips: readonly { trackId: string }[]): Promise<S[]> {
   const engine = SongAudio;
   if (!engine || !mix.some((m) => m.plugins?.some((p) => p.on))) return segments;
-  const latency = await engine.pluginLatency([...mix]);
+  // A track in a group plays through the group's plugins too.
+  const latency = groupLatency(mix, await engine.pluginLatency([...mix]));
   return withLatency(segments, clips, latency);
 }
 

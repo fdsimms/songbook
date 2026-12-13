@@ -94,9 +94,13 @@ synth.
   stays stereo.
 - **Mix versions**: keep the mix under a name ("Louder vocal"), try another, and switch between them
   while the song plays to hear which is better. A version keeps every track's volume, pan, mute,
-  volume line, effects and plugins, with the song reverb and the whole mix, but not the clips or Clean
+  volume line, effects, plugins and group, with the song reverb and the whole mix, but not the clips or Clean
   up and pitch correction. Update keeps a change in the version playing; undo goes back after a
   switch. In Layers, beside Whole mix and Compare.
+- **Group tracks**: put several tracks in a group (the backing vocals, the drums and a shaker) and
+  they play through it together, so its volume, effects, plugins and song reverb send act on all of
+  them as one sound. A group is a row among the tracks, with its own mute, solo and meter, and its
+  tracks under it. Pick a track's group in its panel. Share's Each track can make one file of a group.
 - **Pitch correction**: pull each sung note toward the nearest note of a key: major, minor, major or
   minor pentatonic, blues, the modes (Dorian, Phrygian, Lydian, Mixolydian, Locrian), or all twelve
   notes. Simple has one Strength slider from Natural (slides and vibrato left alone, long notes

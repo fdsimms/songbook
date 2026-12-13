@@ -125,6 +125,13 @@ export interface Track {
   effectOrder?: string[];
   /** Turned down while another track sounds (src/core/duck.ts). Absent is never. */
   duck?: TrackDuck;
+  /**
+   * A group (src/core/groups.ts): it has no clips and nothing is recorded onto it, and the tracks in
+   * it play through its volume, effects and send as one sound. Absent is a track of its own.
+   */
+  isGroup?: true;
+  /** The id of the group this track plays through (src/core/groups.ts `groupOf`). Absent is none: it plays straight into the mix. */
+  group?: string;
 }
 
 /** Turning a track down under another: `under` is that track's id, `db` how far down (src/core/duck.ts). */
@@ -390,7 +397,7 @@ export interface Song {
 }
 
 /** What a mix version keeps of a track: its mix, not its clips or what's done to its recordings. */
-export type TrackMix = Pick<Track, 'volume' | 'pan' | 'muted'> & Partial<Pick<Track, 'volumeLine' | 'effects' | 'effectOrder' | 'plugins' | 'songReverbSend' | 'duck'>>;
+export type TrackMix = Pick<Track, 'volume' | 'pan' | 'muted'> & Partial<Pick<Track, 'volumeLine' | 'effects' | 'effectOrder' | 'plugins' | 'songReverbSend' | 'duck' | 'group'>>;
 
 /** The mix kept under a name (src/core/mixVersions.ts). */
 export interface MixVersion {

@@ -5,6 +5,7 @@ import { parseDrums, withoutUnusedDrums } from './drums';
 import { parsePlugins } from './plugins';
 import { parseEffectOrder } from './effectOrder';
 import { parseDuck } from './duck';
+import { withoutGroup } from './groups';
 import { parseClean, parseCleaned } from './clean';
 import { parseTune, parseTuned } from './tune';
 import { parseEffects } from './effects';
@@ -145,8 +146,10 @@ export function editTrack(
 }
 
 export function removeTrack(song: Song, trackId: string, now: Date): Song {
-  // A Drums track's take goes with it: it's made from the beats, which are gone too.
-  return touched(withoutUnusedDrums({ ...song, tracks: song.tracks.filter((t) => t.id !== trackId) }), now);
+  // A Drums track's take goes with it: it's made from the beats, which are gone too. A group's tracks
+  // stay, and play straight into the mix.
+  const tracks = song.tracks.filter((t) => t.id !== trackId).map((t) => (t.group === trackId ? withoutGroup(t) : t));
+  return touched(withoutUnusedDrums({ ...song, tracks }), now);
 }
 
 /** Puts a whole take on a new track of its own, starting at the beginning of the song. */
@@ -198,7 +201,8 @@ export function layerInPlaceOf(song: Song, fromTakeId: string, toTakeId: string,
 
 export function addClip(song: Song, trackId: string, clip: Clip, now: Date): Song {
   return touched(
-    { ...song, tracks: song.tracks.map((t) => (t.id === trackId ? { ...t, clips: [...t.clips, clip] } : t)) },
+    // Never onto a group, which plays nothing of its own (src/core/groups.ts).
+    { ...song, tracks: song.tracks.map((t) => (t.id === trackId && !t.isGroup ? { ...t, clips: [...t.clips, clip] } : t)) },
     now,
   );
 }
@@ -226,7 +230,8 @@ export function summarize(song: Song): SongSummary {
     title: song.title,
     status: song.status,
     takeCount: ownTakes(song).length,
-    trackCount: song.tracks.length,
+    // A group isn't a track of its own to count (src/core/groups.ts).
+    trackCount: song.tracks.filter((t) => !t.isGroup).length,
     updatedAt: song.updatedAt,
     color: songColorOf(song).key,
     kind: isCover(song) ? 'cover' : 'original',
@@ -399,10 +404,15 @@ export function parseSong(text: string): Song {
       muted: bool(t.muted),
       solo: bool(t.solo),
       ...(t.reference === true ? { reference: true as const } : {}),
-      clips: arr(t.clips)
-        .map(parseClip)
-        // A clip whose take is gone would play nothing; drop it rather than keep a hole.
-        .filter((c) => c.id && takeIds.has(c.takeId)),
+      // A group plays nothing of its own (src/core/groups.ts).
+      clips: t.isGroup === true
+        ? []
+        : arr(t.clips)
+            .map(parseClip)
+            // A clip whose take is gone would play nothing; drop it rather than keep a hole.
+            .filter((c) => c.id && takeIds.has(c.takeId)),
+      ...(t.isGroup === true ? { isGroup: true as const } : {}),
+      ...(t.isGroup !== true && str(t.group) ? { group: str(t.group) } : {}),
       ...(t.effects !== undefined ? { effects: parseEffects(t.effects) } : {}),
       ...(parseVolumeLine(t.volumeLine) ? { volumeLine: parseVolumeLine(t.volumeLine) } : {}),
       ...parseSend(t.songReverbSend),

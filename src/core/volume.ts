@@ -1,4 +1,5 @@
 import { dbLabel, fromDb, toDb } from './loudness';
+import { groupOf } from './groups';
 import type { Track, VolumeLine, VolumePoint } from './types';
 
 /**
@@ -139,9 +140,19 @@ export function parseVolumeLine(raw: unknown): VolumeLine | undefined {
   return { on: r.on === true, points: inOrder(points) };
 }
 
-/** How loud a track plays: silent when muted, or when another track is soloed and this one isn't. */
+/**
+ * How loud a track plays: silent when it or its group (src/core/groups.ts) is muted, or when another
+ * track is soloed and this one isn't. Soloing a group lets its tracks play; soloing a track in a group
+ * lets the group play, so the track is heard through it.
+ */
 export function trackGain(track: Track, tracks: readonly Track[]): number {
-  if (track.muted) return 0;
-  if (tracks.some((t) => t.solo) && !track.solo) return 0;
+  const group = groupOf(tracks, track);
+  if (track.muted || group?.muted) return 0;
+  if (tracks.some((t) => t.solo) && !soloed(track, group, tracks)) return 0;
   return track.volume;
+}
+
+function soloed(track: Track, group: Track | null, tracks: readonly Track[]): boolean {
+  if (track.solo || group?.solo) return true;
+  return !!track.isGroup && tracks.some((t) => t.solo && groupOf(tracks, t)?.id === track.id);
 }

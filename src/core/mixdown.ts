@@ -9,6 +9,7 @@ import type { Song, Take, Track } from './types';
 import { nativeSongReverb, NO_SONG_REVERB, sendOf, songReverbOf, type NativeSongReverb } from './songReverb';
 import { nativeWholeMix, NO_WHOLE_MIX, type NativeWholeMix } from './wholeMix';
 import { trackLines, type Levels } from './duck';
+import { groupOf, layerRows, membersOf } from './groups';
 
 /**
  * Mixing down: how loud Share mix comes out (a gain and a limiter on the whole mix), each track as a
@@ -147,32 +148,56 @@ export interface StemPlan {
 }
 
 /**
- * One file per track in `trackIds` (those with clips, in the song's order), every one starting at the
- * song's start and running as long as the longest, so they line up wherever they're dropped. Mute and
- * solo don't apply: these tracks were picked. Reference tracks are left out. Null when none of them has a clip.
+ * One file per track or group in `trackIds` (those with clips, in the order `stemChoices` gives), every one starting
+ * at the song's start and running as long as the longest, so they line up wherever they're dropped.
+ * Mute and solo don't apply: these were picked. Reference tracks are left out. Null when none of them
+ * has a clip. A group's file is all its tracks together (src/core/groups.ts).
  * As mixed, each stem has its share of the song reverb in it, so the stems add up to the mix, and the
- * whole mix's EQ (not its Glue: src/core/wholeMix.ts `WholeMixUse`). As
- * recorded, each is without volume, pan, effects, plugins, clean up or pitch correction.
+ * whole mix's EQ (not its Glue: src/core/wholeMix.ts `WholeMixUse`); a track in a group plays through
+ * the group's volume and effects, as in the mix. As recorded, each is without volume, pan, effects,
+ * plugins, groups, clean up or pitch correction.
  */
 export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSound, levels: Levels): { stems: StemPlan[]; length: number; songReverb: NativeSongReverb; wholeMix: NativeWholeMix } | null {
-  // A reference (a cover's original recording) never leaves the app (src/core/cover.ts).
-  const chosen = song.tracks.filter((t) => trackIds.includes(t.id) && t.clips.length > 0 && !t.reference);
+  const chosen = stemChoices(song).filter((t) => trackIds.includes(t.id));
   if (chosen.length === 0) return null;
   // As recorded is without clean up and pitch correction too: each track plays its takes' own files.
   const schedule = scheduleOf(sound === 'mix' ? song : { ...song, tracks: song.tracks.map((t) => ({ ...t, ...(t.tune ? { tune: { ...t.tune, on: false } } : {}), ...(t.clean ? { clean: { ...t.clean, on: false } } : {}) })) });
   let length = songLength(song);
   // Dips from the whole song: a track turned down under one that isn't a stem still is, so the stems add up to the mix.
   const lines = sound === 'mix' ? trackLines(song, schedule, levels) : {};
-  const stems = chosen.map((t, i): StemPlan => {
-    const last = t.clips.reduce((m, c) => Math.max(m, c.start + c.length), 0);
+  const tail = (t: Track, last: number) => {
     if (sound === 'mix') length = Math.max(length, last + effectsTail(t, t.volume, song.bpm, songReverbOf(song)));
-    const entry: MixEntry =
-      sound === 'mix'
-        ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: lines[t.id] ?? [], send: sendOf(t), plugins: nativePlugins(t), order: effectOrderOf(t), ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }
-        : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, plugins: [], order: [], ...nativeEffects(undefined, song.bpm, song.beatsPerBar) };
-    return { trackId: t.id, name: stemName(song.title, i + 1, t.name), schedule: schedule.filter((c) => c.trackId === t.id), mix: [entry] };
+  };
+  const entryOf = (t: Track, into: string): MixEntry =>
+    sound === 'mix'
+      ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: lines[t.id] ?? [], send: sendOf(t), plugins: nativePlugins(t), order: effectOrderOf(t), into, ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }
+      : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, plugins: [], order: [], into: '', ...nativeEffects(undefined, song.bpm, song.beatsPerBar) };
+  const stems = chosen.map((t, i): StemPlan => {
+    const tracks = stemTracks(song, t);
+    const group = t.isGroup ? t : groupOf(song.tracks, t);
+    const last = tracks.reduce((m, x) => x.clips.reduce((n, c) => Math.max(n, c.start + c.length), m), 0);
+    for (const x of tracks) tail(x, last);
+    const mix = tracks.map((x) => entryOf(x, sound === 'mix' && group ? group.id : ''));
+    if (sound === 'mix' && group) {
+      tail(group, last);
+      mix.push(entryOf(group, ''));
+    }
+    const ids = new Set(tracks.map((x) => x.id));
+    return { trackId: t.id, name: stemName(song.title, i + 1, t.name), schedule: schedule.filter((c) => ids.has(c.trackId)), mix };
   });
   return { stems, length, songReverb: sound === 'mix' ? nativeSongReverb(song) : NO_SONG_REVERB, wholeMix: sound === 'mix' ? nativeWholeMix(song, 'stems') : NO_WHOLE_MIX };
+}
+
+/** The tracks a stem of `t` plays: a group's tracks, or the track; only those with clips, and never a reference. */
+function stemTracks(song: Song, t: Track): Track[] {
+  // A reference (a cover's original recording) never leaves the app (src/core/cover.ts).
+  const playing = (x: Track) => x.clips.length > 0 && !x.reference;
+  return t.isGroup ? membersOf(song.tracks, t.id).filter(playing) : playing(t) ? [t] : [];
+}
+
+/** What can be shared as a stem, in the order Layers shows it (src/core/groups.ts `layerRows`): each track with clips, and each group with a track that has some. */
+export function stemChoices(song: Song): Track[] {
+  return layerRows(song.tracks).filter((t) => stemTracks(song, t).length > 0);
 }
 
 /** A stem's file name: the song, then the track numbered so they sort in order ("Porch Light - 01 Guitar"). */
@@ -196,7 +221,8 @@ export interface MergePlan {
 
 /**
  * The mix of just `trackIds`, each at its own volume, pan and effects whatever mute and solo say (they
- * were chosen to be merged), shifted so the first clip starts at 0. Null when they have no clips.
+ * were chosen to be merged), shifted so the first clip starts at 0. Null when they have no clips. Not
+ * through a group they're in: the merge goes in that group (`addMerge`) and plays through it there.
  */
 export function mergePlan(song: Song, trackIds: readonly string[], levels: Levels): MergePlan | null {
   const chosen = song.tracks.filter((t) => trackIds.includes(t.id) && t.clips.length > 0 && !t.reference);
@@ -236,6 +262,11 @@ export function addMerge(song: Song, trackIds: readonly string[], take: Take, st
     solo: merged.some((t) => t.solo),
     clips: [{ id: newId(now), takeId: take.id, start, offset: 0, length: take.duration }],
   };
+  // The merge is made without any group (each track alone, `mergePlan`), so it plays through theirs
+  // when they shared one, as they did.
+  const groups = new Set(merged.map((t) => groupOf(song.tracks, t)?.id ?? ''));
+  const [shared] = [...groups];
+  if (groups.size === 1 && shared) track.group = shared;
   const last = Math.max(...merged.map((t) => song.tracks.indexOf(t)));
   const tracks = song.tracks.map((t) => (trackIds.includes(t.id) ? { ...t, muted: true, solo: false } : t));
   tracks.splice(last + 1, 0, track);
