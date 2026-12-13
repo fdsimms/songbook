@@ -15,6 +15,8 @@ export interface NativeClip {
   start: number;
   offset: number;
   length: number;
+  /** The clip's own volume as a gain (src/core/timeline.ts `clipGain`), played before the track's effects. Absent is 1. */
+  gain?: number;
 }
 
 /** A track's level and pan, and its effects (src/core/effects.ts `nativeEffects`); an effect left out is off. */

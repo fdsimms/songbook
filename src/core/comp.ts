@@ -90,7 +90,8 @@ function joinTouching(clips: readonly Clip[]): Clip[] {
   const out: Clip[] = [];
   for (const c of sorted) {
     const last = out[out.length - 1];
-    if (last && last.takeId === c.takeId && Math.abs(anchorOf(last) - anchorOf(c)) < 1e-3 && Math.abs(last.start + last.length - c.start) < 1e-3) {
+    // Only at the same volume, or joining would change how loud one part plays.
+    if (last && last.takeId === c.takeId && (last.db ?? 0) === (c.db ?? 0) && Math.abs(anchorOf(last) - anchorOf(c)) < 1e-3 && Math.abs(last.start + last.length - c.start) < 1e-3) {
       const joined: Clip = { ...last, length: c.start + c.length - last.start };
       delete joined.fadeOut;
       if (c.fadeOut) joined.fadeOut = c.fadeOut;

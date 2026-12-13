@@ -10,7 +10,7 @@ import { parseEffects } from './effects';
 import { isSongColorKey, songColorOf } from './songColor';
 import { parseSend, parseSongReverb } from './songReverb';
 import { parseWholeMix } from './wholeMix';
-import { MIN_CLIP } from './timeline';
+import { MIN_CLIP, setClipDb } from './timeline';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
 
@@ -287,6 +287,9 @@ function parseClip(v: unknown): Clip {
   // A fade is kept only when there is one, so a song without fades reads back the same.
   if (num(c.fadeIn, 0) > 0) clip.fadeIn = num(c.fadeIn, 0);
   if (num(c.fadeOut, 0) > 0) clip.fadeOut = num(c.fadeOut, 0);
+  // Likewise a volume, which is kept only when it isn't as recorded.
+  const db = setClipDb(clip, num(c.db, 0)).db;
+  if (db !== undefined) clip.db = db;
   return clip;
 }
 

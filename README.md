@@ -30,6 +30,9 @@ synth.
   volume and left/right, and move, trim (drag an edge), fade in and out, or split a clip. While the
   song plays, a meter under each track's buttons shows how loud it is, and one under the clock shows
   the whole mix and says when it went over full volume.
+- **Clip volume**: in a clip's panel, turn one clip up or down in 1 and 3 dB steps, before the
+  track's effects, so a quiet line or a take recorded hotter than the rest can be matched by ear.
+  Split at the playhead first to change one line. The clip's waveform follows, with its dB on it.
 - **Tighten to the beat**: in a clip's panel, cut the clip (or every clip on its track) where each
   note starts and move each note toward the nearest beat, eighth note, eighth-note triplet or
   sixteenth note, from Light (takes the edge off) to Full (exactly on the grid). Eighth and sixteenth

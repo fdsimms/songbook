@@ -65,6 +65,16 @@ describe('turning a track down under another', () => {
     expect(soundingSpans('vt', scheduleOf(s), hiss)).toEqual([]);
   });
 
+  it('hears each clip at its own volume', () => {
+    // The same singing again at 12 s, turned down 30 dB: far under the loudest, so it isn't counted.
+    let s = song();
+    s = { ...s, tracks: s.tracks.map((t) => (t.id === 'vt' ? { ...t, clips: [...t.clips, { id: 'c3', takeId: 'v', start: 12, offset: 1, length: 6, db: -30 }] } : t)) };
+    expect(soundingSpans('vt', scheduleOf(s), LEVELS)).toEqual([
+      [3, 5],
+      [7, 7.5],
+    ]);
+  });
+
   it('goes down quickly before each span and comes back up slowly after', () => {
     const s = song();
     expect(duckDips(s, guitar(s), scheduleOf(s), LEVELS)).toEqual([

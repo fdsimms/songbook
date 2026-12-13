@@ -19,6 +19,7 @@ export function Waveform({
   color,
   fadeIn = 0,
   fadeOut = 0,
+  gain = 1,
   marks,
   markColor,
   playhead,
@@ -32,6 +33,8 @@ export function Waveform({
   color: string;
   fadeIn?: number;
   fadeOut?: number;
+  /** The clip's own volume as a gain (src/core/timeline.ts `clipGain`): the bars grow or shrink with it, up to the full height. */
+  gain?: number;
   marks?: readonly number[];
   markColor?: string;
   playhead?: number | null;
@@ -47,13 +50,14 @@ export function Waveform({
       let v = 0;
       for (let j = from; j < to && j < peaks.length; j++) v = Math.max(v, peaks[j]);
       if (fadeIn > 0 || fadeOut > 0) v *= fadeGain({ offset, length, fadeIn, fadeOut }, offset + ((i + 0.5) * length) / bars);
+      v = Math.min(1, v * gain);
       // A gentle curve, so quiet singing still shows.
       const h = Math.max(1, Math.sqrt(v) * (height - 2));
       const x = (i * width) / bars;
       path += `M${x.toFixed(1)} ${(mid - h / 2).toFixed(1)} v${h.toFixed(1)} h2 v${(-h).toFixed(1)} Z `;
     }
     return path;
-  }, [peaks, bucket, offset, length, width, height, fadeIn, fadeOut]);
+  }, [peaks, bucket, offset, length, width, height, fadeIn, fadeOut, gain]);
   if (width <= 0) return <View style={{ height }} />;
   const x = (t: number) => ((t - offset) / length) * width;
   const inside = (t: number) => length > 0 && t >= offset && t <= offset + length;

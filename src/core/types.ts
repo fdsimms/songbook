@@ -70,6 +70,8 @@ export interface Clip {
   /** Seconds the clip fades in over at its start, and out over at its end (src/core/timeline.ts `setFade`). Absent is none. */
   fadeIn?: number;
   fadeOut?: number;
+  /** How much louder or quieter than as recorded the clip plays, in dB, before the track's effects (src/core/timeline.ts `setClipDb`). Absent is as recorded. */
+  db?: number;
 }
 
 export interface Track {

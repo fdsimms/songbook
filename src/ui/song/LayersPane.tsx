@@ -7,7 +7,7 @@ import { addSection, newSection } from '../../core/loop';
 import { newDrumTrack } from '../../core/drums';
 import { DrumBeats } from './DrumBeats';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, removeTrack, replaceClip, replaceClipWith } from '../../core/song';
-import { barBeat, fadesOf, formatTenths, formatTime, moveClip, rulerStep, setFade, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
+import { barBeat, clipGain, fadesOf, formatTenths, formatTime, moveClip, rulerStep, setFade, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { MergePanel } from './MergePanel';
@@ -29,6 +29,7 @@ import { TrackPlugins, type PluginPlayback } from './Plugins';
 import { EffectOrder } from './EffectOrder';
 import { DuckControls, DuckLane } from './Duck';
 import { TightenClip } from './Tighten';
+import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
 import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
 import { canTune } from '../../core/tune';
@@ -746,9 +747,11 @@ function ClipBlock({
           color={color}
           fadeIn={fadeIn}
           fadeOut={fadeOut}
+          gain={clipGain(shown)}
           marks={take?.marks?.map((m) => m.at)}
           markColor={c.ink}
         />
+        <ClipVolumeBadge clip={shown} />
       </Pressable>
       {selected ? (
         <>
@@ -780,7 +783,7 @@ function fadeLabel(seconds: number): string {
   return seconds > 0 ? `${seconds.toFixed(1)} s` : 'None';
 }
 
-/** Moving, trimming, fading and splitting one clip, in small steps so a layer can be lined up by ear. */
+/** A clip's volume, and moving, trimming, fading and splitting it, in small steps so a layer can be lined up by ear. */
 function ClipPanel({ song, storage, clip, change, position, onDone, disabled }: { song: Song; storage: Storage | null; clip: Clip; change: Change; position: number; onDone: () => void; disabled: boolean }) {
   const take = song.takes.find((t) => t.id === clip.takeId);
   if (!take) return null;
@@ -790,6 +793,7 @@ function ClipPanel({ song, storage, clip, change, position, onDone, disabled }: 
     <Card style={{ padding: space.lg, gap: space.lg }}>
       <PanelHeader kind="Clip" title={take.name} onClose={onDone} />
       <PassPicker song={song} clip={clip} change={change} disabled={disabled} />
+      <ClipVolume clip={clip} set={set} disabled={disabled} />
       <NudgeRow
         disabled={disabled}
         label="Starts at"

@@ -9,6 +9,34 @@ struct ClipRecord: Record {
   @Field var start: Double = 0
   @Field var offset: Double = 0
   @Field var length: Double = 0
+  /// The clip's own volume as a gain (src/core/timeline.ts `clipGain`), up to +12 dB; 1 is as recorded.
+  @Field var gain: Double = 1
+}
+
+/// The gain stage a clip with its own volume (`ClipRecord.gain`) plays through, between its player and
+/// its track's chain, so the track's effects hear the clip at its new level. Nil at 1, when the player
+/// goes straight to the chain. It is an `AVAudioUnitEQ` with its one band bypassed, using its overall
+/// gain, like `TrackChain.trim`, and carries the same open risk: unconfirmed from Apple's docs that
+/// `globalGain` applies while every band is bypassed. If a clip's volume is never heard, that's why.
+/// `globalGain` goes from -96 to +24 dB, so -36 to +12 fits.
+func clipGainStage(_ gain: Double, engine: AVAudioEngine) -> AVAudioUnitEQ? {
+  guard gain > 0, abs(gain - 1) > 1e-6 else { return nil }
+  let stage = AVAudioUnitEQ(numberOfBands: 1)
+  stage.bands[0].bypass = true
+  stage.bypass = false
+  stage.globalGain = Float(20 * log10(gain))
+  engine.attach(stage)
+  return stage
+}
+
+/// Connects a clip's player to its track's chain, through its gain stage when it has one.
+func connectClip(_ player: AVAudioPlayerNode, through stage: AVAudioUnitEQ?, to mixer: AVAudioNode, format: AVAudioFormat, engine: AVAudioEngine) {
+  if let stage {
+    engine.connect(player, to: stage, format: format)
+    engine.connect(stage, to: mixer, format: format)
+  } else {
+    engine.connect(player, to: mixer, format: format)
+  }
 }
 
 /// A track's level, from `mixOf`: gain 0 to 1 (0 when muted or not soloed), pan -1 to 1, and its
@@ -792,7 +820,7 @@ public class SongAudioModule: Module {
   private var songReverb: SongReverbBus?
   /// The whole mix's EQ and Glue the chains and the song reverb go through, made fresh with them by `load`.
   private var wholeMix: WholeMixBus?
-  private var clips: [(player: AVAudioPlayerNode, file: AVAudioFile, clip: ClipRecord)] = []
+  private var clips: [(player: AVAudioPlayerNode, stage: AVAudioUnitEQ?, file: AVAudioFile, clip: ClipRecord)] = []
   private let clickPlayer = AVAudioPlayerNode()
   private let musicMixer = AVAudioMixerNode()
   private let timePitch = AVAudioUnitTimePitch()
@@ -1270,7 +1298,10 @@ public class SongAudioModule: Module {
   /// Replaces the arrangement (`load`); the group is left once every track's plugins are open or failed.
   private func load(clips: [ClipRecord], mix: [MixRecord], songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> DispatchGroup {
     stopTransport()
-    for c in self.clips { engine.detach(c.player) }
+    for c in self.clips {
+      engine.detach(c.player)
+      if let stage = c.stage { engine.detach(stage) }
+    }
     // Plugins stay open from one load to the next, by track, plugin and which Audio Unit it is; any the
     // new arrangement doesn't wire in again are let go when this returns.
     var kept: [String: PluginSlot] = [:]
@@ -1306,8 +1337,9 @@ public class SongAudioModule: Module {
       let file = try AVAudioFile(forReading: URL(fileURLWithPath: c.path))
       let player = AVAudioPlayerNode()
       engine.attach(player)
-      engine.connect(player, to: mixer, format: file.processingFormat)
-      self.clips.append((player, file, c))
+      let stage = clipGainStage(c.gain, engine: engine)
+      connectClip(player, through: stage, to: mixer, format: file.processingFormat, engine: engine)
+      self.clips.append((player, stage, file, c))
     }
     return opening
   }
@@ -1513,7 +1545,7 @@ public class SongAudioModule: Module {
     let faded = FadedPieces()
     for segment in segments.sorted(by: { $0.clip == $1.clip ? $0.at < $1.at : $0.clip < $1.clip }) {
       guard segment.clip >= 0, segment.clip < clips.count else { continue }
-      let (player, file, _) = clips[segment.clip]
+      let (player, _, file, _) = clips[segment.clip]
       try Self.schedule(segment, on: player, from: file, startAt: startAt, faded: faded)
     }
 
@@ -1527,7 +1559,7 @@ public class SongAudioModule: Module {
     self.startHost = host
     self.startAt = startAt
     self.running = true
-    for (player, _, _) in clips { player.play(at: when) }
+    for (player, _, _, _) in clips { player.play(at: when) }
     clickPlayer.play(at: when)
     startMeters()
     startSweeps()
@@ -1669,7 +1701,7 @@ public class SongAudioModule: Module {
     let stoppedAt = position()
     stopSweeps()
     stopMeters(report: true)
-    for (player, _, _) in clips { player.stop() }
+    for (player, _, _, _) in clips { player.stop() }
     clickPlayer.stop()
     if monitoring {
       engine.disconnectNodeInput(monitorMixer)
@@ -2102,7 +2134,7 @@ public class SongAudioModule: Module {
       let file = try AVAudioFile(forReading: URL(fileURLWithPath: c.path))
       let player = AVAudioPlayerNode()
       engine.attach(player)
-      engine.connect(player, to: mixer, format: file.processingFormat)
+      connectClip(player, through: clipGainStage(c.gain, engine: engine), to: mixer, format: file.processingFormat, engine: engine)
       loaded.append((player, file))
       players.append(player)
     }

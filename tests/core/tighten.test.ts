@@ -63,6 +63,12 @@ describe('tightenClip', () => {
     expect(r.furthest).toBeCloseTo(0.025, 2);
   });
 
+  it('keeps the clip\'s own volume on every piece', () => {
+    const r = run(1, clipOf({ db: -3 }));
+    expect(r.clips.length).toBeGreaterThan(1);
+    expect(r.clips.every((c) => c.db === -3)).toBe(true);
+  });
+
   it('at a lower strength moves each note that part of the way', () => {
     const r = run(0.5);
     landings(r.clips, notes).forEach((t, i) => expect(t).toBeCloseTo((notes[i] + [0.25, 0.5, 0.75, 1, 1.25][i]) / 2, 2));

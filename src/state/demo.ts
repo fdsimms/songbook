@@ -132,7 +132,8 @@ export function demoSong(now: Date): Song {
       { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, effects: { ...DEFAULT_EFFECTS, distortion: { on: true, kind: 'radio', amount: 0.4 } }, clips: [
           // Comped (src/core/comp.ts): pass 2 for the first half of the chorus, pass 3 for the second.
           { id: 'c3', takeId: 'harm2', start: CHORUS.start, offset: 0, length: 4 * BAR, fadeOut: PUNCH_FADE },
-          { id: 'c5', takeId: 'harm3', start: CHORUS.start + 4 * BAR, offset: 4 * BAR, length: 4 * BAR, fadeIn: PUNCH_FADE },
+          // Pass 3 came out quieter than pass 2, so its clip is turned up to match (Volume in the clip's panel).
+          { id: 'c5', takeId: 'harm3', start: CHORUS.start + 4 * BAR, offset: 4 * BAR, length: 4 * BAR, fadeIn: PUNCH_FADE, db: 2 },
         ] },
       // Its chorus lined up with this song's, for comparing the two (Compare, under the whole mix).
       { id: 'tref', name: 'Harbor Lights', volume: 1, pan: 0, muted: false, solo: false, reference: true, clips: [{ id: 'cref', takeId: 'harbor', start: 0, offset: 62, length: 48 }] },

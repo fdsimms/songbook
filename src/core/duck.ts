@@ -66,11 +66,12 @@ export function soundingSpans(trackId: string, schedule: readonly ScheduledClip[
     for (let i = Math.max(0, first); i < Math.min(read.length, last); i++) {
       const from = Math.max(c.offset, i * LEVEL_BUCKET);
       const to = Math.min(c.offset + c.length, (i + 1) * LEVEL_BUCKET);
-      if (to > from) buckets.push({ at: c.start + from - c.offset, level: read[i] });
+      if (to > from) buckets.push({ at: c.start + from - c.offset, level: read[i] * (c.gain ?? 1) });
     }
   }
   // Against the whole of each take, not only the part a clip plays: a quiet stretch of a loud take isn't singing.
-  const loudest = clips.reduce((m, c) => levels[c.file].reduce((n, v) => Math.max(n, v), m), 0);
+  // Each at the clip's own volume, as it's heard.
+  const loudest = clips.reduce((m, c) => levels[c.file].reduce((n, v) => Math.max(n, v * (c.gain ?? 1)), m), 0);
   const floor = Math.max(loudest * Math.pow(10, -DUCK_BELOW_LOUDEST / 20), Math.pow(10, DUCK_FLOOR_DB / 20));
   const loud = buckets.filter((b) => b.level >= floor).sort((a, b) => a.at - b.at);
   const spans: [number, number][] = [];
