@@ -99,6 +99,12 @@ synth.
   volume, pan and send lines, effects, plugins and group, with the song reverb and the whole mix, but not the clips or Clean
   up and pitch correction. Update keeps a change in the version playing; undo goes back after a
   switch. In Layers, beside Whole mix and Compare.
+- **Check the mix**: plays each track and the whole mix through once without sound, then goes through
+  six checks, each passed or flagged: tracks crowding each other (strongest at the same pitches), a
+  track ringing at one pitch, a track or the mix thinning out in mono, recordings that clipped, the
+  mix leaning to one side, and how hard Share mix's limiter will work. A flagged check's button goes
+  to the fix: an EQ cut added to the track (undo takes it back), the track, or Whole mix. In Layers,
+  beside Mix versions.
 - **Group tracks**: put several tracks in a group (the backing vocals, the drums and a shaker) and
   they play through it together, so its volume, effects, plugins and song reverb send act on all of
   them as one sound. A group is a row among the tracks, with its own mute, solo and meter, and its

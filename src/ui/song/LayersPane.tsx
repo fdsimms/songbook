@@ -15,6 +15,8 @@ import { SharePanel } from './SharePanel';
 import { SONG_REVERB_H, SongReverbHeader, SongReverbLane, SongReverbPanel } from './SongReverbPanel';
 import { WholeMixHeader, WholeMixLane, WholeMixPanel } from './WholeMixPanel';
 import { MixVersionsHeader, MixVersionsLane, MixVersionsPanel } from './MixVersions';
+import { MixCheckHeader, MixCheckLane, MixCheckPanel } from './MixCheck';
+import { withCut, type MixFix } from '../../core/mixCheck';
 import { ABButton, CompareHeader, CompareLane, ComparePanel, HearingReference } from './ComparePanel';
 import { LineLanes, OverTheSong, PanSlider, SendSlider, VolumeSlider, withPointAdded } from './OverTheSong';
 import type { LineKind } from '../../core/lines';
@@ -62,6 +64,7 @@ type Selection =
   | { kind: 'wholeMix' }
   | { kind: 'compare' }
   | { kind: 'mixVersions' }
+  | { kind: 'mixCheck' }
   | null;
 
 const HEADER_W = 132;
@@ -157,6 +160,21 @@ export function LayersPane({
 
   function toggleMixVersions() {
     setSelection(selection?.kind === 'mixVersions' ? null : { kind: 'mixVersions' });
+  }
+
+  function toggleMixCheck() {
+    setSelection(selection?.kind === 'mixCheck' ? null : { kind: 'mixCheck' });
+  }
+
+  // A fix from Check the mix (src/core/mixCheck.ts): a cut is added to the track's EQ, then the track opens to hear it.
+  function applyMixFix(fix: MixFix) {
+    if (fix.kind === 'wholeMix') return setSelection({ kind: 'wholeMix' });
+    if (fix.kind === 'cut') {
+      const track = song.tracks.find((t) => t.id === fix.trackId);
+      if (!track) return;
+      change((s) => editTrack(s, track.id, { effects: withCut(track, fix.band) }, new Date()), { now: true });
+    }
+    setSelection({ kind: 'track', id: fix.trackId });
   }
 
   function startRecording() {
@@ -272,6 +290,7 @@ export function LayersPane({
             {song.tracks.length > 0 ? <WholeMixHeader selected={selection?.kind === 'wholeMix'} onPress={toggleWholeMix} /> : null}
             {song.tracks.length > 0 ? <CompareHeader selected={selection?.kind === 'compare'} onPress={toggleCompare} /> : null}
             {song.tracks.length > 0 ? <MixVersionsHeader selected={selection?.kind === 'mixVersions'} onPress={toggleMixVersions} /> : null}
+            {song.tracks.length > 0 ? <MixCheckHeader selected={selection?.kind === 'mixCheck'} onPress={toggleMixCheck} /> : null}
           </View>
 
           <ScrollView
@@ -374,6 +393,7 @@ export function LayersPane({
               {song.tracks.length > 0 ? <WholeMixLane song={song} width={width} onPress={toggleWholeMix} /> : null}
               {song.tracks.length > 0 ? <CompareLane song={song} comparing={transport.comparing} width={width} onPress={toggleCompare} /> : null}
               {song.tracks.length > 0 ? <MixVersionsLane song={song} width={width} onPress={toggleMixVersions} /> : null}
+              {song.tracks.length > 0 ? <MixCheckLane song={song} width={width} onPress={toggleMixCheck} /> : null}
               <View
                 pointerEvents="none"
                 style={{ position: 'absolute', top: 0, bottom: song.tracks.length > 0 ? 2 * SONG_REVERB_H : 0, left: transport.position * pps - 1, width: 2, backgroundColor: c.playhead }}
@@ -432,6 +452,8 @@ export function LayersPane({
             <ComparePanel song={song} storage={storage} change={change} transport={transport} playing={songPlaying} disabled={recording} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'mixVersions' ? (
             <MixVersionsPanel song={song} change={change} disabled={recording} onDone={() => setSelection(null)} />
+          ) : selection?.kind === 'mixCheck' ? (
+            <MixCheckPanel song={song} storage={storage} settings={settings} disabled={running} onFix={applyMixFix} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'merge' ? (
             <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
           ) : selectedSection ? (

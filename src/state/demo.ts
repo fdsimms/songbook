@@ -1,3 +1,4 @@
+import { MIX_CHECKS, type MixCheckKind, type MixCheckResult } from '../core/mixCheck';
 import { newAlbum } from '../core/album';
 import { dayKeyOf } from '../core/dates';
 import { DEFAULT_EFFECTS, reverbSpaceOf } from '../core/effects';
@@ -268,4 +269,42 @@ export function demoInputs(): InputInfo[] {
 /** The starting bands with their boosts or cuts set. */
 function withDb(bands: readonly EqBand[], db: number[]): EqBand[] {
   return bands.map((b, i) => ({ ...b, db: db[i] ?? 0 }));
+}
+
+/**
+ * What Check the mix shows in the web preview, which has no engine to render with: the six checks for
+ * the song's first two tracks that are heard, as a check of the sample song might come out
+ * (src/core/mixCheck.ts says what each means).
+ */
+export function demoMixCheck(song: Song): MixCheckResult[] {
+  const heard = song.tracks.filter((t) => !t.isGroup && !t.reference && t.clips.length > 0 && !t.muted);
+  const [a, b] = heard;
+  const results: Record<MixCheckKind, Omit<MixCheckResult, 'kind' | 'name'>> = {
+    crowding:
+      a && b
+        ? {
+            flagged: true,
+            text: `${a.name} and ${b.name} crowd each other. Both are strongest from 250 Hz to 500 Hz, so each is harder to hear.`,
+            fix: { kind: 'cut', trackId: a.id, band: { kind: 'bell', at: 350, db: -3, width: 1 }, label: `Cut ${a.name} at 350 Hz` },
+          }
+        : { flagged: false, text: 'No two tracks are strongest at the same pitches.', fix: null },
+    ringing: b
+      ? {
+          flagged: true,
+          text: `${b.name} rings at 2.5 kHz. One pitch stands 8 dB above the ones around it.`,
+          fix: { kind: 'cut', trackId: b.id, band: { kind: 'bell', at: 2500, db: -8, width: 0.25 }, label: `Cut ${b.name} at 2.5 kHz` },
+        }
+      : { flagged: false, text: 'No track rings at one pitch.', fix: null },
+    mono: { flagged: false, text: 'Every track holds up in mono.', fix: null },
+    clipping: { flagged: false, text: 'No recording clipped.', fix: null },
+    balance: a
+      ? { flagged: true, text: `The mix leans left. The left side is 2.5 dB louder over the song. ${a.name} puts the most there.`, fix: { kind: 'track', trackId: a.id, label: `Open ${a.name}` } }
+      : { flagged: false, text: 'Left and right are in balance.', fix: null },
+    loudness: {
+      flagged: true,
+      text: 'The limiter will work hard. Share mix at -14 LUFS takes off up to 6 dB at the loudest moments, which can sound squashed. Glue in Whole mix evens the mix out first.',
+      fix: { kind: 'wholeMix', label: 'Open Whole mix' },
+    },
+  };
+  return MIX_CHECKS.map(({ kind, name }) => ({ kind, name, ...results[kind] }));
 }
