@@ -221,7 +221,7 @@ export function tightenClip(args: {
       offset += cut;
       start = 0;
     }
-    const piece: Clip = { id: firstPiece ? clip.id : newId(), takeId: clip.takeId, start, offset, length: length - cut };
+    const piece: Clip = { id: firstPiece ? clip.id : newId(), takeId: clip.takeId, start, offset, length: length - cut, ...(clip.db !== undefined ? { db: clip.db } : {}) };
     const ins = firstPiece ? fadeIn : CUT_FADE;
     const outs = lastPiece ? fadeOut : CUT_FADE;
     return withFades(piece, ins, outs);

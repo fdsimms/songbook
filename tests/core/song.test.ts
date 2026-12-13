@@ -144,6 +144,17 @@ describe('parseSong', () => {
     expect(parseSong(serializeSong(s))).toEqual(s);
   });
 
+  it('reads back a clip\'s own volume, and leaves it off when there is none or it is 0', () => {
+    let s = takeToNewTrack(addTake(newSong('A', NOW), take('a'), NOW), 'a', NOW);
+    const [c] = s.tracks[0].clips;
+    s = { ...s, tracks: [{ ...s.tracks[0], clips: [{ ...c, db: -4.5 }, { ...c, id: 'flat', db: 0 }] }] };
+    const clips = parseSong(serializeSong(s)).tracks[0].clips;
+    expect(clips[0].db).toBe(-4.5);
+    expect('db' in clips[1]).toBe(false);
+    const loud = { ...s, tracks: [{ ...s.tracks[0], clips: [{ ...c, db: 99 }] }] };
+    expect(parseSong(serializeSong(loud)).tracks[0].clips[0].db).toBe(12);
+  });
+
   it('fills in what is missing and drops clips with no take', () => {
     const s = parseSong(
       JSON.stringify({

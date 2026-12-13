@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   barBeat,
   clicksFor,
+  clipDbOf,
+  clipGain,
+  setClipDb,
   fadesOf,
   practiceClicks,
   setFade,
@@ -163,6 +166,46 @@ describe('editing clips', () => {
     ]);
     expect(splitClip(c, 4, 'c2')).toBeNull();
     expect(splitClip(c, 8, 'c2')).toBeNull();
+  });
+});
+
+describe('a clip\'s own volume', () => {
+  const c = clip('c', 't', 4, 1, 3);
+
+  it('is as recorded until set', () => {
+    expect(clipDbOf(c)).toBe(0);
+    expect(clipGain(c)).toBe(1);
+  });
+
+  it('steps to a tenth of a dB, within a track volume\'s range', () => {
+    expect(setClipDb(c, 3)).toEqual({ ...c, db: 3 });
+    expect(setClipDb(c, -2.34)).toEqual({ ...c, db: -2.3 });
+    expect(setClipDb(c, 40).db).toBe(12);
+    expect(setClipDb(c, -100).db).toBe(-36);
+    expect(clipGain({ db: 6 })).toBeCloseTo(1.995, 3);
+    expect(clipDbOf({ db: Number.NaN })).toBe(0);
+  });
+
+  it('leaves the field off at 0 dB, so the clip reads back as it was', () => {
+    expect(setClipDb({ ...c, db: 3 }, 0)).toEqual(c);
+    expect('db' in setClipDb({ ...c, db: 3 }, 0.02)).toBe(false);
+  });
+
+  it('is in the schedule as a gain, only when it isn\'t 1', () => {
+    const s = song([track('a', [{ ...clip('1', 'x', 0, 0, 3), db: -6 }, clip('2', 'x', 3, 0, 3)])], [take('x', 5)]);
+    const [turned, plain] = scheduleOf(s);
+    expect(turned.gain).toBeCloseTo(0.501, 3);
+    expect('gain' in plain).toBe(false);
+  });
+
+  it('goes with both parts of a split, and with moves and trims', () => {
+    const loud = { ...c, db: 4 };
+    const [a, b] = splitClip(loud, 5, 'c2')!;
+    expect(a.db).toBe(4);
+    expect(b.db).toBe(4);
+    expect(moveClip(loud, 1).db).toBe(4);
+    expect(trimStart(loud, 0.5).db).toBe(4);
+    expect(trimEnd(loud, take('t', 6), -1).db).toBe(4);
   });
 });
 

@@ -3,7 +3,8 @@ import type { Clip, OutputKind, Settings, Song, Take, Track } from './types';
 import { nativePlugins, type NativePlugin } from './plugins';
 import { effectOrderOf } from './effectOrder';
 import { sendOf, songReverbOf } from './songReverb';
-import { trackGain } from './volume';
+import { LEAST_VOLUME_DB, MOST_VOLUME_DB, trackGain } from './volume';
+import { fromDb } from './loudness';
 import { trackLines, type Levels } from './duck';
 
 /**
@@ -88,6 +89,8 @@ export interface ScheduledClip {
   /** Its fades, in seconds (`fadesOf`); src/core/loop.ts `withFades` turns them into gain ramps. */
   fadeIn: number;
   fadeOut: number;
+  /** The clip's own volume as a gain (`clipGain`): the engine plays the clip through a gain stage set to it, before the track's effects. Absent is 1. */
+  gain?: number;
 }
 
 /**
@@ -105,7 +108,8 @@ export function scheduleOf(song: Song): ScheduledClip[] {
     for (const c of track.clips) {
       const take = takes.get(c.takeId);
       if (!take || c.length <= 0) continue;
-      out.push({ trackId: track.id, file: playedFile(track, take), start: c.start, offset: c.offset, length: c.length, ...fadesOf(c) });
+      const gain = clipGain(c);
+      out.push({ trackId: track.id, file: playedFile(track, take), start: c.start, offset: c.offset, length: c.length, ...fadesOf(c), ...(gain !== 1 ? { gain } : {}) });
     }
   }
   return out;
@@ -180,6 +184,28 @@ export function setFade(clip: Clip, edge: 'in' | 'out', seconds: number): Clip {
   const room = Math.max(0, clip.length - (edge === 'in' ? fadeOut : fadeIn));
   const value = Math.round(Math.min(room, Math.max(0, seconds)) * 100) / 100;
   return withFadesFitted(edge === 'in' ? { ...clip, fadeIn: value, fadeOut } : { ...clip, fadeIn, fadeOut: value });
+}
+
+/** A clip's own volume in dB, held to a track volume's range: 0 is as recorded. */
+export function clipDbOf(clip: Pick<Clip, 'db'>): number {
+  const db = clip.db ?? 0;
+  return Number.isFinite(db) ? Math.max(LEAST_VOLUME_DB, Math.min(MOST_VOLUME_DB, db)) : 0;
+}
+
+/** `clipDbOf` as a gain, which the engine plays the clip at before the track's effects. */
+export function clipGain(clip: Pick<Clip, 'db'>): number {
+  const db = clipDbOf(clip);
+  return db === 0 ? 1 : fromDb(db);
+}
+
+/**
+ * Sets how much louder or quieter than as recorded a clip plays, in dB, to a tenth, within a track
+ * volume's range. 0 leaves the field off, so a clip at its recorded level reads back as it was.
+ */
+export function setClipDb(clip: Clip, db: number): Clip {
+  const { db: _db, ...rest } = clip;
+  const value = Math.round(clipDbOf({ db }) * 10) / 10;
+  return value === 0 ? rest : { ...rest, db: value };
 }
 
 /** Moves a clip along the timeline; it can't start before the song does. */

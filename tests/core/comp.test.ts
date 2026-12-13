@@ -80,6 +80,18 @@ describe('takeFromLane', () => {
     expect(t.clips[0].fadeOut).toBeUndefined();
   });
 
+  it('keeps a stretch apart from a clip of the same lane at another volume', () => {
+    let t = track([{ id: 'c', takeId: 'p2', start: 10, offset: 0, length: 8, db: 3 }]);
+    t = takeFromLane(t, pass1, 12, 14, newId);
+    t = takeFromLane(t, pass2, 12, 14, newId);
+    // The cut-off parts keep their +3 dB; the stretch taken from the lane plays as recorded, so it isn't joined to them.
+    expect(t.clips.map((c) => [c.takeId, c.start, c.length, c.db])).toEqual([
+      ['p2', 10, 2, 3],
+      ['p2', 12, 2, undefined],
+      ['p2', 14, 4, 3],
+    ]);
+  });
+
   it('holds the stretch to the lane, and does nothing past its end', () => {
     const t = track([{ id: 'c', takeId: 'p2', start: 10, offset: 0, length: 8 }]);
     const held = takeFromLane(t, pass3, 15, 30, newId);
