@@ -299,7 +299,8 @@ export function Field({
 }
 
 /** A row of choices where one is picked. */
-export function Segmented<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+/** Choices side by side. A `marked` one gets a dot after its label, for a choice that's in use (a line that's on). */
+export function Segmented<T extends string>({ options, value, onChange }: { options: { value: T; label: string; marked?: boolean }[]; value: T; onChange: (v: T) => void }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, padding: 2 }}>
@@ -309,6 +310,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
           <Pressable
             key={o.value}
             accessibilityRole="tab"
+            accessibilityLabel={o.marked ? `${o.label}, in use` : o.label}
             accessibilityState={{ selected: on }}
             onPress={() => {
               if (!on) tap();
@@ -327,7 +329,10 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
               shadowOffset: { width: 0, height: 1 },
             }}
           >
-            <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>{o.label}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>{o.label}</Text>
+              {o.marked ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.accent }} /> : null}
+            </View>
           </Pressable>
         );
       })}
@@ -372,6 +377,7 @@ export function Slider({
   onDone,
   label,
   color,
+  disabled,
 }: {
   value: number;
   min?: number;
@@ -380,6 +386,8 @@ export function Slider({
   onDone?: (v: number) => void;
   label: string;
   color?: string;
+  /** Shown faded and not moved, for a value something else sets for now (a pan line, src/core/lines.ts). */
+  disabled?: boolean;
 }) {
   const c = useColors();
   const [width, setWidth] = useState(1);
@@ -414,16 +422,18 @@ export function Slider({
       accessibilityRole="adjustable"
       accessibilityLabel={label}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(fraction * 100) }}
-      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      accessibilityState={{ disabled: !!disabled }}
+      accessibilityActions={disabled ? [] : [{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => {
+        if (disabled) return;
         const step = (max - min) / 10;
         const v = clampFor(value + (e.nativeEvent.actionName === 'increment' ? step : -step));
         onChange(v);
         onDone?.(v);
       }}
       onLayout={(e) => setWidth(Math.max(1, e.nativeEvent.layout.width))}
-      style={{ height: 32, justifyContent: 'center' }}
-      {...responder.panHandlers}
+      style={{ height: 32, justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}
+      {...(disabled ? {} : responder.panHandlers)}
     >
       <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: c.fill }}>
         <View style={{ width: `${fraction * 100}%`, height: 4, borderRadius: 2, backgroundColor: color ?? c.accent }} />

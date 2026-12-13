@@ -16,7 +16,8 @@ import { SONG_REVERB_H, SongReverbHeader, SongReverbLane, SongReverbPanel } from
 import { WholeMixHeader, WholeMixLane, WholeMixPanel } from './WholeMixPanel';
 import { MixVersionsHeader, MixVersionsLane, MixVersionsPanel } from './MixVersions';
 import { ABButton, CompareHeader, CompareLane, ComparePanel, HearingReference } from './ComparePanel';
-import { VolumeControls, VolumeLineLane, withPointAdded } from './VolumeLine';
+import { LineLanes, OverTheSong, PanSlider, SendSlider, VolumeSlider, withPointAdded } from './OverTheSong';
+import type { LineKind } from '../../core/lines';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
@@ -104,7 +105,8 @@ export function LayersPane({
   const scrollX = useRef(0);
   const recordFrom = useRef(0);
   const [sharing, setSharing] = useState(false);
-  // The point picked on the open track's volume line (src/ui/song/VolumeLine.tsx).
+  // The line picked under Over the song, and the point picked on it (src/ui/song/OverTheSong.tsx).
+  const [lineKind, setLineKind] = useState<LineKind>('volume');
   const [point, setPoint] = useState<number | null>(null);
   // The track whose recordings to comp from are shown under it (src/ui/song/TakeLanes.tsx).
   const [lanesOpen, setLanesOpen] = useState<string | null>(null);
@@ -328,9 +330,10 @@ export function LayersPane({
                       ))
                     : null}
                   {track ? <DuckLane song={song} track={track} levels={levels} pps={pps} width={width} height={ROW_H} color={colorOf(track, index)} /> : null}
-                  {track?.volumeLine?.on ? (
-                    <VolumeLineLane
-                      line={track.volumeLine}
+                  {track ? (
+                    <LineLanes
+                      track={track}
+                      kind={lineKind}
                       pps={pps}
                       width={width}
                       height={ROW_H}
@@ -338,10 +341,10 @@ export function LayersPane({
                       editing={selectedTrack?.id === track.id && !recording}
                       picked={selectedTrack?.id === track.id ? point : null}
                       onPick={setPoint}
-                      onAdd={(at, db) => {
-                        const added = withPointAdded(track.volumeLine!, at, db);
-                        if (added.index === null) return;
-                        change((s) => editTrack(s, track.id, { volumeLine: added.line }, new Date()), { now: true });
+                      onAdd={(at, value) => {
+                        const added = withPointAdded(track, lineKind, at, value);
+                        if (!added) return;
+                        change((s) => editTrack(s, track.id, added.changes, new Date()), { now: true });
                         setPoint(added.index);
                       }}
                     />
@@ -414,6 +417,8 @@ export function LayersPane({
               disabled={running}
               playing={songPlaying}
               position={transport.position}
+              lineKind={lineKind}
+              onLineKind={setLineKind}
               point={point}
               onPoint={setPoint}
               playback={{ play: () => void (running || transport.playSong(undefined, loopSection)), stop: () => void transport.stop() }}
@@ -926,6 +931,8 @@ function TrackPanel({
   playing,
   position,
   point,
+  lineKind,
+  onLineKind,
   onPoint,
   playback,
 }: {
@@ -941,16 +948,15 @@ function TrackPanel({
   disabled: boolean;
   /** Whether the song is playing, for the EQ's spectrum. */
   playing: boolean;
-  /** The playhead, where a new volume line's first point goes. */
+  /** The playhead, where a new line's first point goes. */
   position: number;
+  lineKind: LineKind;
+  onLineKind: (kind: LineKind) => void;
   point: number | null;
   onPoint: (index: number | null) => void;
   /** Play and Stop for a plugin's controls sheet, the same as the Space key. */
   playback: PluginPlayback;
 }) {
-  const c = useColors();
-  const [pan, setPan] = useState(track.pan);
-  useEffect(() => setPan(track.pan), [track.pan]);
   const edit = (changes: Parameters<typeof editTrack>[2]) => change((s) => editTrack(s, track.id, changes, new Date()));
 
   function confirmDelete() {
@@ -970,15 +976,12 @@ function TrackPanel({
       <PanelHeader kind={track.isGroup ? 'Group' : 'Track'} title={track.name} onClose={onDone} />
       <Field label="Name" value={track.name} onChangeText={(name) => edit({ name })} />
       {track.isGroup ? <GroupTracks song={song} group={track} change={change} disabled={disabled} /> : null}
-      <VolumeControls track={track} position={position} picked={point} onPick={onPoint} edit={edit} disabled={disabled} />
+      <VolumeSlider track={track} edit={edit} />
+      <PanSlider track={track} edit={edit} />
+      {/* A reference never goes into a mix, so it sends nothing to the song reverb. */}
+      {track.reference ? null : <SendSlider track={track} edit={edit} />}
+      <OverTheSong track={track} kind={lineKind} onKind={onLineKind} position={position} picked={point} onPick={onPoint} edit={edit} disabled={disabled} />
       <DuckControls song={song} track={track} edit={edit} disabled={disabled} />
-      <View style={{ gap: space.xs }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Left and right</Text>
-          <Text style={{ color: c.ink, fontSize: size.small }}>{Math.abs(pan) < 0.05 ? 'Center' : pan < 0 ? `${Math.round(-pan * 100)}% left` : `${Math.round(pan * 100)}% right`}</Text>
-        </View>
-        <Slider label="Left and right" value={pan} min={-1} max={1} onChange={setPan} onDone={(v) => edit({ pan: Math.abs(v) < 0.05 ? 0 : v })} />
-      </View>
       <TrackGroupPicker song={song} track={track} change={change} disabled={disabled} />
       <TrackEffectsEditor
         track={track}

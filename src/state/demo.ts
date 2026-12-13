@@ -96,6 +96,8 @@ export function demoSong(now: Date): Song {
         effectOrder: ['compression', 'plugin:p1', 'plugin:p2'],
         // Turned down under the Vocal while it sings (src/core/duck.ts); the web preview has no levels to read, so it draws no dips.
         duck: { on: true, under: 't2', db: 4 },
+        // Moves further left for the chorus, out of the Vocal's way (src/core/lines.ts).
+        panLine: { on: true, points: [{ at: CHORUS.start - 1, value: -0.2 }, { at: CHORUS.start, value: -0.6 }] },
       },
       {
         id: 't2',
@@ -113,6 +115,8 @@ export function demoSong(now: Date): Song {
           gate: { on: true, below: -50 },
         },
         songReverbSend: 0.35,
+        // More of the song reverb at the end of the chorus (src/core/lines.ts).
+        sendLine: { on: true, points: [{ at: 31, value: 0.35 }, { at: 35, value: 0.55 }] },
         // Clean up taking out its hiss and a 60 Hz hum (src/core/clean.ts); the web preview has no engine to clean with, so it plays as recorded.
         clean: { on: true, hiss: 2, hum: 60 },
         // Pitch correction to G major (src/core/tune.ts); the web preview has no engine to tune with, so it plays as sung.

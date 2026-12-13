@@ -7,6 +7,7 @@ import { parsePlugins } from './plugins';
 import { parseSend, parseSongReverb } from './songReverb';
 import type { MixVersion, Song, Track, TrackMix } from './types';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
+import { parseLines } from './lines';
 import { parseWholeMix } from './wholeMix';
 
 /**
@@ -23,7 +24,7 @@ import { parseWholeMix } from './wholeMix';
  */
 
 /** The fields of a track a version holds, in the order they're kept. */
-const MIX_FIELDS = ['volume', 'pan', 'muted', 'volumeLine', 'effects', 'effectOrder', 'plugins', 'songReverbSend', 'duck', 'group'] as const;
+const MIX_FIELDS = ['volume', 'pan', 'muted', 'volumeLine', 'panLine', 'sendLine', 'effects', 'effectOrder', 'plugins', 'songReverbSend', 'duck', 'group'] as const;
 
 /** A track's mix as a version keeps it: only the fields it has. */
 export function trackMixOf(track: Track): TrackMix {
@@ -152,6 +153,7 @@ function parseTrackMix(raw: unknown): TrackMix {
     ...(effectOrder ? { effectOrder } : {}),
     ...(plugins ? { plugins } : {}),
     ...parseSend(t.songReverbSend),
+    ...parseLines(t),
     ...(duck ? { duck } : {}),
     ...(typeof t.group === 'string' && t.group ? { group: t.group } : {}),
   };

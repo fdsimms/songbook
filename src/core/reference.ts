@@ -73,8 +73,8 @@ export function comparedSound(song: Pick<Song, 'tracks' | 'bpm' | 'beatsPerBar'>
   return {
     mix: sound.mix.map((m) =>
       m.trackId === ref.id
-        ? { ...m, ...flat, gain: referenceGain(comparing), pan: 0, volumeLine: [], send: 0, plugins: m.plugins.map((p) => ({ ...p, on: false })) }
-        : { ...m, gain: 0, send: 0 },
+        ? { ...m, ...flat, gain: referenceGain(comparing), pan: 0, volumeLine: [], send: 0, panLine: [], sendLine: [], plugins: m.plugins.map((p) => ({ ...p, on: false })) }
+        : { ...m, gain: 0, send: 0, sendLine: [] },
     ),
     songReverb: NO_SONG_REVERB,
     wholeMix: NO_WHOLE_MIX,

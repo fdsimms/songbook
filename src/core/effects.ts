@@ -1,3 +1,4 @@
+import { sendHeard } from './lines';
 import { DE_ESS_AT, deEssSettings } from './deess';
 import { hasPluginsOn, PLUGIN_TAIL } from './plugins';
 import { DEFAULT_EQ, nativeEq, parseEq, type NativeEq } from './eq';
@@ -424,7 +425,7 @@ export function effectsTail(track: Track, gain: number, bpm: number | null, song
   const e = effectsOf(track);
   let tail = 0;
   if (e.reverb.on && e.reverb.amount > 0) tail = Math.max(tail, reverbTail(e.reverb));
-  if ((track.songReverbSend ?? 0) > 0) tail = Math.max(tail, reverbTail(songReverb));
+  if (sendHeard(track)) tail = Math.max(tail, reverbTail(songReverb));
   if (hasPluginsOn(track)) tail = Math.max(tail, PLUGIN_TAIL);
   if (e.echo.on && e.echo.amount > 0) {
     const feedback = (e.echo.repeats * ECHO_MAX_FEEDBACK) / 100;

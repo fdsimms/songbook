@@ -6,6 +6,7 @@ import { newId } from './id';
 import { exportFileName } from './song';
 import { mixLength, mixOf, scheduleOf, songLength, type MixEntry, type ScheduledClip } from './timeline';
 import type { Song, Take, Track } from './types';
+import { panLineOf, sendLineOf } from './lines';
 import { nativeSongReverb, NO_SONG_REVERB, sendOf, songReverbOf, type NativeSongReverb } from './songReverb';
 import { nativeWholeMix, NO_WHOLE_MIX, type NativeWholeMix } from './wholeMix';
 import { trackLines, type Levels } from './duck';
@@ -170,8 +171,8 @@ export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSo
   };
   const entryOf = (t: Track, into: string): MixEntry =>
     sound === 'mix'
-      ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: lines[t.id] ?? [], send: sendOf(t), plugins: nativePlugins(t), order: effectOrderOf(t), into, ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }
-      : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, plugins: [], order: [], into: '', ...nativeEffects(undefined, song.bpm, song.beatsPerBar) };
+      ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: lines[t.id] ?? [], send: sendOf(t), panLine: panLineOf(t), sendLine: sendLineOf(t), plugins: nativePlugins(t), order: effectOrderOf(t), into, ...nativeEffects(t.effects, song.bpm, song.beatsPerBar) }
+      : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, panLine: [], sendLine: [], plugins: [], order: [], into: '', ...nativeEffects(undefined, song.bpm, song.beatsPerBar) };
   const stems = chosen.map((t, i): StemPlan => {
     const tracks = stemTracks(song, t);
     const group = t.isGroup ? t : groupOf(song.tracks, t);

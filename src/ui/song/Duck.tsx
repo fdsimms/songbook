@@ -7,7 +7,7 @@ import type { Song, Track, TrackDuck } from '../../core/types';
 import { lineOn } from '../../core/volume';
 import { Body, Chips, Slider, Switch } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
-import { lineY } from './VolumeLine';
+import { lineY } from './OverTheSong';
 
 /**
  * Turning a track down under another, in its panel on Layers under Volume (src/core/duck.ts): the
