@@ -9,9 +9,13 @@
  * as loud as it went in (the curve's slope at silence is 1). The lopsided curve leaves a small offset,
  * which a gentle high-pass at `DC_CUT` Hz takes away.
  *
+ * The curve runs at twice the sample rate (`OVERSAMPLE_TAPS`, a halfband filter up and again down), so
+ * the harmonics it adds above the top of hearing are filtered away instead of folding back down as a
+ * harsh edge on bright sound. That costs a fixed delay of `SATURATION_DELAY` samples, which the engine
+ * reports beside its plugins' (`pluginLatency`) so a track with saturation on starts that much early.
+ *
  * modules/song-audio/ios/Saturation.swift (`SaturationKernel.process`) runs `saturate` on every sample.
- * Change one, change the other: nothing compiles or runs the Swift but a device build. It isn't
- * oversampled, so a very hot drive on bright sound can add a little grit above the harmonics.
+ * Change one, change the other: nothing compiles or runs the Swift but a device build.
  */
 
 /** Where Amount starts when Saturation is turned on: some warmth, short of sounding driven. */
@@ -58,22 +62,65 @@ export function saturateSample(x: number, gain: number): number {
   return (Math.tanh(gain * x + b) - t) / (gain * (1 - t * t));
 }
 
+/** How many taps the oversampling filter has, and the middle one's index. */
+const TAP_COUNT = 63;
+const MIDDLE = (TAP_COUNT - 1) / 2;
+
 /**
- * Saturates `channels` (each a channel's samples at `rate`) at `driveDb` and returns new ones: each
- * sample through `saturateSample`, then the offset taken away by a one-pole high-pass at `DC_CUT`.
+ * The halfband low-pass used going up to twice the rate and back down: a Blackman-windowed sinc cut at
+ * the original rate's top, with every other tap 0, the middle one exactly 0.5, and the rest scaled to add
+ * up to 0.5, so each of the two phases going up passes a steady level exactly as it is.
+ */
+export const OVERSAMPLE_TAPS: readonly number[] = (() => {
+  const taps = Array.from({ length: TAP_COUNT }, (_, j) => {
+    const k = j - MIDDLE;
+    if (k === 0) return 0.5;
+    if (k % 2 === 0) return 0;
+    const w = 0.42 - 0.5 * Math.cos((2 * Math.PI * j) / (TAP_COUNT - 1)) + 0.08 * Math.cos((4 * Math.PI * j) / (TAP_COUNT - 1));
+    return (Math.sin((Math.PI * k) / 2) / (Math.PI * k)) * w;
+  });
+  const side = taps.reduce((sum, t, j) => (j === MIDDLE ? sum : sum + t), 0);
+  return taps.map((t, j) => (j === MIDDLE ? t : (t * 0.5) / side));
+})();
+
+/** The delay oversampling adds, in samples at the track's own rate: half the filter's length, twice over, at twice the rate. */
+export const SATURATION_DELAY = MIDDLE;
+
+/**
+ * Saturates `channels` (each a channel's samples at `rate`) at `driveDb` and returns new ones,
+ * `SATURATION_DELAY` samples late. Each sample is taken up to twice the rate (`OVERSAMPLE_TAPS`, the
+ * two new samples from the even and odd taps), both go through `saturateSample`, the result comes back
+ * down through the same filter, and the offset is taken away by a one-pole high-pass at `DC_CUT`.
  * Mirrored, step for step, by `SaturationKernel.process` in modules/song-audio/ios/Saturation.swift.
  */
 export function saturate(channels: readonly Float32Array[], rate: number, driveDb: number): Float32Array[] {
   const gain = Math.pow(10, driveDb / 20);
   const r = 1 - (2 * Math.PI * DC_CUT) / rate;
+  const h = OVERSAMPLE_TAPS;
+  const n = h.length;
+  const inputs = (n + 1) / 2;
   return channels.map((input) => {
     const out = new Float32Array(input.length);
+    // The latest samples in, newest first, and the latest at twice the rate, newest first.
+    const ins = new Float64Array(inputs);
+    const ups = new Float64Array(n);
     let lastIn = 0;
     let lastOut = 0;
     for (let i = 0; i < input.length; i++) {
-      const y = saturateSample(input[i], gain);
-      const cut = y - lastIn + r * lastOut;
-      lastIn = y;
+      ins.copyWithin(1, 0, inputs - 1);
+      ins[0] = input[i];
+      let even = 0;
+      let odd = 0;
+      for (let j = 0; j < n; j += 2) even += h[j] * ins[j / 2];
+      for (let j = 1; j < n; j += 2) odd += h[j] * ins[(j - 1) / 2];
+      ups.copyWithin(1, 0, n - 1);
+      ups[0] = saturateSample(2 * even, gain);
+      let down = 0;
+      for (let j = 0; j < n; j++) down += h[j] * ups[j];
+      ups.copyWithin(1, 0, n - 1);
+      ups[0] = saturateSample(2 * odd, gain);
+      const cut = down - lastIn + r * lastOut;
+      lastIn = down;
       lastOut = cut;
       out[i] = cut;
     }

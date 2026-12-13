@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nativeSaturation, parseSaturation, saturate, saturateSample, saturationDrive } from '../../src/core/saturation';
+import { nativeSaturation, OVERSAMPLE_TAPS, parseSaturation, saturate, saturateSample, SATURATION_DELAY, saturationDrive } from '../../src/core/saturation';
 
 const RATE = 44100;
 
@@ -102,5 +102,46 @@ describe('saturate', () => {
     const [l, r] = saturate([left, right], RATE, 6);
     expect(peak(l)).toBeGreaterThan(0.3);
     expect(peak(r)).toBe(0);
+  });
+
+  it('comes out SATURATION_DELAY samples late', () => {
+    const click = new Float32Array(200);
+    click[0] = 0.001;
+    const [out] = saturate([click], RATE, 12);
+    let at = 0;
+    out.forEach((v, i) => {
+      if (Math.abs(v) > Math.abs(out[at])) at = i;
+    });
+    expect(at).toBe(SATURATION_DELAY);
+  });
+
+  it("doesn't fold the harmonics of a bright sound back down where they can be heard", () => {
+    // A 15 kHz sine's harmonics (30 and 45 kHz) fold to 18 and 3 kHz at 48 kHz unless they're filtered first.
+    const rate = 48000;
+    const bright = new Float32Array(rate);
+    for (let i = 0; i < bright.length; i++) bright[i] = 0.8 * Math.sin((2 * Math.PI * 15000 * i) / rate);
+    const gain = Math.pow(10, 6 / 20);
+    const plain = bright.map((x) => saturateSample(x, gain));
+    const [over] = saturate([bright], rate, 6);
+    const at = (x: Float32Array, hz: number) => {
+      let s = 0;
+      let c = 0;
+      for (let i = rate / 2; i < x.length; i++) {
+        s += x[i] * Math.sin((2 * Math.PI * hz * i) / rate);
+        c += x[i] * Math.cos((2 * Math.PI * hz * i) / rate);
+      }
+      return (2 * Math.hypot(s, c)) / (x.length - rate / 2);
+    };
+    expect(at(plain, 3000)).toBeGreaterThan(0.01);
+    expect(at(over, 3000)).toBeLessThan(at(plain, 3000) / 1000);
+    expect(at(over, 18000)).toBeLessThan(at(plain, 18000) / 1000);
+  });
+
+  it('filters with a halfband: every other tap 0, and both phases pass a steady level as it is', () => {
+    const even = OVERSAMPLE_TAPS.filter((_, j) => j % 2 === 0).reduce((a, b) => a + b, 0);
+    const odd = OVERSAMPLE_TAPS.filter((_, j) => j % 2 === 1).reduce((a, b) => a + b, 0);
+    expect(even).toBeCloseTo(0.5, 12);
+    expect(odd).toBe(0.5);
+    expect(OVERSAMPLE_TAPS.filter((t, j) => j % 2 === 1 && t !== 0)).toHaveLength(1);
   });
 });

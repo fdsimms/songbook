@@ -1141,10 +1141,13 @@ public class SongAudioModule: Module {
 
     /// Seconds each track's plugins that are on delay it, by track id (src/core/plugins.ts `withLatency`):
     /// from the loaded chain's plugins, or from copies opened to ask, for tracks or plugins it doesn't have.
+    /// Saturation's oversampling (Saturation.swift, `SaturationKernel.delay`) adds its few samples too.
     AsyncFunction("pluginLatency") { (mix: [MixRecord], promise: Promise) in
       var latency: [String: Double] = [:]
       let asking = DispatchGroup()
+      let rate = self.engine.mainMixerNode.outputFormat(forBus: 0).sampleRate
       for m in mix {
+        if m.saturationOn { latency[m.trackId, default: 0] += Double(SaturationKernel.delay) / (rate > 0 ? rate : 48000) }
         for p in m.plugins where p.on {
           if let slot = self.chains[m.trackId]?.plugin(p.id, component: PluginHost.key(p)) {
             TrackChain.applyState(p.state, to: slot)

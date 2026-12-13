@@ -90,12 +90,13 @@ export async function savePluginState(storage: Storage, songId: string, tempPath
 }
 
 /**
- * The segments with each track started early by the delay its plugins add (`withLatency`), as the
- * engine measures it now. Unchanged when no track has a plugin on, so a song without any isn't slowed.
+ * The segments with each track started early by the delay its plugins and its saturation add
+ * (`withLatency`, src/core/saturation.ts `SATURATION_DELAY`), as the engine measures it now. Unchanged
+ * when no track has either on, so a song without any isn't slowed.
  */
 export async function lateFor<S extends Segment>(mix: readonly NativeMix[], segments: S[], clips: readonly { trackId: string }[]): Promise<S[]> {
   const engine = SongAudio;
-  if (!engine || !mix.some((m) => m.plugins?.some((p) => p.on))) return segments;
+  if (!engine || !mix.some((m) => m.saturationOn || m.plugins?.some((p) => p.on))) return segments;
   // A track in a group plays through the group's plugins too.
   const latency = groupLatency(mix, await engine.pluginLatency([...mix]));
   return withLatency(segments, clips, latency);
