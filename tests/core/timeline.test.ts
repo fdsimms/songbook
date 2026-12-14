@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  duplicateClip,
   gridLines,
   snapBy,
   barBeat,
@@ -415,5 +416,12 @@ describe('gridLines', () => {
     const sparse = gridLines(2, 120, 4, 400); // a bar is 4px
     expect(sparse[1].number).toBeGreaterThan(2);
     for (let i = 1; i < sparse.length; i++) expect((sparse[i].at - sparse[i - 1].at) * 2).toBeGreaterThanOrEqual(28);
+  });
+});
+
+describe('duplicateClip', () => {
+  it('copies the clip to start where it ends, keeping its part of the take, fades and volume', () => {
+    const clip = { id: 'a', takeId: 't', start: 2, offset: 1, length: 4, fadeIn: 0.5, fadeOut: 1, db: -3 };
+    expect(duplicateClip(clip, 'b')).toEqual({ ...clip, id: 'b', start: 6 });
   });
 });
