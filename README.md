@@ -33,8 +33,8 @@ synth.
   rather than send the recording to Apple.
 - **Layers** put takes on tracks along a timeline. Record a new layer while the others play, with a
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
-  volume and left/right, and move, trim (drag an edge), fade in and out, or split a clip. While the
-  song plays, a meter under each track's buttons shows how loud it is, and one under the clock shows
+  volume (drag the fader in the track's header, double tap for 0 dB) and left/right (the short slider under its buttons), and move, trim (drag an edge), fade in and out, or split a clip. While the
+  song plays, each track's volume fader, in its header, fills with how loud the track is, and a meter under the clock shows
   the whole mix and says when it went over full volume.
 - **Clip volume**: in a clip's panel, turn one clip up or down in 1 and 3 dB steps, before the
   track's effects, so a quiet line or a take recorded hotter than the rest can be matched by ear.

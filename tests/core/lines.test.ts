@@ -9,6 +9,7 @@ import {
   lineValueLabel,
   nudgeLinePoint,
   panLabel,
+  snapPan,
   panLineOf,
   parseLines,
   removeLinePoint,
@@ -290,5 +291,14 @@ describe('effect lines', () => {
     const back = switchMixVersion(drawn, saved.mixVersions![0].id, now);
     expect(back.tracks[0].effectLines).toBeUndefined();
     expect(back.tracks[0].songEchoSend).toBeUndefined();
+  });
+});
+
+describe('snapPan', () => {
+  it('puts a pan close to the middle in the middle and leaves the rest', () => {
+    expect(snapPan(0.04)).toBe(0);
+    expect(snapPan(-0.049)).toBe(0);
+    expect(snapPan(0.3)).toBe(0.3);
+    expect(snapPan(-1)).toBe(-1);
   });
 });

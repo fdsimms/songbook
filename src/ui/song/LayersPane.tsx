@@ -38,7 +38,8 @@ import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
 import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
-import { MixMeter, TrackMeter } from './LayerMeters';
+import { MixMeter } from './LayerMeters';
+import { TrackFader, TrackPan } from './TrackFader';
 import { Scrubber } from './Scrubber';
 import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
 import { ScrollHoldContext, type ScrollHolds } from './ScrollHold';
@@ -67,8 +68,8 @@ type Selection =
   | null;
 
 /** The track names' column on a phone at the default text size; it grows with the text (`useTextScale`), so a name fits as it does there. */
-const HEADER_W = 132;
-const ROW_H = 64;
+const HEADER_W = 168;
+const ROW_H = 72;
 /** The transport bar's two lines that change with play and stop keep this height, so the bar stays put. */
 const BAR_SUBLINE = 16;
 const BAR_STATUS = 22;
@@ -345,6 +346,7 @@ export function LayersPane({
                   onArm={() => setArmed(armed === track.id ? 'new' : track.id)}
                   onMute={() => change((s) => editTrack(s, track.id, { muted: !track.muted }, new Date()))}
                   onSolo={() => change((s) => editTrack(s, track.id, { solo: !track.solo }, new Date()))}
+                  onEdit={(changes) => change((s) => editTrack(s, track.id, changes, new Date()))}
                 />
                 {lanesOpen === track.id && lanesOf(song, track).length > 1 ? <LaneHeaders song={song} track={track} color={colorOf(track, index)} transport={transport} /> : null}
                 </React.Fragment>
@@ -589,6 +591,7 @@ function TrackHeader({
   onArm,
   onMute,
   onSolo,
+  onEdit,
   lanes,
   lanesOpen,
   onLanes,
@@ -604,6 +607,8 @@ function TrackHeader({
   onArm: () => void;
   onMute: () => void;
   onSolo: () => void;
+  /** Sets the track's volume or pan, from its fader and pan slider. */
+  onEdit: (changes: { volume?: number; pan?: number }) => void;
   /** How many recordings the track can comp from (src/core/comp.ts); the toggle shows from two. */
   lanes: number;
   lanesOpen: boolean;
@@ -665,8 +670,12 @@ function TrackHeader({
             />
           )}
         </View>
+        <TrackPan track={track} edit={onEdit} />
       </View>
-      <TrackMeter trackId={track.id} color={color} />
+      {/* The track's volume, with how loud it plays filling the groove. */}
+      <View style={{ justifyContent: 'center', paddingRight: space.sm }}>
+        <TrackFader track={track} color={color} height={ROW_H - 16} edit={onEdit} />
+      </View>
     </View>
   );
 }

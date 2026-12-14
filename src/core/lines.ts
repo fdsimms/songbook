@@ -210,6 +210,11 @@ export function lineRest(kind: LineKind): number | null {
   return kind === 'volume' || kind === 'pan' ? 0 : null;
 }
 
+/** A pan from a slider or fader as it's kept: close to the middle is the middle, since a finger can't hit it exactly. */
+export function snapPan(pan: number): number {
+  return Math.abs(pan) < 0.05 ? 0 : pan;
+}
+
 /** Where a track sits between left and right as the screens show it: "Center", "60% left", "20% right". */
 export function panLabel(pan: number): string {
   if (Math.abs(pan) < 0.05) return 'Center';
