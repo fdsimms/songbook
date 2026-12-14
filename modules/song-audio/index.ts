@@ -287,6 +287,6 @@ export interface MetersEvent {
  * Why the engine stopped by itself: a call or another app took the sound, headphones came or went,
  * or the device ran out of space while recording (what was written is kept).
  */
-export type StopReason = 'interrupted' | 'route' | 'storage';
+export type StopReason = 'interrupted' | 'route' | 'storage' | 'effects';
 
 export const SongAudio = requireOptionalNativeModule<SongAudioNative>('SongAudio');

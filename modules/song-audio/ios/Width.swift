@@ -6,8 +6,7 @@ import AVFoundation
 /// `nativeEffects` and `nativeWholeMix`), and `WidthKernel.process` runs its `widen` sample for
 /// sample, which is where it's tested. Change one, change the other.
 ///
-/// Built like `DeEsserUnit` and unconfirmed the same way without a build: that a subclass registered
-/// with `registerSubclass` can be made at once with `AVAudioUnitEffect(audioComponentDescription:)`.
+/// Built like `DeEsserUnit`, and made with `OwnUnits.make` (`AVAudioUnit.instantiate`) for the same reason.
 final class WidthUnit: AUAudioUnit {
   static let componentDescription = AudioComponentDescription(
     componentType: kAudioUnitType_Effect,
@@ -24,7 +23,7 @@ final class WidthUnit: AUAudioUnit {
   /// A new width, off, to attach to an engine.
   static func make() -> AVAudioUnitEffect {
     _ = registered
-    return AVAudioUnitEffect(audioComponentDescription: componentDescription)
+    return OwnUnits.make(componentDescription)
   }
 
   /// Sets a width made by `make`: on or off, and how loud the sides are (0 mono, 1 as it was, 2 twice).

@@ -5,9 +5,8 @@ import AVFoundation
 /// (`deEssSettings`, through `nativeEffects`), and `DeEsserKernel.process` runs src/core/deess.ts `deEss`
 /// step for step, which is where it's tested. Change one, change the other.
 ///
-/// Unconfirmed without a build: that a subclass registered with `registerSubclass` can be made at once
-/// with `AVAudioUnitEffect(audioComponentDescription:)`, as Apple's own effects are, rather than only
-/// through `AVAudioUnit.instantiate`. If a track with the de-esser on plays nothing, this is why.
+/// Made with `OwnUnits.make` (`AVAudioUnit.instantiate`), not `AVAudioUnitEffect(audioComponentDescription:)`:
+/// with the latter a track with the de-esser on played nothing on a device.
 final class DeEsserUnit: AUAudioUnit {
   static let componentDescription = AudioComponentDescription(
     componentType: kAudioUnitType_Effect,
@@ -24,7 +23,7 @@ final class DeEsserUnit: AUAudioUnit {
   /// A new de-esser, off, to attach to an engine.
   static func make() -> AVAudioUnitEffect {
     _ = registered
-    return AVAudioUnitEffect(audioComponentDescription: componentDescription)
+    return OwnUnits.make(componentDescription)
   }
 
   /// Parameter addresses, as `TrackChain.apply` sets them.
@@ -112,6 +111,48 @@ final class DeEsserUnit: AUAudioUnit {
       kernel.process(from, to, frames: Int(frames))
       return noErr
     }
+  }
+}
+
+/// Makes the app's own Audio Units (the de-esser, saturation and width) the way Apple documents for a
+/// registered subclass, `AVAudioUnit.instantiate`, and waits for it. They were made with
+/// `AVAudioUnitEffect(audioComponentDescription:)` before, and on a device a track with any of them
+/// turned on went silent, so that shortcut is the likely cause. The wait runs the main run loop when on
+/// the main thread, since the completion may come back there, and gives up after half a second, when
+/// it falls back to the old way.
+enum OwnUnits {
+  private final class Result {
+    let lock = NSLock()
+    var unit: AVAudioUnit?
+    var done = false
+    let semaphore = DispatchSemaphore(value: 0)
+  }
+
+  static func make(_ description: AudioComponentDescription) -> AVAudioUnitEffect {
+    let result = Result()
+    AVAudioUnit.instantiate(with: description, options: []) { unit, _ in
+      result.lock.lock()
+      result.unit = unit
+      result.done = true
+      result.lock.unlock()
+      result.semaphore.signal()
+    }
+    let deadline = Date(timeIntervalSinceNow: 0.5)
+    if Thread.isMainThread {
+      while Date() < deadline {
+        result.lock.lock()
+        let finished = result.done
+        result.lock.unlock()
+        if finished { break }
+        RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.005))
+      }
+    } else {
+      _ = result.semaphore.wait(timeout: .now() + 0.5)
+    }
+    result.lock.lock()
+    let made = result.unit as? AVAudioUnitEffect
+    result.lock.unlock()
+    return made ?? AVAudioUnitEffect(audioComponentDescription: description)
   }
 }
 
