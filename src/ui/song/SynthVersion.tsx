@@ -10,6 +10,8 @@ import { PEAK_BUCKET } from '../../state/peaks';
 import type { Storage } from '../../state/storage';
 import { makePad, makeSynthVersion, synthRefusal, type MakeResult } from '../../state/synth';
 import { makeCleanedVersion } from '../../state/clean';
+import { boostUnavailable, makeLouderVersion } from '../../state/boost';
+import { boostRefusal } from '../../core/boost';
 import { makeTunedVersion, tuneUnavailable } from '../../state/tune';
 import { tuneRefusal, tunedTakeName, tunedVersionStart } from '../../core/tune';
 import { CleanedVersionForm } from './CleanUp';
@@ -26,7 +28,7 @@ const VOICE_HINT: Record<SynthVoice, string> = {
   warm: 'Three slightly detuned sawtooths that swell in and fade out slowly, like strings.',
 };
 
-type What = 'synth' | 'pad' | 'tune' | 'clean';
+type What = 'synth' | 'pad' | 'tune' | 'clean' | 'louder';
 
 type State =
   | { kind: 'idle' }
@@ -38,19 +40,20 @@ type State =
   | { kind: 'made'; take: Take; what: What; layered: boolean }
   | { kind: 'failed'; what: What; reason: string };
 
-const MAKING: Record<What, string> = { synth: 'Making the synth version', pad: 'Making the pad', tune: 'Making the tuned version', clean: 'Making the cleaned version' };
+const MAKING: Record<What, string> = { synth: 'Making the synth version', pad: 'Making the pad', tune: 'Making the tuned version', clean: 'Making the cleaned version', louder: 'Making the louder version' };
 const COULDNT: Record<What, string> = {
   synth: "Couldn't make the synth version.",
   pad: "Couldn't make the pad.",
   tune: "Couldn't make the tuned version.",
   clean: "Couldn't make the cleaned version.",
+  louder: "Couldn't make the louder version.",
 };
 
 /**
- * "Make a synth version", "Make a pad", "Make a tuned version" and "Make a cleaned version" on an open
+ * "Make a synth version", "Make a pad", "Make a tuned version", "Make a cleaned version" and "Make a louder version" on an open
  * take (src/core/synth.ts, src/core/tune.ts, src/core/clean.ts): each makes a new take, newest at the
  * top of the list. A synth or tuned version lines up with the take, so when the take is in Layers it can
- * go on a track beside it in one tap; a cleaned version can take its place there.
+ * go on a track beside it in one tap; a cleaned or louder version can take its place there.
  */
 export function SynthVersion({
   song,
@@ -214,6 +217,12 @@ export function SynthVersion({
         />
         <Button title="Make a tuned version" icon="tuningfork" disabled={!storage || disabled} onPress={() => setState({ kind: 'tune', settings: tunedVersionStart(song, take) })} />
         <Button
+          title="Make a louder version"
+          icon="speaker.wave.2.fill"
+          disabled={!storage || disabled || !!boostUnavailable() || !!boostRefusal(take)}
+          onPress={() => storage && void run('louder', (p) => makeLouderVersion(song, take, storage, p))}
+        />
+        <Button
           title="Make a cleaned version"
           icon="wand.and.stars"
           disabled={!storage || disabled}
@@ -231,7 +240,7 @@ export function SynthVersion({
       ) : null}
       {state.kind === 'made' ? <Body soft>Added {state.take.name} to the takes.</Body> : null}
       {inLayers && state.kind === 'made' && !state.layered ? (
-        state.what === 'clean' ? (
+        state.what === 'clean' || state.what === 'louder' ? (
           <Button
             title={`Use in Layers in place of ${take.name}`}
             icon="square.stack.3d.up"
@@ -252,7 +261,7 @@ export function SynthVersion({
         )
       ) : null}
       {state.kind === 'made' && state.layered ? (
-        <Body soft>{state.what === 'clean' ? `${state.take.name} now plays in Layers in place of ${take.name}.` : `Added to Layers on a new track, in time with ${take.name}.`}</Body>
+        <Body soft>{state.what === 'clean' || state.what === 'louder' ? `${state.take.name} now plays in Layers in place of ${take.name}.` : `Added to Layers on a new track, in time with ${take.name}.`}</Body>
       ) : null}
     </View>
   );

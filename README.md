@@ -104,6 +104,10 @@ synth.
   and Merge tracks as well (stems "As recorded" leave it out). Or make a cleaned version of one take, as
   a new take, from the Takes tab, and put it in Layers in place of the original. A stereo recording
   stays stereo.
+- **Louder version**: a recording that came in quiet can be turned up. Open the take on the Takes tab and
+  tap Make a louder version: it makes a new take with its loudest moment just under full volume, and
+  you can put it in Layers in place of the original. A silent take, or one already that loud, is
+  refused with the reason.
 - **Mix versions**: keep the mix under a name ("Louder vocal"), try another, and switch between them
   while the song plays to hear which is better. A version keeps every track's volume, pan, mute,
   lines, effects, plugins and group, with the song reverb, the song echo and the whole mix, but not the clips or Clean
