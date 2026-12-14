@@ -245,7 +245,7 @@ export interface SongAudioNative {
    */
   setNowPlaying(info: NowPlayingInfo): Promise<void>;
   /** Settings, Sound check: plays a tone (`route`: through an engine of its own, or the song engine straight to its output, or through its music mixer) and returns what the phone reports about the output, one fact per line. */
-  testTone(route: 'bare' | 'output' | 'music'): Promise<string>;
+  testTone(route: 'bare' | 'output' | 'music' | 'whole' | 'track'): Promise<string>;
   /** Takes it off the lock screen and turns its buttons off. */
   clearNowPlaying(): Promise<void>;
   position(): number;

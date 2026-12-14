@@ -1458,7 +1458,8 @@ public class SongAudioModule: Module {
     /// song graph), and what the phone reports about the output, as lines of text. Whether a tone is
     /// heard separates the phone's audio session from the song graph.
     /// `route`: "bare" (an engine of its own), "output" (the song engine, the tone straight into its main
-    /// mixer) or "music" (the song engine, into the music mixer, the last stop before the main mixer).
+    /// mixer) or "music" (the song engine, into the music mixer, the last stop before the main mixer), "whole" (into the whole
+    /// mix's input, after building the song's stages with one empty track) or "track" (into that track's input).
     AsyncFunction("testTone") { (route: String) -> String in
       self.testTone(route: route)
     }.runOnQueue(.main)
@@ -1994,6 +1995,8 @@ public class SongAudioModule: Module {
   // MARK: - Sound check
 
   private var testEngine: AVAudioEngine?
+  private var testPlayer: AVAudioPlayerNode?
+  private var testGeneration = 0
 
   private func testTone(route: String) -> String {
     var lines: [String] = []
@@ -2010,15 +2013,34 @@ public class SongAudioModule: Module {
     lines.append("Sample rate: \(Int(session.sampleRate)) Hz")
     lines.append("Song playing: \(running ? "yes" : "no")")
     let bare = route == "bare"
+    // A tone still sounding from an earlier press ends now, and its timer leaves the engine alone.
+    testGeneration += 1
+    let mine = testGeneration
+    if let old = testPlayer {
+      old.stop()
+      old.engine?.detach(old)
+      testPlayer = nil
+    }
     if !bare {
-      // The song engine's own graph, with nothing of a song loaded or playing.
+      // The song engine's own graph, with nothing of a song playing.
       if let result = stopTransport() { finished = result }
       stopTuner()
       attachMusic()
+      if route == "whole" || route == "track" {
+        // The song's own stages built as `load` builds them, with one empty track.
+        var track = MixRecord()
+        track.trackId = "test"
+        do {
+          _ = try load(clips: [], mix: [track], songReverb: SongReverbRecord(), wholeMix: WholeMixRecord())
+        } catch {
+          return "Couldn't build the song's stages: \(error.localizedDescription)"
+        }
+      }
     }
     let tone = bare ? AVAudioEngine() : engine
     let player = AVAudioPlayerNode()
     tone.attach(player)
+    testPlayer = player
     let format = tone.mainMixerNode.outputFormat(forBus: 0)
     lines.append("Engine format: \(Int(format.sampleRate)) Hz, \(format.channelCount) channels")
     let frames = AVAudioFrameCount(format.sampleRate * 2)
@@ -2035,7 +2057,14 @@ public class SongAudioModule: Module {
         data[ch][i] = Float(sin(2 * Double.pi * 440 * t)) * 0.3 * fade
       }
     }
-    tone.connect(player, to: route == "music" ? musicMixer : tone.mainMixerNode, format: format)
+    let target: AVAudioNode
+    switch route {
+    case "music": target = musicMixer
+    case "whole": target = wholeMix?.input ?? tone.mainMixerNode
+    case "track": target = chains["test"]?.input ?? tone.mainMixerNode
+    default: target = tone.mainMixerNode
+    }
+    tone.connect(player, to: target, format: format)
     if !bare {
       lines.append("Music mixer volume: \(Int((musicMixer.outputVolume * 100).rounded()))%, main mixer volume: \(Int((engine.mainMixerNode.outputVolume * 100).rounded()))%")
     }
@@ -2050,13 +2079,16 @@ public class SongAudioModule: Module {
     player.play()
     if bare { testEngine = tone }
     DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+      // Only the latest press cleans up the engine; an earlier one's timer must not stop a newer tone.
+      guard let self = self, self.testGeneration == mine else { return }
       player.stop()
+      self.testPlayer = nil
       if bare {
         tone.stop()
-        if self?.testEngine === tone { self?.testEngine = nil }
+        if self.testEngine === tone { self.testEngine = nil }
       } else {
         tone.detach(player)
-        if self?.running == false { tone.stop() }
+        if !self.running { tone.stop() }
       }
     }
     lines.append("The engine started. A tone should be playing now.")

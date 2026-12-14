@@ -7,6 +7,8 @@ import { failureText } from '../../core/failure';
 import { fontOption, THEME_CHOICES } from '../../core/appearance';
 import type { OutputKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
+import { engineLoaded } from '../../state/engineLoad';
+import { takeEngine } from '../../state/engineOwner';
 import { measureRecordingDelay } from '../../state/measure';
 import { Body, Button, Group, Row, Segmented, Slider, Stepper, Switch } from '../kit';
 import { RecordingGroup } from '../RecordingGroup';
@@ -26,6 +28,16 @@ function ms(seconds: number): string {
 }
 
 /** How the app looks, where songs are kept, the metronome and count-in, the microphone, and lining up new layers (this device only). */
+/** Settings, Sound check's owner of the engine, as src/state/engineOwner.ts has it. */
+const SOUND_CHECK = {};
+
+/** A test tone through the song engine builds its own stages, so the engine no longer holds what a song loaded. */
+function playTestTone(route: Parameters<NonNullable<typeof SongAudio>['testTone']>[0]): Promise<string> {
+  takeEngine(SOUND_CHECK);
+  engineLoaded(null);
+  return SongAudio!.testTone(route);
+}
+
 export function SettingsScreen() {
   const contentWidth = useContentMax(COLUMN.form);
   const c = useColors();
@@ -212,14 +224,14 @@ export function SettingsScreen() {
         </Group>
 
         {SongAudio ? (
-          <Group title="Sound check" footer="Tone 1 uses an engine of its own. Tone 2 and 3 use the song engine with no song, going to the output and through the music mixer. Say which ones you hear.">
+          <Group title="Sound check" footer="Tone 1 uses an engine of its own. Tones 2 to 5 use the song engine with no song, entering at its output, its music mixer, its whole-mix stage and a track's stage. Say which ones you hear.">
             <View style={inset}>
-              {(['bare', 'output', 'music'] as const).map((route, i) => (
+              {(['bare', 'output', 'music', 'whole', 'track'] as const).map((route, i) => (
                 <Button
                   key={route}
                   title={`Tone ${i + 1}`}
                   icon="waveform"
-                  onPress={() => void SongAudio?.testTone(route).then((t) => setToneNote(`Tone ${i + 1}\n${t}`), (e: unknown) => setToneNote(failureText("Couldn't play the tone.", e)))}
+                  onPress={() => void playTestTone(route).then((t) => setToneNote(`Tone ${i + 1}\n${t}`), (e: unknown) => setToneNote(failureText("Couldn't play the tone.", e)))}
                 />
               ))}
               {toneNote ? <Body>{toneNote}</Body> : null}
