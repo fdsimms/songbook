@@ -8,6 +8,7 @@ import { fontOption, THEME_CHOICES } from '../../core/appearance';
 import type { OutputKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { measureRecordingDelay } from '../../state/measure';
+import { runSoundCheck } from '../../state/soundCheck';
 import { Body, Button, Group, Row, Segmented, Slider, Stepper, Switch } from '../kit';
 import { RecordingGroup } from '../RecordingGroup';
 import { ScreenHeader } from '../ScreenHeader';
@@ -36,7 +37,8 @@ export function SettingsScreen() {
   const [moveNote, setMoveNote] = useState<string | null>(null);
   const [measuring, setMeasuring] = useState(false);
   const [measureNote, setMeasureNote] = useState<string | null>(null);
-  const [toneNote, setToneNote] = useState<string | null>(null);
+  const [toneLines, setToneLines] = useState<string[]>([]);
+  const [toneRunning, setToneRunning] = useState(false);
   // The slider moves smoothly and saves once it's let go.
   const [clickVolume, setClickVolume] = useState(settings.clickVolume);
   useEffect(() => setClickVolume(settings.clickVolume), [settings.clickVolume]);
@@ -212,17 +214,20 @@ export function SettingsScreen() {
         </Group>
 
         {SongAudio ? (
-          <Group title="Sound check" footer="Tone 1 uses an engine of its own. Tone 2 and 3 use the song engine with no song, going to the output and through the music mixer. Say which ones you hear.">
+          <Group title="Sound check" footer="Plays 15 short tones one after another, each entering the song engine at a different point. Tell me which numbers you hear.">
             <View style={inset}>
-              {(['bare', 'output', 'music'] as const).map((route, i) => (
-                <Button
-                  key={route}
-                  title={`Tone ${i + 1}`}
-                  icon="waveform"
-                  onPress={() => void SongAudio?.testTone(route).then((t) => setToneNote(`Tone ${i + 1}\n${t}`), (e: unknown) => setToneNote(failureText("Couldn't play the tone.", e)))}
-                />
+              <Button
+                title="Play all tones"
+                icon="waveform"
+                busy={toneRunning}
+                onPress={() => {
+                  setToneRunning(true);
+                  void runSoundCheck(setToneLines, () => false).finally(() => setToneRunning(false));
+                }}
+              />
+              {toneLines.map((line, i) => (
+                <Body key={i}>{line}</Body>
               ))}
-              {toneNote ? <Body>{toneNote}</Body> : null}
             </View>
           </Group>
         ) : null}
