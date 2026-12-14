@@ -1,6 +1,6 @@
 import { Stack, useIsFocused, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Text, View, type HostInstance, type ScrollViewInstance } from 'react-native';
+import { Alert, Platform, ScrollView, View, type HostInstance, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
@@ -14,17 +14,17 @@ import { useClean } from '../../state/useClean';
 import { useTune } from '../../state/useTune';
 import { usePluginFiles } from '../../state/plugins';
 import { useTransport } from '../../state/useTransport';
-import { Empty, Icon, IconButton, Notice } from '../kit';
+import { Empty, Notice } from '../kit';
 import { LayersPane } from '../song/LayersPane';
+import { LayerTransport } from '../song/LayerTransport';
 import { LyricsPane } from '../song/LyricsPane';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
 import { TunerPanel } from '../song/Tuner';
 import { TakesPane } from '../song/TakesPane';
 import { errorDetail } from '../../core/failure';
-import { formatTime } from '../../core/timeline';
 import { songColorOf } from '../../core/songColor';
 import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
-import { radius, size, space, SongColorContext, tabular, useColors, useSongLayout } from '../theme';
+import { space, SongColorContext, useColors, useSongLayout } from '../theme';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
 
@@ -62,6 +62,9 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   useTune(song, change, storage, transport.mode !== 'stopped');
   usePluginFiles(song, storage);
   const [tab, setTab] = useState<Tab>(startTab ?? 'lyrics');
+  // Where a recording goes (a track, or a new one) and where it began: set on Layers, used by the record button on Lyrics too.
+  const [armed, setArmed] = useState<string | 'new'>('new');
+  const recordFrom = useRef(0);
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [tunerOpen, setTunerOpen] = useState(false);
   const lyricsScroll = useRef<ScrollViewInstance>(null);
@@ -164,6 +167,8 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   }
   if (!song) return <View style={{ flex: 1 }}>{band()}</View>;
 
+  const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
+
   // A recording's message first; a save that keeps failing stays up until a save succeeds.
   const notice = transport.message ?? saveError;
   const message = notice ? <Notice text={notice} onDismiss={transport.message ? transport.clearMessage : undefined} style={{ marginHorizontal: space.lg, marginTop: space.sm }} /> : null;
@@ -198,7 +203,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     which === 'takes' ? (
       <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={startTake} />
     ) : (
-      <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} />
+      <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} />
     );
 
   if (split) {
@@ -247,34 +252,25 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
         {message}
         {practice}
         {tab === 'lyrics' ? lyrics : recordingSide(tab)}
-        {/* Reading the lyrics while a layer records or the song plays: the stop button stays in reach. */}
-        {tab === 'lyrics' && running && !transport.clicking ? <NowBar mode={transport.mode} position={transport.playingTakeId ? transport.takePosition : transport.position} onStop={() => void transport.stop()} bottom={insets.bottom} /> : null}
+        {/* Play and record from the words, the same bar as Layers; it records onto the track Layers has armed. */}
+        {tab === 'lyrics' ? (
+          <LayerTransport
+            compact
+            song={song}
+            transport={transport}
+            bottom={insets.bottom}
+            armedName={armedTrack ? armedTrack.name : 'a new track'}
+            loop={null}
+            onEndLoop={() => undefined}
+            metronome={settings.metronome}
+            onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
+            onRecord={() => {
+              recordFrom.current = transport.position;
+              void transport.recordLayer(armedTrack ? armedTrack.id : null, null);
+            }}
+          />
+        ) : null}
       </View>
     </SongColorContext.Provider>
-  );
-}
-
-function NowBar({ mode, position, onStop, bottom }: { mode: 'playing' | 'recording' | 'stopped'; position: number; onStop: () => void; bottom: number }) {
-  const c = useColors();
-  return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.md,
-        paddingHorizontal: space.lg,
-        paddingTop: space.sm,
-        paddingBottom: Math.max(bottom, space.sm),
-        borderTopWidth: 1,
-        borderTopColor: c.border,
-        backgroundColor: c.surface,
-      }}
-    >
-      <Icon name={mode === 'recording' ? 'record.circle' : 'play.fill'} color={mode === 'recording' ? c.record : c.accent} size={20} fallback={mode === 'recording' ? '●' : '▶'} />
-      <Text style={{ flex: 1, color: c.ink, fontSize: size.body, ...tabular }}>
-        {mode === 'recording' ? 'Recording' : 'Playing'} {formatTime(Math.max(0, position))}
-      </Text>
-      <IconButton icon="stop.fill" label="Stop" color={c.onRecord} background={c.record} onPress={onStop} fallback="■" />
-    </View>
   );
 }

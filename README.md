@@ -174,6 +174,7 @@ synth.
   GarageBand song exported with Share, then Song to Files, or its tracks one by one) and lists them
   under "From other apps". A song's Takes tab has Add audio files, which adds each file to that song as
   a take. GarageBand projects themselves can't be opened.
+- **Play and record from the words**: the Lyrics tab has the same transport bar as Layers (back to the start, the clock, the metronome, Play and Record). Record goes onto the track Layers has armed, or a new track, and the bar says which.
 - **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read with the chords over
   the words, and transposed a half step at a time. With a capo, chords can show as the shapes played;
   they can also show as numbers in the key. The line being written shows its syllable count and
