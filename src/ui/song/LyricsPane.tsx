@@ -1,6 +1,6 @@
 import { LyricsFont } from '../AppFont';
-import React, { useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View, type HostInstance } from 'react-native';
+import React, { useState } from 'react';
+import { Text, View, type HostInstance } from 'react-native';
 import { alternatesFor, orphanAlternates } from '../../core/alternates';
 import { chordViews, letteredSections, lyricsHaveChords, parseLine, showChord, usableView, type ChordView } from '../../core/chords';
 import { blockSections, lyricBlocks } from '../../core/follow';
@@ -9,7 +9,7 @@ import { editSong } from '../../core/song';
 import { type Settings, type Song } from '../../core/types';
 import { lastWord, lineStresses, lineSyllables, stressMarks } from '../../core/words';
 import type { Transport } from '../../state/useTransport';
-import { Body, Chip, Field, NudgeRow, Segmented } from '../kit';
+import { Body, Chip, Field, NudgeRow, Segmented, TapToFocusInput } from '../kit';
 import { ChordSheet } from './ChordSheet';
 import { Learn } from './Learn';
 import { LineVersions, OrphanVersions } from './LineVersions';
@@ -51,10 +51,6 @@ export function LyricsPane({
   const [cursor, setCursor] = useState(song.lyrics.length);
   const [rhymeWord, setRhymeWord] = useState<string | null>(null);
   const [scrapsOpen, setScrapsOpen] = useState(false);
-  // The box takes touches itself only once it has focus. Until then a Pressable over it focuses it
-  // on a tap, so a swipe that starts on the lyrics scrolls the page instead of opening the keyboard.
-  const lyricsInput = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const [lyricsFocused, setLyricsFocused] = useState(false);
   const lineStart = song.lyrics.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1;
   const lineEnd = song.lyrics.indexOf('\n', lineStart);
   const currentLine = song.lyrics.slice(lineStart, lineEnd < 0 ? undefined : lineEnd);
@@ -106,12 +102,7 @@ export function LyricsPane({
         {mode === 'edit' ? (
           <>
             <LyricsFont>
-              <Pressable onPress={() => lyricsInput.current?.focus()} disabled={lyricsFocused} accessible={false}>
-              <TextInput
-                ref={lyricsInput}
-                pointerEvents={lyricsFocused ? 'auto' : 'none'}
-                onFocus={() => setLyricsFocused(true)}
-                onBlur={() => setLyricsFocused(false)}
+              <TapToFocusInput
                 value={song.lyrics}
                 onChangeText={(lyrics) => edit({ lyrics })}
                 onSelectionChange={(e) => setCursor(e.nativeEvent.selection.start)}
@@ -134,7 +125,6 @@ export function LyricsPane({
                   textAlignVertical: 'top',
                 }}
               />
-              </Pressable>
             </LyricsFont>
             {currentKind === 'lyric' ? (
               <Text style={{ color: c.inkSoft, fontSize: size.small }}>
