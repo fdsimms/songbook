@@ -41,6 +41,9 @@ public class MusicLibraryModule: Module {
         // A song that isn't on this device has no file to read.
         picker.showsCloudItems = false
         picker.delegate = handler
+        // Closed with its Cancel button only: a swipe down may tell the delegate nothing, which would
+        // leave this call unanswered and the next one refused as "already open". Unconfirmed without a device.
+        picker.isModalInPresentation = true
         self.handler = handler
         top.present(picker, animated: true)
       }

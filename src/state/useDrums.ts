@@ -129,6 +129,12 @@ export function useDrums(song: Song | null, change: Change, storage: Storage | n
         step = render.next();
       }
       const temp = await engine!.writeSamples(pcmToBase64(step.value), OUTPUT_RATE);
+      // Stopped while it was written (Play was pressed): the file isn't moved over one the engine may be
+      // reading. The drums are made again once the transport stops.
+      if (stopped) {
+        void storage!.files.remove(temp).catch(() => undefined);
+        return null;
+      }
       return storage!.library.importDrums(id, temp, plan.key);
     }
 

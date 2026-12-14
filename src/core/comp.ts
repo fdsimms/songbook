@@ -62,7 +62,12 @@ export function lanesOf(song: Pick<Song, 'takes'>, track: Pick<Track, 'clips' | 
     if (take.loop) {
       // Where this clip's pass begins on the timeline; every pass lines up there.
       const passStart = c.start - (c.offset - take.loop.at);
-      for (const p of passesOf(song.takes, take)) add(p, passStart, p.loop!.at, p.duration - p.loop!.at);
+      for (const p of passesOf(song.takes, take)) {
+        // A first pass can begin a moment before its recording does (`at` below zero). The lane begins
+        // where the recording does: a clip can't play from before the start of its file.
+        const offset = Math.max(0, p.loop!.at);
+        add(p, passStart + (offset - p.loop!.at), offset, p.duration - offset);
+      }
     } else if (track.lanes?.includes(c)) {
       add(take, c.start, c.offset, c.length);
     }

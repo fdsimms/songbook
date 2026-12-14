@@ -92,18 +92,39 @@ describe('spectrumReads', () => {
 });
 
 describe('ringingPitch', () => {
-  const spectrumOf = (samples: Float32Array) => spectrumDb(addToSpectrum(emptySpectrumSum(RATE), samples))!;
+  const heard = (samples: Float32Array) => addToSpectrum(emptySpectrumSum(RATE), samples);
+  const mixed = (a: Float32Array, b: Float32Array) => a.map((v, i) => v + b[i]);
 
   it('finds a pitch that rings out above the rest', () => {
-    const n = noise(0.1, 4);
-    const tone = sine(420, 0.02, 4);
-    const ring = ringingPitch(spectrumOf(n.map((v, i) => v + tone[i])))!;
+    const ring = ringingPitch(heard(mixed(noise(0.1, 4), sine(420, 0.02, 4))))!;
     expect(Math.abs(Math.log2(ring.at / 420))).toBeLessThan(1 / 12);
     expect(ring.by).toBeGreaterThanOrEqual(6);
   });
 
   it('finds nothing in an even spectrum', () => {
-    expect(ringingPitch(spectrumOf(noise(0.1, 4)))).toBeNull();
+    expect(ringingPitch(heard(noise(0.1, 4)))).toBeNull();
+  });
+
+  it("doesn't take the note a part keeps coming back to for a ringing one", () => {
+    // A melody of half-second notes over a little room noise: one in three is the same A, loud
+    // enough to stand well above the rest over the whole song, but only while it's sung.
+    const notes = [440, 523, 587, 440, 659, 494, 440, 784, 392, 440, 349, 698];
+    let sum = emptySpectrumSum(RATE);
+    for (const hz of notes) sum = addToSpectrum(sum, mixed(noise(0.01, 0.5, hz), sine(hz, hz === 440 ? 0.4 : 0.1, 0.5)));
+    expect(Math.abs(Math.log2(loudest(spectrumDb(sum)!) / 440))).toBeLessThan(1 / 12);
+    expect(ringingPitch(sum)).toBeNull();
+  });
+
+  it('still finds a pitch that rings under every note of a part', () => {
+    const notes = [262, 330, 392, 523, 294, 349, 262, 330];
+    let sum = emptySpectrumSum(RATE);
+    for (const hz of notes) sum = addToSpectrum(sum, mixed(mixed(noise(0.05, 0.5, hz), sine(hz, 0.05, 0.5)), sine(1800, 0.1, 0.5)));
+    expect(Math.abs(Math.log2(ringingPitch(sum)!.at / 1800))).toBeLessThan(1 / 12);
+  });
+
+  it('keeps counting through a faded sum', () => {
+    const sum = fadedSpectrum(heard(mixed(noise(0.1, 4), sine(420, 0.02, 4))), 0.5);
+    expect(ringingPitch(sum)).not.toBeNull();
   });
 
   it('offers a narrow cut by what it stands out, within 3 to 9 dB', () => {

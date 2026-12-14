@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capoOf, chordNumber, chordViews, firstLyricLine, isChord, keyTonic, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, keySpelling, usableView } from '../../src/core/chords';
+import { capoOf, chordNumber, chordViews, firstLyricLine, isChord, isMinorKey, keyTonic, letteredSections, lyricsHaveChords, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, typedKey, keySpelling, usableView } from '../../src/core/chords';
 
 describe('isChord', () => {
   it('knows chords from words', () => {
@@ -10,7 +10,7 @@ describe('isChord', () => {
 
 describe('parseLine', () => {
   it('splits a line at its chords', () => {
-    expect(parseLine('[G]Hello [C]there')).toEqual({
+    expect(parseLine('[G]Hello [C]there', false)).toEqual({
       kind: 'lyric',
       segments: [
         { chord: 'G', text: 'Hello ' },
@@ -20,11 +20,11 @@ describe('parseLine', () => {
   });
 
   it('keeps words before the first chord', () => {
-    expect(parseLine('Oh [Am]my')).toEqual({ kind: 'lyric', segments: [{ chord: null, text: 'Oh ' }, { chord: 'Am', text: 'my' }] });
+    expect(parseLine('Oh [Am]my', false)).toEqual({ kind: 'lyric', segments: [{ chord: null, text: 'Oh ' }, { chord: 'Am', text: 'my' }] });
   });
 
   it('keeps two chords in a row and a chord at the end', () => {
-    expect(parseLine('[G][D]go[C]')).toEqual({
+    expect(parseLine('[G][D]go[C]', false)).toEqual({
       kind: 'lyric',
       segments: [
         { chord: 'G', text: '' },
@@ -35,13 +35,13 @@ describe('parseLine', () => {
   });
 
   it('reads a bracketed word on its own line as a section', () => {
-    expect(parseLine('  [Chorus] ')).toEqual({ kind: 'section', name: 'Chorus' });
-    expect(parseLine('[G]')).toEqual({ kind: 'lyric', segments: [{ chord: 'G', text: '' }] });
-    expect(parseLine('   ')).toEqual({ kind: 'blank' });
+    expect(parseLine('  [Chorus] ', false)).toEqual({ kind: 'section', name: 'Chorus' });
+    expect(parseLine('[G]', false)).toEqual({ kind: 'lyric', segments: [{ chord: 'G', text: '' }] });
+    expect(parseLine('   ', false)).toEqual({ kind: 'blank' });
   });
 
   it('leaves a bracketed word inside a line as text', () => {
-    expect(parseLine('say [softly] [G]now')).toEqual({ kind: 'lyric', segments: [{ chord: null, text: 'say [softly] ' }, { chord: 'G', text: 'now' }] });
+    expect(parseLine('say [softly] [G]now', false)).toEqual({ kind: 'lyric', segments: [{ chord: null, text: 'say [softly] ' }, { chord: 'G', text: 'now' }] });
   });
 });
 
@@ -121,5 +121,117 @@ describe('transposing into a key with flats', () => {
     expect(keySpelling('D')).toBe('#');
     expect(keySpelling('Dm')).toBe('b');
     expect(keySpelling('Cmaj7')).toBeNull();
+  });
+});
+
+describe('an unclosed bracket', () => {
+  it("doesn't take the next chord with it", () => {
+    expect(parseLine('[G Hello [C]there', false)).toEqual({ kind: 'lyric', segments: [{ chord: null, text: '[G Hello ' }, { chord: 'C', text: 'there' }] });
+    expect(stripChords('[G Hello [C]there')).toBe('[G Hello there');
+    expect(transposeLyrics('[G Hello [C]there', 2, 'A')).toBe('[G Hello [D]there');
+  });
+
+  it('never reaches past the end of its line', () => {
+    expect(transposeLyrics('la [G\n]la [C]la', 2, '')).toBe('la [G\n]la [D]la');
+    expect(stripChords('la [G\n]la')).toBe('la [G\n]la');
+  });
+});
+
+describe('notes with their rarer names', () => {
+  it('moves Cb, Fb, E# and B# like any other note', () => {
+    expect(transposeLyrics('[Gb]one [Cb]two [Db]three', 1, 'G')).toBe('[G]one [C]two [D]three');
+    expect(transposeChord('Fb', 1)).toBe('F');
+    expect(transposeChord('E#m', 1)).toBe('F#m');
+    expect(transposeChord('B#', 2)).toBe('D');
+    expect(keyTonic('Cb')).toBe(11);
+    expect(chordNumber('Cb', keyTonic('Gb')!)).toBe('4');
+  });
+});
+
+describe('chords as they get typed', () => {
+  it('reads the real flat and sharp signs', () => {
+    expect(isChord('B♭')).toBe(true);
+    expect(isChord('F♯m7')).toBe(true);
+    expect(parseLine('[B♭]', false)).toEqual({ kind: 'lyric', segments: [{ chord: 'B♭', text: '' }] });
+    expect(transposeLyrics('[B♭]la [F♯m]la', 2, '')).toBe('[C]la [G#m]la');
+    expect(keyTonic('B♭')).toBe(10);
+    expect(transposeKey('B♭', 2)).toBe('C');
+    expect(chordNumber('B♭', keyTonic('F')!)).toBe('4');
+  });
+
+  it('knows a six-nine and alterations in brackets', () => {
+    for (const c of ['C6/9', 'C6/9/E', 'C7(b9)', 'G7(#11)', 'C7(b9,#11)', 'Dm7(add11)', 'Cmaj7#11']) expect(isChord(c), c).toBe(true);
+    for (const w of ['C()', 'C/9', 'C(', 'Coda', 'End', 'N.C.']) expect(isChord(w), w).toBe(false);
+    expect(transposeChord('C6/9', 2)).toBe('D6/9');
+    expect(transposeChord('C7(b9)/E', 2)).toBe('D7(b9)/F#');
+  });
+});
+
+describe('keys written out', () => {
+  it('knows a minor key however it is written', () => {
+    for (const k of ['Am', 'F#m', 'Bbmin', 'A minor', 'A Minor', 'Amin', 'A min']) expect(isMinorKey(k), k).toBe(true);
+    for (const k of ['A', 'A major', 'Amaj', 'A Major', 'AM', '']) expect(isMinorKey(k), k).toBe(false);
+    expect(keySpelling('D minor')).toBe('b');
+    expect(keySpelling('A minor')).toBeNull();
+  });
+
+  it('moves the tonic and keeps the rest as typed', () => {
+    expect(transposeKey('G major', 2)).toBe('A major');
+    expect(transposeKey('G major', 1)).toBe('Ab major');
+    expect(transposeKey('A minor', 2)).toBe('B minor');
+    expect(transposeKey('F# Minor', -1)).toBe('F Minor');
+    expect(transposeKey('Gmaj', 2)).toBe('Amaj');
+    expect(transposeKey('Bbmin', 2)).toBe('Cmin');
+    expect(transposeKey('Am', -1)).toBe('G#m');
+  });
+});
+
+describe('lyricsHaveChords', () => {
+  it("doesn't take a section heading for a chord", () => {
+    expect(lyricsHaveChords('[Chorus]\nHome again\n[Bridge]\n[Ending]')).toBe(false);
+    expect(lyricsHaveChords('[Chorus]\n[G]Home again')).toBe(true);
+    expect(lyricsHaveChords('')).toBe(false);
+  });
+});
+
+describe('typedKey', () => {
+  it("capitalizes the note's letter and leaves the rest as typed", () => {
+    expect(typedKey('am')).toBe('Am');
+    expect(typedKey('bb')).toBe('Bb');
+    expect(typedKey('f#m')).toBe('F#m');
+    expect(typedKey('g major')).toBe('G major');
+    expect(typedKey('Eb')).toBe('Eb');
+    expect(typedKey('')).toBe('');
+  });
+});
+
+describe('sections named by letters', () => {
+  it('are told from a chord alone on its line by the lyrics around them', () => {
+    expect(letteredSections('[A]\nHello\n\n[B]\nAgain\n\n[A]\nHello')).toBe(true);
+    expect(letteredSections('[A]\nx\n[B]\ny\n[C]\nz')).toBe(true);
+    // One letter alone, or letters that don't run from A, are chords over a bar with no words.
+    expect(letteredSections('[A]\nHello')).toBe(false);
+    expect(letteredSections('[G]\nHello\n[C]\nAgain')).toBe(false);
+    expect(letteredSections('[B]\nHello\n[A]\nAgain')).toBe(false);
+    expect(letteredSections('[G]Hello [C]there')).toBe(false);
+  });
+
+  it('are headings, and a chord anywhere else on a line', () => {
+    expect(parseLine('[A]', true)).toEqual({ kind: 'section', name: 'A' });
+    expect(parseLine('  [B] ', true)).toEqual({ kind: 'section', name: 'B' });
+    expect(parseLine('[A] [D]', true)).toEqual({ kind: 'lyric', segments: [{ chord: 'A', text: ' ' }, { chord: 'D', text: '' }] });
+    expect(parseLine('[G]Hello', true)).toEqual({ kind: 'lyric', segments: [{ chord: 'G', text: 'Hello' }] });
+    // More than the letter is a chord, alone or not.
+    expect(parseLine('[Am]', true).kind).toBe('lyric');
+    expect(parseLine('[Bb]', true).kind).toBe('lyric');
+  });
+
+  it('are left alone by Transpose and stay when the chords are taken out', () => {
+    const lyrics = '[A]\n[G]Hello [C]there\n\n[B]\n[Am]Again';
+    expect(transposeLyrics(lyrics, 2, '')).toBe('[A]\n[A]Hello [D]there\n\n[B]\n[Bm]Again');
+    expect(stripChords(lyrics)).toBe('[A]\nHello there\n\n[B]\nAgain');
+    expect(lyricsHaveChords('[A]\nHello\n[B]\nAgain')).toBe(false);
+    // A chord alone on its line still moves.
+    expect(transposeLyrics('[G]\n[C]Hello', 2, '')).toBe('[A]\n[D]Hello');
   });
 });

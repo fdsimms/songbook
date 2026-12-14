@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AppState as RNAppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
 import { detectPitch, noteOf, steadyPitch, type Note } from '../core/tuner';
 import { NO_MICROPHONE } from './useTransport';
@@ -14,11 +15,20 @@ export type TunerState =
 /**
  * The tuner while `on`: the microphone's pitch, read about 12 times a second (src/core/tuner.ts). Stops
  * when turned off or unmounted. The engine refuses while the transport runs, and starting the transport
- * stops it, so `busy` (the transport running) turns it off here too.
+ * stops it, so `busy` (the transport running) turns it off here too. Anything else that takes the
+ * microphone or the engine stops it without a word (a phone call, another screen playing something), so
+ * it starts again when the app comes back to the front, and a screen passes `on` false while it's under
+ * another.
  */
 export function useTuner(on: boolean, busy: boolean): TunerState {
   const [state, setState] = useState<TunerState>({ kind: 'listening', note: null, frequency: null });
   const recent = useRef<(number | null)[]>([]);
+  const [woken, setWoken] = useState(0);
+
+  useEffect(() => {
+    const sub = RNAppState.addEventListener('change', (s) => s === 'active' && setWoken((n) => n + 1));
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     const engine = SongAudio;
@@ -59,7 +69,7 @@ export function useTuner(on: boolean, busy: boolean): TunerState {
       sub.remove();
       void engine.stopTuner();
     };
-  }, [on, busy]);
+  }, [on, busy, woken]);
 
   return state;
 }

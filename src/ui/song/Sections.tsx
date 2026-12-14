@@ -100,7 +100,9 @@ export function SectionPanel({
   onPunch: () => void;
 }) {
   const step = sectionStep(song.bpm);
-  const unit = song.bpm ? 'beat' : '0.5 s';
+  // With no tempo there are no beats to step by, so the edges move by half a second.
+  const by = song.bpm ? '1 beat' : '0.5 s';
+  const aStep = song.bpm ? 'a beat' : 'half a second';
   const set = (changes: Partial<Section>) => change((s) => editSection(s, section.id, changes, new Date()));
   const edge = (which: 'start' | 'end', by: number) => {
     const next = moveSectionEdge(section, which, by, song.bpm);
@@ -142,8 +144,8 @@ export function SectionPanel({
         label="Starts at"
         value={formatTenths(section.start)}
         buttons={[
-          { title: `−1 ${unit}`, label: `Start a ${unit} earlier`, onPress: () => edge('start', -step) },
-          { title: `+1 ${unit}`, label: `Start a ${unit} later`, onPress: () => edge('start', step) },
+          { title: `−${by}`, label: `Start ${aStep} earlier`, onPress: () => edge('start', -step) },
+          { title: `+${by}`, label: `Start ${aStep} later`, onPress: () => edge('start', step) },
           { title: 'Playhead', label: 'Start at the playhead', onPress: () => toPlayhead('start') },
         ]}
       />
@@ -152,8 +154,8 @@ export function SectionPanel({
         label="Ends at"
         value={formatTenths(section.end)}
         buttons={[
-          { title: `−1 ${unit}`, label: `End a ${unit} earlier`, onPress: () => edge('end', -step) },
-          { title: `+1 ${unit}`, label: `End a ${unit} later`, onPress: () => edge('end', step) },
+          { title: `−${by}`, label: `End ${aStep} earlier`, onPress: () => edge('end', -step) },
+          { title: `+${by}`, label: `End ${aStep} later`, onPress: () => edge('end', step) },
           { title: 'Playhead', label: 'End at the playhead', onPress: () => toPlayhead('end') },
         ]}
       />

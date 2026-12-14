@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SongAudio } from '../../modules/song-audio';
-import { HUM_READ_RATE, cleanRefusal, cleanSamples, cleanedTakeName, cleanedTakeNote, findHum } from '../core/clean';
+import { HUM_READ_RATE, cleanRefusal, cleanSamples, cleanedAs, cleanedTakeName, cleanedTakeNote, cleansAnything, findHum, nothingToCleanText, quietMoments, type QuietMoment } from '../core/clean';
 import { pcmFromBase64, splitChannels } from '../core/pcm';
 import { OUTPUT_RATE } from '../core/synth';
 import type { CleanSettings, HumAt, Song, Take } from '../core/types';
@@ -10,7 +10,9 @@ import { drive, failed, saveAsTake, type MakeResult, type Progress } from './syn
 /**
  * Cleaning a take (src/core/clean.ts decides how): the engine reads its samples, a channel each, and
  * writes the cleaned file. Used for a cleaned version of a take (a new take, `makeCleanedVersion`) and
- * for a track's Clean up (useClean.ts). `useFoundHum` listens to a recording's quiet parts for a hum.
+ * for a track's Clean up (useClean.ts). `useHeard` listens to a recording's quiet parts for a hum,
+ * and the same listening finds the quiet moments its hiss is learned from, which the
+ * cleaning then goes by, so the screen and the cleaned file can't disagree about whether there are any.
  */
 
 /** Why Clean up can't be made here, or null when it can. */
@@ -23,8 +25,10 @@ export async function renderCleaned(path: string, settings: CleanSettings, stora
   const engine = SongAudio;
   if (!engine) throw new Error(cleanUnavailable()!);
   await storage.ensureDownloaded(path);
+  // Only the hiss is learned from the quiet moments: a hum comes out without listening for them.
+  const quiet = settings.hiss > 0 ? (await listen(path, storage)).quiet : [];
   const full = await engine.readChannels(path, OUTPUT_RATE, 0, 0);
-  return drive(cleanSamples(splitChannels(pcmFromBase64(full.samples), full.channels), OUTPUT_RATE, settings), progress, 0.05, 0.95);
+  return drive(cleanSamples(splitChannels(pcmFromBase64(full.samples), full.channels), OUTPUT_RATE, settings, quiet), progress, 0.05, 0.95);
 }
 
 /** The take cleaned with `settings`, as a new take as long as the take. */
@@ -32,46 +36,62 @@ export async function makeCleanedVersion(song: Song, take: Take, settings: Clean
   const refusal = cleanUnavailable() ?? cleanRefusal(take);
   if (refusal) return { ok: false, reason: refusal };
   try {
-    const out = await renderCleaned(storage.library.path(song.id, take.file), settings, storage, progress);
-    return { ok: true, take: await saveAsTake(song, out, cleanedTakeName(take), cleanedTakeNote(take, settings), storage) };
+    const path = storage.library.path(song.id, take.file);
+    // What's really taken out: no hiss from a take with no quiet moment to learn it from.
+    const made = settings.hiss > 0 ? cleanedAs(settings, (await listen(path, storage)).quiet) : settings;
+    if (!cleansAnything(made)) return { ok: false, reason: nothingToCleanText(take.name) };
+    const out = await renderCleaned(path, settings, storage, progress);
+    return { ok: true, take: await saveAsTake(song, out, cleanedTakeName(take), cleanedTakeNote(take, made), storage) };
   } catch (e) {
     return failed(e);
   }
 }
 
-/** Hum found in each file this session, by path: a recording doesn't change, so it's listened to once. */
-const found = new Map<string, Promise<HumAt | null>>();
+/** What listening to a recording finds: its hum, and the quiet moments its hiss can be learned from (none when it's played all the way through). */
+export interface Heard {
+  hum: HumAt | null;
+  quiet: QuietMoment[];
+}
 
-async function listenForHum(path: string, storage: Storage): Promise<HumAt | null> {
-  const engine = SongAudio;
-  if (!engine) return null;
-  await storage.ensureDownloaded(path);
-  return findHum(pcmFromBase64(await engine.readSamples(path, HUM_READ_RATE, 0, 0)), HUM_READ_RATE);
+/** What was heard in each file this session, by path: a recording doesn't change, so it's listened to once. */
+const heard = new Map<string, Promise<Heard>>();
+
+/** The file at `path` listened to, once a session. A failed read is tried again next time rather than remembered. */
+function listen(path: string, storage: Storage): Promise<Heard> {
+  let listening = heard.get(path);
+  if (!listening) {
+    listening = (async () => {
+      const engine = SongAudio;
+      if (!engine) throw new Error(cleanUnavailable()!);
+      await storage.ensureDownloaded(path);
+      const samples = pcmFromBase64(await engine.readSamples(path, HUM_READ_RATE, 0, 0));
+      return { hum: findHum(samples, HUM_READ_RATE), quiet: quietMoments(samples, HUM_READ_RATE) };
+    })();
+    heard.set(path, listening);
+    listening.catch(() => heard.delete(path));
+  }
+  return listening;
 }
 
 /**
- * The hum found in the quiet parts of the file at `path`: undefined until it's been listened to (or
- * when it can't be, as in the web preview), then the hum's note or null for none.
+ * What was heard in each of the files at `paths`, by path: a file is missing until it's been listened
+ * to (or when it can't be, as in the web preview).
  */
-export function useFoundHum(path: string | null, storage: Storage | null): HumAt | null | undefined {
-  const [hum, setHum] = useState<{ path: string; hum: HumAt | null } | null>(null);
+export function useHeard(paths: readonly string[], storage: Storage | null): ReadonlyMap<string, Heard> {
+  const [found, setFound] = useState<ReadonlyMap<string, Heard>>(new Map());
+  const key = paths.join('\n');
   useEffect(() => {
-    if (!path || !storage || !SongAudio) return;
+    if (!key || !storage || !SongAudio) return;
     let current = true;
-    let listening = found.get(path);
-    if (!listening) {
-      listening = listenForHum(path, storage);
-      found.set(path, listening);
-      // A failed read is tried again next time rather than remembered as no hum.
-      listening.catch(() => found.delete(path));
+    for (const path of key.split('\n')) {
+      listen(path, storage).then(
+        (h) => current && setFound((was) => (was.get(path) === h ? was : new Map(was).set(path, h))),
+        () => undefined,
+      );
     }
-    listening.then(
-      (h) => current && setHum({ path, hum: h }),
-      () => undefined,
-    );
     return () => {
       current = false;
     };
-  }, [path, storage]);
-  return hum && hum.path === path ? hum.hum : undefined;
+  }, [key, storage]);
+  return found;
 }

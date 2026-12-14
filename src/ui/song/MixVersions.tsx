@@ -70,8 +70,8 @@ export function MixVersionsPanel({ song, change, disabled, onDone }: { song: Son
     <Card style={{ padding: space.lg, gap: space.md }}>
       <PanelHeader kind="Mix versions" onClose={onDone} />
       <Body soft>
-        A version keeps every track's volume, pan, mute, volume line, effects and plugins, with the song reverb and the whole mix. Tap a version to switch to it, while the song
-        plays to compare them. Undo goes back to the mix you had.
+        A version keeps every track's volume, pan, mute, lines, effects, plugins and group, with the song reverb, the song echo and the whole mix. It doesn't keep the
+        recordings or where they sit. Tap a version to switch to it, while the song plays to compare them. Undo goes back to the mix you had.
       </Body>
       {versions.map((v) => (
         <VersionRow

@@ -84,7 +84,7 @@ export function SettingsScreen() {
   return (
     <View style={{ flex: 1 }}>
       <ScreenHeader title="Settings" />
-      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
         <Group title="Appearance" footer="Automatic follows the phone's light or dark setting.">
           <View style={inset}>
             <Text style={{ color: c.ink, fontSize: size.body }}>Light or dark</Text>

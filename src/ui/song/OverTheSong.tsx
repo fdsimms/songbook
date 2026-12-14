@@ -14,6 +14,7 @@ import {
   panLabel,
   removeLinePoint,
   sendLabel,
+  shownLineKind,
   switchValueLine,
   valueAtHeight,
   withLine,
@@ -170,6 +171,14 @@ function SliderRow({ label, value, children }: { label: string; value: string; c
   );
 }
 
+/** What 0 dB means on this kind of track: nothing is recorded onto a group or a Drums track. */
+function volumeHint(track: Track): string {
+  const asIs = track.isGroup ? '0 dB leaves its tracks as loud as they are.' : track.drums ? '0 dB is the drums as they were made.' : '0 dB is as recorded.';
+  if (lineIsOn(track, 'volume')) return `Moves the whole line. ${asIs}`;
+  if (track.isGroup) return `${asIs} Above it, they all play louder together.`;
+  return track.drums ? `${asIs} Above it, they play louder.` : `${asIs} Above it, the track plays louder than it was recorded.`;
+}
+
 /** A track's Volume, in dB up to +12. With a volume line on, the slider moves the whole line. */
 export function VolumeSlider({ track, edit }: { track: Track; edit: Edit }) {
   const c = useColors();
@@ -184,7 +193,7 @@ export function VolumeSlider({ track, edit }: { track: Track; edit: Edit }) {
         <Text style={{ position: 'absolute', right: 0, color: c.inkFaint, fontSize: size.tiny }}>+12 dB</Text>
       </View>
       <Body soft style={{ fontSize: size.small }}>
-        {lineIsOn(track, 'volume') ? 'Moves the whole line. 0 dB is as recorded.' : '0 dB is as recorded. Above it, the track plays louder than it was recorded.'}
+        {volumeHint(track)}
       </Body>
     </SliderRow>
   );
@@ -197,7 +206,14 @@ export function PanSlider({ track, edit }: { track: Track; edit: Edit }) {
   const follows = lineIsOn(track, 'pan');
   return (
     <SliderRow label="Left and right" value={follows ? 'Follows the line' : panLabel(pan)}>
-      <Slider label="Left and right" value={pan} min={-1} max={1} disabled={follows} onChange={setPan} onDone={(v) => edit({ pan: Math.abs(v) < 0.05 ? 0 : v })} />
+      <Slider label="Left and right" value={pan} min={-1} max={1} disabled={follows} onChange={setPan}
+        onDone={(v) => {
+          // Close to the middle is the middle, on the slider too.
+          const snapped = Math.abs(v) < 0.05 ? 0 : v;
+          setPan(snapped);
+          edit({ pan: snapped });
+        }}
+      />
     </SliderRow>
   );
 }
@@ -206,13 +222,13 @@ export function PanSlider({ track, edit }: { track: Track; edit: Edit }) {
  * How much of a track goes to the song reverb (src/core/songReverb.ts) or the song echo
  * (src/core/songEcho.ts). While its line is on, the line sets it.
  */
-export function SendSlider({ track, edit, to }: { track: Track; edit: Edit; to: 'reverb' | 'echo' }) {
+export function SendSlider({ track, edit, to, room }: { track: Track; edit: Edit; to: 'reverb' | 'echo'; /** In the Simple panel the reverb send is called Room, and says what it does in a line. */ room?: boolean }) {
   const kind = to === 'reverb' ? 'send' : 'echoSend';
   const saved = (to === 'reverb' ? track.songReverbSend : track.songEchoSend) ?? 0;
   const [send, setSend] = useState(saved);
   useEffect(() => setSend(saved), [saved]);
   const follows = lineIsOn(track, kind);
-  const label = LINE_NAME[kind];
+  const label = room ? 'Room' : LINE_NAME[kind];
   return (
     <SliderRow label={label} value={follows ? 'Follows the line' : sendLabel(send)}>
       <Slider
@@ -225,6 +241,13 @@ export function SendSlider({ track, edit, to }: { track: Track; edit: Edit; to: 
           edit(to === 'reverb' ? { songReverbSend: value } : { songEchoSend: value });
         }}
       />
+      <Body soft style={{ fontSize: size.small }}>
+        {room
+          ? `How far back the track sits, from close up to the back of the room. Under Everything it's called ${LINE_NAME.send}.`
+          : to === 'reverb'
+            ? 'How much of this track goes to Song reverb, the one room the tracks share.'
+            : 'How much of this track goes to Song echo, the one echo the tracks share.'}
+      </Body>
     </SliderRow>
   );
 }
@@ -289,8 +312,7 @@ export function OverTheSong({
 }) {
   const c = useColors();
   const kinds = lineKindsOf(track);
-  // A reference track has no send, and an effect turned off has no line: show the volume line instead.
-  const shown = kinds.includes(kind) ? kind : 'volume';
+  const shown = shownLineKind(track, kind);
   const line = lineOf(track, shown);
   const on = !!line?.on;
   const point = on && picked !== null ? line!.points[picked] ?? null : null;
@@ -359,7 +381,12 @@ export function OverTheSong({
               kind="danger"
               small
               disabled={disabled}
-              onPress={() => line && picked !== null && setLine({ ...line, points: removeLinePoint(line.points, picked) }, null)}
+              onPress={() => {
+                if (!line || picked === null) return;
+                const points = removeLinePoint(line.points, picked);
+                // A line with no points left has nothing to follow, so it goes off with its last point.
+                setLine({ ...line, on: line.on && points.length > 0, points }, null);
+              }}
             />
           </View>
         </View>

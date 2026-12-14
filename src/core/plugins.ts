@@ -29,6 +29,8 @@ export interface PluginInfo {
 
 /** Apple's maker code. Apple's own effects are already the track's EQ, compression, echo and reverb, so they aren't offered. */
 const APPLE = 'appl';
+/** Tinpan's own de-esser, saturation and width units (DeEsser.swift and its siblings), which iOS may list with the rest. They're in Effects already. */
+const TINPAN = 'Tinp';
 
 /** Effects that take sound in and give sound out: plain effects and the ones that also take MIDI. */
 const EFFECT_TYPES = ['aufx', 'aumf'];
@@ -38,11 +40,11 @@ export function samePlugin(a: Pick<PluginInfo, 'type' | 'subtype' | 'manufacture
   return a.type === b.type && a.subtype === b.subtype && a.manufacturer === b.manufacturer;
 }
 
-/** The plugins offered for a track, from what's installed: effects not made by Apple, each once, by name. */
+/** The plugins offered for a track, from what's installed: effects not made by Apple or by Tinpan itself, each once, by name. */
 export function pluginChoices(installed: readonly PluginInfo[]): PluginInfo[] {
   const out: PluginInfo[] = [];
   for (const p of installed) {
-    if (!EFFECT_TYPES.includes(p.type) || p.manufacturer === APPLE) continue;
+    if (!EFFECT_TYPES.includes(p.type) || p.manufacturer === APPLE || p.manufacturer === TINPAN) continue;
     if (out.some((o) => samePlugin(o, p))) continue;
     out.push(p);
   }
@@ -200,7 +202,12 @@ export function pluginNotice(plugin: Pick<TrackPlugin, 'name'>, status: PluginSt
   }
 }
 
-/** The plugin section's note under the list, saying what plugins do and don't change. */
-export function pluginsHint(trackName: string): string {
-  return `${trackName} is recorded clean. Plugins are heard on playback, in Share mix, and in wired headphones while you record onto this track, so you can change the sound after you play.`;
+/**
+ * The plugin section's note under the list, saying what plugins do and don't change. Nothing is
+ * recorded onto a group or a Drums track, so theirs only says where the plugins are heard.
+ */
+export function pluginsHint(track: Pick<Track, 'name' | 'isGroup' | 'drums'>): string {
+  if (track.isGroup) return `Plugins here change every track in ${track.name} together. They're heard on playback and in Share mix.`;
+  if (track.drums) return `Plugins change how ${track.name} sounds on playback and in Share mix. The beats stay as you set them.`;
+  return `${track.name} is recorded clean. Plugins are heard on playback, in Share mix, and in wired headphones while you record onto this track, so you can change the sound after you play.`;
 }

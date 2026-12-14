@@ -1,3 +1,4 @@
+import { withSound } from '../core/sounds';
 import { MIX_CHECKS, type MixCheckKind, type MixCheckResult } from '../core/mixCheck';
 import { newAlbum } from '../core/album';
 import { dayKeyOf } from '../core/dates';
@@ -95,7 +96,8 @@ export function demoSong(now: Date): Song {
           { id: 'p2', type: 'aufx', subtype: 'sprt', manufacturer: 'Moss', name: 'Spring Tank', maker: 'Moss Pedals', on: true },
         ],
         // Some saturation for warmth (src/core/saturation.ts).
-        effects: { ...DEFAULT_EFFECTS, compression: { on: true, amount: 0.3, attack: 'medium', release: 'medium' }, saturation: { on: true, amount: 0.3 } },
+        // Started from the Acoustic guitar sound in its panel's Simple view (src/core/sounds.ts), with a little saturation added.
+        effects: { ...withSound(DEFAULT_EFFECTS, 'acoustic'), saturation: { on: true, amount: 0.3 } },
         // Compressed before the amp rather than after it (src/core/effectOrder.ts); the rest follow in their usual places.
         effectOrder: ['compression', 'plugin:p1', 'plugin:p2'],
         // Turned down under the Vocal while it sings (src/core/duck.ts); the web preview has no levels to read, so it draws no dips.

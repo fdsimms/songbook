@@ -172,24 +172,41 @@ function ScrapRow({
   const [text, setText] = useState(scrap.text);
   const [tagsText, setTagsText] = useState(scrap.tags.join(', '));
 
-  // Saved when a field is left. A scrap with no recording keeps its words rather than going blank.
+  const latest = useRef({ text, tagsText, scrap, onSave });
+  latest.current = { text, tagsText, scrap, onSave };
+  const deleted = useRef(false);
+  /**
+   * Saves what's typed in both fields, as one change. A scrap with no recording keeps its words rather
+   * than going blank (`keptWords`).
+   */
+  const save = useRef(() => {
+    const { text: typed, tagsText: typedTags, scrap: s, onSave: put } = latest.current;
+    const words = typed.trim();
+    const keptWords = !words && !s.audio;
+    const tags = parseTags(typedTags);
+    const changes = { ...(words !== s.text && !keptWords ? { text: words } : {}), ...(tags.join(',') !== s.tags.join(',') ? { tags } : {}) };
+    if (!deleted.current && Object.keys(changes).length > 0) put(editScrap(s, changes, new Date()));
+    return { keptWords, tags };
+  }).current;
+  // Saved when a field is left, and when the fields go away without being left: the row closed with
+  // the keyboard still up, or the screen left. (Not for a scrap just deleted, which the save would bring back.)
   function saveText() {
-    const next = text.trim();
-    if (next === scrap.text) return;
-    if (!next && !scrap.audio) return setText(scrap.text);
-    onSave(editScrap(scrap, { text: next }, new Date()));
+    if (save().keptWords) setText(scrap.text);
   }
   function saveTags() {
-    const next = parseTags(tagsText);
-    if (next.join(',') !== scrap.tags.join(',')) onSave(editScrap(scrap, { tags: next }, new Date()));
-    setTagsText(next.join(', '));
+    setTagsText(save().tags.join(', '));
   }
+  useEffect(() => () => void save(), [save]);
 
   function confirmDelete() {
-    if (Platform.OS === 'web') return onDelete();
+    const remove = () => {
+      deleted.current = true;
+      onDelete();
+    };
+    if (Platform.OS === 'web') return remove();
     Alert.alert('Delete this scrap?', scrap.audio ? 'Its recording will be deleted too. This can’t be undone.' : 'This can’t be undone.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: onDelete },
+      { text: 'Delete', style: 'destructive', onPress: remove },
     ]);
   }
 
@@ -213,7 +230,10 @@ function ScrapRow({
           icon={open ? 'chevron.up' : 'chevron.down'}
           label={open ? 'Done changing this scrap' : 'Change this scrap'}
           color={c.inkFaint}
-          onPress={onToggle}
+          onPress={() => {
+            if (open) saveTags();
+            onToggle();
+          }}
           fallback={open ? '⌃' : '⌄'}
         />
       </View>

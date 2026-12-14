@@ -27,6 +27,15 @@ describe('pcm', () => {
     expect([...pcmFromBase64(reference(samples))].map((v) => Math.round(v * 32768))).toEqual(samples);
   });
 
+  it('writes a long recording, many pieces of text put together, the same as one made in one go', () => {
+    // Past several of the 8,192-character pieces the text is built from, and not a whole number of them.
+    const samples = new Float32Array(40003).map((_, i) => Math.sin(i / 11) * 0.8);
+    const ints = Int16Array.from(samples, (v) => Math.round(v < 0 ? v * 32768 : v * 32767));
+    const view = new DataView(new ArrayBuffer(ints.length * 2));
+    ints.forEach((v, i) => view.setInt16(i * 2, v, true));
+    expect(pcmToBase64(samples)).toBe(Buffer.from(view.buffer).toString('base64'));
+  });
+
   it('comes back the same through a long round trip', () => {
     const samples = new Float32Array(50001).map((_, i) => Math.sin(i / 7) * 0.9);
     const back = pcmFromBase64(pcmToBase64(samples));

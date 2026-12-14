@@ -234,8 +234,7 @@ export function withCut(track: Track, band: EqBand): TrackEffects {
 function ringingCheck(tracks: readonly TrackHeard[]): Omit<MixCheckResult, 'kind' | 'name'> {
   let worst: { track: Track; at: number; by: number } | null = null;
   for (const t of tracks) {
-    const spectrum = spectrumDb(t.heard.spectrum);
-    const ring = spectrum ? ringingPitch(spectrum) : null;
+    const ring = ringingPitch(t.heard.spectrum);
     if (!ring || alreadyCut(effectsOf(t.track).eq, ring)) continue;
     if (!worst || ring.by > worst.by) worst = { track: t.track, ...ring };
   }

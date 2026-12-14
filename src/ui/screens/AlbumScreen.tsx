@@ -10,7 +10,7 @@ import { useApp } from '../../state/AppState';
 import { useAlbum } from '../../state/useAlbums';
 import { CoverEditor } from '../album/CoverEditor';
 import { ReleaseDate } from '../album/ReleaseDate';
-import { Body, Button, Card, Divider, Empty, Field, IconButton, Label, Segmented } from '../kit';
+import { Body, Button, Card, Divider, Empty, Field, IconButton, Label, Notice, Segmented } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { initialOf, SongTile } from '../SongTile';
 import { StatusBadge } from '../StatusBadge';
@@ -24,7 +24,7 @@ export function AlbumScreen({ id }: { id: string }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { storage, songs } = useApp();
-  const { album, missing, change, flush } = useAlbum(id);
+  const { album, missing, saveError, change, flush } = useAlbum(id);
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -69,8 +69,10 @@ export function AlbumScreen({ id }: { id: string }) {
       <ScreenHeader title={album.name.trim() || UNTITLED_ALBUM} />
       <ScrollView
         keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.xl, maxWidth: 760, width: '100%', alignSelf: 'center' }}
       >
+        {saveError ? <Notice text={saveError} /> : null}
         <CoverEditor album={album} change={change} flush={flush} />
 
         <View style={{ gap: space.md }}>
