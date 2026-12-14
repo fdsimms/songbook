@@ -10,7 +10,7 @@ import type { NowPlayingInfo } from '../../src/core/nowPlaying';
 /** modules/song-audio/ios/SongAudioModule.swift. Null where it isn't built in (the web preview). */
 
 /** Where a Sound check tone enters the song engine (modules/song-audio/ios/SongAudioModule.swift `testTone`). */
-export type TestRoute = 'bare' | 'output' | 'music' | 'whole' | 'eq' | 'saturation' | 'glue' | 'width' | 'track' | 'trim' | 'chainOut';
+export type TestRoute = 'bare' | 'output' | 'music' | 'whole' | 'wholeOut' | 'track' | 'trim' | 'chainOut';
 
 export interface NativeClip {
   trackId: string;
