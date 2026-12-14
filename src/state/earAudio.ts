@@ -25,10 +25,11 @@ const breather = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 async function render(s: Sound): Promise<Float32Array | null> {
   const work = renderSound(s, OUTPUT_RATE);
-  for (let n = 0; ; n++) {
+  for (;;) {
     const step = work.next();
     if (step.done) return step.value;
-    if (n % 4 === 3) await breather();
+    // Every piece: rendering runs on the JS thread, and the screen can't move while it does.
+    await breather();
   }
 }
 
@@ -54,6 +55,8 @@ export async function playSound(s: Sound): Promise<void> {
   await engine.setSpeed(1, 0);
   if (mine !== latest) return;
   await engine.play(0, [], [{ clip: 0, at: 0, offset: 0, length: file.duration }]);
+  // A start that went through without the engine running would otherwise be silence with no message.
+  if (mine === latest && !engine.isRunning()) throw new Error("The audio engine didn't start.");
 }
 
 /** Stops what's playing, and anything still being made: only a sound of ear training's own (src/state/engineOwner.ts). */
