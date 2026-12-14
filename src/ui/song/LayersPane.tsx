@@ -39,6 +39,7 @@ import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { MixMeter, TrackMeter } from './LayerMeters';
+import { Scrubber } from './Scrubber';
 import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
 import { ScrollHoldContext, type ScrollHolds } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
@@ -1064,6 +1065,7 @@ function LayerTransport({
           fallback={recording ? '■' : '●'}
         />
       </View>
+      <Scrubber song={song} transport={transport} />
       {/* The meter while it plays and the "Records on" line while it's stopped take the same height, so the bar
           doesn't jump when playback starts or stops. */}
       <View style={{ minHeight: BAR_STATUS, justifyContent: 'center' }}>
