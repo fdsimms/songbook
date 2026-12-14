@@ -3,11 +3,10 @@ import { useTextScale } from '../AppFont';
 import { useIsFocused } from 'expo-router';
 import { PanResponder, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { newId } from '../../core/id';
 import { addSection, newSection } from '../../core/loop';
 import { newDrumTrack } from '../../core/drums';
 import { DrumBeats } from './DrumBeats';
-import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip, replaceClipWith } from '../../core/song';
+import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
 import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, rulerStep, setFade, snapBy, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
@@ -34,6 +33,7 @@ import { DuckLane } from './Duck';
 import { GroupLane } from './Groups';
 import { groupOf, layerRows } from '../../core/groups';
 import { TightenClip } from './Tighten';
+import { ClipStrip, deleteClip, duplicateOpenClip, splitAtPlayhead } from './ClipStrip';
 import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
 import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
@@ -227,19 +227,23 @@ export function LayersPane({
         input: 's',
         title: 'Split the open clip at the playhead',
         unlessTyping: true,
+        run: () => !running && selectedClip && splitAtPlayhead(change, selectedClip, transport.position),
+      },
+      {
+        input: 'd',
+        modifiers: ['command'],
+        title: 'Copy the open clip',
         run: () => {
-          if (running || !selectedClip) return;
-          const parts = splitClip(selectedClip, transport.position, newId());
-          if (parts) change((s) => replaceClipWith(s, selectedClip.id, parts, new Date()), { now: true });
+          if (!running && selectedClip) setSelection({ kind: 'clip', id: duplicateOpenClip(change, selectedClip) });
         },
       },
       {
         input: 'delete',
-        title: 'Remove the open clip',
+        title: 'Delete the open clip',
         unlessTyping: true,
         run: () => {
           if (running || !selectedClip) return;
-          change((s) => removeClip(s, selectedClip.id, new Date()), { now: true });
+          deleteClip(change, selectedClip);
           setSelection(null);
         },
       },
@@ -268,6 +272,15 @@ export function LayersPane({
     <View style={{ flex: 1 }}>
       <ScrollView keyboardShouldPersistTaps="handled" scrollEnabled={!pageHeld} contentContainerStyle={{ paddingBottom: space.lg }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingBottom: space.sm }}>
+          {selectedClip ? (
+            <ClipStrip
+              clip={selectedClip}
+              position={transport.position}
+              change={change}
+              onOpen={(id) => setSelection(id ? { kind: 'clip', id } : null)}
+              disabled={running}
+            />
+          ) : (
           <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
             <Button
               title="Add track"
@@ -301,6 +314,7 @@ export function LayersPane({
             ) : null}
             <Button title="Share" icon="square.and.arrow.up" small disabled={song.tracks.length === 0} onPress={() => setSharing((s) => !s)} />
           </View>
+          )}
           <Stepper
             compact
             buttons={[
@@ -557,7 +571,7 @@ export function LayersPane({
               <Text style={{ color: c.inkFaint, fontSize: size.small, flexShrink: 1 }}>
                 {lanesOpen
                   ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.'
-                  : "Tap a clip to move, trim or fade it, or a track's name for its volume and effects."}
+                  : "Hold a clip to pick it up and move it, or tap it to trim, fade, split or copy it. Tap a track's name for its effects."}
               </Text>
             </View>
           ) : null}
@@ -827,16 +841,18 @@ function ClipBlock({
   const [drag, setDrag] = useState(0);
   // An edge being dragged, and by how far: the clip is drawn trimmed until it's let go.
   const [edge, setEdge] = useState<{ side: 'start' | 'end'; dx: number } | null>(null);
+  // A fade dot being dragged, and the fade it's at: the clip is drawn with it until it's let go.
+  const [fade, setFade_] = useState<{ side: 'in' | 'out'; seconds: number } | null>(null);
   // A drag of `dx` pixels, in seconds, moved on to the nearest beat when snapping.
   const seconds = (edgeAt: number, dx: number) => snapBy(edgeAt, dx / pps, snapBpm);
   const trimmed = (side: 'start' | 'end', dx: number): Clip =>
     side === 'start' ? trimStart(clip, seconds(clip.start, dx)) : take ? trimEnd(clip, take, seconds(clip.start + clip.length, dx)) : clip;
-  const shown = edge ? trimmed(edge.side, edge.dx) : clip;
+  const shown = edge ? trimmed(edge.side, edge.dx) : fade ? setFade(clip, fade.side, fade.seconds) : clip;
   const w = Math.max(4, shown.length * pps);
   const clipStart = useRef(clip.start);
   clipStart.current = clip.start;
-  const latest = useRef({ selected: selected && !locked, pps, onMove, onTrim, trimmed, seconds });
-  latest.current = { selected: selected && !locked, pps, onMove, onTrim, trimmed, seconds };
+  const latest = useRef({ selected: selected && !locked, pps, onMove, onTrim, trimmed, seconds, clip });
+  latest.current = { selected: selected && !locked, pps, onMove, onTrim, trimmed, seconds, clip };
   // Set while an edge handle has the touch, so the clip's own drag doesn't take it over.
   const onEdge = useRef(false);
   // Only a selected clip drags, so a swipe over the timeline still scrolls it.
@@ -877,6 +893,35 @@ function ClipBlock({
         setEdge(null);
       },
     });
+  // A dot in a top corner: drag it along to set how long the clip fades in or out.
+  const fadeResponder = (side: 'in' | 'out') => {
+    let from = 0;
+    const at = (dx: number) => from + (side === 'in' ? dx : -dx) / latest.current.pps;
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => latest.current.selected,
+      onMoveShouldSetPanResponder: () => latest.current.selected,
+      onPanResponderGrant: () => {
+        onEdge.current = true;
+        const fades = fadesOf(latest.current.clip);
+        from = side === 'in' ? fades.fadeIn : fades.fadeOut;
+        setFade_({ side, seconds: from });
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_e, g) => setFade_({ side, seconds: at(g.dx) }),
+      onPanResponderRelease: (_e, g) => {
+        dragEndedAt = Date.now();
+        onEdge.current = false;
+        setFade_(null);
+        latest.current.onTrim(setFade(latest.current.clip, side, at(g.dx)));
+      },
+      onPanResponderTerminate: () => {
+        onEdge.current = false;
+        setFade_(null);
+      },
+    });
+  };
+  const fadeInHandle = useMemo(() => fadeResponder('in'), []);
+  const fadeOutHandle = useMemo(() => fadeResponder('out'), []);
   const startHandle = useMemo(() => edgeResponder('start'), []);
   const endHandle = useMemo(() => edgeResponder('end'), []);
   const { fadeIn, fadeOut } = fadesOf(shown);
@@ -890,9 +935,16 @@ function ClipBlock({
           tap();
           onPress();
         }}
+        // Holding a clip opens it, so the same touch can go on to drag it without a tap first.
+        onLongPress={() => {
+          if (locked) return;
+          tap();
+          onPress();
+        }}
+        delayLongPress={350}
         accessibilityRole="button"
         accessibilityLabel={`${take?.name ?? 'Clip'} at ${formatTenths(clip.start)}`}
-        accessibilityHint={selected ? 'Drag to move it, or drag an edge to trim it' : 'Selects it'}
+        accessibilityHint={selected ? 'Drag to move it, or drag an edge to trim it' : 'Selects it. Hold to pick it up and move it.'}
         style={{
           flex: 1,
           borderRadius: 6,
@@ -921,11 +973,18 @@ function ClipBlock({
           markColor={c.ink}
         />
         <ClipVolumeBadge clip={shown} />
+        {drag ? (
+          <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accent }}>
+            <Text style={{ color: c.onAccent, fontSize: size.tiny, fontWeight: weight.semibold, ...tabular }}>{movedTo(song, Math.max(0, clip.start + snapBy(clip.start, drag / pps, snapBpm)))}</Text>
+          </View>
+        ) : null}
       </Pressable>
       {selected ? (
         <>
           <EdgeHandle side="start" handlers={startHandle.panHandlers} />
           <EdgeHandle side="end" handlers={endHandle.panHandlers} />
+          <FadeDot side="in" at={fadeIn * pps} width={w} handlers={fadeInHandle.panHandlers} />
+          <FadeDot side="out" at={fadeOut * pps} width={w} handlers={fadeOutHandle.panHandlers} />
         </>
       ) : null}
     </View>
@@ -933,6 +992,28 @@ function ClipBlock({
 }
 
 const noDownload = async () => undefined;
+
+/** Where a clip dragged to `start` would begin, as the badge shows it: its bar and beat with a tempo, else its time. */
+function movedTo(song: Song, start: number): string {
+  const bb = barBeat(start, song.bpm, song.beatsPerBar);
+  return bb ? `Bar ${bb.replace('.', ', beat ')}` : formatTenths(start);
+}
+
+/** The dot in a selected clip's top corner: drag it along the clip to set the fade in (left) or out (right). `at` is how long the fade is, in pixels. */
+function FadeDot({ side, at, width, handlers }: { side: 'in' | 'out'; at: number; width: number; handlers: object }) {
+  const c = useColors();
+  // Clear of the edge grip, so a touch near the corner trims instead of fading.
+  const x = Math.min(width - 22, Math.max(22, at));
+  return (
+    <View
+      {...handlers}
+      accessible={false}
+      style={{ position: 'absolute', top: -4, width: 32, height: 32, [side === 'in' ? 'left' : 'right']: x - 16, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: c.bg, borderWidth: 2, borderColor: c.ink }} />
+    </View>
+  );
+}
 
 /** The grip on a selected clip's edge: drag it to trim the clip from that side. */
 function EdgeHandle({ side, handlers }: { side: 'start' | 'end'; handlers: object }) {
@@ -977,7 +1058,6 @@ function ClipPanel({ song, storage, clip, change, position, onDone, disabled }: 
     );
   }
   const set = (next: Clip) => change((s) => replaceClip(s, next, new Date()));
-  const canSplit = !!splitClip(clip, position, 'x');
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
       <PanelHeader kind="Clip" title={take.name} onClose={onDone} />
@@ -1040,36 +1120,11 @@ function ClipPanel({ song, storage, clip, change, position, onDone, disabled }: 
       />
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         <Button title="Move to playhead" icon="arrow.right.to.line" small disabled={disabled} onPress={() => set({ ...clip, start: Math.max(0, position) })} style={{ flex: 1 }} />
-        <Button
-          title="Split at playhead"
-          icon="scissors"
-          small
-          style={{ flex: 1 }}
-          disabled={disabled || !canSplit}
-          onPress={() => {
-            const parts = splitClip(clip, position, newId());
-            if (!parts) return;
-            change((s) => replaceClipWith(s, clip.id, parts, new Date()), { now: true });
-          }}
-        />
       </View>
       <TightenClip song={song} clip={clip} storage={storage} change={change} disabled={disabled} />
       <Body soft style={{ fontSize: size.small, lineHeight: size.small * 1.4 }}>
-        Drag the clip to move it, or drag one of its edges to trim it. Close this to scroll the timeline again. Removing a clip keeps its take in the Takes tab.
+        Drag the clip to move it, an edge to trim it, or a dot in its top corners to set a fade. Split, Copy and Delete are above the timeline. Close this to scroll the timeline again. Deleting a clip keeps its take in the Takes tab.
       </Body>
-      <View style={{ flexDirection: 'row' }}>
-        <Button
-          title="Remove clip"
-          icon="trash"
-          kind="danger"
-          small
-          disabled={disabled}
-          onPress={() => {
-            change((s) => removeClip(s, clip.id, new Date()), { now: true });
-            onDone();
-          }}
-        />
-      </View>
     </Card>
   );
 }

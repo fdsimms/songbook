@@ -202,6 +202,11 @@ function withFadesFitted(clip: Clip): Clip {
   return out;
 }
 
+/** A copy of the clip, with the id `id`, that starts where the clip ends: the same part of the same take, fades and volume. */
+export function duplicateClip(clip: Clip, id: string): Clip {
+  return { ...clip, id, start: clip.start + clip.length };
+}
+
 /** Sets how long the clip fades in (`edge` 'in') or out, in seconds, within what the clip has room for. */
 export function setFade(clip: Clip, edge: 'in' | 'out', seconds: number): Clip {
   const { fadeIn, fadeOut } = fadesOf(clip);
