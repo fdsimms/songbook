@@ -23,10 +23,13 @@ import {
 } from '../../core/lines';
 import { formatTenths } from '../../core/timeline';
 import type { Track, ValueLine } from '../../core/types';
-import { faderOf, lineHeightOf, volumeLabel, volumeOfFader } from '../../core/volume';
+import { clampTyped } from '../../core/typedValue';
+import { toDb } from '../../core/loudness';
+import { faderOf, lineHeightOf, LEAST_VOLUME_DB, MOST_VOLUME_DB, volumeLabel, volumeOfFader } from '../../core/volume';
 import { editTrack } from '../../core/song';
 import { Body, Button, Chips, NudgeRow, pressPosition, Slider, Switch } from '../kit';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
+import { TypedValue } from '../TypedValue';
 
 /**
  * A track's Volume, Left and right, Reverb send and Echo send, and the lines that change them and its
@@ -159,13 +162,14 @@ export function withPointAdded(track: Track, kind: LineKind, at: number, value: 
   return added.index < 0 ? null : { changes: withLine(track, kind, { ...line, points: added.points }), index: added.index };
 }
 
-function SliderRow({ label, value, children }: { label: string; value: string; children: React.ReactNode }) {
+/** A slider's label and value above it. `typed` is the value as a field that can be typed into (src/ui/TypedValue.tsx), in place of the plain text. */
+function SliderRow({ label, value, typed, children }: { label: string; value: string; typed?: React.ReactNode; children: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ gap: space.xs }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
-        <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{value}</Text>
+        {typed ?? <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{value}</Text>}
       </View>
       {children}
     </View>
@@ -186,8 +190,25 @@ export function VolumeSlider({ track, edit }: { track: Track; edit: Edit }) {
   const [fader, setFader] = useState(faderOf(track.volume));
   useEffect(() => setFader(faderOf(track.volume)), [track.volume]);
   return (
-    <SliderRow label="Volume" value={volumeLabel(volumeOfFader(fader))}>
-      <Slider label="Volume" value={fader} onChange={setFader} onDone={(v) => edit({ volume: volumeOfFader(v) })} />
+    <SliderRow
+      label="Volume"
+      value={volumeLabel(volumeOfFader(fader))}
+      typed={
+        <TypedValue
+          label="Volume"
+          unit="dB"
+          shown={volumeLabel(volumeOfFader(fader))}
+          initial={track.volume > 0 ? String(Math.round(toDb(track.volume) * 10) / 10) : ''}
+          onCommit={(db) => {
+            // Held to the slider's ends, and the bottom of it is silent.
+            const position = (clampTyped(db, LEAST_VOLUME_DB, MOST_VOLUME_DB) - LEAST_VOLUME_DB) / (MOST_VOLUME_DB - LEAST_VOLUME_DB);
+            setFader(position);
+            edit({ volume: volumeOfFader(position) });
+          }}
+        />
+      }
+    >
+      <Slider label="Volume" value={fader} resetTo={faderOf(1)} onChange={setFader} onDone={(v) => edit({ volume: volumeOfFader(v) })} />
       <View style={{ height: 16 }}>
         <Text style={{ position: 'absolute', left: 0, color: c.inkFaint, fontSize: size.tiny }}>Silent</Text>
         <Text style={{ position: 'absolute', left: '75%', width: 40, marginLeft: -20, textAlign: 'center', color: c.inkFaint, fontSize: size.tiny }}>0 dB</Text>
@@ -207,7 +228,7 @@ export function PanSlider({ track, edit }: { track: Track; edit: Edit }) {
   const follows = lineIsOn(track, 'pan');
   return (
     <SliderRow label="Left and right" value={follows ? 'Follows the line' : panLabel(pan)}>
-      <Slider label="Left and right" value={pan} min={-1} max={1} disabled={follows} onChange={setPan}
+      <Slider label="Left and right" value={pan} min={-1} max={1} resetTo={0} disabled={follows} onChange={setPan}
         onDone={(v) => {
           // Close to the middle is the middle, on the slider too.
           const snapped = snapPan(v);
@@ -231,10 +252,28 @@ export function SendSlider({ track, edit, to, room }: { track: Track; edit: Edit
   const follows = lineIsOn(track, kind);
   const label = room ? 'Room' : LINE_NAME[kind];
   return (
-    <SliderRow label={label} value={follows ? 'Follows the line' : sendLabel(send)}>
+    <SliderRow
+      label={label}
+      value={follows ? 'Follows the line' : sendLabel(send)}
+      typed={
+        <TypedValue
+          label={label}
+          unit="%"
+          shown={follows ? 'Follows the line' : sendLabel(send)}
+          initial={String(Math.round(send * 100))}
+          disabled={follows}
+          onCommit={(percent) => {
+            const value = Math.round(clampTyped(percent, 0, 100)) / 100;
+            setSend(value);
+            edit(to === 'reverb' ? { songReverbSend: value } : { songEchoSend: value });
+          }}
+        />
+      }
+    >
       <Slider
         label={label}
         value={send}
+        resetTo={0}
         disabled={follows}
         onChange={setSend}
         onDone={(v) => {

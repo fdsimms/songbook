@@ -375,6 +375,17 @@ export function formatTenths(seconds: number): string {
   return `${formatTime(tenths / 10)}.${tenths % 10}`;
 }
 
+/** Pixels a second after a pinch that started at `startPps` with the fingers `startDistance` apart and now has them `distance` apart, held to `min` and `max`. */
+export function pinchedPps(startPps: number, startDistance: number, distance: number, min: number, max: number): number {
+  if (!(startDistance > 0) || !(distance > 0)) return startPps;
+  return Math.min(max, Math.max(min, startPps * (distance / startDistance)));
+}
+
+/** Where to scroll a timeline at `pps` so the moment `anchorSeconds` sits `anchorX` pixels in from the left of what's showing. */
+export function scrollToKeep(anchorSeconds: number, anchorX: number, pps: number): number {
+  return Math.max(0, anchorSeconds * pps - anchorX);
+}
+
 /**
  * How far to move something that is at `at` seconds, dragged by `by`, so it lands on the nearest beat
  * of the song's grid. Without a tempo there is no grid and `by` comes back as it was. Never moves it

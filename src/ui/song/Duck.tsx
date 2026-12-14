@@ -5,8 +5,10 @@ import { DEFAULT_DUCK_DB, DUCK_LEAST, DUCK_MOST, duckChoices, duckDips, isHeard,
 import { scheduleOf } from '../../core/timeline';
 import type { Song, Track, TrackDuck } from '../../core/types';
 import { lineOn } from '../../core/volume';
+import { clampTyped } from '../../core/typedValue';
 import { Body, Chips, Slider, Switch } from '../kit';
-import { size, space, tabular, useColors, weight } from '../theme';
+import { TypedValue } from '../TypedValue';
+import { size, space, useColors, weight } from '../theme';
 import { lineY } from './OverTheSong';
 
 /**
@@ -50,7 +52,18 @@ export function DuckControls({ song, track, edit, disabled }: { song: Song; trac
           <View style={{ gap: space.xs }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>By</Text>
-              <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>−{Math.round(db)} dB</Text>
+              <TypedValue
+                label="By"
+                unit="dB"
+                shown={`−${Math.round(db)} dB`}
+                initial={String(Math.round(db))}
+                onCommit={(typed) => {
+                  // The slider counts how far down, so "-6" and "6" both mean 6 dB.
+                  const v = Math.round(clampTyped(Math.abs(typed), DUCK_LEAST, DUCK_MOST));
+                  setDb(v);
+                  set({ db: v });
+                }}
+              />
             </View>
             <Slider label="By" value={db} min={DUCK_LEAST} max={DUCK_MOST} onChange={setDb} onDone={(v) => set({ db: Math.round(v) })} />
           </View>

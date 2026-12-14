@@ -33,7 +33,7 @@ synth.
   rather than send the recording to Apple.
 - **Layers** put takes on tracks along a timeline. Record a new layer while the others play, with a
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
-  volume (drag the fader in the track's header, double tap for 0 dB) and left/right (the short slider under its buttons), and move (hold a clip, then drag), trim (drag an edge), fade in and out (drag a dot in its top corners), split or copy a clip (the buttons above the timeline). While the
+  volume (drag the fader in the track's header, double tap for 0 dB) and left/right (the short slider under its buttons), and move (hold a clip, then drag), trim (drag an edge), fade in and out (drag a dot in its top corners), split or copy a clip (the buttons above the timeline). Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
   song plays, each track's volume fader, in its header, fills with how loud the track is, and a meter under the clock shows
   the whole mix and says when it went over full volume.
 - **Clip volume**: in a clip's panel, turn one clip up or down in 1 and 3 dB steps, before the
@@ -46,7 +46,7 @@ synth.
   did. It needs the song's tempo, and it works best on clear notes played to the click: drums, bass,
   strumming. Undo puts the clip back.
 - **Volume** in dB, from silent up to +12 dB, so a quiet take can be brought up past how it was
-  recorded. Under **Over the song**, pick Volume, Left and right, Reverb send, Echo send or the amount
+  recorded. Tap the number beside a volume, send, input level, click volume, duck or swing slider to type it (e.g. -4.5), and double tap the slider to put it back to 0 dB or none. Under **Over the song**, pick Volume, Left and right, Reverb send, Echo send or the amount
   of an effect that's on (reverb, echo, distortion, saturation, or the filter's brightness) and turn on
   its line to draw it on the track's lane: tap to add a point, tap one to move it or change it. A
   volume line goes up and down from the track's volume; every other line sets its value, and the
@@ -174,6 +174,7 @@ synth.
   GarageBand song exported with Share, then Song to Files, or its tracks one by one) and lists them
   under "From other apps". A song's Takes tab has Add audio files, which adds each file to that song as
   a take. GarageBand projects themselves can't be opened.
+- **Play and record from the words**: the Lyrics tab has the same transport bar as Layers (back to the start, the clock, the metronome, Play and Record). Record goes onto the track Layers has armed, or a new track, and the bar says which.
 - **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read with the chords over
   the words, and transposed a half step at a time. With a capo, chords can show as the shapes played;
   they can also show as numbers in the key. The line being written shows its syllable count and

@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTextScale } from '../AppFont';
 import { useIsFocused } from 'expo-router';
-import { PanResponder, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
+import { PanResponder, Pressable, ScrollView, Text, View, type HostInstance, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addSection, newSection } from '../../core/loop';
 import { newDrumTrack } from '../../core/drums';
 import { DrumBeats } from './DrumBeats';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
-import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, rulerStep, setFade, snapBy, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
+import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { MergePanel } from './MergePanel';
@@ -18,13 +18,13 @@ import { WholeMixHeader, WholeMixLane, WholeMixPanel } from './WholeMixPanel';
 import { MixVersionsHeader, MixVersionsLane, MixVersionsPanel } from './MixVersions';
 import { MixCheckHeader, MixCheckLane, MixCheckPanel } from './MixCheck';
 import { withCut, type MixFix } from '../../core/mixCheck';
-import { ABButton, CompareHeader, CompareLane, ComparePanel, HearingReference } from './ComparePanel';
+import { CompareHeader, CompareLane, ComparePanel } from './ComparePanel';
 import { LineLanes, withPointAdded } from './OverTheSong';
 import { shownLineKind, type LineKind } from '../../core/lines';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Icon, IconButton, NudgeRow, PanelHeader, pressPosition, Slider, Stepper, tap } from '../kit';
+import { Body, Button, Card, Icon, NudgeRow, PanelHeader, pressPosition, Slider, Stepper, tap } from '../kit';
 import type { SFSymbol } from 'expo-symbols';
 import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
@@ -38,13 +38,11 @@ import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
 import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
-import { MixMeter } from './LayerMeters';
 import { TrackFader, TrackPan } from './TrackFader';
-import { Scrubber } from './Scrubber';
+import { LayerTransport } from './LayerTransport';
 import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
 import { ScrollHoldContext, type ScrollHolds } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
-import { Meter } from './TakesPane';
 import type { Change } from '../../state/useSong';
 
 /**
@@ -70,9 +68,6 @@ type Selection =
 /** The track names' column on a phone at the default text size; it grows with the text (`useTextScale`), so a name fits as it does there. */
 const HEADER_W = 168;
 const ROW_H = 72;
-/** The transport bar's two lines that change with play and stop keep this height, so the bar stays put. */
-const BAR_SUBLINE = 16;
-const BAR_STATUS = 22;
 const RULER_H = 28;
 /** The rows under the tracks (Song reverb, Song echo, Whole mix, Compare, Mix versions, Check the mix), which the playhead stops above. */
 const MIX_ROWS = 6;
@@ -93,6 +88,9 @@ export function LayersPane({
   storage,
   settings,
   updateSettings,
+  armed,
+  setArmed,
+  recordFrom,
 }: {
   song: Song;
   change: Change;
@@ -100,6 +98,11 @@ export function LayersPane({
   storage: Storage | null;
   settings: Settings;
   updateSettings(changes: Partial<Settings>): Promise<void>;
+  /** The track a recording goes onto, or 'new'. Kept by the song screen, so the Lyrics tab's record button goes where this one does. */
+  armed: string | 'new';
+  setArmed: (armed: string | 'new') => void;
+  /** Where the recording now under way began, for drawing it as it grows. Set by whichever tab started it. */
+  recordFrom: { current: number };
 }) {
   const c = useColors();
   const textScale = useTextScale();
@@ -108,7 +111,6 @@ export function LayersPane({
   // The recordings' levels a track turned down under another draws its dips from (src/core/duck.ts).
   const levels = useDuckLevels(song, storage);
   const [selection, setSelection] = useState<Selection>(null);
-  const [armed, setArmed] = useState<string | 'new'>('new');
   const [loopId, setLoopId] = useState<string | null>(null);
   const [viewW, setViewW] = useState(300);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -117,7 +119,6 @@ export function LayersPane({
   const [timelineHeld, setTimelineHeld] = useState(false);
   const holds = useMemo<ScrollHolds>(() => ({ down: setPageHeld, across: setTimelineHeld }), []);
   const scrollX = useRef(0);
-  const recordFrom = useRef(0);
   const [sharing, setSharing] = useState(false);
   // The line picked under Over the song, and the point picked on it (src/ui/song/OverTheSong.tsx).
   const [lineKind, setLineKind] = useState<LineKind>('volume');
@@ -165,7 +166,34 @@ export function LayersPane({
     const anchor = head >= 0 && head <= viewW ? head : viewW / 2;
     const at = (scrollX.current + anchor) / pps;
     setPps(next);
-    scroll.current?.scrollTo({ x: Math.max(0, at * next - anchor), animated: false });
+    scroll.current?.scrollTo({ x: scrollToKeep(at, anchor, next), animated: false });
+  }
+
+  // Two fingers on the timeline zoom it around the point between them (touch events, since the scroll view's own drag is one finger).
+  const [pinching, setPinching] = useState(false);
+  const timelineBox = useRef<HostInstance>(null);
+  const timelineLeft = useRef(0);
+  const pinch = useRef<{ dist: number; pps: number; seconds: number } | null>(null);
+  const gap = (t: readonly { pageX: number; pageY: number }[]) => Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY);
+  function pinchStart(t: readonly { pageX: number; pageY: number }[]) {
+    if (t.length === 1) timelineBox.current?.measureInWindow((x) => (timelineLeft.current = x));
+    if (t.length !== 2) return;
+    const mid = (t[0].pageX + t[1].pageX) / 2 - timelineLeft.current;
+    pinch.current = { dist: gap(t), pps, seconds: (scrollX.current + mid) / pps };
+    setPinching(true);
+  }
+  function pinchMove(t: readonly { pageX: number; pageY: number }[]) {
+    const p = pinch.current;
+    if (!p || t.length !== 2) return;
+    const next = pinchedPps(p.pps, p.dist, gap(t), MIN_PPS, MAX_PPS);
+    const mid = (t[0].pageX + t[1].pageX) / 2 - timelineLeft.current;
+    setPps(next);
+    scroll.current?.scrollTo({ x: scrollToKeep(p.seconds, mid, next), animated: false });
+  }
+  function pinchEnd(t: readonly unknown[]) {
+    if (t.length >= 2) return;
+    pinch.current = null;
+    setPinching(false);
   }
 
   function toggleSongReverb() {
@@ -376,6 +404,14 @@ export function LayersPane({
             {song.tracks.length > 0 ? <MixCheckHeader selected={selection?.kind === 'mixCheck'} onPress={toggleMixCheck} /> : null}
           </View>
 
+          <View
+            ref={timelineBox}
+            style={{ flex: 1 }}
+            onTouchStart={(e) => pinchStart(e.nativeEvent.touches)}
+            onTouchMove={(e) => pinchMove(e.nativeEvent.touches)}
+            onTouchEnd={(e) => pinchEnd(e.nativeEvent.touches)}
+            onTouchCancel={(e) => pinchEnd(e.nativeEvent.touches)}
+          >
           <ScrollView
             ref={scroll}
             horizontal
@@ -385,7 +421,7 @@ export function LayersPane({
             }}
             scrollEventThrottle={32}
             // A selected clip is dragged, so the timeline holds still until it's let go of; so does a pick across a recording's lane.
-            scrollEnabled={!selectedClip && !timelineHeld}
+            scrollEnabled={!selectedClip && !timelineHeld && !pinching}
             style={{ flex: 1 }}
           >
             <View style={{ width }}>
@@ -486,6 +522,7 @@ export function LayersPane({
               />
             </View>
           </ScrollView>
+          </View>
         </View>
 
         {song.tracks.length === 0 ? (
@@ -1126,117 +1163,5 @@ function ClipPanel({ song, storage, clip, change, position, onDone, disabled }: 
         Drag the clip to move it, an edge to trim it, or a dot in its top corners to set a fade. Split, Copy and Delete are above the timeline. Close this to scroll the timeline again. Deleting a clip keeps its take in the Takes tab.
       </Body>
     </Card>
-  );
-}
-
-function LayerTransport({
-  song,
-  transport,
-  bottom,
-  armedName,
-  loop,
-  onEndLoop,
-  metronome,
-  onMetronome,
-  onRecord,
-}: {
-  song: Song;
-  transport: Transport;
-  bottom: number;
-  armedName: string;
-  loop: Section | null;
-  onEndLoop: () => void;
-  metronome: boolean;
-  onMetronome: () => void;
-  onRecord: () => void;
-}) {
-  const c = useColors();
-  const running = transport.mode !== 'stopped';
-  const recording = transport.mode === 'recording';
-  const counting = transport.countingIn;
-  const bb = barBeat(transport.position, song.bpm, song.beatsPerBar);
-  return (
-    <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(bottom, space.sm), gap: space.xs }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        {recording ? (
-          <IconButton
-            icon={transport.marksMade > 0 ? 'flag.fill' : 'flag'}
-            label={transport.marksMade > 0 ? `Mark this moment. ${transport.marksMade} marked so far.` : 'Mark this moment'}
-            color={c.accent}
-            onPress={transport.mark}
-            fallback="⚑"
-          />
-        ) : (
-          <IconButton icon="backward.end.fill" label="Back to the start" disabled={running} onPress={() => transport.setPosition(0)} fallback="⏮" />
-        )}
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: recording ? c.record : c.ink, fontSize: 22, fontWeight: weight.semibold, ...tabular }}>
-            {counting ? 'Count-in' : formatTenths(Math.max(0, transport.position))}
-          </Text>
-          {/* A fixed height, so the bar doesn't change size when this line comes and goes with play and stop. */}
-          <View style={{ minHeight: BAR_SUBLINE }}>
-            {transport.looping && transport.pass > 0 ? (
-              <Text style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Pass {transport.pass}</Text>
-            ) : bb && !counting ? (
-              <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Bar {bb.replace('.', ', beat ')}</Text>
-            ) : null}
-          </View>
-        </View>
-        <ABButton song={song} transport={transport} />
-        <IconButton
-          icon="metronome"
-          label={metronome ? 'Turn the metronome off' : 'Turn the metronome on'}
-          color={metronome && song.bpm ? c.accent : c.inkFaint}
-          background={metronome && song.bpm ? c.accentSoft : undefined}
-          onPress={onMetronome}
-          fallback="♩"
-        />
-        <IconButton
-          icon={running && !recording ? 'stop.fill' : 'play.fill'}
-          label={running && !recording ? 'Stop' : 'Play'}
-          color={c.onAccent}
-          background={c.accent}
-          diameter={48}
-          disabled={recording}
-          onPress={() => (running ? void transport.stop() : void transport.playSong(undefined, loop))}
-          fallback={running ? '■' : '▶'}
-        />
-        <IconButton
-          icon={recording ? 'stop.fill' : 'record.circle.fill'}
-          label={recording ? 'Stop recording' : `Record on ${armedName}`}
-          color={recording ? c.onRecord : c.record}
-          background={recording ? c.record : c.recordSoft}
-          diameter={48}
-          disabled={running && !recording}
-          onPress={() => (recording ? void transport.stop() : onRecord())}
-          fallback={recording ? '■' : '●'}
-        />
-      </View>
-      <Scrubber song={song} transport={transport} />
-      {/* The meter while it plays and the "Records on" line while it's stopped take the same height, so the bar
-          doesn't jump when playback starts or stops. */}
-      <View style={{ minHeight: BAR_STATUS, justifyContent: 'center' }}>
-        {recording ? <Meter level={transport.level} tooLoud={transport.tooLoud} /> : running ? <MixMeter /> : null}
-        <HearingReference song={song} transport={transport} />
-        {!running ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-            <Icon name="record.circle" color={c.record} size={12} fallback="●" />
-            <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.tiny }}>Records on {armedName}</Text>
-            {loop ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Looping ${loop.name}. Tap to stop looping.`}
-                onPress={onEndLoop}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accentSoft }}
-              >
-                <Icon name="repeat" color={c.accent} size={12} fallback="↻" />
-                <Text style={{ color: c.accent, fontSize: size.tiny, fontWeight: weight.medium }}>Looping {loop.name}</Text>
-                <Icon name="xmark" color={c.inkFaint} size={10} fallback="×" />
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
-    </View>
   );
 }

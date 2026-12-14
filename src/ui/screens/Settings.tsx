@@ -8,10 +8,12 @@ import { fontOption, THEME_CHOICES } from '../../core/appearance';
 import type { OutputKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { measureRecordingDelay } from '../../state/measure';
+import { clampTyped } from '../../core/typedValue';
 import { Body, Button, Group, Row, Segmented, Slider, Stepper, Switch } from '../kit';
+import { TypedValue } from '../TypedValue';
 import { RecordingGroup } from '../RecordingGroup';
 import { ScreenHeader } from '../ScreenHeader';
-import { size, space, tabular, useColors, useContentMax, weight } from '../theme';
+import { size, space, useColors, useContentMax } from '../theme';
 
 const OUTPUT_LABEL: Record<OutputKind, string> = {
   speaker: 'Speaker',
@@ -154,7 +156,17 @@ export function SettingsScreen() {
           <View style={[inset, { gap: space.xs }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
               <Text style={{ color: c.ink, fontSize: size.body }}>Click volume</Text>
-              <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium, ...tabular }}>{Math.round(clickVolume * 100)}%</Text>
+              <TypedValue
+                label="Click volume"
+                unit="%"
+                shown={`${Math.round(clickVolume * 100)}%`}
+                initial={String(Math.round(clickVolume * 100))}
+                onCommit={(percent) => {
+                  const v = Math.round(clampTyped(percent, 0, 100)) / 100;
+                  setClickVolume(v);
+                  void updateSettings({ clickVolume: v });
+                }}
+              />
             </View>
             <Slider label="Click volume" value={clickVolume} onChange={setClickVolume} onDone={(v) => void updateSettings({ clickVolume: v })} />
           </View>

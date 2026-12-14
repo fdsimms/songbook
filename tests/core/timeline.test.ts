@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  pinchedPps,
+  scrollToKeep,
   duplicateClip,
   gridLines,
   snapBy,
@@ -423,5 +425,23 @@ describe('duplicateClip', () => {
   it('copies the clip to start where it ends, keeping its part of the take, fades and volume', () => {
     const clip = { id: 'a', takeId: 't', start: 2, offset: 1, length: 4, fadeIn: 0.5, fadeOut: 1, db: -3 };
     expect(duplicateClip(clip, 'b')).toEqual({ ...clip, id: 'b', start: 6 });
+  });
+});
+
+describe('pinch zoom', () => {
+  it('scales with how far the fingers have moved, held to the limits', () => {
+    expect(pinchedPps(24, 100, 200, 4, 200)).toBe(48);
+    expect(pinchedPps(24, 100, 50, 4, 200)).toBe(12);
+    expect(pinchedPps(24, 100, 1000, 4, 200)).toBe(200);
+    expect(pinchedPps(24, 100, 1, 4, 200)).toBe(4);
+  });
+  it('stays put when a distance is missing', () => {
+    expect(pinchedPps(24, 0, 100, 4, 200)).toBe(24);
+    expect(pinchedPps(24, 100, 0, 4, 200)).toBe(24);
+  });
+  it('scrolls to keep the moment under the fingers where it was', () => {
+    // 10 s under a point 100 px in: at 50 px a second that's 500 px along, so scroll 400.
+    expect(scrollToKeep(10, 100, 50)).toBe(400);
+    expect(scrollToKeep(1, 300, 20)).toBe(0);
   });
 });

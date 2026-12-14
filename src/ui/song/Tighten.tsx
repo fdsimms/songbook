@@ -27,7 +27,9 @@ import { newId } from '../../core/id';
 import { readPeaks } from '../../state/peaks';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
+import { clampTyped } from '../../core/typedValue';
 import { Body, Button, Segmented, Slider } from '../kit';
+import { TypedValue } from '../TypedValue';
 import { size, space, useColors, weight } from '../theme';
 
 /**
@@ -131,7 +133,16 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
         <View style={{ gap: space.xs }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Swing</Text>
-            <Text style={{ color: c.ink, fontSize: size.small }}>{swingLabel(swing)}</Text>
+            <TypedValue
+              label="Swing"
+              unit="%"
+              shown={swingLabel(swing)}
+              initial={String(Math.round(swing * 100))}
+              onCommit={(percent) => {
+                setSwing(Math.round(clampTyped(percent, 0, MOST_SWING * 100)) / 100);
+                changed();
+              }}
+            />
           </View>
           <Slider
             label="Swing"
