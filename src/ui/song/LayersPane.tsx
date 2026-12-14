@@ -39,6 +39,7 @@ import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { MixMeter, TrackMeter } from './LayerMeters';
+import { Scrubber } from './Scrubber';
 import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
 import { ScrollHoldContext, type ScrollHolds } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
@@ -68,6 +69,9 @@ type Selection =
 /** The track names' column on a phone at the default text size; it grows with the text (`useTextScale`), so a name fits as it does there. */
 const HEADER_W = 132;
 const ROW_H = 64;
+/** The transport bar's two lines that change with play and stop keep this height, so the bar stays put. */
+const BAR_SUBLINE = 16;
+const BAR_STATUS = 22;
 const RULER_H = 28;
 /** The rows under the tracks (Song reverb, Song echo, Whole mix, Compare, Mix versions, Check the mix), which the playhead stops above. */
 const MIX_ROWS = 6;
@@ -1022,11 +1026,14 @@ function LayerTransport({
           <Text style={{ color: recording ? c.record : c.ink, fontSize: 22, fontWeight: weight.semibold, ...tabular }}>
             {counting ? 'Count-in' : formatTenths(Math.max(0, transport.position))}
           </Text>
-          {transport.looping && transport.pass > 0 ? (
-            <Text style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Pass {transport.pass}</Text>
-          ) : bb && !counting ? (
-            <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Bar {bb.replace('.', ', beat ')}</Text>
-          ) : null}
+          {/* A fixed height, so the bar doesn't change size when this line comes and goes with play and stop. */}
+          <View style={{ minHeight: BAR_SUBLINE }}>
+            {transport.looping && transport.pass > 0 ? (
+              <Text style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Pass {transport.pass}</Text>
+            ) : bb && !counting ? (
+              <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Bar {bb.replace('.', ', beat ')}</Text>
+            ) : null}
+          </View>
         </View>
         <ABButton song={song} transport={transport} />
         <IconButton
@@ -1058,26 +1065,31 @@ function LayerTransport({
           fallback={recording ? '■' : '●'}
         />
       </View>
-      {recording ? <Meter level={transport.level} tooLoud={transport.tooLoud} /> : running ? <MixMeter /> : null}
-      <HearingReference song={song} transport={transport} />
-      {!running ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <Icon name="record.circle" color={c.record} size={12} fallback="●" />
-          <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.tiny }}>Records on {armedName}</Text>
-          {loop ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Looping ${loop.name}. Tap to stop looping.`}
-              onPress={onEndLoop}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accentSoft }}
-            >
-              <Icon name="repeat" color={c.accent} size={12} fallback="↻" />
-              <Text style={{ color: c.accent, fontSize: size.tiny, fontWeight: weight.medium }}>Looping {loop.name}</Text>
-              <Icon name="xmark" color={c.inkFaint} size={10} fallback="×" />
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
+      <Scrubber song={song} transport={transport} />
+      {/* The meter while it plays and the "Records on" line while it's stopped take the same height, so the bar
+          doesn't jump when playback starts or stops. */}
+      <View style={{ minHeight: BAR_STATUS, justifyContent: 'center' }}>
+        {recording ? <Meter level={transport.level} tooLoud={transport.tooLoud} /> : running ? <MixMeter /> : null}
+        <HearingReference song={song} transport={transport} />
+        {!running ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+            <Icon name="record.circle" color={c.record} size={12} fallback="●" />
+            <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.tiny }}>Records on {armedName}</Text>
+            {loop ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Looping ${loop.name}. Tap to stop looping.`}
+                onPress={onEndLoop}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accentSoft }}
+              >
+                <Icon name="repeat" color={c.accent} size={12} fallback="↻" />
+                <Text style={{ color: c.accent, fontSize: size.tiny, fontWeight: weight.medium }}>Looping {loop.name}</Text>
+                <Icon name="xmark" color={c.inkFaint} size={10} fallback="×" />
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 }
