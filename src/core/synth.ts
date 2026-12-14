@@ -437,7 +437,8 @@ export function* playNotes(notes: Float32Array[], voice: SynthVoice, duration: n
       ph[2] = p2;
       level[k] = env;
     }
-    if (j % 64 === 63) yield (j / frames) * 0.95;
+    // Often enough that a caller drawing between pieces stays responsive on a phone: a piece is about 0.1 s of sound.
+    if (j % 8 === 7) yield (j / frames) * 0.95;
   }
   if (v.lowPass > 0) lowPass(out, v.lowPass, rate);
   // A note still held when the take ends hasn't died away by then (a voice's release is longer than

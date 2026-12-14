@@ -987,7 +987,7 @@ struct ClickRecord: Record {
 /// `TrackChain` per track (its effects, volume and pan), with the song reverb (`SongReverbBus`, which
 /// every chain also sends some of itself to), through the whole mix's EQ, Glue and width (`WholeMixBus`), into
 /// `musicMixer` with the click player, then through `timePitch` (slower or in another key, src/core/speed.ts; bypassed at real speed)
-/// and `monoCheck` (Hear in mono, off unless `setMono` turns it on) into the main mixer. Monitoring without a track goes straight to the main mixer.
+/// and `monoCheck` (Hear in mono, in the graph only while `setMono` has it on) into the main mixer. Monitoring without a track goes straight to the main mixer.
 /// `load` rebuilds it while stopped; `play` and `record` start every player at one host time.
 ///
 /// Timeline times are seconds. Playback begins at `startAt` (the count-in is before the song's own
@@ -1323,7 +1323,11 @@ public class SongAudioModule: Module {
     /// `on`, to check nothing disappears on one speaker. Kept until set again; Share mix is never mono.
     AsyncFunction("setMono") { (on: Bool) in
       self.attachMusic()
-      WidthUnit.set(self.monoCheck, on: on, sides: 0)
+      if on != self.monoOn {
+        self.monoOn = on
+        self.wireOutput(format: self.engine.mainMixerNode.outputFormat(forBus: 0))
+      }
+      if on { WidthUnit.set(self.monoCheck, on: true, sides: 0) }
     }.runOnQueue(.main)
 
     /// The spectrum behind an EQ (src/core/spectrum.ts): while the transport runs, what the meters' tap
@@ -1639,7 +1643,6 @@ public class SongAudioModule: Module {
     guard musicMixer.engine == nil else { return }
     engine.attach(musicMixer)
     engine.attach(timePitch)
-    engine.attach(monoCheck)
     timePitch.bypass = true
     connectMusic(format: engine.mainMixerNode.outputFormat(forBus: 0))
   }
@@ -1648,8 +1651,28 @@ public class SongAudioModule: Module {
   private func connectMusic(format: AVAudioFormat) {
     attachMusic()
     engine.connect(musicMixer, to: timePitch, format: format)
-    engine.connect(timePitch, to: monoCheck, format: format)
-    engine.connect(monoCheck, to: engine.mainMixerNode, format: format)
+    wireOutput(format: format)
+  }
+
+  /// Whether Hear in mono is on, and so whether `monoCheck` is in the graph at all.
+  private var monoOn = false
+
+  /// Time-pitch to the main mixer: straight when Hear in mono is off, so the app's own Audio Unit is
+  /// never in the way of the sound (a song was silent with it there, unconfirmed why), and through
+  /// `monoCheck` while it's on.
+  private func wireOutput(format: AVAudioFormat) {
+    if monoOn {
+      if monoCheck.engine == nil { engine.attach(monoCheck) }
+      engine.connect(timePitch, to: monoCheck, format: format)
+      engine.connect(monoCheck, to: engine.mainMixerNode, format: format)
+    } else {
+      if monoCheck.engine != nil {
+        engine.disconnectNodeInput(monoCheck)
+        engine.disconnectNodeOutput(monoCheck)
+        engine.detach(monoCheck)
+      }
+      engine.connect(timePitch, to: engine.mainMixerNode, format: format)
+    }
   }
 
   private func activateSession() throws {
