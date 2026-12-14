@@ -1,5 +1,6 @@
 import AVFoundation
 import ExpoModulesCore
+import MediaPlayer
 import UIKit
 
 /// One clip of the timeline, as src/core/timeline.ts `scheduleOf` lists it, with an absolute path.
@@ -932,6 +933,22 @@ final class LoudnessMeter {
   var report: [String: Any] { ["peak": Double(peak), "truePeak": max(truePeak, Double(peak)), "blocks": blocks] }
 }
 
+/// What the lock screen shows (src/core/nowPlaying.ts `nowPlayingInfo`): every value is decided there.
+struct NowPlayingRecord: Record {
+  @Field var title: String = ""
+  @Field var detail: String = ""
+  /// Seconds; 0 for none (a loop).
+  @Field var length: Double = 0
+  @Field var at: Double = 0
+  @Field var rate: Double = 0
+  @Field var playing: Bool = false
+  /// "#RRGGBB", the song's color, and the letter on its tile: drawn as the picture.
+  @Field var color: String = ""
+  @Field var letter: String = ""
+  /// Seconds Back and Forward jump; 0 turns them and dragging off.
+  @Field var skip: Double = 0
+}
+
 struct ClickRecord: Record {
   @Field var time: Double = 0
   @Field var accent: Bool = false
@@ -1004,6 +1021,10 @@ public class SongAudioModule: Module {
   private static let tunerWindow = 2048
 
   private var observers: [NSObjectProtocol] = []
+  /// The lock screen's buttons, as added to `MPRemoteCommandCenter`, to remove when the module goes.
+  private var remoteTargets: [(MPRemoteCommand, Any)] = []
+  /// The last picture drawn for the lock screen, by color and letter, so it's drawn once per song.
+  private var nowPlayingArt: (key: String, art: MPMediaItemArtwork)?
   /// Moves sweeping filters and volume lines along with the timeline while the transport runs, 100 times a second.
   private var sweepTimer: Timer?
   /// The section looping now (`setSweepLoop`), so a filter sweep follows song time round it the way the
@@ -1058,7 +1079,9 @@ public class SongAudioModule: Module {
     /// is tapped (`showPlugin`): JS starts or stops the transport, as the Space key does.
     /// `onSpectrum` { samples, rate } about 10 times a second while the transport runs and `setSpectrum`
     /// names a target: the latest `spectrumWindow` samples it played, mixed to mono, after its effects.
-    Events("onLevel", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum")
+    /// `onRemote` { command: "play" | "pause" | "toggle" } or { command: "skip", by } or { command: "seek", to }
+    /// when a lock screen, Control Center or headphone button is pressed (`setNowPlaying`). JS decides what it does.
+    Events("onLevel", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote")
 
     OnCreate {
       let center = NotificationCenter.default
@@ -1076,11 +1099,17 @@ public class SongAudioModule: Module {
         if self.engine.isRunning && Self.now() < self.ownConfigUntil { return }
         self.endByItself("route")
       })
+      DispatchQueue.main.async { self.addRemoteCommands() }
     }
 
     OnDestroy {
       for o in self.observers { NotificationCenter.default.removeObserver(o) }
       self.observers = []
+      DispatchQueue.main.async {
+        for (command, target) in self.remoteTargets { command.removeTarget(target) }
+        self.remoteTargets = []
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+      }
       self.stopTuner()
       self.stopTransport()
     }
@@ -1381,6 +1410,16 @@ public class SongAudioModule: Module {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
       }
       return result
+    }.runOnQueue(.main)
+
+    /// Shows `info` on the lock screen, in Control Center and for headphones, and turns their buttons on.
+    AsyncFunction("setNowPlaying") { (info: NowPlayingRecord) in
+      self.showNowPlaying(info)
+    }.runOnQueue(.main)
+
+    /// Takes it off the lock screen and turns the buttons off.
+    AsyncFunction("clearNowPlaying") { () in
+      self.hideNowPlaying()
     }.runOnQueue(.main)
 
     /// The timeline time now; while stopped, where it stopped.
@@ -1877,6 +1916,105 @@ public class SongAudioModule: Module {
     if running { startAt = stoppedAt }
     running = false
     return result
+  }
+
+  // MARK: - The lock screen
+
+  /// The buttons, each passed to JS as `onRemote`; they stay off until `setNowPlaying`.
+  private func addRemoteCommands() {
+    let center = MPRemoteCommandCenter.shared()
+    func add(_ command: MPRemoteCommand, _ body: @escaping (MPRemoteCommandEvent) -> [String: Any]?) {
+      command.isEnabled = false
+      let target = command.addTarget { [weak self] event in
+        guard let self = self, let sent = body(event) else { return .commandFailed }
+        self.sendEvent("onRemote", sent)
+        return .success
+      }
+      remoteTargets.append((command, target))
+    }
+    add(center.playCommand) { _ in ["command": "play"] }
+    add(center.pauseCommand) { _ in ["command": "pause"] }
+    add(center.togglePlayPauseCommand) { _ in ["command": "toggle"] }
+    add(center.skipBackwardCommand) { event in
+      guard let skip = event as? MPSkipIntervalCommandEvent else { return nil }
+      return ["command": "skip", "by": -skip.interval]
+    }
+    add(center.skipForwardCommand) { event in
+      guard let skip = event as? MPSkipIntervalCommandEvent else { return nil }
+      return ["command": "skip", "by": skip.interval]
+    }
+    add(center.changePlaybackPositionCommand) { event in
+      guard let change = event as? MPChangePlaybackPositionCommandEvent else { return nil }
+      return ["command": "seek", "to": change.positionTime]
+    }
+  }
+
+  /// Unconfirmed without a device: that iOS shows these for a `.playAndRecord` session (it should, for
+  /// one that isn't mixed with others), and that a press while paused and in the background reaches JS.
+  private func showNowPlaying(_ info: NowPlayingRecord) {
+    let center = MPRemoteCommandCenter.shared()
+    center.playCommand.isEnabled = true
+    center.pauseCommand.isEnabled = true
+    center.togglePlayPauseCommand.isEnabled = true
+    let jumps = info.skip > 0
+    let interval = [NSNumber(value: jumps ? info.skip : 15)]
+    center.skipBackwardCommand.preferredIntervals = interval
+    center.skipForwardCommand.preferredIntervals = interval
+    center.skipBackwardCommand.isEnabled = jumps
+    center.skipForwardCommand.isEnabled = jumps
+    center.changePlaybackPositionCommand.isEnabled = jumps && info.length > 0
+    var shown: [String: Any] = [
+      MPMediaItemPropertyTitle: info.title,
+      MPMediaItemPropertyArtist: info.detail,
+      MPNowPlayingInfoPropertyElapsedPlaybackTime: info.at,
+      MPNowPlayingInfoPropertyPlaybackRate: info.rate,
+      MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
+      MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+      MPMediaItemPropertyArtwork: artwork(color: info.color, letter: info.letter),
+    ]
+    if info.length > 0 { shown[MPMediaItemPropertyPlaybackDuration] = info.length }
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = shown
+  }
+
+  private func hideNowPlaying() {
+    let center = MPRemoteCommandCenter.shared()
+    for command in [center.playCommand, center.pauseCommand, center.togglePlayPauseCommand, center.skipBackwardCommand, center.skipForwardCommand, center.changePlaybackPositionCommand] {
+      command.isEnabled = false
+    }
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+  }
+
+  /// The song's tile: its color, with its letter in white, as the song list draws it (src/ui/SongTile.tsx).
+  private func artwork(color: String, letter: String) -> MPMediaItemArtwork {
+    let key = "\(color)|\(letter)"
+    if let made = nowPlayingArt, made.key == key { return made.art }
+    let side: CGFloat = 600
+    let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
+      Self.color(hex: color).setFill()
+      context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+      let attributes: [NSAttributedString.Key: Any] = [
+        .font: UIFont.systemFont(ofSize: side * 0.45, weight: .bold),
+        .foregroundColor: UIColor.white,
+      ]
+      let text = letter as NSString
+      let size = text.size(withAttributes: attributes)
+      text.draw(at: CGPoint(x: (side - size.width) / 2, y: (side - size.height) / 2), withAttributes: attributes)
+    }
+    let art = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+    nowPlayingArt = (key, art)
+    return art
+  }
+
+  /// "#RRGGBB" as a color; gray for anything else.
+  private static func color(hex: String) -> UIColor {
+    let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+    guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return .gray }
+    return UIColor(
+      red: CGFloat((value >> 16) & 0xFF) / 255,
+      green: CGFloat((value >> 8) & 0xFF) / 255,
+      blue: CGFloat(value & 0xFF) / 255,
+      alpha: 1
+    )
   }
 
   private func endByItself(_ reason: String) {

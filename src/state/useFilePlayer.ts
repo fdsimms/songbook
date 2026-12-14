@@ -3,6 +3,7 @@ import { SongAudio } from '../../modules/song-audio';
 import { failureText } from '../core/failure';
 import { useApp } from './AppState';
 import { engineLoaded } from './engineLoad';
+import { onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
 import { NO_SONG_REVERB } from '../core/songReverb';
 import { NO_WHOLE_MIX } from '../core/wholeMix';
 
@@ -29,19 +30,22 @@ export function useFilePlayer(active: boolean): {
   const until = useRef(0);
   const playingRef = useRef<string | null>(null);
   playingRef.current = playingKey;
+  const owner = useRef({}).current;
 
   const stop = useCallback(async () => {
     if (!engine || !playingRef.current) return;
     playingRef.current = null;
     setPlayingKey(null);
     setPosition(0);
-    await engine.stop().catch(() => undefined);
-  }, [engine]);
+    // Not when something else has started since (src/state/engineOwner.ts).
+    if (ownsEngine(owner)) await engine.stop().catch(() => undefined);
+  }, [engine, owner]);
 
   const play = useCallback(
     async (key: string, path: string, duration: number) => {
       if (!engine || !storage) return;
       try {
+        takeEngine(owner);
         if (engine.isRunning()) await engine.stop();
         await storage.ensureDownloaded(path);
         engineLoaded(null);
@@ -55,8 +59,11 @@ export function useFilePlayer(active: boolean): {
         setMessage(failureText("Couldn't play the recording.", e));
       }
     },
-    [engine, storage],
+    [engine, owner, storage],
   );
+
+  // Another screen started something: this one stops showing what it had, and leaves the engine be.
+  useEffect(() => onEngineTaken(owner, () => void stop()), [owner, stop]);
 
   // The running time, and stopping at the end.
   useEffect(() => {

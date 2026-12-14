@@ -3,6 +3,7 @@ import { renderSound, type Sound } from '../core/ear';
 import { pcmToBase64 } from '../core/pcm';
 import { OUTPUT_RATE } from '../core/synth';
 import { engineLoaded } from './engineLoad';
+import { ownsEngine, takeEngine } from './engineOwner';
 import { NO_ENGINE } from './useTransport';
 import { NO_SONG_REVERB } from '../core/songReverb';
 import { NO_WHOLE_MIX } from '../core/wholeMix';
@@ -17,6 +18,8 @@ import { NO_WHOLE_MIX } from '../core/wholeMix';
 const made = new Map<string, { path: string; duration: number }>();
 const KEEP = 24;
 let latest = 0;
+/** Ear training, as src/state/engineOwner.ts knows it. */
+const EAR = {};
 
 const breather = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -44,6 +47,7 @@ export async function playSound(s: Sound): Promise<void> {
     if (made.size > KEEP) made.delete(made.keys().next().value!);
     if (mine !== latest) return;
   }
+  takeEngine(EAR);
   if (engine.isRunning()) await engine.stop();
   engineLoaded(null);
   await engine.load([{ trackId: 'ear', path: file.path, start: 0, offset: 0, length: file.duration }], [{ trackId: 'ear', gain: 1, pan: 0 }], NO_SONG_REVERB, NO_WHOLE_MIX);
@@ -52,9 +56,9 @@ export async function playSound(s: Sound): Promise<void> {
   await engine.play(0, [], [{ clip: 0, at: 0, offset: 0, length: file.duration }]);
 }
 
-/** Stops what's playing, and anything still being made. */
+/** Stops what's playing, and anything still being made: only a sound of ear training's own (src/state/engineOwner.ts). */
 export async function stopSound(): Promise<void> {
   latest++;
   const engine = SongAudio;
-  if (engine?.isRunning()) await engine.stop();
+  if (ownsEngine(EAR) && engine?.isRunning()) await engine.stop();
 }

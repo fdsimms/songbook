@@ -1,0 +1,81 @@
+import { usePathname, useRouter } from 'expo-router';
+import React from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { nowPlayingStatus } from '../core/nowPlaying';
+import { nowPlayingControls, useNowPlaying } from '../state/nowPlaying';
+import { IconButton, tap } from './kit';
+import { initialOf, SongTile, songTileColor } from './SongTile';
+import { radius, size, space, tabular, useColors, weight } from './theme';
+
+/**
+ * A song still playing after its screen was closed (src/state/carried.ts): its tile, its title and how
+ * far in it is, with Stop (and Play once paused from the lock screen). Tapping it opens the song, which
+ * takes the playing back. Nothing shows while the song's own screen is the one playing.
+ */
+export function NowPlayingBar() {
+  const c = useColors();
+  const router = useRouter();
+  const now = useNowPlaying();
+  if (!now?.carried) return null;
+  const { info } = now;
+  const done = info.length > 0 ? Math.min(1, info.at / info.length) : 0;
+  const controls = () => nowPlayingControls();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm, paddingLeft: space.sm, paddingRight: space.sm + 2, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, overflow: 'hidden' }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${info.title}`}
+        onPress={() => {
+          tap();
+          router.push({ pathname: '/song/[id]', params: { id: now.songId } });
+        }}
+        style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.7 : 1 })}
+      >
+        <SongTile color={now.color} text={initialOf(info.title)} side={40} />
+        <View style={{ flex: 1, gap: 1 }}>
+          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>
+            {info.title}
+          </Text>
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>
+            {nowPlayingStatus(info.playing, info.at)}
+          </Text>
+        </View>
+      </Pressable>
+      {info.playing ? null : <IconButton icon="play.fill" label="Play" color={c.onAccent} background={c.accent} onPress={() => void controls()?.play()} fallback="▶" />}
+      <IconButton icon="stop.fill" label="Stop" color={c.onRecord} background={c.record} onPress={() => void controls()?.stop()} fallback="■" />
+      {info.length > 0 ? (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: c.fill }}>
+          <View style={{ width: `${done * 100}%`, height: 3, backgroundColor: songTileColor(now.color) }} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Every screen, with the bar under them while a song plays on from a closed screen. The song list puts
+ * the bar above its own two buttons instead. The screens are told the bottom edge is taken care of, so
+ * none leaves room for the home indicator twice.
+ */
+export function NowPlayingDock({ children }: { children: React.ReactNode }) {
+  const c = useColors();
+  const now = useNowPlaying();
+  const path = usePathname();
+  const insets = useSafeAreaInsets();
+  const shown = !!now?.carried && path !== '/';
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <SafeAreaInsetsContext.Provider value={shown ? { ...insets, bottom: 0 } : insets}>
+        <View style={{ flex: 1 }}>{children}</View>
+      </SafeAreaInsetsContext.Provider>
+      {shown ? (
+        <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.bg }}>
+          <View style={{ maxWidth: 760, width: '100%', alignSelf: 'center' }}>
+            <NowPlayingBar />
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}

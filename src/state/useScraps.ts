@@ -9,6 +9,7 @@ import { shouldMonitor } from '../core/timeline';
 import type { Take } from '../core/types';
 import { useApp } from './AppState';
 import { engineLoaded } from './engineLoad';
+import { takeEngine } from './engineOwner';
 import type { Storage } from './storage';
 import { keepInScraps, NO_ENGINE } from './useTransport';
 import { NO_SONG_REVERB } from '../core/songReverb';
@@ -140,6 +141,8 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
   const details = useRef<(() => { text: string; tags: string[] }) | null>(null);
   const until = useRef(0);
   const stopping = useRef(false);
+  /** This screen, as src/state/engineOwner.ts knows it. */
+  const owner = useRef({}).current;
 
   const stop = useCallback(async () => {
     if (!engine || stopping.current) return;
@@ -174,6 +177,7 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
   const record = useCallback(
     async (ask: () => { text: string; tags: string[] }) => {
       if (!engine) return setMessage(NO_ENGINE);
+      takeEngine(owner);
       if (engine.isRunning()) await stop();
       try {
         if (!(await engine.requestMicrophone())) {
@@ -193,7 +197,7 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
         setMessage(failureText("Couldn't start recording.", e));
       }
     },
-    [engine, stop],
+    [engine, owner, stop],
   );
 
   const play = useCallback(
@@ -202,6 +206,7 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
       if (!engine) return setMessage(NO_ENGINE);
       if (!scrap.audio || !st) return;
       try {
+        takeEngine(owner);
         if (engine.isRunning()) await stop();
         const path = st.library.scrapPath(scrap.audio);
         await st.ensureDownloaded(path);
@@ -216,7 +221,7 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
         setMessage(failureText("Couldn't play the recording.", e));
       }
     },
-    [engine, stop],
+    [engine, owner, stop],
   );
 
   // The running time, and stopping when a scrap has played to its end.

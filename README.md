@@ -15,6 +15,11 @@ synth.
   marks show on the take and on its clips in Layers, and tapping one plays from there. Compare two
   takes by switching between them at the same moment. A deleted take waits in Recently Deleted,
   under the takes, for 30 days.
+- **Keeps playing**: the song or a take goes on playing when you go back from the song, with a bar
+  at the bottom of every screen to stop it or open the song again, and with the phone locked or
+  another app open. The lock screen, Control Center and headphones show the song and can pause it,
+  jump 15 seconds back or forward, or move to a place in it. A recording still stops when you leave
+  the song, and is saved.
 - **Undo and redo** every edit to a song (⌘Z and ⇧⌘Z on the Mac) while it's open. Recording isn't
   undone this way; delete the take instead.
 - **Too loud**: the meter says so while recording, and a take that clipped says where.

@@ -12,6 +12,8 @@ import { useFilePlayer } from '../../state/useFilePlayer';
 import { Body, Button, Empty, Icon, Pills, SearchField, tap } from '../kit';
 import { InboxCard } from '../InboxCard';
 import { LatestSongCard } from '../LatestSongCard';
+import { NowPlayingBar } from '../NowPlayingBar';
+import { useNowPlaying } from '../../state/nowPlaying';
 import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { initialOf, SongTile } from '../SongTile';
 import { STATUS_PLURAL, StatusBadge } from '../StatusBadge';
@@ -57,6 +59,8 @@ export function Songs() {
   const [staleOnly, setStaleOnly] = useState(false);
   const focused = useIsFocused();
   const player = useFilePlayer(focused);
+  // A song still playing from its closed screen has its bar above the two buttons.
+  const carried = !!useNowPlaying()?.carried;
 
   const stale = useMemo(() => {
     const now = new Date();
@@ -122,7 +126,7 @@ export function Songs() {
         data={shown}
         keyExtractor={(m) => m.song.id}
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 + insets.bottom, gap: space.sm, maxWidth: 760, width: '100%', alignSelf: 'center' }}
+        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 + (carried ? 72 : 0) + insets.bottom, gap: space.sm, maxWidth: 760, width: '100%', alignSelf: 'center' }}
         ListHeaderComponent={
           <View style={{ gap: space.md, paddingTop: space.xs, paddingBottom: space.sm }}>
             <BigTitle large>Songs</BigTitle>
@@ -171,8 +175,14 @@ export function Songs() {
           paddingTop: space.md,
           paddingBottom: Math.max(insets.bottom, space.md),
           backgroundColor: c.bg,
+          gap: space.md,
         }}
       >
+        {carried ? (
+          <View style={{ maxWidth: 760, width: '100%', alignSelf: 'center' }}>
+            <NowPlayingBar />
+          </View>
+        ) : null}
         <View style={{ flexDirection: 'row', gap: space.md, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
           <BarButton title="New song" icon="square.and.pencil" fallback="✎" onPress={() => void start()} disabled={!storage || busy} style={{ flex: 1 }} />
           <BarButton title="Record an idea" record onPress={recordIdea} disabled={!storage} style={{ flex: 1.3 }} />

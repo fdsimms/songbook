@@ -115,8 +115,9 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
     ]);
   }
 
-  // Leaving mid-recording would cut the take short; stop first.
-  const lock = <Stack.Screen options={{ gestureEnabled: !busy }} />;
+  // Leaving mid-recording would cut the take short; stop first. Playing goes on after leaving (src/state/carried.ts).
+  const recording = transport.mode === 'recording';
+  const lock = <Stack.Screen options={{ gestureEnabled: !recording }} />;
   const actions = song ? (
     <>
       <HeaderButton icon="arrow.uturn.backward" label="Undo" onBand disabled={busy || !canUndo} onPress={undo} fallback="↶" />
@@ -137,7 +138,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
     </>
   ) : null;
   const band = (tabs?: React.ReactNode) => (
-    <ColorBand title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} actions={actions} lockBack={busy}>
+    <ColorBand title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} actions={actions} lockBack={recording}>
       {tabs}
     </ColorBand>
   );
