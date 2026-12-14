@@ -244,6 +244,8 @@ export interface SongAudioNative {
    * with their buttons turned on; their presses come back as `onRemote`.
    */
   setNowPlaying(info: NowPlayingInfo): Promise<void>;
+  /** Settings, Sound check: plays a tone through an engine of its own and returns what the phone reports about the output, one fact per line. */
+  testTone(): Promise<string>;
   /** Takes it off the lock screen and turns its buttons off. */
   clearNowPlaying(): Promise<void>;
   position(): number;

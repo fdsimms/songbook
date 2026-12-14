@@ -34,6 +34,7 @@ export function SettingsScreen() {
   const [moveNote, setMoveNote] = useState<string | null>(null);
   const [measuring, setMeasuring] = useState(false);
   const [measureNote, setMeasureNote] = useState<string | null>(null);
+  const [toneNote, setToneNote] = useState<string | null>(null);
   // The slider moves smoothly and saves once it's let go.
   const [clickVolume, setClickVolume] = useState(settings.clickVolume);
   useEffect(() => setClickVolume(settings.clickVolume), [settings.clickVolume]);
@@ -207,6 +208,15 @@ export function SettingsScreen() {
             </Row>
           ))}
         </Group>
+
+        {SongAudio ? (
+          <Group title="Sound check" footer="Plays a tone for two seconds without using a song, and shows what the phone reports about its sound.">
+            <View style={inset}>
+              <Button title="Play a tone" icon="waveform" onPress={() => void SongAudio?.testTone().then(setToneNote, (e: unknown) => setToneNote(failureText("Couldn't play the tone.", e)))} />
+              {toneNote ? <Body>{toneNote}</Body> : null}
+            </View>
+          </Group>
+        ) : null}
 
         <Group>
           <Row title="Recently Deleted" icon="trash" fallback="🗑" onPress={() => router.push('/deleted')} />
