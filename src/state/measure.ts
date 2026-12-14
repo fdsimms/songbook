@@ -4,11 +4,14 @@ import { AS_RECORDED, playbackSpeed } from '../core/speed';
 import type { OutputKind } from '../core/types';
 import type { Storage } from './storage';
 import { engineLoaded } from './engineLoad';
+import { takeEngine } from './engineOwner';
 import { NO_MICROPHONE } from './useTransport';
 import { NO_SONG_REVERB } from '../core/songReverb';
 import { NO_WHOLE_MIX } from '../core/wholeMix';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Measuring, as src/state/engineOwner.ts knows it. */
+const MEASURING = {};
 
 export type MeasureResult =
   | { ok: true; output: OutputKind; measured: number; extra: number }
@@ -26,6 +29,7 @@ export async function measureRecordingDelay(storage: Storage): Promise<MeasureRe
   }
   const beat = 60 / MEASURE_BPM;
   const clicks = Array.from({ length: MEASURE_CLICKS }, (_, i) => ({ time: 0.6 + i * beat, accent: true }));
+  takeEngine(MEASURING);
   engineLoaded(null);
   await engine.load([], [], NO_SONG_REVERB, NO_WHOLE_MIX);
   // At real speed whatever a song screen last played at, or the clicks would arrive late.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSongColor, isSongColorKey, mix, SONG_COLORS, songColorOf } from '../../src/core/songColor';
+import { defaultSongColor, initialOf, isSongColorKey, mix, SONG_COLORS, songColorOf } from '../../src/core/songColor';
 
 describe('defaultSongColor', () => {
   it('gives the same color for the same id every time', () => {
@@ -38,6 +38,13 @@ describe('the colors', () => {
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
     for (const c of SONG_COLORS) expect(1.05 / (lum(c.light) + 0.05)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('initialOf', () => {
+  it('is the first letter of the title, capitalized, or a note for no title', () => {
+    expect(initialOf('  kitchen light')).toBe('K');
+    expect(initialOf('')).toBe('♪');
   });
 });
 

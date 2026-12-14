@@ -1,13 +1,14 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { SongAudio, type FinishedRecording, type NativeClip, type NativeMix } from '../../modules/song-audio';
+import { SongAudio, type FinishedRecording, type NativeMix } from '../../modules/song-audio';
 import { failureText, stoppedMessage } from '../core/failure';
 import { landRecording } from '../core/comp';
 import { newId } from '../core/id';
 import { tooLoud } from '../core/levels';
 import { addMark, marksInFile, marksInPasses, newMark } from '../core/marks';
-import { chosenPass, loopClicks, loopLength, loopPasses, loopSegments, loopTime, passName, songSegments, splitPasses, withFades, type Loop } from '../core/loop';
+import { chosenPass, loopClicks, loopLength, loopSegments, loopTime, passName, songSegments, splitPasses, withFades, type Loop } from '../core/loop';
 import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
+import { carriesOn, placeOf, playbackOver, type Playing } from '../core/nowPlaying';
 import { startGate } from '../core/starting';
 import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
 import { drumsRunOn } from '../core/drums';
@@ -16,12 +17,15 @@ import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
 import { newScrap, type Scrap } from '../core/scraps';
 import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { NO_WHOLE_MIX, nativeWholeMix, type NativeWholeMix } from '../core/wholeMix';
-import { comparedSound, type Comparing } from '../core/reference';
+import type { Comparing } from '../core/reference';
 import { useLoudnessMatch, type LoudnessMatch } from './loudnessMatch';
 import type { Section, Settings, Song, Take } from '../core/types';
 import { duckLevels, useDuckLevels } from './levels';
-import { engineHolds, engineLoaded } from './engineLoad';
-import { engineMix, ensurePluginStates, lateFor } from './plugins';
+import { carryOn, takeBack } from './carried';
+import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
+import { clearNowPlaying, nowPlayingOf, showNowPlaying, songSource, updateNowPlaying, type PlaybackControls } from './nowPlaying';
+import { keepInScraps, loadClips, setSpeedFor, soundOf as engineSound, startOne, startSong, type OneRecording } from './playback';
+import { lateFor } from './plugins';
 import type { Storage } from './storage';
 import type { Change } from './useSong';
 
@@ -29,6 +33,10 @@ import type { Change } from './useSong';
  * The transport for one song screen: playing the arrangement or one take, and recording a take or a
  * new layer. The engine (modules/song-audio) is one for the whole app; this decides what it plays and,
  * when a recording ends, turns it into a take (and a clip, for a layer) with src/core's functions.
+ *
+ * While it plays the song or a take, the lock screen shows it (src/state/nowPlaying.ts). Closing the
+ * screen hands that playing on to src/state/carried.ts rather than stopping it (`carriesOn`), and
+ * opening the song again takes it back.
  */
 
 export type Mode = 'stopped' | 'playing' | 'recording';
@@ -45,24 +53,11 @@ type Target =
   | { kind: 'loop'; trackId: string | null; section: Section }
   | { kind: 'punch'; trackId: string; range: PunchRange };
 
-/**
- * What is playing: the whole arrangement (round and round a section, with `loop`), one take, or the
- * metronome on its own (`until` is when its clicks run out).
- */
-type Playing = { kind: 'song'; loop: Section | null } | { kind: 'take'; takeId: string; until: number } | { kind: 'click'; until: number };
-
 /** How long Play click goes on for before stopping by itself. */
 const PRACTICE_MINUTES = 10;
 
-/**
- * Saves a finished recording as a scrap in the rummage bin. For a recording no screen claims (one
- * started elsewhere), so nothing that went through the microphone is dropped.
- */
-export async function keepInScraps(storage: Storage, result: { path: string; duration: number }): Promise<void> {
-  const scrap = newScrap('', [], new Date());
-  const file = await storage.library.importScrapRecording(scrap.id, result.path);
-  await storage.library.saveScrap({ ...scrap, audio: file, duration: result.duration });
-}
+/** Kept here for the screens that already import it from the transport. */
+export { keepInScraps };
 
 export const NO_ENGINE = 'Recording and playback work in the iPhone and Mac app, not in this preview.';
 /** What any screen that needs the microphone says when it's been refused. */
@@ -131,6 +126,11 @@ export interface Transport {
   /** Records over `range` of a track to replace that stretch, starting a little before it and stopping just after. */
   recordPunch(trackId: string, range: PunchRange): Promise<void>;
   stop(): Promise<void>;
+  /**
+   * Stop, for leaving the song: a recording stops and is saved, but the song or a take playing (or
+   * paused from the lock screen) is left to go on without the screen (src/state/carried.ts).
+   */
+  leave(): Promise<void>;
 }
 
 export function useTransport(args: {
@@ -173,20 +173,23 @@ export function useTransport(args: {
   const latest = useRef({ song, storage, settings, change, mode, practice, levels, mono, comparing });
   latest.current = { song, storage, settings, change, mode, practice, levels, mono, comparing };
   const target = useRef<Target | null>(null);
-  /**
-   * The song as the engine plays it: its mix (plugin settings files made absolute), song reverb and whole
-   * mix, with the mix or a reference silenced while comparing them (src/core/reference.ts).
-   */
-  const soundOf = (s: Song): { mix: NativeMix[]; songReverb: NativeSongReverb; wholeMix: NativeWholeMix } => {
-    const { mix, songReverb, wholeMix } = comparedSound(s, { mix: mixOf(s, latest.current.levels), songReverb: nativeSongReverb(s), wholeMix: nativeWholeMix(s, 'mix') }, latest.current.comparing);
-    return { mix: latest.current.storage ? engineMix(s, mix, latest.current.storage) : mix, songReverb, wholeMix };
-  };
+  /** The song as the engine plays it (src/state/playback.ts `soundOf`). */
+  const soundOf = (s: Song): { mix: NativeMix[]; songReverb: NativeSongReverb; wholeMix: NativeWholeMix } =>
+    engineSound(s, latest.current.levels, latest.current.storage, latest.current.comparing);
   const mixWithPaths = (s: Song): NativeMix[] => soundOf(s).mix;
   /** Waits for the levels the song's dips need, so a Play straight after turning one down under another isn't without them. */
   const readLevels = async (s: Song) => {
     latest.current.levels = await duckLevels(s, latest.current.storage);
   };
   const playing = useRef<Playing | null>(null);
+  /** The recording `playing` is, while a take or a scrap plays on its own. */
+  const playingOne = useRef<OneRecording | null>(null);
+  /** This screen, as src/state/engineOwner.ts and the lock screen know it. */
+  const owner = useRef({}).current;
+  /** What was paused from the lock screen, to go on from there. */
+  const paused = useRef<{ what: Extract<Playing, { kind: 'song' | 'take' }>; one: OneRecording | null; at: number } | null>(null);
+  /** Set while the lock screen's Pause stops the engine, so stopping leaves the lock screen showing it. */
+  const pausing = useRef(false);
   /** The stop in flight, if one is: everything that stops waits for the same one. */
   const stopOp = useRef<Promise<void> | null>(null);
   /** One Play or Record starting at a time, which Stop calls off (src/core/starting.ts). */
@@ -208,25 +211,20 @@ export function useTransport(args: {
   /** Loads clips into the engine unless they're what it already holds. */
   const load = useCallback(
     async (clips: (ScheduledClip & { path?: string })[], mix: NativeMix[], songReverb: NativeSongReverb, wholeMix: NativeWholeMix) => {
-      const { song: s, storage: st } = latest.current;
-      if (!engine || !s || !st) return;
-      // A clip's file is in the song's folder unless it gives its own absolute `path` (a scrap's recording).
-      const native: NativeClip[] = clips.map((c) => ({ ...c, path: c.path ?? st.library.path(s.id, c.file) }));
-      // The tracks too, not only the clips: the engine makes a track's effects when it loads it, so a
-      // new track with no clips yet (armed to record onto, its reverb on) needs a load of its own.
-      const key = JSON.stringify({ native, tracks: mix.map((m) => m.trackId) });
-      if (engineHolds(key)) {
-        await engine.setMix(mix, songReverb, wholeMix);
-        return;
-      }
-      for (const path of new Set(native.map((c) => c.path))) await st.ensureDownloaded(path);
-      await ensurePluginStates(mix, st);
-      engineLoaded(null);
-      await engine.load(native, mix, songReverb, wholeMix);
-      engineLoaded(key);
+      if (!engine) return;
+      await loadClips(engine, latest.current.song, latest.current.storage, clips, mix, songReverb, wholeMix);
     },
     [engine],
   );
+
+  /** Shows what is playing (or paused) on the lock screen, with this screen answering its buttons. */
+  const showPlaying = (what: Extract<Playing, { kind: 'song' | 'take' }>, one: OneRecording | null, at: number, on: boolean) => {
+    const s = latest.current.song;
+    if (!s) return;
+    const length = what.kind === 'song' ? songLength(s) : what.until;
+    const speed = playbackSpeed(latest.current.practice, what.kind).rate;
+    showNowPlaying(owner, controls.current, nowPlayingOf({ source: songSource(s), what, label: one?.label, at, length, speed, playing: on, carried: false }));
+  };
 
   /**
    * Turns a loop recording into one take per pass (`splitPasses`), each cut out of the recording by
@@ -373,17 +371,29 @@ export function useTransport(args: {
     if (stopOp.current) return stopOp.current;
     const op = (async () => {
       try {
-        const result = await engine.stop();
+        // Another screen started what the engine has now (src/state/engineOwner.ts): only forget ours.
+        const mine = ownsEngine(owner);
+        const result = mine ? await engine.stop() : null;
         // Whatever plays next isn't the loop, and isn't in mono: the engine is the whole app's.
-        await engine.setSweepLoop(0, 0);
-        await engine.setMono(false);
+        if (mine) {
+          await engine.setSweepLoop(0, 0);
+          await engine.setMono(false);
+        }
         const t = target.current;
-        const what = playing.current;
+        const what = mine ? playing.current : null;
+        const ran = !!(t || playing.current);
         const p = engine.position();
         const marked = pendingMarks.current;
         pendingMarks.current = [];
         target.current = null;
         playing.current = null;
+        playingOne.current = null;
+        // The lock screen's Pause stops through here, and goes on showing what it paused; so does a
+        // start from there, which stops first with nothing running.
+        if (ran && !pausing.current) {
+          paused.current = null;
+          clearNowPlaying(owner);
+        }
         if (result) setSaving(true);
         setMarksMade(0);
         setMode('stopped');
@@ -409,7 +419,7 @@ export function useTransport(args: {
     });
     stopOp.current = op;
     return op;
-  }, [engine, settle, setPosition]);
+  }, [engine, owner, settle, setPosition]);
 
   /**
    * Stop, as the screen asks for it. A Play or Record still starting (waiting on a file from iCloud,
@@ -421,19 +431,24 @@ export function useTransport(args: {
     await halt();
   }, [gate, halt]);
 
-  /**
-   * Sets the engine's speed for what is about to play (`playbackSpeed`), and Hear in mono, which only
-   * the song played back hears: a take, the click and a recording stay as they are.
-   */
+  /** Sets the engine's speed and Hear in mono for what is about to play (src/state/playback.ts `setSpeedFor`). */
   const speedFor = useCallback(
     async (what: 'song' | 'take' | 'click' | 'record') => {
       if (!engine) return;
-      const { rate, cents } = playbackSpeed(latest.current.practice, what);
-      await engine.setSpeed(rate, cents);
-      await engine.setMono(what === 'song' && latest.current.mono);
+      await setSpeedFor(engine, latest.current.practice, latest.current.mono, what);
     },
     [engine],
   );
+
+  /**
+   * Readies the engine for a recording or the click, which the lock screen doesn't show: a song paused
+   * there is let go of, so its Play can't stop the recording.
+   */
+  const beginOther = () => {
+    paused.current = null;
+    clearNowPlaying(owner);
+    takeEngine(owner);
+  };
 
   const ensureMicrophone = useCallback(async (): Promise<boolean> => {
     if (!engine) return false;
@@ -444,82 +459,67 @@ export function useTransport(args: {
 
   const playSong = useCallback(
     (from?: number, loop?: Section | null) => begin(async (gone) => {
-      const { settings: set } = latest.current;
+      const { storage: st, settings: set, practice: pr, mono: mo, comparing: cmp } = latest.current;
       if (!engine || !latest.current.song) return setMessage(NO_ENGINE);
       try {
         await halt();
         // Read after the stop: a recording it saved is in the song now, and the playhead is back where it started.
         const s = songNow();
         if (!s || gone()) return;
-        const schedule = scheduleOf(s);
-        await readLevels(s);
-        const sound = soundOf(s);
-        await load(schedule, sound.mix, sound.songReverb, sound.wholeMix);
-        if (gone()) return;
-        if (loop && loopLength(loop) > 0) {
-          const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: 0, metronome: set.metronome });
-          playing.current = { kind: 'song', loop };
-          await engine.setClickVolume(set.clickVolume);
-          await speedFor('song');
-          await engine.setSweepLoop(loop.start, loopLength(loop));
-          await engine.play(startAt, clicks, await lateFor(mixWithPaths(s), withFades(loopSegments(schedule, loop), schedule), schedule));
-          if (gone()) return void (await halt());
-          setPosition(loop.start);
-          setLooping(loop);
-          setPass(1);
-          setMode('playing');
-          return;
-        }
-        const start = from ?? positionNow.current;
-        const at = start >= songLength(s) - 0.05 ? 0 : start;
-        const { clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, from: at, until: songLength(s), countInBars: 0, metronome: set.metronome });
-        playing.current = { kind: 'song', loop: null };
-        await engine.setClickVolume(set.clickVolume);
-        await speedFor('song');
-        await engine.play(at, clicks, await lateFor(mixWithPaths(s), withFades(songSegments(schedule), schedule), schedule));
+        paused.current = null;
+        const what: Extract<Playing, { kind: 'song' }> = { kind: 'song', loop: loop && loopLength(loop) > 0 ? loop : null };
+        playing.current = what;
+        const at = await startSong(engine, owner, { song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, from ?? positionNow.current, what.loop);
         if (gone()) return void (await halt());
         setPosition(at);
+        if (what.loop) {
+          setLooping(what.loop);
+          setPass(1);
+        }
         setMode('playing');
+        showPlaying(what, null, at, true);
       } catch (e) {
         playing.current = null;
         setMessage(failureText("Couldn't play the song.", e));
       }
     }),
-    [begin, engine, halt, load, setPosition, speedFor],
+    [begin, engine, halt, owner, setPosition],
   );
 
   /** Plays one recording on its own: a take (in the song's folder), or a scrap (at its own `path`). */
   const playOne = useCallback(
-    (what: { id: string; name: string; duration: number; file: string; path?: string }, from: number) => begin(async (gone) => {
+    (what: OneRecording, from: number) => begin(async (gone) => {
+      const { storage: st, practice: pr } = latest.current;
       if (!engine) return setMessage(NO_ENGINE);
       try {
         await halt();
         if (gone()) return;
-        await load([{ trackId: 'take', file: what.file, path: what.path, start: 0, offset: 0, length: what.duration, fadeIn: 0, fadeOut: 0 }], [{ trackId: 'take', gain: 1, pan: 0 }], NO_SONG_REVERB, NO_WHOLE_MIX);
-        if (gone()) return;
-        playing.current = { kind: 'take', takeId: what.id, until: what.duration };
-        const at = Math.min(Math.max(0, from), Math.max(0, what.duration - 0.05));
-        await speedFor('take');
-        await engine.play(at, [], [{ clip: 0, at: 0, offset: 0, length: what.duration }]);
+        paused.current = null;
+        const kind: Extract<Playing, { kind: 'take' }> = { kind: 'take', takeId: what.id, until: what.duration };
+        playing.current = kind;
+        playingOne.current = what;
+        const at = await startOne(engine, owner, { song: latest.current.song, storage: st, practice: pr }, what, from);
         if (gone()) return void (await halt());
         setPlayingTakeId(what.id);
         setTakePosition(at);
         setMode('playing');
+        showPlaying(kind, what, at, true);
       } catch (e) {
         playing.current = null;
+        playingOne.current = null;
         setMessage(failureText(`Couldn't play ${what.name}.`, e));
       }
     }),
-    [begin, engine, halt, load, speedFor],
+    [begin, engine, halt, owner],
   );
 
-  const playTake = useCallback((take: Take, from = 0) => playOne(take, from), [playOne]);
+  const playTake = useCallback((take: Take, from = 0) => playOne({ ...take, label: take.name }, from), [playOne]);
 
   const playScrap = useCallback(
     async (scrap: Scrap) => {
       const st = latest.current.storage;
       if (!scrap.audio || !st) return;
-      await playOne({ id: scrap.id, name: 'the recording', duration: scrap.duration, file: scrap.audio, path: st.library.scrapPath(scrap.audio) }, 0);
+      await playOne({ id: scrap.id, name: 'the recording', duration: scrap.duration, file: scrap.audio, path: st.library.scrapPath(scrap.audio), label: 'A recording from Scraps' }, 0);
     },
     [playOne],
   );
@@ -532,6 +532,7 @@ export function useTransport(args: {
     try {
       await halt();
       if (gone()) return;
+      beginOther();
       await load([], [], NO_SONG_REVERB, NO_WHOLE_MIX);
       if (gone()) return;
       playing.current = { kind: 'click', until: PRACTICE_MINUTES * 60 };
@@ -552,6 +553,7 @@ export function useTransport(args: {
     try {
       await halt();
       if (gone() || !(await ensureMicrophone()) || gone()) return;
+      beginOther();
       await load([], [], NO_SONG_REVERB, NO_WHOLE_MIX);
       if (gone()) return;
       target.current = { kind: 'take', from: positionNow.current };
@@ -578,6 +580,7 @@ export function useTransport(args: {
         // Read after the stop: a layer it just saved plays under this one, and the playhead is back where that one started.
         const s = songNow();
         if (!s) return;
+        beginOther();
         // Drums go on past the end of the song, so a layer that runs on still has a beat under it (src/core/drums.ts).
         const schedule = scheduleOf(loop ? s : drumsRunOn(s));
         await readLevels(s);
@@ -643,6 +646,7 @@ export function useTransport(args: {
         if (gone() || !(await ensureMicrophone()) || gone()) return;
         const s = songNow();
         if (!s) return;
+        beginOther();
         const schedule = scheduleOf(s);
         await readLevels(s);
         const sound = soundOf(s);
@@ -699,7 +703,7 @@ export function useTransport(args: {
         setPosition(at.time);
         setPass(at.pass);
         // The engine was handed `loopPasses` passes; stop once they've all played.
-        if (p > loop.start + loopPasses(loop) * loopLength(loop) + 0.3) void halt();
+        if (what && playbackOver(what, p, 0)) void halt();
         return;
       }
       // While a take records on its own this is the take's clock (the Takes tab shows it, and the lyrics
@@ -709,9 +713,7 @@ export function useTransport(args: {
       if (mode === 'recording' && t?.kind === 'punch' && p > t.range.end + PUNCH_TAIL) void halt();
       if (what?.kind === 'take') setTakePosition(p);
       const { song: s } = latest.current;
-      if (mode === 'playing' && what?.kind === 'song' && s && p > songLength(s) + 0.3) void halt();
-      if (mode === 'playing' && what?.kind === 'take' && p > what.until + 0.2) void halt();
-      if (mode === 'playing' && what?.kind === 'click' && p > what.until) void halt();
+      if (mode === 'playing' && what && (what.kind !== 'song' || s) && playbackOver(what, p, s ? songLength(s) : 0)) void halt();
     }, 50);
     return () => clearInterval(id);
   }, [engine, mode, halt, setPosition]);
@@ -722,15 +724,18 @@ export function useTransport(args: {
     if (!engine || mode !== 'playing' || (what?.kind !== 'song' && what?.kind !== 'take')) return;
     const { rate, cents } = playbackSpeed(practice, what.kind);
     void engine.setSpeed(rate, cents);
-  }, [engine, mode, practice]);
+    // The lock screen's clock runs at the new speed from here.
+    updateNowPlaying(owner, { rate, at: placeOf(what, engine.position()) }, true);
+  }, [engine, mode, owner, practice]);
 
   // Hear in mono reaches the engine while the song plays, and is let go once it stops, since the engine
   // is the whole app's and nothing else that plays sets it.
   useEffect(() => {
     if (!engine) return;
-    if (mode === 'stopped') void engine.setMono(false).catch(() => {});
+    // Not over a song still playing from a screen that was closed (src/state/carried.ts).
+    if (mode === 'stopped' && ownsEngine(owner)) void engine.setMono(false).catch(() => {});
     else if (mode === 'playing' && playing.current?.kind === 'song') void engine.setMono(mono).catch(() => {});
-  }, [engine, mode, mono]);
+  }, [engine, mode, mono, owner]);
 
   // A click volume change reaches the engine while it plays.
   useEffect(() => {
@@ -763,7 +768,9 @@ export function useTransport(args: {
       const recording = latest.current.mode === 'recording';
       // Said before stopping, so that a recording that then fails to save says so instead.
       setMessage(stoppedMessage(e.reason, recording));
-      void halt();
+      // The song or a take is held paused, to go on from the lock screen once the call is over.
+      if (carriesOn(latest.current.mode, playing.current)) void controls.current.pause();
+      else void halt();
     });
     return () => {
       a.remove();
@@ -771,10 +778,126 @@ export function useTransport(args: {
     };
   }, [engine, halt]);
 
-  // Leaving the song stops the engine (and saves a recording in progress).
+  // ==== The lock screen, and leaving the song ====
+
+  // What the lock screen's buttons do while this screen plays, or holds what it paused.
+  const controls = useRef<PlaybackControls>(null!);
+  const api = useRef({ playSong, playOne, stop });
+  api.current = { playSong, playOne, stop };
+  controls.current ??= {
+    at: () => {
+      const what = playing.current;
+      if (latest.current.mode === 'playing' && what && engine) return placeOf(what, engine.position());
+      return paused.current?.at ?? 0;
+    },
+    pause: async () => {
+      const what = playing.current;
+      if (!engine || latest.current.mode !== 'playing' || !what || what.kind === 'click') return;
+      const one = playingOne.current;
+      const at = placeOf(what, engine.position());
+      pausing.current = true;
+      try {
+        await api.current.stop();
+      } finally {
+        pausing.current = false;
+      }
+      paused.current = { what, one, at };
+      showPlaying(what, one, at, false);
+    },
+    play: async () => {
+      const p = paused.current;
+      if (!p || latest.current.mode !== 'stopped') return;
+      if (p.what.kind === 'take' && p.one) await api.current.playOne(p.one, p.at);
+      else if (p.what.kind === 'song') await api.current.playSong(p.at, p.what.loop);
+    },
+    seek: async (to: number) => {
+      const what = playing.current;
+      if (latest.current.mode === 'playing' && what?.kind === 'song') return api.current.playSong(to);
+      if (latest.current.mode === 'playing' && what?.kind === 'take' && playingOne.current) return api.current.playOne(playingOne.current, to);
+      const p = paused.current;
+      if (!p || latest.current.mode !== 'stopped') return;
+      paused.current = { ...p, at: to };
+      if (p.what.kind === 'song') setPosition(to);
+      showPlaying(p.what, p.one, to, false);
+    },
+    stop: async () => {
+      paused.current = null;
+      clearNowPlaying(owner);
+      if (latest.current.mode !== 'stopped') await api.current.stop();
+    },
+  };
+
+  // Another screen started something (src/state/engineOwner.ts): this one stops showing what it had.
+  useEffect(
+    () =>
+      onEngineTaken(owner, () => {
+        paused.current = null;
+        clearNowPlaying(owner);
+        void api.current.stop();
+      }),
+    [owner],
+  );
+
+  // Opening a song still playing from when its screen was closed takes it back, playing or paused.
+  const songId = song?.id;
+  useEffect(() => {
+    if (!engine || !songId) return;
+    const h = takeBack((key) => key === `song:${songId}`);
+    if (!h) return;
+    takeEngine(owner);
+    setPractice(h.practice);
+    setMono(h.mono);
+    setComparing(h.comparing);
+    latest.current = { ...latest.current, practice: h.practice, mono: h.mono, comparing: h.comparing };
+    if (!h.playing) {
+      paused.current = { what: h.what, one: h.one, at: h.at };
+      if (h.what.kind === 'song') setPosition(h.at);
+      showPlaying(h.what, h.one, h.at, false);
+      return;
+    }
+    playing.current = h.what;
+    playingOne.current = h.one;
+    if (h.what.kind === 'take') {
+      setPlayingTakeId(h.what.takeId);
+      setTakePosition(h.at);
+    } else {
+      setPosition(h.at);
+      if (h.what.loop) {
+        setLooping(h.what.loop);
+        setPass(Math.max(1, loopTime(engine.position(), h.what.loop).pass));
+      }
+    }
+    setMode('playing');
+    showPlaying(h.what, h.one, h.at, true);
+    // Once per song opened; the rest of what it reads is the handoff's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, songId]);
+
+  // Leaving the song: the song or a take playing (or paused from the lock screen) goes on without this
+  // screen (src/state/carried.ts); anything else stops, and a recording in progress is saved.
   const stopRef = useRef(stop);
   stopRef.current = stop;
-  useEffect(() => () => void stopRef.current(), []);
+  useEffect(
+    () => () => {
+      const { song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, mode: m } = latest.current;
+      const what = playing.current;
+      const held = paused.current;
+      if (!ownsEngine(owner)) return clearNowPlaying(owner);
+      if (s && what && what.kind !== 'click' && carriesOn(m, what)) {
+        const at = placeOf(what, SongAudio?.position() ?? 0);
+        clearNowPlaying(owner);
+        carryOn({ source: songSource(s), song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, what, one: playingOne.current, playing: true, at });
+        return;
+      }
+      if (s && held && m === 'stopped') {
+        clearNowPlaying(owner);
+        carryOn({ source: songSource(s), song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, what: held.what, one: held.one, playing: false, at: held.at });
+        return;
+      }
+      void stopRef.current().then(() => letGoOfEngine(owner));
+    },
+    [owner],
+  );
 
   return {
     mode,
@@ -815,5 +938,9 @@ export function useTransport(args: {
     recordLayer,
     recordPunch,
     stop,
+    leave: async () => {
+      if (carriesOn(latest.current.mode, playing.current) || (latest.current.mode === 'stopped' && paused.current)) return;
+      await stop();
+    },
   };
 }

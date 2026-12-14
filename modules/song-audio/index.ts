@@ -5,6 +5,7 @@ import type { MasterPlan, MixMeasure } from '../../src/core/mixdown';
 import type { NativePlugin, PluginInfo } from '../../src/core/plugins';
 import type { NativeSongReverb } from '../../src/core/songReverb';
 import type { NativeWholeMix } from '../../src/core/wholeMix';
+import type { NowPlayingInfo } from '../../src/core/nowPlaying';
 
 /** modules/song-audio/ios/SongAudioModule.swift. Null where it isn't built in (the web preview). */
 
@@ -238,6 +239,13 @@ export interface SongAudioNative {
   /** The words heard in an audio file, recognized on the device only (it refuses where that can't be done). */
   transcribe(path: string): Promise<NativeWord[]>;
   stop(): Promise<FinishedRecording | null>;
+  /**
+   * What the lock screen, Control Center and AirPods show (src/core/nowPlaying.ts `nowPlayingInfo`),
+   * with their buttons turned on; their presses come back as `onRemote`.
+   */
+  setNowPlaying(info: NowPlayingInfo): Promise<void>;
+  /** Takes it off the lock screen and turns its buttons off. */
+  clearNowPlaying(): Promise<void>;
   position(): number;
   isRunning(): boolean;
   duration(path: string): Promise<number>;
@@ -255,7 +263,15 @@ export interface SongAudioNative {
   addListener(event: 'onPlugin', listener: (e: { trackId: string; pluginId: string; reason: string | null }) => void): { remove(): void };
   /** The Play/Stop button in a plugin's controls sheet was tapped (`showPlugin`). */
   addListener(event: 'onPluginSheet', listener: (e: { action: 'play' | 'stop' }) => void): { remove(): void };
+  /** A button on the lock screen, in Control Center or on headphones was pressed (`setNowPlaying`). */
+  addListener(event: 'onRemote', listener: (e: RemoteCommand) => void): { remove(): void };
 }
+
+/**
+ * A lock screen press: Play, Pause, the play/pause toggle (headphones), Back or Forward by `by`
+ * seconds (negative is back), or the bar dragged to `to` seconds.
+ */
+export type RemoteCommand = { command: 'play' | 'pause' | 'toggle' } | { command: 'skip'; by: number } | { command: 'seek'; to: number };
 
 /**
  * Each track's loudest sample since the last report (by track id) and the whole mix's, 0 to 1, about

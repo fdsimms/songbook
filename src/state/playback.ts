@@ -1,0 +1,167 @@
+import { SongAudio, type NativeClip, type NativeMix } from '../../modules/song-audio';
+import type { Levels } from '../core/duck';
+import { loopClicks, loopLength, loopSegments, songSegments, withFades } from '../core/loop';
+import { comparedSound, type Comparing } from '../core/reference';
+import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
+import { playbackSpeed, type Practice } from '../core/speed';
+import { clicksFor, mixOf, scheduleOf, songLength, type ScheduledClip } from '../core/timeline';
+import { newScrap } from '../core/scraps';
+import type { Section, Settings, Song } from '../core/types';
+import { NO_WHOLE_MIX, nativeWholeMix, type NativeWholeMix } from '../core/wholeMix';
+import { engineHolds, engineLoaded } from './engineLoad';
+import { takeEngine } from './engineOwner';
+import { duckLevels } from './levels';
+import { engineMix, ensurePluginStates, lateFor } from './plugins';
+import type { Storage } from './storage';
+
+/**
+ * Playing a song or one recording on the engine: the steps the song screen's transport
+ * (src/state/useTransport.ts) takes to start playback, shared with the player that carries a song on
+ * after its screen is closed (src/state/carried.ts), so both play a song the same way.
+ */
+
+type Engine = NonNullable<typeof SongAudio>;
+
+/**
+ * Saves a finished recording as a scrap in the rummage bin. For a recording no screen claims (one
+ * started elsewhere), so nothing that went through the microphone is dropped.
+ */
+export async function keepInScraps(storage: Storage, result: { path: string; duration: number }): Promise<void> {
+  const scrap = newScrap('', [], new Date());
+  const file = await storage.library.importScrapRecording(scrap.id, result.path);
+  await storage.library.saveScrap({ ...scrap, audio: file, duration: result.duration });
+}
+
+
+/**
+ * Takes the engine for `owner` and stops whatever it runs for someone else (a song playing on from a
+ * closed screen), so what starts next starts clean. A recording it hands back is kept in Scraps.
+ */
+async function takeEngineClean(engine: Engine, owner: object, storage: Storage | null): Promise<void> {
+  takeEngine(owner);
+  if (!engine.isRunning()) return;
+  const result = await engine.stop().catch(() => null);
+  if (result && storage) await keepInScraps(storage, result).catch(() => undefined);
+}
+
+/** One recording played on its own: a take (in the song's folder), or a scrap (at its own `path`). */
+export interface OneRecording {
+  id: string;
+  name: string;
+  duration: number;
+  file: string;
+  path?: string;
+  /** What the lock screen calls it: the take's name. */
+  label: string;
+}
+
+/** What playing a song depends on besides the song: none of it is saved with the song. */
+export interface PlaybackSetup {
+  song: Song;
+  storage: Storage | null;
+  settings: Settings;
+  practice: Practice;
+  mono: boolean;
+  comparing: Comparing | null;
+}
+
+/**
+ * The song as the engine plays it: its mix (plugin settings files made absolute), song reverb and whole
+ * mix, with the mix or a reference silenced while comparing them (src/core/reference.ts).
+ */
+export function soundOf(
+  s: Song,
+  levels: Levels,
+  storage: Storage | null,
+  comparing: Comparing | null,
+): { mix: NativeMix[]; songReverb: NativeSongReverb; wholeMix: NativeWholeMix } {
+  const { mix, songReverb, wholeMix } = comparedSound(s, { mix: mixOf(s, levels), songReverb: nativeSongReverb(s), wholeMix: nativeWholeMix(s, 'mix') }, comparing);
+  return { mix: storage ? engineMix(s, mix, storage) : mix, songReverb, wholeMix };
+}
+
+/** Loads clips into the engine unless they're what it already holds. */
+export async function loadClips(
+  engine: Engine,
+  s: Song | null,
+  st: Storage | null,
+  clips: (ScheduledClip & { path?: string })[],
+  mix: NativeMix[],
+  songReverb: NativeSongReverb,
+  wholeMix: NativeWholeMix,
+): Promise<void> {
+  // A clip's file is in the song's folder unless it gives its own absolute `path` (a scrap's recording),
+  // which needs no song.
+  if (!st || (!s && clips.some((c) => !c.path))) return;
+  const native: NativeClip[] = clips.map((c) => ({ ...c, path: c.path ?? (s ? st.library.path(s.id, c.file) : c.file) }));
+  // The tracks too, not only the clips: the engine makes a track's effects when it loads it, so a
+  // new track with no clips yet (armed to record onto, its reverb on) needs a load of its own.
+  const key = JSON.stringify({ native, tracks: mix.map((m) => m.trackId) });
+  if (engineHolds(key)) {
+    await engine.setMix(mix, songReverb, wholeMix);
+    return;
+  }
+  for (const path of new Set(native.map((c) => c.path))) await st.ensureDownloaded(path);
+  await ensurePluginStates(mix, st);
+  engineLoaded(null);
+  await engine.load(native, mix, songReverb, wholeMix);
+  engineLoaded(key);
+}
+
+/**
+ * Sets the engine's speed for what is about to play (`playbackSpeed`), and Hear in mono, which only
+ * the song played back hears: a take, the click and a recording stay as they are.
+ */
+export async function setSpeedFor(engine: Engine, practice: Practice, mono: boolean, what: 'song' | 'take' | 'click' | 'record'): Promise<void> {
+  const { rate, cents } = playbackSpeed(practice, what);
+  await engine.setSpeed(rate, cents);
+  await engine.setMono(what === 'song' && mono);
+}
+
+/**
+ * Plays the song from `from`, or round and round `loop`, for `owner` (src/state/engineOwner.ts).
+ * Resolves to where it started: `from`, the start when `from` is at the end, or the loop's start.
+ */
+export async function startSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null): Promise<number> {
+  const { song: s, storage, settings: set } = setup;
+  await takeEngineClean(engine, owner, storage);
+  const schedule = scheduleOf(s);
+  // Read now, so a Play straight after turning one track down under another isn't without its dips.
+  const sound = soundOf(s, await duckLevels(s, storage), storage, setup.comparing);
+  await loadClips(engine, s, storage, schedule, sound.mix, sound.songReverb, sound.wholeMix);
+  await engine.setClickVolume(set.clickVolume);
+  await setSpeedFor(engine, setup.practice, setup.mono, 'song');
+  if (loop && loopLength(loop) > 0) {
+    const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: 0, metronome: set.metronome });
+    await engine.setSweepLoop(loop.start, loopLength(loop));
+    await engine.play(startAt, clicks, await lateFor(sound.mix, withFades(loopSegments(schedule, loop), schedule), schedule));
+    return loop.start;
+  }
+  const at = from >= songLength(s) - 0.05 ? 0 : Math.max(0, from);
+  const { clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, from: at, until: songLength(s), countInBars: 0, metronome: set.metronome });
+  await engine.play(at, clicks, await lateFor(sound.mix, withFades(songSegments(schedule), schedule), schedule));
+  return at;
+}
+
+/** Plays one recording on its own from `from` seconds in, for `owner`. Resolves to where it started. */
+export async function startOne(
+  engine: Engine,
+  owner: object,
+  setup: { song: Song | null; storage: Storage | null; practice: Practice },
+  what: OneRecording,
+  from: number,
+): Promise<number> {
+  await takeEngineClean(engine, owner, setup.storage);
+  await loadClips(
+    engine,
+    setup.song,
+    setup.storage,
+    [{ trackId: 'take', file: what.file, path: what.path, start: 0, offset: 0, length: what.duration, fadeIn: 0, fadeOut: 0 }],
+    [{ trackId: 'take', gain: 1, pan: 0 }],
+    NO_SONG_REVERB,
+    NO_WHOLE_MIX,
+  );
+  const at = Math.min(Math.max(0, from), Math.max(0, what.duration - 0.05));
+  await setSpeedFor(engine, setup.practice, false, 'take');
+  await engine.play(at, [], [{ clip: 0, at: 0, offset: 0, length: what.duration }]);
+  return at;
+}

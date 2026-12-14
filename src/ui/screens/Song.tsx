@@ -48,10 +48,10 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
     wasFocused.current = focused;
   }, [focused, reload]);
   const transport = useTransport({ song, change, storage, settings });
-  // Leaving stops the transport, and a recording that just stopped is put in the song before anything
-  // decides the song was never touched.
-  const stopNow = useRef(transport.stop);
-  stopNow.current = transport.stop;
+  // Leaving stops a recording, which is put in the song before anything decides the song was never
+  // touched. The song or a take playing goes on (src/state/carried.ts).
+  const stopNow = useRef(transport.leave);
+  stopNow.current = transport.leave;
   const settled = useCallback(async () => {
     await stopNow.current();
     return flush();
@@ -125,8 +125,10 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
     ]);
   }
 
-  // Leaving mid-recording would cut the take short; stop first.
-  const lock = <Stack.Screen options={{ gestureEnabled: !busy }} />;
+  // Leaving mid-recording would cut the take short, and leaving while a take is still being saved would
+  // leave a song that looks untouched; stop first. Playing goes on after leaving (src/state/carried.ts).
+  const locked = transport.busy && transport.mode !== 'playing';
+  const lock = <Stack.Screen options={{ gestureEnabled: !locked }} />;
   const actions = song ? (
     <>
       <HeaderButton icon="arrow.uturn.backward" label="Undo" onBand disabled={busy || !canUndo} onPress={undo} fallback="↶" />
@@ -147,7 +149,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
     </>
   ) : null;
   const band = (tabs?: React.ReactNode) => (
-    <ColorBand slim={slimBand} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} actions={actions} lockBack={busy}>
+    <ColorBand slim={slimBand} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} actions={actions} lockBack={locked}>
       {tabs}
     </ColorBand>
   );

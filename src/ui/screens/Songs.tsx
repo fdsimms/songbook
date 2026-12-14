@@ -14,6 +14,8 @@ import { InboxCard } from '../InboxCard';
 import { skippedMessage, splitPicked } from '../../core/pickedAudio';
 import { canPickAudioFiles, importToInbox, pickAudioFiles } from '../../state/pickAudio';
 import { LatestSongCard } from '../LatestSongCard';
+import { NowPlayingBar } from '../NowPlayingBar';
+import { songSource, useNowPlaying } from '../../state/nowPlaying';
 import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { initialOf, SongTile } from '../SongTile';
 import { STATUS_PLURAL, StatusBadge } from '../StatusBadge';
@@ -58,7 +60,8 @@ export function Songs() {
   const [inboxKey, setInboxKey] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
   const focused = useIsFocused();
-  const player = useFilePlayer(focused);
+  // A song still playing from its closed screen has its bar above the two buttons.
+  const carried = !!useNowPlaying()?.carried;
 
   // The Originals and Covers choice is offered once there's a cover; with none, it would only ever show everything.
   const anyCover = songs.some((s) => s.kind === 'cover');
@@ -71,6 +74,10 @@ export function Songs() {
       ),
     [songs, settings.songSort, filter, kindShown, query],
   );
+  // The newest song's latest take, played from its card; the card takes it back when shown again.
+  const first = shown[0]?.song;
+  const latestKey = first?.latestTake ? `latest:${first.id}:${first.latestTake.file}` : null;
+  const player = useFilePlayer(focused, (key) => key === latestKey);
 
   useKeyCommands(
     [
@@ -138,7 +145,7 @@ export function Songs() {
         data={shown}
         keyExtractor={(m) => m.song.id}
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 + insets.bottom, gap: space.sm, maxWidth: 760, width: '100%', alignSelf: 'center' }}
+        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 + (carried ? 72 : 0) + insets.bottom, gap: space.sm, maxWidth: 760, width: '100%', alignSelf: 'center' }}
         ListHeaderComponent={
           <View style={{ gap: space.md, paddingTop: space.xs, paddingBottom: space.sm }}>
             <BigTitle large>Songs</BigTitle>
@@ -166,9 +173,9 @@ export function Songs() {
               song={item.song}
               line={item.line}
               storage={storage}
-              playing={player.playingKey === item.song.id}
+              playing={player.playingKey === latestKey}
               position={player.position}
-              onPlay={(path, duration) => void player.play(item.song.id, path, duration)}
+              onPlay={(path, duration) => void player.play({ source: { ...songSource(item.song), key: latestKey! }, path, duration, label: 'Latest take' })}
               onStop={() => void player.stop()}
               onPress={() => open(item.song.id)}
             />
@@ -187,8 +194,14 @@ export function Songs() {
           paddingTop: space.md,
           paddingBottom: Math.max(insets.bottom, space.md),
           backgroundColor: c.bg,
+          gap: space.md,
         }}
       >
+        {carried ? (
+          <View style={{ maxWidth: 760, width: '100%', alignSelf: 'center' }}>
+            <NowPlayingBar />
+          </View>
+        ) : null}
         <View style={{ flexDirection: 'row', gap: space.md, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
           <BarButton title="New song" icon="square.and.pencil" fallback="✎" onPress={() => void start()} disabled={!storage || busy} style={{ flex: 1 }} />
           {canPickAudioFiles && storage?.inboxRoot ? <BarButton title="Import audio" onPress={() => void importAudio()} disabled={busy} style={{ flex: 1 }} /> : null}

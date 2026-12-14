@@ -6,6 +6,7 @@ import React from 'react';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppProvider } from '../state/AppState';
 import { useRecordRequests } from '../state/useRecordRequests';
+import { NowPlayingDock } from '../ui/NowPlayingBar';
 import { useColors, useIsDark } from '../ui/theme';
 
 /**
@@ -24,7 +25,8 @@ function RecordRequests() {
 /**
  * The screens, in a native stack: the song list, a song, the rummage bin, settings, albums and
  * setlists, an album, a setlist, the performance view and ear training. Each draws its own top (src/ui/ScreenHeader.tsx), so the stack's
- * bar is hidden, except over Add to a song, which opens as a sheet.
+ * bar is hidden, except over Add to a song, which opens as a sheet. A song still playing from a closed
+ * screen shows in a bar under them (src/ui/NowPlayingBar.tsx).
  */
 function Screens() {
   const c = useColors();
@@ -36,29 +38,31 @@ function Screens() {
     <>
       <StatusBar style={dark ? 'light' : 'dark'} />
       <RecordRequests />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          headerTintColor: c.accent,
-          headerTitleStyle: { color: c.ink },
-          headerStyle: { backgroundColor: c.bg },
-          headerShadowVisible: false,
-          contentStyle: { backgroundColor: c.bg, paddingLeft: insets.left, paddingRight: insets.right },
-        }}
-      >
-        <Stack.Screen name="index" />
-        <Stack.Screen name="song/[id]" />
-        <Stack.Screen name="scraps" />
-        <Stack.Screen name="settings" />
-        <Stack.Screen name="font" />
-        <Stack.Screen name="deleted" />
-        <Stack.Screen name="import" options={{ title: 'Add to a song', presentation: 'modal', headerShown: true }} />
-        <Stack.Screen name="setlists" />
-        <Stack.Screen name="album/[id]" />
-        <Stack.Screen name="setlist/[id]" />
-        <Stack.Screen name="perform/[id]" />
-        <Stack.Screen name="ear" />
-      </Stack>
+      <NowPlayingDock>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            headerTintColor: c.accent,
+            headerTitleStyle: { color: c.ink },
+            headerStyle: { backgroundColor: c.bg },
+            headerShadowVisible: false,
+            contentStyle: { backgroundColor: c.bg, paddingLeft: insets.left, paddingRight: insets.right },
+          }}
+        >
+          <Stack.Screen name="index" />
+          <Stack.Screen name="song/[id]" />
+          <Stack.Screen name="scraps" />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="font" />
+          <Stack.Screen name="deleted" />
+          <Stack.Screen name="import" options={{ title: 'Add to a song', presentation: 'modal', headerShown: true }} />
+          <Stack.Screen name="setlists" />
+          <Stack.Screen name="album/[id]" />
+          <Stack.Screen name="setlist/[id]" />
+          <Stack.Screen name="perform/[id]" />
+          <Stack.Screen name="ear" />
+        </Stack>
+      </NowPlayingDock>
     </>
   );
 }
