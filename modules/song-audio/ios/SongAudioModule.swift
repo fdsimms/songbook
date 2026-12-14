@@ -1464,6 +1464,12 @@ public class SongAudioModule: Module {
       self.testTone(route: route)
     }.runOnQueue(.main)
 
+    /// Settings, Sound check: a tone played the way a song plays (a real clip, `startTransport`), leaving
+    /// out the parts named in `skips` ("input", "buffer", "meters").
+    AsyncFunction("testReal") { (skips: [String]) -> String in
+      self.testReal(skips: skips)
+    }.runOnQueue(.main)
+
     /// Takes it off the lock screen and turns the buttons off.
     AsyncFunction("clearNowPlaying") { () in
       self.hideNowPlaying()
@@ -1696,9 +1702,9 @@ public class SongAudioModule: Module {
     let choice = "\(inputOptions.uid)|\(inputOptions.stereo)|\(inputOptions.raw)"
     if choice != appliedInput { ownConfigUntil = Self.now() + 1.5 }
     try setCategory(session)
-    try? session.setPreferredIOBufferDuration(0.005)
+    if !testSkips.contains("buffer") { try? session.setPreferredIOBufferDuration(0.005) }
     try session.setActive(true)
-    applyInput(session)
+    if !testSkips.contains("input") { applyInput(session) }
     appliedInput = choice
   }
 
@@ -1838,8 +1844,10 @@ public class SongAudioModule: Module {
     started = true
     for (player, _, _, _) in clips { player.play(at: when) }
     clickPlayer.play(at: when)
-    startMeters()
-    startSweeps()
+    if !testSkips.contains("meters") {
+      startMeters()
+      startSweeps()
+    }
   }
 
   // MARK: - Filter sweeps
@@ -1994,6 +2002,11 @@ public class SongAudioModule: Module {
 
   // MARK: - Sound check
 
+  /// Routes of `testTone` that build the song's stages first (as `load` does, with one empty track).
+  private static let builtRoutes: Set<String> = ["whole", "eq", "saturation", "glue", "width", "track", "trim", "chainOut"]
+  /// Parts of starting a song a test leaves out: "input" (the microphone setup), "buffer" (the preferred
+  /// buffer size) and "meters" (the taps and the timer).
+  private var testSkips: Set<String> = []
   private var testEngine: AVAudioEngine?
   private var testPlayer: AVAudioPlayerNode?
   private var testGeneration = 0
@@ -2012,6 +2025,11 @@ public class SongAudioModule: Module {
     lines.append("Phone volume: \(Int((session.outputVolume * 100).rounded()))%")
     lines.append("Sample rate: \(Int(session.sampleRate)) Hz")
     lines.append("Song playing: \(running ? "yes" : "no")")
+    switch session.recordPermission {
+    case .granted: lines.append("Microphone: allowed")
+    case .denied: lines.append("Microphone: not allowed")
+    default: lines.append("Microphone: not asked yet")
+    }
     let bare = route == "bare"
     // A tone still sounding from an earlier press ends now, and its timer leaves the engine alone.
     testGeneration += 1
@@ -2026,7 +2044,7 @@ public class SongAudioModule: Module {
       if let result = stopTransport() { finished = result }
       stopTuner()
       attachMusic()
-      if route == "whole" || route == "track" {
+      if Self.builtRoutes.contains(route) {
         // The song's own stages built as `load` builds them, with one empty track.
         var track = MixRecord()
         track.trackId = "test"
@@ -2043,7 +2061,7 @@ public class SongAudioModule: Module {
     testPlayer = player
     let format = tone.mainMixerNode.outputFormat(forBus: 0)
     lines.append("Engine format: \(Int(format.sampleRate)) Hz, \(format.channelCount) channels")
-    let frames = AVAudioFrameCount(format.sampleRate * 2)
+    let frames = AVAudioFrameCount(format.sampleRate * 1)
     guard format.sampleRate > 0, format.channelCount > 0,
           let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames), let data = buffer.floatChannelData else {
       lines.append("The engine has no output format, so no tone was made.")
@@ -2053,7 +2071,7 @@ public class SongAudioModule: Module {
     for ch in 0..<Int(format.channelCount) {
       for i in 0..<Int(frames) {
         let t = Double(i) / format.sampleRate
-        let fade = Float(min(1, t * 50, (2 - t) * 50))
+        let fade = Float(min(1, t * 50, (1 - t) * 50))
         data[ch][i] = Float(sin(2 * Double.pi * 440 * t)) * 0.3 * fade
       }
     }
@@ -2061,7 +2079,13 @@ public class SongAudioModule: Module {
     switch route {
     case "music": target = musicMixer
     case "whole": target = wholeMix?.input ?? tone.mainMixerNode
+    case "eq": target = wholeMix?.eq ?? tone.mainMixerNode
+    case "saturation": target = wholeMix?.saturation ?? tone.mainMixerNode
+    case "glue": target = wholeMix?.glue ?? tone.mainMixerNode
+    case "width": target = wholeMix?.width ?? tone.mainMixerNode
     case "track": target = chains["test"]?.input ?? tone.mainMixerNode
+    case "trim": target = chains["test"]?.trim ?? tone.mainMixerNode
+    case "chainOut": target = chains["test"]?.output ?? tone.mainMixerNode
     default: target = tone.mainMixerNode
     }
     tone.connect(player, to: target, format: format)
@@ -2078,7 +2102,7 @@ public class SongAudioModule: Module {
     player.scheduleBuffer(buffer)
     player.play()
     if bare { testEngine = tone }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
       // Only the latest press cleans up the engine; an earlier one's timer must not stop a newer tone.
       guard let self = self, self.testGeneration == mine else { return }
       player.stop()
@@ -2093,6 +2117,61 @@ public class SongAudioModule: Module {
     }
     lines.append("The engine started. A tone should be playing now.")
     return lines.joined(separator: "\n")
+  }
+
+  /// Plays a one second tone the way a song plays: a real file loaded as a clip, then the usual start
+  /// (`startTransport`), with the parts named in `skips` left out. Returns what the phone reports.
+  private func testReal(skips: [String]) -> String {
+    testGeneration += 1
+    let mine = testGeneration
+    if let old = testPlayer {
+      old.stop()
+      old.engine?.detach(old)
+      testPlayer = nil
+    }
+    if let result = stopTransport() { finished = result }
+    stopTuner()
+    let rate = 44100.0
+    let frames = AVAudioFrameCount(rate)
+    guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
+          let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames), let data = buffer.floatChannelData?[0] else {
+      return "Couldn't make the tone."
+    }
+    buffer.frameLength = frames
+    for i in 0..<Int(frames) {
+      let t = Double(i) / rate
+      data[i] = Float(sin(2 * Double.pi * 440 * t)) * 0.3 * Float(min(1, t * 50, (1 - t) * 50))
+    }
+    let path = (NSTemporaryDirectory() as NSString).appendingPathComponent("soundcheck-\(UUID().uuidString).caf")
+    do {
+      let file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+      try file.write(from: buffer)
+    } catch {
+      return "Couldn't write the tone: \(error.localizedDescription)"
+    }
+    var track = MixRecord()
+    track.trackId = "test"
+    var clip = ClipRecord()
+    clip.trackId = "test"
+    clip.path = path
+    clip.length = 1
+    var segment = SegmentRecord()
+    segment.length = 1
+    testSkips = Set(skips)
+    do {
+      _ = try load(clips: [clip], mix: [track], songReverb: SongReverbRecord(), wholeMix: WholeMixRecord())
+      try startTransport(startAt: 0, clicks: [], segments: [segment], recordTo: nil, monitor: false)
+    } catch {
+      testSkips = []
+      return "Couldn't start: \(error.localizedDescription)"
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+      guard let self = self, self.testGeneration == mine else { return }
+      self.testSkips = []
+      if self.running { _ = self.stopTransport() }
+      try? FileManager.default.removeItem(atPath: path)
+    }
+    return "Started as a song starts, engine running: \(engine.isRunning ? "yes" : "no")"
   }
 
   // MARK: - The lock screen
