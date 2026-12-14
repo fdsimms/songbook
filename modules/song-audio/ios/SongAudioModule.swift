@@ -498,7 +498,7 @@ final class TrackChain {
   /// Told when a plugin couldn't be opened (its id and why), or opened (nil): set for playback only.
   var reported: ((String, String?) -> Void)?
   /// What's wired in now, in order: each effect's name, and each plugin heard as its slot (`rewire`).
-  private var wired: [String] = []
+  private var wired: [String] = ["none"]
   /// Where the output goes: the whole mix, or a group's chain (`route(to:)`).
   private var destination: AVAudioMixerNode
 
@@ -673,7 +673,7 @@ final class TrackChain {
     guard let engine = engine else { return }
     let steps = order.isEmpty ? plugins.map { "plugin:" + $0.id } + Self.usualSteps : order
     let heard = steps.compactMap { step -> String? in
-      if effects[step] != nil { return step }
+      if effects[step] != nil { return active.contains(step) ? step : nil }
       guard let slot = plugins.first(where: { "plugin:" + $0.id == step }), slot.on, slot.unit != nil, slot.formats != nil else { return nil }
       return "\(step) \(ObjectIdentifier(slot).hashValue)"
     }
@@ -689,8 +689,10 @@ final class TrackChain {
     var last: AVAudioNode = input
     for step in steps {
       if let node = effects[step] {
-        engine.connect(last, to: node, format: format)
-        last = node
+        if active.contains(step) {
+          engine.connect(last, to: node, format: format)
+          last = node
+        }
         continue
       }
       guard let slot = plugins.first(where: { "plugin:" + $0.id == step }), slot.on, let unit = slot.unit, let formats = slot.formats else { continue }
@@ -701,8 +703,16 @@ final class TrackChain {
     engine.connect(last, to: trim, format: format)
   }
 
+  /// The effects that are turned on, by the names `order` uses. Only these are wired in (`rewire`): one
+    /// that is off but wired in still sat in the path, and with every effect there a tone entering at the
+    /// track's input was silent on a device while one entering after them was heard.
+  private var active: Set<String> = []
+
   func apply(_ m: MixRecord) {
     order = m.order
+    var on: Set<String> = []
+    for (name, isOn) in [("eq", m.eqOn), ("gate", m.gateOn), ("compression", m.compOn), ("deEsser", m.deEssOn), ("saturation", m.saturationOn), ("distortion", m.distortionOn), ("filter", m.filterOn), ("echo", m.echoOn), ("reverb", m.reverbOn), ("width", m.widthOn)] where isOn { on.insert(name) }
+    active = on
     rewire()
     gain = max(0, m.gain)
     line = m.volumeLine.count % 2 == 0 ? m.volumeLine : []
