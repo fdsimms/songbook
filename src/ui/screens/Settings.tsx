@@ -8,7 +8,6 @@ import { fontOption, THEME_CHOICES } from '../../core/appearance';
 import type { OutputKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { measureRecordingDelay } from '../../state/measure';
-import { runSoundCheck } from '../../state/soundCheck';
 import { Body, Button, Group, Row, Segmented, Slider, Stepper, Switch } from '../kit';
 import { RecordingGroup } from '../RecordingGroup';
 import { ScreenHeader } from '../ScreenHeader';
@@ -37,8 +36,6 @@ export function SettingsScreen() {
   const [moveNote, setMoveNote] = useState<string | null>(null);
   const [measuring, setMeasuring] = useState(false);
   const [measureNote, setMeasureNote] = useState<string | null>(null);
-  const [toneLines, setToneLines] = useState<string[]>([]);
-  const [toneRunning, setToneRunning] = useState(false);
   // The slider moves smoothly and saves once it's let go.
   const [clickVolume, setClickVolume] = useState(settings.clickVolume);
   useEffect(() => setClickVolume(settings.clickVolume), [settings.clickVolume]);
@@ -212,25 +209,6 @@ export function SettingsScreen() {
             </Row>
           ))}
         </Group>
-
-        {SongAudio ? (
-          <Group title="Sound check" footer="Plays 12 short tones one after another, each entering the song engine at a different point. Tell me which numbers you hear.">
-            <View style={inset}>
-              <Button
-                title="Play all tones"
-                icon="waveform"
-                busy={toneRunning}
-                onPress={() => {
-                  setToneRunning(true);
-                  void runSoundCheck(setToneLines, () => false).finally(() => setToneRunning(false));
-                }}
-              />
-              {toneLines.map((line, i) => (
-                <Body key={i}>{line}</Body>
-              ))}
-            </View>
-          </Group>
-        ) : null}
 
         <Group>
           <Row title="Recently Deleted" icon="trash" fallback="🗑" onPress={() => router.push('/deleted')} />

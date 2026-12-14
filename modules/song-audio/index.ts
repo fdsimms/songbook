@@ -9,9 +9,6 @@ import type { NowPlayingInfo } from '../../src/core/nowPlaying';
 
 /** modules/song-audio/ios/SongAudioModule.swift. Null where it isn't built in (the web preview). */
 
-/** Where a Sound check tone enters the song engine (modules/song-audio/ios/SongAudioModule.swift `testTone`). */
-export type TestRoute = 'bare' | 'output' | 'music' | 'whole' | 'wholeOut' | 'track' | 'trim' | 'chainOut';
-
 export interface NativeClip {
   trackId: string;
   /** Absolute. */
@@ -247,10 +244,6 @@ export interface SongAudioNative {
    * with their buttons turned on; their presses come back as `onRemote`.
    */
   setNowPlaying(info: NowPlayingInfo): Promise<void>;
-  /** Settings, Sound check: plays a tone (`route`: through an engine of its own, or the song engine straight to its output, or through its music mixer) and returns what the phone reports about the output, one fact per line. */
-  testTone(route: TestRoute): Promise<string>;
-  /** A tone played the way a song plays, leaving out the parts named ('input', 'buffer', 'meters'). */
-  testReal(skips: string[]): Promise<string>;
   /** Takes it off the lock screen and turns its buttons off. */
   clearNowPlaying(): Promise<void>;
   position(): number;
