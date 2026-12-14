@@ -1784,8 +1784,11 @@ public class SongAudioModule: Module {
         stereoApplied = false
       }
     }
-    if session.isInputGainSettable, let uid = session.currentRoute.inputs.first?.uid, let gain = inputOptions.gains[uid] {
-      try? session.setInputGain(Float(max(0, min(1, gain))))
+    // A level chosen in Settings, otherwise full: iOS leaves a microphone's level wherever it was last
+    // (Voice Memos and other apps share it), and takes came in about 30 dB under Voice Memos' level.
+    // Unconfirmed without a device: that this raises the level; the built-in microphone may not allow it.
+    if session.isInputGainSettable, let uid = session.currentRoute.inputs.first?.uid {
+      try? session.setInputGain(Float(max(0, min(1, inputOptions.gains[uid] ?? 1))))
     }
   }
 

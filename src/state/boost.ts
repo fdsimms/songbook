@@ -1,0 +1,40 @@
+import { SongAudio } from '../../modules/song-audio';
+import { boostPlan, boostRefusal, boostSamples, boostedTakeName, boostedTakeNote, peakOf } from '../core/boost';
+import { pcmFromBase64, splitChannels } from '../core/pcm';
+import { OUTPUT_RATE } from '../core/synth';
+import type { Song, Take } from '../core/types';
+import type { Storage } from './storage';
+import { failed, saveAsTake, type MakeResult, type Progress } from './synth';
+
+/**
+ * A louder version of a take (src/core/boost.ts decides the gain): the engine reads the samples, a
+ * channel each, and writes the scaled file, which is added as a new take. The take itself is untouched.
+ */
+
+/** Why a louder version can't be made here, or null when it can. */
+export function boostUnavailable(): string | null {
+  return SongAudio ? null : 'A louder version works in the iPhone and Mac app.';
+}
+
+/** The take turned up so its loudest sample is just under full scale, as a new take as long as the take. */
+export async function makeLouderVersion(song: Song, take: Take, storage: Storage, progress: Progress): Promise<MakeResult> {
+  const engine = SongAudio;
+  const refusal = boostUnavailable() ?? boostRefusal(take);
+  if (!engine || refusal) return { ok: false, reason: refusal ?? boostUnavailable()! };
+  try {
+    if (progress.cancelled()) return { ok: false, cancelled: true };
+    const path = storage.library.path(song.id, take.file);
+    await storage.ensureDownloaded(path);
+    progress.onProgress(0.1);
+    const full = await engine.readChannels(path, OUTPUT_RATE, 0, 0);
+    const channels = splitChannels(pcmFromBase64(full.samples), full.channels);
+    const plan = boostPlan(peakOf(channels), take.name);
+    if (!plan.ok) return { ok: false, reason: plan.reason };
+    if (progress.cancelled()) return { ok: false, cancelled: true };
+    progress.onProgress(0.5);
+    const out = boostSamples(channels, plan.gain);
+    return { ok: true, take: await saveAsTake(song, out, boostedTakeName(take), boostedTakeNote(take, plan.gainDb), storage) };
+  } catch (e) {
+    return failed(e);
+  }
+}
