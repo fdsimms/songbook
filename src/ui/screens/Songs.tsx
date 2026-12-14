@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { failureText } from '../../core/failure';
-import { filterByKind, isStale, searchSongs, sortSongs, type KindFilter } from '../../core/search';
+import { filterByKind, searchSongs, sortSongs, type KindFilter } from '../../core/search';
 import type { SongSort, SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
@@ -54,24 +54,19 @@ export function Songs() {
   const [kind, setKind] = useState<KindFilter>('all');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const [staleOnly, setStaleOnly] = useState(false);
   const focused = useIsFocused();
   const player = useFilePlayer(focused);
 
-  const stale = useMemo(() => {
-    const now = new Date();
-    return new Set(songs.filter((s) => isStale(s, now)).map((s) => s.id));
-  }, [songs]);
   // The Originals and Covers choice is offered once there's a cover; with none, it would only ever show everything.
   const anyCover = songs.some((s) => s.kind === 'cover');
-  const kindShown = anyCover && !staleOnly ? kind : 'all';
+  const kindShown = anyCover ? kind : 'all';
   const shown = useMemo(
     () =>
       searchSongs(
-        filterByKind(sortSongs(songs, settings.songSort), kindShown).filter((s) => (staleOnly ? stale.has(s.id) : filter === 'all' || s.status === filter)),
+        filterByKind(sortSongs(songs, settings.songSort), kindShown).filter((s) => filter === 'all' || s.status === filter),
         query,
       ),
-    [songs, settings.songSort, filter, kindShown, query, staleOnly, stale],
+    [songs, settings.songSort, filter, kindShown, query],
   );
 
   useKeyCommands(
@@ -127,9 +122,8 @@ export function Songs() {
           <View style={{ gap: space.md, paddingTop: space.xs, paddingBottom: space.sm }}>
             <BigTitle large>Songs</BigTitle>
             <SearchField value={query} onChangeText={setQuery} placeholder="Search titles and lyrics" label="Search songs" />
-            {songs.length > 0 && !staleOnly ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
-            {anyCover && !staleOnly ? <Pills options={KIND_FILTERS} value={kind} onChange={setKind} /> : null}
-            {stale.size > 0 || staleOnly ? <StaleCard count={stale.size} showing={staleOnly} onPress={() => setStaleOnly(!staleOnly)} /> : null}
+            {songs.length > 0 ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
+            {anyCover ? <Pills options={KIND_FILTERS} value={kind} onChange={setKind} /> : null}
             {error || failed || player.message ? <Body style={{ color: c.danger }}>{error ?? failed ?? player.message}</Body> : null}
             <InboxCard />
             {unreadable > 0 ? (
@@ -218,24 +212,6 @@ function BarButton({ title, icon, fallback, record, onPress, disabled, style }: 
       {record ? <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={18} fallback={fallback} /> : null}
       <Text style={{ color: record ? c.bg : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{title}</Text>
     </Pressable>
-  );
-}
-
-/** Ideas and songs being written that haven't changed in a month (`isStale`), and a way to see just them. */
-function StaleCard({ count, showing, onPress }: { count: number; showing: boolean; onPress: () => void }) {
-  const c = useColors();
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: c.fill }}>
-      <Icon name="clock.arrow.circlepath" color={c.accent} size={18} fallback="◷" />
-      <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>
-        {showing
-          ? 'Showing songs not changed in over a month.'
-          : count === 1
-            ? "1 idea or song in progress hasn't changed in over a month."
-            : `${count} ideas or songs in progress haven't changed in over a month.`}
-      </Text>
-      <Button title={showing ? 'Show all' : 'Show them'} kind="ghost" onPress={onPress} />
-    </View>
   );
 }
 
