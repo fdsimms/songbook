@@ -23,12 +23,12 @@ import type { DrumBeat, DrumSound, Song, Track } from '../../core/types';
 import { drumsUnavailable, useDrumsStatus } from '../../state/useDrums';
 import type { Transport } from '../../state/useTransport';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Card, Chips, Label, Segmented, Slider, Switch, tap } from '../kit';
+import { Body, Button, Card, Chips, Label, Segmented, Slider, tap } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /**
  * A Drums track's beats (src/core/drums.ts): one for each section and one for the bars outside them,
- * each a grid of steps with an optional fill for the stretch's last bar. Shown above the track's own
+ * each a grid of steps with an optional fill for the stretch's last bar (its own tab, added and removed there). Shown above the track's own
  * panel. On a phone the grid shows half a bar (two beats) at a time, so each step is big enough to
  * tap; where there's room, the whole bar.
  */
@@ -48,6 +48,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   const status = useDrumsStatus(track.id);
   const [section, setSection] = useState<string>(song.sections[0]?.id ?? OTHER_BARS);
   const [part, setPart] = useState<'beat' | 'fill'>('beat');
+  const [picking, setPicking] = useState(false);
   const [page, setPage] = useState(0);
   const [width, setWidth] = useState(0);
   const [swing, setSwing] = useState<number | null>(null);
@@ -55,11 +56,12 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   if (!drums) return null;
 
   const key = section === OTHER_BARS || song.sections.some((s) => s.id === section) ? section : OTHER_BARS;
-  const names = [...song.sections.map((s) => ({ value: s.id, title: s.name })), { value: OTHER_BARS, title: song.sections.length > 0 ? 'Other bars' : 'Every bar' }];
+  const names = [...song.sections.map((s) => ({ value: s.id, title: s.name })), { value: OTHER_BARS, title: song.sections.length > 0 ? 'Bars outside parts' : 'Every bar' }];
   const name = names.find((n) => n.value === key)!.title;
   const beat = beatFor(drums, key);
-  const showing = part === 'fill' && beat.fill ? 'fill' : 'beat';
-  const steps = showing === 'fill' ? beat.fill! : beat.steps;
+  const showing = part;
+  const noFill = showing === 'fill' && !beat.fill;
+  const steps = showing === 'fill' ? (beat.fill ?? beat.steps) : beat.steps;
   const n = stepsPerBar(song.beatsPerBar);
   const beats = n / 4;
 
@@ -88,13 +90,13 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
     <Card style={{ padding: space.lg, gap: space.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Label>Beats</Label>
+          <Label>Drums</Label>
           <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>
-            {showing === 'fill' ? `${name}, last bar` : name}
+            {showing === 'fill' ? `${name} fill` : `${name} beat`}
           </Text>
         </View>
         <Button
-          title={running ? 'Stop' : 'Play'}
+          title={running ? 'Stop' : sectionOf ? `Play ${sectionOf.name}` : 'Play'}
           icon={running ? 'stop.fill' : 'play.fill'}
           small
           kind="primary"
@@ -104,44 +106,41 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
         />
       </View>
 
+      <Body soft style={{ fontSize: size.small }}>
+        {song.sections.length > 0 ? 'Each part of the song has its own beat. Pick a part, then tap steps to build it.' : 'Tap steps to build the beat for every bar.'}
+      </Body>
+
       {names.length > 1 ? (
         <Chips
           options={names}
           value={key}
           onPick={(v) => {
             setSection(v);
+            setPicking(false);
             setPart('beat');
           }}
           label={(t) => `Beats for ${t}`}
         />
       ) : null}
 
-      <View style={{ gap: space.xs }}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Start from</Text>
-        <Chips
-          options={STARTER_BEATS.map((s) => ({ value: s.name, title: s.name }))}
-          value={showing === 'beat' ? starterOf(beat.steps, n) : null}
-          disabled={disabled}
-          onPick={(v) => {
-            const starter = STARTER_BEATS.find((s) => s.name === v)!;
-            setPart('beat');
-            edit((b) => ({ ...b, steps: tidySteps(starter.steps, n), swing: starter.swing }));
-          }}
-          label={(t) => `Start ${name} from ${t}`}
-        />
-      </View>
+      <Segmented
+        options={[
+          { value: 'beat', label: 'Main beat' },
+          { value: 'fill', label: 'Fill for last bar' },
+        ]}
+        value={showing}
+        onChange={setPart}
+      />
 
-      {beat.fill ? (
-        <Segmented
-          options={[
-            { value: 'beat', label: 'Every bar' },
-            { value: 'fill', label: 'Last bar' },
-          ]}
-          value={showing}
-          onChange={setPart}
-        />
-      ) : null}
-
+      {noFill ? (
+        <View style={{ gap: space.sm }}>
+          <Body soft style={{ fontSize: size.small }}>
+            {sectionOf ? `No fill yet. A fill plays instead of the main beat in the last bar of the ${sectionOf.name}.` : 'No fill yet. A fill plays instead of the main beat in the last bar before each part.'}
+          </Body>
+          <Button title="Add a fill" icon="plus" disabled={disabled} onPress={() => edit((b) => withFill(b, true))} />
+        </View>
+      ) : (
+        <>
       {pages > 1 ? (
         <View style={{ flexDirection: 'row', gap: space.xs }}>
           {Array.from({ length: pages }, (_, p) => (
@@ -151,6 +150,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
       ) : null}
 
       <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: pages > 1 ? 6 : 4 }}>
+        {width > 0 ? <BeatNumbers labelW={labelW} from={from} shown={shown} cellW={cellW} /> : null}
         {width > 0
           ? DRUM_SOUNDS.map((sound) => (
               <StepRow
@@ -169,8 +169,12 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
             ))
           : null}
       </View>
-      <Body soft style={{ fontSize: size.small }}>Tap a step for a hit, again for a louder hit, again to clear.</Body>
+      <Body soft style={{ fontSize: size.small }}>Tap once for a hit, twice for a louder hit, three times to clear.</Body>
 
+        </>
+      )}
+
+      {showing === 'beat' ? (
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Swing</Text>
@@ -188,24 +192,31 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
           }}
         />
       </View>
+      ) : null}
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ color: c.ink, fontSize: size.body }}>Fill in the last bar</Text>
-          <Text style={{ color: c.inkSoft, fontSize: size.small }}>
-            {sectionOf ? `A different beat in the ${sectionOf.name}'s last bar, leading into what comes next.` : 'A different beat in the last bar before each section.'}
-          </Text>
+      {showing === 'beat' ? (
+        <View style={{ gap: space.sm }}>
+          <Button title="Replace with a ready-made beat" disabled={disabled} onPress={() => setPicking((p) => !p)} />
+          {picking ? (
+            <>
+              <Body soft style={{ fontSize: size.small }}>Choose one. This replaces the {name} beat.</Body>
+              <Chips
+                options={STARTER_BEATS.map((st) => ({ value: st.name, title: st.name }))}
+                value={starterOf(beat.steps, n)}
+                disabled={disabled}
+                onPick={(v) => {
+                  const starter = STARTER_BEATS.find((st) => st.name === v)!;
+                  setPicking(false);
+                  edit((b) => ({ ...b, steps: tidySteps(starter.steps, n), swing: starter.swing }));
+                }}
+                label={(t) => `Replace ${name} with ${t}`}
+              />
+            </>
+          ) : null}
         </View>
-        <Switch
-          value={!!beat.fill}
-          disabled={disabled}
-          accessibilityLabel="Fill in the last bar"
-          onValueChange={(on) => {
-            setPart(on ? 'fill' : 'beat');
-            edit((b) => withFill(b, on));
-          }}
-        />
-      </View>
+      ) : !noFill ? (
+        <Button title="Remove fill" disabled={disabled} onPress={() => { setPart('beat'); edit((b) => withFill(b, false)); }} />
+      ) : null}
 
       {refusal ? (
         <Body soft style={{ fontSize: size.small }}>{refusal}</Body>
@@ -216,8 +227,28 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
         </View>
       ) : status && !status.making ? (
         <Body soft style={{ fontSize: size.small }}>Couldn't make the drums. {status.failed}</Body>
-      ) : null}
+      ) : (
+        <Body soft style={{ fontSize: size.small }}>The Drums track updates by itself after each change.</Body>
+      )}
     </Card>
+  );
+}
+
+/** The beat numbers over the grid's columns, lined up with the steps below (the grid's own gaps). */
+function BeatNumbers({ labelW, from, shown, cellW }: { labelW: number; from: number; shown: number; cellW: number }) {
+  const c = useColors();
+  const count = Math.ceil(shown / 4);
+  return (
+    <View style={{ flexDirection: 'row', paddingLeft: labelW }} accessible={false} importantForAccessibility="no-hide-descendants">
+      {Array.from({ length: count }, (_, b) => {
+        const k = Math.min(4, shown - b * 4);
+        return (
+          <Text key={b} style={{ width: k * cellW + (k - 1) * GAP, marginLeft: b === 0 ? 0 : BEAT_GAP, color: c.inkSoft, fontSize: size.small }}>
+            {from / 4 + b + 1}
+          </Text>
+        );
+      })}
+    </View>
   );
 }
 
