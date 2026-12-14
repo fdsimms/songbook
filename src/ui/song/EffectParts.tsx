@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
-import { Slider, Switch } from '../kit';
+import { Pressable, Text, View } from 'react-native';
+import { Icon, Slider, Switch } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 /**
@@ -21,21 +21,51 @@ export function strength(v: number): string {
 }
 
 /** One effect: its switch, and its settings below while it's on. */
-export function Effect({ title, on, onToggle, children }: { title: string; on: boolean; onToggle: (on: boolean) => void; children: React.ReactNode }) {
+export function Effect({ title, about, on, onToggle, children }: { title: string; about?: string; on: boolean; onToggle: (on: boolean) => void; children: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
-      <Toggle title={title} on={on} onToggle={onToggle} strong />
+      <Toggle title={title} about={on ? undefined : about} on={on} onToggle={onToggle} strong />
       {on ? children : null}
     </View>
   );
 }
 
-export function Toggle({ title, on, onToggle, strong }: { title: string; on: boolean; onToggle: (on: boolean) => void; strong?: boolean }) {
+/**
+ * A row that opens to show controls used less often. While it's shut, `summary` says what's inside,
+ * and what's switched on in there, so nothing that changes the sound is out of sight.
+ */
+export function Fold({ title, summary, open, onOpen, plain, children }: { title: string; summary: string; open: boolean; onOpen: (open: boolean) => void; plain?: boolean; children: React.ReactNode }) {
+  const c = useColors();
+  return (
+    <View style={{ gap: space.md, paddingTop: plain ? 0 : space.sm, borderTopWidth: plain ? 0 : 1, borderTopColor: c.border }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityHint={summary}
+        accessibilityState={{ expanded: open }}
+        onPress={() => onOpen(!open)}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 }}
+      >
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ color: plain ? c.inkSoft : c.ink, fontSize: plain ? size.small : size.body, fontWeight: plain ? weight.medium : weight.semibold }}>{title}</Text>
+          {open ? null : <Text style={{ color: c.inkSoft, fontSize: size.small }}>{summary}</Text>}
+        </View>
+        <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkSoft} size={16} fallback={open ? '▴' : '▾'} />
+      </Pressable>
+      {open ? children : null}
+    </View>
+  );
+}
+
+export function Toggle({ title, about, on, onToggle, strong }: { title: string; about?: string; on: boolean; onToggle: (on: boolean) => void; strong?: boolean }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-      <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontWeight: strong ? weight.semibold : weight.regular }}>{title}</Text>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ color: c.ink, fontSize: size.body, fontWeight: strong ? weight.semibold : weight.regular }}>{title}</Text>
+        {about ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{about}</Text> : null}
+      </View>
       <Switch value={on} onValueChange={onToggle} accessibilityLabel={title} />
     </View>
   );

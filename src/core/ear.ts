@@ -1,4 +1,4 @@
-import { DEGREES, isMinorKey, keyTonic, parseLine, plainAccidentals } from './chords';
+import { DEGREES, isMinorKey, keyTonic, letteredSections, parseLine, plainAccidentals } from './chords';
 import { FRAME, HIGHEST_NOTE, HOP, LOWEST_NOTE, OUTPUT_RATE, ANALYSIS_RATE, frameTime, playNotes } from './synth';
 import type { Song } from './types';
 
@@ -432,8 +432,9 @@ export function songPhrases(song: Pick<Song, 'id' | 'title' | 'key' | 'lyrics'>)
     seen.add(sig);
     out.push(p);
   };
+  const lettered = letteredSections(song.lyrics);
   for (const raw of song.lyrics.split('\n')) {
-    const line = parseLine(raw);
+    const line = parseLine(raw, lettered);
     if (line.kind === 'section') {
       finish();
       section = line.name;

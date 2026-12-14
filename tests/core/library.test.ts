@@ -191,6 +191,12 @@ describe('parseSettings', () => {
     });
   });
 
+  it("keeps the track panel's view, and starts on Simple", () => {
+    expect(parseSettings(JSON.stringify({})).trackPanel).toBe('simple');
+    expect(parseSettings(JSON.stringify({ trackPanel: 'everything' })).trackPanel).toBe('everything');
+    expect(parseSettings(JSON.stringify({ trackPanel: 'all' })).trackPanel).toBe('simple');
+  });
+
   it('keeps the microphone settings', () => {
     expect(parseSettings(JSON.stringify({ input: 'USB-1', stereo: true, rawInput: true, inputGains: { 'USB-1': 0.4, loud: 3, bad: 'x' } }))).toMatchObject({
       input: 'USB-1',

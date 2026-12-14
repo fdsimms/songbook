@@ -1,5 +1,5 @@
 import { withAlternateLines } from './alternates';
-import { parseLine, stripChords, transposeKey, transposeLyrics } from './chords';
+import { letteredSections, parseLine, stripChords, transposeKey, transposeLyrics } from './chords';
 import type { LineRecall, Song } from './types';
 
 /**
@@ -78,8 +78,9 @@ export function drillLines(lyrics: string, what: DrillWhat): DrillLine[] {
   const out: DrillLine[] = [];
   let section: string | null = null;
   let cue: string | null = null;
+  const lettered = letteredSections(lyrics);
   lyrics.split('\n').forEach((raw, index) => {
-    const line = parseLine(raw);
+    const line = parseLine(raw, lettered);
     if (line.kind === 'section') {
       section = line.name;
       cue = null;
@@ -239,8 +240,8 @@ export interface LearnPiece {
  * whole even when a chord sits in its middle ("beau[G]tiful"). Chords that fall between words, after the
  * last one, or on a line with no words, are pieces of their own.
  */
-export function learnPieces(raw: string): LearnPiece[] {
-  const line = parseLine(raw);
+export function learnPieces(raw: string, lettered: boolean): LearnPiece[] {
+  const line = parseLine(raw, lettered);
   if (line.kind !== 'lyric') return [];
   let text = '';
   const marks: { at: number; chord: string }[] = [];

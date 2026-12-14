@@ -2,7 +2,7 @@ import { LyricsFont } from '../AppFont';
 import React, { useState } from 'react';
 import { Text, TextInput, View, type HostInstance } from 'react-native';
 import { alternatesFor, orphanAlternates } from '../../core/alternates';
-import { chordViews, lyricsHaveChords, parseLine, showChord, usableView, type ChordView } from '../../core/chords';
+import { chordViews, letteredSections, lyricsHaveChords, parseLine, showChord, usableView, type ChordView } from '../../core/chords';
 import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
 import { editSong } from '../../core/song';
@@ -54,7 +54,7 @@ export function LyricsPane({
   const lineStart = song.lyrics.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1;
   const lineEnd = song.lyrics.indexOf('\n', lineStart);
   const currentLine = song.lyrics.slice(lineStart, lineEnd < 0 ? undefined : lineEnd);
-  const currentKind = parseLine(currentLine).kind;
+  const currentKind = parseLine(currentLine, letteredSections(song.lyrics)).kind;
   const currentCount = currentKind === 'lyric' ? lineSyllables(currentLine) : 0;
   const edit = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
   // The line whose other versions are open under it, by its line number.

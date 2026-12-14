@@ -222,13 +222,13 @@ export function PanSlider({ track, edit }: { track: Track; edit: Edit }) {
  * How much of a track goes to the song reverb (src/core/songReverb.ts) or the song echo
  * (src/core/songEcho.ts). While its line is on, the line sets it.
  */
-export function SendSlider({ track, edit, to }: { track: Track; edit: Edit; to: 'reverb' | 'echo' }) {
+export function SendSlider({ track, edit, to, room }: { track: Track; edit: Edit; to: 'reverb' | 'echo'; /** In the Simple panel the reverb send is called Room, and says what it does in a line. */ room?: boolean }) {
   const kind = to === 'reverb' ? 'send' : 'echoSend';
   const saved = (to === 'reverb' ? track.songReverbSend : track.songEchoSend) ?? 0;
   const [send, setSend] = useState(saved);
   useEffect(() => setSend(saved), [saved]);
   const follows = lineIsOn(track, kind);
-  const label = LINE_NAME[kind];
+  const label = room ? 'Room' : LINE_NAME[kind];
   return (
     <SliderRow label={label} value={follows ? 'Follows the line' : sendLabel(send)}>
       <Slider
@@ -242,7 +242,11 @@ export function SendSlider({ track, edit, to }: { track: Track; edit: Edit; to: 
         }}
       />
       <Body soft style={{ fontSize: size.small }}>
-        {to === 'reverb' ? 'How much of this track goes to Song reverb, the one room the tracks share.' : 'How much of this track goes to Song echo, the one echo the tracks share.'}
+        {room
+          ? `How far back the track sits, from close up to the back of the room. Under Everything it's called ${LINE_NAME.send}.`
+          : to === 'reverb'
+            ? 'How much of this track goes to Song reverb, the one room the tracks share.'
+            : 'How much of this track goes to Song echo, the one echo the tracks share.'}
       </Body>
     </SliderRow>
   );

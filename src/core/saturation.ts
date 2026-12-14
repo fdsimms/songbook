@@ -5,9 +5,13 @@
  * and on the whole mix (src/core/wholeMix.ts).
  *
  * How: the sound is turned up by the drive, through a slightly lopsided soft curve (`tanh` with a
- * `SATURATION_BIAS` offset), and turned back down by as much again, so a quiet sample comes out exactly
- * as loud as it went in (the curve's slope at silence is 1). The lopsided curve leaves a small offset,
- * which a gentle high-pass at `DC_CUT` Hz takes away.
+ * `SATURATION_BIAS` offset), and turned back down by as much again (the curve's slope at silence is
+ * then 1). Rounding off the loud moments leaves the whole track quieter, the more so the higher the
+ * drive, and a quieter sound is heard as a worse one. So the result is turned up by `makeUp`: what
+ * brings a sound at `MATCHED_LEVEL` out exactly as loud as it went in. Louder moments still come out
+ * lower than they went in and quieter ones a little higher, which is the fuller sound saturation is
+ * for, and turning Amount up changes the tone without turning the track down. The lopsided curve
+ * leaves a small offset, which a gentle high-pass at `DC_CUT` Hz takes away.
  *
  * The curve runs at twice the sample rate (`OVERSAMPLE_TAPS`, a halfband filter up and again down), so
  * the harmonics it adds above the top of hearing are filtered away instead of folding back down as a
@@ -55,11 +59,28 @@ export function nativeSaturation(s: { on: boolean; amount: number }): NativeSatu
   return { saturationOn: s.on, saturationDrive: saturationDrive(s.amount) };
 }
 
-/** One sample through the curve at `gain` (the drive as a gain): slope 1 at silence, rounded off above. */
-export function saturateSample(x: number, gain: number): number {
+/**
+ * The level that comes out of the saturation as loud as it went in, whatever the drive: -18 dB under
+ * full scale, about the average level of a part recorded with room to spare. Matching a louder level
+ * would turn a part up as Amount rises, which reads as "better" for the wrong reason.
+ */
+export const MATCHED_LEVEL = 0.125;
+
+/** The curve alone at `gain` (the drive as a gain): slope 1 at silence, rounded off above. */
+function curve(x: number, gain: number): number {
   const b = SATURATION_BIAS;
   const t = Math.tanh(b);
   return (Math.tanh(gain * x + b) - t) / (gain * (1 - t * t));
+}
+
+/** How much the saturated sound is turned up at `gain`, as a gain: what brings `MATCHED_LEVEL` back to itself. */
+export function makeUp(gain: number): number {
+  return MATCHED_LEVEL / curve(MATCHED_LEVEL, gain);
+}
+
+/** One sample through the curve at `gain` (the drive as a gain), turned up by `makeUp`. */
+export function saturateSample(x: number, gain: number): number {
+  return makeUp(gain) * curve(x, gain);
 }
 
 /** How many taps the oversampling filter has, and the middle one's index. */
@@ -89,12 +110,13 @@ export const SATURATION_DELAY = MIDDLE;
 /**
  * Saturates `channels` (each a channel's samples at `rate`) at `driveDb` and returns new ones,
  * `SATURATION_DELAY` samples late. Each sample is taken up to twice the rate (`OVERSAMPLE_TAPS`, the
- * two new samples from the even and odd taps), both go through `saturateSample`, the result comes back
+ * two new samples from the even and odd taps), both go through `saturateSample` (the curve, then `makeUp`), the result comes back
  * down through the same filter, and the offset is taken away by a one-pole high-pass at `DC_CUT`.
  * Mirrored, step for step, by `SaturationKernel.process` in modules/song-audio/ios/Saturation.swift.
  */
 export function saturate(channels: readonly Float32Array[], rate: number, driveDb: number): Float32Array[] {
   const gain = Math.pow(10, driveDb / 20);
+  const up = makeUp(gain);
   const r = 1 - (2 * Math.PI * DC_CUT) / rate;
   const h = OVERSAMPLE_TAPS;
   const n = h.length;
@@ -114,11 +136,11 @@ export function saturate(channels: readonly Float32Array[], rate: number, driveD
       for (let j = 0; j < n; j += 2) even += h[j] * ins[j / 2];
       for (let j = 1; j < n; j += 2) odd += h[j] * ins[(j - 1) / 2];
       ups.copyWithin(1, 0, n - 1);
-      ups[0] = saturateSample(2 * even, gain);
+      ups[0] = up * curve(2 * even, gain);
       let down = 0;
       for (let j = 0; j < n; j++) down += h[j] * ups[j];
       ups.copyWithin(1, 0, n - 1);
-      ups[0] = saturateSample(2 * odd, gain);
+      ups[0] = up * curve(2 * odd, gain);
       const cut = down - lastIn + r * lastOut;
       lastIn = down;
       lastOut = cut;

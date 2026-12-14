@@ -126,14 +126,15 @@ final class SaturationUnit: AUAudioUnit {
 
 /// src/core/saturation.ts `saturate`, sample by sample on the render thread: each sample up to twice the
 /// rate through the halfband filter (`taps`), both new samples through the lopsided soft curve
-/// (`saturateSample`), back down through the same filter, then a one-pole high-pass at `dcCut` Hz per
+/// (`saturateSample`, turned up by `makeUp` so the track stays as loud), back down through the same filter, then a one-pole high-pass at `dcCut` Hz per
 /// channel. The drive glides to a new value over about 10 ms, so a line moving it doesn't zipper; held
 /// still, it's exactly `saturate`. The histories are rings written twice over (at `p` and `p + size`),
 /// so the newest-first run the filters read is always one stretch of memory.
 final class SaturationKernel {
-  /// src/core/saturation.ts `SATURATION_BIAS` and `DC_CUT`.
+  /// src/core/saturation.ts `SATURATION_BIAS`, `DC_CUT` and `MATCHED_LEVEL`.
   static let bias = 0.15
   static let dcCut = 10.0
+  static let matched = 0.125
   static let most = 8
 
   /// src/core/saturation.ts `OVERSAMPLE_TAPS`, worked out the same way.
@@ -257,6 +258,8 @@ final class SaturationKernel {
     var g = gain
     for n in 0..<frames {
       g = glide * g + (1 - glide) * target
+      // src/core/saturation.ts `makeUp`: what brings a sound at `matched` out as loud as it went in.
+      let up = Self.matched / ((tanh(g * Self.matched + Self.bias) - t) / (g * slope))
       for ch in 0..<count {
         guard let i = channel(input, ch), let o = channel(output, ch) else { continue }
         // Up: the newest sample in, then the two samples at twice the rate from the even and odd taps.
@@ -284,7 +287,7 @@ final class SaturationKernel {
         let upRing = ups + ch * 2 * upSize
         var q = upAt[ch] - 1
         if q < 0 { q += upSize }
-        let first = (tanh(g * 2 * even + Self.bias) - t) / (g * slope)
+        let first = up * (tanh(g * 2 * even + Self.bias) - t) / (g * slope)
         upRing[q] = first
         upRing[q + upSize] = first
         let vs = upRing + q
@@ -293,7 +296,7 @@ final class SaturationKernel {
         q -= 1
         if q < 0 { q += upSize }
         upAt[ch] = q
-        let second = (tanh(g * 2 * odd + Self.bias) - t) / (g * slope)
+        let second = up * (tanh(g * 2 * odd + Self.bias) - t) / (g * slope)
         upRing[q] = second
         upRing[q + upSize] = second
         let out = down - lastIn[ch] + cut * lastOut[ch]

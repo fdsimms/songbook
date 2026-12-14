@@ -12,8 +12,10 @@ import type { CleanSettings, HumAt, Song, Take, Track, TrackClean } from './type
  * Hum is a mains buzz at 50 or 60 Hz and the notes above it (its harmonics), so it's taken out with a
  * narrow notch at each (`humNotches`), a few hertz wide, which leaves a voice or a guitar alone.
  *
- * Hiss is learned from the quietest moments of the recording, where there's only the noise
- * (`noiseProfile`): how loud it is at each pitch. Then every moment is split into its pitches (an FFT),
+ * Hiss is learned from the recording's quiet moments, where there's only the noise (`quietMoments`
+ * finds them, `noiseProfile` learns how loud the noise is at each pitch). A recording played or sung
+ * all the way through has none, and its hiss is left as it is: the ends of its notes are not noise.
+ * Then every moment is split into its pitches (an FFT),
  * each pitch is turned down by as much as it's no louder than the noise (`hissGain`), and the pieces
  * are put back together. Strength sets how far above the noise counts as noise and how far down it's
  * turned. Gains rise at once and fall over a few frames, so a fading note isn't chopped into chirps.
@@ -259,6 +261,114 @@ function* quietSpectrumSteps(samples: Float32Array, size: number): Generator<num
   return out;
 }
 
+// ==== Quiet moments ====
+
+/** A stretch of a recording with only its noise in it, in seconds from its start. */
+export interface QuietMoment {
+  from: number;
+  to: number;
+}
+
+/** Seconds per frame when looking for quiet moments: long enough that steady noise measures the same from one to the next. */
+const MOMENT_FRAME = 0.1;
+/** How long the noise has to hold its level, in seconds, to be the recording's noise and not the end of a note. */
+const STEADY_FOR = 0.8;
+/** How far a stretch's frames may differ, in dB, and still be steady: room noise wanders this much. */
+const STEADY_WITHIN = 3;
+/**
+ * How far a stretch's second half may be under or over its first, in dB. Noise has no direction; a note
+ * dying away keeps falling, and one that takes under three seconds or so to fall away shows here.
+ */
+const NO_TREND_WITHIN = 1;
+/** How far under the recording's loud parts its noise has to be, in dB: closer than that and it's part of the playing. */
+const WELL_BELOW = 20;
+/** How far above the noise's level a frame may be, in dB, and still be taken for noise. */
+const AT_FLOOR = 3;
+/** The share of frames, loudest first, taken to be the playing. */
+const LOUD_SHARE = 0.1;
+
+const ratioOf = (db: number) => 10 ** (db / 10);
+
+/**
+ * The moments of a recording that hold only its noise, for the hiss to be learned from: where its
+ * level stays put for most of a second, well under the loud parts, and everywhere else that's as
+ * quiet as that. Empty when there are none (a take played or sung all the way through, whose
+ * quietest moments are the ends of notes, or one that's level all the way through), and then the hiss
+ * is left alone (`cleanSamples`), which the screen says (`hissLeftText`).
+ *
+ * Listened for in the same samples the hum is (src/state/clean.ts), so the screen and the cleaning
+ * go by one answer.
+ */
+export function quietMoments(samples: Float32Array, rate: number): QuietMoment[] {
+  const frame = Math.max(2, Math.round(MOMENT_FRAME * rate));
+  const hop = frame >> 1;
+  const energy: number[] = [];
+  for (let at = 0; at + frame <= samples.length; at += hop) {
+    let e = 0;
+    for (let i = 0; i < frame; i++) e += samples[at + i] * samples[at + i];
+    energy.push(e / frame);
+  }
+  // Frames in a stretch `STEADY_FOR` long.
+  const run = Math.max(2, Math.ceil((STEADY_FOR * rate - frame) / hop) + 1);
+  const half = run >> 1;
+  const steady = ratioOf(STEADY_WITHIN);
+  const trend = ratioOf(NO_TREND_WITHIN);
+  let floor: number | null = null;
+  for (let f = 0; f + run <= energy.length; f++) {
+    let low = Infinity;
+    let high = 0;
+    let sum = 0;
+    let first = 0;
+    let second = 0;
+    for (let i = 0; i < run; i++) {
+      const e = energy[f + i];
+      low = Math.min(low, e);
+      high = Math.max(high, e);
+      sum += e;
+      if (i < half) first += e;
+      if (i >= run - half) second += e;
+    }
+    // Digital silence holds no noise to learn.
+    if (!(low > SILENT) || high > low * steady) continue;
+    if (first > second * trend || second > first * trend) continue;
+    if (floor === null || sum / run < floor) floor = sum / run;
+  }
+  if (floor === null) return [];
+  const sounding = energy.filter((e) => e > SILENT).sort((a, b) => b - a);
+  const loudest = sounding.slice(0, Math.max(1, Math.round(sounding.length * LOUD_SHARE)));
+  const loud = loudest.reduce((a, b) => a + b, 0) / loudest.length;
+  if (loud < floor * ratioOf(WELL_BELOW)) return [];
+  const most = floor * ratioOf(AT_FLOOR);
+  const out: QuietMoment[] = [];
+  for (let f = 0; f < energy.length; f++) {
+    if (!(energy[f] > SILENT && energy[f] <= most)) continue;
+    const from = (f * hop) / rate;
+    const to = (f * hop + frame) / rate;
+    const last = out[out.length - 1];
+    if (last && from <= last.to) last.to = to;
+    else out.push({ from, to });
+  }
+  return out;
+}
+
+/** What the screen says under Hiss about recordings with no quiet moment, by name; null when there are none. */
+export function hissLeftText(names: readonly string[]): string | null {
+  if (names.length === 0) return null;
+  if (names.length === 1) return `${names[0]} has no quiet moment to learn the hiss from, so its hiss is left as it is.`;
+  const listed = `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return `${listed} have no quiet moment to learn the hiss from, so their hiss is left as it is.`;
+}
+
+/** Why a cleaned version can't be made of a take whose hiss is left as it is and that has no hum picked. */
+export function nothingToCleanText(name: string): string {
+  return `${name} has no quiet moment to learn the hiss from, and no hum is picked, so there's nothing to take out.`;
+}
+
+/** The settings a recording is really cleaned with: no hiss taken out when it has no quiet moment to learn it from. */
+export function cleanedAs(s: CleanSettings, quiet: readonly QuietMoment[]): CleanSettings {
+  return quiet.length > 0 ? s : { ...s, hiss: 0 };
+}
+
 // ==== Hiss ====
 
 /** Samples per frame: 46 ms at 44.1 kHz, fine enough to follow a voice and to tell hiss's pitches apart. */
@@ -283,15 +393,50 @@ const FALL = 0.6;
  */
 const HISS_PIECE_FFTS = 16;
 
-/** How loud the noise is at each of a frame's pitches (as a magnitude), learned from the recording's quietest frames; null when it's all silence. */
-export function noiseProfile(samples: Float32Array): Float64Array | null {
-  return atOnce(noiseProfileSteps(samples));
+/** The most frames the noise is learned from: plenty to average, and a take that's mostly quiet isn't all split into its pitches. */
+const MOST_NOISE_FRAMES = 512;
+
+/**
+ * How loud the noise is at each of a frame's pitches (as a magnitude), learned from the recording's
+ * quiet moments (`quietMoments`); null when it has none.
+ */
+export function noiseProfile(samples: Float32Array, rate: number, quiet: readonly QuietMoment[]): Float64Array | null {
+  return atOnce(noiseProfileSteps(samples, rate, quiet));
 }
 
 /** `noiseProfile` a piece at a time, yielding how far along it is. */
-function* noiseProfileSteps(samples: Float32Array): Generator<number, Float64Array | null> {
-  const power = yield* quietSpectrumSteps(samples, HISS_FFT);
-  return power && power.map(Math.sqrt);
+function* noiseProfileSteps(samples: Float32Array, rate: number, quiet: readonly QuietMoment[]): Generator<number, Float64Array | null> {
+  const size = HISS_FFT;
+  const hop = size >> 1;
+  let starts: number[] = [];
+  for (const m of quiet) {
+    const end = Math.min(samples.length, Math.round(m.to * rate));
+    for (let at = Math.max(0, Math.round(m.from * rate)); at + size <= end; at += hop) starts.push(at);
+  }
+  if (starts.length > MOST_NOISE_FRAMES) {
+    const every = starts.length / MOST_NOISE_FRAMES;
+    starts = Array.from({ length: MOST_NOISE_FRAMES }, (_, i) => starts[Math.floor(i * every)]);
+  }
+  const w = hann(size);
+  const power = new Float64Array(size / 2 + 1);
+  const re = new Float64Array(size);
+  const im = new Float64Array(size);
+  let used = 0;
+  for (const [n, at] of starts.entries()) {
+    let e = 0;
+    for (let i = 0; i < size; i++) {
+      e += samples[at + i] * samples[at + i];
+      re[i] = samples[at + i] * w[i];
+      im[i] = 0;
+    }
+    if (e / size > SILENT) {
+      fft(re, im);
+      for (let k = 0; k < power.length; k++) power[k] += re[k] * re[k] + im[k] * im[k];
+      used++;
+    }
+    if ((n + 1) % QUIET_SPLIT === 0) yield (n + 1) / starts.length;
+  }
+  return used > 0 ? power.map((p) => Math.sqrt(p / used)) : null;
 }
 
 /** How far to turn a pitch down: as much as its level is made of noise, by `strength`, never below its floor. */
@@ -394,9 +539,10 @@ export const MAX_CLEAN_SECONDS = 300;
 
 /**
  * A take cleaned as `s` says, one array per channel at `rate`. The hum comes out first, so the noise
- * learned for the hiss doesn't hold it. Yields how far along it is.
+ * learned for the hiss doesn't hold it. The hiss is learned from `quiet`, the take's quiet moments
+ * (`quietMoments`), and left as it is when there are none. Yields how far along it is.
  */
-export function* cleanSamples(channels: readonly Float32Array[], rate: number, s: CleanSettings): Generator<number, Float32Array[]> {
+export function* cleanSamples(channels: readonly Float32Array[], rate: number, s: CleanSettings, quiet: readonly QuietMoment[]): Generator<number, Float32Array[]> {
   let out = channels.map((c) => c);
   if (s.hum) {
     const notches = humNotches(s.hum, rate);
@@ -404,10 +550,10 @@ export function* cleanSamples(channels: readonly Float32Array[], rate: number, s
     const share = 0.3 / channels.length;
     for (const [i, c] of channels.entries()) out.push(yield* part(filtered(c, notches, rate), share * i, share * (i + 1)));
   }
-  const strength = hissStep(s.hiss);
+  const strength = hissStep(cleanedAs(s, quiet).hiss);
   if (strength === 0) return out.map((c) => (channels.includes(c) ? c.slice() : c));
   const mix = out.length === 1 ? out[0] : yield* part(mixedSteps(out), 0.3, 0.3);
-  const noise = yield* part(noiseProfileSteps(mix), 0.3, 0.33);
+  const noise = yield* part(noiseProfileSteps(mix, rate, quiet), 0.3, 0.33);
   if (!noise) return out.map((c) => (channels.includes(c) ? c.slice() : c));
   return yield* part(gateHiss(out, mix, noise, strength), 0.33, 1);
 }

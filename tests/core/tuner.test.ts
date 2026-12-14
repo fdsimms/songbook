@@ -21,6 +21,14 @@ describe('detectPitch', () => {
     expect(Math.abs(cents(pitch!.frequency, f))).toBeLessThan(2);
   });
 
+  it.each([1500, 2000, 3000])('reads %f Hz, above the highest note looked for, as no note and not as a lower one', (f) => {
+    expect(detectPitch(tone(f, 2048, [1]), RATE)).toBeNull();
+  });
+
+  it('still finds a note near the top of the range, where a period is only a dozen samples', () => {
+    expect(Math.abs(cents(detectPitch(tone(1000, 2048, [1]), RATE)!.frequency, 1000))).toBeLessThan(10);
+  });
+
   it.each([30.87, 36.71, 41.2, 55, 61.74])("finds a bass's %f Hz within a couple of cents", (f) => {
     const pitch = detectPitch(tone(f), RATE);
     expect(pitch).not.toBeNull();

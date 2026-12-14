@@ -1,6 +1,6 @@
 /**
  * Chords in lyrics, written the ChordPro way: in brackets right before the syllable they fall on,
- * "[G]Hello [C]there". A bracketed line that isn't a chord ("[Chorus]") is a section heading.
+ * "[G]Hello [C]there". A bracketed line that isn't a chord ("[Chorus]"), or one letter alone in lyrics that letter their sections ("[A]", "[B]"), is a section heading.
  * The lyrics are always stored as that plain text; these only read it for display.
  */
 
@@ -31,6 +31,32 @@ function brackets(): RegExp {
   return /\[([^\[\]\n]*)\]/g;
 }
 
+const LETTER_HEADING = /^\s*\[\s*([A-G])\s*\]\s*$/;
+
+/**
+ * Whether the lyrics name their sections by letter ("[A]", "[B]"), the way a chart letters its parts:
+ * the lines that are one bracketed letter and nothing else, in the order they first appear, run A, B,
+ * C and on, and there are at least two. Then such a line is a section heading. Otherwise it's a chord
+ * alone on its line, as "[G]" over a bar with no words is, and stays one.
+ */
+export function letteredSections(lyrics: string): boolean {
+  const seen: string[] = [];
+  for (const line of lyrics.split('\n')) {
+    const letter = LETTER_HEADING.exec(line)?.[1];
+    if (letter && !seen.includes(letter)) seen.push(letter);
+  }
+  return seen.length >= 2 && seen.every((letter, i) => letter === 'ABCDEFG'[i]);
+}
+
+/** The lyrics with each chord mark replaced by what `to` makes of it, lettered section headings left alone. */
+function replaceChords(lyrics: string, to: (inner: string) => string): string {
+  const lettered = letteredSections(lyrics);
+  return lyrics
+    .split('\n')
+    .map((line) => (lettered && LETTER_HEADING.test(line) ? line : line.replace(brackets(), (whole, inner: string) => (isChord(inner) ? to(inner) : whole))))
+    .join('\n');
+}
+
 export interface Segment {
   /** The chord over the start of `text`, or null for words before the first chord. */
   chord: string | null;
@@ -42,11 +68,15 @@ export type Line =
   | { kind: 'lyric'; segments: Segment[] }
   | { kind: 'blank' };
 
-export function parseLine(line: string): Line {
+/**
+ * One line of the lyrics. `lettered` is whether these lyrics letter their sections
+ * (`letteredSections`), which decides what a lone "[A]" is.
+ */
+export function parseLine(line: string, lettered: boolean): Line {
   const trimmed = line.trim();
   if (!trimmed) return { kind: 'blank' };
   const heading = /^\[([^\]]+)\]$/.exec(trimmed);
-  if (heading && !isChord(heading[1])) return { kind: 'section', name: heading[1].trim() };
+  if (heading && (!isChord(heading[1]) || (lettered && LETTER_HEADING.test(trimmed)))) return { kind: 'section', name: heading[1].trim() };
   const segments: Segment[] = [];
   let chord: string | null = null;
   let text = '';
@@ -67,7 +97,7 @@ export function parseLine(line: string): Line {
 
 /** The lyrics with chord marks taken out (section headings stay). */
 export function stripChords(lyrics: string): string {
-  return lyrics.replace(brackets(), (whole, inner: string) => (isChord(inner) ? '' : whole));
+  return replaceChords(lyrics, () => '');
 }
 
 /**
@@ -75,8 +105,9 @@ export function stripChords(lyrics: string): string {
  * section heading that starts with a note's letter ("[Chorus]", "[Bridge]") isn't taken for one.
  */
 export function lyricsHaveChords(lyrics: string): boolean {
+  const lettered = letteredSections(lyrics);
   return lyrics.split('\n').some((raw) => {
-    const line = parseLine(raw);
+    const line = parseLine(raw, lettered);
     return line.kind === 'lyric' && line.segments.some((s) => s.chord !== null);
   });
 }
@@ -89,8 +120,9 @@ export function firstLyricLine(lyrics: string): string {
 /** Every sung line of the lyrics with its chords taken out: no blank lines, no section names. */
 export function lyricTextLines(lyrics: string): string[] {
   const out: string[] = [];
+  const lettered = letteredSections(lyrics);
   for (const raw of lyrics.split('\n')) {
-    const line = parseLine(raw);
+    const line = parseLine(raw, lettered);
     if (line.kind !== 'lyric') continue;
     const words = line.segments.map((s) => s.text).join('').replace(/\s+/g, ' ').trim();
     if (words) out.push(words);
@@ -140,7 +172,7 @@ export function transposeChord(chord: string, steps: number, spelling: Spelling 
  */
 export function transposeLyrics(lyrics: string, steps: number, toKey: string): string {
   const spelling = keySpelling(toKey);
-  return lyrics.replace(brackets(), (whole, inner: string) => (isChord(inner) ? `[${transposeChord(inner.trim(), steps, spelling)}]` : whole));
+  return replaceChords(lyrics, (inner) => `[${transposeChord(inner.trim(), steps, spelling)}]`);
 }
 
 // Each key by its tonic (C is 0) as it's usually written: Db and Ab, not C# and G#; F# but Ebm.

@@ -114,7 +114,7 @@ describe('what is known', () => {
 
 describe('learnPieces', () => {
   it('keeps a word whole when a chord falls in its middle', () => {
-    expect(learnPieces('[C]So beau[G]tiful to[Am]night')).toEqual([
+    expect(learnPieces('[C]So beau[G]tiful to[Am]night', false)).toEqual([
       { chords: ['C'], text: 'So ', word: 0 },
       { chords: ['G'], text: 'beautiful ', word: 1 },
       { chords: ['Am'], text: 'tonight', word: 2 },
@@ -122,12 +122,12 @@ describe('learnPieces', () => {
   });
 
   it('puts chords between or after the words on their own', () => {
-    expect(learnPieces('Hold on [G] [D]')).toEqual([
+    expect(learnPieces('Hold on [G] [D]', false)).toEqual([
       { chords: [], text: 'Hold ', word: 0 },
       { chords: [], text: 'on  ', word: 1 },
       { chords: ['G', 'D'], text: '', word: null },
     ]);
-    expect(learnPieces('[C]Oh [G] my')).toEqual([
+    expect(learnPieces('[C]Oh [G] my', false)).toEqual([
       { chords: ['C'], text: 'Oh  ', word: 0 },
       { chords: ['G'], text: '', word: null },
       { chords: [], text: 'my', word: 1 },
@@ -136,13 +136,13 @@ describe('learnPieces', () => {
 
   it('counts words the way hideWords does', () => {
     const raw = '  [G]Well, I [C]never';
-    const words = learnPieces(raw).filter((p) => p.word !== null);
+    const words = learnPieces(raw, false).filter((p) => p.word !== null);
     expect(words.length).toBe(hideWords(words.map((p) => p.text).join(''), 'all', 1).length);
   });
 
   it('has nothing for a heading or a blank line', () => {
-    expect(learnPieces('[Chorus]')).toEqual([]);
-    expect(learnPieces('')).toEqual([]);
+    expect(learnPieces('[Chorus]', false)).toEqual([]);
+    expect(learnPieces('', false)).toEqual([]);
   });
 });
 

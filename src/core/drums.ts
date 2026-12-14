@@ -515,13 +515,15 @@ function levelGain(level: number): number {
 /**
  * The drums as samples at `rate`, `seconds` long, yielding how far along it is (0 to 1) now and then
  * so a screen can draw. An open hat is cut short by the next hat, as on a drum machine. Where hits
- * pile up past full scale they're bent back rather than clipped.
+ * pile up past full scale they're bent back rather than clipped. A hit still sounding where the file
+ * ends is faded out over the file's last 8 ms rather than stopped dead, which is a click.
  */
 export function* renderDrums(hits: readonly DrumHit[], seconds: number, rate = OUTPUT_RATE): Generator<number, Float32Array> {
   const voices = drumVoices(rate);
   const out = new Float32Array(Math.max(1, Math.round(seconds * rate)));
   // When the next hat after each hit comes, for cutting an open hat short.
   const nextHat = new Array<number>(hits.length).fill(Infinity);
+  let cutOff = false;
   for (let h = hits.length - 2; h >= 0; h--) {
     const after = hits[h + 1];
     nextHat[h] = after.sound === 'hat' || after.sound === 'openHat' ? after.at : nextHat[h + 1];
@@ -534,6 +536,7 @@ export function* renderDrums(hits: readonly DrumHit[], seconds: number, rate = O
     if (hit.sound === 'openHat' && Number.isFinite(nextHat[h])) length = Math.min(length, Math.round(nextHat[h] * rate) - at);
     const fade = Math.min(length, Math.round(rate * 0.005));
     const gain = levelGain(hit.level);
+    if (at + length > out.length) cutOff = true;
     for (let i = 0; i < length && at + i < out.length; i++) {
       if (at + i < 0) continue;
       const end = i >= length - fade && length < voice.length ? (length - i) / fade : 1;
@@ -545,6 +548,10 @@ export function* renderDrums(hits: readonly DrumHit[], seconds: number, rate = O
     const v = out[i];
     const a = Math.abs(v);
     if (a > 0.9) out[i] = Math.sign(v) * (0.9 + 0.1 * Math.tanh((a - 0.9) / 0.1));
+  }
+  if (cutOff) {
+    const tail = Math.min(out.length, Math.max(1, Math.round(rate * 0.008)));
+    for (let i = 0; i < tail; i++) out[out.length - 1 - i] *= i / tail;
   }
   return out;
 }

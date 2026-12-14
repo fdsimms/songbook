@@ -9,7 +9,7 @@
 
 /**
  * Lowest and highest pitch looked for: below the low B of a five-string bass (30.9 Hz), to well up a
- * soprano's range. The engine's window (2,048 samples at 12 to 14.7 kHz) holds three periods of the
+ * soprano's range. A note above the highest (a whistle, a piccolo) reads as no note, never as a lower one. The engine's window (2,048 samples at 12 to 14.7 kHz) holds three periods of the
  * lowest, which is as few as a period can be found from.
  */
 export const LOWEST_PITCH = 28;
@@ -58,6 +58,14 @@ export function detectPitch(samples: ArrayLike<number>, rate: number): Pitch | n
   for (let lag = 1; lag <= maxLag + 1; lag++) {
     running += d[lag];
     cmnd[lag] = running > 0 ? (d[lag] * lag) / running : 1;
+  }
+
+  // A note above the highest looked for repeats at a lag shorter than any searched, and again after
+  // every two or three of its periods, which is where the search would find it: an octave or more too
+  // low, and a different note's name. So it's no note here. A note in range never dips this early:
+  // the normalized curve starts at 1 and stays up until a whole period has gone by.
+  for (let lag = 2; lag < minLag; lag++) {
+    if (cmnd[lag] < THRESHOLD && cmnd[lag] <= cmnd[lag - 1] && cmnd[lag] <= cmnd[lag + 1]) return null;
   }
 
   // The first dip under the threshold, followed to its bottom; failing that, the lowest point.

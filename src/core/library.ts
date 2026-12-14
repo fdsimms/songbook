@@ -109,6 +109,7 @@ export const DEFAULT_SETTINGS: Settings = {
   songSort: 'edited',
   performSize: DEFAULT_PERFORM_SIZE,
   appearance: DEFAULT_APPEARANCE,
+  trackPanel: 'simple',
 };
 
 /** The mix loudness, or what the old "Make the mix a usual loudness" switch (`levelMix`) comes to. */
@@ -148,6 +149,7 @@ export function parseSettings(text: string | null): Settings {
       songSort: raw.songSort === 'title' || raw.songSort === 'status' ? raw.songSort : DEFAULT_SETTINGS.songSort,
       performSize: typeof raw.performSize === 'number' && raw.performSize > 0 ? Math.max(PERFORM_SIZES[0], Math.min(PERFORM_SIZES[PERFORM_SIZES.length - 1], raw.performSize)) : DEFAULT_SETTINGS.performSize,
       appearance: parseAppearance(raw.appearance && typeof raw.appearance === 'object' ? (raw.appearance as unknown as Record<string, unknown>) : {}),
+      trackPanel: raw.trackPanel === 'everything' ? 'everything' : DEFAULT_SETTINGS.trackPanel,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -440,9 +442,22 @@ export class Library {
     await this.files.move(from, to);
   }
 
-  /** Removes a deleted take's file for good, wherever it is. */
+  /**
+   * Removes a deleted take's file for good, wherever it is: in deleted/, or still in audio/ when moving
+   * it there failed. Not from audio/ while the song as saved lists it as a take: the other device put
+   * the take back since this one last read the song, and that file is a recording in use again.
+   */
   async removeTrashed(songId: string, relative: string): Promise<void> {
     await this.files.remove(this.path(songId, trashedFile(relative)));
+    const text = await this.files.readText(join(this.folder(songId), SONG_FILE));
+    let saved: Song | null = null;
+    try {
+      saved = text ? parseSong(text) : null;
+    } catch {
+      // Unreadable just now: leave the file, which then shows up as a stray rather than being lost.
+      return;
+    }
+    if (saved?.takes.some((t) => t.file === relative)) return;
     await this.files.remove(this.path(songId, relative));
   }
 

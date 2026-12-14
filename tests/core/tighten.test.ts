@@ -46,6 +46,74 @@ describe('noteOnsets', () => {
   });
 });
 
+const RATE = 44100;
+
+/** A recording's loudness as the engine reads it: the loudest sample of each bucket. */
+function peaksOf(samples: Float32Array): number[] {
+  const per = Math.round(B * RATE);
+  const out: number[] = [];
+  for (let i = 0; i < samples.length; i += per) {
+    let peak = 0;
+    for (let j = i; j < Math.min(samples.length, i + per); j++) peak = Math.max(peak, Math.abs(samples[j]));
+    out.push(peak);
+  }
+  return out;
+}
+
+/** A low voice holding "ah" at `hz` from `from` seconds on: a pulse each cycle, ringing through a vowel's three resonances. */
+function heldVowel(hz: number, seconds: number, from: number): Float32Array {
+  const out = new Float32Array(Math.round(RATE * seconds));
+  for (let t = from * RATE; t < out.length; t += RATE / hz) {
+    const at = Math.round(t);
+    for (const [at2, wide] of [[650, 80], [1100, 90], [2500, 120]]) {
+      for (let i = 0; i < 2000 && at + i < out.length; i++) out[at + i] += Math.exp((-Math.PI * wide * i) / RATE) * Math.sin((2 * Math.PI * at2 * i) / RATE);
+    }
+  }
+  const loudest = out.reduce((a, b) => Math.max(a, Math.abs(b)), 0);
+  return out.map((v) => (v * 0.5) / loudest);
+}
+
+/** Bass notes at `hz`, one starting at each of `starts` (seconds) and dying away over a second and a half. */
+function bassNotes(hz: number, seconds: number, starts: number[]): Float32Array {
+  const out = new Float32Array(Math.round(RATE * seconds));
+  starts.forEach((from, k) => {
+    const to = Math.round((starts[k + 1] ?? seconds) * RATE);
+    for (let i = Math.round(from * RATE); i < to; i++) {
+      const t = i / RATE - from;
+      let v = 0;
+      for (let h = 1; h <= 8; h++) v += Math.sin(2 * Math.PI * hz * h * t + h * h * 0.7) / h;
+      out[i] = 0.2 * v * Math.exp(-t / 1.5);
+    }
+  });
+  return out;
+}
+
+describe('noteOnsets on low notes', () => {
+  it('hears a held low note as one note, not one for every swing of its wave', () => {
+    for (const hz of [85, 100, 130, 180]) {
+      const found = noteOnsets(peaksOf(heldVowel(hz, 2.5, 0.5)), B, 0, 2.5);
+      expect(found).toHaveLength(1);
+      expect(Math.abs(found[0] - 0.5)).toBeLessThanOrEqual(B + 1e-9);
+    }
+    // Down to a bass's low E and a five-string's low B.
+    for (const hz of [30.9, 41.2, 55, 98]) expect(noteOnsets(peaksOf(bassNotes(hz, 2.5, [0.5])), B, 0, 2.5)).toHaveLength(1);
+  });
+
+  it('still finds each note of a bass line', () => {
+    const starts = [0.5, 1.02, 1.49, 2.01];
+    const found = noteOnsets(peaksOf(bassNotes(41.2, 3, starts)), B, 0, 3);
+    expect(found).toHaveLength(starts.length);
+    found.forEach((t, i) => expect(Math.abs(t - starts[i])).toBeLessThanOrEqual(2 * B + 1e-9));
+  });
+
+  it('leaves a held low note in one piece', () => {
+    const levels = peaksOf(heldVowel(100, 2.5, 0.5));
+    const r = tightenClip({ clip: clipOf({ start: 0.03, length: 2.5 }), levels, bucket: B, bpm: 120, beats: 0.5, swing: 0, strength: 1, newId });
+    expect(r.notes).toBe(1);
+    expect(r.clips).toHaveLength(2);
+  });
+});
+
 describe('tightenClip', () => {
   // 120 BPM: a beat is 0.5 s and an eighth note 0.25 s.
   const notes = [0.27, 0.49, 0.77, 0.98, 1.26];

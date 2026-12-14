@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { lyricsHaveChords, parseLine } from '../../core/chords';
+import { letteredSections, lyricsHaveChords, parseLine } from '../../core/chords';
 import { LyricsFont } from '../AppFont';
 import {
   answerDrill,
@@ -56,6 +56,7 @@ const LEVELS: { value: HideLevel; label: string }[] = [
 
 /** The whole song with words (and chords, if asked) hidden; tapping one shows it. */
 function ReadThrough({ song, chordText }: { song: Song; chordText: (chord: string) => string }) {
+  const lettered = letteredSections(song.lyrics);
   const c = useColors();
   const [level, setLevel] = useState<HideLevel>('some');
   const [hideChords, setHideChords] = useState(false);
@@ -98,7 +99,7 @@ function ReadThrough({ song, chordText }: { song: Song; chordText: (chord: strin
       <Body soft>Say or sing it through, and tap a word or chord you can't remember to see it.</Body>
       <View style={{ gap: space.xs }}>
         {song.lyrics.split('\n').map((raw, i) => {
-          const line = parseLine(raw);
+          const line = parseLine(raw, lettered);
           if (line.kind === 'blank') return <View key={i} style={{ height: space.md }} />;
           if (line.kind === 'section') {
             return (
@@ -150,7 +151,8 @@ function LearnLine({
   onReveal?: (key: string) => void;
 }) {
   const c = useColors();
-  const pieces = learnPieces(raw);
+  // Only ever handed a line already read as a lyric line, which reads the same whether or not the lyrics letter their sections.
+  const pieces = learnPieces(raw, false);
   const hasChords = pieces.some((p) => p.chords.length > 0);
   const words = hideWords(pieces.map((p) => (p.word === null ? '' : p.text)).join(''), level, seed);
   const wordStyle = { fontSize: lyricSize, lineHeight: lyricSize * 1.4 };

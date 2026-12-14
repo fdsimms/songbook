@@ -567,6 +567,11 @@ export interface Settings {
   performSize: number;
   /** Light or dark, the fonts and the text size (src/core/appearance.ts). */
   appearance: AppearanceSettings;
+  /** How much of a track's panel on Layers is shown, as it was last left (src/core/trackPanel.ts). */
+  trackPanel: TrackPanelView;
 }
+
+/** A track's panel: the few controls most tracks need, or all of them. */
+export type TrackPanelView = 'simple' | 'everything';
 
 export type SongSort = 'edited' | 'title' | 'status';

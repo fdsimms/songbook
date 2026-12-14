@@ -319,6 +319,18 @@ describe('the sound', () => {
     expect(run()).toEqual(out);
   });
 
+  it('fades out a hit still sounding where the file ends', () => {
+    const rate = 8000;
+    const work = renderDrums([{ at: 0.8, sound: 'kick', level: 2 }], 1, rate);
+    let step = work.next();
+    while (!step.done) step = work.next();
+    const out = step.value;
+    // The kick is half a second long, so it's well up when the file runs out 0.2 seconds in.
+    expect(Math.max(...out.slice(rate * 0.95, rate * 0.99).map(Math.abs))).toBeGreaterThan(0.05);
+    expect(Math.abs(out[out.length - 1])).toBe(0);
+    for (let i = out.length - 8; i < out.length; i++) expect(Math.abs(out[i])).toBeLessThan(0.02);
+  });
+
   it('cuts an open hat short at the next hat, and never goes past full scale', () => {
     const work = renderDrums(
       [
