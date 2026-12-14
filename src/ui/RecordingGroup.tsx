@@ -5,8 +5,10 @@ import { SongAudio } from '../../modules/song-audio';
 import { gainOffered, INPUT_KIND_LABEL, inputGainOf, inputInUse, stereoOffered, type InputInfo } from '../core/recordingInput';
 import { useApp } from '../state/AppState';
 import { demoInputs } from '../state/demo';
+import { clampTyped } from '../core/typedValue';
 import { Group, Icon, Row, Slider, Switch, tap } from './kit';
-import { size, space, tabular, useColors, weight } from './theme';
+import { TypedValue } from './TypedValue';
+import { size, space, useColors } from './theme';
 
 /** Settings' Recording group: which microphone, stereo, the phone's processing for speech, and the input level. */
 export function RecordingGroup() {
@@ -99,7 +101,17 @@ export function RecordingGroup() {
         <View style={inset}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
             <Text style={{ color: c.ink, fontSize: size.body }}>Input level</Text>
-            <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium, ...tabular }}>{Math.round(gain * 100)}%</Text>
+            <TypedValue
+              label="Input level"
+              unit="%"
+              shown={`${Math.round(gain * 100)}%`}
+              initial={String(Math.round(gain * 100))}
+              onCommit={(percent) => {
+                const v = Math.round(clampTyped(percent, 0, 100)) / 100;
+                setGain(v);
+                void updateSettings((now) => ({ inputGains: { ...now.inputGains, [inUse.uid]: v } }));
+              }}
+            />
           </View>
           <Slider
             label="Input level"

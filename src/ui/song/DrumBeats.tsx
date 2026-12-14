@@ -23,7 +23,9 @@ import type { DrumBeat, DrumSound, Song, Track } from '../../core/types';
 import { drumsUnavailable, useDrumsStatus } from '../../state/useDrums';
 import type { Transport } from '../../state/useTransport';
 import type { Change } from '../../state/useSong';
+import { clampTyped } from '../../core/typedValue';
 import { Body, Button, Card, Chips, Label, Segmented, Slider, tap } from '../kit';
+import { TypedValue } from '../TypedValue';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /**
@@ -178,7 +180,17 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Swing</Text>
-          <Text style={{ color: c.ink, fontSize: size.small }}>{swingLabel(shownSwing)}</Text>
+          <TypedValue
+            label="Swing"
+            unit="%"
+            shown={swingLabel(shownSwing)}
+            initial={String(Math.round(shownSwing * 100))}
+            disabled={disabled}
+            onCommit={(percent) => {
+              const swing = Math.round(clampTyped(percent, 0, MOST_SWING * 100) / 5) / 20;
+              edit((b) => ({ ...b, swing }));
+            }}
+          />
         </View>
         <Slider
           label="Swing"

@@ -46,7 +46,7 @@ synth.
   did. It needs the song's tempo, and it works best on clear notes played to the click: drums, bass,
   strumming. Undo puts the clip back.
 - **Volume** in dB, from silent up to +12 dB, so a quiet take can be brought up past how it was
-  recorded. Tap the number beside a volume or send slider to type it (e.g. -4.5), and double tap the slider to put it back to 0 dB or none. Under **Over the song**, pick Volume, Left and right, Reverb send, Echo send or the amount
+  recorded. Tap the number beside a volume, send, input level, click volume, duck or swing slider to type it (e.g. -4.5), and double tap the slider to put it back to 0 dB or none. Under **Over the song**, pick Volume, Left and right, Reverb send, Echo send or the amount
   of an effect that's on (reverb, echo, distortion, saturation, or the filter's brightness) and turn on
   its line to draw it on the track's lane: tap to add a point, tap one to move it or change it. A
   volume line goes up and down from the track's volume; every other line sets its value, and the
