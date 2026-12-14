@@ -5,6 +5,7 @@ import { editSong } from '../../core/song';
 import { addDraft, draftLyrics } from '../../core/transcript';
 import type { Song, Take } from '../../core/types';
 import type { Storage } from '../../state/storage';
+import { beginJob } from '../../state/jobs';
 import { setWriteDown, useWriteDown, writeDownTake } from '../../state/transcribe';
 import { Body, Button } from '../kit';
 import { lyricSize, radius, space, useColors } from '../theme';
@@ -25,7 +26,11 @@ export function WriteDown({ song, take, storage, change }: { song: Song; take: T
     const songId = song.id;
     const takeId = take.id;
     setState({ kind: 'busy' });
+    // On the jobs list too, so the bar and Activity say it's working and report how it went.
+    const job = beginJob({ kind: 'writeDown', songId, songTitle: song.title, takeId, takeName: take.name, stoppable: false });
     const result = await writeDownTake(song, take, storage);
+    if (result.ok) job.finish();
+    else job.fail(result.reason);
     // Filed under the take it was for, whether or not its row is still open.
     setWriteDown(songId, takeId, result.ok ? { kind: 'draft', text: result.text } : { kind: 'failed', reason: result.reason });
   }

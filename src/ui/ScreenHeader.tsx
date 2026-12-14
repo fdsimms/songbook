@@ -15,20 +15,35 @@ import { radius, size, space, useColors, useContentMax, useWideScale, weight } f
  */
 
 /** A round button at the top of a screen. `onBand` draws it for the song's colored band. */
-export function HeaderButton({ icon, label, text, onPress, disabled, fallback, onBand }: { icon: SFSymbol; label: string; /** Words beside the icon, for a window with the room (the song list on an iPad). */ text?: string; onPress: () => void; disabled?: boolean; fallback?: string; onBand?: boolean }) {
+export function HeaderButton({ icon, label, text, onPress, disabled, fallback, onBand, badge }: { icon: SFSymbol; label: string; /** A count in a red dot on the button's corner; nothing when 0. */ badge?: number; /** Words beside the icon, for a window with the room (the song list on an iPad). */ text?: string; onPress: () => void; disabled?: boolean; fallback?: string; onBand?: boolean }) {
   const c = useColors();
-  if (text) return <LabeledButton icon={icon} label={label} text={text} fallback={fallback} onPress={onPress} disabled={disabled} />;
+  const dot = badge ? (
+    <View pointerEvents="none" style={{ position: 'absolute', top: -2, right: -2, minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 8, backgroundColor: c.record, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: c.onRecord, fontSize: 10, fontWeight: weight.bold }}>{badge > 9 ? '9+' : badge}</Text>
+    </View>
+  ) : null;
+  if (text) {
+    return (
+      <View>
+        <LabeledButton icon={icon} label={badge ? `${label}, ${badge} new` : label} text={text} fallback={fallback} onPress={onPress} disabled={disabled} />
+        {dot}
+      </View>
+    );
+  }
   return (
-    <IconButton
-      icon={icon}
-      label={label}
-      onPress={onPress}
-      disabled={disabled}
-      fallback={fallback}
-      diameter={40}
-      color={onBand ? c.onSong : c.ink}
-      background={onBand ? c.onSongSoft : c.fill}
-    />
+    <View>
+      <IconButton
+        icon={icon}
+        label={badge ? `${label}, ${badge} new` : label}
+        onPress={onPress}
+        disabled={disabled}
+        fallback={fallback}
+        diameter={40}
+        color={onBand ? c.onSong : c.ink}
+        background={onBand ? c.onSongSoft : c.fill}
+      />
+      {dot}
+    </View>
   );
 }
 

@@ -61,6 +61,7 @@ function Screens() {
           <Stack.Screen name="setlist/[id]" />
           <Stack.Screen name="perform/[id]" />
           <Stack.Screen name="ear" />
+          <Stack.Screen name="activity" />
         </Stack>
       </NowPlayingDock>
     </>
