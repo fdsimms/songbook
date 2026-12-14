@@ -417,8 +417,8 @@ function TakeRow({
 const noDownload = async () => undefined;
 
 /**
- * Two takes side by side: tapping one plays it, and tapping the other while one plays switches to it at
- * the same moment (`switchPosition`), so the same line can be heard both ways.
+ * Two takes side by side: tapping one plays it, and tapping the other while one plays switches to it a
+ * few seconds before the same moment (`switchPosition`), so the same line can be heard both ways.
  */
 function CompareBar({ pair, transport, onDone }: { pair: Take[]; transport: Transport; onDone: () => void }) {
   const c = useColors();
@@ -439,7 +439,7 @@ function CompareBar({ pair, transport, onDone }: { pair: Take[]; transport: Tran
               key={t.id}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={playing && !on ? `Switch to ${t.name} at the same moment` : `Play ${t.name}`}
+              accessibilityLabel={playing && !on ? `Switch to ${t.name} from a few seconds back` : `Play ${t.name}`}
               disabled={recording || on}
               onPress={() => void transport.playTake(t, playing ? switchPosition(transport.takePosition, t) : 0)}
               style={({ pressed }) => ({
@@ -461,7 +461,7 @@ function CompareBar({ pair, transport, onDone }: { pair: Take[]; transport: Tran
           );
         })}
       </View>
-      <Body soft>Tap the other take while one plays to hear the same moment in it.</Body>
+      <Body soft>Tap the other take while one plays to hear the last few seconds again in it.</Body>
     </Card>
   );
 }
