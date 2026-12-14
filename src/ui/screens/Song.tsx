@@ -24,20 +24,20 @@ import { errorDetail } from '../../core/failure';
 import { formatTime } from '../../core/timeline';
 import { songColorOf } from '../../core/songColor';
 import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
-import { radius, size, space, SongColorContext, tabular, useColors, useIsWide } from '../theme';
+import { radius, size, space, SongColorContext, tabular, useColors, useSongLayout } from '../theme';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
 
 /**
  * One song: its lyrics, its takes and its layers. On a phone they're three tabs; in a wide window
- * (the Mac, an iPad) the lyrics sit on the left beside the other two, so the words are in view while
- * recording.
+ * (the Mac, an iPad) or on a phone turned sideways (`songLayout`, src/core/layout.ts) the lyrics sit on
+ * the left beside the other two, so the words are in view while recording.
  */
 export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 'layers' }) {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const wide = useIsWide();
+  const { split, slimBand } = useSongLayout();
   const { storage, settings, updateSettings, refresh } = useApp();
   const { song, missing, saveError, change, undo, redo, canUndo, canRedo, flush, reload } = useSong(id);
   const focused = useIsFocused();
@@ -147,7 +147,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
     </>
   ) : null;
   const band = (tabs?: React.ReactNode) => (
-    <ColorBand title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} actions={actions} lockBack={busy}>
+    <ColorBand slim={slimBand} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} actions={actions} lockBack={busy}>
       {tabs}
     </ColorBand>
   );
@@ -199,7 +199,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
       <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} />
     );
 
-  if (wide) {
+  if (split) {
     const side: 'takes' | 'layers' = tab === 'layers' ? 'layers' : 'takes';
     return (
       <SongColorContext.Provider value={songColorOf(song)}>
@@ -216,11 +216,13 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
               onChange={(v) => !busy && setTab(v)}
             />,
           )}
-          {message}
-          {practice}
-          <View style={{ flex: 1, flexDirection: 'row' }}>
-            <View style={{ flex: 4, borderRightWidth: 1, borderRightColor: c.border }}>{lyrics}</View>
-            <View style={{ flex: 5, paddingTop: space.sm }}>{recordingSide(side)}</View>
+          <View style={{ flex: 1, paddingLeft: insets.left, paddingRight: insets.right }}>
+            {message}
+            {practice}
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+              <View style={{ flex: 4, borderRightWidth: 1, borderRightColor: c.border }}>{lyrics}</View>
+              <View style={{ flex: 5, paddingTop: space.sm }}>{recordingSide(side)}</View>
+            </View>
           </View>
         </View>
       </SongColorContext.Provider>
