@@ -27,7 +27,7 @@ export function WriteDown({ song, take, storage, change }: { song: Song; take: T
     const takeId = take.id;
     setState({ kind: 'busy' });
     // On the jobs list too, so the bar and Activity say it's working and report how it went.
-    const job = beginJob({ kind: 'writeDown', songId, songTitle: song.title, takeId, takeName: take.name, stoppable: false });
+    const job = beginJob({ kind: 'writeDown', songId, songTitle: song.title, takeId, target: take.name, tab: 'takes', stoppable: false });
     const result = await writeDownTake(song, take, storage);
     if (result.ok) job.finish();
     else job.fail(result.reason);

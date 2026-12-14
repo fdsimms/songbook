@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { KEEP_FINISHED, agoText, clearFinished, dropJob, endJob, jobTitle, markAllRead, markRead, progressJob, runningJobs, runningOnTake, startJob, unreadCount, type Job } from '../../src/core/jobs';
+import { KEEP_FINISHED, agoText, isAutomatic, parseJobs, restoreJobs, serializeJobs, clearFinished, dropJob, endJob, jobTitle, markAllRead, markRead, progressJob, runningJobs, runningOnTake, startJob, unreadCount, type Job } from '../../src/core/jobs';
 
-const spec = (id: string, kind: Job['kind'] = 'clean', takeId = 't1') => ({ id, kind, songId: 's1', songTitle: 'Song', takeId, takeName: 'Take', stoppable: true, startedAt: 1000 });
+const spec = (id: string, kind: Job['kind'] = 'clean', takeId: string | null = 't1') => ({ id, kind, songId: 's1', songTitle: 'Song', takeId, target: 'Take', tab: 'takes' as const, stoppable: true, startedAt: 1000 });
 
 describe('jobs', () => {
   it('starts running, newest first, with no progress known', () => {
@@ -69,6 +69,18 @@ describe('jobs', () => {
     expect(runningOnTake(jobs, 's2', 't2')).toBeNull();
   });
 
+  it('names work on a track or the whole song, which no take row shows', () => {
+    const jobs = startJob([], spec('a', 'merge', null));
+    expect(runningOnTake(jobs, 's1', 't1')).toBeNull();
+    expect(jobTitle(jobs[0])).toBe('Merging the tracks');
+    expect(jobTitle(endJob(jobs, 'a', { failed: 'x' }, 2000)[0])).toBe("Couldn't merge the tracks");
+  });
+
+  it('treats only the passes the app starts itself as automatic', () => {
+    expect(['cleanTrack', 'tuneTrack', 'drums'].every((k) => isAutomatic(k as Job['kind']))).toBe(true);
+    expect(['clean', 'merge', 'mixCheck', 'shareMix'].some((k) => isAutomatic(k as Job['kind']))).toBe(false);
+  });
+
   it('says how long ago in plain words', () => {
     const t = 10_000_000;
     expect(agoText(t, t + 20_000)).toBe('Just now');
@@ -78,5 +90,29 @@ describe('jobs', () => {
     expect(agoText(t, t + 5 * 3_600_000)).toBe('5 hours ago');
     expect(agoText(t, t + 48 * 3_600_000)).toBe('2 days ago');
     expect(agoText(t, t - 5000)).toBe('Just now');
+  });
+
+  it('keeps only what finished across a restart, and reads it back', () => {
+    let jobs = startJob(startJob([], spec('run')), spec('ok'));
+    jobs = endJob(endJob(jobs, 'ok', null, 2000), 'run', { failed: 'Nope.' }, 3000);
+    jobs = startJob(jobs, spec('still'));
+    const back = parseJobs(serializeJobs(jobs));
+    expect(back.map((j) => j.id).sort()).toEqual(['ok', 'run']);
+    expect(back.find((j) => j.id === 'run')).toMatchObject({ state: 'failed', reason: 'Nope.', stoppable: false });
+  });
+
+  it('reads a missing, broken or oddly shaped file as no entries and skips bad ones', () => {
+    expect(parseJobs(null)).toEqual([]);
+    expect(parseJobs('{nope')).toEqual([]);
+    expect(parseJobs('{"a":1}')).toEqual([]);
+    expect(parseJobs(JSON.stringify([null, { id: 'x' }, { id: 'y', kind: 'bogus', songId: 's', songTitle: 't', state: 'done', startedAt: 1, endedAt: 2 }]))).toEqual([]);
+  });
+
+  it('joins saved entries to this session\'s, without repeats, newest first', () => {
+    const now = endJob(startJob([], spec('b')), 'b', null, 5000);
+    const saved = endJob(endJob(startJob(startJob([], spec('a')), spec('b')), 'a', null, 1000), 'b', null, 2000);
+    const joined = restoreJobs(now, saved);
+    expect(joined.map((j) => j.id)).toEqual(['b', 'a']);
+    expect(joined[0].endedAt).toBe(5000);
   });
 });

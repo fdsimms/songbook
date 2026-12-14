@@ -14,6 +14,7 @@ import { newSong } from '../core/song';
 import { tuneStart } from '../core/tune';
 import type { InputInfo } from '../core/recordingInput';
 import { OTHER_BARS, STARTER_BEATS, STARTER_FILL, drumFile, drumPlan, newDrumTrack, placeDrums } from '../core/drums';
+import type { Job } from '../core/jobs';
 import type { Album, EqBand, Setlist, Song, Track } from '../core/types';
 
 /**
@@ -320,4 +321,16 @@ export function demoMixCheck(song: Song): MixCheckResult[] {
     },
   };
   return MIX_CHECKS.map(({ kind, name }) => ({ kind, name, ...results[kind] }));
+}
+
+
+/** What Activity starts with in the web preview, which can't run the work itself: a cleaned version that finished and a write-down that couldn't. */
+export function demoActivity(now: Date, song: Song): Job[] {
+  const take = song.takes[0];
+  const at = now.getTime();
+  const base = { songId: song.id, songTitle: song.title, takeId: take?.id ?? null, target: take?.name ?? '', tab: 'takes' as const, done: null, stoppable: false, reason: null };
+  return [
+    { ...base, id: 'demo-clean', kind: 'clean', state: 'done', done: 1, startedAt: at - 14 * 60000, endedAt: at - 12 * 60000, read: false },
+    { ...base, id: 'demo-words', kind: 'writeDown', state: 'failed', reason: 'No words were heard in this take.', startedAt: at - 26 * 3600000, endedAt: at - 26 * 3600000 + 20000, read: true },
+  ];
 }

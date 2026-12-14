@@ -6,9 +6,9 @@ import { useJobs } from '../state/jobs';
 import { tap } from './kit';
 import { radius, size, space, tabular, useColors, weight } from './theme';
 
-/** Opens the song a job was for, on its Takes tab with the take's row open. */
+/** Opens the song a job was for, on the tab that shows it (with the take's row open for a take). */
 export function openJobTake(router: ReturnType<typeof useRouter>, job: Job): void {
-  router.push({ pathname: '/song/[id]', params: { id: job.songId, tab: 'takes', take: job.takeId } });
+  router.push({ pathname: '/song/[id]', params: job.takeId ? { id: job.songId, tab: job.tab, take: job.takeId } : { id: job.songId, tab: job.tab } });
 }
 
 /**

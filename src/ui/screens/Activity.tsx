@@ -52,7 +52,7 @@ export function Activity() {
                         <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>{jobTitle(job)}</Text>
                         {job.done !== null ? <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold, ...tabular }}>{Math.round(job.done * 100)}%</Text> : null}
                       </View>
-                      <Text style={{ color: c.inkSoft, fontSize: size.small }}>{job.takeName}</Text>
+                      {job.target ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{job.target}</Text> : null}
                       <Text style={{ color: c.inkSoft, fontSize: size.small }}>{job.songTitle}</Text>
                     </Pressable>
                     <View style={{ height: 4, borderRadius: 2, backgroundColor: c.fill }}>
@@ -83,7 +83,7 @@ export function Activity() {
                     <View style={{ flex: 1, gap: 2 }}>
                       <Text style={{ color: job.state === 'failed' ? c.danger : c.ink, fontSize: size.body, fontWeight: weight.bold }}>{jobTitle(job)}</Text>
                       {job.reason ? <Body soft>{job.reason}</Body> : null}
-                      <Text style={{ color: c.inkSoft, fontSize: size.small }}>{job.takeName}</Text>
+                      {job.target ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{job.target}</Text> : null}
                       <Text style={{ color: c.inkSoft, fontSize: size.small }}>{job.songTitle}</Text>
                       <Text style={{ color: c.inkFaint, fontSize: size.small }}>{agoText(job.endedAt ?? job.startedAt, now)}</Text>
                     </View>

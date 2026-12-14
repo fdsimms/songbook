@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import React from 'react';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppProvider } from '../state/AppState';
+import { useActivityFile } from '../state/useActivityFile';
 import { useRecordRequests } from '../state/useRecordRequests';
 import { NowPlayingDock } from '../ui/NowPlayingBar';
 import { useColors, useIsDark } from '../ui/theme';
@@ -19,6 +20,12 @@ export const unstable_settings = { anchor: 'index' };
 /** "Record an idea" pressed outside the app; inside AppProvider for the storage it needs. */
 function RecordRequests() {
   useRecordRequests();
+  return null;
+}
+
+/** Activity's entries kept on the device (src/state/useActivityFile.ts). */
+function ActivityFile() {
+  useActivityFile();
   return null;
 }
 
@@ -38,6 +45,7 @@ function Screens() {
     <>
       <StatusBar style={dark ? 'light' : 'dark'} />
       <RecordRequests />
+      <ActivityFile />
       <NowPlayingDock>
         <Stack
           screenOptions={{

@@ -87,7 +87,7 @@ export function SynthVersion({
 
   async function run(what: What, work: (progress: { onProgress(d: number): void; cancelled(): boolean }) => Promise<MakeResult>) {
     if (!storage) return;
-    const job = beginJob({ kind: what, songId: song.id, songTitle: song.title, takeId: take.id, takeName: take.name, stoppable: true });
+    const job = beginJob({ kind: what, songId: song.id, songTitle: song.title, takeId: take.id, target: take.name, tab: 'takes', stoppable: true });
     setState({ kind: 'idle' });
     const result = await work({ onProgress: job.progress, cancelled: job.stopped });
     if (result.ok) {

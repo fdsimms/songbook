@@ -4,6 +4,7 @@ import { cleanRefusal, cleanWork, placeCleaned } from '../core/clean';
 import { errorDetail } from '../core/failure';
 import type { Song } from '../core/types';
 import { renderCleaned } from './clean';
+import { beginJob, type RunningJob } from './jobs';
 import { statusStore } from './statusStore';
 import type { Storage } from './storage';
 import { writeAudio } from './synth';
@@ -71,6 +72,8 @@ export function useClean(song: Song | null, change: Change, storage: Storage | n
         const track = now?.tracks.find((t) => t.id === trackId);
         const wanted = now && track ? cleanWork(now, track).find((w) => w.take.id === takeId && w.key === key) : undefined;
         if (!now || !track?.clean || !wanted) continue;
+        // Shown on the jobs list while it's made (src/state/jobs.ts); nothing is left there when it works.
+        let job: RunningJob | null = null;
         try {
           let file = await storage.library.findCleaned(now.id, key);
           if (!file) {
@@ -80,8 +83,9 @@ export function useClean(song: Song | null, change: Change, storage: Storage | n
               continue;
             }
             status.set(trackId, { making: true });
-            const out = await renderCleaned(storage.library.path(now.id, wanted.take.file), track.clean, storage, { onProgress: () => undefined, cancelled: () => stopped });
-            if (stopped) return;
+            job = beginJob({ kind: 'cleanTrack', songId: now.id, songTitle: now.title, takeId: null, target: track.name, tab: 'layers', stoppable: false });
+            const out = await renderCleaned(storage.library.path(now.id, wanted.take.file), track.clean, storage, { onProgress: job.progress, cancelled: () => stopped });
+            if (stopped) return job.cancel();
             const temp = await writeAudio(out);
             file = await storage.library.importCleaned(now.id, temp, key);
           }
@@ -97,9 +101,11 @@ export function useClean(song: Song | null, change: Change, storage: Storage | n
             },
             { now: true, history: false },
           );
+          job?.finish();
           status.set(trackId, null);
         } catch (e) {
-          if (stopped) return;
+          if (stopped) return job?.cancel();
+          job?.fail(errorDetail(e));
           status.set(trackId, { making: false, failed: errorDetail(e) });
         }
       }

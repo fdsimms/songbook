@@ -5,15 +5,19 @@
  * bar under the screens, the take's own row and the Activity screen.
  */
 
-export type JobKind = 'synth' | 'pad' | 'tune' | 'clean' | 'writeDown';
+export type JobKind = 'synth' | 'pad' | 'tune' | 'clean' | 'writeDown' | 'shareMix' | 'shareClip' | 'shareTracks' | 'merge' | 'mixCheck' | 'cleanTrack' | 'tuneTrack' | 'drums';
 
 export interface Job {
   id: string;
   kind: JobKind;
   songId: string;
   songTitle: string;
-  takeId: string;
-  takeName: string;
+  /** The take the work is on; null for work on a track or the whole song. */
+  takeId: string | null;
+  /** What it's on, for the line under the title: a take's or a track's name, or empty for the whole song. */
+  target: string;
+  /** The tab of the song that shows it. */
+  tab: 'takes' | 'layers';
   state: 'running' | 'done' | 'failed';
   /** 0 to 1, or null for work that can't say how far along it is. */
   done: number | null;
@@ -36,6 +40,14 @@ const MAKING: Record<JobKind, string> = {
   tune: 'Making the tuned version',
   clean: 'Making the cleaned version',
   writeDown: 'Writing down the words',
+  shareMix: 'Making the mix',
+  shareClip: 'Making the section clip',
+  shareTracks: 'Making the track files',
+  merge: 'Merging the tracks',
+  mixCheck: 'Checking the mix',
+  cleanTrack: 'Cleaning the track',
+  tuneTrack: 'Tuning the track',
+  drums: 'Making the drums',
 };
 
 const READY: Record<JobKind, string> = {
@@ -44,6 +56,14 @@ const READY: Record<JobKind, string> = {
   tune: 'Tuned version is ready',
   clean: 'Cleaned version is ready',
   writeDown: 'Words are written down',
+  shareMix: 'Mix is ready',
+  shareClip: 'Section clip is ready',
+  shareTracks: 'Track files are ready',
+  merge: 'Tracks are merged',
+  mixCheck: 'Mix check is done',
+  cleanTrack: 'Track is cleaned',
+  tuneTrack: 'Track is tuned',
+  drums: 'Drums are ready',
 };
 
 const COULDNT: Record<JobKind, string> = {
@@ -52,6 +72,14 @@ const COULDNT: Record<JobKind, string> = {
   tune: "Couldn't make the tuned version",
   clean: "Couldn't make the cleaned version",
   writeDown: "Couldn't write down the words",
+  shareMix: "Couldn't make the mix",
+  shareClip: "Couldn't make the section clip",
+  shareTracks: "Couldn't make the track files",
+  merge: "Couldn't merge the tracks",
+  mixCheck: "Couldn't check the mix",
+  cleanTrack: "Couldn't clean the track",
+  tuneTrack: "Couldn't tune the track",
+  drums: "Couldn't make the drums",
 };
 
 /** What a job says it's doing, as the bar and the take's row show it. */
@@ -105,6 +133,11 @@ export function unreadCount(jobs: readonly Job[]): number {
   return jobs.filter((j) => j.state !== 'running' && !j.read).length;
 }
 
+/** Whether a job is one the app starts itself when a track's settings change: it leaves no entry when it works. */
+export function isAutomatic(kind: JobKind): boolean {
+  return kind === 'cleanTrack' || kind === 'tuneTrack' || kind === 'drums';
+}
+
 /** The job running on a take, if there is one: what its row and its buttons go by. */
 export function runningOnTake(jobs: readonly Job[], songId: string, takeId: string, kinds?: readonly JobKind[]): Job | null {
   return jobs.find((j) => j.state === 'running' && j.songId === songId && j.takeId === takeId && (!kinds || kinds.includes(j.kind))) ?? null;
@@ -119,4 +152,60 @@ export function agoText(at: number, now: number): string {
   if (hours < 24) return hours === 1 ? '1 hour ago' : `${hours} hours ago`;
   const days = Math.floor(hours / 24);
   return days === 1 ? '1 day ago' : `${days} days ago`;
+}
+
+const KINDS: readonly JobKind[] = ['synth', 'pad', 'tune', 'clean', 'writeDown', 'shareMix', 'shareClip', 'shareTracks', 'merge', 'mixCheck', 'cleanTrack', 'tuneTrack', 'drums'];
+
+/** What is kept on the phone: only what finished or failed. Work that was running when the app closed is gone. */
+export function serializeJobs(jobs: readonly Job[]): string {
+  return JSON.stringify(jobs.filter((j) => j.state !== 'running'));
+}
+
+/** The entries read back from `serializeJobs`; anything unreadable is left out, and an unreadable file is an empty list. */
+export function parseJobs(text: string | null): Job[] {
+  if (!text) return [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(raw)) return [];
+  const jobs: Job[] = [];
+  for (const j of raw) {
+    if (!j || typeof j !== 'object') continue;
+    const o = j as Record<string, unknown>;
+    if (typeof o.id !== 'string' || !KINDS.includes(o.kind as JobKind) || typeof o.songId !== 'string' || typeof o.songTitle !== 'string') continue;
+    if (o.state !== 'done' && o.state !== 'failed') continue;
+    if (typeof o.startedAt !== 'number' || typeof o.endedAt !== 'number') continue;
+    jobs.push({
+      id: o.id,
+      kind: o.kind as JobKind,
+      songId: o.songId,
+      songTitle: o.songTitle,
+      takeId: typeof o.takeId === 'string' ? o.takeId : null,
+      target: typeof o.target === 'string' ? o.target : '',
+      tab: o.tab === 'layers' ? 'layers' : 'takes',
+      state: o.state,
+      done: o.state === 'done' ? 1 : typeof o.done === 'number' ? o.done : null,
+      stoppable: false,
+      startedAt: o.startedAt,
+      endedAt: o.endedAt,
+      reason: typeof o.reason === 'string' ? o.reason : null,
+      read: o.read === true,
+    });
+  }
+  return jobs;
+}
+
+/** The entries read back from the phone joined to those made since the app opened, newest first, keeping `KEEP_FINISHED`. */
+export function restoreJobs(current: readonly Job[], saved: readonly Job[]): Job[] {
+  const have = new Set(current.map((j) => j.id));
+  const all = [...current, ...saved.filter((j) => !have.has(j.id))];
+  const running = all.filter((j) => j.state === 'running');
+  const finished = all
+    .filter((j) => j.state !== 'running')
+    .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
+    .slice(0, KEEP_FINISHED);
+  return [...running, ...finished];
 }
