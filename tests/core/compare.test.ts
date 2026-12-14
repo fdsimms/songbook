@@ -7,9 +7,10 @@ function take(id: string, starred = false, duration = 10): Take {
 }
 
 describe('switchPosition', () => {
-  it('carries on from the same moment, kept inside the other take', () => {
-    expect(switchPosition(4, take('b'))).toBe(4);
-    expect(switchPosition(12, take('b'))).toBeCloseTo(9.95);
+  it('starts a few seconds before the same moment, kept inside the other take', () => {
+    expect(switchPosition(7, take('b'))).toBe(4);
+    expect(switchPosition(2, take('b'))).toBe(0);
+    expect(switchPosition(20, take('b'))).toBeCloseTo(9.95);
     expect(switchPosition(-1, take('b'))).toBe(0);
   });
 });
