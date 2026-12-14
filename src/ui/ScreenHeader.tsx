@@ -3,9 +3,10 @@ import { usePathname, useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { IconButton, tap } from './kit';
+import { IconButton, Icon, tap } from './kit';
 import { MoreMenu, type MenuItem } from './MoreMenu';
-import { radius, size, space, useColors, weight } from './theme';
+import { COLUMN } from '../core/layout';
+import { radius, size, space, useColors, useContentMax, useWideScale, weight } from './theme';
 
 /**
  * The top of every screen, drawn by the app rather than the navigation bar: a round back button, the
@@ -14,8 +15,9 @@ import { radius, size, space, useColors, weight } from './theme';
  */
 
 /** A round button at the top of a screen. `onBand` draws it for the song's colored band. */
-export function HeaderButton({ icon, label, onPress, disabled, fallback, onBand }: { icon: SFSymbol; label: string; onPress: () => void; disabled?: boolean; fallback?: string; onBand?: boolean }) {
+export function HeaderButton({ icon, label, text, onPress, disabled, fallback, onBand }: { icon: SFSymbol; label: string; /** Words beside the icon, for a window with the room (the song list on an iPad). */ text?: string; onPress: () => void; disabled?: boolean; fallback?: string; onBand?: boolean }) {
   const c = useColors();
+  if (text) return <LabeledButton icon={icon} label={label} text={text} fallback={fallback} onPress={onPress} disabled={disabled} />;
   return (
     <IconButton
       icon={icon}
@@ -30,9 +32,32 @@ export function HeaderButton({ icon, label, onPress, disabled, fallback, onBand 
   );
 }
 
-/** A round button at the top of a screen that opens a short list of actions. */
-export function HeaderMenu({ items, label, icon = 'ellipsis', fallback = '⋯', onBand }: { items: MenuItem[]; label: string; icon?: SFSymbol; fallback?: string; onBand?: boolean }) {
+/** The icon and a word in a pill, the shape of a `HeaderButton` that has `text`. */
+function LabeledButton({ icon, label, text, fallback, onPress, disabled }: { icon: SFSymbol; label: string; text: string; fallback?: string; onPress: () => void; disabled?: boolean }) {
   const c = useColors();
+  const wide = useWideScale();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      hitSlop={6}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => ({ height: Math.round(40 * wide), borderRadius: radius.pill, paddingHorizontal: space.md + 2, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, opacity: disabled ? 0.35 : pressed ? 0.6 : 1 })}
+    >
+      <Icon name={icon} color={c.ink} size={Math.round(18 * wide)} fallback={fallback} />
+      <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{text}</Text>
+    </Pressable>
+  );
+}
+
+/** A round button at the top of a screen that opens a short list of actions; with `text`, an icon and a word. */
+export function HeaderMenu({ items, label, text, icon = 'ellipsis', fallback = '⋯', onBand }: { items: MenuItem[]; label: string; text?: string; icon?: SFSymbol; fallback?: string; onBand?: boolean }) {
+  const c = useColors();
+  if (text) return <MoreMenu items={items} label={label} trigger={(open) => <LabeledButton icon={icon} label={label} text={text} fallback={fallback} onPress={open} />} />;
   return <MoreMenu items={items} label={label} icon={icon} fallback={fallback} diameter={40} color={onBand ? c.onSong : c.ink} background={onBand ? c.onSongSoft : c.fill} />;
 }
 
@@ -63,10 +88,11 @@ export function BigTitle({ children, large }: { children: string; large?: boolea
 }
 
 /** The back button and the screen's buttons, then its title when it has one. */
-export function ScreenHeader({ title, actions }: { title?: string; actions?: React.ReactNode }) {
+export function ScreenHeader({ title, actions, column = COLUMN.list }: { title?: string; actions?: React.ReactNode; /** The screen's column (`COLUMN`), so the back button and title line up with its content in a roomy window. */ column?: number }) {
   const insets = useSafeAreaInsets();
+  const maxWidth = useContentMax(column);
   return (
-    <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: title ? space.sm : 0, gap: space.sm + 2 }}>
+    <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: title ? space.sm : 0, gap: space.sm + 2, maxWidth, width: '100%', alignSelf: 'center' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs + 2, minHeight: 44 }}>
         <BackButton />
         <View style={{ flex: 1 }} />

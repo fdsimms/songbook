@@ -1,4 +1,5 @@
 import { usePathname, useRouter } from 'expo-router';
+import { COLUMN } from '../core/layout';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,7 +7,7 @@ import { nowPlayingStatus } from '../core/nowPlaying';
 import { nowPlayingControls, useNowPlaying } from '../state/nowPlaying';
 import { IconButton, tap } from './kit';
 import { initialOf, SongTile, songTileColor } from './SongTile';
-import { radius, size, space, tabular, useColors, weight } from './theme';
+import { radius, size, space, tabular, useColors, useContentMax, weight } from './theme';
 
 /**
  * A song still playing after its screen was closed (src/state/carried.ts): its tile, its title and how
@@ -60,6 +61,7 @@ export function NowPlayingBar() {
  */
 export function NowPlayingDock({ children }: { children: React.ReactNode }) {
   const c = useColors();
+  const contentWidth = useContentMax(COLUMN.list);
   const now = useNowPlaying();
   const path = usePathname();
   const insets = useSafeAreaInsets();
@@ -72,7 +74,7 @@ export function NowPlayingDock({ children }: { children: React.ReactNode }) {
       {/* Clear of the notch when the phone is sideways, as the screens above are (src/app/_layout.tsx). */}
       {shown ? (
         <View style={{ paddingLeft: insets.left + space.lg, paddingRight: insets.right + space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.bg }}>
-          <View style={{ maxWidth: 760, width: '100%', alignSelf: 'center' }}>
+          <View style={{ maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
             <NowPlayingBar />
           </View>
         </View>

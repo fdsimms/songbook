@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { COLUMN } from '../../core/layout';
 import React, { useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,12 +15,13 @@ import { Body, Button, Card, Divider, Empty, Field, IconButton, Label, Notice, S
 import { ScreenHeader } from '../ScreenHeader';
 import { initialOf, SongTile } from '../SongTile';
 import { StatusBadge } from '../StatusBadge';
-import { size, space, useColors, weight } from '../theme';
+import { size, space, useColors, useContentMax, weight } from '../theme';
 
 const KINDS: AlbumKind[] = ['album', 'ep'];
 
 /** One album or EP: its cover art and details, its songs in track order (moved up and down, or taken off), and adding more. */
 export function AlbumScreen({ id }: { id: string }) {
+  const contentWidth = useContentMax(COLUMN.list);
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -70,7 +72,7 @@ export function AlbumScreen({ id }: { id: string }) {
       <ScrollView
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.xl, maxWidth: 760, width: '100%', alignSelf: 'center' }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
         {saveError ? <Notice text={saveError} /> : null}
         <CoverEditor album={album} change={change} flush={flush} />

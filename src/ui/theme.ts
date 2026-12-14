@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import { useColorScheme, useWindowDimensions } from 'react-native';
-import { songLayout, type SongLayout } from '../core/layout';
+import { contentMax, isRoomy, songLayout, wideScale, type SongLayout } from '../core/layout';
 import { mix, type SongColor } from '../core/songColor';
 
 /**
@@ -130,4 +130,22 @@ export const tabular = { fontVariant: ['tabular-nums' as const] };
 export function useSongLayout(): SongLayout {
   const { width, height } = useWindowDimensions();
   return songLayout(width, height);
+}
+
+/** Whether this window is roomy (an iPad, a Mac window): larger text, wider columns, grids (src/core/layout.ts). */
+export function useRoomy(): boolean {
+  const { width, height } = useWindowDimensions();
+  return isRoomy(width, height);
+}
+
+/** The multiplier a roomy window puts on buttons and tiles, as `AppearanceScope` does on text: 1 on a phone. */
+export function useWideScale(): number {
+  const { width, height } = useWindowDimensions();
+  return wideScale(width, height);
+}
+
+/** The widest a screen's content grows: `base` on a phone, wider in a roomy window to match its larger text. */
+export function useContentMax(base: number): number {
+  const { width, height } = useWindowDimensions();
+  return contentMax(base, width, height);
 }

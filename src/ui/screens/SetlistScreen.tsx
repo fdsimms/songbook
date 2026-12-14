@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { COLUMN } from '../../core/layout';
 import React, { useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,11 +10,12 @@ import { useSetlist } from '../../state/useSetlists';
 import { Body, Button, Card, Divider, Empty, Field, IconButton, Label, Notice } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { initialOf, SongTile } from '../SongTile';
-import { size, space, useColors, weight } from '../theme';
+import { size, space, useColors, useContentMax, weight } from '../theme';
 import { errorDetail } from '../../core/failure';
 
 /** One setlist: its name, its songs in order (moved up and down, or taken out), and adding more. */
 export function SetlistScreen({ id }: { id: string }) {
+  const contentWidth = useContentMax(COLUMN.list);
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -62,7 +64,7 @@ export function SetlistScreen({ id }: { id: string }) {
   return (
     <View style={{ flex: 1 }}>
       <ScreenHeader title={setlist.name.trim() || 'Setlist'} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.xl, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
         {saveError ? <Notice text={saveError} /> : null}
         <Field label="Name" value={setlist.name} onChangeText={(name) => change((s) => renameSetlist(s, name, now()))} />
         <Field label="Notes" optional multiline value={setlist.notes} onChangeText={(notes) => change((s) => setSetlistNotes(s, notes, now()))} placeholder="e.g. The set ran long. Cut a song next time." />

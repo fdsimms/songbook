@@ -1,4 +1,5 @@
 import { useIsFocused, useRouter } from 'expo-router';
+import { COLUMN } from '../../core/layout';
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,7 +20,7 @@ import { songSource, useNowPlaying } from '../../state/nowPlaying';
 import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { initialOf, SongTile } from '../SongTile';
 import { STATUS_PLURAL, StatusBadge } from '../StatusBadge';
-import { radius, size, space, useColors, weight } from '../theme';
+import { radius, size, space, useColors, useContentMax, useRoomy, useWideScale, weight } from '../theme';
 
 type Filter = 'all' | SongStatus;
 
@@ -62,6 +63,10 @@ export function Songs() {
   const focused = useIsFocused();
   // A song still playing from its closed screen has its bar above the two buttons.
   const carried = !!useNowPlaying()?.carried;
+  // An iPad or a Mac window: two columns of songs, the newest across both, and labeled buttons at the top.
+  const roomy = useRoomy();
+  const listWidth = useContentMax(roomy ? 880 : COLUMN.list);
+  const barWidth = useContentMax(COLUMN.list);
 
   // The Originals and Covers choice is offered once there's a cover; with none, it would only ever show everything.
   const anyCover = songs.some((s) => s.kind === 'cover');
@@ -78,6 +83,9 @@ export function Songs() {
   const first = shown[0]?.song;
   const latestKey = first?.latestTake ? `latest:${first.id}:${first.latestTake.file}` : null;
   const player = useFilePlayer(focused, (key) => key === latestKey);
+  // Roomy, the newest song's card sits above the grid, so the grid's first row isn't a half-width gap.
+  const featured = roomy && !!first?.latestTake;
+  const rest = featured ? shown.slice(1) : shown;
 
   useKeyCommands(
     [
@@ -127,25 +135,45 @@ export function Songs() {
 
   const open = (id: string) => router.push({ pathname: '/song/[id]', params: { id } });
 
+  function latestCard(item: (typeof shown)[number]) {
+    return (
+      <LatestSongCard
+        song={item.song}
+        line={item.line}
+        storage={storage}
+        playing={player.playingKey === latestKey}
+        position={player.position}
+        onPlay={(path, duration) => void player.play({ source: { ...songSource(item.song), key: latestKey! }, path, duration, label: 'Latest take' })}
+        onStop={() => void player.stop()}
+        onPress={() => open(item.song.id)}
+      />
+    );
+  }
+
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.sm, flexDirection: 'row', justifyContent: 'flex-end', gap: space.xs, minHeight: 44 }}>
         <HeaderMenu
           label="Sort songs"
+          text={roomy ? 'Sort' : undefined}
           icon="arrow.up.arrow.down"
           fallback="⇅"
           items={(Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ title: SORT_LABEL[by], disabled: settings.songSort === by, onPress: () => void updateSettings({ songSort: by }) }))}
         />
-        <HeaderButton icon="music.note.list" label="Albums and setlists" onPress={() => router.push('/setlists')} fallback="☰" />
-        <HeaderButton icon="tray.full" label="Scraps" onPress={() => router.push('/scraps')} fallback="▤" />
-        <HeaderButton icon="ear" label="Ear training" onPress={() => router.push('/ear')} fallback="♫" />
+        <HeaderButton icon="music.note.list" label="Albums and setlists" text={roomy ? 'Albums' : undefined} onPress={() => router.push('/setlists')} fallback="☰" />
+        <HeaderButton icon="tray.full" label="Scraps" text={roomy ? 'Scraps' : undefined} onPress={() => router.push('/scraps')} fallback="▤" />
+        <HeaderButton icon="ear" label="Ear training" text={roomy ? 'Ear training' : undefined} onPress={() => router.push('/ear')} fallback="♫" />
         <HeaderButton icon="gearshape" label="Settings" onPress={() => router.push('/settings')} fallback="⚙" />
       </View>
       <FlatList
-        data={shown}
+        // The column count can't change on a live list, and a window can be resized between the two.
+        key={roomy ? 'grid' : 'list'}
+        numColumns={roomy ? 2 : 1}
+        columnWrapperStyle={roomy ? { gap: space.md } : undefined}
+        data={rest}
         keyExtractor={(m) => m.song.id}
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 + (carried ? 72 : 0) + insets.bottom, gap: space.sm, maxWidth: 760, width: '100%', alignSelf: 'center' }}
+        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 + (carried ? 72 : 0) + insets.bottom, gap: roomy ? space.md : space.sm, maxWidth: listWidth, width: '100%', alignSelf: 'center' }}
         ListHeaderComponent={
           <View style={{ gap: space.md, paddingTop: space.xs, paddingBottom: space.sm }}>
             <BigTitle large>Songs</BigTitle>
@@ -157,30 +185,22 @@ export function Songs() {
             {unreadable > 0 ? (
               <Body soft>{plural(unreadable, 'song is', 'songs are')} still downloading from iCloud, or couldn't be read.</Body>
             ) : null}
+            {featured ? latestCard(shown[0]) : null}
           </View>
         }
         ListEmptyComponent={
-          // Not read yet (iCloud can take a moment at launch), or couldn't be, which is said above: neither is "no songs".
-          !listed || error ? undefined : songs.length === 0 ? (
+          // Not read yet (iCloud can take a moment at launch), or couldn't be, which is said above: neither is "no songs". Nor is a grid whose only song is the card above it.
+          !listed || error || featured ? undefined : songs.length === 0 ? (
             <Empty icon="music.note" fallback="♪" title="No songs yet" body="Start a song with New song. Each song keeps its words and recordings together. Record an idea saves a quick recording to Scraps." />
           ) : (
             <Empty icon="magnifyingglass" fallback="⌕" title="No songs match" body={query.trim() ? 'Try other words, or show all songs.' : 'Choose All to see every song.'} />
           )
         }
         renderItem={({ item, index }) =>
-          index === 0 && item.song.latestTake ? (
-            <LatestSongCard
-              song={item.song}
-              line={item.line}
-              storage={storage}
-              playing={player.playingKey === latestKey}
-              position={player.position}
-              onPlay={(path, duration) => void player.play({ source: { ...songSource(item.song), key: latestKey! }, path, duration, label: 'Latest take' })}
-              onStop={() => void player.stop()}
-              onPress={() => open(item.song.id)}
-            />
+          !roomy && index === 0 && item.song.latestTake ? (
+            latestCard(item)
           ) : (
-            <SongRow song={item.song} line={item.line} first={index === 0} onPress={() => open(item.song.id)} />
+            <SongRow song={item.song} line={item.line} first={index === 0} card={roomy} onPress={() => open(item.song.id)} />
           )
         }
       />
@@ -198,11 +218,11 @@ export function Songs() {
         }}
       >
         {carried ? (
-          <View style={{ maxWidth: 760, width: '100%', alignSelf: 'center' }}>
+          <View style={{ maxWidth: barWidth, width: '100%', alignSelf: 'center' }}>
             <NowPlayingBar />
           </View>
         ) : null}
-        <View style={{ flexDirection: 'row', gap: space.md, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
+        <View style={{ flexDirection: 'row', gap: space.md, maxWidth: barWidth, width: '100%', alignSelf: 'center' }}>
           <BarButton title="New song" icon="square.and.pencil" fallback="✎" onPress={() => void start()} disabled={!storage || busy} style={{ flex: 1 }} />
           {canPickAudioFiles && storage?.inboxRoot ? <BarButton title="Import audio" onPress={() => void importAudio()} disabled={busy} style={{ flex: 1 }} /> : null}
           <BarButton title="Record an idea" record onPress={recordIdea} disabled={!storage} style={{ flex: 1.3 }} />
@@ -218,6 +238,7 @@ export function Songs() {
  */
 function BarButton({ title, icon, fallback, record, onPress, disabled, style }: { title: string; icon?: 'square.and.pencil'; fallback?: string; record?: boolean; onPress: () => void; disabled?: boolean; style?: { flex: number } }) {
   const c = useColors();
+  const wide = useWideScale();
   return (
     <Pressable
       accessibilityRole="button"
@@ -229,7 +250,7 @@ function BarButton({ title, icon, fallback, record, onPress, disabled, style }: 
       }}
       style={({ pressed }) => [
         {
-          minHeight: 52,
+          minHeight: Math.round(52 * wide),
           borderRadius: radius.pill,
           flexDirection: 'row',
           alignItems: 'center',
@@ -251,24 +272,28 @@ function BarButton({ title, icon, fallback, record, onPress, disabled, style }: 
 }
 
 /** One song: its tile in its color, its title, the first lyric line (or the line that matched the search), and where it's at. */
-function SongRow({ song, line, first, onPress }: { song: SongSummary; line: string | null; first: boolean; onPress: () => void }) {
+function SongRow({ song, line, first, card, onPress }: { song: SongSummary; line: string | null; first: boolean; /** A card in a grid, rather than a row with a rule above it. */ card?: boolean; onPress: () => void }) {
   const c = useColors();
   const shown = line ?? song.firstLine;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.md,
-        paddingVertical: space.sm + 2,
-        paddingHorizontal: space.xs,
-        borderTopWidth: first ? 0 : 1,
-        borderTopColor: c.border,
-        borderRadius: pressed ? radius.md : 0,
-        backgroundColor: pressed ? c.fill : 'transparent',
-      })}
+      style={({ pressed }) =>
+        card
+          ? { flex: 1, maxWidth: '50%', flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.lg, backgroundColor: pressed ? c.fill : c.surface }
+          : {
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: space.md,
+              paddingVertical: space.sm + 2,
+              paddingHorizontal: space.xs,
+              borderTopWidth: first ? 0 : 1,
+              borderTopColor: c.border,
+              borderRadius: pressed ? radius.md : 0,
+              backgroundColor: pressed ? c.fill : 'transparent',
+            }
+      }
     >
       <SongTile color={song.color} text={initialOf(song.title)} />
       <View style={{ flex: 1, gap: 1 }}>
