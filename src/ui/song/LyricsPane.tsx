@@ -2,8 +2,9 @@ import { LyricsFont } from '../AppFont';
 import React, { useState } from 'react';
 import { Text, TextInput, View, type HostInstance } from 'react-native';
 import { alternatesFor, orphanAlternates } from '../../core/alternates';
-import { chordViews, parseLine, showChord, transposeKey, transposeLyrics, usableView, type ChordView } from '../../core/chords';
+import { chordViews, lyricsHaveChords, parseLine, showChord, usableView, type ChordView } from '../../core/chords';
 import { blockSections, lyricBlocks } from '../../core/follow';
+import { transposeSong } from '../../core/memorize';
 import { editSong } from '../../core/song';
 import { type Settings, type Song } from '../../core/types';
 import { lastWord, lineStresses, lineSyllables, stressMarks } from '../../core/words';
@@ -61,7 +62,7 @@ export function LyricsPane({
   const orphans = orphanAlternates(song);
   const views = chordViews(song);
   const view = usableView(settings.chordView, song);
-  const hasChords = /\[[A-G]/.test(song.lyrics);
+  const hasChords = lyricsHaveChords(song.lyrics);
 
   return (
     <View style={{ gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
@@ -203,11 +204,8 @@ export function LyricsPane({
                 buttons={[-1, 1].map((by) => ({
                   title: by < 0 ? 'Half step down' : 'Half step up',
                   label: by < 0 ? 'Move the chords down a half step' : 'Move the chords up a half step',
-                  onPress: () =>
-                    change((s) => {
-                      const key = transposeKey(s.key, by);
-                      return editSong(s, { lyrics: transposeLyrics(s.lyrics, by, key), key }, new Date());
-                    }, { now: true }),
+                  // The other versions of lines and what's been learned go with the chords (`transposeSong`).
+                  onPress: () => change((s) => transposeSong(s, by, new Date()), { now: true }),
                 }))}
               />
               </View>

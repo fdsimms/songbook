@@ -65,7 +65,10 @@ export function Level({
 }) {
   const c = useColors();
   const [v, setV] = useState(value);
-  useEffect(() => setV(value), [value]);
+  // Back to the saved value whenever it changes, and after each slide: what was saved may be the
+  // slide rounded or snapped to the very value it had, and the slider shouldn't stay beside it.
+  const [slides, setSlides] = useState(0);
+  useEffect(() => setV(value), [value, slides]);
   return (
     <View style={{ gap: space.xs }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -81,7 +84,10 @@ export function Level({
           setV(next);
           onMove?.(next);
         }}
-        onDone={onDone}
+        onDone={(next) => {
+          onDone(next);
+          setSlides((n) => n + 1);
+        }}
         disabled={disabled}
       />
     </View>

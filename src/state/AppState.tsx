@@ -23,6 +23,8 @@ interface AppValue {
   /** Turns iCloud Drive on or off, moving the songs. Returns what happened, for Settings to say. */
   setICloud(on: boolean): Promise<{ moved: number; left: number }>;
   songs: SongSummary[];
+  /** Whether `songs` has been read at least once: until then an empty list means "not read yet", not "no songs". */
+  listed: boolean;
   unreadable: number;
   refresh(): Promise<void>;
 }
@@ -35,6 +37,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [songs, setSongs] = useState<SongSummary[]>([]);
   const [unreadable, setUnreadable] = useState(0);
+  const [listed, setListed] = useState(false);
   const storageRef = useRef<Storage | null>(null);
   const widgetWritten = useRef<string | null>(null);
   const settingsRef = useRef(settings);
@@ -59,6 +62,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {
       setError(failureText("Couldn't read your songs.", e));
     }
+    setListed(true);
   }, []);
 
   const open = useCallback(
@@ -110,8 +114,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ storage, error, settings, updateSettings, setICloud, songs, unreadable, refresh }),
-    [storage, error, settings, updateSettings, setICloud, songs, unreadable, refresh],
+    () => ({ storage, error, settings, updateSettings, setICloud, songs, listed, unreadable, refresh }),
+    [storage, error, settings, updateSettings, setICloud, songs, listed, unreadable, refresh],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

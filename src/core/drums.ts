@@ -41,7 +41,7 @@ const TAIL = 1;
 export const RUN_ON_SECONDS = 60;
 
 /** Bumped when the sounds change, so every Drums track is made again with the new ones. */
-const KIT_VERSION = 1;
+const KIT_VERSION = 2;
 
 /** A step a sound is hit on (negative: a louder hit), for writing the starter beats. */
 type Hits = Partial<Record<DrumSound, number[]>>;
@@ -441,13 +441,21 @@ function drop(length: number, rate: number, high: number, low: number, fall: num
   return out;
 }
 
-/** Scaled so its loudest sample is `peak`, with a 1 ms fade in so it doesn't click. */
+/**
+ * Scaled so its loudest sample is `peak`, with a 1 ms fade in so it doesn't click, and its last 8 ms
+ * faded to nothing: a kick or a tom is still ringing where its length runs out (about a twentieth of
+ * its peak), and stopping there is a tick after every hit.
+ */
 function shaped(x: Float32Array, rate: number, peak: number): Float32Array {
   let most = 0;
   for (const v of x) most = Math.max(most, Math.abs(v));
   const gain = most > 0 ? peak / most : 0;
   const ramp = Math.max(1, Math.round(rate * 0.001));
-  for (let i = 0; i < x.length; i++) x[i] *= gain * (i < ramp ? i / ramp : 1);
+  const tail = Math.min(x.length, Math.max(1, Math.round(rate * 0.008)));
+  for (let i = 0; i < x.length; i++) {
+    const left = x.length - 1 - i;
+    x[i] *= gain * (i < ramp ? i / ramp : 1) * (left < tail ? left / tail : 1);
+  }
   return x;
 }
 

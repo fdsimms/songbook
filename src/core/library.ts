@@ -193,7 +193,12 @@ export class Library {
     return join(this.folder(songId), relative);
   }
 
-  async listSongs(): Promise<SongList> {
+  /**
+   * Every song, newest edit first. A folder whose name isn't its song's id is put right on the way
+   * (`repairFolder`), which writes; with `repair` false it's left as it is and counted as unreadable,
+   * for a caller that must only read.
+   */
+  async listSongs({ repair = true }: { repair?: boolean } = {}): Promise<SongList> {
     // A loose file someone left in the folder (a recording dragged in from Finder) isn't a song that
     // hasn't downloaded yet. Song folders are named by id, which never has a dot.
     const names = (await this.files.list(this.root)).filter((n) => !OWN_FOLDERS.has(n) && !n.startsWith('.') && !n.includes('.'));
@@ -220,6 +225,7 @@ export class Library {
       // A folder renamed or duplicated in Finder: every path here is the song's id, so put it back
       // under one (a copy gets an id of its own) rather than list a song that can't be opened.
       try {
+        if (!repair) throw new Error('not repaired');
         songs.push(summarize(await this.repairFolder(f.name, f.song, named)));
       } catch {
         unreadable++;
@@ -283,14 +289,25 @@ export class Library {
       const text = await this.files.readText(path);
       // Gone since this screen loaded it: deleted on the other device. Never write it back.
       if (text === null) throw new SongGoneError();
+      // Only a file that can't be read as a song is written over (ours is the better copy). Anything
+      // else that goes wrong on the way to the merge must not end in writing ours unmerged: that would
+      // drop what the other device saved.
+      let parsed: Song | null = null;
       try {
-        const parsed = parseSong(text);
-        const onDisk = (await this.settleConflicts(path, parsed)) ?? parsed;
+        parsed = parseSong(text);
+      } catch {
+        // A damaged file on disk.
+      }
+      if (parsed) {
+        let onDisk = parsed;
+        try {
+          onDisk = (await this.settleConflicts(path, parsed)) ?? parsed;
+        } catch {
+          // The versions iCloud kept aside stay there for the next read; the file itself is still merged.
+        }
         // Compared by what's in it, not by `updatedAt`: a merge keeps the later of two devices' times,
         // and a file edited by hand may keep its old one, so an equal time doesn't mean an equal song.
         if (serializeSong(onDisk) !== serializeSong(base)) toWrite = mergeSong(base, song, onDisk);
-      } catch {
-        // A damaged file on disk: ours is the better copy.
       }
     } else {
       await this.files.makeDir(dir);

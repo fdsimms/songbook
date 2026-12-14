@@ -4,10 +4,31 @@
  * The lyrics are always stored as that plain text; these only read it for display.
  */
 
-const CHORD = /^[A-G][#b]?(?:maj|min|m|M|dim|aug|sus|add|\+|°|ø)?\d*(?:(?:maj|sus|add|b|#|-|\+)\d+)*(?:\/[A-G][#b]?)?$/;
+// One alteration or added note: "b9", "#11", "add9", "sus4", "maj7".
+const EXTRA = '(?:maj|sus|add|b|#|-|\\+)\\d+';
+// A root, what kind of chord, its number ("7", or "6/9"), alterations loose or in brackets ("7b9",
+// "7(b9)", "7(b9,#11)"), and a bass note.
+const CHORD = new RegExp(`^[A-G][#b]?(?:maj|min|m|M|dim|aug|sus|add|\\+|°|ø)?(?:6\\/9|\\d*)(?:${EXTRA}|\\(${EXTRA}(?:,\\s?${EXTRA})*\\))*(?:\\/[A-G][#b]?)?$`);
+
+/**
+ * A chord or key with "♭" and "♯" written as "b" and "#", which is how every function here reads one.
+ * A phone's keyboard offers the real signs, and a chord typed with one is still a chord.
+ */
+export function plainAccidentals(text: string): string {
+  return text.replace(/♭/g, 'b').replace(/♯/g, '#');
+}
 
 export function isChord(text: string): boolean {
-  return CHORD.test(text.trim());
+  return CHORD.test(plainAccidentals(text.trim()));
+}
+
+/**
+ * Every "[...]" in a line or in the lyrics, its inside captured. A bracket never holds another bracket
+ * or runs past the end of its line: an unclosed "[G" used to reach to the next chord's "]" and take
+ * that chord with it, so neither was read as one.
+ */
+function brackets(): RegExp {
+  return /\[([^\[\]\n]*)\]/g;
 }
 
 export interface Segment {
@@ -29,7 +50,7 @@ export function parseLine(line: string): Line {
   const segments: Segment[] = [];
   let chord: string | null = null;
   let text = '';
-  const re = /\[([^\]]*)\]/g;
+  const re = brackets();
   let last = 0;
   for (let m = re.exec(line); m; m = re.exec(line)) {
     if (!isChord(m[1])) continue;
@@ -46,7 +67,18 @@ export function parseLine(line: string): Line {
 
 /** The lyrics with chord marks taken out (section headings stay). */
 export function stripChords(lyrics: string): string {
-  return lyrics.replace(/\[([^\]]*)\]/g, (whole, inner: string) => (isChord(inner) ? '' : whole));
+  return lyrics.replace(brackets(), (whole, inner: string) => (isChord(inner) ? '' : whole));
+}
+
+/**
+ * Whether any line of the lyrics has a chord on it. Read the way the lines are (`parseLine`), so a
+ * section heading that starts with a note's letter ("[Chorus]", "[Bridge]") isn't taken for one.
+ */
+export function lyricsHaveChords(lyrics: string): boolean {
+  return lyrics.split('\n').some((raw) => {
+    const line = parseLine(raw);
+    return line.kind === 'lyric' && line.segments.some((s) => s.chord !== null);
+  });
 }
 
 /** The first line with words in it, chords out, skipping section headings. */
@@ -69,9 +101,14 @@ export function lyricTextLines(lyrics: string): string[] {
 const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const FLATS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
+// The notes written as a sharp or flat of a white key's neighbor: the fourth of Gb is Cb, not B.
+const OTHER_NAMES: Record<string, number> = { 'B#': 0, 'E#': 5, Fb: 4, Cb: 11 };
+
 function noteIndex(note: string): number {
   const i = SHARPS.indexOf(note);
-  return i >= 0 ? i : FLATS.indexOf(note);
+  if (i >= 0) return i;
+  const j = FLATS.indexOf(note);
+  return j >= 0 ? j : OTHER_NAMES[note] ?? -1;
 }
 
 /** Sharps or flats: how a note off the white keys is written. */
@@ -91,7 +128,7 @@ function shiftNote(note: string, steps: number, spelling: Spelling | null): stri
  */
 export function transposeChord(chord: string, steps: number, spelling: Spelling | null = null): string {
   if (!isChord(chord)) return chord;
-  return chord.replace(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/, (_all, root: string, rest: string, bass?: string) =>
+  return plainAccidentals(chord).replace(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/, (_all, root: string, rest: string, bass?: string) =>
     shiftNote(root, steps, spelling) + rest + (bass ? '/' + shiftNote(bass, steps, spelling) : ''),
   );
 }
@@ -103,23 +140,39 @@ export function transposeChord(chord: string, steps: number, spelling: Spelling 
  */
 export function transposeLyrics(lyrics: string, steps: number, toKey: string): string {
   const spelling = keySpelling(toKey);
-  return lyrics.replace(/\[([^\]]*)\]/g, (whole, inner: string) => (isChord(inner) ? `[${transposeChord(inner.trim(), steps, spelling)}]` : whole));
+  return lyrics.replace(brackets(), (whole, inner: string) => (isChord(inner) ? `[${transposeChord(inner.trim(), steps, spelling)}]` : whole));
 }
 
 // Each key by its tonic (C is 0) as it's usually written: Db and Ab, not C# and G#; F# but Ebm.
 const MAJOR_KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const MINOR_KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];
-const FLAT_MAJORS = new Set(['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb']);
+const FLAT_MAJORS = new Set(['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Cb']);
 const FLAT_MINORS = new Set(['D', 'G', 'C', 'F', 'Bb', 'Eb']);
 
-/** Whether `key` is a minor one: "Am", "F#m", "A minor". */
+/**
+ * A key as people write one: its tonic, then nothing, "m", "min", "minor", "maj" or "major", with or
+ * without a space ("Am", "A minor", "G major"). `mark` is that second part exactly as written.
+ */
+const KEY = /^([A-G][#b]?)(\s*(?:m|M|[Mm]in(?:or)?|MIN(?:OR)?|[Mm]aj(?:or)?|MAJ(?:OR)?))?$/;
+
+/**
+ * A key as the Key field keeps it while it's typed: the note's letter capitalized and the rest left
+ * alone, so "am" is "Am" and "bb" is "Bb". The keyboard can't do it: capitalizing every letter turned
+ * those into "AM" and "BB", which read as A major and nothing at all.
+ */
+export function typedKey(text: string): string {
+  return text.replace(/^[a-g]/, (letter) => letter.toUpperCase());
+}
+
+/** Whether `key` is a minor one: "Am", "F#m", "Bbmin", "A minor". A capital M alone ("AM") is major. */
 export function isMinorKey(key: string): boolean {
-  return /^[A-G][#b]?m(?!aj)/.test(key.trim());
+  const mark = plainAccidentals(key.trim()).replace(/^[A-G][#b]?\s*/, '');
+  return /^m(?!aj)/.test(mark) || /^min/i.test(mark);
 }
 
 /** Whether the key is written with sharps or flats: G and E with sharps, F and Bb with flats; null for C, Am or no key. */
 export function keySpelling(key: string): Spelling | null {
-  const m = /^([A-G][#b]?)/.exec(key.trim());
+  const m = /^([A-G][#b]?)/.exec(plainAccidentals(key.trim()));
   if (!m) return null;
   const root = m[1];
   if (root === 'C' && !isMinorKey(key)) return null;
@@ -132,8 +185,11 @@ export function keySpelling(key: string): Spelling | null {
  * "G#"), "F#m" down 1 is "Fm". Blank stays blank.
  */
 export function transposeKey(key: string, steps: number): string {
-  const k = key.trim();
+  const k = plainAccidentals(key.trim());
   if (!k) return key;
+  // Written out ("G major", "A minor"): the tonic moves and the rest stays as it was typed.
+  const written = KEY.exec(k);
+  if (written) return (isMinorKey(k) ? MINOR_KEYS : MAJOR_KEYS)[(((noteIndex(written[1]) + steps) % 12) + 12) % 12] + (written[2] ?? '');
   const moved = transposeChord(k, steps);
   const tonic = keyTonic(moved);
   if (tonic === null) return moved;
@@ -156,7 +212,7 @@ export function capoOf(capo: number | undefined): number {
 
 /** The key's tonic as a pitch class (C is 0), or null when the key isn't set or can't be read. */
 export function keyTonic(key: string): number | null {
-  const m = /^([A-G][#b]?)/.exec(key.trim());
+  const m = /^([A-G][#b]?)/.exec(plainAccidentals(key.trim()));
   if (!m) return null;
   const i = noteIndex(m[1]);
   return i >= 0 ? i : null;
@@ -173,7 +229,7 @@ function degreeOf(note: string, tonic: number): string {
 /** The chord as its step in the key: "Em7" in G is "6m7", "D/F#" is "5/7". Anything that isn't a chord comes back unchanged. */
 export function chordNumber(chord: string, tonic: number): string {
   if (!isChord(chord)) return chord;
-  return chord.replace(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/, (_all, root: string, rest: string, bass?: string) =>
+  return plainAccidentals(chord).replace(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/, (_all, root: string, rest: string, bass?: string) =>
     degreeOf(root, tonic) + rest + (bass ? '/' + degreeOf(bass, tonic) : ''),
   );
 }

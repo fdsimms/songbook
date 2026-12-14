@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { failureText } from '../../core/failure';
 import { dbLabel } from '../../core/loudness';
-import { stemChoices, type MixLoudness, type MixReport, type StemSound } from '../../core/mixdown';
+import { CEILING_DB, LOUDNESS_TARGET, stemChoices, type MixLoudness, type MixReport, type StemSound } from '../../core/mixdown';
 import { sectionLabels } from '../../core/sectionClip';
 import type { Settings, Song } from '../../core/types';
 import { shareMix, shareSection, shareStems, type MixShareResult } from '../../state/share';
@@ -232,6 +232,9 @@ function LastMix({ report }: { report: MixReport }) {
           <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>{v}</Text>
         </View>
       ))}
+      {report.loudness !== null ? (
+        <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{`Streaming services play songs at about ${dbLabel(LOUDNESS_TARGET.streaming)} LUFS and ask for peaks no higher than ${dbLabel(CEILING_DB)} dBTP. A lower number is quieter.`}</Text>
+      ) : null}
     </View>
   );
 }

@@ -14,7 +14,9 @@ import {
   recordRecall,
   startDrill,
   stillMissed,
+  transposeSong,
 } from '../../src/core/memorize';
+import { addAlternate, alternatesFor, orphanAlternates } from '../../src/core/alternates';
 import { editSong, newSong, parseSong, serializeSong } from '../../src/core/song';
 
 const NOW = new Date(2026, 11, 11, 12);
@@ -141,5 +143,58 @@ describe('learnPieces', () => {
   it('has nothing for a heading or a blank line', () => {
     expect(learnPieces('[Chorus]')).toEqual([]);
     expect(learnPieces('')).toEqual([]);
+  });
+});
+
+describe('lines with nothing to ask for', () => {
+  it("leaves a line of chords alone out of the words, and keeps it for the chords", () => {
+    const lyrics = '[Intro]\n[G] [C] [D]\n[Verse]\n[G]Leave the porch light on\nI am coming home';
+    expect(drillLines(lyrics, 'words').map((l) => l.index)).toEqual([3, 4]);
+    expect(drillLines(lyrics, 'chords').map((l) => l.index)).toEqual([1, 3]);
+    expect(drillLines(lyrics, 'both').map((l) => l.index)).toEqual([1, 3, 4]);
+    expect(readiness(editSong(newSong('A', NOW), { lyrics }, NOW), 'words').total).toBe(2);
+  });
+});
+
+describe('transposeSong', () => {
+  function learned() {
+    let s = editSong(song(), { key: 'G' }, NOW);
+    s = addAlternate(s, '[G]Leave the porch light on', '[G]Keep the kitchen [D]light on', NOW);
+    s = recordRecall(s, '[G]Leave the porch light on', 'words', true, NOW);
+    s = recordRecall(s, '[C]Home, [G]home again', 'chords', true, NOW);
+    s = recordRecall(s, 'I am coming home', 'words', true, NOW);
+    return s;
+  }
+
+  it('moves the chords, the key and the time', () => {
+    const s = transposeSong(learned(), 2, LATER);
+    expect(s.lyrics).toBe('[Verse]\n[A]Leave the porch light on\nI am coming home\n\n[Chorus]\n[D]Home, [A]home again');
+    expect(s.key).toBe('A');
+    expect(s.updatedAt).toBe(LATER.toISOString());
+  });
+
+  it("takes a line's other versions along, in the new key", () => {
+    const s = transposeSong(learned(), 2, LATER);
+    expect(orphanAlternates(s)).toEqual([]);
+    expect(alternatesFor(s, '[A]Leave the porch light on')?.options).toEqual(['[A]Keep the kitchen [E]light on']);
+  });
+
+  it("keeps what's been learned", () => {
+    const before = learned();
+    const s = transposeSong(before, 2, LATER);
+    expect(readiness(s, 'words')).toEqual(readiness(before, 'words'));
+    expect(readiness(s, 'chords')).toEqual(readiness(before, 'chords'));
+    expect(readiness(s, 'words').known).toBe(2);
+    // Nothing is left behind under the old lines for pruning to forget.
+    expect(pruneRecall(s, LATER)).toBe(s);
+    expect(s.recall!.map((r) => r.id).sort()).toEqual([recallId('[A]Leave the porch light on', 'words'), recallId('[D]Home, [A]home again', 'chords'), recallId('I am coming home', 'words')].sort());
+  });
+
+  it('comes back the same after going up and down again, and is the same song with nothing to move', () => {
+    const before = learned();
+    const back = transposeSong(transposeSong(before, 1, LATER), -1, LATER);
+    expect({ ...back, updatedAt: before.updatedAt }).toEqual(before);
+    const plain = editSong(newSong('A', NOW), { lyrics: '[Verse]\nNo chords here' }, NOW);
+    expect(transposeSong(plain, 2, LATER)).toBe(plain);
   });
 });

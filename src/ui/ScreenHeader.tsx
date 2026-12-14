@@ -1,5 +1,5 @@
 import type { SFSymbol } from 'expo-symbols';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,11 +38,15 @@ export function HeaderMenu({ items, label, icon = 'ellipsis', fallback = '⋯', 
 
 function BackButton({ onBand, hidden }: { onBand?: boolean; hidden?: boolean }) {
   const router = useRouter();
-  if (!router.canGoBack()) return null;
+  const pathname = usePathname();
+  const canGoBack = router.canGoBack();
+  // Nothing under this screen (it was opened from outside the app): Back goes to the song list, so
+  // no screen but the list itself is ever one there's no way out of.
+  if (!canGoBack && pathname === '/') return null;
   // Kept in place while hidden, so the title doesn't jump when it comes back.
   return (
     <View style={{ opacity: hidden ? 0 : 1 }} pointerEvents={hidden ? 'none' : 'auto'}>
-      <HeaderButton icon="chevron.left" label="Back" fallback="‹" onBand={onBand} onPress={() => router.back()} />
+      <HeaderButton icon="chevron.left" label="Back" fallback="‹" onBand={onBand} onPress={() => (canGoBack ? router.back() : router.replace('/'))} />
     </View>
   );
 }

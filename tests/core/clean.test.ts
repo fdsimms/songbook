@@ -111,6 +111,25 @@ describe('hum', () => {
     expect(toneLevel(out, 440, RATE, from, n)).toBeCloseTo(0.3, 2);
   });
 
+  it('takes the hum out from the first sample, not once the notches have settled', () => {
+    const n = RATE * 2;
+    const note = sine(440, n, RATE, 0.3);
+    const [out] = run(cleanSamples([add(note, hum(60, n, RATE, 0.05))], RATE, { hiss: 0, hum: 60 }));
+    // The first 0.3 s, which a notch started cold lets the hum through for.
+    const to = Math.round(RATE * 0.3);
+    expect(toneLevel(out, 60, RATE, 0, to)).toBeLessThan(0.002);
+    expect(toneLevel(out, 120, RATE, 0, to)).toBeLessThan(0.002);
+    expect(toneLevel(out, 440, RATE, 0, to)).toBeCloseTo(0.3, 2);
+  });
+
+  it('keeps a take too short for the notches to settle in at its length, with nothing broken in it', () => {
+    for (const length of [0, 1, 2, 100, 5000]) {
+      const [out] = run(cleanSamples([hum(60, length, RATE, 0.05)], RATE, { hiss: 0, hum: 60 }));
+      expect(out).toHaveLength(length);
+      expect(out.every(Number.isFinite)).toBe(true);
+    }
+  });
+
   it('finds a 60 Hz hum in the quiet parts, and a 50 Hz one', () => {
     const n = HUM_READ_RATE * 6;
     // Singing for the first four seconds, then just the room.
@@ -168,6 +187,30 @@ describe('hiss', () => {
     const right = left.map((v) => v * 0.5);
     const [l, r] = run(cleanSamples([left, right], RATE, { hiss: 2, hum: 60 }));
     for (let i = 0; i < n; i += 991) expect(r[i]).toBeCloseTo(l[i] * 0.5, 5);
+  });
+
+  it('cleans two channels that are the same exactly as it cleans the one', () => {
+    const n = RATE * 2;
+    const input = add(sine(330, n, RATE, 0.3, 0, RATE), hiss(n, 0.01));
+    const [mono] = run(cleanSamples([input], RATE, { hiss: 2, hum: 60 }));
+    const [l, r] = run(cleanSamples([input, input.slice()], RATE, { hiss: 2, hum: 60 }));
+    expect(Array.from(l)).toEqual(Array.from(mono));
+    expect(Array.from(r)).toEqual(Array.from(mono));
+  });
+
+  it('stops to report often enough for the screen to keep drawing: every few frames, in mono and in stereo', () => {
+    const n = RATE * 2;
+    const input = hiss(n, 0.01);
+    const reports = (channels: Float32Array[]) => {
+      const g = cleanSamples(channels, RATE, { hiss: 2, hum: null });
+      let count = 0;
+      while (!g.next().done) count++;
+      return count;
+    };
+    // A frame every 512 samples: no more than 8 of them between reports in mono, fewer in stereo, which does more for each.
+    const frames = n / 512;
+    expect(reports([input])).toBeGreaterThan(frames / 8);
+    expect(reports([input, input.slice()])).toBeGreaterThan(frames / 4);
   });
 
   it('reports how far along it is, ending at the end', () => {

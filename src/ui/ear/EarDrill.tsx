@@ -44,6 +44,8 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
   const [q, setQ] = useState<Question>(() => makeQuestion(mode, progress.steps[mode].step, key.current.tonic, Math.random));
   const [picked, setPicked] = useState<string[]>([]);
   const [checked, setChecked] = useState(false);
+  /** The question an answer has been counted for. */
+  const answered = useRef<unknown>(null);
   const [heard, setHeard] = useState(false);
   const [movedTo, setMovedTo] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -72,10 +74,13 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
   }
 
   function pick(label: string) {
-    if (checked) return;
+    // The ref as well as the state: a second tap can land before the screen has drawn the first as
+    // checked, and it would count as a second answer.
+    if (checked || answered.current === q) return;
     const now = [...picked, label];
     setPicked(now);
     if (now.length < q.answer.length) return;
+    answered.current = q;
     setChecked(true);
     if (onAnswer(mode, q.step, grade(q.answer, now).every(Boolean))) setMovedTo(q.step + 1);
   }

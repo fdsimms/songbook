@@ -389,6 +389,13 @@ export interface Section {
   end: number;
 }
 
+/**
+ * The slowest and fastest tempo a song can have, in beats per minute: what the Tempo field, Tap tempo
+ * and the MCP all accept, and what the metronome takes.
+ */
+export const SLOWEST_BPM = 20;
+export const FASTEST_BPM = 300;
+
 export interface Song {
   /** The version of this shape, so an older file can be read forward (`parseSong`). */
   version: 1;

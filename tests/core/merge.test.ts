@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Library, MemoryFiles } from '../../src/core/library';
 import { CONFLICT_LYRICS, mergeConflict, mergeSong, rebaseOnSave } from '../../src/core/merge';
-import { addClip, addTake, editSong, editTake, newSong, takeToNewTrack } from '../../src/core/song';
-import { deleteTake, restoreTake } from '../../src/core/trash';
-import type { Song, Take } from '../../src/core/types';
+import { addClip, addTake, editSong, editTake, editTrack, newSong, removeTrack, takeToNewTrack } from '../../src/core/song';
+import { deleteTake, forgetDeleted, restoreTake } from '../../src/core/trash';
+import { DEFAULT_EFFECTS } from '../../src/core/effects';
+import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
+import { addSection } from '../../src/core/loop';
+import { saveMixVersion, updateMixVersion } from '../../src/core/mixVersions';
+import type { DrumBeat, Song, Take } from '../../src/core/types';
 
 const T0 = new Date(2026, 11, 11, 12);
 const T1 = new Date(2026, 11, 11, 12, 5);
@@ -106,6 +110,149 @@ describe('mergeSong', () => {
   });
 });
 
+
+describe('what holds several things merges one at a time', () => {
+  const trackId = (s: Song) => s.tracks[0].id;
+
+  it('keeps reverb turned on here and EQ turned on there, on a track that had no effects', () => {
+    const b = base();
+    const d = DEFAULT_EFFECTS;
+    const mac = editTrack(b, trackId(b), { effects: { ...d, reverb: { ...d.reverb, on: true } } }, T1);
+    const phone = editTrack(b, trackId(b), { effects: { ...d, eq: { ...d.eq, on: true } } }, T2);
+    for (const merged of [mergeSong(b, mac, phone), mergeSong(b, phone, mac)]) {
+      expect(merged.tracks[0].effects?.reverb.on).toBe(true);
+      expect(merged.tracks[0].effects?.eq.on).toBe(true);
+      expect(merged.tracks[0].effects?.echo).toEqual(d.echo);
+    }
+  });
+
+  it('keeps one effect changed on each device on a track that already had effects, and this side wins the same one', () => {
+    const d = DEFAULT_EFFECTS;
+    const b0 = base();
+    const b = editTrack(b0, trackId(b0), { effects: d }, T0);
+    const mac = editTrack(b, trackId(b), { effects: { ...d, echo: { ...d.echo, on: true }, reverb: { ...d.reverb, amount: 0.9 } } }, T1);
+    const phone = editTrack(b, trackId(b), { effects: { ...d, gate: { ...d.gate, on: true }, reverb: { ...d.reverb, amount: 0.1 } } }, T2);
+    const merged = mergeSong(b, mac, phone);
+    expect(merged.tracks[0].effects?.echo.on).toBe(true);
+    expect(merged.tracks[0].effects?.gate.on).toBe(true);
+    expect(merged.tracks[0].effects?.reverb.amount).toBe(0.9);
+  });
+
+  it('leaves a track with no effects on either device without any', () => {
+    const b = base();
+    const merged = mergeSong(b, editSong(b, { lyrics: 'x' }, T1), editSong(b, { notes: 'y' }, T2));
+    expect('effects' in merged.tracks[0]).toBe(false);
+    expect('effectLines' in merged.tracks[0]).toBe(false);
+  });
+
+  it("keeps a line over one effect drawn here and one over another drawn there", () => {
+    const b = base();
+    const line = (value: number) => ({ on: true, points: [{ at: 0, value }] });
+    const mac = editTrack(b, trackId(b), { effectLines: { reverb: line(0.2) } }, T1);
+    const phone = editTrack(b, trackId(b), { effectLines: { echo: line(0.7) } }, T2);
+    expect(mergeSong(b, mac, phone).tracks[0].effectLines).toEqual({ reverb: line(0.2), echo: line(0.7) });
+    // One taken off here stays off, and the other device's stays.
+    const both = mergeSong(b, mac, phone);
+    const cleared = editTrack(both, trackId(both), { effectLines: { echo: line(0.7) } }, T2);
+    const other = editTrack(both, trackId(both), { effectLines: { reverb: line(0.2), echo: line(0.5) } }, T2);
+    expect(mergeSong(both, cleared, other).tracks[0].effectLines).toEqual({ echo: line(0.5) });
+  });
+
+  it("keeps a Drums track's beat for one section changed here and another's there", () => {
+    const beat = (kick: number[]): DrumBeat => ({ steps: { kick }, swing: 0 });
+    const withBeats = (s: Song, beats: Record<string, DrumBeat>, at: Date): Song => ({ ...s, tracks: s.tracks.map((t) => ({ ...t, drums: { beats } })), updatedAt: at.toISOString() });
+    const b = withBeats(base(), { other: beat([1, 0, 0, 0]), verse: beat([1, 0, 1, 0]) }, T0);
+    const mac = withBeats(b, { other: beat([1, 1, 1, 1]), verse: beat([1, 0, 1, 0]) }, T1);
+    const phone = withBeats(b, { other: beat([1, 0, 0, 0]), verse: beat([2, 0, 0, 0]), chorus: beat([1, 0, 0, 1]) }, T2);
+    expect(mergeSong(b, mac, phone).tracks[0].drums?.beats).toEqual({ other: beat([1, 1, 1, 1]), verse: beat([2, 0, 0, 0]), chorus: beat([1, 0, 0, 1]) });
+  });
+
+  it('keeps a tag added on each device, and takes off one either removed', () => {
+    const b = editSong(base(), { tags: ['demo', 'old'] }, T0);
+    const mac = editSong(b, { tags: ['demo', 'old', 'sad'] }, T1);
+    const phone = editSong(b, { tags: ['demo', 'fast'] }, T2);
+    expect(mergeSong(b, mac, phone).tags).toEqual(['demo', 'sad', 'fast']);
+    expect(mergeSong(b, phone, mac).tags).toEqual(['demo', 'fast', 'sad']);
+  });
+
+  it('keeps the whole mix band changed here and the one changed there', () => {
+    const d = DEFAULT_EFFECTS;
+    const whole = { eq: d.eq, saturation: d.saturation, glue: { on: false, amount: 0.5 }, width: d.width };
+    const b: Song = { ...base(), wholeMix: whole };
+    const mac: Song = { ...b, wholeMix: { ...whole, glue: { on: true, amount: 0.5 } }, updatedAt: T1.toISOString() };
+    const phone: Song = { ...b, wholeMix: { ...whole, eq: { ...d.eq, on: true } }, updatedAt: T2.toISOString() };
+    const merged = mergeSong(b, mac, phone);
+    expect(merged.wholeMix?.glue.on).toBe(true);
+    expect(merged.wholeMix?.eq.on).toBe(true);
+  });
+});
+
+describe('removed on one device, changed on the other', () => {
+  it('keeps a track deleted here when the other device recorded onto it meanwhile', () => {
+    const b = base();
+    const id = b.tracks[0].id;
+    const mac = removeTrack(b, id, T1);
+    const phone = addClip(addTake(b, take('b'), T2), id, { id: 'c2', takeId: 'b', start: 20, offset: 0, length: 8 }, T2);
+    for (const merged of [mergeSong(b, mac, phone), mergeSong(b, phone, mac)]) {
+      expect(merged.tracks.map((t) => t.id)).toEqual([id]);
+      expect(merged.tracks[0].clips.map((c) => c.takeId)).toContain('b');
+      expect(merged.takes.map((t) => t.id)).toEqual(['a', 'b']);
+    }
+  });
+
+  it('lets a track deleted here go when the other device only changed its volume', () => {
+    const b = base();
+    const id = b.tracks[0].id;
+    expect(mergeSong(b, removeTrack(b, id, T1), editTrack(b, id, { volume: 0.5 }, T2)).tracks).toEqual([]);
+  });
+
+  it("doesn't list a take the other device deleted for good, even one starred here", () => {
+    const b = base();
+    const purged = forgetDeleted(deleteTake(b, 'a', T1), ['a'], T1);
+    const starred = editTake(b, 'a', { starred: true }, T2);
+    for (const merged of [mergeSong(b, starred, purged), mergeSong(b, purged, starred)]) {
+      expect(merged.takes).toEqual([]);
+      expect(merged.deletedTakes).toBeUndefined();
+      expect(merged.tracks.flatMap((t) => t.clips)).toEqual([]);
+    }
+  });
+});
+
+describe('sections after a merge', () => {
+  it("puts a section the other device added where it falls in time", () => {
+    let b = addSection(base(), { id: 'verse', name: 'Verse', start: 0, end: 8 }, T0);
+    b = addSection(b, { id: 'bridge', name: 'Bridge', start: 20, end: 28 }, T0);
+    const mac = editSong(b, { lyrics: 'x' }, T2);
+    const phone = addSection(b, { id: 'chorus', name: 'Chorus', start: 10, end: 18 }, T1);
+    expect(mergeSong(b, mac, phone).sections.map((s) => s.id)).toEqual(['verse', 'chorus', 'bridge']);
+  });
+});
+
+describe('a mix version saved over', () => {
+  it('goes back to the earlier mix when Update is undone', () => {
+    const b = base();
+    const id = b.tracks[0].id;
+    const saved = saveMixVersion(b, 'Mix 1', T0);
+    const version = saved.mixVersions![0];
+    const quieter = editTrack(saved, id, { volume: 0.5 }, T1);
+    const updated = updateMixVersion(quieter, version.id, T2);
+    expect(updated.mixVersions![0].tracks[id].volume).toBe(0.5);
+    const undone = undo(recordEdit(EMPTY_HISTORY, quieter, updated, 1000), updated, new Date(2026, 11, 11, 12, 7))!.song;
+    expect(undone.mixVersions![0].tracks[id].volume).toBe(version.tracks[id].volume);
+    expect(undone.mixVersions![0].savedAt).toBe(version.savedAt);
+  });
+
+  it('keeps the later save when both devices updated it', () => {
+    const b0 = base();
+    const id = b0.tracks[0].id;
+    const b = saveMixVersion(b0, 'Mix 1', T0);
+    const v = b.mixVersions![0].id;
+    const mac = updateMixVersion(editTrack(b, id, { volume: 0.5 }, T1), v, T1);
+    const phone = updateMixVersion(editTrack(b, id, { volume: 0.25 }, T2), v, T2);
+    expect(mergeSong(b, mac, phone).mixVersions![0].tracks[id].volume).toBe(0.25);
+    expect(mergeSong(b, phone, mac).mixVersions![0].tracks[id].volume).toBe(0.25);
+  });
+});
 
 describe('two devices naming a new take or track', () => {
   const named = (id: string, name: string, at: Date): Take => ({ ...take(id), name, recordedAt: at.toISOString() });
@@ -218,6 +365,14 @@ describe('mergeConflict', () => {
     const ids = mergeConflict(phone, mac).tracks[0].clips.map((c) => c.id);
     expect(ids).toContain('c-phone');
     expect(ids).toContain('c-mac');
+  });
+
+  it('keeps a recording kept to comp from that only the earlier version has', () => {
+    const b = addTake(base(), take('b'), T0);
+    const earlier: Song = { ...b, tracks: b.tracks.map((t) => ({ ...t, lanes: [{ id: 'l1', takeId: 'b', start: 0, offset: 0, length: 8 }] })), updatedAt: T1.toISOString() };
+    const later = editSong(b, { title: 'Renamed' }, T2);
+    expect(mergeConflict(later, earlier).tracks[0].lanes?.map((l) => l.id)).toEqual(['l1']);
+    expect(mergeConflict(earlier, later).tracks[0].lanes?.map((l) => l.id)).toEqual(['l1']);
   });
 
   it('keeps the earlier lyrics in the notes when both versions changed them', () => {

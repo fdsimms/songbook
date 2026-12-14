@@ -366,6 +366,9 @@ export function Chips<T extends string | number>({ options, value, onPick, label
   );
 }
 
+/** How far a finger moves, in points, before a touch on a slider counts as a slide and not a tap. */
+const SLIDE_SLOP = 4;
+
 /** A horizontal slider from `min` to `max`. Reports while dragging and once when let go. */
 export function Slider({
   value,
@@ -390,27 +393,49 @@ export function Slider({
   const c = useColors();
   const [width, setWidth] = useState(1);
   const startValue = useRef(value);
+  // What it was set to before this touch, and whether the touch has moved it yet.
+  const before = useRef(value);
+  const sliding = useRef(false);
   const latest = useRef({ value, width, onChange, onDone, min, max });
   latest.current = { value, width, onChange, onDone, min, max };
   const clampFor = (x: number) => Math.min(latest.current.max, Math.max(latest.current.min, x));
+  // Sliders sit in panels that scroll, and a finger that comes down on one is as often starting a
+  // scroll as a slide. So nothing moves when the finger lands: it moves once the finger goes sideways,
+  // or jumps to the spot on a tap. A scroll takes the touch away a moment after it starts
+  // (`onPanResponderTerminate`; the scroll view doesn't ask), and the value goes back to what it was.
   const responder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (e) => {
-        const { width: w, min: lo, max: hi } = latest.current;
-        const v = clampFor(lo + (e.nativeEvent.locationX / w) * (hi - lo));
-        startValue.current = v;
-        latest.current.onChange(v);
+        const { width: w, min: lo, max: hi, value: now } = latest.current;
+        startValue.current = clampFor(lo + (e.nativeEvent.locationX / w) * (hi - lo));
+        before.current = now;
+        sliding.current = false;
       },
       onPanResponderMove: (_e, g) => {
         const { width: w, min: lo, max: hi } = latest.current;
+        if (!sliding.current) {
+          if (Math.abs(g.dx) < SLIDE_SLOP || Math.abs(g.dx) < Math.abs(g.dy)) return;
+          sliding.current = true;
+        }
         latest.current.onChange(clampFor(startValue.current + (g.dx / w) * (hi - lo)));
       },
       onPanResponderRelease: (_e, g) => {
         const { width: w, min: lo, max: hi } = latest.current;
-        latest.current.onDone?.(clampFor(startValue.current + (g.dx / w) * (hi - lo)));
+        // Lifted without sliding: a tap sets it to where it was tapped, and a finger that only went up
+        // or down the screen (in a panel too short to scroll) changes nothing.
+        const tapped = Math.abs(g.dx) < SLIDE_SLOP && Math.abs(g.dy) < SLIDE_SLOP;
+        if (!sliding.current && !tapped) return;
+        const v = clampFor(startValue.current + (sliding.current ? (g.dx / w) * (hi - lo) : 0));
+        sliding.current = false;
+        latest.current.onChange(v);
+        latest.current.onDone?.(v);
+      },
+      onPanResponderTerminate: () => {
+        if (sliding.current) latest.current.onChange(before.current);
+        sliding.current = false;
       },
     }),
   ).current;

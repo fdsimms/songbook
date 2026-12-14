@@ -293,6 +293,18 @@ describe('the sound', () => {
     }
   });
 
+  it('lets each sound die away to nothing, so a hit never ends in a tick', () => {
+    for (const rate of [8000, 44100]) {
+      for (const [sound, v] of Object.entries(drumVoices(rate))) {
+        const peak = Math.max(...v.map(Math.abs));
+        expect(Math.abs(v[v.length - 1]), sound).toBe(0);
+        // The last millisecond is far below the hit, and no step in the tail is a jump.
+        const last = v.slice(v.length - Math.round(rate * 0.001));
+        expect(Math.max(...last.map(Math.abs)), sound).toBeLessThan(peak * 0.01);
+      }
+    }
+  });
+
   it('puts each hit where it falls, the same every time', () => {
     const run = () => {
       const work = renderDrums([{ at: 0.5, sound: 'kick', level: 2 }], 1, 8000);

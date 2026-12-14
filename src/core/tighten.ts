@@ -257,7 +257,10 @@ export function piecesIntact(song: Song, pieces: readonly Clip[]): boolean {
     !!track &&
     pieces.every((p) => {
       const now = track.clips.find((c) => c.id === p.id);
-      return !!now && JSON.stringify(now) === JSON.stringify(p);
+      // Field by field: a save that merged, or the song read back from its file, lists a clip's fields
+      // in another order, which is no change.
+      const keys = new Set([...Object.keys(p), ...(now ? Object.keys(now) : [])]) as Set<keyof Clip>;
+      return !!now && [...keys].every((k) => now[k] === p[k]);
     })
   );
 }

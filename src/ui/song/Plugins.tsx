@@ -93,7 +93,7 @@ export function TrackPlugins({
       ) : (
         <Button title="Add a plugin" icon="plus" onPress={() => setPicking(true)} style={{ alignSelf: 'flex-start' }} />
       )}
-      <Body soft>{pluginsHint(track.name)}</Body>
+      <Body soft>{pluginsHint(track)}</Body>
       {unavailable ? <Body soft>{unavailable}</Body> : null}
     </View>
   );

@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { capoOf } from '../../core/chords';
+import { capoOf, typedKey } from '../../core/chords';
 import { isCover } from '../../core/cover';
 import { editSong, UNTITLED } from '../../core/song';
 import { TAP_RESET, tapTempo } from '../../core/timeline';
-import { STATUSES, type Song } from '../../core/types';
+import { FASTEST_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { Button, Field, Icon, NudgeRow, Segmented } from '../kit';
 import { STATUS_LABEL } from '../StatusBadge';
@@ -20,10 +20,10 @@ const METER: Record<number, string> = { 2: '2/4', 3: '3/4', 4: '4/4', 6: '6/8' }
  * has lyrics they fold into one row of badges, so the words are what the tab opens on; the row opens
  * them again. A new song starts with them open.
  */
-/** The tempo typed in the field, or null when it's blank or outside what the metronome takes (20 to 300). */
+/** The tempo typed in the field, or null when it's blank or outside what the metronome takes. */
 function bpmOf(text: string): number | null {
   const n = Number(text);
-  return text.trim() && Number.isFinite(n) && n >= 20 && n <= 300 ? Math.round(n) : null;
+  return text.trim() && Number.isFinite(n) && n >= SLOWEST_BPM && n <= FASTEST_BPM ? Math.round(n) : null;
 }
 
 export function SongDetails({ song, change, transport }: { song: Song; change: Change; transport: Transport }) {
@@ -118,16 +118,16 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
       {isCover(song) ? (
         <>
           <Field label="Artist" optional value={song.artist ?? ''} onChangeText={(artist) => edit({ artist })} placeholder="e.g. Oasis" autoCorrect={false} returnKeyType="done" />
-          <Field label="Original key" optional value={song.originalKey ?? ''} onChangeText={(originalKey) => edit({ originalKey })} placeholder="e.g. F#m" autoCapitalize="characters" autoCorrect={false} returnKeyType="done" />
+          <Field label="Original key" optional value={song.originalKey ?? ''} onChangeText={(originalKey) => edit({ originalKey: typedKey(originalKey) })} placeholder="e.g. F#m" autoCapitalize="none" autoCorrect={false} returnKeyType="done" />
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>Key below is the key you play it in. Original key is the key the recording is in.</Text>
         </>
       ) : null}
       <View style={{ gap: space.xs }}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Where it's at</Text>
+        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Status</Text>
         <Segmented options={STATUSES.map((v) => ({ value: v, label: STATUS_LABEL[v] }))} value={song.status} onChange={(status) => edit({ status })} />
       </View>
       <View style={{ flexDirection: 'row', gap: space.md }}>
-        <Field label="Key" optional value={song.key} onChangeText={(key) => edit({ key })} placeholder="e.g. G" autoCapitalize="characters" autoCorrect={false} style={{ flex: 1 }} />
+        <Field label="Key" optional value={song.key} onChangeText={(key) => edit({ key: typedKey(key) })} placeholder="e.g. G, Am or Bb" autoCapitalize="none" autoCorrect={false} style={{ flex: 1 }} />
         <Field
           label="Tempo (BPM)"
           optional
@@ -153,7 +153,7 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Beats in a bar</Text>
         <Segmented options={['2', '3', '4', '6'].map((v) => ({ value: v, label: v }))} value={String(song.beatsPerBar)} onChange={(v) => edit({ beatsPerBar: Number(v) })} />
         {bpmRefused ? (
-          <Text style={{ color: c.danger, fontSize: size.small }}>The tempo has to be from 20 to 300 BPM.</Text>
+          <Text style={{ color: c.danger, fontSize: size.small }}>{`The tempo has to be from ${SLOWEST_BPM} to ${FASTEST_BPM} BPM.`}</Text>
         ) : !song.bpm ? (
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text>
         ) : null}

@@ -7,13 +7,19 @@
  * on a voice or a guitar string whose overtones are louder than the note itself.
  */
 
-/** Lowest and highest pitch looked for: below a guitar's low E dropped to C, to well up a soprano's range. */
-export const LOWEST_PITCH = 60;
+/**
+ * Lowest and highest pitch looked for: below the low B of a five-string bass (30.9 Hz), to well up a
+ * soprano's range. The engine's window (2,048 samples at 12 to 14.7 kHz) holds three periods of the
+ * lowest, which is as few as a period can be found from.
+ */
+export const LOWEST_PITCH = 28;
 export const HIGHEST_PITCH = 1100;
 /** Quieter than this (the window's RMS) is taken as no note at all. */
 export const QUIET = 0.008;
 /** How unlike itself a period may be and still count as one (YIN's threshold). */
 const THRESHOLD = 0.15;
+/** How close to the deepest dip a shorter period's has to come to be taken instead, when none is under the threshold. */
+const NEAR_LOWEST = 0.05;
 
 export interface Pitch {
   /** Hz. */
@@ -32,7 +38,9 @@ export function detectPitch(samples: ArrayLike<number>, rate: number): Pitch | n
   const minLag = Math.max(2, Math.floor(rate / HIGHEST_PITCH));
   const maxLag = Math.min(Math.floor(n / 2), Math.ceil(rate / LOWEST_PITCH));
   if (maxLag <= minLag) return null;
-  const width = n - maxLag;
+  // One short of what's left, so the lag past the last one looked at (read below, to tell which way
+  // the curve is going there) stays inside the window.
+  const width = n - maxLag - 1;
 
   // The difference function and its cumulative mean normalized form, up to `maxLag`.
   const d = new Float64Array(maxLag + 2);
@@ -63,15 +71,26 @@ export function detectPitch(samples: ArrayLike<number>, rate: number): Pitch | n
   }
   if (best < 0) {
     let lowest = Infinity;
-    for (let lag = minLag; lag <= maxLag; lag++) {
-      if (cmnd[lag] < lowest) {
-        lowest = cmnd[lag];
-        best = lag;
-      }
-    }
+    for (let lag = minLag; lag <= maxLag; lag++) if (cmnd[lag] < lowest) lowest = cmnd[lag];
     // Not a note: noise, or a chord strummed.
     if (lowest > 0.35) return null;
+    // The first dip about as deep as the deepest, not the deepest itself: a note in a noisy room
+    // repeats as well after two or three of its periods as after one, and which of those dips comes
+    // out lowest is chance. The deepest would name it an octave or more too low.
+    for (let lag = minLag; lag <= maxLag; lag++) {
+      if (cmnd[lag] <= lowest + NEAR_LOWEST && cmnd[lag] <= cmnd[lag - 1] && cmnd[lag] <= cmnd[lag + 1]) {
+        best = lag;
+        break;
+      }
+    }
+    // No dip at all: the curve only falls (or rises) across everything looked at.
+    if (best < 0) return null;
   }
+
+  // A dip still going down where the search ends has its bottom past the end: a note lower (or higher)
+  // than any looked for, whose pitch would otherwise be read as the end of the range itself.
+  if (best === maxLag && cmnd[best + 1] < cmnd[best]) return null;
+  if (best === minLag && cmnd[best - 1] < cmnd[best]) return null;
 
   // Between samples: the bottom of a parabola through the dip and its neighbors.
   const a = cmnd[best - 1];

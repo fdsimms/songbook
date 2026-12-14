@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addTake, addTrack, newSong, newTrack, replaceClipWith } from '../../src/core/song';
-import { CUT_BEFORE, CUT_FADE, gridName, MIN_NOTE_GAP, nearestOnGrid, noteOnsets, swingApplies, tightenFiles, tightenInSong, type ClipTightening, ONSET_BUCKET, rejoinTightened, strengthName, strengthOf, tightenClip, tightenedText, tightenHint } from '../../src/core/tighten';
+import { CUT_BEFORE, CUT_FADE, gridName, MIN_NOTE_GAP, nearestOnGrid, noteOnsets, swingApplies, tightenFiles, tightenInSong, type ClipTightening, ONSET_BUCKET, piecesIntact, rejoinTightened, strengthName, strengthOf, tightenClip, tightenedText, tightenHint } from '../../src/core/tighten';
 import type { Clip } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 12, 12);
@@ -211,6 +211,28 @@ describe('swing and triplets', () => {
     expect(gridName(0.5, 0.3)).toBe('swung eighth note');
     expect(gridName(0.5, 0.01)).toBe('eighth note');
     expect(gridName(1 / 3, 0.3)).toBe('eighth-note triplet');
+  });
+});
+
+describe('piecesIntact', () => {
+  const pieces: Clip[] = [clipOf({ id: 'a', length: 1, db: -3, fadeOut: 0.01 }), clipOf({ id: 'b', start: 1, offset: 1, length: 1, db: -3, fadeIn: 0.01 })];
+  const songWith = (clips: Clip[]) => addTrack(newSong('Porch Light', NOW), { ...newTrack('Guitar', NOW), id: 'gt', clips }, NOW);
+
+  it("still holds once a save or a reload has listed a clip's fields in another order", () => {
+    // What a merge or `parseSong` gives back: the same clip, `db` after the fades.
+    const reordered = pieces.map(({ id, takeId, start, offset, length, db, ...fades }): Clip => ({ id, takeId, start, offset, length, ...fades, db }));
+    expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(pieces));
+    expect(piecesIntact(songWith(reordered), pieces)).toBe(true);
+  });
+
+  it("doesn't hold once a piece was moved, trimmed, faded or removed", () => {
+    expect(piecesIntact(songWith(pieces), pieces)).toBe(true);
+    expect(piecesIntact(songWith([{ ...pieces[0], start: 0.1 }, pieces[1]]), pieces)).toBe(false);
+    expect(piecesIntact(songWith([pieces[0], { ...pieces[1], length: 0.5 }]), pieces)).toBe(false);
+    expect(piecesIntact(songWith([pieces[0], { ...pieces[1], fadeOut: 0.2 }]), pieces)).toBe(false);
+    const { db: _db, ...quiet } = pieces[0];
+    expect(piecesIntact(songWith([quiet, pieces[1]]), pieces)).toBe(false);
+    expect(piecesIntact(songWith([pieces[0]]), pieces)).toBe(false);
   });
 });
 

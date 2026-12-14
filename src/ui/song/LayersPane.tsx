@@ -45,6 +45,7 @@ import { canTune } from '../../core/tune';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { MixMeter, TrackMeter } from './LayerMeters';
 import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
+import { ScrollHoldContext, type ScrollHolds } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
 import { Meter } from './TakesPane';
 import type { Change } from '../../state/useSong';
@@ -109,6 +110,10 @@ export function LayersPane({
   const [loopId, setLoopId] = useState<string | null>(null);
   const [viewW, setViewW] = useState(300);
   const scroll = useRef<ScrollViewInstance>(null);
+  // Drags inside the page and the timeline that go the way they scroll hold them still (ScrollHold.tsx).
+  const [pageHeld, setPageHeld] = useState(false);
+  const [timelineHeld, setTimelineHeld] = useState(false);
+  const holds = useMemo<ScrollHolds>(() => ({ down: setPageHeld, across: setTimelineHeld }), []);
   const scrollX = useRef(0);
   const recordFrom = useRef(0);
   const [sharing, setSharing] = useState(false);
@@ -216,8 +221,9 @@ export function LayersPane({
   ];
 
   return (
+    <ScrollHoldContext.Provider value={holds}>
     <View style={{ flex: 1 }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: space.lg }}>
+      <ScrollView keyboardShouldPersistTaps="handled" scrollEnabled={!pageHeld} contentContainerStyle={{ paddingBottom: space.lg }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingBottom: space.sm }}>
           <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
             <Button
@@ -310,8 +316,8 @@ export function LayersPane({
               scrollX.current = e.nativeEvent.contentOffset.x;
             }}
             scrollEventThrottle={32}
-            // A selected clip is dragged, so the timeline holds still until it's let go of.
-            scrollEnabled={!selectedClip}
+            // A selected clip is dragged, so the timeline holds still until it's let go of; so does a pick across a recording's lane.
+            scrollEnabled={!selectedClip && !timelineHeld}
             style={{ flex: 1 }}
           >
             <View style={{ width }}>
@@ -511,6 +517,7 @@ export function LayersPane({
         onRecord={startRecording}
       />
     </View>
+    </ScrollHoldContext.Provider>
   );
 }
 
@@ -852,7 +859,27 @@ function fadeLabel(seconds: number): string {
 /** A clip's volume, and moving, trimming, fading and splitting it, in small steps so a layer can be lined up by ear. */
 function ClipPanel({ song, storage, clip, change, position, onDone, disabled }: { song: Song; storage: Storage | null; clip: Clip; change: Change; position: number; onDone: () => void; disabled: boolean }) {
   const take = song.takes.find((t) => t.id === clip.takeId);
-  if (!take) return null;
+  // Its recording has gone from the song (deleted on the other device). The clip is still selected, and
+  // holds the timeline still, so it gets a panel with the one thing left to do with it.
+  if (!take) {
+    return (
+      <Card style={{ padding: space.lg, gap: space.lg }}>
+        <PanelHeader kind="Clip" onClose={onDone} />
+        <Body soft>This clip's recording isn't in the song anymore, so it plays nothing.</Body>
+        <Button
+          title="Remove clip"
+          icon="trash"
+          kind="danger"
+          small
+          disabled={disabled}
+          onPress={() => {
+            change((s) => removeClip(s, clip.id, new Date()), { now: true });
+            onDone();
+          }}
+        />
+      </Card>
+    );
+  }
   const set = (next: Clip) => change((s) => replaceClip(s, next, new Date()));
   const canSplit = !!splitClip(clip, position, 'x');
   return (

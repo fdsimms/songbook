@@ -171,6 +171,14 @@ function SliderRow({ label, value, children }: { label: string; value: string; c
   );
 }
 
+/** What 0 dB means on this kind of track: nothing is recorded onto a group or a Drums track. */
+function volumeHint(track: Track): string {
+  const asIs = track.isGroup ? '0 dB leaves its tracks as loud as they are.' : track.drums ? '0 dB is the drums as they were made.' : '0 dB is as recorded.';
+  if (lineIsOn(track, 'volume')) return `Moves the whole line. ${asIs}`;
+  if (track.isGroup) return `${asIs} Above it, they all play louder together.`;
+  return track.drums ? `${asIs} Above it, they play louder.` : `${asIs} Above it, the track plays louder than it was recorded.`;
+}
+
 /** A track's Volume, in dB up to +12. With a volume line on, the slider moves the whole line. */
 export function VolumeSlider({ track, edit }: { track: Track; edit: Edit }) {
   const c = useColors();
@@ -185,7 +193,7 @@ export function VolumeSlider({ track, edit }: { track: Track; edit: Edit }) {
         <Text style={{ position: 'absolute', right: 0, color: c.inkFaint, fontSize: size.tiny }}>+12 dB</Text>
       </View>
       <Body soft style={{ fontSize: size.small }}>
-        {lineIsOn(track, 'volume') ? 'Moves the whole line. 0 dB is as recorded.' : '0 dB is as recorded. Above it, the track plays louder than it was recorded.'}
+        {volumeHint(track)}
       </Body>
     </SliderRow>
   );
@@ -198,7 +206,14 @@ export function PanSlider({ track, edit }: { track: Track; edit: Edit }) {
   const follows = lineIsOn(track, 'pan');
   return (
     <SliderRow label="Left and right" value={follows ? 'Follows the line' : panLabel(pan)}>
-      <Slider label="Left and right" value={pan} min={-1} max={1} disabled={follows} onChange={setPan} onDone={(v) => edit({ pan: Math.abs(v) < 0.05 ? 0 : v })} />
+      <Slider label="Left and right" value={pan} min={-1} max={1} disabled={follows} onChange={setPan}
+        onDone={(v) => {
+          // Close to the middle is the middle, on the slider too.
+          const snapped = Math.abs(v) < 0.05 ? 0 : v;
+          setPan(snapped);
+          edit({ pan: snapped });
+        }}
+      />
     </SliderRow>
   );
 }
@@ -226,6 +241,9 @@ export function SendSlider({ track, edit, to }: { track: Track; edit: Edit; to: 
           edit(to === 'reverb' ? { songReverbSend: value } : { songEchoSend: value });
         }}
       />
+      <Body soft style={{ fontSize: size.small }}>
+        {to === 'reverb' ? 'How much of this track goes to Song reverb, the one room the tracks share.' : 'How much of this track goes to Song echo, the one echo the tracks share.'}
+      </Body>
     </SliderRow>
   );
 }

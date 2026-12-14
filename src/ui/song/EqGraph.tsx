@@ -5,6 +5,7 @@ import { EQ_HIGHEST, EQ_LOWEST, EQ_RANGE, eqResponse, sliderToPitch, pitchToSlid
 import { SPECTRUM_FREQS, type Ringing, type Spectrum } from '../../core/spectrum';
 import type { Eq, EqBand } from '../../core/types';
 import { radius, size, useColors } from '../theme';
+import { useScrollHold } from './ScrollHold';
 
 /**
  * The EQ's graph (EqPanel.tsx): the spectrum filled in behind, the EQ's curve over it, a dot for each
@@ -50,6 +51,7 @@ export function EqGraph({
   latest.current = { eq, w, onSelect, onDrag, onDragEnd };
   const grabbed = useRef<{ index: number; x: number; y: number } | null>(null);
 
+  const holdPage = useScrollHold('down');
   const responder = useMemo(
     () =>
       PanResponder.create({
@@ -69,6 +71,8 @@ export function EqGraph({
         },
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
+          // A dot goes up and down, which is the way the panel scrolls: the page waits while one is held.
+          holdPage(true);
           if (grabbed.current) latest.current.onSelect(grabbed.current.index);
         },
         onPanResponderMove: (_e, g) => {
@@ -83,10 +87,12 @@ export function EqGraph({
           latest.current.onDrag(held.index, { at, db });
         },
         onPanResponderRelease: () => {
+          holdPage(false);
           grabbed.current = null;
           latest.current.onDragEnd();
         },
         onPanResponderTerminate: () => {
+          holdPage(false);
           grabbed.current = null;
           latest.current.onDragEnd();
         },

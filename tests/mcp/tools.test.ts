@@ -12,12 +12,13 @@ const tool = (name: string) => TOOLS.find((t) => t.name === name)!;
 const TAKE: Take = { id: 't1', file: 'audio/t1.m4a', name: 'Take 1', duration: 30, recordedAt: NOW.toISOString(), starred: false, note: '' };
 
 async function setup() {
-  const library = new Library(new MemoryFiles(), '/songs');
+  const files = new MemoryFiles();
+  const library = new Library(files, '/songs');
   let song = editSong(newSong('Porch Light', NOW), { lyrics: '[G]Hello [C]there', key: 'G' }, NOW);
   song = addTake(song, TAKE, NOW);
   const saved = await library.saveSong(song, null);
   const ctx: Context = { library, now: LATER };
-  return { library, ctx, id: saved.id };
+  return { library, files, ctx, id: saved.id };
 }
 
 describe('the tool list', () => {
@@ -53,6 +54,29 @@ describe('reading', () => {
     await expect(tool('get_song').run(ctx, { id: 'nope' })).rejects.toThrow('list_songs');
   });
 
+  it("refuses an id that would leave the songs folder", async () => {
+    const { ctx, files } = await setup();
+    // A file beside the songs folder, at the path built from such an id.
+    await files.writeText('/songs/../elsewhere/song.json', JSON.stringify(newSong('Not in the library', NOW)));
+    await expect(tool('get_song').run(ctx, { id: '../elsewhere' })).rejects.toThrow('is not a song id');
+    await expect(tool('update_song_details').run(ctx, { id: '../elsewhere', title: 'Changed' })).rejects.toThrow('is not a song id');
+    await expect(tool('check_song').run(ctx, { id: 'a/b' })).rejects.toThrow('list_songs');
+    await expect(tool('tag_scrap').run(ctx, { id: '../Setlists/x', tags: [] })).rejects.toThrow('is not a scrap id');
+    await expect(tool('tag_scrap').run(ctx, { id: '..', tags: [] })).rejects.toThrow('list_scraps');
+  });
+
+  it("changes nothing when it lists or searches, even with a folder renamed in Finder", async () => {
+    const { ctx, library, files, id } = await setup();
+    const copy = editSong(newSong('Copied in Finder', NOW), { lyrics: 'Hello again' }, NOW);
+    await files.writeText('/songs/Porch Light copy/song.json', JSON.stringify(copy));
+    const before = new Map(files.data);
+    expect(await tool('list_songs').run(ctx, {})).toMatchObject({ songs: [{ id }], unreadable: 1 });
+    expect(await tool('search_songs').run(ctx, { query: 'hello' })).toEqual([expect.objectContaining({ id })]);
+    expect(new Map(files.data)).toEqual(before);
+    // The app's own list puts the folder right, and then it's found.
+    expect((await library.listSongs()).songs.map((s) => s.title).sort()).toEqual(['Copied in Finder', 'Porch Light']);
+  });
+
   it('checks a song', async () => {
     const { ctx, id } = await setup();
     expect(await tool('check_song').run(ctx, { id })).toEqual({ title: 'Porch Light', findings: [] });
@@ -76,12 +100,16 @@ describe('writing', () => {
   });
 
   it('refuses what the app would not accept, and says how to fix it', async () => {
-    const { ctx, id } = await setup();
+    const { ctx, id, library } = await setup();
     const run = (args: Record<string, unknown>) => tool('update_song_details').run(ctx, { id, ...args });
     await expect(run({})).rejects.toThrow('Nothing to change');
     await expect(run({ status: 'finished' })).rejects.toThrow('idea, writing, demo, done');
     await expect(run({ key: 'H' })).rejects.toThrow('"G", "F#m" or "Bb"');
-    await expect(run({ bpm: 5 })).rejects.toThrow('between 20 and 400');
+    await expect(run({ bpm: 5 })).rejects.toThrow('from 20 to 300');
+    // The same limits as the app's Tempo field: a tempo the metronome won't take isn't written.
+    await expect(run({ bpm: 301 })).rejects.toThrow('from 20 to 300');
+    await run({ bpm: 300 });
+    expect((await library.loadSong(id))?.bpm).toBe(300);
     await expect(run({ capo: 12 })).rejects.toThrow('0 to 11');
     await expect(run({ title: '  ' })).rejects.toThrow('needs a title');
   });

@@ -553,3 +553,33 @@ describe('ear training progress', () => {
     expect(await device.loadEarProgress()).toEqual(NO_PROGRESS);
   });
 });
+
+describe('saving over what the other device saved', () => {
+  const take = (id: string) => ({ id, file: `audio/${id}.m4a`, name: id, duration: 4, recordedAt: NOW.toISOString(), starred: false, note: '' });
+
+  it("still merges with the file when the versions iCloud kept aside can't be settled", async () => {
+    const { lib, files } = setup();
+    const base = await lib.saveSong(newSong('Song', NOW), null);
+    const path = join(lib.folder(base.id), 'song.json');
+    // The other device saved a new take, and iCloud kept a third version aside.
+    await files.writeText(path, JSON.stringify(addTake(base, take('theirs'), LATER)));
+    files.conflictData.set(path, [JSON.stringify(editSong(base, { notes: 'kept aside' }, NOW))]);
+    files.resolveConflicts = async () => {
+      throw new Error('coordination failed');
+    };
+    const written = await lib.saveSong(editSong(base, { lyrics: 'mine' }, LATER), base);
+    expect(written.lyrics).toBe('mine');
+    expect(written.takes.map((t) => t.id)).toEqual(['theirs']);
+    // Still there for the next read to merge in.
+    expect(await files.conflicts(path)).toHaveLength(1);
+  });
+
+  it('writes over a file that is no longer a song', async () => {
+    const { lib, files } = setup();
+    const base = await lib.saveSong(newSong('Song', NOW), null);
+    await files.writeText(join(lib.folder(base.id), 'song.json'), '{"id": "x", "takes": [');
+    const written = await lib.saveSong(editSong(base, { lyrics: 'mine' }, LATER), base);
+    expect((await lib.loadSong(base.id))?.lyrics).toBe('mine');
+    expect(written.lyrics).toBe('mine');
+  });
+});

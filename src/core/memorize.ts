@@ -1,4 +1,5 @@
-import { parseLine, stripChords } from './chords';
+import { withAlternateLines } from './alternates';
+import { parseLine, stripChords, transposeKey, transposeLyrics } from './chords';
 import type { LineRecall, Song } from './types';
 
 /**
@@ -68,7 +69,11 @@ export interface DrillLine {
   cue: string | null;
 }
 
-/** Every sung line, in order, with its cue. With `what` 'chords', only lines that have chords. */
+/**
+ * Every line there is to learn, in order, with its cue. With `what` 'chords', only lines that have
+ * chords; with 'words', only lines that have words (a line of chords alone, for an intro, has nothing
+ * to sing back).
+ */
 export function drillLines(lyrics: string, what: DrillWhat): DrillLine[] {
   const out: DrillLine[] = [];
   let section: string | null = null;
@@ -82,7 +87,8 @@ export function drillLines(lyrics: string, what: DrillWhat): DrillLine[] {
     }
     if (line.kind !== 'lyric') return;
     const hasChords = line.segments.some((s) => s.chord);
-    if (what !== 'chords' || hasChords) out.push({ index, raw, section, cue });
+    const hasWords = line.segments.some((s) => s.text.trim());
+    if (what === 'chords' ? hasChords : what === 'words' ? hasWords : true) out.push({ index, raw, section, cue });
     cue = raw;
   });
   return out;
@@ -165,6 +171,43 @@ export function linesToGoOver(song: Song, what: DrillWhat): number[] {
   return drillLines(song.lyrics, what)
     .map((l, i) => ((byId.get(recallId(l.raw, what))?.streak ?? 0) > 0 ? -1 : i))
     .filter((i) => i >= 0);
+}
+
+/**
+ * What's known, carried over to the lines as they read now: `before` and `after` are the lyrics'
+ * lines, one for one. A line's results are kept under its text (`recallId`), chords included, so
+ * changing every chord at once would otherwise leave them all behind for `pruneRecall` to forget.
+ */
+function recallCarried(recall: readonly LineRecall[], before: readonly string[], after: readonly string[]): LineRecall[] {
+  const moved = new Map<string, string>();
+  before.forEach((raw, i) => {
+    if (after[i] === undefined || raw.trim() === after[i].trim()) return;
+    for (const what of ['words', 'chords', 'both'] as const) moved.set(recallId(raw, what), recallId(after[i], what));
+  });
+  const byId = new Map<string, LineRecall>();
+  for (const r of recall) {
+    const id = moved.get(r.id) ?? r.id;
+    const other = byId.get(id);
+    // Two lines that now read the same share one result: the later of the two.
+    if (!other || r.at > other.at) byId.set(id, { ...r, id });
+  }
+  return [...byId.values()];
+}
+
+/**
+ * The song moved by `steps` semitones (negative is down): every chord in the lyrics and the key
+ * (`transposeLyrics`, `transposeKey`), and with them everything filed under a line's text, which
+ * changes with its chords: the other versions of lines (`withAlternateLines`), themselves moved too,
+ * and what's been learned (`Song.recall`). The same song when there is nothing to move.
+ */
+export function transposeSong(song: Song, steps: number, now: Date): Song {
+  const key = transposeKey(song.key, steps);
+  const move = (text: string) => transposeLyrics(text, steps, key);
+  const lyrics = move(song.lyrics);
+  if (lyrics === song.lyrics && key === song.key) return song;
+  const next = withAlternateLines({ ...song, lyrics, key }, move);
+  const recall = song.recall?.length ? recallCarried(song.recall, song.lyrics.split('\n'), lyrics.split('\n')) : null;
+  return touched(recall ? { ...next, recall } : next, now);
 }
 
 /** Forgets what's known for the lines no longer in the lyrics, so `recall` doesn't grow forever. */
