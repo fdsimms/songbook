@@ -13,7 +13,7 @@ import { Body, Button, Empty, Icon, Pills, SearchField, tap } from '../kit';
 import { InboxCard } from '../InboxCard';
 import { LatestSongCard } from '../LatestSongCard';
 import { NowPlayingBar } from '../NowPlayingBar';
-import { useNowPlaying } from '../../state/nowPlaying';
+import { songSource, useNowPlaying } from '../../state/nowPlaying';
 import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { initialOf, SongTile } from '../SongTile';
 import { STATUS_PLURAL, StatusBadge } from '../StatusBadge';
@@ -58,7 +58,6 @@ export function Songs() {
   const [failed, setFailed] = useState<string | null>(null);
   const [staleOnly, setStaleOnly] = useState(false);
   const focused = useIsFocused();
-  const player = useFilePlayer(focused);
   // A song still playing from its closed screen has its bar above the two buttons.
   const carried = !!useNowPlaying()?.carried;
 
@@ -77,6 +76,10 @@ export function Songs() {
       ),
     [songs, settings.songSort, filter, kindShown, query, staleOnly, stale],
   );
+  // The newest song's latest take, played from its card; the card takes it back when shown again.
+  const first = shown[0]?.song;
+  const latestKey = first?.latestTake ? `latest:${first.id}:${first.latestTake.file}` : null;
+  const player = useFilePlayer(focused, (key) => key === latestKey);
 
   useKeyCommands(
     [
@@ -154,9 +157,9 @@ export function Songs() {
               song={item.song}
               line={item.line}
               storage={storage}
-              playing={player.playingKey === item.song.id}
+              playing={player.playingKey === latestKey}
               position={player.position}
-              onPlay={(path, duration) => void player.play(item.song.id, path, duration)}
+              onPlay={(path, duration) => void player.play({ source: { ...songSource(item.song), key: latestKey! }, path, duration, label: 'Latest take' })}
               onStop={() => void player.stop()}
               onPress={() => open(item.song.id)}
             />

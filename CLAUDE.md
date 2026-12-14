@@ -106,7 +106,7 @@ src/state    storage and settings (storage.ts, AppState.tsx), a song bound to it
              (useTuner.ts), Share mix and stems (share.ts), checking the mix by rendering each track and the mix (mixCheck.ts), merging tracks (mergeTracks.ts), setlists and albums (useSetlists.ts, useAlbums.ts,
              both saved by useDocument.ts), printing (print.ts),
              ear training's progress and sounds (useEarProgress.ts, earAudio.ts; earAudio.web.ts is the web preview's), playing one
-             file outside a song (useFilePlayer.ts)
+             recording outside a song, the song list's latest take or a scrap (useFilePlayer.ts)
 src/ui       screens/ (Songs, Song, Scraps, Settings, FontSettings, Deleted, AlbumsAndSetlists with Albums and Setlists as its
              tabs, Album, Setlist, Perform, EarTraining), album/ (cover art, release date), ear/ (its drills), song/ (the Lyrics,
              Takes and Layers panes, SongDetails, Sections, RhymePanel, ScrapsPanel, ChordSheet, LineVersions, Learn, Practice

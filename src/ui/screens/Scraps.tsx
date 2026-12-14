@@ -31,7 +31,8 @@ export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
   const typed = useRef({ text, tagsText });
   typed.current = { text, tagsText };
 
-  const audio = useScrapAudio(async (scrap) => {
+  const focused = useIsFocused();
+  const audio = useScrapAudio(focused, async (scrap) => {
     await save(scrap);
     // Clear only what went with this recording: the next one may already be going, with its own words.
     setText((t) => (t.trim() === scrap.text ? '' : t));
@@ -49,7 +50,7 @@ export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
   });
 
   useKeyCommands([{ input: 'r', modifiers: ['command'], title: recording ? 'Stop and save' : 'Record a scrap', run: () => (recording ? void audio.stop() : startRecording()) }], {
-    active: useIsFocused() && audio.available,
+    active: focused && audio.available,
   });
   const tags = useMemo(() => allTags(scraps), [scraps]);
   const shownTag = tag && tags.includes(tag) ? tag : null;

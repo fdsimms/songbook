@@ -1,17 +1,16 @@
+import type { Href } from 'expo-router';
 import { useSyncExternalStore } from 'react';
 import { SongAudio, type RemoteCommand } from '../../modules/song-audio';
 import { nowPlayingInfo, seekTarget, type NowPlayingInfo, type Playing } from '../core/nowPlaying';
-import { initialOf, songColorOf, type SongColorKey } from '../core/songColor';
-import { playbackSpeed, type Practice } from '../core/speed';
-import { songLength } from '../core/timeline';
-import type { Song } from '../core/types';
+import { initialOf, SONG_COLORS, songColorOf, type SongColorKey } from '../core/songColor';
 
 /**
  * What is playing, for the lock screen, Control Center and AirPods (modules/song-audio's
  * `setNowPlaying`) and for the bar that shows a song still playing after its screen was closed
  * (src/ui/NowPlayingBar.tsx). One owner at a time shows here: the song screen's transport while it plays
- * the song or a take (src/state/useTransport.ts), or the player that carries the song on once that
- * screen is closed (src/state/carried.ts). The owner decides what each button does; this only passes
+ * the song or a take (src/state/useTransport.ts), the player of one recording on the song list and in
+ * Scraps (src/state/useFilePlayer.ts), or the player that carries either on once its screen is closed
+ * (src/state/carried.ts). The owner decides what each button does; this only passes
  * the presses on. Nothing shows while recording, where a stray Pause would cut a take short.
  */
 
@@ -26,8 +25,23 @@ export interface PlaybackControls {
   stop(): Promise<void>;
 }
 
+/** Where what is playing comes from: what the bar opens, and what takes it back (`takeBack`). */
+export interface NowPlayingSource {
+  /** "song:<id>" for a song screen, or the player's own (the song list's latest take, a scrap). */
+  key: string;
+  open: Href;
+  title: string;
+  color: SongColorKey;
+}
+
+/** A song's screen, as the source of what it plays. */
+export function songSource(song: { id: string; title: string; color?: string }): NowPlayingSource {
+  return { key: `song:${song.id}`, open: { pathname: '/song/[id]', params: { id: song.id } }, title: song.title, color: songColorOf(song).key };
+}
+
 export interface NowPlaying {
-  songId: string;
+  key: string;
+  open: Href;
   color: SongColorKey;
   /** What the lock screen shows, `at` and `playing` included. */
   info: NowPlayingInfo;
@@ -66,24 +80,23 @@ function listen(): void {
   });
 }
 
-/** The state for `song` playing `what`, as the lock screen and the bar show it. */
-export function nowPlayingOf(args: { song: Song; what: Playing; label?: string; at: number; playing: boolean; practice: Practice; carried: boolean }): NowPlaying {
-  const { song, what } = args;
-  const color = songColorOf(song);
-  const kind = what.kind === 'take' ? 'take' : 'song';
+/** `source` playing `what` (`length` long, at `speed`), as the lock screen and the bar show it. */
+export function nowPlayingOf(args: { source: NowPlayingSource; what: Playing; label?: string; at: number; length: number; speed: number; playing: boolean; carried: boolean }): NowPlaying {
+  const { source } = args;
   return {
-    songId: song.id,
-    color: color.key,
+    key: source.key,
+    open: source.open,
+    color: source.color,
     carried: args.carried,
     info: nowPlayingInfo({
-      title: song.title,
-      color: color.light,
-      letter: initialOf(song.title),
-      what,
+      title: source.title,
+      color: (SONG_COLORS.find((c) => c.key === source.color) ?? SONG_COLORS[0]).light,
+      letter: initialOf(source.title),
+      what: args.what,
       takeName: args.label,
       at: args.at,
-      length: what.kind === 'song' ? songLength(song) : what.until,
-      speed: playbackSpeed(args.practice, kind).rate,
+      length: args.length,
+      speed: args.speed,
       playing: args.playing,
     }),
   };

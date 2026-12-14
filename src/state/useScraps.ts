@@ -8,6 +8,7 @@ import { newScrap, scrapTakeName, type Scrap } from '../core/scraps';
 import { shouldMonitor } from '../core/timeline';
 import type { Take } from '../core/types';
 import { useApp } from './AppState';
+import { useFilePlayer } from './useFilePlayer';
 import { engineLoaded } from './engineLoad';
 import { takeEngine } from './engineOwner';
 import type { Storage } from './storage';
@@ -106,13 +107,20 @@ export async function scrapToTake(storage: Storage, scrap: Scrap, songId: string
 
 type Mode = 'stopped' | 'playing' | 'recording';
 
+/** The source key of a scrap played on its own (src/state/useFilePlayer.ts). */
+const scrapKey = (id: string) => `scrap:${id}`;
+
 /**
- * Recording a scrap and playing one back, on the rummage bin's own screen (no song is open there, so
- * nothing else is using the engine). A recording is moved into the bin and saved as a scrap the moment
- * it stops, with the words and tags typed for it, and leaving the screen mid-recording stops and saves
- * it rather than losing it.
+ * Recording a scrap and playing one back, on the rummage bin's own screen. A recording is moved into
+ * the bin and saved as a scrap the moment it stops, with the words and tags typed for it, and leaving the
+ * screen mid-recording stops and saves it rather than losing it. Playing a scrap goes through
+ * `useFilePlayer`, so it shows on the lock screen and goes on after the screen is left (`active` false,
+ * or closed), and comes back to this screen when it is opened again.
  */
-export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
+export function useScrapAudio(
+  active: boolean,
+  onRecorded: (scrap: Scrap) => Promise<void>,
+): {
   available: boolean;
   mode: Mode;
   playingId: string | null;
@@ -130,29 +138,29 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
 } {
   const engine = SongAudio;
   const { storage, settings } = useApp();
-  const [mode, setMode] = useState<Mode>('stopped');
-  const [playingId, setPlayingId] = useState<string | null>(null);
+  const player = useFilePlayer(active, (key) => key.startsWith('scrap:'));
+  const [recording, setRecording] = useState(false);
   const [position, setPosition] = useState(0);
   const [level, setLevel] = useState(0);
   const [loud, setLoud] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const latest = useRef({ storage, settings, onRecorded, mode });
-  latest.current = { storage, settings, onRecorded, mode };
+  const mode: Mode = recording ? 'recording' : player.playingKey ? 'playing' : 'stopped';
+  const latest = useRef({ storage, settings, onRecorded, recording });
+  latest.current = { storage, settings, onRecorded, recording };
   const details = useRef<(() => { text: string; tags: string[] }) | null>(null);
-  const until = useRef(0);
   const stopping = useRef(false);
-  /** This screen, as src/state/engineOwner.ts knows it. */
+  /** This screen's recording, as src/state/engineOwner.ts knows it. */
   const owner = useRef({}).current;
 
-  const stop = useCallback(async () => {
+  /** Stops and saves the recording going on. */
+  const stopRecording = useCallback(async () => {
     if (!engine || stopping.current) return;
     stopping.current = true;
     try {
       const result = await engine.stop();
       const asked = details.current;
       details.current = null;
-      setMode('stopped');
-      setPlayingId(null);
+      setRecording(false);
       setLevel(0);
       setPosition(0);
       deactivateKeepAwake('scrap');
@@ -174,11 +182,14 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
     }
   }, [engine]);
 
+  const stop = useCallback(() => (latest.current.recording ? stopRecording() : player.stop()), [stopRecording, player.stop]);
+
   const record = useCallback(
     async (ask: () => { text: string; tags: string[] }) => {
       if (!engine) return setMessage(NO_ENGINE);
+      await player.stop();
       takeEngine(owner);
-      if (engine.isRunning()) await stop();
+      if (engine.isRunning()) await engine.stop();
       try {
         if (!(await engine.requestMicrophone())) {
           setMessage("Tinpan can't use the microphone. Turn it on in the Settings app, under Tinpan.");
@@ -191,13 +202,13 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
         await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
         void activateKeepAwakeAsync('scrap');
         setLoud(false);
-        setMode('recording');
+        setRecording(true);
       } catch (e) {
         details.current = null;
         setMessage(failureText("Couldn't start recording.", e));
       }
     },
-    [engine, owner, stop],
+    [engine, owner, player.stop],
   );
 
   const play = useCallback(
@@ -205,35 +216,22 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
       const st = latest.current.storage;
       if (!engine) return setMessage(NO_ENGINE);
       if (!scrap.audio || !st) return;
-      try {
-        takeEngine(owner);
-        if (engine.isRunning()) await stop();
-        const path = st.library.scrapPath(scrap.audio);
-        await st.ensureDownloaded(path);
-        engineLoaded(null);
-        await engine.load([{ trackId: 'scrap', path, start: 0, offset: 0, length: scrap.duration }], [{ trackId: 'scrap', gain: 1, pan: 0 }], NO_SONG_REVERB, NO_WHOLE_MIX);
-        await engine.setSpeed(1, 0);
-        until.current = scrap.duration;
-        await engine.play(0, [], [{ clip: 0, at: 0, offset: 0, length: scrap.duration }]);
-        setPlayingId(scrap.id);
-        setMode('playing');
-      } catch (e) {
-        setMessage(failureText("Couldn't play the recording.", e));
-      }
+      await player.play({
+        source: { key: scrapKey(scrap.id), open: '/scraps', title: scrapTakeName(scrap), color: 'slate' },
+        path: st.library.scrapPath(scrap.audio),
+        duration: scrap.duration,
+        label: 'A recording from Scraps',
+      });
     },
-    [engine, owner, stop],
+    [engine, player.play],
   );
 
-  // The running time, and stopping when a scrap has played to its end.
+  // The running time of a recording.
   useEffect(() => {
-    if (!engine || mode === 'stopped') return;
-    const timer = setInterval(() => {
-      const p = engine.position();
-      setPosition(Math.max(0, p));
-      if (mode === 'playing' && p > until.current + 0.2) void stop();
-    }, 100);
+    if (!engine || !recording) return;
+    const timer = setInterval(() => setPosition(Math.max(0, engine.position())), 100);
     return () => clearInterval(timer);
-  }, [engine, mode, stop]);
+  }, [engine, recording]);
 
   useEffect(() => {
     if (!engine) return;
@@ -242,24 +240,39 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
       if (tooLoud(e.level)) setLoud(true);
     });
     const b = engine.addListener('onStopped', (e) => {
-      // Only the screen that started what stopped collects it (a song screen may be open underneath).
-      if (latest.current.mode === 'stopped') return;
-      setMessage(stoppedMessage(e.reason, latest.current.mode === 'recording'));
-      void stop();
+      // Only a recording of this screen's is collected here; playing is useFilePlayer's.
+      if (!latest.current.recording) return;
+      setMessage(stoppedMessage(e.reason, true));
+      void stopRecording();
     });
     return () => {
       a.remove();
       b.remove();
     };
-  }, [engine, stop]);
+  }, [engine, stopRecording]);
 
-  // Leaving the screen stops whatever is going; a recording is saved, not dropped.
+  // Leaving the screen stops a recording, saved, not dropped. A scrap playing goes on (useFilePlayer).
   useEffect(
     () => () => {
-      if (latest.current.mode !== 'stopped') void stop();
+      if (latest.current.recording) void stopRecording();
     },
-    [stop],
+    [stopRecording],
   );
 
-  return { available: !!engine, mode, playingId, position, level, tooLoud: loud, message, clearMessage: () => setMessage(null), record, play, stop };
+  return {
+    available: !!engine,
+    mode,
+    playingId: player.playingKey?.startsWith('scrap:') ? player.playingKey.slice('scrap:'.length) : null,
+    position: recording ? position : player.position,
+    level,
+    tooLoud: loud,
+    message: message ?? player.message,
+    clearMessage: () => {
+      setMessage(null);
+      player.clearMessage();
+    },
+    record,
+    play,
+    stop,
+  };
 }

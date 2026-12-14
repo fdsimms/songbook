@@ -66,9 +66,10 @@ export async function loadClips(
   songReverb: NativeSongReverb,
   wholeMix: NativeWholeMix,
 ): Promise<void> {
-  if (!s || !st) return;
-  // A clip's file is in the song's folder unless it gives its own absolute `path` (a scrap's recording).
-  const native: NativeClip[] = clips.map((c) => ({ ...c, path: c.path ?? st.library.path(s.id, c.file) }));
+  // A clip's file is in the song's folder unless it gives its own absolute `path` (a scrap's recording),
+  // which needs no song.
+  if (!st || (!s && clips.some((c) => !c.path))) return;
+  const native: NativeClip[] = clips.map((c) => ({ ...c, path: c.path ?? (s ? st.library.path(s.id, c.file) : c.file) }));
   // The tracks too, not only the clips: the engine makes a track's effects when it loads it, so a
   // new track with no clips yet (armed to record onto, its reverb on) needs a load of its own.
   const key = JSON.stringify({ native, tracks: mix.map((m) => m.trackId) });

@@ -5,6 +5,7 @@ import { SongAudio } from '../../modules/song-audio';
 import { SongFiles } from '../../modules/song-files';
 import { isFreshRequest } from '../core/requests';
 import { useApp } from './AppState';
+import { stopCarried } from './carried';
 
 /**
  * Acts on "Record an idea" pressed outside the app: the Control Center or Lock Screen control, the
@@ -13,8 +14,10 @@ import { useApp } from './AppState';
  * when it's already open, and opens Scraps recording (src/ui/screens/Scraps.tsx), the same as "Record
  * an idea" on the song list.
  *
- * While the engine is already playing or recording, the request is turned down with a message: a new
- * recording would stop one in progress on another screen, and that recording would never be saved.
+ * Something still playing after its screen was left (src/state/carried.ts) is stopped for the idea.
+ * Otherwise, while the engine is already playing or recording, the request is turned down with a
+ * message: a new recording would stop one in progress on another screen, and that recording would
+ * never be saved.
  * On Scraps itself it's turned down quietly: the idea is most likely the one being recorded there,
  * and an alert over it would only get in the way.
  *
@@ -42,7 +45,9 @@ export function useRecordRequests(): void {
       try {
         const madeAt = await SongFiles.takeRecordRequest();
         if (!isFreshRequest(madeAt, new Date())) return;
-        if (SongAudio?.isRunning()) {
+        // A song (or a take or scrap) still playing after its screen was left gives way to the idea;
+        // anything on screen, a recording above all, is left alone.
+        if (SongAudio?.isRunning() && !(await stopCarried())) {
           if (latest.current.pathname === '/scraps') return;
           Alert.alert("Couldn't record an idea", 'Tinpan is already playing or recording. Stop it first, then record an idea.');
           return;

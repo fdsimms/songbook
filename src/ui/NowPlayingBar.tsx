@@ -28,7 +28,7 @@ export function NowPlayingBar() {
         accessibilityLabel={`Open ${info.title}`}
         onPress={() => {
           tap();
-          router.push({ pathname: '/song/[id]', params: { id: now.songId } });
+          router.push(now.open);
         }}
         style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.7 : 1 })}
       >

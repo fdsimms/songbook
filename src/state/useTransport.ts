@@ -22,7 +22,7 @@ import type { Section, Settings, Song, Take } from '../core/types';
 import { duckLevels, useDuckLevels } from './levels';
 import { carryOn, takeBack } from './carried';
 import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
-import { clearNowPlaying, nowPlayingOf, showNowPlaying, updateNowPlaying, type PlaybackControls } from './nowPlaying';
+import { clearNowPlaying, nowPlayingOf, showNowPlaying, songSource, updateNowPlaying, type PlaybackControls } from './nowPlaying';
 import { loadClips, setSpeedFor, soundOf as engineSound, startOne, startSong, type OneRecording } from './playback';
 import { lateFor } from './plugins';
 import type { Storage } from './storage';
@@ -192,7 +192,9 @@ export function useTransport(args: {
   const showPlaying = (what: Extract<Playing, { kind: 'song' | 'take' }>, one: OneRecording | null, at: number, on: boolean) => {
     const s = latest.current.song;
     if (!s) return;
-    showNowPlaying(owner, controls.current, nowPlayingOf({ song: s, what, label: one?.label, at, playing: on, practice: latest.current.practice, carried: false }));
+    const length = what.kind === 'song' ? songLength(s) : what.until;
+    const speed = playbackSpeed(latest.current.practice, what.kind).rate;
+    showNowPlaying(owner, controls.current, nowPlayingOf({ source: songSource(s), what, label: one?.label, at, length, speed, playing: on, carried: false }));
   };
 
   /**
@@ -726,7 +728,7 @@ export function useTransport(args: {
   const songId = song?.id;
   useEffect(() => {
     if (!engine || !songId) return;
-    const h = takeBack(songId);
+    const h = takeBack((key) => key === `song:${songId}`);
     if (!h) return;
     takeEngine(owner);
     setPractice(h.practice);
@@ -770,12 +772,12 @@ export function useTransport(args: {
       if (s && what && what.kind !== 'click' && carriesOn(m, what)) {
         const at = placeOf(what, SongAudio?.position() ?? 0);
         clearNowPlaying(owner);
-        carryOn({ song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, what, one: playingOne.current, playing: true, at });
+        carryOn({ source: songSource(s), song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, what, one: playingOne.current, playing: true, at });
         return;
       }
       if (s && held && m === 'stopped') {
         clearNowPlaying(owner);
-        carryOn({ song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, what: held.what, one: held.one, playing: false, at: held.at });
+        carryOn({ source: songSource(s), song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, what: held.what, one: held.one, playing: false, at: held.at });
         return;
       }
       void stopRef.current().then(() => letGoOfEngine(owner));

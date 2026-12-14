@@ -1,30 +1,43 @@
 import { SongAudio } from '../../modules/song-audio';
+import type { Comparing } from '../core/reference';
 import { placeOf, playbackOver, type Playing } from '../core/nowPlaying';
+import { playbackSpeed, type Practice } from '../core/speed';
 import { songLength } from '../core/timeline';
+import type { Settings, Song } from '../core/types';
 import { letGoOfEngine, onEngineTaken, takeEngine } from './engineOwner';
-import { clearNowPlaying, nowPlayingOf, showNowPlaying, updateNowPlaying } from './nowPlaying';
-import { startOne, startSong, type OneRecording, type PlaybackSetup } from './playback';
+import { clearNowPlaying, nowPlayingOf, showNowPlaying, updateNowPlaying, type NowPlayingSource, type PlaybackControls } from './nowPlaying';
+import { startOne, startSong, type OneRecording } from './playback';
+import type { Storage } from './storage';
 
 /**
- * The song or take still playing after its song screen was closed. The song screen hands it over
- * (`carryOn`) instead of stopping, and takes it back when that song is opened again (`takeBack`). Until
- * then this follows the engine to the end, answers the lock screen (src/state/nowPlaying.ts) and the
- * bar (src/ui/NowPlayingBar.tsx), and goes once anything else plays or records (src/state/engineOwner.ts).
+ * What is still playing after the screen that started it was closed: a song or a take from a song
+ * screen, the song list's latest take, a scrap. The screen hands it over (`carryOn`) instead of stopping
+ * it, and takes it back when it is opened again (`takeBack`). Until then this follows the engine to the
+ * end, answers the lock screen (src/state/nowPlaying.ts) and the bar (src/ui/NowPlayingBar.tsx), and
+ * goes once anything else plays or records (src/state/engineOwner.ts).
  */
 
-/** What the song screen hands over, and what it gets back. */
-export interface Handoff extends PlaybackSetup {
+/** What a screen hands over, and what it gets back. */
+export interface Handoff {
+  source: NowPlayingSource;
+  /** The song `what` is of: needed to play the song, and to find a take in its folder. */
+  song: Song | null;
+  storage: Storage | null;
+  settings: Settings;
+  practice: Practice;
+  mono: boolean;
+  comparing: Comparing | null;
   what: Extract<Playing, { kind: 'song' | 'take' }>;
-  /** The recording, when `what` is a take or a scrap. */
+  /** The recording, when `what` is one played on its own. */
   one: OneRecording | null;
   /** False once paused from the lock screen: `at` is where it was paused. */
   playing: boolean;
   at: number;
 }
 
-let carried: { songId: string; hand(): Handoff } | null = null;
+let carried: { key: string; hand(): Handoff } | null = null;
 
-/** Goes on with what the song screen was playing, or holds it paused. */
+/** Goes on with what the screen was playing, or holds it paused. */
 export function carryOn(handoff: Handoff): void {
   const engine = SongAudio;
   if (!engine) return;
@@ -33,9 +46,14 @@ export function carryOn(handoff: Handoff): void {
   let h: Handoff = { ...handoff };
   let timer: ReturnType<typeof setInterval> | null = null;
   let done = false;
+  const length = () => (h.what.kind === 'song' ? (h.song ? songLength(h.song) : 0) : h.what.until);
 
   const show = () =>
-    showNowPlaying(owner, controls, nowPlayingOf({ song: h.song, what: h.what, label: h.one?.label, at: h.at, playing: h.playing, practice: h.practice, carried: true }));
+    showNowPlaying(
+      owner,
+      controls,
+      nowPlayingOf({ source: h.source, what: h.what, label: h.one?.label, at: h.at, length: length(), speed: playbackSpeed(h.practice, h.what.kind).rate, playing: h.playing, carried: true }),
+    );
 
   const end = () => {
     if (done) return;
@@ -58,7 +76,7 @@ export function carryOn(handoff: Handoff): void {
     stopFollowing();
     timer = setInterval(() => {
       const p = engine.position();
-      if (playbackOver(h.what, p, songLength(h.song))) {
+      if (playbackOver(h.what, p, length())) {
         void stopEngine();
         end();
         return;
@@ -81,10 +99,10 @@ export function carryOn(handoff: Handoff): void {
 
   const start = async (from: number) => {
     try {
-      const at =
-        h.what.kind === 'take' && h.one
-          ? await startOne(engine, owner, h, h.one, from)
-          : await startSong(engine, owner, h, from, h.what.kind === 'song' ? h.what.loop : null);
+      let at: number;
+      if (h.what.kind === 'take' && h.one) at = await startOne(engine, owner, h, h.one, from);
+      else if (h.what.kind === 'song' && h.song) at = await startSong(engine, owner, { ...h, song: h.song }, from, h.what.loop);
+      else return end();
       if (done) return;
       h = { ...h, playing: true, at };
       show();
@@ -104,7 +122,7 @@ export function carryOn(handoff: Handoff): void {
     show();
   };
 
-  const controls = {
+  const controls: PlaybackControls = {
     at: () => (h.playing ? placeOf(h.what, engine.position()) : h.at),
     pause,
     play: async () => {
@@ -136,16 +154,25 @@ export function carryOn(handoff: Handoff): void {
     end();
     return back;
   };
-  carried = { songId: h.song.id, hand };
+  carried = { key: h.source.key, hand };
   show();
   if (h.playing) follow();
 }
 
 /**
- * What is going on for the song with `songId`, handed back to its screen, which carries on with it from
- * here; null when it isn't this song's. The engine is left as it is.
+ * What is going on from the source `key` names, handed back to its screen, which carries on with it from
+ * here; null when it isn't that screen's. The engine is left as it is.
  */
-export function takeBack(songId: string): Handoff | null {
-  if (!carried || carried.songId !== songId) return null;
+export function takeBack(key: (key: string) => boolean): Handoff | null {
+  if (!carried || !key(carried.key)) return null;
   return carried.hand();
+}
+
+/** Stops whatever plays on from a closed screen (to record an idea from outside the app). Says whether there was one. */
+export async function stopCarried(): Promise<boolean> {
+  const engine = SongAudio;
+  if (!carried || !engine) return false;
+  carried.hand();
+  await engine.stop().catch(() => null);
+  return true;
 }
