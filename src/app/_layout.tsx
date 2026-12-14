@@ -50,6 +50,10 @@ function Screens() {
         <Stack
           screenOptions={{
             headerShown: false,
+            // iOS 26 makes the swipe back work from anywhere on the screen by default, which takes every
+            // sideways drag (the sliders, a clip's handles, the EQ graph) from what is under the finger.
+            // Off, it works from the left edge only.
+            fullScreenGestureEnabled: false,
             headerTintColor: c.accent,
             headerTitleStyle: { color: c.ink },
             headerStyle: { backgroundColor: c.bg },
