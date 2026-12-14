@@ -412,6 +412,7 @@ export function Slider({
   label,
   color,
   disabled,
+  resetTo,
 }: {
   value: number;
   min?: number;
@@ -422,15 +423,18 @@ export function Slider({
   color?: string;
   /** Shown faded and not moved, for a value something else sets for now (a pan line, src/core/lines.ts). */
   disabled?: boolean;
+  /** Where two quick taps put it back to (a volume's 0 dB, a send's none). Without it a double tap is two taps. */
+  resetTo?: number;
 }) {
   const c = useColors();
   const [width, setWidth] = useState(1);
+  const lastTap = useRef(0);
   const startValue = useRef(value);
   // What it was set to before this touch, and whether the touch has moved it yet.
   const before = useRef(value);
   const sliding = useRef(false);
-  const latest = useRef({ value, width, onChange, onDone, min, max });
-  latest.current = { value, width, onChange, onDone, min, max };
+  const latest = useRef({ value, width, onChange, onDone, min, max, resetTo });
+  latest.current = { value, width, onChange, onDone, min, max, resetTo };
   const clampFor = (x: number) => Math.min(latest.current.max, Math.max(latest.current.min, x));
   // Sliders sit in panels that scroll, and a finger that comes down on one is as often starting a
   // scroll as a slide. So nothing moves when the finger lands: it moves once the finger goes sideways,
@@ -461,8 +465,18 @@ export function Slider({
         // or down the screen (in a panel too short to scroll) changes nothing.
         const tapped = Math.abs(g.dx) < SLIDE_SLOP && Math.abs(g.dy) < SLIDE_SLOP;
         if (!sliding.current && !tapped) return;
-        const v = clampFor(startValue.current + (sliding.current ? (g.dx / w) * (hi - lo) : 0));
+        let v = clampFor(startValue.current + (sliding.current ? (g.dx / w) * (hi - lo) : 0));
+        const slid = sliding.current;
         sliding.current = false;
+        // A second tap right after the first puts it back to its default.
+        const { resetTo: home } = latest.current;
+        if (!slid && home !== undefined) {
+          const now = Date.now();
+          if (now - lastTap.current < 300) {
+            lastTap.current = 0;
+            v = clampFor(home);
+          } else lastTap.current = now;
+        }
         latest.current.onChange(v);
         latest.current.onDone?.(v);
       },
