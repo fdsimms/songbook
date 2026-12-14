@@ -1454,6 +1454,13 @@ public class SongAudioModule: Module {
       self.showNowPlaying(info)
     }.runOnQueue(.main)
 
+    /// Settings, Sound check: a 440 Hz tone for two seconds through an engine of its own (nothing of the
+    /// song graph), and what the phone reports about the output, as lines of text. Whether a tone is
+    /// heard separates the phone's audio session from the song graph.
+    AsyncFunction("testTone") { () -> String in
+      self.testTone()
+    }.runOnQueue(.main)
+
     /// Takes it off the lock screen and turns the buttons off.
     AsyncFunction("clearNowPlaying") { () in
       self.hideNowPlaying()
@@ -1980,6 +1987,62 @@ public class SongAudioModule: Module {
     if running { startAt = stoppedAt }
     running = false
     return result
+  }
+
+  // MARK: - Sound check
+
+  private var testEngine: AVAudioEngine?
+
+  private func testTone() -> String {
+    var lines: [String] = []
+    let session = AVAudioSession.sharedInstance()
+    do {
+      try setCategory(session)
+      try session.setActive(true)
+    } catch {
+      return "The phone's audio session wouldn't start: \(error.localizedDescription)"
+    }
+    let outputs = session.currentRoute.outputs
+    lines.append(outputs.isEmpty ? "Output: none" : "Output: " + outputs.map { "\($0.portName) (\($0.portType.rawValue))" }.joined(separator: ", "))
+    lines.append("Phone volume: \(Int((session.outputVolume * 100).rounded()))%")
+    lines.append("Sample rate: \(Int(session.sampleRate)) Hz")
+    lines.append("Song playing: \(running ? "yes" : "no")")
+    let tone = AVAudioEngine()
+    let player = AVAudioPlayerNode()
+    tone.attach(player)
+    let format = tone.mainMixerNode.outputFormat(forBus: 0)
+    lines.append("Engine format: \(Int(format.sampleRate)) Hz, \(format.channelCount) channels")
+    let frames = AVAudioFrameCount(format.sampleRate * 2)
+    guard format.sampleRate > 0, format.channelCount > 0,
+          let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames), let data = buffer.floatChannelData else {
+      lines.append("The engine has no output format, so no tone was made.")
+      return lines.joined(separator: "\n")
+    }
+    buffer.frameLength = frames
+    for ch in 0..<Int(format.channelCount) {
+      for i in 0..<Int(frames) {
+        let t = Double(i) / format.sampleRate
+        let fade = Float(min(1, t * 50, (2 - t) * 50))
+        data[ch][i] = Float(sin(2 * Double.pi * 440 * t)) * 0.3 * fade
+      }
+    }
+    tone.connect(player, to: tone.mainMixerNode, format: format)
+    do {
+      tone.prepare()
+      try tone.start()
+    } catch {
+      lines.append("The engine wouldn't start: \(error.localizedDescription)")
+      return lines.joined(separator: "\n")
+    }
+    player.scheduleBuffer(buffer)
+    player.play()
+    testEngine = tone
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+      tone.stop()
+      if self?.testEngine === tone { self?.testEngine = nil }
+    }
+    lines.append("The engine started. A tone should be playing now.")
+    return lines.joined(separator: "\n")
   }
 
   // MARK: - The lock screen
