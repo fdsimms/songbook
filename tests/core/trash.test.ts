@@ -89,8 +89,27 @@ describe('the files', () => {
     expect(await lib.strayRecordings(deleted)).toEqual([]);
     await lib.untrashFile(s.id, 'audio/a.m4a');
     expect(await files.readText(lib.path(s.id, 'audio/a.m4a'))).toBe('sound');
+    // Still a take in the song as saved: the file stays.
+    await lib.removeTrashed(s.id, 'audio/a.m4a');
+    expect(await files.exists(lib.path(s.id, 'audio/a.m4a'))).toBe(true);
+    // Once the song as saved has it deleted, it goes, from audio or from deleted.
+    await lib.saveSong(deleted, s);
     await lib.removeTrashed(s.id, 'audio/a.m4a');
     expect(await files.exists(lib.path(s.id, 'audio/a.m4a'))).toBe(false);
+  });
+
+  it("keeps the file of a take the other device put back while this one was emptying it", async () => {
+    const files = new MemoryFiles();
+    const lib = new Library(files, '/songs');
+    const s = await lib.saveSong(song(), null);
+    await files.writeText(join(lib.folder(s.id), 'audio/a.m4a'), 'sound');
+    const deleted = await lib.saveSong(deleteTake(s, 'a', LATER), s);
+    await lib.trashFile(s.id, 'audio/a.m4a');
+    // The other device: Put back, saved. This device still holds `deleted`, past its 30 days.
+    await lib.untrashFile(s.id, 'audio/a.m4a');
+    await lib.saveSong(restoreTake(deleted, 'a', LATER), deleted);
+    await lib.removeTrashed(s.id, 'audio/a.m4a');
+    expect(await files.readText(lib.path(s.id, 'audio/a.m4a'))).toBe('sound');
   });
 
   it('does not offer a deleted take whose file never moved as a stray', async () => {

@@ -5,12 +5,13 @@ import { comparedSound, type Comparing } from '../core/reference';
 import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { playbackSpeed, type Practice } from '../core/speed';
 import { clicksFor, mixOf, scheduleOf, songLength, type ScheduledClip } from '../core/timeline';
+import { newScrap } from '../core/scraps';
 import type { Section, Settings, Song } from '../core/types';
 import { NO_WHOLE_MIX, nativeWholeMix, type NativeWholeMix } from '../core/wholeMix';
 import { engineHolds, engineLoaded } from './engineLoad';
 import { takeEngine } from './engineOwner';
 import { duckLevels } from './levels';
-import { engineMix, lateFor } from './plugins';
+import { engineMix, ensurePluginStates, lateFor } from './plugins';
 import type { Storage } from './storage';
 
 /**
@@ -20,6 +21,28 @@ import type { Storage } from './storage';
  */
 
 type Engine = NonNullable<typeof SongAudio>;
+
+/**
+ * Saves a finished recording as a scrap in the rummage bin. For a recording no screen claims (one
+ * started elsewhere), so nothing that went through the microphone is dropped.
+ */
+export async function keepInScraps(storage: Storage, result: { path: string; duration: number }): Promise<void> {
+  const scrap = newScrap('', [], new Date());
+  const file = await storage.library.importScrapRecording(scrap.id, result.path);
+  await storage.library.saveScrap({ ...scrap, audio: file, duration: result.duration });
+}
+
+
+/**
+ * Takes the engine for `owner` and stops whatever it runs for someone else (a song playing on from a
+ * closed screen), so what starts next starts clean. A recording it hands back is kept in Scraps.
+ */
+async function takeEngineClean(engine: Engine, owner: object, storage: Storage | null): Promise<void> {
+  takeEngine(owner);
+  if (!engine.isRunning()) return;
+  const result = await engine.stop().catch(() => null);
+  if (result && storage) await keepInScraps(storage, result).catch(() => undefined);
+}
 
 /** One recording played on its own: a take (in the song's folder), or a scrap (at its own `path`). */
 export interface OneRecording {
@@ -78,6 +101,7 @@ export async function loadClips(
     return;
   }
   for (const path of new Set(native.map((c) => c.path))) await st.ensureDownloaded(path);
+  await ensurePluginStates(mix, st);
   engineLoaded(null);
   await engine.load(native, mix, songReverb, wholeMix);
   engineLoaded(key);
@@ -99,7 +123,7 @@ export async function setSpeedFor(engine: Engine, practice: Practice, mono: bool
  */
 export async function startSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null): Promise<number> {
   const { song: s, storage, settings: set } = setup;
-  takeEngine(owner);
+  await takeEngineClean(engine, owner, storage);
   const schedule = scheduleOf(s);
   // Read now, so a Play straight after turning one track down under another isn't without its dips.
   const sound = soundOf(s, await duckLevels(s, storage), storage, setup.comparing);
@@ -126,7 +150,7 @@ export async function startOne(
   what: OneRecording,
   from: number,
 ): Promise<number> {
-  takeEngine(owner);
+  await takeEngineClean(engine, owner, setup.storage);
   await loadClips(
     engine,
     setup.song,

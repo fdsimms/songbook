@@ -233,8 +233,13 @@ public class SongFilesModule: Module {
       // A coordinated read waits until the file's contents are here.
       NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { _ in }
       if let error = coordinationError { throw FileException("download \(path)", error) }
-    }
+    }.runOnQueue(Self.downloads)
   }
+
+  /// Where `ensureDownloaded` waits. Every other function of every module runs on one shared serial
+  /// queue, and a wait for iCloud there would hold up the save of the lyrics being typed and the move
+  /// of a recording just stopped, for as long as the download takes.
+  static let downloads = DispatchQueue(label: "com.fdsimms.tinpan.downloads", attributes: .concurrent)
 
   /// The App Group the app and the share extension share. Must match plugins/withAppGroup.js and
   /// targets/share/ShareViewController.swift.

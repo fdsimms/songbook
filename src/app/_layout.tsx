@@ -9,6 +9,13 @@ import { useRecordRequests } from '../state/useRecordRequests';
 import { NowPlayingDock } from '../ui/NowPlayingBar';
 import { useColors, useIsDark } from '../ui/theme';
 
+/**
+ * The song list is under every other screen, also when the app is opened straight to one (a song from
+ * the Recent songs widget): without it that screen is the only one in the stack, with nothing to go
+ * back to.
+ */
+export const unstable_settings = { anchor: 'index' };
+
 /** "Record an idea" pressed outside the app; inside AppProvider for the storage it needs. */
 function RecordRequests() {
   useRecordRequests();

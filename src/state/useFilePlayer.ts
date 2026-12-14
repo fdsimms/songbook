@@ -3,6 +3,7 @@ import { SongAudio } from '../../modules/song-audio';
 import { failureText } from '../core/failure';
 import { placeOf, type Playing } from '../core/nowPlaying';
 import { AS_RECORDED } from '../core/speed';
+import { startGate } from '../core/starting';
 import { useApp } from './AppState';
 import { carryOn, takeBack } from './carried';
 import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
@@ -52,6 +53,8 @@ export function useFilePlayer(
   // What plays now, and what the lock screen paused (to go on from where it was).
   const playing = useRef<FileToPlay | null>(null);
   const paused = useRef<Held | null>(null);
+  /** One Play starting at a time, which Stop and leaving the screen call off (src/core/starting.ts). */
+  const gate = useRef(startGate()).current;
   const latest = useRef({ storage, settings, active, claims });
   latest.current = { storage, settings, active, claims };
 
@@ -70,6 +73,7 @@ export function useFilePlayer(
 
   /** Lets go of what plays, on screen; the engine is stopped only if this player still owns it. */
   const stop = useCallback(async () => {
+    await gate.cancel();
     paused.current = null;
     clearNowPlaying(owner);
     if (!playing.current) return;
@@ -78,30 +82,32 @@ export function useFilePlayer(
     setPosition(0);
     // Not when something else has started since (src/state/engineOwner.ts).
     if (engine && ownsEngine(owner)) await engine.stop().catch(() => undefined);
-  }, [engine, owner]);
+  }, [engine, gate, owner]);
 
   const start = useCallback(
-    async (file: FileToPlay, from: number) => {
-      const st = latest.current.storage;
-      if (!engine || !st) return;
-      try {
-        takeEngine(owner);
-        if (engine.isRunning()) await engine.stop();
-        await st.ensureDownloaded(file.path);
-        const at = await startOne(engine, owner, { song: null, storage: st, practice: AS_RECORDED }, oneOf(file), from);
-        paused.current = null;
-        playing.current = file;
-        setPlayingKey(file.source.key);
-        setPosition(at);
-        show(file, at, true);
-      } catch (e) {
-        playing.current = null;
-        setPlayingKey(null);
-        clearNowPlaying(owner);
-        setMessage(failureText("Couldn't play the recording.", e));
-      }
-    },
-    [engine, owner, show],
+    (file: FileToPlay, from: number) =>
+      gate.begin(async (gone) => {
+        const st = latest.current.storage;
+        if (!engine || !st) return;
+        try {
+          await st.ensureDownloaded(file.path);
+          // The screen went under another while the file was fetched: what plays there is left alone.
+          if (gone()) return;
+          const at = await startOne(engine, owner, { song: null, storage: st, practice: AS_RECORDED }, oneOf(file), from);
+          if (gone()) return void (await engine.stop().catch(() => null));
+          paused.current = null;
+          playing.current = file;
+          setPlayingKey(file.source.key);
+          setPosition(at);
+          show(file, at, true);
+        } catch (e) {
+          playing.current = null;
+          setPlayingKey(null);
+          clearNowPlaying(owner);
+          setMessage(failureText("Couldn't play the recording.", e));
+        }
+      }),
+    [engine, gate, owner, show],
   );
 
   /** Plays `file`, from where the lock screen paused it if it is the one paused. */
@@ -176,6 +182,8 @@ export function useFilePlayer(
 
   /** Hands what plays (or is paused) to src/state/carried.ts, so it goes on without this screen. */
   const handOff = useCallback(() => {
+    // A Play still starting is called off: the screen it was for has gone.
+    if (gate.starting()) void gate.cancel();
     const file = playing.current;
     const held = paused.current;
     if (!engine || !ownsEngine(owner) || (!file && !held)) {
@@ -192,7 +200,7 @@ export function useFilePlayer(
     clearNowPlaying(owner);
     carryOn({ source: what.source, song: null, storage: st, settings: set, practice: AS_RECORDED, mono: false, comparing: null, what: whatOf(what), one: oneOf(what), playing: !!file, at });
     letGoOfEngine(owner);
-  }, [engine, owner]);
+  }, [engine, gate, owner]);
 
   // Another screen opened over this one: what plays goes on.
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { DEGREES, keyTonic, parseLine } from './chords';
+import { DEGREES, isMinorKey, keyTonic, letteredSections, parseLine, plainAccidentals } from './chords';
 import { FRAME, HIGHEST_NOTE, HOP, LOWEST_NOTE, OUTPUT_RATE, ANALYSIS_RATE, frameTime, playNotes } from './synth';
 import type { Song } from './types';
 
@@ -96,14 +96,14 @@ export function chordNumberLabel(root: number, quality: Quality): string {
 export function earChordNumber(chord: string, tonic: number): string | null {
   const root = keyTonic(chord);
   if (root === null) return null;
-  const rest = chord.trim().replace(/^[A-G][#b]?/, '');
+  const rest = plainAccidentals(chord.trim()).replace(/^[A-G][#b]?/, '');
   const quality: Quality = /^(dim|°|ø|m7b5|m7-5)/.test(rest) ? 'dim' : /^(maj|M)/.test(rest) ? 'major' : /^(m|min|-)/.test(rest) ? 'minor' : 'major';
   return chordNumberLabel(root - tonic, quality);
 }
 
-/** Whether a song's key ("Em", "F#m", "Bbmin") is a minor one. */
+/** Whether a song's key ("Em", "F#m", "Bbmin", "A minor") is a minor one, as `isMinorKey` reads it. */
 export function keyScale(key: string): Scale {
-  return /^[A-G][#b]?(m(?!aj)|min)/.test(key.trim()) ? 'minor' : 'major';
+  return isMinorKey(key) ? 'minor' : 'major';
 }
 
 const MAJOR_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -432,8 +432,9 @@ export function songPhrases(song: Pick<Song, 'id' | 'title' | 'key' | 'lyrics'>)
     seen.add(sig);
     out.push(p);
   };
+  const lettered = letteredSections(song.lyrics);
   for (const raw of song.lyrics.split('\n')) {
-    const line = parseLine(raw);
+    const line = parseLine(raw, lettered);
     if (line.kind === 'section') {
       finish();
       section = line.name;
@@ -536,9 +537,14 @@ export const NO_PROGRESS: EarProgress = {
   answers: [],
 };
 
-/** The latest answers at one step, newest last, at most `RECENT`. */
+/**
+ * The latest answers at one step, newest last, at most `RECENT`. For the step the mode is on now,
+ * only the answers since it was set: someone who goes back to a step they'd passed still has the
+ * answers that passed it, and counting those moved them on again at the first answer, right or wrong.
+ */
 function recent(p: EarProgress, mode: EarMode, step: number): EarAnswer[] {
-  return p.answers.filter((a) => a.mode === mode && a.step === step).slice(-RECENT);
+  const since = p.steps[mode].step === step ? p.steps[mode].at : '';
+  return p.answers.filter((a) => a.mode === mode && a.step === step && a.at >= since).slice(-RECENT);
 }
 
 /** How many of the latest answers at this step were right. */

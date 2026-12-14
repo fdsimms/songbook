@@ -16,7 +16,6 @@ export function EffectOrder({ track, onChange }: { track: Track; onChange: (effe
   if (steps.length < 2) return null;
   return (
     <View style={{ gap: space.sm }}>
-      <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Order</Text>
       <View>
         {steps.map((s, i) => (
           <View

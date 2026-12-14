@@ -38,8 +38,14 @@ export interface SpectrumView {
   ringing: Ringing | null;
 }
 
+/** A track's recordings read at places spread through its clips: how loud each pitch is, and the pitch that rings in them. */
+interface Read {
+  spectrum: Spectrum | null;
+  ringing: Ringing | null;
+}
+
 /** Recordings already read, by `readKey`. A few songs' worth. */
-const read = new Map<string, Spectrum | null>();
+const read = new Map<string, Read>();
 const KEEP = 24;
 
 /** The clips a track's spectrum reads when stopped: a group's tracks' (src/core/groups.ts), or its own. */
@@ -53,7 +59,7 @@ function readKey(song: Song, track: Track): string {
   return `${song.id}:${track.id}:${clipsOf(song, track).map((c) => `${files.get(c.takeId) ?? '?'}@${c.offset}+${c.length}`).join(',')}`;
 }
 
-async function readRecordings(song: Song, track: Track, storage: Storage): Promise<Spectrum | null> {
+async function readRecordings(song: Song, track: Track, storage: Storage): Promise<Read> {
   const engine = SongAudio!;
   const takes = new Map(song.takes.map((t) => [t.id, t]));
   const clips = clipsOf(song, track).filter((c) => takes.has(c.takeId));
@@ -67,7 +73,7 @@ async function readRecordings(song: Song, track: Track, storage: Storage): Promi
     }
     sum = addToSpectrum(sum, pcmFromBase64(await engine.readSamples(path, READ_RATE, r.from, r.length)));
   }
-  return spectrumDb(sum);
+  return { spectrum: spectrumDb(sum), ringing: ringingPitch(sum) };
 }
 
 export function useSpectrum(source: SpectrumSource): SpectrumView {
@@ -96,24 +102,24 @@ export function useSpectrum(source: SpectrumSource): SpectrumView {
   const key = source.kind === 'track' ? readKey(source.song, source.track) : null;
   const hasClips = source.kind === 'track' && clipsOf(source.song, source.track).length > 0;
   const group = source.kind === 'track' && !!source.track.isGroup;
-  const [recordings, setRecordings] = useState<{ key: string; spectrum: Spectrum | null; error: string | null } | null>(null);
+  const [recordings, setRecordings] = useState<({ key: string; error: string | null } & Read) | null>(null);
   useEffect(() => {
     const s = latest.current;
     if (!engine || !key || s.kind !== 'track' || !s.storage || !hasClips) return;
     if (read.has(key)) {
-      setRecordings({ key, spectrum: read.get(key)!, error: null });
+      setRecordings({ key, ...read.get(key)!, error: null });
       return;
     }
     let current = true;
     void (async () => {
       try {
-        const spectrum = await readRecordings(s.song, s.track, s.storage!);
-        read.set(key, spectrum);
+        const got = await readRecordings(s.song, s.track, s.storage!);
+        read.set(key, got);
         if (read.size > KEEP) read.delete(read.keys().next().value!);
         // The panel may have closed, or the clips changed, while the recordings were read.
-        if (current) setRecordings({ key, spectrum, error: null });
+        if (current) setRecordings({ key, ...got, error: null });
       } catch (e) {
-        if (current) setRecordings({ key, spectrum: null, error: failureText(s.track.isGroup ? "Couldn't read the recordings in this group." : "Couldn't read the recordings on this track.", e) });
+        if (current) setRecordings({ key, spectrum: null, ringing: null, error: failureText(s.track.isGroup ? "Couldn't read the recordings in this group." : "Couldn't read the recordings on this track.", e) });
       }
     })();
     return () => {
@@ -132,7 +138,7 @@ export function useSpectrum(source: SpectrumSource): SpectrumView {
   if (!now) return { spectrum: null, ringing: null, note: `Reading the recordings ${where}…` };
   if (now.error) return { spectrum: null, ringing: null, note: now.error };
   if (!now.spectrum) return { spectrum: null, ringing: null, note: `The recordings ${where} are too quiet to show.` };
-  return { spectrum: now.spectrum, ringing: ringingPitch(now.spectrum), note: `The recordings ${where}, over the whole song.` };
+  return { spectrum: now.spectrum, ringing: now.ringing, note: `The recordings ${where}, over the whole song.` };
 }
 
 /** How much each block already in the mix's average still counts as the next comes in (about ten a second): it follows the last few seconds. */

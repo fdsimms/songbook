@@ -47,6 +47,22 @@ describe('lanesOf', () => {
     expect(lanes.map((l) => l.takeId)).toEqual(['a', 'b']);
   });
 
+  it("begins a first pass's lane where its recording does when the pass began a moment earlier", () => {
+    // The first pass's file starts 0.02 s into the pass (`at` below zero): nothing to play before that.
+    const takes = [take('p1', 7.98, '2026-12-01T10:00:00Z', { id: 'L', pass: 1, at: -0.02 }), take('p2', 8, '2026-12-01T10:00:00Z', { id: 'L', pass: 2, at: 0 })];
+    const on = track([{ id: 'c', takeId: 'p2', start: 10, offset: 0, length: 8 }]);
+    const lanes = lanesOf({ takes }, on);
+    expect(lanes[0].offset).toBe(0);
+    expect(lanes[0].start).toBeCloseTo(10.02);
+    expect(lanes[0].length).toBeCloseTo(7.98);
+    // A stretch taken from it never asks the engine for a time before the file's start.
+    const taken = takeFromLane(on, lanes[0], 10, 14, newId).clips.find((c) => c.takeId === 'p1')!;
+    expect(taken.offset).toBeGreaterThanOrEqual(0);
+    expect(taken.start - taken.offset).toBeCloseTo(10.02);
+    // And the lane is still found for a clip of that pass.
+    expect(laneOf(taken, lanes)).toBe(lanes[0]);
+  });
+
   it('has nothing to choose between with one recording', () => {
     const takes = [take('a', 20, '2026-12-01T09:00:00Z')];
     expect(hasLanes({ takes }, track([{ id: 'c', takeId: 'a', start: 0, offset: 0, length: 20 }]))).toBe(false);

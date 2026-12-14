@@ -1,4 +1,5 @@
-import type { Song } from './types';
+import { DEFAULT_EFFECTS } from './effects';
+import type { Song, Track } from './types';
 
 /**
  * Two devices can change one song at once: lyrics typed on the Mac while the iPhone records a take.
@@ -11,7 +12,10 @@ import type { Song } from './types';
  * - Takes, tracks, clips, sections, other versions of lines, what's known of each line, deleted takes,
  *   things to work on and a take's marks merge by id: one added on either side is kept, one removed on either side
  *   is removed, and one changed on both takes this side's version. A take deleted on either side
- *   stays deleted, even one changed on the other.
+ *   stays deleted, even one changed on the other. A track removed on one side stays when the other
+ *   put a recording on it meanwhile (`keptTrack`).
+ * - A track's effects, the lines over its effects and a Drums track's beats merge one effect, line or
+ *   stretch at a time, and tags one tag at a time, so reverb turned on here and EQ there are both on.
  * - Two devices that each recorded a take since they last met both call it "Take 4" (`nextTakeName`
  *   counts only the takes it can see); the later one is renumbered past the highest number used, and
  *   the same for "Track 4" (`renumberClashes`).
@@ -32,7 +36,35 @@ function pick<T>(base: T, ours: T, theirs: T): T {
   return same(ours, base) ? theirs : ours;
 }
 
-function mergeList<T extends WithId>(base: T[], ours: T[], theirs: T[], mergeItem: (b: T, o: T, t: T) => T): T[] {
+/**
+ * Whether an item one side removed stays, given the other side still has it (`kept`, on `side`). The
+ * usual answer: one changed here since `base` stays, since what's on this screen is what the person is
+ * looking at, and one the other device changed goes.
+ */
+type Keeps<T> = (base: T, kept: T, side: 'ours' | 'theirs') => boolean;
+
+const keepsChangedHere: Keeps<unknown> = (base, kept, side) => side === 'ours' && !same(kept, base);
+
+/**
+ * A take removed on either side is gone, even one changed on the other. Deleting moves its file to the
+ * song's deleted/ folder and deleting for good removes it, so keeping it as a take would list a
+ * recording that can't play.
+ */
+const keepsNone: Keeps<unknown> = () => false;
+
+/**
+ * A track removed on one side stays when the other put a recording on it since: a clip or a kept
+ * recording that wasn't there before. Taking the track away would take a new recording out of the
+ * song without anyone having seen it there. Any other change on the other device (its volume, an
+ * effect) goes with the track, and one changed here stays, as for every list.
+ */
+const keptTrack: Keeps<Track> = (base, kept, side) => {
+  if (side === 'ours') return !same(kept, base);
+  const before = new Set([...base.clips, ...(base.lanes ?? [])].map((c) => c.id));
+  return [...kept.clips, ...(kept.lanes ?? [])].some((c) => !before.has(c.id));
+};
+
+function mergeList<T extends WithId>(base: T[], ours: T[], theirs: T[], mergeItem: (b: T, o: T, t: T) => T, keeps: Keeps<T> = keepsChangedHere): T[] {
   const b = new Map(base.map((x) => [x.id, x]));
   const o = new Map(ours.map((x) => [x.id, x]));
   const t = new Map(theirs.map((x) => [x.id, x]));
@@ -48,8 +80,9 @@ function mergeList<T extends WithId>(base: T[], ours: T[], theirs: T[], mergeIte
     if (inOurs && inTheirs) out.push(inBase ? mergeItem(inBase, inOurs, inTheirs) : inOurs);
     else if (inOurs && !inBase) out.push(inOurs); // added here
     else if (inTheirs && !inBase) out.push(inTheirs); // added there
-    // Otherwise it was in base and one side removed it: it stays removed.
-    else if (inOurs && inBase && !same(inOurs, inBase)) out.push(inOurs); // removed there, but changed here: keep
+    // Otherwise it was in base and one side removed it: it stays removed, unless `keeps` says otherwise.
+    else if (inOurs && inBase && keeps(inBase, inOurs, 'ours')) out.push(inOurs);
+    else if (inTheirs && inBase && keeps(inBase, inTheirs, 'theirs')) out.push(inTheirs);
   }
   return out;
 }
@@ -66,9 +99,56 @@ function mergeFields<T extends object>(base: T, ours: T, theirs: T, skip: (keyof
   return out;
 }
 
+/**
+ * An optional object merged one key at a time (each effect of a track, each band of the whole mix),
+ * so two devices that each changed a different one both keep theirs. `none` is what an absent one
+ * means; without it, one absent on any side is merged as a single value.
+ */
+function mergeKeys<T extends object>(base: T | undefined, ours: T | undefined, theirs: T | undefined, none?: T): T | undefined {
+  if (!ours && !theirs) return undefined;
+  const [b, o, t] = [base ?? none, ours ?? none, theirs ?? none];
+  if (!b || !o || !t) return pick(base, ours, theirs);
+  const merged = mergeFields(b, o, t, []);
+  // Still absent when it comes to nothing and a side had none: undoing the first effect turned on
+  // leaves the track as it was, without an object that says "none".
+  return none && (!ours || !theirs) && same(merged, none) ? undefined : merged;
+}
+
+/** Tags one at a time: one added on either side is kept, one removed on either side is removed. */
+function mergeTags(base: string[], ours: string[], theirs: string[]): string[] {
+  const gone = new Set(base.filter((tag) => !ours.includes(tag) || !theirs.includes(tag)));
+  return [...new Set([...ours, ...theirs])].filter((tag) => !gone.has(tag));
+}
+
+/** A track's fields, with what holds several things (effects, lines, beats) merged one at a time. */
+function mergeTrack(b: Track, o: Track, t: Track): Track {
+  const track = mergeFields(b, o, t, ['clips', 'lanes', 'effects', 'effectLines', 'drums']);
+  const effects = mergeKeys(b.effects, o.effects, t.effects, DEFAULT_EFFECTS);
+  if (effects) track.effects = effects;
+  else delete track.effects;
+  const effectLines = mergeKeys(b.effectLines, o.effectLines, t.effectLines, {});
+  if (effectLines) track.effectLines = effectLines;
+  else delete track.effectLines;
+  // A Drums track's beat for one section changed here and another's there: both changes are kept.
+  const drums = b.drums && o.drums && t.drums ? { ...mergeFields(b.drums, o.drums, t.drums, ['beats']), beats: mergeFields(b.drums.beats, o.drums.beats, t.drums.beats, []) } : pick(b.drums, o.drums, t.drums);
+  if (drums) track.drums = drums;
+  else delete track.drums;
+  track.clips = mergeList(b.clips, o.clips, t.clips, (bc, oc, tc) => mergeFields(bc, oc, tc, []));
+  // Recordings kept to comp from, made on two devices at once, are both kept, like clips.
+  const lanes = mergeList(b.lanes ?? [], o.lanes ?? [], t.lanes ?? [], (bc, oc, tc) => mergeFields(bc, oc, tc, []));
+  if (lanes.length > 0) track.lanes = lanes;
+  else delete track.lanes;
+  return track;
+}
+
 export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
-  const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'sections', 'alternates', 'recall', 'deletedTakes', 'workOn', 'mixVersions', 'updatedAt']);
-  merged.sections = mergeList(base.sections, ours.sections, theirs.sections, (b, o, t) => mergeFields(b, o, t, []));
+  const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'sections', 'alternates', 'recall', 'deletedTakes', 'workOn', 'mixVersions', 'tags', 'wholeMix', 'updatedAt']);
+  merged.tags = mergeTags(base.tags, ours.tags, theirs.tags);
+  const wholeMix = mergeKeys(base.wholeMix, ours.wholeMix, theirs.wholeMix);
+  if (wholeMix) merged.wholeMix = wholeMix;
+  else delete merged.wholeMix;
+  // In time order, as every edit to a section leaves them: one added on the other device lands in its place.
+  merged.sections = mergeList(base.sections, ours.sections, theirs.sections, (b, o, t) => mergeFields(b, o, t, [])).sort((a, b) => a.start - b.start);
   const alternates = mergeList(base.alternates ?? [], ours.alternates ?? [], theirs.alternates ?? [], (b, o, t) => mergeFields(b, o, t, []));
   if (alternates.length > 0) merged.alternates = alternates;
   else delete merged.alternates;
@@ -76,10 +156,13 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   const workOn = mergeList(base.workOn ?? [], ours.workOn ?? [], theirs.workOn ?? [], (b, o, t) => mergeFields(b, o, t, []));
   if (workOn.length > 0) merged.workOn = workOn;
   else delete merged.workOn;
-  // Mix versions saved on both devices are both kept; one updated on each keeps the newer save.
+  // Mix versions saved on both devices are both kept. A version's mix is one thing: the side that saved
+  // over it since `base` has it (so undoing an Update puts the earlier mix back, though it's the older
+  // save), and when both did, the later save.
   const mixVersions = mergeList(base.mixVersions ?? [], ours.mixVersions ?? [], theirs.mixVersions ?? [], (b, o, t) => {
     const named = mergeFields(b, o, t, ['tracks', 'songReverb', 'songEcho', 'wholeMix', 'savedAt']);
-    const mix = o.savedAt >= t.savedAt ? o : t;
+    const mixOf = (v: typeof b) => [v.savedAt, v.tracks, v.songReverb, v.songEcho, v.wholeMix];
+    const mix = same(mixOf(o), mixOf(b)) ? t : same(mixOf(t), mixOf(b)) ? o : o.savedAt >= t.savedAt ? o : t;
     const { tracks: _t, songReverb: _r, songEcho: _e, wholeMix: _w, ...rest } = named;
     return { ...rest, savedAt: mix.savedAt, tracks: mix.tracks, ...(mix.songReverb ? { songReverb: mix.songReverb } : {}), ...(mix.songEcho ? { songEcho: mix.songEcho } : {}), ...(mix.wholeMix ? { wholeMix: mix.wholeMix } : {}) };
   });
@@ -105,16 +188,8 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
     if (marks.length > 0) take.marks = marks;
     else delete take.marks;
     return take;
-  }).filter((t) => !newlyDeleted.has(t.id));
-  merged.tracks = mergeList(base.tracks, ours.tracks, theirs.tracks, (b, o, t) => {
-    const track = mergeFields(b, o, t, ['clips', 'lanes']);
-    track.clips = mergeList(b.clips, o.clips, t.clips, (bc, oc, tc) => mergeFields(bc, oc, tc, []));
-    // Recordings kept to comp from, made on two devices at once, are both kept, like clips.
-    const lanes = mergeList(b.lanes ?? [], o.lanes ?? [], t.lanes ?? [], (bc, oc, tc) => mergeFields(bc, oc, tc, []));
-    if (lanes.length > 0) track.lanes = lanes;
-    else delete track.lanes;
-    return track;
-  });
+  }, keepsNone).filter((t) => !newlyDeleted.has(t.id));
+  merged.tracks = mergeList(base.tracks, ours.tracks, theirs.tracks, mergeTrack, keptTrack);
   // A clip whose take was removed on the other side goes with it.
   const takeIds = new Set(merged.takes.map((t) => t.id));
   // Takes deleted on either device are both kept for putting back; one put back is no longer deleted.
@@ -194,7 +269,8 @@ export function mergeConflict(a: Song, b: Song): Song {
   const base: Song = {
     ...older,
     takes: inNewer(older.takes, newer.takes).map((t) => ({ ...t, marks: [] })),
-    tracks: inNewer(older.tracks, newer.tracks).map((t) => ({ ...t, clips: [] })),
+    // Kept recordings too: one only the older version has would otherwise read as removed by the newer.
+    tracks: inNewer(older.tracks, newer.tracks).map(({ lanes: _lanes, ...t }) => ({ ...t, clips: [] })),
     sections: [],
     alternates: [],
     recall: [],

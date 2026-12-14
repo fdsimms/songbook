@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, View } from 'react-native';
 import { useApp } from '../../state/AppState';
+import { fileUrlOf } from '../../core/library';
 import { Icon } from '../kit';
 import { useColors } from '../theme';
 
@@ -26,7 +27,7 @@ export function CoverArt({ file, side }: { file: string | null; side: number }) 
       } catch {
         // Shown as it is; a picture that still can't be read falls back to the icon.
       }
-      if (!gone) setUri(encodeURI(`file://${path}`));
+      if (!gone) setUri(fileUrlOf(path));
     })();
     return () => {
       gone = true;

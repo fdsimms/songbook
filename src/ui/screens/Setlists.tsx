@@ -1,5 +1,5 @@
 import { useIsFocused, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { newSetlist, nextSetlistName, setlistSongs } from '../../core/setlist';
@@ -19,6 +19,7 @@ export function SetlistList({ top }: { top: React.ReactNode }) {
   const { setlists, reload } = useSetlists();
   const focused = useIsFocused();
   const [failed, setFailed] = useState<string | null>(null);
+  const adding = useRef(false);
 
   // Coming back from a setlist shows its changes.
   useEffect(() => {
@@ -27,12 +28,17 @@ export function SetlistList({ top }: { top: React.ReactNode }) {
 
   async function add() {
     if (!storage || !setlists) return;
+    // One at a time: a second tap while the first is being made made a second setlist.
+    if (adding.current) return;
+    adding.current = true;
     setFailed(null);
     try {
       const made = await storage.library.saveSetlist(newSetlist(nextSetlistName(setlists), new Date()), null);
       router.push({ pathname: '/setlist/[id]', params: { id: made.id } });
     } catch (e) {
       setFailed(failureText("Couldn't make the setlist.", e));
+    } finally {
+      adding.current = false;
     }
   }
 

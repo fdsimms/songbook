@@ -5,6 +5,7 @@ import { SongAudio } from '../../modules/song-audio';
 import { failureText, stoppedMessage } from '../core/failure';
 import { tooLoud } from '../core/levels';
 import { newScrap, scrapTakeName, type Scrap } from '../core/scraps';
+import { startGate } from '../core/starting';
 import { shouldMonitor } from '../core/timeline';
 import type { Take } from '../core/types';
 import { useApp } from './AppState';
@@ -12,7 +13,7 @@ import { useFilePlayer } from './useFilePlayer';
 import { engineLoaded } from './engineLoad';
 import { takeEngine } from './engineOwner';
 import type { Storage } from './storage';
-import { keepInScraps, NO_ENGINE } from './useTransport';
+import { keepInScraps, NO_ENGINE, NO_MICROPHONE } from './useTransport';
 import { NO_SONG_REVERB } from '../core/songReverb';
 import { NO_WHOLE_MIX } from '../core/wholeMix';
 
@@ -49,6 +50,9 @@ export function useScraps(): {
             const path = storage.library.scrapPath(f.audio!);
             await storage.ensureDownloaded(path);
             const scrap = { ...f, duration: await SongAudio.duration(path) };
+            // One being saved this moment (a recording that just stopped has its file a step before its
+            // scrap) is left to that save, which has the words typed for it.
+            if (await storage.library.loadScrap(f.id)) continue;
             await storage.library.saveScrap(scrap);
             measured.push(scrap);
           } catch {
@@ -151,6 +155,8 @@ export function useScrapAudio(
   const stopping = useRef(false);
   /** This screen's recording, as src/state/engineOwner.ts knows it. */
   const owner = useRef({}).current;
+  /** One Record starting at a time, which Stop and leaving the screen call off (src/core/starting.ts). */
+  const gate = useRef(startGate()).current;
 
   /** Stops and saves the recording going on. */
   const stopRecording = useCallback(async () => {
@@ -182,33 +188,49 @@ export function useScrapAudio(
     }
   }, [engine]);
 
-  const stop = useCallback(() => (latest.current.recording ? stopRecording() : player.stop()), [stopRecording, player.stop]);
+  /** Stop, as the screen asks for it: a Record still starting is called off first. */
+  const stop = useCallback(async () => {
+    if (gate.starting()) await gate.cancel();
+    else if (latest.current.recording) await stopRecording();
+    else await player.stop();
+  }, [gate, stopRecording, player.stop]);
 
   const record = useCallback(
-    async (ask: () => { text: string; tags: string[] }) => {
-      if (!engine) return setMessage(NO_ENGINE);
-      await player.stop();
-      takeEngine(owner);
-      if (engine.isRunning()) await engine.stop();
-      try {
-        if (!(await engine.requestMicrophone())) {
-          setMessage("Tinpan can't use the microphone. Turn it on in the Settings app, under Tinpan.");
-          return;
+    (ask: () => { text: string; tags: string[] }) =>
+      gate.begin(async (gone) => {
+        if (!engine) return setMessage(NO_ENGINE);
+        try {
+          await player.stop();
+          takeEngine(owner);
+          if (engine.isRunning()) {
+            // Not this screen's (a song playing on from a closed screen): a recording it hands back is kept.
+            const result = await engine.stop();
+            const st = latest.current.storage;
+            if (result && st) await keepInScraps(st, result);
+          }
+          if (gone()) return;
+          if (!(await engine.requestMicrophone())) {
+            setMessage(NO_MICROPHONE);
+            return;
+          }
+          if (gone()) return;
+          engineLoaded(null);
+          await engine.load([], [], NO_SONG_REVERB, NO_WHOLE_MIX);
+          await engine.setSpeed(1, 0);
+          if (gone()) return;
+          details.current = ask;
+          await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
+          // Stopped, or the screen left, while it was starting: the microphone doesn't stay on behind it.
+          if (gone()) return void (await stopRecording());
+          void activateKeepAwakeAsync('scrap');
+          setLoud(false);
+          setRecording(true);
+        } catch (e) {
+          details.current = null;
+          setMessage(failureText("Couldn't start recording.", e));
         }
-        engineLoaded(null);
-        await engine.load([], [], NO_SONG_REVERB, NO_WHOLE_MIX);
-        await engine.setSpeed(1, 0);
-        details.current = ask;
-        await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
-        void activateKeepAwakeAsync('scrap');
-        setLoud(false);
-        setRecording(true);
-      } catch (e) {
-        details.current = null;
-        setMessage(failureText("Couldn't start recording.", e));
-      }
-    },
-    [engine, owner, player.stop],
+      }),
+    [engine, gate, owner, player.stop, stopRecording],
   );
 
   const play = useCallback(
@@ -251,12 +273,14 @@ export function useScrapAudio(
     };
   }, [engine, stopRecording]);
 
-  // Leaving the screen stops a recording, saved, not dropped. A scrap playing goes on (useFilePlayer).
+  // Leaving the screen stops a recording, saved, not dropped, and calls off one still starting. A scrap
+  // playing goes on (useFilePlayer).
   useEffect(
     () => () => {
-      if (latest.current.recording) void stopRecording();
+      if (gate.starting()) void gate.cancel();
+      else if (latest.current.recording) void stopRecording();
     },
-    [stopRecording],
+    [gate, stopRecording],
   );
 
   return {

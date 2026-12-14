@@ -41,7 +41,7 @@ const TAIL = 1;
 export const RUN_ON_SECONDS = 60;
 
 /** Bumped when the sounds change, so every Drums track is made again with the new ones. */
-const KIT_VERSION = 1;
+const KIT_VERSION = 2;
 
 /** A step a sound is hit on (negative: a louder hit), for writing the starter beats. */
 type Hits = Partial<Record<DrumSound, number[]>>;
@@ -441,13 +441,21 @@ function drop(length: number, rate: number, high: number, low: number, fall: num
   return out;
 }
 
-/** Scaled so its loudest sample is `peak`, with a 1 ms fade in so it doesn't click. */
+/**
+ * Scaled so its loudest sample is `peak`, with a 1 ms fade in so it doesn't click, and its last 8 ms
+ * faded to nothing: a kick or a tom is still ringing where its length runs out (about a twentieth of
+ * its peak), and stopping there is a tick after every hit.
+ */
 function shaped(x: Float32Array, rate: number, peak: number): Float32Array {
   let most = 0;
   for (const v of x) most = Math.max(most, Math.abs(v));
   const gain = most > 0 ? peak / most : 0;
   const ramp = Math.max(1, Math.round(rate * 0.001));
-  for (let i = 0; i < x.length; i++) x[i] *= gain * (i < ramp ? i / ramp : 1);
+  const tail = Math.min(x.length, Math.max(1, Math.round(rate * 0.008)));
+  for (let i = 0; i < x.length; i++) {
+    const left = x.length - 1 - i;
+    x[i] *= gain * (i < ramp ? i / ramp : 1) * (left < tail ? left / tail : 1);
+  }
   return x;
 }
 
@@ -507,13 +515,15 @@ function levelGain(level: number): number {
 /**
  * The drums as samples at `rate`, `seconds` long, yielding how far along it is (0 to 1) now and then
  * so a screen can draw. An open hat is cut short by the next hat, as on a drum machine. Where hits
- * pile up past full scale they're bent back rather than clipped.
+ * pile up past full scale they're bent back rather than clipped. A hit still sounding where the file
+ * ends is faded out over the file's last 8 ms rather than stopped dead, which is a click.
  */
 export function* renderDrums(hits: readonly DrumHit[], seconds: number, rate = OUTPUT_RATE): Generator<number, Float32Array> {
   const voices = drumVoices(rate);
   const out = new Float32Array(Math.max(1, Math.round(seconds * rate)));
   // When the next hat after each hit comes, for cutting an open hat short.
   const nextHat = new Array<number>(hits.length).fill(Infinity);
+  let cutOff = false;
   for (let h = hits.length - 2; h >= 0; h--) {
     const after = hits[h + 1];
     nextHat[h] = after.sound === 'hat' || after.sound === 'openHat' ? after.at : nextHat[h + 1];
@@ -526,6 +536,7 @@ export function* renderDrums(hits: readonly DrumHit[], seconds: number, rate = O
     if (hit.sound === 'openHat' && Number.isFinite(nextHat[h])) length = Math.min(length, Math.round(nextHat[h] * rate) - at);
     const fade = Math.min(length, Math.round(rate * 0.005));
     const gain = levelGain(hit.level);
+    if (at + length > out.length) cutOff = true;
     for (let i = 0; i < length && at + i < out.length; i++) {
       if (at + i < 0) continue;
       const end = i >= length - fade && length < voice.length ? (length - i) / fade : 1;
@@ -537,6 +548,10 @@ export function* renderDrums(hits: readonly DrumHit[], seconds: number, rate = O
     const v = out[i];
     const a = Math.abs(v);
     if (a > 0.9) out[i] = Math.sign(v) * (0.9 + 0.1 * Math.tanh((a - 0.9) / 0.1));
+  }
+  if (cutOff) {
+    const tail = Math.min(out.length, Math.max(1, Math.round(rate * 0.008)));
+    for (let i = 0; i < tail; i++) out[out.length - 1 - i] *= i / tail;
   }
   return out;
 }

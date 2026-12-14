@@ -7,8 +7,11 @@ import { useAlbums } from '../../state/useAlbums';
 import { Icon } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 
-/** "Track 1 on Kitchen Tapes" for each album the song is on, at the top of the Lyrics tab; each opens its album. */
-export function SongAlbums({ songId }: { songId: string }) {
+/**
+ * "Track 1 on Kitchen Tapes" for each album the song is on, at the top of the Lyrics tab; each opens its
+ * album. Not while the song plays or records (`disabled`): the album's own player would take the engine.
+ */
+export function SongAlbums({ songId, disabled }: { songId: string; disabled: boolean }) {
   const c = useColors();
   const router = useRouter();
   const { songs } = useApp();
@@ -29,6 +32,8 @@ export function SongAlbums({ songId }: { songId: string }) {
           key={album.id}
           accessibilityRole="button"
           accessibilityLabel={`Track ${track} on ${album.name}. Opens the album.`}
+          accessibilityState={{ disabled }}
+          disabled={disabled}
           onPress={() => router.push({ pathname: '/album/[id]', params: { id: album.id } })}
           style={({ pressed }) => ({
             flexDirection: 'row',
@@ -38,7 +43,7 @@ export function SongAlbums({ songId }: { songId: string }) {
             paddingHorizontal: space.md,
             borderRadius: radius.pill,
             backgroundColor: c.accentSoft,
-            opacity: pressed ? 0.6 : 1,
+            opacity: disabled ? 0.4 : pressed ? 0.6 : 1,
           })}
         >
           <Icon name="square.stack" color={c.accent} size={14} fallback="▣" />

@@ -14,6 +14,8 @@ import { formatTime } from '../../core/timeline';
 import type { DeletedTake, Song, Take } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { canPickFromMusicLibrary, pickReference } from '../../state/musicLibrary';
+import { skippedMessage, splitPicked } from '../../core/pickedAudio';
+import { canPickAudioFiles, importAsTakes, pickAudioFiles } from '../../state/pickAudio';
 import { shareTake } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
@@ -116,6 +118,24 @@ export function TakesPane({
     }
   }
 
+  // Audio files from Files (a GarageBand export, or its tracks one by one): each becomes a take, in the order picked.
+  async function addFromFiles() {
+    if (!storage || adding) return;
+    setAdding(true);
+    try {
+      const picked = await pickAudioFiles();
+      if (picked.length === 0) return;
+      const takes = await importAsTakes(storage, song.id, picked, new Date());
+      if (takes.length > 0) change((s) => takes.reduce((acc, t) => addTake(acc, t, new Date()), s), { now: true, history: false });
+      const skipped = skippedMessage(splitPicked(picked).skipped);
+      if (skipped) Alert.alert("Couldn't add every file", skipped);
+    } catch (e) {
+      Alert.alert("Couldn't add the audio", errorDetail(e));
+    } finally {
+      setAdding(false);
+    }
+  }
+
   async function recoverStrays() {
     if (!storage || !SongAudio || recoveringNow.current) return;
     recoveringNow.current = true;
@@ -184,7 +204,7 @@ export function TakesPane({
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md }}>
         {strays.length > 0 ? (
           <Card style={{ padding: space.md, gap: space.sm }}>
             <Body>
@@ -194,6 +214,7 @@ export function TakesPane({
           </Card>
         ) : null}
         {pair.length === 2 ? <CompareBar pair={pair} transport={transport} onDone={() => setComparing(null)} /> : null}
+        {canPickAudioFiles ? <Button title="Add audio files" icon="plus" busy={adding} disabled={!storage || recording} onPress={() => void addFromFiles()} /> : null}
         {canPickFromMusicLibrary ? (
           <Button
             title={isCover(song) ? 'Add the original from your music library' : 'Add a reference from your music library'}

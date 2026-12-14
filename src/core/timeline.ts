@@ -1,6 +1,6 @@
 import { cleanActive } from './clean';
 import { effectsTail, nativeEffectLines, nativeEffects, type NativeEffectLines, type NativeEffects } from './effects';
-import type { Clip, OutputKind, Settings, Song, Take, Track } from './types';
+import { FASTEST_BPM, SLOWEST_BPM, type Clip, type OutputKind, type Settings, type Song, type Take, type Track } from './types';
 import { nativePlugins, type NativePlugin } from './plugins';
 import { effectOrderOf } from './effectOrder';
 import { sendOf, songReverbOf } from './songReverb';
@@ -323,7 +323,7 @@ export function clicksFor(args: {
 /**
  * The tempo from taps on a Tap button: the average gap between the latest taps, as whole beats per
  * minute. A gap of more than 2 seconds starts the count again, so a pause doesn't drag the tempo down.
- * Null until there are 3 taps to go on, or when the result is outside 20 to 300 (what Tempo accepts).
+ * Null until there are 3 taps to go on, or when the result is outside what Tempo accepts.
  * `times` are in seconds, oldest first.
  */
 export function tapTempo(times: readonly number[], keep = 8): number | null {
@@ -334,7 +334,7 @@ export function tapTempo(times: readonly number[], keep = 8): number | null {
   const gap = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
   if (gap <= 0) return null;
   const bpm = Math.round(60 / gap);
-  return bpm >= 20 && bpm <= 300 ? bpm : null;
+  return bpm >= SLOWEST_BPM && bpm <= FASTEST_BPM ? bpm : null;
 }
 
 /** Seconds between taps after which `tapTempo` starts counting again. */

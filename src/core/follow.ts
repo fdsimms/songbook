@@ -1,4 +1,4 @@
-import { parseLine } from './chords';
+import { letteredSections, parseLine } from './chords';
 import type { Section, Song } from './types';
 
 /**
@@ -22,8 +22,9 @@ export interface LyricBlock {
 export function lyricBlocks(lyrics: string): LyricBlock[] {
   const lines = lyrics.split('\n');
   const blocks: LyricBlock[] = [];
+  const lettered = letteredSections(lyrics);
   lines.forEach((raw, i) => {
-    const line = parseLine(raw);
+    const line = parseLine(raw, lettered);
     if (line.kind !== 'section') return;
     if (blocks.length > 0) blocks[blocks.length - 1].end = i;
     blocks.push({ name: line.name, heading: i, end: lines.length });

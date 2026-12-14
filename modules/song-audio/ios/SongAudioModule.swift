@@ -1,4 +1,6 @@
 import AVFoundation
+// AUAudioUnit's requestViewController, for a plugin's own controls.
+import CoreAudioKit
 import ExpoModulesCore
 import MediaPlayer
 import UIKit
@@ -616,8 +618,13 @@ final class TrackChain {
   /// plugin itself last wrote (its own settings, saved and sent back).
   static func applyState(_ path: String, to slot: PluginSlot) {
     guard path != slot.appliedState else { return }
+    guard let unit = slot.unit, !path.isEmpty else {
+      slot.appliedState = path
+      return
+    }
+    // A file that can't be read (iCloud hasn't brought it down yet) is tried again at the next call.
+    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return }
     slot.appliedState = path
-    guard let unit = slot.unit, !path.isEmpty, let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return }
     if data == slot.ownState { return }
     if let state = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
       unit.auAudioUnit.fullState = state
@@ -853,6 +860,24 @@ struct SegmentRecord: Record {
   @Field var length: Double = 0
   @Field var gainFrom: Double = 1
   @Field var gainTo: Double = 1
+}
+
+/// What `export` and `measure` render, apart from the clips, the mix and the rest that are arguments of
+/// their own. One record, because a native function takes ten arguments at most (ExpoModulesCore's
+/// `Conversions.toTuple`) and rejects a call with more: tests/nativeArguments.test.ts counts them.
+struct RenderRecord: Record {
+  /// Seconds to render.
+  @Field var length: Double = 0
+  /// The song time the mix starts at (a section's start, the first merged clip's), so sweeps and lines are where they are in the song.
+  @Field var from: Double = 0
+  /// src/core/loudness.ts `kWeightingList` at `exportRate`.
+  @Field var kWeights: [Double] = []
+  /// Its `truePeakFilter`; empty to skip the true peak.
+  @Field var truePeak: [Double] = []
+  /// `export` only: the file's name in <temp>/Exports, without its extension.
+  @Field var name: String = ""
+  /// `export` only: "aac", "lossless" or "wav".
+  @Field var format: String = "aac"
 }
 
 /// What happens to the whole mix, from src/core/mixdown.ts `masterPlan`: `preGain` dB into Apple's peak
@@ -1380,14 +1405,14 @@ public class SongAudioModule: Module {
     /// `master` is the gain and limiter on the whole mix (src/core/mixdown.ts `masterPlan`). `format` is
     /// "aac" or "lossless" (ALAC, for a mix that becomes a take of its own) in an .m4a, or "wav", 32-bit
     /// float, for stems.
-    AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double], from: Double, songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> [String: Any] in
-      try Self.exportMix(clips: clips, mix: mix, length: length, name: name, segments: segments, master: master, format: format, kWeights: kWeights, truePeak: truePeak, from: from, songReverb: songReverb, wholeMix: wholeMix)
+    AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], segments: [SegmentRecord], master: MasterRecord, songReverb: SongReverbRecord, wholeMix: WholeMixRecord, render: RenderRecord) throws -> [String: Any] in
+      try Self.exportMix(clips: clips, mix: mix, length: render.length, name: render.name, segments: segments, master: master, format: render.format, kWeights: render.kWeights, truePeak: render.truePeak, from: render.from, songReverb: songReverb, wholeMix: wholeMix)
     }
 
     /// The same mix measured without writing it: its loudest sample and loudness, for `masterPlan`.
-    AsyncFunction("measure") { (clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord], master: MasterRecord, kWeights: [Double], truePeak: [Double], from: Double, songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> [String: Any] in
-      let meter = LoudnessMeter(kWeights: kWeights, truePeak: truePeak, rate: Self.exportRate)
-      try Self.renderMix(clips: clips, mix: mix, length: length, segments: segments, master: master, from: from, songReverb: songReverb, wholeMix: wholeMix) { meter.add($0) }
+    AsyncFunction("measure") { (clips: [ClipRecord], mix: [MixRecord], segments: [SegmentRecord], master: MasterRecord, songReverb: SongReverbRecord, wholeMix: WholeMixRecord, render: RenderRecord) throws -> [String: Any] in
+      let meter = LoudnessMeter(kWeights: render.kWeights, truePeak: render.truePeak, rate: Self.exportRate)
+      try Self.renderMix(clips: clips, mix: mix, length: render.length, segments: segments, master: master, from: render.from, songReverb: songReverb, wholeMix: wholeMix) { meter.add($0) }
       return meter.report
     }
 
@@ -1403,8 +1428,11 @@ public class SongAudioModule: Module {
     /// Stops. Returns the recording if one was going (or one ended by itself since): its temporary path,
     /// length, the timeline time its first sample arrived, and the delays iOS reports. Null otherwise.
     AsyncFunction("stop") { () -> [String: Any]? in
-      let result = self.stopTransport() ?? self.finished
-      self.finished = nil
+      // A recording that just ended comes first; one that ended earlier and wasn't collected (it ended
+      // by itself, or another `load` or start ended it) waits its turn in `finished`.
+      let live = self.stopTransport()
+      let result = live ?? self.finished
+      if live == nil { self.finished = nil }
       // The tuner still needs the session (Escape calls this even with nothing playing).
       if !self.tuning {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -1499,7 +1527,8 @@ public class SongAudioModule: Module {
 
   /// Replaces the arrangement (`load`); the group is left once every track's plugins are open or failed.
   private func load(clips: [ClipRecord], mix: [MixRecord], songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> DispatchGroup {
-    stopTransport()
+    // A recording still going when something else takes the engine is kept for the next `stop`, never dropped.
+    if let result = stopTransport() { finished = result }
     for c in self.clips {
       engine.detach(c.player)
       if let stage = c.stage { engine.detach(stage) }
@@ -1713,11 +1742,16 @@ public class SongAudioModule: Module {
   }
 
   private func startTransport(startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord], recordTo base: String?, monitor: Bool, monitorTrack: String = "") throws {
-    stopTransport()
+    // As in `load`: a recording still going is kept for the next `stop`.
+    if let result = stopTransport() { finished = result }
     // The tuner's tap is on the same input bus a recording uses.
     stopTuner()
-    finished = nil
     try activateSession()
+    // A start that throws part way (the engine won't start, a clip's file won't read) leaves nothing
+    // behind: the input tap off, the recording's file closed, the players stopped. A tap left on the
+    // input bus makes the next installTap there raise an exception.
+    var started = false
+    defer { if !started { stopTransport() } }
     prepareClicks()
 
     if let base = base {
@@ -1762,6 +1796,7 @@ public class SongAudioModule: Module {
     self.startHost = host
     self.startAt = startAt
     self.running = true
+    started = true
     for (player, _, _, _) in clips { player.play(at: when) }
     clickPlayer.play(at: when)
     startMeters()

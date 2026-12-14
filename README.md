@@ -166,6 +166,10 @@ synth.
 - **Hear yourself** in wired headphones while recording, when that's on in Settings.
 - **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start
   a song with or add to one as a take.
+- **Import audio**: the song list's Import audio button picks one or more audio files from Files (a
+  GarageBand song exported with Share, then Song to Files, or its tracks one by one) and lists them
+  under "From other apps". A song's Takes tab has Add audio files, which adds each file to that song as
+  a take. GarageBand projects themselves can't be opened.
 - **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read with the chords over
   the words, and transposed a half step at a time. With a capo, chords can show as the shapes played;
   they can also show as numbers in the key. The line being written shows its syllable count and
@@ -268,5 +272,6 @@ npm install --prefix mcp
 claude mcp add tinpan -- /path/to/songbook/mcp/node_modules/.bin/tsx /path/to/songbook/mcp/src/server.ts
 ```
 
-It reads `~/Library/Mobile Documents/iCloud~com~fdsimms~tinpan/Documents/Songs`; set `TINPAN_SONGS` to
+It reads `~/Library/Mobile Documents/iCloud~com~fdsimms~tinpan/Documents` ("Tinpan" in iCloud Drive), and
+stops with a message when that folder isn't there; set `TINPAN_SONGS` to
 use another folder. Changes reach the phone at its next iCloud sync.

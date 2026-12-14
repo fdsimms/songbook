@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nativeSaturation, OVERSAMPLE_TAPS, parseSaturation, saturate, saturateSample, SATURATION_DELAY, saturationDrive } from '../../src/core/saturation';
+import { makeUp, MATCHED_LEVEL, nativeSaturation, OVERSAMPLE_TAPS, parseSaturation, saturate, saturateSample, SATURATION_DELAY, saturationDrive } from '../../src/core/saturation';
 
 const RATE = 44100;
 
@@ -47,11 +47,20 @@ describe('nativeSaturation and parseSaturation', () => {
 });
 
 describe('saturateSample', () => {
-  it('leaves silence silent and quiet sound as loud as it was', () => {
+  it('leaves silence silent, and a sound at the matched level as loud as it was', () => {
     for (const gain of [0.5, 2, 8]) {
       expect(saturateSample(0, gain)).toBeCloseTo(0, 12);
-      expect(saturateSample(0.0001, gain) / 0.0001).toBeCloseTo(1, 3);
+      expect(saturateSample(MATCHED_LEVEL, gain)).toBeCloseTo(MATCHED_LEVEL, 12);
     }
+  });
+
+  it('turns quiet sound up by the make-up, which grows with the drive and is next to nothing at the least', () => {
+    for (const gain of [0.5, 2, 8]) expect(saturateSample(0.0001, gain) / 0.0001).toBeCloseTo(makeUp(gain), 3);
+    expect(makeUp(Math.pow(10, saturationDrive(0) / 20))).toBeCloseTo(1, 1);
+    expect(makeUp(2)).toBeGreaterThan(1);
+    expect(makeUp(8)).toBeGreaterThan(makeUp(2));
+    // At full drive, about 3 dB: enough to keep the track as loud, not a boost of its own.
+    expect(20 * Math.log10(makeUp(Math.pow(10, saturationDrive(1) / 20)))).toBeLessThan(4);
   });
 
   it('rounds off loud moments, more with more drive', () => {
@@ -63,14 +72,28 @@ describe('saturateSample', () => {
 
   it('never goes past what the curve can reach, however hot', () => {
     for (const x of [1, 4, 100, -1, -100]) expect(Math.abs(saturateSample(x, 1))).toBeLessThan(2.1);
+    // With the make-up, the hottest input still stays under full scale at every drive.
+    for (const amount of [0, 0.4, 1]) expect(Math.abs(saturateSample(100, Math.pow(10, saturationDrive(amount) / 20)))).toBeLessThan(2.1);
   });
 });
 
 describe('saturate', () => {
-  it('keeps a quiet sine as it was', () => {
+  it('turns a quiet sine up by the make-up and nothing else', () => {
     const quiet = sine(220, 0.01);
     const [out] = saturate([quiet], RATE, 18);
-    expect(partial(out, 220)).toBeCloseTo(0.01, 3);
+    expect(partial(out, 220)).toBeCloseTo(0.01 * makeUp(Math.pow(10, 18 / 20)), 3);
+  });
+
+  it('keeps a part about as loud however far Amount goes', () => {
+    // A sine whose average level (RMS) is the matched one.
+    const part = sine(220, MATCHED_LEVEL * Math.SQRT2);
+    const rms = (x: Float32Array) => Math.sqrt(x.reduce((sum, v) => sum + v * v, 0) / x.length);
+    for (const amount of [0, 0.4, 1]) {
+      const [out] = saturate([part], RATE, saturationDrive(amount));
+      // Within 1.5 dB of what went in. Without the make-up it was over 3 dB down at full.
+      const change = 20 * Math.log10(rms(out) / rms(part));
+      expect(Math.abs(change)).toBeLessThan(1.5);
+    }
   });
 
   it('takes the edge off loud peaks', () => {

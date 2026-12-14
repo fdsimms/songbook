@@ -14,6 +14,7 @@ import {
   removeLinePoint,
   sendHeard,
   sendLineOf,
+  shownLineKind,
   switchValueLine,
   valueAtHeight,
   withLine,
@@ -89,6 +90,17 @@ describe('lineKindsOf', () => {
   it("offers a line for each effect that's on, in the order their panels come", () => {
     const effects = { ...DEFAULT_EFFECTS, filter: { ...DEFAULT_EFFECTS.filter, on: true }, reverb: { ...DEFAULT_EFFECTS.reverb, on: true }, eq: { ...DEFAULT_EFFECTS.eq, on: true } };
     expect(lineKindsOf(track({ effects }))).toEqual(['volume', 'pan', 'send', 'echoSend', 'reverb', 'filter']);
+  });
+});
+
+describe('shownLineKind', () => {
+  it('keeps the picked kind where the track has it', () => {
+    expect(shownLineKind(track(), 'send')).toBe('send');
+  });
+  it("falls back to volume on a track that hasn't that line", () => {
+    // The pick is kept when another track is opened: a reference has no send, and reverb is off here.
+    expect(shownLineKind(track({ reference: true }), 'send')).toBe('volume');
+    expect(shownLineKind(track(), 'reverb')).toBe('volume');
   });
 });
 

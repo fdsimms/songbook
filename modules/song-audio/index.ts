@@ -77,6 +77,28 @@ export interface NativeSegment {
 
 export type ExportFormat = 'aac' | 'lossless' | 'wav';
 
+/**
+ * What `export` and `measure` render, apart from the arguments of their own (SongAudioModule.swift's
+ * `RenderRecord`). One object, because a native function takes ten arguments at most and rejects a call
+ * with more (tests/nativeArguments.test.ts).
+ */
+export interface RenderOptions {
+  /** Seconds to render. */
+  length: number;
+  /** The song time the mix starts at (a section's start, the first merged clip's), so filter sweeps and volume lines are where they are in the song. */
+  from: number;
+  /** src/core/loudness.ts `kWeightingList` at `EXPORT_RATE`. */
+  kWeights: number[];
+  /** Its `truePeakFilter`; empty to skip the true peak, which is then the sample peak. */
+  truePeak: number[];
+}
+
+/** The file `export` writes: `<temp>/Exports/<name>`, as AAC or ALAC in an .m4a, or 32-bit float WAV (stems, which can't clip). */
+export interface ExportFile {
+  name: string;
+  format: ExportFormat;
+}
+
 /** The rate every mix is rendered at: SongAudioModule.swift's `exportRate`. Change one, change the other. */
 export const EXPORT_RATE = 48000;
 
@@ -143,38 +165,26 @@ export interface SongAudioNative {
   /**
    * Mixes the segments of the clips into `<temp>/Exports/<name>` and returns its path, with what was
    * written measured (`measure`). `master` is the gain and limiter on the whole mix (src/core/mixdown.ts
-   * `masterPlan`). `format`: AAC or ALAC in an .m4a, or 32-bit float WAV (stems, which can't clip).
-   * `kWeights` is src/core/loudness.ts `kWeightingList` at `EXPORT_RATE`; `truePeak` is its
-   * `truePeakFilter` (empty to skip the true peak, which is then the sample peak). `from` is the song
-   * time the mix starts at (a section's start, the first merged clip's), so filter sweeps and volume
-   * lines are where they are in the song. `songReverb` and `wholeMix` as for `load`.
+   * `masterPlan`), `songReverb` and `wholeMix` are as for `load`, and `render` is the rest (`RenderOptions`).
    */
   export(
     clips: NativeClip[],
     mix: NativeMix[],
-    length: number,
-    name: string,
     segments: NativeSegment[],
     master: MasterPlan,
-    format: ExportFormat,
-    kWeights: number[],
-    truePeak: number[],
-    from: number,
     songReverb: NativeSongReverb,
     wholeMix: NativeWholeMix,
+    render: RenderOptions & ExportFile,
   ): Promise<MixMeasure & { path: string }>;
   /** The same mix measured without writing it: its loudest sample and true peak (over 1 where it would clip), and its 100 ms K-weighted mean squares. */
   measure(
     clips: NativeClip[],
     mix: NativeMix[],
-    length: number,
     segments: NativeSegment[],
     master: MasterPlan,
-    kWeights: number[],
-    truePeak: number[],
-    from: number,
     songReverb: NativeSongReverb,
     wholeMix: NativeWholeMix,
+    render: RenderOptions,
   ): Promise<MixMeasure>;
   /** Whether this is the app running on a Mac (as an iPad app), for "on this Mac". */
   onMac(): boolean;
