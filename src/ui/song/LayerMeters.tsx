@@ -2,7 +2,7 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import { tooLoud } from '../../core/levels';
 import { meterFill, meterOver, type MeterState } from '../../core/meters';
-import { useMixMeter, useTrackMeter } from '../../state/meters';
+import { useMixMeter } from '../../state/meters';
 import { size, space, useColors, weight } from '../theme';
 
 /** A meter's bar and its peak mark, filling its parent. */
@@ -16,23 +16,6 @@ function Bar({ meter, color }: { meter: MeterState; color: string }) {
       <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${fill * 100}%`, backgroundColor: tooLoud(meter.level) ? c.record : color }} />
       {peak > 0 ? <View style={{ position: 'absolute', top: 0, bottom: 0, width: 2, left: `${peak * 100}%`, marginLeft: -2, backgroundColor: over ? c.record : c.inkSoft }} /> : null}
     </>
-  );
-}
-
-/** How loud a track is playing, along the bottom of its header, while the song plays. */
-export function TrackMeter({ trackId, color }: { trackId: string; color: string }) {
-  const c = useColors();
-  const meter = useTrackMeter(trackId);
-  if (!meter) return null;
-  return (
-    <View
-      accessible={false}
-      importantForAccessibility="no-hide-descendants"
-      pointerEvents="none"
-      style={{ position: 'absolute', left: 12, right: 10, bottom: 5, height: 4, borderRadius: 2, backgroundColor: c.fill, overflow: 'hidden' }}
-    >
-      <Bar meter={meter} color={color} />
-    </View>
   );
 }
 

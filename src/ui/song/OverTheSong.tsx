@@ -15,6 +15,7 @@ import {
   removeLinePoint,
   sendLabel,
   shownLineKind,
+  snapPan,
   switchValueLine,
   valueAtHeight,
   withLine,
@@ -209,7 +210,7 @@ export function PanSlider({ track, edit }: { track: Track; edit: Edit }) {
       <Slider label="Left and right" value={pan} min={-1} max={1} disabled={follows} onChange={setPan}
         onDone={(v) => {
           // Close to the middle is the middle, on the slider too.
-          const snapped = Math.abs(v) < 0.05 ? 0 : v;
+          const snapped = snapPan(v);
           setPan(snapped);
           edit({ pan: snapped });
         }}
