@@ -41,7 +41,13 @@ function columnsFor(n: number): number {
 export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode; progress: EarProgress; onAnswer: (mode: EarMode, step: number, right: boolean) => boolean; onSteps: () => void }) {
   const c = useColors();
   const key = useRef<{ tonic: number; asked: number }>({ tonic: nextKey(Math.random, null), asked: 0 });
-  const [q, setQ] = useState<Question>(() => makeQuestion(mode, progress.steps[mode].step, key.current.tonic, Math.random));
+  /** What the last questions asked, so every button on the step gets played (`makeQuestion`). */
+  const recent = useRef<string[]>([]);
+  const [q, setQ] = useState<Question>(() => {
+    const first = makeQuestion(mode, progress.steps[mode].step, key.current.tonic, Math.random, [], []);
+    recent.current = [...first.answer];
+    return first;
+  });
   const [picked, setPicked] = useState<string[]>([]);
   const [checked, setChecked] = useState(false);
   /** The question an answer has been counted for. */
@@ -64,7 +70,8 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
       k.tonic = nextKey(Math.random, k.tonic);
       k.asked = 0;
     }
-    const made = makeQuestion(mode, progress.steps[mode].step, k.tonic, Math.random, q.answer);
+    const made = makeQuestion(mode, progress.steps[mode].step, k.tonic, Math.random, q.answer, recent.current);
+    recent.current = [...recent.current, ...made.answer].slice(-24);
     setQ(made);
     setPicked([]);
     setChecked(false);

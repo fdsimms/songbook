@@ -247,14 +247,19 @@ export function nextKey(rand: Random, previous: number | null): number {
 /**
  * A question for `step` of `mode` in the key of `tonic`. No note or chord follows itself, and a
  * one-answer question doesn't ask the same as `previous` (the last question's answer) when it can help it.
+ * `recent` is what the last questions asked, newest last: a note or chord not among the last few
+ * comes up before one that was, so a step's buttons all get played within a few questions and
+ * pure luck can't leave one out of a whole run.
  */
-export function makeQuestion(mode: EarMode, step: number, tonic: number, rand: Random, previous: readonly string[] = []): Question {
+export function makeQuestion(mode: EarMode, step: number, tonic: number, rand: Random, previous: readonly string[], recent: readonly string[]): Question {
   const s = stepsOf(mode)[clampStep(mode, step)];
   const answer: string[] = [];
   for (let i = 0; i < s.length; i++) {
     const before = i > 0 ? answer[i - 1] : s.length === 1 ? previous[previous.length - 1] : undefined;
     const options = s.choices.filter((c) => c !== before);
-    answer.push(pick(options.length ? options : s.choices, rand));
+    const heard = new Set([...recent, ...answer].slice(-(s.choices.length - 1)));
+    const fresh = options.filter((c) => !heard.has(c));
+    answer.push(pick(fresh.length ? fresh : options.length ? options : s.choices, rand));
   }
   const base = tonicMidi(tonic);
   const midis: number[] = [];
