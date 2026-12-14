@@ -6,6 +6,7 @@ import { pcmToBase64 } from '../core/pcm';
 import { OUTPUT_RATE } from '../core/synth';
 import type { Song } from '../core/types';
 import type { Storage } from './storage';
+import { beginJob, type RunningJob } from './jobs';
 import { statusStore } from './statusStore';
 import type { Change } from './useSong';
 
@@ -92,13 +93,18 @@ export function useDrums(song: Song | null, change: Change, storage: Storage | n
         const track = now?.tracks.find((t) => t.id === trackId);
         const plan = now && track ? drumPlan(now, track) : null;
         if (!now || !plan || plan.key !== key) continue;
+        let job: RunningJob | null = null;
         try {
           let file = await storage.library.findDrums(now.id, plan.key);
           if (!file) {
             setStatus(trackId, { making: true });
+            job = beginJob({ kind: 'drums', songId: now.id, songTitle: now.title, takeId: null, target: track?.name ?? '', tab: 'layers', stoppable: false });
             file = await make(now.id, plan);
           }
-          if (!file) return setStatus(trackId, null);
+          if (!file) {
+            job?.cancel();
+            return setStatus(trackId, null);
+          }
           present.current.add(plan.key);
           const made = file;
           change(
@@ -112,8 +118,10 @@ export function useDrums(song: Song | null, change: Change, storage: Storage | n
             },
             { now: true, history: false },
           );
+          job?.finish();
           setStatus(trackId, null);
         } catch (e) {
+          job?.fail(errorDetail(e));
           setStatus(trackId, { making: false, failed: errorDetail(e) });
         }
       }

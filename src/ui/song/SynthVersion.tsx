@@ -10,6 +10,8 @@ import { PEAK_BUCKET } from '../../state/peaks';
 import type { Storage } from '../../state/storage';
 import { makePad, makeSynthVersion, synthRefusal, type MakeResult } from '../../state/synth';
 import { makeCleanedVersion } from '../../state/clean';
+import { jobTitle, runningOnTake, type JobKind } from '../../core/jobs';
+import { beginJob, stopJob, useJobs } from '../../state/jobs';
 import { makeTunedVersion, tuneUnavailable } from '../../state/tune';
 import { tuneRefusal, tunedTakeName, tunedVersionStart } from '../../core/tune';
 import { CleanedVersionForm } from './CleanUp';
@@ -34,11 +36,10 @@ type State =
   | { kind: 'pad'; at: number; length: number }
   | { kind: 'tune'; settings: TuneSettings }
   | { kind: 'clean'; settings: CleanSettings; humSet: boolean }
-  | { kind: 'busy'; what: What; done: number }
   | { kind: 'made'; take: Take; what: What; layered: boolean }
   | { kind: 'failed'; what: What; reason: string };
 
-const MAKING: Record<What, string> = { synth: 'Making the synth version', pad: 'Making the pad', tune: 'Making the tuned version', clean: 'Making the cleaned version' };
+const MAKES: readonly JobKind[] = ['synth', 'pad', 'tune', 'clean'];
 const COULDNT: Record<What, string> = {
   synth: "Couldn't make the synth version.",
   pad: "Couldn't make the pad.",
@@ -69,29 +70,32 @@ export function SynthVersion({
 }) {
   const c = useColors();
   const [state, setState] = useState<State>({ kind: 'idle' });
-  const stop = useRef(false);
   const live = useRef(true);
   useEffect(
     () => () => {
       // Closing the take (or the song) doesn't stop the work: the new take is still added when it's done,
-      // through `change`, which saves the song as it is then. Only Stop cancels.
+      // through `change`, which saves the song as it is then. Only Stop cancels. What's running is on the
+      // jobs list (src/state/jobs.ts), so the take shows it again when it's opened.
       live.current = false;
     },
     [],
   );
+  const running = runningOnTake(useJobs(), song.id, take.id, MAKES);
   const setClean = useCallback((settings: CleanSettings, humSet: boolean) => setState({ kind: 'clean', settings, humSet }), []);
   const lengths = padLengths(song.bpm, song.beatsPerBar);
   const lastStart = Math.max(0, take.duration - PAD_SOURCE_SECONDS);
 
   async function run(what: What, work: (progress: { onProgress(d: number): void; cancelled(): boolean }) => Promise<MakeResult>) {
     if (!storage) return;
-    stop.current = false;
-    setState({ kind: 'busy', what, done: 0 });
-    const result = await work({ onProgress: (done) => live.current && setState({ kind: 'busy', what, done }), cancelled: () => stop.current });
+    const job = beginJob({ kind: what, songId: song.id, songTitle: song.title, takeId: take.id, target: take.name, tab: 'takes', stoppable: true });
+    setState({ kind: 'idle' });
+    const result = await work({ onProgress: job.progress, cancelled: job.stopped });
     if (result.ok) {
       // Added to the song as it is now, whatever changed while this was being made.
       change((s) => addTake(s, result.take, new Date()), { now: true, history: false });
-    }
+      job.finish();
+    } else if ('cancelled' in result) job.cancel();
+    else job.fail(result.reason);
     if (!live.current) return;
     if (result.ok) setState({ kind: 'made', take: result.take, what, layered: false });
     else if ('cancelled' in result) setState({ kind: 'idle' });
@@ -191,12 +195,12 @@ export function SynthVersion({
     );
   }
 
-  if (state.kind === 'busy') {
+  if (running) {
     return (
       <View style={{ gap: space.sm }}>
-        <Button title={MAKING[state.what]} busy disabled onPress={() => undefined} />
-        <Body soft>{Math.round(state.done * 100)}% done</Body>
-        <Button title="Stop" kind="ghost" onPress={() => (stop.current = true)} />
+        <Button title={jobTitle(running)} busy disabled onPress={() => undefined} />
+        {running.done !== null ? <Body soft>{Math.round(running.done * 100)}% done</Body> : null}
+        <Button title="Stop" kind="ghost" onPress={() => stopJob(running.id)} />
       </View>
     );
   }

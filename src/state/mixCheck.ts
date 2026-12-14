@@ -2,7 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { EXPORT_RATE, SongAudio } from '../../modules/song-audio';
 import { stillCleaning } from '../core/clean';
 import { withoutReference } from '../core/cover';
-import { failureText } from '../core/failure';
+import { errorDetail, failureText } from '../core/failure';
 import { kWeightingList, truePeakFilter } from '../core/loudness';
 import { songSegments, withFades } from '../core/loop';
 import { addHeard, checkMix, checkReads, clippedPlaces, mixCheckKey, nothingHeard, type Heard, type MixCheckResult, type TrackHeard } from '../core/mixCheck';
@@ -16,6 +16,7 @@ import type { Settings, Song } from '../core/types';
 import { trackGain } from '../core/volume';
 import { nativeWholeMix } from '../core/wholeMix';
 import { demoMixCheck } from './demo';
+import { beginJob } from './jobs';
 import { duckLevels } from './levels';
 import { PEAK_BUCKET, readPeaks } from './peaks';
 import { engineMix, ensurePluginStates, lateFor } from './plugins';
@@ -70,14 +71,21 @@ export async function startMixCheck(full: Song, storage: Storage, settings: Pick
   if (!SongAudio) return set(full.id, { kind: 'done', results: demoMixCheck(full), key: mixCheckKey(full), at: new Date() });
   stops.delete(full.id);
   const key = mixCheckKey(full);
+  // On the jobs list too (src/state/jobs.ts), where Stop works as it does on the panel.
+  const job = beginJob({ kind: 'mixCheck', songId: full.id, songTitle: full.title, takeId: null, target: '', tab: 'layers', stoppable: true });
   try {
     const results = await check(full, storage, settings, (step, done, of) => {
-      if (stops.has(full.id)) throw new Stopped();
+      if (stops.has(full.id) || job.stopped()) throw new Stopped();
       set(full.id, { kind: 'checking', step, done, of });
+      job.progress(done / of);
     });
     set(full.id, typeof results === 'string' ? { kind: 'failed', reason: results } : { kind: 'done', results, key, at: new Date() });
+    if (typeof results === 'string') job.fail(results);
+    else job.finish();
   } catch (e) {
     set(full.id, e instanceof Stopped ? IDLE : { kind: 'failed', reason: failureText("Couldn't check the mix.", e) });
+    if (e instanceof Stopped) job.cancel();
+    else job.fail(errorDetail(e));
   } finally {
     stops.delete(full.id);
   }

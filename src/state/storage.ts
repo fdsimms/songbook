@@ -1,7 +1,8 @@
 import { SongFiles } from '../../modules/song-files';
 import { DEFAULT_SETTINGS, Library, MemoryFiles, join, moveSongs, parseSettings, type Files } from '../core/library';
 import { SETLISTS } from '../core/setlist';
-import { demoAlbum, demoCover, demoIdea, demoScraps, demoSetlist, demoSong } from './demo';
+import { demoActivity, demoAlbum, demoCover, demoIdea, demoScraps, demoSetlist, demoSong } from './demo';
+import { serializeJobs } from '../core/jobs';
 import type { Settings } from '../core/types';
 
 /**
@@ -53,6 +54,7 @@ async function memoryFiles(): Promise<MemoryFiles> {
     const idea = demoIdea(now);
     const cover = demoCover(now);
     for (const s of [song, idea, cover]) await webFiles.writeText(join('/songs', s.id, 'song.json'), JSON.stringify(s));
+    await webFiles.writeText('/activity.json', serializeJobs(demoActivity(now, song)));
     const setlist = demoSetlist(now, [song.id, idea.id]);
     await webFiles.writeText(join('/songs', SETLISTS, `${setlist.id}.json`), JSON.stringify(setlist));
     const library = new Library(webFiles, '/songs');
@@ -137,6 +139,19 @@ export async function loadSettings(): Promise<Settings> {
   if (!native) return webSettings;
   const f = await nativeFolders();
   return parseSettings(await native.readText(join(f.local, 'settings.json')));
+}
+
+/** The Activity entries kept on this device (src/core/jobs.ts), as text; null when there are none yet. */
+export async function loadActivity(): Promise<string | null> {
+  if (!native) return (await memoryFiles()).readText('/activity.json');
+  const f = await nativeFolders();
+  return native.readText(join(f.local, 'activity.json'));
+}
+
+export async function saveActivity(text: string): Promise<void> {
+  if (!native) return (await memoryFiles()).writeText('/activity.json', text);
+  const f = await nativeFolders();
+  await native.writeText(join(f.local, 'activity.json'), text);
 }
 
 export async function saveSettings(settings: Settings): Promise<void> {

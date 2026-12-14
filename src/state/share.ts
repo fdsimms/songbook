@@ -16,6 +16,7 @@ import { stillTuning } from '../core/tune';
 import type { Section, Settings, Song, Take } from '../core/types';
 import { duckLevels } from './levels';
 import { engineMix, ensurePluginStates, lateFor } from './plugins';
+import { withJob } from './jobs';
 import type { Storage } from './storage';
 
 /**
@@ -74,7 +75,11 @@ async function shareRendered(
 }
 
 /** Mixes the song as it sounds now (mute and solo included) and opens the share sheet with it (`shareRendered`). */
-export async function shareMix(full: Song, storage: Storage, settings: Pick<Settings, 'mixLoudness' | 'mixLossless'>): Promise<MixShareResult> {
+export function shareMix(full: Song, storage: Storage, settings: Pick<Settings, 'mixLoudness' | 'mixLossless'>): Promise<MixShareResult> {
+  return withJob({ kind: 'shareMix', songId: full.id, songTitle: full.title, takeId: null, target: '', tab: 'layers' }, () => mixForSharing(full, storage, settings));
+}
+
+async function mixForSharing(full: Song, storage: Storage, settings: Pick<Settings, 'mixLoudness' | 'mixLossless'>): Promise<MixShareResult> {
   const song = withoutReference(full);
   if (!SongAudio) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
   const tuning = stillCleaning(song) ?? stillTuning(song);
@@ -101,7 +106,11 @@ export async function shareMix(full: Song, storage: Storage, settings: Pick<Sett
  * dundundun, it becomes an alarm sound. `label` is the section's name as Share showed it
  * (`sectionLabels`). At the loudness picked for the mix, as AAC.
  */
-export async function shareSection(full: Song, section: Section, label: string, storage: Storage, settings: Pick<Settings, 'mixLoudness'>): Promise<MixShareResult> {
+export function shareSection(full: Song, section: Section, label: string, storage: Storage, settings: Pick<Settings, 'mixLoudness'>): Promise<MixShareResult> {
+  return withJob({ kind: 'shareClip', songId: full.id, songTitle: full.title, takeId: null, target: label, tab: 'layers' }, () => clipForSharing(full, section, label, storage, settings));
+}
+
+async function clipForSharing(full: Song, section: Section, label: string, storage: Storage, settings: Pick<Settings, 'mixLoudness'>): Promise<MixShareResult> {
   const song = withoutReference(full);
   if (!SongAudio) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
   const tuning = stillCleaning(song) ?? stillTuning(song);
@@ -125,7 +134,11 @@ export async function shareSection(full: Song, section: Section, label: string, 
  * Each track or group in `trackIds` as a file of its own (src/core/mixdown.ts `stemsPlan`), all from the song's
  * start, opened together in one share sheet.
  */
-export async function shareStems(full: Song, storage: Storage, trackIds: readonly string[], sound: StemSound): Promise<ShareResult> {
+export function shareStems(full: Song, storage: Storage, trackIds: readonly string[], sound: StemSound): Promise<ShareResult> {
+  return withJob({ kind: 'shareTracks', songId: full.id, songTitle: full.title, takeId: null, target: '', tab: 'layers' }, () => stemsForSharing(full, storage, trackIds, sound));
+}
+
+async function stemsForSharing(full: Song, storage: Storage, trackIds: readonly string[], sound: StemSound): Promise<ShareResult> {
   const song = withoutReference(full);
   const engine = SongAudio;
   const files = SongFiles;

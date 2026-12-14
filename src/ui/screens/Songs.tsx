@@ -15,7 +15,10 @@ import { InboxCard } from '../InboxCard';
 import { skippedMessage, splitPicked } from '../../core/pickedAudio';
 import { canPickAudioFiles, importToInbox, pickAudioFiles } from '../../state/pickAudio';
 import { LatestSongCard } from '../LatestSongCard';
+import { ActivityBar } from '../ActivityBar';
 import { NowPlayingBar } from '../NowPlayingBar';
+import { runningJobs, unreadCount } from '../../core/jobs';
+import { useJobs } from '../../state/jobs';
 import { songSource, useNowPlaying } from '../../state/nowPlaying';
 import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { initialOf, SongTile } from '../SongTile';
@@ -63,6 +66,8 @@ export function Songs() {
   const focused = useIsFocused();
   // A song still playing from its closed screen has its bar above the two buttons.
   const carried = !!useNowPlaying()?.carried;
+  const jobs = useJobs();
+  const working = runningJobs(jobs).length > 0;
   // An iPad or a Mac window: two columns of songs, the newest across both, and labeled buttons at the top.
   const roomy = useRoomy();
   const listWidth = useContentMax(roomy ? 880 : COLUMN.list);
@@ -160,6 +165,7 @@ export function Songs() {
           fallback="⇅"
           items={(Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ title: SORT_LABEL[by], disabled: settings.songSort === by, onPress: () => void updateSettings({ songSort: by }) }))}
         />
+        {jobs.length > 0 ? <HeaderButton icon="bell" label="Activity" text={roomy ? 'Activity' : undefined} badge={unreadCount(jobs)} onPress={() => router.push('/activity')} fallback="🔔" /> : null}
         <HeaderButton icon="music.note.list" label="Albums and setlists" text={roomy ? 'Albums' : undefined} onPress={() => router.push('/setlists')} fallback="☰" />
         <HeaderButton icon="tray.full" label="Scraps" text={roomy ? 'Scraps' : undefined} onPress={() => router.push('/scraps')} fallback="▤" />
         <HeaderButton icon="ear" label="Ear training" text={roomy ? 'Ear training' : undefined} onPress={() => router.push('/ear')} fallback="♫" />
@@ -173,7 +179,7 @@ export function Songs() {
         data={rest}
         keyExtractor={(m) => m.song.id}
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 + (carried ? 72 : 0) + insets.bottom, gap: roomy ? space.md : space.sm, maxWidth: listWidth, width: '100%', alignSelf: 'center' }}
+        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 + (carried ? 72 : 0) + (working ? 72 : 0) + insets.bottom, gap: roomy ? space.md : space.sm, maxWidth: listWidth, width: '100%', alignSelf: 'center' }}
         ListHeaderComponent={
           <View style={{ gap: space.md, paddingTop: space.xs, paddingBottom: space.sm }}>
             <BigTitle large>Songs</BigTitle>
@@ -217,9 +223,10 @@ export function Songs() {
           gap: space.md,
         }}
       >
-        {carried ? (
-          <View style={{ maxWidth: barWidth, width: '100%', alignSelf: 'center' }}>
-            <NowPlayingBar />
+        {working || carried ? (
+          <View style={{ maxWidth: barWidth, width: '100%', alignSelf: 'center', gap: space.sm }}>
+            {working ? <ActivityBar /> : null}
+            {carried ? <NowPlayingBar /> : null}
           </View>
         ) : null}
         <View style={{ flexDirection: 'row', gap: space.md, maxWidth: barWidth, width: '100%', alignSelf: 'center' }}>
