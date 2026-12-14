@@ -88,6 +88,7 @@ export function LayersPane({
   storage,
   settings,
   updateSettings,
+  onClipSelected,
 }: {
   song: Song;
   change: Change;
@@ -95,6 +96,8 @@ export function LayersPane({
   storage: Storage | null;
   settings: Settings;
   updateSettings(changes: Partial<Settings>): Promise<void>;
+  /** Told whether a clip is selected, so the screen can turn its swipe back off while the handles are in reach. */
+  onClipSelected(selected: boolean): void;
 }) {
   const c = useColors();
   const textScale = useTextScale();
@@ -148,6 +151,13 @@ export function LayersPane({
   }, [running, transport.position, pps, viewW]);
 
   const selectedClip = selection?.kind === 'clip' ? song.tracks.flatMap((t) => t.clips).find((cl) => cl.id === selection.id) ?? null : null;
+  // iOS decides on a swipe back as the finger lands, before a clip handle can ask for the touch, so the
+  // screen's swipe is switched off for as long as a clip (and so its handles) is selected.
+  const clipSelected = selectedClip !== null;
+  useEffect(() => {
+    onClipSelected(clipSelected);
+    return () => onClipSelected(false);
+  }, [clipSelected, onClipSelected]);
   const selectedTrack = selection?.kind === 'track' ? song.tracks.find((t) => t.id === selection.id) ?? null : null;
   const selectedSection = selection?.kind === 'section' ? song.sections.find((s) => s.id === selection.id) ?? null : null;
   useEffect(() => setPoint(null), [selectedTrack?.id]);
