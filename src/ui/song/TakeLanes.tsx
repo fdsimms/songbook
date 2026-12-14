@@ -9,6 +9,7 @@ import type { Transport } from '../../state/useTransport';
 import type { Change } from '../../state/useSong';
 import { Icon, IconButton, tap } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
+import { useScrollHold } from './ScrollHold';
 import { Waveform } from '../Waveform';
 
 /**
@@ -163,6 +164,8 @@ function LaneRow({
   const latest = useRef({ pps, locked, bpm: song.bpm, beatsPerBar: song.beatsPerBar, trackId: track.id, laneKey: lane.key, change });
   latest.current = { pps, locked, bpm: song.bpm, beatsPerBar: song.beatsPerBar, trackId: track.id, laneKey: lane.key, change };
   const down = useRef(0);
+  // A pick is a drag along the timeline, which is the way the timeline scrolls: it waits while a finger is on a lane.
+  const holdTimeline = useScrollHold('across');
 
   const responder = useMemo(
     () =>
@@ -172,19 +175,26 @@ function LaneRow({
         // A mostly up-and-down swipe is the page scrolling, not a pick.
         onPanResponderTerminationRequest: (_e, g) => Math.abs(g.dy) > Math.abs(g.dx),
         onPanResponderGrant: (e) => {
+          holdTimeline(true);
           down.current = e.nativeEvent.locationX / latest.current.pps;
           setPicking({ a: down.current, b: down.current });
         },
         onPanResponderMove: (_e, g) => setPicking({ a: down.current, b: down.current + g.dx / latest.current.pps }),
         onPanResponderRelease: (_e, g) => {
+          holdTimeline(false);
           setPicking(null);
+          // Lifted after going up or down the screen: that was a scroll in a page too short to move, not a pick.
+          if (Math.abs(g.dy) > Math.abs(g.dx) && Math.abs(g.dy) > 12) return;
           const { bpm, beatsPerBar, trackId, laneKey, change: apply } = latest.current;
           const { start, end } = pickedStretch(down.current, down.current + g.dx / latest.current.pps, bpm, beatsPerBar);
           const now = new Date();
           tap();
           apply((s) => compStretch(s, trackId, laneKey, start, end, () => newId(now), now), { now: true });
         },
-        onPanResponderTerminate: () => setPicking(null),
+        onPanResponderTerminate: () => {
+          holdTimeline(false);
+          setPicking(null);
+        },
       }),
     [],
   );

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
+import { mergeSetlist } from '../core/setlist';
 import type { Setlist } from '../core/types';
 import { useApp } from './AppState';
 import { useDocument } from './useDocument';
@@ -28,15 +29,17 @@ export function useSetlists(): { setlists: Setlist[] | null; reload(): Promise<v
 export function useSetlist(id: string | undefined): {
   setlist: Setlist | null;
   missing: boolean;
+  saveError: string | null;
   change(fn: (s: Setlist) => Setlist): void;
   /** Saves `setlist`'s changes, for leaving the screen. */
   flush(): Promise<void>;
 } {
   const { storage } = useApp();
-  const { doc, missing, change, flush } = useDocument<Setlist>(
+  const { doc, missing, saveError, change, flush } = useDocument<Setlist>(
     [storage, id],
     () => storage!.library.loadSetlist(id!),
     (setlist, base) => storage!.library.saveSetlist(setlist, base),
+    { failed: "Couldn't save the setlist.", merge: mergeSetlist },
   );
-  return { setlist: doc, missing, change, flush };
+  return { setlist: doc, missing, saveError, change, flush };
 }

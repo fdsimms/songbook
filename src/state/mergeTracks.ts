@@ -8,7 +8,7 @@ import type { Song } from '../core/types';
 import { NO_WHOLE_MIX } from '../core/wholeMix';
 import { duckLevels } from './levels';
 import type { ShareResult } from './share';
-import { engineMix, lateFor } from './plugins';
+import { engineMix, ensurePluginStates, lateFor } from './plugins';
 import type { Storage } from './storage';
 import type { Change } from './useSong';
 
@@ -27,13 +27,15 @@ export async function mergeTracks(song: Song, trackIds: readonly string[], stora
   const clips = plan.schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
   for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
   const mix = engineMix(song, plan.mix, storage);
+  await ensurePluginStates(mix, storage);
   const segments = await lateFor(mix, withFades(songSegments(plan.schedule), plan.schedule), clips);
   const k = kWeightingList(EXPORT_RATE);
   // Only the sample peak matters to a merge (`mergeGain`), so no true peak.
   // Not the whole mix: the merge becomes a track, which goes through it again when it plays.
-  const { peak } = await engine.measure(clips, mix, plan.length, segments, PLAIN_MASTER, k, [], plan.start, plan.songReverb, NO_WHOLE_MIX);
+  const render = { length: plan.length, from: plan.start, kWeights: k, truePeak: [] };
+  const { peak } = await engine.measure(clips, mix, segments, PLAIN_MASTER, plan.songReverb, NO_WHOLE_MIX, render);
   const master = { ...PLAIN_MASTER, gain: mergeGain(peak) };
-  const { path: temp } = await engine.export(clips, mix, plan.length, `merge-${Date.now()}`, segments, master, 'lossless', k, [], plan.start, plan.songReverb, NO_WHOLE_MIX);
+  const { path: temp } = await engine.export(clips, mix, segments, master, plan.songReverb, NO_WHOLE_MIX, { ...render, name: `merge-${Date.now()}`, format: 'lossless' });
   const duration = await engine.duration(temp);
   const name = mergedName(song.tracks.filter((t) => trackIds.includes(t.id)));
   const now = new Date();

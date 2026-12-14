@@ -69,6 +69,10 @@ describe('numbers', () => {
     expect(earChordNumber('Dsus4', G)).toBe('5');
     expect(earChordNumber('F', G)).toBe('b7');
     expect(earChordNumber('Bbm', G)).toBe('b3m');
+    // The real flat sign, and a key written out, read like the plain ones.
+    expect(earChordNumber('B♭m', G)).toBe('b3m');
+    expect(keyScale('A minor')).toBe('minor');
+    expect(keyScale('G major')).toBe('major');
     expect(earChordNumber('F#dim', G)).toBe('7dim');
     expect(earChordNumber('F#m7b5', G)).toBe('7dim');
     expect(earChordNumber('Verse', G)).toBeNull();
@@ -301,6 +305,23 @@ describe('progress', () => {
     expect(done.p.steps.notes.step).toBe(1);
     expect(recentScore(done.p, 'notes', 0)).toEqual({ right: TO_MOVE_ON, asked: RECENT });
     expect(recentScore(done.p, 'notes', 1)).toEqual({ right: 0, asked: 0 });
+  });
+
+  it('starts the count again for someone who goes back to a step', () => {
+    const all = Array.from({ length: RECENT }, () => true);
+    const passed = answered(NO_PROGRESS, all);
+    expect(passed.p.steps.notes.step).toBe(1);
+    const back = setStep(passed.p, 'notes', 0, at(60));
+    expect(recentScore(back, 'notes', 0)).toEqual({ right: 0, asked: 0 });
+    // The answers that passed it the first time don't pass it again at the first answer, right or wrong.
+    const wrong = recordAnswer(back, 'notes', 0, false, at(61), 'b1');
+    expect(wrong.movedOn).toBe(false);
+    expect(wrong.progress.steps.notes.step).toBe(0);
+    const right = recordAnswer(back, 'notes', 0, true, at(61), 'b2');
+    expect(right.movedOn).toBe(false);
+    expect(recentScore(right.progress, 'notes', 0)).toEqual({ right: 1, asked: 1 });
+    // A step that isn't the one it's on still shows how it went.
+    expect(recentScore(passed.p, 'notes', 0)).toEqual({ right: RECENT, asked: RECENT });
   });
 
   it("doesn't move on from a step that was picked over, or past the last", () => {

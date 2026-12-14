@@ -18,7 +18,7 @@ import { nativeWholeMix } from '../core/wholeMix';
 import { demoMixCheck } from './demo';
 import { duckLevels } from './levels';
 import { PEAK_BUCKET, readPeaks } from './peaks';
-import { engineMix, lateFor } from './plugins';
+import { engineMix, ensurePluginStates, lateFor } from './plugins';
 import type { Storage } from './storage';
 
 /**
@@ -122,8 +122,9 @@ async function check(
       const clips = stem.schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
       for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
       const mix = engineMix(song, stem.mix, storage);
+      await ensurePluginStates(mix, storage);
       const segments = await lateFor(mix, withFades(songSegments(stem.schedule), stem.schedule), clips);
-      const written = await engine.export(clips, mix, plan!.length, `Mix check ${i + 1}`, segments, PLAIN_MASTER, 'wav', k, [], 0, plan!.songReverb, plan!.wholeMix);
+      const written = await engine.export(clips, mix, segments, PLAIN_MASTER, plan!.songReverb, plan!.wholeMix, { length: plan!.length, from: 0, kWeights: k, truePeak: [], name: `Mix check ${i + 1}`, format: 'wav' });
       made.push(written.path);
       tracks.push({ track, heard: await hear(written.path, plan!.length) });
     }
@@ -134,8 +135,9 @@ async function check(
     for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
     const length = mixLength(song);
     const mix = engineMix(song, mixOf(song, levels), storage);
+    await ensurePluginStates(mix, storage);
     const segments = await lateFor(mix, withFades(songSegments(schedule), schedule), clips);
-    const written = await engine.export(clips, mix, length, 'Mix check', segments, PLAIN_MASTER, 'wav', k, truePeakFilter(), 0, nativeSongReverb(song), nativeWholeMix(song, 'mix'));
+    const written = await engine.export(clips, mix, segments, PLAIN_MASTER, nativeSongReverb(song), nativeWholeMix(song, 'mix'), { length, from: 0, kWeights: k, truePeak: truePeakFilter(), name: 'Mix check', format: 'wav' });
     made.push(written.path);
     const mixHeard = await hear(written.path, length);
     // How hard Share mix's limiter would work on this mix, measured untouched as Share mix measures it first.

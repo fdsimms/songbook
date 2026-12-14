@@ -52,7 +52,9 @@ enum PluginHost {
   /// A four-character code as iOS stores it.
   static func code(_ text: String) -> OSType {
     var value: OSType = 0
-    for byte in text.utf8.prefix(4) { value = (value << 8) | OSType(byte) }
+    // The same encoding `text` reads a code with, so one with a byte past ASCII comes back as it left.
+    let bytes = text.data(using: .macOSRoman).map { Array($0) } ?? Array(text.utf8)
+    for byte in bytes.prefix(4) { value = (value << 8) | OSType(byte) }
     return value
   }
 

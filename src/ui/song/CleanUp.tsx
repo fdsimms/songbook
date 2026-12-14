@@ -1,8 +1,9 @@
 import React, { useEffect } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
-import { HISS_HINTS, HISS_LABELS, HUM_HINT, HUM_OPTIONS, cleanOf, cleanRefusal, cleanedTakeName, cleansAnything, foundHumText, humLabel } from '../../core/clean';
+import { HISS_HINTS, HISS_LABELS, HUM_HINT, HUM_OPTIONS, cleanOf, cleanRefusal, cleanWork, cleanedAs, cleanedTakeName, cleansAnything, foundHumText, hissLeftText, humLabel, nothingToCleanText } from '../../core/clean';
 import type { CleanSettings, HumAt, Song, Take, Track, TrackClean } from '../../core/types';
-import { cleanUnavailable, useFoundHum } from '../../state/clean';
+import { CLEAN_ABOUT } from '../../core/trackPanel';
+import { cleanUnavailable, useHeard } from '../../state/clean';
 import type { Storage } from '../../state/storage';
 import { useCleanStatus } from '../../state/useClean';
 import { Body, Button, Chips } from '../kit';
@@ -12,14 +13,26 @@ import { Effect } from './EffectParts';
 /**
  * Clean up's settings (src/core/clean.ts): how much hiss to take out, and the hum's note, with what
  * was found in the recording's quiet parts once it's been listened to (`found`, undefined until then).
+ * `hissLeft` says which recordings have no quiet moment to learn the hiss from, so theirs stays.
  * On a track's effects (`TrackCleanUp`) and for a cleaned version of a take (SynthVersion.tsx).
  */
-export function CleanControls({ settings: s, found, onChange }: { settings: CleanSettings; found: HumAt | null | undefined; onChange: (s: CleanSettings) => void }) {
+export function CleanControls({
+  settings: s,
+  found,
+  hissLeft,
+  onChange,
+}: {
+  settings: CleanSettings;
+  found: HumAt | null | undefined;
+  hissLeft: string | null;
+  onChange: (s: CleanSettings) => void;
+}) {
   return (
     <View style={{ gap: space.md }}>
       <View style={{ gap: space.xs }}>
         <SubLabel>Hiss</SubLabel>
         <Chips options={HISS_LABELS.map((title, value) => ({ value, title }))} value={s.hiss} onPick={(hiss) => onChange({ ...s, hiss })} label={(l) => `Hiss: ${l}`} />
+        {s.hiss > 0 && hissLeft ? <Body>{hissLeft}</Body> : null}
         <Body soft>{HISS_HINTS[s.hiss]}</Body>
       </View>
       <View style={{ gap: space.xs }}>
@@ -41,13 +54,19 @@ function firstTakePath(song: Song, track: Track, storage: Storage | null): strin
 /** Clean up as the first of a track's effects, before pitch correction: its switch, its settings while on, and how the cleaning is going. */
 export function TrackCleanUp({ song, track, storage, onChange }: { song: Song; track: Track; storage: Storage | null; onChange: (clean: TrackClean) => void }) {
   const c = useColors();
-  const found = useFoundHum(firstTakePath(song, track, storage), storage);
+  // The first take is listened to for a hum. While hiss is being taken out, so is every take the track
+  // plays, for the ones with no quiet moment to learn it from: their hiss stays, and this says so.
+  const first = firstTakePath(song, track, storage);
+  const cleaning = track.clean?.on && track.clean.hiss > 0 && storage ? cleanWork(song, track).map(({ take }) => ({ name: take.name, path: storage.library.path(song.id, take.file) })) : [];
+  const heard = useHeard([...new Set([...(first ? [first] : []), ...cleaning.map((t) => t.path)])], storage);
+  const found = first ? heard.get(first)?.hum : undefined;
+  const hissLeft = hissLeftText(cleaning.filter((t) => heard.get(t.path)?.quiet.length === 0).map((t) => t.name));
   const clean = cleanOf(track, found ?? null);
   const status = useCleanStatus(track.id);
   const unavailable = cleanUnavailable();
   return (
-    <Effect title="Clean up" on={clean.on} onToggle={(on) => onChange({ ...clean, on })}>
-      <CleanControls settings={clean} found={found} onChange={(s) => onChange({ ...s, on: clean.on })} />
+    <Effect title="Clean up" about={CLEAN_ABOUT} on={clean.on} onToggle={(on) => onChange({ ...clean, on })}>
+      <CleanControls settings={clean} found={found} hissLeft={hissLeft} onChange={(s) => onChange({ ...s, on: clean.on })} />
       <Body soft>
         Everything on {track.name} is cleaned, new recordings too. It's made again in the background when you change these. Turn it off to hear it as recorded.
       </Body>
@@ -94,15 +113,21 @@ export function CleanedVersionForm({
   onCancel: () => void;
 }) {
   const c = useColors();
-  const found = useFoundHum(storage ? storage.library.path(song.id, take.file) : null, storage);
+  const path = storage ? storage.library.path(song.id, take.file) : null;
+  const heard = useHeard(path ? [path] : [], storage).get(path ?? '');
+  const found = heard?.hum;
   useEffect(() => {
     if (found !== undefined && !humSet) onChange({ ...settings, hum: found }, true);
   }, [found, humSet, settings, onChange]);
-  const refusal = cleanUnavailable() ?? cleanRefusal(take) ?? (cleansAnything(settings) ? null : 'Pick how much hiss or which hum to take out.');
+  // A take with no quiet moment keeps its hiss, so with no hum picked either there's nothing to make.
+  const nothingLeft = !!heard && cleansAnything(settings) && !cleansAnything(cleanedAs(settings, heard.quiet));
+  const hissLeft = heard && heard.quiet.length === 0 && !nothingLeft ? hissLeftText([take.name]) : null;
+  const refusal =
+    cleanUnavailable() ?? cleanRefusal(take) ?? (!cleansAnything(settings) ? 'Pick how much hiss or which hum to take out.' : nothingLeft ? nothingToCleanText(take.name) : null);
   return (
     <View style={{ gap: space.md }}>
       <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Cleaned version</Text>
-      <CleanControls settings={settings} found={found} onChange={(s) => onChange(s, humSet || s.hum !== settings.hum)} />
+      <CleanControls settings={settings} found={found} hissLeft={hissLeft} onChange={(s) => onChange(s, humSet || s.hum !== settings.hum)} />
       {refusal ? <Body soft>{refusal}</Body> : null}
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>

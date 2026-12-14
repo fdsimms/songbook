@@ -14,7 +14,7 @@ import { useClean } from '../../state/useClean';
 import { useTune } from '../../state/useTune';
 import { usePluginFiles } from '../../state/plugins';
 import { useTransport } from '../../state/useTransport';
-import { Empty, Icon, IconButton } from '../kit';
+import { Empty, Icon, IconButton, Notice } from '../kit';
 import { LayersPane } from '../song/LayersPane';
 import { LyricsPane } from '../song/LyricsPane';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
@@ -47,8 +47,16 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
     if (focused && !wasFocused.current) void reload();
     wasFocused.current = focused;
   }, [focused, reload]);
-  useDiscardUntouched(id, storage, flush, refresh);
   const transport = useTransport({ song, change, storage, settings });
+  // Leaving stops the transport, and a recording that just stopped is put in the song before anything
+  // decides the song was never touched.
+  const stopNow = useRef(transport.stop);
+  stopNow.current = transport.stop;
+  const settled = useCallback(async () => {
+    await stopNow.current();
+    return flush();
+  }, [flush]);
+  useDiscardUntouched(id, storage, settled, refresh);
   useDrums(song, change, storage, transport.mode !== 'stopped');
   useClean(song, change, storage, transport.mode !== 'stopped');
   useTune(song, change, storage, transport.mode !== 'stopped');
@@ -65,7 +73,9 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
     node.measureLayout(content, (_x, y) => lyricsScroll.current?.scrollTo({ y: Math.max(0, y - space.xxl), animated: true }), () => undefined);
   }, []);
 
-  const busy = transport.mode !== 'stopped';
+  // Running, or still saving a recording that just stopped: neither is a moment to leave or undo in.
+  const busy = transport.busy;
+  const running = transport.mode !== 'stopped';
 
   // The Layers pane registers its own Space and ⌘R (looping, the armed track), which win while it shows.
   useKeyCommands(
@@ -154,18 +164,11 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
 
   // A recording's message first; a save that keeps failing stays up until a save succeeds.
   const notice = transport.message ?? saveError;
-  const message = notice ? (
-    <Pressable onPress={transport.message ? transport.clearMessage : undefined} accessibilityRole="button" accessibilityHint="Dismisses the message">
-      <View style={{ flexDirection: 'row', gap: space.sm, padding: space.md, marginHorizontal: space.lg, marginTop: space.sm, borderRadius: radius.md, backgroundColor: c.fill }}>
-        <Icon name="exclamationmark.circle" color={c.danger} size={18} fallback="!" />
-        <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>{notice}</Text>
-      </View>
-    </Pressable>
-  ) : null;
+  const message = notice ? <Notice text={notice} onDismiss={transport.message ? transport.clearMessage : undefined} style={{ marginHorizontal: space.lg, marginTop: space.sm }} /> : null;
 
   const practice = (
     <>
-      {tunerOpen ? <TunerPanel busy={busy} onDone={() => setTunerOpen(false)} /> : null}
+      {tunerOpen ? <TunerPanel busy={running} onDone={() => setTunerOpen(false)} /> : null}
       {practiceOpen ? (
         <PracticePanel transport={transport} songKey={song.key} onDone={() => setPracticeOpen(false)} />
       ) : (
@@ -180,6 +183,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
       contentInsetAdjustmentBehavior="automatic"
       automaticallyAdjustKeyboardInsets
       keyboardDismissMode="interactive"
+      keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom }}
     >
       <View ref={lyricsContent} collapsable={false}>
@@ -242,7 +246,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
         {practice}
         {tab === 'lyrics' ? lyrics : recordingSide(tab)}
         {/* Reading the lyrics while a layer records or the song plays: the stop button stays in reach. */}
-        {tab === 'lyrics' && busy && !transport.clicking ? <NowBar mode={transport.mode} position={transport.position} onStop={() => void transport.stop()} bottom={insets.bottom} /> : null}
+        {tab === 'lyrics' && running && !transport.clicking ? <NowBar mode={transport.mode} position={transport.playingTakeId ? transport.takePosition : transport.position} onStop={() => void transport.stop()} bottom={insets.bottom} /> : null}
       </View>
     </SongColorContext.Provider>
   );

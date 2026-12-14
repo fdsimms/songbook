@@ -50,7 +50,7 @@ export function Songs() {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { storage, songs, unreadable, error, refresh, settings, updateSettings } = useApp();
+  const { storage, songs, listed, unreadable, error, refresh, settings, updateSettings } = useApp();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [kind, setKind] = useState<KindFilter>('all');
@@ -159,7 +159,8 @@ export function Songs() {
           </View>
         }
         ListEmptyComponent={
-          songs.length === 0 ? (
+          // Not read yet (iCloud can take a moment at launch), or couldn't be, which is said above: neither is "no songs".
+          !listed || error ? undefined : songs.length === 0 ? (
             <Empty icon="music.note" fallback="♪" title="No songs yet" body="Start a song with New song. Each song keeps its words and recordings together. Record an idea saves a quick recording to Scraps." />
           ) : (
             <Empty icon="magnifyingglass" fallback="⌕" title="No songs match" body={query.trim() ? 'Try other words, or show all songs.' : 'Choose All to see every song.'} />

@@ -81,7 +81,7 @@ export function useSong(id: string): {
         // from the screen. A song deleted on the other device isn't written back, so isn't retried.
         dirty.current = true;
         setSaveError(failureText("Couldn't save the song.", e));
-        if (!(e instanceof SongGoneError)) {
+        if (!(e instanceof SongGoneError) && open.current) {
           if (timer.current) clearTimeout(timer.current);
           timer.current = setTimeout(() => void save(), 5000);
         }
@@ -108,8 +108,11 @@ export function useSong(id: string): {
       current.current = loaded;
       base.current = loaded;
       setSong(loaded);
+      setMissing(false);
     } catch {
-      setMissing(true);
+      // A song already on the screen stays there when reading it again fails (coming back to the app
+      // with iCloud not answering yet); only one that never loaded is shown as gone.
+      if (!current.current) setMissing(true);
     }
   }, [storage, id]);
 
@@ -125,7 +128,15 @@ export function useSong(id: string): {
     return () => sub.remove();
   }, [reload, save]);
 
-  // Leaving the screen saves what's waiting.
+  // Leaving the screen saves what's waiting, once: a save that fails after that isn't tried again
+  // every five seconds for a screen that's gone.
+  const open = useRef(true);
+  useEffect(
+    () => () => {
+      open.current = false;
+    },
+    [],
+  );
   useEffect(() => () => void save(), [save]);
 
   const apply = useCallback(

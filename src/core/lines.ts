@@ -69,6 +69,15 @@ export function lineKindsOf(track: Pick<Track, 'reference' | 'effects'>): LineKi
   return [...MIX_KINDS, ...EFFECT_LINE_KINDS.filter((k) => !!effects?.[k].on)];
 }
 
+/**
+ * The kind of line shown and edited for a track when `kind` is the one picked. The pick is kept from track to
+ * track, and a reference has no send and an effect that's off has no line: those show the volume line instead.
+ * The panel and the lane both ask this, so a tap on the lane edits the line the panel is showing.
+ */
+export function shownLineKind(track: Pick<Track, 'reference' | 'effects'>, kind: LineKind): LineKind {
+  return lineKindsOf(track).includes(kind) ? kind : 'volume';
+}
+
 /** The track's line of this kind, as points of `{ at, value }`; undefined when it has none. */
 export function lineOf(track: Lined, kind: LineKind): ValueLine | undefined {
   if (kind === 'volume') {

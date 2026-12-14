@@ -1,4 +1,4 @@
-import { capoOf, parseLine } from './chords';
+import { capoOf, letteredSections, parseLine } from './chords';
 import type { Song } from './types';
 
 /**
@@ -12,8 +12,8 @@ function escape(text: string): string {
 }
 
 /** One lyric line: each word in a box with its chord, if any, above it, so the chord stays put as lines wrap. */
-function lineHtml(raw: string, chordText: (chord: string) => string): string {
-  const line = parseLine(raw);
+function lineHtml(raw: string, lettered: boolean, chordText: (chord: string) => string): string {
+  const line = parseLine(raw, lettered);
   if (line.kind !== 'lyric') return '';
   const hasChords = line.segments.some((s) => s.chord);
   const pieces: string[] = [];
@@ -37,14 +37,15 @@ export function chordSheetHtml(song: Pick<Song, 'title' | 'key' | 'bpm' | 'capo'
   ].filter((f): f is string => !!f);
 
   const blocks: string[][] = [[]];
+  const lettered = letteredSections(song.lyrics);
   for (const raw of song.lyrics.split('\n')) {
-    const line = parseLine(raw);
+    const line = parseLine(raw, lettered);
     if (line.kind === 'section') {
       blocks.push([`<h2>${escape(line.name)}</h2>`]);
     } else if (line.kind === 'blank') {
       if (blocks[blocks.length - 1].length > 0) blocks.push([]);
     } else {
-      blocks[blocks.length - 1].push(lineHtml(raw, chordText));
+      blocks[blocks.length - 1].push(lineHtml(raw, lettered, chordText));
     }
   }
   const body = blocks

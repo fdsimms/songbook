@@ -109,6 +109,7 @@ export const DEFAULT_SETTINGS: Settings = {
   songSort: 'edited',
   performSize: DEFAULT_PERFORM_SIZE,
   appearance: DEFAULT_APPEARANCE,
+  trackPanel: 'simple',
 };
 
 /** The mix loudness, or what the old "Make the mix a usual loudness" switch (`levelMix`) comes to. */
@@ -148,6 +149,7 @@ export function parseSettings(text: string | null): Settings {
       songSort: raw.songSort === 'title' || raw.songSort === 'status' ? raw.songSort : DEFAULT_SETTINGS.songSort,
       performSize: typeof raw.performSize === 'number' && raw.performSize > 0 ? Math.max(PERFORM_SIZES[0], Math.min(PERFORM_SIZES[PERFORM_SIZES.length - 1], raw.performSize)) : DEFAULT_SETTINGS.performSize,
       appearance: parseAppearance(raw.appearance && typeof raw.appearance === 'object' ? (raw.appearance as unknown as Record<string, unknown>) : {}),
+      trackPanel: raw.trackPanel === 'everything' ? 'everything' : DEFAULT_SETTINGS.trackPanel,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -159,6 +161,16 @@ export function join(...parts: string[]): string {
     .filter((p) => p !== '')
     .map((p, i) => (i === 0 ? p.replace(/\/+$/, '') : p.replace(/^\/+|\/+$/g, '')))
     .join('/');
+}
+
+/**
+ * A file:// URL for a path, for the share sheet and for showing a picture. A shared mix is named
+ * after its song, so the path can hold anything a title can: a space, and a "#" or "?" too, which
+ * `encodeURI` leaves alone and a URL reads as the start of its fragment or query, cutting the path
+ * short ("Idea #3.m4a" pointed at a file called "Idea ").
+ */
+export function fileUrlOf(path: string): string {
+  return 'file://' + path.split('/').map(encodeURIComponent).join('/');
 }
 
 export interface SongList {
@@ -183,7 +195,12 @@ export class Library {
     return join(this.folder(songId), relative);
   }
 
-  async listSongs(): Promise<SongList> {
+  /**
+   * Every song, newest edit first. A folder whose name isn't its song's id is put right on the way
+   * (`repairFolder`), which writes; with `repair` false it's left as it is and counted as unreadable,
+   * for a caller that must only read.
+   */
+  async listSongs({ repair = true }: { repair?: boolean } = {}): Promise<SongList> {
     // A loose file someone left in the folder (a recording dragged in from Finder) isn't a song that
     // hasn't downloaded yet. Song folders are named by id, which never has a dot.
     const names = (await this.files.list(this.root)).filter((n) => !OWN_FOLDERS.has(n) && !n.startsWith('.') && !n.includes('.'));
@@ -210,6 +227,7 @@ export class Library {
       // A folder renamed or duplicated in Finder: every path here is the song's id, so put it back
       // under one (a copy gets an id of its own) rather than list a song that can't be opened.
       try {
+        if (!repair) throw new Error('not repaired');
         songs.push(summarize(await this.repairFolder(f.name, f.song, named)));
       } catch {
         unreadable++;
@@ -273,14 +291,25 @@ export class Library {
       const text = await this.files.readText(path);
       // Gone since this screen loaded it: deleted on the other device. Never write it back.
       if (text === null) throw new SongGoneError();
+      // Only a file that can't be read as a song is written over (ours is the better copy). Anything
+      // else that goes wrong on the way to the merge must not end in writing ours unmerged: that would
+      // drop what the other device saved.
+      let parsed: Song | null = null;
       try {
-        const parsed = parseSong(text);
-        const onDisk = (await this.settleConflicts(path, parsed)) ?? parsed;
+        parsed = parseSong(text);
+      } catch {
+        // A damaged file on disk.
+      }
+      if (parsed) {
+        let onDisk = parsed;
+        try {
+          onDisk = (await this.settleConflicts(path, parsed)) ?? parsed;
+        } catch {
+          // The versions iCloud kept aside stay there for the next read; the file itself is still merged.
+        }
         // Compared by what's in it, not by `updatedAt`: a merge keeps the later of two devices' times,
         // and a file edited by hand may keep its old one, so an equal time doesn't mean an equal song.
         if (serializeSong(onDisk) !== serializeSong(base)) toWrite = mergeSong(base, song, onDisk);
-      } catch {
-        // A damaged file on disk: ours is the better copy.
       }
     } else {
       await this.files.makeDir(dir);
@@ -294,6 +323,10 @@ export class Library {
    * to a temporary file first, so a file iCloud is busy uploading is never one still being written.
    */
   async importRecording(songId: string, tempPath: string, duration: number, name: string, now: Date): Promise<Take> {
+    // A song deleted on the other device while this one recorded has no folder now. Making one again
+    // would leave a folder with a recording and no song, which the song list can't show: the caller
+    // keeps the recording somewhere it can be found instead.
+    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
     const id = newId(now);
     const file = takeFile(id, /\.(\w+)$/.exec(tempPath)?.[1] ?? 'm4a');
     await this.files.makeDir(join(this.folder(songId), 'audio'));
@@ -409,9 +442,22 @@ export class Library {
     await this.files.move(from, to);
   }
 
-  /** Removes a deleted take's file for good, wherever it is. */
+  /**
+   * Removes a deleted take's file for good, wherever it is: in deleted/, or still in audio/ when moving
+   * it there failed. Not from audio/ while the song as saved lists it as a take: the other device put
+   * the take back since this one last read the song, and that file is a recording in use again.
+   */
   async removeTrashed(songId: string, relative: string): Promise<void> {
     await this.files.remove(this.path(songId, trashedFile(relative)));
+    const text = await this.files.readText(join(this.folder(songId), SONG_FILE));
+    let saved: Song | null = null;
+    try {
+      saved = text ? parseSong(text) : null;
+    } catch {
+      // Unreadable just now: leave the file, which then shows up as a stray rather than being lost.
+      return;
+    }
+    if (saved?.takes.some((t) => t.file === relative)) return;
     await this.files.remove(this.path(songId, relative));
   }
 
@@ -490,11 +536,14 @@ export class Library {
   /**
    * Removes a song that was made and never changed (New song, then straight back), so leaving one
    * doesn't leave an empty "Untitled song" in the list. Reads the file first: one changed on the other
-   * device since is kept.
+   * device since is kept, and so is one with a recording in its folder that it doesn't list yet (a
+   * take is a file before it's in the song, and the song's save can fail after the file has moved).
    */
   async discardIfUntouched(id: string): Promise<boolean> {
     const song = await this.loadSong(id).catch(() => null);
     if (!song || !isUntouched(song)) return false;
+    const audio = await this.files.list(join(this.folder(id), 'audio')).catch(() => ['?']);
+    if (audio.length > 0) return false;
     await this.files.remove(this.folder(id));
     return true;
   }

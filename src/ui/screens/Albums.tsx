@@ -1,5 +1,5 @@
 import { useIsFocused, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { albumProgress, albumSongs, KIND_LABEL, newAlbum, releaseLabel } from '../../core/album';
@@ -20,6 +20,7 @@ export function AlbumList({ top }: { top: React.ReactNode }) {
   const { albums, reload } = useAlbums();
   const focused = useIsFocused();
   const [failed, setFailed] = useState<string | null>(null);
+  const adding = useRef(false);
 
   // Coming back from an album shows its changes.
   useEffect(() => {
@@ -28,12 +29,17 @@ export function AlbumList({ top }: { top: React.ReactNode }) {
 
   async function add() {
     if (!storage) return;
+    // One at a time: a second tap while the first is being made made a second album.
+    if (adding.current) return;
+    adding.current = true;
     setFailed(null);
     try {
       const made = await storage.library.saveAlbum(newAlbum(new Date()), null);
       router.push({ pathname: '/album/[id]', params: { id: made.id } });
     } catch (e) {
       setFailed(failureText("Couldn't make the album.", e));
+    } finally {
+      adding.current = false;
     }
   }
 

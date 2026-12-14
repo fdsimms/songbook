@@ -266,5 +266,6 @@ npm install --prefix mcp
 claude mcp add tinpan -- /path/to/songbook/mcp/node_modules/.bin/tsx /path/to/songbook/mcp/src/server.ts
 ```
 
-It reads `~/Library/Mobile Documents/iCloud~com~fdsimms~tinpan/Documents/Songs`; set `TINPAN_SONGS` to
+It reads `~/Library/Mobile Documents/iCloud~com~fdsimms~tinpan/Documents` ("Tinpan" in iCloud Drive), and
+stops with a message when that folder isn't there; set `TINPAN_SONGS` to
 use another folder. Changes reach the phone at its next iCloud sync.

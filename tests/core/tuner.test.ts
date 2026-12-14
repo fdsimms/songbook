@@ -21,6 +21,40 @@ describe('detectPitch', () => {
     expect(Math.abs(cents(pitch!.frequency, f))).toBeLessThan(2);
   });
 
+  it.each([1500, 2000, 3000])('reads %f Hz, above the highest note looked for, as no note and not as a lower one', (f) => {
+    expect(detectPitch(tone(f, 2048, [1]), RATE)).toBeNull();
+  });
+
+  it('still finds a note near the top of the range, where a period is only a dozen samples', () => {
+    expect(Math.abs(cents(detectPitch(tone(1000, 2048, [1]), RATE)!.frequency, 1000))).toBeLessThan(10);
+  });
+
+  it.each([30.87, 36.71, 41.2, 55, 61.74])("finds a bass's %f Hz within a couple of cents", (f) => {
+    const pitch = detectPitch(tone(f), RATE);
+    expect(pitch).not.toBeNull();
+    expect(Math.abs(cents(pitch!.frequency, f))).toBeLessThan(2);
+  });
+
+  it('finds no note below the lowest it looks for, where it would otherwise read the lowest itself', () => {
+    expect(detectPitch(tone(27), RATE)).toBeNull();
+    expect(detectPitch(tone(22), RATE)).toBeNull();
+  });
+
+  it("doesn't name a note in a noisy room an octave or more too low", () => {
+    for (const f of [82.41, 110, 146.83, 196]) {
+      for (const first of [1, 2, 3, 4, 5]) {
+        let seed = first;
+        const noisy = tone(f).map((v) => {
+          seed = (seed * 16807) % 2147483647;
+          return v + 0.3 * (seed / 2147483647 - 0.5);
+        });
+        const pitch = detectPitch(noisy, RATE);
+        expect(pitch).not.toBeNull();
+        expect(Math.abs(cents(pitch!.frequency, f))).toBeLessThan(25);
+      }
+    }
+  });
+
   it("doesn't jump an octave when the second harmonic is loudest", () => {
     const pitch = detectPitch(tone(98, 2048, [0.3, 1, 0.2]), RATE);
     expect(Math.abs(cents(pitch!.frequency, 98))).toBeLessThan(2);
