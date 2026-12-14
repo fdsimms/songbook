@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addAlternate, alternatesFor, chooseAlternate, moveAlternates, orphanAlternates, removeAlternate, withAlternateLines } from '../../src/core/alternates';
+import { addAlternate, alternatesFor, chooseAlternate, endWith, hasEndingVersion, moveAlternates, orphanAlternates, removeAlternate, rhymeTarget, toggleEndingVersion, withAlternateLines } from '../../src/core/alternates';
 import { mergeSong } from '../../src/core/merge';
 import { editSong, newSong, parseSong, serializeSong } from '../../src/core/song';
 
@@ -53,6 +53,32 @@ describe('other versions of a line', () => {
     const ours = addAlternate(b, 'I am coming home', 'One', NOW);
     const theirs = addAlternate(b, '[G]Leave the porch light on', 'Two', NOW);
     expect(mergeSong(b, ours, theirs).alternates).toHaveLength(2);
+  });
+});
+
+describe('rhyme versions of a line', () => {
+  it('replaces the last word, keeping chords and punctuation', () => {
+    expect(endWith('[G]Leave the porch [Em]light,', 'night')).toBe('[G]Leave the porch [Em]night,');
+    expect(endWith('Leave the porch light [Em]', 'night')).toBe('Leave the porch night [Em]');
+    expect(endWith("Don't stop", "won't")).toBe("Don't won't");
+    expect(endWith('[Verse]', 'night')).toBe('[Verse]');
+    expect(endWith('Hold on', ' ')).toBe('Hold on');
+  });
+
+  it('rhymes with the sung line before, skipping headings and blanks', () => {
+    const lyrics = '[Verse]\n[G]Leave the kitchen light on tonight\n\nI am coming home';
+    expect(rhymeTarget(lyrics, 3)).toBe('tonight');
+    expect(rhymeTarget(lyrics, 1)).toBe('');
+  });
+
+  it('toggles a version ending in a rhyme on and off', () => {
+    const raw = '[G]Leave the porch light';
+    let s = toggleEndingVersion(song(), raw, 'night', NOW);
+    expect(alternatesFor(s, raw)?.options).toEqual(['[G]Leave the porch night']);
+    expect(hasEndingVersion(s, raw, 'night')).toBe(true);
+    s = toggleEndingVersion(s, raw, 'night', NOW);
+    expect(s.alternates).toBeUndefined();
+    expect(hasEndingVersion(s, raw, 'night')).toBe(false);
   });
 });
 

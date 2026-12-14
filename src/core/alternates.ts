@@ -1,3 +1,4 @@
+import { isChord, lyricTextLines } from './chords';
 import { newId } from './id';
 import type { LineAlternates, Song } from './types';
 
@@ -106,4 +107,46 @@ export function moveAlternates(song: Song, id: string, raw: string, now: Date): 
     ? list.filter((a) => a.id !== id).map((a) => (a.id === target.id ? { ...a, options: [...new Set([...a.options, ...moving.options])].filter((o) => o !== key) } : a))
     : list.map((a) => (a.id === id ? { ...a, line: key, options: a.options.filter((o) => o !== key) } : a));
   return touched(withAlternates(song, next), now);
+}
+
+/**
+ * The line with its last word replaced by `word`, chords and punctuation kept ("[G]Leave the porch
+ * [Em]light," with "night" is "[G]Leave the porch [Em]night,"). The line is returned as it was when it
+ * has no word to replace.
+ */
+export function endWith(raw: string, word: string): string {
+  const w = word.trim();
+  if (!w || /^\s*\[[^\]]+\]\s*$/.test(raw)) return raw;
+  // Chords are blanked out, same length, so a chord's letters are never taken for the last word.
+  const masked = raw.replace(/\[([^\]]*)\]/g, (whole, inner: string) => (isChord(inner) ? ' '.repeat(whole.length) : whole));
+  const words = [...masked.matchAll(/[\p{L}\p{N}'\u2019]+/gu)];
+  const last = words[words.length - 1];
+  if (!last || last.index === undefined) return raw;
+  return raw.slice(0, last.index) + w + raw.slice(last.index + last[0].length);
+}
+
+/**
+ * The word a line most likely has to rhyme with: the last word of the sung line before it, section
+ * headings and blank lines skipped. Empty when it is the first line.
+ */
+export function rhymeTarget(lyrics: string, lineIndex: number): string {
+  const before = lyrics.split('\n').slice(0, lineIndex).join('\n');
+  const prev = lyricTextLines(before).pop() ?? '';
+  return prev.match(/[\p{L}\p{N}'\u2019]+(?=[^\p{L}\p{N}'\u2019]*$)/u)?.[0] ?? '';
+}
+
+/**
+ * Adds a version of the line that ends with `word`, or takes it away again when that version is
+ * already there, so a rhyme chip can be tapped on and off.
+ */
+export function toggleEndingVersion(song: Song, raw: string, word: string, now: Date): Song {
+  const version = lineKey(endWith(raw, word));
+  const set = alternatesFor(song, raw);
+  const at = set ? set.options.indexOf(version) : -1;
+  return set && at >= 0 ? removeAlternate(song, set.id, at, now) : addAlternate(song, raw, version, now);
+}
+
+/** Whether a version of the line ending with `word` is already kept. */
+export function hasEndingVersion(song: Song, raw: string, word: string): boolean {
+  return alternatesFor(song, raw)?.options.includes(lineKey(endWith(raw, word))) ?? false;
 }
