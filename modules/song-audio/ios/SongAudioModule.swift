@@ -290,19 +290,53 @@ final class WholeMixBus {
   let saturation = SaturationUnit.make()
   let glue = TrackChain.dynamics()
   let width = WidthUnit.make()
+  /// Always the last stop, where the meters and the spectrum listen, whatever is in between.
+  let output = AVAudioMixerNode()
+  private let engine: AVAudioEngine
+  private let format: AVAudioFormat
+  /// Which of eq, saturation, glue and width are wired in now: only the ones turned on are. A unit that
+  /// is off but wired in still sat in the path, and the app's own Audio Units there left every song
+  /// silent on a device (the sound was heard from the music mixer on, and from nowhere before it).
+  private var wired: [String] = ["none"]
 
   init(engine: AVAudioEngine, format: AVAudioFormat, destination: AVAudioMixerNode) {
-    for node in [input, eq, saturation, glue, width] { engine.attach(node) }
-    engine.connect(input, to: eq, format: format)
-    engine.connect(eq, to: saturation, format: format)
-    engine.connect(saturation, to: glue, format: format)
-    engine.connect(glue, to: width, format: format)
-    engine.connect(width, to: destination, fromBus: 0, toBus: destination.nextAvailableInputBus, format: format)
+    self.engine = engine
+    self.format = format
+    engine.attach(input)
+    engine.attach(output)
+    engine.connect(output, to: destination, fromBus: 0, toBus: destination.nextAvailableInputBus, format: format)
     ToneEq.setUp(eq)
     apply(WholeMixRecord())
   }
 
+  /// input -> [eq] -> [saturation] -> [glue] -> [width] -> output, with only the units that are on.
+  private func rewire(_ used: [(String, AVAudioNode)]) {
+    let names = used.map { $0.0 }
+    if names == wired { return }
+    wired = names
+    let optional: [AVAudioNode] = [eq, saturation, glue, width]
+    engine.disconnectNodeOutput(input)
+    for node in optional where node.engine != nil {
+      engine.disconnectNodeOutput(node)
+      engine.disconnectNodeInput(node)
+      engine.detach(node)
+    }
+    var last: AVAudioNode = input
+    for (_, node) in used {
+      engine.attach(node)
+      engine.connect(last, to: node, format: format)
+      last = node
+    }
+    engine.connect(last, to: output, format: format)
+  }
+
   func apply(_ r: WholeMixRecord) {
+    var used: [(String, AVAudioNode)] = []
+    if r.eqOn { used.append(("eq", eq)) }
+    if r.saturationOn { used.append(("saturation", saturation)) }
+    if r.glueOn { used.append(("glue", glue)) }
+    if r.widthOn { used.append(("width", width)) }
+    rewire(used)
     ToneEq.set(eq, on: r.eqOn, lowCut: r.eqLowCut, bands: r.eqBands)
     SaturationUnit.set(saturation, on: r.saturationOn, drive: r.saturationDrive)
     glue.bypass = !r.glueOn
@@ -323,7 +357,7 @@ final class WholeMixBus {
   }
 
   func detach(from engine: AVAudioEngine) {
-    for node in [width, glue, saturation, eq, input] { engine.detach(node) }
+    for node in [output, width, glue, saturation, eq, input] where node.engine != nil { engine.detach(node) }
   }
 }
 
@@ -1897,7 +1931,7 @@ public class SongAudioModule: Module {
     }
     // The mix's tap is on the whole mix bus's last node, before the click joins it in `musicMixer`: the
     // meter and the spectrum show the music, as Share mix has it, and the click can't make it go over.
-    if let last = wholeMix?.width, last.engine != nil {
+    if let last = wholeMix?.output, last.engine != nil {
       last.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
         self?.heard(buffer, on: nil)
       }
@@ -2003,7 +2037,7 @@ public class SongAudioModule: Module {
   // MARK: - Sound check
 
   /// Routes of `testTone` that build the song's stages first (as `load` does, with one empty track).
-  private static let builtRoutes: Set<String> = ["whole", "eq", "saturation", "glue", "width", "track", "trim", "chainOut"]
+  private static let builtRoutes: Set<String> = ["whole", "wholeOut", "track", "trim", "chainOut"]
   /// Parts of starting a song a test leaves out: "input" (the microphone setup), "buffer" (the preferred
   /// buffer size) and "meters" (the taps and the timer).
   private var testSkips: Set<String> = []
@@ -2079,10 +2113,7 @@ public class SongAudioModule: Module {
     switch route {
     case "music": target = musicMixer
     case "whole": target = wholeMix?.input ?? tone.mainMixerNode
-    case "eq": target = wholeMix?.eq ?? tone.mainMixerNode
-    case "saturation": target = wholeMix?.saturation ?? tone.mainMixerNode
-    case "glue": target = wholeMix?.glue ?? tone.mainMixerNode
-    case "width": target = wholeMix?.width ?? tone.mainMixerNode
+    case "wholeOut": target = wholeMix?.output ?? tone.mainMixerNode
     case "track": target = chains["test"]?.input ?? tone.mainMixerNode
     case "trim": target = chains["test"]?.trim ?? tone.mainMixerNode
     case "chainOut": target = chains["test"]?.output ?? tone.mainMixerNode

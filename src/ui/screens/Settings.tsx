@@ -214,7 +214,7 @@ export function SettingsScreen() {
         </Group>
 
         {SongAudio ? (
-          <Group title="Sound check" footer="Plays 15 short tones one after another, each entering the song engine at a different point. Tell me which numbers you hear.">
+          <Group title="Sound check" footer="Plays 12 short tones one after another, each entering the song engine at a different point. Tell me which numbers you hear.">
             <View style={inset}>
               <Button
                 title="Play all tones"
