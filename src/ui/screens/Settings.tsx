@@ -212,9 +212,16 @@ export function SettingsScreen() {
         </Group>
 
         {SongAudio ? (
-          <Group title="Sound check" footer="Plays a tone for two seconds without using a song, and shows what the phone reports about its sound.">
+          <Group title="Sound check" footer="Tone 1 uses an engine of its own. Tone 2 and 3 use the song engine with no song, going to the output and through the music mixer. Say which ones you hear.">
             <View style={inset}>
-              <Button title="Play a tone" icon="waveform" onPress={() => void SongAudio?.testTone().then(setToneNote, (e: unknown) => setToneNote(failureText("Couldn't play the tone.", e)))} />
+              {(['bare', 'output', 'music'] as const).map((route, i) => (
+                <Button
+                  key={route}
+                  title={`Tone ${i + 1}`}
+                  icon="waveform"
+                  onPress={() => void SongAudio?.testTone(route).then((t) => setToneNote(`Tone ${i + 1}\n${t}`), (e: unknown) => setToneNote(failureText("Couldn't play the tone.", e)))}
+                />
+              ))}
               {toneNote ? <Body>{toneNote}</Body> : null}
             </View>
           </Group>
