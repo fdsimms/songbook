@@ -92,8 +92,8 @@ synth.
   so nothing is lost. The joins fade over a moment so they don't click.
 - **Drums**: a drum machine track. Add drums in Layers and give each section its own beat (and one
   for the bars outside them) on a grid of steps: kick, snare, clap, hat, open hat and tom, a tap for
-  a hit and another for a louder one. Start from a ready beat (Rock, Pop, Four on the floor, Hip-hop,
-  Shuffle), add swing, and turn on a fill for a section's last bar. The sounds are made on the
+  a hit and another for a louder one. Replace a beat with a ready-made one (Rock, Pop, Four on the
+  floor, Hip-hop, Shuffle), add swing, and add a fill for a section's last bar on the fill tab. The sounds are made on the
   phone, and the track is made again in the background whenever a beat, the tempo or the song's
   length changes, so it mixes, shares and merges like any recording. While you record a layer, the
   beat goes on for a minute past the end of the song, so you can play on. It needs a tempo.
