@@ -2,7 +2,7 @@
  * Which microphone records, and how: the choice in Settings (`Settings.input`, `stereo`, `rawInput`,
  * `inputGains`), what the Recording settings offer for the microphone in use, and what the engine is
  * told (`nativeInputOptions`). The engine only applies it: it picks the port with that id if it's
- * plugged in, turns stereo on only on the iPhone's own microphone, and sets the level only where iOS
+ * plugged in, turns stereo on only on the iPhone's own microphone, and sets the level (full unless one is chosen) only where iOS
  * lets it.
  */
 
@@ -67,7 +67,7 @@ export interface NativeInputOptions {
   uid: string;
   stereo: boolean;
   raw: boolean;
-  /** Levels set here, by microphone id; one not listed keeps the phone's own. */
+  /** Levels set here, by microphone id; one not listed records at full level where iOS allows it. */
   gains: Record<string, number>;
 }
 
