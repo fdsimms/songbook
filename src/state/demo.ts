@@ -204,7 +204,7 @@ function withDemoDrums(song: Song, now: Date): Song {
   return placeDrums(withTrack, track.id, plan, drumFile(plan.key, 'm4a'), new Date(song.updatedAt));
 }
 
-/** An idea left alone for six weeks, so the song list has one to offer again (src/core/search.ts `isStale`). */
+/** An older idea, so the song list has an Idea in it. */
 export function demoIdea(now: Date): Song {
   const then = new Date(now.getTime() - 42 * 24 * 60 * 60 * 1000);
   return { ...newSong('Late Train', then), status: 'idea', lyrics: 'The [Am]late train knows my name' };

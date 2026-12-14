@@ -12,7 +12,7 @@ import { size, space, useColors, weight } from './theme';
  * Recordings shared from Voice Memos or Files, on the song list until each is put in a song or
  * deleted. Nothing shows when there are none.
  */
-export function InboxCard() {
+export function InboxCard({ reloadKey = 0 }: { /** Changes when the song list has put a file in the inbox itself, so it's read again. */ reloadKey?: number }) {
   const c = useColors();
   const router = useRouter();
   const { items, toNewSong, discard, reload } = useInbox();
@@ -22,7 +22,7 @@ export function InboxCard() {
   const focused = useIsFocused();
   useEffect(() => {
     if (focused) void reload();
-  }, [focused, reload]);
+  }, [focused, reload, reloadKey]);
   if (items.length === 0) return null;
 
   async function run(item: InboxItem, failed: string, what: () => Promise<void>) {
