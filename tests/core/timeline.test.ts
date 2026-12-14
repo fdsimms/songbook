@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  gridLines,
+  snapBy,
   barBeat,
   clicksFor,
   clipDbOf,
@@ -379,5 +381,39 @@ describe('trimming a very short clip', () => {
     const trimmed = trimStart(clip, 0.1);
     expect(trimmed.start).toBeGreaterThanOrEqual(0);
     expect(trimmed.offset).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('snapBy', () => {
+  it('moves a drag on to the nearest beat', () => {
+    // 120 bpm: a beat is half a second.
+    expect(snapBy(1, 0.2, 120)).toBeCloseTo(0.0);
+    expect(snapBy(1, 0.3, 120)).toBeCloseTo(0.5);
+    expect(snapBy(1.1, 0.5, 120)).toBeCloseTo(0.4);
+  });
+  it('leaves the drag alone without a tempo, and never goes before 0', () => {
+    expect(snapBy(1, 0.33, null)).toBe(0.33);
+    expect(snapBy(1, 0.33, 0)).toBe(0.33);
+    expect(snapBy(0.5, -2, 120)).toBeCloseTo(-0.5);
+  });
+});
+
+describe('gridLines', () => {
+  it('has none without a tempo', () => {
+    expect(gridLines(24, null, 4, 600)).toEqual([]);
+  });
+  it('draws every beat when there is room, with bars numbered from 1', () => {
+    const lines = gridLines(48, 120, 4, 400);
+    expect(lines[0]).toEqual({ at: 0, bar: true, number: 1 });
+    expect(lines[1]).toEqual({ at: 0.5, bar: false });
+    expect(lines[4]).toEqual({ at: 2, bar: true, number: 2 });
+  });
+  it('draws only bars when beats are too close, thinning them out as the view shrinks', () => {
+    const bars = gridLines(10, 120, 4, 400); // a beat is 5px
+    expect(bars.every((l) => l.bar)).toBe(true);
+    expect(bars[1].at).toBe(4); // a bar is 20px, so every second bar
+    const sparse = gridLines(2, 120, 4, 400); // a bar is 4px
+    expect(sparse[1].number).toBeGreaterThan(2);
+    for (let i = 1; i < sparse.length; i++) expect((sparse[i].at - sparse[i - 1].at) * 2).toBeGreaterThanOrEqual(28);
   });
 });

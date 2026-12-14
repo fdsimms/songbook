@@ -370,6 +370,49 @@ export function formatTenths(seconds: number): string {
   return `${formatTime(tenths / 10)}.${tenths % 10}`;
 }
 
+/**
+ * How far to move something that is at `at` seconds, dragged by `by`, so it lands on the nearest beat
+ * of the song's grid. Without a tempo there is no grid and `by` comes back as it was. Never moves it
+ * before 0.
+ */
+export function snapBy(at: number, by: number, bpm: number | null): number {
+  if (!bpm || bpm <= 0) return by;
+  const beat = 60 / bpm;
+  const target = Math.max(0, Math.round((at + by) / beat) * beat);
+  return target - at;
+}
+
+/** A line of the beat grid: where it falls, and whether it starts a bar. */
+export interface GridLine {
+  at: number;
+  bar: boolean;
+  /** The bar's number (from 1) when the line starts a bar, for the ruler. */
+  number?: number;
+}
+
+/**
+ * The grid lines to draw across `width` pixels at `pps` pixels a second: every beat while they're at
+ * least `minGap` pixels apart, otherwise one line every 1, 2, 4, 8... bars, whichever first leaves
+ * that room. Empty without a tempo.
+ */
+export function gridLines(pps: number, bpm: number | null, beatsPerBar: number, width: number, minGap = 14): GridLine[] {
+  if (!bpm || bpm <= 0 || beatsPerBar < 1 || pps <= 0) return [];
+  const beat = 60 / bpm;
+  let every = 1;
+  // Beats first; once they're too close, whole bars, doubling until there's room.
+  if (beat * pps < minGap) {
+    every = beatsPerBar;
+    while (every * beat * pps < minGap * 2) every *= 2;
+  }
+  const lines: GridLine[] = [];
+  const total = Math.ceil(width / pps / beat) + 1;
+  for (let n = 0; n <= total; n += every) {
+    const bar = n % beatsPerBar === 0;
+    lines.push(bar ? { at: n * beat, bar, number: n / beatsPerBar + 1 } : { at: n * beat, bar });
+  }
+  return lines;
+}
+
 /** Seconds between labeled marks on the ruler, so labels sit at least `minGap` pixels apart. */
 export function rulerStep(pixelsPerSecond: number, minGap = 56): number {
   for (const step of [1, 2, 5, 10, 15, 30, 60, 120, 300]) if (step * pixelsPerSecond >= minGap) return step;

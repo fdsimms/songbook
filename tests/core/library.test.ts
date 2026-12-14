@@ -197,6 +197,12 @@ describe('parseSettings', () => {
     expect(parseSettings(JSON.stringify({ trackPanel: 'all' })).trackPanel).toBe('simple');
   });
 
+  it('snaps to the grid unless turned off', () => {
+    expect(parseSettings(JSON.stringify({})).snapToGrid).toBe(true);
+    expect(parseSettings(JSON.stringify({ snapToGrid: false })).snapToGrid).toBe(false);
+    expect(parseSettings(JSON.stringify({ snapToGrid: 'no' })).snapToGrid).toBe(true);
+  });
+
   it('keeps the microphone settings', () => {
     expect(parseSettings(JSON.stringify({ input: 'USB-1', stereo: true, rawInput: true, inputGains: { 'USB-1': 0.4, loud: 3, bad: 'x' } }))).toMatchObject({
       input: 'USB-1',

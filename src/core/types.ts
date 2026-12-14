@@ -537,6 +537,8 @@ export interface Settings {
   /** Bars of clicks before recording starts on a track. */
   countInBars: number;
   metronome: boolean;
+  /** Clips dragged on Layers land on the song's beats (when it has a tempo). */
+  snapToGrid: boolean;
   /** How loud the metronome and count-in click, 0 to 1. */
   clickVolume: number;
   /** Hear the microphone in headphones while recording (wired ones only, `shouldMonitor`). */

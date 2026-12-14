@@ -8,7 +8,7 @@ import { addSection, newSection } from '../../core/loop';
 import { newDrumTrack } from '../../core/drums';
 import { DrumBeats } from './DrumBeats';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip, replaceClipWith } from '../../core/song';
-import { barBeat, clipGain, fadesOf, formatTenths, formatTime, moveClip, rulerStep, setFade, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
+import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, rulerStep, setFade, snapBy, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { MergePanel } from './MergePanel';
@@ -156,6 +156,17 @@ export function LayersPane({
   const selectedSection = selection?.kind === 'section' ? song.sections.find((s) => s.id === selection.id) ?? null : null;
   useEffect(() => setPoint(null), [selectedTrack?.id]);
 
+  // Zooms around the playhead while it's in view, otherwise around the middle, so what you were looking at stays put.
+  function zoomBy(factor: number) {
+    const next = Math.min(MAX_PPS, Math.max(MIN_PPS, pps * factor));
+    if (next === pps) return;
+    const head = transport.position * pps - scrollX.current;
+    const anchor = head >= 0 && head <= viewW ? head : viewW / 2;
+    const at = (scrollX.current + anchor) / pps;
+    setPps(next);
+    scroll.current?.scrollTo({ x: Math.max(0, at * next - anchor), animated: false });
+  }
+
   function toggleSongReverb() {
     setSelection(selection?.kind === 'songReverb' ? null : { kind: 'songReverb' });
   }
@@ -205,6 +216,36 @@ export function LayersPane({
     { priority: 1, active: useIsFocused() },
   );
 
+  // The editing keys of a DAW, on the clip that's open.
+  useKeyCommands(
+    [
+      { input: 'return', title: 'Back to the start', unlessTyping: true, run: () => !running && transport.setPosition(0) },
+      { input: '=', modifiers: ['command'], title: 'Zoom in', run: () => zoomBy(1.5) },
+      { input: '-', modifiers: ['command'], title: 'Zoom out', run: () => zoomBy(1 / 1.5) },
+      {
+        input: 's',
+        title: 'Split the open clip at the playhead',
+        unlessTyping: true,
+        run: () => {
+          if (running || !selectedClip) return;
+          const parts = splitClip(selectedClip, transport.position, newId());
+          if (parts) change((s) => replaceClipWith(s, selectedClip.id, parts, new Date()), { now: true });
+        },
+      },
+      {
+        input: 'delete',
+        title: 'Remove the open clip',
+        unlessTyping: true,
+        run: () => {
+          if (running || !selectedClip) return;
+          change((s) => removeClip(s, selectedClip.id, new Date()), { now: true });
+          setSelection(null);
+        },
+      },
+    ],
+    { priority: 1, active: useIsFocused() },
+  );
+
   function addSectionAtPlayhead() {
     const now = new Date();
     const section = newSection(song, transport.position, now);
@@ -247,13 +288,23 @@ export function LayersPane({
                 }}
               />
             )}
+            {song.bpm ? (
+              <Button
+                title="Snap"
+                icon="square.grid.3x3"
+                small
+                kind={settings.snapToGrid ? 'primary' : 'secondary'}
+                accessibilityLabel={settings.snapToGrid ? 'Snap to the beat is on. Turn it off.' : 'Snap to the beat is off. Turn it on.'}
+                onPress={() => void updateSettings({ snapToGrid: !settings.snapToGrid })}
+              />
+            ) : null}
             <Button title="Share" icon="square.and.arrow.up" small disabled={song.tracks.length === 0} onPress={() => setSharing((s) => !s)} />
           </View>
           <Stepper
             compact
             buttons={[
-              { title: '−', label: 'Zoom out', onPress: () => setPps((p) => Math.max(MIN_PPS, p / 1.5)) },
-              { title: '+', label: 'Zoom in', onPress: () => setPps((p) => Math.min(MAX_PPS, p * 1.5)) },
+              { title: '−', label: 'Zoom out', onPress: () => zoomBy(1 / 1.5) },
+              { title: '+', label: 'Zoom in', onPress: () => zoomBy(1.5) },
             ]}
           />
         </View>
@@ -322,7 +373,7 @@ export function LayersPane({
             style={{ flex: 1 }}
           >
             <View style={{ width }}>
-              <Ruler width={width} pps={pps} onSeek={(t) => !running && transport.setPosition(t)} />
+              <Ruler width={width} pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} onSeek={(t) => !running && transport.setPosition(t)} />
               <SectionLane
                 song={song}
                 pps={pps}
@@ -359,6 +410,7 @@ export function LayersPane({
                           onPress={() => !recording && setSelection(track.drums ? { kind: 'track', id: track.id } : { kind: 'clip', id: clip.id })}
                           // Not moved or trimmed while playing: the engine only hears the change at the next Play.
                           locked={running}
+                          snapBpm={settings.snapToGrid ? song.bpm : null}
                           onMove={(by) => change((s) => replaceClip(s, moveClip(clip, by), new Date()), { now: true })}
                           onTrim={(next) => change((s) => replaceClip(s, next, new Date()), { now: true })}
                         />
@@ -411,6 +463,7 @@ export function LayersPane({
               {song.tracks.length > 0 ? <CompareLane song={song} comparing={transport.comparing} width={width} onPress={toggleCompare} /> : null}
               {song.tracks.length > 0 ? <MixVersionsLane song={song} width={width} onPress={toggleMixVersions} /> : null}
               {song.tracks.length > 0 ? <MixCheckLane song={song} width={width} onPress={toggleMixCheck} /> : null}
+              <BeatGrid pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} width={width} bottom={song.tracks.length > 0 ? MIX_ROWS * SONG_REVERB_H : 0} />
               <View
                 pointerEvents="none"
                 style={{ position: 'absolute', top: 0, bottom: song.tracks.length > 0 ? MIX_ROWS * SONG_REVERB_H : 0, left: transport.position * pps - 1, width: 2, backgroundColor: c.playhead }}
@@ -684,11 +737,32 @@ function LaneToggle({
   );
 }
 
-function Ruler({ width, pps, onSeek }: { width: number; pps: number; onSeek: (t: number) => void }) {
+/** The beat grid behind the tracks: a faint line on each beat, a stronger one on each bar. One layer over every row, so a long song doesn't need a line in each. */
+function BeatGrid({ pps, bpm, beatsPerBar, width, bottom }: { pps: number; bpm: number | null; beatsPerBar: number; width: number; bottom: number }) {
+  const c = useColors();
+  const lines = useMemo(() => gridLines(pps, bpm, beatsPerBar, width), [pps, bpm, beatsPerBar, width]);
+  if (!lines.length) return null;
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: RULER_H + SECTION_H, bottom, left: 0, right: 0 }}>
+      {lines.map((l) => (
+        <View key={l.at} style={{ position: 'absolute', top: 0, bottom: 0, left: l.at * pps, width: 1, backgroundColor: c.inkFaint, opacity: l.bar ? 0.28 : 0.12 }} />
+      ))}
+    </View>
+  );
+}
+
+function Ruler({ width, pps, bpm, beatsPerBar, onSeek }: { width: number; pps: number; bpm: number | null; beatsPerBar: number; onSeek: (t: number) => void }) {
   const c = useColors();
   const step = rulerStep(pps);
-  const marks: number[] = [];
-  for (let t = 0; t * pps < width; t += step) marks.push(t);
+  // With a tempo the ruler counts bars, the way the song is written; without one, seconds.
+  const bars = gridLines(pps, bpm, beatsPerBar, width, 14).filter((l) => l.bar);
+  const marks: { at: number; label: string }[] = bars.length
+    ? bars.map((l) => ({ at: l.at, label: String(l.number) }))
+    : (() => {
+        const out: { at: number; label: string }[] = [];
+        for (let t = 0; t * pps < width; t += step) out.push({ at: t, label: formatTime(t) });
+        return out;
+      })();
   return (
     <Pressable
       accessibilityLabel="Timeline ruler. Tap to move the playhead."
@@ -698,9 +772,9 @@ function Ruler({ width, pps, onSeek }: { width: number; pps: number; onSeek: (t:
       }}
       style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.surface }}
     >
-      {marks.map((t) => (
-        <View key={t} pointerEvents="none" style={{ position: 'absolute', left: t * pps, top: 0, bottom: 0, borderLeftWidth: 1, borderLeftColor: c.border, paddingLeft: 3, justifyContent: 'center' }}>
-          <Text style={{ color: c.inkFaint, fontSize: size.tiny, ...tabular }}>{formatTime(t)}</Text>
+      {marks.map((m) => (
+        <View key={m.at} pointerEvents="none" style={{ position: 'absolute', left: m.at * pps, top: 0, bottom: 0, borderLeftWidth: 1, borderLeftColor: c.border, paddingLeft: 3, justifyContent: 'center' }}>
+          <Text style={{ color: c.inkFaint, fontSize: size.tiny, ...tabular }}>{m.label}</Text>
         </View>
       ))}
     </Pressable>
@@ -719,6 +793,7 @@ function ClipBlock({
   onMove,
   onTrim,
   locked,
+  snapBpm,
 }: {
   song: Song;
   clip: Clip;
@@ -733,6 +808,8 @@ function ClipBlock({
   /** The clip trimmed by dragging one of its edges. */
   onTrim: (next: Clip) => void;
   locked: boolean;
+  /** The song's tempo while snapping is on, so a drag lands on a beat; null otherwise. */
+  snapBpm: number | null;
 }) {
   const c = useColors();
   const take = song.takes.find((t) => t.id === clip.takeId);
@@ -741,11 +818,16 @@ function ClipBlock({
   const [drag, setDrag] = useState(0);
   // An edge being dragged, and by how far: the clip is drawn trimmed until it's let go.
   const [edge, setEdge] = useState<{ side: 'start' | 'end'; dx: number } | null>(null);
-  const trimmed = (side: 'start' | 'end', dx: number): Clip => (side === 'start' ? trimStart(clip, dx / pps) : take ? trimEnd(clip, take, dx / pps) : clip);
+  // A drag of `dx` pixels, in seconds, moved on to the nearest beat when snapping.
+  const seconds = (edgeAt: number, dx: number) => snapBy(edgeAt, dx / pps, snapBpm);
+  const trimmed = (side: 'start' | 'end', dx: number): Clip =>
+    side === 'start' ? trimStart(clip, seconds(clip.start, dx)) : take ? trimEnd(clip, take, seconds(clip.start + clip.length, dx)) : clip;
   const shown = edge ? trimmed(edge.side, edge.dx) : clip;
   const w = Math.max(4, shown.length * pps);
-  const latest = useRef({ selected: selected && !locked, pps, onMove, onTrim, trimmed });
-  latest.current = { selected: selected && !locked, pps, onMove, onTrim, trimmed };
+  const clipStart = useRef(clip.start);
+  clipStart.current = clip.start;
+  const latest = useRef({ selected: selected && !locked, pps, onMove, onTrim, trimmed, seconds });
+  latest.current = { selected: selected && !locked, pps, onMove, onTrim, trimmed, seconds };
   // Set while an edge handle has the touch, so the clip's own drag doesn't take it over.
   const onEdge = useRef(false);
   // Only a selected clip drags, so a swipe over the timeline still scrolls it.
@@ -758,7 +840,8 @@ function ClipBlock({
         onPanResponderRelease: (_e, g) => {
           dragEndedAt = Date.now();
           setDrag(0);
-          if (Math.abs(g.dx) > 0) latest.current.onMove(g.dx / latest.current.pps);
+          const by = latest.current.seconds(clipStart.current, g.dx);
+          if (Math.abs(g.dx) > 0 && by !== 0) latest.current.onMove(by);
         },
         onPanResponderTerminate: () => setDrag(0),
       }),
@@ -791,7 +874,7 @@ function ClipBlock({
   return (
     <View
       {...responder.panHandlers}
-      style={{ position: 'absolute', top: 4, bottom: 4, left: Math.max(0, shown.start * pps + drag), width: w }}
+      style={{ position: 'absolute', top: 4, bottom: 4, left: Math.max(0, shown.start * pps + (drag ? snapBy(shown.start, drag / pps, snapBpm) * pps : 0)), width: w }}
     >
       <Pressable
         onPress={() => {
