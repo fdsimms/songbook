@@ -64,8 +64,6 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   const [tab, setTab] = useState<Tab>(startTab ?? 'lyrics');
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [tunerOpen, setTunerOpen] = useState(false);
-  // A selected clip on the Layers tab has edge handles that the swipe back would take the touch from.
-  const [clipSelected, setClipSelected] = useState(false);
   const lyricsScroll = useRef<ScrollViewInstance>(null);
   const lyricsContent = useRef<HostInstance>(null);
   // Scrolls the lyrics so a part that's started playing is in view, a little below the top.
@@ -130,7 +128,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   // Leaving mid-recording would cut the take short, and leaving while a take is still being saved would
   // leave a song that looks untouched; stop first. Playing goes on after leaving (src/state/carried.ts).
   const locked = transport.busy && transport.mode !== 'playing';
-  const lock = <Stack.Screen options={{ gestureEnabled: !locked && !clipSelected }} />;
+  const lock = <Stack.Screen options={{ gestureEnabled: !locked }} />;
   const actions = song ? (
     <>
       <HeaderButton icon="arrow.uturn.backward" label="Undo" onBand disabled={busy || !canUndo} onPress={undo} fallback="↶" />
@@ -200,7 +198,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     which === 'takes' ? (
       <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={startTake} />
     ) : (
-      <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} onClipSelected={setClipSelected} />
+      <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} />
     );
 
   if (split) {
