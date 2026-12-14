@@ -66,7 +66,7 @@ export function LyricsPane({
   return (
     <View style={{ gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
       <View style={{ gap: space.sm }}>
-        <SongAlbums songId={song.id} />
+        <SongAlbums songId={song.id} disabled={transport.busy} />
         <SongDetails song={song} change={change} transport={transport} />
       </View>
 

@@ -161,6 +161,16 @@ export function join(...parts: string[]): string {
     .join('/');
 }
 
+/**
+ * A file:// URL for a path, for the share sheet and for showing a picture. A shared mix is named
+ * after its song, so the path can hold anything a title can: a space, and a "#" or "?" too, which
+ * `encodeURI` leaves alone and a URL reads as the start of its fragment or query, cutting the path
+ * short ("Idea #3.m4a" pointed at a file called "Idea ").
+ */
+export function fileUrlOf(path: string): string {
+  return 'file://' + path.split('/').map(encodeURIComponent).join('/');
+}
+
 export interface SongList {
   songs: SongSummary[];
   /** Folders that had no readable song.json (still downloading, or damaged). */
@@ -294,6 +304,10 @@ export class Library {
    * to a temporary file first, so a file iCloud is busy uploading is never one still being written.
    */
   async importRecording(songId: string, tempPath: string, duration: number, name: string, now: Date): Promise<Take> {
+    // A song deleted on the other device while this one recorded has no folder now. Making one again
+    // would leave a folder with a recording and no song, which the song list can't show: the caller
+    // keeps the recording somewhere it can be found instead.
+    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
     const id = newId(now);
     const file = takeFile(id, /\.(\w+)$/.exec(tempPath)?.[1] ?? 'm4a');
     await this.files.makeDir(join(this.folder(songId), 'audio'));
@@ -490,11 +504,14 @@ export class Library {
   /**
    * Removes a song that was made and never changed (New song, then straight back), so leaving one
    * doesn't leave an empty "Untitled song" in the list. Reads the file first: one changed on the other
-   * device since is kept.
+   * device since is kept, and so is one with a recording in its folder that it doesn't list yet (a
+   * take is a file before it's in the song, and the song's save can fail after the file has moved).
    */
   async discardIfUntouched(id: string): Promise<boolean> {
     const song = await this.loadSong(id).catch(() => null);
     if (!song || !isUntouched(song)) return false;
+    const audio = await this.files.list(join(this.folder(id), 'audio')).catch(() => ['?']);
+    if (audio.length > 0) return false;
     await this.files.remove(this.folder(id));
     return true;
   }

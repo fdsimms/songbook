@@ -31,6 +31,8 @@ export async function measureRecordingDelay(storage: Storage): Promise<MeasureRe
   // At real speed whatever a song screen last played at, or the clicks would arrive late.
   const { rate, cents } = playbackSpeed(AS_RECORDED, 'record');
   await engine.setSpeed(rate, cents);
+  // And at full volume whatever the metronome is set to: at 0 there would be nothing to hear.
+  await engine.setClickVolume(1);
   // Never monitored: the clicks are what the microphone has to hear, alone.
   await engine.record(0, clicks, false, [], '');
   await wait((clicks[clicks.length - 1].time + 1) * 1000);

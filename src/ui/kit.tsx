@@ -457,6 +457,26 @@ export function Slider({
   );
 }
 
+/**
+ * Something that went wrong, said above the content until it's put right: a save that keeps failing, a
+ * recording that couldn't start. With `onDismiss`, a tap takes it away.
+ */
+export function Notice({ text, onDismiss, style }: { text: string; onDismiss?: () => void; style?: StyleProp<ViewStyle> }) {
+  const c = useColors();
+  const box = (
+    <View style={[{ flexDirection: 'row', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: c.fill }, style]}>
+      <Icon name="exclamationmark.circle" color={c.danger} size={18} fallback="!" />
+      <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>{text}</Text>
+    </View>
+  );
+  if (!onDismiss) return box;
+  return (
+    <Pressable onPress={onDismiss} accessibilityRole="button" accessibilityHint="Dismisses the message">
+      {box}
+    </Pressable>
+  );
+}
+
 /** A message in place of content: what's (not) here and what to do, under an icon for what kind of place this is. */
 export function Empty({ title, body, icon, fallback, children }: { title: string; body?: string; icon?: SFSymbol; fallback?: string; children?: React.ReactNode }) {
   const c = useColors();

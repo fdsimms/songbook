@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { failureText } from '../core/failure';
+import { startGate } from '../core/starting';
 import { useApp } from './AppState';
 import { engineLoaded } from './engineLoad';
+import { keepInScraps } from './useTransport';
 import { NO_SONG_REVERB } from '../core/songReverb';
 import { NO_WHOLE_MIX } from '../core/wholeMix';
 
@@ -29,33 +31,47 @@ export function useFilePlayer(active: boolean): {
   const until = useRef(0);
   const playingRef = useRef<string | null>(null);
   playingRef.current = playingKey;
+  /** One Play starting at a time, which Stop and leaving the screen call off (src/core/starting.ts). */
+  const gate = useRef(startGate()).current;
 
-  const stop = useCallback(async () => {
-    if (!engine || !playingRef.current) return;
+  /** Stops the engine. A recording it hands back was another screen's: kept in Scraps, never dropped. */
+  const halt = useCallback(async () => {
+    if (!engine) return;
     playingRef.current = null;
     setPlayingKey(null);
     setPosition(0);
-    await engine.stop().catch(() => undefined);
-  }, [engine]);
+    const result = await engine.stop().catch(() => null);
+    if (result && storage) await keepInScraps(storage, result).catch(() => undefined);
+  }, [engine, storage]);
+
+  const stop = useCallback(async () => {
+    await gate.cancel();
+    if (playingRef.current) await halt();
+  }, [gate, halt]);
 
   const play = useCallback(
-    async (key: string, path: string, duration: number) => {
-      if (!engine || !storage) return;
-      try {
-        if (engine.isRunning()) await engine.stop();
-        await storage.ensureDownloaded(path);
-        engineLoaded(null);
-        await engine.load([{ trackId: 'file', path, start: 0, offset: 0, length: duration }], [{ trackId: 'file', gain: 1, pan: 0 }], NO_SONG_REVERB, NO_WHOLE_MIX);
-        await engine.setSpeed(1, 0);
-        until.current = duration;
-        await engine.play(0, [], [{ clip: 0, at: 0, offset: 0, length: duration }]);
-        setPlayingKey(key);
-      } catch (e) {
-        setPlayingKey(null);
-        setMessage(failureText("Couldn't play the recording.", e));
-      }
-    },
-    [engine, storage],
+    (key: string, path: string, duration: number) =>
+      gate.begin(async (gone) => {
+        if (!engine || !storage) return;
+        try {
+          if (engine.isRunning()) await halt();
+          await storage.ensureDownloaded(path);
+          // The screen went under another while the file was fetched: that screen has the engine now.
+          if (gone()) return;
+          engineLoaded(null);
+          await engine.load([{ trackId: 'file', path, start: 0, offset: 0, length: duration }], [{ trackId: 'file', gain: 1, pan: 0 }], NO_SONG_REVERB, NO_WHOLE_MIX);
+          await engine.setSpeed(1, 0);
+          if (gone()) return;
+          until.current = duration;
+          await engine.play(0, [], [{ clip: 0, at: 0, offset: 0, length: duration }]);
+          if (gone()) return void (await halt());
+          setPlayingKey(key);
+        } catch (e) {
+          setPlayingKey(null);
+          setMessage(failureText("Couldn't play the recording.", e));
+        }
+      }),
+    [engine, gate, halt, storage],
   );
 
   // The running time, and stopping at the end.

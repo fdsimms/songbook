@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, Library, MemoryFiles, SongGoneError, join, moveSongs, parseSettings } from '../../src/core/library';
+import { DEFAULT_SETTINGS, Library, MemoryFiles, SongGoneError, fileUrlOf, join, moveSongs, parseSettings } from '../../src/core/library';
 import { addTake, addTrack, editSong, newSong, newTrack } from '../../src/core/song';
 import { markUsed, newScrap } from '../../src/core/scraps';
 import { addToSetlist, newSetlist, renameSetlist } from '../../src/core/setlist';
@@ -19,6 +19,15 @@ describe('join', () => {
   it('joins with one slash', () => {
     expect(join('/a/', '/b/', 'c')).toBe('/a/b/c');
     expect(join('/a', '', 'c')).toBe('/a/c');
+  });
+});
+
+describe('fileUrlOf', () => {
+  it('keeps the whole path when a name has a #, a ? or a space in it', () => {
+    expect(fileUrlOf('/tmp/Idea #3.m4a')).toBe('file:///tmp/Idea%20%233.m4a');
+    expect(fileUrlOf('/tmp/Why?.m4a')).toBe('file:///tmp/Why%3F.m4a');
+    expect(new URL(fileUrlOf('/Mobile Documents/iCloud~com~x/Idea #3.m4a')).hash).toBe('');
+    expect(decodeURIComponent(new URL(fileUrlOf('/a b/Idea #3.m4a')).pathname)).toBe('/a b/Idea #3.m4a');
   });
 });
 
@@ -454,6 +463,27 @@ describe('two devices and Finder', () => {
     await lib.saveSong(editSong(named, { status: 'writing' }, LATER), named);
     expect(await lib.discardIfUntouched(named.id)).toBe(false);
     expect(await lib.loadSong(named.id)).not.toBeNull();
+  });
+
+  it("keeps an untouched-looking song that has a recording in its folder", async () => {
+    const { lib, files } = setup();
+    const song = await lib.saveSong(newSong('', NOW), null);
+    await files.writeText('/tmp/rec.m4a', 'audio');
+    // The file has moved in, but the save that lists it as a take hasn't been written.
+    await lib.importRecording(song.id, '/tmp/rec.m4a', 3, 'Take 1', NOW);
+    expect(await lib.discardIfUntouched(song.id)).toBe(false);
+    expect(await lib.loadSong(song.id)).not.toBeNull();
+  });
+
+  it("won't move a recording into a song that was deleted meanwhile", async () => {
+    const { lib, files } = setup();
+    const song = await lib.saveSong(newSong('Gone', NOW), null);
+    await lib.deleteSong(song.id);
+    await files.writeText('/tmp/rec.m4a', 'audio');
+    await expect(lib.importRecording(song.id, '/tmp/rec.m4a', 3, 'Take 1', NOW)).rejects.toBeInstanceOf(SongGoneError);
+    // Still where the engine left it, for the caller to keep somewhere else.
+    expect(await files.readText('/tmp/rec.m4a')).toBe('audio');
+    expect(await files.exists(lib.folder(song.id))).toBe(false);
   });
 });
 

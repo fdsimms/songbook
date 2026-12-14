@@ -48,6 +48,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const list = await s.library.listSongs();
       setSongs(list.songs);
       setUnreadable(list.unreadable);
+      // Read this time: a failure said earlier (iCloud not answering at launch) no longer holds.
+      setError(null);
       // The Recent songs widget, rewritten only when what it shows changed.
       const json = widgetJson(list.songs);
       if (SongFiles && json !== widgetWritten.current) {

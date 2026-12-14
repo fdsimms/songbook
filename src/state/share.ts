@@ -2,6 +2,7 @@ import { Share } from 'react-native';
 import { EXPORT_RATE, SongAudio, type NativeClip, type NativeMix, type NativeSegment } from '../../modules/song-audio';
 import { SongFiles } from '../../modules/song-files';
 import { withoutReference } from '../core/cover';
+import { fileUrlOf } from '../core/library';
 import { exportFileName } from '../core/song';
 import { kWeightingList, truePeakFilter } from '../core/loudness';
 import { songSegments, withFades } from '../core/loop';
@@ -14,7 +15,7 @@ import { stillCleaning } from '../core/clean';
 import { stillTuning } from '../core/tune';
 import type { Section, Settings, Song, Take } from '../core/types';
 import { duckLevels } from './levels';
-import { engineMix, lateFor } from './plugins';
+import { engineMix, ensurePluginStates, lateFor } from './plugins';
 import type { Storage } from './storage';
 
 /**
@@ -24,9 +25,9 @@ import type { Storage } from './storage';
  * is never in any of them (src/core/cover.ts `withoutReference`).
  */
 
-/** A file:// URL for the share sheet. Paths in iCloud Drive have spaces and tildes in them. */
+/** A file:// URL for the share sheet (src/core/library.ts `fileUrlOf`). */
 export function fileUrl(path: string): string {
-  return 'file://' + encodeURI(path);
+  return fileUrlOf(path);
 }
 
 export type ShareResult = { ok: true } | { ok: false; reason: string };
@@ -86,8 +87,10 @@ export async function shareMix(full: Song, storage: Storage, settings: Pick<Sett
   const length = mixLength(song);
   const segments = withFades(songSegments(schedule), schedule);
   const levels = await duckLevels(song, storage);
+  const mix = engineMix(song, mixOf(song, levels), storage);
+  await ensurePluginStates(mix, storage);
   return shareRendered(
-    { clips, mix: engineMix(song, mixOf(song, levels), storage), songReverb: nativeSongReverb(song), wholeMix: nativeWholeMix(song, 'mix'), length, segments, from: 0, name: exportFileName(song.title), title: song.title, lossless: settings.mixLossless },
+    { clips, mix, songReverb: nativeSongReverb(song), wholeMix: nativeWholeMix(song, 'mix'), length, segments, from: 0, name: exportFileName(song.title), title: song.title, lossless: settings.mixLossless },
     settings,
   );
 }
@@ -110,8 +113,10 @@ export async function shareSection(full: Song, section: Section, label: string, 
   for (const path of new Set(segments.map((s) => clips[s.clip].path))) await storage.ensureDownloaded(path);
   const name = sectionClipName(song.title, label);
   const levels = await duckLevels(song, storage);
+  const mix = engineMix(song, mixOf(song, levels), storage);
+  await ensurePluginStates(mix, storage);
   return shareRendered(
-    { clips, mix: engineMix(song, mixOf(song, levels), storage), songReverb: nativeSongReverb(song), wholeMix: nativeWholeMix(song, 'mix'), length: sectionClipLength(section), segments, from: section.start, name, title: `${song.title} (${label})`, lossless: false },
+    { clips, mix, songReverb: nativeSongReverb(song), wholeMix: nativeWholeMix(song, 'mix'), length: sectionClipLength(section), segments, from: section.start, name, title: `${song.title} (${label})`, lossless: false },
     settings,
   );
 }
@@ -138,6 +143,7 @@ export async function shareStems(full: Song, storage: Storage, trackIds: readonl
     const clips = stem.schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
     for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
     const mix = engineMix(song, stem.mix, storage);
+    await ensurePluginStates(mix, storage);
     const segments = await lateFor(mix, withFades(songSegments(stem.schedule), stem.schedule), clips);
     // Stems aren't leveled, so their true peak isn't worth the time it takes to find.
     const written = await engine.export(clips, mix, segments, PLAIN_MASTER, plan.songReverb, plan.wholeMix, { length: plan.length, from: 0, kWeights: k, truePeak: [], name: stem.name, format: 'wav' });

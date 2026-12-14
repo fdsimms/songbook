@@ -8,7 +8,7 @@ import type { Song } from '../core/types';
 import { NO_WHOLE_MIX } from '../core/wholeMix';
 import { duckLevels } from './levels';
 import type { ShareResult } from './share';
-import { engineMix, lateFor } from './plugins';
+import { engineMix, ensurePluginStates, lateFor } from './plugins';
 import type { Storage } from './storage';
 import type { Change } from './useSong';
 
@@ -27,6 +27,7 @@ export async function mergeTracks(song: Song, trackIds: readonly string[], stora
   const clips = plan.schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
   for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
   const mix = engineMix(song, plan.mix, storage);
+  await ensurePluginStates(mix, storage);
   const segments = await lateFor(mix, withFades(songSegments(plan.schedule), plan.schedule), clips);
   const k = kWeightingList(EXPORT_RATE);
   // Only the sample peak matters to a merge (`mergeGain`), so no true peak.
