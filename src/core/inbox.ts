@@ -39,3 +39,8 @@ export function inboxItems(names: string[], details: Record<string, string | nul
 export function takeName(shared: string): string {
   return shared.trim().replace(AUDIO_FILE, '').trim();
 }
+
+/** What goes in `<id>.json` beside a file put in the inbox by the app itself (the share extension writes the same two fields). */
+export function inboxDetails(name: string, now: Date): string {
+  return JSON.stringify({ name, sharedAt: now.toISOString() });
+}
