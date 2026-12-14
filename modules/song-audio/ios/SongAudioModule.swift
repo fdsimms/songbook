@@ -298,6 +298,12 @@ final class WholeMixBus {
   /// is off but wired in still sat in the path, and the app's own Audio Units there left every song
   /// silent on a device (the sound was heard from the music mixer on, and from nowhere before it).
   private var wired: [String] = ["none"]
+  /// The app's own units, which are wired in only while on. Apple's EQ and Glue stay wired in and are
+  /// bypassed instead, so turning them on or off while playing never changes the graph.
+  private static let switched: Set<String> = ["saturation", "width"]
+  /// Called when a unit in `switched` is wired in or out while the engine runs: that is a change of the
+  /// graph, which on a device left the sound silent, so playback stops instead (`stoppedMessage`).
+  var needsRestart: (() -> Void)?
 
   init(engine: AVAudioEngine, format: AVAudioFormat, destination: AVAudioMixerNode) {
     self.engine = engine
@@ -313,6 +319,8 @@ final class WholeMixBus {
   private func rewire(_ used: [(String, AVAudioNode)]) {
     let names = used.map { $0.0 }
     if names == wired { return }
+    let changedUnits = names.filter { Self.switched.contains($0) } != wired.filter { Self.switched.contains($0) }
+    let first = wired == ["none"]
     wired = names
     let optional: [AVAudioNode] = [eq, saturation, glue, width]
     engine.disconnectNodeOutput(input)
@@ -328,13 +336,13 @@ final class WholeMixBus {
       last = node
     }
     engine.connect(last, to: output, format: format)
+    if changedUnits && !first && engine.isRunning { needsRestart?() }
   }
 
   func apply(_ r: WholeMixRecord) {
-    var used: [(String, AVAudioNode)] = []
-    if r.eqOn { used.append(("eq", eq)) }
+    var used: [(String, AVAudioNode)] = [("eq", eq)]
     if r.saturationOn { used.append(("saturation", saturation)) }
-    if r.glueOn { used.append(("glue", glue)) }
+    used.append(("glue", glue))
     if r.widthOn { used.append(("width", width)) }
     rewire(used)
     ToneEq.set(eq, on: r.eqOn, lowCut: r.eqLowCut, bands: r.eqBands)
@@ -673,12 +681,14 @@ final class TrackChain {
     guard let engine = engine else { return }
     let steps = order.isEmpty ? plugins.map { "plugin:" + $0.id } + Self.usualSteps : order
     let heard = steps.compactMap { step -> String? in
-      if effects[step] != nil { return active.contains(step) ? step : nil }
+      if effects[step] != nil { return wiredIn(step) ? step : nil }
       guard let slot = plugins.first(where: { "plugin:" + $0.id == step }), slot.on, slot.unit != nil, slot.formats != nil else { return nil }
       return "\(step) \(ObjectIdentifier(slot).hashValue)"
     }
     // Only when what's wired changes: `setMix` calls this on every volume drag.
     if heard == wired { return }
+    let changedUnits = heard.filter { Self.switched.contains($0) } != wired.filter { Self.switched.contains($0) }
+    let first = wired == ["none"]
     wired = heard
     engine.disconnectNodeOutput(input)
     for node in effects.values { engine.disconnectNodeOutput(node) }
@@ -689,7 +699,7 @@ final class TrackChain {
     var last: AVAudioNode = input
     for step in steps {
       if let node = effects[step] {
-        if active.contains(step) {
+        if wiredIn(step) {
           engine.connect(last, to: node, format: format)
           last = node
         }
@@ -701,12 +711,20 @@ final class TrackChain {
       last = slot.after
     }
     engine.connect(last, to: trim, format: format)
+    if changedUnits && !first && engine.isRunning { needsRestart?() }
   }
 
   /// The effects that are turned on, by the names `order` uses. Only these are wired in (`rewire`): one
     /// that is off but wired in still sat in the path, and with every effect there a tone entering at the
     /// track's input was silent on a device while one entering after them was heard.
   private var active: Set<String> = []
+  /// The app's own units, wired in only while on. Apple's effects stay wired in and are bypassed, so
+  /// turning one on or off while playing never changes the graph; wiring one of these in or out does.
+  private static let switched: Set<String> = ["deEsser", "saturation", "width"]
+  private func wiredIn(_ step: String) -> Bool { !Self.switched.contains(step) || active.contains(step) }
+  /// Called when a unit in `switched` is wired in or out while the engine runs: a change of the graph
+  /// left the sound silent on a device, so playback stops instead (`stoppedMessage`).
+  var needsRestart: (() -> Void)?
 
   func apply(_ m: MixRecord) {
     order = m.order
@@ -1137,7 +1155,7 @@ public class SongAudioModule: Module {
     /// `onLevel` { level: 0...1 } about 20 times a second while recording, for the meter.
     /// `onMeters` { levels: { trackId: 0...1 }, mix: 0...1, done? } about 20 times a second while the
     /// transport runs: each track's and the whole mix's loudest sample lately. `done` once when it stops.
-    /// `onStopped` { reason: "interrupted" | "route" | "storage" } when iOS stopped the transport itself,
+    /// `onStopped` { reason: "interrupted" | "route" | "storage" | "effects" } when iOS stopped the transport itself,
   /// or a recording ran out of space; call
     /// `stop()` to collect any recording it ended.
     /// `onSamples` { samples, rate } about 12 times a second while the tuner is on: the latest
@@ -1599,6 +1617,7 @@ public class SongAudioModule: Module {
     let mainFormat = engine.mainMixerNode.outputFormat(forBus: 0)
     connectMusic(format: mainFormat)
     let whole = WholeMixBus(engine: engine, format: mainFormat, destination: musicMixer)
+    whole.needsRestart = { [weak self] in DispatchQueue.main.async { self?.endByItself("effects") } }
     whole.apply(wholeMix)
     self.wholeMix = whole
     let room = SongReverbBus(engine: engine, format: mainFormat, destination: whole.input)
@@ -1608,6 +1627,7 @@ public class SongAudioModule: Module {
     for m in wiringOrder(mix) {
       // Into its group's chain, built first (`wiringOrder`), or the whole mix.
       let chain = TrackChain(engine: engine, format: mainFormat, destination: chains[m.into]?.input ?? whole.input, songReverb: room)
+      chain.needsRestart = { [weak self] in DispatchQueue.main.async { self?.endByItself("effects") } }
       chain.apply(m)
       let trackId = m.trackId
       chain.reported = { [weak self] pluginId, reason in
