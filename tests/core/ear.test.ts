@@ -107,7 +107,7 @@ describe('questions', () => {
     const rand = seeded(5);
     for (let step = 0; step < NOTE_STEPS.length; step++) {
       for (let n = 0; n < 40; n++) {
-        const q = makeQuestion('notes', step, 4, rand);
+        const q = makeQuestion('notes', step, 4, rand, [], []);
         expect(q.answer).toHaveLength(NOTE_STEPS[step].length);
         for (const a of q.answer) expect(NOTE_STEPS[step].choices).toContain(a);
         for (let i = 1; i < q.answer.length; i++) expect(q.answer[i]).not.toBe(q.answer[i - 1]);
@@ -119,7 +119,7 @@ describe('questions', () => {
   it('puts each note on its step above the tonic, in some octave', () => {
     const rand = seeded(9);
     for (let n = 0; n < 50; n++) {
-      const q = makeQuestion('notes', 6, 9, rand);
+      const q = makeQuestion('notes', 6, 9, rand, [], []);
       const offset = (((q.midis[0] - tonicMidi(9)) % 12) + 12) % 12;
       expect(offset).toBe(degreeOffset(q.answer[0]));
     }
@@ -127,13 +127,29 @@ describe('questions', () => {
 
   it("doesn't ask the last question's answer again when it can help it", () => {
     const rand = seeded(2);
-    for (let n = 0; n < 50; n++) expect(makeQuestion('chords', 0, 0, rand, ['4']).answer[0]).not.toBe('4');
+    for (let n = 0; n < 50; n++) expect(makeQuestion('chords', 0, 0, rand, ['4'], []).answer[0]).not.toBe('4');
+  });
+
+  it('asks every note of a step within a few questions, never leaving one out of a run', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const rand = seeded(seed);
+      const recent: string[] = [];
+      let previous: string[] = [];
+      const asked = new Set<string>();
+      for (let n = 0; n < 14; n++) {
+        const q = makeQuestion('notes', 2, 0, rand, previous, recent);
+        recent.push(...q.answer);
+        previous = q.answer;
+        asked.add(q.answer[0]);
+      }
+      expect([...asked].sort()).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+    }
   });
 
   it('uses chords like a song’s to set the key only where the step says', () => {
     const rand = seeded(1);
-    expect(makeQuestion('notes', 0, 0, rand).context).toBe(-1);
-    expect(makeQuestion('notes', NOTE_STEPS.length - 1, 0, rand).context).toBeGreaterThanOrEqual(0);
+    expect(makeQuestion('notes', 0, 0, rand, [], []).context).toBe(-1);
+    expect(makeQuestion('notes', NOTE_STEPS.length - 1, 0, rand, [], []).context).toBeGreaterThanOrEqual(0);
   });
 
   it('moves to a new key', () => {
