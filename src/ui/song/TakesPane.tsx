@@ -374,6 +374,7 @@ function TakeRow({
           marks={take.marks?.map((m) => m.at)}
           markColor={c.accent}
           playhead={playhead}
+          clipColor={c.record}
         />
       </View>
       {loud.length > 0 ? (
