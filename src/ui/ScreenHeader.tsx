@@ -101,7 +101,10 @@ export function ColorBand({ title, subtitle, actions, children, compact, slim, l
       style={{
         backgroundColor: c.song,
         paddingTop: insets.top + space.sm,
-        // Turned sideways, the notch and the rounded corners sit inside the window: the band is full width, what's on it is not.
+        // Turned sideways, the screen is inset clear of the notch (src/app/_layout.tsx): the band reaches back out to the
+        // edges, and what's on it stays in.
+        marginLeft: -insets.left,
+        marginRight: -insets.right,
         paddingLeft: insets.left + space.md,
         paddingRight: insets.right + space.md,
         paddingBottom: slim ? space.sm : space.md + 2,

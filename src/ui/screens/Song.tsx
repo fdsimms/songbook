@@ -216,13 +216,11 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
               onChange={(v) => !busy && setTab(v)}
             />,
           )}
-          <View style={{ flex: 1, paddingLeft: insets.left, paddingRight: insets.right }}>
-            {message}
-            {practice}
-            <View style={{ flex: 1, flexDirection: 'row' }}>
-              <View style={{ flex: 4, borderRightWidth: 1, borderRightColor: c.border }}>{lyrics}</View>
-              <View style={{ flex: 5, paddingTop: space.sm }}>{recordingSide(side)}</View>
-            </View>
+          {message}
+          {practice}
+          <View style={{ flex: 1, flexDirection: 'row' }}>
+            <View style={{ flex: 4, borderRightWidth: 1, borderRightColor: c.border }}>{lyrics}</View>
+            <View style={{ flex: 5, paddingTop: space.sm }}>{recordingSide(side)}</View>
           </View>
         </View>
       </SongColorContext.Provider>
