@@ -6,8 +6,7 @@ import AVFoundation
 /// `nativeWholeMix`), and `SaturationKernel.process` runs its `saturate` sample for sample, which is
 /// where it's tested. Change one, change the other.
 ///
-/// Built like `WidthUnit` and unconfirmed the same way without a build: that a subclass registered with
-/// `registerSubclass` can be made at once with `AVAudioUnitEffect(audioComponentDescription:)`.
+/// Built like `WidthUnit`, and made with `OwnUnits.make` (`AVAudioUnit.instantiate`) for the same reason.
 final class SaturationUnit: AUAudioUnit {
   static let componentDescription = AudioComponentDescription(
     componentType: kAudioUnitType_Effect,
@@ -24,7 +23,7 @@ final class SaturationUnit: AUAudioUnit {
   /// A new saturation, off, to attach to an engine.
   static func make() -> AVAudioUnitEffect {
     _ = registered
-    return AVAudioUnitEffect(audioComponentDescription: componentDescription)
+    return OwnUnits.make(componentDescription)
   }
 
   /// Sets a saturation made by `make`: on or off, and its drive in dB.
