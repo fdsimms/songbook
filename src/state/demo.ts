@@ -4,7 +4,7 @@ import { dayKeyOf } from '../core/dates';
 import { DEFAULT_EFFECTS, reverbSpaceOf } from '../core/effects';
 import { DEFAULT_EQ, STARTING_BANDS } from '../core/eq';
 import { fromDb } from '../core/loudness';
-import { lineKey } from '../core/alternates';
+import { endWith, lineKey } from '../core/alternates';
 import { markUsed, newScrap, type Scrap } from '../core/scraps';
 import { newSetlist } from '../core/setlist';
 import { PUNCH_FADE } from '../core/punch';
@@ -155,8 +155,11 @@ export function demoSong(now: Date): Song {
       { id: 'tref', name: 'Harbor Lights', volume: 1, pan: 0, muted: false, solo: false, reference: true, clips: [{ id: 'cref', takeId: 'harbor', start: 0, offset: 62, length: 48 }] },
     ],
     sections: [{ id: 's1', name: 'Verse', start: 0, end: 8 * BAR }, CHORUS],
-    // Another way the first line could go (src/core/alternates.ts).
-    alternates: [{ id: 'alt1', line: lineKey('[G]Leave the porch light [Em]on for me'), options: ['Keep the porch light burning low'] }],
+    // Another way the first line could go, and the second ending in a rhyme for "me" (src/core/alternates.ts).
+    alternates: [
+      { id: 'alt1', line: lineKey('[G]Leave the porch light [Em]on for me'), options: ['Keep the porch light burning low'] },
+      { id: 'alt2', line: lineKey("[C]I'll be late but [D]I'll be home"), options: [endWith("[C]I'll be late but [D]I'll be home", 'free')] },
+    ],
     // What to work on next time (src/core/workOn.ts): two still open, one fixed.
     workOn: [
       { id: 'w1', text: 'Forgot the words in verse 2.', addedAt: daysAgo(now, 17) },
