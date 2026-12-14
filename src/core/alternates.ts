@@ -1,4 +1,4 @@
-import { isChord, lyricTextLines, parseLine } from './chords';
+import { isChord, lyricTextLines } from './chords';
 import { newId } from './id';
 import type { LineAlternates, Song } from './types';
 
@@ -72,6 +72,24 @@ export function chooseAlternate(song: Song, lineIndex: number, index: number, no
   return touched(withAlternates({ ...song, lyrics: lines.join('\n') }, alternates), now);
 }
 
+/**
+ * The song with `change` made to every line that has versions and to each of its versions, for a
+ * change made to all the lyrics at once (transposing). The versions are filed under their line's text,
+ * so one made to the lyrics alone leaves every set filed under a line that's no longer there, and each
+ * version in the old key. Sets whose lines come out the same are put together.
+ */
+export function withAlternateLines(song: Song, change: (text: string) => string): Song {
+  if (!song.alternates?.length) return song;
+  const byLine = new Map<string, LineAlternates>();
+  for (const a of song.alternates) {
+    const line = lineKey(change(a.line));
+    const options = a.options.map((o) => change(o).trim());
+    const into = byLine.get(line);
+    byLine.set(line, into ? { ...into, options: [...into.options, ...options] } : { ...a, line, options });
+  }
+  return withAlternates(song, [...byLine.values()].map((a) => ({ ...a, options: [...new Set(a.options)].filter((o) => o && o !== a.line) })));
+}
+
 /** Versions whose line isn't in the lyrics anymore (it was edited by hand). */
 export function orphanAlternates(song: Song): LineAlternates[] {
   const lines = new Set(song.lyrics.split('\n').map(lineKey));
@@ -98,7 +116,7 @@ export function moveAlternates(song: Song, id: string, raw: string, now: Date): 
  */
 export function endWith(raw: string, word: string): string {
   const w = word.trim();
-  if (!w || parseLine(raw).kind !== 'lyric') return raw;
+  if (!w || /^\s*\[[^\]]+\]\s*$/.test(raw)) return raw;
   // Chords are blanked out, same length, so a chord's letters are never taken for the last word.
   const masked = raw.replace(/\[([^\]]*)\]/g, (whole, inner: string) => (isChord(inner) ? ' '.repeat(whole.length) : whole));
   const words = [...masked.matchAll(/[\p{L}\p{N}'\u2019]+/gu)];

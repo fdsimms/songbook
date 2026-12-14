@@ -389,6 +389,13 @@ export interface Section {
   end: number;
 }
 
+/**
+ * The slowest and fastest tempo a song can have, in beats per minute: what the Tempo field, Tap tempo
+ * and the MCP all accept, and what the metronome takes.
+ */
+export const SLOWEST_BPM = 20;
+export const FASTEST_BPM = 300;
+
 export interface Song {
   /** The version of this shape, so an older file can be read forward (`parseSong`). */
   version: 1;
@@ -560,6 +567,11 @@ export interface Settings {
   performSize: number;
   /** Light or dark, the fonts and the text size (src/core/appearance.ts). */
   appearance: AppearanceSettings;
+  /** How much of a track's panel on Layers is shown, as it was last left (src/core/trackPanel.ts). */
+  trackPanel: TrackPanelView;
 }
+
+/** A track's panel: the few controls most tracks need, or all of them. */
+export type TrackPanelView = 'simple' | 'everything';
 
 export type SongSort = 'edited' | 'title' | 'status';

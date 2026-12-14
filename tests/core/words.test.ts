@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decode, guessSyllables, lastWord, lineStresses, lineSyllables, lyricWords, normalizeWord, rhymePart, rhymesFor, soundsLike, soundsOf, stressMarks, syllables, wordStresses } from '../../src/core/words';
+import { decode, guessSyllables, lastWord, lineStresses, lineSyllables, lyricWords, normalizeWord, rhymePart, rhymesFor, soundsLike, soundsOf, spelledOut, stressMarks, syllables, wordStresses } from '../../src/core/words';
 
 describe('pronunciations', () => {
   it('reads a word back from the compact form', () => {
@@ -68,6 +68,20 @@ describe('rhymes', () => {
     expect(near.slice(0, 30)).not.toContain('not');
     expect(near).not.toContain('hearts');
     expect(near).not.toContain('starts');
+  });
+
+  it("doesn't offer abbreviations that are said letter by letter", () => {
+    const offered = rhymesFor('star', 500)!;
+    for (const word of ['pr', 'hr', 'npr', 'ussr']) {
+      expect(offered.perfect).not.toContain(word);
+      expect(offered.near).not.toContain(word);
+    }
+    expect(offered.perfect).toContain('guitar');
+    // Still looked up when it's the word asked about.
+    expect(rhymesFor('tv')!.perfect).toContain('me');
+    expect(spelledOut('tv', soundsOf('tv')!)).toBe(true);
+    expect(spelledOut('idea', soundsOf('idea')!)).toBe(false);
+    expect(spelledOut('a', soundsOf('a')!)).toBe(false);
   });
 
   it('keeps to the limit', () => {

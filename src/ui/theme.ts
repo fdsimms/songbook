@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import { useColorScheme, useWindowDimensions } from 'react-native';
+import { songLayout, type SongLayout } from '../core/layout';
 import { mix, type SongColor } from '../core/songColor';
 
 /**
@@ -125,9 +126,8 @@ export const lyricSize = 18;
 /** Monospaced digits for times, so a running clock doesn't jiggle. */
 export const tabular = { fontVariant: ['tabular-nums' as const] };
 
-/** From this window width (the Mac, an iPad), the song screen shows lyrics beside the recordings. */
-export const WIDE_FROM = 860;
-
-export function useIsWide(): boolean {
-  return useWindowDimensions().width >= WIDE_FROM;
+/** How the song screen is laid out for this window (src/core/layout.ts). */
+export function useSongLayout(): SongLayout {
+  const { width, height } = useWindowDimensions();
+  return songLayout(width, height);
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
+import { mergeAlbum } from '../core/album';
 import type { Album } from '../core/types';
 import { useApp } from './AppState';
 import { useDocument } from './useDocument';
@@ -28,15 +29,17 @@ export function useAlbums(): { albums: Album[] | null; reload(): Promise<void> }
 export function useAlbum(id: string | undefined): {
   album: Album | null;
   missing: boolean;
+  saveError: string | null;
   change(fn: (a: Album) => Album): void;
   /** Saves `album`'s changes, for leaving the screen. */
   flush(): Promise<void>;
 } {
   const { storage } = useApp();
-  const { doc, missing, change, flush } = useDocument<Album>(
+  const { doc, missing, saveError, change, flush } = useDocument<Album>(
     [storage, id],
     () => storage!.library.loadAlbum(id!),
     (album, base) => storage!.library.saveAlbum(album, base),
+    { failed: "Couldn't save the album.", merge: mergeAlbum },
   );
-  return { album: doc, missing, change, flush };
+  return { album: doc, missing, saveError, change, flush };
 }

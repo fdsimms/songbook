@@ -45,6 +45,11 @@ export function songColorOf(song: { id: string; color?: string }): SongColor {
   return SONG_COLORS.find((c) => c.key === key)!;
 }
 
+/** The first letter of a title, for its tile (and its picture on the lock screen). */
+export function initialOf(title: string): string {
+  return (title.trim()[0] ?? '♪').toUpperCase();
+}
+
 /** `a` mixed into `b`: 1 is all `a`, 0 all `b`. Both are #RRGGBB. */
 export function mix(a: string, b: string, amount: number): string {
   const ca = rgb(a);

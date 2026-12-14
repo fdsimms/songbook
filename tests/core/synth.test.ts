@@ -148,6 +148,28 @@ describe('hearing notes', () => {
     expect(heardIn(note(40, 0.2, ANALYSIS_RATE, { skipFundamental: true, harmonics: 8 }))).toEqual([40]);
   });
 
+  it("hears a bass's low notes as themselves, not as the octave above with a fifth over it", () => {
+    for (const midi of [28, 29, 31, 33, 35]) {
+      expect(heardIn(note(midi, 0.2, ANALYSIS_RATE)), `note ${midi}`).toEqual([midi]);
+      expect(heardIn(note(midi, 0.2, ANALYSIS_RATE, { harmonics: 8 })), `note ${midi}`).toEqual([midi]);
+    }
+    expect(LOWEST_NOTE).toBe(28);
+  });
+
+  it("hears no bass note under a guitar's chord", () => {
+    // A root, its fifth and its octave are harmonics two, three and four of the note an octave below
+    // the root, which nobody played.
+    for (const chord of [
+      [40, 47, 52],
+      [45, 52, 57],
+      [43, 50, 55],
+      [40, 47, 52, 56, 59, 64],
+    ]) {
+      const heard = heardIn(mix(...chord.map((m) => note(m, 0.2, ANALYSIS_RATE))));
+      expect(heard[0], `chord ${chord.join(' ')}`).toBe(chord[0]);
+    }
+  });
+
   it('hears the notes of a chord', () => {
     // C major as a guitar's open chord has it, low to high: C3 E3 G3 C4 E4. The C4 and E4 double
     // notes below them, so hearing C3 E3 G3 is what matters.
@@ -217,6 +239,18 @@ describe('playNotes', () => {
       expect(peak(out)).toBeCloseTo(0.8, 3);
       expect(dominant(out, OUTPUT_RATE)).toBeGreaterThan(217);
       expect(dominant(out, OUTPUT_RATE)).toBeLessThan(223);
+    });
+  }
+
+  for (const voice of ['bright', 'hollow', 'soft', 'warm'] as const) {
+    it(`fades a note still held at the end of the take to nothing on the ${voice} voice, so it doesn't end in a click`, () => {
+      const out = finish(playNotes(frames, voice, take.length / rate))!;
+      expect(Math.abs(out[out.length - 1])).toBe(0);
+      // The last millisecond, where the note used to stop mid-wave at a good part of full level.
+      expect(peak(out.subarray(out.length - Math.round(0.001 * OUTPUT_RATE)))).toBeLessThan(0.05);
+      // It's still sounding a tenth of a second before the end.
+      const before = out.subarray(out.length - Math.round(0.15 * OUTPUT_RATE), out.length - Math.round(0.1 * OUTPUT_RATE));
+      expect(peak(before)).toBeGreaterThan(0.1);
     });
   }
 

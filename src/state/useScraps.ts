@@ -5,12 +5,15 @@ import { SongAudio } from '../../modules/song-audio';
 import { failureText, stoppedMessage } from '../core/failure';
 import { tooLoud } from '../core/levels';
 import { newScrap, scrapTakeName, type Scrap } from '../core/scraps';
+import { startGate } from '../core/starting';
 import { shouldMonitor } from '../core/timeline';
 import type { Take } from '../core/types';
 import { useApp } from './AppState';
+import { useFilePlayer } from './useFilePlayer';
 import { engineLoaded } from './engineLoad';
+import { takeEngine } from './engineOwner';
 import type { Storage } from './storage';
-import { keepInScraps, NO_ENGINE } from './useTransport';
+import { keepInScraps, NO_ENGINE, NO_MICROPHONE } from './useTransport';
 import { NO_SONG_REVERB } from '../core/songReverb';
 import { NO_WHOLE_MIX } from '../core/wholeMix';
 
@@ -47,6 +50,9 @@ export function useScraps(): {
             const path = storage.library.scrapPath(f.audio!);
             await storage.ensureDownloaded(path);
             const scrap = { ...f, duration: await SongAudio.duration(path) };
+            // One being saved this moment (a recording that just stopped has its file a step before its
+            // scrap) is left to that save, which has the words typed for it.
+            if (await storage.library.loadScrap(f.id)) continue;
             await storage.library.saveScrap(scrap);
             measured.push(scrap);
           } catch {
@@ -105,13 +111,20 @@ export async function scrapToTake(storage: Storage, scrap: Scrap, songId: string
 
 type Mode = 'stopped' | 'playing' | 'recording';
 
+/** The source key of a scrap played on its own (src/state/useFilePlayer.ts). */
+const scrapKey = (id: string) => `scrap:${id}`;
+
 /**
- * Recording a scrap and playing one back, on the rummage bin's own screen (no song is open there, so
- * nothing else is using the engine). A recording is moved into the bin and saved as a scrap the moment
- * it stops, with the words and tags typed for it, and leaving the screen mid-recording stops and saves
- * it rather than losing it.
+ * Recording a scrap and playing one back, on the rummage bin's own screen. A recording is moved into
+ * the bin and saved as a scrap the moment it stops, with the words and tags typed for it, and leaving the
+ * screen mid-recording stops and saves it rather than losing it. Playing a scrap goes through
+ * `useFilePlayer`, so it shows on the lock screen and goes on after the screen is left (`active` false,
+ * or closed), and comes back to this screen when it is opened again.
  */
-export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
+export function useScrapAudio(
+  active: boolean,
+  onRecorded: (scrap: Scrap) => Promise<void>,
+): {
   available: boolean;
   mode: Mode;
   playingId: string | null;
@@ -129,27 +142,31 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
 } {
   const engine = SongAudio;
   const { storage, settings } = useApp();
-  const [mode, setMode] = useState<Mode>('stopped');
-  const [playingId, setPlayingId] = useState<string | null>(null);
+  const player = useFilePlayer(active, (key) => key.startsWith('scrap:'));
+  const [recording, setRecording] = useState(false);
   const [position, setPosition] = useState(0);
   const [level, setLevel] = useState(0);
   const [loud, setLoud] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const latest = useRef({ storage, settings, onRecorded, mode });
-  latest.current = { storage, settings, onRecorded, mode };
+  const mode: Mode = recording ? 'recording' : player.playingKey ? 'playing' : 'stopped';
+  const latest = useRef({ storage, settings, onRecorded, recording });
+  latest.current = { storage, settings, onRecorded, recording };
   const details = useRef<(() => { text: string; tags: string[] }) | null>(null);
-  const until = useRef(0);
   const stopping = useRef(false);
+  /** This screen's recording, as src/state/engineOwner.ts knows it. */
+  const owner = useRef({}).current;
+  /** One Record starting at a time, which Stop and leaving the screen call off (src/core/starting.ts). */
+  const gate = useRef(startGate()).current;
 
-  const stop = useCallback(async () => {
+  /** Stops and saves the recording going on. */
+  const stopRecording = useCallback(async () => {
     if (!engine || stopping.current) return;
     stopping.current = true;
     try {
       const result = await engine.stop();
       const asked = details.current;
       details.current = null;
-      setMode('stopped');
-      setPlayingId(null);
+      setRecording(false);
       setLevel(0);
       setPosition(0);
       deactivateKeepAwake('scrap');
@@ -171,29 +188,49 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
     }
   }, [engine]);
 
+  /** Stop, as the screen asks for it: a Record still starting is called off first. */
+  const stop = useCallback(async () => {
+    if (gate.starting()) await gate.cancel();
+    else if (latest.current.recording) await stopRecording();
+    else await player.stop();
+  }, [gate, stopRecording, player.stop]);
+
   const record = useCallback(
-    async (ask: () => { text: string; tags: string[] }) => {
-      if (!engine) return setMessage(NO_ENGINE);
-      if (engine.isRunning()) await stop();
-      try {
-        if (!(await engine.requestMicrophone())) {
-          setMessage("Tinpan can't use the microphone. Turn it on in the Settings app, under Tinpan.");
-          return;
+    (ask: () => { text: string; tags: string[] }) =>
+      gate.begin(async (gone) => {
+        if (!engine) return setMessage(NO_ENGINE);
+        try {
+          await player.stop();
+          takeEngine(owner);
+          if (engine.isRunning()) {
+            // Not this screen's (a song playing on from a closed screen): a recording it hands back is kept.
+            const result = await engine.stop();
+            const st = latest.current.storage;
+            if (result && st) await keepInScraps(st, result);
+          }
+          if (gone()) return;
+          if (!(await engine.requestMicrophone())) {
+            setMessage(NO_MICROPHONE);
+            return;
+          }
+          if (gone()) return;
+          engineLoaded(null);
+          await engine.load([], [], NO_SONG_REVERB, NO_WHOLE_MIX);
+          await engine.setSpeed(1, 0);
+          if (gone()) return;
+          details.current = ask;
+          await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
+          // Stopped, or the screen left, while it was starting: the microphone doesn't stay on behind it.
+          if (gone()) return void (await stopRecording());
+          void activateKeepAwakeAsync('scrap');
+          setLoud(false);
+          setRecording(true);
+        } catch (e) {
+          details.current = null;
+          setMessage(failureText("Couldn't start recording.", e));
         }
-        engineLoaded(null);
-        await engine.load([], [], NO_SONG_REVERB, NO_WHOLE_MIX);
-        await engine.setSpeed(1, 0);
-        details.current = ask;
-        await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
-        void activateKeepAwakeAsync('scrap');
-        setLoud(false);
-        setMode('recording');
-      } catch (e) {
-        details.current = null;
-        setMessage(failureText("Couldn't start recording.", e));
-      }
-    },
-    [engine, stop],
+      }),
+    [engine, gate, owner, player.stop, stopRecording],
   );
 
   const play = useCallback(
@@ -201,34 +238,22 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
       const st = latest.current.storage;
       if (!engine) return setMessage(NO_ENGINE);
       if (!scrap.audio || !st) return;
-      try {
-        if (engine.isRunning()) await stop();
-        const path = st.library.scrapPath(scrap.audio);
-        await st.ensureDownloaded(path);
-        engineLoaded(null);
-        await engine.load([{ trackId: 'scrap', path, start: 0, offset: 0, length: scrap.duration }], [{ trackId: 'scrap', gain: 1, pan: 0 }], NO_SONG_REVERB, NO_WHOLE_MIX);
-        await engine.setSpeed(1, 0);
-        until.current = scrap.duration;
-        await engine.play(0, [], [{ clip: 0, at: 0, offset: 0, length: scrap.duration }]);
-        setPlayingId(scrap.id);
-        setMode('playing');
-      } catch (e) {
-        setMessage(failureText("Couldn't play the recording.", e));
-      }
+      await player.play({
+        source: { key: scrapKey(scrap.id), open: '/scraps', title: scrapTakeName(scrap), color: 'slate' },
+        path: st.library.scrapPath(scrap.audio),
+        duration: scrap.duration,
+        label: 'A recording from Scraps',
+      });
     },
-    [engine, stop],
+    [engine, player.play],
   );
 
-  // The running time, and stopping when a scrap has played to its end.
+  // The running time of a recording.
   useEffect(() => {
-    if (!engine || mode === 'stopped') return;
-    const timer = setInterval(() => {
-      const p = engine.position();
-      setPosition(Math.max(0, p));
-      if (mode === 'playing' && p > until.current + 0.2) void stop();
-    }, 100);
+    if (!engine || !recording) return;
+    const timer = setInterval(() => setPosition(Math.max(0, engine.position())), 100);
     return () => clearInterval(timer);
-  }, [engine, mode, stop]);
+  }, [engine, recording]);
 
   useEffect(() => {
     if (!engine) return;
@@ -237,24 +262,41 @@ export function useScrapAudio(onRecorded: (scrap: Scrap) => Promise<void>): {
       if (tooLoud(e.level)) setLoud(true);
     });
     const b = engine.addListener('onStopped', (e) => {
-      // Only the screen that started what stopped collects it (a song screen may be open underneath).
-      if (latest.current.mode === 'stopped') return;
-      setMessage(stoppedMessage(e.reason, latest.current.mode === 'recording'));
-      void stop();
+      // Only a recording of this screen's is collected here; playing is useFilePlayer's.
+      if (!latest.current.recording) return;
+      setMessage(stoppedMessage(e.reason, true));
+      void stopRecording();
     });
     return () => {
       a.remove();
       b.remove();
     };
-  }, [engine, stop]);
+  }, [engine, stopRecording]);
 
-  // Leaving the screen stops whatever is going; a recording is saved, not dropped.
+  // Leaving the screen stops a recording, saved, not dropped, and calls off one still starting. A scrap
+  // playing goes on (useFilePlayer).
   useEffect(
     () => () => {
-      if (latest.current.mode !== 'stopped') void stop();
+      if (gate.starting()) void gate.cancel();
+      else if (latest.current.recording) void stopRecording();
     },
-    [stop],
+    [gate, stopRecording],
   );
 
-  return { available: !!engine, mode, playingId, position, level, tooLoud: loud, message, clearMessage: () => setMessage(null), record, play, stop };
+  return {
+    available: !!engine,
+    mode,
+    playingId: player.playingKey?.startsWith('scrap:') ? player.playingKey.slice('scrap:'.length) : null,
+    position: recording ? position : player.position,
+    level,
+    tooLoud: loud,
+    message: message ?? player.message,
+    clearMessage: () => {
+      setMessage(null);
+      player.clearMessage();
+    },
+    record,
+    play,
+    stop,
+  };
 }

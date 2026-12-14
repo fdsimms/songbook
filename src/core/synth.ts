@@ -34,8 +34,13 @@ export const PAD_SOURCE_SECONDS = 0.6;
 /** The longest pad. */
 export const MAX_PAD_SECONDS = 60;
 
-/** The lowest and highest notes listened for (MIDI numbers): C2, below a guitar's low E, to C7. */
-export const LOWEST_NOTE = 36;
+/**
+ * The lowest and highest notes listened for (MIDI numbers): E1, a bass's low E, to C7. A note below
+ * the lowest is heard as its second and third harmonics, the octave above with a fifth over it. No
+ * lower than E1: its harmonics are 41 Hz apart, under four of a frame's bins, and any closer they run
+ * together.
+ */
+export const LOWEST_NOTE = 28;
 export const HIGHEST_NOTE = 96;
 const NOTE_COUNT = HIGHEST_NOTE - LOWEST_NOTE + 1;
 
@@ -363,6 +368,9 @@ function blep(t: number, dt: number): number {
 /** Louder notes are pulled down a little, so a quiet note in a chord is still heard. */
 const shape = (v: number) => (v > 0 ? Math.pow(v, 0.6) : 0);
 
+/** Seconds a synth version fades to nothing over at its very end. */
+const END_FADE = 0.03;
+
 /**
  * The notes from `hearTake` played on a synth `voice`, as `duration` seconds of mono audio at `rate`,
  * at its loudest at 0.8. Each note's level moves in a straight line from one frame's center to the
@@ -432,6 +440,10 @@ export function* playNotes(notes: Float32Array[], voice: SynthVoice, duration: n
     if (j % 64 === 63) yield (j / frames) * 0.95;
   }
   if (v.lowPass > 0) lowPass(out, v.lowPass, rate);
+  // A note still held when the take ends hasn't died away by then (a voice's release is longer than
+  // the last frame), and stopping mid-wave is a click.
+  const fade = Math.min(out.length, Math.round(END_FADE * rate));
+  for (let i = 0; i < fade; i++) out[out.length - 1 - i] *= i / fade;
   const ok = normalize(out, 0.8);
   yield 1;
   return ok ? out : null;

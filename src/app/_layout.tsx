@@ -3,10 +3,18 @@ import { AppearanceScope } from '../ui/AppFont';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppProvider } from '../state/AppState';
 import { useRecordRequests } from '../state/useRecordRequests';
+import { NowPlayingDock } from '../ui/NowPlayingBar';
 import { useColors, useIsDark } from '../ui/theme';
+
+/**
+ * The song list is under every other screen, also when the app is opened straight to one (a song from
+ * the Recent songs widget): without it that screen is the only one in the stack, with nothing to go
+ * back to.
+ */
+export const unstable_settings = { anchor: 'index' };
 
 /** "Record an idea" pressed outside the app; inside AppProvider for the storage it needs. */
 function RecordRequests() {
@@ -17,38 +25,44 @@ function RecordRequests() {
 /**
  * The screens, in a native stack: the song list, a song, the rummage bin, settings, albums and
  * setlists, an album, a setlist, the performance view and ear training. Each draws its own top (src/ui/ScreenHeader.tsx), so the stack's
- * bar is hidden, except over Add to a song, which opens as a sheet.
+ * bar is hidden, except over Add to a song, which opens as a sheet. A song still playing from a closed
+ * screen shows in a bar under them (src/ui/NowPlayingBar.tsx).
  */
 function Screens() {
   const c = useColors();
   const dark = useIsDark();
+  // Turned sideways, the notch and the rounded corners sit inside the window: every screen keeps clear of them.
+  // A song's color band reaches back out to the edges itself (`ColorBand`).
+  const insets = useSafeAreaInsets();
   return (
     <>
       <StatusBar style={dark ? 'light' : 'dark'} />
       <RecordRequests />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          headerTintColor: c.accent,
-          headerTitleStyle: { color: c.ink },
-          headerStyle: { backgroundColor: c.bg },
-          headerShadowVisible: false,
-          contentStyle: { backgroundColor: c.bg },
-        }}
-      >
-        <Stack.Screen name="index" />
-        <Stack.Screen name="song/[id]" />
-        <Stack.Screen name="scraps" />
-        <Stack.Screen name="settings" />
-        <Stack.Screen name="font" />
-        <Stack.Screen name="deleted" />
-        <Stack.Screen name="import" options={{ title: 'Add to a song', presentation: 'modal', headerShown: true }} />
-        <Stack.Screen name="setlists" />
-        <Stack.Screen name="album/[id]" />
-        <Stack.Screen name="setlist/[id]" />
-        <Stack.Screen name="perform/[id]" />
-        <Stack.Screen name="ear" />
-      </Stack>
+      <NowPlayingDock>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            headerTintColor: c.accent,
+            headerTitleStyle: { color: c.ink },
+            headerStyle: { backgroundColor: c.bg },
+            headerShadowVisible: false,
+            contentStyle: { backgroundColor: c.bg, paddingLeft: insets.left, paddingRight: insets.right },
+          }}
+        >
+          <Stack.Screen name="index" />
+          <Stack.Screen name="song/[id]" />
+          <Stack.Screen name="scraps" />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="font" />
+          <Stack.Screen name="deleted" />
+          <Stack.Screen name="import" options={{ title: 'Add to a song', presentation: 'modal', headerShown: true }} />
+          <Stack.Screen name="setlists" />
+          <Stack.Screen name="album/[id]" />
+          <Stack.Screen name="setlist/[id]" />
+          <Stack.Screen name="perform/[id]" />
+          <Stack.Screen name="ear" />
+        </Stack>
+      </NowPlayingDock>
     </>
   );
 }

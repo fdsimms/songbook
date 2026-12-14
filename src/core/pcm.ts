@@ -62,11 +62,14 @@ export function mixChannels(channels: readonly Float32Array[]): Float32Array {
   if (channels.length === 1) return channels[0];
   const n = Math.min(...channels.map((c) => c.length));
   const out = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    let sum = 0;
-    for (const c of channels) sum += c[i];
-    out[i] = sum / channels.length;
+  // A channel at a time, never a `for...of` over the channels for every sample: on a phone that made
+  // a tenth of a second's standstill of a five minute stereo take.
+  const sum = new Float64Array(n);
+  for (let c = 0; c < channels.length; c++) {
+    const channel = channels[c];
+    for (let i = 0; i < n; i++) sum[i] += channel[i];
   }
+  for (let i = 0; i < n; i++) out[i] = sum[i] / channels.length;
   return out;
 }
 
@@ -89,7 +92,7 @@ function encode(bytes: Uint8Array): string {
   }
   const parts: string[] = [];
   const CHUNK = 8192;
-  for (let i = 0; i < codes.length; i += CHUNK) parts.push(String.fromCharCode.apply(null, Array.from(codes.subarray(i, i + CHUNK))));
+  for (let i = 0; i < codes.length; i += CHUNK) parts.push(String.fromCharCode.apply(null, codes.subarray(i, i + CHUNK) as unknown as number[]));
   return parts.join('');
 }
 

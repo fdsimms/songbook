@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -13,7 +14,18 @@ import { TOOLS, type Input } from './tools';
  * folder syncs to: `npm start --prefix mcp`, or point TINPAN_SONGS at the folder.
  */
 
-const root = process.env.TINPAN_SONGS ?? join(homedir(), 'Library/Mobile Documents/iCloud~com~fdsimms~tinpan/Documents/Songs');
+// The app keeps songs straight in its iCloud container's Documents folder, the one Finder shows as
+// "Tinpan" in iCloud Drive (src/state/storage.ts `openStorage`), not in a folder inside it.
+const root = process.env.TINPAN_SONGS ?? join(homedir(), 'Library/Mobile Documents/iCloud~com~fdsimms~tinpan/Documents');
+
+// A folder that isn't there lists as no songs, which reads as an empty library, so it's refused here.
+// On stderr: stdout is the MCP's own channel.
+if (!(await stat(root).then((s) => s.isDirectory(), () => false))) {
+  console.error(
+    `Tinpan's songs folder isn't at ${root}. Turn on iCloud Drive for Tinpan and open the app once so the folder is made, or set TINPAN_SONGS to the folder your songs are in (in Finder: iCloud Drive, Tinpan).`,
+  );
+  process.exit(1);
+}
 const library = new Library(new NodeFiles(), root);
 
 function schema(input: Input): ZodTypeAny {

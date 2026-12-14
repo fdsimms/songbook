@@ -4,7 +4,7 @@ import type { Library } from '../../src/core/library';
 import { editScrap } from '../../src/core/scraps';
 import { searchSongs } from '../../src/core/search';
 import { editSong, editTake } from '../../src/core/song';
-import { STATUSES, type Song } from '../../src/core/types';
+import { FASTEST_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../src/core/types';
 import { addWorkItem, setWorkItemFixed } from '../../src/core/workOn';
 
 /**
@@ -45,11 +45,35 @@ export interface Tool {
 
 const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
 
+/**
+ * A song's id, checked before it's used: the id is the name of the song's folder, so it goes straight
+ * into a path, and one with a "/" or ".." in it would read or write outside the songs folder. Ids the
+ * app makes are letters and digits (src/core/id.ts).
+ */
+function songId(id: unknown): string {
+  const text = String(id ?? '');
+  if (!/^[A-Za-z0-9_-]+$/.test(text)) throw new Error(`"${text}" is not a song id. list_songs shows the ids.`);
+  return text;
+}
+
+/**
+ * A scrap's id, checked the same way. A recording dropped into the Scraps folder by hand is listed under
+ * its file name, which can have spaces in it, so this only refuses what would leave the folder.
+ */
+function scrapId(id: unknown): string {
+  const text = String(id ?? '');
+  if (!text || text.startsWith('.') || /[/\\]/.test(text)) throw new Error(`"${text}" is not a scrap id. list_scraps shows the ids.`);
+  return text;
+}
+
 async function loadOrThrow(library: Library, id: unknown): Promise<Song> {
-  const song = await library.loadSong(String(id));
+  const song = await library.loadSong(songId(id));
   if (!song) throw new Error(`There is no song with the id ${String(id)}. list_songs shows the ids.`);
   return song;
 }
+
+/** A folder renamed or copied in Finder is put right by the app when it lists songs; a tool that only reads leaves it be. */
+const UNREADABLE = "couldn't be read (still downloading from iCloud, damaged, or in a folder renamed in Finder, which opening Tinpan puts right).";
 
 /** Saves the change against the version it was made from, so a recording made on the phone meanwhile is merged, not lost. */
 async function change(library: Library, id: unknown, edit: (song: Song) => Song): Promise<Song> {
@@ -75,10 +99,10 @@ export const TOOLS: Tool[] = [
     write: false,
     input: {},
     async run({ library }) {
-      const { songs, unreadable } = await library.listSongs();
+      const { songs, unreadable } = await library.listSongs({ repair: false });
       return {
         songs: songs.map((s) => ({ id: s.id, title: s.title, status: s.status, kind: s.kind, artist: s.artist || undefined, tags: s.tags, takes: s.takeCount, tracks: s.trackCount, updatedAt: s.updatedAt, firstLine: s.firstLine })),
-        ...(unreadable > 0 ? { unreadable, note: `${unreadable} song files couldn't be read (still downloading from iCloud, or damaged).` } : {}),
+        ...(unreadable > 0 ? { unreadable, note: `${unreadable} song files ${UNREADABLE}` } : {}),
       };
     },
   },
@@ -112,7 +136,7 @@ export const TOOLS: Tool[] = [
     write: false,
     input: { query: { kind: 'query', description: 'Words to look for. All of them must be in the song.' } },
     async run({ library }, { query }) {
-      const { songs } = await library.listSongs();
+      const { songs } = await library.listSongs({ repair: false });
       return searchSongs(songs, String(query)).map((m) => ({ id: m.song.id, title: m.song.title, status: m.song.status, matchedLine: m.line ?? undefined }));
     },
   },
@@ -151,7 +175,7 @@ export const TOOLS: Tool[] = [
       title: { kind: 'text', description: 'The new title.', optional: true },
       status: { kind: 'status', description: `One of ${STATUSES.join(', ')}.`, optional: true },
       key: { kind: 'text', description: 'The key, e.g. "G" or "F#m". Empty clears it.', optional: true },
-      bpm: { kind: 'number', description: 'Beats per minute, 20 to 400. 0 clears it.', optional: true },
+      bpm: { kind: 'number', description: `Beats per minute, ${SLOWEST_BPM} to ${FASTEST_BPM}. 0 clears it.`, optional: true },
       capo: { kind: 'number', description: 'The fret the capo is on, 0 to 11. 0 is no capo.', optional: true },
     },
     async run({ library, now }, args) {
@@ -172,7 +196,7 @@ export const TOOLS: Tool[] = [
       }
       if (args.bpm !== undefined) {
         const bpm = Math.round(Number(args.bpm));
-        if (bpm !== 0 && !(bpm >= 20 && bpm <= 400)) throw new Error('Tempo has to be between 20 and 400 beats per minute, or 0 to clear it.');
+        if (bpm !== 0 && !(bpm >= SLOWEST_BPM && bpm <= FASTEST_BPM)) throw new Error(`The tempo has to be from ${SLOWEST_BPM} to ${FASTEST_BPM} beats per minute, or 0 to clear it.`);
         changes.bpm = bpm === 0 ? null : bpm;
       }
       if (args.capo !== undefined) {
@@ -248,7 +272,7 @@ export const TOOLS: Tool[] = [
       tags: { kind: 'text', description: 'All the tags the scrap should have.', many: true },
     },
     async run({ library, now }, args) {
-      const scrap = await library.loadScrap(String(args.id));
+      const scrap = await library.loadScrap(scrapId(args.id));
       if (!scrap) throw new Error(`There is no scrap with the id ${String(args.id)}. list_scraps shows the ids.`);
       const next = editScrap(scrap, { tags: Array.isArray(args.tags) ? args.tags.map(String) : [] }, now);
       await library.saveScrap(next);

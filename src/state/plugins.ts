@@ -84,6 +84,17 @@ export function engineMix<T extends { plugins: NativePlugin[] }>(song: Song, mix
   return withPluginPaths(mix, (file) => storage.library.path(song.id, file));
 }
 
+/**
+ * Fetches the plugin settings files a mix names (already absolute, `engineMix`) that iCloud hasn't
+ * downloaded yet: the engine can only read one that's here, and a plugin whose file it can't read
+ * plays, and is mixed down, with the plugin's own defaults. One that can't be fetched is left to the
+ * engine, which says so on the plugin's row.
+ */
+export async function ensurePluginStates(mix: readonly { plugins?: readonly NativePlugin[] }[], storage: Storage): Promise<void> {
+  const files = new Set(mix.flatMap((m) => (m.plugins ?? []).flatMap((p) => (p.state ? [p.state] : []))));
+  for (const file of files) await storage.ensureDownloaded(file).catch(() => undefined);
+}
+
 /** Moves the settings the engine wrote to `tempPath` into the song for `pluginId`; returns the file to list on it. */
 export async function savePluginState(storage: Storage, songId: string, tempPath: string, pluginId: string): Promise<string> {
   return storage.library.importPluginState(songId, tempPath, pluginStateFile(pluginId, new Date()));

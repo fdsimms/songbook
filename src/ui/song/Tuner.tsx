@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router';
 import React from 'react';
 import { Text, View } from 'react-native';
 import { IN_TUNE } from '../../core/tuner';
@@ -11,7 +12,8 @@ import { radius, size, space, tabular, useColors, weight } from '../theme';
  */
 export function TunerPanel({ busy, onDone }: { busy: boolean; onDone: () => void }) {
   const c = useColors();
-  const state = useTuner(true, busy);
+  // Not while another screen is over this one: it may use the engine, and the tuner starts again on the way back.
+  const state = useTuner(useIsFocused(), busy);
   const note = state.kind === 'listening' ? state.note : null;
   const inTune = note ? Math.abs(note.cents) <= IN_TUNE : false;
   const color = !note ? c.inkFaint : inTune ? c.accent : c.ink;

@@ -67,13 +67,3 @@ export function sortSongs(songs: readonly SongSummary[], by: SongSort): SongSumm
   else out.sort(newest);
   return out;
 }
-
-/** After this many days untouched, an idea or a song still being written is offered again at the top of the list. */
-export const STALE_DAYS = 30;
-
-/** An idea or a song still being written that hasn't changed in `STALE_DAYS`. Demos and finished songs are left alone. */
-export function isStale(song: Pick<SongSummary, 'status' | 'updatedAt'>, now: Date): boolean {
-  if (song.status !== 'idea' && song.status !== 'writing') return false;
-  const at = new Date(song.updatedAt).getTime();
-  return Number.isFinite(at) && now.getTime() - at > STALE_DAYS * 24 * 60 * 60 * 1000;
-}

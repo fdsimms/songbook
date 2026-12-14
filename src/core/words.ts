@@ -155,6 +155,17 @@ function consonantLikeness(a: string, b: string): number {
   return forward + backward / 2;
 }
 
+/**
+ * Whether the dictionary says this word letter by letter ("ussr", "npr", "tv"): as many syllables as
+ * it has letters, which no word read as a word has past one letter. They rhyme with half the language
+ * ("pr" with "car", "star", "guitar") and are never what a line was reaching for, so they're looked up
+ * like any word but not offered as a rhyme.
+ */
+export function spelledOut(word: string, sounds: string): boolean {
+  const letters = word.replace(/[^a-z]/g, '').length;
+  return letters >= 2 && (sounds.match(/\d/g)?.length ?? 0) >= letters;
+}
+
 let byPart: Map<string, string[]> | null = null;
 let byVowels: Map<string, string[]> | null = null;
 
@@ -164,6 +175,7 @@ function indexes(): { byPart: Map<string, string[]>; byVowels: Map<string, strin
   byVowels = new Map();
   const d = dict();
   for (const word of d.order) {
+    if (spelledOut(word, d.sounds.get(word)!)) continue;
     const part = rhymePart(d.sounds.get(word)!);
     const a = byPart.get(part);
     if (a) a.push(word);

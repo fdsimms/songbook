@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useIsFocused } from 'expo-router';
-import { Alert, PanResponder, Platform, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
+import { PanResponder, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { newId } from '../../core/id';
 import { addSection, newSection } from '../../core/loop';
 import { newDrumTrack } from '../../core/drums';
 import { DrumBeats } from './DrumBeats';
-import { addTrack, editTrack, newTrack, nextTrackName, removeClip, removeTrack, replaceClip, replaceClipWith } from '../../core/song';
+import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip, replaceClipWith } from '../../core/song';
 import { barBeat, clipGain, fadesOf, formatTenths, formatTime, moveClip, rulerStep, setFade, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
@@ -19,32 +19,27 @@ import { MixVersionsHeader, MixVersionsLane, MixVersionsPanel } from './MixVersi
 import { MixCheckHeader, MixCheckLane, MixCheckPanel } from './MixCheck';
 import { withCut, type MixFix } from '../../core/mixCheck';
 import { ABButton, CompareHeader, CompareLane, ComparePanel, HearingReference } from './ComparePanel';
-import { LineLanes, OverTheSong, PanSlider, SendSlider, VolumeSlider, withPointAdded } from './OverTheSong';
-import type { LineKind } from '../../core/lines';
+import { LineLanes, withPointAdded } from './OverTheSong';
+import { shownLineKind, type LineKind } from '../../core/lines';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Field, Icon, IconButton, NudgeRow, PanelHeader, pressPosition, Slider, Stepper, tap } from '../kit';
+import { Body, Button, Card, Icon, IconButton, NudgeRow, PanelHeader, pressPosition, Slider, Stepper, tap } from '../kit';
 import type { SFSymbol } from 'expo-symbols';
 import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
-import { TrackEffectsEditor } from './Effects';
-import { TrackCleanUp } from './CleanUp';
-import { TrackPitchCorrection } from './PitchCorrection';
-import { TrackPlugins, type PluginPlayback } from './Plugins';
-import { EffectOrder } from './EffectOrder';
-import { DuckControls, DuckLane } from './Duck';
-import { GroupLane, GroupTracks, TrackGroupPicker } from './Groups';
+import { TrackPanel } from './TrackPanel';
+import { DuckLane } from './Duck';
+import { GroupLane } from './Groups';
 import { groupOf, layerRows } from '../../core/groups';
 import { TightenClip } from './Tighten';
 import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
 import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
-import { canClean } from '../../core/clean';
-import { canTune } from '../../core/tune';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { MixMeter, TrackMeter } from './LayerMeters';
 import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
+import { ScrollHoldContext, type ScrollHolds } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
 import { Meter } from './TakesPane';
 import type { Change } from '../../state/useSong';
@@ -109,6 +104,10 @@ export function LayersPane({
   const [loopId, setLoopId] = useState<string | null>(null);
   const [viewW, setViewW] = useState(300);
   const scroll = useRef<ScrollViewInstance>(null);
+  // Drags inside the page and the timeline that go the way they scroll hold them still (ScrollHold.tsx).
+  const [pageHeld, setPageHeld] = useState(false);
+  const [timelineHeld, setTimelineHeld] = useState(false);
+  const holds = useMemo<ScrollHolds>(() => ({ down: setPageHeld, across: setTimelineHeld }), []);
   const scrollX = useRef(0);
   const recordFrom = useRef(0);
   const [sharing, setSharing] = useState(false);
@@ -216,8 +215,9 @@ export function LayersPane({
   ];
 
   return (
+    <ScrollHoldContext.Provider value={holds}>
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: space.lg }}>
+      <ScrollView keyboardShouldPersistTaps="handled" scrollEnabled={!pageHeld} contentContainerStyle={{ paddingBottom: space.lg }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingBottom: space.sm }}>
           <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
             <Button
@@ -310,8 +310,8 @@ export function LayersPane({
               scrollX.current = e.nativeEvent.contentOffset.x;
             }}
             scrollEventThrottle={32}
-            // A selected clip is dragged, so the timeline holds still until it's let go of.
-            scrollEnabled={!selectedClip}
+            // A selected clip is dragged, so the timeline holds still until it's let go of; so does a pick across a recording's lane.
+            scrollEnabled={!selectedClip && !timelineHeld}
             style={{ flex: 1 }}
           >
             <View style={{ width }}>
@@ -361,7 +361,7 @@ export function LayersPane({
                   {track ? (
                     <LineLanes
                       track={track}
-                      kind={lineKind}
+                      kind={shownLineKind(track, lineKind)}
                       pps={pps}
                       width={width}
                       height={ROW_H}
@@ -370,7 +370,7 @@ export function LayersPane({
                       picked={selectedTrack?.id === track.id ? point : null}
                       onPick={setPoint}
                       onAdd={(at, value) => {
-                        const added = withPointAdded(track, lineKind, at, value);
+                        const added = withPointAdded(track, shownLineKind(track, lineKind), at, value);
                         if (!added) return;
                         change((s) => editTrack(s, track.id, added.changes, new Date()), { now: true });
                         setPoint(added.index);
@@ -435,6 +435,7 @@ export function LayersPane({
               />
             ) : null}
             <TrackPanel
+              key={selectedTrack.id}
               song={song}
               storage={storage}
               track={selectedTrack}
@@ -452,6 +453,8 @@ export function LayersPane({
               point={point}
               onPoint={setPoint}
               playback={{ play: () => void (running || transport.playSong(undefined, loopSection)), stop: () => void transport.stop() }}
+              view={settings.trackPanel}
+              onView={(trackPanel) => void updateSettings({ trackPanel })}
             />
             </View>
           ) : selection?.kind === 'songReverb' ? (
@@ -511,6 +514,7 @@ export function LayersPane({
         onRecord={startRecording}
       />
     </View>
+    </ScrollHoldContext.Provider>
   );
 }
 
@@ -852,7 +856,27 @@ function fadeLabel(seconds: number): string {
 /** A clip's volume, and moving, trimming, fading and splitting it, in small steps so a layer can be lined up by ear. */
 function ClipPanel({ song, storage, clip, change, position, onDone, disabled }: { song: Song; storage: Storage | null; clip: Clip; change: Change; position: number; onDone: () => void; disabled: boolean }) {
   const take = song.takes.find((t) => t.id === clip.takeId);
-  if (!take) return null;
+  // Its recording has gone from the song (deleted on the other device). The clip is still selected, and
+  // holds the timeline still, so it gets a panel with the one thing left to do with it.
+  if (!take) {
+    return (
+      <Card style={{ padding: space.lg, gap: space.lg }}>
+        <PanelHeader kind="Clip" onClose={onDone} />
+        <Body soft>This clip's recording isn't in the song anymore, so it plays nothing.</Body>
+        <Button
+          title="Remove clip"
+          icon="trash"
+          kind="danger"
+          small
+          disabled={disabled}
+          onPress={() => {
+            change((s) => removeClip(s, clip.id, new Date()), { now: true });
+            onDone();
+          }}
+        />
+      </Card>
+    );
+  }
   const set = (next: Clip) => change((s) => replaceClip(s, next, new Date()));
   const canSplit = !!splitClip(clip, position, 'x');
   return (
@@ -946,96 +970,6 @@ function ClipPanel({ song, storage, clip, change, position, onDone, disabled }: 
             onDone();
           }}
         />
-      </View>
-    </Card>
-  );
-}
-
-function TrackPanel({
-  song,
-  storage,
-  track,
-  songKey,
-  bpm,
-  beatsPerBar,
-  change,
-  onDone,
-  onMerge,
-  disabled,
-  playing,
-  position,
-  point,
-  lineKind,
-  onLineKind,
-  onPoint,
-  playback,
-}: {
-  song: Song;
-  storage: Storage | null;
-  track: Track;
-  songKey: string;
-  bpm: number | null;
-  beatsPerBar: number;
-  change: Change;
-  onDone: () => void;
-  onMerge?: () => void;
-  disabled: boolean;
-  /** Whether the song is playing, for the EQ's spectrum. */
-  playing: boolean;
-  /** The playhead, where a new line's first point goes. */
-  position: number;
-  lineKind: LineKind;
-  onLineKind: (kind: LineKind) => void;
-  point: number | null;
-  onPoint: (index: number | null) => void;
-  /** Play and Stop for a plugin's controls sheet, the same as the Space key. */
-  playback: PluginPlayback;
-}) {
-  const edit = (changes: Parameters<typeof editTrack>[2]) => change((s) => editTrack(s, track.id, changes, new Date()));
-
-  function confirmDelete() {
-    const remove = () => {
-      change((s) => removeTrack(s, track.id, new Date()), { now: true });
-      onDone();
-    };
-    if (Platform.OS === 'web') return remove();
-    Alert.alert(`Delete ${track.name}?`, track.isGroup ? 'Its tracks stay, and play straight into the mix.' : 'Its takes stay in the Takes tab.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: remove },
-    ]);
-  }
-
-  return (
-    <Card style={{ padding: space.lg, gap: space.lg }}>
-      <PanelHeader kind={track.isGroup ? 'Group' : 'Track'} title={track.name} onClose={onDone} />
-      <Field label="Name" value={track.name} onChangeText={(name) => edit({ name })} />
-      {track.isGroup ? <GroupTracks song={song} group={track} change={change} disabled={disabled} /> : null}
-      <VolumeSlider track={track} edit={edit} />
-      <PanSlider track={track} edit={edit} />
-      {/* A reference never goes into a mix, so it sends nothing to the song reverb or the song echo. */}
-      {track.reference ? null : <SendSlider track={track} edit={edit} to="reverb" />}
-      {track.reference ? null : <SendSlider track={track} edit={edit} to="echo" />}
-      <OverTheSong track={track} kind={lineKind} onKind={onLineKind} position={position} picked={point} onPick={onPoint} edit={edit} disabled={disabled} />
-      <DuckControls song={song} track={track} edit={edit} disabled={disabled} />
-      <TrackGroupPicker song={song} track={track} change={change} disabled={disabled} />
-      <TrackEffectsEditor
-        track={track}
-        bpm={bpm}
-        beatsPerBar={beatsPerBar}
-        onChange={(effects) => edit({ effects })}
-        spectrum={{ kind: 'track', song, track, storage, live: playing }}
-        first={
-          <>
-            <EffectOrder track={track} onChange={(effectOrder) => edit({ effectOrder })} />
-            {canClean(track) ? <TrackCleanUp song={song} track={track} storage={storage} onChange={(clean) => edit({ clean })} /> : null}
-            {canTune(track) ? <TrackPitchCorrection track={track} songKey={songKey} onChange={(tune) => edit({ tune })} /> : null}
-            <TrackPlugins song={song} track={track} storage={storage} change={change} playback={playback} />
-          </>
-        }
-      />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-        {onMerge && !track.isGroup ? <Button title="Merge with other tracks" icon="arrow.triangle.merge" small disabled={disabled} onPress={onMerge} /> : null}
-        <Button title={track.isGroup ? 'Delete group' : 'Delete track'} icon="trash" kind="danger" small disabled={disabled} onPress={confirmDelete} />
       </View>
     </Card>
   );

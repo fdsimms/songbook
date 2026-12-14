@@ -104,28 +104,37 @@ export function blendSpectra(last: Spectrum | null, next: Spectrum, keep = 0.6):
   });
 }
 
-/** Power summed over many blocks, for an average. */
+/**
+ * Power summed over many blocks, for an average, and at each pitch the number of those blocks it stood
+ * out in (`standsOutBy`), which is what tells a pitch that rings from a note that's played a lot.
+ */
 export interface SpectrumSum {
   power: number[];
+  stood: number[];
   blocks: number;
   rate: number;
 }
 
 export function emptySpectrumSum(rate: number): SpectrumSum {
-  return { power: SPECTRUM_FREQS.map(() => 0), blocks: 0, rate };
+  return { power: SPECTRUM_FREQS.map(() => 0), stood: SPECTRUM_FREQS.map(() => 0), blocks: 0, rate };
 }
 
 /** Adds every whole block of `samples` (half overlapping) that isn't near silent. */
 export function addToSpectrum(sum: SpectrumSum, samples: ArrayLike<number>): SpectrumSum {
   const power = [...sum.power];
+  const stood = [...sum.stood];
   let blocks = sum.blocks;
   for (let start = 0; start + FFT_SIZE <= samples.length; start += FFT_SIZE / 2) {
     const p = blockPower(samples, start, sum.rate);
     if (!p) continue;
-    for (let i = 0; i < p.length; i++) power[i] += p[i];
+    const db = toDb(p, sum.rate);
+    for (let i = 0; i < p.length; i++) {
+      power[i] += p[i];
+      if ((standsOutBy(db, i) ?? 0) >= RINGS_BY) stood[i]++;
+    }
     blocks++;
   }
-  return { power, blocks, rate: sum.rate };
+  return { power, stood, blocks, rate: sum.rate };
 }
 
 /**
@@ -134,7 +143,7 @@ export function addToSpectrum(sum: SpectrumSum, samples: ArrayLike<number>): Spe
  * sound instead of everything since it started.
  */
 export function fadedSpectrum(sum: SpectrumSum, keep: number): SpectrumSum {
-  return { power: sum.power.map((p) => p * keep), blocks: sum.blocks * keep, rate: sum.rate };
+  return { power: sum.power.map((p) => p * keep), stood: sum.stood.map((n) => n * keep), blocks: sum.blocks * keep, rate: sum.rate };
 }
 
 /** The average, or null with nothing loud enough heard. */
@@ -186,26 +195,49 @@ const RINGING_LOWEST = 100;
 const RINGING_HIGHEST = 8000;
 
 /**
- * The pitch that stands furthest above the ones around it (the middle of those within an octave either
- * side, not counting the sixth of an octave next to it), if one stands `RINGS_BY` dB or more above them.
+ * The share of the moments a track plays that a pitch has to stand out in to be ringing. A note that's
+ * sung or played a lot (the song's key note) stands out over the whole song too, but only while it
+ * sounds, and cutting it would thin the part. A pitch that rings (a room, a guitar's body, a hum) is
+ * there whatever is played.
  */
-export function ringingPitch(spectrum: Spectrum): Ringing | null {
+const RINGS_IN_SHARE = 0.5;
+
+/**
+ * How far the pitch at `i` stands above the ones around it (the middle of those within an octave either
+ * side, not counting the sixth of an octave next to it); null where it isn't a peak, is outside where
+ * ringing is looked for, or has too little around it to compare with.
+ */
+function standsOutBy(spectrum: Spectrum, i: number): number | null {
+  const f = SPECTRUM_FREQS[i];
+  const v = spectrum[i];
+  if (v === null || f < RINGING_LOWEST || f > RINGING_HIGHEST) return null;
+  if ((spectrum[i - 1] ?? -Infinity)! > v || (spectrum[i + 1] ?? -Infinity)! > v) return null;
+  const around: number[] = [];
+  for (let j = i - 12; j <= i + 12; j++) {
+    if (Math.abs(j - i) <= 2) continue;
+    const w = spectrum[j];
+    if (w !== null && w !== undefined) around.push(w);
+  }
+  if (around.length < 12) return null;
+  around.sort((a, b) => a - b);
+  return v - around[Math.floor(around.length / 2)];
+}
+
+/**
+ * The pitch that rings in what was heard: the one standing furthest above the ones around it over the
+ * whole of it, if that's `RINGS_BY` dB or more and it also stood out, there or a twelfth of an octave
+ * to either side, in `RINGS_IN_SHARE` of the moments heard. Null when no pitch does both.
+ */
+export function ringingPitch(sum: SpectrumSum): Ringing | null {
+  const spectrum = spectrumDb(sum);
+  if (!spectrum) return null;
   let best: Ringing | null = null;
   for (let i = 0; i < spectrum.length; i++) {
-    const f = SPECTRUM_FREQS[i];
-    const v = spectrum[i];
-    if (v === null || f < RINGING_LOWEST || f > RINGING_HIGHEST) continue;
-    if ((spectrum[i - 1] ?? -Infinity)! > v || (spectrum[i + 1] ?? -Infinity)! > v) continue;
-    const around: number[] = [];
-    for (let j = i - 12; j <= i + 12; j++) {
-      if (Math.abs(j - i) <= 2) continue;
-      const w = spectrum[j];
-      if (w !== null && w !== undefined) around.push(w);
-    }
-    if (around.length < 12) continue;
-    around.sort((a, b) => a - b);
-    const by = v - around[Math.floor(around.length / 2)];
-    if (by >= RINGS_BY && (!best || by > best.by)) best = { at: Math.round(f), by: Math.round(by * 10) / 10 };
+    const by = standsOutBy(spectrum, i);
+    if (by === null || by < RINGS_BY || (best && by <= best.by)) continue;
+    const stood = (sum.stood[i - 1] ?? 0) + sum.stood[i] + (sum.stood[i + 1] ?? 0);
+    if (stood < sum.blocks * RINGS_IN_SHARE) continue;
+    best = { at: Math.round(SPECTRUM_FREQS[i]), by: Math.round(by * 10) / 10 };
   }
   return best;
 }

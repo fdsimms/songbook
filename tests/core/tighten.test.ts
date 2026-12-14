@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addTake, addTrack, newSong, newTrack, replaceClipWith } from '../../src/core/song';
-import { CUT_BEFORE, CUT_FADE, gridName, MIN_NOTE_GAP, nearestOnGrid, noteOnsets, swingApplies, tightenFiles, tightenInSong, type ClipTightening, ONSET_BUCKET, rejoinTightened, strengthName, strengthOf, tightenClip, tightenedText, tightenHint } from '../../src/core/tighten';
+import { CUT_BEFORE, CUT_FADE, gridName, MIN_NOTE_GAP, nearestOnGrid, noteOnsets, swingApplies, tightenFiles, tightenInSong, type ClipTightening, ONSET_BUCKET, piecesIntact, rejoinTightened, strengthName, strengthOf, tightenClip, tightenedText, tightenHint } from '../../src/core/tighten';
 import type { Clip } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 12, 12);
@@ -43,6 +43,74 @@ describe('noteOnsets', () => {
 
   it('looks only between from and to', () => {
     expect(noteOnsets(struck(3, [0.5, 1.5, 2.5]), B, 1, 2)).toHaveLength(1);
+  });
+});
+
+const RATE = 44100;
+
+/** A recording's loudness as the engine reads it: the loudest sample of each bucket. */
+function peaksOf(samples: Float32Array): number[] {
+  const per = Math.round(B * RATE);
+  const out: number[] = [];
+  for (let i = 0; i < samples.length; i += per) {
+    let peak = 0;
+    for (let j = i; j < Math.min(samples.length, i + per); j++) peak = Math.max(peak, Math.abs(samples[j]));
+    out.push(peak);
+  }
+  return out;
+}
+
+/** A low voice holding "ah" at `hz` from `from` seconds on: a pulse each cycle, ringing through a vowel's three resonances. */
+function heldVowel(hz: number, seconds: number, from: number): Float32Array {
+  const out = new Float32Array(Math.round(RATE * seconds));
+  for (let t = from * RATE; t < out.length; t += RATE / hz) {
+    const at = Math.round(t);
+    for (const [at2, wide] of [[650, 80], [1100, 90], [2500, 120]]) {
+      for (let i = 0; i < 2000 && at + i < out.length; i++) out[at + i] += Math.exp((-Math.PI * wide * i) / RATE) * Math.sin((2 * Math.PI * at2 * i) / RATE);
+    }
+  }
+  const loudest = out.reduce((a, b) => Math.max(a, Math.abs(b)), 0);
+  return out.map((v) => (v * 0.5) / loudest);
+}
+
+/** Bass notes at `hz`, one starting at each of `starts` (seconds) and dying away over a second and a half. */
+function bassNotes(hz: number, seconds: number, starts: number[]): Float32Array {
+  const out = new Float32Array(Math.round(RATE * seconds));
+  starts.forEach((from, k) => {
+    const to = Math.round((starts[k + 1] ?? seconds) * RATE);
+    for (let i = Math.round(from * RATE); i < to; i++) {
+      const t = i / RATE - from;
+      let v = 0;
+      for (let h = 1; h <= 8; h++) v += Math.sin(2 * Math.PI * hz * h * t + h * h * 0.7) / h;
+      out[i] = 0.2 * v * Math.exp(-t / 1.5);
+    }
+  });
+  return out;
+}
+
+describe('noteOnsets on low notes', () => {
+  it('hears a held low note as one note, not one for every swing of its wave', () => {
+    for (const hz of [85, 100, 130, 180]) {
+      const found = noteOnsets(peaksOf(heldVowel(hz, 2.5, 0.5)), B, 0, 2.5);
+      expect(found).toHaveLength(1);
+      expect(Math.abs(found[0] - 0.5)).toBeLessThanOrEqual(B + 1e-9);
+    }
+    // Down to a bass's low E and a five-string's low B.
+    for (const hz of [30.9, 41.2, 55, 98]) expect(noteOnsets(peaksOf(bassNotes(hz, 2.5, [0.5])), B, 0, 2.5)).toHaveLength(1);
+  });
+
+  it('still finds each note of a bass line', () => {
+    const starts = [0.5, 1.02, 1.49, 2.01];
+    const found = noteOnsets(peaksOf(bassNotes(41.2, 3, starts)), B, 0, 3);
+    expect(found).toHaveLength(starts.length);
+    found.forEach((t, i) => expect(Math.abs(t - starts[i])).toBeLessThanOrEqual(2 * B + 1e-9));
+  });
+
+  it('leaves a held low note in one piece', () => {
+    const levels = peaksOf(heldVowel(100, 2.5, 0.5));
+    const r = tightenClip({ clip: clipOf({ start: 0.03, length: 2.5 }), levels, bucket: B, bpm: 120, beats: 0.5, swing: 0, strength: 1, newId });
+    expect(r.notes).toBe(1);
+    expect(r.clips).toHaveLength(2);
   });
 });
 
@@ -211,6 +279,28 @@ describe('swing and triplets', () => {
     expect(gridName(0.5, 0.3)).toBe('swung eighth note');
     expect(gridName(0.5, 0.01)).toBe('eighth note');
     expect(gridName(1 / 3, 0.3)).toBe('eighth-note triplet');
+  });
+});
+
+describe('piecesIntact', () => {
+  const pieces: Clip[] = [clipOf({ id: 'a', length: 1, db: -3, fadeOut: 0.01 }), clipOf({ id: 'b', start: 1, offset: 1, length: 1, db: -3, fadeIn: 0.01 })];
+  const songWith = (clips: Clip[]) => addTrack(newSong('Porch Light', NOW), { ...newTrack('Guitar', NOW), id: 'gt', clips }, NOW);
+
+  it("still holds once a save or a reload has listed a clip's fields in another order", () => {
+    // What a merge or `parseSong` gives back: the same clip, `db` after the fades.
+    const reordered = pieces.map(({ id, takeId, start, offset, length, db, ...fades }): Clip => ({ id, takeId, start, offset, length, ...fades, db }));
+    expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(pieces));
+    expect(piecesIntact(songWith(reordered), pieces)).toBe(true);
+  });
+
+  it("doesn't hold once a piece was moved, trimmed, faded or removed", () => {
+    expect(piecesIntact(songWith(pieces), pieces)).toBe(true);
+    expect(piecesIntact(songWith([{ ...pieces[0], start: 0.1 }, pieces[1]]), pieces)).toBe(false);
+    expect(piecesIntact(songWith([pieces[0], { ...pieces[1], length: 0.5 }]), pieces)).toBe(false);
+    expect(piecesIntact(songWith([pieces[0], { ...pieces[1], fadeOut: 0.2 }]), pieces)).toBe(false);
+    const { db: _db, ...quiet } = pieces[0];
+    expect(piecesIntact(songWith([quiet, pieces[1]]), pieces)).toBe(false);
+    expect(piecesIntact(songWith([pieces[0]]), pieces)).toBe(false);
   });
 });
 

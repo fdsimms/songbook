@@ -293,6 +293,18 @@ describe('the sound', () => {
     }
   });
 
+  it('lets each sound die away to nothing, so a hit never ends in a tick', () => {
+    for (const rate of [8000, 44100]) {
+      for (const [sound, v] of Object.entries(drumVoices(rate))) {
+        const peak = Math.max(...v.map(Math.abs));
+        expect(Math.abs(v[v.length - 1]), sound).toBe(0);
+        // The last millisecond is far below the hit, and no step in the tail is a jump.
+        const last = v.slice(v.length - Math.round(rate * 0.001));
+        expect(Math.max(...last.map(Math.abs)), sound).toBeLessThan(peak * 0.01);
+      }
+    }
+  });
+
   it('puts each hit where it falls, the same every time', () => {
     const run = () => {
       const work = renderDrums([{ at: 0.5, sound: 'kick', level: 2 }], 1, 8000);
@@ -305,6 +317,18 @@ describe('the sound', () => {
     expect(Math.max(...out.slice(0, 3999).map(Math.abs))).toBe(0);
     expect(Math.max(...out.slice(4000).map(Math.abs))).toBeGreaterThan(0.5);
     expect(run()).toEqual(out);
+  });
+
+  it('fades out a hit still sounding where the file ends', () => {
+    const rate = 8000;
+    const work = renderDrums([{ at: 0.8, sound: 'kick', level: 2 }], 1, rate);
+    let step = work.next();
+    while (!step.done) step = work.next();
+    const out = step.value;
+    // The kick is half a second long, so it's well up when the file runs out 0.2 seconds in.
+    expect(Math.max(...out.slice(rate * 0.95, rate * 0.99).map(Math.abs))).toBeGreaterThan(0.05);
+    expect(Math.abs(out[out.length - 1])).toBe(0);
+    for (let i = out.length - 8; i < out.length; i++) expect(Math.abs(out[i])).toBeLessThan(0.02);
   });
 
   it('cuts an open hat short at the next hat, and never goes past full scale', () => {

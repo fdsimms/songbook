@@ -1,7 +1,7 @@
 import { LyricsFont } from '../AppFont';
 import React, { useEffect, useRef } from 'react';
 import { Pressable, Text, View, type HostInstance } from 'react-native';
-import { parseLine } from '../../core/chords';
+import { letteredSections, parseLine } from '../../core/chords';
 import { blockSections, lyricBlocks, lyricsAt } from '../../core/follow';
 import type { Section } from '../../core/types';
 import { lineStresses, lineSyllables, stressMarks } from '../../core/words';
@@ -67,6 +67,7 @@ export function ChordSheet({
   }
 
   const lines = lyrics.split('\n');
+  const lettered = letteredSections(lyrics);
   // The lines in groups: what comes before the first heading, then each heading with its lines.
   const groups: { from: number; to: number; block: number | null }[] = [];
   const firstHeading = blocks.length > 0 ? blocks[0].heading : lines.length;
@@ -107,7 +108,7 @@ export function ChordSheet({
   );
 
   function sheetLine(raw: string, i: number, section: Section | null) {
-    const line = parseLine(raw);
+    const line = parseLine(raw, lettered);
     if (line.kind === 'blank') return <View style={{ height: space.md * scale }} />;
     if (line.kind === 'section') {
       // A section's name as an outlined pill in the accent, so it can't be taken for a chord. Pulled left by

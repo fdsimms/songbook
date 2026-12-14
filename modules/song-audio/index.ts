@@ -5,6 +5,7 @@ import type { MasterPlan, MixMeasure } from '../../src/core/mixdown';
 import type { NativePlugin, PluginInfo } from '../../src/core/plugins';
 import type { NativeSongReverb } from '../../src/core/songReverb';
 import type { NativeWholeMix } from '../../src/core/wholeMix';
+import type { NowPlayingInfo } from '../../src/core/nowPlaying';
 
 /** modules/song-audio/ios/SongAudioModule.swift. Null where it isn't built in (the web preview). */
 
@@ -76,6 +77,28 @@ export interface NativeSegment {
 
 export type ExportFormat = 'aac' | 'lossless' | 'wav';
 
+/**
+ * What `export` and `measure` render, apart from the arguments of their own (SongAudioModule.swift's
+ * `RenderRecord`). One object, because a native function takes ten arguments at most and rejects a call
+ * with more (tests/nativeArguments.test.ts).
+ */
+export interface RenderOptions {
+  /** Seconds to render. */
+  length: number;
+  /** The song time the mix starts at (a section's start, the first merged clip's), so filter sweeps and volume lines are where they are in the song. */
+  from: number;
+  /** src/core/loudness.ts `kWeightingList` at `EXPORT_RATE`. */
+  kWeights: number[];
+  /** Its `truePeakFilter`; empty to skip the true peak, which is then the sample peak. */
+  truePeak: number[];
+}
+
+/** The file `export` writes: `<temp>/Exports/<name>`, as AAC or ALAC in an .m4a, or 32-bit float WAV (stems, which can't clip). */
+export interface ExportFile {
+  name: string;
+  format: ExportFormat;
+}
+
 /** The rate every mix is rendered at: SongAudioModule.swift's `exportRate`. Change one, change the other. */
 export const EXPORT_RATE = 48000;
 
@@ -142,38 +165,26 @@ export interface SongAudioNative {
   /**
    * Mixes the segments of the clips into `<temp>/Exports/<name>` and returns its path, with what was
    * written measured (`measure`). `master` is the gain and limiter on the whole mix (src/core/mixdown.ts
-   * `masterPlan`). `format`: AAC or ALAC in an .m4a, or 32-bit float WAV (stems, which can't clip).
-   * `kWeights` is src/core/loudness.ts `kWeightingList` at `EXPORT_RATE`; `truePeak` is its
-   * `truePeakFilter` (empty to skip the true peak, which is then the sample peak). `from` is the song
-   * time the mix starts at (a section's start, the first merged clip's), so filter sweeps and volume
-   * lines are where they are in the song. `songReverb` and `wholeMix` as for `load`.
+   * `masterPlan`), `songReverb` and `wholeMix` are as for `load`, and `render` is the rest (`RenderOptions`).
    */
   export(
     clips: NativeClip[],
     mix: NativeMix[],
-    length: number,
-    name: string,
     segments: NativeSegment[],
     master: MasterPlan,
-    format: ExportFormat,
-    kWeights: number[],
-    truePeak: number[],
-    from: number,
     songReverb: NativeSongReverb,
     wholeMix: NativeWholeMix,
+    render: RenderOptions & ExportFile,
   ): Promise<MixMeasure & { path: string }>;
   /** The same mix measured without writing it: its loudest sample and true peak (over 1 where it would clip), and its 100 ms K-weighted mean squares. */
   measure(
     clips: NativeClip[],
     mix: NativeMix[],
-    length: number,
     segments: NativeSegment[],
     master: MasterPlan,
-    kWeights: number[],
-    truePeak: number[],
-    from: number,
     songReverb: NativeSongReverb,
     wholeMix: NativeWholeMix,
+    render: RenderOptions,
   ): Promise<MixMeasure>;
   /** Whether this is the app running on a Mac (as an iPad app), for "on this Mac". */
   onMac(): boolean;
@@ -228,6 +239,13 @@ export interface SongAudioNative {
   /** The words heard in an audio file, recognized on the device only (it refuses where that can't be done). */
   transcribe(path: string): Promise<NativeWord[]>;
   stop(): Promise<FinishedRecording | null>;
+  /**
+   * What the lock screen, Control Center and AirPods show (src/core/nowPlaying.ts `nowPlayingInfo`),
+   * with their buttons turned on; their presses come back as `onRemote`.
+   */
+  setNowPlaying(info: NowPlayingInfo): Promise<void>;
+  /** Takes it off the lock screen and turns its buttons off. */
+  clearNowPlaying(): Promise<void>;
   position(): number;
   isRunning(): boolean;
   duration(path: string): Promise<number>;
@@ -245,7 +263,15 @@ export interface SongAudioNative {
   addListener(event: 'onPlugin', listener: (e: { trackId: string; pluginId: string; reason: string | null }) => void): { remove(): void };
   /** The Play/Stop button in a plugin's controls sheet was tapped (`showPlugin`). */
   addListener(event: 'onPluginSheet', listener: (e: { action: 'play' | 'stop' }) => void): { remove(): void };
+  /** A button on the lock screen, in Control Center or on headphones was pressed (`setNowPlaying`). */
+  addListener(event: 'onRemote', listener: (e: RemoteCommand) => void): { remove(): void };
 }
+
+/**
+ * A lock screen press: Play, Pause, the play/pause toggle (headphones), Back or Forward by `by`
+ * seconds (negative is back), or the bar dragged to `to` seconds.
+ */
+export type RemoteCommand = { command: 'play' | 'pause' | 'toggle' } | { command: 'skip'; by: number } | { command: 'seek'; to: number };
 
 /**
  * Each track's loudest sample since the last report (by track id) and the whole mix's, 0 to 1, about

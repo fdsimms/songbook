@@ -31,32 +31,33 @@ import { DE_ESS_AT, DE_ESS_HINT } from '../../core/deess';
 import { WIDTH_MOST, widthName } from '../../core/width';
 import { lineIsOn } from '../../core/lines';
 import type { DistortionKind, EffectLineKind, ReverbSpace, Track, TrackEffects } from '../../core/types';
-import { Body, Label, Segmented } from '../kit';
+import { Body, Segmented } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 import { WidthPicture } from './WidthPicture';
-import { Effect, Level, SubLabel, percent, strength } from './EffectParts';
+import { Effect, Fold, Level, SubLabel, percent, strength } from './EffectParts';
+import { EFFECT_ABOUT } from '../../core/trackPanel';
 import { EqControls } from './EqPanel';
 import type { SpectrumSource } from '../../state/spectrum';
 
 /**
- * A track's effects, in its panel on Layers: reverb, echo, EQ, compression, a de-esser, a gate, saturation, distortion and a filter, each with a
- * switch and, while on, its settings. What each setting does to the sound is decided in src/core/effects.ts. A setting a line
- * changes over the song (src/core/lines.ts) says "Follows the line" and waits until the line is off.
+ * A track's effects, in its panel on Layers (TrackPanel.tsx): `part` "main" is reverb, echo, EQ and compression, and "more" is the de-esser,
+ * gate, saturation, distortion, filter and stereo width, which the panel keeps folded. Each has a switch, a line on what it does while it's
+ * off (src/core/trackPanel.ts) and, while on, its settings. What each setting does to the sound is decided in src/core/effects.ts. A setting
+ * a line changes over the song (src/core/lines.ts) says "Follows the line" and waits until the line is off.
  */
 export function TrackEffectsEditor({
   track,
+  part,
   bpm,
   beatsPerBar,
   onChange,
-  first,
   spectrum,
 }: {
   track: Track;
+  part: 'main' | 'more';
   bpm: number | null;
   beatsPerBar: number;
   onChange: (effects: TrackEffects) => void;
-  /** What's kept outside `TrackEffects`, listed before the rest: pitch correction (PitchCorrection.tsx) and plugins (Plugins.tsx). */
-  first?: React.ReactNode;
   /** Where the EQ's spectrum comes from: this track, playing or not. */
   spectrum: SpectrumSource;
 }) {
@@ -64,12 +65,11 @@ export function TrackEffectsEditor({
   const set = <K extends keyof TrackEffects>(key: K, changes: Partial<TrackEffects[K]>) => onChange({ ...e, [key]: { ...e[key], ...changes } });
   const follows = (kind: EffectLineKind) => lineIsOn(track, kind);
   const shownOr = (kind: EffectLineKind, shown: (v: number) => string) => (v: number) => (follows(kind) ? 'Follows the line' : shown(v));
-  return (
-    <View style={{ gap: space.md }}>
-      <Label>Effects</Label>
-      {first}
-
-      <Effect title="Reverb" on={e.reverb.on} onToggle={(on) => set('reverb', { on })}>
+  const [fine, setFine] = useState(false);
+  if (part === 'main')
+    return (
+      <View style={{ gap: space.md }}>
+      <Effect title="Reverb" about={EFFECT_ABOUT.reverb} on={e.reverb.on} onToggle={(on) => set('reverb', { on })}>
         <ReverbSpaceControls
           space={e.reverb}
           onChange={(space) => onChange({ ...e, reverb: { ...e.reverb, ...space } })}
@@ -80,7 +80,7 @@ export function TrackEffectsEditor({
         <Body soft>Picking a kind sets Length and Tone to suit it. A short wait before it starts keeps the words clear in front of the reverb.</Body>
       </Effect>
 
-      <Effect title="Echo" on={e.echo.on} onToggle={(on) => set('echo', { on })}>
+      <Effect title="Echo" about={EFFECT_ABOUT.echo} on={e.echo.on} onToggle={(on) => set('echo', { on })}>
         <View style={{ gap: space.xs }}>
           <SubLabel>Time between echoes</SubLabel>
           <Segmented
@@ -93,26 +93,31 @@ export function TrackEffectsEditor({
         <Level label="Amount" value={e.echo.amount} shown={shownOr('echo', percent)} disabled={follows('echo')} onDone={(amount) => set('echo', { amount })} />
       </Effect>
 
-      <Effect title="EQ" on={e.eq.on} onToggle={(on) => set('eq', { on })}>
+      <Effect title="EQ" about={EFFECT_ABOUT.eq} on={e.eq.on} onToggle={(on) => set('eq', { on })}>
         <EqControls eq={e.eq} onChange={(eq) => onChange({ ...e, eq })} spectrum={spectrum} />
       </Effect>
 
-      <Effect title="Compression" on={e.compression.on} onToggle={(on) => set('compression', { on })}>
+      <Effect title="Compression" about={EFFECT_ABOUT.compression} on={e.compression.on} onToggle={(on) => set('compression', { on })}>
         <Level label="Amount" value={e.compression.amount} shown={strength} onDone={(amount) => set('compression', { amount })} />
-        <View style={{ gap: space.xs }}>
-          <SubLabel>Attack</SubLabel>
-          <Segmented options={COMPRESSION_ATTACKS.map((a) => ({ value: a, label: ATTACK_LABEL[a] }))} value={e.compression.attack} onChange={(attack) => set('compression', { attack })} />
-          <Body soft>How quickly it turns a loud note down. Slow lets the start of each note through, so strums and drums keep their punch.</Body>
-        </View>
-        <View style={{ gap: space.xs }}>
-          <SubLabel>Release</SubLabel>
-          <Segmented options={COMPRESSION_RELEASES.map((r) => ({ value: r, label: RELEASE_LABEL[r] }))} value={e.compression.release} onChange={(release) => set('compression', { release })} />
-          <Body soft>How quickly it lets go after. Long sounds smoother. Short sounds livelier.</Body>
-        </View>
         <Body soft>Evens out the loud and quiet parts, so a voice sits steadily in the mix.</Body>
+        <Fold plain title="More controls" summary={`Attack: ${ATTACK_LABEL[e.compression.attack]}. Release: ${RELEASE_LABEL[e.compression.release]}.`} open={fine} onOpen={setFine}>
+          <View style={{ gap: space.xs }}>
+            <SubLabel>Attack</SubLabel>
+            <Segmented options={COMPRESSION_ATTACKS.map((a) => ({ value: a, label: ATTACK_LABEL[a] }))} value={e.compression.attack} onChange={(attack) => set('compression', { attack })} />
+            <Body soft>How quickly it turns a loud note down. Slow lets the start of each note through, so strums and drums keep their punch.</Body>
+          </View>
+          <View style={{ gap: space.xs }}>
+            <SubLabel>Release</SubLabel>
+            <Segmented options={COMPRESSION_RELEASES.map((r) => ({ value: r, label: RELEASE_LABEL[r] }))} value={e.compression.release} onChange={(release) => set('compression', { release })} />
+            <Body soft>How quickly it lets go after. Long sounds smoother. Short sounds livelier.</Body>
+          </View>
+        </Fold>
       </Effect>
-
-      <Effect title="De-esser" on={e.deEsser.on} onToggle={(on) => set('deEsser', { on })}>
+      </View>
+    );
+  return (
+    <View style={{ gap: space.md }}>
+      <Effect title="De-esser" about={EFFECT_ABOUT.deEsser} on={e.deEsser.on} onToggle={(on) => set('deEsser', { on })}>
         <Level label="Amount" value={e.deEsser.amount} shown={strength} onDone={(amount) => set('deEsser', { amount })} />
         <View style={{ gap: space.xs }}>
           <SubLabel>Sounds at</SubLabel>
@@ -122,23 +127,23 @@ export function TrackEffectsEditor({
         <Body soft>Turns down sharp "s" and "t" sounds the moment they happen, so a bright vocal stops hissing without sounding dull. Raise Amount until they stop jumping out.</Body>
       </Effect>
 
-      <Effect title="Gate" on={e.gate.on} onToggle={(on) => set('gate', { on })}>
+      <Effect title="Gate" about={EFFECT_ABOUT.gate} on={e.gate.on} onToggle={(on) => set('gate', { on })}>
         <Level label="Quieter than this goes silent" value={e.gate.below} min={GATE_LOWEST} max={GATE_HIGHEST} shown={gateLabel} onDone={(below) => set('gate', { below: Math.round(below) })} />
         <Body soft>Turns the track down between phrases, so hiss, breaths and room noise drop out. Raise it until the gaps go quiet but no words are cut.</Body>
       </Effect>
 
-      <Effect title="Saturation" on={e.saturation.on} onToggle={(on) => set('saturation', { on })}>
+      <Effect title="Saturation" about={EFFECT_ABOUT.saturation} on={e.saturation.on} onToggle={(on) => set('saturation', { on })}>
         <Level label="Amount" value={e.saturation.amount} shown={shownOr('saturation', percent)} disabled={follows('saturation')} onDone={(amount) => set('saturation', { amount })} />
         <Body soft>{`${SATURATION_HINT} Try a little on vocals, bass and drums.`}</Body>
       </Effect>
 
-      <Effect title="Distortion" on={e.distortion.on} onToggle={(on) => set('distortion', { on })}>
+      <Effect title="Distortion" about={EFFECT_ABOUT.distortion} on={e.distortion.on} onToggle={(on) => set('distortion', { on })}>
         <Segmented options={DISTORTION_KINDS.map((k) => ({ value: k, label: DISTORTION_LABEL[k] }))} value={e.distortion.kind} onChange={(kind) => set('distortion', { kind })} />
         <Level label="Amount" value={e.distortion.amount} shown={shownOr('distortion', percent)} disabled={follows('distortion')} onDone={(amount) => set('distortion', { amount })} />
         <Body soft>{DISTORTION_HINT[e.distortion.kind]}</Body>
       </Effect>
 
-      <Effect title="Filter" on={e.filter.on} onToggle={(on) => set('filter', { on })}>
+      <Effect title="Filter" about={EFFECT_ABOUT.filter} on={e.filter.on} onToggle={(on) => set('filter', { on })}>
         <Level
           label="Brightness"
           value={e.filter.brightness}
@@ -169,13 +174,12 @@ export function TrackEffectsEditor({
         onChange={(changes) => set('width', changes)}
       />
 
-      <Body soft>Effects don't change the recordings. They're heard when the song plays, in Share mix, and in wired headphones while recording onto this track.</Body>
     </View>
   );
 }
 
 /** What Saturation does, for a track and the whole mix alike. */
-export const SATURATION_HINT = 'Rounds off the loudest moments and adds warmth, the way tape and tube amps do. Quiet parts stay as they are.';
+export const SATURATION_HINT = 'Rounds off the loudest moments and adds warmth, the way tape and tube amps do. The sound is turned back up to match, so more Amount changes the tone, not how loud it is.';
 
 const DISTORTION_HINT: Record<DistortionKind, string> = {
   fuzz: 'Clips the sound into a thick, buzzing fuzz.',
@@ -233,7 +237,7 @@ export function StereoWidthEffect({
   const [moving, setMoving] = useState(width.amount);
   useEffect(() => setMoving(width.amount), [width.amount]);
   return (
-    <Effect title="Stereo width" on={width.on} onToggle={(on) => onChange({ on })}>
+    <Effect title="Stereo width" about={EFFECT_ABOUT.width} on={width.on} onToggle={(on) => onChange({ on })}>
       <WidthPicture width={moving} pan={pan} />
       <Level label="Width" value={width.amount} max={WIDTH_MOST} shown={widthName} onMove={setMoving} onDone={(amount) => onChange({ amount: Math.abs(amount - 1) < 0.03 ? 1 : amount })} />
       <Body soft>{hint}</Body>

@@ -84,6 +84,18 @@ export function tightenHint(strength: number, grid: string, trackName: string | 
  */
 const RISE_DB = 6;
 const RISE_LOOKBACK = 4;
+/**
+ * A jump only starts a note when it also rises this far above everything in the stretch before it,
+ * `LOWEST_CYCLE` long: one whole cycle of the lowest note there is to play (a five-string bass's low
+ * B, 31 Hz). A low note's own wave is slow enough for its peaks to come and go from one 5 ms bucket to
+ * the next, which over 20 ms reads as a jump every cycle, and a held low note was cut up as if it were
+ * many. The same peak one cycle earlier is the tell: a new note is louder than the last cycle, the next
+ * swing of the same note isn't. A note played again while the last one still rings just as loud shows
+ * no rise and isn't found, as before. Checked on made-up low voices and bass notes only (a pulse train
+ * through a vowel's resonances, and a decaying stack of harmonics), not yet on a real bass take.
+ */
+const ABOVE_LAST_CYCLE_DB = 2;
+const LOWEST_CYCLE = 0.035;
 /** A note starts within this many dB of the clip's loudest, and never below `ONSET_FLOOR_DB`: breath and hiss don't count. */
 const ONSET_BELOW_LOUDEST = 30;
 const ONSET_FLOOR_DB = -50;
@@ -99,8 +111,9 @@ const toDb = (level: number) => 20 * Math.log10(Math.max(level, 1e-6));
 /**
  * Where notes start in a recording between take times `from` and `to`, in take seconds, from its
  * loudness (`levels`, one peak per `bucket` seconds). A note starts where the level jumps `RISE_DB`
- * over the last 20 ms, loud enough to be playing rather than noise; the time is the first bucket of
- * the jump, so it's at most one bucket late.
+ * over the last 20 ms and above the whole cycle of the lowest note before that (`ABOVE_LAST_CYCLE_DB`),
+ * loud enough to be playing rather than noise; the time is the first bucket of the jump, so it's at
+ * most one bucket late.
  */
 export function noteOnsets(levels: readonly number[], bucket: number, from: number, to: number): number[] {
   const first = Math.max(0, Math.floor(from / bucket));
@@ -111,6 +124,7 @@ export function noteOnsets(levels: readonly number[], bucket: number, from: numb
   const floor = Math.max(toDb(loudest) - ONSET_BELOW_LOUDEST, ONSET_FLOOR_DB);
   // Before the recording began is silence.
   const dbAt = (i: number) => (i < 0 ? -120 : toDb(levels[i]));
+  const cycle = Math.max(1, Math.ceil(LOWEST_CYCLE / bucket));
   const out: number[] = [];
   let lastAt = -Infinity;
   for (let i = first; i < last; i++) {
@@ -119,6 +133,10 @@ export function noteOnsets(levels: readonly number[], bucket: number, from: numb
     let quietest = i - 1;
     for (let j = i - 2; j >= i - RISE_LOOKBACK; j--) if (dbAt(j) < dbAt(quietest)) quietest = j;
     if (db - dbAt(quietest) < RISE_DB) continue;
+    // The loudest of the cycle before the jump: a low note's last swing, or the last note's ringing.
+    let before = dbAt(quietest);
+    for (let j = quietest - 1; j > quietest - cycle; j--) before = Math.max(before, dbAt(j));
+    if (db - before < ABOVE_LAST_CYCLE_DB) continue;
     const at = (quietest + 1) * bucket;
     if (at - lastAt < MIN_NOTE_GAP || at < from || at >= to) continue;
     out.push(at);
@@ -257,7 +275,10 @@ export function piecesIntact(song: Song, pieces: readonly Clip[]): boolean {
     !!track &&
     pieces.every((p) => {
       const now = track.clips.find((c) => c.id === p.id);
-      return !!now && JSON.stringify(now) === JSON.stringify(p);
+      // Field by field: a save that merged, or the song read back from its file, lists a clip's fields
+      // in another order, which is no change.
+      const keys = new Set([...Object.keys(p), ...(now ? Object.keys(now) : [])]) as Set<keyof Clip>;
+      return !!now && [...keys].every((k) => now[k] === p[k]);
     })
   );
 }

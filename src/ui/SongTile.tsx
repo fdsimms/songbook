@@ -24,7 +24,4 @@ export function SongTile({ color, text, side = 48 }: { color: SongColorKey; text
   );
 }
 
-/** The first letter of a title, for its tile. */
-export function initialOf(title: string): string {
-  return (title.trim()[0] ?? '♪').toUpperCase();
-}
+export { initialOf } from '../core/songColor';

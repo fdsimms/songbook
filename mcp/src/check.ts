@@ -1,5 +1,5 @@
 import { orphanAlternates } from '../../src/core/alternates';
-import { chordNumber, isMinorKey, keyTonic, parseLine } from '../../src/core/chords';
+import { chordNumber, isMinorKey, keyTonic, letteredSections, parseLine } from '../../src/core/chords';
 import type { Song } from '../../src/core/types';
 
 /**
@@ -36,7 +36,8 @@ const sharpRoot = (root: string) => SHARP_OF[root] ?? root;
 export function checkSong(song: Song): Finding[] {
   const out: Finding[] = [];
   const raw = song.lyrics.split('\n');
-  const parsed = raw.map(parseLine);
+  const lettered = letteredSections(song.lyrics);
+  const parsed = raw.map((line) => parseLine(line, lettered));
 
   // The same note written as a sharp in one place and a flat in another.
   const spellings = new Map<string, Map<string, number>>();

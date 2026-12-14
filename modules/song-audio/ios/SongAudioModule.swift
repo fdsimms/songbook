@@ -1,5 +1,8 @@
 import AVFoundation
+// AUAudioUnit's requestViewController, for a plugin's own controls.
+import CoreAudioKit
 import ExpoModulesCore
+import MediaPlayer
 import UIKit
 
 /// One clip of the timeline, as src/core/timeline.ts `scheduleOf` lists it, with an absolute path.
@@ -615,8 +618,13 @@ final class TrackChain {
   /// plugin itself last wrote (its own settings, saved and sent back).
   static func applyState(_ path: String, to slot: PluginSlot) {
     guard path != slot.appliedState else { return }
+    guard let unit = slot.unit, !path.isEmpty else {
+      slot.appliedState = path
+      return
+    }
+    // A file that can't be read (iCloud hasn't brought it down yet) is tried again at the next call.
+    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return }
     slot.appliedState = path
-    guard let unit = slot.unit, !path.isEmpty, let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return }
     if data == slot.ownState { return }
     if let state = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
       unit.auAudioUnit.fullState = state
@@ -854,6 +862,24 @@ struct SegmentRecord: Record {
   @Field var gainTo: Double = 1
 }
 
+/// What `export` and `measure` render, apart from the clips, the mix and the rest that are arguments of
+/// their own. One record, because a native function takes ten arguments at most (ExpoModulesCore's
+/// `Conversions.toTuple`) and rejects a call with more: tests/nativeArguments.test.ts counts them.
+struct RenderRecord: Record {
+  /// Seconds to render.
+  @Field var length: Double = 0
+  /// The song time the mix starts at (a section's start, the first merged clip's), so sweeps and lines are where they are in the song.
+  @Field var from: Double = 0
+  /// src/core/loudness.ts `kWeightingList` at `exportRate`.
+  @Field var kWeights: [Double] = []
+  /// Its `truePeakFilter`; empty to skip the true peak.
+  @Field var truePeak: [Double] = []
+  /// `export` only: the file's name in <temp>/Exports, without its extension.
+  @Field var name: String = ""
+  /// `export` only: "aac", "lossless" or "wav".
+  @Field var format: String = "aac"
+}
+
 /// What happens to the whole mix, from src/core/mixdown.ts `masterPlan`: `preGain` dB into Apple's peak
 /// limiter (which stops at full scale) when `limiter` is on, then every sample scaled by `gain`.
 struct MasterRecord: Record {
@@ -932,6 +958,22 @@ final class LoudnessMeter {
   var report: [String: Any] { ["peak": Double(peak), "truePeak": max(truePeak, Double(peak)), "blocks": blocks] }
 }
 
+/// What the lock screen shows (src/core/nowPlaying.ts `nowPlayingInfo`): every value is decided there.
+struct NowPlayingRecord: Record {
+  @Field var title: String = ""
+  @Field var detail: String = ""
+  /// Seconds; 0 for none (a loop).
+  @Field var length: Double = 0
+  @Field var at: Double = 0
+  @Field var rate: Double = 0
+  @Field var playing: Bool = false
+  /// "#RRGGBB", the song's color, and the letter on its tile: drawn as the picture.
+  @Field var color: String = ""
+  @Field var letter: String = ""
+  /// Seconds Back and Forward jump; 0 turns them and dragging off.
+  @Field var skip: Double = 0
+}
+
 struct ClickRecord: Record {
   @Field var time: Double = 0
   @Field var accent: Bool = false
@@ -1004,6 +1046,10 @@ public class SongAudioModule: Module {
   private static let tunerWindow = 2048
 
   private var observers: [NSObjectProtocol] = []
+  /// The lock screen's buttons, as added to `MPRemoteCommandCenter`, to remove when the module goes.
+  private var remoteTargets: [(MPRemoteCommand, Any)] = []
+  /// The last picture drawn for the lock screen, by color and letter, so it's drawn once per song.
+  private var nowPlayingArt: (key: String, art: MPMediaItemArtwork)?
   /// Moves sweeping filters and volume lines along with the timeline while the transport runs, 100 times a second.
   private var sweepTimer: Timer?
   /// The section looping now (`setSweepLoop`), so a filter sweep follows song time round it the way the
@@ -1058,7 +1104,9 @@ public class SongAudioModule: Module {
     /// is tapped (`showPlugin`): JS starts or stops the transport, as the Space key does.
     /// `onSpectrum` { samples, rate } about 10 times a second while the transport runs and `setSpectrum`
     /// names a target: the latest `spectrumWindow` samples it played, mixed to mono, after its effects.
-    Events("onLevel", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum")
+    /// `onRemote` { command: "play" | "pause" | "toggle" } or { command: "skip", by } or { command: "seek", to }
+    /// when a lock screen, Control Center or headphone button is pressed (`setNowPlaying`). JS decides what it does.
+    Events("onLevel", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote")
 
     OnCreate {
       let center = NotificationCenter.default
@@ -1076,11 +1124,17 @@ public class SongAudioModule: Module {
         if self.engine.isRunning && Self.now() < self.ownConfigUntil { return }
         self.endByItself("route")
       })
+      DispatchQueue.main.async { self.addRemoteCommands() }
     }
 
     OnDestroy {
       for o in self.observers { NotificationCenter.default.removeObserver(o) }
       self.observers = []
+      DispatchQueue.main.async {
+        for (command, target) in self.remoteTargets { command.removeTarget(target) }
+        self.remoteTargets = []
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+      }
       self.stopTuner()
       self.stopTransport()
     }
@@ -1351,14 +1405,14 @@ public class SongAudioModule: Module {
     /// `master` is the gain and limiter on the whole mix (src/core/mixdown.ts `masterPlan`). `format` is
     /// "aac" or "lossless" (ALAC, for a mix that becomes a take of its own) in an .m4a, or "wav", 32-bit
     /// float, for stems.
-    AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double], from: Double, songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> [String: Any] in
-      try Self.exportMix(clips: clips, mix: mix, length: length, name: name, segments: segments, master: master, format: format, kWeights: kWeights, truePeak: truePeak, from: from, songReverb: songReverb, wholeMix: wholeMix)
+    AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], segments: [SegmentRecord], master: MasterRecord, songReverb: SongReverbRecord, wholeMix: WholeMixRecord, render: RenderRecord) throws -> [String: Any] in
+      try Self.exportMix(clips: clips, mix: mix, length: render.length, name: render.name, segments: segments, master: master, format: render.format, kWeights: render.kWeights, truePeak: render.truePeak, from: render.from, songReverb: songReverb, wholeMix: wholeMix)
     }
 
     /// The same mix measured without writing it: its loudest sample and loudness, for `masterPlan`.
-    AsyncFunction("measure") { (clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord], master: MasterRecord, kWeights: [Double], truePeak: [Double], from: Double, songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> [String: Any] in
-      let meter = LoudnessMeter(kWeights: kWeights, truePeak: truePeak, rate: Self.exportRate)
-      try Self.renderMix(clips: clips, mix: mix, length: length, segments: segments, master: master, from: from, songReverb: songReverb, wholeMix: wholeMix) { meter.add($0) }
+    AsyncFunction("measure") { (clips: [ClipRecord], mix: [MixRecord], segments: [SegmentRecord], master: MasterRecord, songReverb: SongReverbRecord, wholeMix: WholeMixRecord, render: RenderRecord) throws -> [String: Any] in
+      let meter = LoudnessMeter(kWeights: render.kWeights, truePeak: render.truePeak, rate: Self.exportRate)
+      try Self.renderMix(clips: clips, mix: mix, length: render.length, segments: segments, master: master, from: render.from, songReverb: songReverb, wholeMix: wholeMix) { meter.add($0) }
       return meter.report
     }
 
@@ -1374,13 +1428,26 @@ public class SongAudioModule: Module {
     /// Stops. Returns the recording if one was going (or one ended by itself since): its temporary path,
     /// length, the timeline time its first sample arrived, and the delays iOS reports. Null otherwise.
     AsyncFunction("stop") { () -> [String: Any]? in
-      let result = self.stopTransport() ?? self.finished
-      self.finished = nil
+      // A recording that just ended comes first; one that ended earlier and wasn't collected (it ended
+      // by itself, or another `load` or start ended it) waits its turn in `finished`.
+      let live = self.stopTransport()
+      let result = live ?? self.finished
+      if live == nil { self.finished = nil }
       // The tuner still needs the session (Escape calls this even with nothing playing).
       if !self.tuning {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
       }
       return result
+    }.runOnQueue(.main)
+
+    /// Shows `info` on the lock screen, in Control Center and for headphones, and turns their buttons on.
+    AsyncFunction("setNowPlaying") { (info: NowPlayingRecord) in
+      self.showNowPlaying(info)
+    }.runOnQueue(.main)
+
+    /// Takes it off the lock screen and turns the buttons off.
+    AsyncFunction("clearNowPlaying") { () in
+      self.hideNowPlaying()
     }.runOnQueue(.main)
 
     /// The timeline time now; while stopped, where it stopped.
@@ -1460,7 +1527,8 @@ public class SongAudioModule: Module {
 
   /// Replaces the arrangement (`load`); the group is left once every track's plugins are open or failed.
   private func load(clips: [ClipRecord], mix: [MixRecord], songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> DispatchGroup {
-    stopTransport()
+    // A recording still going when something else takes the engine is kept for the next `stop`, never dropped.
+    if let result = stopTransport() { finished = result }
     for c in self.clips {
       engine.detach(c.player)
       if let stage = c.stage { engine.detach(stage) }
@@ -1674,11 +1742,16 @@ public class SongAudioModule: Module {
   }
 
   private func startTransport(startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord], recordTo base: String?, monitor: Bool, monitorTrack: String = "") throws {
-    stopTransport()
+    // As in `load`: a recording still going is kept for the next `stop`.
+    if let result = stopTransport() { finished = result }
     // The tuner's tap is on the same input bus a recording uses.
     stopTuner()
-    finished = nil
     try activateSession()
+    // A start that throws part way (the engine won't start, a clip's file won't read) leaves nothing
+    // behind: the input tap off, the recording's file closed, the players stopped. A tap left on the
+    // input bus makes the next installTap there raise an exception.
+    var started = false
+    defer { if !started { stopTransport() } }
     prepareClicks()
 
     if let base = base {
@@ -1723,6 +1796,7 @@ public class SongAudioModule: Module {
     self.startHost = host
     self.startAt = startAt
     self.running = true
+    started = true
     for (player, _, _, _) in clips { player.play(at: when) }
     clickPlayer.play(at: when)
     startMeters()
@@ -1877,6 +1951,105 @@ public class SongAudioModule: Module {
     if running { startAt = stoppedAt }
     running = false
     return result
+  }
+
+  // MARK: - The lock screen
+
+  /// The buttons, each passed to JS as `onRemote`; they stay off until `setNowPlaying`.
+  private func addRemoteCommands() {
+    let center = MPRemoteCommandCenter.shared()
+    func add(_ command: MPRemoteCommand, _ body: @escaping (MPRemoteCommandEvent) -> [String: Any]?) {
+      command.isEnabled = false
+      let target = command.addTarget { [weak self] event in
+        guard let self = self, let sent = body(event) else { return .commandFailed }
+        self.sendEvent("onRemote", sent)
+        return .success
+      }
+      remoteTargets.append((command, target))
+    }
+    add(center.playCommand) { _ in ["command": "play"] }
+    add(center.pauseCommand) { _ in ["command": "pause"] }
+    add(center.togglePlayPauseCommand) { _ in ["command": "toggle"] }
+    add(center.skipBackwardCommand) { event in
+      guard let skip = event as? MPSkipIntervalCommandEvent else { return nil }
+      return ["command": "skip", "by": -skip.interval]
+    }
+    add(center.skipForwardCommand) { event in
+      guard let skip = event as? MPSkipIntervalCommandEvent else { return nil }
+      return ["command": "skip", "by": skip.interval]
+    }
+    add(center.changePlaybackPositionCommand) { event in
+      guard let change = event as? MPChangePlaybackPositionCommandEvent else { return nil }
+      return ["command": "seek", "to": change.positionTime]
+    }
+  }
+
+  /// Unconfirmed without a device: that iOS shows these for a `.playAndRecord` session (it should, for
+  /// one that isn't mixed with others), and that a press while paused and in the background reaches JS.
+  private func showNowPlaying(_ info: NowPlayingRecord) {
+    let center = MPRemoteCommandCenter.shared()
+    center.playCommand.isEnabled = true
+    center.pauseCommand.isEnabled = true
+    center.togglePlayPauseCommand.isEnabled = true
+    let jumps = info.skip > 0
+    let interval = [NSNumber(value: jumps ? info.skip : 15)]
+    center.skipBackwardCommand.preferredIntervals = interval
+    center.skipForwardCommand.preferredIntervals = interval
+    center.skipBackwardCommand.isEnabled = jumps
+    center.skipForwardCommand.isEnabled = jumps
+    center.changePlaybackPositionCommand.isEnabled = jumps && info.length > 0
+    var shown: [String: Any] = [
+      MPMediaItemPropertyTitle: info.title,
+      MPMediaItemPropertyArtist: info.detail,
+      MPNowPlayingInfoPropertyElapsedPlaybackTime: info.at,
+      MPNowPlayingInfoPropertyPlaybackRate: info.rate,
+      MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
+      MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+      MPMediaItemPropertyArtwork: artwork(color: info.color, letter: info.letter),
+    ]
+    if info.length > 0 { shown[MPMediaItemPropertyPlaybackDuration] = info.length }
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = shown
+  }
+
+  private func hideNowPlaying() {
+    let center = MPRemoteCommandCenter.shared()
+    for command in [center.playCommand, center.pauseCommand, center.togglePlayPauseCommand, center.skipBackwardCommand, center.skipForwardCommand, center.changePlaybackPositionCommand] {
+      command.isEnabled = false
+    }
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+  }
+
+  /// The song's tile: its color, with its letter in white, as the song list draws it (src/ui/SongTile.tsx).
+  private func artwork(color: String, letter: String) -> MPMediaItemArtwork {
+    let key = "\(color)|\(letter)"
+    if let made = nowPlayingArt, made.key == key { return made.art }
+    let side: CGFloat = 600
+    let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
+      Self.color(hex: color).setFill()
+      context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+      let attributes: [NSAttributedString.Key: Any] = [
+        .font: UIFont.systemFont(ofSize: side * 0.45, weight: .bold),
+        .foregroundColor: UIColor.white,
+      ]
+      let text = letter as NSString
+      let size = text.size(withAttributes: attributes)
+      text.draw(at: CGPoint(x: (side - size.width) / 2, y: (side - size.height) / 2), withAttributes: attributes)
+    }
+    let art = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+    nowPlayingArt = (key, art)
+    return art
+  }
+
+  /// "#RRGGBB" as a color; gray for anything else.
+  private static func color(hex: String) -> UIColor {
+    let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+    guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return .gray }
+    return UIColor(
+      red: CGFloat((value >> 16) & 0xFF) / 255,
+      green: CGFloat((value >> 8) & 0xFF) / 255,
+      blue: CGFloat(value & 0xFF) / 255,
+      alpha: 1
+    )
   }
 
   private func endByItself(_ reason: String) {

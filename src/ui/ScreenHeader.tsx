@@ -1,5 +1,5 @@
 import type { SFSymbol } from 'expo-symbols';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,11 +38,15 @@ export function HeaderMenu({ items, label, icon = 'ellipsis', fallback = '⋯', 
 
 function BackButton({ onBand, hidden }: { onBand?: boolean; hidden?: boolean }) {
   const router = useRouter();
-  if (!router.canGoBack()) return null;
+  const pathname = usePathname();
+  const canGoBack = router.canGoBack();
+  // Nothing under this screen (it was opened from outside the app): Back goes to the song list, so
+  // no screen but the list itself is ever one there's no way out of.
+  if (!canGoBack && pathname === '/') return null;
   // Kept in place while hidden, so the title doesn't jump when it comes back.
   return (
     <View style={{ opacity: hidden ? 0 : 1 }} pointerEvents={hidden ? 'none' : 'auto'}>
-      <HeaderButton icon="chevron.left" label="Back" fallback="‹" onBand={onBand} onPress={() => router.back()} />
+      <HeaderButton icon="chevron.left" label="Back" fallback="‹" onBand={onBand} onPress={() => (canGoBack ? router.back() : router.replace('/'))} />
     </View>
   );
 }
@@ -76,16 +80,18 @@ export function ScreenHeader({ title, actions }: { title?: string; actions?: Rea
 /**
  * The top of a song's screens, in the song's color: back, the screen's buttons, the title, then
  * `children` (the Lyrics, Takes and Layers tabs). `compact` puts the title beside the back button (the
- * performance view, which needs the room for the words). `lockBack` hides the back button (recording).
+ * performance view, which needs the room for the words), and `slim` also puts the tabs in that row.
+ * `lockBack` hides the back button (recording).
  */
-export function ColorBand({ title, subtitle, actions, children, compact, lockBack }: { title: string; /** A line under the title (a cover's artist); not shown in the compact band. */ subtitle?: string; actions?: React.ReactNode; children?: React.ReactNode; compact?: boolean; lockBack?: boolean }) {
+export function ColorBand({ title, subtitle, actions, children, compact, slim, lockBack }: { title: string; /** A line under the title (a cover's artist); not shown in the compact or slim band. */ subtitle?: string; actions?: React.ReactNode; children?: React.ReactNode; compact?: boolean; /** One row: back, title, `children`, then the buttons. For a phone turned sideways, where height is scarce. */ slim?: boolean; lockBack?: boolean }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const small = compact || slim;
   const titleText = (
     <Text
       accessibilityRole="header"
       numberOfLines={1}
-      style={{ flex: compact ? 1 : undefined, color: c.onSong, fontSize: compact ? size.title : 38, lineHeight: (compact ? size.title : 38) * 1.1, fontWeight: weight.bold, letterSpacing: -0.5, paddingHorizontal: compact ? 0 : space.xs }}
+      style={{ flex: small ? 1 : undefined, color: c.onSong, fontSize: small ? size.title : 38, lineHeight: (small ? size.title : 38) * 1.1, fontWeight: weight.bold, letterSpacing: -0.5, paddingHorizontal: small ? 0 : space.xs }}
     >
       {title}
     </Text>
@@ -95,25 +101,31 @@ export function ColorBand({ title, subtitle, actions, children, compact, lockBac
       style={{
         backgroundColor: c.song,
         paddingTop: insets.top + space.sm,
-        paddingHorizontal: space.md,
-        paddingBottom: space.md + 2,
+        // Turned sideways, the screen is inset clear of the notch (src/app/_layout.tsx): the band reaches back out to the
+        // edges, and what's on it stays in.
+        marginLeft: -insets.left,
+        marginRight: -insets.right,
+        paddingLeft: insets.left + space.md,
+        paddingRight: insets.right + space.md,
+        paddingBottom: slim ? space.sm : space.md + 2,
         borderBottomLeftRadius: 26,
         borderBottomRightRadius: 26,
         gap: space.md,
       }}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: compact ? space.sm + 2 : space.xs + 2, minHeight: 44 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: small ? space.sm + 2 : space.xs + 2, minHeight: 44 }}>
         <BackButton onBand hidden={lockBack} />
-        {compact ? titleText : <View style={{ flex: 1 }} />}
+        {small ? titleText : <View style={{ flex: 1 }} />}
+        {slim ? children : null}
         {actions}
       </View>
-      {compact ? null : titleText}
-      {subtitle && !compact ? (
+      {small ? null : titleText}
+      {subtitle && !small ? (
         <Text numberOfLines={1} style={{ color: c.onSong, fontSize: size.body + 1, fontWeight: weight.medium, paddingHorizontal: space.xs, marginTop: -space.sm }}>
           {subtitle}
         </Text>
       ) : null}
-      {children}
+      {slim ? null : children}
     </View>
   );
 }

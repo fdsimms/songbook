@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { parseLine } from '../../core/chords';
+import { letteredSections, lyricsHaveChords, parseLine } from '../../core/chords';
 import { LyricsFont } from '../AppFont';
 import {
   answerDrill,
@@ -56,13 +56,14 @@ const LEVELS: { value: HideLevel; label: string }[] = [
 
 /** The whole song with words (and chords, if asked) hidden; tapping one shows it. */
 function ReadThrough({ song, chordText }: { song: Song; chordText: (chord: string) => string }) {
+  const lettered = letteredSections(song.lyrics);
   const c = useColors();
   const [level, setLevel] = useState<HideLevel>('some');
   const [hideChords, setHideChords] = useState(false);
   const [seed, setSeed] = useState(1);
   const [shown, setShown] = useState<Set<string>>(new Set());
   const reveal = (key: string) => setShown((s) => new Set(s).add(key));
-  const hasChords = /\[[A-G]/.test(song.lyrics);
+  const hasChords = lyricsHaveChords(song.lyrics);
   return (
     <View style={{ gap: space.md }}>
       <Segmented
@@ -98,7 +99,7 @@ function ReadThrough({ song, chordText }: { song: Song; chordText: (chord: strin
       <Body soft>Say or sing it through, and tap a word or chord you can't remember to see it.</Body>
       <View style={{ gap: space.xs }}>
         {song.lyrics.split('\n').map((raw, i) => {
-          const line = parseLine(raw);
+          const line = parseLine(raw, lettered);
           if (line.kind === 'blank') return <View key={i} style={{ height: space.md }} />;
           if (line.kind === 'section') {
             return (
@@ -150,7 +151,8 @@ function LearnLine({
   onReveal?: (key: string) => void;
 }) {
   const c = useColors();
-  const pieces = learnPieces(raw);
+  // Only ever handed a line already read as a lyric line, which reads the same whether or not the lyrics letter their sections.
+  const pieces = learnPieces(raw, false);
   const hasChords = pieces.some((p) => p.chords.length > 0);
   const words = hideWords(pieces.map((p) => (p.word === null ? '' : p.text)).join(''), level, seed);
   const wordStyle = { fontSize: lyricSize, lineHeight: lyricSize * 1.4 };
@@ -199,7 +201,7 @@ const WHAT_LABEL: Record<DrillWhat, string> = { words: 'Words', chords: 'Chords'
 /** Each line in turn, hidden until asked for, with how much is known kept on the song. */
 function LineByLine({ song, change, chordText }: { song: Song; change: Change; chordText: (chord: string) => string }) {
   const c = useColors();
-  const hasChords = /\[[A-G]/.test(song.lyrics);
+  const hasChords = lyricsHaveChords(song.lyrics);
   const [what, setWhat] = useState<DrillWhat>('words');
   const asked: DrillWhat = hasChords ? what : 'words';
   const lines = useMemo(() => drillLines(song.lyrics, asked), [song.lyrics, asked]);
@@ -213,8 +215,12 @@ function LineByLine({ song, change, chordText }: { song: Song; change: Change; c
     setOpen(false);
   }
 
+  // The run as it was when the last answer was taken. A second tap before the next line is drawn
+  // answers the same line again: it would count twice toward what's learned and advance once.
+  const answered = useRef<Drill | null>(null);
   function answer(right: boolean) {
-    if (!drill) return;
+    if (!drill || answered.current === drill) return;
+    answered.current = drill;
     const line = lines[drill.queue[0]];
     if (line) change((s) => pruneRecall(recordRecall(s, line.raw, asked, right, new Date()), new Date()), { history: false });
     setDrill(answerDrill(drill, right));
@@ -239,7 +245,7 @@ function LineByLine({ song, change, chordText }: { song: Song; change: Change; c
             <Button title={goOver.length === 1 ? 'Go over the line not learned yet' : `Go over the ${goOver.length} lines not learned yet`} icon="arrow.counterclockwise" onPress={() => start(goOver)} />
           ) : null}
         </View>
-        {lines.length === 0 ? <Body soft>No lines have chords to learn yet.</Body> : null}
+        {lines.length === 0 ? <Body soft>{asked === 'chords' ? 'No lines have chords to learn yet.' : 'No lines have words to learn yet.'}</Body> : null}
       </View>
     );
   }

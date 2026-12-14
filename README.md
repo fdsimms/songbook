@@ -15,6 +15,12 @@ synth.
   marks show on the take and on its clips in Layers, and tapping one plays from there. Compare two
   takes by switching between them at the same moment. A deleted take waits in Recently Deleted,
   under the takes, for 30 days.
+- **Keeps playing**: the song or a take goes on playing when you go back from the song (and so does
+  the latest take played from the song list, or a scrap played in Scraps), with a bar
+  at the bottom of every screen to stop it or open the song again, and with the phone locked or
+  another app open. The lock screen, Control Center and headphones show the song and can pause it,
+  jump 15 seconds back or forward, or move to a place in it. A recording still stops when you leave
+  the song, and is saved. Record an idea from Control Center stops what is playing on like this.
 - **Undo and redo** every edit to a song (⌘Z and ⇧⌘Z on the Mac) while it's open. Recording isn't
   undone this way; delete the take instead.
 - **Too loud**: the meter says so while recording, and a take that clipped says where.
@@ -160,6 +166,10 @@ synth.
 - **Hear yourself** in wired headphones while recording, when that's on in Settings.
 - **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start
   a song with or add to one as a take.
+- **Import audio**: the song list's Import audio button picks one or more audio files from Files (a
+  GarageBand song exported with Share, then Song to Files, or its tracks one by one) and lists them
+  under "From other apps". A song's Takes tab has Add audio files, which adds each file to that song as
+  a take. GarageBand projects themselves can't be opened.
 - **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read with the chords over
   the words, and transposed a half step at a time. With a capo, chords can show as the shapes played;
   they can also show as numbers in the key. The line being written shows its syllable count and
@@ -214,7 +224,7 @@ The App Group `group.com.fdsimms.tinpan` (on the Tinpan, TinpanShare and TinpanW
 Siri are registered the same way. Once they're registered, later builds don't need this.
 
 **On the Mac** (Apple silicon), the iPhone app runs as is: in Xcode pick the "My Mac (Designed for
-iPad)" destination and run. In a wide window the song screen puts the lyrics beside the recordings.
+iPad)" destination and run. In a wide window, or on an iPhone turned sideways, the song screen puts the lyrics beside the recordings.
 
 **For everyday use** rather than development, build the Release configuration, which carries its
 own JavaScript and doesn't need the dev server: `npx expo run:ios --device --configuration Release`,
@@ -262,5 +272,6 @@ npm install --prefix mcp
 claude mcp add tinpan -- /path/to/songbook/mcp/node_modules/.bin/tsx /path/to/songbook/mcp/src/server.ts
 ```
 
-It reads `~/Library/Mobile Documents/iCloud~com~fdsimms~tinpan/Documents/Songs`; set `TINPAN_SONGS` to
+It reads `~/Library/Mobile Documents/iCloud~com~fdsimms~tinpan/Documents` ("Tinpan" in iCloud Drive), and
+stops with a message when that folder isn't there; set `TINPAN_SONGS` to
 use another folder. Changes reach the phone at its next iCloud sync.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, Library, MemoryFiles, SongGoneError, join, moveSongs, parseSettings } from '../../src/core/library';
+import { DEFAULT_SETTINGS, Library, MemoryFiles, SongGoneError, fileUrlOf, join, moveSongs, parseSettings } from '../../src/core/library';
 import { addTake, addTrack, editSong, newSong, newTrack } from '../../src/core/song';
 import { markUsed, newScrap } from '../../src/core/scraps';
 import { addToSetlist, newSetlist, renameSetlist } from '../../src/core/setlist';
@@ -19,6 +19,15 @@ describe('join', () => {
   it('joins with one slash', () => {
     expect(join('/a/', '/b/', 'c')).toBe('/a/b/c');
     expect(join('/a', '', 'c')).toBe('/a/c');
+  });
+});
+
+describe('fileUrlOf', () => {
+  it('keeps the whole path when a name has a #, a ? or a space in it', () => {
+    expect(fileUrlOf('/tmp/Idea #3.m4a')).toBe('file:///tmp/Idea%20%233.m4a');
+    expect(fileUrlOf('/tmp/Why?.m4a')).toBe('file:///tmp/Why%3F.m4a');
+    expect(new URL(fileUrlOf('/Mobile Documents/iCloud~com~x/Idea #3.m4a')).hash).toBe('');
+    expect(decodeURIComponent(new URL(fileUrlOf('/a b/Idea #3.m4a')).pathname)).toBe('/a b/Idea #3.m4a');
   });
 });
 
@@ -180,6 +189,12 @@ describe('parseSettings', () => {
       clickVolume: 0,
       extraDelay: { ...DEFAULT_SETTINGS.extraDelay, bluetooth: 0.2 },
     });
+  });
+
+  it("keeps the track panel's view, and starts on Simple", () => {
+    expect(parseSettings(JSON.stringify({})).trackPanel).toBe('simple');
+    expect(parseSettings(JSON.stringify({ trackPanel: 'everything' })).trackPanel).toBe('everything');
+    expect(parseSettings(JSON.stringify({ trackPanel: 'all' })).trackPanel).toBe('simple');
   });
 
   it('keeps the microphone settings', () => {
@@ -455,6 +470,27 @@ describe('two devices and Finder', () => {
     expect(await lib.discardIfUntouched(named.id)).toBe(false);
     expect(await lib.loadSong(named.id)).not.toBeNull();
   });
+
+  it("keeps an untouched-looking song that has a recording in its folder", async () => {
+    const { lib, files } = setup();
+    const song = await lib.saveSong(newSong('', NOW), null);
+    await files.writeText('/tmp/rec.m4a', 'audio');
+    // The file has moved in, but the save that lists it as a take hasn't been written.
+    await lib.importRecording(song.id, '/tmp/rec.m4a', 3, 'Take 1', NOW);
+    expect(await lib.discardIfUntouched(song.id)).toBe(false);
+    expect(await lib.loadSong(song.id)).not.toBeNull();
+  });
+
+  it("won't move a recording into a song that was deleted meanwhile", async () => {
+    const { lib, files } = setup();
+    const song = await lib.saveSong(newSong('Gone', NOW), null);
+    await lib.deleteSong(song.id);
+    await files.writeText('/tmp/rec.m4a', 'audio');
+    await expect(lib.importRecording(song.id, '/tmp/rec.m4a', 3, 'Take 1', NOW)).rejects.toBeInstanceOf(SongGoneError);
+    // Still where the engine left it, for the caller to keep somewhere else.
+    expect(await files.readText('/tmp/rec.m4a')).toBe('audio');
+    expect(await files.exists(lib.folder(song.id))).toBe(false);
+  });
 });
 
 describe('recordings with no scrap', () => {
@@ -521,5 +557,35 @@ describe('ear training progress', () => {
     await moveSongs(files, '/device', '/cloud');
     expect((await cloud.loadEarProgress()).answers.map((a) => a.id)).toEqual(['a']);
     expect(await device.loadEarProgress()).toEqual(NO_PROGRESS);
+  });
+});
+
+describe('saving over what the other device saved', () => {
+  const take = (id: string) => ({ id, file: `audio/${id}.m4a`, name: id, duration: 4, recordedAt: NOW.toISOString(), starred: false, note: '' });
+
+  it("still merges with the file when the versions iCloud kept aside can't be settled", async () => {
+    const { lib, files } = setup();
+    const base = await lib.saveSong(newSong('Song', NOW), null);
+    const path = join(lib.folder(base.id), 'song.json');
+    // The other device saved a new take, and iCloud kept a third version aside.
+    await files.writeText(path, JSON.stringify(addTake(base, take('theirs'), LATER)));
+    files.conflictData.set(path, [JSON.stringify(editSong(base, { notes: 'kept aside' }, NOW))]);
+    files.resolveConflicts = async () => {
+      throw new Error('coordination failed');
+    };
+    const written = await lib.saveSong(editSong(base, { lyrics: 'mine' }, LATER), base);
+    expect(written.lyrics).toBe('mine');
+    expect(written.takes.map((t) => t.id)).toEqual(['theirs']);
+    // Still there for the next read to merge in.
+    expect(await files.conflicts(path)).toHaveLength(1);
+  });
+
+  it('writes over a file that is no longer a song', async () => {
+    const { lib, files } = setup();
+    const base = await lib.saveSong(newSong('Song', NOW), null);
+    await files.writeText(join(lib.folder(base.id), 'song.json'), '{"id": "x", "takes": [');
+    const written = await lib.saveSong(editSong(base, { lyrics: 'mine' }, LATER), base);
+    expect((await lib.loadSong(base.id))?.lyrics).toBe('mine');
+    expect(written.lyrics).toBe('mine');
   });
 });
