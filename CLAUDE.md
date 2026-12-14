@@ -97,7 +97,7 @@ src/core     the model (types.ts), the share inbox (inbox.ts), the rummage bin o
              saves (merge.ts), the song folders (library.ts), setlists (setlist.ts), albums and EPs (album.ts), the order
              both keep their songs in (order.ts), the performance view (perform.ts), a section shared as an alarm clip (sectionClip.ts), the
              printed chord sheet (printSheet.ts), the Recent songs widget (widget.ts), ear training (ear.ts), what a failure says (failure.ts), a song's color (songColor.ts), the
-             light or dark, font and text size settings (appearance.ts). Pure
+             light or dark, font and text size settings (appearance.ts), which layout the song screen takes for a window (layout.ts). Pure
              TypeScript, tested.
 src/state    storage and settings (storage.ts, AppState.tsx), a song bound to its file (useSong.ts),
              the transport bound to the engine (useTransport.ts), the recordings' levels ducking reads (levels.ts), the Layers tab's meters (meters.ts), the spectrum behind the EQ, live or read from a track's recordings (spectrum.ts), Same loudness while comparing with a reference (loudnessMatch.ts), the microphone settings handed to the engine (useInputOptions.ts), making a Drums track's sound (useDrums.ts), cleaning a track or a take and finding its hum (useClean.ts, clean.ts), tuning a track or a take (useTune.ts, tune.ts; statusStore.ts holds what they report), plugins' list, settings files and delay (plugins.ts), writing down a take (transcribe.ts), making a synth
