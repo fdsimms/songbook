@@ -11,6 +11,8 @@ import { createSong } from '../../state/startSong';
 import { useFilePlayer } from '../../state/useFilePlayer';
 import { Body, Button, Empty, Icon, Pills, SearchField, tap } from '../kit';
 import { InboxCard } from '../InboxCard';
+import { skippedMessage, splitPicked } from '../../core/pickedAudio';
+import { canPickAudioFiles, importToInbox, pickAudioFiles } from '../../state/pickAudio';
 import { LatestSongCard } from '../LatestSongCard';
 import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { initialOf, SongTile } from '../SongTile';
@@ -53,6 +55,7 @@ export function Songs() {
   const [filter, setFilter] = useState<Filter>('all');
   const [kind, setKind] = useState<KindFilter>('all');
   const [busy, setBusy] = useState(false);
+  const [inboxKey, setInboxKey] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
   const focused = useIsFocused();
   const player = useFilePlayer(focused);
@@ -93,6 +96,24 @@ export function Songs() {
   }
 
   // A quick idea goes to Scraps, recording; it can be put in a song from there.
+  // Audio files from Files (a GarageBand export, say) wait in "From other apps" until each is put in a song.
+  async function importAudio() {
+    if (!storage || busy) return;
+    setBusy(true);
+    setFailed(null);
+    try {
+      const picked = await pickAudioFiles();
+      if (picked.length === 0) return;
+      await importToInbox(storage, picked, new Date());
+      setInboxKey((n) => n + 1);
+      setFailed(skippedMessage(splitPicked(picked).skipped));
+    } catch (e) {
+      setFailed(failureText("Couldn't import the audio.", e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function recordIdea() {
     router.push({ pathname: '/scraps', params: { record: String(Date.now()) } });
   }
@@ -125,7 +146,7 @@ export function Songs() {
             {songs.length > 0 ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
             {anyCover ? <Pills options={KIND_FILTERS} value={kind} onChange={setKind} /> : null}
             {error || failed || player.message ? <Body style={{ color: c.danger }}>{error ?? failed ?? player.message}</Body> : null}
-            <InboxCard />
+            <InboxCard reloadKey={inboxKey} />
             {unreadable > 0 ? (
               <Body soft>{plural(unreadable, 'song is', 'songs are')} still downloading from iCloud, or couldn't be read.</Body>
             ) : null}
@@ -170,6 +191,7 @@ export function Songs() {
       >
         <View style={{ flexDirection: 'row', gap: space.md, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
           <BarButton title="New song" icon="square.and.pencil" fallback="✎" onPress={() => void start()} disabled={!storage || busy} style={{ flex: 1 }} />
+          {canPickAudioFiles && storage?.inboxRoot ? <BarButton title="Import audio" onPress={() => void importAudio()} disabled={busy} style={{ flex: 1 }} /> : null}
           <BarButton title="Record an idea" record onPress={recordIdea} disabled={!storage} style={{ flex: 1.3 }} />
         </View>
       </View>
