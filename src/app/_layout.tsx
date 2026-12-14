@@ -3,7 +3,7 @@ import { AppearanceScope } from '../ui/AppFont';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppProvider } from '../state/AppState';
 import { useRecordRequests } from '../state/useRecordRequests';
 import { NowPlayingDock } from '../ui/NowPlayingBar';
@@ -31,6 +31,9 @@ function RecordRequests() {
 function Screens() {
   const c = useColors();
   const dark = useIsDark();
+  // Turned sideways, the notch and the rounded corners sit inside the window: every screen keeps clear of them.
+  // A song's color band reaches back out to the edges itself (`ColorBand`).
+  const insets = useSafeAreaInsets();
   return (
     <>
       <StatusBar style={dark ? 'light' : 'dark'} />
@@ -43,7 +46,7 @@ function Screens() {
             headerTitleStyle: { color: c.ink },
             headerStyle: { backgroundColor: c.bg },
             headerShadowVisible: false,
-            contentStyle: { backgroundColor: c.bg },
+            contentStyle: { backgroundColor: c.bg, paddingLeft: insets.left, paddingRight: insets.right },
           }}
         >
           <Stack.Screen name="index" />

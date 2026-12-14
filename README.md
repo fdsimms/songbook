@@ -224,7 +224,7 @@ The App Group `group.com.fdsimms.tinpan` (on the Tinpan, TinpanShare and TinpanW
 Siri are registered the same way. Once they're registered, later builds don't need this.
 
 **On the Mac** (Apple silicon), the iPhone app runs as is: in Xcode pick the "My Mac (Designed for
-iPad)" destination and run. In a wide window the song screen puts the lyrics beside the recordings.
+iPad)" destination and run. In a wide window, or on an iPhone turned sideways, the song screen puts the lyrics beside the recordings.
 
 **For everyday use** rather than development, build the Release configuration, which carries its
 own JavaScript and doesn't need the dev server: `npx expo run:ios --device --configuration Release`,

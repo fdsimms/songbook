@@ -69,8 +69,9 @@ export function NowPlayingDock({ children }: { children: React.ReactNode }) {
       <SafeAreaInsetsContext.Provider value={shown ? { ...insets, bottom: 0 } : insets}>
         <View style={{ flex: 1 }}>{children}</View>
       </SafeAreaInsetsContext.Provider>
+      {/* Clear of the notch when the phone is sideways, as the screens above are (src/app/_layout.tsx). */}
       {shown ? (
-        <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.bg }}>
+        <View style={{ paddingLeft: insets.left + space.lg, paddingRight: insets.right + space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.bg }}>
           <View style={{ maxWidth: 760, width: '100%', alignSelf: 'center' }}>
             <NowPlayingBar />
           </View>
