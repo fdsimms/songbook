@@ -18,7 +18,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { radius, size, space, tabular, useColors, weight } from './theme';
+import { radius, size, space, tabular, useColors, useWideScale, weight } from './theme';
 
 /** The shared pieces every screen is built from. */
 
@@ -130,7 +130,7 @@ export function IconButton({
   label,
   color,
   background,
-  diameter = 44,
+  diameter: phoneDiameter = 44,
   disabled,
   fallback,
 }: {
@@ -144,6 +144,7 @@ export function IconButton({
   fallback?: string;
 }) {
   const c = useColors();
+  const diameter = Math.round(phoneDiameter * useWideScale());
   return (
     <Pressable
       accessibilityRole="button"
@@ -615,6 +616,7 @@ export function Row({ title, subtitle, children, onPress, icon, fallback }: { ti
 /** A search box: a magnifying glass, then the field. */
 export function SearchField({ value, onChangeText, placeholder, label }: { value: string; onChangeText: (t: string) => void; placeholder: string; label: string }) {
   const c = useColors();
+  const wide = useWideScale();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, borderRadius: radius.sm, paddingLeft: space.md }}>
       <Icon name="magnifyingglass" color={c.inkFaint} size={15} fallback="⌕" />
@@ -627,7 +629,7 @@ export function SearchField({ value, onChangeText, placeholder, label }: { value
         returnKeyType="search"
         autoCorrect={false}
         accessibilityLabel={label}
-        style={{ flex: 1, color: c.ink, paddingRight: space.md, minHeight: 40, fontSize: size.body }}
+        style={{ flex: 1, color: c.ink, paddingRight: space.md, minHeight: Math.round(40 * wide), fontSize: size.body }}
       />
     </View>
   );
@@ -639,6 +641,7 @@ export function SearchField({ value, onChangeText, placeholder, label }: { value
  */
 export function Pills<T extends string>({ options, value, onChange, fill, label }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; fill?: boolean; label?: (option: string) => string }) {
   const c = useColors();
+  const wide = useWideScale();
   return (
     <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 }}>
       {options.map((o) => {
@@ -655,7 +658,7 @@ export function Pills<T extends string>({ options, value, onChange, fill, label 
             }}
             style={({ pressed }) => ({
               flex: fill ? 1 : undefined,
-              minHeight: fill ? 38 : 36,
+              minHeight: Math.round((fill ? 38 : 36) * wide),
               paddingHorizontal: space.md + 1,
               borderRadius: radius.pill,
               alignItems: 'center',

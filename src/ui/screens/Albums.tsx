@@ -1,4 +1,5 @@
 import { useIsFocused, useRouter } from 'expo-router';
+import { COLUMN } from '../../core/layout';
 import React, { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,10 +10,11 @@ import { useAlbums } from '../../state/useAlbums';
 import { CoverArt } from '../album/CoverArt';
 import { Body, Button, Empty, Icon } from '../kit';
 import { initialOf, SongTile } from '../SongTile';
-import { radius, size, space, useColors, weight } from '../theme';
+import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 
 /** Every album and EP, newest change first, each with its cover and its songs' colors, and a button to start one, under `top` (the Albums and Setlists tabs). */
 export function AlbumList({ top }: { top: React.ReactNode }) {
+  const contentWidth = useContentMax(COLUMN.list);
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -48,7 +50,7 @@ export function AlbumList({ top }: { top: React.ReactNode }) {
     <FlatList
       data={albums ?? []}
       keyExtractor={(a) => a.id}
-      contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.sm, maxWidth: 760, width: '100%', alignSelf: 'center' }}
+      contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.sm, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       ListHeaderComponent={
         <View style={{ gap: space.sm, paddingBottom: space.sm }}>
           {top}

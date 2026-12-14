@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { COLUMN } from '../../core/layout';
 import { Modal, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { relativeDay } from '../../core/dates';
@@ -7,7 +8,7 @@ import { addWorkItem, fixedWorkItems, openWorkItems, removeWorkItem, setWorkItem
 import type { Change } from '../../state/useSong';
 import { Button, Card, Field, IconButton, Label } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
-import { size, space, useColors } from '../theme';
+import { size, space, useColors, useContentMax } from '../theme';
 
 /**
  * The song's "To work on" list (src/core/workOn.ts). `WorkOnList` is the whole of it, for adding,
@@ -101,13 +102,14 @@ export function WorkOnCard({ song, change }: { song: Song; change: Change }) {
 /** The whole list in a sheet over the performance view, opened from its toolbar to jot something down. */
 export function WorkOnSheet({ open, onClose, song, change }: { open: boolean; onClose: () => void; song: Song; change: Change }) {
   const c = useColors();
+  const contentWidth = useContentMax(COLUMN.list);
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={open} presentationStyle="pageSheet" animationType="slide" onRequestClose={onClose}>
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: 760, width: '100%', alignSelf: 'center' }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <View style={{ flex: 1 }}>

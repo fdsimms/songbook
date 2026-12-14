@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useTextScale } from '../AppFont';
 import { useIsFocused } from 'expo-router';
 import { PanResponder, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -64,6 +65,7 @@ type Selection =
   | { kind: 'mixCheck' }
   | null;
 
+/** The track names' column on a phone at the default text size; it grows with the text (`useTextScale`), so a name fits as it does there. */
 const HEADER_W = 132;
 const ROW_H = 64;
 const RULER_H = 28;
@@ -95,6 +97,7 @@ export function LayersPane({
   updateSettings(changes: Partial<Settings>): Promise<void>;
 }) {
   const c = useColors();
+  const textScale = useTextScale();
   const insets = useSafeAreaInsets();
   const [pps, setPps] = useState(24);
   // The recordings' levels a track turned down under another draws its dips from (src/core/duck.ts).
@@ -258,7 +261,7 @@ export function LayersPane({
         ) : null}
         <View style={{ flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
           {/* Track names and their buttons, beside the scrolling timeline. */}
-          <View style={{ width: HEADER_W, borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
+          <View style={{ width: Math.round(HEADER_W * textScale), borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
             <View style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border }} />
             <Pressable
               accessibilityRole="button"

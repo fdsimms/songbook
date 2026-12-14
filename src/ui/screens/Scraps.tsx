@@ -1,4 +1,5 @@
 import { useIsFocused } from 'expo-router';
+import { COLUMN } from '../../core/layout';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { failureText } from '../../core/failure';
@@ -10,7 +11,7 @@ import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, SearchFiel
 import { Meter } from '../song/TakesPane';
 import { ScrapView } from '../ScrapView';
 import { ScreenHeader } from '../ScreenHeader';
-import { size, space, tabular, useColors, weight } from '../theme';
+import { size, space, tabular, useColors, useContentMax, weight } from '../theme';
 
 /**
  * The rummage bin: loose lines, titles and hummed ideas that aren't a song yet (src/core/scraps.ts).
@@ -19,6 +20,7 @@ import { size, space, tabular, useColors, weight } from '../theme';
  * list, or from outside the app) opens this screen with a `recordRequest`, and it starts recording.
  */
 export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
+  const contentWidth = useContentMax(COLUMN.form);
   const c = useColors();
   const { scraps, unreadable, loaded, save, remove } = useScraps();
   const [text, setText] = useState('');
@@ -71,11 +73,11 @@ export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenHeader title="Scraps" />
+      <ScreenHeader title="Scraps" column={COLUMN.form} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ padding: space.lg, gap: space.lg, maxWidth: 720, width: '100%', alignSelf: 'center' }}
+        contentContainerStyle={{ padding: space.lg, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
         <Card style={{ padding: space.lg, gap: space.md }}>
           <Field label="New scrap" value={text} onChangeText={setText} multiline placeholder="e.g. Every radio I own still plays your songs" />

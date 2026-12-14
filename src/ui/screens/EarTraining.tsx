@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { COLUMN } from '../../core/layout';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { EarMode } from '../../core/ear';
@@ -8,7 +9,7 @@ import { SongDrill } from '../ear/SongDrill';
 import { StepsList } from '../ear/StepsList';
 import { Body, Pills } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
-import { space } from '../theme';
+import { space, useContentMax } from '../theme';
 
 type Tab = EarMode | 'songs';
 
@@ -17,6 +18,7 @@ type Tab = EarMode | 'songs';
  * the answers come right, and naming the chords of lines from the songs.
  */
 export function EarTrainingScreen() {
+  const contentWidth = useContentMax(COLUMN.drill);
   const insets = useSafeAreaInsets();
   const { progress, answer, pickStep, message } = useEarProgress();
   const [tab, setTab] = useState<Tab>('notes');
@@ -26,9 +28,9 @@ export function EarTrainingScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenHeader title="Ear training" />
+      <ScreenHeader title="Ear training" column={COLUMN.drill} />
       <ScrollView
-        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: 560, width: '100%', alignSelf: 'center' }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
         <Pills<Tab>
           fill

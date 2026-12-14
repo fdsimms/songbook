@@ -1,17 +1,19 @@
 import React from 'react';
+import { COLUMN } from '../../core/layout';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { APP_FONTS, FONTS, fontOption, resolveFontFace, TEXT_SIZES, togglePoolFont, type AppearanceSettings, type FontOption } from '../../core/appearance';
 import { useApp } from '../../state/AppState';
 import { useAppFont } from '../AppFont';
 import { Group, Icon, Row, Segmented, Switch, tap } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
-import { size, space, useColors, weight } from '../theme';
+import { size, space, useColors, useContentMax, weight } from '../theme';
 
 /**
  * Settings, Font and text size: how large the text is, the app's font (or a different one of several
  * each time it opens), and the lyrics' own font. This device only.
  */
 export function FontSettingsScreen() {
+  const contentWidth = useContentMax(COLUMN.form);
   const c = useColors();
   const { settings, updateSettings } = useApp();
   const a = settings.appearance;
@@ -21,8 +23,8 @@ export function FontSettingsScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenHeader title="Font and text size" />
-      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
+      <ScreenHeader title="Font and text size" column={COLUMN.form} />
+      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
         <Group title="Text size" footer="Makes the text larger on every screen, on top of the text size in iOS Settings. Applies to this device only.">
           <View style={inset}>
             <Segmented options={TEXT_SIZES.map((t) => ({ value: t.value, label: t.label }))} value={a.textSize} onChange={(textSize) => save({ textSize })} />

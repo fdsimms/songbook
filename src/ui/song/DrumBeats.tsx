@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTextScale } from '../AppFont';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import {
   DRUM_SOUND_LABEL,
@@ -32,6 +33,7 @@ import { radius, size, space, useColors, weight } from '../theme';
  * tap; where there's room, the whole bar.
  */
 
+/** The sound names' column at the default text size; it grows with the text (`useTextScale`). */
 const LABEL_W = 62;
 const GAP = 3;
 const BEAT_GAP = 8;
@@ -42,6 +44,7 @@ const PAGE_BEATS = 2;
 
 export function DrumBeats({ song, track, color, change, transport, disabled }: { song: Song; track: Track; color: string; change: Change; transport: Transport; disabled: boolean }) {
   const c = useColors();
+  const labelW = Math.round(LABEL_W * useTextScale());
   const status = useDrumsStatus(track.id);
   const [section, setSection] = useState<string>(song.sections[0]?.id ?? OTHER_BARS);
   const [part, setPart] = useState<'beat' | 'fill'>('beat');
@@ -61,7 +64,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   const beats = n / 4;
 
   // The whole bar where every step can be at least MIN_STEP wide; otherwise two beats at a time.
-  const room = width - LABEL_W;
+  const room = width - labelW;
   const fitsWhole = width > 0 && (room - (beats - 1) * BEAT_GAP - (n - beats) * GAP) / n >= MIN_STEP;
   const perPage = fitsWhole ? n : PAGE_BEATS * 4;
   const pages = Math.ceil(n / perPage);
@@ -151,6 +154,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
         {width > 0
           ? DRUM_SOUNDS.map((sound) => (
               <StepRow
+                labelW={labelW}
                 key={sound}
                 sound={sound}
                 row={rowOf(steps, sound, n)}
@@ -223,6 +227,7 @@ function beatName(step: number): string {
 }
 
 function StepRow({
+  labelW,
   sound,
   row,
   from,
@@ -233,6 +238,7 @@ function StepRow({
   disabled,
   onTap,
 }: {
+  labelW: number;
   sound: DrumSound;
   row: number[];
   from: number;
@@ -247,7 +253,7 @@ function StepRow({
   const label = DRUM_SOUND_LABEL[sound];
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <Text numberOfLines={1} style={{ width: LABEL_W, color: c.inkSoft, fontSize: size.small }}>
+      <Text numberOfLines={1} style={{ width: labelW, color: c.inkSoft, fontSize: size.small }}>
         {label}
       </Text>
       {Array.from({ length: shown }, (_, i) => {

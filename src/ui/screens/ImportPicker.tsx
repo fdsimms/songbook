@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { COLUMN } from '../../core/layout';
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { failureText } from '../../core/failure';
@@ -6,10 +7,11 @@ import { useApp } from '../../state/AppState';
 import { useInbox } from '../../state/useInbox';
 import { Body, Empty, Segmented } from '../kit';
 import { StatusBadge } from '../StatusBadge';
-import { radius, size, space, useColors, weight } from '../theme';
+import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 
 /** Picking the song a shared recording goes into. It's added as a take, and the song opens. */
 export function ImportPicker({ itemId }: { itemId: string }) {
+  const contentWidth = useContentMax(COLUMN.form);
   const c = useColors();
   const router = useRouter();
   const { songs } = useApp();
@@ -49,7 +51,7 @@ export function ImportPicker({ itemId }: { itemId: string }) {
       keyExtractor={(s) => s.id}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ padding: space.lg, gap: space.sm, maxWidth: 720, width: '100%', alignSelf: 'center' }}
+      contentContainerStyle={{ padding: space.lg, gap: space.sm, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       ListHeaderComponent={
         <View style={{ gap: space.md, paddingBottom: space.sm }}>
           <Body>Add "{item.name}" to:</Body>

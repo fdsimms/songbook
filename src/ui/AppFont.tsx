@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { Appearance, Platform, StyleSheet, type TextStyle } from 'react-native';
+import { Appearance, Platform, StyleSheet, useWindowDimensions, type TextStyle } from 'react-native';
+import { wideScale } from '../core/layout';
 import { launchFont, lyricsFontOf, resolveFontFace, textScale, type AppearanceSettings, type FontId } from '../core/appearance';
 import { useApp } from '../state/AppState';
 import { loadFonts } from './loadFonts';
@@ -27,7 +28,7 @@ const FontContext = createContext<FontId>('system');
 const LyricsFontContext = createContext<FontId>('system');
 /** The weight of the `Text` this one is nested in, which it keeps unless it sets its own (as on iOS). */
 const InheritedWeight = createContext<TextStyle['fontWeight']>(undefined);
-/** How much larger than its own size text draws (Settings, Text size). */
+/** How much larger than its own size text draws (Settings, Text size, times the roomy window's step, src/core/layout.ts). */
 const TextScale = createContext(1);
 
 type Props = { style?: unknown; children?: React.ReactNode; [key: string]: unknown };
@@ -112,6 +113,7 @@ export function useAppFont(): FontId {
  */
 export function AppearanceScope({ children }: { children: React.ReactNode }) {
   const { settings } = useApp();
+  const { width, height } = useWindowDimensions();
   const a: AppearanceSettings = settings.appearance;
   const [picked, setPicked] = useState<FontId>(() => launchFont(a));
   const [, setLoaded] = useState(false);
@@ -138,7 +140,7 @@ export function AppearanceScope({ children }: { children: React.ReactNode }) {
       <SchemeContext.Provider value={a.theme === 'automatic' ? null : a.theme}>
         <FontContext.Provider value={picked}>
           <LyricsFontContext.Provider value={lyrics}>
-            <TextScale.Provider value={textScale(a.textSize)}>{children}</TextScale.Provider>
+            <TextScale.Provider value={textScale(a.textSize) * wideScale(width, height)}>{children}</TextScale.Provider>
           </LyricsFontContext.Provider>
         </FontContext.Provider>
       </SchemeContext.Provider>

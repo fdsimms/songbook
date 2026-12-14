@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { COLUMN } from '../../core/layout';
 import React, { useEffect, useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
@@ -10,7 +11,7 @@ import { measureRecordingDelay } from '../../state/measure';
 import { Body, Button, Group, Row, Segmented, Slider, Stepper, Switch } from '../kit';
 import { RecordingGroup } from '../RecordingGroup';
 import { ScreenHeader } from '../ScreenHeader';
-import { size, space, tabular, useColors, weight } from '../theme';
+import { size, space, tabular, useColors, useContentMax, weight } from '../theme';
 
 const OUTPUT_LABEL: Record<OutputKind, string> = {
   speaker: 'Speaker',
@@ -26,6 +27,7 @@ function ms(seconds: number): string {
 
 /** How the app looks, where songs are kept, the metronome and count-in, the microphone, and lining up new layers (this device only). */
 export function SettingsScreen() {
+  const contentWidth = useContentMax(COLUMN.form);
   const c = useColors();
   const footerText = { color: c.inkSoft, fontSize: size.small, lineHeight: size.small * 1.4 };
   const router = useRouter();
@@ -84,8 +86,8 @@ export function SettingsScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenHeader title="Settings" />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
+      <ScreenHeader title="Settings" column={COLUMN.form} />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
         <Group title="Appearance" footer="Automatic follows the phone's light or dark setting.">
           <View style={inset}>
             <Text style={{ color: c.ink, fontSize: size.body }}>Light or dark</Text>
