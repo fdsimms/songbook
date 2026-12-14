@@ -4,7 +4,10 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { nowPlayingStatus } from '../core/nowPlaying';
+import { runningJobs } from '../core/jobs';
+import { useJobs } from '../state/jobs';
 import { nowPlayingControls, useNowPlaying } from '../state/nowPlaying';
+import { ActivityBar } from './ActivityBar';
 import { IconButton, tap } from './kit';
 import { initialOf, SongTile, songTileColor } from './SongTile';
 import { radius, size, space, tabular, useColors, useContentMax, weight } from './theme';
@@ -55,8 +58,8 @@ export function NowPlayingBar() {
 }
 
 /**
- * Every screen, with the bar under them while a song plays on from a closed screen. The song list puts
- * the bar above its own two buttons instead. The screens are told the bottom edge is taken care of, so
+ * Every screen, with the bars under them while a song plays on from a closed screen or background work
+ * runs (src/ui/ActivityBar.tsx). The song list puts the bars above its own buttons instead. The screens are told the bottom edge is taken care of, so
  * none leaves room for the home indicator twice.
  */
 export function NowPlayingDock({ children }: { children: React.ReactNode }) {
@@ -65,7 +68,9 @@ export function NowPlayingDock({ children }: { children: React.ReactNode }) {
   const now = useNowPlaying();
   const path = usePathname();
   const insets = useSafeAreaInsets();
-  const shown = !!now?.carried && path !== '/';
+  const working = runningJobs(useJobs()).length > 0 && path !== '/activity';
+  const carried = !!now?.carried;
+  const shown = (carried || working) && path !== '/';
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <SafeAreaInsetsContext.Provider value={shown ? { ...insets, bottom: 0 } : insets}>
@@ -74,8 +79,9 @@ export function NowPlayingDock({ children }: { children: React.ReactNode }) {
       {/* Clear of the notch when the phone is sideways, as the screens above are (src/app/_layout.tsx). */}
       {shown ? (
         <View style={{ paddingLeft: insets.left + space.lg, paddingRight: insets.right + space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.bg }}>
-          <View style={{ maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
-            <NowPlayingBar />
+          <View style={{ maxWidth: contentWidth, width: '100%', alignSelf: 'center', gap: space.sm }}>
+            {working ? <ActivityBar /> : null}
+            {carried ? <NowPlayingBar /> : null}
           </View>
         </View>
       ) : null}

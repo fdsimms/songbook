@@ -33,7 +33,7 @@ type Tab = 'lyrics' | 'takes' | 'layers';
  * (the Mac, an iPad) or on a phone turned sideways (`songLayout`, src/core/layout.ts) the lyrics sit on
  * the left beside the other two, so the words are in view while recording.
  */
-export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 'layers' }) {
+export function SongScreen({ id, startTab, startTake }: { id: string; startTab?: 'takes' | 'layers'; /** The take whose row opens on the Takes tab (a job's bar or Activity entry opens it). */ startTake?: string }) {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -196,7 +196,7 @@ export function SongScreen({ id, startTab }: { id: string; startTab?: 'takes' | 
 
   const recordingSide = (which: 'takes' | 'layers') =>
     which === 'takes' ? (
-      <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} />
+      <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={startTake} />
     ) : (
       <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} />
     );

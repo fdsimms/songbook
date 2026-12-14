@@ -24,6 +24,8 @@ import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TakeMarks } from './TakeMarks';
 import { SynthVersion } from './SynthVersion';
+import { jobTitle, runningOnTake } from '../../core/jobs';
+import { useJobs } from '../../state/jobs';
 import { WriteDown } from './WriteDown';
 import type { Change } from '../../state/useSong';
 
@@ -39,9 +41,12 @@ export function TakesPane({
   flush,
   transport,
   storage,
+  startOpen,
 }: {
   song: Song;
   change: Change;
+  /** The take whose row starts open. */
+  startOpen?: string;
   /** Writes the song now (`useSong`); the song as written, or null when that failed. */
   flush: () => Promise<Song | null>;
   transport: Transport;
@@ -49,7 +54,7 @@ export function TakesPane({
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(startOpen ?? null);
   const [strays, setStrays] = useState<string[]>([]);
   const [recovering, setRecovering] = useState(false);
   // Set at once, so a second tap before the button shows it's busy does nothing.
@@ -302,6 +307,8 @@ function TakeRow({
   const peaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
   const loud = useMemo(() => (peaks ? loudPlaces(peaks, PEAK_BUCKET) : []), [peaks]);
   const edit = (changes: Parameters<typeof editTake>[2]) => change((s) => editTake(s, take.id, changes, new Date()));
+  // Work on this take (src/state/jobs.ts), shown here while the row is closed; its open row shows it itself.
+  const working = runningOnTake(useJobs(), song.id, take.id);
 
   function confirmDelete() {
     const used = clipsUsingTake(song, take.id);
@@ -367,6 +374,7 @@ function TakeRow({
           marks={take.marks?.map((m) => m.at)}
           markColor={c.accent}
           playhead={playhead}
+          clipColor={c.record}
         />
       </View>
       {loud.length > 0 ? (
@@ -382,6 +390,12 @@ function TakeRow({
         </Pressable>
       ) : null}
       <TakeMarks take={take} editing={open} change={change} onPlayFrom={onPlayFrom} disabled={disabled} />
+      {!open && working ? (
+        <View style={{ gap: 4 }}>
+          <Text style={{ color: c.inkSoft, fontSize: size.small }}>{jobTitle(working)}</Text>
+          <View style={{ height: 3, borderRadius: 2, backgroundColor: c.fill }}>{working.done !== null ? <View style={{ width: `${working.done * 100}%`, height: 3, borderRadius: 2, backgroundColor: c.accent }} /> : null}</View>
+        </View>
+      ) : null}
       {take.note && !open ? <Body soft>{take.note}</Body> : null}
       {open ? (
         <View style={{ gap: space.md, marginTop: space.xs }}>
@@ -417,8 +431,8 @@ function TakeRow({
 const noDownload = async () => undefined;
 
 /**
- * Two takes side by side: tapping one plays it, and tapping the other while one plays switches to it at
- * the same moment (`switchPosition`), so the same line can be heard both ways.
+ * Two takes side by side: tapping one plays it, and tapping the other while one plays switches to it a
+ * few seconds before the same moment (`switchPosition`), so the same line can be heard both ways.
  */
 function CompareBar({ pair, transport, onDone }: { pair: Take[]; transport: Transport; onDone: () => void }) {
   const c = useColors();
@@ -439,7 +453,7 @@ function CompareBar({ pair, transport, onDone }: { pair: Take[]; transport: Tran
               key={t.id}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={playing && !on ? `Switch to ${t.name} at the same moment` : `Play ${t.name}`}
+              accessibilityLabel={playing && !on ? `Switch to ${t.name} from a few seconds back` : `Play ${t.name}`}
               disabled={recording || on}
               onPress={() => void transport.playTake(t, playing ? switchPosition(transport.takePosition, t) : 0)}
               style={({ pressed }) => ({
@@ -461,7 +475,7 @@ function CompareBar({ pair, transport, onDone }: { pair: Take[]; transport: Tran
           );
         })}
       </View>
-      <Body soft>Tap the other take while one plays to hear the same moment in it.</Body>
+      <Body soft>Tap the other take while one plays to hear the last few seconds again in it.</Body>
     </Card>
   );
 }

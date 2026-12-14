@@ -13,7 +13,7 @@ synth.
 - **Takes** are every recording made for a song, like a voice memo list. Star the good ones, add a
   note, and show only the starred ones. Mark a moment ("great line") while a take records or plays:
   marks show on the take and on its clips in Layers, and tapping one plays from there. Compare two
-  takes by switching between them at the same moment. A deleted take waits in Recently Deleted,
+  takes by switching between them a few seconds before the same moment. A deleted take waits in Recently Deleted,
   under the takes, for 30 days.
 - **Keeps playing**: the song or a take goes on playing when you go back from the song (and so does
   the latest take played from the song list, or a scrap played in Scraps), with a bar

@@ -9,6 +9,7 @@ import { NO_WHOLE_MIX } from '../core/wholeMix';
 import { duckLevels } from './levels';
 import type { ShareResult } from './share';
 import { engineMix, ensurePluginStates, lateFor } from './plugins';
+import { withJob } from './jobs';
 import type { Storage } from './storage';
 import type { Change } from './useSong';
 
@@ -17,7 +18,11 @@ import type { Change } from './useSong';
  * the song as a take, and puts that on a new track with the merged ones muted (src/core/mixdown.ts).
  * Not undoable, like a recording: the new take's file is already in the song by then.
  */
-export async function mergeTracks(song: Song, trackIds: readonly string[], storage: Storage, change: Change): Promise<ShareResult> {
+export function mergeTracks(song: Song, trackIds: readonly string[], storage: Storage, change: Change): Promise<ShareResult> {
+  return withJob({ kind: 'merge', songId: song.id, songTitle: song.title, takeId: null, target: '', tab: 'layers' }, () => merged(song, trackIds, storage, change));
+}
+
+async function merged(song: Song, trackIds: readonly string[], storage: Storage, change: Change): Promise<ShareResult> {
   const engine = SongAudio;
   if (!engine) return { ok: false, reason: 'Merging tracks works in the iPhone and Mac app.' };
   const plan = mergePlan(song, trackIds, await duckLevels(song, storage));
