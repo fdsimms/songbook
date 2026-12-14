@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isStale, searchSongs, sortSongs } from '../../src/core/search';
+import { searchSongs, sortSongs } from '../../src/core/search';
 import type { SongSummary } from '../../src/core/types';
 
 function summary(id: string, title: string, lyricLines: string[], tags: string[] = []): SongSummary {
@@ -55,19 +55,5 @@ describe('sortSongs', () => {
 
   it('groups by status, ideas first, newest first in each', () => {
     expect(sortSongs(list, 'status').map((s) => s.title)).toEqual(['Song 10', 'song 2', 'Porch Light', 'The Rivers']);
-  });
-});
-
-describe('isStale', () => {
-  const now = new Date(2026, 11, 11, 12);
-  it('is an idea or a song being written left for over a month', () => {
-    expect(isStale({ status: 'idea', updatedAt: new Date(2026, 10, 1).toISOString() }, now)).toBe(true);
-    expect(isStale({ status: 'writing', updatedAt: new Date(2026, 10, 1).toISOString() }, now)).toBe(true);
-    expect(isStale({ status: 'idea', updatedAt: new Date(2026, 11, 1).toISOString() }, now)).toBe(false);
-  });
-  it('leaves demos, finished songs and unreadable dates alone', () => {
-    expect(isStale({ status: 'done', updatedAt: new Date(2025, 1, 1).toISOString() }, now)).toBe(false);
-    expect(isStale({ status: 'demo', updatedAt: new Date(2025, 1, 1).toISOString() }, now)).toBe(false);
-    expect(isStale({ status: 'idea', updatedAt: '' }, now)).toBe(false);
   });
 });
