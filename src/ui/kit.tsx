@@ -1,6 +1,6 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import * as Haptics from 'expo-haptics';
-import React, { useRef, useState } from 'react';
+import React, { forwardRef, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   PanResponder,
@@ -266,6 +266,37 @@ export function Divider({ inset = 0 }: { inset?: number }) {
 }
 
 /** A labeled text field. `optional` adds "(optional)" to the label. */
+/**
+ * A multiline box inside a scrolling page. Until it has focus a Pressable over it takes the touch and
+ * focuses it on a tap, so a swipe that starts on the box scrolls the page instead of opening the
+ * keyboard. Once focused it takes touches itself, so the cursor can be placed and text selected.
+ */
+export const TapToFocusInput = forwardRef<React.ComponentRef<typeof TextInput>, TextInputProps>(function TapToFocusInput({ onFocus, onBlur, ...input }, outer) {
+  const inner = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const [focused, setFocused] = useState(false);
+  return (
+    <Pressable onPress={() => inner.current?.focus()} disabled={focused} accessible={false}>
+      <TextInput
+        {...input}
+        ref={(node) => {
+          inner.current = node;
+          if (typeof outer === 'function') outer(node);
+          else if (outer) outer.current = node;
+        }}
+        pointerEvents={focused ? 'auto' : 'none'}
+        onFocus={(e) => {
+          setFocused(true);
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          onBlur?.(e);
+        }}
+      />
+    </Pressable>
+  );
+});
+
 export function Field({
   label,
   optional,
@@ -273,13 +304,14 @@ export function Field({
   ...input
 }: TextInputProps & { label: string; optional?: boolean; style?: StyleProp<ViewStyle> }) {
   const c = useColors();
+  const Input = input.multiline ? TapToFocusInput : TextInput;
   return (
     <View style={[{ gap: space.xs }, style]}>
       <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>
         {label}
         {optional ? ' (optional)' : ''}
       </Text>
-      <TextInput
+      <Input
         placeholderTextColor={c.inkFaint}
         accessibilityLabel={label}
         {...input}

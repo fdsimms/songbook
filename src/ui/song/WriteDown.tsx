@@ -1,5 +1,5 @@
 import React from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
 import { editSong } from '../../core/song';
 import { addDraft, draftLyrics } from '../../core/transcript';
@@ -7,7 +7,7 @@ import type { Song, Take } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import { beginJob } from '../../state/jobs';
 import { setWriteDown, useWriteDown, writeDownTake } from '../../state/transcribe';
-import { Body, Button } from '../kit';
+import { Body, Button, TapToFocusInput } from '../kit';
 import { lyricSize, radius, space, useColors } from '../theme';
 import type { Change } from '../../state/useSong';
 
@@ -44,7 +44,7 @@ export function WriteDown({ song, take, storage, change }: { song: Song; take: T
   if (state.kind === 'draft') {
     return (
       <View style={{ gap: space.sm }}>
-        <TextInput
+        <TapToFocusInput
           value={state.text}
           onChangeText={(text) => setState({ kind: 'draft', text })}
           multiline
