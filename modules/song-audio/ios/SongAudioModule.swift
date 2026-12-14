@@ -1457,8 +1457,10 @@ public class SongAudioModule: Module {
     /// Settings, Sound check: a 440 Hz tone for two seconds through an engine of its own (nothing of the
     /// song graph), and what the phone reports about the output, as lines of text. Whether a tone is
     /// heard separates the phone's audio session from the song graph.
-    AsyncFunction("testTone") { () -> String in
-      self.testTone()
+    /// `route`: "bare" (an engine of its own), "output" (the song engine, the tone straight into its main
+    /// mixer) or "music" (the song engine, into the music mixer, the last stop before the main mixer).
+    AsyncFunction("testTone") { (route: String) -> String in
+      self.testTone(route: route)
     }.runOnQueue(.main)
 
     /// Takes it off the lock screen and turns the buttons off.
@@ -1993,7 +1995,7 @@ public class SongAudioModule: Module {
 
   private var testEngine: AVAudioEngine?
 
-  private func testTone() -> String {
+  private func testTone(route: String) -> String {
     var lines: [String] = []
     let session = AVAudioSession.sharedInstance()
     do {
@@ -2007,7 +2009,14 @@ public class SongAudioModule: Module {
     lines.append("Phone volume: \(Int((session.outputVolume * 100).rounded()))%")
     lines.append("Sample rate: \(Int(session.sampleRate)) Hz")
     lines.append("Song playing: \(running ? "yes" : "no")")
-    let tone = AVAudioEngine()
+    let bare = route == "bare"
+    if !bare {
+      // The song engine's own graph, with nothing of a song loaded or playing.
+      if let result = stopTransport() { finished = result }
+      stopTuner()
+      attachMusic()
+    }
+    let tone = bare ? AVAudioEngine() : engine
     let player = AVAudioPlayerNode()
     tone.attach(player)
     let format = tone.mainMixerNode.outputFormat(forBus: 0)
@@ -2026,9 +2035,12 @@ public class SongAudioModule: Module {
         data[ch][i] = Float(sin(2 * Double.pi * 440 * t)) * 0.3 * fade
       }
     }
-    tone.connect(player, to: tone.mainMixerNode, format: format)
+    tone.connect(player, to: route == "music" ? musicMixer : tone.mainMixerNode, format: format)
+    if !bare {
+      lines.append("Music mixer volume: \(Int((musicMixer.outputVolume * 100).rounded()))%, main mixer volume: \(Int((engine.mainMixerNode.outputVolume * 100).rounded()))%")
+    }
     do {
-      tone.prepare()
+      if !tone.isRunning { tone.prepare() }
       try tone.start()
     } catch {
       lines.append("The engine wouldn't start: \(error.localizedDescription)")
@@ -2036,10 +2048,16 @@ public class SongAudioModule: Module {
     }
     player.scheduleBuffer(buffer)
     player.play()
-    testEngine = tone
+    if bare { testEngine = tone }
     DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
-      tone.stop()
-      if self?.testEngine === tone { self?.testEngine = nil }
+      player.stop()
+      if bare {
+        tone.stop()
+        if self?.testEngine === tone { self?.testEngine = nil }
+      } else {
+        tone.detach(player)
+        if self?.running == false { tone.stop() }
+      }
     }
     lines.append("The engine started. A tone should be playing now.")
     return lines.joined(separator: "\n")
