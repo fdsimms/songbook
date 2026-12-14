@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTextScale } from '../AppFont';
 import { useIsFocused } from 'expo-router';
-import { PanResponder, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
+import { PanResponder, Pressable, ScrollView, Text, View, type HostInstance, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addSection, newSection } from '../../core/loop';
 import { newDrumTrack } from '../../core/drums';
 import { DrumBeats } from './DrumBeats';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
-import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, rulerStep, setFade, snapBy, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
+import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { MergePanel } from './MergePanel';
@@ -166,7 +166,34 @@ export function LayersPane({
     const anchor = head >= 0 && head <= viewW ? head : viewW / 2;
     const at = (scrollX.current + anchor) / pps;
     setPps(next);
-    scroll.current?.scrollTo({ x: Math.max(0, at * next - anchor), animated: false });
+    scroll.current?.scrollTo({ x: scrollToKeep(at, anchor, next), animated: false });
+  }
+
+  // Two fingers on the timeline zoom it around the point between them (touch events, since the scroll view's own drag is one finger).
+  const [pinching, setPinching] = useState(false);
+  const timelineBox = useRef<HostInstance>(null);
+  const timelineLeft = useRef(0);
+  const pinch = useRef<{ dist: number; pps: number; seconds: number } | null>(null);
+  const gap = (t: readonly { pageX: number; pageY: number }[]) => Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY);
+  function pinchStart(t: readonly { pageX: number; pageY: number }[]) {
+    if (t.length === 1) timelineBox.current?.measureInWindow((x) => (timelineLeft.current = x));
+    if (t.length !== 2) return;
+    const mid = (t[0].pageX + t[1].pageX) / 2 - timelineLeft.current;
+    pinch.current = { dist: gap(t), pps, seconds: (scrollX.current + mid) / pps };
+    setPinching(true);
+  }
+  function pinchMove(t: readonly { pageX: number; pageY: number }[]) {
+    const p = pinch.current;
+    if (!p || t.length !== 2) return;
+    const next = pinchedPps(p.pps, p.dist, gap(t), MIN_PPS, MAX_PPS);
+    const mid = (t[0].pageX + t[1].pageX) / 2 - timelineLeft.current;
+    setPps(next);
+    scroll.current?.scrollTo({ x: scrollToKeep(p.seconds, mid, next), animated: false });
+  }
+  function pinchEnd(t: readonly unknown[]) {
+    if (t.length >= 2) return;
+    pinch.current = null;
+    setPinching(false);
   }
 
   function toggleSongReverb() {
@@ -377,6 +404,14 @@ export function LayersPane({
             {song.tracks.length > 0 ? <MixCheckHeader selected={selection?.kind === 'mixCheck'} onPress={toggleMixCheck} /> : null}
           </View>
 
+          <View
+            ref={timelineBox}
+            style={{ flex: 1 }}
+            onTouchStart={(e) => pinchStart(e.nativeEvent.touches)}
+            onTouchMove={(e) => pinchMove(e.nativeEvent.touches)}
+            onTouchEnd={(e) => pinchEnd(e.nativeEvent.touches)}
+            onTouchCancel={(e) => pinchEnd(e.nativeEvent.touches)}
+          >
           <ScrollView
             ref={scroll}
             horizontal
@@ -386,7 +421,7 @@ export function LayersPane({
             }}
             scrollEventThrottle={32}
             // A selected clip is dragged, so the timeline holds still until it's let go of; so does a pick across a recording's lane.
-            scrollEnabled={!selectedClip && !timelineHeld}
+            scrollEnabled={!selectedClip && !timelineHeld && !pinching}
             style={{ flex: 1 }}
           >
             <View style={{ width }}>
@@ -487,6 +522,7 @@ export function LayersPane({
               />
             </View>
           </ScrollView>
+          </View>
         </View>
 
         {song.tracks.length === 0 ? (
