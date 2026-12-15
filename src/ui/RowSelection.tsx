@@ -50,12 +50,19 @@ export function SwipeToSelect({
   enabled,
   onSelect,
   background,
+  radius,
   children,
 }: {
   enabled: boolean;
   onSelect: () => void;
   /** What the row slides over the panel in: the color of what is behind the list. The card color by default. */
   background?: string;
+  /**
+   * For a row that is a rounded card of its own: the card's corner radius. The panel takes the same radius on
+   * its outer corners and runs in under the card, so it reads as the card's other half, with no gap at the
+   * card's rounded edge. The row is then not opaque, so `background` is ignored.
+   */
+  radius?: number;
   children: React.ReactNode;
 }) {
   const c = useColors();
@@ -92,14 +99,24 @@ export function SwipeToSelect({
   }, [x]);
   return (
     <View>
-      <View
+      <Animated.View
         pointerEvents="none"
-        style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: PANEL, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}
+        style={[
+          { position: 'absolute', top: 0, bottom: 0, right: 0, width: PANEL, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' },
+          // Under a rounded card the panel would show in the card's corners at rest, so it only appears once the card moves.
+          radius !== undefined && {
+            width: PANEL + radius,
+            paddingLeft: radius,
+            borderTopRightRadius: radius,
+            borderBottomRightRadius: radius,
+            opacity: x.interpolate({ inputRange: [-2, 0], outputRange: [1, 0], extrapolate: 'clamp' }),
+          },
+        ]}
       >
         <Icon name="checkmark.circle" color={c.onAccent} size={24} fallback="✓" />
-      </View>
-      {/* Opaque, since it slides over the panel. */}
-      <Animated.View style={{ backgroundColor: background ?? c.surface, transform: [{ translateX: x }] }} {...pan.panHandlers}>
+      </Animated.View>
+      {/* Opaque, since it slides over the panel, unless the row is a rounded card that shows the panel in its corners. */}
+      <Animated.View style={{ backgroundColor: radius !== undefined ? undefined : background ?? c.surface, transform: [{ translateX: x }] }} {...pan.panHandlers}>
         {children}
       </Animated.View>
     </View>

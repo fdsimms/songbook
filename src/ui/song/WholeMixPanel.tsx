@@ -40,7 +40,7 @@ export function WholeMixHeader({ selected, onPress }: { selected: boolean; onPre
       }}
     >
       <Icon name="slider.vertical.3" size={14} color={c.accent} fallback="≡" />
-      <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+      <Text numberOfLines={2} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
         Whole mix
       </Text>
     </Pressable>

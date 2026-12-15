@@ -90,8 +90,6 @@ const HEADER_W = 168;
 const NARROW_HEADER_W = 88;
 const ROW_H = 72;
 const RULER_H = 28;
-/** The rows under the tracks (Song reverb, Song echo, Whole mix, Compare, Mix versions, Check the mix), which the playhead stops above. */
-const MIX_ROWS = 6;
 const MIN_PPS = 4;
 const MAX_PPS = 200;
 
@@ -730,7 +728,7 @@ export function LayersPane({
             scrollEventThrottle={32}
             // A touch on a selected clip (to move or trim it) holds the timeline still until it's let go of, as does a pick across a recording's lane.
             scrollEnabled={!timelineHeld && !pinching}
-            style={{ flex: 1 }}
+            style={{ flexGrow: 0 }}
           >
             <View style={{ width }}>
               <Ruler width={width} pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} onSeek={(t) => seek(t, false)} onSeekDone={seekDone} />
@@ -818,19 +816,20 @@ export function LayersPane({
                 {track && showsNotes(track) ? <NotesLaneRow song={song} track={track} color={colorOf(track, index)} pps={pps} width={width} storage={storage} change={change} playback={playback} playing={songPlaying} /> : null}
                 </React.Fragment>
               ))}
-              {song.tracks.length > 0 ? <SongReverbLane song={song} width={width} selected={selection?.kind === 'songReverb'} onPress={toggleSongReverb} /> : null}
-              {song.tracks.length > 0 ? <SongEchoLane song={song} width={width} selected={selection?.kind === 'songEcho'} onPress={toggleSongEcho} /> : null}
-              {song.tracks.length > 0 ? <WholeMixLane song={song} width={width} selected={selection?.kind === 'wholeMix'} onPress={toggleWholeMix} /> : null}
-              {song.tracks.length > 0 ? <CompareLane song={song} comparing={transport.comparing} width={width} selected={selection?.kind === 'compare'} onPress={toggleCompare} /> : null}
-              {song.tracks.length > 0 ? <MixVersionsLane song={song} width={width} selected={selection?.kind === 'mixVersions'} onPress={toggleMixVersions} /> : null}
-              {song.tracks.length > 0 ? <MixCheckLane song={song} width={width} selected={selection?.kind === 'mixCheck'} onPress={toggleMixCheck} /> : null}
-              <BeatGrid pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} width={width} bottom={song.tracks.length > 0 ? MIX_ROWS * SONG_REVERB_H : 0} />
+              <BeatGrid pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} width={width} />
               <View
                 pointerEvents="none"
-                style={{ position: 'absolute', top: 0, bottom: song.tracks.length > 0 ? MIX_ROWS * SONG_REVERB_H : 0, left: (scrubbing ?? transport.position) * pps - 1, width: 2, backgroundColor: c.playhead }}
+                style={{ position: 'absolute', top: 0, bottom: 0, left: (scrubbing ?? transport.position) * pps - 1, width: 2, backgroundColor: c.playhead }}
               />
             </View>
           </ScrollView>
+          {/* The rows under the tracks (Song reverb, Song echo, Whole mix, Compare, Mix versions, Check the mix) hold no timeline data, so they sit outside the horizontal scroll and their text stays in view. */}
+          {song.tracks.length > 0 ? <SongReverbLane song={song} width={viewW} selected={selection?.kind === 'songReverb'} onPress={toggleSongReverb} /> : null}
+          {song.tracks.length > 0 ? <SongEchoLane song={song} width={viewW} selected={selection?.kind === 'songEcho'} onPress={toggleSongEcho} /> : null}
+          {song.tracks.length > 0 ? <WholeMixLane song={song} width={viewW} selected={selection?.kind === 'wholeMix'} onPress={toggleWholeMix} /> : null}
+          {song.tracks.length > 0 ? <CompareLane song={song} comparing={transport.comparing} width={viewW} selected={selection?.kind === 'compare'} onPress={toggleCompare} /> : null}
+          {song.tracks.length > 0 ? <MixVersionsLane song={song} width={viewW} selected={selection?.kind === 'mixVersions'} onPress={toggleMixVersions} /> : null}
+          {song.tracks.length > 0 ? <MixCheckLane song={song} width={viewW} selected={selection?.kind === 'mixCheck'} onPress={toggleMixCheck} /> : null}
           </View>
         </View>
 
@@ -1027,11 +1026,11 @@ function TrackHeader({
             />
           )}
         </View>
-        <TrackPan track={track} edit={onEdit} />
+        <TrackPan track={track} selected={selected} edit={onEdit} />
       </View>
       {/* The track's volume, with how loud it plays filling the groove. */}
       <View style={{ justifyContent: 'center', paddingRight: space.sm }}>
-        <TrackFader track={track} color={color} height={ROW_H - 16} edit={onEdit} />
+        <TrackFader track={track} color={color} height={ROW_H - 16} selected={selected} edit={onEdit} />
       </View>
     </View>
   );
@@ -1114,12 +1113,12 @@ function LaneToggle({
 }
 
 /** The beat grid behind the tracks: a faint line on each beat, a stronger one on each bar. One layer over every row, so a long song doesn't need a line in each. */
-function BeatGrid({ pps, bpm, beatsPerBar, width, bottom }: { pps: number; bpm: number | null; beatsPerBar: number; width: number; bottom: number }) {
+function BeatGrid({ pps, bpm, beatsPerBar, width }: { pps: number; bpm: number | null; beatsPerBar: number; width: number }) {
   const c = useColors();
   const lines = useMemo(() => gridLines(pps, bpm, beatsPerBar, width), [pps, bpm, beatsPerBar, width]);
   if (!lines.length) return null;
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: RULER_H + SECTION_H, bottom, left: 0, right: 0 }}>
+    <View pointerEvents="none" style={{ position: 'absolute', top: RULER_H + SECTION_H, bottom: 0, left: 0, right: 0 }}>
       {lines.map((l) => (
         <View key={l.at} style={{ position: 'absolute', top: 0, bottom: 0, left: l.at * pps, width: 1, backgroundColor: c.inkFaint, opacity: l.bar ? 0.28 : 0.12 }} />
       ))}
