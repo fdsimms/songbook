@@ -16,24 +16,24 @@ final class SaturationUnit: AUAudioUnit {
     componentFlagsMask: 0
   )
 
-  private static let registered: Void = {
+  static let registered: Void = {
     AUAudioUnit.registerSubclass(SaturationUnit.self, as: componentDescription, name: "Tinpan: Saturation", version: 1)
   }()
 
   /// A new saturation, off, to attach to an engine.
-  static func make() -> AVAudioUnitEffect {
+  static func make() -> AVAudioUnit {
     _ = registered
     return OwnUnits.make(componentDescription)
   }
 
   /// Sets a saturation made by `make`: on or off, and its drive in dB.
-  static func set(_ node: AVAudioUnitEffect, on: Bool, drive: Double) {
+  static func set(_ node: AVAudioUnit, on: Bool, drive: Double) {
     setDrive(node, drive)
     node.auAudioUnit.parameterTree?.parameter(withAddress: Param.on.rawValue)?.value = on ? 1 : 0
   }
 
   /// Sets only the drive, as a line over the song moves it (`TrackChain.effectLines(at:)`).
-  static func setDrive(_ node: AVAudioUnitEffect, _ drive: Double) {
+  static func setDrive(_ node: AVAudioUnit, _ drive: Double) {
     node.auAudioUnit.parameterTree?.parameter(withAddress: Param.drive.rawValue)?.value = AUValue(max(-24, min(24, drive)))
   }
 

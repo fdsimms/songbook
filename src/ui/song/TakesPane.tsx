@@ -268,7 +268,7 @@ export function TakesPane({
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView onScroll={onScroll} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md }}>
+      <ScrollView onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md }}>
         {strays.length > 0 ? (
           <Card style={{ padding: space.md, gap: space.sm }}>
             <Body>

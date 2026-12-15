@@ -16,18 +16,18 @@ final class WidthUnit: AUAudioUnit {
     componentFlagsMask: 0
   )
 
-  private static let registered: Void = {
+  static let registered: Void = {
     AUAudioUnit.registerSubclass(WidthUnit.self, as: componentDescription, name: "Tinpan: Width", version: 1)
   }()
 
   /// A new width, off, to attach to an engine.
-  static func make() -> AVAudioUnitEffect {
+  static func make() -> AVAudioUnit {
     _ = registered
     return OwnUnits.make(componentDescription)
   }
 
   /// Sets a width made by `make`: on or off, and how loud the sides are (0 mono, 1 as it was, 2 twice).
-  static func set(_ node: AVAudioUnitEffect, on: Bool, sides: Double) {
+  static func set(_ node: AVAudioUnit, on: Bool, sides: Double) {
     guard let tree = node.auAudioUnit.parameterTree else { return }
     tree.parameter(withAddress: Param.sides.rawValue)?.value = AUValue(max(0, min(2, sides)))
     tree.parameter(withAddress: Param.on.rawValue)?.value = on ? 1 : 0
