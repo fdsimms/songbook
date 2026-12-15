@@ -165,6 +165,8 @@ export function demoSong(now: Date): Song {
       { id: 'alt1', line: lineKey('[G]Leave the porch light [Em]on for me'), options: ['Keep the porch light burning low'] },
       { id: 'alt2', line: lineKey("[C]I'll be late but [D]I'll be home"), options: [endWith("[C]I'll be late but [D]I'll be home", 'free')] },
     ],
+    // A slant rhyme the dictionary misses, set by hand under the rhyme letters (src/core/rhymeOverrides.ts).
+    rhymeOverrides: [{ id: "I'll be late but I'll be home", line: "I'll be late but I'll be home", with: 'Leave the porch light on for me' }],
     // What to work on next time (src/core/workOn.ts): two still open, one fixed.
     workOn: [
       { id: 'w1', text: 'Forgot the words in verse 2.', addedAt: daysAgo(now, 17) },

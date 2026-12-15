@@ -371,6 +371,19 @@ export interface LineAlternates {
 }
 
 /**
+ * A rhyme letter corrected by hand (src/core/rhymeOverrides.ts). `line` is the line's words with the
+ * chords taken out and trimmed, which is how the correction finds its line (so it stops applying when
+ * the line is reworded, and survives a transpose); it is also the id, so two devices correcting the
+ * same line meet in one entry. `with` is the words of another line of the same section that this one
+ * rhymes with, or null for no rhyme at all.
+ */
+export interface RhymeOverride {
+  id: string;
+  line: string;
+  with: string | null;
+}
+
+/**
  * How well one line is known, from Learn's line by line (src/core/memorize.ts). `id` is what was
  * tested and the line (`recallId`); `streak` is how many times running it was got right (0 after a
  * miss); `at` is when it was last asked.
@@ -448,6 +461,8 @@ export interface Song {
   recall?: LineRecall[];
   /** Other versions of lines of the lyrics (src/core/alternates.ts). Absent is none. */
   alternates?: LineAlternates[];
+  /** Rhyme letters corrected by hand (src/core/rhymeOverrides.ts). Absent is none. */
+  rhymeOverrides?: RhymeOverride[];
   /** The font this song's lyrics are in, picked in Song details (src/core/appearance.ts). Absent follows the lyrics font in Settings. */
   lyricsFont?: FontId;
   /** The color picked in Song details (src/core/songColor.ts). Absent is the one the song's id gives. */
