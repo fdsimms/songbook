@@ -6,7 +6,7 @@ import { usePeaks, PEAK_BUCKET } from '../state/peaks';
 import type { Storage } from '../state/storage';
 import { Icon } from './kit';
 import { songTileColor } from './SongTile';
-import { STATUS_LABEL } from './StatusBadge';
+import { CoverBadge, STATUS_LABEL } from './StatusBadge';
 import { radius, size, space, weight } from './theme';
 import { Waveform } from './Waveform';
 
@@ -56,6 +56,7 @@ export function LatestSongCard({
         <View style={{ backgroundColor: 'rgba(255, 255, 255, 0.22)', borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 3 }}>
           <Text style={{ color: white, fontSize: size.tiny + 1, fontWeight: weight.bold }}>{STATUS_LABEL[song.status]}</Text>
         </View>
+        {song.kind === 'cover' ? <CoverBadge onColor /> : null}
         <View style={{ flex: 1 }} />
         {edited ? <Text style={{ color: white, fontSize: size.tiny + 1 }}>{edited}</Text> : null}
       </View>
