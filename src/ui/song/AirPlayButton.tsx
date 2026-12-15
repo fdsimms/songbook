@@ -9,12 +9,12 @@ import { Button } from '../kit';
  * no speakers to pick. Off while recording: moving the sound to another output stops a recording
  * (`StopReason` 'route'), so the list isn't offered until it's finished.
  */
-export function AirPlayButton({ disabled }: { disabled: boolean }) {
+export function AirPlayButton({ disabled, iconOnly }: { disabled: boolean; /** The icon alone, for a toolbar with no room for the word; it is still named for VoiceOver. */ iconOnly?: boolean }) {
   if (!AirPlayPicker) return null;
   return (
     <View>
       <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <Button title="AirPlay" icon="airplayaudio" small disabled={disabled} onPress={() => {}} />
+        <Button title={iconOnly ? undefined : 'AirPlay'} icon="airplayaudio" small disabled={disabled} onPress={() => {}} />
       </View>
       {disabled ? null : <AirPlayPicker accessible accessibilityRole="button" accessibilityLabel="AirPlay" style={StyleSheet.absoluteFill} />}
     </View>

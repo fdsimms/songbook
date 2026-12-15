@@ -6,6 +6,7 @@ import { songLength } from '../core/timeline';
 import type { Settings, Song } from '../core/types';
 import { letGoOfEngine, onEngineTaken, takeEngine } from './engineOwner';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, updateNowPlaying, type NowPlayingSource, type PlaybackControls } from './nowPlaying';
+import { playsOnAfter } from './output';
 import { startOne, startSong, type OneRecording } from './playback';
 import type { Storage } from './storage';
 
@@ -143,8 +144,11 @@ export function carryOn(handoff: Handoff): void {
   };
 
   // A call, Siri or headphones unplugged stops the engine: held paused, to go on from the lock screen.
-  const offStopped = engine.addListener('onStopped', () => {
-    if (!done && h.playing) void pause();
+  // A speaker that was picked or plugged in plays it on from where it stopped (src/core/output.ts).
+  const offStopped = engine.addListener('onStopped', (e) => {
+    if (done || !h.playing) return;
+    if (playsOnAfter(e)) void start(placeOf(h.what, engine.position()));
+    else void pause();
   });
   const offTaken = onEngineTaken(owner, end);
   takeEngine(owner);
