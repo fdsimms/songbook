@@ -43,6 +43,11 @@ export function deleteTake(song: Song, takeId: string, now: Date): Song {
   return touched(withDeleted(next, [...(song.deletedTakes ?? []).filter((d) => d.id !== takeId), entry]), now);
 }
 
+/** Several takes at once, as the Takes list's selection deletes them: each goes to Recently Deleted as `deleteTake` would send it. */
+export function deleteTakes(song: Song, takeIds: readonly string[], now: Date): Song {
+  return takeIds.reduce((acc, id) => deleteTake(acc, id, now), song);
+}
+
 /**
  * Puts a deleted take back, with its clips on the tracks they were on. A clip whose track has since
  * been deleted goes on a new track with that track's name, so the arrangement comes back as it was.

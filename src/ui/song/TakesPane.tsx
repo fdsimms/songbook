@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongAudio } from '../../../modules/song-audio';
 import { isCover, ownTakes, referenceTakes } from '../../core/cover';
 import { addTake, clipsUsingTake, editTake, takeToNewTrack } from '../../core/song';
-import { daysLeft, deleteTake, expiredTakes, forgetDeleted, restoreTake } from '../../core/trash';
+import { daysLeft, deleteTakes, expiredTakes, forgetDeleted, restoreTake } from '../../core/trash';
 import { newId } from '../../core/id';
 import { shortDateTime } from '../../core/dates';
 import { compareChoices, switchPosition } from '../../core/compare';
@@ -24,6 +24,7 @@ import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TakeMarks } from './TakeMarks';
 import { SynthVersion } from './SynthVersion';
+import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useTakeSelection } from './TakeSelection';
 import { jobTitle, runningOnTake } from '../../core/jobs';
 import { useJobs } from '../../state/jobs';
 import { WriteDown } from './WriteDown';
@@ -33,7 +34,8 @@ import type { Change } from '../../state/useSong';
  * Every recording made for the song, newest first, like a voice memo list, with the big record
  * button at the bottom. A take can be played, starred, renamed, put on a track in Layers, written down
  * as lyrics, turned into a synth version or a pad (a new take), or deleted. A moment can be marked while a take records or plays (src/core/marks.ts).
- * Once any take is starred, the list can be narrowed to the starred ones.
+ * Once any take is starred, the list can be narrowed to the starred ones. Swiping a take left starts picking
+ * several to delete together (TakeSelection.tsx).
  */
 export function TakesPane({
   song,
@@ -71,6 +73,14 @@ export function TakesPane({
   const takes = ownTakes(song).reverse().filter((t) => !onlyStarred || t.starred);
   const references = referenceTakes(song);
   const recording = transport.mode === 'recording';
+  // Picking takes to delete together. Only takes in the list count, so one a filter or a delete elsewhere
+  // took out of it is never deleted unseen.
+  const selection = useTakeSelection();
+  const picked = takes.filter((t) => selection.ids.has(t.id));
+  const { selecting, stop: stopSelecting } = selection;
+  useEffect(() => {
+    if (selecting && takes.length === 0) stopSelecting();
+  }, [selecting, takes.length, stopSelecting]);
 
   // Recordings in the folder that the song doesn't list (see `Library.strayRecordings`).
   useEffect(() => {
@@ -166,26 +176,53 @@ export function TakesPane({
   }
 
   /**
-   * Takes the take out of the song into Recently Deleted (src/core/trash.ts), and moves its file to the
-   * song's deleted folder once the song without it is saved. A save that fails leaves the file where
-   * it was, so the take can still be played if the song file still lists it, and putting the take
-   * back finds it there too.
+   * Takes the takes out of the song into Recently Deleted (src/core/trash.ts), and moves their files to the
+   * song's deleted folder once the song without them is saved. A save that fails leaves the files where
+   * they were, so a take can still be played if the song file still lists it, and putting it back
+   * finds it there too.
    */
-  async function trash(take: Take) {
-    const file = take.file;
-    deleting.current.add(file);
-    change((s) => deleteTake(s, take.id, new Date()), { now: true, history: false });
+  async function trash(gone: Take[]) {
+    const files = gone.map((t) => t.file);
+    for (const file of files) deleting.current.add(file);
+    change((s) => deleteTakes(s, gone.map((t) => t.id), new Date()), { now: true, history: false });
     try {
       const saved = await flush();
-      if (storage && saved && !saved.takes.some((t) => t.file === file)) await storage.library.trashFile(song.id, file);
+      if (storage && saved) {
+        for (const file of files) {
+          if (saved.takes.some((t) => t.file === file)) continue;
+          // One that won't move stays in audio/, where putting the take back still finds it.
+          await storage.library.trashFile(song.id, file).catch(() => undefined);
+        }
+      }
     } catch {
-      // Left in audio/, where putting the take back still finds it.
+      // Left in audio/.
     } finally {
-      deleting.current.delete(file);
+      for (const file of files) deleting.current.delete(file);
     }
   }
 
-  const renderTake = (take: Take) => (
+  function deletePicked() {
+    const list = picked;
+    if (list.length === 0) return;
+    const done = () => {
+      stopSelecting();
+      void trash(list);
+    };
+    if (Platform.OS === 'web') return done();
+    const clips = list.reduce((n, t) => n + clipsUsingTake(song, t.id), 0);
+    const kept = 'You can put them back from Recently Deleted, under the takes, for 30 days.';
+    Alert.alert(
+      list.length === 1 ? `Delete ${list[0].name}?` : `Delete ${list.length} takes?`,
+      clips > 0 ? `Their ${clips === 1 ? 'clip' : `${clips} clips`} in Layers will be removed too. ${kept}` : kept,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: done },
+      ],
+    );
+  }
+
+  const renderTake = (take: Take, selectable = false) => {
+    const row = (
     <TakeRow
       song={song}
       take={take}
@@ -202,14 +239,31 @@ export function TakesPane({
         setOpen(null);
       }}
       change={change}
-      onDelete={() => void trash(take)}
+      onDelete={() => void trash([take])}
       storage={storage}
+      selecting={selectable && selecting}
+      picked={selection.ids.has(take.id)}
+      onPick={() => selection.toggle(take.id)}
+      onStartSelecting={selectable && !recording ? () => startSelecting(take) : undefined}
     />
-  );
+    );
+    if (!selectable) return row;
+    // Stays mounted while selecting (the gesture is only switched off), so starting it doesn't remount the row.
+    return (
+      <SwipeToSelect enabled={!selecting && !recording} onSelect={() => startSelecting(take)}>
+        {row}
+      </SwipeToSelect>
+    );
+  };
+
+  function startSelecting(take: Take) {
+    setOpen(null);
+    selection.start(take.id);
+  }
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md }}>
+      <ScrollView keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md }}>
         {strays.length > 0 ? (
           <Card style={{ padding: space.md, gap: space.sm }}>
             <Body>
@@ -254,18 +308,34 @@ export function TakesPane({
         {takes.length === 0 && references.length > 0 ? null : takes.length === 0 && !recording ? (
           <Empty icon="waveform" fallback="∿" title="No takes yet" body="Tap Record to catch an idea. Every recording for this song is kept here." />
         ) : (
-          <Card>
-            {takes.map((take, i) => (
-              <View key={take.id}>
-                {i > 0 ? <Divider inset={space.lg} /> : null}
-                {renderTake(take)}
-              </View>
-            ))}
-          </Card>
+          <PaintList enabled={selecting} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting}>
+            {(rowLayout) => (
+              <Card>
+                {takes.map((take, i) => (
+                  <View key={take.id} onLayout={rowLayout(take.id)}>
+                    {i > 0 ? <Divider inset={space.lg} /> : null}
+                    {renderTake(take, true)}
+                  </View>
+                ))}
+              </Card>
+            )}
+          </PaintList>
         )}
         {song.deletedTakes && song.deletedTakes.length > 0 ? <RecentlyDeleted deleted={song.deletedTakes} disabled={recording} onPutBack={(d) => void putBack(d)} /> : null}
       </ScrollView>
-      <RecordBar transport={transport} bottom={insets.bottom} />
+      {selecting ? (
+        <SelectBar
+          count={picked.length}
+          total={takes.length}
+          bottom={insets.bottom}
+          onAll={() => selection.all(takes.map((t) => t.id))}
+          onNone={selection.none}
+          onCancel={stopSelecting}
+          onDelete={deletePicked}
+        />
+      ) : (
+        <RecordBar transport={transport} bottom={insets.bottom} />
+      )}
     </View>
   );
 }
@@ -285,6 +355,10 @@ function TakeRow({
   change,
   onDelete,
   storage,
+  selecting,
+  picked,
+  onPick,
+  onStartSelecting,
 }: {
   song: Song;
   take: Take;
@@ -300,6 +374,12 @@ function TakeRow({
   change: Change;
   onDelete: () => void;
   storage: Storage | null;
+  /** Picking takes to delete together: the dot replaces the star, and a tap picks instead of opening the row. */
+  selecting: boolean;
+  picked: boolean;
+  onPick: () => void;
+  /** Starts picking with this take; absent where a take can't be picked (a reference, or while recording). */
+  onStartSelecting?: () => void;
 }) {
   const c = useColors();
   const [width, setWidth] = useState(0);
@@ -338,11 +418,14 @@ function TakeRow({
           fallback={playing ? '■' : '▶'}
         />
         <Pressable
-          onPress={onToggle}
+          onPress={selecting ? onPick : onToggle}
           style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, opacity: pressed ? 0.6 : 1 })}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: open }}
-          accessibilityHint={open ? 'Hides the options for this take' : 'Shows the options for this take'}
+          accessibilityRole={selecting ? 'checkbox' : 'button'}
+          accessibilityState={selecting ? { checked: picked } : { expanded: open }}
+          accessibilityHint={selecting ? undefined : open ? 'Hides the options for this take' : 'Shows the options for this take'}
+          // The swipe has no equivalent for VoiceOver, so the same thing is an action on the row.
+          accessibilityActions={!selecting && onStartSelecting ? [{ name: 'select', label: 'Select to delete' }] : undefined}
+          onAccessibilityAction={(e) => e.nativeEvent.actionName === 'select' && onStartSelecting?.()}
         >
           <View style={{ flex: 1, gap: 2 }}>
             <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
@@ -351,16 +434,22 @@ function TakeRow({
             <Text style={{ color: c.inkFaint, fontSize: size.small }}>{shortDateTime(take.recordedAt)}</Text>
           </View>
           <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>{formatTime(take.duration)}</Text>
-          <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={12} fallback={open ? '⌃' : '⌄'} />
+          {selecting ? null : <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={12} fallback={open ? '⌃' : '⌄'} />}
         </Pressable>
         {playing ? <IconButton icon="flag" label="Mark this moment" color={c.accent} onPress={onMark} fallback="⚑" /> : null}
-        <IconButton
-          icon={take.starred ? 'star.fill' : 'star'}
-          label={take.starred ? 'Unstar' : 'Star'}
-          color={take.starred ? c.accent : c.inkFaint}
-          onPress={() => edit({ starred: !take.starred })}
-          fallback={take.starred ? '★' : '☆'}
-        />
+        {selecting ? (
+          <View style={{ width: 40, alignItems: 'center' }}>
+            <SelectionDot picked={picked} />
+          </View>
+        ) : (
+          <IconButton
+            icon={take.starred ? 'star.fill' : 'star'}
+            label={take.starred ? 'Unstar' : 'Star'}
+            color={take.starred ? c.accent : c.inkFaint}
+            onPress={() => edit({ starred: !take.starred })}
+            fallback={take.starred ? '★' : '☆'}
+          />
+        )}
       </View>
       <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         <Waveform
