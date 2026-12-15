@@ -10,16 +10,24 @@ export const WIDE_FROM = 860;
  */
 export const LANDSCAPE_BELOW = 500;
 
+/**
+ * A phone turned sideways at least this wide, on the Lyrics tab, shows the Takes list beside the words
+ * (an iPhone 14's 844 qualifies, a 667 does not: each half would be too narrow to read).
+ */
+export const LYRICS_BESIDE_FROM = 780;
+
 export type SongLayout = {
   /** Lyrics on the left, Takes or Layers on the right, instead of three tabs. Never on a phone, which gives the recordings the whole width. */
   split: boolean;
   /** The title and tabs share one row of the band. */
   slimBand: boolean;
+  /** Only on the Lyrics tab: Takes sit beside the words, so a take can be played while writing. Takes and Tracks still get the whole width. */
+  lyricsBeside: boolean;
 };
 
 export function songLayout(width: number, height: number): SongLayout {
   const slimBand = width > height && height < LANDSCAPE_BELOW;
-  return { split: !slimBand && width >= WIDE_FROM, slimBand };
+  return { split: !slimBand && width >= WIDE_FROM, slimBand, lyricsBeside: slimBand && width >= LYRICS_BESIDE_FROM };
 }
 
 /** How much larger text and the controls around it draw in a roomy window (an iPad, a Mac window). */
