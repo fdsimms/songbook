@@ -1,3 +1,4 @@
+import { filterByKind } from '../../src/core/search';
 import { describe, expect, it } from 'vitest';
 import { MOST_VOLUME } from '../../src/core/volume';
 import { reverbSpaceOf } from '../../src/core/effects';
@@ -17,7 +18,8 @@ import {
   summarize,
   takeToNewTrack,
 } from '../../src/core/song';
-import { addClip, addTrack, newTrack, titleFromLyrics } from '../../src/core/song';
+import { addClip, addTrack, lyricPreview, newTrack, titleFromLyrics } from '../../src/core/song';
+import { randomSongName } from '../../src/core/songNames';
 import type { Take } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 11, 12);
@@ -52,6 +54,26 @@ describe('changes', () => {
     s = addTake(s, take('b', 'Chorus idea'), NOW);
     expect(nextTakeName(s)).toBe('Take 5');
     expect(nextTrackName(s)).toBe('Track 1');
+  });
+});
+
+describe('instrumental', () => {
+  it('is a flag that reads back as absent when turned off', () => {
+    const on = editSong(newSong('A', NOW), { instrumental: true }, NOW);
+    expect(on.instrumental).toBe(true);
+    expect(summarize(on).instrumental).toBe(true);
+    expect(parseSong(JSON.stringify(on)).instrumental).toBe(true);
+    const off = editSong(on, { instrumental: undefined }, NOW);
+    expect('instrumental' in off).toBe(false);
+    expect(summarize(off).instrumental).toBe(false);
+    expect('instrumental' in parseSong(JSON.stringify(off))).toBe(false);
+  });
+
+  it('is a filter on the song list', () => {
+    const a = summarize(editSong(newSong('Waltz', NOW), { instrumental: true }, NOW));
+    const b = summarize(newSong('Porch Light', NOW));
+    expect(filterByKind([a, b], 'instrumental').map((s) => s.title)).toEqual(['Waltz']);
+    expect(filterByKind([a, b], 'original')).toHaveLength(2);
   });
 });
 
@@ -226,6 +248,21 @@ describe('parseSong', () => {
   });
 });
 
+describe('lyricPreview', () => {
+  it('quotes the first three lines with slashes', () => {
+    expect(lyricPreview(['I walked outside', 'I saw the night', 'there was'])).toBe('"I walked outside / I saw the night / there was"');
+  });
+
+  it('ends with dots when the song goes on, and quotes a short song whole', () => {
+    expect(lyricPreview(['a', 'b', 'c', 'd'])).toBe('"a / b / c..."');
+    expect(lyricPreview(['a'])).toBe('"a"');
+  });
+
+  it('is empty with no lyrics', () => {
+    expect(lyricPreview([])).toBe('');
+  });
+});
+
 describe('summarize', () => {
   it('counts and finds the first line', () => {
     const s = editSong(addTake(newSong('A', NOW), take('a'), NOW), { lyrics: '[Verse]\n[G]Hold [C]on' }, NOW);
@@ -307,6 +344,12 @@ describe('a title taken from the first line', () => {
     expect(s.title).toBe('I walked outside');
     s = editSong(s, { lyrics: 'I walked inside\nI saw the night' }, NOW);
     expect(s.title).toBe('I walked inside');
+  });
+
+  it('replaces a new song\'s made-up name, but not a title the person typed', () => {
+    const named = newSong(randomSongName(() => 0), NOW);
+    expect(editSong(named, { lyrics: 'I walked outside' }, NOW).title).toBe('I walked outside');
+    expect(editSong(editSong(named, { title: 'Night walk' }, NOW), { lyrics: 'I walked outside' }, NOW).title).toBe('Night walk');
   });
 
   it('skips headings and chords, and goes back to Untitled song when the lyrics are cleared', () => {

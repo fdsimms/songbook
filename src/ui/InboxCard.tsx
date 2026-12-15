@@ -4,9 +4,10 @@ import { Text, View } from 'react-native';
 import { shortDateTime } from '../core/dates';
 import { failureText } from '../core/failure';
 import type { InboxItem } from '../core/inbox';
+import { formatTime } from '../core/timeline';
 import { useInbox } from '../state/useInbox';
 import { Body, Button, Card, Divider, Label } from './kit';
-import { size, space, useColors, weight } from './theme';
+import { size, space, tabular, useColors, weight } from './theme';
 
 /**
  * Recordings shared from Voice Memos or Files, on the song list until each is put in a song or
@@ -49,6 +50,8 @@ export function InboxCard({ reloadKey = 0 }: { /** Changes when the song list ha
                 {item.name}
               </Text>
               {shortDateTime(item.sharedAt) ? <Text style={{ color: c.inkFaint, fontSize: size.small }}>Shared {shortDateTime(item.sharedAt)}</Text> : null}
+              {item.duration ? <Text style={{ color: c.inkFaint, fontSize: size.small, ...tabular }}>Length {formatTime(item.duration)}</Text> : null}
+              <Text style={{ color: c.inkFaint, fontSize: size.small }}>{item.format} file</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
                 <Button
                   title="Start a song"

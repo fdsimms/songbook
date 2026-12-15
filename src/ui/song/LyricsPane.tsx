@@ -108,7 +108,7 @@ export function LyricsPane({
                 onSelectionChange={(e) => setCursor(e.nativeEvent.selection.start)}
                 multiline
                 scrollEnabled={false}
-                placeholder={'e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me'}
+                placeholder={song.instrumental ? 'e.g.\n[Intro]\n[G] [Em] [C] [D]' : 'e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me'}
                 placeholderTextColor={c.inkFaint}
                 accessibilityLabel="Lyrics"
                 autoCapitalize="sentences"
@@ -127,10 +127,16 @@ export function LyricsPane({
               />
             </LyricsFont>
             {currentKind === 'lyric' ? (
-              <Text style={{ color: c.inkSoft, fontSize: size.small }}>
-                This line: {currentCount} {currentCount === 1 ? 'syllable' : 'syllables'}
-                {currentCount > 0 ? `   ${stressMarks(lineStresses(currentLine))}` : ''}
-              </Text>
+              <View>
+                <Text style={{ color: c.inkSoft, fontSize: size.small }}>
+                  This line: {currentCount} {currentCount === 1 ? 'syllable' : 'syllables'}
+                </Text>
+                {currentCount > 0 ? (
+                  <Text style={{ color: c.inkSoft, fontSize: size.small }}>
+                    Stress: {stressMarks(lineStresses(currentLine))} (● stressed)
+                  </Text>
+                ) : null}
+              </View>
             ) : null}
             {rhymeWord !== null ? <RhymePanel word={rhymeWord} onClose={() => setRhymeWord(null)} /> : null}
             {scrapsOpen ? (
@@ -146,7 +152,9 @@ export function LyricsPane({
               />
             ) : null}
             <Text style={{ color: c.inkFaint, fontSize: size.small }}>
-              Put a chord in brackets just before the word it falls on, like [G]. A line like [Chorus] starts a section.
+              {song.instrumental
+                ? 'Put a chord in brackets, like [G]. A line like [Intro] starts a section.'
+                : 'Put a chord in brackets just before the word it falls on, like [G]. A line like [Chorus] starts a section.'}
             </Text>
           </>
         ) : mode === 'learn' ? (

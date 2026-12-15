@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { editedLabel } from '../core/dates';
+import { lyricPreview } from '../core/song';
 import type { SongSummary } from '../core/types';
 import { usePeaks, PEAK_BUCKET } from '../state/peaks';
 import type { Storage } from '../state/storage';
@@ -43,7 +44,7 @@ export function LatestSongCard({
   const peaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
   const [width, setWidth] = useState(0);
   const edited = editedLabel(song.updatedAt, new Date());
-  const first = line ?? song.firstLine;
+  const first = line ?? lyricPreview(song.lyricLines);
   const white = '#FFFFFF';
   return (
     <Pressable
@@ -67,8 +68,13 @@ export function LatestSongCard({
           {song.artist}
         </Text>
       ) : null}
+      {song.instrumental ? (
+        <Text numberOfLines={1} style={{ color: white, fontSize: size.body, fontWeight: weight.semibold }}>
+          Instrumental
+        </Text>
+      ) : null}
       {first ? (
-        <Text numberOfLines={1} style={{ color: white, fontSize: size.body }}>
+        <Text numberOfLines={2} style={{ color: white, fontSize: size.body }}>
           {first}
         </Text>
       ) : null}
