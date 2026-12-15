@@ -403,6 +403,29 @@ export function snapBy(at: number, by: number, bpm: number | null): number {
   return target - at;
 }
 
+/**
+ * Where a tap or drag at `t` seconds puts the playhead: on the nearest beat of the song's grid when
+ * `snap` is on and the song has a tempo, otherwise exactly at `t`. Never before 0.
+ */
+export function playheadAt(t: number, bpm: number | null, snap: boolean): number {
+  const at = Math.max(0, t);
+  return snap ? at + snapBy(at, 0, bpm) : at;
+}
+
+/**
+ * The playhead one `unit` (a beat or a bar) before or after `t`, on the beat grid: from the middle of
+ * a beat it goes to the next or previous beat line, and from a line to the one a unit away. Stays at
+ * `t` without a tempo (there is no grid) and never goes before 0.
+ */
+export function stepPlayhead(t: number, bpm: number | null, beatsPerBar: number, direction: 1 | -1, unit: 'beat' | 'bar'): number {
+  if (!bpm || bpm <= 0) return t;
+  const span = unit === 'bar' ? Math.max(1, beatsPerBar) : 1;
+  const lines = Math.max(0, t) / (60 / bpm) / span;
+  // A line within a hair of `t` counts as being on it, so repeated steps never get stuck or skip one.
+  const next = direction > 0 ? Math.floor(lines + 1e-6) + 1 : Math.ceil(lines - 1e-6) - 1;
+  return Math.max(0, next * span * (60 / bpm));
+}
+
 /** A line of the beat grid: where it falls, and whether it starts a bar. */
 export interface GridLine {
   at: number;

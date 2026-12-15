@@ -1,9 +1,9 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { barBeat, formatTenths } from '../../core/timeline';
+import { barBeat, formatTenths, stepPlayhead } from '../../core/timeline';
 import type { Section, Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
-import { Icon, IconButton } from '../kit';
+import { Icon, IconButton, Stepper } from '../kit';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { ABButton, HearingReference } from './ComparePanel';
 import { MixMeter } from './LayerMeters';
@@ -13,6 +13,8 @@ import { Meter } from './TakesPane';
 /** The transport bar's two lines that change with play and stop keep this height, so the bar stays put. */
 const BAR_SUBLINE = 16;
 const BAR_STATUS = 22;
+/** Taller while the step buttons share that line, still the same whether it plays or stops. */
+const BAR_STATUS_STEPS = 34;
 
 /**
  * The transport: back to the start, the clock, the metronome, Play and Record, and what a recording
@@ -50,6 +52,10 @@ export function LayerTransport({
   // A take playing on its own (from the Takes tab) has its own clock.
   const position = transport.playingTakeId ? transport.takePosition : transport.position;
   const bb = transport.playingTakeId ? null : barBeat(position, song.bpm, song.beatsPerBar);
+  // Buttons to move the playhead a beat or a bar along the grid: on Layers, with a tempo, while stopped.
+  const steps = !compact && !!song.bpm;
+  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') =>
+    transport.setPosition(stepPlayhead(transport.position, song.bpm, song.beatsPerBar, direction, unit));
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(bottom, space.sm), gap: space.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
@@ -110,7 +116,7 @@ export function LayerTransport({
       {compact ? null : <Scrubber song={song} transport={transport} />}
       {/* The meter while it plays and the "Records on" line while it's stopped take the same height, so the bar
           doesn't jump when playback starts or stops. */}
-      <View style={{ minHeight: BAR_STATUS, justifyContent: 'center' }}>
+      <View style={{ minHeight: steps ? BAR_STATUS_STEPS : BAR_STATUS, justifyContent: 'center' }}>
         {recording ? <Meter level={transport.level} tooLoud={transport.tooLoud} /> : running ? <MixMeter /> : null}
         <HearingReference song={song} transport={transport} />
         {!running ? (
@@ -128,6 +134,17 @@ export function LayerTransport({
                 <Text style={{ color: c.accent, fontSize: size.tiny, fontWeight: weight.medium }}>Looping {loop.name}</Text>
                 <Icon name="xmark" color={c.inkFaint} size={10} fallback="×" />
               </Pressable>
+            ) : null}
+            {steps ? (
+              <Stepper
+                compact
+                buttons={[
+                  { title: '«', label: 'Playhead back a bar', onPress: () => stepBy(-1, 'bar') },
+                  { title: '‹', label: 'Playhead back a beat', onPress: () => stepBy(-1, 'beat') },
+                  { title: '›', label: 'Playhead forward a beat', onPress: () => stepBy(1, 'beat') },
+                  { title: '»', label: 'Playhead forward a bar', onPress: () => stepBy(1, 'bar') },
+                ]}
+              />
             ) : null}
           </View>
         ) : null}

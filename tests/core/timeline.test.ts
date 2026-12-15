@@ -6,6 +6,8 @@ import {
   duplicateClip,
   gridLines,
   snapBy,
+  playheadAt,
+  stepPlayhead,
   barBeat,
   clicksFor,
   clipDbOf,
@@ -399,6 +401,47 @@ describe('snapBy', () => {
     expect(snapBy(1, 0.33, null)).toBe(0.33);
     expect(snapBy(1, 0.33, 0)).toBe(0.33);
     expect(snapBy(0.5, -2, 120)).toBeCloseTo(-0.5);
+  });
+});
+
+describe('playheadAt', () => {
+  it('lands on the nearest beat while snapping, and exactly where it was put otherwise', () => {
+    // 120 bpm: a beat is half a second.
+    expect(playheadAt(1.2, 120, true)).toBeCloseTo(1.0);
+    expect(playheadAt(1.3, 120, true)).toBeCloseTo(1.5);
+    expect(playheadAt(1.3, 120, false)).toBe(1.3);
+  });
+  it('has no grid without a tempo, and never goes before 0', () => {
+    expect(playheadAt(1.3, null, true)).toBe(1.3);
+    expect(playheadAt(-2, 120, true)).toBe(0);
+    expect(playheadAt(-2, null, false)).toBe(0);
+  });
+});
+
+describe('stepPlayhead', () => {
+  it('goes to the next or previous beat line', () => {
+    expect(stepPlayhead(1.2, 120, 4, 1, 'beat')).toBeCloseTo(1.5);
+    expect(stepPlayhead(1.2, 120, 4, -1, 'beat')).toBeCloseTo(1.0);
+  });
+  it('moves a whole beat from a line, so repeated steps never stick or skip', () => {
+    expect(stepPlayhead(1.5, 120, 4, 1, 'beat')).toBeCloseTo(2.0);
+    expect(stepPlayhead(1.5, 120, 4, -1, 'beat')).toBeCloseTo(1.0);
+    // A line the tempo can't write exactly still counts as being on it.
+    const third = 60 / 130;
+    expect(stepPlayhead(third * 3, 130, 4, 1, 'beat')).toBeCloseTo(third * 4);
+    expect(stepPlayhead(third * 3, 130, 4, -1, 'beat')).toBeCloseTo(third * 2);
+  });
+  it('steps by bars in the song\'s own bar length', () => {
+    // 120 bpm in 3/4: a bar is 1.5 seconds.
+    expect(stepPlayhead(0, 120, 3, 1, 'bar')).toBeCloseTo(1.5);
+    expect(stepPlayhead(2, 120, 3, 1, 'bar')).toBeCloseTo(3.0);
+    expect(stepPlayhead(2, 120, 3, -1, 'bar')).toBeCloseTo(1.5);
+    expect(stepPlayhead(1.5, 120, 3, -1, 'bar')).toBeCloseTo(0);
+  });
+  it('stops at the start, and stays put without a tempo', () => {
+    expect(stepPlayhead(0, 120, 4, -1, 'beat')).toBe(0);
+    expect(stepPlayhead(0.2, 120, 4, -1, 'bar')).toBe(0);
+    expect(stepPlayhead(3.3, null, 4, 1, 'beat')).toBe(3.3);
   });
 });
 
