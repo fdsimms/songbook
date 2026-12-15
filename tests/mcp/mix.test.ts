@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { describeMix } from '../../mcp/src/mix';
 import { TOOLS, type Context } from '../../mcp/src/tools';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
+import { DEFAULT_SONG_ECHO } from '../../src/core/songEcho';
+import { DEFAULT_SONG_REVERB } from '../../src/core/songReverb';
 import { Library, MemoryFiles } from '../../src/core/library';
 import { addTrack, newSong, newTrack } from '../../src/core/song';
 import type { Clip, Song, Take, Track } from '../../src/core/types';
@@ -93,6 +95,16 @@ describe('describeMix', () => {
   it('describes the song reverb once a track sends to it', () => {
     const mix = describeMix(song([track('Vocal', { songReverbSend: 0.2 })]));
     expect(mix.songReverb).toMatchObject({ space: 'Hall' });
+  });
+
+  it('marks the song reverb and echo off while they are turned off, with their settings and every send kept', () => {
+    const sending = song([track('Vocal', { songReverbSend: 0.2, songEchoSend: 0.3 })]);
+    const off = { ...sending, songReverb: { ...DEFAULT_SONG_REVERB, on: false }, songEcho: { ...DEFAULT_SONG_ECHO, on: false } };
+    const mix = describeMix(off);
+    expect(mix.songReverb).toEqual({ ...(describeMix(sending).songReverb as object), off: true });
+    expect(mix.songEcho).toEqual({ ...(describeMix(sending).songEcho as object), off: true });
+    expect(mix.tracks[0]).toMatchObject({ reverbSend: '20%', echoSend: '30%' });
+    expect(describeMix({ ...off, songReverb: DEFAULT_SONG_REVERB, songEcho: DEFAULT_SONG_ECHO })).toMatchObject({ songReverb: { space: 'Hall' }, songEcho: { repeats: '35%' } });
   });
 });
 

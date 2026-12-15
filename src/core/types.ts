@@ -347,14 +347,23 @@ export interface ValueLine {
  */
 export type EffectLineKind = 'reverb' | 'echo' | 'distortion' | 'saturation' | 'chorus' | 'doubler' | 'tremolo' | 'phaser' | 'filter';
 
-/** The echo every track can send to (`Track.songEchoSend`), as the song reverb is a reverb (src/core/songEcho.ts). */
+/**
+ * The echo every track can send to (`Track.songEchoSend`), as the song reverb is a reverb (src/core/songEcho.ts).
+ * `on` false silences it and keeps every setting and each track's send, so turning it back on brings back what was set.
+ */
 export interface SongEcho {
+  on: boolean;
   /** Beats between echoes, worked out at the song's tempo (src/core/effects.ts `ECHO_BEATS`). */
   beats: number;
   /** 0 (one echo) to 1 (many). */
   repeats: number;
   /** 0 (darker) to 1 (brighter). */
   tone: number;
+}
+
+/** The reverb every track can send to (`Track.songReverbSend`): a space, and `on`, which silences it while keeping the space and each track's send. */
+export interface SongReverb extends ReverbSpace {
+  on: boolean;
 }
 
 export type ReverbKind = 'room' | 'hall' | 'plate' | 'cathedral';
@@ -568,9 +577,9 @@ export interface Song {
   deletedTakes?: DeletedTake[];
   /** Things to work on next time it's played, in the order added (src/core/workOn.ts). Absent is none. */
   workOn?: WorkItem[];
-  /** The reverb every track can send to (`Track.songReverbSend`), so they sound like one room (src/core/songReverb.ts). Absent is the default space. */
-  songReverb?: ReverbSpace;
-  /** The echo every track can send to (`Track.songEchoSend`) (src/core/songEcho.ts). Absent is the default. */
+  /** The reverb every track can send to (`Track.songReverbSend`), so they sound like one room (src/core/songReverb.ts). Absent is the default space, on. */
+  songReverb?: SongReverb;
+  /** The echo every track can send to (`Track.songEchoSend`) (src/core/songEcho.ts). Absent is the default, on. */
   songEcho?: SongEcho;
   /** Effects on the whole mix, after every track and the song reverb (src/core/wholeMix.ts). Absent is none. */
   wholeMix?: { eq: TrackEffects['eq']; saturation: TrackEffects['saturation']; glue: { on: boolean; amount: number }; width: TrackEffects['width'] };

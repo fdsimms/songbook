@@ -6,13 +6,14 @@ import {
   nativeSongEcho,
   parseEchoSend,
   parseSongEcho,
+  songEchoHeard,
   songEchoOf,
   songEchoSummary,
   songEchoUsed,
 } from '../../src/core/songEcho';
 import { nativeSongReverb } from '../../src/core/songReverb';
 import { mixOf } from '../../src/core/timeline';
-import { parseSong } from '../../src/core/song';
+import { editSong, parseSong } from '../../src/core/song';
 import { mixChanged, saveMixVersion, switchMixVersion } from '../../src/core/mixVersions';
 import type { Song, Track } from '../../src/core/types';
 
@@ -39,7 +40,7 @@ describe('the song echo', () => {
   });
   it('reads from a song file, putting back what is missing or out of range', () => {
     expect(parseSongEcho(undefined)).toBeUndefined();
-    expect(parseSongEcho({ beats: 0.5, repeats: 3, tone: 'x' })).toEqual({ beats: 0.5, repeats: 1, tone: DEFAULT_SONG_ECHO.tone });
+    expect(parseSongEcho({ beats: 0.5, repeats: 3, tone: 'x' })).toEqual({ on: true, beats: 0.5, repeats: 1, tone: DEFAULT_SONG_ECHO.tone });
     expect(parseSongEcho({ beats: 0.3 })!.beats).toBe(DEFAULT_SONG_ECHO.beats);
   });
   it("keeps a track's send only when it's above 0", () => {
@@ -60,7 +61,7 @@ describe('the song echo', () => {
     expect(echoLowPass(4)).toBe(18000);
   });
   it('hands the engine its time in seconds at the song tempo, beside the song reverb', () => {
-    const s = song([track({ songEchoSend: 0.4 })], { songEcho: { beats: 1, repeats: 0, tone: 0 } });
+    const s = song([track({ songEchoSend: 0.4 })], { songEcho: { on: true, beats: 1, repeats: 0, tone: 0 } });
     expect(nativeSongEcho(s)).toEqual({ echoOn: true, echoTime: 0.5, echoFeedback: 0, echoLowPass: 2000 });
     expect(nativeSongReverb(s)).toMatchObject({ echoOn: true, echoTime: 0.5 });
     expect(nativeSongEcho(song([track()])).echoOn).toBe(false);
@@ -71,13 +72,41 @@ describe('the song echo', () => {
     expect(entry.echoSendLine).toEqual([]);
   });
   it('keeps through a song file and a mix version', () => {
-    const s = song([track({ songEchoSend: 0.4 })], { songEcho: { beats: 0.5, repeats: 0.6, tone: 0.2 } });
+    const s = song([track({ songEchoSend: 0.4 })], { songEcho: { on: true, beats: 0.5, repeats: 0.6, tone: 0.2 } });
     const read = parseSong(JSON.stringify(s));
-    expect(read.songEcho).toEqual({ beats: 0.5, repeats: 0.6, tone: 0.2 });
+    expect(read.songEcho).toEqual({ on: true, beats: 0.5, repeats: 0.6, tone: 0.2 });
     expect(read.tracks[0].songEchoSend).toBe(0.4);
     const saved = saveMixVersion(s, 'Echoes', now);
-    const changed: Song = { ...saved, songEcho: { beats: 1, repeats: 0.6, tone: 0.2 } };
+    const changed: Song = { ...saved, songEcho: { on: true, beats: 1, repeats: 0.6, tone: 0.2 } };
     expect(mixChanged(changed, saved.mixVersions![0])).toBe(true);
-    expect(switchMixVersion(changed, saved.mixVersions![0].id, now).songEcho).toEqual({ beats: 0.5, repeats: 0.6, tone: 0.2 });
+    expect(switchMixVersion(changed, saved.mixVersions![0].id, now).songEcho).toEqual({ on: true, beats: 0.5, repeats: 0.6, tone: 0.2 });
+  });
+});
+
+describe('the song echo turned off', () => {
+  const sent = (on: boolean) => song([track({ songEchoSend: 0.4 })], { songEcho: { on, beats: 0.5, repeats: 0.6, tone: 0.2 } });
+
+  it('is silent in the mix, and its row says Off', () => {
+    expect(songEchoHeard(sent(false))).toBe(false);
+    expect(nativeSongEcho(sent(false)).echoOn).toBe(false);
+    expect(nativeSongReverb(sent(false)).echoOn).toBe(false);
+    expect(songEchoSummary(sent(false))).toBe('Off');
+  });
+
+  it('keeps its time, repeats, tone and every send, and turned back on sounds as it did', () => {
+    const off = editSong(sent(true), { songEcho: { ...songEchoOf(sent(true)), on: false } }, now);
+    expect(off.songEcho).toEqual({ on: false, beats: 0.5, repeats: 0.6, tone: 0.2 });
+    expect(echoSendOf(off.tracks[0])).toBe(0.4);
+    expect(parseSong(JSON.stringify(off)).songEcho).toEqual(off.songEcho);
+    const back = editSong(off, { songEcho: { ...songEchoOf(off), on: true } }, now);
+    expect(nativeSongEcho(back)).toEqual(nativeSongEcho(sent(true)));
+    expect(songEchoSummary(back)).toBe(songEchoSummary(sent(true)));
+  });
+
+  it('is on when the song file was saved before it could be turned off', () => {
+    expect(parseSongEcho({ beats: 0.5, repeats: 0.6, tone: 0.2 })!.on).toBe(true);
+    expect(parseSongEcho({ on: 0 })!.on).toBe(true);
+    expect(parseSongEcho({ on: false })!.on).toBe(false);
+    expect(songEchoOf({}).on).toBe(true);
   });
 });
