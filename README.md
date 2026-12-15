@@ -168,7 +168,7 @@ synth.
   (bright, hollow, soft or warm), as a new take that lines up with the first and can go on a track
   beside it. Or it holds the sound at one moment of a take (a chord ringing) as a pad, for a few bars
   or seconds. Both are worked out on the device, and the take they came from is never changed.
-- **Work out the tempo and key**: in Song details, Work out from a take listens to a take (the newest, or one of the latest four) and offers a tempo and a key, each with a Use button. It says how sure it is and, for the key, the relative major or minor it could also be. It is a guess, best on steady strumming or a clear melody, and nothing changes until you tap Use.
+- **Work out the tempo and key**: in Song details, Work out key (under Key) and Work out tempo (under Tempo) listen to a take (the newest, or any take you pick from a list showing each one's date, length and note) and offer a key or a tempo with a Use button. Asking for the second one for the same take reuses what the first heard. It says how sure it is and, for the key, the relative major or minor it could also be. It is a guess, best on steady strumming or a clear melody, and nothing changes until you tap Use.
 - **Metronome**: set the tempo by typing it or with Tap tempo, play the click on its own to practice
   to, and set how loud it is. The count-in plays even with the metronome off.
 - **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record pass
@@ -237,8 +237,8 @@ synth.
   Record an idea anywhere, and in a song Play, Record a take, Speed and key, the tuner, Perform and
   Print. In a song you can type a change with its value, "tempo 92", "key Am" or "capo 3": it only
   happens when you tap it, and the row then says what it was, with Undo. In a song it also finds the
-  song's own sections, takes, tracks, things to work on and panels (Song details, Song reverb, Whole
-  mix), and opens each where it is, with Loop and Play from for every section. With a track picked
+  song's own sections, takes, tracks, things to work on and panels (Song details, the lyrics font,
+  Song reverb, Whole mix), and opens each where it is, with Loop and Play from for every section. With a track picked
   on the Tracks tab, the sheet opens on that track's commands: mute, solo, record on it, Clean up,
   merge and delete, and "volume -6" sets its volume.
 - **Keyboard shortcuts** on the Mac (or with a keyboard): Space plays or stops, ⌘R records, Escape

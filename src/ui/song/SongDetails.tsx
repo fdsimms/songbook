@@ -14,7 +14,7 @@ import { Button, Field, Icon, Label, Segmented } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { TimeSignature } from './TimeSignature';
 import { ArtistField, CapoRow, CoverKeyHint, InstrumentalRow, OriginalKeyField, SongKeyField, WhoseSongField } from './SongFields';
-import { DetectPanel } from './DetectPanel';
+import { DetectKey, DetectTakes, DetectTempo, useDetect } from './DetectPanel';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
 import { radius, size, space, useColors, useContentMax, useIsDark, weight } from '../theme';
@@ -68,6 +68,7 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
     setBpmText((t) => (typedBpm(t) === song.bpm ? t : song.bpm ? String(song.bpm) : ''));
   }, [song.bpm]);
   const edit = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
+  const detect = useDetect(song, change, transport.mode === 'recording');
   // When each Tap tempo tap landed, in seconds; `tapTempo` works the tempo out from the latest.
   const taps = useRef<number[]>([]);
   function tapAlong() {
@@ -116,8 +117,12 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
   const played = (
     <View style={{ gap: space.md }}>
       <Label>Music</Label>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
-        <SongKeyField song={song} edit={edit} style={{ flex: 1 }} />
+      <DetectTakes detect={detect} />
+      <View style={{ gap: space.sm }}>
+        <SongKeyField song={song} edit={edit} />
+        <DetectKey detect={detect} />
+      </View>
+      <View style={{ gap: space.sm }}>
         <Field
           label="Tempo (BPM)"
           optional
@@ -129,27 +134,26 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
           autoFocus={at === 'tempo'}
           placeholder="e.g. 92"
           keyboardType="number-pad"
-          style={{ flex: 1 }}
         />
-      </View>
-      {bpmRefused ? (
-        <Text style={{ color: c.danger, fontSize: size.small }}>{TEMPO_RANGE}</Text>
-      ) : !song.bpm ? (
-        <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text>
-      ) : null}
-      <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', alignItems: 'center' }}>
-        <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
-        <Button
-          title={transport.clicking ? 'Stop click' : 'Play click'}
-          icon={transport.clicking ? 'stop.fill' : 'metronome'}
-          // Stop stays available while clicking, even with the tempo cleared to type a new one.
-          disabled={!transport.clicking && (!song.bpm || transport.mode === 'recording')}
-          onPress={() => void (transport.clicking ? transport.stop() : transport.playClick())}
-        />
+        {bpmRefused ? (
+          <Text style={{ color: c.danger, fontSize: size.small }}>{TEMPO_RANGE}</Text>
+        ) : !song.bpm ? (
+          <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text>
+        ) : null}
+        <DetectTempo detect={detect} />
+        <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
+          <Button
+            title={transport.clicking ? 'Stop click' : 'Play click'}
+            icon={transport.clicking ? 'stop.fill' : 'metronome'}
+            // Stop stays available while clicking, even with the tempo cleared to type a new one.
+            disabled={!transport.clicking && (!song.bpm || transport.mode === 'recording')}
+            onPress={() => void (transport.clicking ? transport.stop() : transport.playClick())}
+          />
+        </View>
       </View>
       <CapoRow song={song} edit={edit} />
       <TimeSignature song={song} change={change} />
-      <DetectPanel song={song} change={change} disabled={transport.mode === 'recording'} />
     </View>
   );
 
