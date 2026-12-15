@@ -442,8 +442,9 @@ function BarButton({ title, icon, fallback, record, compact, onPress, disabled, 
       }}
       style={({ pressed }) => [
         {
-          minHeight: compact ? 34 : Math.round(52 * wide),
-          borderRadius: compact ? radius.sm : radius.lg,
+          // Compact, the same height and shape as the Sort button beside it (ScreenHeader's LabeledButton).
+          minHeight: Math.round((compact ? 40 : 52) * wide),
+          borderRadius: compact ? radius.pill : radius.lg,
           paddingHorizontal: space.md,
           paddingVertical: compact ? space.xs : space.md,
           flexDirection: 'row',
