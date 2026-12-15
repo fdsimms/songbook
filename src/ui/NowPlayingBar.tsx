@@ -1,4 +1,4 @@
-import { usePathname, useRouter } from 'expo-router';
+import { usePathname, useRouter, type Href } from 'expo-router';
 import { COLUMN } from '../core/layout';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -69,6 +69,13 @@ export function NowPlayingBar() {
   );
 }
 
+/** The path a link opens, as `usePathname` reports it (`/song/abc` for `/song/[id]` with an id). */
+function pathOf(href: Href): string {
+  if (typeof href === 'string') return href.split('?')[0];
+  const params = (href.params ?? {}) as Record<string, string | undefined>;
+  return href.pathname.replace(/\[(\w+)\]/g, (_, key: string) => params[key] ?? '');
+}
+
 /**
  * Every screen, with the bars under them while a song plays on from a closed screen or background work
  * runs (src/ui/ActivityBar.tsx). The song list puts the bars above its own buttons instead. The screens are told the bottom edge is taken care of, so
@@ -83,7 +90,11 @@ export function NowPlayingDock({ children }: { children: React.ReactNode }) {
   const working = runningJobs(useJobs()).length > 0 && path !== '/activity';
   const carried = !!now?.carried;
   const original = !!useOriginalPlayback();
-  const shown = (carried || working || original) && path !== '/';
+  // The screen the bar opens takes the playing back only once it has mounted. Hiding the bar for that
+  // path now means the screen is laid out at its full height from the start, and not first short with the
+  // bar's slot under it and then grown, which left a blank band under its own bottom bar.
+  const onCarried = carried && !!now && path === pathOf(now.open);
+  const shown = (carried || working || original) && path !== '/' && !(onCarried && !working && !original);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <SafeAreaInsetsContext.Provider value={shown ? { ...insets, bottom: 0 } : insets}>
