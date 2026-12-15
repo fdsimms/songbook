@@ -17,7 +17,7 @@ import { parseSend, parseSongReverb } from './songReverb';
 import { parseEchoSend, parseSongEcho } from './songEcho';
 import { parseWholeMix } from './wholeMix';
 import { parseMixVersions } from './mixVersions';
-import { MIN_CLIP, setClipDb } from './timeline';
+import { MIN_CLIP, scheduleOf, setClipDb, songLength } from './timeline';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { parseLines } from './lines';
 import { isFontId } from './appearance';
@@ -274,6 +274,7 @@ export function summarize(song: Song): SongSummary {
     artist: isCover(song) ? (song.artist?.trim() ?? '') : '',
     instrumental: !!song.instrumental,
     latestTake: latestTake(song),
+    mix: mixSummary(song),
     firstLine: lyricLines[0] ?? '',
     lyricLines,
     tags: song.tags,
@@ -298,6 +299,11 @@ export function latestTake(song: Song): { file: string; duration: number } | nul
   let latest: Take | null = null;
   for (const t of ownTakes(song)) if (t.duration > 0 && (!latest || t.recordedAt >= latest.recordedAt)) latest = t;
   return latest ? { file: latest.file, duration: latest.duration } : null;
+}
+
+/** The song's mix as the song list plays it: how long it runs, or null when nothing in it would sound. */
+function mixSummary(song: Song): { length: number } | null {
+  return scheduleOf(song).length > 0 ? { length: songLength(song) } : null;
 }
 
 /** The name of an exported mix: the title, minus what a file name can't hold. */

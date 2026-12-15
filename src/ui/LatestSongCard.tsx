@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { editedLabel } from '../core/dates';
 import { lyricPreview } from '../core/song';
 import type { SongSummary } from '../core/types';
-import { usePeaks, PEAK_BUCKET } from '../state/peaks';
+import { usePeaks, useMixPeaks, PEAK_BUCKET } from '../state/peaks';
 import type { Storage } from '../state/storage';
 import { Icon } from './kit';
 import { SelectionDot } from './RowSelection';
@@ -18,8 +18,9 @@ function plural(n: number, one: string, many: string): string {
 
 /**
  * The song at the top of the list, large, in its color: where it's at, when it was changed, its title
- * and first line, and its latest take to play from here with that take's waveform. Tapping the card
- * opens the song. Only shown for a song with a take (`latestTake`).
+ * and first line, and its mix to play from here with the mix's waveform (its latest take and that take's
+ * waveform while no track has a clip). Tapping the card opens the song. Only shown for a song with
+ * something to play (`mix` or `latestTake`).
  */
 export function LatestSongCard({
   song,
@@ -40,7 +41,7 @@ export function LatestSongCard({
   storage: Storage | null;
   playing: boolean;
   position: number;
-  onPlay: (path: string, duration: number) => void;
+  onPlay: () => void;
   onStop: () => void;
   /** Opens the song, or while picking songs to delete (`selecting`) picks or drops it. */
   onPress: () => void;
@@ -51,9 +52,13 @@ export function LatestSongCard({
   /** Starts picking from a long press, where there is no swipe to do it. */
   onLongPress?: () => void;
 }) {
-  const take = song.latestTake!;
-  const path = storage ? storage.library.path(song.id, take.file) : null;
-  const peaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
+  // The mix when there is one, else the latest take: the same choice the play button makes.
+  const take = song.mix ? null : song.latestTake;
+  const length = song.mix?.length ?? take?.duration ?? 0;
+  const path = storage && take ? storage.library.path(song.id, take.file) : null;
+  const takePeaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
+  const mixPeaks = useMixPeaks(song, storage);
+  const peaks = song.mix ? mixPeaks : takePeaks;
   const [width, setWidth] = useState(0);
   const edited = editedLabel(song.updatedAt, new Date());
   const first = line ?? lyricPreview(song.lyricLines);
@@ -98,16 +103,16 @@ export function LatestSongCard({
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingTop: space.sm + 2 }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={playing ? 'Stop the latest take' : 'Play the latest take'}
-          disabled={!path || selecting}
+          accessibilityLabel={playing ? `Stop ${song.title}` : `Play ${song.title}`}
+          disabled={!storage || selecting}
           hitSlop={6}
-          onPress={() => (playing ? onStop() : path && onPlay(path, take.duration))}
-          style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: white, alignItems: 'center', justifyContent: 'center', opacity: !path || selecting ? 0.5 : pressed ? 0.7 : 1 })}
+          onPress={() => (playing ? onStop() : onPlay())}
+          style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: white, alignItems: 'center', justifyContent: 'center', opacity: !storage || selecting ? 0.5 : pressed ? 0.7 : 1 })}
         >
           <Icon name={playing ? 'stop.fill' : 'play.fill'} color={songTileColor(song.color)} size={15} fallback={playing ? '■' : '▶'} />
         </Pressable>
         <View style={{ flex: 1, height: 34 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-          <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={0} length={take.duration} width={width} height={34} color="rgba(255, 255, 255, 0.75)" markColor={white} playhead={playing ? position : null} />
+          <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={0} length={length} width={width} height={34} color="rgba(255, 255, 255, 0.75)" markColor={white} playhead={playing ? position : null} />
         </View>
       </View>
       {song.takeCount > 0 || song.trackCount > 0 ? (

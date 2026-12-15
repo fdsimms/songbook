@@ -11,7 +11,8 @@ import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
 import { stopCarried } from '../../state/carried';
 import { createSong } from '../../state/startSong';
-import { useFilePlayer } from '../../state/useFilePlayer';
+import { useFilePlayer, type FileToPlay } from '../../state/useFilePlayer';
+import type { Storage } from '../../state/storage';
 import { Body, Button, Empty, Icon, Pills, SearchField, tap } from '../kit';
 import { InboxCard } from '../InboxCard';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
@@ -51,9 +52,20 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** What a song's latest take plays as (`useFilePlayer`'s source key); null when it has no take. */
-function latestKeyOf(song: SongSummary): string | null {
+/** What a song plays as (`useFilePlayer`'s source key): its mix, or its latest take while no track has a clip; null when it has neither. */
+function playKeyOf(song: SongSummary): string | null {
+  if (song.mix) return `mix:${song.id}`;
   return song.latestTake ? `latest:${song.id}:${song.latestTake.file}` : null;
+}
+
+/** What the play button of a song's row or card plays, for `useFilePlayer`: the mix, or the latest take while there is no mix. */
+function playFileOf(song: SongSummary, storage: Storage): FileToPlay | null {
+  const key = playKeyOf(song);
+  if (!key) return null;
+  const source = { ...songSource(song), key };
+  if (song.mix) return { source, path: '', duration: song.mix.length, label: 'Whole song', mixOf: song.id };
+  const take = song.latestTake!;
+  return { source, path: storage.library.path(song.id, take.file), duration: take.duration, label: 'Latest take' };
 }
 
 /**
@@ -99,13 +111,13 @@ export function Songs() {
       ),
     [songs, settings.songSort, filter, kindShown, query],
   );
-  // A song's latest take, played from its card (the newest song) or its row's play button; the one that was
-  // playing is taken back when this screen is shown again.
+  // A song's mix (its latest take while it has no tracks), played from its card (the newest song) or its
+  // row's play button; the one that was playing is taken back when this screen is shown again.
   const first = shown[0]?.song;
-  const latestKey = first ? latestKeyOf(first) : null;
-  const player = useFilePlayer(focused, (key) => songs.some((s) => latestKeyOf(s) === key));
+  const firstKey = first ? playKeyOf(first) : null;
+  const player = useFilePlayer(focused, (key) => songs.some((s) => playKeyOf(s) === key));
   // Roomy, the newest song's card sits above the grid, so the grid's first row isn't a half-width gap.
-  const featured = roomy && !!first?.latestTake;
+  const featured = roomy && !!firstKey;
   const rest = featured ? shown.slice(1) : shown;
 
   // Picking songs to delete together (RowSelection.tsx). Only songs in the list count, so one a search took out of it is never deleted unseen.
@@ -213,9 +225,12 @@ export function Songs() {
         song={item.song}
         line={item.line}
         storage={storage}
-        playing={player.playingKey === latestKey}
+        playing={player.playingKey !== null && player.playingKey === playKeyOf(item.song)}
         position={player.position}
-        onPlay={(path, duration) => void player.play({ source: { ...songSource(item.song), key: latestKey! }, path, duration, label: 'Latest take' })}
+        onPlay={() => {
+          const file = storage && playFileOf(item.song, storage);
+          if (file) void player.play(file);
+        }}
         onStop={() => void player.stop()}
         onPress={() => (selecting ? selection.toggle(item.song.id) : open(item.song.id))}
         selecting={selecting}
@@ -285,7 +300,7 @@ export function Songs() {
               }
               renderItem={({ item, index }) => {
                 const song = item.song;
-                const latest = !roomy && index === 0 && !!song.latestTake;
+                const latest = !roomy && index === 0 && !!playKeyOf(song);
                 const body = latest ? (
                   latestCard(item)
                 ) : (
@@ -295,11 +310,10 @@ export function Songs() {
                     first={index === 0}
                     card={roomy}
                     playable={!!storage && player.available}
-                    playing={player.playingKey !== null && player.playingKey === latestKeyOf(song)}
+                    playing={player.playingKey !== null && player.playingKey === playKeyOf(song)}
                     onPlay={() => {
-                      const take = song.latestTake;
-                      const key = latestKeyOf(song);
-                      if (storage && take && key) void player.play({ source: { ...songSource(song), key }, path: storage.library.path(song.id, take.file), duration: take.duration, label: 'Latest take' });
+                      const file = storage && playFileOf(song, storage);
+                      if (file) void player.play(file);
                     }}
                     onStop={() => void player.stop()}
                     onPress={() => open(song.id)}
@@ -509,7 +523,7 @@ function SongRow({
           </Text>
         ) : null}
       </View>
-      {!selecting && song.latestTake && playable ? (
+      {!selecting && playKeyOf(song) && playable ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={playing ? `Stop ${song.title}` : `Play ${song.title}`}

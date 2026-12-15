@@ -3,7 +3,7 @@ import { shareSongsJson, SHARE_SONGS, widgetJson, widgetSongs, WIDGET_SONGS } fr
 import type { SongSummary } from '../../src/core/types';
 
 function summary(id: string, updatedAt: string): SongSummary {
-  return { id, title: `Song ${id}`, status: 'idea', color: 'ember', kind: 'original', artist: '', instrumental: false, latestTake: null, takeCount: 0, trackCount: 0, updatedAt, firstLine: `Line ${id}`, lyricLines: [], tags: [] };
+  return { id, title: `Song ${id}`, status: 'idea', color: 'ember', kind: 'original', artist: '', instrumental: false, latestTake: null, mix: null, takeCount: 0, trackCount: 0, updatedAt, firstLine: `Line ${id}`, lyricLines: [], tags: [] };
 }
 
 describe('widgetSongs', () => {
