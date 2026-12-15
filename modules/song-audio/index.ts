@@ -151,9 +151,11 @@ export interface SongAudioNative {
   replaceClip(index: number, clip: NativeClip, segments: NativeSegment[], at: number): Promise<void>;
   /**
    * With `monitor`, the microphone is heard through `monitorTrack`'s effects (the track being recorded
-   * onto), or as it is when that's empty or not loaded.
+   * onto), or as it is when that's empty or not loaded. Resolves with the path of the temporary file
+   * being written (a .caf until the recording stops, when it becomes an .m4a at the same name: see
+   * src/core/recovery.ts), so a note of where it is headed can be kept beside it.
    */
-  record(startAt: number, clicks: NativeClick[], monitor: boolean, segments: NativeSegment[], monitorTrack: string): Promise<void>;
+  record(startAt: number, clicks: NativeClick[], monitor: boolean, segments: NativeSegment[], monitorTrack: string): Promise<string>;
   /** Copies part of an audio file to a new temporary file in the same format; returns its path. */
   extract(path: string, from: number, length: number): Promise<string>;
   /** The section the next play or record loops round (start and length in seconds), so filter sweeps follow song time; 0 long for none. */
