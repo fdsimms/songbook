@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { addAlternate, alternatesFor, chooseAlternate, hasEndingVersion, moveAlternates, removeAlternate, rhymeTarget, toggleEndingVersion } from '../../core/alternates';
+import React, { useMemo, useState, type ReactNode } from 'react';
+import { Pressable, Text, TextInput, View } from 'react-native';
+import { addAlternate, alternatesFor, chooseAlternate, editAlternate, hasEndingVersion, moveAlternates, removeAlternate, rhymeTarget, toggleEndingVersion } from '../../core/alternates';
 import { stripChords } from '../../core/chords';
 import { LyricsFont } from '../AppFont';
 import type { LineAlternates, Song } from '../../core/types';
@@ -9,9 +9,72 @@ import { rhymesFor } from '../../core/words';
 import { Body, Button, Card, Field, IconButton, Label, tap } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 
+/** A radio: filled for the version that is in the lyrics, empty for one that can be switched to. */
+function Radio({ on, label, onPress }: { on: boolean; label: string; onPress?: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={on ? undefined : onPress} hitSlop={10} style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: on ? c.accent : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}>
+      {on ? <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: c.accent }} /> : null}
+    </Pressable>
+  );
+}
+
 /**
- * The other versions of one line, under it in the chord sheet (src/core/alternates.ts): each can be
- * put in the lyrics in its place, or removed, and another version can be written. Rhymes for the line
+ * One version's words. Tapping them turns the row into a field (the chords are kept in the text, so
+ * nothing is lost by a rewrite), with Save and Cancel; `onSave` gets what was typed. With no `onSave`
+ * the words are plain, for the line that's in the lyrics, which is edited there.
+ */
+function VersionRow({ text, lead, onSave, onRemove }: { text: string; lead: ReactNode; onSave?: (text: string) => void; onRemove?: () => void }) {
+  const c = useColors();
+  const [draft, setDraft] = useState<string | null>(null);
+  const save = () => {
+    if (draft !== null && draft.trim()) onSave?.(draft);
+    setDraft(null);
+  };
+  if (draft !== null) {
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm }}>
+        <View style={{ paddingTop: space.sm + 2 }}>{lead}</View>
+        <View style={{ flex: 1, gap: space.sm }}>
+          <TextInput
+            value={draft}
+            onChangeText={setDraft}
+            autoFocus
+            accessibilityLabel="Edit this version"
+            returnKeyType="done"
+            blurOnSubmit
+            onSubmitEditing={save}
+            placeholderTextColor={c.inkFaint}
+            style={{ color: c.ink, fontSize: size.body, backgroundColor: c.surface, borderColor: c.accent, borderWidth: 1.5, borderRadius: radius.sm, paddingHorizontal: space.md, paddingVertical: space.sm + 2 }}
+          />
+          <View style={{ flexDirection: 'row', gap: space.sm }}>
+            <Button title="Save" disabled={!draft.trim()} onPress={save} />
+            <Button title="Cancel" kind="ghost" onPress={() => setDraft(null)} />
+          </View>
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+      {lead}
+      {onSave ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Edit: ${stripChords(text)}`} onPress={() => setDraft(text)} style={{ flex: 1 }}>
+          <LyricsFont><Text style={{ color: c.ink, fontSize: size.body, textDecorationLine: 'underline', textDecorationStyle: 'dotted', textDecorationColor: c.inkFaint }}>{stripChords(text)}</Text></LyricsFont>
+        </Pressable>
+      ) : (
+        <LyricsFont><Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>{stripChords(text)}</Text></LyricsFont>
+      )}
+      {onRemove ? <IconButton icon="trash" label="Remove this version" color={c.danger} diameter={36} onPress={onRemove} fallback="🗑" /> : null}
+    </View>
+  );
+}
+
+/**
+ * The versions of one line, under it in the chord sheet (src/core/alternates.ts): the one in the lyrics
+ * first with its radio filled, then the others. Tapping an empty radio puts that version in the lyrics
+ * in its place (the line it replaces stays in the list), tapping a version's words edits it, and
+ * another version can be written. Rhymes for the line
  * before it can be tapped to add a version ending in each (and tapped again to take it away).
  */
 export function LineVersions({ song, lineIndex, change, onDone }: { song: Song; lineIndex: number; change: Change; onDone: () => void }) {
@@ -33,13 +96,18 @@ export function LineVersions({ song, lineIndex, change, onDone }: { song: Song; 
         <Button title="Done" kind="ghost" onPress={onDone} />
       </View>
       {set ? (
-        set.options.map((option, i) => (
-          <View key={`${i}-${option}`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <LyricsFont><Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>{stripChords(option)}</Text></LyricsFont>
-            <Button title="Use this" onPress={() => change((s) => chooseAlternate(s, lineIndex, i, new Date()), { now: true })} />
-            <IconButton icon="trash" label="Remove this version" color={c.danger} diameter={36} onPress={() => change((s) => removeAlternate(s, set.id, i, new Date()), { now: true })} fallback="🗑" />
-          </View>
-        ))
+        <>
+          <VersionRow text={raw.trim()} lead={<Radio on label="In the lyrics" />} />
+          {set.options.map((option, i) => (
+            <VersionRow
+              key={`${i}-${option}`}
+              text={option}
+              lead={<Radio on={false} label={`Use: ${stripChords(option)}`} onPress={() => change((s) => chooseAlternate(s, lineIndex, i, new Date()), { now: true })} />}
+              onSave={(text) => change((s) => editAlternate(s, set.id, i, text, new Date()), { now: true })}
+              onRemove={() => change((s) => removeAlternate(s, set.id, i, new Date()), { now: true })}
+            />
+          ))}
+        </>
       ) : (
         <Body soft>None yet. Write another way this line could go, and switch between them whenever you like.</Body>
       )}
@@ -95,10 +163,13 @@ export function OrphanVersions({ orphans, song, change, attachTo }: { orphans: L
         <Card key={set.id} style={{ padding: space.md, gap: space.sm }}>
           <Text style={{ color: c.inkSoft, fontSize: size.small }}>Was: {stripChords(set.line)}</Text>
           {set.options.map((o, i) => (
-            <View key={`${i}-${o}`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-              <LyricsFont><Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>{stripChords(o)}</Text></LyricsFont>
-              <IconButton icon="trash" label="Remove this version" color={c.danger} diameter={36} onPress={() => change((s) => removeAlternate(s, set.id, i, new Date()), { now: true })} fallback="🗑" />
-            </View>
+            <VersionRow
+              key={`${i}-${o}`}
+              text={o}
+              lead={null}
+              onSave={(text) => change((s) => editAlternate(s, set.id, i, text, new Date()), { now: true })}
+              onRemove={() => change((s) => removeAlternate(s, set.id, i, new Date()), { now: true })}
+            />
           ))}
           {target.trim() ? (
             <Pressable
