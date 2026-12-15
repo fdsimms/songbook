@@ -12,6 +12,9 @@ import { CoverBadge, STATUS_LABEL } from './StatusBadge';
 import { radius, size, space, weight } from './theme';
 import { Waveform } from './Waveform';
 
+/** The card's corner radius; its swipe panel (`SwipeToSelect`) takes the same one. */
+export const LATEST_RADIUS = 24;
+
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
@@ -72,7 +75,7 @@ export function LatestSongCard({
       accessibilityLabel={`${song.title}, ${STATUS_LABEL[song.status]}`}
       accessibilityActions={!selecting && onStartSelecting ? [{ name: 'select', label: 'Select to delete' }] : undefined}
       onAccessibilityAction={(e) => e.nativeEvent.actionName === 'select' && onStartSelecting?.()}
-      style={({ pressed }) => ({ backgroundColor: songTileColor(song.color), borderRadius: 24, paddingHorizontal: space.lg + 2, paddingVertical: space.lg, gap: space.xs, transform: [{ scale: pressed ? 0.99 : 1 }] })}
+      style={({ pressed }) => ({ backgroundColor: songTileColor(song.color), borderRadius: LATEST_RADIUS, paddingHorizontal: space.lg + 2, paddingVertical: space.lg, gap: space.xs, transform: [{ scale: pressed ? 0.99 : 1 }] })}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         <View style={{ backgroundColor: 'rgba(255, 255, 255, 0.22)', borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 3 }}>

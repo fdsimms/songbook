@@ -5,15 +5,17 @@ import { replaceClip } from '../../core/song';
 import { formatTenths } from '../../core/timeline';
 import type { Clip, Section, Song } from '../../core/types';
 import { Body, Button, Card, Chips, Field, Icon, Label, NudgeRow, PanelHeader } from '../kit';
-import { size, space, useColors, weight } from '../theme';
+import { size, space, useColors } from '../theme';
 import type { Change } from '../../state/useSong';
 import { SectionArrange } from './SectionArrange';
+import { SectionBlock } from './SectionHandles';
 
 export const SECTION_H = 30;
 
 /**
  * The strip of sections above the tracks: one block per section, where it sits on the timeline.
- * Tapping one opens its panel (`SectionPanel`); the one going round has the loop mark.
+ * Tapping one selects it: it gets handles to drag its ends and a bar to loop it (`SectionBlock`,
+ * `SectionBar`), and the bar's More opens its panel (`SectionPanel`). The one going round has the loop mark.
  */
 export function SectionLane({
   song,
@@ -21,14 +23,22 @@ export function SectionLane({
   width,
   selectedId,
   loopId,
+  snapBpm,
+  locked,
   onSelect,
+  onEdit,
 }: {
   song: Song;
   pps: number;
   width: number;
   selectedId: string | null;
   loopId: string | null;
+  /** The song's tempo while Snap is on, so a dragged edge lands on a beat; null otherwise. */
+  snapBpm: number | null;
+  /** While the song plays or records, an edge can't be dragged: the engine only hears a change at the next Play. */
+  locked: boolean;
   onSelect: (id: string | null) => void;
+  onEdit: (id: string, changes: Pick<Section, 'start' | 'end'>) => void;
 }) {
   const c = useColors();
   return (
@@ -37,39 +47,20 @@ export function SectionLane({
       onPress={() => onSelect(null)}
       style={{ width, height: SECTION_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.surface }}
     >
-      {song.sections.map((s) => {
-        const selected = s.id === selectedId;
-        const looping = s.id === loopId;
-        return (
-          <Pressable
-            key={s.id}
-            accessibilityRole="button"
-            accessibilityLabel={`${s.name}, ${formatTenths(s.start)} to ${formatTenths(s.end)}${looping ? ', looping' : ''}`}
-            onPress={() => onSelect(selected ? null : s.id)}
-            style={{
-              position: 'absolute',
-              left: s.start * pps,
-              width: Math.max(6, (s.end - s.start) * pps - 2),
-              top: 3,
-              bottom: 3,
-              borderRadius: 6,
-              paddingHorizontal: 6,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 4,
-              backgroundColor: looping ? c.accent : c.fill,
-              borderWidth: selected ? 2 : 0,
-              borderColor: looping ? c.ink : c.accent,
-              overflow: 'hidden',
-            }}
-          >
-            {looping ? <Icon name="repeat" size={12} color={c.onAccent} fallback="↻" /> : null}
-            <Text numberOfLines={1} style={{ flexShrink: 1, color: looping ? c.onAccent : c.ink, fontSize: size.tiny, fontWeight: weight.semibold }}>
-              {s.name}
-            </Text>
-          </Pressable>
-        );
-      })}
+      {song.sections.map((s) => (
+        <SectionBlock
+          key={s.id}
+          section={s}
+          pps={pps}
+          selected={s.id === selectedId}
+          looping={s.id === loopId}
+          snapBpm={snapBpm}
+          locked={locked}
+          bpm={song.bpm}
+          onSelect={() => onSelect(s.id === selectedId ? null : s.id)}
+          onEdit={(changes) => onEdit(s.id, changes)}
+        />
+      ))}
     </Pressable>
   );
 }
@@ -82,6 +73,7 @@ export function SectionPanel({
   position,
   looping,
   onLoop,
+  loopDisabled,
   onDone,
   disabled,
   punchTrack,
@@ -93,6 +85,8 @@ export function SectionPanel({
   position: number;
   looping: boolean;
   onLoop: (on: boolean) => void;
+  /** Whether the loop button is locked: the rest of the panel is locked while anything runs, but the loop can be switched while the song plays. */
+  loopDisabled: boolean;
   onDone: () => void;
   disabled: boolean;
   /** The name of the track whose record button is on, when it's an existing track; null otherwise. */
@@ -122,7 +116,7 @@ export function SectionPanel({
         title={looping ? 'Stop looping' : 'Loop this section'}
         icon="repeat"
         kind={looping ? 'secondary' : 'primary'}
-        disabled={disabled}
+        disabled={loopDisabled}
         onPress={() => onLoop(!looping)}
       />
       <View style={{ gap: space.xs }}>

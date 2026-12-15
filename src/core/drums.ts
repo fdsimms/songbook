@@ -269,6 +269,43 @@ export function playingStep(
   return { step: s, bar: barOfBeat(beat, at.index), fill: at.last && !!beat.fill };
 }
 
+/** Where the song's playhead is among the drum bars: which bar, how far across it, and what that bar plays. */
+export interface DrumPlayhead {
+  /** The bar's place in `drumBars`, from 0. */
+  bar: number;
+  /** How far across the bar, 0 to 1. */
+  fraction: number;
+  /** The beat the bar plays: a section's id, or `OTHER_BARS`. */
+  key: string;
+  /** Whether the bar plays its stretch's fill. */
+  fill: boolean;
+  /** Which bar of its stretch this is, from 0, and how many bars the stretch has. */
+  inStretch: number;
+  stretchBars: number;
+}
+
+/** The bar the playhead is in, whatever beat it plays. Null outside the song's bars. */
+export function drumPlayhead(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections'>, drums: Drums, position: number): DrumPlayhead | null {
+  const bars = drumBars(song);
+  const len = barSeconds(song);
+  if (len <= 0 || !(position >= 0)) return null;
+  const i = Math.floor(position / len + 1e-9);
+  const at = bars[i];
+  if (!at) return null;
+  const beat = beatFor(drums, at.beat);
+  let first = i;
+  while (first > 0 && bars[first - 1].beat === at.beat) first--;
+  let last = i;
+  while (last < bars.length - 1 && bars[last + 1].beat === at.beat) last++;
+  return { bar: i, fraction: Math.min(1, Math.max(0, (position - at.start) / len)), key: at.beat, fill: at.last && !!beat.fill, inStretch: i - first, stretchBars: last - first + 1 };
+}
+
+/** What `bar` plays: its stretch's fill when it is the last bar and the beat has one, else the beat's bar that comes round for it. */
+export function stepsOfBar(drums: Drums, bar: DrumBar): DrumSteps {
+  const beat = beatFor(drums, bar.beat);
+  return bar.last && beat.fill ? beat.fill : barsOf(beat)[barOfBeat(beat, bar.index)];
+}
+
 /** How many seconds from song time `songTime` to the next step of the grid (0 when it is on one). */
 export function untilNextStep(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, songTime: number): number {
   const step = barSeconds(song) / stepsPerBar(song);

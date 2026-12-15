@@ -147,11 +147,11 @@ export function ChordSheet({
     const line = parseLine(raw, lettered);
     if (line.kind === 'blank') return <View style={{ height: space.md * scale }} />;
     if (line.kind === 'section') {
-      // A section's name as an outlined pill in the accent, so it can't be taken for a chord. Pulled left by
-      // its own padding, so its word lines up with the lyrics. The padding doesn't grow with the text, or at the
-      // performance view's sizes the pull reaches past the screen's margin and the pill touches the edge.
+      // A section's name as an outlined pill in the accent, so it can't be taken for a chord. Its left edge
+      // lines up with the lyrics, so it stays inside the highlight around the playing section instead of
+      // reaching past that block's edge.
       const pad = 0.75 * size.small;
-      const pill = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: space.xs, alignSelf: 'flex-start' as const, borderWidth: 1.5, borderColor: c.accent, borderRadius: radius.pill, paddingHorizontal: pad - 1.5, paddingVertical: 2.5 * scale, marginLeft: -pad, marginTop: space.sm };
+      const pill = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: space.xs, alignSelf: 'flex-start' as const, borderWidth: 1.5, borderColor: c.accent, borderRadius: radius.pill, paddingHorizontal: pad - 1.5, paddingVertical: 2.5 * scale, marginTop: space.sm };
       const heading = <Text style={{ color: c.accent, fontSize: (size.small - 1) * scale, fontWeight: weight.bold }}>{line.name}</Text>;
       if (!section || !follow) return <View style={pill}>{heading}</View>;
       return (

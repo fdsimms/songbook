@@ -1,6 +1,6 @@
 import { newId } from './id';
 import { clickFor } from './timeSignature';
-import { countIn, MIN_CLIP, songLength, type Click, type ScheduledClip } from './timeline';
+import { countIn, MIN_CLIP, snapBy, songLength, type Click, type ScheduledClip } from './timeline';
 import type { Clip, Section, Song, Take } from './types';
 
 /**
@@ -72,6 +72,14 @@ export function moveSectionEdge(section: Section, edge: 'start' | 'end', by: num
   const least = sectionStep(bpm);
   if (edge === 'start') return { ...section, start: Math.min(section.end - least, Math.max(0, section.start + by)) };
   return { ...section, end: Math.max(section.start + least, section.end + by) };
+}
+
+/**
+ * One edge of a section dragged by `by` seconds: moved on to the nearest beat when `snapBpm` is given
+ * (Snap is on), then kept inside `moveSectionEdge`'s limits. `bpm` is the song's tempo, for the shortest length.
+ */
+export function dragSectionEdge(section: Section, edge: 'start' | 'end', by: number, bpm: number | null, snapBpm: number | null): Section {
+  return moveSectionEdge(section, edge, snapBy(edge === 'start' ? section.start : section.end, by, snapBpm), bpm);
 }
 
 /** Moves the whole section, keeping its length; it can't start before the song does. */
@@ -228,6 +236,15 @@ export function within(c: ScheduledClip, from: number, to: number): { start: num
   const end = Math.min(c.start + c.length, to);
   if (end - start < MIN_CLIP / 5) return null;
   return { start, offset: c.offset + (start - c.start), length: end - start };
+}
+
+/**
+ * Where a run over `loop` starts in the song: the loop's start, or with `resume` (Loop switched on while the song
+ * plays) the playhead `from`, when it is inside the loop. Run time inside the first pass is song time, so the
+ * unrolled run (`loopSegments`) can be entered anywhere in it.
+ */
+export function loopEntry(loop: Loop, from: number, resume: boolean): number {
+  return resume && from >= loop.start && from < loop.end ? from : loop.start;
 }
 
 /**

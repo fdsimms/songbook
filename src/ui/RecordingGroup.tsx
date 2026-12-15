@@ -2,7 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
-import { gainOffered, INPUT_KIND_LABEL, inputGainOf, inputInUse, stereoOffered, type InputInfo } from '../core/recordingInput';
+import { clampGain, gainOffered, INPUT_KIND_LABEL, inputGainOf, inputInUse, stereoOffered, type InputInfo } from '../core/recordingInput';
 import { useApp } from '../state/AppState';
 import { demoInputs } from '../state/demo';
 import { clampTyped } from '../core/typedValue';
@@ -118,6 +118,7 @@ export function RecordingGroup() {
           <Slider
             label="Input level"
             value={gain}
+            resetTo={clampGain(inUse.gain ?? 1)}
             onChange={setGain}
             onDone={(v) => void updateSettings((now) => ({ inputGains: { ...now.inputGains, [inUse.uid]: v } }))}
           />

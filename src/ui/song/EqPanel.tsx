@@ -8,6 +8,7 @@ import {
   EQ_NARROWEST,
   EQ_RANGE,
   EQ_WIDEST,
+  STARTING_BANDS,
   bandName,
   boostLabel,
   pitchLabel,
@@ -47,6 +48,8 @@ export function EqControls({ eq, onChange, spectrum }: { eq: Eq; onChange: (eq: 
   const shown = draft ?? eq;
   const index = Math.min(selected, eq.bands.length - 1);
   const band = index >= 0 ? eq.bands[index] : null;
+  // Where a band of this kind starts, for two quick taps on its Pitch and Width to go back to.
+  const start = band ? STARTING_BANDS.find((b) => b.kind === band.kind) : undefined;
   const move = (changes: Partial<EqBand>) => setDraft(withBandChanged(draftRef.current ?? eq, index, changes));
   const save = (changes: Partial<EqBand>) => onChange(withBandChanged(eq, index, changes));
 
@@ -113,25 +116,29 @@ export function EqControls({ eq, onChange, spectrum }: { eq: Eq; onChange: (eq: 
       {band ? (
         <View style={{ gap: space.md }}>
           <Segmented<EqBandKind> options={EQ_KINDS.map((k) => ({ value: k, label: EQ_KIND_LABEL[k] }))} value={band.kind} onChange={(kind) => save({ kind })} />
-          <Level label="Pitch" value={pitchToSlider(band.at)} shown={(v) => pitchLabel(sliderToPitch(v))} onMove={(v) => move({ at: sliderToPitch(v) })} onDone={(v) => save({ at: sliderToPitch(v) })} />
+          <Level label="Pitch" value={pitchToSlider(band.at)} shown={(v) => pitchLabel(sliderToPitch(v))} resetTo={start ? pitchToSlider(start.at) : undefined} onMove={(v) => move({ at: sliderToPitch(v) })} onDone={(v) => save({ at: sliderToPitch(v) })} />
           <Level
             label="Boost or cut"
             value={band.db}
             min={-EQ_RANGE}
             max={EQ_RANGE}
             shown={boostLabel}
+            resetTo={0}
             onMove={(db) => move({ db })}
             onDone={(db) => save({ db: Math.round(db) })}
           />
           {band.kind === 'bell' ? (
-            <Level label="Width" value={band.width} min={EQ_NARROWEST} max={EQ_WIDEST} shown={widthLabel} onMove={(width) => move({ width })} onDone={(width) => save({ width: Math.round(width * 100) / 100 })} />
+            <Level label="Width" value={band.width} min={EQ_NARROWEST} max={EQ_WIDEST} shown={widthLabel} resetTo={start?.width} onMove={(width) => move({ width })} onDone={(width) => save({ width: Math.round(width * 100) / 100 })} />
           ) : null}
           <Body soft>{EQ_KIND_HINT[band.kind]}</Body>
           <Button title="Remove band" kind="ghost" small onPress={() => onChange(withBandRemoved(eq, index))} style={{ alignSelf: 'flex-start' }} />
         </View>
       ) : null}
 
-      <Toggle title="Cut low rumble" on={eq.lowCut} onToggle={(lowCut) => onChange({ ...eq, lowCut })} />
+      {/* Indented with a rule beside it: it belongs to the EQ above, not to the next effect's row. */}
+      <View style={{ marginLeft: space.sm, paddingLeft: space.md, borderLeftWidth: 2, borderLeftColor: c.border }}>
+        <Toggle title="Cut low rumble" on={eq.lowCut} onToggle={(lowCut) => onChange({ ...eq, lowCut })} />
+      </View>
     </>
   );
 }

@@ -3,7 +3,7 @@ import { louderRecording } from './boost';
 import { boostable, recordedInputs, type RecordedInput } from '../core/recordingInput';
 import type { Levels } from '../core/duck';
 import { untilNextStep } from '../core/drums';
-import { loopClicks, loopLength, loopSegments, loopTime, nextPassStart, songSegments, type Segment, withFades } from '../core/loop';
+import { loopClicks, loopEntry, loopLength, loopSegments, loopTime, nextPassStart, songSegments, type Segment, withFades } from '../core/loop';
 import { comparedSound, type Comparing } from '../core/reference';
 import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { playbackSpeed, type Practice } from '../core/speed';
@@ -135,7 +135,7 @@ export async function setSpeedFor(engine: Engine, practice: Practice, mono: bool
  * Plays the song from `from`, or round and round `loop`, for `owner` (src/state/engineOwner.ts).
  * Resolves to where it started: `from`, the start when `from` is at the end, or the loop's start.
  */
-export async function startSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null): Promise<number> {
+export async function startSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null, resume = false): Promise<number> {
   const { song: s, storage, settings: set } = setup;
   await takeEngineClean(engine, owner, storage);
   const schedule = scheduleOf(s);
@@ -147,8 +147,9 @@ export async function startSong(engine: Engine, owner: object, setup: PlaybackSe
   if (loop && loopLength(loop) > 0) {
     const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), loop, countInBars: 0, metronome: set.metronome });
     await engine.setSweepLoop(loop.start, loopLength(loop));
-    await engine.play(startAt, clicks, await lateFor(sound.mix, withFades(loopSegments(schedule, loop), schedule), schedule));
-    return loop.start;
+    const at = loopEntry(loop, from, resume);
+    await engine.play(at === loop.start ? startAt : at, clicks, await lateFor(sound.mix, withFades(loopSegments(schedule, loop), schedule), schedule));
+    return at;
   }
   const at = from >= songLength(s) - 0.05 ? 0 : Math.max(0, from);
   const { clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), from: at, until: songLength(s), countInBars: 0, metronome: set.metronome });

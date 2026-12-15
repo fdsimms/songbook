@@ -75,6 +75,14 @@ export function LoopChip({ loop, onEnd }: { loop: Section; onEnd: () => void }) 
   );
 }
 
+/**
+ * Switches what the song goes round (a section, the whole mix, or nothing) while it plays, carrying on from the
+ * playhead. Stopped, there is nothing to restart: the next Play uses whatever loop is chosen.
+ */
+export function carryOnWithLoop(transport: Transport, loop: Section | null): void {
+  if (songIsPlaying(transport)) void transport.playSong(transport.position, loop, undefined, transport.playingAlone, true);
+}
+
 /** Puts the playhead at 0, and starts the song again from there if it is playing. Anything else running leaves it alone. */
 export function backToStart(transport: Transport, loop: Section | null): void {
   if (songIsPlaying(transport)) void transport.playSong(0, loop);
