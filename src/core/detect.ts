@@ -1,5 +1,5 @@
 /**
- * Working out a take's tempo and key from its samples, for "Work out from a take" in Song details.
+ * Working out a take's tempo and key from its samples, for "Work out key" and "Work out tempo" in Song details.
  * Both are guesses that are offered, never written: the person taps Use. The engine only reads the
  * samples (`readSamples`); everything here is plain TypeScript and tested.
  *

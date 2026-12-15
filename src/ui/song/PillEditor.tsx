@@ -9,6 +9,7 @@ import type { Change } from '../../state/useSong';
 import { Button, Field, NudgeRow, Segmented, Switch } from '../kit';
 import { STATUS_LABEL } from '../StatusBadge';
 import { radius, size, space, useColors, weight } from '../theme';
+import { DetectKey, DetectTakes, DetectTempo, type Detect } from './DetectPanel';
 import { KeyField } from './KeyPicker';
 import { TimeSignature } from './TimeSignature';
 
@@ -29,6 +30,7 @@ export function PillEditor({
   bpmRefused,
   tapAlong,
   clickButton,
+  detect,
   onDone,
 }: {
   focus: PillFocus;
@@ -39,6 +41,7 @@ export function PillEditor({
   bpmRefused: boolean;
   tapAlong: () => void;
   clickButton: React.ReactNode;
+  detect: Detect;
   onDone: () => void;
 }) {
   const c = useColors();
@@ -53,8 +56,10 @@ export function PillEditor({
       ) : null}
       {focus === 'tempo' ? (
         <>
+          <DetectTakes detect={detect} />
           <Field label="Tempo (BPM)" optional value={bpmText} onChangeText={onBpmText} placeholder="e.g. 92" keyboardType="number-pad" autoFocus />
           {bpmRefused ? <Text style={{ color: c.danger, fontSize: size.small }}>{TEMPO_RANGE}</Text> : null}
+          <DetectTempo detect={detect} />
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
             {clickButton}
@@ -75,7 +80,13 @@ export function PillEditor({
         </>
       ) : null}
       {focus === 'instrumental' ? <InstrumentalRow song={song} edit={edit} /> : null}
-      {focus === 'key' ? <SongKeyField song={song} edit={edit} /> : null}
+      {focus === 'key' ? (
+        <>
+          <DetectTakes detect={detect} />
+          <SongKeyField song={song} edit={edit} />
+          <DetectKey detect={detect} />
+        </>
+      ) : null}
       {focus === 'capo' ? <CapoRow song={song} edit={edit} /> : null}
       <View style={{ flexDirection: 'row' }}>
         <View style={{ flex: 1 }} />

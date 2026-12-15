@@ -9,10 +9,10 @@ import { STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { OriginalRecordingRow } from './OriginalRecording';
 import { LyricsFontPicker } from './LyricsFontPicker';
-import { Button, Field, Icon, NudgeRow, Segmented, Switch } from '../kit';
+import { Button, Field, Icon, Segmented } from '../kit';
 import { TimeSignature } from './TimeSignature';
 import { ArtistField, CapoRow, CoverKeyHint, InstrumentalRow, OriginalKeyField, PillEditor, SongKeyField, WhoseSongField, type PillFocus } from './PillEditor';
-import { DetectPanel } from './DetectPanel';
+import { DetectKey, DetectTakes, DetectTempo, useDetect } from './DetectPanel';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
 import { radius, size, space, useColors, useIsDark, weight } from '../theme';
@@ -57,6 +57,8 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
     setBpmText(t);
     edit({ bpm: typedBpm(t) });
   }
+
+  const detect = useDetect(song, change, transport.mode === 'recording');
 
   const clickButton = (
     <Button
@@ -125,6 +127,7 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
             bpmRefused={bpmRefused}
             tapAlong={tapAlong}
             clickButton={clickButton}
+            detect={detect}
             onDone={() => setFocus(null)}
           />
         ) : null}
@@ -160,8 +163,12 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Status</Text>
         <Segmented options={STATUSES.map((v) => ({ value: v, label: STATUS_LABEL[v] }))} value={song.status} onChange={(status) => edit({ status })} />
       </View>
-      <View style={{ flexDirection: 'row', gap: space.md }}>
-        <SongKeyField song={song} edit={edit} style={{ flex: 1 }} />
+      <DetectTakes detect={detect} />
+      <View style={{ gap: space.sm }}>
+        <SongKeyField song={song} edit={edit} />
+        <DetectKey detect={detect} />
+      </View>
+      <View style={{ gap: space.sm }}>
         <Field
           label="Tempo (BPM)"
           optional
@@ -169,8 +176,12 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
           onChangeText={changeBpmText}
           placeholder="e.g. 92"
           keyboardType="number-pad"
-          style={{ flex: 1 }}
         />
+        <DetectTempo detect={detect} />
+        <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
+          {clickButton}
+        </View>
       </View>
       <CapoRow song={song} edit={edit} />
       <View style={{ gap: space.xs }}>
@@ -183,11 +194,7 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
       </View>
       <LyricsFontPicker value={song.lyricsFont} onChange={(lyricsFont) => edit({ lyricsFont })} />
       <ColorPicker value={songColorOf(song).key} onChange={(color) => edit({ color })} />
-      <DetectPanel song={song} change={change} disabled={transport.mode === 'recording'} />
-      <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', alignItems: 'center' }}>
-        <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
-        {clickButton}
-        <View style={{ flex: 1 }} />
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
         <Button title="Done" kind="ghost" accessibilityLabel="Fold the song details away" onPress={() => setOpen(false)} />
       </View>
     </View>
