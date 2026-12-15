@@ -9,6 +9,8 @@ export interface SongFilesNative {
   writeText(path: string, text: string): Promise<void>;
   makeDir(path: string): Promise<void>;
   move(from: string, to: string): Promise<void>;
+  /** Copies a file; fails if `to` exists. */
+  copy(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
   ensureDownloaded(path: string): Promise<void>;
   /** The text of each version iCloud kept aside as a conflict (two devices saved while out of touch). */

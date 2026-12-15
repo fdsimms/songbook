@@ -1,3 +1,4 @@
+import { soundFromTrack, type SavedSound } from '../core/savedSounds';
 import { withSound } from '../core/sounds';
 import { MIX_CHECKS, type MixCheckKind, type MixCheckResult } from '../core/mixCheck';
 import { newAlbum } from '../core/album';
@@ -27,6 +28,8 @@ import type { Album, EqBand, Note, Setlist, Song, Track } from '../core/types';
 /** One bar at the demo's 92 BPM in 4/4. */
 const BAR = (4 * 60) / 92;
 const CHORUS = { id: 's2', name: 'Chorus', start: 8 * BAR, end: 16 * BAR };
+/** Words heard one every half second from `from`, as Write down the words keeps them on a take. */
+const heardWords = (line: string, from: number) => line.split(' ').map((text, i) => ({ text, at: from + i * 0.5, length: 0.4 }));
 const daysAgo = (now: Date, days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
 
 export function demoSong(now: Date): Song {
@@ -71,6 +74,13 @@ export function demoSong(now: Date): Song {
       // Moments marked while it recorded (src/core/marks.ts).
       {
         ...take('vox', 'Melody idea', 31),
+        // Written down (Write down the words), so they show along its clip when zoomed in (src/core/transcript.ts).
+        words: [
+          ...heardWords('Leave the porch light on for me', 1.2),
+          ...heardWords("I'll be late but I'll be home", 6.4),
+          ...heardWords('All the roads I know so far', 21.6),
+          ...heardWords('Lead me back to where you are', 26.4),
+        ],
         marks: [
           { id: 'm1', at: 9.5, text: 'Great line, keep this' },
           { id: 'm2', at: 22, text: '' },
@@ -335,6 +345,12 @@ export function demoScraps(now: Date, songId: string): Scrap[] {
     newScrap('G  Em  C  D, but the D rings on into the next bar', ['chords'], at(90)),
     newScrap('The Last Warm Day', ['title', 'sad'], at(20)),
   ];
+}
+
+/** The Vocal track's effects saved as a sound of the owner's own (src/core/savedSounds.ts), so its Sound row shows it picked under Yours. */
+export function demoSavedSound(song: Song, now: Date): SavedSound | null {
+  const vocal = song.tracks.find((t) => t.name === 'Vocal');
+  return vocal ? soundFromTrack(vocal, 'demo-sound', 'Porch vocal', now).sound : null;
 }
 
 /** An EP with both songs on it, coming out in three months. No cover art: the web preview has nowhere to keep a picture. */

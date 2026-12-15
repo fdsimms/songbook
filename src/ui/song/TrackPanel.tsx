@@ -2,29 +2,26 @@ import React, { useState } from 'react';
 import { Alert, Platform, View } from 'react-native';
 import { canClean } from '../../core/clean';
 import { heardOrder } from '../../core/effectOrder';
-import { effectsOf } from '../../core/effects';
 import { beatUnitOf } from '../../core/timeSignature';
 import type { LineKind } from '../../core/lines';
 import { editTrack, removeTrack } from '../../core/song';
-import { SOUND_NAME, STARTING_SOUNDS, soundHint, soundOf, withSound, type StartingSound } from '../../core/sounds';
 import { TRACK_PANEL_VIEWS, TRACK_PANEL_VIEW_NAME, hasSoundRow, listed, moreEffectsSummary, onOutsideSimple, orderSummary, overTheSongSummary } from '../../core/trackPanel';
 import { canTune } from '../../core/tune';
 import type { Song, Track, TrackPanelView } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Card, Chips, Field, Label, PanelHeader, Segmented } from '../kit';
+import { Body, Button, Card, Field, Label, PanelHeader, Segmented } from '../kit';
 import { space, useColors } from '../theme';
 import { TrackCleanUp } from './CleanUp';
 import { DuckControls } from './Duck';
 import { EffectOrder } from './EffectOrder';
-import { Fold, SubLabel } from './EffectParts';
+import { Fold } from './EffectParts';
 import { TrackEffectsEditor } from './Effects';
 import { GroupTracks, TrackGroupPicker } from './Groups';
 import { OverTheSong, PanSlider, SendSlider, VolumeSlider } from './OverTheSong';
 import { TrackPitchCorrection } from './PitchCorrection';
 import { TrackPlugins, type PluginPlayback } from './Plugins';
-
-const AS_RECORDED = 'none';
+import { SoundRow } from './SoundRow';
 
 /** Asks, then deletes the track or group: the panel's Delete button and Spotlight's Delete track. */
 export function confirmDeleteTrack(track: Track, change: Change, onDone: () => void): void {
@@ -108,7 +105,6 @@ export function TrackPanel({
   const effectsEditor = (part: 'main' | 'more') => (
     <TrackEffectsEditor track={track} part={part} bpm={bpm} beatsPerBar={beatsPerBar} beatUnit={beatUnitOf(song)} onChange={(effects) => edit({ effects })} spectrum={{ kind: 'track', song, track, storage, live: playing }} />
   );
-  const sound = soundOf(effectsOf(track));
   const elsewhere = onOutsideSimple(track);
 
   return (
@@ -121,18 +117,7 @@ export function TrackPanel({
 
       {view === 'simple' ? (
         <>
-          {hasSoundRow(track) ? (
-            <View style={{ gap: space.sm, borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
-              <SubLabel>Sound</SubLabel>
-              <Chips<StartingSound | typeof AS_RECORDED>
-                options={[{ value: AS_RECORDED, title: 'As recorded' }, ...STARTING_SOUNDS.map((s) => ({ value: s, title: SOUND_NAME[s] }))]}
-                value={sound === undefined ? null : sound ?? AS_RECORDED}
-                onPick={(s) => edit({ effects: withSound(effectsOf(track), s === AS_RECORDED ? null : s) })}
-                label={(title) => (title === 'As recorded' ? 'Sound as recorded: EQ and Compression off' : `Start from the ${title.toLowerCase()} sound`)}
-              />
-              <Body soft>{soundHint(sound)}</Body>
-            </View>
-          ) : null}
+          {hasSoundRow(track) ? <SoundRow song={song} track={track} storage={storage} change={change} disabled={disabled} /> : null}
           {/* A reference never goes into a mix, so it sends nothing to the song reverb. */}
           {track.reference ? null : <SendSlider track={track} edit={edit} to="reverb" room />}
           {cleanUp}

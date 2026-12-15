@@ -78,6 +78,9 @@ export function orderSummary(track: Parameters<typeof isUsualOrder>[0]): string 
   return isUsualOrder(track) ? 'The usual order' : 'Your own order';
 }
 
+/** The effects the Sound row sets (src/core/sounds.ts): a built-in sound turns each on as it has it, and off where it doesn't use it. */
+export const SOUND_ROW_EFFECTS: readonly EffectKey[] = ['eq', 'compression', 'saturation', 'distortion', 'reverb'];
+
 /** Whether Simple offers starting sounds: on a track of recordings, not a group, Drums, a note track or a reference. */
 export function hasSoundRow(track: Pick<Track, 'isGroup' | 'drums' | 'notes' | 'reference'>): boolean {
   return !track.isGroup && !track.drums && !track.notes && !track.reference;
@@ -85,13 +88,13 @@ export function hasSoundRow(track: Pick<Track, 'isGroup' | 'drums' | 'notes' | '
 
 /**
  * What Simple leaves out that is changing the track's sound right now, so it can say so: every effect
- * its own rows don't set (the Sound row sets EQ and compression), pitch correction, plugins, lines,
+ * its own rows don't set (the Sound row sets `SOUND_ROW_EFFECTS`), pitch correction, plugins, lines,
  * ducking, and an echo send. Empty when Simple shows everything that's on.
  */
 export function onOutsideSimple(track: Track): string[] {
   const out: string[] = [];
   if (track.tune?.on) out.push('Pitch correction');
-  const shown: readonly EffectKey[] = hasSoundRow(track) ? ['eq', 'compression'] : [];
+  const shown: readonly EffectKey[] = hasSoundRow(track) ? SOUND_ROW_EFFECTS : [];
   out.push(...namesOn(track, [...MAIN_EFFECTS, ...MORE_EFFECTS].filter((k) => !shown.includes(k))));
   out.push(...pluginsOn(track));
   if (!track.reference && (track.songEchoSend ?? 0) > 0) out.push(LINE_NAME.echoSend);
