@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { failureText } from '../core/failure';
-import { placeOf, type Playing } from '../core/nowPlaying';
+import { placeOf, restartAt, type Playing } from '../core/nowPlaying';
 import { AS_RECORDED } from '../core/speed';
 import { startGate } from '../core/starting';
 import { songLength } from '../core/timeline';
@@ -94,6 +94,21 @@ export function useFilePlayer(
     if (engine && ownsEngine(owner)) await engine.stop().catch(() => undefined);
   }, [engine, gate, owner]);
 
+  /** Playing reached the end: held paused at the start, so the lock screen's Play starts it again. */
+  const finish = useCallback(
+    async (file: FileToPlay) => {
+      const at = restartAt(whatOf(file));
+      playing.current = null;
+      setPlayingKey(null);
+      setPosition(0);
+      paused.current = { file, at };
+      show(file, at, false);
+      // Not when something else has started since (src/state/engineOwner.ts).
+      if (engine && ownsEngine(owner)) await engine.stop().catch(() => undefined);
+    },
+    [engine, owner, show],
+  );
+
   const start = useCallback(
     (file: FileToPlay, from: number) =>
       gate.begin(async (gone) => {
@@ -184,11 +199,11 @@ export function useFilePlayer(
       if (!file) return;
       const p = engine.position();
       setPosition(Math.max(0, p));
-      if (p > file.duration + 0.2) void stop();
+      if (p > file.duration + 0.2) void finish(file);
       else updateNowPlaying(owner, { at: Math.max(0, p) }, false);
     }, 100);
     return () => clearInterval(timer);
-  }, [engine, owner, playingKey, stop]);
+  }, [engine, owner, playingKey, finish]);
 
   // A call, Siri or headphones unplugged stops the engine: held paused, to go on from the lock screen.
   // A speaker that was picked or plugged in plays it on from where it stopped (src/core/output.ts).

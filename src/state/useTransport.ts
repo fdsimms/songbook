@@ -10,7 +10,7 @@ import { tooLoud } from '../core/levels';
 import { addMark, marksInFile, marksInPasses, newMark } from '../core/marks';
 import { chosenPass, loopClicks, loopLength, loopSegments, loopTime, passName, songSegments, splitPasses, withFades, type Loop } from '../core/loop';
 import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
-import { carriesOn, placeOf, playbackOver, type Playing } from '../core/nowPlaying';
+import { carriesOn, placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
 import { startGate } from '../core/starting';
 import { groupsOf } from '../core/timeSignature';
 import { heardAlone } from '../core/volume';
@@ -227,6 +227,8 @@ export function useTransport(args: {
   const paused = useRef<{ what: Extract<Playing, { kind: 'song' | 'take' }>; one: OneRecording | null; at: number } | null>(null);
   /** Set while the lock screen's Pause stops the engine, so stopping leaves the lock screen showing it. */
   const pausing = useRef(false);
+  /** Set when playback reached its end by itself, so `halt` holds it paused at the start instead of clearing the lock screen. */
+  const ended = useRef(false);
   /** The stop in flight, if one is: everything that stops waits for the same one. */
   const stopOp = useRef<Promise<void> | null>(null);
   /** One Play or Record starting at a time, which Stop calls off (src/core/starting.ts). */
@@ -484,6 +486,8 @@ export function useTransport(args: {
         }
         const t = target.current;
         const what = mine ? playing.current : null;
+        const one = playingOne.current;
+        const atEnd = ended.current;
         const ran = !!(t || playing.current);
         const p = engine.position();
         const marked = pendingMarks.current;
@@ -494,8 +498,13 @@ export function useTransport(args: {
         alone.current = null;
         setPlayingAlone(null);
         // The lock screen's Pause stops through here, and goes on showing what it paused; so does a
-        // start from there, which stops first with nothing running.
-        if (ran && !pausing.current) {
+        // start from there, which stops first with nothing running. So does the end of the song or a
+        // take, held paused at the start for Play to start it again.
+        if (ran && atEnd && !t && what && what.kind !== 'click') {
+          const at = restartAt(what);
+          paused.current = { what, one, at };
+          showPlaying(what, one, at, false);
+        } else if (ran && !pausing.current) {
           paused.current = null;
           clearNowPlaying(owner);
         }
@@ -521,6 +530,7 @@ export function useTransport(args: {
         setSaving(false);
       }
     })().finally(() => {
+      ended.current = false;
       stopOp.current = null;
     });
     stopOp.current = op;
@@ -824,7 +834,10 @@ export function useTransport(args: {
         setPosition(at.time);
         setPass(at.pass);
         // The engine was handed `loopPasses` passes; stop once they've all played.
-        if (what && playbackOver(what, p, 0)) void halt();
+        if (what && playbackOver(what, p, 0)) {
+          ended.current = true;
+          void halt();
+        }
         return;
       }
       // While a take records on its own this is the take's clock (the Takes tab shows it, and the lyrics
@@ -834,7 +847,10 @@ export function useTransport(args: {
       if (mode === 'recording' && t?.kind === 'punch' && p > t.range.end + PUNCH_TAIL) void halt();
       if (what?.kind === 'take') setTakePosition(p);
       const { song: s } = latest.current;
-      if (mode === 'playing' && what && (what.kind !== 'song' || s) && playbackOver(what, p, s ? songLength(s) : 0)) void halt();
+      if (mode === 'playing' && what && (what.kind !== 'song' || s) && playbackOver(what, p, s ? songLength(s) : 0)) {
+        ended.current = true;
+        void halt();
+      }
     }, 50);
     return () => clearInterval(id);
   }, [engine, mode, halt, setPosition]);
