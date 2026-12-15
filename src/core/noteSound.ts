@@ -1,4 +1,4 @@
-import { hash, withoutUnusedDrums } from './drums';
+import { hash, withoutUnusedMade } from './drums';
 import { MOST_NOTES, newNoteTrack, notesEnd, setNoteVoice, sortNotes, tidyNote, voiceOf, MIN_NOTE_LENGTH } from './noteTrack';
 import { addTrack } from './song';
 import { LOWEST_NOTE, OUTPUT_RATE, frameTime, lowPass, noteFrequency, voiceShape, voiceWave, warmSteps, WARM_PHASES, type SynthVoice } from './synth';
@@ -10,8 +10,8 @@ import { newId } from './id';
  * TypeScript, from its notes and its synth voice (src/core/synth.ts, the voices a synth version plays on):
  * the whole track is made into one take (`renderNotes`), which the engine writes as it writes a synth
  * version (`writeSamples`) and plays like any other clip, so effects, volume lines, ducking, groups and
- * Share mix work on it unchanged. The take is marked `drums`, which means "made from the track, not
- * recorded": it is kept out of Takes, dropped when no clip plays it (`withoutUnusedDrums`) and kept in the
+ * Share mix work on it unchanged. The take is marked `made`, which means "made from the track, not
+ * recorded": it is kept out of Takes, dropped when no clip plays it (`withoutUnusedMade`) and kept in the
  * song's `drums/` folder like a Drums track's.
  *
  * What it's made from is summed up by `notesKey`: the same notes (at the millisecond) on the same voice
@@ -93,19 +93,19 @@ export function notesPlaced(song: Pick<Song, 'takes'>, track: Track, plan: NoteP
 /** Puts the sound `plan` describes, made into `file`, on its track as the only clip. Sounds no track plays any more are dropped. */
 export function placeNotes(song: Song, trackId: string, plan: NotePlan, file: string, now: Date): Song {
   if (!song.tracks.some((t) => t.id === trackId && t.notes)) return song;
-  const take: Take = { id: noteTakeId(plan.key), file, name: 'Notes', duration: plan.seconds, recordedAt: now.toISOString(), starred: false, note: '', drums: true };
+  const take: Take = { id: noteTakeId(plan.key), file, name: 'Notes', duration: plan.seconds, recordedAt: now.toISOString(), starred: false, note: '', made: true };
   // Already there (made on the other device, or undone back to): it keeps its id, with the file found here.
   const takes = song.takes.some((t) => t.id === take.id) ? song.takes.map((t) => (t.id === take.id ? { ...t, file } : t)) : [...song.takes, take];
   const clip = { id: `${take.id}-clip`, takeId: take.id, start: 0, offset: 0, length: plan.seconds };
   const tracks = song.tracks.map((t) => (t.id === trackId ? { ...t, clips: [clip] } : t));
-  return withoutUnusedDrums({ ...song, takes, tracks, updatedAt: now.toISOString() });
+  return withoutUnusedMade({ ...song, takes, tracks, updatedAt: now.toISOString() });
 }
 
 /** A note track with nothing to play (no notes, or too long, `notesRefusal`): the sound it had is out of date, so it's taken off. The notes are kept. */
 export function clearNotes(song: Song, trackId: string, now: Date): Song {
   if (!song.tracks.some((t) => t.id === trackId && t.notes && t.clips.length > 0)) return song;
   const tracks = song.tracks.map((t) => (t.id === trackId ? { ...t, clips: [] } : t));
-  return withoutUnusedDrums({ ...song, tracks, updatedAt: now.toISOString() });
+  return withoutUnusedMade({ ...song, tracks, updatedAt: now.toISOString() });
 }
 
 // ==== Making the sound ====

@@ -300,7 +300,7 @@ function HeardPasses({
       const t = proposed.tracks.find((x) => x.id === track.id);
       const plan = t ? drumPlan(proposed, t) : null;
       if (!plan) return;
-      const file = (await storage.library.findDrums(song.id, plan.key)) ?? (await makeDrumsFile(storage, song.id, plan, () => listenFor.current !== ticket));
+      const file = (await storage.library.findMadeTake(song.id, plan.key)) ?? (await makeDrumsFile(storage, song.id, plan, () => listenFor.current !== ticket));
       if (!file || listenFor.current !== ticket) return;
       proposalWas.current = proposal;
       setPreviewing(true);
