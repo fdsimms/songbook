@@ -4,7 +4,7 @@ import { AppState as RNAppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
 import { louderRecording } from './boost';
 import { failureText, stoppedMessage } from '../core/failure';
-import { tooLoud } from '../core/levels';
+import { heardLevel, startLoudWatch } from '../core/levels';
 import { newScrap, scrapTakeName, type Scrap } from '../core/scraps';
 import { startGate } from '../core/starting';
 import { shouldMonitor } from '../core/timeline';
@@ -148,7 +148,13 @@ export function useScrapAudio(
   const [recording, setRecording] = useState(false);
   const [position, setPosition] = useState(0);
   const [level, setLevel] = useState(0);
-  const [loud, setLoud] = useState(false);
+  const [loud, setLoudState] = useState(false);
+  // What this recording has heard, for the warning (src/core/levels.ts `heardLevel`).
+  const loudWatch = useRef(startLoudWatch(0));
+  const startLoud = useCallback(() => {
+    loudWatch.current = startLoudWatch(Date.now() / 1000);
+    setLoudState(false);
+  }, []);
   const [message, setMessage] = useState<string | null>(null);
   const mode: Mode = recording ? 'recording' : player.playingKey ? 'playing' : 'stopped';
   const latest = useRef({ storage, settings, onRecorded, recording });
@@ -226,7 +232,7 @@ export function useScrapAudio(
           // Stopped, or the screen left, while it was starting: the microphone doesn't stay on behind it.
           if (gone()) return void (await stopRecording());
           void activateKeepAwakeAsync('scrap');
-          setLoud(false);
+          startLoud();
           setRecording(true);
         } catch (e) {
           details.current = null;
@@ -262,7 +268,9 @@ export function useScrapAudio(
     if (!engine) return;
     const a = engine.addListener('onLevel', (e) => {
       setLevel(e.level);
-      if (tooLoud(e.level)) setLoud(true);
+      const heard = heardLevel(loudWatch.current, e.level, Date.now() / 1000);
+      loudWatch.current = heard.watch;
+      setLoudState(heard.warn);
     });
     const b = engine.addListener('onStopped', (e) => {
       // Only a recording of this screen's is collected here; playing is useFilePlayer's.

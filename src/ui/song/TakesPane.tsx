@@ -857,8 +857,8 @@ export function MarkButton({ transport }: { transport: Transport }) {
 }
 
 /**
- * The microphone's level, so a too-quiet or clipping take shows while it records. Once the recording
- * has been too loud anywhere (`tooLoud`), a line under it says so until the recording stops.
+ * The microphone's level, so a too-quiet or clipping take shows while it records. While it has been
+ * too loud lately (src/core/levels.ts `heardLevel`), a line under it says so.
  */
 export function Meter({ level, tooLoud, inputs }: { level: number; tooLoud: boolean; inputs?: { label: string; short: string; level: number }[] }) {
   const c = useColors();

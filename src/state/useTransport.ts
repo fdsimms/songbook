@@ -6,7 +6,7 @@ import { failureText, stoppedMessage } from '../core/failure';
 import { playsOnAfter } from './output';
 import { landRecording } from '../core/comp';
 import { newId } from '../core/id';
-import { tooLoud } from '../core/levels';
+import { heardLevel, startLoudWatch } from '../core/levels';
 import { addMark, marksInFile, marksInPasses, newMark } from '../core/marks';
 import { chosenPass, loopClicks, loopLength, loopSegments, loopTime, passName, songSegments, splitPasses, withFades, type Loop } from '../core/loop';
 import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
@@ -192,7 +192,13 @@ export function useTransport(args: {
   }, []);
   const [saving, setSaving] = useState(false);
   const [level, setLevel] = useState(0);
-  const [loud, setLoud] = useState(false);
+  const [loud, setLoudState] = useState(false);
+  // What this recording has heard, for the warning (src/core/levels.ts `heardLevel`).
+  const loudWatch = useRef(startLoudWatch(0));
+  const startLoud = useCallback(() => {
+    loudWatch.current = startLoudWatch(Date.now() / 1000);
+    setLoudState(false);
+  }, []);
   const inputs = useInputMeters(engine);
   const [message, setMessage] = useState<string | null>(null);
   const [playingTakeId, setPlayingTakeId] = useState<string | null>(null);
@@ -722,7 +728,7 @@ export function useTransport(args: {
       void noteRecording(latest.current.storage, temp, { kind: 'song', songId: latest.current.song?.id ?? '' });
       if (gone()) return void (await halt());
       void activateKeepAwakeAsync('recording');
-      setLoud(false);
+      startLoud();
       setMode('recording');
     } catch (e) {
       target.current = null;
@@ -768,7 +774,7 @@ export function useTransport(args: {
           setRecordingTrack(beatbox ? null : (trackId ?? 'new'));
           setLooping(loop);
           setPass(0);
-          setLoud(false);
+          startLoud();
           setMode('recording');
           return;
         }
@@ -794,7 +800,7 @@ export function useTransport(args: {
         if (gone()) return void (await halt());
         void activateKeepAwakeAsync('recording');
         setRecordingTrack(trackId ?? 'new');
-        setLoud(false);
+        startLoud();
         setMode('recording');
       } catch (e) {
         target.current = null;
@@ -836,7 +842,7 @@ export function useTransport(args: {
         if (gone()) return void (await halt());
         void activateKeepAwakeAsync('recording');
         setRecordingTrack(trackId);
-        setLoud(false);
+        startLoud();
         setMode('recording');
       } catch (e) {
         target.current = null;
@@ -982,7 +988,9 @@ export function useTransport(args: {
     if (!engine) return;
     const a = engine.addListener('onLevel', (e) => {
       setLevel(e.level);
-      if (tooLoud(e.level)) setLoud(true);
+      const heard = heardLevel(loudWatch.current, e.level, Date.now() / 1000);
+      loudWatch.current = heard.watch;
+      setLoudState(heard.warn);
     });
     const b = engine.addListener('onStopped', (e) => {
       // Every screen holding the engine hears this. Only the one that started what stopped collects

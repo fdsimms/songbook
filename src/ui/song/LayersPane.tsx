@@ -1621,6 +1621,7 @@ function ClipBlock({
             gain={clipGain(shown)}
             marks={take?.marks?.map((m) => m.at)}
             markColor={c.ink}
+            clipColor={c.record}
           />
           <ClipWords take={take} clip={shown} pps={pps} />
           <ClipVolumeBadge clip={shown} />
