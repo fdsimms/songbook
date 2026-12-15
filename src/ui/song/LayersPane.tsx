@@ -11,6 +11,7 @@ import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveCl
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { MergePanel } from './MergePanel';
+import { AirPlayButton } from './AirPlayButton';
 import { SharePanel } from './SharePanel';
 import { SONG_REVERB_H, SongReverbHeader, SongReverbLane, SongReverbPanel } from './SongReverbPanel';
 import { SongEchoHeader, SongEchoLane, SongEchoPanel } from './SongEchoPanel';
@@ -345,6 +346,7 @@ export function LayersPane({
               />
             ) : null}
             <Button title="Share" icon="square.and.arrow.up" small disabled={song.tracks.length === 0} onPress={() => setSharing((s) => !s)} />
+            <AirPlayButton disabled={recording} />
           </View>
           )}
           <Stepper
