@@ -111,14 +111,14 @@ export function TrackPanel({
       {scopeSwitch ? <Body soft>Changes here affect every clip on this track.</Body> : null}
       <Segmented options={TRACK_PANEL_VIEWS.map((v) => ({ value: v, label: TRACK_PANEL_VIEW_NAME[v] }))} value={view} onChange={onView} />
       <Field label="Name" value={track.name} onChangeText={(name) => edit({ name })} />
-      {track.isGroup ? <GroupTracks song={song} group={track} change={change} disabled={disabled} /> : null}
+      {track.isGroup ? <GroupTracks song={song} group={track} change={change} /> : null}
       <VolumeSlider track={track} edit={edit} />
       <PanSlider track={track} edit={edit} />
       <TrackTakes song={song} track={track} change={change} disabled={disabled} onHear={onHear} storage={storage} />
 
       {view === 'simple' ? (
         <>
-          {hasSoundRow(track) ? <SoundRow song={song} track={track} storage={storage} change={change} disabled={disabled} view="simple" /> : null}
+          {hasSoundRow(track) ? <SoundRow song={song} track={track} storage={storage} change={change} view="simple" /> : null}
           {/* A reference never goes into a mix, so it sends nothing to the song reverb. */}
           {track.reference ? null : <SendSlider track={track} edit={edit} to="reverb" room />}
           {cleanUp}
@@ -132,9 +132,9 @@ export function TrackPanel({
             {track.reference ? null : <SendSlider track={track} edit={edit} to="reverb" />}
             {track.reference ? null : <SendSlider track={track} edit={edit} to="echo" />}
             <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
-              <TrackGroupPicker song={song} track={track} change={change} disabled={disabled} />
+              <TrackGroupPicker song={song} track={track} change={change} running={disabled} />
             </View>
-            <DuckControls song={song} track={track} edit={edit} disabled={disabled} />
+            <DuckControls song={song} track={track} edit={edit} />
           </View>
 
           {cleanUp || canTune(track) ? (
@@ -150,7 +150,7 @@ export function TrackPanel({
             </View>
           ) : null}
 
-          <EffectStrip song={song} track={track} storage={storage} change={change} edit={edit} disabled={disabled} playing={playing} playback={playback} bpm={bpm} beatsPerBar={beatsPerBar} open={openRow} onOpen={setOpenRow} />
+          <EffectStrip song={song} track={track} storage={storage} change={change} edit={edit} playing={playing} playback={playback} bpm={bpm} beatsPerBar={beatsPerBar} open={openRow} onOpen={setOpenRow} />
 
           {/* A point picked on the track's lane opens the row, since its controls are in there. */}
           <Fold title="Change over the song" summary={overTheSongSummary(track)} open={linesOpen || point !== null} onOpen={setLinesOpen}>
