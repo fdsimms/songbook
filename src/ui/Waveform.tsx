@@ -26,6 +26,7 @@ export function Waveform({
   marks,
   markColor,
   playhead,
+  playheadColor,
   clipColor,
 }: {
   peaks: number[] | null;
@@ -42,6 +43,8 @@ export function Waveform({
   marks?: readonly number[];
   markColor?: string;
   playhead?: number | null;
+  /** The playhead's own color, drawn solid. Without it the playhead is `markColor` (or `color`) at 60%, which on a quiet waveform reads as part of it. */
+  playheadColor?: string;
   clipColor?: string;
 }) {
   const { d, hot } = useMemo(() => {
@@ -77,7 +80,7 @@ export function Waveform({
       {(marks ?? []).filter(inside).map((t, i) => (
         <Rect key={i} x={Math.min(width - 2, Math.max(0, x(t) - 1))} y={0} width={2} height={height} fill={markColor ?? color} />
       ))}
-      {playhead != null && inside(playhead) ? <Rect x={Math.min(width - 2, Math.max(0, x(playhead) - 1))} y={0} width={2} height={height} fill={markColor ?? color} opacity={0.6} /> : null}
+      {playhead != null && inside(playhead) ? <Rect x={Math.min(width - 2, Math.max(0, x(playhead) - 1))} y={0} width={2} height={height} fill={playheadColor ?? markColor ?? color} opacity={playheadColor ? 1 : 0.6} /> : null}
     </Svg>
   );
 }
