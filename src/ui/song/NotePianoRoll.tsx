@@ -152,7 +152,7 @@ export function NotePianoRoll({
               height: g.rowH,
               left: 0,
               width: isBlackKey(pitch) ? KEYS_W * 0.62 : KEYS_W,
-              backgroundColor: isBlackKey(pitch) ? c.ink : c.surface,
+              backgroundColor: isBlackKey(pitch) ? c.keyBlack : c.keyWhite,
               borderBottomWidth: 1,
               borderBottomColor: c.border,
               justifyContent: 'center',
@@ -161,7 +161,7 @@ export function NotePianoRoll({
               zIndex: isBlackKey(pitch) ? 1 : 0,
             }}
           >
-            {pitch % 12 === 0 ? <Text style={{ color: c.inkSoft, fontSize: size.tiny - 2, fontWeight: weight.semibold }}>{nameOf(pitch)}</Text> : null}
+            {pitch % 12 === 0 ? <Text style={{ color: c.keyLabel, fontSize: size.tiny - 2, fontWeight: weight.semibold }}>{nameOf(pitch)}</Text> : null}
           </Pressable>
         ))}
       </View>

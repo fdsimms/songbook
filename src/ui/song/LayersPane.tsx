@@ -10,6 +10,7 @@ import { keysName } from '../../core/noteEntry';
 import { newNoteTrack } from '../../core/noteTrack';
 import { DrumBeats } from './DrumBeats';
 import { NoteEntry } from './NoteEntry';
+import { KeysPanel } from './PlayKeys';
 import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
 import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
@@ -191,6 +192,8 @@ export function LayersPane({
   }
   // The note track whose notes are being entered (src/ui/song/NoteEntry.tsx).
   const [noteEntry, setNoteEntry] = useState<string | null>(null);
+  // The note track being played on the keyboard in place of its panel (src/ui/song/PlayKeys.tsx).
+  const [keysOpen, setKeysOpen] = useState<string | null>(null);
   function addKeys() {
     const track = newNoteTrack(keysName(song), new Date());
     change((s) => addTrack(s, track, new Date()), { now: true });
@@ -493,6 +496,8 @@ export function LayersPane({
     { track: null, index: song.tracks.length, member: false },
   ];
 
+  // The Keys track played on the keyboard along the bottom (PlayKeys.tsx), in place of its panel except in a roomy window's inspector.
+  const keysTrack = showTrack?.notes && keysOpen === showTrack.id ? showTrack : null;
   const hasPanel = selection ? (selection.kind === 'clip' ? !!selectedClip : selection.kind === 'track' ? !!selectedTrack : selection.kind === 'section' ? !!selectedSection && sectionPanel : true) : false;
   // With a panel open the timeline is shorter, so the selected clip's, track's or mix row's lane scrolls up to the top of it.
   const rowsTop = useRef(0);
@@ -525,7 +530,7 @@ export function LayersPane({
                 disabled={running}
               />
             ) : null}
-            {showTrack.notes ? <NoteVoice song={song} track={showTrack} change={change} disabled={running} onEdit={() => setNoteEntry(showTrack.id)} /> : null}
+            {showTrack.notes ? <NoteVoice song={song} track={showTrack} change={change} disabled={running} onEdit={() => setNoteEntry(showTrack.id)} onPlay={() => setKeysOpen(showTrack.id)} /> : null}
             <TrackPanel
               key={showTrack.id}
               song={song}
@@ -948,7 +953,7 @@ export function LayersPane({
           </View>
         ) : null}
       </ScrollView>
-      {hasPanel ? (
+      {hasPanel && (!keysTrack || inspector) ? (
         <PanelDock key={selectedKey} edge={dock.edge} extent={dock.size} usual={usualDock.size} most={tallDock.size} fixed={inspector} tall={settings.tallPanel} onTall={onTallPanel} onClose={() => setSelection(null)}>
           {panel}
         </PanelDock>
@@ -956,6 +961,7 @@ export function LayersPane({
         <EmptyInspector width={dock.size} text={song.tracks.length === 0 ? 'Record a track, and its settings show here when you tap its name.' : lanesOpen ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.' : "Tap a track's name for its effects, or a clip to trim, fade, split or copy it. Its settings show here."} />
       ) : null}
       </View>
+      {keysTrack ? <KeysPanel song={song} storage={storage} track={keysTrack} change={change} onClose={() => setKeysOpen(null)} /> : null}
 
       {split ? null : <LayerTransport
         song={song}
@@ -968,7 +974,7 @@ export function LayersPane({
         onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
         onRecord={startRecording}
       />}
-      {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} /> : null}
+      {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} storage={storage} /> : null}
     </View>
     </TimelineScrollContext.Provider>
     </ScrollHoldContext.Provider>

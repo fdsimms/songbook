@@ -1124,6 +1124,9 @@ public class SongAudioModule: Module {
   /// How fast the timeline goes (1 is real time), as `setSpeed` last set it.
   private var rate: Double = 1
   private let transcriber = Transcriber()
+  /// The synth a Keys track is played on live while a keyboard is open (Synth.swift, `armKeys`). While it's
+  /// armed the engine runs with nothing playing, so a key sounds at once.
+  private let keys = LiveKeys()
   /// Carries the microphone to the output while recording, when monitoring is on (`shouldMonitor`).
   private let monitorMixer = AVAudioMixerNode()
   private var monitoring = false
@@ -1234,7 +1237,9 @@ public class SongAudioModule: Module {
       let center = NotificationCenter.default
       self.observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
         guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-              AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+              let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+        // A call or an alarm over: an open keyboard sounds again.
+        if type == .ended { self?.resumeKeys(); return }
         self?.endByItself("interrupted")
       })
       // A route change (an AirPlay or Bluetooth speaker connecting, headphones in or out) reconfigures
@@ -1253,6 +1258,8 @@ public class SongAudioModule: Module {
         var change: [String: Any] = ["to": to]
         if let from = from { change["from"] = from }
         self.endByItself("route", change)
+        // With nothing playing, an open keyboard goes on sounding on the new output.
+        self.resumeKeys()
       })
       // The AirPlay button shows the speaker the sound is on, so it hears every route change, not only
       // the ones that stop the engine.
@@ -1290,6 +1297,8 @@ public class SongAudioModule: Module {
     AsyncFunction("load") { (clips: [ClipRecord], mix: [MixRecord], songReverb: SongReverbRecord, wholeMix: WholeMixRecord, promise: Promise) in
       do {
         let opening = try self.load(clips: clips, mix: mix, songReverb: songReverb, wholeMix: wholeMix)
+        self.plugKeys()
+        self.resumeKeys()
         var settled = false
         let settle = {
           if settled { return }
@@ -1636,10 +1645,11 @@ public class SongAudioModule: Module {
       let live = self.stopTransport()
       let result = live ?? self.finished
       if live == nil { self.finished = nil }
-      // The tuner still needs the session (Escape calls this even with nothing playing).
-      if !self.tuning {
+      // The tuner still needs the session (Escape calls this even with nothing playing), and so does an open keyboard.
+      if !self.tuning && !self.keys.armed {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
       }
+      self.resumeKeys()
       return result
     }.runOnQueue(.main)
 
@@ -1660,6 +1670,27 @@ public class SongAudioModule: Module {
 
     Function("isRunning") { () -> Bool in
       self.running
+    }
+
+    /// Opens the live synth on `trackId` with `voice` (0 to 3, src/core/synth.ts `SYNTH_VOICES` order),
+    /// wired into the track's chain when the loaded arrangement has it, and starts the engine if nothing
+    /// else has. Again with the same track changes the voice, and restarts an engine an interruption stopped.
+    AsyncFunction("armKeys") { (trackId: String, voice: Int) in
+      self.keys.arm(trackId: trackId, voice: voice, engine: self.engine, destination: self.chains[trackId]?.input ?? self.engine.mainMixerNode)
+      self.resumeKeys()
+    }.runOnQueue(.main)
+
+    /// Closes the live synth, letting every note go, and stops the engine if nothing else needs it.
+    AsyncFunction("disarmKeys") { () in
+      guard self.keys.armed else { return }
+      self.keys.disarm(engine: self.engine)
+      if !self.running && !self.tuning && self.engine.isRunning { self.engine.stop() }
+    }.runOnQueue(.main)
+
+    /// One MIDI message to the live synth (note on 0x90, note off 0x80), straight from JavaScript's thread so a
+    /// key isn't held up behind other work on the main queue. Nothing happens while no keyboard is open.
+    Function("keysMidi") { (status: Int, data1: Int, data2: Int) in
+      self.keys.note(UInt8(status & 0xFF), UInt8(data1 & 0x7F), UInt8(data2 & 0x7F))
     }
 
     /// The file's length in seconds.
@@ -1737,6 +1768,8 @@ public class SongAudioModule: Module {
   private func load(clips: [ClipRecord], mix: [MixRecord], songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> DispatchGroup {
     // A recording still going when something else takes the engine is kept for the next `stop`, never dropped.
     if let result = stopTransport() { finished = result }
+    // The chains the synth plays into are about to go; `plugKeys` wires it into the new ones.
+    keys.unplug(engine: engine)
     for c in self.clips {
       engine.detach(c.player)
       if let stage = c.stage { engine.detach(stage) }
@@ -2407,6 +2440,26 @@ public class SongAudioModule: Module {
     guard running else { return }
     if let result = stopTransport() { finished = result }
     sendEvent("onStopped", details.merging(["reason": reason]) { _, given in given })
+    resumeKeys()
+  }
+
+  // MARK: - Playing a Keys track live
+
+  /// Wires the synth into the played track's chain, or the main mixer when the loaded arrangement has none.
+  private func plugKeys() {
+    guard keys.armed, let id = keys.trackId else { return }
+    keys.connect(engine: engine, to: chains[id]?.input ?? engine.mainMixerNode)
+  }
+
+  /// Starts the engine for an open keyboard when nothing else has it running. Best effort: a key that
+  /// can't sound now sounds once the next play, stop or `armKeys` starts the engine again.
+  private func resumeKeys() {
+    guard keys.armed, !running, !engine.isRunning else { return }
+    do {
+      try activateSession()
+      engine.prepare()
+      try engine.start()
+    } catch {}
   }
 
   // MARK: - The tuner
@@ -2436,7 +2489,7 @@ public class SongAudioModule: Module {
     guard tuning else { return }
     tuning = false
     engine.inputNode.removeTap(onBus: 0)
-    if !running && engine.isRunning { engine.stop() }
+    if !running && engine.isRunning && !keys.armed { engine.stop() }
   }
 
   /// Averages every `tunerStep` samples of the first channel into one (which also takes off what's too
