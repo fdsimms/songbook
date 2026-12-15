@@ -8,6 +8,7 @@ import { lineIsOn, sendLabel } from '../../core/lines';
 import type { Song, SongEcho } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Card, Icon, Label, PanelHeader, Segmented } from '../kit';
+import { useTermHelp } from '../TermHelp';
 import { size, space, useColors, weight } from '../theme';
 import { Level, SubLabel } from './EffectParts';
 import { MixLaneCell } from './MixLaneCell';
@@ -62,9 +63,11 @@ export function SongEchoPanel({ song, change, onDone }: { song: Song; change: Ch
   const set = (changes: Partial<SongEcho>) => change((s) => editSong(s, { songEcho: { ...songEchoOf(s), ...changes } }, new Date()));
   // A reference (a cover's original recording) never goes into a mix, so it has nothing to send.
   const tracks = song.tracks.filter((t) => !t.reference);
+  const help = useTermHelp('songEcho');
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
-      <PanelHeader kind="Song echo" onClose={onDone} />
+      <PanelHeader kind="Song echo" mark={help.button} onClose={onDone} />
+      {help.panel}
       <Body soft>One echo the tracks share, so their echoes repeat in time with each other.</Body>
       <View style={{ gap: space.xs }}>
         <SubLabel>Time between echoes</SubLabel>

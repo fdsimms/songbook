@@ -1,0 +1,163 @@
+import type { MixCheckKind } from './mixCheck';
+
+/**
+ * What each audio term on screen means, in one place so the wording can be tested for the copy rules
+ * (tests/core/termHelp.test.ts). Each is two or three plain sentences: what it does, what it sounds
+ * like, and when to reach for it. A screen marks a term with an explanation by passing its id to
+ * `TermHelp` (src/ui/TermHelp.tsx); the text itself is never written out in a screen.
+ */
+
+export type TermId =
+  | 'reverb'
+  | 'echo'
+  | 'eq'
+  | 'compression'
+  | 'deEsser'
+  | 'gate'
+  | 'saturation'
+  | 'distortion'
+  | 'filter'
+  | 'width'
+  | 'reverbSend'
+  | 'echoSend'
+  | 'songReverb'
+  | 'songEcho'
+  | 'wholeMix'
+  | 'glue'
+  | 'hearInMono'
+  | 'loudness'
+  | 'loudestPeak'
+  | 'limiter'
+  | 'checkCrowding'
+  | 'checkRinging'
+  | 'checkMono'
+  | 'checkClipping'
+  | 'checkBalance'
+  | 'checkLoudness';
+
+export interface TermExplanation {
+  /** The term as the screen shows it, for the explanation's accessibility label. */
+  name: string;
+  text: string;
+}
+
+export const TERM_HELP: Record<TermId, TermExplanation> = {
+  reverb: {
+    name: 'Reverb',
+    text: 'Puts the track in a room or a hall. It sounds like the track is farther away, with a tail that rings out after each sound. Use it to make a dry recording sound less flat, and a short, quiet one to blend a voice into the band.',
+  },
+  echo: {
+    name: 'Echo',
+    text: 'Repeats the sound after a short wait, each repeat quieter than the last. It sounds like calling across a canyon. Use it on the last word of a line or on a lead part, and set the wait to the tempo so the repeats land on the beat.',
+  },
+  eq: {
+    name: 'EQ',
+    text: 'Turns the low, middle and high parts of a sound up or down. Turning down the lows makes a track thinner and clearer, and turning up the highs makes it brighter. Use it to make room for another track or to take out a sound you dislike.',
+  },
+  compression: {
+    name: 'Compression',
+    text: 'Turns the loud parts down so the track is more even. It sounds steadier and closer, and too much of it sounds squashed. Use it on a voice or a strummed guitar that jumps between loud and quiet.',
+  },
+  deEsser: {
+    name: 'De-esser',
+    text: 'Turns down sharp "s" and "t" sounds in a voice, and only while they happen. It sounds like a smoother, less hissy voice. Use it when the singing is clear but the "s" sounds hurt to hear, especially in headphones.',
+  },
+  gate: {
+    name: 'Gate',
+    text: 'Silences the track whenever it is quieter than the level you set. It sounds like the room noise and hum stop between phrases. Use it to hide background noise on a recording, and set it low so the ends of notes are not cut off.',
+  },
+  saturation: {
+    name: 'Saturation',
+    text: 'Adds a gentle warm edge, the way a tape recorder or a tube amp does. It sounds fuller and a little louder without getting harsh. Use it on a track that sounds thin or too clean.',
+  },
+  distortion: {
+    name: 'Distortion',
+    text: 'Breaks the sound up on purpose, from a light crunch to fuzz, lo-fi, radio or robot. It sounds rough and aggressive. Use it as a special effect on one part, not on everything.',
+  },
+  filter: {
+    name: 'Filter',
+    text: 'Cuts the high end, like the knob on a synth. It sounds muffled, as if the track were behind a door, and Resonance adds a whistling edge at the cutoff. Use it to push a part into the background or to open up a section by turning it brighter.',
+  },
+  width: {
+    name: 'Stereo width',
+    text: 'Spreads the left and right sides of a sound apart, or draws them together. A wider sound feels bigger, and a narrower one feels closer to the middle. Use it on a part that sounds cramped in the center, and go gently, since a very wide sound gets thin in mono.',
+  },
+  reverbSend: {
+    name: 'Reverb send',
+    text: 'Sets how much of this track goes to Song reverb, the one room all the tracks share. A higher setting sounds farther away, and 0 leaves the track dry. Use it to put several tracks in the same room instead of giving each its own reverb.',
+  },
+  echoSend: {
+    name: 'Echo send',
+    text: 'Sets how much of this track goes to Song echo, the one echo all the tracks share. A higher setting gives more repeats of this track. Use it to add echo to one part while the rest stays clean, and draw a line over the song to push it up on a single phrase.',
+  },
+  songReverb: {
+    name: 'Song reverb',
+    text: 'One room that every track can send some of its sound to. It sounds like the whole band playing in the same space. Set the room here, then use each track\'s Reverb send to choose how much of it goes in.',
+  },
+  songEcho: {
+    name: 'Song echo',
+    text: 'One echo that every track can send some of its sound to. It sounds like the same repeats following several parts. Set the echo here, then use each track\'s Echo send to choose how much of it goes in.',
+  },
+  wholeMix: {
+    name: 'Whole mix',
+    text: 'Effects that work on all the tracks together after they are mixed, instead of on one track. They change how the finished song sounds. Use it for the last small touches: a gentle EQ, some warmth, and a little glue.',
+  },
+  glue: {
+    name: 'Glue',
+    text: 'A gentle compressor on the whole mix. It sounds like the tracks belong together and move as one. Use it a little at the end, and turn it down if the song starts to sound flat.',
+  },
+  hearInMono: {
+    name: 'Hear in mono',
+    text: 'Plays left and right as one, the way a phone speaker or a small radio does. It only changes what you hear, not the song. Use it to check that nothing disappears or gets thin when the song is not in stereo.',
+  },
+  loudness: {
+    name: 'Loudness',
+    text: 'How loud the whole song is on average, in LUFS. A lower number, like -20, is quieter, and -14 is about what streaming services play at. Use it to compare your mix with other songs, not to make it as loud as possible.',
+  },
+  loudestPeak: {
+    name: 'Loudest peak',
+    text: 'The loudest single moment in the mix, in dBTP. Streaming services ask for peaks no higher than -1, because a higher peak can distort when the song is turned into a smaller file. If it is above that, turn the mix down or use a lower Loudness setting.',
+  },
+  limiter: {
+    name: 'Limiter',
+    text: 'Stops the mix from going past the loudest level allowed, so it does not clip. It only acts on the loudest moments, and it sounds like a little squeezing when it works hard. If it needs a lot, turn the loudest tracks down instead.',
+  },
+  checkCrowding: {
+    name: 'Tracks crowding each other',
+    text: 'Looks for tracks that are loud at the same pitches, so they cover each other up. It sounds muddy, and you can hear one part but not the other. The fix cuts that pitch range from one of them.',
+  },
+  checkRinging: {
+    name: 'Ringing',
+    text: 'Looks for a track that rings at one pitch, like a room that hums when you sing a certain note. It sounds boomy or whistly on that note. The fix cuts that pitch a little in the track\'s EQ.',
+  },
+  checkMono: {
+    name: 'Mono',
+    text: 'Plays the mix as one channel and looks for a track that gets much quieter. This happens when the left and right sides of a sound cancel each other out. It matters because phones and small speakers play in mono.',
+  },
+  checkClipping: {
+    name: 'Clipping',
+    text: 'Looks for recordings that were too loud when they were made, so the sound was cut flat at the top. It sounds crackly or harsh at those spots. Turning it down does not undo that, so record the part again a little quieter.',
+  },
+  checkBalance: {
+    name: 'Left and right',
+    text: 'Checks that the mix is not louder on one side. A mix that leans to one side sounds lopsided in headphones. The fix is to move one of the loudest tracks toward the middle.',
+  },
+  checkLoudness: {
+    name: 'Loudness',
+    text: 'Checks how hard Share mix\'s limiter has to work to reach the loudness you chose. If it works hard, the loudest moments get squeezed and can sound flat. Turning on Glue in Whole mix evens the mix out first.',
+  },
+};
+
+const CHECK_TERM: Record<MixCheckKind, TermId> = {
+  crowding: 'checkCrowding',
+  ringing: 'checkRinging',
+  mono: 'checkMono',
+  clipping: 'checkClipping',
+  balance: 'checkBalance',
+  loudness: 'checkLoudness',
+};
+
+/** The explanation for one of Check the mix's six checks. */
+export function checkTerm(kind: MixCheckKind): TermId {
+  return CHECK_TERM[kind];
+}
