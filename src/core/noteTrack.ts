@@ -1,4 +1,5 @@
 import { newId } from './id';
+import { SYNTH_VOICES, type SynthVoice } from './synth';
 import { nearestOnGrid, swingApplies } from './tighten';
 import type { Note, NoteTrack, Song, Track } from './types';
 
@@ -45,6 +46,14 @@ export function tidyNote(n: Note): Note {
 
 // ==== The track ====
 
+/** The sound a note track plays on until one is chosen: rounded and gentle, so the first thing heard is not a buzz. */
+export const DEFAULT_NOTE_VOICE: SynthVoice = 'soft';
+
+/** The synth sound a note track plays on. */
+export function voiceOf(track: Pick<Track, 'notes'> | undefined): SynthVoice {
+  return track?.notes?.voice ?? DEFAULT_NOTE_VOICE;
+}
+
 /** A new note track with no notes. */
 export function newNoteTrack(name: string, now: Date): Track {
   return { id: newId(now), name, volume: 0.8, pan: 0, muted: false, solo: false, clips: [], notes: { notes: [] } };
@@ -63,6 +72,15 @@ export function editNotes(song: Song, trackId: string, fn: (notes: Note[]) => No
   if (JSON.stringify(next) === JSON.stringify(track.notes.notes)) return song;
   const tracks = song.tracks.map((t) => (t.id === trackId ? { ...t, notes: { ...t.notes, notes: next } } : t));
   return { ...song, tracks, updatedAt: now.toISOString() };
+}
+
+/** Gives a note track another sound. The default is kept as no key at all, so a file that never chose one reads back the same. */
+export function setNoteVoice(song: Song, trackId: string, voice: SynthVoice, now: Date): Song {
+  const track = song.tracks.find((t) => t.id === trackId);
+  if (!track?.notes || voiceOf(track) === voice) return song;
+  const { voice: _was, ...rest } = track.notes;
+  const notes: NoteTrack = voice === DEFAULT_NOTE_VOICE ? rest : { ...rest, voice };
+  return { ...song, tracks: song.tracks.map((t) => (t.id === trackId ? { ...t, notes } : t)), updatedAt: now.toISOString() };
 }
 
 // ==== Operations on a list of notes ====
@@ -162,7 +180,8 @@ export function notesEnd(notes: readonly Note[]): number {
 
 // ==== Reading a song file ====
 
-const MOST_NOTES = 20000;
+/** The most notes a track keeps: more are dropped when the file is read (`parseNoteTrack`). */
+export const MOST_NOTES = 20000;
 
 /** A note track as the song file holds it, or null when there isn't one. Notes with no id or a time that isn't a number are dropped, the rest brought into range. */
 export function parseNoteTrack(v: unknown): NoteTrack | null {
@@ -181,5 +200,6 @@ export function parseNoteTrack(v: unknown): NoteTrack | null {
     seen.add(id);
     notes.push(tidyNote({ id, pitch, start, length, velocity: num(n.velocity) ?? DEFAULT_VELOCITY }));
   }
-  return { notes: sortNotes(notes) };
+  const voice = (v as { voice?: unknown }).voice;
+  return { notes: sortNotes(notes), ...(SYNTH_VOICES.includes(voice as SynthVoice) && voice !== DEFAULT_NOTE_VOICE ? { voice: voice as SynthVoice } : {}) };
 }

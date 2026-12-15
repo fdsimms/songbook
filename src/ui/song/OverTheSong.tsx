@@ -185,10 +185,10 @@ function SliderRow({ label, value, typed, help, children }: { label: string; val
 
 /** What 0 dB means on this kind of track: nothing is recorded onto a group or a Drums track. */
 function volumeHint(track: Track): string {
-  const asIs = track.isGroup ? '0 dB leaves its tracks as loud as they are.' : track.drums ? '0 dB is the drums as they were made.' : '0 dB is as recorded.';
+  const asIs = track.isGroup ? '0 dB leaves its tracks as loud as they are.' : track.drums ? '0 dB is the drums as they were made.' : track.notes ? '0 dB is the notes as they were made.' : '0 dB is as recorded.';
   if (lineIsOn(track, 'volume')) return `Moves the whole line. ${asIs}`;
   if (track.isGroup) return `${asIs} Above it, they all play louder together.`;
-  return track.drums ? `${asIs} Above it, they play louder.` : `${asIs} Above it, the track plays louder than it was recorded.`;
+  return track.drums || track.notes ? `${asIs} Above it, they play louder.` : `${asIs} Above it, the track plays louder than it was recorded.`;
 }
 
 /** A track's Volume, in dB up to +12. With a volume line on, the slider moves the whole line. */
