@@ -47,6 +47,8 @@ import { ClipStrip, deleteClip, duplicateOpenClip, splitAtPlayhead } from './Cli
 import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
 import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
+import { BarsPanel } from './BarsPanel';
+import { ClipWords } from './ClipWords';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { TrackFader, TrackPan } from './TrackFader';
 import { backToStart, LayerTransport, songIsPlaying } from './LayerTransport';
@@ -75,6 +77,7 @@ type Selection =
   | { kind: 'compare' }
   | { kind: 'mixVersions' }
   | { kind: 'mixCheck' }
+  | { kind: 'bars' }
   | null;
 
 /** The track names' column on a phone at the default text size; it grows with the text (`useTextScale`), so a name fits as it does there. */
@@ -230,6 +233,17 @@ export function LayersPane({
     setLoopId(section.id);
     void transport.stop().then(() => transport.playSong(undefined, section));
   } });
+  // A clip opened from a lyric line (Show on Tracks) is scrolled into view where the line is, a moment
+  // later, so a tab just switched to has its width.
+  useEffect(() => {
+    const open = focus?.open;
+    if (open?.kind !== 'clip') return;
+    const timer = setTimeout(() => {
+      const at = open.at ?? song.tracks.flatMap((t) => t.clips).find((cl) => cl.id === open.id)?.start;
+      if (at !== undefined) scroll.current?.scrollTo({ x: Math.max(0, at * pps - viewW * 0.2), animated: true });
+    }, 100);
+    return () => clearTimeout(timer);
+  }, [focus?.n]);
   useTrackCommands({ song, track: selectedTrack, change, armed, setArmed, onMerge: (t) => setSelection({ kind: 'merge', id: t.id }), onDone: () => setSelection(null), active: useIsFocused(), running });
 
   // Zooms around the playhead while it's in view, otherwise around the middle, so what you were looking at stays put.
@@ -292,6 +306,10 @@ export function LayersPane({
 
   function toggleMixCheck() {
     setSelection(selection?.kind === 'mixCheck' ? null : { kind: 'mixCheck' });
+  }
+
+  function toggleBars() {
+    setSelection(selection?.kind === 'bars' ? null : { kind: 'bars' });
   }
 
   // A fix from Check the mix (src/core/mixCheck.ts): a cut is added to the track's EQ, then the track opens to hear it.
@@ -480,6 +498,8 @@ export function LayersPane({
             <MixCheckPanel song={song} storage={storage} settings={settings} disabled={running} onFix={applyMixFix} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'merge' ? (
             <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
+          ) : selection?.kind === 'bars' ? (
+            <BarsPanel song={song} position={transport.position} change={change} disabled={running} onDone={() => setSelection(null)} />
           ) : selectedSection ? (
             <SectionPanel
               song={song}
@@ -548,6 +568,17 @@ export function LayersPane({
                 onPress={() => void updateSettings({ snapToGrid: !settings.snapToGrid })}
               />
             ) : null}
+            {chrome.oneRowToolbar ? null : (
+              <Button
+                title="Bars"
+                icon="rectangle.split.3x1"
+                small
+                kind={selection?.kind === 'bars' ? 'primary' : 'secondary'}
+                disabled={running || song.tracks.length === 0}
+                accessibilityLabel="Insert or delete bars at the playhead"
+                onPress={toggleBars}
+              />
+            )}
             <Button
               title="Loop"
               icon="repeat"
@@ -568,6 +599,7 @@ export function LayersPane({
                 items={[
                   ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
                   { title: 'Add keys', disabled: running, onPress: addKeys },
+                  { title: 'Insert or delete bars', disabled: running || song.tracks.length === 0, onPress: toggleBars },
                   { title: narrow ? 'Show the full track controls' : 'Narrow the track controls', onPress: toggleNarrow },
                 ]}
               />
@@ -1303,6 +1335,7 @@ function ClipBlock({
           marks={take?.marks?.map((m) => m.at)}
           markColor={c.ink}
         />
+        <ClipWords take={take} clip={shown} pps={pps} />
         <ClipVolumeBadge clip={shown} />
         {drag ? (
           <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accent }}>

@@ -42,6 +42,11 @@ export interface Take {
   /** Moments marked in the take ("great line"), in time order (src/core/marks.ts). Absent is none. */
   marks?: TakeMark[];
   /**
+   * The words speech recognition heard in it, each `at` seconds into its file, in time order, kept from
+   * the last time it was written down (src/core/transcript.ts) and shown along its clips. Absent is never written down.
+   */
+  words?: HeardWord[];
+  /**
    * Someone else's recording: a cover's original to learn it from, or a finished song to compare the mix
    * with (src/core/cover.ts, src/core/reference.ts). It plays
    * with speed and key like any take. In Layers it goes on a reference track, which plays and loops but is left
@@ -51,6 +56,13 @@ export interface Take {
   /** Made by the app, not recorded: by a Drums track from its beats (src/core/drums.ts) or a note track from its notes (src/core/noteSound.ts), and made again when they change: not listed in Takes. Absent is a recording.
    * Older song files wrote this as `drums: true`; `parseTake` still reads it and `serializeSong` still writes it beside `made`, so a device on an older version keeps hiding these takes. */
   made?: true;
+}
+
+/** A word heard in a take, `at` seconds into its file, lasting `length` (src/core/transcript.ts). */
+export interface HeardWord {
+  text: string;
+  at: number;
+  length: number;
 }
 
 /** A moment in a take, `at` seconds into its file, with what it's about (blank is allowed). */

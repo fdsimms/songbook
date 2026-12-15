@@ -12,6 +12,8 @@ import type { Song } from './types';
 /** What the Tracks tab opens: a track's or a section's panel, or one of the rows under the tracks. */
 export type LayersTarget =
   | { kind: 'track'; id: string }
+  /** `at`: the song time to bring into view, inside the clip (a lyric line's Show on Tracks). */
+  | { kind: 'clip'; id: string; at?: number }
   | { kind: 'section'; id: string; loop?: boolean }
   | { kind: 'songReverb' }
   | { kind: 'songEcho' }
