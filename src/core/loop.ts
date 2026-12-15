@@ -101,6 +101,13 @@ export function loopPasses(loop: Loop): number {
   return Math.max(2, Math.min(200, Math.ceil(LOOP_RUN_LIMIT / length)));
 }
 
+/** The run time of the first pass to start at or after run time `t`: the loop's start before it begins. */
+export function nextPassStart(t: number, loop: Loop): number {
+  const length = loopLength(loop);
+  if (t <= loop.start || length <= 0) return loop.start;
+  return loop.start + Math.ceil((t - loop.start) / length - 1e-9) * length;
+}
+
 /** Where run time `t` is on the song's timeline, and which pass it's in (from 1; 0 before the loop). */
 export function loopTime(t: number, loop: Loop): { time: number; pass: number } {
   const length = loopLength(loop);

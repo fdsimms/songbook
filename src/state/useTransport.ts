@@ -12,6 +12,7 @@ import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../cor
 import { carriesOn, placeOf, playbackOver, type Playing } from '../core/nowPlaying';
 import { startGate } from '../core/starting';
 import { groupsOf } from '../core/timeSignature';
+import { aloneTracks } from '../core/volume';
 import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
 import { drumsRunOn } from '../core/drums';
 import { gridOf, nextBeatboxName, type BeatboxRecording } from '../core/beatbox';
@@ -28,7 +29,7 @@ import { duckLevels, useDuckLevels } from './levels';
 import { carryOn, takeBack } from './carried';
 import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, songSource, updateNowPlaying, type PlaybackControls } from './nowPlaying';
-import { keepInScraps, loadClips, setSpeedFor, soundOf as engineSound, startOne, startSong, swapDrums, type OneRecording } from './playback';
+import { keepInScraps, loadClips, setSpeedFor, soundOf as engineSound, startOne, startSong, swapClips, type OneRecording } from './playback';
 import { lateFor } from './plugins';
 import type { Storage } from './storage';
 import { noteRecording } from './recoveryNote';
@@ -131,9 +132,12 @@ export interface Transport {
   available: boolean;
   /**
    * Plays from `from` (the playhead by default), or round and round `loop`. `as` plays that version of
-   * the song instead, unsaved: a beatboxed beat heard before it's kept.
+   * the song instead, unsaved: a beatboxed beat heard before it's kept. `alone` plays only that track
+   * (`aloneTracks`), until it stops, without changing the song: a note's loop in the Notes editor.
    */
-  playSong(from?: number, loop?: Section | null, as?: Song): Promise<void>;
+  playSong(from?: number, loop?: Section | null, as?: Song, alone?: string | null): Promise<void>;
+  /** The track heard on its own while the song plays, as `playSong`'s `alone` asked; null when every track is. */
+  playingAlone: string | null;
   /** Plays a take on its own, from `from` seconds in (the start by default). */
   playTake(take: Take, from?: number): Promise<void>;
   /** Plays a recorded scrap from the rummage bin (src/core/scraps.ts). */
@@ -203,6 +207,11 @@ export function useTransport(args: {
   /** The song as the engine plays it (src/state/playback.ts `soundOf`). */
   const soundOf = (s: Song): { mix: NativeMix[]; songReverb: NativeSongReverb; wholeMix: NativeWholeMix } =>
     engineSound(s, latest.current.levels, latest.current.storage, latest.current.comparing);
+  // The track `playSong` was asked to play on its own, until the next stop.
+  const alone = useRef<string | null>(null);
+  const [playingAlone, setPlayingAlone] = useState<string | null>(null);
+  /** The song as it's heard: with only `alone`'s track when one plays on its own. */
+  const heard = (s: Song): Song => (alone.current ? { ...s, tracks: aloneTracks(s.tracks, alone.current) } : s);
   const mixWithPaths = (s: Song): NativeMix[] => soundOf(s).mix;
   /** Waits for the levels the song's dips need, so a Play straight after turning one down under another isn't without them. */
   const readLevels = async (s: Song) => {
@@ -481,6 +490,8 @@ export function useTransport(args: {
         target.current = null;
         playing.current = null;
         playingOne.current = null;
+        alone.current = null;
+        setPlayingAlone(null);
         // The lock screen's Pause stops through here, and goes on showing what it paused; so does a
         // start from there, which stops first with nothing running.
         if (ran && !pausing.current) {
@@ -552,7 +563,7 @@ export function useTransport(args: {
   }, [engine]);
 
   const playSong = useCallback(
-    (from?: number, loop?: Section | null, as?: Song) => begin(async (gone) => {
+    (from?: number, loop?: Section | null, as?: Song, only?: string | null) => begin(async (gone) => {
       const { storage: st, settings: set, practice: pr, mono: mo, comparing: cmp } = latest.current;
       if (!engine || !latest.current.song) return setMessage(NO_ENGINE);
       try {
@@ -562,9 +573,11 @@ export function useTransport(args: {
         const s = as && saved ? as : saved;
         if (!s || gone()) return;
         paused.current = null;
+        alone.current = only && s.tracks.some((t) => t.id === only) ? only : null;
+        setPlayingAlone(alone.current);
         const what: Extract<Playing, { kind: 'song' }> = { kind: 'song', loop: loop && loopLength(loop) > 0 ? loop : null };
         playing.current = what;
-        const at = await startSong(engine, owner, { song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, from ?? positionNow.current, what.loop);
+        const at = await startSong(engine, owner, { song: heard(s), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, from ?? positionNow.current, what.loop);
         if (gone()) return void (await halt());
         setPosition(at);
         if (what.loop) {
@@ -852,18 +865,21 @@ export function useTransport(args: {
 
   // Mute, solo and volume changes reach the engine while it plays, and so does switching between the
   // mix and a reference.
-  const mixKey = song ? JSON.stringify([mixOf(song, levels), nativeSongReverb(song), nativeWholeMix(song, 'mix'), comparing]) : '';
+  const mixKey = song ? JSON.stringify([mixOf(song, levels), nativeSongReverb(song), nativeWholeMix(song, 'mix'), comparing, playingAlone]) : '';
   useEffect(() => {
     if (!engine || !song || mode === 'stopped' || playing.current?.kind !== 'song') return;
-    const sound = soundOf(song);
+    const sound = soundOf(heard(song));
     void engine.setMix(sound.mix, sound.songReverb, sound.wholeMix);
     // Only the mix matters here, not the rest of the song.
   }, [engine, mixKey, mode]);
 
-  // New drums on a Drums track or new sound on a note track (the beats or notes were edited, and `useDrums` or `useNoteSound` has made them) reach the engine
-  // only by loading them again, so a song that is playing goes on from where it is, or from the top of
-  // the loop it is going round.
-  const drumsNow = song ? song.tracks.map((t) => (t.drums || t.notes ? (t.clips[0]?.takeId ?? '-') : '')).join(',') : '';
+  // New drums on a Drums track, new sound on a note track (the beats or notes were edited, and `useDrums` or `useNoteSound` has made them)
+  // or a take tuned again (`useTune`, after a note was changed in the Notes editor) are swapped in while
+  // the song plays (`swapClips`), or else reach the engine by loading again, so a song that is playing
+  // goes on from where it is, or from the top of the loop it is going round.
+  const drumsNow = song
+    ? song.tracks.map((t) => (t.drums || t.notes ? (t.clips[0]?.takeId ?? '-') : t.tune?.on ? Object.values(t.tuned ?? {}).map((m) => m.file).join('+') : '')).join(',')
+    : '';
   const drumsWas = useRef(drumsNow);
   // The song as the last render had it: what the engine was playing when the drums changed.
   const songWas = useRef(song);
@@ -876,10 +892,10 @@ export function useTransport(args: {
     const before = songWas.current;
     // Swapped in at the next step with no gap; when the engine can't, it plays on from here instead.
     void (async () => {
-      if (s && before && (await swapDrums(engine, { song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, before, what.loop))) return;
-      if (playing.current === what && latest.current.mode === 'playing') await api.current.playSong(placeOf(what, engine.position()), what.loop);
+      if (s && before && (await swapClips(engine, { song: heard(s), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, heard(before), what.loop))) return;
+      if (playing.current === what && latest.current.mode === 'playing') await api.current.playSong(placeOf(what, engine.position()), what.loop, undefined, alone.current);
     })();
-    // Only the drums matter here, not the rest of the song.
+    // Only the drums and tuned takes matter here, not the rest of the song.
   }, [engine, drumsNow, mode]);
   useEffect(() => {
     songWas.current = song;
@@ -1057,6 +1073,7 @@ export function useTransport(args: {
     clicking,
     looping,
     pass,
+    playingAlone,
     countingIn:
       mode === 'recording' &&
       (looping ? pass === 0 : target.current?.kind === 'layer' ? position < target.current.from - 1e-3 : position < 0),

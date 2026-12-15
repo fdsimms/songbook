@@ -15,7 +15,7 @@ import type { Change } from './useSong';
  * it plays), as useDrums.ts does for beats: a short while after the notes or the voice last changed, the
  * sound is made again in the background (found where the same notes were made before, on this device or
  * the other, or rendered here and written by the engine) and put on the track. Not while a recording runs.
- * While the song plays the transport swaps the new clip in (`swapDrums`). Making the sound never becomes
+ * While the song plays the transport swaps the new clip in (`swapClips`). Making the sound never becomes
  * an undo step: undoing an edit brings back the old notes, and this puts the matching sound back (its
  * file is kept until the song is next opened, `Library.cleanDrums`).
  */

@@ -318,6 +318,18 @@ describe("a song's lyrics font", () => {
   });
 });
 
+describe("a song's note loop", () => {
+  it('is kept when one of the choices, and just the note is no key at all', () => {
+    const s = newSong('a', NOW);
+    expect(parseSong(serializeSong(s)).noteLoop).toBeUndefined();
+    const picked = editSong(s, { noteLoop: 1 }, NOW);
+    expect(parseSong(serializeSong(picked)).noteLoop).toBe(1);
+    expect('noteLoop' in editSong(picked, { noteLoop: 0 }, NOW)).toBe(false);
+    expect(parseSong(JSON.stringify({ ...s, noteLoop: 3 })).noteLoop).toBeUndefined();
+    expect(parseSong(JSON.stringify({ ...s, noteLoop: '1' })).noteLoop).toBeUndefined();
+  });
+});
+
 describe("a song's color", () => {
   it('is read back when picked, and left out when not or when no longer offered', () => {
     const s = newSong('Song', NOW);

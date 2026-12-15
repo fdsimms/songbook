@@ -3,7 +3,7 @@ import { louderRecording } from './boost';
 import { boostable, recordedInputs, type RecordedInput } from '../core/recordingInput';
 import type { Levels } from '../core/duck';
 import { untilNextStep } from '../core/drums';
-import { loopClicks, loopLength, loopSegments, loopTime, songSegments, type Segment, withFades } from '../core/loop';
+import { loopClicks, loopLength, loopSegments, loopTime, nextPassStart, songSegments, type Segment, withFades } from '../core/loop';
 import { comparedSound, type Comparing } from '../core/reference';
 import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { playbackSpeed, type Practice } from '../core/speed';
@@ -182,33 +182,43 @@ export async function startOne(
   return at;
 }
 
-/** How far ahead of the playhead, in timeline seconds, new drums start: time to connect them and queue them. */
+/** How far ahead of the playhead, in timeline seconds, a new clip starts: time to connect it and queue it. */
 const SWAP_AHEAD = 0.35;
 
 /**
- * While the song plays: puts new drums in place of the ones playing, from the next step of the grid,
- * without stopping (`replaceClip`). Only when nothing but Drums and note tracks' clips differ from `before`, the
- * song as it was loaded; otherwise, or when the engine can't, it resolves false and the caller plays
- * again instead. Afterwards the engine holds an arrangement no key describes, so the next Play loads.
+ * While the song plays: puts new clips in place of the ones playing without stopping (`replaceClip`):
+ * new drums on a Drums track or new sound on a note track from the next step of the grid, and a take
+ * tuned again (a note changed in the Notes editor) from the top of the loop's next pass, or the next
+ * step when there's no loop. Only when nothing else differs from `before`, the song as it was loaded;
+ * otherwise, or when the engine can't, it resolves false and the caller plays again instead.
+ * Afterwards the engine holds an arrangement no key describes, so the next Play loads.
  */
-export async function swapDrums(engine: Engine, setup: PlaybackSetup, before: Song, loop: Section | null): Promise<boolean> {
+export async function swapClips(engine: Engine, setup: PlaybackSetup, before: Song, loop: Section | null): Promise<boolean> {
   const { song: s, storage } = setup;
   if (!storage) return false;
   const was = scheduleOf(before);
   const now = scheduleOf(s);
   if (was.length !== now.length) return false;
   const swapped: number[] = [];
+  let retuned = false;
   for (let i = 0; i < now.length; i++) {
     if (JSON.stringify(was[i]) === JSON.stringify(now[i])) continue;
-    if (!s.tracks.some((t) => t.id === now[i].trackId && (t.drums || t.notes))) return false;
-    swapped.push(i);
+    const track = s.tracks.find((t) => t.id === now[i].trackId);
+    if (track?.drums || track?.notes) swapped.push(i);
+    // A tuned take is the same clip playing another file: anything else changed on it needs a reload.
+    else if (track?.tune?.on && JSON.stringify({ ...was[i], file: '' }) === JSON.stringify({ ...now[i], file: '' })) {
+      swapped.push(i);
+      retuned = true;
+    } else return false;
   }
   if (swapped.length === 0) return true;
   try {
     const ahead = engine.position() + SWAP_AHEAD;
-    const at = ahead + untilNextStep(s, loop ? loopTime(ahead, loop).time : ahead);
+    const looped = loop && loopLength(loop) > 0 ? loop : null;
+    // A voice swapped mid-note can be heard: in a loop it changes over where every pass starts again anyway.
+    const at = retuned && looped ? nextPassStart(ahead, looped) : ahead + untilNextStep(s, looped ? loopTime(ahead, looped).time : ahead);
     const sound = soundOf(s, await duckLevels(s, storage), storage, setup.comparing);
-    const segments = await lateFor(sound.mix, withFades(loop && loopLength(loop) > 0 ? loopSegments(now, loop) : songSegments(now), now), now);
+    const segments = await lateFor(sound.mix, withFades(looped ? loopSegments(now, looped) : songSegments(now), now), now);
     for (const i of swapped) {
       const path = storage.library.path(s.id, now[i].file);
       await storage.ensureDownloaded(path);

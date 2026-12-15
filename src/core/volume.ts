@@ -152,6 +152,16 @@ export function trackGain(track: Track, tracks: readonly Track[]): number {
   return track.volume;
 }
 
+/**
+ * The tracks with only `trackId` heard: soloed, and it and the group it plays through unmuted, every
+ * other solo let go. What a note's loop in the Notes editor plays when it's on its own; nothing is saved.
+ */
+export function aloneTracks(tracks: readonly Track[], trackId: string): Track[] {
+  const track = tracks.find((t) => t.id === trackId);
+  const group = track ? groupOf(tracks, track) : null;
+  return tracks.map((t) => ({ ...t, solo: t.id === trackId, muted: t.id === trackId || t.id === group?.id ? false : t.muted }));
+}
+
 function soloed(track: Track, group: Track | null, tracks: readonly Track[]): boolean {
   if (track.solo || group?.solo) return true;
   return !!track.isGroup && tracks.some((t) => t.solo && groupOf(tracks, t)?.id === track.id);

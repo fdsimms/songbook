@@ -5,6 +5,10 @@ import {
   editOf,
   findNotes,
   noteAbout,
+  noteLoop,
+  noteLoopSide,
+  noteTone,
+  NOTE_LOOP_SHORTEST,
   notesKeyPart,
   noteTarget,
   parseTakeNotes,
@@ -328,5 +332,31 @@ describe('moving a note in time', () => {
     expect(parseTakeNotes({ a: { edits: [{ start: 1, end: 1.5, move: -0.05, lengthen: -3 }], splits: [] } })).toEqual({
       a: { edits: [{ start: 1, end: 1.5, to: null, drift: 0, vibrato: 2, move: -0.05, lengthen: -0.46 }], splits: [] },
     });
+  });
+});
+
+describe("a note's loop", () => {
+  it('goes round the note with as much of the song as asked on each side', () => {
+    expect(noteLoop(4, 5, 0)).toEqual({ start: 4, end: 5 });
+    expect(noteLoop(4, 5, 1)).toEqual({ start: 3, end: 6 });
+  });
+  it('widens a very short note evenly, so it is not a buzz', () => {
+    const loop = noteLoop(4, 4.1, 0);
+    expect(loop.end - loop.start).toBeCloseTo(NOTE_LOOP_SHORTEST);
+    expect((loop.start + loop.end) / 2).toBeCloseTo(4.05);
+  });
+  it('never starts before the song, keeping its length', () => {
+    expect(noteLoop(0.2, 1, 0.5)).toEqual({ start: 0, end: 1.8 });
+  });
+  it('reads how much goes round from the song, and just the note for none or a value not offered', () => {
+    expect(noteLoopSide({})).toBe(0);
+    expect(noteLoopSide({ noteLoop: 2 })).toBe(2);
+    expect(noteLoopSide({ noteLoop: 3 })).toBe(0);
+  });
+  it('plays a tone at the pitch asked', () => {
+    const tone = noteTone(41);
+    expect(tone.tones).toHaveLength(1);
+    expect(tone.tones[0].midi).toBe(41);
+    expect(tone.duration).toBeGreaterThan(tone.tones[0].length);
   });
 });

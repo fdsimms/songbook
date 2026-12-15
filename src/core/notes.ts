@@ -1,3 +1,5 @@
+import type { Sound } from './ear';
+import type { Loop } from './loop';
 import { IN_TUNE } from './tuner';
 import type { NoteEdit, Song, Take, TakeNotes, Track, TrackTune } from './types';
 
@@ -380,6 +382,34 @@ export function notesTakes(song: Pick<Song, 'takes'>, track: Pick<Track, 'clips'
 export function songTimeOf(track: Pick<Track, 'clips'>, takeId: string, from: number, to: number = from): number | null {
   const clip = track.clips.find((c) => c.takeId === takeId && (to > from ? from < c.offset + c.length && to > c.offset : from >= c.offset && from < c.offset + c.length));
   return clip ? clip.start + Math.max(from, clip.offset) - clip.offset : null;
+}
+
+// ==== Hearing a note ====
+
+/** How much of the song a note's loop plays on each side of it, in seconds: the choices offered, the first ("Just the note") when a song has none. */
+export const NOTE_LOOP_SIDES = [0, 0.5, 1, 2] as const;
+/** The shortest a note's loop goes round, so a very short note isn't a buzz: it's widened evenly to this. */
+export const NOTE_LOOP_SHORTEST = 0.3;
+
+/** How much a song's note loops play on each side of the note (`Song.noteLoop`). */
+export function noteLoopSide(song: Pick<Song, 'noteLoop'>): number {
+  return (NOTE_LOOP_SIDES as readonly number[]).includes(song.noteLoop ?? 0) ? (song.noteLoop ?? 0) : 0;
+}
+
+/**
+ * The stretch of the song a note's loop goes round: the note heard from `start` to `end` in the song,
+ * with `side` seconds either side, widened to `NOTE_LOOP_SHORTEST`, and never before the song's start.
+ */
+export function noteLoop(start: number, end: number, side: number): Loop {
+  const grow = Math.max(0, (NOTE_LOOP_SHORTEST - (end - start)) / 2);
+  const from = start - side - grow;
+  const to = end + side + grow;
+  return from < 0 ? { start: 0, end: to - from } : { start: from, end: to };
+}
+
+/** A plain tone at `midi`, to hear the pitch a note is tuned to (ear training's synth plays it). */
+export function noteTone(midi: number): Sound {
+  return { tones: [{ midi, at: 0, length: 1.2, level: 0.9 }], duration: 1.8 };
 }
 
 /** Which take a moment in the song plays on the track, and where in it; null where no clip plays. */

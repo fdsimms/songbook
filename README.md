@@ -140,7 +140,10 @@ synth.
   take out its drift, change its vibrato, start it earlier or later, make it longer or shorter, split
   it in two or join it back, or reset it; Undo in the editor takes back the last change. Show notes
   on the Tracks tab puts a row of the track's notes under it, in time with the others; tap it to
-  edit the note there.
+  edit the note there. Loop plays the picked note round and round, on its own or with the other
+  tracks, with up to 2 seconds of the song on each side (kept for each song); a change made while it
+  loops is heard from its next time around. Hear plays a plain tone at the note's pitch, and a line
+  across the notes shows where the song is while it plays.
 - **Plugins**: put a track through effect plugins from other apps (Audio Units, the kind GarageBand
   lists), such as an amp sim for a guitar recorded clean from an interface. A new one plays after the
   plugins already there and before the track's own EQ and the rest, and the Order list moves it.
