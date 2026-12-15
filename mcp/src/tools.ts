@@ -1,4 +1,6 @@
 import { checkSong } from './check';
+import { describeMix } from './mix';
+import { lookUp } from './mixGuide';
 import { keyTonic } from '../../src/core/chords';
 import type { Library } from '../../src/core/library';
 import { editScrap } from '../../src/core/scraps';
@@ -131,6 +133,26 @@ export const TOOLS: Tool[] = [
         otherVersionsOfLines: s.alternates?.length ?? 0,
         updatedAt: s.updatedAt,
       };
+    },
+  },
+  {
+    name: 'get_mix',
+    description:
+      "How a song is mixed, in the words its screens use: each track in the order the Tracks tab lists them, with its volume, left and right, sends to the song reverb and song echo, the effects that are on (in the order they play, with their settings), lines over the song, ducking, clean up and pitch correction; then the song reverb, song echo, the whole mix and the mix versions. For teaching: explain what is set and how the person could change it on the phone. It can't hear the audio, and nothing here changes the mix.",
+    write: false,
+    input: { id: { kind: 'id', description: 'The song id from list_songs.' } },
+    async run({ library }, { id }) {
+      return describeMix(await loadOrThrow(library, id));
+    },
+  },
+  {
+    name: 'mixing_guide',
+    description:
+      "Tinpan's mixing controls by the names its screens give them, where each one is, and what it does, plus sounds someone might want (\"the vocal is buried\", \"muddy\", \"wider\", \"more space\") with the controls that get there and what to listen for. Pass what they said they want, or a control's name; with nothing passed it lists every goal and control. Use only these names and places when telling someone where to find something.",
+    write: false,
+    input: { about: { kind: 'query', description: 'What they want the mix to sound like, in their words, or the name of a control.', optional: true } },
+    async run(_ctx, { about }) {
+      return lookUp(str(about));
     },
   },
   {

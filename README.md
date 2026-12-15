@@ -305,6 +305,13 @@ chorus that differs from its repeat by a letter, a line missing its chords), and
 key, tempo, capo, take names and notes, the to-work-on list, scrap tags). It never writes or suggests
 lyrics, chords or musical ideas, and no tool can.
 
+It can also help you learn to mix. Tell Claude how you want a song to sound ("the vocal is buried",
+"I want it wider") and it reads how the song is mixed now (`get_mix`) and looks the goal up in a
+guide to Tinpan's own controls (`mixing_guide`). Then it explains what's going on and which controls
+get you there, by the names they have in the app and where to find them. You make the changes on the
+phone: no tool can change the mix. It can't hear the audio either, only see what's set, so Check the
+mix on the Tracks tab is still the way to measure it.
+
 ```bash
 npm install --prefix mcp
 claude mcp add tinpan -- /path/to/songbook/mcp/node_modules/.bin/tsx /path/to/songbook/mcp/src/server.ts

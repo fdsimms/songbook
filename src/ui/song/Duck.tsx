@@ -12,7 +12,7 @@ import { size, space, useColors, weight } from '../theme';
 import { lineY } from './OverTheSong';
 
 /**
- * Turning a track down under another, in its panel on Layers under Volume (src/core/duck.ts): the
+ * Turning a track down under another, in its panel on Layers under Advanced (src/core/duck.ts): the
  * switch, which track it goes under, and by how much. Not shown in a song with no other track.
  */
 export function DuckControls({ song, track, edit, disabled }: { song: Song; track: Track; edit: (changes: { duck: TrackDuck }) => void; disabled: boolean }) {
