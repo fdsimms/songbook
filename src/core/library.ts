@@ -1,5 +1,6 @@
 import { ALBUMS, mergeAlbum, parseAlbum, serializeAlbum } from './album';
 import { EAR_FILE, EAR_FOLDER, NO_PROGRESS, mergeProgress, parseProgress, serializeProgress, type EarProgress } from './ear';
+import { LYRICS_FOLDER, dueVersion, lyricsVersionFile, parseVersion, serializeVersion, thinVersions, type LyricsVersion } from './lyricsHistory';
 import { mergeConflict, mergeSong } from './merge';
 import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
@@ -22,6 +23,7 @@ import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types'
  *
  *     <songs>/<id>/song.json       the Song
  *     <songs>/<id>/audio/<take>.m4a  one file per take
+ *     <songs>/<id>/lyrics/<day>.json  the lyrics as they were before that day's first edit (src/core/lyricsHistory.ts)
  *     <songs>/<id>/deleted/<take>.m4a  a deleted take's file, until it's put back or 30 days pass
  *     <songs>/<id>/drums/<key>.m4a  what a Drums track made from its beats (src/core/drums.ts)
  *     <songs>/<id>/tuned/<key>.m4a  a take tuned by a track's pitch correction (src/core/tune.ts)
@@ -323,7 +325,42 @@ export class Library {
       await this.files.makeDir(dir);
     }
     await this.files.writeText(path, serializeSong(toWrite));
+    if (base) await this.keepLyrics(song.id, base, toWrite);
     return toWrite;
+  }
+
+  /** The kept earlier versions of the song's lyrics, newest first. A file that can't be read is left out. */
+  async lyricsVersions(songId: string): Promise<LyricsVersion[]> {
+    const dir = join(this.folder(songId), LYRICS_FOLDER);
+    const found: LyricsVersion[] = [];
+    for (const name of await this.files.list(dir)) {
+      if (!name.endsWith('.json')) continue;
+      const text = await this.files.readText(join(dir, name));
+      const version = text === null ? null : parseVersion(text);
+      if (version) found.push(version);
+    }
+    return thinVersions(found, new Date(), Infinity);
+  }
+
+  /**
+   * Keeps the lyrics as they were before this save when it is the day's first change to them
+   * (`dueVersion`), and thins the oldest copies past the cap. Never fails the save: a copy that can't
+   * be written is one the next edit tries again.
+   */
+  private async keepLyrics(songId: string, before: Song, after: Song): Promise<void> {
+    if (before.lyrics === after.lyrics) return;
+    try {
+      const now = new Date();
+      const versions = await this.lyricsVersions(songId);
+      const due = dueVersion(versions, before, after, now);
+      if (!due) return;
+      await this.files.makeDir(join(this.folder(songId), LYRICS_FOLDER));
+      await this.files.writeText(this.path(songId, lyricsVersionFile(due.id)), serializeVersion(due));
+      const keep = new Set(thinVersions([...versions, due], now).map((v) => v.id));
+      for (const v of versions) if (!keep.has(v.id)) await this.files.remove(this.path(songId, lyricsVersionFile(v.id)));
+    } catch {
+      // The song itself is saved; a copy of its old lyrics is only a convenience.
+    }
   }
 
   /**
