@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { meterFill, meterOver, nextMeter, OVER_HOLD, PEAK_HOLD, SILENT_METER, squeezeFill, squeezeLabel, squeezeOf } from '../../src/core/meters';
+import { meterFill, meterOver, nextMeter, OVER_HOLD, PEAK_FALL, PEAK_HOLD, SILENT_METER, squeezeFill, squeezeLabel, squeezeOf } from '../../src/core/meters';
 
 describe('meterFill', () => {
   it('is the square root of the level, held to the bar', () => {
@@ -11,13 +11,32 @@ describe('meterFill', () => {
 });
 
 describe('nextMeter', () => {
-  it('holds the peak mark, then follows the level down', () => {
+  it('holds the peak mark, then lets it fall slowly', () => {
     let m = nextMeter(SILENT_METER, 0.8, 10);
     expect(m).toMatchObject({ level: 0.8, peak: 0.8, peakAt: 10 });
     m = nextMeter(m, 0.3, 10 + PEAK_HOLD - 0.1);
     expect(m).toMatchObject({ level: 0.3, peak: 0.8, peakAt: 10 });
     m = nextMeter(m, 0.2, 10 + PEAK_HOLD + 0.1);
-    expect(m).toMatchObject({ level: 0.2, peak: 0.2 });
+    expect(m.level).toBe(0.2);
+    expect(m.peak).toBeCloseTo((Math.sqrt(0.8) - PEAK_FALL * 0.2) ** 2);
+    expect(m.peak).toBeGreaterThan(0.2);
+  });
+
+  it('keeps falling until the level catches it, and no lower', () => {
+    let m = nextMeter(SILENT_METER, 0.8, 0);
+    let t = PEAK_HOLD;
+    let last = m.peak;
+    for (let i = 0; i < 100; i++) {
+      t += 0.05;
+      m = nextMeter(m, 0.2, t);
+      expect(m.peak).toBeLessThanOrEqual(last);
+      expect(m.peak).toBeGreaterThanOrEqual(0.2);
+      last = m.peak;
+    }
+    expect(m.peak).toBe(0.2);
+    // A louder report mid-fall takes the mark straight up again, and its hold starts over.
+    m = nextMeter(nextMeter(nextMeter(SILENT_METER, 0.8, 0), 0.1, 2), 0.5, 2.05);
+    expect(m.peak).toBeCloseTo(Math.max(0.5, (Math.sqrt(0.8) - PEAK_FALL * 0.5) ** 2));
   });
 
   it('moves the peak mark up at once', () => {
