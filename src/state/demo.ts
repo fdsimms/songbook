@@ -80,6 +80,8 @@ export function demoSong(now: Date): Song {
       { ...take('harm3', 'Chorus, pass 3', CHORUS.end - CHORUS.start), loop: { id: 'demo-loop', pass: 3, at: 0 } },
       // A synth version of the guitar (src/core/synth.ts), in Layers alongside it.
       take('synth', 'Synth of Guitar, verse and chorus', 48),
+      // A reversed version of the melody idea's clip (src/core/reverse.ts), as "Make a reversed version" in Layers adds it.
+      { ...take('vox-reversed', 'Melody idea (reversed)', 30), note: 'Made from Melody idea, played backward.' },
       // A finished song to compare the mix with (src/core/reference.ts), on a reference track below.
       { ...take('harbor', 'Harbor Lights', 214), reference: true as const },
     ],

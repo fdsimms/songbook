@@ -5,7 +5,7 @@
  * bar under the screens, the take's own row and the Activity screen.
  */
 
-export type JobKind = 'synth' | 'pad' | 'tune' | 'clean' | 'louder' | 'writeDown' | 'shareMix' | 'shareClip' | 'shareTracks' | 'merge' | 'mixCheck' | 'cleanTrack' | 'tuneTrack' | 'drums';
+export type JobKind = 'synth' | 'pad' | 'tune' | 'clean' | 'louder' | 'reverse' | 'writeDown' | 'shareMix' | 'shareClip' | 'shareTracks' | 'merge' | 'mixCheck' | 'cleanTrack' | 'tuneTrack' | 'drums';
 
 export interface Job {
   id: string;
@@ -40,6 +40,7 @@ const MAKING: Record<JobKind, string> = {
   tune: 'Making the tuned version',
   clean: 'Making the cleaned version',
   louder: 'Making the louder version',
+  reverse: 'Making the reversed version',
   writeDown: 'Writing down the words',
   shareMix: 'Making the mix',
   shareClip: 'Making the section clip',
@@ -57,6 +58,7 @@ const READY: Record<JobKind, string> = {
   tune: 'Tuned version is ready',
   clean: 'Cleaned version is ready',
   louder: 'Louder version is ready',
+  reverse: 'Reversed version is ready',
   writeDown: 'Words are written down',
   shareMix: 'Mix is ready',
   shareClip: 'Section clip is ready',
@@ -74,6 +76,7 @@ const COULDNT: Record<JobKind, string> = {
   tune: "Couldn't make the tuned version",
   clean: "Couldn't make the cleaned version",
   louder: "Couldn't make the louder version",
+  reverse: "Couldn't make the reversed version",
   writeDown: "Couldn't write down the words",
   shareMix: "Couldn't make the mix",
   shareClip: "Couldn't make the section clip",
@@ -157,7 +160,7 @@ export function agoText(at: number, now: number): string {
   return days === 1 ? '1 day ago' : `${days} days ago`;
 }
 
-const KINDS: readonly JobKind[] = ['synth', 'pad', 'tune', 'clean', 'louder', 'writeDown', 'shareMix', 'shareClip', 'shareTracks', 'merge', 'mixCheck', 'cleanTrack', 'tuneTrack', 'drums'];
+const KINDS: readonly JobKind[] = ['synth', 'pad', 'tune', 'clean', 'louder', 'reverse', 'writeDown', 'shareMix', 'shareClip', 'shareTracks', 'merge', 'mixCheck', 'cleanTrack', 'tuneTrack', 'drums'];
 
 /** What is kept on the phone: only what finished or failed. Work that was running when the app closed is gone. */
 export function serializeJobs(jobs: readonly Job[]): string {
