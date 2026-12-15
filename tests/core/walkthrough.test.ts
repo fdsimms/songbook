@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, parseSettings } from '../../src/core/library';
 import { WALKTHROUGH_STEPS, shouldShowWalkthrough, stepAt, stepCount } from '../../src/core/walkthrough';
 
-const first = { seen: false, listed: true, songCount: 0, web: false };
+const first = { seen: false, listed: true, web: false };
 
 describe('walkthrough steps', () => {
   it('goes from an idea to a shared mix, in order', () => {
@@ -35,7 +35,7 @@ describe('walkthrough steps', () => {
 });
 
 describe('shouldShowWalkthrough', () => {
-  it('opens on a first launch with no songs', () => {
+  it('opens on a first launch', () => {
     expect(shouldShowWalkthrough(first)).toBe(true);
   });
   it('does not open again once seen', () => {
@@ -44,9 +44,7 @@ describe('shouldShowWalkthrough', () => {
   it('waits until the song list has been read', () => {
     expect(shouldShowWalkthrough({ ...first, listed: false })).toBe(false);
   });
-  it('leaves alone someone who already has songs', () => {
-    expect(shouldShowWalkthrough({ ...first, songCount: 3 })).toBe(false);
-  });
+
   it('never opens by itself in the web preview', () => {
     expect(shouldShowWalkthrough({ ...first, web: true })).toBe(false);
   });

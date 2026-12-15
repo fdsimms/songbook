@@ -2,7 +2,7 @@ import { requireNativeView, requireOptionalNativeModule } from 'expo';
 import type { ComponentType } from 'react';
 import type { ViewProps } from 'react-native';
 import type { NativeEffectLines, NativeEffects } from '../../src/core/effects';
-import type { InputInfo, NativeInputOptions } from '../../src/core/recordingInput';
+import type { InputGroup, InputInfo, NativeInputOptions, RecordedInput } from '../../src/core/recordingInput';
 import type { MasterPlan, MixMeasure } from '../../src/core/mixdown';
 import type { NativePlugin, PluginInfo } from '../../src/core/plugins';
 import type { NativeSongReverb } from '../../src/core/songReverb';
@@ -130,6 +130,19 @@ export interface FinishedRecording extends RouteReport {
   duration: number;
   /** The timeline time the first recorded sample arrived, before the delay is taken off. */
   firstSampleAt: number;
+  /**
+   * Every file of a recording of several inputs (`recordInputs`), the first being `path`, all with the
+   * same `duration` and `firstSampleAt`. Absent for a recording of the one input the phone gave.
+   */
+  inputs?: RecordedInput[];
+}
+
+/** What `recordInputs` started: the files being written, and which inputs went to each. */
+export interface StartedRecording {
+  /** The first file, the one a note of where the recording is headed is kept beside. */
+  path: string;
+  /** What the engine recorded, one entry per file: empty when it fell back to the one input the phone gives (the interface sent fewer inputs than asked for, or no float samples). */
+  inputs: InputGroup[];
 }
 
 export interface SongAudioNative {
@@ -156,6 +169,14 @@ export interface SongAudioNative {
    * src/core/recovery.ts), so a note of where it is headed can be kept beside it.
    */
   record(startAt: number, clicks: NativeClick[], monitor: boolean, segments: NativeSegment[], monitorTrack: string): Promise<string>;
+  /**
+   * `record` for several inputs of an audio interface at once: one file per entry of `inputs` (each one
+   * input, or two next to each other as a stereo file, counted from 0), written as it goes like the
+   * single one, all sharing the same first-sample time. Entries the interface can't send are left out,
+   * and it records the one input the phone gives when none can be (see `StartedRecording.inputs`).
+   * `monitor` hears the interface's first two inputs.
+   */
+  recordInputs(startAt: number, clicks: NativeClick[], monitor: boolean, segments: NativeSegment[], monitorTrack: string, inputs: InputGroup[]): Promise<StartedRecording>;
   /** Copies part of an audio file to a new temporary file in the same format; returns its path. */
   extract(path: string, from: number, length: number): Promise<string>;
   /** The section the next play or record loops round (start and length in seconds), so filter sweeps follow song time; 0 long for none. */
@@ -264,6 +285,8 @@ export interface SongAudioNative {
   peaks(path: string, bucket: number): Promise<number[]>;
   route(): RouteReport;
   addListener(event: 'onLevel', listener: (e: { level: number }) => void): { remove(): void };
+  /** While recording several inputs: each input's loudest sample since the last report, 0 to 1, in the order of `StartedRecording.inputs`. */
+  addListener(event: 'onInputLevels', listener: (e: { levels: number[] }) => void): { remove(): void };
   addListener(event: 'onMeters', listener: (e: MetersEvent) => void): { remove(): void };
   addListener(event: 'onStopped', listener: (e: { reason: StopReason }) => void): { remove(): void };
   addListener(event: 'onSamples', listener: (e: { samples: number[]; rate: number }) => void): { remove(): void };

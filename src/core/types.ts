@@ -17,6 +17,7 @@ import type { SongColorKey } from './songColor';
 
 import type { ChordView } from './chords';
 import type { MixLoudness, StemSound } from './mixdown';
+import type { SynthVoice } from './synth';
 
 export type SongStatus = 'idea' | 'writing' | 'demo' | 'done';
 
@@ -47,7 +48,7 @@ export interface Take {
    * out of Share mix and Merge tracks. Absent is a take of the person's own.
    */
   reference?: true;
-  /** Made by a Drums track from its beats (src/core/drums.ts), and made again when they change: not listed in Takes. Absent is a recording. */
+  /** Made by a Drums track from its beats (src/core/drums.ts) or a note track from its notes (src/core/noteSound.ts), and made again when they change: not listed in Takes. Absent is a recording. */
   drums?: true;
 }
 
@@ -265,6 +266,8 @@ export interface Note {
 export interface NoteTrack {
   /** By start, then pitch, as every edit leaves them. */
   notes: Note[];
+  /** The synth sound the notes play on (src/core/synth.ts). Absent is `DEFAULT_NOTE_VOICE`, so a file from before there was a choice reads the same. */
+  voice?: SynthVoice;
 }
 
 /** The sounds a Drums track plays, in the order the step editor lists them (src/core/drums.ts). */
@@ -653,6 +656,8 @@ export interface Settings {
   rawInput: boolean;
   /** The level set for each microphone, 0 to 1, by its id; one not listed keeps the phone's own. */
   inputGains: Record<string, number>;
+  /** The inputs of each audio interface recorded together, by its id, each onto its own track (src/core/recordingInput.ts `InputGroup`). None listed records the one input the phone gives. */
+  armedInputs: Record<string, number[][]>;
   /** Show how many syllables each line of lyrics has (src/core/words.ts). */
   syllables: boolean;
   /** Show which syllables of each line are stressed (src/core/words.ts `lineStresses`). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leftRecordings, noteFileOf, parseNote, recoveredFile, serializeNote, strayOffer, whereLeft } from '../../src/core/recovery';
+import { inputFileSuffix, inputsOfFile, leftRecordings, noteFileOf, parseNote, recoveredFile, recoveredTakeName, serializeNote, strayOffer, whereLeft } from '../../src/core/recovery';
 
 const NOW = new Date(2026, 11, 3, 10, 0);
 
@@ -36,7 +36,7 @@ describe('which files left in the temporary folder are recordings to keep', () =
 
   it('keeps the .caf over an .m4a the conversion may not have finished', () => {
     const { recordings } = leftRecordings(['take-A.m4a', 'take-A.caf']);
-    expect(recordings).toEqual([{ audio: 'take-A.caf', superseded: ['take-A.m4a'], note: null }]);
+    expect(recordings).toEqual([{ audio: 'take-A.caf', superseded: ['take-A.m4a'], note: null, recording: 'take-A' }]);
   });
 
   it('lists a note with no recording as one to delete', () => {
@@ -64,5 +64,45 @@ describe('what the song screen offers', () => {
   it('keeps the usual wording for other files, mixed in or alone', () => {
     expect(strayOffer(['audio/x.m4a']).text).toBe("1 recording in this song's folder isn't in its list.");
     expect(strayOffer([recoveredFile('a', 'caf'), 'audio/x.m4a']).text).toBe("2 recordings in this song's folder aren't in its list.");
+  });
+});
+
+describe('a recording of several inputs', () => {
+  it('names each file for the inputs it holds, counted from 1', () => {
+    expect(inputFileSuffix([])).toBe('');
+    expect(inputFileSuffix([2])).toBe('-ch3');
+    expect(inputFileSuffix([0, 1])).toBe('-ch1-2');
+    expect(inputsOfFile('take-AB12-CD-ch3.caf')).toEqual([2]);
+    expect(inputsOfFile('take-AB12-CD-ch1-2.m4a')).toEqual([0, 1]);
+    expect(inputsOfFile('take-AB12-CD.caf')).toEqual([]);
+    expect(inputsOfFile('audio/recovered-x-ch4.caf')).toEqual([3]);
+  });
+
+  it('keeps one note for all its files, named after the recording', () => {
+    expect(noteFileOf('/tmp/take-A-1-ch3.caf')).toBe('/tmp/take-A-1.json');
+    expect(noteFileOf('/tmp/take-A-1-ch1-2.m4a')).toBe('/tmp/take-A-1.json');
+    expect(noteFileOf('/tmp/take-A-1.caf')).toBe('/tmp/take-A-1.json');
+  });
+
+  it('gives every file the recording’s note, and keeps the note for each', () => {
+    const { recordings, strayNotes } = leftRecordings(['take-A-ch1.caf', 'take-A-ch2.caf', 'take-A-ch3-4.m4a', 'take-A.json']);
+    expect(recordings.map((r) => [r.audio, r.note, r.recording])).toEqual([
+      ['take-A-ch1.caf', 'take-A.json', 'take-A'],
+      ['take-A-ch2.caf', 'take-A.json', 'take-A'],
+      ['take-A-ch3-4.m4a', 'take-A.json', 'take-A'],
+    ]);
+    expect(strayNotes).toEqual([]);
+  });
+
+  it('is a note to delete when none of its files is left', () => {
+    expect(leftRecordings(['take-A.json']).strayNotes).toEqual(['take-A.json']);
+  });
+
+  it('comes back as a take per input, named for it', () => {
+    expect(recoveredFile('x', 'caf', [2])).toBe('audio/recovered-x-ch3.caf');
+    expect(recoveredTakeName('audio/recovered-x-ch3.caf')).toBe('Recovered take, Input 3');
+    expect(recoveredTakeName('audio/recovered-x-ch1-2.caf')).toBe('Recovered take, Inputs 1 and 2');
+    expect(recoveredTakeName('audio/recovered-x.caf')).toBe('Recovered take');
+    expect(strayOffer([recoveredFile('x', 'caf', [0]), recoveredFile('x', 'caf', [1])]).text).toBe('The app closed while you were recording, but 2 recordings were kept.');
   });
 });

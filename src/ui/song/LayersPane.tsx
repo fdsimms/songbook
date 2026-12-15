@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addSection, newSection } from '../../core/loop';
 import { newDrumTrack } from '../../core/drums';
 import { DrumBeats } from './DrumBeats';
+import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
 import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
@@ -519,8 +520,8 @@ export function LayersPane({
                           dim={track.muted || (song.tracks.some((t) => t.solo) && !track.solo)}
                           selected={selection?.kind === 'clip' && selection.id === clip.id}
                           storage={storage}
-                          // A Drums track's clip is made from its beats, so a tap opens the beats instead.
-                          onPress={() => !recording && setSelection(track.drums ? { kind: 'track', id: track.id } : { kind: 'clip', id: clip.id })}
+                          // A Drums or note track's clip is made from its beats or notes, so a tap opens the track instead.
+                          onPress={() => !recording && setSelection(track.drums || track.notes ? { kind: 'track', id: track.id } : { kind: 'clip', id: clip.id })}
                           // Not moved or trimmed while playing: the engine only hears the change at the next Play.
                           locked={running}
                           snapBpm={settings.snapToGrid ? song.bpm : null}
@@ -609,6 +610,7 @@ export function LayersPane({
                 disabled={running}
               />
             ) : null}
+            {selectedTrack.notes ? <NoteVoice song={song} track={selectedTrack} change={change} disabled={running} /> : null}
             <TrackPanel
               key={selectedTrack.id}
               song={song}
@@ -749,26 +751,24 @@ function TrackHeader({
           </Pressable>
           <View style={{ flexDirection: 'row' }}>
             <LaneToggle
-              icon={track.muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'}
+              letter="M"
               label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
               on={track.muted}
               onColor={c.danger}
               onBackground={c.fill}
               onPress={onMute}
-              fallback={track.muted ? '🔇' : '🔈'}
               width={25}
             />
             <LaneToggle
-              icon="headphones"
+              letter="S"
               label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
               on={track.solo}
               onColor={c.accent}
               onBackground={c.accentSoft}
               onPress={onSolo}
-              fallback="🎧"
               width={25}
             />
-            {track.reference || track.drums || track.isGroup ? null : (
+            {track.reference || track.drums || track.notes || track.isGroup ? null : (
               <LaneToggle
                 icon={armed ? 'record.circle.fill' : 'record.circle'}
                 label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
@@ -809,26 +809,24 @@ function TrackHeader({
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <LaneToggle
-            icon={track.muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'}
+            letter="M"
             label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
             on={track.muted}
             onColor={c.danger}
             onBackground={c.fill}
             onPress={onMute}
-            fallback={track.muted ? '🔇' : '🔈'}
           />
           <LaneToggle
-            icon="headphones"
+            letter="S"
             label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
             on={track.solo}
             onColor={c.accent}
             onBackground={c.accentSoft}
             onPress={onSolo}
-            fallback="🎧"
           />
           {/* Nothing is recorded onto a reference: Share mix leaves it out, and a recording there would go with it. Nor onto
-              Drums, whose clip is made again from the beats, nor a group, which plays only its tracks. */}
-          {track.reference || track.drums || track.isGroup ? null : (
+              Drums or a note track, whose clip is made again from the beats or notes, nor a group, which plays only its tracks. */}
+          {track.reference || track.drums || track.notes || track.isGroup ? null : (
             <LaneToggle
               icon={armed ? 'record.circle.fill' : 'record.circle'}
               label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
@@ -870,29 +868,31 @@ function NewTrackHeader({ armed, disabled, onArm }: { armed: boolean; disabled: 
   );
 }
 
-/** A track's mute, solo or record button: a quiet icon when off, tinted with its color when on. */
+/**
+ * A track header's switch: mute and solo as the letters M and S, the way other DAWs label them (a
+ * headphone for solo reads as hearing the track in headphones, which Hear yourself does), and record
+ * as its red circle. A letter sits in an outlined box while off, so it still reads as a button.
+ */
 function LaneToggle({
-  icon,
   label,
   on,
   onColor,
   onBackground,
   onPress,
   disabled,
-  fallback,
   width = 34,
-}: {
-  icon: SFSymbol;
+  ...face
+}: ({ letter: string } | { icon: SFSymbol; fallback: string }) & {
   label: string;
   on: boolean;
   onColor: string;
   onBackground: string;
   onPress: () => void;
   disabled?: boolean;
-  fallback: string;
   width?: number;
 }) {
   const c = useColors();
+  const letter = 'letter' in face ? face.letter : null;
   return (
     <Pressable
       accessibilityRole="switch"
@@ -911,10 +911,16 @@ function LaneToggle({
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: on ? onBackground : pressed ? c.fill : 'transparent',
+        borderWidth: letter ? 1 : 0,
+        borderColor: on ? onBackground : c.border,
         opacity: disabled ? 0.35 : 1,
       })}
     >
-      <Icon name={icon} color={on ? onColor : c.inkFaint} size={15} fallback={fallback} />
+      {'letter' in face ? (
+        <Text style={{ color: on ? onColor : c.inkSoft, fontSize: size.small, fontWeight: weight.bold }}>{face.letter}</Text>
+      ) : (
+        <Icon name={face.icon} color={on ? onColor : c.inkFaint} size={15} fallback={face.fallback} />
+      )}
     </Pressable>
   );
 }

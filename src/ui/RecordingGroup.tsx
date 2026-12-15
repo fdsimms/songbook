@@ -7,6 +7,7 @@ import { useApp } from '../state/AppState';
 import { demoInputs } from '../state/demo';
 import { clampTyped } from '../core/typedValue';
 import { Group, Icon, Row, Slider, Switch, tap } from './kit';
+import { InterfaceInputs } from './InterfaceInputs';
 import { TypedValue } from './TypedValue';
 import { size, space, useColors } from './theme';
 
@@ -35,6 +36,7 @@ export function RecordingGroup() {
   const inset = { paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.xs };
 
   return (
+    <>
     <Group
       title="Recording"
       footer={
@@ -122,5 +124,7 @@ export function RecordingGroup() {
         </View>
       ) : null}
     </Group>
+      <InterfaceInputs input={inUse} />
+    </>
   );
 }

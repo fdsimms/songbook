@@ -7,7 +7,7 @@ import { addTake, clipsUsingTake, editTake, takeToNewTrack } from '../../core/so
 import { daysLeft, deleteTakes, expiredTakes, forgetDeleted, restoreTake } from '../../core/trash';
 import { newId } from '../../core/id';
 import { shortDateTime } from '../../core/dates';
-import { strayOffer } from '../../core/recovery';
+import { recoveredTakeName, strayOffer } from '../../core/recovery';
 import { compareChoices, switchPosition } from '../../core/compare';
 import { errorDetail } from '../../core/failure';
 import { loudPlaces } from '../../core/levels';
@@ -23,7 +23,9 @@ import type { Transport } from '../../state/useTransport';
 import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButton, Label } from '../kit';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
+import { InputMeters } from './InputMeters';
 import { TakeMarks } from './TakeMarks';
+import { NotesFromTake } from './NotesFromTake';
 import { SynthVersion } from './SynthVersion';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { jobTitle, runningOnTake } from '../../core/jobs';
@@ -169,7 +171,7 @@ export function TakesPane({
       try {
         await storage.ensureDownloaded(path);
         const duration = await engine.duration(path);
-        found.push({ id: newId(now), file, name: 'Recovered take', duration, recordedAt: now.toISOString(), starred: false, note: '' });
+        found.push({ id: newId(now), file, name: recoveredTakeName(file), duration, recordedAt: now.toISOString(), starred: false, note: '' });
       } catch {
         // Unreadable: leave it in the folder.
       }
@@ -508,6 +510,7 @@ function TakeRow({
             </View>
           ) : null}
           <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} tab="takes" />
+          <NotesFromTake song={song} take={take} storage={storage} change={change} disabled={disabled} tab="takes" />
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button title="Add to a track" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
             <Button
@@ -688,14 +691,18 @@ export function MarkButton({ transport }: { transport: Transport }) {
  * The microphone's level, so a too-quiet or clipping take shows while it records. Once the recording
  * has been too loud anywhere (`tooLoud`), a line under it says so until the recording stops.
  */
-export function Meter({ level, tooLoud }: { level: number; tooLoud: boolean }) {
+export function Meter({ level, tooLoud, inputs }: { level: number; tooLoud: boolean; inputs?: { label: string; short: string; level: number }[] }) {
   const c = useColors();
   const shown = Math.min(1, Math.sqrt(level));
   return (
     <View style={{ alignItems: 'center', gap: space.xs }}>
-      <View style={{ width: 200, height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: 'hidden' }}>
-        <View style={{ width: `${shown * 100}%`, height: 6, backgroundColor: level > 0.95 ? c.record : c.accent }} />
-      </View>
+      {inputs && inputs.length > 0 ? (
+        <InputMeters meters={inputs} />
+      ) : (
+        <View style={{ width: 200, height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: 'hidden' }}>
+          <View style={{ width: `${shown * 100}%`, height: 6, backgroundColor: level > 0.95 ? c.record : c.accent }} />
+        </View>
+      )}
       {tooLoud ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.lg }}>
           <Icon name="exclamationmark.triangle.fill" color={c.record} size={13} fallback="!" />
