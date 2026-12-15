@@ -301,7 +301,8 @@ function BarButton({ title, icon, fallback, record, onPress, disabled, style }: 
         style,
       ]}
     >
-      {record ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={16} fallback={fallback} /> : null}
+      {/* The label is mostly lowercase, so its visual middle is the middle of the x-height, which sits below the line box's center; the marginTop lowers the dot to match. */}
+      {record ? <View style={{ width: 10, height: 10, borderRadius: 5, marginTop: 2, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={16} fallback={fallback} /> : null}
       <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, color: record ? c.bg : c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{title}</Text>
     </Pressable>
   );
