@@ -66,8 +66,12 @@ export function CleanControls({
 }
 
 /** The file a track's hum is listened for in: the take its first clip plays. */
+function firstTakeOf(song: Song, track: Track): Take | undefined {
+  return track.clips.length > 0 ? song.takes.find((t) => t.id === track.clips[0].takeId) : undefined;
+}
+
 function firstTakePath(song: Song, track: Track, storage: Storage | null): string | null {
-  const take = track.clips.length > 0 ? song.takes.find((t) => t.id === track.clips[0].takeId) : undefined;
+  const take = firstTakeOf(song, track);
   return take && storage ? storage.library.path(song.id, take.file) : null;
 }
 
@@ -77,6 +81,7 @@ export function TrackCleanUp({ song, track, storage, disabled, onChange }: { son
   // The first take is listened to for a hum. While hiss is being taken out, so is every take the track
   // plays, for the ones with no quiet moment to learn it from: their hiss stays, and this says so.
   const first = firstTakePath(song, track, storage);
+  const firstTake = firstTakeOf(song, track);
   const cleaning = track.clean?.on && track.clean.hiss > 0 && storage ? cleanWork(song, track).map(({ take }) => ({ name: take.name, path: storage.library.path(song.id, take.file) })) : [];
   const heard = useHeard([...new Set([...(first ? [first] : []), ...cleaning.map((t) => t.path)])], storage);
   const found = first ? heard.get(first)?.hum : undefined;
@@ -87,7 +92,7 @@ export function TrackCleanUp({ song, track, storage, disabled, onChange }: { son
   return (
     <Effect title="Clean up" about={CLEAN_ABOUT} on={clean.on} onToggle={(on) => onChange({ ...clean, on })}>
       <CleanControls settings={clean} found={found} hissLeft={hissLeft} onChange={(s) => onChange({ ...s, on: clean.on })} />
-      <CleanPreview path={first} name={track.name} settings={clean} storage={storage} disabled={disabled} />
+      <CleanPreview path={first} name={track.name} settings={clean} storage={storage} disabled={disabled} refusal={firstTake ? cleanRefusal(firstTake) : null} />
       <Body soft>
         Everything on {track.name} is cleaned, new recordings too. It's made again in the background when you change these. Turn it off to hear it as recorded.
       </Body>
@@ -149,7 +154,7 @@ export function CleanedVersionForm({
     <View style={{ gap: space.md }}>
       <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Cleaned version</Text>
       <CleanControls settings={settings} found={found} hissLeft={hissLeft} onChange={(s) => onChange(s, humSet || s.hum !== settings.hum)} />
-      <CleanPreview path={path} name={take.name} settings={settings} storage={storage} disabled={disabled} />
+      <CleanPreview path={path} name={take.name} settings={settings} storage={storage} disabled={disabled} refusal={cleanRefusal(take)} />
       {refusal ? <Body soft>{refusal}</Body> : null}
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { JOIN_FADE, joinPreview, loudestStretch, previewPlan, quietStretch } from '../../src/core/cleanPreview';
+import { JOIN_FADE, fadedExcerpt, loudestStretch, passPosition, previewSegments } from '../../src/core/cleanPreview';
 
 const RATE = 1000;
 const tone = (seconds: number, level: number) => Float32Array.from({ length: Math.round(seconds * RATE) }, (_, i) => level * Math.sin(i / 3));
@@ -24,51 +24,36 @@ describe('loudestStretch', () => {
   });
 });
 
-describe('quietStretch', () => {
-  it('takes the middle of the longest moment, no more than asked', () => {
-    expect(quietStretch([{ from: 0, to: 0.5 }, { from: 10, to: 14 }], 1)).toEqual({ from: 11.5, to: 12.5 });
+describe('previewSegments', () => {
+  it('plays the excerpt end to end, pass after pass, with no gap', () => {
+    const segments = previewSegments(5);
+    expect(segments.length).toBeGreaterThanOrEqual(2);
+    segments.forEach((s, i) => expect(s).toEqual({ clip: 0, at: i * 5, offset: 0, length: 5 }));
   });
 
-  it('takes a short moment whole', () => {
-    expect(quietStretch([{ from: 2, to: 2.5 }], 1)).toEqual({ from: 2, to: 2.5 });
-  });
-
-  it('ignores moments too short to learn from, and is null with none', () => {
-    expect(quietStretch([{ from: 0, to: 0.1 }], 1)).toBeNull();
-    expect(quietStretch([], 1)).toBeNull();
+  it('runs long enough to listen for a while', () => {
+    const segments = previewSegments(5);
+    expect(segments[segments.length - 1].at + 5).toBeGreaterThanOrEqual(600);
   });
 });
 
-describe('previewPlan', () => {
-  it('has nothing to play for a silent recording', () => {
-    expect(previewPlan(null, [{ from: 0, to: 2 }])).toBeNull();
-  });
-
-  it('has no quiet part when the recording has no quiet moment', () => {
-    expect(previewPlan({ from: 1, to: 5 }, [])).toEqual({ quiet: null, loud: { from: 1, to: 5 } });
+describe('passPosition', () => {
+  it('is where in the excerpt the engine is, round the loop', () => {
+    expect(passPosition(12, 5)).toBe(2);
+    expect(passPosition(3, 5)).toBe(3);
+    expect(passPosition(-1, 5)).toBe(0);
+    expect(passPosition(4, 0)).toBe(0);
   });
 });
 
-describe('joinPreview', () => {
-  it('puts the quiet part first and says where it is', () => {
-    const got = joinPreview([tone(1, 0.01)], [tone(2, 0.5)], RATE);
-    expect(got.channels[0].length).toBe(3 * RATE);
-    expect(got.quiet).toEqual([{ from: 0, to: 1 }]);
-  });
-
-  it('is the loud part alone without a quiet one, and keeps both channels', () => {
-    const got = joinPreview(null, [tone(2, 0.5), tone(2, 0.3)], RATE);
-    expect(got.channels).toHaveLength(2);
-    expect(got.channels[0].length).toBe(2 * RATE);
-    expect(got.quiet).toEqual([]);
-  });
-
-  it('fades the ends and leaves what it was given alone', () => {
-    const loud = tone(1, 0.5).map(() => 0.5);
-    const got = joinPreview(null, [loud], RATE);
-    expect(got.channels[0][0]).toBe(0);
-    expect(got.channels[0][got.channels[0].length - 1]).toBe(0);
-    expect(got.channels[0][Math.round(JOIN_FADE * RATE) + 5]).toBe(0.5);
+describe('fadedExcerpt', () => {
+  it('fades both ends, keeps every channel and leaves what it was given alone', () => {
+    const loud = new Float32Array(2 * RATE).fill(0.5);
+    const got = fadedExcerpt([loud, loud], RATE);
+    expect(got).toHaveLength(2);
+    expect(got[0][0]).toBe(0);
+    expect(got[0][got[0].length - 1]).toBe(0);
+    expect(got[0][Math.round(JOIN_FADE * RATE) + 5]).toBe(0.5);
     expect(loud[0]).toBe(0.5);
   });
 });

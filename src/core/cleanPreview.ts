@@ -1,23 +1,21 @@
-import type { QuietMoment } from './clean';
+import { loopPasses, loopSegments, type Loop, type Segment } from './loop';
+import type { ScheduledClip } from './timeline';
 
 /**
  * Hearing Clean up before making it: a few seconds of a recording played as it is and with the
  * settings applied, so the Hiss and Hum chips can be judged by ear. The excerpt is the take's loudest
- * stretch, with a second of its quietest moment put in front, because the hiss is learned from a quiet
- * moment (`cleanSamples`). A take with no quiet moment gets its loudest stretch alone, and its hiss
- * stays, the same as when it's cleaned for real. Which stretches to read and how they're joined is
- * decided here; src/state/useCleanPreview.ts only reads them, cleans them and plays the two.
+ * stretch, cleaned with the hiss learned from the whole take (`learnNoise`), so it sounds as the made
+ * version will. It plays round and round with no gap: every pass is unrolled into segments up front, as
+ * a section loop is (src/core/loop.ts), and the engine only plays them. Which stretch, how it's faded
+ * and how it repeats is decided here; src/state/useCleanPreview.ts reads it, cleans it and plays the two.
  */
 
-/** Seconds of the loudest stretch, and of the quiet moment in front of it. */
-export const PREVIEW_PLAY_SECONDS = 4;
-export const PREVIEW_QUIET_SECONDS = 1;
+/** Seconds of the loudest stretch played. */
+export const PREVIEW_SECONDS = 5;
 
-/** The shortest quiet moment worth learning from, in seconds: a few frames of the hiss's analysis. */
-const SHORTEST_QUIET = 0.2;
 /** Seconds per frame when finding the loudest stretch. */
 const FRAME = 0.1;
-/** Seconds faded at each join and end of the excerpt, so the cuts and the repeat don't click. */
+/** Seconds faded at each end of the excerpt, so the repeat doesn't click. */
 export const JOIN_FADE = 0.01;
 
 /** A stretch of a recording, in seconds from its start. */
@@ -53,27 +51,6 @@ export function loudestStretch(samples: Float32Array, rate: number, seconds: num
   return { from: (at * frame) / rate, to: ((at + want) * frame) / rate };
 }
 
-/** The middle of the longest quiet moment, up to `seconds` of it, or null when none is long enough. */
-export function quietStretch(quiet: readonly QuietMoment[], seconds: number): Stretch | null {
-  let longest: QuietMoment | null = null;
-  for (const m of quiet) if (m.to - m.from >= SHORTEST_QUIET && (!longest || m.to - m.from > longest.to - longest.from)) longest = m;
-  if (!longest) return null;
-  const length = Math.min(seconds, longest.to - longest.from);
-  const middle = (longest.from + longest.to) / 2;
-  return { from: middle - length / 2, to: middle + length / 2 };
-}
-
-/** What to read from the recording: the quiet stretch (if it has one) and the loud one. */
-export interface PreviewPlan {
-  quiet: Stretch | null;
-  loud: Stretch;
-}
-
-/** The stretches to read for a recording, or null when it has nothing to hear (silent). */
-export function previewPlan(loud: Stretch | null, quiet: readonly QuietMoment[]): PreviewPlan | null {
-  return loud ? { quiet: quietStretch(quiet, PREVIEW_QUIET_SECONDS), loud } : null;
-}
-
 /** `channels` with the first and last `fade` seconds ramped, as copies. */
 function faded(channels: readonly Float32Array[], rate: number, start: boolean, end: boolean): Float32Array[] {
   const n = Math.round(JOIN_FADE * rate);
@@ -89,25 +66,25 @@ function faded(channels: readonly Float32Array[], rate: number, start: boolean, 
   });
 }
 
-/**
- * The excerpt to clean and play: the quiet part (when there is one) and then the loud part, one array
- * per channel, with the quiet moment as it falls in the excerpt for the hiss to be learned from.
- */
-export function joinPreview(quiet: readonly Float32Array[] | null, loud: readonly Float32Array[], rate: number): { channels: Float32Array[]; quiet: QuietMoment[] } {
-  const body = faded(loud, rate, true, true);
-  if (!quiet || quiet[0].length === 0) return { channels: body, quiet: [] };
-  const lead = faded(quiet, rate, true, true);
-  const channels = body.map((b, i) => {
-    const out = new Float32Array(lead[i].length + b.length);
-    out.set(lead[i]);
-    out.set(b, lead[i].length);
-    return out;
-  });
-  return { channels, quiet: [{ from: 0, to: lead[0].length / rate }] };
+/** The excerpt to play: `channels` (the loudest stretch, one array per channel) with both ends faded, as copies. */
+export function fadedExcerpt(channels: readonly Float32Array[], rate: number): Float32Array[] {
+  return faded(channels, rate, true, true);
+}
+
+/** The segments that play clip 0, an excerpt of `seconds` long, round and round with no gap. */
+export function previewSegments(seconds: number): Segment[] {
+  const clip: ScheduledClip = { trackId: 'take', file: '', start: 0, offset: 0, length: seconds, fadeIn: 0, fadeOut: 0 };
+  const loop: Loop = { start: 0, end: seconds };
+  return loopSegments([clip], loop, loopPasses(loop));
+}
+
+/** Where in the excerpt the engine's `position` is, for starting the other copy from the same moment. */
+export function passPosition(position: number, seconds: number): number {
+  return seconds > 0 ? Math.max(0, position) % seconds : 0;
 }
 
 /** What the screen says about the excerpt before it's played. */
-export const PREVIEW_ABOUT = 'Plays the loudest few seconds of the recording, with a quiet moment before them. Switch between Before and After to hear the difference.';
+export const PREVIEW_ABOUT = 'Plays the loudest few seconds of the recording over and over. Switch between Before and After to hear the difference.';
 
 /** What the screen says when the recording is silent. */
 export function previewSilentText(name: string): string {

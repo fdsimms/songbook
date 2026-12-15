@@ -1,21 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio } from '../../modules/song-audio';
-import { cleanSamples } from '../core/clean';
 import { failureText } from '../core/failure';
-import { previewSilentText } from '../core/cleanPreview';
+import { passPosition, previewSegments, previewSilentText } from '../core/cleanPreview';
 import { AS_RECORDED } from '../core/speed';
 import { OUTPUT_RATE } from '../core/synth';
 import type { CleanSettings } from '../core/types';
 import { letGoOfEngine, onEngineTaken, ownsEngine } from './engineOwner';
-import { readPreview } from './clean';
+import { cleanedPreview, readPreview } from './clean';
 import { startOne } from './playback';
 import type { Storage } from './storage';
-import { drive, writeAudio } from './synth';
+import { writeAudio } from './synth';
 
 /**
  * Hearing Clean up before it's made (src/core/cleanPreview.ts says which seconds): the excerpt is read
  * once, cleaned with the settings as they are, and the two copies are played as one recording on the
- * engine, repeating, so Before and After can be switched while it plays. Changing a setting while it
+ * engine, round and round with no gap (src/core/cleanPreview.ts `previewSegments`), so Before and After can be switched while it plays. Changing a setting while it
  * plays makes the After again and carries on from the same moment. It plays like a one-off recording
  * (src/state/playback.ts `startOne`), so it stops when the song or anything else takes the engine.
  */
@@ -28,7 +27,6 @@ export type Hearing = 'before' | 'after';
 interface Excerpt {
   seconds: number;
   before: string;
-  quiet: { from: number; to: number }[];
   channels: Float32Array[];
 }
 
@@ -56,8 +54,6 @@ export function useCleanPreview(path: string | null, name: string, settings: Cle
   const run = useRef(0);
   /** How long the excerpt playing is. */
   const seconds = useRef(0);
-  /** Whether a Play is starting, which the repeat leaves alone. */
-  const starting = useRef(false);
   const latest = useRef({ path, settings, storage, hearing, name });
   latest.current = { path, settings, storage, hearing, name };
 
@@ -68,7 +64,7 @@ export function useCleanPreview(path: string | null, name: string, settings: Cle
         await st.ensureDownloaded(p);
         const read = await readPreview(p, st);
         if (!read) return null;
-        return { seconds: read.channels[0].length / OUTPUT_RATE, before: await writeAudio(read.channels), quiet: read.quiet, channels: read.channels };
+        return { seconds: read[0].length / OUTPUT_RATE, before: await writeAudio(read), channels: read };
       })();
       excerpts.current.set(p, made);
       made.catch(() => excerpts.current.delete(p));
@@ -77,13 +73,12 @@ export function useCleanPreview(path: string | null, name: string, settings: Cle
   }, []);
 
   const afterOf = useCallback(
-    (p: string, s: CleanSettings, x: Excerpt): Promise<string> => {
+    (p: string, s: CleanSettings, x: Excerpt, st: Storage): Promise<string> => {
       const key = keyOf(p, s);
       let made = afters.current.get(key);
       if (!made) {
         made = (async () => {
-          const cleaned = await drive(cleanSamples(x.channels, OUTPUT_RATE, s, x.quiet), { onProgress: () => undefined, cancelled: () => false }, 0, 1);
-          return writeAudio(cleaned);
+          return writeAudio(await cleanedPreview(p, x.channels, s, st));
         })();
         afters.current.set(key, made);
         made.catch(() => afters.current.delete(key));
@@ -96,7 +91,6 @@ export function useCleanPreview(path: string | null, name: string, settings: Cle
   const stop = useCallback(async () => {
     run.current++;
     seconds.current = 0;
-    starting.current = false;
     setHearing(null);
     setPreparing(false);
     if (engine && ownsEngine(owner)) await engine.stop().catch(() => undefined);
@@ -110,7 +104,6 @@ export function useCleanPreview(path: string | null, name: string, settings: Cle
       const mine = ++run.current;
       setMessage(null);
       setPreparing(true);
-      starting.current = true;
       try {
         const x = await excerptOf(p, st);
         if (mine !== run.current) return;
@@ -120,9 +113,9 @@ export function useCleanPreview(path: string | null, name: string, settings: Cle
           return;
         }
         seconds.current = x.seconds;
-        const file = which === 'before' ? x.before : await afterOf(p, s, x);
+        const file = which === 'before' ? x.before : await afterOf(p, s, x, st);
         if (mine !== run.current) return;
-        await startOne(engine, owner, { song: null, storage: st, practice: AS_RECORDED }, { id: 'clean-preview', name: n, duration: x.seconds, file, path: file, label: n }, from);
+        await startOne(engine, owner, { song: null, storage: st, practice: AS_RECORDED }, { id: 'clean-preview', name: n, duration: x.seconds, file, path: file, label: n }, from, previewSegments(x.seconds));
         if (mine !== run.current) return void (await engine.stop().catch(() => undefined));
         setHearing(which);
       } catch (e) {
@@ -132,31 +125,24 @@ export function useCleanPreview(path: string | null, name: string, settings: Cle
       } finally {
         if (mine === run.current) {
           setPreparing(false);
-          starting.current = false;
-        }
+              }
       }
     },
     [engine, owner, excerptOf, afterOf],
   );
 
   const start = useCallback((which: Hearing) => play(which, 0), [play]);
-  const pick = useCallback((which: Hearing) => play(which, engine ? Math.max(0, engine.position()) : 0), [engine, play]);
+  const pick = useCallback((which: Hearing) => play(which, engine ? passPosition(engine.position(), seconds.current) : 0), [engine, play]);
 
-  // Plays again from the start at the end, so the two can be compared without tapping Hear it again.
+  // The engine stopped by itself (a call, headphones unplugged).
   useEffect(() => {
     if (!engine || !hearing) return;
-    const timer = setInterval(() => {
-      if (!starting.current && ownsEngine(owner) && seconds.current > 0 && engine.position() >= seconds.current - 0.05) void play(hearing, 0);
-    }, 100);
     const stopped = engine.addListener('onStopped', () => {
       run.current++;
       setHearing(null);
     });
-    return () => {
-      clearInterval(timer);
-      stopped.remove();
-    };
-  }, [engine, hearing, owner, play]);
+    return () => stopped.remove();
+  }, [engine, hearing]);
 
   // A change to the settings while it plays: the After is made again, from where it was.
   const settingsKey = `${path}:${settings.hiss}:${settings.hum ?? 0}`;
@@ -167,7 +153,7 @@ export function useCleanPreview(path: string | null, name: string, settings: Cle
     if (!latest.current.hearing || !engine) return;
     const timer = setTimeout(() => {
       const now = latest.current.hearing;
-      if (now) void play(now, Math.max(0, engine.position()));
+      if (now) void play(now, passPosition(engine.position(), seconds.current));
     }, SETTLE_MS);
     return () => clearTimeout(timer);
   }, [settingsKey, engine, play]);
