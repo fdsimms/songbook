@@ -274,9 +274,36 @@ export function PanelHeader({ kind, title, onClose, closeLabel = 'Close', mark }
 // react-native-web draws the on thumb in its own teal unless given activeThumbColor, which SwitchProps doesn't type.
 const webThumb = (color: string) => (Platform.OS === 'web' ? ({ activeThumbColor: color } as object) : {});
 
-export function Switch(props: SwitchProps) {
+/**
+ * The native switch grabs a touch that starts on it, so a swipe to scroll the page that happens to
+ * start on one flips it. The switch is drawn but takes no touches; a Pressable around it toggles on a
+ * tap, and a Pressable lets go of the touch when the page scrolls.
+ */
+export function Switch({ value, onValueChange, disabled, accessibilityLabel, style, testID, ...rest }: SwitchProps) {
   const c = useColors();
-  return <NativeSwitch trackColor={{ false: c.switchOff, true: c.switchOn }} ios_backgroundColor={c.switchOff} thumbColor={Platform.OS === 'ios' ? undefined : c.surface} {...webThumb(c.surface)} {...props} />;
+  return (
+    <Pressable
+      onPress={() => onValueChange?.(!value)}
+      disabled={disabled}
+      accessibilityRole="switch"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ checked: !!value, disabled: !!disabled }}
+      testID={testID}
+    >
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <NativeSwitch
+          trackColor={{ false: c.switchOff, true: c.switchOn }}
+          ios_backgroundColor={c.switchOff}
+          thumbColor={Platform.OS === 'ios' ? undefined : c.surface}
+          {...webThumb(c.surface)}
+          {...rest}
+          value={value}
+          disabled={disabled}
+          style={style}
+        />
+      </View>
+    </Pressable>
+  );
 }
 
 export function Card({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
