@@ -203,10 +203,14 @@ describe('parseSettings', () => {
     expect(parseSettings(JSON.stringify({ snapToGrid: 'no' })).snapToGrid).toBe(true);
   });
 
-  it('shows the full track controls unless narrowed', () => {
-    expect(parseSettings(JSON.stringify({})).narrowTracks).toBe(false);
-    expect(parseSettings(JSON.stringify({ narrowTracks: true })).narrowTracks).toBe(true);
-    expect(parseSettings(JSON.stringify({ narrowTracks: 'yes' })).narrowTracks).toBe(false);
+  it('has no track width chosen until one is', () => {
+    expect(parseSettings(JSON.stringify({})).trackWidth).toBeNull();
+    expect(parseSettings(JSON.stringify({ trackWidth: 'narrow' })).trackWidth).toBe('narrow');
+    expect(parseSettings(JSON.stringify({ trackWidth: 'wide' })).trackWidth).toBe('wide');
+    expect(parseSettings(JSON.stringify({ trackWidth: 'yes' })).trackWidth).toBeNull();
+    // A file from before the choice existed stored a boolean every save wrote, so it says nothing about what was chosen.
+    expect(parseSettings(JSON.stringify({ narrowTracks: false })).trackWidth).toBeNull();
+    expect(parseSettings(JSON.stringify({ narrowTracks: true })).trackWidth).toBeNull();
   });
 
   it('keeps the microphone settings', () => {
