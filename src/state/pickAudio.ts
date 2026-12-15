@@ -4,6 +4,7 @@ import { inboxDetails, takeName } from '../core/inbox';
 import { newId } from '../core/id';
 import { join } from '../core/library';
 import { pathOfUri, splitPicked, type PickedFile } from '../core/pickedAudio';
+import { newScrap, type Scrap } from '../core/scraps';
 import type { Take } from '../core/types';
 import type { Storage } from './storage';
 
@@ -51,4 +52,23 @@ export async function importAsTakes(storage: Storage, songId: string, picked: Pi
     takes.push(await storage.library.importRecording(songId, file.path, duration, takeName(file.name) || 'Imported audio', now));
   }
   return takes;
+}
+
+/**
+ * Moves each file into the rummage bin as a scrap with the recording and the file's name as its
+ * words, in the order they were picked. The recording is kept as it is (never made louder), and each
+ * scrap is saved as soon as its file is in place, so a failure part way loses nothing already added.
+ */
+export async function importAsScraps(storage: Storage, picked: PickedFile[], now: Date): Promise<Scrap[]> {
+  if (!SongAudio) throw new Error('Importing works in the iPhone and Mac app.');
+  const scraps: Scrap[] = [];
+  for (const file of splitPicked(picked).usable) {
+    const duration = await SongAudio.duration(file.path);
+    const scrap = newScrap(takeName(file.name), [], now);
+    const audio = await storage.library.importScrapRecording(scrap.id, file.path);
+    const saved = { ...scrap, audio, duration };
+    await storage.library.saveScrap(saved);
+    scraps.push(saved);
+  }
+  return scraps;
 }
