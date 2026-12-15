@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectPitch, noteOf, steadyPitch } from '../../src/core/tuner';
+import { MIN_CLARITY, detectPitch, noteOf, steadyPitch } from '../../src/core/tuner';
 
 const RATE = 12000;
 
@@ -60,6 +60,13 @@ describe('detectPitch', () => {
     expect(Math.abs(cents(pitch!.frequency, 98))).toBeLessThan(2);
   });
 
+  it('hears a quietly played note, a few thousandths of full scale', () => {
+    const pitch = detectPitch(tone(110).map((v) => v * 0.02), RATE);
+    expect(pitch).not.toBeNull();
+    expect(Math.abs(cents(pitch!.frequency, 110))).toBeLessThan(2);
+    expect(pitch!.clarity).toBeGreaterThan(MIN_CLARITY);
+  });
+
   it('hears nothing in silence or a whisper of noise', () => {
     expect(detectPitch(new Array(2048).fill(0), RATE)).toBeNull();
     let seed = 1;
@@ -106,6 +113,23 @@ describe('noteOf', () => {
 describe('steadyPitch', () => {
   it('ignores a stray reading on another note', () => {
     expect(steadyPitch([110, 110.4, 220, 110.2, 110.1])).toBeCloseTo(110.2);
+  });
+
+  it("doesn't show a note on one reading, so a pluck's first instant an octave low never reaches the screen", () => {
+    expect(steadyPitch([55])).toBeNull();
+    expect(steadyPitch([null, 55])).toBeNull();
+    expect(steadyPitch([55, 110])).toBeNull();
+    expect(steadyPitch([null, 55, 110.2])).toBeNull();
+    expect(steadyPitch([55, 110, 110.3])).toBeCloseTo(110.3, 0);
+  });
+
+  it('keeps the note it had through one stray reading, and moves on once the next note repeats', () => {
+    expect(steadyPitch([110, 110.2, 55])).toBeCloseTo(110.2);
+    expect(steadyPitch([110, 110.2, 55, 55.1])).toBeCloseTo(55.1);
+  });
+
+  it("doesn't carry a note over a silence", () => {
+    expect(steadyPitch([110, 110.2, null, 220])).toBeNull();
   });
 
   it('is nothing when the newest is nothing', () => {

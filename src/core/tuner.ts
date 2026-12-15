@@ -14,8 +14,14 @@
  */
 export const LOWEST_PITCH = 28;
 export const HIGHEST_PITCH = 1100;
-/** Quieter than this (the window's RMS) is taken as no note at all. */
-export const QUIET = 0.008;
+/**
+ * Quieter than this (the window's RMS) is taken as no note at all. Low on purpose: a phone's microphone
+ * gives a gently played string or a soft hum an RMS of a few thousandths, and a note that quiet still
+ * repeats cleanly. Noise doesn't, and the periodicity checks below (and `MIN_CLARITY`) are what turn it away.
+ */
+export const QUIET = 0.0015;
+/** A reading less clean than this (`Pitch.clarity`) isn't shown. */
+export const MIN_CLARITY = 0.7;
 /** How unlike itself a period may be and still count as one (YIN's threshold). */
 const THRESHOLD = 0.15;
 /** How close to the deepest dip a shorter period's has to come to be taken instead, when none is under the threshold. */
@@ -137,15 +143,32 @@ export function noteOf(frequency: number, a4 = 440): Note {
 /** Within this many cents counts as in tune. */
 export const IN_TUNE = 5;
 
+/** How many readings on the same note it takes before the tuner shows it. */
+const CONFIRM = 2;
+
 /**
- * A steadier reading from the last few: the middle one of those that agree with the newest on the note,
- * so one stray reading (a pluck's first instant, a breath) doesn't make the needle jump. Null when the
- * newest is.
+ * A steadier reading from the last few. Only the run of readings since the last silence counts, and the
+ * note shown is the newest one that at least `CONFIRM` of them agree on, as the middle of those readings:
+ * a pluck's first instant or a breath that reads an octave off, or any note for one window, is held back
+ * until a second reading confirms it, and shows the note before it meanwhile. Null when the newest is,
+ * and when nothing in the run is confirmed yet.
  */
 export function steadyPitch(recent: readonly (number | null)[], a4 = 440): number | null {
-  const newest = recent[recent.length - 1];
-  if (newest == null) return null;
-  const note = noteOf(newest, a4);
-  const same = recent.filter((f): f is number => f != null && noteOf(f, a4).name === note.name && noteOf(f, a4).octave === note.octave).sort((x, y) => x - y);
-  return same[Math.floor(same.length / 2)];
+  if (recent[recent.length - 1] == null) return null;
+  const run: number[] = [];
+  for (let i = recent.length - 1; i >= 0; i--) {
+    const f = recent[i];
+    if (f == null) break;
+    run.unshift(f);
+  }
+  const keyOf = (f: number) => {
+    const note = noteOf(f, a4);
+    return `${note.name}${note.octave}`;
+  };
+  for (let i = run.length - 1; i >= 0; i--) {
+    const key = keyOf(run[i]);
+    const same = run.filter((f) => keyOf(f) === key).sort((x, y) => x - y);
+    if (same.length >= CONFIRM) return same[Math.floor(same.length / 2)];
+  }
+  return null;
 }
