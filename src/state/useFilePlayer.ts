@@ -121,7 +121,8 @@ export function useFilePlayer(
             if (!song) throw new Error('The song is gone.');
             if (gone()) return;
             mixSong.current = song;
-            at = await startSong(engine, owner, { song, storage: st, settings: latest.current.settings, practice: AS_RECORDED, mono: false, comparing: null }, from, null);
+            // The metronome is for the song screen's own Play: a mix played from a list is heard without it.
+            at = await startSong(engine, owner, { song, storage: st, settings: { ...latest.current.settings, metronome: false }, practice: AS_RECORDED, mono: false, comparing: null }, from, null);
           } else {
             await st.ensureDownloaded(file.path);
             // The screen went under another while the file was fetched: what plays there is left alone.
