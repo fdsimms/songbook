@@ -18,6 +18,8 @@ import {
   moveSection,
   moveSectionEdge,
   withFades,
+  fadeInAt,
+  SEEK_FADE,
   newSection,
   nextSectionName,
   passesOf,
@@ -321,6 +323,38 @@ describe('withFades', () => {
   });
 });
 
+
+describe('fadeInAt', () => {
+  it('leaves out what is over and keeps what starts later as it is', () => {
+    const later = { clip: 1, at: 20, offset: 0, length: 5 };
+    expect(fadeInAt([{ clip: 0, at: 0, offset: 0, length: 5 }, later], 10)).toEqual([later]);
+  });
+
+  it('starts a segment the seek lands in from silence, then plays the rest straight', () => {
+    const out = fadeInAt([{ clip: 0, at: 4, offset: 1, length: 10 }], 6);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({ clip: 0, at: 6, offset: 3, gainFrom: 0, gainTo: 1 });
+    expect(out[0].length).toBeCloseTo(SEEK_FADE);
+    expect(out[1]).toMatchObject({ clip: 0, offset: 3 + SEEK_FADE });
+    expect(out[1].at).toBeCloseTo(6 + SEEK_FADE);
+    expect(out[1].length).toBeCloseTo(8 - SEEK_FADE);
+    expect(out[1].gainFrom).toBeUndefined();
+  });
+
+  it('rises to the level a fading segment has there, and goes on fading after', () => {
+    const [rise, rest] = fadeInAt([{ clip: 0, at: 0, offset: 0, length: 1, gainFrom: 1, gainTo: 0 }], 0.5, 0.1);
+    expect(rise).toMatchObject({ at: 0.5, gainFrom: 0 });
+    expect(rise.gainTo).toBeCloseTo(0.4);
+    expect(rest.gainFrom).toBeCloseTo(0.4);
+    expect(rest.gainTo).toBe(0);
+  });
+
+  it('is only the rise when the seek lands in the last moment of a segment', () => {
+    const out = fadeInAt([{ clip: 0, at: 0, offset: 0, length: 1 }], 0.995);
+    expect(out).toHaveLength(1);
+    expect(out[0].length).toBeCloseTo(0.005);
+  });
+});
 
 describe('nextPassStart', () => {
   const loop = { start: 10, end: 12 };
