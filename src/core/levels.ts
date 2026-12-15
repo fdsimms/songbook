@@ -27,3 +27,30 @@ export function loudPlaces(peaks: readonly number[], bucket: number, gap = 1): n
   });
   return out;
 }
+
+/** Seconds at the start of a recording whose loud sounds are ignored: the thump of tapping Record. */
+export const LOUD_GRACE = 1.5;
+
+/** Seconds the "too loud" warning stays up after the last loud moment. */
+export const LOUD_HOLD = 3;
+
+/** What a recording has heard so far, for the "too loud" warning: when it began, and the last loud moment. */
+export interface LoudWatch {
+  startedAt: number;
+  lastLoudAt: number | null;
+}
+
+export function startLoudWatch(now: number): LoudWatch {
+  return { startedAt: now, lastLoudAt: null };
+}
+
+/**
+ * Takes in a level the engine reported at `now` (seconds, on any clock that doesn't jump), and says
+ * whether the warning shows. It shows for `LOUD_HOLD` seconds after the last loud level, and a loud
+ * level in the first `LOUD_GRACE` seconds doesn't count.
+ */
+export function heardLevel(watch: LoudWatch, level: number, now: number): { watch: LoudWatch; warn: boolean } {
+  const loud = tooLoud(level) && now - watch.startedAt >= LOUD_GRACE;
+  const next = loud ? { ...watch, lastLoudAt: now } : watch;
+  return { watch: next, warn: next.lastLoudAt !== null && now - next.lastLoudAt < LOUD_HOLD };
+}

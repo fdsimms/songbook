@@ -1,5 +1,5 @@
 import { SongAudio } from '../../modules/song-audio';
-import { boostPlan, boostRefusal, boostSamples, boostedTakeName, boostedTakeNote, peakOf } from '../core/boost';
+import { boostRefusal, boostTake, boostedTakeName, boostedTakeNote } from '../core/boost';
 import { pcmFromBase64, splitChannels } from '../core/pcm';
 import { OUTPUT_RATE } from '../core/synth';
 import type { Song, Take } from '../core/types';
@@ -28,21 +28,20 @@ export async function makeLouderVersion(song: Song, take: Take, storage: Storage
     progress.onProgress(0.1);
     const full = await engine.readChannels(path, OUTPUT_RATE, 0, 0);
     const channels = splitChannels(pcmFromBase64(full.samples), full.channels);
-    const plan = boostPlan(peakOf(channels), take.name);
-    if (!plan.ok) return { ok: false, reason: plan.reason };
+    const boosted = boostTake(channels, OUTPUT_RATE, take.name);
+    if (!boosted.ok) return { ok: false, reason: boosted.reason };
     if (progress.cancelled()) return { ok: false, cancelled: true };
     progress.onProgress(0.5);
-    const out = boostSamples(channels, plan.gain);
-    return { ok: true, take: await saveAsTake(song, out, boostedTakeName(take), boostedTakeNote(take, plan.gainDb), storage) };
+    return { ok: true, take: await saveAsTake(song, boosted.channels, boostedTakeName(take), boostedTakeNote(take, boosted.gainDb), storage) };
   } catch (e) {
     return failed(e);
   }
 }
 
 /**
- * A finished recording's file, turned up so its loudest sample is just under full scale, which is where
- * the microphone's own level leaves it well short (iOS offers no level control for the iPhone's own
- * microphone). Returns the path to use: a new file at the same length, or `path` itself when the
+ * A finished recording's file, turned up so its loudest sample is just under full scale (`boostTake`,
+ * which turns a lone spike down rather than let it hold the rest back), which is where the microphone's
+ * own level leaves it well short (iOS offers no level control for the iPhone's own microphone). Returns the path to use: a new file at the same length, or `path` itself when the
  * recording is silent, already loud, too long, or anything fails, so a recording is never lost here.
  */
 export async function louderRecording(path: string, duration: number): Promise<string> {
@@ -51,9 +50,8 @@ export async function louderRecording(path: string, duration: number): Promise<s
   try {
     const full = await engine.readChannels(path, OUTPUT_RATE, 0, 0);
     const channels = splitChannels(pcmFromBase64(full.samples), full.channels);
-    const plan = boostPlan(peakOf(channels), 'Recording');
-    if (!plan.ok) return path;
-    return await writeAudio(boostSamples(channels, plan.gain));
+    const boosted = boostTake(channels, OUTPUT_RATE, 'Recording');
+    return boosted.ok ? await writeAudio(boosted.channels) : path;
   } catch {
     return path;
   }

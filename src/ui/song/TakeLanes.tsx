@@ -216,7 +216,7 @@ function LaneRow({
         />
       ))}
       <View pointerEvents="none" style={{ position: 'absolute', left: lane.start * pps, top: 4 }}>
-        <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={lane.offset} length={lane.length} width={lane.length * pps} height={LANE_H - 9} color={color} />
+        <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={lane.offset} length={lane.length} width={lane.length * pps} height={LANE_H - 9} color={color} clipColor={c.record} />
       </View>
       {shown ? (
         <View
