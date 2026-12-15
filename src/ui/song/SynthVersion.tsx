@@ -16,6 +16,9 @@ import { jobTitle, runningOnTake, type JobKind } from '../../core/jobs';
 import { beginJob, stopJob, useJobs } from '../../state/jobs';
 import { makeTunedVersion, tuneUnavailable } from '../../state/tune';
 import { tuneRefusal, tunedVersionStart } from '../../core/tune';
+import { harmonyStart, type HarmonySettings } from '../../core/harmony';
+import { makeHarmony } from '../../state/harmony';
+import { HarmonyForm } from './HarmonyForm';
 import { CleanedVersionForm } from './CleanUp';
 import { HelpLabel } from './EffectParts';
 import { TuneControls } from './PitchCorrection';
@@ -31,18 +34,19 @@ export const VOICE_HINT: Record<SynthVoice, string> = {
   warm: 'Three slightly detuned sawtooths that swell in and fade out slowly, like strings.',
 };
 
-type What = 'synth' | 'pad' | 'tune' | 'clean' | 'louder';
+type What = 'synth' | 'pad' | 'tune' | 'harmony' | 'clean' | 'louder';
 
 type State =
   | { kind: 'idle' }
   | { kind: 'synth'; voice: SynthVoice; mode: SynthMode }
   | { kind: 'pad'; at: number; length: number }
   | { kind: 'tune'; settings: TuneSettings }
+  | { kind: 'harmony'; settings: HarmonySettings }
   | { kind: 'clean'; settings: CleanSettings; humSet: boolean }
   | { kind: 'made'; take: Take; what: What; layered: boolean }
   | { kind: 'failed'; what: What; reason: string };
 
-const MAKES: readonly JobKind[] = ['synth', 'pad', 'tune', 'clean', 'louder'];
+const MAKES: readonly JobKind[] = ['synth', 'pad', 'tune', 'harmony', 'clean', 'louder'];
 const MODE_HINT: Record<SynthMode, string> = {
   melody: 'Plays one note at a time and holds a slide on a single note. Best for a voice, a whistle or a lead line.',
   chords: 'Plays every note it hears at once. Best for a guitar or a piano.',
@@ -52,14 +56,15 @@ const COULDNT: Record<What, string> = {
   synth: "Couldn't make the synth version.",
   pad: "Couldn't make the pad.",
   tune: "Couldn't make the tuned version.",
+  harmony: "Couldn't make the harmony.",
   clean: "Couldn't make the cleaned version.",
   louder: "Couldn't make the louder version.",
 };
 
 /**
- * "Make a synth version", "Make a pad", "Make a tuned version", "Make a cleaned version" and "Make a louder version" on an open
- * take (src/core/synth.ts, src/core/tune.ts, src/core/clean.ts): each makes a new take, newest at the
- * top of the list. A synth or tuned version lines up with the take, so when the take is in Layers it can
+ * "Make a synth version", "Make a pad", "Make a tuned version", "Make a harmony", "Make a cleaned version" and "Make a louder version" on an open
+ * take (src/core/synth.ts, src/core/tune.ts, src/core/harmony.ts, src/core/clean.ts): each makes a new take, newest at the
+ * top of the list. A synth or tuned version or a harmony lines up with the take, so when the take is in Layers it can
  * go on a track beside it in one tap; a cleaned or louder version can take its place there.
  */
 export function SynthVersion({
@@ -193,6 +198,22 @@ export function SynthVersion({
     );
   }
 
+  if (state.kind === 'harmony') {
+    const settings = state.settings;
+    return (
+      <HarmonyForm
+        song={song}
+        take={take}
+        storage={storage}
+        disabled={disabled}
+        settings={settings}
+        onChange={(next) => setState({ kind: 'harmony', settings: next })}
+        onMake={() => storage && void run('harmony', (p) => makeHarmony(song, take, settings, storage, p))}
+        onCancel={() => setState({ kind: 'idle' })}
+      />
+    );
+  }
+
   if (state.kind === 'clean') {
     const settings = state.settings;
     return (
@@ -232,6 +253,7 @@ export function SynthVersion({
           onPress={() => setState({ kind: 'pad', at: Math.min(lastStart, loudestMoment(peaks, PEAK_BUCKET)), length: Math.min(1, lengths.length - 1) })}
         />
         <Button title="Make a tuned version" icon="tuningfork" disabled={!storage || disabled} onPress={() => setState({ kind: 'tune', settings: tunedVersionStart(song, take) })} />
+        <Button title="Make a harmony" icon="music.quarternote.3" disabled={!storage || disabled} onPress={() => setState({ kind: 'harmony', settings: harmonyStart(song, take) })} />
         <Button
           title="Make a louder version"
           icon="speaker.wave.2.fill"
