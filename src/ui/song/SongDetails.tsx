@@ -11,6 +11,7 @@ import { OriginalRecordingRow } from './OriginalRecording';
 import { LyricsFontPicker } from './LyricsFontPicker';
 import { Button, Field, Icon, NudgeRow, Segmented, Switch } from '../kit';
 import { TimeSignature } from './TimeSignature';
+import { PillEditor, type PillFocus } from './PillEditor';
 import { DetectPanel } from './DetectPanel';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
@@ -21,12 +22,17 @@ import type { Change } from '../../state/useSong';
  * The song's title, status, key, tempo and beats in a bar, at the top of the Lyrics tab. Once a song
  * has been touched at all (lyrics, a take, a title) they fold into one row of badges, so the words are
  * what the tab opens on; the row opens them again. Only a song New song just made starts with them open.
+ * The status, tempo and time signature badges open just their own fields under the row (`PillEditor`).
  */
 export function SongDetails({ song, change, transport, openAt }: { song: Song; change: Change; transport: Transport; /** Changes each time Song details is picked in Spotlight, which opens them. */ openAt?: number }) {
   const c = useColors();
   const [open, setOpen] = useState(isUntouched(song));
+  const [focus, setFocus] = useState<PillFocus | null>(null);
   useEffect(() => {
-    if (openAt) setOpen(true);
+    if (openAt) {
+      setFocus(null);
+      setOpen(true);
+    }
   }, [openAt]);
   const [bpmText, setBpmText] = useState(song.bpm ? String(song.bpm) : '');
   const bpmRefused = bpmText.trim() !== '' && typedBpm(bpmText) === null;
@@ -47,6 +53,11 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
     edit({ bpm });
   }
 
+  function changeBpmText(t: string) {
+    setBpmText(t);
+    edit({ bpm: typedBpm(t) });
+  }
+
   const clickButton = (
     <Button
       title={transport.clicking ? 'Stop click' : 'Play click'}
@@ -58,36 +69,66 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
   );
 
   if (!open) {
-    const badges = [
-      isCover(song) ? 'Cover' : null,
-      song.instrumental ? 'Instrumental' : null,
-      STATUS_LABEL[song.status],
-      isCover(song) && song.originalKey?.trim() ? `Original in ${song.originalKey.trim()}` : null,
-      song.key.trim() ? `Key of ${song.key.trim()}` : null,
-      song.bpm ? `${song.bpm} BPM` : null,
-      capoOf(song.capo) > 0 ? `Capo ${capoOf(song.capo)}` : null,
-      `${signatureLabel(song)} time`,
-    ].filter((b): b is string => !!b);
+    // A badge with a `focus` opens only its own fields; the rest open the whole form.
+    const badges: { label: string; focus?: PillFocus }[] = [
+      isCover(song) ? { label: 'Cover' } : null,
+      song.instrumental ? { label: 'Instrumental' } : null,
+      { label: STATUS_LABEL[song.status], focus: 'status' as const },
+      isCover(song) && song.originalKey?.trim() ? { label: `Original in ${song.originalKey.trim()}` } : null,
+      song.key.trim() ? { label: `Key of ${song.key.trim()}` } : null,
+      // Stays while the tempo is being typed, so clearing the field doesn't remove the badge being edited.
+      song.bpm || focus === 'tempo' ? { label: song.bpm ? `${song.bpm} BPM` : 'Tempo', focus: 'tempo' as const } : null,
+      capoOf(song.capo) > 0 ? { label: `Capo ${capoOf(song.capo)}` } : null,
+      { label: `${signatureLabel(song)} time`, focus: 'signature' as const },
+    ].filter((b): b is { label: string; focus?: PillFocus } => !!b);
     return (
       <View style={{ gap: space.sm }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Song details: ${badges.join(', ')}`}
-          accessibilityHint="Opens the details so you can change them"
-          onPress={() => setOpen(true)}
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, opacity: pressed ? 0.6 : 1 })}
-        >
-          <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 }}>
-            {badges.map((b) => (
-              <View key={b} style={{ backgroundColor: c.fill, borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 4 }}>
-                <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{b}</Text>
-              </View>
-            ))}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <View accessibilityLabel={`Song details: ${badges.map((b) => b.label).join(', ')}`} style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 }}>
+            {badges.map((b) => {
+              const on = !!b.focus && b.focus === focus;
+              return (
+                <Pressable
+                  key={b.label}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: on }}
+                  accessibilityHint={b.focus ? 'Shows just this setting so you can change it' : 'Opens the details so you can change them'}
+                  onPress={() => (b.focus ? setFocus(on ? null : b.focus) : setOpen(true))}
+                  style={({ pressed }) => ({ backgroundColor: on ? c.raised : c.fill, borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 4, opacity: pressed ? 0.6 : 1 })}
+                >
+                  <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{b.label}</Text>
+                </Pressable>
+              );
+            })}
           </View>
-          <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>Details</Text>
-          <Icon name="chevron.down" color={c.accent} size={12} fallback="⌄" />
-        </Pressable>
-        {transport.clicking ? <View style={{ flexDirection: 'row' }}>{clickButton}</View> : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Details"
+            accessibilityHint="Opens all the song details so you can change them"
+            onPress={() => {
+              setFocus(null);
+              setOpen(true);
+            }}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, opacity: pressed ? 0.6 : 1 })}
+          >
+            <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>Details</Text>
+            <Icon name="chevron.down" color={c.accent} size={12} fallback="⌄" />
+          </Pressable>
+        </View>
+        {focus ? (
+          <PillEditor
+            focus={focus}
+            song={song}
+            change={change}
+            bpmText={bpmText}
+            onBpmText={changeBpmText}
+            bpmRefused={bpmRefused}
+            tapAlong={tapAlong}
+            clickButton={clickButton}
+            onDone={() => setFocus(null)}
+          />
+        ) : null}
+        {transport.clicking && focus !== 'tempo' ? <View style={{ flexDirection: 'row' }}>{clickButton}</View> : null}
       </View>
     );
   }
@@ -141,10 +182,7 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
           label="Tempo (BPM)"
           optional
           value={bpmText}
-          onChangeText={(t) => {
-            setBpmText(t);
-            edit({ bpm: typedBpm(t) });
-          }}
+          onChangeText={changeBpmText}
           placeholder="e.g. 92"
           keyboardType="number-pad"
           style={{ flex: 1 }}
