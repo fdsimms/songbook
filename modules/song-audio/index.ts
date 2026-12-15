@@ -77,7 +77,7 @@ export interface NativeSegment {
   gainTo?: number;
 }
 
-export type ExportFormat = 'aac' | 'lossless' | 'wav';
+export type ExportFormat = 'aac' | 'lossless' | 'wav' | 'wav24';
 
 /**
  * What `export` and `measure` render, apart from the arguments of their own (SongAudioModule.swift's

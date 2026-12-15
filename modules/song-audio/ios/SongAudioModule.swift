@@ -1528,7 +1528,7 @@ public class SongAudioModule: Module {
     /// written measured (`LoudnessMeter`). Uses an engine of its own, so playback isn't disturbed.
     /// `master` is the gain and limiter on the whole mix (src/core/mixdown.ts `masterPlan`). `format` is
     /// "aac" or "lossless" (ALAC, for a mix that becomes a take of its own) in an .m4a, or "wav", 32-bit
-    /// float, for stems.
+    /// float, for stems, or "wav24", 24-bit integer, for a shared mix.
     AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], segments: [SegmentRecord], master: MasterRecord, songReverb: SongReverbRecord, wholeMix: WholeMixRecord, render: RenderRecord) throws -> [String: Any] in
       try Self.exportMix(clips: clips, mix: mix, length: render.length, name: render.name, segments: segments, master: master, format: render.format, kWeights: render.kWeights, truePeak: render.truePeak, from: render.from, songReverb: songReverb, wholeMix: wholeMix)
     }
@@ -2900,7 +2900,7 @@ public class SongAudioModule: Module {
   static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double], from: Double, songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> [String: Any] {
     let folder = (NSTemporaryDirectory() as NSString).appendingPathComponent("Exports")
     try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-    let path = (folder as NSString).appendingPathComponent(format == "wav" ? "\(name).wav" : "\(name).m4a")
+    let path = (folder as NSString).appendingPathComponent(format == "wav" || format == "wav24" ? "\(name).wav" : "\(name).m4a")
     try? FileManager.default.removeItem(atPath: path)
     let settings: [String: Any]
     switch format {
@@ -2912,6 +2912,17 @@ public class SongAudioModule: Module {
         AVNumberOfChannelsKey: 2,
         AVLinearPCMBitDepthKey: 32,
         AVLinearPCMIsFloatKey: true,
+        AVLinearPCMIsBigEndianKey: false,
+        AVLinearPCMIsNonInterleaved: false,
+      ]
+    case "wav24":
+      // A shared mix: 24-bit integer, which distributors and mastering services take (32-bit float often isn't).
+      settings = [
+        AVFormatIDKey: kAudioFormatLinearPCM,
+        AVSampleRateKey: exportRate,
+        AVNumberOfChannelsKey: 2,
+        AVLinearPCMBitDepthKey: 24,
+        AVLinearPCMIsFloatKey: false,
         AVLinearPCMIsBigEndianKey: false,
         AVLinearPCMIsNonInterleaved: false,
       ]

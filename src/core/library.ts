@@ -4,7 +4,7 @@ import { LYRICS_FOLDER, dueVersion, keepBeforeRestore, lyricsVersionFile, parseV
 import { mergeConflict, mergeSong } from './merge';
 import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
-import { MIX_LOUDNESS, type MixLoudness } from './mixdown';
+import { MIX_LOUDNESS, parseMixFormat, type MixLoudness } from './mixdown';
 import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './song';
 import { inputFileSuffix, inputsOfFile, leftRecordings, parseNote, recoveredFile, whereLeft, type RecordingTarget } from './recovery';
 import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
@@ -109,7 +109,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rhymeScheme: false,
   chordView: 'chords',
   mixLoudness: 'streaming',
-  mixLossless: false,
+  mixFormat: 'aac',
   stemSound: 'mix',
   songSort: 'edited',
   performSize: DEFAULT_PERFORM_SIZE,
@@ -129,7 +129,7 @@ function parseMixLoudness(raw: Partial<Settings> & { levelMix?: unknown }): MixL
 export function parseSettings(text: string | null): Settings {
   if (!text) return DEFAULT_SETTINGS;
   try {
-    const raw = JSON.parse(text) as Partial<Settings>;
+    const raw = JSON.parse(text) as Partial<Settings> & { mixLossless?: unknown };
     const delay = { ...DEFAULT_SETTINGS.extraDelay };
     for (const k of Object.keys(delay) as (keyof Settings['extraDelay'])[]) {
       const v = raw.extraDelay?.[k];
@@ -155,7 +155,7 @@ export function parseSettings(text: string | null): Settings {
       rhymeScheme: typeof raw.rhymeScheme === 'boolean' ? raw.rhymeScheme : DEFAULT_SETTINGS.rhymeScheme,
       chordView: raw.chordView === 'shapes' || raw.chordView === 'numbers' ? raw.chordView : DEFAULT_SETTINGS.chordView,
       mixLoudness: parseMixLoudness(raw),
-      mixLossless: typeof raw.mixLossless === 'boolean' ? raw.mixLossless : DEFAULT_SETTINGS.mixLossless,
+      mixFormat: parseMixFormat(raw),
       stemSound: raw.stemSound === 'dry' || raw.stemSound === 'mix' ? raw.stemSound : DEFAULT_SETTINGS.stemSound,
       songSort: raw.songSort === 'title' || raw.songSort === 'status' ? raw.songSort : DEFAULT_SETTINGS.songSort,
       performSize: typeof raw.performSize === 'number' && raw.performSize > 0 ? Math.max(PERFORM_SIZES[0], Math.min(PERFORM_SIZES[PERFORM_SIZES.length - 1], raw.performSize)) : DEFAULT_SETTINGS.performSize,
