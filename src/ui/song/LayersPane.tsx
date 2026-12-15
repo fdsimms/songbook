@@ -7,7 +7,7 @@ import { addSection, newSection } from '../../core/loop';
 import { newDrumTrack } from '../../core/drums';
 import { DrumBeats } from './DrumBeats';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
-import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, trimEnd, trimStart } from '../../core/timeline';
+import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { MergePanel } from './MergePanel';
@@ -43,7 +43,7 @@ import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { TrackFader, TrackPan } from './TrackFader';
 import { LayerTransport } from './LayerTransport';
 import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
-import { ScrollHoldContext, type ScrollHolds } from './ScrollHold';
+import { ScrollHoldContext, useScrollHold, type ScrollHolds } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
 import type { Change } from '../../state/useSong';
 
@@ -242,6 +242,14 @@ export function LayersPane({
     void transport.recordLayer(armedTrack ? armedTrack.id : null, loopSection);
   }
 
+  // A tap or drag on the ruler or a lane puts the playhead on the nearest beat while Snap is on.
+  const seek = (t: number) => {
+    if (!running && Number.isFinite(t)) transport.setPosition(playheadAt(t, song.bpm, settings.snapToGrid));
+  };
+  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => {
+    if (!running) transport.setPosition(stepPlayhead(transport.position, song.bpm, song.beatsPerBar, direction, unit));
+  };
+
   useKeyCommands(
     [
       { input: ' ', title: loopSection ? `Play ${loopSection.name} on a loop, or stop` : 'Play or stop', unlessTyping: true, run: () => void (running ? transport.stop() : transport.playSong(undefined, loopSection)) },
@@ -254,6 +262,10 @@ export function LayersPane({
   useKeyCommands(
     [
       { input: 'return', title: 'Back to the start', unlessTyping: true, run: () => !running && transport.setPosition(0) },
+      { input: 'left', title: 'Playhead back a beat', unlessTyping: true, run: () => stepBy(-1, 'beat') },
+      { input: 'right', title: 'Playhead forward a beat', unlessTyping: true, run: () => stepBy(1, 'beat') },
+      { input: 'left', modifiers: ['option'], title: 'Playhead back a bar', unlessTyping: true, run: () => stepBy(-1, 'bar') },
+      { input: 'right', modifiers: ['option'], title: 'Playhead forward a bar', unlessTyping: true, run: () => stepBy(1, 'bar') },
       { input: '=', modifiers: ['command'], title: 'Zoom in', run: () => zoomBy(1.5) },
       { input: '-', modifiers: ['command'], title: 'Zoom out', run: () => zoomBy(1 / 1.5) },
       {
@@ -431,7 +443,7 @@ export function LayersPane({
             style={{ flex: 1 }}
           >
             <View style={{ width }}>
-              <Ruler width={width} pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} onSeek={(t) => !running && transport.setPosition(t)} />
+              <Ruler width={width} pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} onSeek={seek} />
               <SectionLane
                 song={song}
                 pps={pps}
@@ -447,7 +459,7 @@ export function LayersPane({
                   onPress={(e) => {
                     if (justDragged()) return;
                     const x = pressPosition(e).x;
-                    if (!running && Number.isFinite(x)) transport.setPosition(x / pps);
+                    seek(x / pps);
                     setSelection(null);
                   }}
                   style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: index % 2 ? c.bg : c.surface }}
@@ -829,13 +841,34 @@ function Ruler({ width, pps, bpm, beatsPerBar, onSeek }: { width: number; pps: n
         for (let t = 0; t * pps < width; t += step) out.push({ at: t, label: formatTime(t) });
         return out;
       })();
+  // A touch on the ruler puts the playhead there and a drag along it carries the playhead with the finger
+  // (onSeek snaps it to the beats while Snap is on). Scrolling the timeline is done on the lanes below.
+  const holdTimeline = useScrollHold('across');
+  const latest = useRef({ pps, onSeek });
+  latest.current = { pps, onSeek };
+  const startX = useRef(0);
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: (e) => {
+          holdTimeline(true);
+          startX.current = e.nativeEvent.locationX;
+          latest.current.onSeek(startX.current / latest.current.pps);
+        },
+        onPanResponderMove: (_e, g) => latest.current.onSeek((startX.current + g.dx) / latest.current.pps),
+        onPanResponderRelease: () => holdTimeline(false),
+        onPanResponderTerminate: () => holdTimeline(false),
+      }),
+    [holdTimeline],
+  );
   return (
-    <Pressable
-      accessibilityLabel="Timeline ruler. Tap to move the playhead."
-      onPress={(e) => {
-        const x = pressPosition(e).x;
-        if (Number.isFinite(x)) onSeek(x / pps);
-      }}
+    <View
+      {...responder.panHandlers}
+      accessible
+      accessibilityLabel="Timeline ruler. Tap or drag to move the playhead."
       style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.surface }}
     >
       {marks.map((m) => (
@@ -843,7 +876,7 @@ function Ruler({ width, pps, bpm, beatsPerBar, onSeek }: { width: number; pps: n
           <Text style={{ color: c.inkFaint, fontSize: size.tiny, ...tabular }}>{m.label}</Text>
         </View>
       ))}
-    </Pressable>
+    </View>
   );
 }
 
