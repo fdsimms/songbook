@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addHeard, withCut, checkMix, checkReads, clippedPlaces, crowdLevels, flaggedLabel, leanDb, mixCheckKey, monoLossDb, nothingHeard, type Heard, type MixCheckInput, type TrackHeard } from '../../src/core/mixCheck';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
+import { EQ_MOST_BANDS } from '../../src/core/eq';
 import { spectrumDb } from '../../src/core/spectrum';
 import type { Song, Track } from '../../src/core/types';
 
@@ -143,6 +144,15 @@ describe('ringing', () => {
     const effects = { ...DEFAULT_EFFECTS, eq: { on: true, lowCut: true, bands: [{ kind: 'bell' as const, at: 2500, db: -6, width: 0.25 }] } };
     const r = result(input({ tracks: [{ ...ringing, track: { ...ringing.track, effects } }] }), 'ringing');
     expect(r).toMatchObject({ flagged: false, text: 'No track rings at one pitch.' });
+  });
+});
+
+describe('ringing with a full EQ', () => {
+  it('passes when the track has no band left for a cut', () => {
+    const bands = Array.from({ length: EQ_MOST_BANDS }, (_, i) => ({ kind: 'bell' as const, at: 100 * (i + 1), db: -3, width: 1 }));
+    const effects = { ...DEFAULT_EFFECTS, eq: { on: true, lowCut: true, bands } };
+    const t: TrackHeard = { track: { ...track('v', 'Vocal'), effects }, heard: heardMono(add(white(0.05), band(2500, 2500, 0.3))) };
+    expect(result(input({ tracks: [t] }), 'ringing').flagged).toBe(false);
   });
 });
 
