@@ -1,8 +1,9 @@
-import { useIsFocused, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { COLUMN } from '../../core/layout';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Keyboard, Platform, Pressable, Text, View, type ViewProps } from 'react-native';
+import { Alert, FlatList, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, type ViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { relativeDay } from '../../core/dates';
 import { failureText } from '../../core/failure';
 import { lyricPreview, UNTITLED } from '../../core/song';
 import { filterByKind, searchSongs, sortSongs, type KindFilter } from '../../core/search';
@@ -12,9 +13,13 @@ import { useKeyCommands } from '../../state/keyCommands';
 import { useFirstRunWalkthrough } from '../../state/useWalkthrough';
 import { stopCarried } from '../../state/carried';
 import { createSong } from '../../state/startSong';
+import { recordIdeaHref } from '../../state/appCommands';
 import { useFilePlayer, type FileToPlay } from '../../state/useFilePlayer';
 import type { Storage } from '../../state/storage';
-import { Body, Button, Empty, Icon, Pills, SearchField, tap } from '../kit';
+import { Body, Button, Empty, Icon, Label, Pills, SearchField, tap } from '../kit';
+import { SpotlightHits, useSpotlightHits, type Act } from '../Spotlight';
+import { INLINE_LIMIT } from '../../core/spotlight';
+import { useRememberSearch } from '../../state/spotlight';
 import { InboxCard } from '../InboxCard';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { skippedMessage, splitPicked } from '../../core/pickedAudio';
@@ -81,6 +86,15 @@ export function Songs() {
   const insets = useSafeAreaInsets();
   const { storage, songs, listed, unreadable, error, refresh, settings, updateSettings } = useApp();
   const [query, setQuery] = useState('');
+  // "Show all" in the search sheet brings its search here (src/ui/Spotlight.tsx).
+  const { q } = useLocalSearchParams<{ q?: string }>();
+  useEffect(() => {
+    if (q !== undefined) setQuery(q);
+  }, [q]);
+  const searchField = useRef<React.ComponentRef<typeof TextInput>>(null);
+  // The field is Spotlight: settings, screens, scraps, setlists and albums that match sit above the songs.
+  const spot = useSpotlightHits(query, INLINE_LIMIT);
+  const remember = useRememberSearch();
   const [filter, setFilter] = useState<Filter>('all');
   const [kind, setKind] = useState<KindFilter>('all');
   const [busy, setBusy] = useState(false);
@@ -93,9 +107,10 @@ export function Songs() {
   const carried = !!now?.carried;
   const jobs = useJobs();
   const working = runningJobs(jobs).length > 0;
-  // An iPad or a Mac window: two columns of songs, the newest across both, and labeled buttons at the top.
+  // An iPad or a Mac window: the sections are in the sidebar, the two ways to start are in a toolbar at the top,
+  // and the songs are a table with a column for each fact, under the newest song's card.
   const roomy = useRoomy();
-  const listWidth = useContentMax(roomy ? 880 : COLUMN.list);
+  const listWidth = useContentMax(roomy ? 1040 : COLUMN.list);
   const barWidth = useContentMax(COLUMN.list);
 
   // The choice is offered once there's a cover or an instrumental; with neither, it would only ever show everything.
@@ -118,16 +133,17 @@ export function Songs() {
   const first = shown[0]?.song;
   const firstKey = first ? playKeyOf(first) : null;
   const player = useFilePlayer(focused, (key) => songs.some((s) => playKeyOf(s) === key));
-  // Roomy, the newest song's card sits above the grid, so the grid's first row isn't a half-width gap.
+  // Roomy, the newest song's card sits above the table, and the table starts with the song after it.
   const featured = roomy && !!firstKey;
   const rest = featured ? shown.slice(1) : shown;
 
   // Picking songs to delete together (RowSelection.tsx). Only songs in the list count, so one a search took out of it is never deleted unseen.
-  // Painting a run needs one column of dots, so the two-column grid picks by tap and swipe only.
   const selection = useRowSelection();
   const { selecting, stop: stopSelecting } = selection;
   const picked = shown.filter((s) => selection.ids.has(s.song.id)).map((s) => s.song);
   const scrolled = useRef(0);
+  // For the table's Edited column; read each render, so it moves on with the day when the list is shown again.
+  const today = new Date();
   useEffect(() => {
     if (selecting && shown.length === 0) stopSelecting();
   }, [selecting, shown.length, stopSelecting]);
@@ -144,6 +160,8 @@ export function Songs() {
     ],
     { active: focused && !!storage && !busy },
   );
+  // Command-K opens the search sheet everywhere else; here, the list's own field is the search.
+  useKeyCommands([{ input: 'k', modifiers: ['command'], title: 'Search', run: () => searchField.current?.focus() }], { active: focused });
 
   async function start() {
     if (!storage) return;
@@ -180,7 +198,7 @@ export function Songs() {
   }
 
   function recordIdea() {
-    router.push({ pathname: '/scraps', params: { record: String(Date.now()) } });
+    router.push(recordIdeaHref());
   }
 
   async function removeAll(list: SongSummary[]) {
@@ -219,7 +237,16 @@ export function Songs() {
     );
   }
 
-  const open = (id: string) => router.push({ pathname: '/song/[id]', params: { id } });
+  const open = (id: string) => {
+    if (query.trim()) remember(query);
+    router.push({ pathname: '/song/[id]', params: { id } });
+  };
+  const openHit = (a: Act) => {
+    remember(query);
+    Keyboard.dismiss();
+    if ('href' in a) router.push(a.href);
+    else a.run();
+  };
 
   function latestCard(item: (typeof shown)[number]) {
     return (
@@ -238,7 +265,7 @@ export function Songs() {
         selecting={selecting}
         picked={selection.ids.has(item.song.id)}
         onStartSelecting={() => startSelecting(item.song)}
-        // The grid has no swipe, so a long press starts picking there.
+        // The card above the table has no swipe, so a long press starts picking there.
         onLongPress={roomy ? () => startSelecting(item.song) : undefined}
       />
     );
@@ -246,29 +273,44 @@ export function Songs() {
 
   return (
     <View style={{ flex: 1 }}>
+      {roomy ? (
+        // A roomy window: the sections are in the sidebar (src/ui/Sidebar.tsx), so the top is a toolbar with the title, Sort and the two ways to start.
+        <View style={{ paddingTop: insets.top + space.md, paddingBottom: space.sm, paddingHorizontal: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.sm, maxWidth: listWidth, width: '100%', alignSelf: 'center' }}>
+          <View style={{ flex: 1 }}>
+            <BigTitle>Songs</BigTitle>
+          </View>
+          <HeaderMenu
+            label="Sort songs"
+            text="Sort"
+            icon="arrow.up.arrow.down"
+            fallback="⇅"
+            items={(Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ title: SORT_LABEL[by], disabled: settings.songSort === by, onPress: () => void updateSettings({ songSort: by }) }))}
+          />
+          {canPickAudioFiles && storage?.inboxRoot ? <BarButton compact title="Import audio" onPress={() => void importAudio()} disabled={busy} /> : null}
+          <BarButton compact title="New song" icon="square.and.pencil" fallback="✎" onPress={() => void start()} disabled={!storage || busy} />
+          <BarButton compact title="Record an idea" record onPress={recordIdea} disabled={!storage} />
+        </View>
+      ) : (
       <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.sm, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-start', gap: space.xs + 2, minHeight: 44 }}>
         <HeaderMenu
           label="Sort songs"
-          text={roomy ? 'Sort' : undefined}
-          caption={roomy ? undefined : 'Sort'}
+          caption="Sort"
           icon="arrow.up.arrow.down"
           fallback="⇅"
           items={(Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ title: SORT_LABEL[by], disabled: settings.songSort === by, onPress: () => void updateSettings({ songSort: by }) }))}
         />
-        {jobs.length > 0 ? <HeaderButton icon="bell" label="Activity" text={roomy ? 'Activity' : undefined} caption={roomy ? undefined : 'Activity'} badge={unreadCount(jobs)} onPress={() => router.push('/activity')} fallback="🔔" /> : null}
-        <HeaderButton icon="music.note.list" label="Albums and setlists" text={roomy ? 'Albums' : undefined} caption={roomy ? undefined : 'Albums'} onPress={() => router.push('/setlists')} fallback="☰" />
-        <HeaderButton icon="tray.full" label="Scraps" text={roomy ? 'Scraps' : undefined} caption={roomy ? undefined : 'Scraps'} onPress={() => router.push('/scraps')} fallback="▤" />
-        <HeaderButton icon="ear" label="Ear training" text={roomy ? 'Ear training' : undefined} caption={roomy ? undefined : 'Ear'} onPress={() => router.push('/ear')} fallback="♫" />
-        <HeaderButton icon="gearshape" label="Settings" caption={roomy ? undefined : 'Settings'} onPress={() => router.push('/settings')} fallback="⚙" />
+        {jobs.length > 0 ? <HeaderButton icon="bell" label="Activity" caption="Activity" badge={unreadCount(jobs)} onPress={() => router.push('/activity')} fallback="🔔" /> : null}
+        <HeaderButton icon="music.note.list" label="Albums and setlists" caption="Albums" onPress={() => router.push('/setlists')} fallback="☰" />
+        <HeaderButton icon="tray.full" label="Scraps" caption="Scraps" onPress={() => router.push('/scraps')} fallback="▤" />
+        <HeaderButton icon="ear" label="Ear training" caption="Ear" onPress={() => router.push('/ear')} fallback="♫" />
+        <HeaderButton icon="gearshape" label="Settings" caption="Settings" onPress={() => router.push('/settings')} fallback="⚙" />
       </View>
-      <PaintList enabled={selecting && !roomy} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting} offset={() => scrolled.current} style={{ flex: 1 }}>
+      )}
+      <PaintList enabled={selecting} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting} offset={() => scrolled.current} style={{ flex: 1 }}>
         {(rowLayout) => (
           <RowLayout.Provider value={rowLayout}>
             <FlatList
-              // The column count can't change on a live list, and a window can be resized between the two.
-              key={roomy ? 'grid' : 'list'}
-              numColumns={roomy ? 2 : 1}
-              columnWrapperStyle={roomy ? { gap: space.md } : undefined}
+              key={roomy ? 'table' : 'list'}
               data={rest}
               keyExtractor={(m) => m.song.id}
               keyboardDismissMode="on-drag"
@@ -278,23 +320,31 @@ export function Songs() {
                 scrolled.current = e.nativeEvent.contentOffset.y;
               }}
               CellRendererComponent={SongCell}
-              contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 + (carried ? 72 : 0) + (working ? 72 : 0) + insets.bottom, gap: roomy ? space.md : space.sm, maxWidth: listWidth, width: '100%', alignSelf: 'center' }}
+              // Roomy, the two ways to start are in the toolbar, so only the bars playing and working sit below the list.
+              contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: (roomy ? space.xl : 120) + (carried ? 72 : 0) + (working ? 72 : 0) + insets.bottom, gap: roomy ? 0 : space.sm, maxWidth: listWidth, width: '100%', alignSelf: 'center' }}
               ListHeaderComponent={
-                <View style={{ gap: space.md, paddingTop: space.xs, paddingBottom: space.sm }}>
-                  <BigTitle large>Songs</BigTitle>
-                  <SearchField value={query} onChangeText={setQuery} placeholder="Search titles and lyrics" label="Search songs" />
+                <View style={{ gap: space.md, paddingTop: space.xs, paddingBottom: roomy ? 0 : space.sm }}>
+                  {roomy ? null : <BigTitle large>Songs</BigTitle>}
+                  <SearchField inputRef={searchField} value={query} onChangeText={setQuery} placeholder="Search songs, scraps and settings" label="Search" />
                   {songs.length > 0 ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
                   {kindOffered ? <Pills options={kindOptions} value={kindShown} onChange={setKind} /> : null}
+                  {spot.hits.length > 0 ? (
+                    <View style={{ gap: space.md, marginHorizontal: -space.sm }}>
+                      <SpotlightHits hits={spot.hits} act={spot.act} onGo={openHit} />
+                      {shown.length > 0 ? <Label style={{ fontSize: size.tiny, paddingHorizontal: space.sm }}>Songs</Label> : null}
+                    </View>
+                  ) : null}
                   {error || failed || player.message ? <Body style={{ color: c.danger }}>{error ?? failed ?? player.message}</Body> : null}
                   <InboxCard reloadKey={inboxKey} />
                   {unreadable > 0 ? (
                     <Body soft>{plural(unreadable, 'song is', 'songs are')} still downloading from iCloud, or couldn't be read.</Body>
                   ) : null}
                   {featured ? latestCard(shown[0]) : null}
+                  {roomy && rest.length > 0 ? <TableHeader sort={settings.songSort} onSort={(by) => void updateSettings({ songSort: by })} /> : null}
                 </View>
               }
               ListEmptyComponent={
-                // Not read yet (iCloud can take a moment at launch), or couldn't be, which is said above: neither is "no songs". Nor is a grid whose only song is the card above it.
+                // Not read yet (iCloud can take a moment at launch), or couldn't be, which is said above: neither is "no songs". Nor is a table whose only song is the card above it.
                 !listed || error || featured ? undefined : songs.length === 0 ? (
                   <Empty icon="music.note" fallback="♪" title="No songs yet" body="Start a song with New song. Each song keeps its words and recordings together. Record an idea saves a quick recording to Scraps." />
                 ) : (
@@ -311,7 +361,8 @@ export function Songs() {
                     song={song}
                     line={item.line}
                     first={index === 0}
-                    card={roomy}
+                    table={roomy}
+                    now={today}
                     playable={!!storage && player.available}
                     playing={player.playingKey !== null && player.playingKey === playKeyOf(song)}
                     onPlay={() => {
@@ -326,8 +377,6 @@ export function Songs() {
                     onStartSelecting={() => startSelecting(song)}
                   />
                 );
-                // The grid's cards are half a row each, so they start picking with a long press instead of a swipe.
-                if (roomy) return body;
                 // Stays mounted while selecting (the gesture is only switched off), so starting it doesn't remount the row.
                 return (
                   <SwipeToSelect enabled={!selecting} background={c.bg} onSelect={() => startSelecting(song)}>
@@ -372,11 +421,13 @@ export function Songs() {
             {carried ? <NowPlayingBar /> : null}
           </View>
         ) : null}
-        <View style={{ flexDirection: 'row', gap: space.sm, maxWidth: barWidth, width: '100%', alignSelf: 'center' }}>
-          <BarButton title="New song" icon="square.and.pencil" fallback="✎" onPress={() => void start()} disabled={!storage || busy} style={{ flex: 1 }} />
-          {canPickAudioFiles && storage?.inboxRoot ? <BarButton title="Import audio" onPress={() => void importAudio()} disabled={busy} style={{ flex: 1 }} /> : null}
-          <BarButton title="Record an idea" record onPress={recordIdea} disabled={!storage} style={{ flex: 1.3 }} />
-        </View>
+        {roomy ? null : (
+          <View style={{ flexDirection: 'row', gap: space.sm, maxWidth: barWidth, width: '100%', alignSelf: 'center' }}>
+            <BarButton title="New song" icon="square.and.pencil" fallback="✎" onPress={() => void start()} disabled={!storage || busy} style={{ flex: 1 }} />
+            {canPickAudioFiles && storage?.inboxRoot ? <BarButton title="Import audio" onPress={() => void importAudio()} disabled={busy} style={{ flex: 1 }} /> : null}
+            <BarButton title="Record an idea" record onPress={recordIdea} disabled={!storage} style={{ flex: 1.3 }} />
+          </View>
+        )}
       </View>
       )}
     </View>
@@ -387,15 +438,14 @@ export function Songs() {
 const RowLayout = createContext<(id: string) => (e: { nativeEvent: { layout: { y: number; height: number } } }) => void>(() => () => undefined);
 
 /** A list cell that reports its place in the list's content to `RowLayout`. Defined once: a new component type per render would remount every row. */
-function SongCell({ item, onLayout, style, children }: ViewProps & { item: { song: SongSummary } | { song: SongSummary }[] }) {
+function SongCell({ item, onLayout, style, children }: ViewProps & { item: { song: SongSummary } }) {
   const rowLayout = useContext(RowLayout);
   return (
     <View
       style={style}
       onLayout={(e) => {
         onLayout?.(e);
-        // With two columns (roomy windows) the list hands a cell the row's array of songs, not one song. Painting a run only works in the single column, so there is nothing to report.
-        if (!Array.isArray(item)) rowLayout(item.song.id)(e);
+        rowLayout(item.song.id)(e);
       }}
     >
       {children}
@@ -405,9 +455,10 @@ function SongCell({ item, onLayout, style, children }: ViewProps & { item: { son
 
 /**
  * The two ways to start, at the bottom of the list: New song outlined in ink, and Record an idea filled
- * in ink with a red dot, so the two read as a pair and recording stands out.
+ * in ink with a red dot, so the two read as a pair and recording stands out. `compact` is their size in a
+ * roomy window's toolbar, beside the title.
  */
-function BarButton({ title, icon, fallback, record, onPress, disabled, style }: { title: string; icon?: 'square.and.pencil'; fallback?: string; record?: boolean; onPress: () => void; disabled?: boolean; style?: { flex: number } }) {
+function BarButton({ title, icon, fallback, record, compact, onPress, disabled, style }: { title: string; icon?: 'square.and.pencil'; fallback?: string; record?: boolean; compact?: boolean; onPress: () => void; disabled?: boolean; style?: { flex: number } }) {
   const c = useColors();
   const wide = useWideScale();
   return (
@@ -421,16 +472,17 @@ function BarButton({ title, icon, fallback, record, onPress, disabled, style }: 
       }}
       style={({ pressed }) => [
         {
-          minHeight: Math.round(52 * wide),
-          borderRadius: radius.lg,
+          // Compact, the same height and shape as the Sort button beside it (ScreenHeader's LabeledButton).
+          minHeight: Math.round((compact ? 40 : 52) * wide),
+          borderRadius: compact ? radius.pill : radius.lg,
           paddingHorizontal: space.md,
-          paddingVertical: space.md,
+          paddingVertical: compact ? space.xs : space.md,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
           gap: space.sm - 2,
           backgroundColor: record ? c.ink : c.bg,
-          borderWidth: record ? 0 : 2,
+          borderWidth: record ? 0 : compact ? 1 : 2,
           borderColor: c.ink,
           opacity: disabled ? 0.4 : pressed ? 0.75 : 1,
           transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
@@ -450,7 +502,8 @@ function SongRow({
   song,
   line,
   first,
-  card,
+  table,
+  now,
   playable,
   playing,
   onPlay,
@@ -464,8 +517,10 @@ function SongRow({
   song: SongSummary;
   line: string | null;
   first: boolean;
-  /** A card in a grid, rather than a row with a rule above it. */
-  card?: boolean;
+  /** A row of the roomy window's table, with a column for its stage, takes, tracks and when it was edited. */
+  table: boolean;
+  /** For the table's Edited column. */
+  now: Date;
   /** Whether a take can be played from here (a take to play, and somewhere to play it). */
   playable: boolean;
   playing: boolean;
@@ -483,30 +538,26 @@ function SongRow({
   return (
     <Pressable
       onPress={selecting ? onPick : onPress}
-      // The grid has no swipe, so a long press starts picking there.
-      onLongPress={card && !selecting ? onStartSelecting : undefined}
+      // A Mac has no swipe to start picking, so the table starts it with a long press too.
+      onLongPress={table && !selecting ? onStartSelecting : undefined}
       accessibilityRole={selecting ? 'checkbox' : 'button'}
       accessibilityState={selecting ? { checked: picked } : undefined}
       // The swipe has no equivalent for VoiceOver, so the same thing is an action on the song.
       accessibilityActions={selecting ? undefined : [{ name: 'select', label: 'Select to delete' }]}
       onAccessibilityAction={(e) => e.nativeEvent.actionName === 'select' && onStartSelecting()}
-      style={({ pressed }) =>
-        card
-          ? { flex: 1, maxWidth: '50%', flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.lg, backgroundColor: pressed ? c.fill : c.surface }
-          : {
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: space.md,
-              paddingVertical: space.sm + 2,
-              paddingHorizontal: space.xs,
-              borderTopWidth: first ? 0 : 1,
-              borderTopColor: c.border,
-              borderRadius: pressed ? radius.md : 0,
-              backgroundColor: pressed ? c.fill : 'transparent',
-            }
-      }
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.md,
+        paddingVertical: table ? space.sm : space.sm + 2,
+        paddingHorizontal: table ? space.sm : space.xs,
+        borderTopWidth: first ? 0 : table ? StyleSheet.hairlineWidth : 1,
+        borderTopColor: c.border,
+        borderRadius: pressed ? radius.md : 0,
+        backgroundColor: pressed || (table && picked) ? c.fill : 'transparent',
+      })}
     >
-      <SongTile color={song.color} text={initialOf(song.title)} />
+      <SongTile color={song.color} text={initialOf(song.title)} side={table ? 36 : 48} />
       <View style={{ flex: 1, gap: 1 }}>
         <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body + 1, fontWeight: weight.bold }}>
           {song.title}
@@ -522,27 +573,28 @@ function SongRow({
           </Text>
         ) : null}
         {shown ? (
-          <Text numberOfLines={2} style={{ color: c.inkSoft, fontSize: size.small + 1 }}>
+          <Text numberOfLines={table ? 1 : 2} style={{ color: c.inkSoft, fontSize: size.small + 1 }}>
             {shown}
           </Text>
         ) : null}
       </View>
-      {!selecting && playKeyOf(song) && playable ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={playing ? `Stop ${song.title}` : `Play ${song.title}`}
-          hitSlop={6}
-          onPress={() => {
-            tap();
-            if (playing) onStop();
-            else onPlay();
-          }}
-          style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, backgroundColor: playing ? c.ink : c.fill, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
-        >
-          <Icon name={playing ? 'stop.fill' : 'play.fill'} color={playing ? c.bg : c.ink} size={14} fallback={playing ? '■' : '▶'} />
-        </Pressable>
+      {table ? (
+        <>
+          <View style={{ width: TABLE_COLUMN.stage, alignItems: 'flex-start', gap: space.xs }}>
+            <StatusBadge status={song.status} />
+            {song.kind === 'cover' ? <CoverBadge /> : null}
+          </View>
+          <TableCell width={TABLE_COLUMN.count}>{String(song.takeCount)}</TableCell>
+          <TableCell width={TABLE_COLUMN.count}>{String(song.trackCount)}</TableCell>
+          <TableCell width={TABLE_COLUMN.edited}>{capitalized(relativeDay(song.updatedAt, now) ?? '')}</TableCell>
+        </>
       ) : null}
-      {selecting ? (
+      {table ? (
+        // The table keeps the play button's place, so its columns line up whether a song has something to play or not.
+        <View style={{ width: 36, alignItems: 'center' }}>{selecting ? <SelectionDot picked={picked} /> : playKeyOf(song) && playable ? <PlayButton song={song} playing={playing} onPlay={onPlay} onStop={onStop} /> : null}</View>
+      ) : null}
+      {!table && !selecting && playKeyOf(song) && playable ? <PlayButton song={song} playing={playing} onPlay={onPlay} onStop={onStop} /> : null}
+      {table ? null : selecting ? (
         <View style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
           <SelectionDot picked={picked} />
         </View>
@@ -553,5 +605,89 @@ function SongRow({
         </View>
       )}
     </Pressable>
+  );
+}
+
+/** A song's play button on the song list: its mix, or its latest take while it has no mix. */
+function PlayButton({ song, playing, onPlay, onStop }: { song: SongSummary; playing: boolean; onPlay: () => void; onStop: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={playing ? `Stop ${song.title}` : `Play ${song.title}`}
+      hitSlop={6}
+      onPress={() => {
+        tap();
+        if (playing) onStop();
+        else onPlay();
+      }}
+      style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, backgroundColor: playing ? c.ink : c.fill, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+    >
+      <Icon name={playing ? 'stop.fill' : 'play.fill'} color={playing ? c.bg : c.ink} size={14} fallback={playing ? '■' : '▶'} />
+    </Pressable>
+  );
+}
+
+/** The widths of the roomy table's columns after the title, shared by its header and its rows so they line up. */
+const TABLE_COLUMN = { stage: 112, count: 56, edited: 150 };
+
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** A number or a date in one of the table's columns. */
+function TableCell({ width, children }: { width: number; children: string }) {
+  const c = useColors();
+  return (
+    <Text numberOfLines={1} style={{ width, color: c.inkSoft, fontSize: size.small + 1, fontVariant: ['tabular-nums'] }}>
+      {children}
+    </Text>
+  );
+}
+
+/**
+ * The roomy table's column names. Title, Stage and Edited sort the songs by that column (the same choice as
+ * the Sort menu); the one sorting now is in ink with a chevron. Takes and Tracks can't be sorted by.
+ */
+function TableHeader({ sort, onSort }: { sort: SongSort; onSort: (by: SongSort) => void }) {
+  const c = useColors();
+  const column = (title: string, width: number | null, by: SongSort | null) => {
+    const on = by !== null && sort === by;
+    const label = (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <Text numberOfLines={1} style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: weight.semibold }}>
+          {title}
+        </Text>
+        {on ? <Icon name="chevron.down" color={c.ink} size={10} fallback="▾" /> : null}
+      </View>
+    );
+    const style = width === null ? { flex: 1 } : { width };
+    if (by === null) return <View style={style}>{label}</View>;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={SORT_LABEL[by]}
+        accessibilityState={{ selected: on }}
+        onPress={() => {
+          if (on) return;
+          tap();
+          onSort(by);
+        }}
+        style={({ pressed }) => [style, { opacity: pressed ? 0.6 : 1 }]}
+      >
+        {label}
+      </Pressable>
+    );
+  };
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, paddingVertical: space.xs + 2, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }}>
+      {/* Over the tile and the title together, which the rows lay out as a 36-wide tile then the title. */}
+      {column('Title', null, 'title')}
+      {column('Stage', TABLE_COLUMN.stage, 'status')}
+      {column('Takes', TABLE_COLUMN.count, null)}
+      {column('Tracks', TABLE_COLUMN.count, null)}
+      {column('Edited', TABLE_COLUMN.edited, 'edited')}
+      <View style={{ width: 36 }} />
+    </View>
   );
 }

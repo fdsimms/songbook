@@ -8,7 +8,10 @@ import { AppProvider } from '../state/AppState';
 import { useActivityFile } from '../state/useActivityFile';
 import { useRecordRequests } from '../state/useRecordRequests';
 import { NowPlayingDock } from '../ui/NowPlayingBar';
-import { useColors, useIsDark } from '../ui/theme';
+import { Sidebar, useSidebarShown } from '../ui/Sidebar';
+import { SpotlightHost } from '../ui/Spotlight';
+import { View } from 'react-native';
+import { useColors, useIsDark, useRoomy } from '../ui/theme';
 
 /**
  * The song list is under every other screen, also when the app is opened straight to one (a song from
@@ -33,7 +36,8 @@ function ActivityFile() {
  * The screens, in a native stack: the song list, a song, the rummage bin, settings, albums and
  * setlists, an album, a setlist, the performance view and ear training. Each draws its own top (src/ui/ScreenHeader.tsx), so the stack's
  * bar is hidden, except over Add to a song, which opens as a sheet. A song still playing from a closed
- * screen shows in a bar under them (src/ui/NowPlayingBar.tsx).
+ * screen shows in a bar under them (src/ui/NowPlayingBar.tsx). Search opens over any of them as a sheet
+ * (src/ui/Spotlight.tsx), from a screen's search button or Command-K.
  */
 function Screens() {
   const c = useColors();
@@ -41,11 +45,18 @@ function Screens() {
   // Turned sideways, the notch and the rounded corners sit inside the window: every screen keeps clear of them.
   // A song's color band reaches back out to the edges itself (`ColorBand`).
   const insets = useSafeAreaInsets();
+  const sidebar = useSidebarShown();
+  const roomy = useRoomy();
   return (
     <>
       <StatusBar style={dark ? 'light' : 'dark'} />
       <RecordRequests />
       <ActivityFile />
+      <SpotlightHost />
+      {/* A roomy window lists the sections in a sidebar beside the song list, Scraps, Settings and the rest (src/ui/Sidebar.tsx). */}
+      <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.bg }}>
+      {sidebar ? <Sidebar /> : null}
+      <View style={{ flex: 1, minWidth: 0 }}>
       <NowPlayingDock>
         <Stack
           screenOptions={{
@@ -58,7 +69,10 @@ function Screens() {
             headerTitleStyle: { color: c.ink },
             headerStyle: { backgroundColor: c.bg },
             headerShadowVisible: false,
-            contentStyle: { backgroundColor: c.bg, paddingLeft: insets.left, paddingRight: insets.right },
+            // A roomy window switches screens in place, as a desktop app does. A slide there also showed the
+            // sidebar leaving (a song takes the whole window), the screen jumping sideways by its width mid-slide.
+            animation: roomy ? 'none' : 'default',
+            contentStyle: { backgroundColor: c.bg, paddingLeft: sidebar ? 0 : insets.left, paddingRight: insets.right },
           }}
         >
           <Stack.Screen name="index" />
@@ -67,16 +81,18 @@ function Screens() {
           <Stack.Screen name="settings" />
           <Stack.Screen name="font" />
           <Stack.Screen name="deleted" />
-          <Stack.Screen name="import" options={{ title: 'Add to a song', presentation: 'modal', headerShown: true }} />
+          <Stack.Screen name="import" options={{ title: 'Add to a song', presentation: 'modal', headerShown: true, animation: 'default' }} />
           <Stack.Screen name="setlists" />
           <Stack.Screen name="album/[id]" />
           <Stack.Screen name="setlist/[id]" />
           <Stack.Screen name="perform/[id]" />
           <Stack.Screen name="ear" />
           <Stack.Screen name="activity" />
-          <Stack.Screen name="walkthrough" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="walkthrough" options={{ presentation: 'modal', animation: 'default' }} />
         </Stack>
       </NowPlayingDock>
+      </View>
+      </View>
     </>
   );
 }

@@ -1,0 +1,105 @@
+import type { SFSymbol } from 'expo-symbols';
+import { usePathname, useRouter } from 'expo-router';
+import React from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { unreadCount } from '../core/jobs';
+import { isSidebarSection, sidebarMove, type SidebarSection } from '../core/sidebar';
+import { useApp } from '../state/AppState';
+import { useJobs } from '../state/jobs';
+import { Icon, tap } from './kit';
+import { radius, size, space, useColors, useRoomy, weight } from './theme';
+
+/** The sidebar's width. */
+export const SIDEBAR_W = 240;
+
+/** Whether this window shows the sidebar beside the screen at `pathname`: a roomy window, on one of its sections. */
+export function useSidebarShown(): boolean {
+  const roomy = useRoomy();
+  const pathname = usePathname();
+  return roomy && isSidebarSection(pathname);
+}
+
+/**
+ * The app's sections down the left of a roomy window (src/core/sidebar.ts), in place of the song list's
+ * row of buttons: Songs, Scraps, Albums and setlists, Ear training, Activity while there's something in
+ * it, and Settings at the bottom.
+ */
+export function Sidebar() {
+  const c = useColors();
+  const router = useRouter();
+  const pathname = usePathname();
+  const insets = useSafeAreaInsets();
+  const { songs } = useApp();
+  const jobs = useJobs();
+  const unread = unreadCount(jobs);
+
+  function go(to: SidebarSection) {
+    const move = sidebarMove(pathname, to);
+    if (move === 'none') return;
+    tap();
+    if (move === 'dismissToList') router.dismissTo('/');
+    else if (move === 'push') router.push(to);
+    else router.replace(to);
+  }
+
+  const item = (to: SidebarSection, title: string, icon: SFSymbol, fallback: string, trailing?: React.ReactNode) => {
+    const on = pathname === to;
+    return (
+      <Pressable
+        key={to}
+        accessibilityRole="tab"
+        accessibilityLabel={title}
+        accessibilityState={{ selected: on }}
+        onPress={() => go(to)}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.sm + 2,
+          minHeight: 36,
+          paddingHorizontal: space.sm + 2,
+          borderRadius: radius.sm,
+          backgroundColor: on ? c.fill : pressed ? c.fill : 'transparent',
+        })}
+      >
+        <Icon name={icon} size={17} color={on ? c.ink : c.inkSoft} fallback={fallback} />
+        <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small + 1, fontWeight: on ? weight.semibold : weight.medium }}>
+          {title}
+        </Text>
+        {trailing}
+      </Pressable>
+    );
+  };
+
+  const heading = (title: string) => (
+    <Text accessibilityRole="header" style={{ color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold, paddingHorizontal: space.sm + 2, paddingTop: space.md, paddingBottom: space.xs }}>
+      {title}
+    </Text>
+  );
+
+  return (
+    <View accessibilityRole="tablist" style={{ width: SIDEBAR_W, paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.md, paddingLeft: insets.left + space.sm, paddingRight: space.sm, backgroundColor: c.surface, borderRightWidth: 1, borderRightColor: c.border, gap: 2 }}>
+      {heading('Library')}
+      {item('/', 'Songs', 'music.note', '♪', <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{songs.length}</Text>)}
+      {item('/scraps', 'Scraps', 'tray.full', '▤')}
+      {item('/setlists', 'Albums and setlists', 'music.note.list', '☰')}
+      {heading('Practice')}
+      {item('/ear', 'Ear training', 'ear', '♫')}
+      {jobs.length > 0 || pathname === '/activity'
+        ? item(
+            '/activity',
+            'Activity',
+            'bell',
+            '🔔',
+            unread > 0 ? (
+              <View style={{ minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, backgroundColor: c.record, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: c.onRecord, fontSize: 11, fontWeight: weight.bold }}>{unread > 9 ? '9+' : unread}</Text>
+              </View>
+            ) : null,
+          )
+        : null}
+      <View style={{ flex: 1 }} />
+      {item('/settings', 'Settings', 'gearshape', '⚙')}
+    </View>
+  );
+}

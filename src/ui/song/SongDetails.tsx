@@ -4,8 +4,8 @@ import { capoOf, typedKey } from '../../core/chords';
 import { isCover } from '../../core/cover';
 import { editSong, isUntouched, UNTITLED } from '../../core/song';
 import { signatureLabel } from '../../core/timeSignature';
-import { TAP_RESET, tapTempo } from '../../core/timeline';
-import { FASTEST_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../core/types';
+import { TAP_RESET, tapTempo, TEMPO_RANGE, typedBpm } from '../../core/timeline';
+import { STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { OriginalRecordingRow } from './OriginalRecording';
 import { LyricsFontPicker } from './LyricsFontPicker';
@@ -22,20 +22,17 @@ import type { Change } from '../../state/useSong';
  * has been touched at all (lyrics, a take, a title) they fold into one row of badges, so the words are
  * what the tab opens on; the row opens them again. Only a song New song just made starts with them open.
  */
-/** The tempo typed in the field, or null when it's blank or outside what the metronome takes. */
-function bpmOf(text: string): number | null {
-  const n = Number(text);
-  return text.trim() && Number.isFinite(n) && n >= SLOWEST_BPM && n <= FASTEST_BPM ? Math.round(n) : null;
-}
-
-export function SongDetails({ song, change, transport }: { song: Song; change: Change; transport: Transport }) {
+export function SongDetails({ song, change, transport, openAt }: { song: Song; change: Change; transport: Transport; /** Changes each time Song details is picked in Spotlight, which opens them. */ openAt?: number }) {
   const c = useColors();
   const [open, setOpen] = useState(isUntouched(song));
+  useEffect(() => {
+    if (openAt) setOpen(true);
+  }, [openAt]);
   const [bpmText, setBpmText] = useState(song.bpm ? String(song.bpm) : '');
-  const bpmRefused = bpmText.trim() !== '' && bpmOf(bpmText) === null;
+  const bpmRefused = bpmText.trim() !== '' && typedBpm(bpmText) === null;
   // A tempo changed elsewhere (merged in from the Mac, Tap tempo) shows in the field, unless what's typed already says it.
   useEffect(() => {
-    setBpmText((t) => (bpmOf(t) === song.bpm ? t : song.bpm ? String(song.bpm) : ''));
+    setBpmText((t) => (typedBpm(t) === song.bpm ? t : song.bpm ? String(song.bpm) : ''));
   }, [song.bpm]);
   const edit = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
   // When each Tap tempo tap landed, in seconds; `tapTempo` works the tempo out from the latest.
@@ -146,7 +143,7 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
           value={bpmText}
           onChangeText={(t) => {
             setBpmText(t);
-            edit({ bpm: bpmOf(t) });
+            edit({ bpm: typedBpm(t) });
           }}
           placeholder="e.g. 92"
           keyboardType="number-pad"
@@ -164,7 +161,7 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
       <View style={{ gap: space.xs }}>
         <TimeSignature song={song} change={change} />
         {bpmRefused ? (
-          <Text style={{ color: c.danger, fontSize: size.small }}>{`The tempo has to be from ${SLOWEST_BPM} to ${FASTEST_BPM} BPM.`}</Text>
+          <Text style={{ color: c.danger, fontSize: size.small }}>{TEMPO_RANGE}</Text>
         ) : !song.bpm ? (
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text>
         ) : null}

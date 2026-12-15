@@ -25,7 +25,7 @@ import { size, space, tabular, useColors, useContentMax, weight } from '../theme
  * list, or from outside the app) opens this screen with a `recordRequest`, and it starts recording.
  * Swiping a scrap left starts picking several to delete together (RowSelection.tsx).
  */
-export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
+export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: string; /** A search to open with (a scrap found by Spotlight, src/ui/Spotlight.tsx). */ startQuery?: string }) {
   const contentWidth = useContentMax(COLUMN.form);
   const c = useColors();
   const { storage } = useApp();
@@ -33,7 +33,10 @@ export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
   const [importing, setImporting] = useState(false);
   const [text, setText] = useState('');
   const [tagsText, setTagsText] = useState('');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(startQuery ?? '');
+  useEffect(() => {
+    if (startQuery !== undefined) setQuery(startQuery);
+  }, [startQuery]);
   const [tag, setTag] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -10,6 +10,8 @@ import {
   loopSegments,
   loopTime,
   nextPassStart,
+  chosenLoop,
+  MIX_LOOP_ID,
   mixLoop,
   moveSection,
   moveSectionEdge,
@@ -318,6 +320,26 @@ describe('mixLoop', () => {
 
   it('is nothing while the song has no clips', () => {
     expect(mixLoop(newSong('T', NOW))).toBeNull();
+  });
+});
+
+describe('chosenLoop', () => {
+  const s = newSong('T', NOW);
+  const clip: Clip = { id: 'c', takeId: 't', start: 0, offset: 0, length: 12 };
+  const section = { id: 'v', name: 'Verse', start: 2, end: 6 };
+  const song = { ...s, sections: [section], tracks: [{ ...newTrackFor(s), clips: [clip] }] };
+
+  it('is the whole mix while Loop is on, whatever section was chosen', () => {
+    expect(chosenLoop(song, 'v', true)).toMatchObject({ id: MIX_LOOP_ID, start: 0, end: 12 });
+  });
+
+  it('is the chosen section otherwise', () => {
+    expect(chosenLoop(song, 'v', false)).toEqual(section);
+  });
+
+  it('is nothing with no section chosen, or one since deleted', () => {
+    expect(chosenLoop(song, null, false)).toBeNull();
+    expect(chosenLoop(song, 'gone', false)).toBeNull();
   });
 });
 

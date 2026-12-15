@@ -647,6 +647,10 @@ export interface Settings {
   snapToGrid: boolean;
   /** Layers' track controls: narrow (the name, mute and solo) gives the timeline more room. null until chosen, then the window's default applies (`narrowTracks`, src/core/layout.ts). */
   trackWidth: 'narrow' | 'wide' | null;
+  /** In a roomy window (an iPad, a Mac window), the lyrics shown in a sidebar beside Takes and Tracks (src/core/layout.ts). */
+  deskLyrics: boolean;
+  /** In a roomy window, the inspector shown at the right of Tracks and Takes, holding the selected track's, clip's or section's panel, or the open take's details. */
+  deskInspector: boolean;
   /** How loud the metronome and count-in click, 0 to 1. */
   clickVolume: number;
   /** Hear the microphone in headphones while recording (wired ones only, `shouldMonitor`). */
@@ -687,6 +691,8 @@ export interface Settings {
   appleMusic: boolean;
   /** The first-run walkthrough has been shown on this device (src/core/walkthrough.ts). Settings opens it again without changing this. */
   walkthroughSeen: boolean;
+  /** Spotlight's latest searches, newest first, offered while its field is empty (src/core/spotlight.ts `rememberSearch`). */
+  recentSearches: string[];
 }
 
 /** A track's panel: the few controls most tracks need, or all of them. */

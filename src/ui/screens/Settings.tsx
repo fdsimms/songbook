@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { COLUMN } from '../../core/layout';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
 import { failureText } from '../../core/failure';
@@ -27,8 +27,11 @@ function ms(seconds: number): string {
   return `${n > 0 ? '+' : ''}${n} ms`;
 }
 
-/** How the app looks, where songs are kept, the metronome and count-in, the microphone, and lining up new layers (this device only). */
-export function SettingsScreen() {
+/**
+ * How the app looks, where songs are kept, the metronome and count-in, the microphone, and lining up new layers (this device only).
+ * `at` is a group's title to scroll to, from a search result (src/core/settingsIndex.ts).
+ */
+export function SettingsScreen({ at }: { at?: string } = {}) {
   const contentWidth = useContentMax(COLUMN.form);
   const c = useColors();
   const footerText = { color: c.inkSoft, fontSize: size.small, lineHeight: size.small * 1.4 };
@@ -42,6 +45,16 @@ export function SettingsScreen() {
   const [clickVolume, setClickVolume] = useState(settings.clickVolume);
   useEffect(() => setClickVolume(settings.clickVolume), [settings.clickVolume]);
   const route = SongAudio?.route() ?? null;
+  // Scrolled to `at` once, when that group is laid out.
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scrolledTo = useRef<string | null>(null);
+  const anchor = (group: string) => ({
+    onLayout: (e: { nativeEvent: { layout: { y: number } } }) => {
+      if (group !== at || scrolledTo.current === at) return;
+      scrolledTo.current = at;
+      scroller.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - space.lg), animated: false });
+    },
+  });
 
   async function toggleICloud(on: boolean) {
     setMoving(true);
@@ -88,8 +101,8 @@ export function SettingsScreen() {
   return (
     <View style={{ flex: 1 }}>
       <ScreenHeader title="Settings" column={COLUMN.form} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
-        <Group title="Appearance" footer="Automatic follows the phone's light or dark setting.">
+      <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
+        <Group title="Appearance" {...anchor('Appearance')} footer="Automatic follows the phone's light or dark setting.">
           <View style={inset}>
             <Text style={{ color: c.ink, fontSize: size.body }}>Light or dark</Text>
             <Segmented options={THEME_CHOICES} value={settings.appearance.theme} onChange={(theme) => void updateSettings((now) => ({ appearance: { ...now.appearance, theme } }))} />
@@ -100,6 +113,7 @@ export function SettingsScreen() {
         </Group>
 
         <Group
+          {...anchor('Where songs are kept')}
           title="Where songs are kept"
           footer={
             <>
@@ -137,7 +151,7 @@ export function SettingsScreen() {
           </Row>
         </Group>
 
-        <Group title="Metronome" footer="The count-in plays even with the metronome off. Both need the song's tempo. Set one in Song details.">
+        <Group title="Metronome" {...anchor('Metronome')} footer="The count-in plays even with the metronome off. Both need the song's tempo. Set one in Song details.">
           <Row title="Click while playing and recording">
             <Switch value={settings.metronome} onValueChange={(metronome) => void updateSettings({ metronome })} accessibilityLabel="Metronome" />
           </Row>
@@ -172,9 +186,12 @@ export function SettingsScreen() {
           </View>
         </Group>
 
-        <RecordingGroup />
+        <View {...anchor('Recording')}>
+          <RecordingGroup />
+        </View>
 
         <Group
+          {...anchor('Hearing yourself')}
           title="Hearing yourself"
           footer="Only with wired headphones. Bluetooth headphones play it back too late to sing along to, and on the speaker the microphone would hear itself."
         >
@@ -184,6 +201,7 @@ export function SettingsScreen() {
         </Group>
 
         <Group
+          {...anchor('Lining up new recordings')}
           title="Lining up new recordings"
           footer={
             <>
@@ -222,7 +240,7 @@ export function SettingsScreen() {
           ))}
         </Group>
 
-        <Group title="Apple Music" footer="Finding a cover's original sends the song's title and artist to Apple. Playing it needs an Apple Music subscription. Nothing is sent while this is off.">
+        <Group title="Apple Music" {...anchor('Apple Music')} footer="Finding a cover's original sends the song's title and artist to Apple. Playing it needs an Apple Music subscription. Nothing is sent while this is off.">
           <Row title="Find and play originals on Apple Music">
             <Switch value={settings.appleMusic} onValueChange={(appleMusic) => void updateSettings({ appleMusic })} accessibilityLabel="Find and play originals on Apple Music" />
           </Row>

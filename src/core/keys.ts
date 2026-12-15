@@ -46,3 +46,13 @@ export function liveShortcuts(registrations: readonly Registration[]): Map<strin
   }
   return new Map([...out].map(([k, v]) => [k, v.shortcut]));
 }
+
+const SYMBOL: Record<Modifier, string> = { control: '⌃', option: '⌥', shift: '⇧', command: '⌘' };
+const NAMED: Record<string, string> = { ' ': 'Space', escape: 'esc', up: '↑', down: '↓', left: '←', right: '→', return: '↩', delete: '⌫', pageUp: 'Page Up', pageDown: 'Page Down' };
+
+/** A shortcut as the Mac writes it, modifiers in the Mac's order: "⌘R", "⇧⌘Z", "Space". */
+export function shortcutLabel(s: Pick<Shortcut, 'input' | 'modifiers'>): string {
+  const order: Modifier[] = ['control', 'option', 'shift', 'command'];
+  const mods = order.filter((m) => s.modifiers?.includes(m)).map((m) => SYMBOL[m]).join('');
+  return mods + (NAMED[s.input] ?? s.input.toUpperCase());
+}
