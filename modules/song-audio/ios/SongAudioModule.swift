@@ -315,6 +315,8 @@ final class WholeMixBus {
   let width = WidthUnit.make()
   /// Always the last stop, where the meters and the spectrum listen, whatever is in between.
   let output = AVAudioMixerNode()
+  /// Silent, from `input` to `output`: keeps the players connected while `rewire` changes what's between.
+  private let keep = AVAudioMixerNode()
   private let engine: AVAudioEngine
   private let format: AVAudioFormat
   /// Which of eq, saturation, glue and width are wired in now. Apple's EQ and Glue always are, bypassed
@@ -327,6 +329,9 @@ final class WholeMixBus {
     self.format = format
     engine.attach(input)
     engine.attach(output)
+    engine.attach(keep)
+    keep.outputVolume = 0
+    engine.connect(keep, to: output, fromBus: 0, toBus: output.nextAvailableInputBus, format: format)
     engine.connect(output, to: destination, fromBus: 0, toBus: destination.nextAvailableInputBus, format: format)
     ToneEq.setUp(eq)
     apply(WholeMixRecord())
@@ -338,19 +343,17 @@ final class WholeMixBus {
     if names == wired { return }
     wired = names
     let optional: [AVAudioNode] = [eq, saturation, glue, width]
-    engine.disconnectNodeOutput(input)
+    LiveWiring.hold(input, on: keep, engine: engine, format: format)
     for node in optional where node.engine != nil {
       engine.disconnectNodeOutput(node)
       engine.disconnectNodeInput(node)
       engine.detach(node)
     }
-    var last: AVAudioNode = input
-    for (_, node) in used {
-      engine.attach(node)
-      engine.connect(last, to: node, format: format)
-      last = node
-    }
-    engine.connect(last, to: output, format: format)
+    let path = used.map { $0.1 } + [output]
+    for node in path where node.engine == nil { engine.attach(node) }
+    for i in 0..<(path.count - 1) { engine.connect(path[i], to: path[i + 1], format: format) }
+    let bus = path[0] === output ? output.nextAvailableInputBus : 0
+    LiveWiring.join(input, to: [AVAudioConnectionPoint(node: path[0], bus: bus)], keeping: keep, engine: engine, format: format)
   }
 
   func apply(_ r: WholeMixRecord) {
@@ -379,7 +382,7 @@ final class WholeMixBus {
   }
 
   func detach(from engine: AVAudioEngine) {
-    for node in [output, width, glue, saturation, eq, input] where node.engine != nil { engine.detach(node) }
+    for node in [output, keep, width, glue, saturation, eq, input] where node.engine != nil { engine.detach(node) }
   }
 }
 
@@ -457,6 +460,8 @@ final class TrackChain {
   /// every band bypassed. If a volume past 0 dB sounds no louder, this is why.
   let trim = AVAudioUnitEQ(numberOfBands: 1)
   let output = AVAudioMixerNode()
+  /// Silent, from `input` to `output`: keeps the players connected while `rewire` changes what's between.
+  let keep = AVAudioMixerNode()
   /// How much of the track goes to the song reverb, after its level and pan.
   let send = AVAudioMixerNode()
   /// How much goes to the song echo, the same way.
@@ -500,7 +505,7 @@ final class TrackChain {
   /// Whether anything on the track changes with the timeline (`follow(at:)`).
   var moving: Bool { sweeping || hasLine || hasPanOrSendLine || hasEffectLine || keepingTime }
 
-  var nodes: [AVAudioNode] { [input, eq, gate, compressor, deEsser, saturation, distortion, chorus, doubler, tremolo, phaser, filter, echo, reverb, width, trim, output, send, echoSend] }
+  var nodes: [AVAudioNode] { [input, eq, gate, compressor, deEsser, saturation, distortion, chorus, doubler, tremolo, phaser, filter, echo, reverb, width, trim, output, keep, send, echoSend] }
 
   /// The effects by the names `order` uses.
   private var effects: [String: AVAudioNode] {
@@ -542,6 +547,8 @@ final class TrackChain {
     for node in nodes { engine.attach(node) }
     // From input to trim is `rewire`'s, in the usual order until `apply` gives another.
     engine.connect(trim, to: output, format: format)
+    keep.outputVolume = 0
+    engine.connect(keep, to: output, fromBus: 0, toBus: output.nextAvailableInputBus, format: format)
     // To the mix and to the song reverb at once.
     connectOutput(engine: engine)
     engine.connect(send, to: songReverb.bus, fromBus: 0, toBus: songReverb.bus.nextAvailableInputBus, format: format)
@@ -576,7 +583,8 @@ final class TrackChain {
   /// destination stays empty, and `nextAvailableInputBus` hands out another.
   func route(to destination: AVAudioMixerNode) {
     guard let engine, destination !== self.destination, destination !== input else { return }
-    engine.disconnectNodeOutput(output)
+    // Held on the send, which leads to the output too, so the track's players stay connected.
+    LiveWiring.hold(output, on: send, engine: engine, format: format)
     self.destination = destination
     connectOutput(engine: engine)
   }
@@ -648,7 +656,13 @@ final class TrackChain {
         self.reported?(slot.id, slot.failure)
       }
     }
-    for gone in plugins where !next.contains(where: { $0 === gone }) { detach(gone, from: engine) }
+    let removed = plugins.filter { old in !next.contains(where: { $0 === old }) }
+    if !removed.isEmpty {
+      // Off the chain before they're detached; `rewire` below joins it up again.
+      LiveWiring.hold(input, on: keep, engine: engine, format: format)
+      wired = ["none"]
+    }
+    for gone in removed { detach(gone, from: engine) }
     plugins = next
     rewire()
   }
@@ -713,27 +727,35 @@ final class TrackChain {
     // Only when what's wired changes: `setMix` calls this on every volume drag.
     if heard == wired { return }
     wired = heard
-    engine.disconnectNodeOutput(input)
+    LiveWiring.hold(input, on: keep, engine: engine, format: format)
     for node in effects.values { engine.disconnectNodeOutput(node) }
     for slot in plugins {
       if let unit = slot.unit, unit.engine != nil { engine.disconnectNodeOutput(unit) }
       if slot.after.engine != nil { engine.disconnectNodeOutput(slot.after) }
     }
     var last: AVAudioNode = input
+    // What `input` plays into, connected last, once everything after it is.
+    var first: (node: AVAudioNode, format: AVAudioFormat)?
+    func link(_ node: AVAudioNode, _ format: AVAudioFormat) {
+      if last === input { first = (node, format) } else { engine.connect(last, to: node, format: format) }
+    }
     for step in steps {
       if let node = effects[step] {
         if wiredIn(step) {
-          engine.connect(last, to: node, format: format)
+          link(node, format)
           last = node
         }
         continue
       }
       guard let slot = plugins.first(where: { "plugin:" + $0.id == step }), slot.on, let unit = slot.unit, let formats = slot.formats else { continue }
-      engine.connect(last, to: unit, format: formats.input)
+      link(unit, formats.input)
       engine.connect(unit, to: slot.after, format: formats.output)
       last = slot.after
     }
-    engine.connect(last, to: trim, format: format)
+    link(trim, format)
+    if let first = first {
+      LiveWiring.join(input, to: [AVAudioConnectionPoint(node: first.node, bus: 0)], keeping: keep, engine: engine, format: first.format)
+    }
   }
 
   /// The effects that are turned on, by the names `order` uses.
@@ -1118,6 +1140,9 @@ public class SongAudioModule: Module {
   private var retiring: [(player: AVAudioPlayerNode, stage: AVAudioUnitEQ?)] = []
   private let clickPlayer = AVAudioPlayerNode()
   private let musicMixer = AVAudioMixerNode()
+  /// Silent, from `musicMixer` to the main mixer: keeps the players connected while `wireOutput` changes what's between.
+  private let musicKeep = AVAudioMixerNode()
+  private var musicKeepFormat: AVAudioFormat?
   private let timePitch = AVAudioUnitTimePitch()
   /// Hear in mono (`setMono`): the music summed to mono on its way out, for listening only. Share mix never has it.
   /// Made on first use.
@@ -1962,18 +1987,28 @@ public class SongAudioModule: Module {
   /// Music mixer -> [time-pitch] -> [mono check] -> [peak limiter] -> main mixer.
   private func wireOutput(format: AVAudioFormat) {
     let optional: [(AVAudioNode, Bool)] = [(timePitch, speedOn), (monoCheck, monoOn), (masterLimiter, masterOn)]
+    if musicKeep.engine == nil { engine.attach(musicKeep) }
+    if musicKeepFormat != format {
+      musicKeepFormat = format
+      musicKeep.outputVolume = 0
+      engine.disconnectNodeOutput(musicKeep)
+      engine.connect(musicKeep, to: engine.mainMixerNode, fromBus: 0, toBus: engine.mainMixerNode.nextAvailableInputBus, format: format)
+    }
+    LiveWiring.hold(musicMixer, on: musicKeep, engine: engine, format: format)
     for (node, used) in optional where !used && node.engine != nil {
       engine.disconnectNodeInput(node)
       engine.disconnectNodeOutput(node)
       engine.detach(node)
     }
-    var path: [AVAudioNode] = [musicMixer]
+    var path: [AVAudioNode] = []
     for (node, used) in optional where used {
       if node.engine == nil { engine.attach(node) }
       path.append(node)
     }
     path.append(engine.mainMixerNode)
     for i in 0..<(path.count - 1) { engine.connect(path[i], to: path[i + 1], format: format) }
+    let bus = path[0] === engine.mainMixerNode ? engine.mainMixerNode.nextAvailableInputBus : 0
+    LiveWiring.join(musicMixer, to: [AVAudioConnectionPoint(node: path[0], bus: bus)], keeping: musicKeep, engine: engine, format: format)
   }
 
   private func activateSession() throws {

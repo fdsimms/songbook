@@ -252,6 +252,53 @@ for c in cases {
   }
 }
 
+// Effects wired in and out under a player that's already playing (LiveWiring.swift), as `TrackChain.rewire`
+// does it. A source node, as above, survives a broken connection; a player goes silent for good.
+func playerThroughRewires() throws {
+  let engine = AVAudioEngine()
+  let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
+  try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+  let player = AVAudioPlayerNode()
+  let input = AVAudioMixerNode(), keep = AVAudioMixerNode(), output = AVAudioMixerNode()
+  let trim = AVAudioUnitEQ(numberOfBands: 1), first = AVAudioUnitEQ(numberOfBands: 1), second = AVAudioUnitEQ(numberOfBands: 1)
+  for node: AVAudioNode in [player, input, keep, output, trim, first, second] { engine.attach(node) }
+  engine.connect(player, to: input, format: format)
+  engine.connect(trim, to: output, format: format)
+  engine.connect(keep, to: output, fromBus: 0, toBus: output.nextAvailableInputBus, format: format)
+  keep.outputVolume = 0
+  engine.connect(output, to: engine.mainMixerNode, format: format)
+  func wire(_ effects: [AVAudioNode]) {
+    LiveWiring.hold(input, on: keep, engine: engine, format: format)
+    for node in [first, second] { engine.disconnectNodeOutput(node) }
+    let path = effects + [trim]
+    for i in 0..<(path.count - 1) { engine.connect(path[i], to: path[i + 1], format: format) }
+    LiveWiring.join(input, to: [AVAudioConnectionPoint(node: path[0], bus: 0)], keeping: keep, engine: engine, format: format)
+  }
+  wire([])
+  let loop = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48000)!
+  loop.frameLength = 48000
+  for channel in 0..<2 { for n in 0..<48000 { loop.floatChannelData![channel][n] = 0.25 } }
+  try engine.start()
+  player.scheduleBuffer(loop, at: nil, options: .loops, completionHandler: nil)
+  player.play()
+  let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 4096)!
+  let steps: [(String, [AVAudioNode])] = [("an effect on", [first]), ("it off", []), ("two on", [first, second]), ("their order changed", [second, first]), ("both off", [])]
+  for _ in 0..<4 { _ = try engine.renderOffline(4096, to: buffer) }
+  for (name, effects) in steps {
+    wire(effects)
+    for _ in 0..<8 { _ = try engine.renderOffline(4096, to: buffer) }
+    let level = rms(buffer)
+    let heard = level > 0.1
+    print("\(heard ? "ok  " : "FAIL") a clip playing, \(name): level \(String(format: "%.4f", level))")
+    if !heard { failed = true }
+  }
+  engine.stop()
+}
+do { try playerThroughRewires() } catch {
+  print("FAIL a clip playing through rewires: \(error)")
+  failed = true
+}
+
 // A fitted version (Stretch.swift): a 440 Hz tone that starts 0.25 s into a recording written as the app
 // writes one (TakeFile), rendered through the time-pitch. Fails when the result isn't as long as asked,
 // when the tone doesn't start where it should (the time-pitch's delay not cut off), or when it isn't at
