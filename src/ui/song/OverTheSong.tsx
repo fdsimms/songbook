@@ -234,7 +234,26 @@ export function PanSlider({ track, edit }: { track: Track; edit: Edit }) {
   useEffect(() => setPan(track.pan), [track.pan]);
   const follows = lineIsOn(track, 'pan');
   return (
-    <SliderRow label="Left and right" value={follows ? 'Follows the line' : panLabel(pan)}>
+    <SliderRow
+      label="Left and right"
+      value={follows ? 'Follows the line' : panLabel(pan)}
+      typed={
+        <TypedValue
+          label="Left and right"
+          unit="%"
+          shown={follows ? 'Follows the line' : panLabel(pan)}
+          initial={Math.abs(pan) < 0.05 ? '0' : String(Math.round(pan * 100))}
+          disabled={follows}
+          hint="Minus is left, plus is right. 0 is the center."
+          onCommit={(percent) => {
+            // Held to the slider's ends, and close to the middle is the middle.
+            const snapped = snapPan(Math.round(clampTyped(percent, -100, 100)) / 100);
+            setPan(snapped);
+            edit({ pan: snapped });
+          }}
+        />
+      }
+    >
       <Slider label="Left and right" value={pan} min={-1} max={1} resetTo={0} disabled={follows} onChange={setPan}
         onDone={(v) => {
           // Close to the middle is the middle, on the slider too.
