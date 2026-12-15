@@ -23,7 +23,7 @@ import { DeskStatus, DeskToolbar } from '../song/DeskTransport';
 import { LYRICS_SIDEBAR_W } from '../../core/layout';
 import { chosenLoop } from '../../core/loop';
 import type { MenuItem } from '../MoreMenu';
-import { LayerTransport } from '../song/LayerTransport';
+import { carryOnWithLoop, LayerTransport } from '../song/LayerTransport';
 import { LyricsPane } from '../song/LyricsPane';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
 import { TunerPanel } from '../song/Tuner';
@@ -320,6 +320,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
               onEndLoop={() => {
                 setLoopId(null);
                 setLoopingMix(false);
+                carryOnWithLoop(transport, null);
               }}
             />
           </View>

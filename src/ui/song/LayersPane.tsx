@@ -52,7 +52,7 @@ import { BarsPanel } from './BarsPanel';
 import { ClipWords } from './ClipWords';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { TrackFader, TrackPan } from './TrackFader';
-import { backToStart, LayerTransport, songIsPlaying } from './LayerTransport';
+import { backToStart, carryOnWithLoop, LayerTransport, songIsPlaying } from './LayerTransport';
 import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
 import { ScrollHoldContext, useScrollHold, type ScrollHolds } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
@@ -197,6 +197,13 @@ export function LayersPane({
   const width = Math.max(viewW, (shownEnd + 30) * pps);
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
   const loopSection = chosenLoop(song, loopId, loopingMix);
+  // The loop can be switched while the song plays, which carries on from the playhead; any other run (a recording, a take, the click) keeps it as it is.
+  const loopLocked = running && !songIsPlaying(transport);
+  const setLoop = (id: string | null, mix: boolean) => {
+    setLoopId(id);
+    setLoopingMix(mix);
+    carryOnWithLoop(transport, chosenLoop(song, id, mix));
+  };
   // Play and Stop for a plugin's controls sheet and the Notes editor; from a moment given, the section looped is let go.
   const playback: PluginPlayback = {
     // From a moment given (the Notes editor's Play), even over a note's loop going round; from the playhead only when stopped.
@@ -536,9 +543,9 @@ export function LayersPane({
               position={transport.position}
               looping={loopId === selectedSection.id}
               onLoop={(on) => {
-                setLoopId(on ? selectedSection.id : null);
-                if (on) setLoopingMix(false);
+                setLoop(on ? selectedSection.id : null, false);
               }}
+              loopDisabled={loopLocked}
               onDone={() => setSelection(null)}
               disabled={running}
               punchTrack={armedTrack ? armedTrack.name : null}
@@ -612,12 +619,9 @@ export function LayersPane({
               icon="repeat"
               small
               kind={loopingMix ? 'primary' : 'secondary'}
-              disabled={running || (!loopingMix && !mixLoop(song))}
+              disabled={loopLocked || (!loopingMix && !mixLoop(song))}
               accessibilityLabel={loopingMix ? 'Looping the mix. Turn it off.' : 'Play the whole mix on a loop'}
-              onPress={() => {
-                setLoopingMix(!loopingMix);
-                setLoopId(null);
-              }}
+              onPress={() => setLoop(null, !loopingMix)}
             />
             <Button title="Share" icon="square.and.arrow.up" small disabled={song.tracks.length === 0} onPress={() => setSharing((s) => !s)} />
             {chrome.oneRowToolbar ? (
@@ -868,10 +872,7 @@ export function LayersPane({
         bottom={insets.bottom}
         armedName={armedTrack ? armedTrack.name : 'a new track'}
         loop={loopSection}
-        onEndLoop={() => {
-          setLoopId(null);
-          setLoopingMix(false);
-        }}
+        onEndLoop={() => setLoop(null, false)}
         onBackToStart={scrollToStart}
         metronome={settings.metronome}
         onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
