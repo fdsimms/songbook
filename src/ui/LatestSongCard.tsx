@@ -6,6 +6,7 @@ import type { SongSummary } from '../core/types';
 import { usePeaks, PEAK_BUCKET } from '../state/peaks';
 import type { Storage } from '../state/storage';
 import { Icon } from './kit';
+import { SelectionDot } from './RowSelection';
 import { songTileColor } from './SongTile';
 import { CoverBadge, STATUS_LABEL } from './StatusBadge';
 import { radius, size, space, weight } from './theme';
@@ -29,6 +30,10 @@ export function LatestSongCard({
   onPlay,
   onStop,
   onPress,
+  selecting,
+  picked,
+  onStartSelecting,
+  onLongPress,
 }: {
   song: SongSummary;
   line: string | null;
@@ -37,7 +42,14 @@ export function LatestSongCard({
   position: number;
   onPlay: (path: string, duration: number) => void;
   onStop: () => void;
+  /** Opens the song, or while picking songs to delete (`selecting`) picks or drops it. */
   onPress: () => void;
+  selecting?: boolean;
+  picked?: boolean;
+  /** The VoiceOver action that starts picking, with this song picked; absent when picking isn't offered. */
+  onStartSelecting?: () => void;
+  /** Starts picking from a long press, where there is no swipe to do it. */
+  onLongPress?: () => void;
 }) {
   const take = song.latestTake!;
   const path = storage ? storage.library.path(song.id, take.file) : null;
@@ -49,8 +61,12 @@ export function LatestSongCard({
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="button"
+      onLongPress={selecting ? undefined : onLongPress}
+      accessibilityRole={selecting ? 'checkbox' : 'button'}
+      accessibilityState={selecting ? { checked: !!picked } : undefined}
       accessibilityLabel={`${song.title}, ${STATUS_LABEL[song.status]}`}
+      accessibilityActions={!selecting && onStartSelecting ? [{ name: 'select', label: 'Select to delete' }] : undefined}
+      onAccessibilityAction={(e) => e.nativeEvent.actionName === 'select' && onStartSelecting?.()}
       style={({ pressed }) => ({ backgroundColor: songTileColor(song.color), borderRadius: 24, paddingHorizontal: space.lg + 2, paddingVertical: space.lg, gap: space.xs, transform: [{ scale: pressed ? 0.99 : 1 }] })}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -59,7 +75,7 @@ export function LatestSongCard({
         </View>
         {song.kind === 'cover' ? <CoverBadge onColor /> : null}
         <View style={{ flex: 1 }} />
-        {edited ? <Text style={{ color: white, fontSize: size.tiny + 1 }}>{edited}</Text> : null}
+        {selecting ? <SelectionDot picked={!!picked} onColor /> : edited ? <Text style={{ color: white, fontSize: size.tiny + 1 }}>{edited}</Text> : null}
       </View>
       <Text numberOfLines={2} style={{ color: white, fontSize: 32, lineHeight: 34, fontWeight: weight.bold, letterSpacing: -0.5, paddingTop: space.xs + 2 }}>
         {song.title}
@@ -83,10 +99,10 @@ export function LatestSongCard({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={playing ? 'Stop the latest take' : 'Play the latest take'}
-          disabled={!path}
+          disabled={!path || selecting}
           hitSlop={6}
           onPress={() => (playing ? onStop() : path && onPlay(path, take.duration))}
-          style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: white, alignItems: 'center', justifyContent: 'center', opacity: !path ? 0.5 : pressed ? 0.7 : 1 })}
+          style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: white, alignItems: 'center', justifyContent: 'center', opacity: !path || selecting ? 0.5 : pressed ? 0.7 : 1 })}
         >
           <Icon name={playing ? 'stop.fill' : 'play.fill'} color={songTileColor(song.color)} size={15} fallback={playing ? '■' : '▶'} />
         </Pressable>

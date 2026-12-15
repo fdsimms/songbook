@@ -5,7 +5,7 @@ import { Button, Icon, tap } from './kit';
 import { size, space, useColors, weight } from './theme';
 
 /**
- * Picking several rows to delete at once, for a list of takes or of scraps. Swipe a row left to start,
+ * Picking several rows to delete at once, for a list of takes, scraps or songs. Swipe a row left to start,
  * with that row picked (the same gesture as dundundun's lists); tap rows to pick or drop them, or drag
  * down the column of dots at the right edge to paint a run of them. The bar at the bottom says how many
  * and deletes them.
@@ -46,7 +46,18 @@ const ARM_AT = (PANEL / 2) * FRICTION;
  * so the spring isn't held up by the render that selecting causes. Stays mounted when `enabled` is
  * false: swapping it for a bare View would remount the row.
  */
-export function SwipeToSelect({ enabled, onSelect, children }: { enabled: boolean; onSelect: () => void; children: React.ReactNode }) {
+export function SwipeToSelect({
+  enabled,
+  onSelect,
+  background,
+  children,
+}: {
+  enabled: boolean;
+  onSelect: () => void;
+  /** What the row slides over the panel in: the color of what is behind the list. The card color by default. */
+  background?: string;
+  children: React.ReactNode;
+}) {
   const c = useColors();
   const x = useRef(new Animated.Value(0)).current;
   const armed = useRef(false);
@@ -88,7 +99,7 @@ export function SwipeToSelect({ enabled, onSelect, children }: { enabled: boolea
         <Icon name="checkmark.circle" color={c.onAccent} size={24} fallback="✓" />
       </View>
       {/* Opaque, since it slides over the panel. */}
-      <Animated.View style={{ backgroundColor: c.surface, transform: [{ translateX: x }] }} {...pan.panHandlers}>
+      <Animated.View style={{ backgroundColor: background ?? c.surface, transform: [{ translateX: x }] }} {...pan.panHandlers}>
         {children}
       </Animated.View>
     </View>
@@ -98,15 +109,16 @@ export function SwipeToSelect({ enabled, onSelect, children }: { enabled: boolea
 const DOT = 22;
 
 /** The circle at a row's right edge: an empty ring while the row isn't picked, a filled one when it is. */
-export function SelectionDot({ picked }: { picked: boolean }) {
+export function SelectionDot({ picked, onColor }: { picked: boolean; /** On a song's own color, where the accent would not show. */ onColor?: boolean }) {
   const c = useColors();
+  const ring = onColor ? '#FFFFFF' : c.accent;
   return (
     <View
       accessible={false}
       importantForAccessibility="no-hide-descendants"
-      style={{ width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: 2, borderColor: picked ? c.accent : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}
+      style={{ width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: 2, borderColor: picked ? ring : onColor ? 'rgba(255, 255, 255, 0.75)' : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}
     >
-      {picked ? <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: c.accent }} /> : null}
+      {picked ? <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: ring }} /> : null}
     </View>
   );
 }
@@ -127,12 +139,21 @@ export function PaintList({
   picked,
   setPicked,
   onPainting,
+  offset,
+  style,
   children,
 }: {
   enabled: boolean;
   picked: ReadonlySet<string>;
   setPicked: (id: string, picked: boolean) => void;
   onPainting: (painting: boolean) => void;
+  /**
+   * For a list that scrolls inside this wrapper rather than being wrapped by it (a FlatList): how far it is
+   * scrolled, read when a touch starts. Rows then say where they are in the list's content, and the scroll
+   * is taken off. A list that scrolls this wrapper's own parent (a card in a ScrollView) leaves it out.
+   */
+  offset?: () => number;
+  style?: object;
   children: (rowLayout: (id: string) => (e: { nativeEvent: { layout: { y: number; height: number } } }) => void) => React.ReactNode;
 }) {
   const box = useRef<HostInstance>(null);
@@ -159,8 +180,8 @@ export function PaintList({
     return () => cancelAnimationFrame(frame);
   }, [windowWidth, windowHeight, enabled, measure]);
 
-  const latest = useRef({ enabled, picked, setPicked, onPainting });
-  latest.current = { enabled, picked, setPicked, onPainting };
+  const latest = useRef({ enabled, picked, setPicked, onPainting, offset });
+  latest.current = { enabled, picked, setPicked, onPainting, offset };
 
   const pan = useMemo(() => {
     let painting = false;
@@ -216,8 +237,9 @@ export function PaintList({
         latest.current.onPainting(true);
         box.current?.measureInWindow((_x, top) => {
           if (mine !== gesture || !Number.isFinite(top)) return;
+          const scrolled = latest.current.offset?.() ?? 0;
           bands = [...rows.current]
-            .map(([id, r]) => ({ id, top: top + r.y, bottom: top + r.y + r.height }))
+            .map(([id, r]) => ({ id, top: top + r.y - scrolled, bottom: top + r.y + r.height - scrolled }))
             .sort((a, b) => a.top - b.top);
           if (pendingY !== null) paintAt(pendingY);
         });
@@ -235,7 +257,7 @@ export function PaintList({
 
   return (
     // No text selection while selecting: on the web a drag down the dots would highlight the rows' text.
-    <View ref={box} onLayout={measure} style={enabled && Platform.OS === 'web' ? ({ userSelect: 'none' } as object) : undefined} {...pan.panHandlers}>
+    <View ref={box} onLayout={measure} style={[style, enabled && Platform.OS === 'web' ? ({ userSelect: 'none' } as object) : null]} {...pan.panHandlers}>
       {children(rowLayout)}
     </View>
   );
