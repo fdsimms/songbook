@@ -14,6 +14,7 @@ import { useFilePlayer } from './useFilePlayer';
 import { engineLoaded } from './engineLoad';
 import { takeEngine } from './engineOwner';
 import type { Storage } from './storage';
+import { noteRecording } from './recoveryNote';
 import { keepInScraps, NO_ENGINE, NO_MICROPHONE } from './useTransport';
 import { NO_SONG_REVERB } from '../core/songReverb';
 import { NO_WHOLE_MIX } from '../core/wholeMix';
@@ -220,7 +221,8 @@ export function useScrapAudio(
           await engine.setSpeed(1, 0);
           if (gone()) return;
           details.current = ask;
-          await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
+          const temp = await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
+          void noteRecording(latest.current.storage, temp, { kind: 'scraps' });
           // Stopped, or the screen left, while it was starting: the microphone doesn't stay on behind it.
           if (gone()) return void (await stopRecording());
           void activateKeepAwakeAsync('scrap');
