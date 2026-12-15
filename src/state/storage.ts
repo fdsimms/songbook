@@ -1,7 +1,7 @@
 import { SongFiles } from '../../modules/song-files';
 import { DEFAULT_SETTINGS, Library, MemoryFiles, join, moveSongs, parseSettings, type Files } from '../core/library';
 import { SETLISTS } from '../core/setlist';
-import { demoActivity, demoAlbum, demoCover, demoIdea, demoScraps, demoSetlist, demoSong } from './demo';
+import { demoActivity, demoAlbum, demoCover, demoIdea, demoInstrumental, demoScraps, demoSetlist, demoSong } from './demo';
 import { serializeJobs } from '../core/jobs';
 import type { Settings } from '../core/types';
 
@@ -53,7 +53,8 @@ async function memoryFiles(): Promise<MemoryFiles> {
     const song = demoSong(now);
     const idea = demoIdea(now);
     const cover = demoCover(now);
-    for (const s of [song, idea, cover]) await webFiles.writeText(join('/songs', s.id, 'song.json'), JSON.stringify(s));
+    const instrumental = demoInstrumental(now);
+    for (const s of [song, idea, cover, instrumental]) await webFiles.writeText(join('/songs', s.id, 'song.json'), JSON.stringify(s));
     await webFiles.writeText('/activity.json', serializeJobs(demoActivity(now, song)));
     const setlist = demoSetlist(now, [song.id, idea.id]);
     await webFiles.writeText(join('/songs', SETLISTS, `${setlist.id}.json`), JSON.stringify(setlist));

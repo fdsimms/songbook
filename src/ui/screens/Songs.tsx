@@ -312,6 +312,11 @@ function SongRow({ song, line, first, card, onPress }: { song: SongSummary; line
             {song.artist}
           </Text>
         ) : null}
+        {song.instrumental ? (
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small + 1, fontWeight: weight.medium }}>
+            Instrumental
+          </Text>
+        ) : null}
         {shown ? (
           <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small + 1 }}>
             {shown}

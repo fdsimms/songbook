@@ -55,6 +55,19 @@ describe('changes', () => {
   });
 });
 
+describe('instrumental', () => {
+  it('is a flag that reads back as absent when turned off', () => {
+    const on = editSong(newSong('A', NOW), { instrumental: true }, NOW);
+    expect(on.instrumental).toBe(true);
+    expect(summarize(on).instrumental).toBe(true);
+    expect(parseSong(JSON.stringify(on)).instrumental).toBe(true);
+    const off = editSong(on, { instrumental: undefined }, NOW);
+    expect('instrumental' in off).toBe(false);
+    expect(summarize(off).instrumental).toBe(false);
+    expect('instrumental' in parseSong(JSON.stringify(off))).toBe(false);
+  });
+});
+
 describe('capo', () => {
   it('keeps a capo from 1 to 11, and none leaves no key', () => {
     const s = newSong('A', NOW);

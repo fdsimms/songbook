@@ -410,6 +410,8 @@ export interface Song {
   capo?: number;
   /** Whose song it is: `cover` is someone else's, kept for practice. Absent is the person's own (src/core/cover.ts). */
   kind?: 'cover';
+  /** True for a song with no singing. Lyrics still hold its chords and sections; only the labels and hints change. Absent is a song with words. */
+  instrumental?: true;
   /** Who wrote or recorded a cover, e.g. "Oasis". Absent is none. */
   artist?: string;
   /** The key the original recording is in, e.g. "F#m", for a cover played in another key (`key` is the one played). Absent is not set. */
@@ -484,6 +486,8 @@ export interface SongSummary {
   kind: 'cover' | 'original';
   /** A cover's artist; empty when there's none. */
   artist: string;
+  /** `Song.instrumental`. */
+  instrumental: boolean;
   /** The newest take, for playing it from the song list; null when there's none. */
   latestTake: { file: string; duration: number } | null;
   /** The first line of the lyrics with chords taken out, for the row. */

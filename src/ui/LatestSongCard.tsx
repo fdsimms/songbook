@@ -67,6 +67,11 @@ export function LatestSongCard({
           {song.artist}
         </Text>
       ) : null}
+      {song.instrumental ? (
+        <Text numberOfLines={1} style={{ color: white, fontSize: size.body, fontWeight: weight.semibold }}>
+          Instrumental
+        </Text>
+      ) : null}
       {first ? (
         <Text numberOfLines={1} style={{ color: white, fontSize: size.body }}>
           {first}
