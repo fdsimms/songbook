@@ -4,9 +4,10 @@ import { Pressable, Text, View, type HostInstance } from 'react-native';
 import { letteredSections, parseLine } from '../../core/chords';
 import { blockSections, lyricBlocks, lyricsAt } from '../../core/follow';
 import type { Section } from '../../core/types';
+import { rhymeScheme } from '../../core/rhymeScheme';
 import { lineStresses, lineSyllables, stressMarks } from '../../core/words';
 import { Icon } from '../kit';
-import { lyricSize, radius, size, space, useColors, weight } from '../theme';
+import { lyricSize, radius, rhymeColors, size, space, useColors, useIsDark, weight } from '../theme';
 
 /** What the chord sheet follows: the timeline time playing (null while stopped) and the song's sections. */
 export interface Follow {
@@ -20,7 +21,8 @@ export interface Follow {
 /**
  * The lyrics with each chord printed over the word it falls on, and sections as headings. With
  * `syllables`, each line's syllable count sits at its right; with `stresses`, its stressed syllables
- * show under it (src/core/words.ts). With `follow`, the part playing is marked and scrolled into view,
+ * show under it (src/core/words.ts); with `scheme`, each line starts with its letter in the rhyme scheme
+ * (src/core/rhymeScheme.ts). With `follow`, the part playing is marked and scrolled into view,
  * and a heading linked to a section plays from it.
  *
  * `chordText` turns a chord into what's shown (capo shapes or numbers, src/core/chords.ts `showChord`);
@@ -31,6 +33,7 @@ export function ChordSheet({
   lyrics,
   syllables = false,
   stresses = false,
+  scheme = false,
   chordText = (chord: string) => chord,
   follow,
   scale = 1,
@@ -41,6 +44,7 @@ export function ChordSheet({
   lyrics: string;
   syllables?: boolean;
   stresses?: boolean;
+  scheme?: boolean;
   chordText?: (chord: string) => string;
   follow?: Follow;
   scale?: number;
@@ -49,6 +53,7 @@ export function ChordSheet({
   after?: (index: number) => React.ReactNode;
 }) {
   const c = useColors();
+  const dark = useIsDark();
   const current = useRef<HostInstance>(null);
   const blocks = lyricBlocks(lyrics);
   const playing = follow && follow.at !== null ? lyricsAt({ lyrics, sections: follow.sections }, follow.at) : null;
@@ -68,6 +73,7 @@ export function ChordSheet({
 
   const lines = lyrics.split('\n');
   const lettered = letteredSections(lyrics);
+  const letters = scheme ? rhymeScheme(lyrics) : null;
   // The lines in groups: what comes before the first heading, then each heading with its lines.
   const groups: { from: number; to: number; block: number | null }[] = [];
   const firstHeading = blocks.length > 0 ? blocks[0].heading : lines.length;
@@ -106,6 +112,26 @@ export function ChordSheet({
       })}
     </View>
   );
+
+  /** A line's letter in the scheme in its group's color, or a faint dash when it rhymes with nothing in its section. */
+  function schemeMark(letter: string | null) {
+    const hue = letter ? rhymeColors[dark ? 'dark' : 'light'][(letter.charCodeAt(0) - 65) % 5] : null;
+    return (
+      <View
+        accessible
+        accessibilityLabel={letter ? `Rhyme ${letter}` : 'No rhyme'}
+        style={{ width: 22 * scale, height: wordSize * 1.4, alignItems: 'center', justifyContent: 'center' }}
+      >
+        {hue ? (
+          <View style={{ width: 20 * scale, height: 20 * scale, borderRadius: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: `${hue}33` }}>
+            <Text style={{ color: hue, fontSize: size.tiny * scale, fontWeight: weight.bold }}>{letter}</Text>
+          </View>
+        ) : (
+          <Text style={{ color: c.inkFaint, fontSize: size.tiny * scale }}>–</Text>
+        )}
+      </View>
+    );
+  }
 
   function sheetLine(raw: string, i: number, section: Section | null) {
     const line = parseLine(raw, lettered);
@@ -158,6 +184,7 @@ export function ChordSheet({
     const row = (
       <View style={{ gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
+          {letters ? schemeMark(letters[i]) : null}
           {words}
           {note ? <Text style={{ color: c.accent, fontSize: size.small, lineHeight: wordSize * 1.4 }}>{note}</Text> : null}
           {syllables && count > 0 ? (

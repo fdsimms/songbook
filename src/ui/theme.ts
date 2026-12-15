@@ -113,6 +113,12 @@ export function useColors(): Colors {
 }
 
 /** Track colors in order, for clip blocks and waveforms. */
+/** One color per rhyme group in a song's scheme, repeating after five (src/core/rhymeScheme.ts): light and dark. */
+export const rhymeColors = {
+  light: ['#B8650F', '#2D6296', '#3C8A37', '#A5388A', '#8C7A00'],
+  dark: ['#E8A04A', '#6FA3D2', '#8FCB8A', '#D58BC0', '#E5D36B'],
+};
+
 export const trackColors = ['#3E7CB1', '#C0703C', '#4C9A6A', '#9A5BB0', '#B8A23A', '#C24E6A'];
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };

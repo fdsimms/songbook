@@ -86,6 +86,7 @@ export function LyricsPane({
             {mode === 'read' && song.lyrics.trim() ? (
               <>
                 <Chip title="Syllables" icon="textformat.123" fallback="#" on={settings.syllables} onPress={() => void updateSettings({ syllables: !settings.syllables })} />
+                <Chip title="Rhyme scheme" icon="textformat.abc" fallback="A" on={settings.rhymeScheme} onPress={() => void updateSettings({ rhymeScheme: !settings.rhymeScheme })} />
                 <Chip title="Stresses" icon="waveform.path" fallback="ˈ" on={settings.stresses} onPress={() => void updateSettings({ stresses: !settings.stresses })} />
               </>
             ) : null}
@@ -173,6 +174,7 @@ export function LyricsPane({
               lyrics={song.lyrics}
               syllables={settings.syllables}
               stresses={settings.stresses}
+              scheme={settings.rhymeScheme}
               chordText={(chord) => showChord(chord, view, song)}
               onLine={(i) => setVersionsOf(versionsOf === i ? null : i)}
               lineNote={(raw) => {
