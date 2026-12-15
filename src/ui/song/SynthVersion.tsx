@@ -15,7 +15,7 @@ import { boostRefusal } from '../../core/boost';
 import { jobTitle, runningOnTake, type JobKind } from '../../core/jobs';
 import { beginJob, stopJob, useJobs } from '../../state/jobs';
 import { makeTunedVersion, tuneUnavailable } from '../../state/tune';
-import { tuneRefusal, tunedTakeName, tunedVersionStart } from '../../core/tune';
+import { tuneRefusal, tunedVersionStart } from '../../core/tune';
 import { CleanedVersionForm } from './CleanUp';
 import { TuneControls } from './PitchCorrection';
 import { Body, Button, Segmented, Slider } from '../kit';
@@ -165,7 +165,7 @@ export function SynthVersion({
         <View style={{ gap: space.xs }}>
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button
-              title="Make the tuned version"
+              title="Make tuned version"
               icon="tuningfork"
               kind="primary"
               disabled={!!refusal || !storage || disabled}
@@ -173,9 +173,7 @@ export function SynthVersion({
             />
             <Button title="Cancel" kind="ghost" onPress={() => setState({ kind: 'idle' })} />
           </View>
-          <Body soft>
-            Makes a new take, {tunedTakeName(take)}. {take.name} stays as it was.
-          </Body>
+          <Body soft>The original take is kept.</Body>
         </View>
       </View>
     );
