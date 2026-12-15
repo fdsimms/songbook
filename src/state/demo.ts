@@ -101,7 +101,7 @@ export function demoSong(now: Date): Song {
         ],
         // Some saturation for warmth (src/core/saturation.ts).
         // Started from the Acoustic guitar sound in its panel's Simple view (src/core/sounds.ts), with a little saturation added.
-        effects: { ...withSound(DEFAULT_EFFECTS, 'acoustic'), saturation: { on: true, amount: 0.3 } },
+        effects: { ...withSound(DEFAULT_EFFECTS, 'acoustic'), saturation: { on: true, amount: 0.3 }, chorus: { on: true, amount: 0.4, beats: 8 } },
         // Compressed before the amp rather than after it (src/core/effectOrder.ts); the rest follow in their usual places.
         effectOrder: ['compression', 'plugin:p1', 'plugin:p2'],
         // Turned down under the Vocal while it sings (src/core/duck.ts); the web preview has no levels to read, so it draws no dips.
@@ -124,6 +124,8 @@ export function demoSong(now: Date): Song {
           compression: { on: true, amount: 0.5, attack: 'medium', release: 'medium', threshold: -24 },
           deEsser: { on: true, amount: 0.5, at: 6000 },
           gate: { on: true, below: -50 },
+          // Two quiet copies a few milliseconds late, so the vocal sounds doubled (src/core/modulation.ts).
+          doubler: { on: true, amount: 0.4 },
         },
         songReverbSend: 0.35,
         // More of the song reverb at the end of the chorus (src/core/lines.ts).
@@ -165,9 +167,20 @@ export function demoSong(now: Date): Song {
         muted: true,
         solo: false,
         // Spread wider than it was made (src/core/width.ts).
-        effects: { ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0.35, resonance: 0.6, sweep: 2 }, width: { on: true, amount: 1.5 } },
+        effects: {
+          ...DEFAULT_EFFECTS,
+          filter: { on: true, brightness: 0.35, resonance: 0.6, sweep: 2 },
+          width: { on: true, amount: 1.5 },
+          // A slow phaser, and a tremolo pulsing every half beat (src/core/modulation.ts).
+          phaser: { on: true, amount: 0.5, beats: 8 },
+          tremolo: { on: true, amount: 0.3, beats: 0.5 },
+        },
         // Its filter opens up into the chorus (src/core/lines.ts, an effect's line).
-        effectLines: { filter: { on: true, points: [{ at: CHORUS.start - 4, value: 0.35 }, { at: CHORUS.start, value: 0.85 }] } },
+        // The tremolo deepens with it.
+        effectLines: {
+          filter: { on: true, points: [{ at: CHORUS.start - 4, value: 0.35 }, { at: CHORUS.start, value: 0.85 }] },
+          tremolo: { on: true, points: [{ at: CHORUS.start - 4, value: 0.3 }, { at: CHORUS.start, value: 0.7 }] },
+        },
         clips: [{ id: 'c4', takeId: 'synth', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeOut: 4 }],
       },
       { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, effects: { ...DEFAULT_EFFECTS, distortion: { on: true, kind: 'radio', amount: 0.4 } }, clips: [

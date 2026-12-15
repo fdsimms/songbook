@@ -31,7 +31,7 @@ describe("a track's panel", () => {
   });
 
   it('says what is on inside More effects while it is shut, plugins included', () => {
-    expect(moreEffectsSummary(track())).toBe('De-esser, Gate, Saturation, Distortion, Filter and Stereo width, and plugins');
+    expect(moreEffectsSummary(track())).toBe('De-esser, Gate, Saturation, Distortion, Filter, Chorus, Doubler, Tremolo, Phaser and Stereo width, and plugins');
     expect(moreEffectsSummary(track({ effects: on('gate', 'reverb') }))).toBe('On: Gate');
     expect(moreEffectsSummary(track({ effects: on('gate', 'width'), plugins: [plugin('amp', 'Tube Amp'), plugin('off', 'Chorus', false)] }))).toBe('On: Gate, Stereo width and Tube Amp');
   });

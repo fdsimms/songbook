@@ -325,9 +325,9 @@ export interface ValueLine {
 
 /**
  * The effects whose setting a line can change over the song (src/core/lines.ts): the amount of the
- * track's reverb, echo, distortion and saturation, and the filter's brightness. Each value is 0 to 1.
+ * track's reverb, echo, distortion, saturation, chorus, doubler, tremolo and phaser, and the filter's brightness. Each value is 0 to 1.
  */
-export type EffectLineKind = 'reverb' | 'echo' | 'distortion' | 'saturation' | 'filter';
+export type EffectLineKind = 'reverb' | 'echo' | 'distortion' | 'saturation' | 'filter' | 'chorus' | 'doubler' | 'tremolo' | 'phaser';
 
 /** The echo every track can send to (`Track.songEchoSend`), as the song reverb is a reverb (src/core/songEcho.ts). */
 export interface SongEcho {
@@ -407,6 +407,12 @@ export interface TrackEffects {
   filter: { on: boolean; brightness: number; resonance: number; sweep: number };
   /** How far apart left and right are, `amount` 0 (mono) to 2, with 1 as recorded (src/core/width.ts). */
   width: { on: boolean; amount: number };
+  /** Modulation (src/core/modulation.ts): `amount` 0 to 1, and for the effects that sweep, `beats` one sweep takes at the song's tempo. */
+  chorus: { on: boolean; amount: number; beats: number };
+  /** A copy or two a few milliseconds late, so one voice sounds like two takes. */
+  doubler: { on: boolean; amount: number };
+  tremolo: { on: boolean; amount: number; beats: number };
+  phaser: { on: boolean; amount: number; beats: number };
 }
 
 /**

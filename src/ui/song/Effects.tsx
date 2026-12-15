@@ -44,11 +44,12 @@ import { Effect, Fold, Level, SubLabel, percent, strength } from './EffectParts'
 import { EFFECT_ABOUT } from '../../core/trackPanel';
 import { EqControls } from './EqPanel';
 import { CompressionMeter } from './CompressionMeter';
+import { ModulationEffects } from './ModulationEffects';
 import type { SpectrumSource } from '../../state/spectrum';
 
 /**
  * A track's effects, in its panel on Layers (TrackPanel.tsx): `part` "main" is reverb, echo, EQ and compression, and "more" is the de-esser,
- * gate, saturation, distortion, filter and stereo width, which the panel keeps folded. Each has a switch, a line on what it does while it's
+ * gate, saturation, distortion, filter, chorus, doubler, tremolo, phaser and stereo width, which the panel keeps folded. Each has a switch, a line on what it does while it's
  * off (src/core/trackPanel.ts) and, while on, its settings. What each setting does to the sound is decided in src/core/effects.ts. A setting
  * a line changes over the song (src/core/lines.ts) says "Follows the line" and waits until the line is off.
  */
@@ -202,6 +203,8 @@ export function TrackEffectsEditor({
             : "Cuts the high end like a synth's filter. Lower brightness sounds more muffled, and more resonance makes it ring at the cutoff."}
         </Body>
       </Effect>
+
+      <ModulationEffects track={track} onChange={onChange} />
 
       <StereoWidthEffect
         width={e.width}

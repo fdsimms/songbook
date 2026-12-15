@@ -102,6 +102,19 @@ struct MixRecord: Record {
   /// Saturation (src/core/saturation.ts `nativeSaturation`, run by Saturation.swift): its drive in dB.
   @Field var saturationOn: Bool = false
   @Field var saturationDrive: Double = 3.6
+  /// Chorus, the doubler, tremolo and the phaser (src/core/modulation.ts `nativeModulation`, run by Modulation.swift):
+  /// each one's amount, 0 to 1, and for the three that sweep, the sweeps per second.
+  @Field var chorusOn: Bool = false
+  @Field var chorusAmount: Double = 0.5
+  @Field var chorusRate: Double = 0.25
+  @Field var doublerOn: Bool = false
+  @Field var doublerAmount: Double = 0.5
+  @Field var tremoloOn: Bool = false
+  @Field var tremoloAmount: Double = 0.5
+  @Field var tremoloRate: Double = 4
+  @Field var phaserOn: Bool = false
+  @Field var phaserAmount: Double = 0.5
+  @Field var phaserRate: Double = 0.25
   @Field var filterOn: Bool = false
   @Field var filterFrequency: Double = 1300
   @Field var filterBandwidth: Double = 1
@@ -117,6 +130,11 @@ struct MixRecord: Record {
   @Field var echoLine: [Double] = []
   @Field var distortionLine: [Double] = []
   @Field var saturationLine: [Double] = []
+  /// The modulation effects' amounts as they are, 0 to 1.
+  @Field var chorusLine: [Double] = []
+  @Field var doublerLine: [Double] = []
+  @Field var tremoloLine: [Double] = []
+  @Field var phaserLine: [Double] = []
   @Field var filterLine: [Double] = []
   /// While the filter follows its line and sweeps: the sweep's bottom is this many octaves under the line, no lower than `filterLowest` Hz.
   @Field var filterSweepOctaves: Double = 3
@@ -413,7 +431,7 @@ final class SongReverbBus {
 /// One track's path to the output: its clips (and the microphone, when monitoring onto it) sum into
 /// `input`, then go through its plugins that are on and open (`setPlugins`), each followed by a mixer
 /// that turns its sound back into the chain's format, and its effects (EQ, the gate, compression, the
-/// de-esser, saturation, distortion, the filter, echo and reverb), all in the order `MixRecord.order` gives (`rewire`), then
+/// de-esser, saturation, chorus, the doubler, tremolo and the phaser, distortion, the filter, echo and reverb), all in the order `MixRecord.order` gives (`rewire`), then
 /// `trim` and `output` for its level and pan, into `destination` (the transport's music mixer, or an
 /// export's main mixer), and from `output` through `send` into the song reverb and through `echoSend`
 /// into the song echo as well.
@@ -431,6 +449,11 @@ final class TrackChain {
   let width = WidthUnit.make()
   /// Rounds off the loudest moments and adds warmth (Saturation.swift).
   let saturation = SaturationUnit.make()
+  /// Chorus, the doubler, tremolo and the phaser (Modulation.swift), four units of one kind, each set to be one effect.
+  let chorus = ModulationUnit.make()
+  let doubler = ModulationUnit.make()
+  let tremolo = ModulationUnit.make()
+  let phaser = ModulationUnit.make()
   let distortion = AVAudioUnitDistortion()
   /// A synth's resonant low-pass, as one band of its own (the EQ above is bypassed as a whole).
   let filter = AVAudioUnitEQ(numberOfBands: 1)
@@ -458,6 +481,10 @@ final class TrackChain {
   private var echoLine: [Double] = []
   private var distortionLine: [Double] = []
   private var saturationLine: [Double] = []
+  private var chorusLine: [Double] = []
+  private var doublerLine: [Double] = []
+  private var tremoloLine: [Double] = []
+  private var phaserLine: [Double] = []
   private var filterLine: [Double] = []
   private var filterSweepOctaves: Double = 3
   private var filterLowest: Double = 150
@@ -486,19 +513,19 @@ final class TrackChain {
   /// Whether its pan or a send follows a line.
   var hasPanOrSendLine: Bool { panLine.count >= 2 || sendLine.count >= 2 || echoSendLine.count >= 2 }
   /// Whether an effect's setting follows a line.
-  var hasEffectLine: Bool { [reverbLine, echoLine, distortionLine, saturationLine, filterLine].contains { $0.count >= 2 } }
+  var hasEffectLine: Bool { [reverbLine, echoLine, distortionLine, saturationLine, chorusLine, doublerLine, tremoloLine, phaserLine, filterLine].contains { $0.count >= 2 } }
   /// Whether anything on the track changes with the timeline (`follow(at:)`).
   var moving: Bool { sweeping || hasLine || hasPanOrSendLine || hasEffectLine }
 
-  var nodes: [AVAudioNode] { [input, eq, gate, compressor, deEsser, saturation, distortion, filter, echo, reverb, width, trim, output, send, echoSend] }
+  var nodes: [AVAudioNode] { [input, eq, gate, compressor, deEsser, saturation, distortion, filter, chorus, doubler, tremolo, phaser, echo, reverb, width, trim, output, send, echoSend] }
 
   /// The effects by the names `order` uses.
   private var effects: [String: AVAudioNode] {
-    ["eq": eq, "gate": gate, "compression": compressor, "deEsser": deEsser, "saturation": saturation, "distortion": distortion, "filter": filter, "echo": echo, "reverb": reverb, "width": width]
+    ["eq": eq, "gate": gate, "compression": compressor, "deEsser": deEsser, "saturation": saturation, "distortion": distortion, "filter": filter, "chorus": chorus, "doubler": doubler, "tremolo": tremolo, "phaser": phaser, "echo": echo, "reverb": reverb, "width": width]
   }
 
   /// The usual order of the effects, after the plugins: src/core/effectOrder.ts `EFFECT_STEPS`. Change one, change the other.
-  static let usualSteps = ["eq", "gate", "compression", "deEsser", "saturation", "distortion", "filter", "echo", "reverb", "width"]
+  static let usualSteps = ["eq", "gate", "compression", "deEsser", "saturation", "distortion", "filter", "chorus", "doubler", "phaser", "tremolo", "echo", "reverb", "width"]
 
   /// The order the chain plays in, as `apply` last set it (empty is the usual order).
   private var order: [String] = []
@@ -735,7 +762,7 @@ final class TrackChain {
   private var active: Set<String> = []
   /// The app's own units, wired in only while on. Apple's effects stay wired in and are bypassed, so
   /// turning one on or off while playing never changes the graph; wiring one of these in or out does.
-  private static let switched: Set<String> = ["deEsser", "saturation", "width"]
+  private static let switched: Set<String> = ["deEsser", "saturation", "chorus", "doubler", "tremolo", "phaser", "width"]
   private func wiredIn(_ step: String) -> Bool { !Self.switched.contains(step) || active.contains(step) }
   /// Called when a unit in `switched` is wired in or out while the engine runs: a change of the graph
   /// left the sound silent on a device, so playback stops instead (`stoppedMessage`).
@@ -744,7 +771,7 @@ final class TrackChain {
   func apply(_ m: MixRecord) {
     order = m.order
     var on: Set<String> = []
-    for (name, isOn) in [("eq", m.eqOn), ("gate", m.gateOn), ("compression", m.compOn), ("deEsser", m.deEssOn), ("saturation", m.saturationOn), ("distortion", m.distortionOn), ("filter", m.filterOn), ("echo", m.echoOn), ("reverb", m.reverbOn), ("width", m.widthOn)] where isOn { on.insert(name) }
+    for (name, isOn) in [("eq", m.eqOn), ("gate", m.gateOn), ("compression", m.compOn), ("deEsser", m.deEssOn), ("saturation", m.saturationOn), ("distortion", m.distortionOn), ("filter", m.filterOn), ("chorus", m.chorusOn), ("doubler", m.doublerOn), ("tremolo", m.tremoloOn), ("phaser", m.phaserOn), ("echo", m.echoOn), ("reverb", m.reverbOn), ("width", m.widthOn)] where isOn { on.insert(name) }
     active = on
     rewire()
     gain = max(0, m.gain)
@@ -762,6 +789,10 @@ final class TrackChain {
     echoLine = pairs(m.echoLine)
     distortionLine = pairs(m.distortionLine)
     saturationLine = pairs(m.saturationLine)
+    chorusLine = pairs(m.chorusLine)
+    doublerLine = pairs(m.doublerLine)
+    tremoloLine = pairs(m.tremoloLine)
+    phaserLine = pairs(m.phaserLine)
     filterLine = pairs(m.filterLine)
     filterSweepOctaves = max(0, m.filterSweepOctaves)
     filterLowest = max(20, m.filterLowest)
@@ -808,6 +839,10 @@ final class TrackChain {
     }
     WidthUnit.set(width, on: m.widthOn, sides: m.widthSides)
     SaturationUnit.set(saturation, on: m.saturationOn, drive: m.saturationDrive)
+    ModulationUnit.set(chorus, kind: .chorus, on: m.chorusOn, amount: m.chorusAmount, rate: m.chorusRate)
+    ModulationUnit.set(doubler, kind: .doubler, on: m.doublerOn, amount: m.doublerAmount, rate: 1)
+    ModulationUnit.set(tremolo, kind: .tremolo, on: m.tremoloOn, amount: m.tremoloAmount, rate: m.tremoloRate)
+    ModulationUnit.set(phaser, kind: .phaser, on: m.phaserOn, amount: m.phaserAmount, rate: m.phaserRate)
 
     distortion.bypass = !m.distortionOn
     // Loading a preset sets its own mix, so only when the kind changes, and the mix after it.
@@ -850,6 +885,10 @@ final class TrackChain {
     if echoLine.count >= 2 { echo.wetDryMix = Float(max(0, min(100, Self.lineDb(echoLine, at: t)))) }
     if distortionLine.count >= 2 { distortion.wetDryMix = Float(max(0, min(100, Self.lineDb(distortionLine, at: t)))) }
     if saturationLine.count >= 2 { SaturationUnit.setDrive(saturation, Self.lineDb(saturationLine, at: t)) }
+    if chorusLine.count >= 2 { ModulationUnit.setAmount(chorus, Self.lineDb(chorusLine, at: t)) }
+    if doublerLine.count >= 2 { ModulationUnit.setAmount(doubler, Self.lineDb(doublerLine, at: t)) }
+    if tremoloLine.count >= 2 { ModulationUnit.setAmount(tremolo, Self.lineDb(tremoloLine, at: t)) }
+    if phaserLine.count >= 2 { ModulationUnit.setAmount(phaser, Self.lineDb(phaserLine, at: t)) }
     if filterLine.count >= 2 {
       sweepHigh = max(20, min(20000, pow(2, Self.lineDb(filterLine, at: t))))
       sweepLow = max(filterLowest, sweepHigh / pow(2, filterSweepOctaves))

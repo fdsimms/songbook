@@ -27,6 +27,10 @@ export const EFFECT_NAME: Record<EffectKey, string> = {
   distortion: 'Distortion',
   filter: 'Filter',
   width: 'Stereo width',
+  chorus: 'Chorus',
+  doubler: 'Doubler',
+  tremolo: 'Tremolo',
+  phaser: 'Phaser',
 };
 
 /** One line on what each effect does, shown under its name while it's off. */
@@ -41,6 +45,10 @@ export const EFFECT_ABOUT: Record<EffectKey, string> = {
   distortion: 'Fuzz, lo-fi, radio or robot.',
   filter: 'Cuts the high end, like a synth.',
   width: 'Spreads left and right apart, or draws them together.',
+  chorus: 'Makes one sound shimmer, like several playing together.',
+  doubler: 'Makes one voice sound like two takes.',
+  tremolo: 'Turns the sound up and down in time with the song.',
+  phaser: 'Sweeps a swirling, whooshing sound through the track.',
 };
 
 export const CLEAN_ABOUT = 'Takes out hiss and hum.';
@@ -48,7 +56,7 @@ export const TUNE_ABOUT = 'Moves notes that are a little off onto the right pitc
 
 /** The effects shown first under Everything, and the ones folded under More effects (with plugins). */
 export const MAIN_EFFECTS: readonly EffectKey[] = ['reverb', 'echo', 'eq', 'compression'];
-export const MORE_EFFECTS: readonly EffectKey[] = ['deEsser', 'gate', 'saturation', 'distortion', 'filter', 'width'];
+export const MORE_EFFECTS: readonly EffectKey[] = ['deEsser', 'gate', 'saturation', 'distortion', 'filter', 'chorus', 'doubler', 'tremolo', 'phaser', 'width'];
 
 type Paneled = Pick<Track, 'effects' | 'plugins'>;
 

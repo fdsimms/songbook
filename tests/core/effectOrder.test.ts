@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
-import { EFFECT_STEPS, effectOrderOf, heardOrder, isUsualOrder, parseEffectOrder, pluginStep, withStepMoved } from '../../src/core/effectOrder';
+import { EFFECT_STEPS, STEP_LABEL, effectOrderOf, heardOrder, isUsualOrder, parseEffectOrder, pluginStep, withStepMoved } from '../../src/core/effectOrder';
 import type { Track, TrackEffects, TrackPlugin } from '../../src/core/types';
 
 const plugin = (id: string, name: string, on = true): TrackPlugin => ({ id, type: 'aufx', subtype: id, manufacturer: 'Test', name, maker: 'Test', on });
@@ -36,7 +36,7 @@ describe('the order a track plays its plugins and effects in', () => {
   it('moves a step past the next one that is on, leaving those that are off in place', () => {
     // Compression earlier: past EQ, with the gate (off) between them staying where it was.
     const once = withStepMoved(guitar(), 'compression', -1);
-    expect(once).toEqual(['plugin:amp', 'compression', 'gate', 'eq', 'deEsser', 'saturation', 'distortion', 'filter', 'echo', 'reverb', 'width']);
+    expect(once).toEqual(['plugin:amp', 'compression', 'gate', 'eq', 'deEsser', 'saturation', 'distortion', 'filter', 'chorus', 'doubler', 'phaser', 'tremolo', 'echo', 'reverb', 'width']);
     const twice = withStepMoved(guitar(once), 'compression', -1);
     expect(names(guitar(twice))).toEqual(['Compression', 'Tube Amp', 'EQ', 'Echo', 'Reverb']);
     expect(isUsualOrder(guitar(twice))).toBe(false);
@@ -58,7 +58,7 @@ describe('the order a track plays its plugins and effects in', () => {
       effectOrder: ['compression', 'plugin:gone', 'plugin:amp', 'eq', 'gate', 'distortion', 'filter', 'echo', 'reverb', 'compression', 'wobble'],
     };
     // The de-esser follows compression, wherever that was moved to; the new plugin follows the other.
-    expect(effectOrderOf(t)).toEqual(['compression', 'deEsser', 'saturation', 'plugin:amp', 'plugin:cab', 'eq', 'gate', 'distortion', 'filter', 'echo', 'reverb', 'width']);
+    expect(effectOrderOf(t)).toEqual(['compression', 'deEsser', 'saturation', 'plugin:amp', 'plugin:cab', 'eq', 'gate', 'distortion', 'filter', 'chorus', 'doubler', 'phaser', 'tremolo', 'echo', 'reverb', 'width']);
     expect(names(t)).toEqual(['Compression', 'Tube Amp', 'Cabinet', 'EQ']);
   });
 
@@ -67,5 +67,20 @@ describe('the order a track plays its plugins and effects in', () => {
     expect(parseEffectOrder([])).toBeNull();
     expect(parseEffectOrder('eq')).toBeNull();
     expect(parseEffectOrder(undefined)).toBeNull();
+  });
+});
+
+describe('modulation steps', () => {
+  it('play after the filter and before echo, in the order chorus, doubler, phaser, tremolo, and are named as their panels are', () => {
+    const order = effectOrderOf({});
+    expect(order.slice(order.indexOf('filter'), order.indexOf('echo'))).toEqual(['filter', 'chorus', 'doubler', 'phaser', 'tremolo']);
+    expect([STEP_LABEL.chorus, STEP_LABEL.doubler, STEP_LABEL.phaser, STEP_LABEL.tremolo]).toEqual(['Chorus', 'Doubler', 'Phaser', 'Tremolo']);
+  });
+
+  it('go in their usual place in an order saved before they existed', () => {
+    const saved = ['echo', 'reverb', 'filter', 'eq'];
+    const order = effectOrderOf({ effectOrder: saved });
+    expect(order.indexOf('chorus')).toBe(order.indexOf('filter') + 1);
+    expect(order.indexOf('tremolo')).toBe(order.indexOf('phaser') + 1);
   });
 });

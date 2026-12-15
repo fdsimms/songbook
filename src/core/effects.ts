@@ -6,11 +6,12 @@ import type { CompressionAttack, CompressionRelease, DeEssAt, DistortionKind, Ef
 import { nativeWidth, parseWidth, WIDTH_START } from './width';
 import { nativeSaturation, parseSaturation, saturationDrive, SATURATION_START, type NativeSaturation } from './saturation';
 import { FILTER_LOWEST, filterFrequency } from './frequency';
+import { MODULATION_START, nativeModulation, parseModulation, type NativeModulation } from './modulation';
 
 export { FILTER_HIGHEST, FILTER_LOWEST, filterFrequency, frequencyLabel } from './frequency';
 
 /**
- * A track's effects: reverb, echo, EQ, compression, a de-esser, a gate, distortion, saturation and a filter, applied to everything on the track as it plays
+ * A track's effects: reverb, echo, EQ, compression, a de-esser, a gate, distortion, saturation, a filter, chorus, a doubler, tremolo and a phaser, applied to everything on the track as it plays
  * (and in Share mix, and in the headphones while recording onto it). They change nothing in the
  * recordings, so they can be turned off or changed at any time.
  *
@@ -189,6 +190,10 @@ export const DEFAULT_EFFECTS: TrackEffects = {
   saturation: { on: false, amount: SATURATION_START },
   filter: { on: false, brightness: 0.5, resonance: 0.4, sweep: 0 },
   width: { on: false, amount: WIDTH_START },
+  chorus: { on: false, ...MODULATION_START.chorus },
+  doubler: { on: false, ...MODULATION_START.doubler },
+  tremolo: { on: false, ...MODULATION_START.tremolo },
+  phaser: { on: false, ...MODULATION_START.phaser },
 };
 
 const unit = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback);
@@ -243,6 +248,10 @@ export function parseEffects(raw: unknown): TrackEffects {
       sweep: SWEEP_BARS.includes(filter.sweep as number) ? (filter.sweep as number) : d.filter.sweep,
     },
     width: { on: flag(width.on, false), amount: parseWidth(width.amount, d.width.amount) },
+    chorus: parseModulation('chorus', r.chorus, d.chorus),
+    doubler: parseModulation('doubler', r.doubler, d.doubler),
+    tremolo: parseModulation('tremolo', r.tremolo, d.tremolo),
+    phaser: parseModulation('phaser', r.phaser, d.phaser),
   };
 }
 
@@ -254,7 +263,7 @@ export function effectsOf(track: Pick<Track, 'effects'>): TrackEffects {
 /** Whether any effect is on for the track, pitch correction and plugins included. */
 export function hasEffects(track: Track): boolean {
   const e = effectsOf(track);
-  return !!track.tune?.on || hasPluginsOn(track) || e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.deEsser.on || e.gate.on || e.distortion.on || e.saturation.on || e.filter.on || e.width.on;
+  return !!track.tune?.on || hasPluginsOn(track) || e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.deEsser.on || e.gate.on || e.distortion.on || e.saturation.on || e.filter.on || e.width.on || e.chorus.on || e.doubler.on || e.tremolo.on || e.phaser.on;
 }
 
 /** Seconds between echoes: `beats` at the song's tempo (or 120 BPM without one), at most 2 seconds. */
@@ -281,7 +290,7 @@ export function echoTimeLabel(beats: number, bpm: number | null, unit: number): 
  * is bypassed unless its `...On` is true. Units are what Apple's effects take: the dry/wet mixes and
  * echo feedback are percentages, EQ and compression levels are dB, times are seconds.
  */
-export interface NativeEffects extends NativeEq, NativeSaturation {
+export interface NativeEffects extends NativeEq, NativeSaturation, NativeModulation {
   reverbOn: boolean;
   reverbMix: number;
   /** `reverbShape`: seconds the low and the high end ring on, and when the reflections start and end. */
@@ -438,13 +447,14 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
     filterSweepLow: Math.round(Math.max(FILTER_LOWEST, filterFrequency(e.filter.brightness) / Math.pow(2, SWEEP_DEPTH))),
     filterBandwidth: Math.round(FILTER_WIDEST * Math.pow(FILTER_NARROWEST / FILTER_WIDEST, e.filter.resonance) * 1000) / 1000,
     ...nativeWidth(e.width),
+    ...nativeModulation(e, bpm),
   };
 }
 
 /**
  * A track's effect lines (src/core/lines.ts) as the engine follows them, each as time and value point
  * after point, in the unit the effect's setting takes, so the engine only goes straight between points:
- * the reverb's, echo's and distortion's mix in percent, saturation's drive in dB, and the filter's
+ * the reverb's, echo's and distortion's mix in percent, saturation's drive in dB, the modulation effects' amounts as they are (0 to 1), and the filter's
  * cutoff as octaves above 1 Hz (log2 of Hz), so going straight between two is a steady sweep as heard.
  * Empty while a line is off or its effect is.
  */
@@ -453,6 +463,10 @@ export interface NativeEffectLines {
   echoLine: number[];
   distortionLine: number[];
   saturationLine: number[];
+  chorusLine: number[];
+  doublerLine: number[];
+  tremoloLine: number[];
+  phaserLine: number[];
   filterLine: number[];
   /** While the filter follows its line and sweeps, the sweep's bottom is this many octaves under the line, and no lower than `filterLowest` Hz. */
   filterSweepOctaves: number;
@@ -465,6 +479,10 @@ const LINE_SCALE: Record<EffectLineKind, (value: number) => number> = {
   echo: (v) => Math.round(v * ECHO_MAX_MIX * 10) / 10,
   distortion: (v) => Math.round(v * 1000) / 10,
   saturation: (v) => saturationDrive(v),
+  chorus: (v) => Math.round(v * 1000) / 1000,
+  doubler: (v) => Math.round(v * 1000) / 1000,
+  tremolo: (v) => Math.round(v * 1000) / 1000,
+  phaser: (v) => Math.round(v * 1000) / 1000,
   filter: (v) => Math.round(Math.log2(filterFrequency(v)) * 1000) / 1000,
 };
 
@@ -475,6 +493,10 @@ export function nativeEffectLines(track: Pick<Track, 'effects' | 'effectLines'>)
     echoLine: line('echo'),
     distortionLine: line('distortion'),
     saturationLine: line('saturation'),
+    chorusLine: line('chorus'),
+    doublerLine: line('doubler'),
+    tremoloLine: line('tremolo'),
+    phaserLine: line('phaser'),
     filterLine: line('filter'),
     filterSweepOctaves: SWEEP_DEPTH,
     filterLowest: FILTER_LOWEST,

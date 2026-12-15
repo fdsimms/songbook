@@ -45,6 +45,10 @@ describe('parseEffects', () => {
       saturation: { on: true, amount: 0.6 },
       filter: { on: true, brightness: 0.2, resonance: 0.9, sweep: 2 },
       width: { on: true, amount: 0.6 },
+      chorus: { on: true, amount: 0.7, beats: 16 },
+      doubler: { on: true, amount: 0.2 },
+      tremolo: { on: true, amount: 0.9, beats: 0.25 },
+      phaser: { on: true, amount: 0.3, beats: 4 },
     };
     expect(parseEffects(JSON.parse(JSON.stringify(fx)))).toEqual(fx);
   });
@@ -152,10 +156,15 @@ describe('nativeEffects', () => {
         saturation: { on: true, amount: 0.5 },
         filter: { on: true, brightness: 0, resonance: 1, sweep: 0 },
         width: { on: true, amount: 1.5 },
+        chorus: { on: true, amount: 0.5, beats: 4 },
+        doubler: { on: false, amount: 0.25 },
+        tremolo: { on: true, amount: 1, beats: 0.5 },
+        phaser: { on: true, amount: 0.1, beats: 8 },
       },
       120,
       4,
     );
+    expect(n).toMatchObject({ chorusOn: true, chorusAmount: 0.5, chorusRate: 0.5, doublerOn: false, doublerAmount: 0.25, tremoloOn: true, tremoloAmount: 1, tremoloRate: 4, phaserOn: true, phaserAmount: 0.1, phaserRate: 0.25 });
     expect(n).toMatchObject({ reverbMix: 30, reverbDecay: 5, reverbDecayHigh: 3, reverbFirstReflection: 0.025, reverbLastReflection: 0.125 });
     expect(n).toMatchObject({ echoTime: 0.25, echoFeedback: 40, echoMix: 50, eqOn: true, eqLowCut: true });
     expect(n.eqBands).toEqual([{ kind: 'high', frequency: 6000, gain: -1, bandwidth: 1 }]);

@@ -114,7 +114,7 @@ final class DeEsserUnit: AUAudioUnit {
   }
 }
 
-/// Makes the app's own Audio Units (the de-esser, saturation and width) the way Apple documents for a
+/// Makes the app's own Audio Units (the de-esser, saturation, width and modulation) the way Apple documents for a
 /// registered subclass, `AVAudioUnit.instantiate`. That call is asynchronous, and its completion can
 /// need the main queue. A track is built on the main queue (`load` runs there), which is serial, so
 /// waiting for the completion there can't succeed until the build returns: every unit timed out after
@@ -131,7 +131,8 @@ enum OwnUnits {
   private static let queue = DispatchQueue(label: "tinpan.own-units")
 
   /// Which units each track needs, and how many the whole mix and Hear in mono need beyond that.
-  private static let perTrack: [AudioComponentDescription] = [DeEsserUnit.componentDescription, WidthUnit.componentDescription, SaturationUnit.componentDescription]
+  /// A track has four of the modulation unit (chorus, doubler, tremolo, phaser), one of each of the rest.
+  private static let perTrack: [(AudioComponentDescription, Int)] = [(DeEsserUnit.componentDescription, 1), (WidthUnit.componentDescription, 1), (SaturationUnit.componentDescription, 1), (ModulationUnit.componentDescription, 4)]
   private static let spare: [(AudioComponentDescription, Int)] = [(WidthUnit.componentDescription, 2), (SaturationUnit.componentDescription, 1)]
 
   private static func label(_ d: AudioComponentDescription) -> String {
@@ -182,8 +183,9 @@ enum OwnUnits {
     _ = DeEsserUnit.registered
     _ = WidthUnit.registered
     _ = SaturationUnit.registered
+    _ = ModulationUnit.registered
     var needed: [(AudioComponentDescription, Int)] = []
-    for d in perTrack { needed.append((d, tracks)) }
+    for (d, each) in perTrack { needed.append((d, tracks * each)) }
     for (d, extra) in spare { needed.append((d, extra)) }
     var missing: [(AudioComponentDescription, Int)] = []
     for (d, _) in needed {

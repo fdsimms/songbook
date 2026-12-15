@@ -34,7 +34,7 @@ export type LineKind = 'volume' | 'pan' | 'send' | 'echoSend' | EffectLineKind;
 const MIX_KINDS: readonly LineKind[] = ['volume', 'pan', 'send', 'echoSend'];
 
 /** The effects a line can move, in the order their panels come (src/ui/song/Effects.tsx). */
-export const EFFECT_LINE_KINDS: readonly EffectLineKind[] = ['reverb', 'echo', 'distortion', 'saturation', 'filter'];
+export const EFFECT_LINE_KINDS: readonly EffectLineKind[] = ['reverb', 'echo', 'distortion', 'saturation', 'filter', 'chorus', 'doubler', 'tremolo', 'phaser'];
 
 /** What the screens call each line. */
 export const LINE_NAME: Record<LineKind, string> = {
@@ -47,6 +47,10 @@ export const LINE_NAME: Record<LineKind, string> = {
   distortion: 'Distortion amount',
   saturation: 'Saturation amount',
   filter: 'Filter brightness',
+  chorus: 'Chorus amount',
+  doubler: 'Doubler amount',
+  tremolo: 'Tremolo amount',
+  phaser: 'Phaser amount',
 };
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
