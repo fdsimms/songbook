@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addAlternate, alternatesFor, chooseAlternate, endWith, hasEndingVersion, moveAlternates, orphanAlternates, removeAlternate, rhymeTarget, toggleEndingVersion, withAlternateLines } from '../../src/core/alternates';
+import { addAlternate, alternatesFor, chooseAlternate, editAlternate, endWith, hasEndingVersion, moveAlternates, orphanAlternates, removeAlternate, rhymeTarget, toggleEndingVersion, withAlternateLines } from '../../src/core/alternates';
 import { mergeSong } from '../../src/core/merge';
 import { editSong, newSong, parseSong, serializeSong } from '../../src/core/song';
 
@@ -35,6 +35,18 @@ describe('other versions of a line', () => {
     s = addAlternate(s, '[G]Leave the porch light on', '[G]Keep the kitchen light on', NOW);
     expect(s.title).toBe('Leave the porch light on');
     expect(chooseAlternate(s, 0, 0, NOW).title).toBe('Keep the kitchen light on');
+  });
+
+  it('rewrites a version in place, dropping one that comes out the same as another', () => {
+    let s = addAlternate(song(), 'I am coming home', 'I will be hom', NOW);
+    s = addAlternate(s, 'I am coming home', 'Coming home', NOW);
+    const id = alternatesFor(s, 'I am coming home')!.id;
+    const fixed = editAlternate(s, id, 0, ' I will be home ', NOW);
+    expect(alternatesFor(fixed, 'I am coming home')?.options).toEqual(['I will be home', 'Coming home']);
+    expect(editAlternate(s, id, 0, '  ', NOW)).toBe(s);
+    expect(editAlternate(s, id, 5, 'x', NOW)).toBe(s);
+    expect(alternatesFor(editAlternate(s, id, 0, 'Coming home', NOW), 'I am coming home')?.options).toEqual(['Coming home']);
+    expect(alternatesFor(editAlternate(s, id, 0, 'I am coming home', NOW), 'I am coming home')?.options).toEqual(['Coming home']);
   });
 
   it('removes a version, and the set with its last one', () => {

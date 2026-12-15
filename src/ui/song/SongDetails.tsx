@@ -73,7 +73,8 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
       <View style={{ gap: space.sm }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Song details: ${badges.join(', ')}. Shows them to change.`}
+          accessibilityLabel={`Song details: ${badges.join(', ')}`}
+          accessibilityHint="Opens the details so you can change them"
           onPress={() => setOpen(true)}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, opacity: pressed ? 0.6 : 1 })}
         >

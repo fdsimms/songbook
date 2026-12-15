@@ -14,7 +14,7 @@ import { ReleaseDate } from '../album/ReleaseDate';
 import { Body, Button, Card, Divider, Empty, Field, IconButton, Label, Notice, Segmented } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
 import { initialOf, SongTile } from '../SongTile';
-import { StatusBadge } from '../StatusBadge';
+import { CoverBadge, StatusBadge } from '../StatusBadge';
 import { size, space, useColors, useContentMax, weight } from '../theme';
 
 const KINDS: AlbumKind[] = ['album', 'ep'];
@@ -113,7 +113,10 @@ export function AlbumScreen({ id }: { id: string }) {
                     <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontWeight: weight.medium }} numberOfLines={2} onPress={() => void open(song.id)}>
                       {song.title}
                     </Text>
-                    <StatusBadge status={song.status} />
+                    <View style={{ alignItems: 'flex-end', gap: space.xs }}>
+                      <StatusBadge status={song.status} />
+                      {song.kind === 'cover' ? <CoverBadge /> : null}
+                    </View>
                     <IconButton icon="arrow.up" label={`Move ${song.title} up`} disabled={n === 0} onPress={() => change((a) => moveInAlbum(a, index, live[n - 1].index, now()))} fallback="↑" />
                     <IconButton icon="arrow.down" label={`Move ${song.title} down`} disabled={n === live.length - 1} onPress={() => change((a) => moveInAlbum(a, index, live[n + 1].index, now()))} fallback="↓" />
                     <IconButton icon="minus.circle" label={`Take ${song.title} off the album`} color={c.danger} onPress={() => change((a) => removeFromAlbum(a, song.id, now()))} fallback="−" />

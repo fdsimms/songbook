@@ -230,7 +230,7 @@ describe('left and right', () => {
 describe('loudness', () => {
   it('flags the limiter working hard', () => {
     const r = result(input({ limitedDb: 6.2 }), 'loudness');
-    expect(r.text).toBe('The limiter will work hard. Share mix at -14 LUFS takes off up to 6 dB at the loudest moments, which can sound squashed. Glue in Whole mix evens the mix out first.');
+    expect(r.text).toBe('Share mix at -14 LUFS has to turn the loudest moments down by up to 6 dB, which can sound squashed. Turning on Glue in Whole mix evens the mix out first.');
     expect(r.fix).toEqual({ kind: 'wholeMix', label: 'Open Whole mix' });
   });
   it('passes a little limiting, none, and a mix kept as it is', () => {

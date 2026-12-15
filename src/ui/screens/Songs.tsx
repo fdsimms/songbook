@@ -23,7 +23,7 @@ import { useJobs } from '../../state/jobs';
 import { songSource, useNowPlaying } from '../../state/nowPlaying';
 import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { initialOf, SongTile } from '../SongTile';
-import { STATUS_PLURAL, StatusBadge } from '../StatusBadge';
+import { CoverBadge, STATUS_PLURAL, StatusBadge } from '../StatusBadge';
 import { radius, size, space, useColors, useContentMax, useRoomy, useWideScale, weight } from '../theme';
 
 type Filter = 'all' | SongStatus;
@@ -374,7 +374,10 @@ function SongRow({
           </Text>
         ) : null}
       </View>
-      <StatusBadge status={song.status} />
+      <View style={{ alignItems: 'flex-end', gap: space.xs }}>
+        <StatusBadge status={song.status} />
+        {song.kind === 'cover' ? <CoverBadge /> : null}
+      </View>
       {song.latestTake && playable ? (
         <Pressable
           accessibilityRole="button"

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTextScale } from '../AppFont';
 import { useIsFocused } from 'expo-router';
-import { PanResponder, Pressable, ScrollView, Text, View, type HostInstance, type ScrollViewInstance } from 'react-native';
+import { PanResponder, Pressable, ScrollView, Text, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addSection, newSection } from '../../core/loop';
 import { newDrumTrack } from '../../core/drums';
@@ -91,6 +91,7 @@ export function LayersPane({
   armed,
   setArmed,
   recordFrom,
+  onScroll,
 }: {
   song: Song;
   change: Change;
@@ -103,6 +104,8 @@ export function LayersPane({
   setArmed: (armed: string | 'new') => void;
   /** Where the recording now under way began, for drawing it as it grows. Set by whichever tab started it. */
   recordFrom: { current: number };
+  /** The page's scroll, for the song's band to fold by (`useBandFold`). */
+  onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
 }) {
   const c = useColors();
   const textScale = useTextScale();
@@ -240,7 +243,7 @@ export function LayersPane({
   useKeyCommands(
     [
       { input: ' ', title: loopSection ? `Play ${loopSection.name} on a loop, or stop` : 'Play or stop', unlessTyping: true, run: () => void (running ? transport.stop() : transport.playSong(undefined, loopSection)) },
-      { input: 'r', modifiers: ['command'], title: 'Record a layer', run: () => (recording ? void transport.stop() : running ? undefined : startRecording()) },
+      { input: 'r', modifiers: ['command'], title: 'Record a track', run: () => (recording ? void transport.stop() : running ? undefined : startRecording()) },
     ],
     { priority: 1, active: useIsFocused() },
   );
@@ -298,7 +301,7 @@ export function LayersPane({
   return (
     <ScrollHoldContext.Provider value={holds}>
     <View style={{ flex: 1 }}>
-      <ScrollView keyboardShouldPersistTaps="handled" scrollEnabled={!pageHeld} contentContainerStyle={{ paddingBottom: space.lg }}>
+      <ScrollView onScroll={onScroll} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" scrollEnabled={!pageHeld} contentContainerStyle={{ paddingBottom: space.lg }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm }}>
           {selectedClip ? (
             <ClipStrip
@@ -527,8 +530,8 @@ export function LayersPane({
 
         {song.tracks.length === 0 ? (
           <View style={{ padding: space.lg, gap: space.xs }}>
-            <Body>Record the first layer, or add a take from the Takes tab.</Body>
-            <Body soft>Then record over it: each new layer plays along with the ones before it. Use headphones so the microphone only hears you.</Body>
+            <Body>Record the first track, or add a take from the Takes tab.</Body>
+            <Body soft>Then record over it: each new track plays along with the ones before it. Use headphones so the microphone only hears you.</Body>
           </View>
         ) : null}
 
