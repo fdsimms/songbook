@@ -3,7 +3,7 @@ import { LyricsFont } from '../AppFont';
 import React, { useState } from 'react';
 import { InputAccessoryView, Platform, Text, View, type HostInstance } from 'react-native';
 import { alternatesFor, orphanAlternates } from '../../core/alternates';
-import { chordViews, insertChord, insertSection, letteredSections, lyricsHaveChords, parseLine, showChord, usableView, type ChordView } from '../../core/chords';
+import { capoOf, chordViews, insertChord, insertSection, letteredSections, lyricsHaveChords, parseLine, showChord, usableView, type ChordView } from '../../core/chords';
 import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
 import { editSong } from '../../core/song';
@@ -14,7 +14,10 @@ import { Body, Chip, Field, NudgeRow, Segmented, TapToFocusInput } from '../kit'
 import { ChordSheet } from './ChordSheet';
 import { EditBar } from './EditBar';
 import { Learn } from './Learn';
+import { ChordDiagramCard } from './ChordDiagramCard';
+import { LyricsHistory } from './LyricsHistory';
 import { LineVersions, OrphanVersions } from './LineVersions';
+import { RhymeOverride } from './RhymeOverride';
 import { RhymePanel } from './RhymePanel';
 import { ScrapsPanel } from './ScrapsPanel';
 import { SongAlbums } from './SongAlbums';
@@ -81,6 +84,10 @@ export function LyricsPane({
   );
   // The line whose other versions are open under it, by its line number.
   const [versionsOf, setVersionsOf] = useState<number | null>(null);
+  // The line whose rhyme letter is being corrected, by its line number.
+  const [rhymeOf, setRhymeOf] = useState<number | null>(null);
+  // The chord whose fingering is open under its line, by line number.
+  const [chordOf, setChordOf] = useState<{ line: number; chord: string } | null>(null);
   const orphans = orphanAlternates(song);
   const views = chordViews(song);
   const view = usableView(settings.chordView, song);
@@ -213,13 +220,22 @@ export function LyricsPane({
               syllables={settings.syllables}
               stresses={settings.stresses}
               scheme={settings.rhymeScheme}
+              overrides={song.rhymeOverrides}
+              onScheme={(i) => setRhymeOf(rhymeOf === i ? null : i)}
+              onChord={(chord, line) => setChordOf(chordOf?.line === line && chordOf.chord === chord ? null : { line, chord })}
               chordText={(chord) => showChord(chord, view, song)}
               onLine={(i) => setVersionsOf(versionsOf === i ? null : i)}
               lineNote={(raw) => {
                 const n = alternatesFor(song, raw)?.options.length ?? 0;
                 return n > 0 ? `+${n}` : null;
               }}
-              after={(i) => (i === versionsOf ? <LineVersions song={song} lineIndex={i} change={change} onDone={() => setVersionsOf(null)} /> : null)}
+              after={(i) => (
+                <>
+                  {i === versionsOf ? <LineVersions song={song} lineIndex={i} change={change} onDone={() => setVersionsOf(null)} /> : null}
+                  {chordOf?.line === i ? <ChordDiagramCard chord={chordOf.chord} capo={capoOf(song.capo)} onDone={() => setChordOf(null)} /> : null}
+                  {i === rhymeOf ? <RhymeOverride song={song} lineIndex={i} change={change} onDone={() => setRhymeOf(null)} /> : null}
+                </>
+              )}
               follow={{
                 // The song's own timeline only: not a take on its own, nor the click.
                 at: transport.mode !== 'stopped' && !transport.playingTakeId && !transport.clicking ? transport.position : null,
@@ -230,7 +246,7 @@ export function LyricsPane({
               }}
             />
             {orphans.length > 0 ? <OrphanVersions orphans={orphans} song={song} change={change} attachTo={versionsOf} /> : null}
-            {song.lyrics.trim() ? <Body soft>Tap a line to keep other versions of it.</Body> : null}
+            {song.lyrics.trim() ? <Body soft>Tap a line to keep other versions of it.{settings.rhymeScheme ? ' Tap a rhyme letter to change what it rhymes with.' : ''}{hasChords ? ' Tap a chord to see how to play it.' : ''}</Body> : null}
             {lyricBlocks(song.lyrics).length > 0 && blockSections(song, lyricBlocks(song.lyrics)).every((x) => !x) ? (
               <Text style={{ color: c.inkFaint, fontSize: size.small }}>
                 Name sections on the Tracks timeline like the headings here, e.g. Chorus, and the lyrics will follow along as the song plays.
@@ -252,6 +268,7 @@ export function LyricsPane({
             ) : null}
           </>
         )}
+        <LyricsHistory song={song} change={change} />
       </View>
 
       <Field
