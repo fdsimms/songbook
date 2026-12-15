@@ -40,15 +40,16 @@ describe('the strips', () => {
       track('ref', { name: 'Original', reference: true, songReverbSend: 0.5 }),
     ]);
     const strips = mixerStrips(s);
-    expect(strips.find((x) => x.kind === 'songReverb')).toEqual({
+    expect(strips.find((x) => x.kind === 'songReverb')).toMatchObject({
       kind: 'songReverb',
+      on: true,
       from: [
         { id: 'gtr', name: 'Guitar', amount: '20%' },
         { id: 'vox', name: 'Vocal', amount: '35%' },
         { id: 'keys', name: 'Keys', amount: 'Follows the line' },
       ],
     });
-    expect(strips.find((x) => x.kind === 'songEcho')).toEqual({ kind: 'songEcho', from: [{ id: 'vox', name: 'Vocal', amount: '15%' }] });
+    expect(strips.find((x) => x.kind === 'songEcho')).toMatchObject({ kind: 'songEcho', on: true, from: [{ id: 'vox', name: 'Vocal', amount: '15%' }] });
   });
 
   it("names what's on the whole mix", () => {
@@ -88,5 +89,16 @@ describe('tracksViewFor', () => {
       expect(tracksViewFor(kind, 'mixer')).toBe('mixer');
       expect(tracksViewFor(kind, 'timeline')).toBe('timeline');
     }
+  });
+});
+
+describe('the song reverb and song echo strips', () => {
+  it('say what each is set to, with Off first while it is off', () => {
+    const base = { ...newSong('Porch Light', NOW), bpm: 120, tracks: [track('vox', { songReverbSend: 0.3 })] };
+    const [reverb, echo] = mixerStrips({ ...base, songEcho: { on: false, beats: 0.75, repeats: 0.35, tone: 0.5 } }).filter((s) => s.kind === 'songReverb' || s.kind === 'songEcho');
+    expect(reverb).toMatchObject({ kind: 'songReverb', on: true, settings: ['Hall', '2.4 s'] });
+    expect(echo).toMatchObject({ kind: 'songEcho', on: false });
+    expect((echo as { settings: string[] }).settings[0]).toBe('Off');
+    expect((echo as { settings: string[] }).settings).toHaveLength(3);
   });
 });

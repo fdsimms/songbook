@@ -1,16 +1,14 @@
 import React, { useContext, useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { EffectStep } from '../../core/effectOrder';
-import { echoTimeLabel, REVERB_LABEL, repeatsName, reverbLengthLabel } from '../../core/effects';
 import { lineIsOn, panLabel, sendLabel } from '../../core/lines';
 import { meterFill } from '../../core/meters';
 import { mixVersionsSummary } from '../../core/mixVersions';
 import { mixerStrips, type ReturnStrip, type TrackStrip, type WholeMixStrip } from '../../core/mixer';
 import { compareSummary, type Comparing } from '../../core/reference';
 import { editSong, editTrack } from '../../core/song';
-import { echoSendOf, songEchoLevelOf, songEchoOf, songEchoUsed, songEchoWithLevel } from '../../core/songEcho';
-import { sendOf, songReverbLevelOf, songReverbOf, songReverbUsed, songReverbWithLevel } from '../../core/songReverb';
-import { beatUnitOf } from '../../core/timeSignature';
+import { echoSendOf, songEchoLevelOf, songEchoOf, songEchoWithLevel } from '../../core/songEcho';
+import { sendOf, songReverbLevelOf, songReverbOf, songReverbWithLevel } from '../../core/songReverb';
 import type { Song } from '../../core/types';
 import { returnFaderOf, returnOfFader, volumeLabel } from '../../core/volume';
 import { useMixMeter } from '../../state/meters';
@@ -86,6 +84,7 @@ export function Mixer({
   const chips = roomy ? 4 : 3;
   const fxH = chips * CHIP_H + (chips - 1) * 4;
   const isOpen = (kind: string) => selected?.kind === kind;
+  const busesOn = { reverb: songReverbOf(song).on, echo: songEchoOf(song).on };
   const wholeButtons = (
     [
       { kind: 'compare', title: 'Compare', icon: 'arrow.left.arrow.right', fallback: '⇄', detail: compareSummary(song, comparing) },
@@ -131,7 +130,7 @@ export function Mixer({
         <HeldScrollView flag={held} horizontal showsHorizontalScrollIndicator style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
           {strips.map((strip) =>
             strip.kind === 'track' ? (
-              <TrackColumn key={strip.track.id} strip={strip} change={change} selected={selected} onOpen={onOpen} width={width} fxH={fxH} chips={chips} />
+              <TrackColumn key={strip.track.id} strip={strip} change={change} selected={selected} onOpen={onOpen} width={width} fxH={fxH} chips={chips} busesOn={busesOn} />
             ) : strip.kind === 'wholeMix' ? (
               <WholeMixColumn key="wholeMix" strip={strip} selected={isOpen('wholeMix')} onOpen={() => onOpen({ kind: 'wholeMix' })} width={width} fxH={fxH} mono={mono} onMono={onMono} />
             ) : (
@@ -234,10 +233,10 @@ function EffectChip({ name, open, label, onPress }: { name: string; open: boolea
 }
 
 /** A send's amount as a short bar under its name, in the track's color. */
-function SendBar({ name, amount, value, color }: { name: string; amount: number; value: string; color: string }) {
+function SendBar({ name, amount, value, color, heard }: { name: string; amount: number; value: string; color: string; /** False while the song reverb or echo it goes to is off: kept, and not heard. */ heard: boolean }) {
   const c = useColors();
   return (
-    <View accessible accessibilityLabel={`${name} send, ${value}`} style={{ gap: 3 }}>
+    <View accessible accessibilityLabel={`${name} send, ${value}${heard ? '' : `, not heard while the song ${name.toLowerCase()} is off`}`} style={{ gap: 3, opacity: heard ? 1 : 0.4 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Text style={{ color: c.inkSoft, fontSize: 10, lineHeight: 12 }}>{name}</Text>
         <Text style={{ color: amount > 0 ? c.ink : c.inkFaint, fontSize: 10, lineHeight: 12, ...tabular }}>{value}</Text>
@@ -257,6 +256,7 @@ function TrackColumn({
   width,
   fxH,
   chips,
+  busesOn,
 }: {
   strip: TrackStrip;
   change: Change;
@@ -265,6 +265,8 @@ function TrackColumn({
   width: number;
   fxH: number;
   chips: number;
+  /** Whether the song reverb and song echo are on, so a send to one that's off reads as not heard. */
+  busesOn: { reverb: boolean; echo: boolean };
 }) {
   const c = useColors();
   const { track, group, effects } = strip;
@@ -316,8 +318,8 @@ function TrackColumn({
           <Text style={{ color: c.inkFaint, fontSize: 10, lineHeight: 12, marginBottom: 'auto' }}>A reference: not in the mix</Text>
         ) : (
           <View style={{ gap: 6, marginBottom: 'auto' }}>
-            <SendBar name="Reverb" amount={reverb} value={lineIsOn(track, 'send') ? 'Line' : sendLabel(reverb)} color={color} />
-            <SendBar name="Echo" amount={echo} value={lineIsOn(track, 'echoSend') ? 'Line' : sendLabel(echo)} color={color} />
+            <SendBar name="Reverb" amount={reverb} value={lineIsOn(track, 'send') ? 'Line' : sendLabel(reverb)} color={color} heard={busesOn.reverb} />
+            <SendBar name="Echo" amount={echo} value={lineIsOn(track, 'echoSend') ? 'Line' : sendLabel(echo)} color={color} heard={busesOn.echo} />
           </View>
         )}
         <TrackPan track={track} selected={open} edit={edit} />
@@ -360,15 +362,12 @@ function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH }: { s
   const c = useColors();
   const reverb = strip.kind === 'songReverb';
   const name = reverb ? 'Song reverb' : 'Song echo';
-  const used = reverb ? songReverbUsed(song) : songEchoUsed(song);
   const level = reverb ? songReverbLevelOf(song) : songEchoLevelOf(song);
-  const settings = reverb
-    ? [REVERB_LABEL[songReverbOf(song).kind], reverbLengthLabel(songReverbOf(song).length)]
-    : [echoTimeLabel(songEchoOf(song).beats, song.bpm, beatUnitOf(song)), repeatsName(songEchoOf(song).repeats)];
+  const { settings } = strip;
   const setLevel = (p: number) => change((s) => editSong(s, reverb ? { songReverb: songReverbWithLevel(s, returnOfFader(p)) } : { songEcho: songEchoWithLevel(s, returnOfFader(p)) }, new Date()));
   const shown = strip.from.slice(0, 4);
   return (
-    <Column color={c.accent} name={name} detail="" label={name} selected={selected} width={width} onName={onOpen}>
+    <Column color={c.accent} name={name} detail="" label={name} selected={selected} dimmed={!strip.on} width={width} onName={onOpen}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${settings.join(', ')}`} onPress={onOpen} style={{ height: fxH, gap: 4 }}>
         {settings.map((s, i) => (
           <Text key={i} numberOfLines={2} style={{ color: i === 0 ? c.ink : c.inkSoft, fontSize: i === 0 ? 11 : 10, lineHeight: i === 0 ? 13 : 12 }}>
@@ -376,8 +375,9 @@ function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH }: { s
           </Text>
         ))}
       </Pressable>
-      <View style={{ height: MIDDLE_H, gap: 3 }}>
-        <Text style={{ color: c.inkFaint, fontSize: 10, lineHeight: 12 }}>{used ? 'Sent from' : 'No tracks sent to it'}</Text>
+      {/* Off, the sends are kept and not heard. */}
+      <View style={{ height: MIDDLE_H, gap: 3, opacity: strip.on ? 1 : 0.4 }}>
+        <Text style={{ color: c.inkFaint, fontSize: 10, lineHeight: 12 }}>{strip.from.length > 0 ? 'Sent from' : 'No tracks sent to it'}</Text>
         {shown.map((f) => (
           <View key={f.id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 2 }}>
             <Text numberOfLines={1} style={{ flexShrink: 1, color: c.inkSoft, fontSize: 10, lineHeight: 12 }}>

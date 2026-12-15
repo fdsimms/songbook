@@ -204,7 +204,7 @@ describe('stemsPlan', () => {
   });
 
   it('as in the mix, carries each track\'s share of the song reverb; as recorded, none', () => {
-    const sent = { ...s, songReverb: reverbSpaceOf('room'), tracks: s.tracks.map((t) => (t.id === 'vox' ? { ...t, songReverbSend: 0.4 } : t)) };
+    const sent = { ...s, songReverb: { on: true, ...reverbSpaceOf('room') }, tracks: s.tracks.map((t) => (t.id === 'vox' ? { ...t, songReverbSend: 0.4 } : t)) };
     const mix = stemsPlan(sent, ['gtr', 'vox'], 'mix', {})!;
     expect(mix.songReverb).toMatchObject({ on: true, decay: 0.8 });
     expect(mix.stems.map((x) => x.mix[0].send)).toEqual([0, 0.4]);

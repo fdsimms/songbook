@@ -120,7 +120,10 @@ synth.
   sideways), takes chords and a finger slid along the keys, and the track is heard while it's open,
   even muted or with another track soloed. Record on the keyboard plays the song from the playhead after
   the count-in (or records at once while it plays), and Stop adds what you played to the track's notes,
-  exactly where you played them; one Undo takes them back off. While a keyboard is open, a MIDI keyboard
+  exactly where you played them; one Undo takes them back off. With Record off, what you play is remembered
+  all the same, and Keep adds the last run of it as if Record had been on: everything since the
+  song last started or stopped, where you played it along with the song, or from the playhead, spaced as
+  you played it, with the song stopped (a pause of more than five seconds starts a new run). While a keyboard is open, a MIDI keyboard
   plugged in (or paired over Bluetooth) plays it too, its sustain pedal included, and the screen names it.
   On the Mac, or with a keyboard attached, the letters play it the way a piano is laid out: A to ' are the
   white keys and W E T Y U O P the black ones, printed on the keys they play under a line in the song's

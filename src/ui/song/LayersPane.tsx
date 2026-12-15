@@ -269,6 +269,7 @@ export function LayersPane({
   const keysPlayback: KeysPlayback = {
     available: transport.available,
     playing: songPlaying,
+    playhead: transport.position,
     clock: transport.songClock,
     start: () => void transport.playSong(undefined, loopSection, undefined, null, false, true),
     stop: () => void transport.stop(),

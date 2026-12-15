@@ -347,8 +347,12 @@ export interface ValueLine {
  */
 export type EffectLineKind = 'reverb' | 'echo' | 'distortion' | 'saturation' | 'chorus' | 'doubler' | 'tremolo' | 'phaser' | 'filter';
 
-/** The echo every track can send to (`Track.songEchoSend`), as the song reverb is a reverb (src/core/songEcho.ts). */
+/**
+ * The echo every track can send to (`Track.songEchoSend`), as the song reverb is a reverb (src/core/songEcho.ts).
+ * `on` false silences it and keeps every setting and each track's send, so turning it back on brings back what was set.
+ */
 export interface SongEcho {
+  on: boolean;
   /** Beats between echoes, worked out at the song's tempo (src/core/effects.ts `ECHO_BEATS`). */
   beats: number;
   /** 0 (one echo) to 1 (many). */
@@ -356,6 +360,13 @@ export interface SongEcho {
   /** 0 (darker) to 1 (brighter). */
   tone: number;
   /** How loud the echoes come back into the mix, 0 to 1 (0 dB). Absent is 0 dB. */
+  level?: number;
+}
+
+/** The reverb every track can send to (`Track.songReverbSend`): a space, and `on`, which silences it while keeping the space and each track's send. */
+export interface SongReverb extends ReverbSpace {
+  on: boolean;
+  /** How loud the reverb comes back into the mix, 0 to 1 (0 dB). Absent is 0 dB. */
   level?: number;
 }
 
@@ -404,11 +415,6 @@ export interface ReverbSpace {
   tone: number;
 }
 
-/** The song reverb: its space, and how loud it comes back into the mix (src/core/songReverb.ts). */
-export interface SongReverb extends ReverbSpace {
-  /** How loud the reverb comes back into the mix, 0 to 1 (0 dB). Absent is 0 dB. */
-  level?: number;
-}
 
 /** Each effect keeps its settings while off, so turning it back on brings back what was set. */
 export interface TrackEffects {
@@ -576,9 +582,9 @@ export interface Song {
   deletedTakes?: DeletedTake[];
   /** Things to work on next time it's played, in the order added (src/core/workOn.ts). Absent is none. */
   workOn?: WorkItem[];
-  /** The reverb every track can send to (`Track.songReverbSend`), so they sound like one room (src/core/songReverb.ts). Absent is the default space. */
+  /** The reverb every track can send to (`Track.songReverbSend`), so they sound like one room (src/core/songReverb.ts). Absent is the default space, on. */
   songReverb?: SongReverb;
-  /** The echo every track can send to (`Track.songEchoSend`) (src/core/songEcho.ts). Absent is the default. */
+  /** The echo every track can send to (`Track.songEchoSend`) (src/core/songEcho.ts). Absent is the default, on. */
   songEcho?: SongEcho;
   /** Effects on the whole mix, after every track and the song reverb (src/core/wholeMix.ts). Absent is none. */
   wholeMix?: { eq: TrackEffects['eq']; saturation: TrackEffects['saturation']; glue: { on: boolean; amount: number }; width: TrackEffects['width'] };

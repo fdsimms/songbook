@@ -173,6 +173,12 @@ function trackOf(song: Song, t: Track) {
   };
 }
 
+/** The song reverb or echo as get_mix tells it: its settings, `off` while it's turned off (and silent), or that nothing is sent to it. */
+function busOf<T extends object>(on: boolean, used: boolean, settings: T): T | (T & { off: true }) | 'No tracks sent to it' {
+  if (!on) return { off: true, ...settings };
+  return used ? settings : 'No tracks sent to it';
+}
+
 export function describeMix(song: Song) {
   const reverb = songReverbOf(song);
   const echo = songEchoOf(song);
@@ -194,10 +200,9 @@ export function describeMix(song: Song) {
       end: seconds(x.end),
       tracksPlaying: song.tracks.filter((t) => !t.isGroup && t.clips.some((c) => c.start < x.end && c.start + c.length > x.start)).map((t) => t.name),
     })),
-    songReverb: songReverbUsed(song)
-      ? { space: REVERB_LABEL[reverb.kind], length: reverbLengthLabel(reverb.length), wait: reverbWaitLabel(reverb.wait), tone: reverbToneLabel(reverb.tone), volume: volumeLabel(songReverbLevelOf(song)) }
-      : 'No tracks sent to it',
-    songEcho: songEchoUsed(song) ? { time: echoTimeLabel(echo.beats, song.bpm, beatUnitOf(song)), repeats: pct(echo.repeats), tone: reverbToneLabel(echo.tone), volume: volumeLabel(songEchoLevelOf(song)) } : 'No tracks sent to it',
+    // Turned off, it's silent, but its settings and every track's send stay to come back when it's turned on.
+    songReverb: busOf(reverb.on, songReverbUsed(song), { space: REVERB_LABEL[reverb.kind], length: reverbLengthLabel(reverb.length), wait: reverbWaitLabel(reverb.wait), tone: reverbToneLabel(reverb.tone), volume: volumeLabel(songReverbLevelOf(song)) }),
+    songEcho: busOf(echo.on, songEchoUsed(song), { time: echoTimeLabel(echo.beats, song.bpm, beatUnitOf(song)), repeats: pct(echo.repeats), tone: reverbToneLabel(echo.tone), volume: volumeLabel(songEchoLevelOf(song)) }),
     wholeMix: {
       ...(whole?.eq.on ? { eq: eqOf(whole.eq) } : {}),
       ...(whole?.saturation.on ? { saturation: { amount: pct(whole.saturation.amount) } } : {}),

@@ -91,7 +91,7 @@ describe('a track\'s plugins', () => {
 
   it('lets a mix ring on at the end while a plugin is on, since what it holds on to isn\'t known', () => {
     const track: Track = { ...newTrack('Guitar', NOW), plugins: withPluginAdded([], CRUNCH, 'a') };
-    const room = reverbSpaceOf('room');
+    const room = { on: true, ...reverbSpaceOf('room') };
     expect(effectsTail(track, 1, 120, room, DEFAULT_SONG_ECHO)).toBe(PLUGIN_TAIL);
     expect(effectsTail({ ...track, plugins: withPluginOn(track.plugins!, 'a', false) }, 1, 120, room, DEFAULT_SONG_ECHO)).toBe(0);
     expect(effectsTail(track, 0, 120, room, DEFAULT_SONG_ECHO)).toBe(0);

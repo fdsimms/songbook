@@ -59,7 +59,7 @@ export function demoSong(now: Date): Song {
     // A little treble, some saturation, Glue and a little more width on the whole mix (src/core/wholeMix.ts).
     // A dotted-eighth song echo the Vocal sends to (src/core/songEcho.ts).
     // Turned down a little on its way back into the mix (`songEchoLevelOf`), so the mixer's Song echo fader shows below 0 dB.
-    songEcho: { beats: 0.75, repeats: 0.3, tone: 0.4, level: 0.7 },
+    songEcho: { on: true, beats: 0.75, repeats: 0.3, tone: 0.4, level: 0.7 },
     wholeMix: { eq: { ...DEFAULT_EQ, on: true, bands: withDb(STARTING_BANDS, [0, 0, 2]) }, saturation: { on: true, amount: 0.25 }, glue: { on: true, amount: 0.2 }, width: { on: true, amount: 1.1 } },
     lyrics: [
       '[Verse 1]',

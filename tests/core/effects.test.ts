@@ -275,7 +275,7 @@ describe('effects on a track', () => {
   });
 
   it('rings on for the reverb\'s tail, or until the echoes die away', () => {
-    const room = reverbSpaceOf('room');
+    const room = { on: true, ...reverbSpaceOf('room') };
     expect(effectsTail(track(), 1, 120, room, DEFAULT_SONG_ECHO)).toBe(0);
     expect(effectsTail(track({ ...DEFAULT_EFFECTS, reverb: { on: true, amount: 0.3, ...reverbSpaceOf('cathedral') } }), 1, 120, room, DEFAULT_SONG_ECHO)).toBeCloseTo(5.02);
     // Feedback 0.4: 8 repeats to a thousandth, a quarter second apart.
@@ -284,19 +284,26 @@ describe('effects on a track', () => {
   });
 
   it("rings on for the song reverb's tail when the track sends to it", () => {
-    const hall = reverbSpaceOf('hall');
+    const hall = { on: true, ...reverbSpaceOf('hall') };
     expect(effectsTail({ ...track(), songReverbSend: 0.3 }, 1, 120, hall, DEFAULT_SONG_ECHO)).toBeCloseTo(2.42);
     expect(effectsTail({ ...track(), songReverbSend: 0.3 }, 0, 120, hall, DEFAULT_SONG_ECHO)).toBe(0);
     expect(effectsTail(track(), 1, 120, hall, DEFAULT_SONG_ECHO)).toBe(0);
   });
 
   it("rings on for the song echo's repeats when the track sends to it", () => {
-    const hall = reverbSpaceOf('hall');
+    const hall = { on: true, ...reverbSpaceOf('hall') };
     // Feedback 0.4 (repeats 0.5): 8 repeats to a thousandth, a quarter second apart at 120 BPM.
-    const echo = { beats: 0.5, repeats: 0.5, tone: 0.5 };
+    const echo = { on: true, beats: 0.5, repeats: 0.5, tone: 0.5 };
     expect(effectsTail({ ...track(), songEchoSend: 0.3 }, 1, 120, hall, echo)).toBe(2);
     expect(effectsTail({ ...track(), songEchoSend: 0.3 }, 0, 120, hall, echo)).toBe(0);
     expect(effectsTail(track(), 1, 120, hall, echo)).toBe(0);
+  });
+
+  it('has no song reverb or song echo tail while they are turned off', () => {
+    const hall = { on: false, ...reverbSpaceOf('hall') };
+    const echo = { on: false, beats: 0.5, repeats: 0.5, tone: 0.5 };
+    expect(effectsTail({ ...track(), songReverbSend: 0.3, songEchoSend: 0.3 }, 1, 120, hall, echo)).toBe(0);
+    expect(effectsTail({ ...track(), songReverbSend: 0.3 }, 1, 120, { ...hall, on: true }, echo)).toBeCloseTo(2.42);
   });
 });
 
