@@ -15,6 +15,7 @@ import { NO_WHOLE_MIX, nativeWholeMix, type NativeWholeMix } from '../core/whole
 import { engineHolds, engineLoaded } from './engineLoad';
 import { takeEngine } from './engineOwner';
 import { duckLevels } from './levels';
+import { applyMaster } from './matchLoudness';
 import { engineMix, ensurePluginStates, lateFor } from './plugins';
 import type { Storage } from './storage';
 
@@ -144,6 +145,7 @@ export async function startSong(engine: Engine, owner: object, setup: PlaybackSe
   await loadClips(engine, s, storage, schedule, sound.mix, sound.songReverb, sound.wholeMix);
   await engine.setClickVolume(set.clickVolume);
   await setSpeedFor(engine, setup.practice, setup.mono, 'song');
+  await applyMaster(engine, { song: s, storage, comparing: setup.comparing, sound }, set.matchLoudness);
   if (loop && loopLength(loop) > 0) {
     const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), loop, countInBars: 0, metronome: set.metronome });
     await engine.setSweepLoop(loop.start, loopLength(loop));

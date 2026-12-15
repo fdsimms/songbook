@@ -275,6 +275,12 @@ export interface SongAudioNative {
   /** Hear in mono: the song summed to mono on its way out while on, for listening only (never in Share mix). Kept until set again. */
   setMono(on: boolean): Promise<void>;
   /**
+   * Matches the song's loudness for listening: `master` is `liveMaster(plan)` (src/core/mixdown.ts), the music
+   * going through the peak limiter and the main mixer's gain, or `NO_MASTER` for none. Set after `load`, which
+   * puts it back to none, so whatever else loads (a take, a drum hit, the click) is heard as it is.
+   */
+  setMaster(master: MasterPlan): Promise<void>;
+  /**
    * The spectrum behind an EQ: while the transport runs, `onSpectrum` sends what `target` plays (a track's
    * id, or 'mix' for the whole mix, without the click), after its effects. Null stops it.
    */

@@ -552,7 +552,7 @@ export function LayersPane({
           ) : selection?.kind === 'songEcho' ? (
             <SongEchoPanel song={song} change={change} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'wholeMix' ? (
-            <WholeMixPanel song={song} change={change} mono={transport.mono} onMono={transport.setMono} playing={songPlaying} onDone={() => setSelection(null)} />
+            <WholeMixPanel song={song} change={change} mono={transport.mono} onMono={transport.setMono} matched={settings.matchLoudness} onMatched={(matchLoudness) => void updateSettings({ matchLoudness })} playing={songPlaying} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'compare' ? (
             <ComparePanel song={song} storage={storage} change={change} transport={transport} playing={songPlaying} disabled={recording} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'mixVersions' ? (

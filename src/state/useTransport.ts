@@ -31,6 +31,7 @@ import { carryOn, takeBack } from './carried';
 import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
 import { callers, trace } from './stopTrace';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, songSource, updateNowPlaying, type PlaybackControls } from './nowPlaying';
+import { applyMaster } from './matchLoudness';
 import { keepInScraps, loadClips, setSpeedFor, soundOf as engineSound, startOne, startSong, swapMadeTakes, type OneRecording } from './playback';
 import { lateFor } from './plugins';
 import type { Storage } from './storage';
@@ -877,6 +878,16 @@ export function useTransport(args: {
     if (mode === 'stopped' && ownsEngine(owner)) void engine.setMono(false).catch(() => {});
     else if (mode === 'playing' && playing.current?.kind === 'song') void engine.setMono(mono).catch(() => {});
   }, [engine, mode, mono, owner]);
+
+  // Match loudness turned on or off while the song plays (the whole mix panel). The song list's own play always matches, so it is left alone.
+  const matching = settings.matchLoudness;
+  useEffect(() => {
+    const s = latest.current.song;
+    if (!engine || !s || mode !== 'playing' || playing.current?.kind !== 'song') return;
+    void applyMaster(engine, { song: heard(s), storage: latest.current.storage, comparing: latest.current.comparing, sound: soundOf(heard(s)) }, matching);
+    // Only when the setting changes: the song's own mix changing while playing is left to the next Play.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, matching]);
 
   // A click volume change reaches the engine while it plays.
   useEffect(() => {
