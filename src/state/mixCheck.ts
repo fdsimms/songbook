@@ -5,7 +5,7 @@ import { withoutReference } from '../core/cover';
 import { errorDetail, failureText } from '../core/failure';
 import { kWeightingList, truePeakFilter } from '../core/loudness';
 import { songSegments, withFades } from '../core/loop';
-import { addHeard, checkMix, checkReads, clippedPlaces, mixCheckKey, nothingHeard, type Heard, type MixCheckResult, type TrackHeard } from '../core/mixCheck';
+import { addHeard, checkMix, checkReads, clippedPlaces, mixCheckKey, nothingHeard, savedMixCheck, type Heard, type MixCheckResult, type TrackHeard } from '../core/mixCheck';
 import { masterPlan, mixReport, PLAIN_MASTER, stemsPlan } from '../core/mixdown';
 import { pcmFromBase64 } from '../core/pcm';
 import { nativeSongReverb } from '../core/songReverb';
@@ -79,7 +79,10 @@ export async function startMixCheck(full: Song, storage: Storage, settings: Pick
       set(full.id, { kind: 'checking', step, done, of });
       job.progress(done / of);
     });
-    set(full.id, typeof results === 'string' ? { kind: 'failed', reason: results } : { kind: 'done', results, key, at: new Date() });
+    const at = new Date();
+    set(full.id, typeof results === 'string' ? { kind: 'failed', reason: results } : { kind: 'done', results, key, at });
+    // Kept beside the song so an agent reading it through the MCP can see the result; the check itself is already shown.
+    if (typeof results !== 'string') await storage.library.saveMixCheck(full.id, savedMixCheck(results, key, settings.mixLoudness, at)).catch(() => undefined);
     if (typeof results === 'string') job.fail(results);
     else job.finish();
   } catch (e) {

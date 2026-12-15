@@ -242,6 +242,12 @@ with what the phone saved meanwhile.
   describes to the app's controls, so an agent can explain how to get there; no tool changes the mix,
   because the point is that the owner learns by making the change. The guide's labels are pinned to the
   screens by `tests/mcp/mixGuide.test.ts`, so renaming a control fails it until the guide follows.
+  Numbers in the guide (ranges, starting points, thresholds of the checks) are read from the same
+  constants the app uses, not typed again, so they can't drift. `get_levels` (`mcp/src/levels.ts`)
+  measures the recordings through the Mac's `afconvert`, before effects, and says so in its result;
+  `get_mix_check` reads `mixcheck.json`, which the phone writes when Check the mix finishes
+  (`SavedMixCheck`, `Library.saveMixCheck`) and which is out of date once `mixCheckKey` differs.
+  Every tool's inputs are strict: a parameter a tool doesn't have is refused by name.
 
 ## Working style
 

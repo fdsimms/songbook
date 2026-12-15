@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CONTROLS, GOALS, lookUp } from '../../mcp/src/mixGuide';
+import { CHECKS, CONTROLS, GOALS, MAKE_UP, lookUp } from '../../mcp/src/mixGuide';
 import { TOOLS } from '../../mcp/src/tools';
 import { MIX_CHECKS } from '../../src/core/mixCheck';
 
@@ -32,12 +32,38 @@ describe('the mixing guide', () => {
   });
 
   it('follows the copy rules', () => {
-    const texts = [...CONTROLS.flatMap((c) => [c.name, c.where, c.does]), ...GOALS.flatMap((g) => [g.goal, g.why, g.listen, ...g.try.map((t) => t.how)])];
+    const texts = [...CONTROLS.flatMap((c) => [c.name, c.where, c.does, ...(c.values ? [c.values] : [])]), ...CHECKS.flatMap((c) => [c.name, c.measures, c.figure, c.flaggedWhen]), ...GOALS.flatMap((g) => [g.goal, g.why, g.listen, ...g.try.map((t) => t.how)])];
     for (const t of texts) {
       expect(t, t).not.toMatch(/—|–/);
       expect(t, t).not.toMatch(/ · /);
       expect(t.trim()).toBe(t);
     }
+  });
+});
+
+describe('what the guide says in numbers', () => {
+  it('says what compression does to the level, from what the engine is told', () => {
+    expect(MAKE_UP).toContain('+2.4 dB at Amount 0%, +7.2 dB at 50% and +12 dB at 100%');
+    expect(CONTROLS.find((c) => c.id === 'compression')!.values).toContain(MAKE_UP);
+  });
+
+  it('gives a range and a starting point for the controls with numbers', () => {
+    const values = (id: string) => CONTROLS.find((c) => c.id === id)!.values;
+    expect(values('gate')).toContain('−70 dB to −20 dB, starting at −50 dB');
+    expect(values('eq')).toContain('18 dB either way');
+    expect(values('deEsser')).toContain('4 kHz, 6 kHz, 8 kHz, starting at 6 kHz');
+    for (const id of ['volume', 'pan', 'lowCut', 'compression', 'saturation', 'filter', 'width', 'reverb', 'echo', 'songReverb', 'glue', 'duck', 'order', 'share']) expect(values(id), id).toBeTruthy();
+  });
+
+  it('says what each of the six checks measures and whether it is per section', () => {
+    expect(CHECKS.map((c) => c.name)).toEqual(['Tracks crowding each other', 'Ringing', 'Mono', 'Clipping', 'Left and right', 'Loudness']);
+    expect(CHECKS.find((c) => c.name === 'Loudness')!.figure).toContain('One figure for the whole song');
+    expect(CHECKS.find((c) => c.name === 'Clipping')!.figure).toContain('recordings as they were made');
+  });
+
+  it('puts the checks in the answer when the ask is about them', () => {
+    expect(lookUp('what does check the mix measure')).toMatchObject({ checks: CHECKS });
+    expect(lookUp('is loudness per section')).toMatchObject({ checks: [expect.objectContaining({ name: 'Loudness' })] });
   });
 });
 
@@ -64,6 +90,7 @@ describe('lookUp', () => {
     const all = lookUp(undefined) as { goals: string[]; controls: string[] };
     expect(all.goals).toHaveLength(GOALS.length);
     expect(all.controls).toHaveLength(CONTROLS.length);
+    expect(all).toHaveProperty('checkTheMix');
     expect(lookUp('zebra xylophone')).toMatchObject({ found: expect.stringContaining('Nothing matched'), goals: all.goals });
   });
 
