@@ -39,7 +39,12 @@ export interface Recorded {
 
 export class KeysRecording {
   private presses: Press[] = [];
-  private pedalDown = false;
+  private pedalDown: boolean;
+
+  /** `pedalDown`: whether the sustain pedal is already down as the recording starts. */
+  constructor(pedalDown: boolean) {
+    this.pedalDown = pedalDown;
+  }
 
   /** How many keys have gone down. */
   get played(): number {

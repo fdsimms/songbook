@@ -83,6 +83,8 @@ export function useKeysInput(active: boolean, rec: RecordKeys): KeysInput {
       }
       typedHeld.current.clear();
       midiHeld.current.clear();
+      // This keyboard hears the pedal no more, so Record stops holding notes for it rather than waiting on a lift it won't hear.
+      latest.current.pedal(false, null);
       setHeld(new Set());
     };
   }, [active]);

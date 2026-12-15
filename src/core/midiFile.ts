@@ -1,0 +1,289 @@
+import { newId } from './id';
+import { sortNotes, tidyNote } from './noteTrack';
+import { beatUnitOf } from './timeSignature';
+import type { Note, Song } from './types';
+
+/**
+ * Standard MIDI files: a Keys track's notes shared as one (`writeMidiFile`), and a file's notes brought into a
+ * Keys track (`readMidiFile`, then `notesFromMidi`), so notes move between Tinpan and other music apps.
+ *
+ * A file counts time in ticks of a quarter note. Shared notes are written at the song's tempo and time
+ * signature, so they land on the same bars in another app. Brought-in notes land on the song's beats when it
+ * has a tempo (a note on the file's bar 3 is on the song's bar 3), and at the times the file plays them when it
+ * hasn't. Drum notes (MIDI channel 10) are left out, since a Keys track would play them as pitches, and how
+ * many were is said.
+ */
+
+/** Ticks in a quarter note in a shared file: fine enough for any note a person plays. */
+export const TICKS_PER_QUARTER = 480;
+/** A tempo for a song without one: MIDI's own default, so notes keep their times in seconds. */
+const DEFAULT_QUARTER_SECONDS = 0.5;
+/** Channel 10, where General MIDI puts drums (9 counting from 0). */
+const DRUM_CHANNEL = 9;
+
+/** A file too damaged or of a kind that can't be read; its message is for a person. */
+export class MidiFileError extends Error {}
+
+// ==== Writing ====
+
+/** Seconds in a quarter note at the song's tempo, counting its beat note; null without a tempo. */
+export function quarterSeconds(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>): number | null {
+  return song.bpm ? (60 / song.bpm) * (beatUnitOf(song) / 4) : null;
+}
+
+function varLength(n: number): number[] {
+  let v = Math.max(0, Math.round(n));
+  const out = [v & 0x7f];
+  while ((v >>= 7) > 0) out.unshift((v & 0x7f) | 0x80);
+  return out;
+}
+
+function u32(n: number): number[] {
+  return [(n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff];
+}
+
+function text(s: string): number[] {
+  return Array.from(new TextEncoder().encode(s));
+}
+
+/**
+ * A format 0 MIDI file of `notes` on channel 1, named `name`, at the song's tempo and time signature (120
+ * quarter notes a minute and 4/4 for a song without a tempo, so each note keeps its time in seconds).
+ */
+export function writeMidiFile(notes: readonly Note[], song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, name: string): Uint8Array {
+  const quarter = quarterSeconds(song) ?? DEFAULT_QUARTER_SECONDS;
+  const tickOf = (seconds: number) => Math.round((Math.max(0, seconds) / quarter) * TICKS_PER_QUARTER);
+  const unit = song.bpm ? beatUnitOf(song) : 4;
+  const beats = song.bpm ? Math.max(1, song.beatsPerBar) : 4;
+
+  const events: { tick: number; order: number; bytes: number[] }[] = [];
+  for (const n of notes) {
+    const on = tickOf(n.start);
+    const off = Math.max(on + 1, tickOf(n.start + n.length));
+    const pitch = Math.max(0, Math.min(127, Math.round(n.pitch)));
+    // A note off before a note on at the same tick, so a repeated note is let go before it's struck again.
+    events.push({ tick: off, order: 0, bytes: [0x80, pitch, 64] });
+    events.push({ tick: on, order: 1, bytes: [0x90, pitch, Math.max(1, Math.min(127, Math.round(n.velocity)))] });
+  }
+  events.sort((a, b) => a.tick - b.tick || a.order - b.order);
+
+  const micros = Math.round(quarter * 1e6);
+  const track: number[] = [
+    ...[0, 0xff, 0x03, ...varLength(text(name).length), ...text(name)],
+    ...[0, 0xff, 0x51, 3, (micros >> 16) & 0xff, (micros >> 8) & 0xff, micros & 0xff],
+    ...[0, 0xff, 0x58, 4, beats & 0xff, Math.round(Math.log2(unit)), 24, 8],
+  ];
+  let last = 0;
+  for (const e of events) {
+    track.push(...varLength(e.tick - last), ...e.bytes);
+    last = e.tick;
+  }
+  track.push(0, 0xff, 0x2f, 0);
+
+  const header = [...text('MThd'), ...u32(6), 0, 0, 0, 1, (TICKS_PER_QUARTER >> 8) & 0xff, TICKS_PER_QUARTER & 0xff];
+  return new Uint8Array([...header, ...text('MTrk'), ...u32(track.length), ...track]);
+}
+
+// ==== Reading ====
+
+/** A note as a file has it: where in quarter notes, and in seconds at the file's own tempo. */
+export interface MidiNote {
+  pitch: number;
+  velocity: number;
+  /** Quarter notes from the start, and how many it lasts. */
+  quarter: number;
+  quarters: number;
+  /** Seconds from the start at the file's tempo, and how long. */
+  start: number;
+  length: number;
+}
+
+export interface MidiRead {
+  notes: MidiNote[];
+  /** Drum notes on channel 10, left out. */
+  drums: number;
+}
+
+class Reader {
+  at = 0;
+  constructor(readonly bytes: Uint8Array) {}
+  get done(): boolean {
+    return this.at >= this.bytes.length;
+  }
+  byte(): number {
+    if (this.at >= this.bytes.length) throw new MidiFileError('The file ends part way through.');
+    return this.bytes[this.at++];
+  }
+  u16(): number {
+    return (this.byte() << 8) | this.byte();
+  }
+  u32(): number {
+    return ((this.byte() << 24) >>> 0) + (this.byte() << 16) + (this.byte() << 8) + this.byte();
+  }
+  tag(): string {
+    return String.fromCharCode(this.byte(), this.byte(), this.byte(), this.byte());
+  }
+  varLength(): number {
+    let v = 0;
+    for (let i = 0; i < 4; i++) {
+      const b = this.byte();
+      v = (v << 7) | (b & 0x7f);
+      if (!(b & 0x80)) return v;
+    }
+    throw new MidiFileError("The file isn't a MIDI file Tinpan can read.");
+  }
+  skip(n: number): void {
+    if (this.at + n > this.bytes.length) throw new MidiFileError('The file ends part way through.');
+    this.at += n;
+  }
+}
+
+interface Pending {
+  tick: number;
+  velocity: number;
+}
+
+/** Reads a standard MIDI file (format 0, 1 or 2) into its notes, with the file's tempo changes applied. */
+export function readMidiFile(bytes: Uint8Array): MidiRead {
+  const r = new Reader(bytes);
+  if (bytes.length < 14 || r.tag() !== 'MThd') throw new MidiFileError("The file isn't a MIDI file.");
+  const headerLength = r.u32();
+  if (headerLength < 6) throw new MidiFileError("The file isn't a MIDI file Tinpan can read.");
+  r.u16(); // The format: 0, 1 or 2 are all read as tracks of events on one timeline.
+  const trackCount = r.u16();
+  const division = r.u16();
+  r.skip(headerLength - 6);
+
+  // Ticks are quarter-note divisions, or (top bit set) frames of SMPTE time: a fixed number a second.
+  let ticksPerQuarter = division;
+  let ticksPerSecond: number | null = null;
+  if (division & 0x8000) {
+    const fps = 256 - (division >> 8);
+    ticksPerSecond = (fps === 29 ? 29.97 : fps) * (division & 0xff);
+    ticksPerQuarter = TICKS_PER_QUARTER;
+  }
+  if (ticksPerQuarter <= 0 || (ticksPerSecond !== null && ticksPerSecond <= 0)) throw new MidiFileError("The file isn't a MIDI file Tinpan can read.");
+
+  const tempos: { tick: number; seconds: number }[] = [];
+  const raw: { pitch: number; velocity: number; on: number; off: number }[] = [];
+  let drums = 0;
+
+  for (let t = 0; t < trackCount && !r.done; t++) {
+    const tag = r.tag();
+    const length = r.u32();
+    const end = r.at + length;
+    if (tag !== 'MTrk') {
+      r.skip(length);
+      continue;
+    }
+    let tick = 0;
+    let status = 0;
+    const held = new Map<number, Pending[]>();
+    while (r.at < end) {
+      tick += r.varLength();
+      let first = r.byte();
+      if (first < 0x80) {
+        // Running status: the byte is data for the last status.
+        if (!status) throw new MidiFileError("The file isn't a MIDI file Tinpan can read.");
+        r.at--;
+        first = status;
+      } else if (first < 0xf0) {
+        status = first;
+      }
+      if (first === 0xff) {
+        const type = r.byte();
+        const len = r.varLength();
+        if (type === 0x51 && len === 3) {
+          const micros = (r.byte() << 16) | (r.byte() << 8) | r.byte();
+          if (micros > 0) tempos.push({ tick, seconds: micros / 1e6 });
+        } else {
+          r.skip(len);
+        }
+        if (type === 0x2f) break;
+        continue;
+      }
+      if (first === 0xf0 || first === 0xf7) {
+        r.skip(r.varLength());
+        continue;
+      }
+      if (first > 0xf0) continue;
+      const kind = first & 0xf0;
+      const channel = first & 0x0f;
+      const d1 = r.byte() & 0x7f;
+      const d2 = kind === 0xc0 || kind === 0xd0 ? 0 : r.byte() & 0x7f;
+      if (kind !== 0x80 && kind !== 0x90) continue;
+      const key = channel * 128 + d1;
+      if (kind === 0x90 && d2 > 0) {
+        if (channel === DRUM_CHANNEL) {
+          drums += 1;
+          continue;
+        }
+        const list = held.get(key) ?? [];
+        list.push({ tick, velocity: d2 });
+        held.set(key, list);
+      } else {
+        const started = held.get(key)?.shift();
+        if (started) raw.push({ pitch: d1, velocity: started.velocity, on: started.tick, off: tick });
+      }
+    }
+    // A note never let go ends with its track.
+    for (const [key, list] of held) for (const p of list) raw.push({ pitch: key % 128, velocity: p.velocity, on: p.tick, off: tick });
+    r.at = end;
+  }
+
+  const secondsAt = secondsOfTicks(tempos, ticksPerQuarter, ticksPerSecond);
+  const notes = raw
+    .map((n) => {
+      const start = secondsAt(n.on);
+      const quarter = ticksPerSecond === null ? n.on / ticksPerQuarter : start / DEFAULT_QUARTER_SECONDS;
+      const quarterEnd = ticksPerSecond === null ? n.off / ticksPerQuarter : secondsAt(n.off) / DEFAULT_QUARTER_SECONDS;
+      return { pitch: n.pitch, velocity: n.velocity, quarter, quarters: quarterEnd - quarter, start, length: secondsAt(n.off) - start };
+    })
+    .sort((a, b) => a.quarter - b.quarter || a.pitch - b.pitch);
+  return { notes, drums };
+}
+
+/** A tick's time in seconds, through the file's tempo changes (MIDI's 120 quarter notes a minute before the first). */
+function secondsOfTicks(tempos: { tick: number; seconds: number }[], ticksPerQuarter: number, ticksPerSecond: number | null): (tick: number) => number {
+  if (ticksPerSecond !== null) return (tick) => tick / ticksPerSecond;
+  const changes = [...tempos].sort((a, b) => a.tick - b.tick);
+  return (tick) => {
+    let seconds = 0;
+    let from = 0;
+    let quarter = DEFAULT_QUARTER_SECONDS;
+    for (const c of changes) {
+      if (c.tick >= tick) break;
+      seconds += ((c.tick - from) / ticksPerQuarter) * quarter;
+      from = c.tick;
+      quarter = c.seconds;
+    }
+    return seconds + ((tick - from) / ticksPerQuarter) * quarter;
+  };
+}
+
+/**
+ * A file's notes as a Keys track's: on the song's beats when it has a tempo, and at the file's own times when
+ * it hasn't. Each gets its own id.
+ */
+export function notesFromMidi(read: MidiRead, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, now: Date): Note[] {
+  const quarter = quarterSeconds(song);
+  return sortNotes(
+    read.notes.map((n) =>
+      tidyNote({
+        id: newId(now),
+        pitch: n.pitch,
+        start: quarter === null ? n.start : n.quarter * quarter,
+        length: quarter === null ? n.length : n.quarters * quarter,
+        velocity: n.velocity,
+      }),
+    ),
+  );
+}
+
+/** What bringing in a file did, a line each, for under the Notes card's buttons. */
+export function broughtInLines(added: number, drums: number, fileName: string): string[] {
+  const notes = (n: number) => (n === 1 ? '1 note' : `${n} notes`);
+  const lines = [added === 0 ? `${fileName} has no notes to add.` : `Added ${notes(added)} from ${fileName}.`];
+  if (drums > 0) lines.push(`${drums === 1 ? "1 drum note wasn't" : `${drums} drum notes weren't`} added (MIDI channel 10).`);
+  return lines;
+}
