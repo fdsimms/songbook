@@ -12,9 +12,9 @@ const DISMISS_BY = 60;
  * a phone turned sideways (`sheetPlacement`, src/core/layout.ts), so the timeline stays in view while
  * the panel changes it. It is part of the page, not a modal, so the transport under it stays reachable.
  * The panel scrolls inside itself, and dragging its handle away from the timeline puts it away. Each
- * panel has its own close button.
+ * panel has its own close button. `fixed` is the inspector of a roomy window, which stays put: no handle.
  */
-export function PanelDock({ edge, extent, onClose, children }: { edge: SheetEdge; /** Its height at the bottom, its width at the right. */ extent: number; onClose: () => void; children: React.ReactNode }) {
+export function PanelDock({ edge, extent, fixed, onClose, children }: { edge: SheetEdge; /** Its height at the bottom, its width at the right. */ extent: number; fixed?: boolean; onClose: () => void; children: React.ReactNode }) {
   const c = useColors();
   const drag = useMemo(
     () =>
@@ -36,14 +36,14 @@ export function PanelDock({ edge, extent, onClose, children }: { edge: SheetEdge
         borderColor: c.border,
       }}
     >
-      <View
+      {fixed ? null : <View
         {...drag.panHandlers}
         accessibilityLabel="Drag to put the panel away"
         style={edge === 'bottom' ? { alignItems: 'center', paddingVertical: space.sm } : { position: 'absolute', left: 0, top: 0, bottom: 0, width: 20, justifyContent: 'center', alignItems: 'center', zIndex: 1 }}
       >
         <View style={edge === 'bottom' ? { width: 40, height: 4, borderRadius: radius.pill, backgroundColor: c.border } : { width: 4, height: 40, borderRadius: radius.pill, backgroundColor: c.border }} />
-      </View>
-      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingTop: edge === 'bottom' ? space.xs : space.lg, paddingLeft: edge === 'right' ? space.lg + 12 : space.lg, paddingBottom: space.xl }}>
+      </View>}
+      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingTop: edge === 'bottom' ? space.xs : space.lg, paddingLeft: edge === 'right' && !fixed ? space.lg + 12 : space.lg, paddingBottom: space.xl }}>
         {children}
       </ScrollView>
     </View>
@@ -67,6 +67,17 @@ export function Disclosure({ title, children }: { title: string; children: React
         <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>{title}</Text>
       </Pressable>
       {open ? children : null}
+    </View>
+  );
+}
+
+/** The inspector in a roomy window with nothing selected: what to tap to fill it. Tracks and Takes alike. */
+export function EmptyInspector({ width, text }: { width: number; text: string }) {
+  const c = useColors();
+  return (
+    <View style={{ width, borderLeftWidth: 1, borderLeftColor: c.border, padding: space.xl, alignItems: 'center', justifyContent: 'center', gap: space.sm }}>
+      <Icon name="slider.horizontal.3" color={c.inkFaint} size={22} fallback="≡" />
+      <Text style={{ color: c.inkSoft, fontSize: size.small, textAlign: 'center' }}>{text}</Text>
     </View>
   );
 }

@@ -17,7 +17,11 @@ export const LANDSCAPE_BELOW = 500;
 export const LYRICS_BESIDE_FROM = 780;
 
 export type SongLayout = {
-  /** Lyrics on the left, Takes or Layers on the right, instead of three tabs. Never on a phone, which gives the recordings the whole width. */
+  /**
+   * The desktop layout of a roomy window: a toolbar with the transport, the lyrics in a sidebar on the left,
+   * Takes or Tracks beside them, an inspector at the right and a status bar along the bottom,
+   * instead of three tabs. Never on a phone, which gives the recordings the whole width.
+   */
   split: boolean;
   /** The title and tabs share one row of the band. */
   slimBand: boolean;
@@ -104,13 +108,21 @@ export const SHEET_SHARE = 0.45;
 /** The least the timeline keeps above a panel at the bottom, so the ruler and a track stay in view. */
 export const TIMELINE_MIN = 200;
 
+/** The inspector's width at the right of Tracks and Takes in a roomy window, where its text draws at `WIDE_SCALE`. */
+export const INSPECTOR_W = 380;
+/** The lyrics sidebar's width in a roomy window. */
+export const LYRICS_SIDEBAR_W = 340;
+
 /**
- * Where a track's, clip's or mix row's panel goes: under the timeline, which stays in view above it. On a
- * phone turned sideways it sits at the right instead, so the timeline keeps its whole height. A roomy
- * window and an upright phone both take the bottom. `pane` is the Tracks pane's own size, transport included.
+ * Where a track's, clip's or mix row's panel goes: under the timeline, which stays in view above it. In a
+ * roomy window with the inspector shown (`Settings.deskInspector`) it is the inspector at the right, as
+ * in a desktop DAW; with the inspector hidden it takes the bottom. On a phone turned sideways it sits at
+ * the right, so the timeline keeps its whole height. `pane` is the Tracks pane's own size, transport included.
  */
-export function sheetPlacement(window: { width: number; height: number }, pane: { width: number; height: number }): SheetPlacement {
-  if (songLayout(window.width, window.height).slimBand) return { edge: 'right', size: Math.round(pane.width / 2) };
+export function sheetPlacement(window: { width: number; height: number }, pane: { width: number; height: number }, inspector: boolean): SheetPlacement {
+  const layout = songLayout(window.width, window.height);
+  if (layout.slimBand) return { edge: 'right', size: Math.round(pane.width / 2) };
+  if (layout.split && inspector) return { edge: 'right', size: INSPECTOR_W };
   const most = Math.max(0, pane.height - TIMELINE_MIN);
   return { edge: 'bottom', size: Math.round(Math.min(pane.height * SHEET_SHARE, most)) };
 }

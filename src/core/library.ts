@@ -100,6 +100,8 @@ export const DEFAULT_SETTINGS: Settings = {
   metronome: true,
   snapToGrid: true,
   trackWidth: null,
+  deskLyrics: true,
+  deskInspector: true,
   clickVolume: 1,
   monitor: false,
   input: null,
@@ -148,6 +150,8 @@ export function parseSettings(text: string | null): Settings {
       snapToGrid: typeof raw.snapToGrid === 'boolean' ? raw.snapToGrid : DEFAULT_SETTINGS.snapToGrid,
       // The old `narrowTracks` boolean is not read: it was written as false by every save, so a stored false never meant a choice.
       trackWidth: raw.trackWidth === 'narrow' || raw.trackWidth === 'wide' ? raw.trackWidth : DEFAULT_SETTINGS.trackWidth,
+      deskLyrics: typeof raw.deskLyrics === 'boolean' ? raw.deskLyrics : DEFAULT_SETTINGS.deskLyrics,
+      deskInspector: typeof raw.deskInspector === 'boolean' ? raw.deskInspector : DEFAULT_SETTINGS.deskInspector,
       clickVolume: typeof raw.clickVolume === 'number' ? Math.max(0, Math.min(1, raw.clickVolume)) : DEFAULT_SETTINGS.clickVolume,
       monitor: typeof raw.monitor === 'boolean' ? raw.monitor : DEFAULT_SETTINGS.monitor,
       input: typeof raw.input === 'string' && raw.input !== '' ? raw.input : DEFAULT_SETTINGS.input,

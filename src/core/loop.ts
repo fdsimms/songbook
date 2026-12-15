@@ -92,6 +92,15 @@ export function mixLoop(song: Song): Section | null {
   return end > 0 ? { id: MIX_LOOP_ID, name: 'the mix', start: 0, end } : null;
 }
 
+/**
+ * What Play and Record go round on the Tracks tab: the whole mix while Loop is on, otherwise the section
+ * chosen to loop (null once it's deleted). The pane and a roomy window's toolbar and status bar both ask here.
+ */
+export function chosenLoop(song: Song, sectionId: string | null, wholeMix: boolean): Section | null {
+  if (wholeMix) return mixLoop(song);
+  return song.sections.find((s) => s.id === sectionId) ?? null;
+}
+
 // ==== The unrolled loop ====
 
 export interface Loop {

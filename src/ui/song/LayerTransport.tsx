@@ -21,6 +21,21 @@ export function songIsPlaying(transport: Transport): boolean {
   return transport.mode === 'playing' && transport.playingTakeId === null && !transport.clicking;
 }
 
+/**
+ * Whether the playhead can be stepped a beat or a bar now: while stopped, or while the song plays (not round
+ * a loop, which a jump would let go), where it goes on from there. The bar here and a roomy window's status bar both ask.
+ */
+export function canStepPlayhead(transport: Transport): boolean {
+  return transport.mode === 'stopped' || (songIsPlaying(transport) && !transport.looping);
+}
+
+/** Moves the playhead a beat or a bar along the grid, playing on from there while the song plays (`canStepPlayhead`). */
+export function stepPlayheadBy(transport: Transport, song: Song, direction: 1 | -1, unit: 'beat' | 'bar'): void {
+  const to = stepPlayhead(transport.position, song.bpm, song.beatsPerBar, direction, unit);
+  if (songIsPlaying(transport) && !transport.looping) void transport.playSong(to);
+  else if (transport.mode === 'stopped') transport.setPosition(to);
+}
+
 /** Puts the playhead at 0, and starts the song again from there if it is playing. Anything else running leaves it alone. */
 export function backToStart(transport: Transport, loop: Section | null): void {
   if (songIsPlaying(transport)) void transport.playSong(0, loop);
@@ -69,8 +84,7 @@ export function LayerTransport({
   // Buttons to move the playhead a beat or a bar along the grid: on Layers, with a tempo, while stopped or
   // while the song plays (not round a loop, which a jump would let go), where it goes on from there.
   const steps = !compact && !!song.bpm;
-  const jumps = songIsPlaying(transport) && !transport.looping;
-  const stepper = steps && (!running || jumps) ? (
+  const stepper = steps && canStepPlayhead(transport) ? (
     <Stepper
       compact
       buttons={[
@@ -81,11 +95,7 @@ export function LayerTransport({
       ]}
     />
   ) : null;
-  function stepBy(direction: 1 | -1, unit: 'beat' | 'bar') {
-    const to = stepPlayhead(transport.position, song.bpm, song.beatsPerBar, direction, unit);
-    if (jumps) void transport.playSong(to);
-    else if (!running) transport.setPosition(to);
-  }
+  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => stepPlayheadBy(transport, song, direction, unit);
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(bottom, space.sm), gap: space.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>

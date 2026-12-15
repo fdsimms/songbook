@@ -1,0 +1,331 @@
+import type { SFSymbol } from 'expo-symbols';
+import { useRouter } from 'expo-router';
+import React from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { isCover } from '../../core/cover';
+import { UNTITLED } from '../../core/song';
+import { songColorOf } from '../../core/songColor';
+import { barBeat, formatTenths } from '../../core/timeline';
+import { signatureLabel } from '../../core/timeSignature';
+import type { Section, Song } from '../../core/types';
+import type { Transport } from '../../state/useTransport';
+import { Icon, Stepper, tap } from '../kit';
+import { MoreMenu, type MenuItem } from '../MoreMenu';
+import { openSpotlight } from '../Spotlight';
+import { songTileColor } from '../SongTile';
+import { radius, size, space, tabular, useColors, weight } from '../theme';
+import { ABButton, HearingReference } from './ComparePanel';
+import { backToStart, canStepPlayhead, songIsPlaying, stepPlayheadBy } from './LayerTransport';
+import { MixMeter } from './LayerMeters';
+import { Meter } from './TakesPane';
+
+/**
+ * The song screen's toolbar and status bar in a roomy window (`songLayout().split`, src/core/layout.ts),
+ * laid out the way a desktop DAW is: one slim row at the top with the transport and a readout of the
+ * time, tempo, time signature and key in the middle, and a status bar along the bottom with what a
+ * recording goes onto, the loop, the meters and the playhead's steps. On a phone the same controls are
+ * the band (`ColorBand`) and the bar under the pane (`LayerTransport`, the Takes tab's record button).
+ */
+
+/** The toolbar's height, so the panes under it start in the same place on every song. */
+export const DESK_TOOLBAR_H = 52;
+const BUTTON = 32;
+
+/** A square button in the toolbar: an icon, tinted and washed when it's on. */
+function ToolButton({ icon, fallback, label, onPress, disabled, on, color, background }: { icon: SFSymbol; fallback: string; label: string; onPress: () => void; disabled?: boolean; /** A toggle that's on: the accent on its pale wash. */ on?: boolean; color?: string; background?: string }) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={on === undefined ? { disabled } : { selected: on, disabled }}
+      disabled={disabled}
+      hitSlop={4}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => ({
+        width: BUTTON,
+        height: BUTTON,
+        borderRadius: radius.sm - 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: background ?? (on ? c.accentSoft : pressed ? c.fill : 'transparent'),
+        opacity: disabled ? 0.35 : pressed ? 0.7 : 1,
+      })}
+    >
+      <Icon name={icon} size={17} color={color ?? (on ? c.accent : c.inkSoft)} fallback={fallback} />
+    </Pressable>
+  );
+}
+
+/** Two choices side by side in the toolbar: Takes and Tracks. */
+function ToolTabs<T extends string>({ options, value, onChange, disabled }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; disabled?: boolean }) {
+  const c = useColors();
+  return (
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: 2, borderRadius: radius.sm, backgroundColor: c.fill }}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on, disabled: !!disabled && !on }}
+            disabled={disabled && !on}
+            onPress={() => {
+              if (!on) tap();
+              onChange(o.value);
+            }}
+            style={{ paddingHorizontal: space.md, height: BUTTON - 4, justifyContent: 'center', borderRadius: radius.sm - 2, backgroundColor: on ? c.raised : 'transparent', opacity: disabled && !on ? 0.5 : 1 }}
+          >
+            <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** One cell of the readout: a value over what it is. */
+function Readout({ value, caption, wide, color }: { value: string; caption: string; wide?: boolean; color?: string }) {
+  const c = useColors();
+  return (
+    <View style={{ paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center', minWidth: wide ? 104 : undefined }}>
+      <Text numberOfLines={1} style={{ color: color ?? c.ink, fontSize: wide ? size.body + 1 : size.small, fontWeight: weight.semibold, ...tabular }}>
+        {value}
+      </Text>
+      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: 10, ...tabular }}>
+        {caption}
+      </Text>
+    </View>
+  );
+}
+
+export function DeskToolbar({
+  song,
+  transport,
+  view,
+  onView,
+  viewLocked,
+  lyricsShown,
+  onLyrics,
+  inspectorShown,
+  onInspector,
+  canUndo,
+  onUndo,
+  canRedo,
+  onRedo,
+  more,
+  lockBack,
+  loop,
+  metronome,
+  onMetronome,
+  onRecord,
+  onBackToStart,
+}: {
+  song: Song;
+  transport: Transport;
+  view: 'takes' | 'layers';
+  onView: (v: 'takes' | 'layers') => void;
+  /** Switching between Takes and Tracks waits while something runs or saves. */
+  viewLocked: boolean;
+  lyricsShown: boolean;
+  onLyrics: () => void;
+  inspectorShown: boolean;
+  onInspector: () => void;
+  canUndo: boolean;
+  onUndo: () => void;
+  canRedo: boolean;
+  onRedo: () => void;
+  more: MenuItem[];
+  /** Recording: no way back until it stops. */
+  lockBack: boolean;
+  /** The section looping on Tracks, which Play loops. */
+  loop: Section | null;
+  metronome: boolean;
+  onMetronome: () => void;
+  /** Record: a take on Takes, the armed track on Tracks. */
+  onRecord: () => void;
+  /** Back to the start also brings the timeline's scroll back to the beginning. */
+  onBackToStart: () => void;
+}) {
+  const c = useColors();
+  const router = useRouter();
+  const running = transport.mode !== 'stopped';
+  const recording = transport.mode === 'recording';
+  const counting = transport.countingIn;
+  // A take playing on its own has its own clock, and no bar or beat.
+  const position = transport.playingTakeId ? transport.takePosition : transport.position;
+  const bb = transport.playingTakeId ? null : barBeat(position, song.bpm, song.beatsPerBar);
+  const sub = counting ? 'Count-in' : transport.looping && transport.pass > 0 ? `Pass ${transport.pass}` : bb ? `Bar ${bb.replace('.', ', beat ')}` : 'Time';
+  const title = song.title.trim() || UNTITLED;
+  const artist = isCover(song) ? song.artist?.trim() : '';
+  return (
+    <View style={{ height: DESK_TOOLBAR_H, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.border }}>
+      {/* The song: back, its color and its name. Takes the room the right-hand side doesn't, so the transport stays centered. */}
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, minWidth: 0 }}>
+        <View style={{ opacity: lockBack ? 0 : 1 }} pointerEvents={lockBack ? 'none' : 'auto'}>
+          <ToolButton icon="chevron.left" fallback="‹" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        </View>
+        <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: songTileColor(songColorOf(song).key) }} />
+        <View style={{ flexShrink: 1, minWidth: 0 }}>
+          <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
+            {title}
+          </Text>
+          {artist ? (
+            <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny }}>
+              {artist}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+
+      {/* The transport, and the readout beside it. */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, padding: 2, borderRadius: radius.sm, backgroundColor: c.fill }}>
+          {recording ? (
+            <ToolButton
+              icon={transport.marksMade > 0 ? 'flag.fill' : 'flag'}
+              fallback="⚑"
+              label={transport.marksMade > 0 ? `Mark this moment. ${transport.marksMade} marked so far.` : 'Mark this moment'}
+              color={c.accent}
+              onPress={transport.mark}
+            />
+          ) : (
+            <ToolButton
+              icon="backward.end.fill"
+              fallback="⏮"
+              label="Back to the start"
+              disabled={running && !songIsPlaying(transport)}
+              onPress={() => {
+                onBackToStart();
+                backToStart(transport, loop);
+              }}
+            />
+          )}
+          <ToolButton
+            icon={running && !recording ? 'stop.fill' : 'play.fill'}
+            fallback={running && !recording ? '■' : '▶'}
+            label={running && !recording ? 'Stop' : loop ? `Play ${loop.name} on a loop` : 'Play'}
+            disabled={recording}
+            color={c.onAccent}
+            background={c.accent}
+            onPress={() => (running ? void transport.stop() : void transport.playSong(undefined, loop))}
+          />
+          <ToolButton
+            icon={recording ? 'stop.fill' : 'record.circle.fill'}
+            fallback={recording ? '■' : '●'}
+            label={recording ? 'Stop recording' : view === 'takes' ? 'Record a take' : 'Record'}
+            disabled={(running && !recording) || !transport.available}
+            color={recording ? c.onRecord : c.record}
+            background={recording ? c.record : c.recordSoft}
+            onPress={() => (recording ? void transport.stop() : onRecord())}
+          />
+          <ToolButton
+            icon="metronome"
+            fallback="♩"
+            label={metronome ? 'Turn the metronome off' : 'Turn the metronome on'}
+            on={metronome && !!song.bpm}
+            onPress={onMetronome}
+          />
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'stretch', height: BUTTON + 4, borderRadius: radius.sm, borderWidth: 1, borderColor: c.border, backgroundColor: c.bg }}>
+          <Readout wide value={counting ? 'Count-in' : formatTenths(Math.max(0, position))} caption={counting ? ' ' : sub} color={recording ? c.record : undefined} />
+          {song.bpm ? (
+            <>
+              <View style={{ width: 1, backgroundColor: c.border }} />
+              <Readout value={String(song.bpm)} caption="BPM" />
+              <Readout value={signatureLabel(song)} caption="Time" />
+            </>
+          ) : null}
+          {song.key.trim() ? <Readout value={song.key.trim()} caption="Key" /> : null}
+        </View>
+        <ABButton song={song} transport={transport} />
+      </View>
+
+      {/* What's shown, and what to do to the song. */}
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.xs }}>
+        <ToolTabs
+          options={[
+            { value: 'takes', label: 'Takes' },
+            { value: 'layers', label: 'Tracks' },
+          ]}
+          value={view}
+          disabled={viewLocked}
+          onChange={(v) => !viewLocked && onView(v)}
+        />
+        <View style={{ width: space.sm }} />
+        <ToolButton icon="sidebar.left" fallback="◧" label={lyricsShown ? 'Hide the lyrics' : 'Show the lyrics'} on={lyricsShown} onPress={onLyrics} />
+        <ToolButton icon="sidebar.right" fallback="◨" label={inspectorShown ? 'Hide the inspector' : 'Show the inspector'} on={inspectorShown} onPress={onInspector} />
+        {/* Not while recording: a result would leave the screen, as Back would, which is hidden then too. */}
+        <ToolButton icon="magnifyingglass" fallback="⌕" label="Search" disabled={lockBack} onPress={openSpotlight} />
+        <ToolButton icon="arrow.uturn.backward" fallback="↶" label="Undo" disabled={!canUndo} onPress={onUndo} />
+        <ToolButton icon="arrow.uturn.forward" fallback="↷" label="Redo" disabled={!canRedo} onPress={onRedo} />
+        <MoreMenu items={more} label="More" icon="ellipsis" fallback="⋯" diameter={BUTTON} color={c.inkSoft} />
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The status bar along the bottom: what a recording goes onto and the loop, with the steps that move the
+ * playhead a beat or a bar (`canStepPlayhead`); the level meter while recording, the mix's while playing.
+ */
+export function DeskStatus({ song, transport, view, armedName, loop, onEndLoop }: { song: Song; transport: Transport; view: 'takes' | 'layers'; armedName: string; loop: Section | null; onEndLoop: () => void }) {
+  const c = useColors();
+  const running = transport.mode !== 'stopped';
+  const recording = transport.mode === 'recording';
+  const steps = view === 'layers' && !!song.bpm && canStepPlayhead(transport);
+  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => stepPlayheadBy(transport, song, direction, unit);
+  return (
+    <View style={{ minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border }}>
+      <View style={{ flex: 1, gap: space.xs, justifyContent: 'center' }}>
+        {recording ? (
+          <View style={{ alignItems: 'flex-start' }}>
+            <Meter level={transport.level} tooLoud={transport.tooLoud} inputs={transport.inputMeters} />
+          </View>
+        ) : running && view === 'layers' ? (
+          <View style={{ maxWidth: 420 }}>
+            <MixMeter />
+          </View>
+        ) : null}
+        <HearingReference song={song} transport={transport} />
+        {!running && !transport.available ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+            <Icon name="info.circle" color={c.inkFaint} size={12} fallback="i" />
+            <Text numberOfLines={1} style={{ flex: 1, color: c.inkSoft, fontSize: size.tiny }}>Recording works in the iPhone and Mac app.</Text>
+          </View>
+        ) : !running && view === 'layers' ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+            <Icon name="record.circle" color={c.record} size={12} fallback="●" />
+            <Text numberOfLines={1} style={{ flexShrink: 1, color: c.inkSoft, fontSize: size.tiny }}>Records on {armedName}</Text>
+          </View>
+        ) : null}
+      </View>
+      {loop && view === 'layers' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Looping ${loop.name}. Tap to stop looping.`}
+          onPress={onEndLoop}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accentSoft }}
+        >
+          <Icon name="repeat" color={c.accent} size={12} fallback="↻" />
+          <Text style={{ color: c.accent, fontSize: size.tiny, fontWeight: weight.medium }}>Looping {loop.name}</Text>
+          <Icon name="xmark" color={c.inkFaint} size={10} fallback="×" />
+        </Pressable>
+      ) : null}
+      {steps ? (
+        <Stepper
+          compact
+          buttons={[
+            { title: '«', label: 'Playhead back a bar', onPress: () => stepBy(-1, 'bar') },
+            { title: '‹', label: 'Playhead back a beat', onPress: () => stepBy(-1, 'beat') },
+            { title: '›', label: 'Playhead forward a beat', onPress: () => stepBy(1, 'beat') },
+            { title: '»', label: 'Playhead forward a bar', onPress: () => stepBy(1, 'bar') },
+          ]}
+        />
+      ) : null}
+    </View>
+  );
+}
