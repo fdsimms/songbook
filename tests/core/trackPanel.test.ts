@@ -57,7 +57,7 @@ describe("a track's panel", () => {
 
   it('tells Simple what else is switched on, and nothing when it shows it all', () => {
     expect(onOutsideSimple(track())).toEqual([]);
-    // EQ and compression are the Sound row's, Clean up and the reverb send have rows of their own.
+    // EQ, compression, saturation, distortion and reverb are the Sound row's; Clean up and the reverb send have rows of their own.
     expect(onOutsideSimple(track({ effects: on('eq', 'compression'), clean: { on: true, hiss: 1, hum: null }, songReverbSend: 0.3 }))).toEqual([]);
     expect(
       onOutsideSimple(
@@ -70,7 +70,7 @@ describe("a track's panel", () => {
           volumeLine: { on: true, points: [{ at: 0, db: 0 }] },
         }),
       ),
-    ).toEqual(['Pitch correction', 'Reverb', 'Gate', 'Tube Amp', 'Echo send', 'Turn down under another track', 'Changes over the song']);
+    ).toEqual(['Pitch correction', 'Gate', 'Tube Amp', 'Echo send', 'Turn down under another track', 'Changes over the song']);
     // A group has no Sound row, so its EQ and compression are named too.
     expect(onOutsideSimple(track({ isGroup: true, effects: on('eq', 'compression') }))).toEqual(['EQ', 'Compression']);
   });

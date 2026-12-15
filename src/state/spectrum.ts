@@ -148,24 +148,35 @@ const MIX_KEEP = 0.98;
  * The whole mix's spectrum averaged over the last few seconds it was heard, for comparing it with a
  * reference (CompareGraph.tsx): listened to only while `listening`, and kept, not cleared, while it
  * isn't (the reference playing instead), so the graph still shows the mix. Null until some is heard.
+ * It starts again when `since` changes (Match putting an EQ on the whole mix), so what it shows is the
+ * mix as it sounds now, and `seconds` says how much of that has been heard.
  */
-export function useMixAverage(listening: boolean): Spectrum | null {
+export function useMixAverage(listening: boolean, since: string): { spectrum: Spectrum | null; seconds: number } {
   const engine = SongAudio;
   const sum = useRef<SpectrumSum | null>(null);
-  const [average, setAverage] = useState<Spectrum | null>(null);
+  const heard = useRef(0);
+  const [average, setAverage] = useState<{ since: string; spectrum: Spectrum | null; seconds: number }>({ since, spectrum: null, seconds: 0 });
+  const started = useRef(since);
+  if (started.current !== since) {
+    started.current = since;
+    sum.current = null;
+    heard.current = 0;
+  }
   useEffect(() => {
     if (!engine || !listening) return;
     engine.setSpectrum('mix');
     const sub = engine.addListener('onSpectrum', (e) => {
       const last = sum.current && sum.current.rate === e.rate ? sum.current : emptySpectrumSum(e.rate);
       sum.current = addToSpectrum(fadedSpectrum(last, MIX_KEEP), e.samples);
-      setAverage(spectrumDb(sum.current));
+      heard.current += e.rate > 0 ? e.samples.length / e.rate : 0;
+      setAverage({ since: started.current, spectrum: spectrumDb(sum.current), seconds: heard.current });
     });
     return () => {
       sub.remove();
       engine.setSpectrum(null);
     };
   }, [engine, listening]);
-  return average;
+  // What was heard before `since` changed is the mix as it was: none of it counts.
+  return average.since === since ? average : { spectrum: null, seconds: 0 };
 }
 

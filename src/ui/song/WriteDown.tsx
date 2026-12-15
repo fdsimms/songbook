@@ -2,7 +2,7 @@ import React from 'react';
 import { View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
 import { editSong } from '../../core/song';
-import { addDraft, draftLyrics } from '../../core/transcript';
+import { addDraft, draftLyrics, withTakeWords } from '../../core/transcript';
 import type { Song, Take } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import { beginJob } from '../../state/jobs';
@@ -29,8 +29,13 @@ export function WriteDown({ song, take, storage, change, tab }: { song: Song; ta
     // On the jobs list too, so the bar and Activity say it's working and report how it went.
     const job = beginJob({ kind: 'writeDown', songId, songTitle: song.title, takeId, target: take.name, tab, stoppable: false });
     const result = await writeDownTake(song, take, storage);
-    if (result.ok) job.finish();
-    else job.fail(result.reason);
+    if (result.ok) {
+      job.finish();
+      // Kept on the take, where its clips show them on the Tracks tab. Out of undo, like a recording:
+      // they're what was heard, not an edit. The change applies to the song as it is now, so a take
+      // deleted meanwhile is left alone (`withTakeWords`).
+      change((s) => withTakeWords(s, takeId, result.words, new Date()), { history: false });
+    } else job.fail(result.reason);
     // Filed under the take it was for, whether or not its row is still open.
     setWriteDown(songId, takeId, result.ok ? { kind: 'draft', text: result.text } : { kind: 'failed', reason: result.reason });
   }
@@ -67,6 +72,7 @@ export function WriteDown({ song, take, storage, change, tab }: { song: Song; ta
       {!SongAudio ? <Body soft>Writing down the words works in the iPhone and Mac app.</Body> : null}
       {state.kind === 'failed' ? <Body soft>Couldn't write down the words. {state.reason}</Body> : null}
       {state.kind === 'added' ? <Body soft>Added to the end of the lyrics.</Body> : null}
+      {take.words && state.kind !== 'busy' && state.kind !== 'failed' ? <Body soft>Written down once. The words show on its clips on the Tracks tab.</Body> : null}
     </View>
   );
 }

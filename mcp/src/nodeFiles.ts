@@ -1,4 +1,5 @@
-import { access, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import type { Files } from '../../src/core/library';
 
@@ -53,6 +54,11 @@ export class NodeFiles implements Files {
   async move(from: string, to: string): Promise<void> {
     if (await this.exists(to)) throw new Error(`${to} already exists`);
     await rename(from, to);
+  }
+
+  async copy(from: string, to: string): Promise<void> {
+    await mkdir(dirname(to), { recursive: true });
+    await copyFile(from, to, constants.COPYFILE_EXCL);
   }
 
   async remove(path: string): Promise<void> {

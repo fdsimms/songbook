@@ -83,7 +83,7 @@ export function useLayersFocus(
       if (target.loop) loop(section);
       return;
     }
-    select(target);
+    select(target.kind === 'clip' ? { kind: 'clip', id: target.id } : target);
     // Only a new pick opens; the song changing under it doesn't.
   }, [focus?.n]);
 }

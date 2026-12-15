@@ -22,6 +22,7 @@ import { parseMixVersions } from './mixVersions';
 import { MIN_CLIP, scheduleOf, setClipDb, songLength } from './timeline';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { parseLines } from './lines';
+import { parseWords } from './transcript';
 import { isFontId } from './appearance';
 import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
 
@@ -344,6 +345,11 @@ function marksOf(v: unknown): Pick<Take, 'marks'> {
   return marks.length > 0 ? { marks } : {};
 }
 
+function wordsOf(v: unknown): Pick<Take, 'words'> {
+  const words = parseWords(v);
+  return words ? { words } : {};
+}
+
 function parseTake(v: unknown, created: string): Take {
   const t = obj(v);
   const takeId = str(t.id);
@@ -357,6 +363,7 @@ function parseTake(v: unknown, created: string): Take {
     note: str(t.note),
     ...loopOf(t.loop),
     ...marksOf(t.marks),
+    ...wordsOf(t.words),
     ...(t.reference === true ? { reference: true as const } : {}),
     // `drums` is what files said before note tracks made takes too (a `drums: true` take is a made one).
     ...(t.made === true || t.drums === true ? { made: true as const } : {}),

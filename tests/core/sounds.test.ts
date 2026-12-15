@@ -1,21 +1,37 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EFFECTS, parseEffects } from '../../src/core/effects';
 import { EQ_MOST_BANDS, EQ_RANGE } from '../../src/core/eq';
-import { SOUND_NAME, STARTING_SOUNDS, soundHint, soundOf, withSound } from '../../src/core/sounds';
+import { SOUND_NAME, STARTING_SOUNDS, soundEffectNames, soundHint, soundOf, withSound } from '../../src/core/sounds';
+import { SOUND_ROW_EFFECTS } from '../../src/core/trackPanel';
 import type { TrackEffects } from '../../src/core/types';
 
-const reverbOn: TrackEffects = { ...DEFAULT_EFFECTS, reverb: { ...DEFAULT_EFFECTS.reverb, on: true }, gate: { on: true, below: -40 } };
+const reverbOn: TrackEffects = { ...DEFAULT_EFFECTS, reverb: { ...DEFAULT_EFFECTS.reverb, on: true, amount: 0.8 }, gate: { on: true, below: -40 } };
 
 describe('starting sounds', () => {
-  it('switch on EQ and compression and leave every other effect alone', () => {
+  it("set the Sound row's five effects, and leave every other effect alone", () => {
     for (const sound of STARTING_SOUNDS) {
       const e = withSound(reverbOn, sound);
       expect(e.eq.on).toBe(true);
       expect(e.compression.on).toBe(true);
-      const { eq: _eq, compression: _c, ...rest } = e;
-      const { eq: _eq2, compression: _c2, ...before } = reverbOn;
-      expect(rest).toEqual(before);
+      const rest = (x: TrackEffects) => Object.fromEntries(Object.entries(x).filter(([k]) => !SOUND_ROW_EFFECTS.includes(k as keyof TrackEffects)));
+      expect(rest(e)).toEqual(rest(reverbOn));
     }
+  });
+
+  it("turn off what they don't use, so switching sounds leaves nothing of the last one behind", () => {
+    const roomy = withSound(DEFAULT_EFFECTS, 'roomy');
+    expect(roomy.reverb.on).toBe(true);
+    const voice = withSound(roomy, 'voice');
+    expect(voice.reverb.on).toBe(false);
+    expect(soundOf(voice)).toBe('voice');
+    const lofi = withSound(DEFAULT_EFFECTS, 'lofi');
+    expect(lofi.saturation.on && lofi.distortion.on).toBe(true);
+    expect(withSound(lofi, 'radio').saturation.on).toBe(false);
+    expect(withSound(lofi, 'radio').distortion.kind).toBe('radio');
+  });
+
+  it('turn a reverb set by hand off when the sound has none', () => {
+    expect(withSound(reverbOn, 'voice').reverb).toEqual({ ...reverbOn.reverb, on: false });
   });
 
   it('are read back off the settings, so nothing has to remember the pick', () => {
@@ -44,12 +60,11 @@ describe('starting sounds', () => {
     expect(withSound(DEFAULT_EFFECTS, 'bass').eq.lowCut).toBe(false);
   });
 
-  it('As recorded turns both off and keeps their settings', () => {
-    const voice = withSound(reverbOn, 'voice');
-    const off = withSound(voice, null);
-    expect(off.eq).toEqual({ ...voice.eq, on: false });
-    expect(off.compression).toEqual({ ...voice.compression, on: false });
-    expect(off.reverb.on).toBe(true);
+  it('As recorded turns all five off and keeps their settings', () => {
+    const lofi = withSound(reverbOn, 'lofi');
+    const off = withSound(lofi, null);
+    for (const key of SOUND_ROW_EFFECTS) expect(off[key]).toEqual({ ...lofi[key], on: false });
+    expect(off.gate.on).toBe(true);
     expect(soundOf(off)).toBeNull();
     expect(soundOf(DEFAULT_EFFECTS)).toBeNull();
   });
@@ -59,6 +74,9 @@ describe('starting sounds', () => {
     expect(soundOf({ ...voice, compression: { ...voice.compression, amount: 0.9 } })).toBeUndefined();
     expect(soundOf({ ...voice, eq: { ...voice.eq, bands: voice.eq.bands.slice(1) } })).toBeUndefined();
     expect(soundOf({ ...voice, eq: { ...voice.eq, on: false } })).toBeUndefined();
+    // Any of the five turned on by hand too.
+    expect(soundOf({ ...voice, reverb: { ...voice.reverb, on: true } })).toBeUndefined();
+    expect(soundOf({ ...DEFAULT_EFFECTS, saturation: { on: true, amount: 0.3 } })).toBeUndefined();
   });
 
   it('gives each sound its own picked settings, not shared ones', () => {
@@ -69,7 +87,9 @@ describe('starting sounds', () => {
 
   it('says what a pick did', () => {
     expect(soundHint(null)).toContain('switches on EQ and Compression');
-    expect(soundHint('acoustic')).toBe(`EQ and Compression are set for ${SOUND_NAME.acoustic.toLowerCase()}. Change them under Everything.`);
+    expect(soundHint('acoustic')).toBe(`EQ and Compression are set for the ${SOUND_NAME.acoustic.toLowerCase()} sound. Change them under Everything.`);
+    expect(soundHint('lofi')).toBe('EQ, Compression, Saturation and Distortion are set for the lo-fi vocal sound. Change them under Everything.');
+    expect(soundEffectNames('roomy')).toBe('EQ, Compression and Reverb');
     expect(soundHint(undefined)).toContain('settings of your own');
   });
 });

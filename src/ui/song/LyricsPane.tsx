@@ -16,6 +16,7 @@ import { EditBar } from './EditBar';
 import { Learn } from './Learn';
 import { ChordDiagramCard } from './ChordDiagramCard';
 import { LyricsHistory } from './LyricsHistory';
+import { LineSung } from './LineSung';
 import { LineVersions, OrphanVersions } from './LineVersions';
 import { RhymeOverride } from './RhymeOverride';
 import { RhymePanel } from './RhymePanel';
@@ -44,6 +45,7 @@ export function LyricsPane({
   transport,
   reveal,
   openDetails,
+  showClip,
 }: {
   song: Song;
   change: Change;
@@ -54,6 +56,8 @@ export function LyricsPane({
   reveal?: (node: HostInstance) => void;
   /** Changes each time Song details is picked in Spotlight, which opens them. */
   openDetails?: number;
+  /** Opens the Tracks tab on a clip, with the playhead at `at` (a tapped line's Show on Tracks). */
+  showClip?: (clipId: string, at: number) => void;
 }) {
   const c = useColors();
   const [mode, setMode] = useState<'edit' | 'read' | 'learn'>(song.lyrics.trim() ? 'read' : 'edit');
@@ -234,6 +238,7 @@ export function LyricsPane({
               }}
               after={(i) => (
                 <>
+                  {i === versionsOf && showClip ? <LineSung song={song} lineIndex={i} transport={transport} onShow={showClip} /> : null}
                   {i === versionsOf ? <LineVersions song={song} lineIndex={i} change={change} onDone={() => setVersionsOf(null)} /> : null}
                   {chordOf?.line === i ? <ChordDiagramCard chord={chordOf.chord} capo={capoOf(song.capo)} onDone={() => setChordOf(null)} /> : null}
                   {i === rhymeOf ? <RhymeOverride song={song} lineIndex={i} change={change} onDone={() => setRhymeOf(null)} /> : null}
