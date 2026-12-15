@@ -53,6 +53,8 @@ const BEAT_GAP = 8;
 const MIN_STEP = 24;
 /** Beats on one page of the grid when the whole bar doesn't fit. */
 const PAGE_BEATS = 2;
+/** The height of the status line under the beat, whichever of its messages shows. */
+const STATUS_H = 24;
 
 export function DrumBeats({ song, track, color, change, transport, disabled }: { song: Song; track: Track; color: string; change: Change; transport: Transport; disabled: boolean }) {
   const c = useColors();
@@ -328,18 +330,22 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
         <Button title="Remove fill" disabled={disabled} onPress={() => { setPart('beat'); edit((b) => withFill(b, false)); }} />
       ) : null}
 
-      {refusal ? (
-        <Body soft style={{ fontSize: size.small }}>{refusal}</Body>
-      ) : status?.making ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <ActivityIndicator size="small" color={c.inkSoft} />
-          <Body soft style={{ fontSize: size.small }}>Updating the Drums track</Body>
-        </View>
-      ) : status && !status.making ? (
-        <Body soft style={{ fontSize: size.small }}>Couldn't make the drums. {status.failed}</Body>
-      ) : (
-        <Body soft style={{ fontSize: size.small }}>The Drums track updates by itself after each change.</Body>
-      )}
+      {/* Every state has the same minimum height: each edit flips this line between "Updating" (a spinner) and
+          plain text, and a height that changes under a scrolled panel moves the grid with it. */}
+      <View style={{ minHeight: STATUS_H, justifyContent: 'center' }}>
+        {refusal ? (
+          <Body soft style={{ fontSize: size.small }}>{refusal}</Body>
+        ) : status?.making ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            <ActivityIndicator size="small" color={c.inkSoft} style={{ height: STATUS_H }} />
+            <Body soft style={{ fontSize: size.small }}>Updating the Drums track</Body>
+          </View>
+        ) : status && !status.making ? (
+          <Body soft style={{ fontSize: size.small }}>Couldn't make the drums. {status.failed}</Body>
+        ) : (
+          <Body soft style={{ fontSize: size.small }}>The Drums track updates by itself after each change.</Body>
+        )}
+      </View>
     </Card>
   );
 }
