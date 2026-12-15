@@ -27,11 +27,13 @@ import {
   withFill,
 } from '../../core/drums';
 import type { DrumBeat, DrumSound, Song, Track } from '../../core/types';
+import { playDrum } from '../../state/drumAudio';
+import { failureText } from '../../core/failure';
 import { drumsUnavailable, useDrumsStatus } from '../../state/useDrums';
 import type { Transport } from '../../state/useTransport';
 import type { Change } from '../../state/useSong';
 import { clampTyped } from '../../core/typedValue';
-import { Body, Button, Card, Chips, Label, Segmented, Slider, tap } from '../kit';
+import { Body, Button, Card, Chips, Icon, Label, Segmented, Slider, tap } from '../kit';
 import { TypedValue } from '../TypedValue';
 import { BeatboxPanel } from './BeatboxPanel';
 import { DrumBars } from './DrumBars';
@@ -46,7 +48,7 @@ import { radius, size, space, useColors, weight } from '../theme';
  */
 
 /** The sound names' column at the default text size; it grows with the text (`useTextScale`). */
-const LABEL_W = 62;
+const LABEL_W = 80;
 const GAP = 3;
 const BEAT_GAP = 8;
 /** The narrowest a step is drawn before the grid goes to half a bar at a time: a phone pages, a Mac window shows the bar. */
@@ -65,6 +67,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   const [shownBar, setShownBar] = useState(0);
   const [width, setWidth] = useState(0);
   const [swing, setSwing] = useState<number | null>(null);
+  const [hearFailed, setHearFailed] = useState<string | null>(null);
   const drums = track.drums;
   const key = section === OTHER_BARS || song.sections.some((s) => s.id === section) ? section : OTHER_BARS;
   const names = [...song.sections.map((s) => ({ value: s.id, title: s.name })), { value: OTHER_BARS, title: song.sections.length > 0 ? 'Bars outside parts' : 'Every bar' }];
@@ -234,11 +237,16 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
                 disabled={disabled}
                 marker={marker}
                 onTap={(s) => editSteps((st) => cycleStep(st, sound, s, n))}
+                onHear={() => {
+                  setHearFailed(null);
+                  playDrum(sound).catch((e) => setHearFailed(failureText(`Couldn't play ${DRUM_SOUND_LABEL[sound]}.`, e)));
+                }}
               />
             ))
           : null}
       </View>
-      <Body soft style={{ fontSize: size.small }}>Tap once for a hit, twice for a louder hit, three times to clear.</Body>
+      <Body soft style={{ fontSize: size.small }}>Tap a sound's name to hear it. Tap steps to build the beat: once for a hit, twice for a louder hit, three times to clear.</Body>
+      {hearFailed ? <Body soft style={{ fontSize: size.small }}>{hearFailed}</Body> : null}
       {showing === 'beat' && bars.length > 1 ? (
         <View style={{ alignItems: 'flex-end' }}>
           <Button
@@ -392,6 +400,7 @@ function StepRow({
   disabled,
   marker,
   onTap,
+  onHear,
 }: {
   labelW: number;
   sound: DrumSound;
@@ -407,14 +416,28 @@ function StepRow({
   /** The step the playhead is on, or null. Drawn as an outline down every row. */
   marker: number | null;
   onTap: (step: number) => void;
+  /** Plays one hit of the sound, from tapping its name. */
+  onHear: () => void;
 }) {
   const c = useColors();
   const label = DRUM_SOUND_LABEL[sound];
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <Text numberOfLines={1} style={{ width: labelW, color: c.inkSoft, fontSize: size.small }}>
-        {label}
-      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Hear ${label}`}
+        hitSlop={{ top: 4, bottom: 4 }}
+        onPress={() => {
+          tap();
+          onHear();
+        }}
+        style={{ width: labelW, flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: cellH }}
+      >
+        <Icon name="speaker.wave.2.fill" color={c.inkSoft} size={12} fallback="♪" />
+        <Text numberOfLines={1} style={{ flexShrink: 1, color: c.inkSoft, fontSize: size.small }}>
+          {label}
+        </Text>
+      </Pressable>
       {Array.from({ length: shown }, (_, i) => {
         const s = from + i;
         const v = row[s];
