@@ -292,6 +292,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
         <Slider
           label="Swing"
           value={shownSwing}
+          resetTo={0}
           min={0}
           max={MOST_SWING}
           onChange={setSwing}

@@ -25,6 +25,7 @@ import {
   withTakeNotes,
   withoutNoteEdit,
   withoutSplit,
+  VIBRATO_AS_SUNG,
   type SungNote,
 } from '../../core/notes';
 import { editSong, editTrack } from '../../core/song';
@@ -507,8 +508,8 @@ function NotePanel({
           onPress: () => onEdit((n) => withNoteEdit(n, note, { lengthen: (editOf(note, n)?.lengthen ?? 0) + by })),
         }))}
       />
-      <StepLevel label="Drift" names={DRIFT_LABELS} value={edit?.drift ?? 0} low="As sung" high="Flat" onPick={(drift) => onEdit((n) => withNoteEdit(n, note, { drift }))} />
-      <StepLevel label="Vibrato" names={VIBRATO_LABELS} value={edit?.vibrato ?? 2} low="None" high="Twice as much" onPick={(vibrato) => onEdit((n) => withNoteEdit(n, note, { vibrato }))} />
+      <StepLevel label="Drift" names={DRIFT_LABELS} value={edit?.drift ?? 0} low="As sung" high="Flat" resetTo={0} onPick={(drift) => onEdit((n) => withNoteEdit(n, note, { drift }))} />
+      <StepLevel label="Vibrato" names={VIBRATO_LABELS} value={edit?.vibrato ?? 2} low="None" high="Twice as much" resetTo={VIBRATO_AS_SUNG} onPick={(vibrato) => onEdit((n) => withNoteEdit(n, note, { vibrato }))} />
       <Body soft>Drift is how the pitch wanders around the note. Flat holds it right on the note.</Body>
     </View>
   );

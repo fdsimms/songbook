@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { editSong } from '../../core/song';
-import { wholeMixOf, wholeMixSummary, type WholeMix } from '../../core/wholeMix';
+import { DEFAULT_WHOLE_MIX, wholeMixOf, wholeMixSummary, type WholeMix } from '../../core/wholeMix';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Card, Icon, PanelHeader } from '../kit';
@@ -90,11 +90,11 @@ export function WholeMixPanel({
         <EqControls eq={m.eq} onChange={(eq) => set('eq', eq)} spectrum={{ kind: 'mix', live: playing }} />
       </Effect>
       <Effect title="Saturation" help="saturation" on={m.saturation.on} onToggle={(on) => set('saturation', { on })}>
-        <Level label="Amount" value={m.saturation.amount} shown={percent} onDone={(amount) => set('saturation', { amount })} />
+        <Level label="Amount" value={m.saturation.amount} shown={percent} resetTo={DEFAULT_WHOLE_MIX.saturation.amount} onDone={(amount) => set('saturation', { amount })} />
         <Body soft>{`${SATURATION_HINT} On the whole mix, a little is usually enough.`}</Body>
       </Effect>
       <Effect title="Glue" help="glue" on={m.glue.on} onToggle={(on) => set('glue', { on })}>
-        <Level label="Amount" value={m.glue.amount} shown={strength} onDone={(amount) => set('glue', { amount })} />
+        <Level label="Amount" value={m.glue.amount} shown={strength} resetTo={DEFAULT_WHOLE_MIX.glue.amount} onDone={(amount) => set('glue', { amount })} />
         <Body soft>A gentle compressor on the whole song, so the parts move together. It's slow to act, so drums keep their punch.</Body>
       </Effect>
       <StereoWidthEffect
