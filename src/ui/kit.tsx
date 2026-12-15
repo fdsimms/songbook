@@ -584,17 +584,12 @@ export function Slider({
  */
 export function Notice({ text, onDismiss, style }: { text: string; onDismiss?: () => void; style?: StyleProp<ViewStyle> }) {
   const c = useColors();
-  const box = (
-    <View style={[{ flexDirection: 'row', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: c.fill }, style]}>
+  return (
+    <View style={[{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: c.fill }, style]}>
       <Icon name="exclamationmark.circle" color={c.danger} size={18} fallback="!" />
       <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>{text}</Text>
+      {onDismiss ? <IconButton icon="xmark" label="Dismiss" color={c.inkSoft} diameter={32} onPress={onDismiss} fallback="×" /> : null}
     </View>
-  );
-  if (!onDismiss) return box;
-  return (
-    <Pressable onPress={onDismiss} accessibilityRole="button" accessibilityHint="Dismisses the message">
-      {box}
-    </Pressable>
   );
 }
 
