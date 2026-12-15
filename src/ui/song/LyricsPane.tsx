@@ -40,6 +40,7 @@ import type { Change } from '../../state/useSong';
 export function LyricsPane({
   song,
   change,
+  saves,
   settings,
   updateSettings,
   transport,
@@ -49,6 +50,8 @@ export function LyricsPane({
 }: {
   song: Song;
   change: Change;
+  /** `useSong`'s count of successful saves, which History rechecks its copies on. */
+  saves: number;
   settings: Settings;
   updateSettings(changes: Partial<Settings>): Promise<void>;
   transport: Transport;
@@ -277,7 +280,7 @@ export function LyricsPane({
             ) : null}
           </>
         )}
-        <LyricsHistory song={song} change={change} />
+        <LyricsHistory song={song} change={change} saves={saves} />
       </View>
 
       <Field

@@ -55,7 +55,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   const { split, slimBand, lyricsBeside } = useSongLayout();
   const chrome = useTracksChrome();
   const { storage, settings, updateSettings, refresh } = useApp();
-  const { song, missing, saveError, change, undo, redo, canUndo, canRedo, lastStep, flush, reload } = useSong(id);
+  const { song, missing, saveError, saves, change, undo, redo, canUndo, canRedo, lastStep, flush, reload } = useSong(id);
   const focused = useIsFocused();
   // Coming back from the performance view shows what was added to To work on there.
   const wasFocused = useRef(focused);
@@ -254,7 +254,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom }}
     >
       <View ref={lyricsContent} collapsable={false}>
-        <LyricsPane song={song} change={change} settings={settings} updateSettings={updateSettings} transport={transport} reveal={reveal} openDetails={focus?.target.tab === 'lyrics' && focus.target.at === 'details' ? focus.n : undefined}
+        <LyricsPane song={song} change={change} saves={saves} settings={settings} updateSettings={updateSettings} transport={transport} reveal={reveal} openDetails={focus?.target.tab === 'lyrics' && focus.target.at === 'details' ? focus.n : undefined}
           showClip={(clip, at) => {
             transport.setPosition(at);
             openPart({ tab: 'layers', open: { kind: 'clip', id: clip, at } });
