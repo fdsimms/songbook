@@ -54,7 +54,7 @@ export const DRIFT_LABELS = ['As sung', 'A little', 'Half', 'Mostly', 'Flat'];
 /** The highest step of Drift and Vibrato (each has five). */
 export const NOTE_TOP_STEP = 4;
 /** Vibrato as sung. */
-const VIBRATO_AS_SUNG = 2;
+export const VIBRATO_AS_SUNG = 2;
 
 const stepOf = (v: number) => Math.min(NOTE_TOP_STEP, Math.max(0, Math.round(v)));
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { capoOf, typedKey } from '../../core/chords';
+import { capoOf } from '../../core/chords';
 import { isCover } from '../../core/cover';
 import { editSong, isUntouched, UNTITLED } from '../../core/song';
 import { signatureLabel } from '../../core/timeSignature';
@@ -8,6 +8,7 @@ import { TAP_RESET, tapTempo, TEMPO_RANGE, typedBpm } from '../../core/timeline'
 import { STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { OriginalRecordingRow } from './OriginalRecording';
+import { KeyField } from './KeyPicker';
 import { LyricsFontPicker } from './LyricsFontPicker';
 import { Button, Field, Icon, NudgeRow, Segmented, Switch } from '../kit';
 import { TimeSignature } from './TimeSignature';
@@ -168,7 +169,7 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
         <>
           <Field label="Artist" optional value={song.artist ?? ''} onChangeText={(artist) => edit({ artist })} placeholder="e.g. Oasis" autoCorrect={false} returnKeyType="done" />
           <OriginalRecordingRow song={song} change={change} />
-          <Field label="Original key" optional value={song.originalKey ?? ''} onChangeText={(originalKey) => edit({ originalKey: typedKey(originalKey) })} placeholder="e.g. F#m" autoCapitalize="none" autoCorrect={false} returnKeyType="done" />
+          <KeyField label="Original key" value={song.originalKey ?? ''} onChange={(originalKey) => edit({ originalKey })} placeholder="None" />
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>Key below is the key you play it in. Original key is the key the recording is in.</Text>
         </>
       ) : null}
@@ -177,7 +178,7 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
         <Segmented options={STATUSES.map((v) => ({ value: v, label: STATUS_LABEL[v] }))} value={song.status} onChange={(status) => edit({ status })} />
       </View>
       <View style={{ flexDirection: 'row', gap: space.md }}>
-        <Field label="Key" optional value={song.key} onChangeText={(key) => edit({ key: typedKey(key) })} placeholder="e.g. G, Am or Bb" autoCapitalize="none" autoCorrect={false} style={{ flex: 1 }} />
+        <KeyField label="Key" value={song.key} onChange={(key) => edit({ key })} placeholder="None" style={{ flex: 1 }} />
         <Field
           label="Tempo (BPM)"
           optional

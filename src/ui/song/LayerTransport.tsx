@@ -36,6 +36,14 @@ export function stepPlayheadBy(transport: Transport, song: Song, direction: 1 | 
   else if (transport.mode === 'stopped') transport.setPosition(to);
 }
 
+/**
+ * Switches what the song goes round (a section, the whole mix, or nothing) while it plays, carrying on from the
+ * playhead. Stopped, there is nothing to restart: the next Play uses whatever loop is chosen.
+ */
+export function carryOnWithLoop(transport: Transport, loop: Section | null): void {
+  if (songIsPlaying(transport)) void transport.playSong(transport.position, loop, undefined, transport.playingAlone, true);
+}
+
 /** Puts the playhead at 0, and starts the song again from there if it is playing. Anything else running leaves it alone. */
 export function backToStart(transport: Transport, loop: Section | null): void {
   if (songIsPlaying(transport)) void transport.playSong(0, loop);
@@ -176,9 +184,13 @@ export function LayerTransport({
         ) : null}
         <HearingReference song={song} transport={transport} />
         {!running ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-            <Icon name="record.circle" color={c.record} size={12} fallback="●" />
-            <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.tiny }}>Records on {armedName}</Text>
+          // Wraps, so a long line, the Looping chip and the stepper never squeeze "Records on a new track" into a narrow
+          // column: the chip and stepper drop to a second line instead.
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.xs, rowGap: space.xs }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexGrow: 1, flexShrink: 0 }}>
+              <Icon name="record.circle" color={c.record} size={12} fallback="●" />
+              <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>Records on {armedName}</Text>
+            </View>
             {loop ? (
               <Pressable
                 accessibilityRole="button"

@@ -231,7 +231,7 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
   );
 }
 
-/** Tabs on the song's band: the picked one in the screen's color, the rest washed white. */
+/** Tabs on the song's band: the picked one in the screen's background with its text in `ink` (white in dark, black in light), the rest washed white. */
 export function BandTabs<T extends string>({ options, value, onChange, disabled }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; disabled?: boolean }) {
   const c = useColors();
   return (
@@ -258,7 +258,7 @@ export function BandTabs<T extends string>({ options, value, onChange, disabled 
               opacity: disabled && !on ? 0.5 : pressed ? 0.75 : 1,
             })}
           >
-            <Text style={{ color: on ? c.accent : c.onSong, fontSize: size.small + 1, fontWeight: weight.bold }}>{o.label}</Text>
+            <Text style={{ color: on ? c.ink : c.onSong, fontSize: size.small + 1, fontWeight: weight.bold }}>{o.label}</Text>
           </Pressable>
         );
       })}
