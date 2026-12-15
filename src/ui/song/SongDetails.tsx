@@ -6,6 +6,7 @@ import { editSong, isUntouched, UNTITLED } from '../../core/song';
 import { TAP_RESET, tapTempo } from '../../core/timeline';
 import { FASTEST_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
+import { OriginalRecordingRow } from './OriginalRecording';
 import { Button, Field, Icon, NudgeRow, Segmented, Switch } from '../kit';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
@@ -126,6 +127,7 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
       {isCover(song) ? (
         <>
           <Field label="Artist" optional value={song.artist ?? ''} onChangeText={(artist) => edit({ artist })} placeholder="e.g. Oasis" autoCorrect={false} returnKeyType="done" />
+          <OriginalRecordingRow song={song} change={change} />
           <Field label="Original key" optional value={song.originalKey ?? ''} onChangeText={(originalKey) => edit({ originalKey: typedKey(originalKey) })} placeholder="e.g. F#m" autoCapitalize="none" autoCorrect={false} returnKeyType="done" />
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>Key below is the key you play it in. Original key is the key the recording is in.</Text>
         </>

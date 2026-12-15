@@ -222,6 +222,12 @@ export function SettingsScreen() {
           ))}
         </Group>
 
+        <Group title="Apple Music" footer="Finding a cover's original sends the song's title and artist to Apple. Playing it needs an Apple Music subscription. Nothing is sent while this is off.">
+          <Row title="Find and play originals on Apple Music">
+            <Switch value={settings.appleMusic} onValueChange={(appleMusic) => void updateSettings({ appleMusic })} accessibilityLabel="Find and play originals on Apple Music" />
+          </Row>
+        </Group>
+
         <Group>
           <Row title="Recently Deleted" icon="trash" fallback="🗑" onPress={() => router.push('/deleted')} />
         </Group>
