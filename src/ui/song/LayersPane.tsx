@@ -52,7 +52,7 @@ import { BarsPanel } from './BarsPanel';
 import { ClipWords } from './ClipWords';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { TrackFader, TrackPan } from './TrackFader';
-import { backToStart, LayerTransport, songIsPlaying } from './LayerTransport';
+import { backToStart, LayerTransport, LoopChip, PlayheadSteps, songIsPlaying } from './LayerTransport';
 import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
 import { ScrollHoldContext, useScrollHold, type ScrollHolds } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
@@ -555,6 +555,22 @@ export function LayersPane({
     </>
   );
 
+  // Next to the timeline they act on, last in the toolbar's buttons. A roomy window's status bar has its own (`DeskStatus`).
+  const trailing = split ? null : (
+    <>
+      {loopSection ? (
+        <LoopChip
+          loop={loopSection}
+          onEnd={() => {
+            setLoopId(null);
+            setLoopingMix(false);
+          }}
+        />
+      ) : null}
+      <PlayheadSteps song={song} transport={transport} />
+    </>
+  );
+
   return (
     <ScrollHoldContext.Provider value={holds}>
     <View style={{ flex: 1 }} onLayout={(e) => setPane(e.nativeEvent.layout)}>
@@ -568,7 +584,9 @@ export function LayersPane({
               change={change}
               onOpen={(id) => setSelection(id ? { kind: 'clip', id } : null)}
               disabled={running}
-            />
+            >
+              {trailing}
+            </ClipStrip>
           ) : (
           <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
             <Button
@@ -643,6 +661,7 @@ export function LayersPane({
               />
             )}
             <AirPlayButton disabled={recording} iconOnly={chrome.oneRowToolbar} />
+            {trailing}
           </View>
           )}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -869,10 +888,6 @@ export function LayersPane({
         bottom={insets.bottom}
         armedName={armedTrack ? armedTrack.name : 'a new track'}
         loop={loopSection}
-        onEndLoop={() => {
-          setLoopId(null);
-          setLoopingMix(false);
-        }}
         onBackToStart={scrollToStart}
         metronome={settings.metronome}
         onMetronome={() => void updateSettings({ metronome: !settings.metronome })}

@@ -34,6 +34,7 @@ export function ClipStrip({
   change,
   onOpen,
   disabled,
+  children,
 }: {
   clip: Clip;
   position: number;
@@ -41,10 +42,12 @@ export function ClipStrip({
   /** Opens another clip (the copy) or, with null, none (after Delete). */
   onOpen: (id: string | null) => void;
   disabled: boolean;
+  /** Goes after Delete, wrapping to the next line when the width runs out (the playhead steps). */
+  children?: React.ReactNode;
 }) {
   const canSplit = !!splitClip(clip, position, 'x');
   return (
-    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+    <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
       <Button title="Split" icon="scissors" small disabled={disabled || !canSplit} onPress={() => splitAtPlayhead(change, clip, position)} />
       <Button title="Copy" icon="plus.square.on.square" small disabled={disabled} onPress={() => onOpen(duplicateOpenClip(change, clip))} />
       <Button
@@ -58,6 +61,7 @@ export function ClipStrip({
           onOpen(null);
         }}
       />
+      {children}
     </View>
   );
 }

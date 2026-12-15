@@ -5,16 +5,18 @@ import type { Section, Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { Icon, IconButton, Stepper } from '../kit';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
-import { ABButton, HearingReference } from './ComparePanel';
-import { MixMeter } from './LayerMeters';
+import { ABButton } from './ComparePanel';
+import { useMixMeter } from '../../state/meters';
+import { MeterBar } from './LayerMeters';
 import { Scrubber } from './Scrubber';
 import { Meter } from './TakesPane';
 
-/** The transport bar's two lines that change with play and stop keep this height, so the bar stays put. */
+/** The clock's second line comes and goes with play and stop, so it keeps this height and the bar stays put. */
 const BAR_SUBLINE = 16;
-const BAR_STATUS = 22;
-/** Taller while the step buttons share that line, still the same whether it plays or stops. */
-const BAR_STATUS_STEPS = 34;
+/** The scrubber's height (`Slider`), which the level meter takes over while recording so the bar doesn't change size. */
+const SCRUBBER_H = 32;
+/** What the Lyrics tab's bar (no scrubber) keeps for the mix's level while the song plays. */
+const COMPACT_LEVEL_H = 8;
 
 /** What the song is doing that Back to the start can act on: playing the song itself (not a take on its own or the click). */
 export function songIsPlaying(transport: Transport): boolean {
@@ -36,6 +38,43 @@ export function stepPlayheadBy(transport: Transport, song: Song, direction: 1 | 
   else if (transport.mode === 'stopped') transport.setPosition(to);
 }
 
+/**
+ * The buttons that move the playhead a bar or a beat (`stepPlayheadBy`), for the toolbar above the timeline on
+ * Layers and a roomy window's status bar. Nothing without a tempo or while `canStepPlayhead` is false.
+ */
+export function PlayheadSteps({ song, transport }: { song: Song; transport: Transport }) {
+  if (!song.bpm || !canStepPlayhead(transport)) return null;
+  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => stepPlayheadBy(transport, song, direction, unit);
+  return (
+    <Stepper
+      compact
+      buttons={[
+        { title: '«', label: 'Playhead back a bar', onPress: () => stepBy(-1, 'bar') },
+        { title: '‹', label: 'Playhead back a beat', onPress: () => stepBy(-1, 'beat') },
+        { title: '›', label: 'Playhead forward a beat', onPress: () => stepBy(1, 'beat') },
+        { title: '»', label: 'Playhead forward a bar', onPress: () => stepBy(1, 'bar') },
+      ]}
+    />
+  );
+}
+
+/** The chip that says a section is looping, and ends the loop when tapped. */
+export function LoopChip({ loop, onEnd }: { loop: Section; onEnd: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Looping ${loop.name}. Tap to stop looping.`}
+      onPress={onEnd}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accentSoft }}
+    >
+      <Icon name="repeat" color={c.accent} size={12} fallback="↻" />
+      <Text style={{ color: c.accent, fontSize: size.tiny, fontWeight: weight.medium }}>Looping {loop.name}</Text>
+      <Icon name="xmark" color={c.inkFaint} size={10} fallback="×" />
+    </Pressable>
+  );
+}
+
 /** Puts the playhead at 0, and starts the song again from there if it is playing. Anything else running leaves it alone. */
 export function backToStart(transport: Transport, loop: Section | null): void {
   if (songIsPlaying(transport)) void transport.playSong(0, loop);
@@ -43,9 +82,11 @@ export function backToStart(transport: Transport, loop: Section | null): void {
 }
 
 /**
- * The transport: back to the start, the clock, the metronome, Play and Record, and what a recording
- * goes onto. On Layers it also has the scrubber; on the Lyrics tab (`compact`) it's the same bar without
- * it, so a song can be played and recorded from the words.
+ * The transport: back to the start, the clock, the metronome, Play and Record. On Layers it also has the
+ * scrubber, which the level meter takes the place of while recording (and a thin one runs along while the
+ * song plays); on the Lyrics tab (`compact`) it's the same bar without it, so a song can be played and
+ * recorded from the words. What a recording goes onto is on the record button's label and the armed track;
+ * the loop chip and the playhead steps are above the timeline (`LoopChip`, `PlayheadSteps`).
  */
 export function LayerTransport({
   song,
@@ -53,7 +94,6 @@ export function LayerTransport({
   bottom,
   armedName,
   loop,
-  onEndLoop,
   onBackToStart,
   metronome,
   onMetronome,
@@ -65,7 +105,6 @@ export function LayerTransport({
   bottom: number;
   armedName: string;
   loop: Section | null;
-  onEndLoop: () => void;
   /** Called when Back to the start is tapped, to bring the screen's own scroll back to the start too. */
   onBackToStart: () => void;
   metronome: boolean;
@@ -81,21 +120,8 @@ export function LayerTransport({
   // A take playing on its own (from the Takes tab) has its own clock.
   const position = transport.playingTakeId ? transport.takePosition : transport.position;
   const bb = transport.playingTakeId ? null : barBeat(position, song.bpm, song.beatsPerBar);
-  // Buttons to move the playhead a beat or a bar along the grid: on Layers, with a tempo, while stopped or
-  // while the song plays (not round a loop, which a jump would let go), where it goes on from there.
-  const steps = !compact && !!song.bpm;
-  const stepper = steps && canStepPlayhead(transport) ? (
-    <Stepper
-      compact
-      buttons={[
-        { title: '«', label: 'Playhead back a bar', onPress: () => stepBy(-1, 'bar') },
-        { title: '‹', label: 'Playhead back a beat', onPress: () => stepBy(-1, 'beat') },
-        { title: '›', label: 'Playhead forward a beat', onPress: () => stepBy(1, 'beat') },
-        { title: '»', label: 'Playhead forward a bar', onPress: () => stepBy(1, 'bar') },
-      ]}
-    />
-  ) : null;
-  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => stepPlayheadBy(transport, song, direction, unit);
+  const mix = useMixMeter();
+  const mixLevel = running && !recording ? mix : null;
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(bottom, space.sm), gap: space.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
@@ -160,41 +186,24 @@ export function LayerTransport({
           fallback={recording ? '■' : '●'}
         />
       </View>
-      {compact ? null : <Scrubber song={song} transport={transport} />}
-      {/* The meter while it plays and the "Records on" line while it's stopped take the same height, so the bar
-          doesn't jump when playback starts or stops. */}
-      <View style={{ minHeight: steps ? BAR_STATUS_STEPS : BAR_STATUS, justifyContent: 'center' }}>
+      {/* The scrubber's line: the mic's level while recording, and the mix's as a thin bar along its foot while the song plays. */}
+      <View style={{ minHeight: compact ? COMPACT_LEVEL_H : SCRUBBER_H, justifyContent: 'center' }}>
         {recording ? (
           <Meter level={transport.level} tooLoud={transport.tooLoud} inputs={transport.inputMeters} />
-        ) : running ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <View style={{ flex: 1 }}>
-              <MixMeter />
-            </View>
-            {stepper}
-          </View>
-        ) : null}
-        <HearingReference song={song} transport={transport} />
-        {!running ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-            <Icon name="record.circle" color={c.record} size={12} fallback="●" />
-            <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.tiny }}>Records on {armedName}</Text>
-            {loop ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Looping ${loop.name}. Tap to stop looping.`}
-                onPress={onEndLoop}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accentSoft }}
-              >
-                <Icon name="repeat" color={c.accent} size={12} fallback="↻" />
-                <Text style={{ color: c.accent, fontSize: size.tiny, fontWeight: weight.medium }}>Looping {loop.name}</Text>
-                <Icon name="xmark" color={c.inkFaint} size={10} fallback="×" />
-              </Pressable>
-            ) : null}
-            {stepper}
+        ) : compact ? null : (
+          <Scrubber song={song} transport={transport} />
+        )}
+        {mixLevel ? (
+          <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: compact ? 0 : 2, height: 3, borderRadius: 2, backgroundColor: c.fill, overflow: 'hidden' }} accessibilityLabel="Mix level">
+            <MeterBar meter={mixLevel.meter} color={c.accent} />
           </View>
         ) : null}
       </View>
+      {mixLevel?.wentOver ? (
+        <Text accessibilityLiveRegion="polite" style={{ color: c.record, fontSize: size.small, fontWeight: weight.medium }}>
+          The mix went over full volume. Turn some tracks down.
+        </Text>
+      ) : null}
     </View>
   );
 }
