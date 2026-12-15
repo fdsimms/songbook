@@ -15,7 +15,7 @@ export function ClipVolume({ clip, set, disabled }: { clip: Clip; set: (next: Cl
     <View style={{ gap: space.xs + 2 }}>
       <NudgeRow
         disabled={disabled}
-        label="Volume"
+        label="Clip volume"
         value={dbChangeLabel(db)}
         buttons={STEPS.map((by) => ({
           title: `${by > 0 ? '+' : '−'}${Math.abs(by)} dB`,
@@ -24,7 +24,7 @@ export function ClipVolume({ clip, set, disabled }: { clip: Clip; set: (next: Cl
         }))}
       />
       <Body soft style={{ fontSize: size.small, lineHeight: size.small * 1.4 }}>
-        0 dB is as recorded. To change one line, split at the playhead first.
+        0 dB is as recorded. The track's Volume is applied after this, under Whole track. To change one line, split at the playhead first.
       </Body>
     </View>
   );
