@@ -58,7 +58,7 @@ export function demoSong(now: Date): Song {
       "[C]I'll be late but [D]I'll be home",
       '',
       '[Chorus]',
-      '[C]All the roads I [G]know by heart',
+      '[C]All the roads I [G]know so far',
       '[Am]Lead me back to [D]where you are',
     ].join('\n'),
     notes: 'Try the chorus a step higher.',

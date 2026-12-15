@@ -561,6 +561,8 @@ export interface Settings {
   syllables: boolean;
   /** Show which syllables of each line are stressed (src/core/words.ts `lineStresses`). */
   stresses: boolean;
+  /** Show each line's letter in the rhyme scheme (src/core/rhymeScheme.ts). */
+  rhymeScheme: boolean;
   /** How the chord sheet shows chords: as written, as capo shapes, or as numbers (src/core/chords.ts). */
   chordView: ChordView;
   /** How loud Share mix comes out (src/core/mixdown.ts `masterPlan`). */
