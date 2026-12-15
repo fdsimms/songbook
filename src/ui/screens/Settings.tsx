@@ -194,6 +194,12 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
           </Row>
         </Group>
 
+        <Group title="Undo" {...anchor('Undo')} footer="Shake the phone on a song to undo or redo its last change. It asks first, and only while nothing is playing or recording.">
+          <Row title="Shake to undo">
+            <Switch value={settings.shakeToUndo} onValueChange={(shakeToUndo) => void updateSettings({ shakeToUndo })} accessibilityLabel="Shake to undo" />
+          </Row>
+        </Group>
+
         <Group title="Appearance" {...anchor('Appearance')}>
           <View style={inset}>
             <Text style={{ color: c.ink, fontSize: size.body }}>Light or dark</Text>
