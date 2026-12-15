@@ -10,6 +10,9 @@ export const BAND_UNFOLD_AT = 16;
 export const BAND_SAVES = 54;
 
 export function bandFolded(was: boolean, y: number, contentHeight: number, viewHeight: number): boolean {
+  // Past either end the pane is rubber-banding. Folding or unfolding then resizes the pane under the
+  // bounce, which reads as a second jolt, so the band stays as it is until the scroll comes back in range.
+  if (y < 0 || y > Math.max(0, contentHeight - viewHeight)) return was;
   if (was) return y > BAND_UNFOLD_AT;
   return y > BAND_FOLD_AT && contentHeight - viewHeight > BAND_FOLD_AT + BAND_SAVES;
 }
