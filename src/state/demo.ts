@@ -320,13 +320,25 @@ export function demoMixCheck(song: Song): MixCheckResult[] {
             fix: { kind: 'cut', trackId: a.id, band: { kind: 'bell', at: 350, db: -3, width: 1 }, label: `Cut ${a.name} at 350 Hz` },
           }
         : { flagged: false, text: 'No two tracks are strongest at the same pitches.', fix: null },
-    ringing: b
-      ? {
-          flagged: true,
-          text: `${b.name} rings at 2.5 kHz. One pitch stands 8 dB above the ones around it.`,
-          fix: { kind: 'cut', trackId: b.id, band: { kind: 'bell', at: 2500, db: -8, width: 0.25 }, label: `Cut ${b.name} at 2.5 kHz` },
-        }
-      : { flagged: false, text: 'No track rings at one pitch.', fix: null },
+    ringing:
+      a && b
+        ? {
+            flagged: true,
+            text: '2 tracks ring at one pitch.',
+            items: [
+              { text: `${b.name} rings at 2.5 kHz. One pitch stands 8 dB above the ones around it.`, fix: { kind: 'cut', trackId: b.id, band: { kind: 'bell', at: 2500, db: -8, width: 0.25 }, label: `Cut ${b.name} at 2.5 kHz` } },
+              { text: `${a.name} rings at 1.6 kHz. One pitch stands 6 dB above the ones around it.`, fix: { kind: 'cut', trackId: a.id, band: { kind: 'bell', at: 1600, db: -6, width: 0.25 }, label: `Cut ${a.name} at 1.6 kHz` } },
+            ],
+            fix: {
+              kind: 'cuts',
+              cuts: [
+                { trackId: b.id, band: { kind: 'bell', at: 2500, db: -8, width: 0.25 } },
+                { trackId: a.id, band: { kind: 'bell', at: 1600, db: -6, width: 0.25 } },
+              ],
+              label: 'Cut all 2 tracks',
+            },
+          }
+        : { flagged: false, text: 'No track rings at one pitch.', fix: null },
     mono: { flagged: false, text: 'Every track holds up in mono.', fix: null },
     clipping: { flagged: false, text: 'No recording clipped.', fix: null },
     balance: a

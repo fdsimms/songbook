@@ -147,6 +147,24 @@ describe('ringing', () => {
   });
 });
 
+describe('several ringing tracks', () => {
+  const heardOf = (hz: number) => heardMono(add(white(0.05), band(hz, hz, 0.3)));
+  it('lists each, worst first, and offers one fix that cuts them all', () => {
+    const r = result(input({ tracks: [{ track: track('v', 'Vocal'), heard: heardOf(2500) }, { track: track('g', 'Guitar'), heard: heardOf(1200) }] }), 'ringing');
+    expect(r.text).toBe('2 tracks ring at one pitch.');
+    expect(r.items).toHaveLength(2);
+    expect(r.fix).toMatchObject({ kind: 'cuts', label: 'Cut all 2 tracks' });
+    const cuts = (r.fix as { cuts: { trackId: string }[] }).cuts;
+    expect(cuts.map((c) => c.trackId).sort()).toEqual(['g', 'v']);
+    expect(r.items!.every((i) => i.fix?.kind === 'cut')).toBe(true);
+  });
+  it('keeps the single form for one track', () => {
+    const r = result(input({ tracks: [{ track: track('v', 'Vocal'), heard: heardOf(2500) }, { track: track('g', 'Guitar'), heard: heardMono(white(0.05)) }] }), 'ringing');
+    expect(r.items).toBeUndefined();
+    expect(r.fix?.kind).toBe('cut');
+  });
+});
+
 describe('ringing with a full EQ', () => {
   it('passes when the track has no band left for a cut', () => {
     const bands = Array.from({ length: EQ_MOST_BANDS }, (_, i) => ({ kind: 'bell' as const, at: 100 * (i + 1), db: -3, width: 1 }));

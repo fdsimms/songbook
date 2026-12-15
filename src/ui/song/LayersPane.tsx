@@ -238,6 +238,14 @@ export function LayersPane({
   // A fix from Check the mix (src/core/mixCheck.ts): a cut is added to the track's EQ, then the track opens to hear it.
   function applyMixFix(fix: MixFix) {
     if (fix.kind === 'wholeMix') return setSelection({ kind: 'wholeMix' });
+    if (fix.kind === 'cuts') {
+      // One change for every track, so one undo puts them all back.
+      change((s) => fix.cuts.reduce((next, cut) => {
+        const track = next.tracks.find((t) => t.id === cut.trackId);
+        return track ? editTrack(next, track.id, { effects: withCut(track, cut.band) }, new Date()) : next;
+      }, s), { now: true });
+      return;
+    }
     if (fix.kind === 'cut') {
       const track = song.tracks.find((t) => t.id === fix.trackId);
       if (!track) return;
