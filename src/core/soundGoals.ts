@@ -271,7 +271,7 @@ export function goalScore(goal: GuideGoal, ask: string): number {
 /** The effects a goal's control can be, as a track's effect of the same id. */
 const EFFECT_CONTROLS: readonly string[] = EFFECT_STEPS;
 
-/** A goal's controls opened from Spotlight: a track's effect, its panel, or one of the rows under the tracks. */
+/** A goal's controls opened from Spotlight: a track's effect, its panel, or one of the mixer's strips or buttons (Song reverb, Whole mix, Compare...). */
 const MIX_ROWS: Record<string, { title: string; open: LayersTarget }> = {
   songReverb: { title: 'Song reverb', open: { kind: 'songReverb' } },
   songEcho: { title: 'Song echo', open: { kind: 'songEcho' } },

@@ -1,7 +1,7 @@
-import { parseReverbSpace, REVERB_LABEL, reverbShape, reverbSpaceOf, type ReverbShape } from './effects';
+import { parseReverbSpace, reverbShape, reverbSpaceOf, type ReverbShape } from './effects';
 import { sendHeard } from './lines';
 import type { Song, SongReverb, Track } from './types';
-import { nativeSongEcho, type NativeSongEcho } from './songEcho';
+import { nativeSongEcho, parseReturnLevel, type NativeSongEcho } from './songEcho';
 
 /**
  * The song reverb: one reverb every track can send some of itself to (`Track.songReverbSend`), so the
@@ -26,7 +26,19 @@ export function songReverbOf(song: Pick<Song, 'songReverb'>): SongReverb {
  */
 export function parseSongReverb(raw: unknown): SongReverb | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
-  return { on: (raw as Record<string, unknown>).on !== false, ...parseReverbSpace(raw, DEFAULT_SONG_REVERB) };
+  const r = raw as Record<string, unknown>;
+  return { on: r.on !== false, ...parseReverbSpace(raw, DEFAULT_SONG_REVERB), ...parseReturnLevel(r.level) };
+}
+
+/** How loud the song reverb comes back into the mix, 0 to 1. */
+export function songReverbLevelOf(song: Pick<Song, 'songReverb'>): number {
+  return parseReturnLevel(song.songReverb?.level).level ?? 1;
+}
+
+/** The song reverb with its level set: 0 dB leaves `level` out, as a song never turned down has it. */
+export function songReverbWithLevel(song: Pick<Song, 'songReverb'>, level: number): SongReverb {
+  const { level: _old, ...rest } = songReverbOf(song);
+  return { ...rest, ...parseReturnLevel(level) };
 }
 
 /** How much of a track goes to the song reverb, 0 to 1. */
@@ -58,17 +70,13 @@ export function songReverbHeard(song: Pick<Song, 'tracks' | 'songReverb'>): bool
  */
 export interface NativeSongReverb extends ReverbShape, NativeSongEcho {
   on: boolean;
+  /** How loud the reverb comes back into the mix, 0 to 1. */
+  level: number;
 }
 
 export function nativeSongReverb(song: Pick<Song, 'tracks' | 'songReverb'> & Partial<Pick<Song, 'songEcho' | 'bpm'>>): NativeSongReverb {
-  return { on: songReverbHeard(song), ...reverbShape(songReverbOf(song)), ...nativeSongEcho(song) };
+  return { on: songReverbHeard(song), level: songReverbLevelOf(song), ...reverbShape(songReverbOf(song)), ...nativeSongEcho(song) };
 }
 
 /** The song reverb and echo off: for a mix with no song around it (one take, the click, a dry stem). */
-export const NO_SONG_REVERB: NativeSongReverb = { on: false, ...reverbShape(DEFAULT_SONG_REVERB), ...nativeSongEcho({ tracks: [] }) };
-
-/** What the song reverb's row on Layers says: Off while it's turned off, else its kind, or that nothing is sent to it yet. */
-export function songReverbSummary(song: Pick<Song, 'tracks' | 'songReverb'>): string {
-  if (!songReverbOf(song).on) return 'Off';
-  return songReverbUsed(song) ? REVERB_LABEL[songReverbOf(song).kind] : 'No tracks sent to it';
-}
+export const NO_SONG_REVERB: NativeSongReverb = { on: false, level: 1, ...reverbShape(DEFAULT_SONG_REVERB), ...nativeSongEcho({ tracks: [] }) };

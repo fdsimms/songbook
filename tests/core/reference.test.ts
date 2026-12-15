@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  compareSummary,
   compareTrack,
   compareTracks,
   comparedSound,
@@ -200,5 +201,12 @@ describe('roughPitch', () => {
     expect(roughPitch(302.4)).toBe(300);
     expect(roughPitch(8613)).toBe(8500);
     expect(roughPitch(12190)).toBe(12000);
+  });
+});
+
+describe('compareSummary', () => {
+  it('names the reference compared with, or says there is none', () => {
+    expect(compareSummary(song, null)).toBe(`With ${song.tracks[2].name}`);
+    expect(compareSummary({ tracks: song.tracks.filter((t) => !t.reference) }, null)).toBe('No reference yet');
   });
 });

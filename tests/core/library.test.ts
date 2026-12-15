@@ -229,6 +229,10 @@ describe('parseSettings', () => {
     expect(parseSettings(JSON.stringify({})).trackPanel).toBe('simple');
     expect(parseSettings(JSON.stringify({ trackPanel: 'everything' })).trackPanel).toBe('everything');
     expect(parseSettings(JSON.stringify({ trackPanel: 'all' })).trackPanel).toBe('simple');
+    // The Tracks tab opens on the timeline until the mixer is picked, and stays on whichever was left.
+    expect(parseSettings(JSON.stringify({})).tracksView).toBe('timeline');
+    expect(parseSettings(JSON.stringify({ tracksView: 'mixer' })).tracksView).toBe('mixer');
+    expect(parseSettings(JSON.stringify({ tracksView: 'desk' })).tracksView).toBe('timeline');
   });
 
   it("keeps the size a panel's handle left it at, and starts at its usual size", () => {

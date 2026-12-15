@@ -7,9 +7,10 @@ import {
   parseSend,
   parseSongReverb,
   sendOf,
+  songReverbLevelOf,
   songReverbOf,
   songReverbHeard,
-  songReverbSummary,
+  songReverbWithLevel,
   songReverbUsed,
 } from '../../src/core/songReverb';
 import { editSong, editTrack, newSong, newTrack, parseSong, serializeSong } from '../../src/core/song';
@@ -42,11 +43,6 @@ describe('the song reverb', () => {
     expect(NO_SONG_REVERB.echoOn).toBe(false);
   });
 
-  it('says what it is on Layers, or that nothing is sent to it', () => {
-    expect(songReverbSummary(withTracks([0.2]))).toBe('Hall');
-    expect(songReverbSummary({ ...withTracks([0.2]), songReverb: { on: true, ...reverbSpaceOf('plate') } })).toBe('Plate');
-    expect(songReverbSummary(withTracks([undefined]))).toBe('No tracks sent to it');
-  });
 
   it('reads a send between 0 and 1, and none as absent', () => {
     expect(sendOf({})).toBe(0);
@@ -67,11 +63,9 @@ describe('the song reverb', () => {
 describe('the song reverb turned off', () => {
   const sent = (on: boolean): Song => ({ ...withTracks([0.4]), songReverb: { on, ...reverbSpaceOf('plate'), length: 3.1 } });
 
-  it('is silent in the mix, and its row says Off', () => {
+  it('is silent in the mix', () => {
     expect(songReverbHeard(sent(false))).toBe(false);
     expect(nativeSongReverb(sent(false)).on).toBe(false);
-    expect(songReverbSummary(sent(false))).toBe('Off');
-    expect(songReverbSummary({ ...withTracks([undefined]), songReverb: { ...DEFAULT_SONG_REVERB, on: false } })).toBe('Off');
   });
 
   it('keeps its space and every send, and turned back on sounds as it did', () => {
@@ -81,7 +75,6 @@ describe('the song reverb turned off', () => {
     expect(parseSong(serializeSong(off)).songReverb).toEqual(off.songReverb);
     const back = editSong(off, { songReverb: { ...songReverbOf(off), on: true } }, now);
     expect(nativeSongReverb(back)).toEqual(nativeSongReverb(sent(true)));
-    expect(songReverbSummary(back)).toBe('Plate');
   });
 
   it('is on when the song file was saved before it could be turned off', () => {
@@ -108,3 +101,26 @@ describe('a song with a song reverb', () => {
     expect('songReverb' in parseSong(serializeSong(s))).toBe(false);
   });
 });
+
+describe("the song reverb's volume", () => {
+  it('is 0 dB until turned down, and a file without one reads as before', () => {
+    expect(songReverbLevelOf({})).toBe(1);
+    expect(parseSongReverb({ ...reverbSpaceOf('room'), level: 0.3 })).toEqual({ on: true, ...reverbSpaceOf('room'), level: 0.3 });
+    expect(parseSongReverb({ ...reverbSpaceOf('room'), level: 1 })).toEqual({ on: true, ...reverbSpaceOf('room') });
+    expect(parseSongReverb({ ...reverbSpaceOf('room'), level: 2 })).toEqual({ on: true, ...reverbSpaceOf('room') });
+  });
+  it('leaves the space and the switch alone, and is left out at 0 dB', () => {
+    const s = { songReverb: { on: false, ...reverbSpaceOf('room'), level: 0.4 } };
+    expect(songReverbWithLevel(s, 1)).toEqual({ on: false, ...reverbSpaceOf('room') });
+    expect(songReverbWithLevel({}, 0.5)).toEqual({ ...DEFAULT_SONG_REVERB, level: 0.5 });
+  });
+  it('goes to the engine, and is saved with the song', () => {
+    let s = withTracks([0.3]);
+    expect(nativeSongReverb(s).level).toBe(1);
+    expect(NO_SONG_REVERB).toMatchObject({ level: 1, echoLevel: 1 });
+    s = editSong(s, { songReverb: songReverbWithLevel(s, 0.5) }, now);
+    expect(nativeSongReverb(s).level).toBe(0.5);
+    expect(parseSong(serializeSong(s)).songReverb).toEqual({ ...DEFAULT_SONG_REVERB, level: 0.5 });
+  });
+});
+

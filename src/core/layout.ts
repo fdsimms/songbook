@@ -177,7 +177,7 @@ export const LYRICS_SIDEBAR_W = 340;
 export type PanelSize = { bottom: number | null; right: number | null };
 
 /**
- * Where a track's, clip's or mix row's panel goes: under the timeline, which stays in view above it. In a
+ * Where a track's, clip's or mixer strip's panel goes: under the timeline, which stays in view above it. In a
  * roomy window with the inspector shown (`Settings.deskInspector`) it is the inspector at the right, as
  * in a desktop DAW; with the inspector hidden it takes the bottom. On a phone turned sideways it sits at
  * the right, so the timeline keeps its whole height. `pane` is the Tracks pane's own size, transport included.

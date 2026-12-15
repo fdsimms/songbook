@@ -359,11 +359,15 @@ export interface SongEcho {
   repeats: number;
   /** 0 (darker) to 1 (brighter). */
   tone: number;
+  /** How loud the echoes come back into the mix, 0 to 1 (0 dB). Absent is 0 dB. */
+  level?: number;
 }
 
 /** The reverb every track can send to (`Track.songReverbSend`): a space, and `on`, which silences it while keeping the space and each track's send. */
 export interface SongReverb extends ReverbSpace {
   on: boolean;
+  /** How loud the reverb comes back into the mix, 0 to 1 (0 dB). Absent is 0 dB. */
+  level?: number;
 }
 
 export type ReverbKind = 'room' | 'hall' | 'plate' | 'cathedral';
@@ -410,6 +414,7 @@ export interface ReverbSpace {
   wait: number;
   tone: number;
 }
+
 
 /** Each effect keeps its settings while off, so turning it back on brings back what was set. */
 export interface TrackEffects {
@@ -744,6 +749,8 @@ export interface Settings {
   appearance: AppearanceSettings;
   /** How much of a track's panel on Layers is shown, as it was last left (src/core/trackPanel.ts). */
   trackPanel: TrackPanelView;
+  /** What the Tracks tab shows, as it was last left: the timeline, or the mixer (src/core/mixer.ts). */
+  tracksView: 'timeline' | 'mixer';
   /** Where the handle of a panel on Tracks (a track's, a clip's) left it, under the timeline and beside it (src/core/layout.ts `sheetPlacement`). */
   panelSize: PanelSize;
   /** Look up and play a cover's original on Apple Music. Off sends nothing to Apple (src/core/original.ts). */

@@ -1,5 +1,4 @@
-import { beatUnitOf } from './timeSignature';
-import { ECHO_BEATS, echoFeedback, echoTime, echoTimeLabel } from './effects';
+import { ECHO_BEATS, echoFeedback, echoTime } from './effects';
 import { echoSendHeard } from './lines';
 import type { Song, SongEcho, Track } from './types';
 
@@ -35,7 +34,28 @@ export function parseSongEcho(raw: unknown): SongEcho | undefined {
     beats: ECHO_BEATS.includes(r.beats as number) ? (r.beats as number) : d.beats,
     repeats: unit(r.repeats, d.repeats),
     tone: unit(r.tone, d.tone),
+    ...parseReturnLevel(r.level),
   };
+}
+
+/**
+ * How loud a song reverb or song echo comes back into the mix, as read from a song file: absent at 0 dB,
+ * so a song nobody turned down reads and saves as it always did.
+ */
+export function parseReturnLevel(raw: unknown): { level?: number } {
+  const v = unit(raw, 1);
+  return v < 1 ? { level: v } : {};
+}
+
+/** How loud the song echo comes back into the mix, 0 to 1. */
+export function songEchoLevelOf(song: Pick<Song, 'songEcho'>): number {
+  return unit(song.songEcho?.level, 1);
+}
+
+/** The song echo with its level set: 0 dB leaves `level` out, as a song never turned down has it. */
+export function songEchoWithLevel(song: Pick<Song, 'songEcho'>, level: number): SongEcho {
+  const { level: _old, ...rest } = songEchoOf(song);
+  return { ...rest, ...parseReturnLevel(level) };
 }
 
 /** How much of a track goes to the song echo, 0 to 1. */
@@ -74,6 +94,8 @@ export interface NativeSongEcho {
   echoFeedback: number;
   /** Where the echoes' top end starts to go, in Hz. */
   echoLowPass: number;
+  /** How loud the echoes come back into the mix, 0 to 1. */
+  echoLevel: number;
 }
 
 export function nativeSongEcho(song: Pick<Song, 'tracks'> & Partial<Pick<Song, 'songEcho' | 'bpm'>>): NativeSongEcho {
@@ -83,12 +105,6 @@ export function nativeSongEcho(song: Pick<Song, 'tracks'> & Partial<Pick<Song, '
     echoTime: Math.round(echoTime(e.beats, song.bpm ?? null) * 1000) / 1000,
     echoFeedback: echoFeedback(e.repeats),
     echoLowPass: echoLowPass(e.tone),
+    echoLevel: songEchoLevelOf(song),
   };
-}
-
-/** What the song echo's row on Layers says: Off while it's turned off, else the time between its echoes, or that nothing is sent to it yet. */
-export function songEchoSummary(song: Pick<Song, 'tracks' | 'songEcho' | 'bpm' | 'beatsPerBar' | 'beatUnit'>): string {
-  if (!songEchoOf(song).on) return 'Off';
-  if (!songEchoUsed(song)) return 'No tracks sent to it';
-  return echoTimeLabel(songEchoOf(song).beats, song.bpm, beatUnitOf(song));
 }

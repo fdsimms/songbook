@@ -6,61 +6,16 @@ import { tracksTuning } from '../../core/tune';
 import type { MixVersion, Song, Track } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { useTuneStatus } from '../../state/useTune';
-import { Body, Button, Card, Field, Icon, IconButton, PanelHeader } from '../kit';
+import { Body, Button, Card, Field, IconButton, PanelHeader } from '../kit';
 import { size, space, useColors, weight } from '../theme';
-import { SONG_REVERB_H } from './SongReverbPanel';
-import { MixLaneCell } from './MixLaneCell';
 
 /**
- * Mix versions (src/core/mixVersions.ts): the mix kept under names, a row on the Layers tab beside
- * Whole mix and Compare. Its panel lists them; a tap switches to one, so switching while the song
+ * Mix versions (src/core/mixVersions.ts): the mix kept under names, a button above the mixer's strips
+ * beside Compare (Mixer.tsx). Its panel lists them; a tap switches to one, so switching while the song
  * plays is how two are compared. Save changes keeps the mix playing now in the current version, and Revert to saved puts the saved one back.
  * A track whose pitch correction a switch changed is tuned again in the background (src/state/useTune.ts),
  * and the panel says so until it's done, so two versions aren't compared before one sounds as it should.
  */
-
-/** Its row beside the track headers. */
-export function MixVersionsHeader({ selected, onPress }: { selected: boolean; onPress: () => void }) {
-  const c = useColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Mix versions"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={{
-        height: SONG_REVERB_H,
-        borderBottomWidth: 1,
-        borderBottomColor: c.border,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.xs,
-        paddingHorizontal: space.sm,
-        backgroundColor: selected ? c.fill : c.accentSoft,
-      }}
-    >
-      <Icon name="square.on.square" size={14} color={c.accent} fallback="◧" />
-      <Text numberOfLines={2} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
-        Mix versions
-      </Text>
-    </Pressable>
-  );
-}
-
-/** Its lane on the timeline: the version playing, or that none is saved; a tap opens the panel too. */
-export function MixVersionsLane({ song, width, selected, onPress }: { song: Song; width: number; selected: boolean; onPress: () => void }) {
-  const c = useColors();
-  const current = currentMixVersion(song);
-  const count = mixVersionsOf(song).length;
-  const text = current ? (mixChanged(song, current) ? `${current.name} (changed since saved)` : current.name) : count > 0 ? `${count} saved` : 'None saved';
-  return (
-    <MixLaneCell label="Mix versions" width={width} selected={selected} onPress={onPress}>
-      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small }}>
-        {text}
-      </Text>
-    </MixLaneCell>
-  );
-}
 
 export function MixVersionsPanel({ song, change, disabled, onDone }: { song: Song; change: Change; disabled: boolean; onDone: () => void }) {
   const versions = mixVersionsOf(song);

@@ -161,9 +161,11 @@ func wiringOrder(_ mix: [MixRecord]) -> [MixRecord] {
 /// The song reverb, from src/core/songReverb.ts `nativeSongReverb`: off when no track sends to it, and
 /// the shape of its space (src/core/effects.ts `reverbShape`). The song echo rides along (src/core/songEcho.ts
 /// `nativeSongEcho`): off when no track sends to it, the seconds between echoes, feedback in percent and
-/// where its top end goes, in Hz.
+/// where its top end goes, in Hz. `level` and `echoLevel` are how loud each comes back into the mix, 0 to 1
+/// (src/core/songReverb.ts `songReverbLevelOf`, src/core/songEcho.ts `songEchoLevelOf`).
 struct SongReverbRecord: Record {
   @Field var on: Bool = false
+  @Field var level: Double = 1
   @Field var decay: Double = 2.4
   @Field var decayHigh: Double = 1.2
   @Field var firstReflection: Double = 0.025
@@ -172,6 +174,7 @@ struct SongReverbRecord: Record {
   @Field var echoTime: Double = 0.375
   @Field var echoFeedback: Double = 28
   @Field var echoLowPass: Double = 6000
+  @Field var echoLevel: Double = 1
 }
 
 /// Which microphone records and how (src/core/recordingInput.ts `nativeInputOptions`): its id ('' for the
@@ -408,11 +411,13 @@ final class SongReverbBus {
   func apply(_ r: SongReverbRecord) {
     // Off, nothing reaches it, and the reverb is bypassed so it costs nothing; bypassed, it would pass
     // the sends through dry, so the bus is silenced as well. The echo the same.
+    // The level is the bus's own volume, taken before the reverb, which is fully wet and adds no level of
+    // its own, so turning it down turns the whole return down. A mixer's volume stops at 1, hence 0 dB at most.
     reverb.bypass = !r.on
-    bus.outputVolume = r.on ? 1 : 0
+    bus.outputVolume = r.on ? Float(max(0, min(1, r.level))) : 0
     Reverb2.set(reverb, mix: 100, decay: r.decay, decayHigh: r.decayHigh, first: r.firstReflection, last: r.lastReflection)
     echo.bypass = !r.echoOn
-    echoBus.outputVolume = r.echoOn ? 1 : 0
+    echoBus.outputVolume = r.echoOn ? Float(max(0, min(1, r.echoLevel))) : 0
     echo.wetDryMix = 100
     echo.delayTime = max(0, min(2, r.echoTime))
     echo.feedback = Float(max(0, min(95, r.echoFeedback)))

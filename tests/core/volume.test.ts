@@ -5,6 +5,8 @@ import {
   dbAtHeight,
   dbChangeLabel,
   faderOf,
+  returnFaderOf,
+  returnOfFader,
   LEAST_VOLUME_DB,
   lineDbAt,
   lineHeightOf,
@@ -156,3 +158,19 @@ describe('parseVolumeLine', () => {
     expect(parseVolumeLine(undefined)).toBeUndefined();
   });
 });
+
+describe("the song reverb's and echo's volume slider", () => {
+  it('runs from just above silent to 0 dB at the top', () => {
+    expect(returnFaderOf(1)).toBe(1);
+    expect(returnFaderOf(0)).toBe(0);
+    expect(returnFaderOf(fromDb(LEAST_VOLUME_DB / 2))).toBeCloseTo(0.5);
+    expect(returnOfFader(1)).toBe(1);
+    expect(returnOfFader(0)).toBe(0);
+    expect(toDb(returnOfFader(0.5))).toBeCloseTo(LEAST_VOLUME_DB / 2);
+  });
+  it('lands on 0 dB near the top, and goes back to where it was read from', () => {
+    expect(returnOfFader(0.995)).toBe(1);
+    for (const db of [-3, -12, -24]) expect(toDb(returnOfFader(returnFaderOf(fromDb(db))))).toBeCloseTo(db, 1);
+  });
+});
+

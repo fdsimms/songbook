@@ -53,13 +53,10 @@ export function wholeMixUsed(song: Pick<Song, 'wholeMix'>): boolean {
   return m.eq.on || m.saturation.on || m.glue.on || m.width.on;
 }
 
-/** What the Whole mix row on Layers says: what's on ("EQ, Glue and Stereo width on"), or that nothing is. */
-export function wholeMixSummary(song: Pick<Song, 'wholeMix'>): string {
+/** What's on the whole mix, by the names its panel gives them, in the order they play. */
+export function wholeMixOn(song: Pick<Song, 'wholeMix'>): string[] {
   const m = wholeMixOf(song);
-  const on = [m.eq.on && 'EQ', m.saturation.on && 'Saturation', m.glue.on && 'Glue', m.width.on && 'Stereo width'].filter((n): n is string => !!n);
-  if (on.length === 0) return 'Nothing on the whole mix';
-  const names = on.length === 1 ? on[0] : `${on.slice(0, -1).join(', ')} and ${on[on.length - 1]}`;
-  return `${names} on`;
+  return [m.eq.on && 'EQ', m.saturation.on && 'Saturation', m.glue.on && 'Glue', m.width.on && 'Stereo width'].filter((n): n is string => !!n);
 }
 
 /** The numbers modules/song-audio's whole mix takes: EQ as a track's (`nativeEq`), Glue as Apple's dynamics processor (dB, seconds). */

@@ -7,11 +7,11 @@ import type { Song } from './types';
 
 /**
  * Spotlight inside the open song (src/core/spotlight.ts): its sections, takes, tracks and things to work
- * on, found by their names and words, and the song's own panels (Song details, the rows under the tracks)
+ * on, found by their names and words, and the song's own panels (Song details, the mixer's strips and buttons)
  * by their names and other words. Each says where it is (`SongTarget`); the song screen goes there.
  */
 
-/** What the Tracks tab opens: a track's or a section's panel, or one of the rows under the tracks. */
+/** What the Tracks tab opens: a track's or a section's panel, or one of the mixer's strips or buttons. */
 export type LayersTarget =
   | { kind: 'track'; id: string }
   /** One of a track's effects, alone in the panel under the timeline (src/core/effectSearch.ts). */

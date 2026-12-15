@@ -7,8 +7,9 @@ import {
   parseEchoSend,
   parseSongEcho,
   songEchoHeard,
+  songEchoLevelOf,
   songEchoOf,
-  songEchoSummary,
+  songEchoWithLevel,
   songEchoUsed,
 } from '../../src/core/songEcho';
 import { nativeSongReverb } from '../../src/core/songReverb';
@@ -51,8 +52,6 @@ describe('the song echo', () => {
   it('is heard only when a track sends to it', () => {
     expect(songEchoUsed(song([track()]))).toBe(false);
     expect(songEchoUsed(song([track({ songEchoSend: 0.2 })]))).toBe(true);
-    expect(songEchoSummary(song([track()]))).toBe('No tracks sent to it');
-    expect(songEchoSummary(song([track({ songEchoSend: 0.2 })]))).not.toBe('No tracks sent to it');
   });
   it('goes from a dark tone to a bright one', () => {
     expect(echoLowPass(0)).toBe(2000);
@@ -62,7 +61,7 @@ describe('the song echo', () => {
   });
   it('hands the engine its time in seconds at the song tempo, beside the song reverb', () => {
     const s = song([track({ songEchoSend: 0.4 })], { songEcho: { on: true, beats: 1, repeats: 0, tone: 0 } });
-    expect(nativeSongEcho(s)).toEqual({ echoOn: true, echoTime: 0.5, echoFeedback: 0, echoLowPass: 2000 });
+    expect(nativeSongEcho(s)).toEqual({ echoOn: true, echoTime: 0.5, echoFeedback: 0, echoLowPass: 2000, echoLevel: 1 });
     expect(nativeSongReverb(s)).toMatchObject({ echoOn: true, echoTime: 0.5 });
     expect(nativeSongEcho(song([track()])).echoOn).toBe(false);
   });
@@ -86,11 +85,10 @@ describe('the song echo', () => {
 describe('the song echo turned off', () => {
   const sent = (on: boolean) => song([track({ songEchoSend: 0.4 })], { songEcho: { on, beats: 0.5, repeats: 0.6, tone: 0.2 } });
 
-  it('is silent in the mix, and its row says Off', () => {
+  it('is silent in the mix', () => {
     expect(songEchoHeard(sent(false))).toBe(false);
     expect(nativeSongEcho(sent(false)).echoOn).toBe(false);
     expect(nativeSongReverb(sent(false)).echoOn).toBe(false);
-    expect(songEchoSummary(sent(false))).toBe('Off');
   });
 
   it('keeps its time, repeats, tone and every send, and turned back on sounds as it did', () => {
@@ -100,7 +98,6 @@ describe('the song echo turned off', () => {
     expect(parseSong(JSON.stringify(off)).songEcho).toEqual(off.songEcho);
     const back = editSong(off, { songEcho: { ...songEchoOf(off), on: true } }, now);
     expect(nativeSongEcho(back)).toEqual(nativeSongEcho(sent(true)));
-    expect(songEchoSummary(back)).toBe(songEchoSummary(sent(true)));
   });
 
   it('is on when the song file was saved before it could be turned off', () => {
@@ -108,5 +105,29 @@ describe('the song echo turned off', () => {
     expect(parseSongEcho({ on: 0 })!.on).toBe(true);
     expect(parseSongEcho({ on: false })!.on).toBe(false);
     expect(songEchoOf({}).on).toBe(true);
+  });
+});
+
+describe("the song echo's volume", () => {
+  it('is 0 dB until turned down, and a file without one reads as before', () => {
+    expect(songEchoLevelOf({})).toBe(1);
+    expect(parseSongEcho({ beats: 1, repeats: 0.2, tone: 0.5 })).toEqual({ on: true, beats: 1, repeats: 0.2, tone: 0.5 });
+    expect(parseSongEcho({ beats: 1, repeats: 0.2, tone: 0.5, level: 0.5 })).toEqual({ on: true, beats: 1, repeats: 0.2, tone: 0.5, level: 0.5 });
+    // Past 0 dB, or not a number: 0 dB, left out.
+    expect(parseSongEcho({ beats: 1, repeats: 0.2, tone: 0.5, level: 3 })).toEqual({ on: true, beats: 1, repeats: 0.2, tone: 0.5 });
+    expect(parseSongEcho({ beats: 1, repeats: 0.2, tone: 0.5, level: 'loud' })).toEqual({ on: true, beats: 1, repeats: 0.2, tone: 0.5 });
+    expect(parseSongEcho({ beats: 1, repeats: 0.2, tone: 0.5, level: -1 })).toEqual({ on: true, beats: 1, repeats: 0.2, tone: 0.5, level: 0 });
+  });
+  it('is set without touching the rest, and 0 dB leaves it out', () => {
+    const s = song([track({ songEchoSend: 0.4 })], { songEcho: { on: true, beats: 1, repeats: 0.2, tone: 0.5 } });
+    const down = songEchoWithLevel(s, 0.25);
+    expect(down).toEqual({ on: true, beats: 1, repeats: 0.2, tone: 0.5, level: 0.25 });
+    expect(songEchoWithLevel({ songEcho: down }, 1)).toEqual({ on: true, beats: 1, repeats: 0.2, tone: 0.5 });
+    expect(songEchoWithLevel({}, 0.5)).toEqual({ ...DEFAULT_SONG_ECHO, level: 0.5 });
+  });
+  it('goes to the engine', () => {
+    const s = song([track({ songEchoSend: 0.4 })], { songEcho: { on: true, beats: 1, repeats: 0, tone: 0, level: 0.5 } });
+    expect(nativeSongEcho(s).echoLevel).toBe(0.5);
+    expect(nativeSongReverb(s)).toMatchObject({ echoLevel: 0.5, level: 1 });
   });
 });

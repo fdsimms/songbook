@@ -28,27 +28,78 @@ function Readout({ text }: { text: string }) {
 }
 
 /**
- * A track's volume as a vertical fader in its header, the same volume the track panel's slider sets
- * (src/core/volume.ts), with how loud the track is playing filling the groove behind it. A drag sets it,
- * with its dB beside the finger, and a double tap puts it back to 0 dB. While a volume line is on, the line
- * sets it and the fader waits.
+ * A track's volume as a vertical fader in its header and on its mixer strip, the same volume the track
+ * panel's slider sets (src/core/volume.ts), with how loud the track is playing filling the groove behind it.
+ * A drag sets it, with its dB beside the finger, and a double tap puts it back to 0 dB. While a volume line
+ * is on, the line sets it and the fader waits.
  */
 export function TrackFader({ track, color, height, selected, edit }: { track: Track; color: string; height: number; selected: boolean; edit: (changes: { volume: number }) => void }) {
-  const c = useColors();
   const meter = useTrackMeter(track.id);
-  const hold = useScrollHold('down');
-  const follows = lineIsOn(track, 'volume');
-  const [fader, setFader] = useState(faderOf(track.volume));
-  useEffect(() => setFader(faderOf(track.volume)), [track.volume]);
+  return (
+    <LevelFader
+      label={`${track.name} volume`}
+      position={faderOf(track.volume)}
+      zero={faderOf(1)}
+      shown={(p) => volumeLabel(volumeOfFader(p))}
+      onDone={(p) => edit({ volume: volumeOfFader(p) })}
+      follows={lineIsOn(track, 'volume')}
+      meter={meter ? meterFill(meter.level) : 0}
+      color={color}
+      height={height}
+      selected={selected}
+    />
+  );
+}
+
+/**
+ * A vertical fader: `position` 0 (bottom) to 1 (top), a line at `zero` (0 dB) and `meter` filling the
+ * groove behind it. A drag sets it, with `shown` beside the finger, and a double tap puts it back to `zero`.
+ * `follows`: something else (a line over the song) sets it for now, so it's faded and doesn't move.
+ * While a finger is on it, it holds the page and the timeline or mixer still (ScrollHold.tsx), whichever way
+ * they scroll, so neither takes the drag over.
+ */
+export function LevelFader({
+  label,
+  position,
+  zero,
+  shown,
+  onDone,
+  follows,
+  meter,
+  color,
+  height,
+  selected,
+}: {
+  label: string;
+  position: number;
+  zero: number;
+  shown: (position: number) => string;
+  onDone: (position: number) => void;
+  follows: boolean;
+  /** How full the groove is, 0 to 1 (`meterFill`); 0 while nothing plays. */
+  meter: number;
+  color: string;
+  height: number;
+  selected: boolean;
+}) {
+  const c = useColors();
+  const holdDown = useScrollHold('down');
+  const holdAcross = useScrollHold('across');
+  const [fader, setFader] = useState(position);
+  useEffect(() => setFader(position), [position]);
   const [dragging, setDragging] = useState(false);
   const [h, setH] = useState(height);
-  const latest = useRef({ fader, h, edit, follows, volume: track.volume });
-  latest.current = { fader, h, edit, follows, volume: track.volume };
+  const latest = useRef({ fader, h, onDone, follows, position, zero });
+  latest.current = { fader, h, onDone, follows, position, zero };
   const start = useRef(0);
   const moved = useRef(false);
   const lastTap = useRef(0);
   const responder = useMemo(() => {
     const at = (y: number) => Math.min(1, Math.max(0, 1 - y / latest.current.h));
+    const hold = (held: boolean) => {
+      holdDown(held);
+      holdAcross(held);
+    };
     return PanResponder.create({
       onStartShouldSetPanResponder: () => !latest.current.follows,
       onMoveShouldSetPanResponder: () => !latest.current.follows,
@@ -68,45 +119,44 @@ export function TrackFader({ track, color, height, selected, edit }: { track: Tr
         hold(false);
         setDragging(false);
         if (moved.current) {
-          const v = volumeOfFader(Math.min(1, Math.max(0, start.current - g.dy / latest.current.h)));
-          setFader(faderOf(v));
-          latest.current.edit({ volume: v });
+          const p = Math.min(1, Math.max(0, start.current - g.dy / latest.current.h));
+          setFader(p);
+          latest.current.onDone(p);
           return;
         }
         const now = Date.now();
         if (now - lastTap.current < DOUBLE_TAP_MS) {
           lastTap.current = 0;
-          setFader(faderOf(1));
-          latest.current.edit({ volume: 1 });
+          setFader(latest.current.zero);
+          latest.current.onDone(latest.current.zero);
         } else lastTap.current = now;
       },
       onPanResponderTerminate: () => {
         hold(false);
         setDragging(false);
-        setFader(faderOf(latest.current.volume));
+        setFader(latest.current.position);
       },
     });
-  }, [hold]);
-  const level = meter ? meterFill(meter.level) : 0;
+  }, [holdDown, holdAcross]);
   return (
     <View
       accessibilityRole="adjustable"
-      accessibilityLabel={`${track.name} volume`}
-      accessibilityValue={{ text: follows ? 'Follows the line' : volumeLabel(volumeOfFader(fader)) }}
+      accessibilityLabel={label}
+      accessibilityValue={{ text: follows ? 'Follows the line' : shown(fader) }}
       accessibilityActions={follows ? [] : [{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => {
         if (follows) return;
         const v = Math.min(1, Math.max(0, fader + (e.nativeEvent.actionName === 'increment' ? 0.05 : -0.05)));
         setFader(v);
-        edit({ volume: volumeOfFader(v) });
+        onDone(v);
       }}
       onLayout={(e) => setH(Math.max(1, e.nativeEvent.layout.height))}
       style={{ width: 30, height, borderRadius: radius.sm - 2, backgroundColor: selected ? c.bg : c.fill, opacity: follows ? 0.4 : 1 }}
       {...responder.panHandlers}
     >
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${level * 100}%`, backgroundColor: color, opacity: 0.55 }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${meter * 100}%`, backgroundColor: color, opacity: 0.55 }} />
       {/* 0 dB. */}
-      <View pointerEvents="none" style={{ position: 'absolute', left: 4, right: 4, bottom: `${faderOf(1) * 100}%`, height: 1, backgroundColor: c.inkFaint }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: 4, right: 4, bottom: `${zero * 100}%`, height: 1, backgroundColor: c.inkFaint }} />
       <View
         pointerEvents="none"
         style={{ position: 'absolute', left: -3, right: -3, bottom: `${fader * 100}%`, marginBottom: -5, height: 10, borderRadius: 3, backgroundColor: c.bg, borderWidth: 1.5, borderColor: c.ink }}
@@ -115,7 +165,7 @@ export function TrackFader({ track, color, height, selected, edit }: { track: Tr
       {dragging ? (
         // A width of its own: the fader is 30 wide, so a bubble sized by its parent would have no room and truncate its text.
         <View pointerEvents="none" style={{ position: 'absolute', right: 38, width: 2 * READOUT_HALF_WIDTH, alignItems: 'flex-end', bottom: Math.min(h - READOUT_HEIGHT + 8, Math.max(-8, fader * h - READOUT_HEIGHT / 2)) }}>
-          <Readout text={volumeLabel(volumeOfFader(fader))} />
+          <Readout text={shown(fader)} />
         </View>
       ) : null}
     </View>

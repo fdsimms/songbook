@@ -41,6 +41,22 @@ export function volumeOfFader(position: number): number {
   return Math.abs(db) < SNAP_DB ? 1 : fromDb(db);
 }
 
+/**
+ * The song reverb's or song echo's volume as a slider position (src/core/songReverb.ts `songReverbLevelOf`):
+ * as `faderOf`, from just above silent at 0, but with 0 dB at the top, which a return can't go past.
+ */
+export function returnFaderOf(gain: number): number {
+  if (!(gain > 0)) return 0;
+  return clamp((toDb(gain) - LEAST_VOLUME_DB) / -LEAST_VOLUME_DB, 0, 1);
+}
+
+/** The return's volume at a slider position (`returnFaderOf` the other way), landing on 0 dB near the top. */
+export function returnOfFader(position: number): number {
+  if (!(position > 0)) return 0;
+  const db = Math.round(LEAST_VOLUME_DB * (1 - clamp(position, 0, 1)) * 10) / 10;
+  return Math.abs(db) < SNAP_DB ? 1 : fromDb(db);
+}
+
 /** A change in dB as the screens show it: "+3.0 dB", "0.0 dB", "−6.0 dB". */
 export function dbChangeLabel(db: number): string {
   const text = dbLabel(db);

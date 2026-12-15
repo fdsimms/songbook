@@ -26,8 +26,8 @@ import { groupOf, layerRows, membersOf } from '../../src/core/groups';
 import { EFFECT_LINE_KINDS, LINE_NAME, effectLineHeard, lineIsOn, lineOf, lineValueLabel, panLabel, sendLabel, type LineKind } from '../../src/core/lines';
 import { currentMixVersion, mixChanged, mixVersionsOf } from '../../src/core/mixVersions';
 import { pluginsOf } from '../../src/core/plugins';
-import { songEchoOf, songEchoUsed } from '../../src/core/songEcho';
-import { songReverbOf, songReverbUsed } from '../../src/core/songReverb';
+import { songEchoLevelOf, songEchoOf, songEchoUsed } from '../../src/core/songEcho';
+import { songReverbLevelOf, songReverbOf, songReverbUsed } from '../../src/core/songReverb';
 import { beatUnitOf, signatureLabel } from '../../src/core/timeSignature';
 import { AMOUNT_LABELS, SPEED_LABELS, STRENGTH_LABELS, scaleName } from '../../src/core/tune';
 import { songLength } from '../../src/core/timeline';
@@ -201,8 +201,8 @@ export function describeMix(song: Song) {
       tracksPlaying: song.tracks.filter((t) => !t.isGroup && t.clips.some((c) => c.start < x.end && c.start + c.length > x.start)).map((t) => t.name),
     })),
     // Turned off, it's silent, but its settings and every track's send stay to come back when it's turned on.
-    songReverb: busOf(reverb.on, songReverbUsed(song), { space: REVERB_LABEL[reverb.kind], length: reverbLengthLabel(reverb.length), wait: reverbWaitLabel(reverb.wait), tone: reverbToneLabel(reverb.tone) }),
-    songEcho: busOf(echo.on, songEchoUsed(song), { time: echoTimeLabel(echo.beats, song.bpm, beatUnitOf(song)), repeats: pct(echo.repeats), tone: reverbToneLabel(echo.tone) }),
+    songReverb: busOf(reverb.on, songReverbUsed(song), { space: REVERB_LABEL[reverb.kind], length: reverbLengthLabel(reverb.length), wait: reverbWaitLabel(reverb.wait), tone: reverbToneLabel(reverb.tone), volume: volumeLabel(songReverbLevelOf(song)) }),
+    songEcho: busOf(echo.on, songEchoUsed(song), { time: echoTimeLabel(echo.beats, song.bpm, beatUnitOf(song)), repeats: pct(echo.repeats), tone: reverbToneLabel(echo.tone), volume: volumeLabel(songEchoLevelOf(song)) }),
     wholeMix: {
       ...(whole?.eq.on ? { eq: eqOf(whole.eq) } : {}),
       ...(whole?.saturation.on ? { saturation: { amount: pct(whole.saturation.amount) } } : {}),

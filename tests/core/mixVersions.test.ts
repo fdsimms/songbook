@@ -7,6 +7,7 @@ import {
   currentMixVersion,
   deleteMixVersion,
   mixChanged,
+  mixVersionsSummary,
   nextMixName,
   parseMixVersions,
   renameMixVersion,
@@ -18,6 +19,8 @@ import {
 } from '../../src/core/mixVersions';
 import { placeTuned, tracksTuning, tuneStart, tuneWork, tunedFile, withStrength } from '../../src/core/tune';
 import { MOST_VOLUME } from '../../src/core/volume';
+import { songReverbLevelOf, songReverbWithLevel } from '../../src/core/songReverb';
+import { songEchoLevelOf, songEchoWithLevel } from '../../src/core/songEcho';
 import { addTake, addTrack, editSong, editTrack, newSong, newTrack, parseSong, serializeSong } from '../../src/core/song';
 import type { Song, TakeNotes, TrackTune } from '../../src/core/types';
 
@@ -103,6 +106,12 @@ describe('changed since saved', () => {
     expect(mixChanged(editTrack(s, 'gtr', { pan: 0.5 }, T1), v)).toBe(true);
     expect(mixChanged(addTrack(s, newTrack('Bass', T1), T1), v)).toBe(true);
     expect(mixChanged(editSong(s, { wholeMix: { eq: DEFAULT_EFFECTS.eq, saturation: DEFAULT_EFFECTS.saturation, glue: { on: true, amount: 0.5 }, width: DEFAULT_EFFECTS.width } }, T1), v)).toBe(true);
+    // The song reverb's and echo's volumes are part of the mix, and switching back brings them back.
+    const quieter = editSong(editSong(s, { songReverb: songReverbWithLevel(s, 0.5) }, T1), { songEcho: songEchoWithLevel(s, 0.25) }, T1);
+    expect(mixChanged(quieter, v)).toBe(true);
+    const back = switchMixVersion(quieter, v.id, T2);
+    expect(songReverbLevelOf(back)).toBe(1);
+    expect(songEchoLevelOf(back)).toBe(1);
     // Solo is for listening, and a deleted track can't be heard.
     expect(mixChanged(editTrack(s, 'gtr', { solo: true }, T1), v)).toBe(false);
     expect(mixChanged({ ...s, tracks: s.tracks.filter((t) => t.id !== 'gtr') }, v)).toBe(false);
@@ -178,6 +187,16 @@ describe('plugin settings', () => {
     expect(await files.exists(lib.path(s.id, 'plugins/p1-old.aupreset'))).toBe(true);
     expect(await files.exists(lib.path(s.id, 'plugins/p1-new.aupreset'))).toBe(true);
     expect(await files.exists(lib.path(s.id, 'plugins/p1-stale.aupreset'))).toBe(false);
+  });
+});
+
+describe('mixVersionsSummary', () => {
+  it('names the version playing, says when it changed since saved, and counts them otherwise', () => {
+    expect(mixVersionsSummary(song())).toBe('None saved');
+    const saved = saveMixVersion(song(), 'First mix', T1);
+    expect(mixVersionsSummary(saved)).toBe('First mix');
+    expect(mixVersionsSummary(editTrack(saved, 'vox', { volume: 0.5 }, T2))).toBe('First mix (changed since saved)');
+    expect(mixVersionsSummary({ ...saved, mixVersion: undefined })).toBe('1 saved');
   });
 });
 
