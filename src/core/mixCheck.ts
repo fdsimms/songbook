@@ -86,6 +86,8 @@ export const MIX_CHECKS: readonly { kind: MixCheckKind; name: string }[] = [
 /** What a flagged check's button does: add a cut to a track's EQ and open it, open a track, or open Whole mix. */
 export type MixFix =
   | { kind: 'cut'; trackId: string; band: EqBand; label: string }
+  /** Several cuts at once, each on its own track: one change, so one undo. */
+  | { kind: 'cuts'; cuts: { trackId: string; band: EqBand }[]; label: string }
   | { kind: 'track'; trackId: string; label: string }
   | { kind: 'wholeMix'; label: string };
 
@@ -95,6 +97,8 @@ export interface MixCheckResult {
   flagged: boolean;
   /** What was found, in a sentence or two. */
   text: string;
+  /** For a result that is several findings at once: each with its own fix; `fix` then applies them all. */
+  items?: { text: string; fix: MixFix | null }[];
   fix: MixFix | null;
 }
 
@@ -233,20 +237,25 @@ export function withCut(track: Track, band: EqBand): TrackEffects {
 // ==== Ringing ====
 
 function ringingCheck(tracks: readonly TrackHeard[]): Omit<MixCheckResult, 'kind' | 'name'> {
-  let worst: { track: Track; at: number; by: number } | null = null;
+  const found: { track: Track; at: number; by: number }[] = [];
   for (const t of tracks) {
     const ring = ringingPitch(t.heard.spectrum);
     // A track whose EQ is full has no band left for a cut, so there is nothing to offer for it.
     const eq = effectsOf(t.track).eq;
     if (!ring || alreadyCut(eq, ring) || eq.bands.length >= EQ_MOST_BANDS) continue;
-    if (!worst || ring.by > worst.by) worst = { track: t.track, ...ring };
+    found.push({ track: t.track, ...ring });
   }
-  if (!worst) return passed('No track rings at one pitch.');
-  const band = cutFor(worst);
+  if (found.length === 0) return passed('No track rings at one pitch.');
+  found.sort((a, b) => b.by - a.by);
+  const describe = (f: (typeof found)[number]) => `${f.track.name} rings at ${pitchLabel(f.at)}. One pitch stands ${Math.round(f.by)} dB above the ones around it.`;
+  const cutOf = (f: (typeof found)[number]) => cutFix(f.track, cutFor(f));
+  if (found.length === 1) return { flagged: true, text: describe(found[0]), fix: cutOf(found[0]) };
+  const cuts = found.map((f) => ({ trackId: f.track.id, band: cutFor(f) }));
   return {
     flagged: true,
-    text: `${worst.track.name} rings at ${pitchLabel(worst.at)}. One pitch stands ${Math.round(worst.by)} dB above the ones around it.`,
-    fix: cutFix(worst.track, band),
+    text: `${found.length} tracks ring at one pitch.`,
+    items: found.map((f) => ({ text: describe(f), fix: cutOf(f) })),
+    fix: { kind: 'cuts', cuts, label: `Cut all ${found.length} tracks` },
   };
 }
 
