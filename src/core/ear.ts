@@ -1,5 +1,5 @@
 import { DEGREES, isMinorKey, keyTonic, letteredSections, parseLine, plainAccidentals } from './chords';
-import { FRAME, HIGHEST_NOTE, HOP, LOWEST_NOTE, OUTPUT_RATE, ANALYSIS_RATE, frameTime, playNotes } from './synth';
+import { FRAME, HIGHEST_NOTE, HOP, LOWEST_NOTE, OUTPUT_RATE, ANALYSIS_RATE, frameTime, playNotes, type SynthVoice } from './synth';
 import type { Song } from './types';
 
 /**
@@ -136,6 +136,8 @@ export interface Sound {
   tones: Tone[];
   /** Seconds, with room for the last note to fall away. */
   duration: number;
+  /** The synth voice it is played on: the soft voice when absent, as ear training plays. */
+  voice?: SynthVoice;
 }
 
 /** The tonic is put between F#3 and F4, so the notes above it sit where a voice does. */
@@ -504,9 +506,9 @@ export function toFrames(s: Sound): Float32Array[] {
   return out;
 }
 
-/** The sound played on the synth's soft voice (the nearest it has to a keyboard), as mono samples at `rate`. */
+/** The sound played on its voice (the soft voice, the nearest the synth has to a keyboard, unless it names one), as mono samples at `rate`. */
 export function* renderSound(s: Sound, rate = OUTPUT_RATE): Generator<number, Float32Array | null> {
-  return yield* playNotes(toFrames(s), 'soft', s.duration, rate);
+  return yield* playNotes(toFrames(s), s.voice ?? 'soft', s.duration, rate);
 }
 
 // ==== Progress ====

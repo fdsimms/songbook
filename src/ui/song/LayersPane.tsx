@@ -6,7 +6,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addSection, mixLoop, newSection } from '../../core/loop';
 import { narrowTracks, sheetPlacement, tracksChrome } from '../../core/layout';
 import { newDrumTrack } from '../../core/drums';
+import { keysName } from '../../core/noteEntry';
+import { newNoteTrack } from '../../core/noteTrack';
 import { DrumBeats } from './DrumBeats';
+import { NoteEntry } from './NoteEntry';
 import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
 import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
@@ -151,6 +154,14 @@ export function LayersPane({
     const track = newDrumTrack(song, new Date());
     change((s) => addTrack(s, track, new Date()), { now: true });
     setSelection({ kind: 'track', id: track.id });
+  }
+  // The note track whose notes are being entered (src/ui/song/NoteEntry.tsx).
+  const [noteEntry, setNoteEntry] = useState<string | null>(null);
+  function addKeys() {
+    const track = newNoteTrack(keysName(song), new Date());
+    change((s) => addTrack(s, track, new Date()), { now: true });
+    setSelection({ kind: 'track', id: track.id });
+    setNoteEntry(track.id);
   }
   const toggleNarrow = () => void updateSettings({ trackWidth: narrow ? 'wide' : 'narrow' });
 
@@ -392,7 +403,7 @@ export function LayersPane({
                 disabled={running}
               />
             ) : null}
-            {selectedTrack.notes ? <NoteVoice song={song} track={selectedTrack} change={change} disabled={running} /> : null}
+            {selectedTrack.notes ? <NoteVoice song={song} track={selectedTrack} change={change} disabled={running} onEdit={() => setNoteEntry(selectedTrack.id)} /> : null}
             <TrackPanel
               key={selectedTrack.id}
               song={song}
@@ -487,6 +498,7 @@ export function LayersPane({
                 onPress={addDrums}
               />
             )}
+            {chrome.oneRowToolbar ? null : <Button title="Add keys" icon="pianokeys" small disabled={running} onPress={addKeys} />}
             {song.bpm ? (
               <Button
                 title="Snap"
@@ -516,6 +528,7 @@ export function LayersPane({
                 diameter={34}
                 items={[
                   ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
+                  { title: 'Add keys', disabled: running, onPress: addKeys },
                   { title: narrow ? 'Show the full track controls' : 'Narrow the track controls', onPress: toggleNarrow },
                 ]}
               />
@@ -762,6 +775,7 @@ export function LayersPane({
         onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
         onRecord={startRecording}
       />
+      {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} /> : null}
     </View>
     </ScrollHoldContext.Provider>
   );
