@@ -3,7 +3,7 @@ import { COLUMN } from '../core/layout';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { nowPlayingStatus } from '../core/nowPlaying';
+import { nowPlayingStatus, seekTarget } from '../core/nowPlaying';
 import { runningJobs } from '../core/jobs';
 import { useJobs } from '../state/jobs';
 import { nowPlayingControls, useNowPlaying } from '../state/nowPlaying';
@@ -14,8 +14,8 @@ import { radius, size, space, tabular, useColors, useContentMax, weight } from '
 
 /**
  * A song still playing after its screen was closed (src/state/carried.ts): its tile, its title and how
- * far in it is, with Stop (and Play once paused from the lock screen). Tapping it opens the song, which
- * takes the playing back. Nothing shows while the song's own screen is the one playing.
+ * far in it is, with Back 15 (not while a section loops, which has no length to jump in), Pause or Play, and
+ * Stop. Tapping it opens the song, which takes the playing back. Nothing shows while the song's own screen is the one playing.
  */
 export function NowPlayingBar() {
   const c = useColors();
@@ -46,7 +46,17 @@ export function NowPlayingBar() {
           </Text>
         </View>
       </Pressable>
-      {info.playing ? null : <IconButton icon="play.fill" label="Play" color={c.onAccent} background={c.accent} onPress={() => void controls()?.play()} fallback="▶" />}
+      {info.skip > 0 ? (
+        <IconButton icon="gobackward.15" label="Back 15 seconds" background={c.fill} onPress={() => void controls()?.seek(seekTarget((controls()?.at() ?? 0) - info.skip, info.length))} fallback="↺" />
+      ) : null}
+      <IconButton
+        icon={info.playing ? 'pause.fill' : 'play.fill'}
+        label={info.playing ? 'Pause' : 'Play'}
+        color={c.onAccent}
+        background={c.accent}
+        onPress={() => void (info.playing ? controls()?.pause() : controls()?.play())}
+        fallback={info.playing ? '❚❚' : '▶'}
+      />
       <IconButton icon="stop.fill" label="Stop" color={c.onRecord} background={c.record} onPress={() => void controls()?.stop()} fallback="■" />
       {info.length > 0 ? (
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: c.fill }}>
