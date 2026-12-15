@@ -16,6 +16,17 @@ const BAR_STATUS = 22;
 /** Taller while the step buttons share that line, still the same whether it plays or stops. */
 const BAR_STATUS_STEPS = 34;
 
+/** What the song is doing that Back to the start can act on: playing the song itself (not a take on its own or the click). */
+export function songIsPlaying(transport: Transport): boolean {
+  return transport.mode === 'playing' && transport.playingTakeId === null && !transport.clicking;
+}
+
+/** Puts the playhead at 0, and starts the song again from there if it is playing. Anything else running leaves it alone. */
+export function backToStart(transport: Transport, loop: Section | null): void {
+  if (songIsPlaying(transport)) void transport.playSong(0, loop);
+  else transport.setPosition(0);
+}
+
 /**
  * The transport: back to the start, the clock, the metronome, Play and Record, and what a recording
  * goes onto. On Layers it also has the scrubber; on the Lyrics tab (`compact`) it's the same bar without
@@ -28,6 +39,7 @@ export function LayerTransport({
   armedName,
   loop,
   onEndLoop,
+  onBackToStart,
   metronome,
   onMetronome,
   onRecord,
@@ -39,6 +51,8 @@ export function LayerTransport({
   armedName: string;
   loop: Section | null;
   onEndLoop: () => void;
+  /** Called when Back to the start is tapped, to bring the screen's own scroll back to the start too. */
+  onBackToStart: () => void;
   metronome: boolean;
   onMetronome: () => void;
   onRecord: () => void;
@@ -68,7 +82,14 @@ export function LayerTransport({
             fallback="⚑"
           />
         ) : (
-          <IconButton icon="backward.end.fill" label="Back to the start" disabled={running} onPress={() => transport.setPosition(0)} fallback="⏮" />
+          <IconButton icon="backward.end.fill" label="Back to the start"
+            disabled={running && !songIsPlaying(transport)}
+            onPress={() => {
+              onBackToStart();
+              backToStart(transport, loop);
+            }}
+            fallback="⏮"
+          />
         )}
         <View style={{ flex: 1 }}>
           <Text style={{ color: recording ? c.record : c.ink, fontSize: 22, fontWeight: weight.semibold, ...tabular }}>
