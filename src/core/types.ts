@@ -18,6 +18,7 @@ import type { SongColorKey } from './songColor';
 import type { ChordView } from './chords';
 import type { MixFormat, MixLoudness, StemSound } from './mixdown';
 import type { SynthVoice } from './synth';
+import type { PanelSize } from './layout';
 
 export type SongStatus = 'idea' | 'writing' | 'demo' | 'done';
 
@@ -716,8 +717,8 @@ export interface Settings {
   appearance: AppearanceSettings;
   /** How much of a track's panel on Layers is shown, as it was last left (src/core/trackPanel.ts). */
   trackPanel: TrackPanelView;
-  /** A panel under the timeline (a track's, a clip's) dragged up by its handle to take all but the timeline's least height (src/core/layout.ts `sheetPlacement`). */
-  tallPanel: boolean;
+  /** Where the handle of a panel on Tracks (a track's, a clip's) left it, under the timeline and beside it (src/core/layout.ts `sheetPlacement`). */
+  panelSize: PanelSize;
   /** Look up and play a cover's original on Apple Music. Off sends nothing to Apple (src/core/original.ts). */
   appleMusic: boolean;
   /** Shaking the phone on a song offers to undo or redo its last change (src/core/shake.ts, src/state/useShakeToUndo.ts). */

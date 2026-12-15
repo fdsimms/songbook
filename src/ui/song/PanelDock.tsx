@@ -2,7 +2,7 @@ import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
 import { Icon } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
-import { dockDrop, type SheetEdge } from '../../core/layout';
+import { clampDock, DOCK_STEP, dockDrag, dockDrop, type DockRange, type SheetEdge } from '../../core/layout';
 import { ScrollHoldContext, type ScrollHolds } from './ScrollHold';
 
 /** How long the panel takes to settle where a drag lets go, in milliseconds. */
@@ -12,35 +12,29 @@ const SETTLE_MS = 180;
  * Where a track's, clip's or mix row's panel sits on the Tracks tab: under the timeline, or beside it on
  * a phone turned sideways (`sheetPlacement`, src/core/layout.ts), so the timeline stays in view while
  * the panel changes it. It is part of the page, not a modal, so the transport under it stays reachable.
- * The panel scrolls inside itself. Under the timeline its handle makes it taller (`tall`, dragged up or
- * tapped) and back (dragged down or tapped), and dragged down from its usual height puts it away; beside
- * the timeline, dragging the handle to the right puts it away (`dockDrop` decides which). The panel
- * follows the finger while the handle is held, which is what shows the handle can be dragged, and
- * settles where it lets go. Each panel has its own close button.
+ * The panel scrolls inside itself. Its handle resizes it: the panel follows the finger and stays where
+ * it lets go, between its least and most size, and dragged well past its least it is put away (`dockDrop`
+ * decides which). A tap on the handle under the timeline makes it as tall as it goes, and back. `onResize`
+ * gets the size it stayed at, to keep for next time. Each panel has its own close button.
  * `fixed` is the inspector of a roomy window, which stays put: no handle.
  */
 export function PanelDock({
   edge,
   extent,
-  usual,
-  most,
+  range,
   fixed,
-  tall,
-  onTall,
+  onResize,
   onClose,
   children,
 }: {
   edge: SheetEdge;
   /** Its height at the bottom, its width at the right. */
   extent: number;
-  /** Its height at the bottom when it isn't tall, which a tall panel dragged down settles at. */
-  usual: number;
-  /** Its height at the bottom when it is tall, which a panel dragged up settles at. */
-  most: number;
+  /** The sizes its handle moves it between. */
+  range: DockRange;
   fixed?: boolean;
-  /** Whether a panel at the bottom is dragged up tall (`Settings.tallPanel`). */
-  tall: boolean;
-  onTall: (tall: boolean) => void;
+  /** The size its handle left it at. */
+  onResize: (size: number) => void;
   onClose: () => void;
   children: React.ReactNode;
 }) {
@@ -51,21 +45,17 @@ export function PanelDock({
   const [held, setHeld] = useState(false);
   const holds = useMemo<ScrollHolds>(() => ({ down: setHeld, across: outer.across }), [outer]);
 
-  // What the panel is drawn at right now: its height at the bottom, how far it is pushed off at the right.
-  // They follow the finger (layout can't use the native driver) and
-  // go back to the props' size once the parent has applied the result.
-  const height = useRef(new Animated.Value(extent)).current;
-  const slide = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    height.setValue(extent);
-    slide.setValue(0);
-  }, [extent, height, slide]);
-  const live = useRef({ edge, extent, usual, most, tall, onTall, onClose });
-  live.current = { edge, extent, usual, most, tall, onTall, onClose };
+  // What the panel is drawn at right now: its height at the bottom, its width at the right. It follows
+  // the finger (layout can't use the native driver) and goes back to the props' size once the parent
+  // has applied the result.
+  const drawn = useRef(new Animated.Value(extent)).current;
+  useEffect(() => drawn.setValue(extent), [extent, drawn]);
+  const live = useRef({ edge, extent, range, onResize, onClose });
+  live.current = { edge, extent, range, onResize, onClose };
 
   const drag = useMemo(() => {
-    const settle = (value: Animated.Value, to: number, then?: () => void) =>
-      Animated.timing(value, { toValue: to, duration: SETTLE_MS, useNativeDriver: false }).start(({ finished }) => {
+    const settle = (to: number, then?: () => void) =>
+      Animated.timing(drawn, { toValue: to, duration: SETTLE_MS, useNativeDriver: false }).start(({ finished }) => {
         if (finished) then?.();
       });
     return PanResponder.create({
@@ -74,32 +64,35 @@ export function PanelDock({
       onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_e, g) => {
         const l = live.current;
-        if (l.edge === 'right') slide.setValue(Math.min(l.extent, Math.max(0, g.dx)));
-        else height.setValue(Math.min(l.most, Math.max(l.tall ? l.usual : 0, l.extent - g.dy)));
+        drawn.setValue(dockDrag(l.edge, l.extent, g.dx, g.dy, l.range));
       },
       onPanResponderRelease: (_e, g) => {
         const l = live.current;
-        const drop = dockDrop(l.edge, l.tall, g.dx, g.dy);
-        if (l.edge === 'right') {
-          if (drop === 'close') settle(slide, l.extent, l.onClose);
-          else settle(slide, 0);
-        } else if (drop === 'tall') settle(height, l.most, () => l.onTall(true));
-        else if (drop === 'usual') settle(height, l.usual, () => l.onTall(false));
-        else if (drop === 'close') settle(height, 0, l.onClose);
-        else settle(height, l.extent);
+        const drop = dockDrop(l.edge, l.extent, g.dx, g.dy, l.range);
+        if (drop.kind === 'close') settle(0, l.onClose);
+        else settle(drop.size, () => l.onResize(drop.size));
       },
-      onPanResponderTerminate: () => {
-        settle(height, live.current.extent);
-        settle(slide, 0);
-      },
+      onPanResponderTerminate: () => settle(live.current.extent),
     });
-  }, [height, slide]);
+  }, [drawn]);
 
-  const actions = edge === 'bottom' ? [{ name: tall ? 'shorter' : 'taller', label: tall ? 'Make the panel shorter' : 'Make the panel taller' }, { name: 'close', label: 'Put the panel away' }] : [{ name: 'close', label: 'Put the panel away' }];
+  const bigger = edge === 'bottom' ? 'taller' : 'wider';
+  const smaller = edge === 'bottom' ? 'shorter' : 'narrower';
+  const actions = [
+    { name: 'increment', label: `Make the panel ${bigger}` },
+    { name: 'decrement', label: `Make the panel ${smaller}` },
+    { name: 'close', label: 'Put the panel away' },
+  ];
+  const onAction = (name: string) => {
+    if (name === 'close') return onClose();
+    const size = clampDock(extent + (name === 'increment' ? DOCK_STEP : -DOCK_STEP), range);
+    drawn.setValue(size);
+    onResize(size);
+  };
   return (
     <Animated.View
       style={{
-        ...(edge === 'bottom' ? { height } : { width: extent, height: '100%', transform: [{ translateX: slide }] }),
+        ...(edge === 'bottom' ? { height: drawn } : { width: drawn, height: '100%' }),
         overflow: 'hidden',
         backgroundColor: c.bg,
         borderTopWidth: edge === 'bottom' ? 1 : 0,
@@ -110,9 +103,9 @@ export function PanelDock({
       {fixed ? null : <View
         {...drag.panHandlers}
         accessibilityRole="adjustable"
-        accessibilityLabel={edge === 'bottom' ? (tall ? 'Panel handle. Drag down to make it shorter.' : 'Panel handle. Drag up to make it taller, or down to put it away.') : 'Panel handle. Drag to the right to put it away.'}
+        accessibilityLabel={edge === 'bottom' ? 'Panel handle. Drag up or down to change its height, or all the way down to put it away.' : 'Panel handle. Drag left or right to change its width, or all the way right to put it away.'}
         accessibilityActions={actions}
-        onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'close' ? onClose() : onTall(e.nativeEvent.actionName === 'taller'))}
+        onAccessibilityAction={(e) => onAction(e.nativeEvent.actionName)}
         style={edge === 'bottom' ? { alignItems: 'center', justifyContent: 'center', height: 32 } : { position: 'absolute', left: 0, top: 0, bottom: 0, width: 28, justifyContent: 'center', alignItems: 'center', zIndex: 1 }}
       >
         <View style={edge === 'bottom' ? { width: 44, height: 5, borderRadius: radius.pill, backgroundColor: c.inkFaint } : { width: 5, height: 44, borderRadius: radius.pill, backgroundColor: c.inkFaint }} />

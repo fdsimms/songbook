@@ -4,7 +4,7 @@ import { useIsFocused } from 'expo-router';
 import { PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addSection, chosenLoop, editSection, mixLoop, newSection, sectionForClip } from '../../core/loop';
-import { narrowTracks, sheetPlacement, tracksChrome } from '../../core/layout';
+import { narrowTracks, panelShare, sheetPlacement, tracksChrome } from '../../core/layout';
 import { newDrumTrack } from '../../core/drums';
 import { keysName } from '../../core/noteEntry';
 import { newNoteTrack } from '../../core/noteTrack';
@@ -157,10 +157,7 @@ export function LayersPane({
   // The pane's own size and the window's decide where a panel sits (`sheetPlacement`); the track controls' width follows the window until chosen.
   const [pane, setPane] = useState({ width: 0, height: 0 });
   const win = useWindowDimensions();
-  const dock = sheetPlacement(win, pane, settings.deskInspector, settings.tallPanel);
-  // The heights the panel's handle settles between (PanelDock).
-  const usualDock = sheetPlacement(win, pane, settings.deskInspector, false);
-  const tallDock = sheetPlacement(win, pane, settings.deskInspector, true);
+  const dock = sheetPlacement(win, pane, settings.deskInspector, settings.panelSize);
   // A roomy window: the transport is in the song screen's toolbar, and the inspector, while shown, stays at the right with or without a panel in it.
   const { split } = useSongLayout();
   const inspector = split && dock.edge === 'right';
@@ -198,7 +195,11 @@ export function LayersPane({
     setNoteEntry(track.id);
   }
   const toggleNarrow = () => void updateSettings({ trackWidth: narrow ? 'wide' : 'narrow' });
-  const onTallPanel = useCallback((tallPanel: boolean) => void updateSettings({ tallPanel }), [updateSettings]);
+  // Where the panel's handle left it, kept as a share of the pane so it holds its proportion when the window or the phone turns.
+  const onPanelResize = useCallback(
+    (size: number) => void updateSettings({ panelSize: { ...settings.panelSize, [dock.edge]: panelShare(size, pane, dock.edge) } }),
+    [updateSettings, settings.panelSize, dock.edge, pane],
+  );
 
   const recording = transport.mode === 'recording';
   const running = transport.mode !== 'stopped';
@@ -949,7 +950,7 @@ export function LayersPane({
         ) : null}
       </ScrollView>
       {hasPanel ? (
-        <PanelDock key={selectedKey} edge={dock.edge} extent={dock.size} usual={usualDock.size} most={tallDock.size} fixed={inspector} tall={settings.tallPanel} onTall={onTallPanel} onClose={() => setSelection(null)}>
+        <PanelDock key={selectedKey} edge={dock.edge} extent={dock.size} range={dock.range} fixed={inspector} onResize={onPanelResize} onClose={() => setSelection(null)}>
           {panel}
         </PanelDock>
       ) : inspector ? (
