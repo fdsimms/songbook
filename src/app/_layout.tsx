@@ -80,6 +80,9 @@ function Screens() {
           <Stack.Screen name="scraps" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="font" />
+          <Stack.Screen name="lyrics-font" />
+          <Stack.Screen name="microphone" />
+          <Stack.Screen name="delay" />
           <Stack.Screen name="deleted" />
           <Stack.Screen name="import" options={{ title: 'Add to a song', presentation: 'modal', headerShown: true, animation: 'default' }} />
           <Stack.Screen name="setlists" />

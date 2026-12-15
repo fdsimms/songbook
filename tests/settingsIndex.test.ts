@@ -10,7 +10,15 @@ import { describe, expect, it } from 'vitest';
 import { SETTINGS_INDEX } from '../src/core/settingsIndex';
 
 const ROOT = join(__dirname, '..');
-const FILES = ['src/ui/screens/Settings.tsx', 'src/ui/RecordingGroup.tsx'];
+const FILES = [
+  'src/ui/screens/Settings.tsx',
+  'src/ui/RecordingGroup.tsx',
+  'src/ui/SharingGroup.tsx',
+  'src/ui/screens/MicrophoneSettings.tsx',
+  'src/ui/InterfaceInputs.tsx',
+  'src/ui/screens/DelaySettings.tsx',
+  'src/ui/screens/FontSettings.tsx',
+];
 const source = FILES.map((f) => readFileSync(join(ROOT, f), 'utf8')).join('\n');
 
 /** A Row's or Group's title written out, a control's label laid out as body text, and the output names. */
@@ -31,6 +39,8 @@ describe('the settings index', () => {
     expect(rows).toContain('Light or dark');
     expect(rows).toContain('Bluetooth headphones');
     expect(groups).toContain('Recording');
+    expect(rows).toContain('Mix loudness');
+    expect(rows).toContain('Lyrics font');
   });
 
   it('has an entry for every row on the screen', () => {

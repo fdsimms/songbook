@@ -1,103 +1,47 @@
-import { useFocusEffect } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { SongAudio } from '../../modules/song-audio';
-import { clampGain, gainOffered, INPUT_KIND_LABEL, inputGainOf, inputInUse, stereoOffered, type InputInfo } from '../core/recordingInput';
+import { useRouter } from 'expo-router';
+import React, { useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
+import { clampGain, gainOffered, inputGainOf } from '../core/recordingInput';
 import { useApp } from '../state/AppState';
-import { demoInputs } from '../state/demo';
+import { useInputs } from '../state/useInputs';
 import { clampTyped } from '../core/typedValue';
-import { Group, Icon, Row, Slider, Switch, tap } from './kit';
-import { InterfaceInputs } from './InterfaceInputs';
+import { Group, Row, Slider, Switch } from './kit';
 import { TypedValue } from './TypedValue';
 import { size, space, useColors } from './theme';
 
-/** Settings' Recording group: which microphone, stereo, the phone's processing for speech, and the input level. */
+/**
+ * Settings' Recording group: the microphone (chosen on its own screen, src/ui/screens/MicrophoneSettings.tsx),
+ * its input level, the phone's processing for speech, and hearing yourself in wired headphones.
+ */
 export function RecordingGroup() {
   const c = useColors();
+  const router = useRouter();
   const { settings, updateSettings } = useApp();
-  const [inputs, setInputs] = useState<InputInfo[]>(() => (SongAudio ? [] : demoInputs()));
+  const { inputs, inUse } = useInputs();
 
-  const list = useCallback(() => {
-    SongAudio?.inputs()
-      .then(setInputs)
-      .catch(() => setInputs([]));
-  }, []);
-  // Listed again each time Settings is opened, since a microphone may have been plugged in.
-  useFocusEffect(list);
-
-  const inUse = inputInUse(inputs, settings.input);
   const gainShown = gainOffered(inUse);
   // The slider moves smoothly and saves once it's let go.
-  const [gain, setGain] = useState(inUse ? inputGainOf(settings, inUse) : 1);
   const savedGain = inUse ? inputGainOf(settings, inUse) : 1;
+  const [gain, setGain] = useState(savedGain);
   useEffect(() => setGain(savedGain), [savedGain]);
 
-  const footerText = { color: c.inkSoft, fontSize: size.small, lineHeight: size.small * 1.4 };
   const inset = { paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.xs };
 
   return (
-    <>
     <Group
       title="Recording"
       footer={
-        <>
-          <Text style={footerText}>Only microphones plugged in now are listed. Bluetooth ones, like AirPods, aren't: using one turns what you hear down to phone-call quality.</Text>
-          <Text style={footerText}>
-            {gainShown
-              ? 'Set Input level so the meter stays out of the red on your loudest part.'
-              : "This microphone's level can't be set from the phone: sing softer or move back if the meter goes red."}
-          </Text>
-        </>
+        gainShown
+          ? 'Set Input level so the meter stays out of the red on your loudest part.'
+          : inUse?.kind === 'usb'
+            ? "This interface's level can't be set from the phone. Set it on the interface so the meter stays out of the red on your loudest part."
+            : "This microphone's level can't be set from the phone: sing softer or move back if the meter goes red."
       }
     >
-      <View style={{ paddingTop: space.md }}>
-        <Text style={{ color: c.ink, fontSize: size.body, paddingHorizontal: space.lg, paddingBottom: space.xs }}>Microphone</Text>
-        {inputs.length === 0 ? (
-          <Text style={{ color: c.inkSoft, fontSize: size.small, paddingHorizontal: space.lg, paddingBottom: space.md }}>No microphone found.</Text>
-        ) : (
-          inputs.map((input) => {
-            const on = input.uid === inUse?.uid;
-            return (
-              <Pressable
-                key={input.uid}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: on }}
-                accessibilityLabel={`${input.name}, ${INPUT_KIND_LABEL[input.kind]}`}
-                onPress={() => {
-                  if (on) return;
-                  tap();
-                  void updateSettings({ input: input.uid }).then(list);
-                }}
-                style={({ pressed }) => ({
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: space.md,
-                  minHeight: 48,
-                  paddingHorizontal: space.lg,
-                  paddingVertical: space.xs,
-                  backgroundColor: pressed ? c.fill : undefined,
-                })}
-              >
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ color: c.ink, fontSize: size.body }}>{input.name}</Text>
-                  <Text style={{ color: c.inkSoft, fontSize: size.small }}>{INPUT_KIND_LABEL[input.kind]}</Text>
-                </View>
-                {on ? <Icon name="checkmark" color={c.switchOn} size={17} fallback="✓" /> : null}
-              </Pressable>
-            );
-          })
-        )}
-      </View>
-      {stereoOffered(inUse) ? (
-        <Row title="Record in stereo" subtitle="For an instrument or a room. Hold the phone upright with the screen toward you.">
-          <Switch value={settings.stereo} onValueChange={(stereo) => void updateSettings({ stereo })} accessibilityLabel="Record in stereo" />
-        </Row>
-      ) : null}
-      <Row
-        title="Record without the phone's sound processing"
-        subtitle="The phone tunes its microphone for speech. With this on, it records more like a studio microphone: fuller low end, a little quieter."
-      >
-        <Switch value={settings.rawInput} onValueChange={(rawInput) => void updateSettings({ rawInput })} accessibilityLabel="Record without the phone's sound processing" />
+      <Row title="Microphone" onPress={() => router.push('/microphone')}>
+        <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.body, flexShrink: 1, maxWidth: '55%' }}>
+          {inUse?.name ?? (inputs.length === 0 ? 'None found' : '')}
+        </Text>
       </Row>
       {gainShown && inUse ? (
         <View style={inset}>
@@ -124,8 +68,13 @@ export function RecordingGroup() {
           />
         </View>
       ) : null}
+      {/* On is the phone's own processing for speech; off is `rawInput`, iOS's measurement mode. */}
+      <Row title="Phone's voice processing" subtitle="Off records a fuller, more natural sound.">
+        <Switch value={!settings.rawInput} onValueChange={(on) => void updateSettings({ rawInput: !on })} accessibilityLabel="Phone's voice processing" />
+      </Row>
+      <Row title="Hear yourself while recording" subtitle="Wired headphones only.">
+        <Switch value={settings.monitor} onValueChange={(monitor) => void updateSettings({ monitor })} accessibilityLabel="Hear yourself while recording" />
+      </Row>
     </Group>
-      <InterfaceInputs input={inUse} />
-    </>
   );
 }
