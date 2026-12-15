@@ -301,7 +301,8 @@ function BarButton({ title, icon, fallback, record, onPress, disabled, style }: 
         style,
       ]}
     >
-      {record ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={16} fallback={fallback} /> : null}
+      {/* The label is mostly lowercase, so its visual middle is the middle of the x-height, which sits below the line box's center; the marginTop lowers the dot to match. */}
+      {record ? <View style={{ width: 10, height: 10, borderRadius: 5, marginTop: 2, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={16} fallback={fallback} /> : null}
       <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, color: record ? c.bg : c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{title}</Text>
     </Pressable>
   );
@@ -374,10 +375,6 @@ function SongRow({
           </Text>
         ) : null}
       </View>
-      <View style={{ alignItems: 'flex-end', gap: space.xs }}>
-        <StatusBadge status={song.status} />
-        {song.kind === 'cover' ? <CoverBadge /> : null}
-      </View>
       {song.latestTake && playable ? (
         <Pressable
           accessibilityRole="button"
@@ -393,6 +390,10 @@ function SongRow({
           <Icon name={playing ? 'stop.fill' : 'play.fill'} color={playing ? c.bg : c.ink} size={14} fallback={playing ? '■' : '▶'} />
         </Pressable>
       ) : null}
+      <View style={{ alignItems: 'flex-end', gap: space.xs }}>
+        <StatusBadge status={song.status} />
+        {song.kind === 'cover' ? <CoverBadge /> : null}
+      </View>
     </Pressable>
   );
 }
