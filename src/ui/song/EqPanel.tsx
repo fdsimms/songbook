@@ -18,7 +18,7 @@ import {
   withBandChanged,
   withBandRemoved,
 } from '../../core/eq';
-import { alreadyCut, cutFor } from '../../core/spectrum';
+import { CUT_DEEPEST, cutFallsShort, cutFor, cutOffered } from '../../core/spectrum';
 import type { Eq, EqBand, EqBandKind } from '../../core/types';
 import { useSpectrum, type SpectrumSource } from '../../state/spectrum';
 import { Body, Button, Chips, Segmented } from '../kit';
@@ -50,7 +50,7 @@ export function EqControls({ eq, onChange, spectrum }: { eq: Eq; onChange: (eq: 
   const move = (changes: Partial<EqBand>) => setDraft(withBandChanged(draftRef.current ?? eq, index, changes));
   const save = (changes: Partial<EqBand>) => onChange(withBandChanged(eq, index, changes));
 
-  const ring = view.ringing && !alreadyCut(eq, view.ringing) ? view.ringing : null;
+  const ring = view.ringing && cutOffered(eq, view.ringing) ? view.ringing : null;
   const full = eq.bands.length >= EQ_MOST_BANDS;
 
   return (
@@ -77,6 +77,7 @@ export function EqControls({ eq, onChange, spectrum }: { eq: Eq; onChange: (eq: 
             <Text style={{ color: c.inkSoft, fontSize: size.small }}>
               {full ? 'The EQ has all eight bands already. Remove one to cut this.' : 'Louder than the pitches around it all through the song.'}
             </Text>
+            {!full && cutFallsShort(ring) ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>The cut takes off {CUT_DEEPEST} dB, so it may still stand out.</Text> : null}
           </View>
           {full ? null : (
             <Button

@@ -136,7 +136,7 @@ describe('ringing', () => {
   it('flags a pitch standing out and offers the EQ cut for it', () => {
     const r = result(input({ tracks: [ringing] }), 'ringing');
     expect(r.flagged).toBe(true);
-    expect(r.text).toMatch(/^Vocal rings at 2\.\d+ kHz\. One pitch stands \d+ dB above the ones around it\.$/);
+    expect(r.text).toMatch(/^Vocal rings at 2\.\d+ kHz\. One pitch stands \d+ dB above the ones around it\.( The cut takes off 9 dB, so it may still stand out\.)?$/);
     expect(r.fix).toMatchObject({ kind: 'cut', trackId: 'v', band: { kind: 'bell', width: 0.25 } });
     expect((r.fix as { label: string }).label).toMatch(/^Cut Vocal at 2\.\d+ kHz$/);
   });
@@ -144,6 +144,22 @@ describe('ringing', () => {
     const effects = { ...DEFAULT_EFFECTS, eq: { on: true, lowCut: true, bands: [{ kind: 'bell' as const, at: 2500, db: -6, width: 0.25 }] } };
     const r = result(input({ tracks: [{ ...ringing, track: { ...ringing.track, effects } }] }), 'ringing');
     expect(r).toMatchObject({ flagged: false, text: 'No track rings at one pitch.' });
+  });
+});
+
+describe('ringing past the most narrow cuts', () => {
+  it('passes when the EQ already holds three, so no more notches are offered', () => {
+    const bands = [240, 600, 4000].map((at) => ({ kind: 'bell' as const, at, db: -9, width: 0.25 }));
+    const effects = { ...DEFAULT_EFFECTS, eq: { on: true, lowCut: true, bands } };
+    const t: TrackHeard = { track: { ...track('v', 'Vocal'), effects }, heard: heardMono(add(white(0.05), band(2500, 2500, 0.3))) };
+    expect(result(input({ tracks: [t] }), 'ringing').flagged).toBe(false);
+  });
+});
+
+describe('ringing deeper than the cut', () => {
+  it('says so when the cut takes off less than the pitch stands out', () => {
+    const r = result(input({ tracks: [{ track: track('v', 'Vocal'), heard: heardMono(add(white(0.05), band(2500, 2500, 0.3))) }] }), 'ringing');
+    expect(r.text).toMatch(/ The cut takes off 9 dB, so it may still stand out\.$/);
   });
 });
 
