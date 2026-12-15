@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
-import { boardOf, pasteBoard, pasteCount, pasteTrack, type ClipBoard } from '../../core/clipboard';
+import { Alert, Text, View } from 'react-native';
+import { boardOf, pasteBoard, pasteCount, pasteTrack, takesToBring, type ClipBoard } from '../../core/clipboard';
+import { errorDetail } from '../../core/failure';
 import { copyClips, deleteClips } from '../../core/clipGroup';
 import { newId } from '../../core/id';
 import type { Song } from '../../core/types';
-import { setClipBoard } from '../../state/clipboard';
+import { isPasting, setClipBoard, setPasting, usePasting } from '../../state/clipboard';
+import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Button } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
@@ -32,10 +34,27 @@ export function copyToBoard(song: Song, ids: readonly string[]): number {
 
 /**
  * The clipboard pasted at `at` (`pasteBoard`): onto the track `onto` names when the clips came from one
- * track, otherwise onto their own. The pasted clips become the picked ones, so they can be dragged into place.
+ * track, otherwise onto their own. Clips copied in another song bring their recordings: the files are
+ * copied into this song first, so it never names a file it hasn't got. The pasted clips become the
+ * picked ones, so they can be dragged into place.
  */
-export function pasteFromBoard(change: Change, board: ClipBoard, at: number, onto: string | null, onPicked: (ids: string[]) => void) {
+export async function pasteFromBoard(change: Change, storage: Storage | null, song: Song, board: ClipBoard, at: number, onto: string | null, onPicked: (ids: string[]) => void) {
+  if (isPasting()) return;
+  const bring = takesToBring(song, board, onto);
+  if (bring.length > 0) {
+    if (!storage) return;
+    setPasting(true);
+    try {
+      await storage.library.copyTakes(board.songId, song.id, bring);
+    } catch (e) {
+      Alert.alert(pasteCount(song, board, onto) === 1 ? "Couldn't paste the clip" : "Couldn't paste the clips", errorDetail(e));
+      return;
+    } finally {
+      setPasting(false);
+    }
+  }
   let made: string[] = [];
+  // A function of the song as it is now, after the copy: the recordings it brings are the ones it still lacks.
   change((s) => {
     const out = pasteBoard(s, board, at, onto, newId, new Date());
     made = out.ids;
@@ -44,10 +63,14 @@ export function pasteFromBoard(change: Change, board: ClipBoard, at: number, ont
   if (made.length > 0) onPicked(made);
 }
 
-/** "Paste 3 clips", while the clipboard holds clips this song can take; nothing otherwise (another song's, or ones whose recordings are gone). */
-export function PasteButton({ song, board, onto, at, change, onPicked, disabled }: { song: Song; board: ClipBoard | null; onto: string | null; at: number; change: Change; onPicked: (ids: string[]) => void; disabled: boolean }) {
+/**
+ * "Paste 3 clips", while the clipboard holds clips this song can take; nothing otherwise (ones whose
+ * recordings have gone, or another song's where there's no songs folder to copy them through, as in the web preview).
+ */
+export function PasteButton({ song, storage, board, onto, at, change, onPicked, disabled }: { song: Song; storage: Storage | null; board: ClipBoard | null; onto: string | null; at: number; change: Change; onPicked: (ids: string[]) => void; disabled: boolean }) {
+  const pasting = usePasting();
   const count = board ? pasteCount(song, board, onto) : 0;
-  if (!board || count === 0) return null;
+  if (!board || count === 0 || (!storage && board.songId !== song.id)) return null;
   const track = pasteTrack(song, board, onto);
   const what = count === 1 ? 'the clip' : `the ${count} clips`;
   return (
@@ -55,9 +78,12 @@ export function PasteButton({ song, board, onto, at, change, onPicked, disabled 
       title={count === 1 ? 'Paste 1 clip' : `Paste ${count} clips`}
       icon="doc.on.clipboard"
       small
-      disabled={disabled}
-      accessibilityLabel={track ? `Paste ${what} on ${track.name} at the playhead` : `Paste ${what} at the playhead, each on its own track`}
-      onPress={() => pasteFromBoard(change, board, at, onto, onPicked)}
+      busy={pasting}
+      disabled={disabled || pasting}
+      accessibilityLabel={
+        track ? `Paste ${what} on ${track.isNew ? `a new track named ${track.name}` : track.name} at the playhead` : `Paste ${what} at the playhead, each on its own track`
+      }
+      onPress={() => void pasteFromBoard(change, storage, song, board, at, onto, onPicked)}
     />
   );
 }
