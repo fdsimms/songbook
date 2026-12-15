@@ -3,7 +3,7 @@ import { LyricsFont } from '../AppFont';
 import React, { useState } from 'react';
 import { InputAccessoryView, Platform, Text, View, type HostInstance } from 'react-native';
 import { alternatesFor, orphanAlternates } from '../../core/alternates';
-import { capoOf, chordViews, insertChord, insertSection, letteredSections, lyricsHaveChords, parseLine, showChord, usableView, type ChordView } from '../../core/chords';
+import { capoOf, chordViews, insertChord, insertSection, letteredSections, lyricsHaveChords, parseLine, prettyAccidentals, showChord, usableView, type ChordView } from '../../core/chords';
 import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
 import { editSong } from '../../core/song';
@@ -40,6 +40,7 @@ import type { Change } from '../../state/useSong';
 export function LyricsPane({
   song,
   change,
+  saves,
   settings,
   updateSettings,
   transport,
@@ -49,6 +50,8 @@ export function LyricsPane({
 }: {
   song: Song;
   change: Change;
+  /** `useSong`'s count of successful saves, which History rechecks its copies on. */
+  saves: number;
   settings: Settings;
   updateSettings(changes: Partial<Settings>): Promise<void>;
   transport: Transport;
@@ -265,7 +268,7 @@ export function LyricsPane({
               <View style={{ marginTop: space.sm }}>
               <NudgeRow
                 label="Transpose"
-                value={song.key.trim() ? `Key of ${song.key.trim()}` : 'Chords'}
+                value={song.key.trim() ? `Key of ${prettyAccidentals(song.key.trim())}` : 'Chords'}
                 buttons={[-1, 1].map((by) => ({
                   title: by < 0 ? 'Half step down' : 'Half step up',
                   label: by < 0 ? 'Move the chords down a half step' : 'Move the chords up a half step',
@@ -277,7 +280,7 @@ export function LyricsPane({
             ) : null}
           </>
         )}
-        <LyricsHistory song={song} change={change} />
+        <LyricsHistory song={song} change={change} saves={saves} />
       </View>
 
       <Field

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { prettyAccidentals } from '../../core/chords';
 import { isAsRecorded, nudgeShift, nudgeSpeed, shiftLabel, shiftedKey, speedLabel, AS_RECORDED } from '../../core/speed';
 import type { Transport } from '../../state/useTransport';
 import { Body, Button, Card, Icon, NudgeRow, PanelHeader } from '../kit';
@@ -34,7 +35,7 @@ export function PracticePanel({ transport, songKey, onDone }: { transport: Trans
             { title: 'Higher', label: 'Play a half step higher', onPress: () => set({ shift: nudgeShift(p.shift, 1) }) },
           ]}
         />
-        {key && p.shift !== 0 ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>Sounds in {key}</Text> : null}
+        {key && p.shift !== 0 ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>Sounds in {prettyAccidentals(key)}</Text> : null}
       </View>
       {!isAsRecorded(p) ? <Button title="Back to normal" icon="arrow.uturn.backward" onPress={() => transport.setPractice(AS_RECORDED)} /> : null}
       <Body soft>Changes how the song and its takes play while this song is open. Recording always goes at full speed in the original key.</Body>

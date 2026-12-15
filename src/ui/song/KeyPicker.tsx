@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { keyChoice, keyNames, pickedKey } from '../../core/chords';
+import { keyChoice, keyNames, pickedKey, prettyAccidentals } from '../../core/chords';
 import { Button, Icon, Segmented, tap } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, useColors, weight } from '../theme';
@@ -15,7 +15,7 @@ import { radius, size, space, useColors, weight } from '../theme';
 export function KeyField({ label, value, onChange, placeholder, style }: { label: string; value: string; onChange: (key: string) => void; placeholder: string; style?: object }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
-  const text = value.trim();
+  const text = prettyAccidentals(value.trim());
   return (
     <View style={[{ gap: space.xs }, style]}>
       <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label} (optional)</Text>
@@ -64,7 +64,7 @@ function KeySheet({ open, onClose, title, value, onChange }: { open: boolean; on
           </View>
           <HeaderButton icon="xmark" label="Done" onPress={onClose} fallback="×" />
         </View>
-        {value.trim() && !choice ? <Text style={{ color: c.inkSoft, fontSize: size.body }}>Now: {value.trim()}</Text> : null}
+        {value.trim() && !choice ? <Text style={{ color: c.inkSoft, fontSize: size.body }}>Now: {prettyAccidentals(value.trim())}</Text> : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
           {keyNames(minor).map((name, tonic) => {
             const on = choice?.tonic === tonic;
@@ -72,7 +72,7 @@ function KeySheet({ open, onClose, title, value, onChange }: { open: boolean; on
               <Pressable
                 key={name}
                 accessibilityRole="button"
-                accessibilityLabel={`${name} ${minor ? 'minor' : 'major'}`}
+                accessibilityLabel={`${prettyAccidentals(name)} ${minor ? 'minor' : 'major'}`}
                 accessibilityState={{ selected: on }}
                 onPress={() => {
                   tap();
@@ -80,7 +80,7 @@ function KeySheet({ open, onClose, title, value, onChange }: { open: boolean; on
                 }}
                 style={{ width: '15%', flexGrow: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: on ? c.accent : c.surface, borderWidth: 1, borderColor: on ? c.accent : c.border }}
               >
-                <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{name}</Text>
+                <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{prettyAccidentals(name)}</Text>
               </Pressable>
             );
           })}
