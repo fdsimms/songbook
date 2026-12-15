@@ -154,7 +154,8 @@ export function drumsRefusal(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'
   return null;
 }
 
-function barSeconds(song: Pick<Song, 'bpm' | 'beatsPerBar'>): number {
+/** Seconds in a bar: the tempo counts the beat note, so a bar is its beats of 60 / bpm. 0 without a tempo. */
+export function barSeconds(song: Pick<Song, 'bpm' | 'beatsPerBar'>): number {
   return song.bpm ? (60 / song.bpm) * Math.max(1, song.beatsPerBar) : 0;
 }
 
