@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { HISS_HINTS, HISS_LABELS, HUM_CHOICES, HUM_NOTE, cleanOf, cleanRefusal, cleanWork, cleanedAs, cleansAnything, hissLeftText, humDetailText, nothingToCleanText } from '../../core/clean';
 import type { CleanSettings, HumAt, Song, Take, Track, TrackClean } from '../../core/types';
-import { CLEAN_ABOUT } from '../../core/trackPanel';
 import { cleanUnavailable, useHeard } from '../../state/clean';
 import type { Storage } from '../../state/storage';
 import { useCleanStatus } from '../../state/useClean';
@@ -90,12 +89,9 @@ export function TrackCleanUp({ song, track, storage, disabled, onChange }: { son
   const status = useCleanStatus(track.id);
   const unavailable = cleanUnavailable();
   return (
-    <Effect title="Clean up" about={CLEAN_ABOUT} on={clean.on} onToggle={(on) => onChange({ ...clean, on })}>
+    <Effect title="Clean up" help="cleanUp" on={clean.on} onToggle={(on) => onChange({ ...clean, on })}>
       <CleanControls settings={clean} found={found} hissLeft={hissLeft} onChange={(s) => onChange({ ...s, on: clean.on })} />
       <CleanPreview path={first} name={track.name} settings={clean} storage={storage} disabled={disabled} refusal={firstTake ? cleanRefusal(firstTake) : null} />
-      <Body soft>
-        Everything on {track.name} is cleaned, new recordings too. It's made again in the background when you change these. Turn it off to hear it as recorded.
-      </Body>
       {unavailable ? (
         <Body soft>{unavailable}</Body>
       ) : status?.making ? (

@@ -23,11 +23,11 @@ export function strength(v: number): string {
 }
 
 /** One effect: its switch, and its settings below while it's on. */
-export function Effect({ title, about, help, on, onToggle, children }: { title: string; about?: string; /** Marks the title as having an explanation (src/core/termHelp.ts). */ help?: TermId; on: boolean; onToggle: (on: boolean) => void; children: React.ReactNode }) {
+export function Effect({ title, help, on, onToggle, children }: { title: string; /** Marks the title as having an explanation (src/core/termHelp.ts). */ help?: TermId; on: boolean; onToggle: (on: boolean) => void; children: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
-      <Toggle title={title} about={on ? undefined : about} help={help} on={on} onToggle={onToggle} strong />
+      <Toggle title={title} help={help} on={on} onToggle={onToggle} strong />
       {on ? children : null}
     </View>
   );

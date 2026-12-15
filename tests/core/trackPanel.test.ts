@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
-import { EFFECT_ABOUT, EFFECT_NAME, MAIN_EFFECTS, MORE_EFFECTS, hasSoundRow, listed, moreEffectsSummary, onOutsideSimple, orderSummary, overTheSongSummary } from '../../src/core/trackPanel';
+import { EFFECT_NAME, MAIN_EFFECTS, MORE_EFFECTS, hasSoundRow, listed, moreEffectsSummary, onOutsideSimple, orderSummary, overTheSongSummary } from '../../src/core/trackPanel';
 import type { Track, TrackEffects, TrackPlugin } from '../../src/core/types';
 
 const on = (...keys: (keyof TrackEffects)[]): TrackEffects => {
@@ -12,14 +12,12 @@ const plugin = (id: string, name: string, isOn = true): TrackPlugin => ({ id, ty
 const track = (more: Partial<Track> = {}): Track => ({ id: 't', name: 'Vocal', volume: 1, pan: 0, muted: false, solo: false, clips: [], ...more });
 
 describe("a track's panel", () => {
-  it('has every effect in one of its two lists, each with a name and a line on what it does', () => {
+  it('has every effect in one of its two lists, each with a name', () => {
     const all = [...MAIN_EFFECTS, ...MORE_EFFECTS];
     expect([...all].sort()).toEqual(Object.keys(DEFAULT_EFFECTS).sort());
     expect(new Set(all).size).toBe(all.length);
     for (const k of all) {
       expect(EFFECT_NAME[k]).toBeTruthy();
-      expect(EFFECT_ABOUT[k]).toMatch(/\.$/);
-      expect(EFFECT_ABOUT[k]).not.toContain('—');
     }
   });
 

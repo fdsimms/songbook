@@ -1,4 +1,3 @@
-import { TUNE_ABOUT } from '../../core/trackPanel';
 import React, { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import {
@@ -96,14 +95,10 @@ export function TrackPitchCorrection({
   const unavailable = tuneUnavailable();
   const [editing, setEditing] = useState(false);
   return (
-    <Effect title="Pitch correction" about={TUNE_ABOUT} on={tune.on} onToggle={(on) => onChange({ ...tune, on })}>
+    <Effect title="Pitch correction" help="pitchCorrection" on={tune.on} onToggle={(on) => onChange({ ...tune, on })}>
       <TuneControls settings={tune} songKey={song.key} onChange={(s) => onChange({ ...tune, ...s, on: tune.on })} />
-      <Body soft>
-        Everything on {track.name} is tuned, new recordings too. It's made again in the background when you change these. Turn it off to hear it as sung.
-      </Body>
       <View style={{ gap: space.sm }}>
         <Button title="Edit notes" icon="pianokeys" onPress={() => setEditing(true)} style={{ alignSelf: 'flex-start' }} />
-        <Body soft>Move a note to another, take out its drift or change its vibrato, one note at a time.</Body>
       </View>
       <Toggle title="Show notes on the Tracks tab" about="A row of notes under the track. Tap a note to edit it." on={tune.showNotes === true} onToggle={(showNotes) => onChange({ ...tune, showNotes })} />
       {unavailable ? (

@@ -4,10 +4,10 @@ import { editSong } from '../../core/song';
 import { wholeMixOf, wholeMixSummary, type WholeMix } from '../../core/wholeMix';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { Body, Card, Icon, PanelHeader } from '../kit';
+import { Card, Icon, PanelHeader } from '../kit';
 import { useTermHelp } from '../TermHelp';
 import { size, space, useColors, weight } from '../theme';
-import { SATURATION_HINT, StereoWidthEffect } from './Effects';
+import { StereoWidthEffect } from './Effects';
 import { Effect, Level, percent, strength, Toggle } from './EffectParts';
 import { EqControls } from './EqPanel';
 import { SONG_REVERB_H } from './SongReverbPanel';
@@ -85,22 +85,18 @@ export function WholeMixPanel({
     <Card style={{ padding: space.lg, gap: space.lg }}>
       <PanelHeader kind="Whole mix" mark={help.button} onClose={onDone} />
       {help.panel}
-      <Body soft>Effects on every track at once, after the song reverb and song echo. Share mix sets the loudness after these.</Body>
       <Effect title="EQ" help="eq" on={m.eq.on} onToggle={(on) => set('eq', { on })}>
         <EqControls eq={m.eq} onChange={(eq) => set('eq', eq)} spectrum={{ kind: 'mix', live: playing }} />
       </Effect>
       <Effect title="Saturation" help="saturation" on={m.saturation.on} onToggle={(on) => set('saturation', { on })}>
         <Level label="Amount" value={m.saturation.amount} shown={percent} onDone={(amount) => set('saturation', { amount })} />
-        <Body soft>{`${SATURATION_HINT} On the whole mix, a little is usually enough.`}</Body>
       </Effect>
       <Effect title="Glue" help="glue" on={m.glue.on} onToggle={(on) => set('glue', { on })}>
         <Level label="Amount" value={m.glue.amount} shown={strength} onDone={(amount) => set('glue', { amount })} />
-        <Body soft>A gentle compressor on the whole song, so the parts move together. It's slow to act, so drums keep their punch.</Body>
       </Effect>
       <StereoWidthEffect
         width={m.width}
         pan={0}
-        hint="Spreads the whole mix wider or draws it together. Much past 130% can sound hollow on one speaker, so check it with Hear in mono."
         onChange={(changes) => set('width', changes)}
       />
       <HearInMono on={mono} onToggle={onMono} />
@@ -114,11 +110,6 @@ function HearInMono({ on, onToggle }: { on: boolean; onToggle: (on: boolean) => 
   return (
     <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
       <Toggle title="Hear in mono" help="hearInMono" on={on} onToggle={onToggle} strong />
-      <Body soft>
-        {on
-          ? 'Playing in mono, the way one speaker plays it. Listen for anything that goes quiet or disappears.'
-          : "Plays the song in mono while it's on, to check nothing disappears on one speaker. Share mix stays stereo."}
-      </Body>
     </View>
   );
 }
