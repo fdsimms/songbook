@@ -51,6 +51,11 @@ export class KeysRecording {
     return this.presses.length;
   }
 
+  /** Whether a note is still sounding: a key down, or one held by the pedal. */
+  get sounding(): boolean {
+    return this.presses.some((p) => p.up === null);
+  }
+
   down(pitch: number, velocity: number, clock: SongClock): void {
     // A key struck again ends the note before it, pedal or not, as the synth does (src/core/liveSynth.ts).
     this.end((p) => p.pitch === pitch, clock);
@@ -92,7 +97,7 @@ export class KeysRecording {
       let start = loop ? loopTime(p.down, loop).time : p.down;
       let length = up - p.down;
       if (loop && start >= loop.start) length = Math.min(length, loop.end - start);
-      if (start + length <= 0) {
+      if (start < 0 && start + length <= 0) {
         early += 1;
         continue;
       }

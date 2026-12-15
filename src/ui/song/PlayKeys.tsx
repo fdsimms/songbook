@@ -21,7 +21,8 @@ import { size, space, useColors, weight } from '../theme';
  * slide along the keys. As many keys as fit the width, so a phone turned sideways, an iPad or the Mac gets
  * more of them. Shown in the note editor's Play view (NoteEntry.tsx) and under the Tracks tab
  * (LayersPane.tsx). Record plays the song and writes down what's played as the track's notes
- * (src/state/useRecordKeys.ts). A computer's letters and a MIDI keyboard play it too, while it's the one on
+ * (src/state/useRecordKeys.ts), and with Record off, Keep adds what was just played as if it had been on.
+ * A computer's letters and a MIDI keyboard play it too, while it's the one on
  * top (src/state/useKeysInput.ts): the letters are printed on the keys they play, under a line in the song's
  * color, and the keys follow them when Z and X move them out of view.
  */
@@ -148,11 +149,20 @@ export function PlayKeys({
       <Button title={rec.recording ? 'Stop' : 'Record'} icon={rec.recording ? 'stop.fill' : 'record.circle.fill'} kind={rec.recording ? 'primary' : 'secondary'} small accessibilityLabel={recordLabel} disabled={recordOff} onPress={onRecord} />
     )
   ) : null;
+  // Keep: the last run played with Record off, added as if Record had been on (src/core/keysCapture.ts).
+  const keepLabel = rec.keepable === 0 ? 'Keep what you just played' : rec.keepable === 1 ? 'Keep the note you just played' : `Keep the ${rec.keepable} notes you just played`;
+  const keepOff = rec.keepable === 0;
+  const keep = rec.recording ? null : short ? (
+    <IconButton icon="square.and.arrow.down" label={keepLabel} color={c.ink} background={c.fill} diameter={34} disabled={keepOff} onPress={rec.keep} fallback="↓" />
+  ) : (
+    <Button title="Keep" icon="square.and.arrow.down" small accessibilityLabel={keepLabel} disabled={keepOff} onPress={rec.keep} />
+  );
   // Beside the keys, two rows of two and no name, so they take no more height than the keys.
   const controls = short ? (
     <View style={{ gap: space.sm, justifyContent: 'center' }}>
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         {record}
+        {keep}
         {lower}
         {higher}
       </View>
@@ -165,6 +175,7 @@ export function PlayKeys({
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
       {title ? <Label style={{ flexGrow: 1 }}>{title}</Label> : null}
       {record}
+      {keep}
       {lower}
       {higher}
       {sound}
@@ -175,7 +186,11 @@ export function PlayKeys({
     <>
       {keysHeard() ? null : <Body soft style={{ fontSize: size.small }}>Keys can't be heard on this device.</Body>}
       {rec.recording ? <Body style={{ fontSize: size.small, color: c.record }}>Recording. What you play is added to the track's notes when you stop.</Body> : null}
-      {rec.told && !rec.recording ? <Body soft style={{ fontSize: size.small }}>{rec.told}</Body> : null}
+      {rec.recording ? null : rec.keepable > 0 ? (
+        <Body soft style={{ fontSize: size.small }}>{rec.keepable === 1 ? 'Keep adds the note you just played.' : `Keep adds the ${rec.keepable} notes you just played.`}</Body>
+      ) : rec.told ? (
+        <Body soft style={{ fontSize: size.small }}>{rec.told}</Body>
+      ) : null}
     </>
   );
   // Over the keys: the MIDI keyboard playing them, and how the letters play them where there's room.
