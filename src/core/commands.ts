@@ -1,6 +1,9 @@
 import { capoOf, keyTonic, plainAccidentals, typedKey } from './chords';
+import { fromDb, toDb } from './loudness';
+import { editSong, editTrack } from './song';
 import { TEMPO_RANGE, typedBpm } from './timeline';
-import type { Song } from './types';
+import type { Song, Track } from './types';
+import { dbChangeLabel, LEAST_VOLUME_DB, MOST_VOLUME_DB, volumeLabel } from './volume';
 
 /**
  * Spotlight's commands (src/core/spotlight.ts). A screen offers what it can do while it shows (the song
@@ -11,7 +14,8 @@ import type { Song } from './types';
  * offers (`songOffers`): nothing changes until the row is tapped, and once it has, the row says what
  * changed and what it was, with Undo (`CommandOffer.done`, `CommandOffer.undo`). An offer that can't be
  * run (a tempo the metronome doesn't take, a fret past 11) is still shown, with the reason, so a typed
- * value is never dropped without saying so.
+ * value is never dropped without saying so. With a track picked on the Tracks tab, "volume -6" is an
+ * offer for that track (`trackOffers`).
  */
 
 /** A key a command also answers to, as the screen registers it with `useKeyCommands`. */
@@ -31,27 +35,47 @@ export interface CommandSpec {
   /** Other words someone might search for it by. */
   keywords: readonly string[];
   key?: CommandKey;
+  /**
+   * What it acts on, when that's one thing on the screen (the track picked on the Tracks tab): its
+   * heading, and it's shown as soon as the sheet opens, before anything is typed.
+   */
+  context?: string;
+  /** It changes something on the screen under the sheet (mutes a track), so the sheet stays open to show it. */
+  stays?: boolean;
 }
 
 /** The fields an offer changes. */
 export type SongChanges = Partial<Pick<Song, 'bpm' | 'key' | 'capo'>>;
 
+/** A track's volume set from an offer, as a gain (`Track.volume`). */
+export interface TrackChanges {
+  track: string;
+  volume: number;
+}
+
+export type OfferChanges = SongChanges | TrackChanges;
+
 /** What an offer reads of the song. */
 export type OfferSong = Pick<Song, 'bpm' | 'key' | 'capo'>;
+
+/** The song with an offer's change (or its undo) made. */
+export function applyOffer(song: Song, changes: OfferChanges, now: Date): Song {
+  return 'track' in changes ? editTrack(song, changes.track, { volume: changes.volume }, now) : editSong(song, changes, now);
+}
 
 /**
  * A change typed with its value. `changes` is null for one that can't be run as typed: a value out of
  * range, one already set, or the word alone ("tempo"), which says what to type after it.
  */
 export interface CommandOffer {
-  id: 'tempo' | 'key' | 'capo';
+  id: 'tempo' | 'key' | 'capo' | 'volume';
   title: string;
   subtitle: string;
-  changes: SongChanges | null;
+  changes: OfferChanges | null;
   /** What the row says once it has run. */
   done?: { title: string; subtitle: string };
   /** The changes that put the song back as it was when the offer was made. */
-  undo?: SongChanges;
+  undo?: OfferChanges;
 }
 
 /** A key as a command takes it: a note, a sharp or flat, and "m", "min", "minor", "maj" or "major". */
@@ -136,4 +160,36 @@ function songOffer(query: string, song: OfferSong): CommandOffer | null {
   if (/^(?:no capo|remove (?:the )?capo|take (?:the )?capo off)$/.test(lower)) return capoOffer('off', song);
   if ((m = /^capo(?: (?:on|to|at))?(?: fret)?(?: (.+))?$/.exec(lower))) return capoOffer(m[1] ?? null, song);
   return null;
+}
+
+/** What the volume offer refuses a level outside the slider with. */
+export const VOLUME_RANGE = `The volume goes from ${LEAST_VOLUME_DB} dB to +${MOST_VOLUME_DB} dB.`;
+
+/**
+ * The picked track's volume as typed: "volume -6", "vol +3 dB", "volume to 0". The word alone says what
+ * to type after it; other words after it ("volume line") are a search.
+ */
+export function trackOffers(query: string, track: Pick<Track, 'id' | 'name' | 'volume'>): CommandOffer[] {
+  const m = /^(?:volume|vol)(?: (?:to|at))?(?: (.+?))?(?: ?db)?$/.exec(query.trim().replace(/\s+/g, ' ').toLowerCase());
+  if (!m) return [];
+  const name = track.name.trim() || 'this track';
+  const arg = m[1]?.replace('\u2212', '-');
+  if (arg === undefined) return [{ id: 'volume', title: `Set the volume of ${name}`, subtitle: 'Type the dB after it, e.g. volume -6', changes: null }];
+  if (!/^[-+]?\d/.test(arg)) return [];
+  const typed = Number(arg.replace(',', '.'));
+  if (!Number.isFinite(typed) || typed < LEAST_VOLUME_DB || typed > MOST_VOLUME_DB) return [{ id: 'volume', title: `Set the volume of ${name}`, subtitle: VOLUME_RANGE, changes: null }];
+  const db = Math.round(typed * 10) / 10;
+  const now = volumeLabel(track.volume);
+  if (track.volume > 0 && Math.round(toDb(track.volume) * 10) / 10 === db) return [{ id: 'volume', title: `${name} is already at ${dbChangeLabel(db)}`, subtitle: 'Type another level to change it', changes: null }];
+  return [
+    {
+      id: 'volume',
+      title: `Set ${name} to ${dbChangeLabel(db)}`,
+      subtitle: `Now ${now}`,
+      // 0 dB is the take as recorded, exactly, as the slider snaps to it.
+      changes: { track: track.id, volume: db === 0 ? 1 : fromDb(db) },
+      done: { title: `${name} set to ${dbChangeLabel(db)}`, subtitle: `Was ${now}` },
+      undo: { track: track.id, volume: track.volume },
+    },
+  ];
 }

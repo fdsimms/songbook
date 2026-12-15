@@ -22,9 +22,12 @@ import type { Change } from '../../state/useSong';
  * has been touched at all (lyrics, a take, a title) they fold into one row of badges, so the words are
  * what the tab opens on; the row opens them again. Only a song New song just made starts with them open.
  */
-export function SongDetails({ song, change, transport }: { song: Song; change: Change; transport: Transport }) {
+export function SongDetails({ song, change, transport, openAt }: { song: Song; change: Change; transport: Transport; /** Changes each time Song details is picked in Spotlight, which opens them. */ openAt?: number }) {
   const c = useColors();
   const [open, setOpen] = useState(isUntouched(song));
+  useEffect(() => {
+    if (openAt) setOpen(true);
+  }, [openAt]);
   const [bpmText, setBpmText] = useState(song.bpm ? String(song.bpm) : '');
   const bpmRefused = bpmText.trim() !== '' && typedBpm(bpmText) === null;
   // A tempo changed elsewhere (merged in from the Mac, Tap tempo) shows in the field, unless what's typed already says it.

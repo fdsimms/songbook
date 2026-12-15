@@ -32,6 +32,7 @@ import { SongLyricsFont } from '../AppFont';
 import { space, SongColorContext, useColors, useSongLayout, useTracksChrome } from '../theme';
 import { SongUndoContext } from '../song/SongUndo';
 import { openSpotlight } from '../Spotlight';
+import type { SongTarget } from '../../core/songSearch';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
 
@@ -77,6 +78,20 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     bandFold.reset();
     setTabNow(t);
   };
+  // A part of the song picked in Spotlight (src/core/songSearch.ts): its tab, and what opens on it. `n`
+  // counts the picks, so picking the same part again opens it again.
+  const [focus, setFocus] = useState<{ target: SongTarget; n: number } | null>(null);
+  const openPart = (target: SongTarget) => {
+    setTab(target.tab);
+    setFocus((f) => ({ target, n: (f?.n ?? 0) + 1 }));
+  };
+  // The to-work-on list is at the end of the Lyrics tab, once it has drawn.
+  useEffect(() => {
+    if (focus?.target.tab !== 'lyrics') return;
+    const end = focus.target.at === 'workOn';
+    const t = setTimeout(() => (end ? lyricsScroll.current?.scrollToEnd({ animated: true }) : lyricsScroll.current?.scrollTo({ y: 0, animated: true })), 100);
+    return () => clearTimeout(t);
+  }, [focus]);
   // Where a recording goes (a track, or a new one) and where it began: set on Layers, used by the record button on Lyrics too.
   const [armed, setArmed] = useState<string | 'new'>('new');
   const recordFrom = useRef(0);
@@ -153,7 +168,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   const lock = <Stack.Screen options={{ gestureEnabled: !locked }} />;
   // Saves first: the performance view reads the song from its file.
   const perform = () => song && void flush().then(() => router.push({ pathname: '/perform/[id]', params: { id: song.id } }));
-  useSongCommands({ song, change, active: focused && !locked, playing: running, playOrStop, recordTake, openPractice: () => setPracticeOpen(true), openTuner: () => setTunerOpen(true), perform, print: () => void print() });
+  useSongCommands({ song, change, active: focused && !locked, playing: running, playOrStop, recordTake, openPractice: () => setPracticeOpen(true), openTuner: () => setTunerOpen(true), perform, print: () => void print(), playFrom: (at) => void transport.playSong(at, null), open: openPart });
   const actions = song ? (
     <>
       {/* Not while recording: a result would leave the screen, as Back would, which is hidden then too. */}
@@ -220,17 +235,17 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom }}
     >
       <View ref={lyricsContent} collapsable={false}>
-        <LyricsPane song={song} change={change} settings={settings} updateSettings={updateSettings} transport={transport} reveal={reveal} />
+        <LyricsPane song={song} change={change} settings={settings} updateSettings={updateSettings} transport={transport} reveal={reveal} openDetails={focus?.target.tab === 'lyrics' && focus.target.at === 'details' ? focus.n : undefined} />
       </View>
     </ScrollView>
   );
 
   const recordingSide = (which: 'takes' | 'layers') =>
     which === 'takes' ? (
-      <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={startTake} onScroll={bandFold.onScroll} />
+      <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={focus?.target.tab === 'takes' ? focus.target.take : startTake} onScroll={bandFold.onScroll} />
     ) : (
       <SongUndoContext.Provider value={busy || !canUndo ? null : undo}>
-        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} onScroll={bandFold.onScroll} />
+        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} onScroll={bandFold.onScroll} focus={focus?.target.tab === 'layers' ? { open: focus.target.open, n: focus.n } : null} />
       </SongUndoContext.Provider>
     );
 

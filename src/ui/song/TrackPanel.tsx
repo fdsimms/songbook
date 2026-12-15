@@ -26,6 +26,19 @@ import { TrackPlugins, type PluginPlayback } from './Plugins';
 
 const AS_RECORDED = 'none';
 
+/** Asks, then deletes the track or group: the panel's Delete button and Spotlight's Delete track. */
+export function confirmDeleteTrack(track: Track, change: Change, onDone: () => void): void {
+  const remove = () => {
+    change((s) => removeTrack(s, track.id, new Date()), { now: true });
+    onDone();
+  };
+  if (Platform.OS === 'web') return remove();
+  Alert.alert(`Delete ${track.name}?`, track.isGroup ? 'Its tracks stay, and play straight into the mix.' : 'Its takes stay in the Takes tab.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Delete', style: 'destructive', onPress: remove },
+  ]);
+}
+
 /**
  * A track's (or a group's) panel on Layers, in two views the phone remembers (`Settings.trackPanel`).
  * Simple has what most tracks need: its name, volume, left and right, a starting sound, how much room
@@ -83,17 +96,7 @@ export function TrackPanel({
   const [linesOpen, setLinesOpen] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
 
-  function confirmDelete() {
-    const remove = () => {
-      change((s) => removeTrack(s, track.id, new Date()), { now: true });
-      onDone();
-    };
-    if (Platform.OS === 'web') return remove();
-    Alert.alert(`Delete ${track.name}?`, track.isGroup ? 'Its tracks stay, and play straight into the mix.' : 'Its takes stay in the Takes tab.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: remove },
-    ]);
-  }
+  const confirmDelete = () => confirmDeleteTrack(track, change, onDone);
 
   const cleanUp = canClean(track) ? <TrackCleanUp song={song} track={track} storage={storage} disabled={disabled} onChange={(clean) => edit({ clean })} /> : null;
   const level = (

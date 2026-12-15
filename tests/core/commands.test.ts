@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { songOffers, type OfferSong } from '../../src/core/commands';
-import { editSong } from '../../src/core/song';
-import { newSong } from '../../src/core/song';
+import { applyOffer, songOffers, trackOffers, VOLUME_RANGE, type OfferSong } from '../../src/core/commands';
+import { addTrack, editSong, newSong, newTrack } from '../../src/core/song';
 import { TEMPO_RANGE } from '../../src/core/timeline';
 
 const song: OfferSong = { bpm: 84, key: 'G', capo: undefined };
@@ -94,9 +93,44 @@ describe('an offer and its undo', () => {
     const start = editSong(newSong('Porch Light', now), { bpm: 84, key: 'G' }, now);
     for (const q of ['tempo 92', 'key Am', 'capo 3']) {
       const offer = one(q, start);
-      const changed = editSong(start, offer.changes!, now);
-      const back = editSong(changed, offer.undo!, now);
+      const changed = applyOffer(start, offer.changes!, now);
+      const back = applyOffer(changed, offer.undo!, now);
       expect({ bpm: back.bpm, key: back.key, capo: back.capo }, q).toEqual({ bpm: start.bpm, key: start.key, capo: start.capo });
     }
+  });
+});
+
+describe('trackOffers', () => {
+  const vocals = { id: 't1', name: 'Vocals', volume: 1 };
+
+  it('sets the picked track\'s volume in dB', () => {
+    const [offer] = trackOffers('volume -6', vocals);
+    expect(offer.title).toBe('Set Vocals to −6.0 dB');
+    expect(offer.subtitle).toBe('Now 0.0 dB');
+    expect(offer.changes).toEqual({ track: 't1', volume: expect.closeTo(0.501, 3) });
+    expect(offer.undo).toEqual({ track: 't1', volume: 1 });
+    expect(trackOffers('vol +3 db', vocals)[0].changes).toEqual({ track: 't1', volume: expect.closeTo(1.413, 3) });
+    expect(trackOffers('volume 0', { ...vocals, volume: 0.5 })[0].changes).toEqual({ track: 't1', volume: 1 });
+  });
+
+  it('refuses a level off the slider, and says what to type after the word alone', () => {
+    expect(trackOffers('volume -50', vocals)[0]).toMatchObject({ changes: null, subtitle: VOLUME_RANGE });
+    expect(trackOffers('volume', vocals)[0]).toMatchObject({ changes: null, subtitle: 'Type the dB after it, e.g. volume -6' });
+    expect(trackOffers('volume 0', vocals)[0].changes).toBeNull();
+  });
+
+  it('leaves other words to the search', () => {
+    expect(trackOffers('volume line', vocals)).toEqual([]);
+    expect(trackOffers('tempo 92', vocals)).toEqual([]);
+  });
+
+  it('changes that track and puts it back', () => {
+    const now = new Date(2026, 11, 15, 12);
+    const track = { ...newTrack('Vocals', now), id: 't1' };
+    const song = addTrack(newSong('Porch Light', now), track, now);
+    const [offer] = trackOffers('volume -6', song.tracks[0]);
+    const changed = applyOffer(song, offer.changes!, now);
+    expect(changed.tracks[0].volume).toBeCloseTo(0.501, 3);
+    expect(applyOffer(changed, offer.undo!, now).tracks[0].volume).toBe(1);
   });
 });

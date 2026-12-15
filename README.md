@@ -223,7 +223,11 @@ synth.
   sheet, with your recent searches and songs while it's empty. It also finds commands: New song and
   Record an idea anywhere, and in a song Play, Record a take, Speed and key, the tuner, Perform and
   Print. In a song you can type a change with its value, "tempo 92", "key Am" or "capo 3": it only
-  happens when you tap it, and the row then says what it was, with Undo.
+  happens when you tap it, and the row then says what it was, with Undo. In a song it also finds the
+  song's own sections, takes, tracks, things to work on and panels (Song details, Song reverb, Whole
+  mix), and opens each where it is, with Loop and Play from for every section. With a track picked
+  on the Tracks tab, the sheet opens on that track's commands: mute, solo, record on it, Clean up,
+  merge and delete, and "volume -6" sets its volume.
 - **Keyboard shortcuts** on the Mac (or with a keyboard): Space plays or stops, ⌘R records, Escape
   stops, M marks a moment, ⌘K searches, and on the song list ⌘N starts a song and ⌘R records an idea (⌘R again on Scraps stops it). Hold ⌘ on an iPad to see them.
 - **iCloud Drive** keeps songs on the iPhone and the Mac in step. Each song is a folder of plain files

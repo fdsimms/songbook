@@ -12,13 +12,15 @@ function summary(id: string, title: string, lyricLines: string[] = []): SongSumm
   return { id, title, status: 'writing', color: 'ember', kind: 'original', artist: '', instrumental: false, latestTake: null, mix: null, takeCount: 0, trackCount: 0, updatedAt: '', firstLine: lyricLines[0] ?? '', lyricLines, tags: [] };
 }
 
-const none: SpotlightSources = { commands: [], offers: [], scraps: [], setlists: [], albums: [] };
+const none: SpotlightSources = { commands: [], offers: [], parts: [], scraps: [], setlists: [], albums: [] };
 
 /** A hit as a short label, to compare lists by. */
 function label(h: SpotlightHit): string {
   switch (h.kind) {
     case 'offer':
       return `offer:${h.offer.id}`;
+    case 'part':
+      return `part:${h.part.id}`;
     case 'command':
       return `command:${h.command.id}`;
     case 'screen':
@@ -108,6 +110,23 @@ describe('commands in spotlightHits', () => {
   it('puts a command before a screen or setting that matches as well', () => {
     expect(labels('rec', withCommands)[0]).toBe('command:record-idea');
     expect(labels('rec', withCommands)).toContain('setting:deleted');
+  });
+
+  it('puts the picked track\'s command before the screen\'s own that match as well', () => {
+    const both = { ...none, commands: [{ id: 'song-record', title: 'Record a take', keywords: [] }, { id: 'track-arm', title: 'Record on Vocals', keywords: [], context: 'Vocals' }] };
+    expect(labels('record', both).slice(0, 2)).toEqual(['command:track-arm', 'command:song-record']);
+  });
+
+  it('puts what matches in the song first, keeping the order it came in', () => {
+    const parts = [
+      { id: 'section:a', kind: 'section' as const, title: 'Chorus', target: { tab: 'layers' as const, open: { kind: 'section' as const, id: 'a' } } },
+      { id: 'workOn:b', kind: 'workOn' as const, title: 'Rushed the chorus', target: { tab: 'lyrics' as const, at: 'workOn' as const } },
+    ];
+    const loop = { id: 'section-loop:a', title: 'Loop the Chorus', keywords: [] };
+    const got = labels('chorus', { ...none, parts, commands: [loop] });
+    expect(got[0]).toBe('part:section:a');
+    expect(got.indexOf('part:section:a')).toBeLessThan(got.indexOf('part:workOn:b'));
+    expect(got).toContain('command:section-loop:a');
   });
 
   it('puts an offer before everything, and counts it in the limit', () => {

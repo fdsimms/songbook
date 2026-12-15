@@ -4,7 +4,8 @@ import { Keyboard, Modal, Platform, Pressable, ScrollView, Text, View } from 're
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SFSymbol } from 'expo-symbols';
 import { THEME_CHOICES } from '../core/appearance';
-import { songOffers, type CommandOffer, type CommandSpec } from '../core/commands';
+import { songOffers, trackOffers, type CommandOffer, type CommandSpec } from '../core/commands';
+import { songParts, type SongPart } from '../core/songSearch';
 import { shortcutLabel } from '../core/keys';
 import { COLUMN } from '../core/layout';
 import { sortSongs, type SongMatch } from '../core/search';
@@ -25,7 +26,9 @@ import { size, space, useColors, useContentMax, useRoomy } from './theme';
  * Spotlight (src/core/spotlight.ts): the song list's search field finds commands, settings, screens,
  * scraps, setlists and albums above its songs (`SpotlightHits`), and every other screen opens the same
  * search as a sheet, from its search button or Command-K (`SpotlightHost`, `openSpotlight`). In a song,
- * the sheet also takes a change with its value ("tempo 92", src/core/commands.ts), run only when tapped.
+ * the sheet also takes a change with its value ("tempo 92", src/core/commands.ts), run only when tapped,
+ * finds the song's own sections, takes, tracks and panels (src/core/songSearch.ts), and opens on the
+ * picked track's commands (src/ui/song/TrackCommands.ts).
  */
 
 /** Whether the sheet is open, for every screen's search button and the one `SpotlightHost` that shows it. */
@@ -97,12 +100,35 @@ function ResultRow({ icon, fallback, tile, title, subtitle, onPress, inPlace, se
   );
 }
 
-const HEADING: Record<SpotlightHit['kind'], string> = { offer: 'Commands', command: 'Commands', screen: 'Screens', setting: 'Settings', setlist: 'Setlists', album: 'Albums', scrap: 'Scraps' };
+const HEADING: Record<SpotlightHit['kind'], string> = { offer: 'Commands', part: 'In the song', command: 'Commands', screen: 'Screens', setting: 'Settings', setlist: 'Setlists', album: 'Albums', scrap: 'Scraps' };
+
+/** What a result is shown under: its kind's heading, the song's name for a part of it, or the picked track's name for its commands. */
+export interface Headings {
+  song: string | null;
+  track: string | null;
+}
+
+function headingOf(h: SpotlightHit, names: Headings): string {
+  if (h.kind === 'part' && names.song) return `In ${names.song}`;
+  if (h.kind === 'command' && h.command.context) return h.command.context;
+  if (h.kind === 'offer' && h.offer.id === 'volume' && names.track) return names.track;
+  return HEADING[h.kind];
+}
+
+const PART_ICON: Record<SongPart['kind'], { icon: SFSymbol; fallback: string }> = {
+  section: { icon: 'text.badge.plus', fallback: '§' },
+  take: { icon: 'waveform', fallback: '∿' },
+  track: { icon: 'slider.horizontal.3', fallback: '≡' },
+  workOn: { icon: 'checklist', fallback: '☐' },
+  panel: { icon: 'rectangle.stack', fallback: '▭' },
+};
 
 function hitKey(h: SpotlightHit): string {
   switch (h.kind) {
     case 'offer':
       return `offer:${h.offer.id}`;
+    case 'part':
+      return `part:${h.part.id}`;
     case 'command':
       return `command:${h.command.id}`;
     case 'screen':
@@ -118,8 +144,11 @@ function hitKey(h: SpotlightHit): string {
   }
 }
 
-/** What tapping a result does: go to a screen, or run a command (the sheet closes first for both). */
-export type Act = { href: Href } | { run: () => void };
+/**
+ * What tapping a result does: go to a screen, or run a command (the sheet closes first for both). A
+ * command that `stays` runs with the sheet open, which shows the change (a track muted).
+ */
+export type Act = { href: Href } | { run: () => void; stays?: boolean };
 
 /** A command as it runs now: the registered one with this id, which acts on the screen as it is. */
 function liveRun(spec: CommandSpec, commands: readonly { id: string; run(): void }[]): () => void {
@@ -131,13 +160,14 @@ function liveRun(spec: CommandSpec, commands: readonly { id: string; run(): void
  * scrolled to the result's group; Scraps opens with the same search typed. An offer runs in place
  * (`SpotlightHits`' `onOffer`), so it has no act here.
  */
-function hitAct(h: SpotlightHit, query: string, commands: readonly { id: string; run(): void }[]): Act | null {
+function hitAct(h: SpotlightHit, query: string, commands: readonly { id: string; run(): void }[], values: SongValues | null): Act | null {
   if (h.kind === 'offer') return null;
-  if (h.kind === 'command') return { run: liveRun(h.command, commands) };
+  if (h.kind === 'command') return { run: liveRun(h.command, commands), stays: h.command.stays };
+  if (h.kind === 'part') return { run: () => values?.open(h.part.target) };
   return { href: hitHref(h, query) };
 }
 
-function hitHref(h: Exclude<SpotlightHit, { kind: 'offer' } | { kind: 'command' }>, query: string): Href {
+function hitHref(h: Exclude<SpotlightHit, { kind: 'offer' } | { kind: 'command' } | { kind: 'part' }>, query: string): Href {
   switch (h.kind) {
     case 'screen':
       return h.screen.route as Href;
@@ -169,17 +199,27 @@ function SettingControl({ hit }: { hit: Extract<SpotlightHit, { kind: 'setting' 
 
 /**
  * The results other than songs for `query`, best first, at most `limit`; scraps, setlists and albums are
- * read once something is typed. Commands are what the screens showing offer now, and in a song the
- * search may be a change with its value (`songOffers`).
+ * read once something is typed. Commands are what the screens showing offer now. In a song, the search
+ * may be a change with its value (`songOffers`, and `trackOffers` for a picked track), and parts of the
+ * song come first (`songParts`), with room for them on top of `limit`. `pinned` are the picked track's
+ * commands, shown before anything is typed.
  */
-export function useSpotlightHits(query: string, limit: number, active = true): { hits: SpotlightHit[]; values: SongValues | null; act: (h: SpotlightHit) => Act | null } {
+export function useSpotlightHits(
+  query: string,
+  limit: number,
+  active = true,
+): { hits: SpotlightHit[]; pinned: SpotlightHit[]; values: SongValues | null; headings: Headings; act: (h: SpotlightHit) => Act | null } {
   const stored = useSpotlightSources(active && query.trim() !== '');
-  const { commands, values } = useLiveCommands();
+  const { commands, values, track: trackId } = useLiveCommands();
+  const track = (trackId && values?.song.tracks.find((t) => t.id === trackId)) || null;
   const hits = useMemo(() => {
-    const offers = values ? songOffers(query, values.song) : [];
-    return spotlightHits(query, { ...stored, commands, offers }, limit).hits;
-  }, [query, stored, commands, values, limit]);
-  return { hits, values, act: (h) => hitAct(h, query, commands) };
+    const offers = values ? [...songOffers(query, values.song), ...(track ? trackOffers(query, track) : [])] : [];
+    const parts = values ? songParts(query, values.song) : [];
+    return spotlightHits(query, { ...stored, commands, offers, parts }, limit + parts.length).hits;
+  }, [query, stored, commands, values, track, limit]);
+  const pinned = useMemo(() => commands.filter((c) => c.context).map((command): SpotlightHit => ({ kind: 'command', command })), [commands]);
+  const headings = { song: values ? values.song.title.trim() || UNTITLED : null, track: track ? track.name.trim() || 'Track' : null };
+  return { hits, pinned, values, headings, act: (h) => hitAct(h, query, commands, values) };
 }
 
 /** A change that has run: what the row says now, and how to put it back. */
@@ -194,6 +234,7 @@ const OFFER_ICON: Record<CommandOffer['id'], { icon: SFSymbol; fallback: string 
   tempo: { icon: 'metronome', fallback: '♩' },
   key: { icon: 'music.note', fallback: '♪' },
   capo: { icon: 'guitars', fallback: '⌗' },
+  volume: { icon: 'speaker.wave.2', fallback: '♫' },
 };
 
 /** A command's key, beside it in a roomy window while the key still does this command (⌘R is a take in a song, an idea on the song list). */
@@ -215,6 +256,7 @@ function KeyBadge({ command }: { command: CommandSpec }) {
  */
 export function SpotlightHits({
   hits,
+  headings: names = { song: null, track: null },
   act,
   onGo,
   onOffer,
@@ -222,6 +264,7 @@ export function SpotlightHits({
   selectedKey,
 }: {
   hits: readonly SpotlightHit[];
+  headings?: Headings;
   act: (h: SpotlightHit) => Act | null;
   onGo: (act: Act) => void;
   /** Runs an offer in place; without it (the song list, where there's no song) offers aren't shown. */
@@ -233,14 +276,14 @@ export function SpotlightHits({
   const { settings, updateSettings } = useApp();
   const shown = onOffer ? hits : hits.filter((h) => h.kind !== 'offer');
   if (shown.length === 0) return null;
-  const headings = [...new Set(shown.map((h) => HEADING[h.kind]))];
+  const headings = [...new Set(shown.map((h) => headingOf(h, names)))];
   return (
     <View style={{ gap: space.md }}>
       {headings.map((heading) => (
         <View key={heading} style={{ gap: space.xs }}>
           <Label style={{ fontSize: size.tiny, paddingHorizontal: space.sm }}>{heading}</Label>
           {shown
-            .filter((h) => HEADING[h.kind] === heading)
+            .filter((h) => headingOf(h, names) === heading)
             .map((h) => {
               const key = hitKey(h);
               const go = () => {
@@ -259,9 +302,13 @@ export function SpotlightHits({
                 const offer = h.offer;
                 return <ResultRow key={key} tile={<OfferTile icon={icon} fallback={fallback} />} title={offer.title} subtitle={offer.subtitle} onPress={offer.changes && onOffer ? () => onOffer(offer) : undefined} inPlace selected={selectedKey === key} />;
               }
+              if (h.kind === 'part') {
+                const { icon, fallback } = PART_ICON[h.part.kind];
+                return <ResultRow key={key} icon={icon} fallback={fallback} title={h.part.title} subtitle={h.part.subtitle} onPress={go} selected={selectedKey === key} />;
+              }
               if (h.kind === 'command') {
                 return (
-                  <ResultRow key={key} icon="command" fallback="⌘" title={h.command.title} subtitle={h.command.subtitle} onPress={go} selected={selectedKey === key}>
+                  <ResultRow key={key} icon="command" fallback="⌘" title={h.command.title} subtitle={h.command.subtitle} onPress={go} inPlace={h.command.stays} selected={selectedKey === key}>
                     <KeyBadge command={h.command} />
                   </ResultRow>
                 );
@@ -310,9 +357,10 @@ function keyboardTargets(
   songs: readonly SongMatch[],
   act: (h: SpotlightHit) => Act | null,
   receipt: Receipt | null,
+  names: Headings,
 ): { key: string; target: { act: Act } | { offer: CommandOffer } }[] {
-  const headings = [...new Set(hits.map((h) => HEADING[h.kind]))];
-  const grouped = headings.flatMap((heading) => hits.filter((h) => HEADING[h.kind] === heading));
+  const headings = [...new Set(hits.map((h) => headingOf(h, names)))];
+  const grouped = headings.flatMap((heading) => hits.filter((h) => headingOf(h, names) === heading));
   const out: { key: string; target: { act: Act } | { offer: CommandOffer } }[] = [];
   for (const h of grouped) {
     if (h.kind === 'offer') {
@@ -368,10 +416,10 @@ function SpotlightSheet({ visible, onClose }: { visible: boolean; onClose: () =>
     setReceipt(null);
   }, [query]);
 
-  const { hits, values, act } = useSpotlightHits(query, SHEET_LIMIT, visible);
+  const { hits, pinned, values, headings, act } = useSpotlightHits(query, SHEET_LIMIT, visible);
   const ordered = useMemo(() => sortSongs(songs, settings.songSort), [songs, settings.songSort]);
   const found = useMemo(() => sheetSongs(ordered, query), [ordered, query]);
-  const targets = keyboardTargets(hits, found.shown, act, receipt);
+  const targets = keyboardTargets(hits, found.shown, act, receipt, headings);
   // The songs changed last, as the Recent songs widget shows them, whichever order the list is in.
   const recentSongs = useMemo(() => sortSongs(songs, 'edited').slice(0, 3), [songs]);
   // The highlighted row only means something with a keyboard; a roomy window (an iPad, the Mac) is where one usually is.
@@ -384,6 +432,7 @@ function SpotlightSheet({ visible, onClose }: { visible: boolean; onClose: () =>
   };
   const go = (a: Act) => {
     if (query.trim()) remember(query);
+    if ('run' in a && a.stays) return a.run();
     Keyboard.dismiss();
     if (Platform.OS === 'ios') {
       pending.current = a;
@@ -471,6 +520,8 @@ function SpotlightSheet({ visible, onClose }: { visible: boolean; onClose: () =>
         >
           {!typed ? (
             <>
+              {/* With a track picked on the Tracks tab, its commands come first. */}
+              <SpotlightHits hits={pinned} headings={headings} act={act} onGo={go} />
               {settings.recentSearches.length > 0 ? (
                 <View style={{ gap: space.xs }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.sm }}>
@@ -492,10 +543,10 @@ function SpotlightSheet({ visible, onClose }: { visible: boolean; onClose: () =>
               ) : null}
             </>
           ) : nothing ? (
-            <Empty icon="magnifyingglass" fallback="⌕" title="Nothing matches" body="Try other words. Search looks through song titles and lyrics, commands, scraps, setlists, albums, screens and settings." />
+            <Empty icon="magnifyingglass" fallback="⌕" title="Nothing matches" body={`Try other words. Search looks through ${values ? "this song's sections, takes and tracks, " : ''}song titles and lyrics, commands, scraps, setlists, albums, screens and settings.`} />
           ) : (
             <>
-              <SpotlightHits hits={hits} act={act} onGo={go} onOffer={runOffer} receipt={receipt} selectedKey={selectedKey} />
+              <SpotlightHits hits={hits} headings={headings} act={act} onGo={go} onOffer={runOffer} receipt={receipt} selectedKey={selectedKey} />
               {offering ? <Text style={{ color: c.inkFaint, fontSize: size.small, paddingHorizontal: space.sm }}>Tap a command to run it. Nothing changes until you do.</Text> : null}
               {found.shown.length > 0 ? (
                 <View style={{ gap: space.xs }}>
