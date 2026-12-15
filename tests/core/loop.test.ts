@@ -21,6 +21,7 @@ import {
   nextSectionName,
   passesOf,
   passName,
+  sectionForClip,
   snapToBeat,
   songSegments,
   splitPasses,
@@ -362,3 +363,32 @@ describe('chosenLoop', () => {
 function newTrackFor(song: ReturnType<typeof newSong>) {
   return { ...newTrack('Track', NOW), id: 'a' + song.tracks.length };
 }
+
+describe('sectionForClip', () => {
+  const clip = { id: 'c1', takeId: 't1', start: 2, offset: 0, length: 3 };
+  const base = () => {
+    const song = newSong('x', new Date(2026, 0, 1));
+    return { ...song, takes: [{ id: 't1', name: 'Take 1' } as never] };
+  };
+
+  it('adds a section as long as the clip, named after its take', () => {
+    const made = sectionForClip(base(), clip, new Date(2026, 0, 1));
+    expect(made.added).toBe(true);
+    expect(made.section).toMatchObject({ name: 'Take 1', start: 2, end: 5 });
+    expect(made.song.sections).toHaveLength(1);
+  });
+
+  it('reuses the section a clip already has, so looping it twice makes one', () => {
+    const first = sectionForClip(base(), clip, new Date(2026, 0, 1));
+    const again = sectionForClip(first.song, clip, new Date(2026, 0, 2));
+    expect(again.added).toBe(false);
+    expect(again.section.id).toBe(first.section.id);
+    expect(again.song.sections).toHaveLength(1);
+  });
+
+  it('falls back to the usual name when the take name is taken by a section', () => {
+    const first = sectionForClip(base(), clip, new Date(2026, 0, 1));
+    const other = sectionForClip(first.song, { ...clip, id: 'c2', start: 10 }, new Date(2026, 0, 2));
+    expect(other.section.name).toBe('Verse');
+  });
+});

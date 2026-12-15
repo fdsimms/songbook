@@ -173,7 +173,8 @@ synth.
   to, and set how loud it is. The count-in plays even with the metronome off.
 - **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record pass
   after pass: each pass is kept as its own take, the last full one goes on the track, and the clip
-  can switch to any other pass.
+  can switch to any other pass. With a clip open on the Tracks tab, Loop above the timeline makes a
+  section as long as the clip and loops it; tap Stop loop to end it. The section stays on the timeline.
 - **Lyrics follow playback**: a heading in the lyrics like `[Chorus]` goes with the section of the
   same name on the timeline, so the part playing is marked and kept in view, and tapping a heading
   plays from there.
