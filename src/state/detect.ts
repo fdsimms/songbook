@@ -1,0 +1,34 @@
+import { SongAudio } from '../../modules/song-audio';
+import { DETECT_RATE, DETECT_SECONDS, detectKey, detectTempo, type KeyGuess, type TempoGuess } from '../core/detect';
+import { errorDetail } from '../core/failure';
+import { pcmFromBase64 } from '../core/pcm';
+import type { Song, Take } from '../core/types';
+import type { Storage } from './storage';
+
+/**
+ * Listening to a take for its tempo and key (src/core/detect.ts decides what it hears). The engine only
+ * reads the samples. Nothing is written: the person taps Use on what it found.
+ */
+
+export type Heard =
+  | { ok: true; take: Take; tempo: TempoGuess | { reason: string }; key: KeyGuess | { reason: string } }
+  | { ok: false; reason: string };
+
+/** Why the tempo and key can't be worked out here, or null when they can. */
+export function detectUnavailable(): string | null {
+  return SongAudio ? null : 'Working out the tempo and key works in the iPhone and Mac app.';
+}
+
+/** The first minute of `take`, listened to for its tempo and its key. */
+export async function listenToTake(song: Song, take: Take, storage: Storage): Promise<Heard> {
+  const engine = SongAudio;
+  if (!engine) return { ok: false, reason: detectUnavailable()! };
+  try {
+    const path = storage.library.path(song.id, take.file);
+    await storage.ensureDownloaded(path);
+    const samples = pcmFromBase64(await engine.readSamples(path, DETECT_RATE, 0, DETECT_SECONDS));
+    return { ok: true, take, tempo: detectTempo(samples, DETECT_RATE), key: detectKey(samples, DETECT_RATE) };
+  } catch (e) {
+    return { ok: false, reason: `Couldn't listen to ${take.name}. ${errorDetail(e)}`.trim() };
+  }
+}
