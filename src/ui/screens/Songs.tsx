@@ -1,18 +1,20 @@
 import { useIsFocused, useRouter } from 'expo-router';
 import { COLUMN } from '../../core/layout';
-import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, FlatList, Keyboard, Platform, Pressable, Text, View, type ViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { failureText } from '../../core/failure';
-import { lyricPreview } from '../../core/song';
+import { lyricPreview, UNTITLED } from '../../core/song';
 import { filterByKind, searchSongs, sortSongs, type KindFilter } from '../../core/search';
 import type { SongSort, SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
+import { stopCarried } from '../../state/carried';
 import { createSong } from '../../state/startSong';
 import { useFilePlayer } from '../../state/useFilePlayer';
 import { Body, Button, Empty, Icon, Pills, SearchField, tap } from '../kit';
 import { InboxCard } from '../InboxCard';
+import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { skippedMessage, splitPicked } from '../../core/pickedAudio';
 import { canPickAudioFiles, importToInbox, pickAudioFiles } from '../../state/pickAudio';
 import { LatestSongCard } from '../LatestSongCard';
@@ -73,7 +75,8 @@ export function Songs() {
   const [failed, setFailed] = useState<string | null>(null);
   const focused = useIsFocused();
   // A song still playing from its closed screen has its bar above the two buttons.
-  const carried = !!useNowPlaying()?.carried;
+  const now = useNowPlaying();
+  const carried = !!now?.carried;
   const jobs = useJobs();
   const working = runningJobs(jobs).length > 0;
   // An iPad or a Mac window: two columns of songs, the newest across both, and labeled buttons at the top.
@@ -104,6 +107,21 @@ export function Songs() {
   // Roomy, the newest song's card sits above the grid, so the grid's first row isn't a half-width gap.
   const featured = roomy && !!first?.latestTake;
   const rest = featured ? shown.slice(1) : shown;
+
+  // Picking songs to delete together (RowSelection.tsx). Only songs in the list count, so one a search took out of it is never deleted unseen.
+  // Painting a run needs one column of dots, so the two-column grid picks by tap and swipe only.
+  const selection = useRowSelection();
+  const { selecting, stop: stopSelecting } = selection;
+  const picked = shown.filter((s) => selection.ids.has(s.song.id)).map((s) => s.song);
+  const scrolled = useRef(0);
+  useEffect(() => {
+    if (selecting && shown.length === 0) stopSelecting();
+  }, [selecting, shown.length, stopSelecting]);
+
+  function startSelecting(song: SongSummary) {
+    Keyboard.dismiss();
+    selection.start(song.id);
+  }
 
   useKeyCommands(
     [
@@ -151,6 +169,42 @@ export function Songs() {
     router.push({ pathname: '/scraps', params: { record: String(Date.now()) } });
   }
 
+  async function removeAll(list: SongSummary[]) {
+    if (!storage) return;
+    stopSelecting();
+    setFailed(null);
+    // A song's take playing from here, or its screen playing on, would go on playing from a folder that has moved.
+    const ids = new Set(list.map((s) => s.id));
+    if (player.playingKey && list.some((s) => player.playingKey!.startsWith(`latest:${s.id}:`))) await player.stop();
+    if (now?.carried && [...ids].some((id) => now.key === `song:${id}`)) await stopCarried();
+    let failedCount = 0;
+    let last: unknown = null;
+    for (const song of list) {
+      try {
+        await storage.library.deleteSong(song.id);
+      } catch (e) {
+        failedCount += 1;
+        last = e;
+      }
+    }
+    await refresh();
+    if (failedCount > 0) setFailed(failureText(failedCount === 1 ? "Couldn't delete a song." : `Couldn't delete ${failedCount} songs.`, last));
+  }
+
+  function deletePicked() {
+    const list = picked;
+    if (list.length === 0) return;
+    if (Platform.OS === 'web') return void removeAll(list);
+    Alert.alert(
+      list.length === 1 ? `Delete "${list[0].title.trim() || UNTITLED}"?` : `Delete ${list.length} songs?`,
+      `${list.length === 1 ? 'It moves' : 'They move'} to Recently Deleted in Settings, where you can bring ${list.length === 1 ? 'it' : 'them'} back.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => void removeAll(list) },
+      ],
+    );
+  }
+
   const open = (id: string) => router.push({ pathname: '/song/[id]', params: { id } });
 
   function latestCard(item: (typeof shown)[number]) {
@@ -163,7 +217,12 @@ export function Songs() {
         position={player.position}
         onPlay={(path, duration) => void player.play({ source: { ...songSource(item.song), key: latestKey! }, path, duration, label: 'Latest take' })}
         onStop={() => void player.stop()}
-        onPress={() => open(item.song.id)}
+        onPress={() => (selecting ? selection.toggle(item.song.id) : open(item.song.id))}
+        selecting={selecting}
+        picked={selection.ids.has(item.song.id)}
+        onStartSelecting={() => startSelecting(item.song)}
+        // The grid has no swipe, so a long press starts picking there.
+        onLongPress={roomy ? () => startSelecting(item.song) : undefined}
       />
     );
   }
@@ -184,59 +243,99 @@ export function Songs() {
         <HeaderButton icon="ear" label="Ear training" text={roomy ? 'Ear training' : undefined} onPress={() => router.push('/ear')} fallback="♫" />
         <HeaderButton icon="gearshape" label="Settings" onPress={() => router.push('/settings')} fallback="⚙" />
       </View>
-      <FlatList
-        // The column count can't change on a live list, and a window can be resized between the two.
-        key={roomy ? 'grid' : 'list'}
-        numColumns={roomy ? 2 : 1}
-        columnWrapperStyle={roomy ? { gap: space.md } : undefined}
-        data={rest}
-        keyExtractor={(m) => m.song.id}
-        keyboardDismissMode="on-drag"
-        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 + (carried ? 72 : 0) + (working ? 72 : 0) + insets.bottom, gap: roomy ? space.md : space.sm, maxWidth: listWidth, width: '100%', alignSelf: 'center' }}
-        ListHeaderComponent={
-          <View style={{ gap: space.md, paddingTop: space.xs, paddingBottom: space.sm }}>
-            <BigTitle large>Songs</BigTitle>
-            <SearchField value={query} onChangeText={setQuery} placeholder="Search titles and lyrics" label="Search songs" />
-            {songs.length > 0 ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
-            {kindOffered ? <Pills options={kindOptions} value={kindShown} onChange={setKind} /> : null}
-            {error || failed || player.message ? <Body style={{ color: c.danger }}>{error ?? failed ?? player.message}</Body> : null}
-            <InboxCard reloadKey={inboxKey} />
-            {unreadable > 0 ? (
-              <Body soft>{plural(unreadable, 'song is', 'songs are')} still downloading from iCloud, or couldn't be read.</Body>
-            ) : null}
-            {featured ? latestCard(shown[0]) : null}
-          </View>
-        }
-        ListEmptyComponent={
-          // Not read yet (iCloud can take a moment at launch), or couldn't be, which is said above: neither is "no songs". Nor is a grid whose only song is the card above it.
-          !listed || error || featured ? undefined : songs.length === 0 ? (
-            <Empty icon="music.note" fallback="♪" title="No songs yet" body="Start a song with New song. Each song keeps its words and recordings together. Record an idea saves a quick recording to Scraps." />
-          ) : (
-            <Empty icon="magnifyingglass" fallback="⌕" title="No songs match" body={query.trim() ? 'Try other words, or show all songs.' : 'Choose All to see every song.'} />
-          )
-        }
-        renderItem={({ item, index }) =>
-          !roomy && index === 0 && item.song.latestTake ? (
-            latestCard(item)
-          ) : (
-            <SongRow
-              song={item.song}
-              line={item.line}
-              first={index === 0}
-              card={roomy}
-              playable={!!storage && player.available}
-              playing={player.playingKey !== null && player.playingKey === latestKeyOf(item.song)}
-              onPlay={() => {
-                const take = item.song.latestTake;
-                const key = latestKeyOf(item.song);
-                if (storage && take && key) void player.play({ source: { ...songSource(item.song), key }, path: storage.library.path(item.song.id, take.file), duration: take.duration, label: 'Latest take' });
+      <PaintList enabled={selecting && !roomy} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting} offset={() => scrolled.current} style={{ flex: 1 }}>
+        {(rowLayout) => (
+          <RowLayout.Provider value={rowLayout}>
+            <FlatList
+              // The column count can't change on a live list, and a window can be resized between the two.
+              key={roomy ? 'grid' : 'list'}
+              numColumns={roomy ? 2 : 1}
+              columnWrapperStyle={roomy ? { gap: space.md } : undefined}
+              data={rest}
+              keyExtractor={(m) => m.song.id}
+              keyboardDismissMode="on-drag"
+              scrollEnabled={!selection.painting}
+              scrollEventThrottle={16}
+              onScroll={(e) => {
+                scrolled.current = e.nativeEvent.contentOffset.y;
               }}
-              onStop={() => void player.stop()}
-              onPress={() => open(item.song.id)}
+              CellRendererComponent={SongCell}
+              contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 + (carried ? 72 : 0) + (working ? 72 : 0) + insets.bottom, gap: roomy ? space.md : space.sm, maxWidth: listWidth, width: '100%', alignSelf: 'center' }}
+              ListHeaderComponent={
+                <View style={{ gap: space.md, paddingTop: space.xs, paddingBottom: space.sm }}>
+                  <BigTitle large>Songs</BigTitle>
+                  <SearchField value={query} onChangeText={setQuery} placeholder="Search titles and lyrics" label="Search songs" />
+                  {songs.length > 0 ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
+                  {kindOffered ? <Pills options={kindOptions} value={kindShown} onChange={setKind} /> : null}
+                  {error || failed || player.message ? <Body style={{ color: c.danger }}>{error ?? failed ?? player.message}</Body> : null}
+                  <InboxCard reloadKey={inboxKey} />
+                  {unreadable > 0 ? (
+                    <Body soft>{plural(unreadable, 'song is', 'songs are')} still downloading from iCloud, or couldn't be read.</Body>
+                  ) : null}
+                  {featured ? latestCard(shown[0]) : null}
+                </View>
+              }
+              ListEmptyComponent={
+                // Not read yet (iCloud can take a moment at launch), or couldn't be, which is said above: neither is "no songs". Nor is a grid whose only song is the card above it.
+                !listed || error || featured ? undefined : songs.length === 0 ? (
+                  <Empty icon="music.note" fallback="♪" title="No songs yet" body="Start a song with New song. Each song keeps its words and recordings together. Record an idea saves a quick recording to Scraps." />
+                ) : (
+                  <Empty icon="magnifyingglass" fallback="⌕" title="No songs match" body={query.trim() ? 'Try other words, or show all songs.' : 'Choose All to see every song.'} />
+                )
+              }
+              renderItem={({ item, index }) => {
+                const song = item.song;
+                const latest = !roomy && index === 0 && !!song.latestTake;
+                const body = latest ? (
+                  latestCard(item)
+                ) : (
+                  <SongRow
+                    song={song}
+                    line={item.line}
+                    first={index === 0}
+                    card={roomy}
+                    playable={!!storage && player.available}
+                    playing={player.playingKey !== null && player.playingKey === latestKeyOf(song)}
+                    onPlay={() => {
+                      const take = song.latestTake;
+                      const key = latestKeyOf(song);
+                      if (storage && take && key) void player.play({ source: { ...songSource(song), key }, path: storage.library.path(song.id, take.file), duration: take.duration, label: 'Latest take' });
+                    }}
+                    onStop={() => void player.stop()}
+                    onPress={() => open(song.id)}
+                    selecting={selecting}
+                    picked={selection.ids.has(song.id)}
+                    onPick={() => selection.toggle(song.id)}
+                    onStartSelecting={() => startSelecting(song)}
+                  />
+                );
+                // The grid's cards are half a row each, so they start picking with a long press instead of a swipe.
+                if (roomy) return body;
+                // Stays mounted while selecting (the gesture is only switched off), so starting it doesn't remount the row.
+                return (
+                  <SwipeToSelect enabled={!selecting} background={c.bg} onSelect={() => startSelecting(song)}>
+                    {body}
+                  </SwipeToSelect>
+                );
+              }}
             />
-          )
-        }
-      />
+          </RowLayout.Provider>
+        )}
+      </PaintList>
+      {selecting ? (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+          <SelectBar
+            noun="songs"
+            count={picked.length}
+            total={shown.length}
+            bottom={insets.bottom}
+            onAll={() => selection.all(shown.map((s) => s.song.id))}
+            onNone={selection.none}
+            onCancel={stopSelecting}
+            onDelete={deletePicked}
+          />
+        </View>
+      ) : (
       <View
         style={{
           position: 'absolute',
@@ -262,6 +361,26 @@ export function Songs() {
           <BarButton title="Record an idea" record onPress={recordIdea} disabled={!storage} style={{ flex: 1.3 }} />
         </View>
       </View>
+      )}
+    </View>
+  );
+}
+
+/** Tells the list where each row is, for painting a run of them (PaintList). Rows' places are read from their cells. */
+const RowLayout = createContext<(id: string) => (e: { nativeEvent: { layout: { y: number; height: number } } }) => void>(() => () => undefined);
+
+/** A list cell that reports its place in the list's content to `RowLayout`. Defined once: a new component type per render would remount every row. */
+function SongCell({ item, onLayout, style, children }: ViewProps & { item: { song: SongSummary } }) {
+  const rowLayout = useContext(RowLayout);
+  return (
+    <View
+      style={style}
+      onLayout={(e) => {
+        onLayout?.(e);
+        rowLayout(item.song.id)(e);
+      }}
+    >
+      {children}
     </View>
   );
 }
@@ -318,6 +437,10 @@ function SongRow({
   onPlay,
   onStop,
   onPress,
+  selecting,
+  picked,
+  onPick,
+  onStartSelecting,
 }: {
   song: SongSummary;
   line: string | null;
@@ -330,13 +453,24 @@ function SongRow({
   onPlay: () => void;
   onStop: () => void;
   onPress: () => void;
+  /** Picking songs to delete together: the dot replaces the badges and the play button, and a tap picks instead of opening. */
+  selecting: boolean;
+  picked: boolean;
+  onPick: () => void;
+  onStartSelecting: () => void;
 }) {
   const c = useColors();
   const shown = line ?? lyricPreview(song.lyricLines);
   return (
     <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
+      onPress={selecting ? onPick : onPress}
+      // The grid has no swipe, so a long press starts picking there.
+      onLongPress={card && !selecting ? onStartSelecting : undefined}
+      accessibilityRole={selecting ? 'checkbox' : 'button'}
+      accessibilityState={selecting ? { checked: picked } : undefined}
+      // The swipe has no equivalent for VoiceOver, so the same thing is an action on the song.
+      accessibilityActions={selecting ? undefined : [{ name: 'select', label: 'Select to delete' }]}
+      onAccessibilityAction={(e) => e.nativeEvent.actionName === 'select' && onStartSelecting()}
       style={({ pressed }) =>
         card
           ? { flex: 1, maxWidth: '50%', flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.lg, backgroundColor: pressed ? c.fill : c.surface }
@@ -374,11 +508,17 @@ function SongRow({
           </Text>
         ) : null}
       </View>
-      <View style={{ alignItems: 'flex-end', gap: space.xs }}>
-        <StatusBadge status={song.status} />
-        {song.kind === 'cover' ? <CoverBadge /> : null}
-      </View>
-      {song.latestTake && playable ? (
+      {selecting ? (
+        <View style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+          <SelectionDot picked={picked} />
+        </View>
+      ) : (
+        <View style={{ alignItems: 'flex-end', gap: space.xs }}>
+          <StatusBadge status={song.status} />
+          {song.kind === 'cover' ? <CoverBadge /> : null}
+        </View>
+      )}
+      {!selecting && song.latestTake && playable ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={playing ? `Stop ${song.title}` : `Play ${song.title}`}
