@@ -15,8 +15,9 @@ import type { Change } from './useSong';
  * A short while after the beats, the tempo or the song's length last changed, the drums are made
  * again in the background: found where the same beats were made before (on this device or the
  * other), or rendered here and written by the engine (`writeSamples`), then put on the track. Not
- * while the transport runs: the engine hears a changed clip only at the next Play anyway, and a
- * recording shouldn't share the phone with it.
+ * while a recording runs, which shouldn't share the phone with it. While the song plays they are made
+ * too: the engine hears a changed clip only at the next Play, so the transport plays on from where it
+ * is once the new drums are on the track (`useTransport`).
  *
  * Making drums never becomes an undo step: undoing a beat brings back the old beat, and this puts
  * the matching drums back (their file is kept until the song is next opened, `Library.cleanDrums`).
@@ -137,8 +138,7 @@ export function useDrums(song: Song | null, change: Change, storage: Storage | n
         step = render.next();
       }
       const temp = await engine!.writeSamples(pcmToBase64(step.value), OUTPUT_RATE);
-      // Stopped while it was written (Play was pressed): the file isn't moved over one the engine may be
-      // reading. The drums are made again once the transport stops.
+      // Stopped while it was written (a recording started): the drums are made again once it ends.
       if (stopped) {
         void storage!.files.remove(temp).catch(() => undefined);
         return null;
