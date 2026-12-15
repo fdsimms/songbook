@@ -3,7 +3,7 @@ import { useTextScale } from '../AppFont';
 import { useIsFocused } from 'expo-router';
 import { PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addSection, chosenLoop, editSection, mixLoop, newSection } from '../../core/loop';
+import { addSection, chosenLoop, editSection, mixLoop, newSection, sectionForClip } from '../../core/loop';
 import { narrowTracks, sheetPlacement, tracksChrome } from '../../core/layout';
 import { newDrumTrack } from '../../core/drums';
 import { keysName } from '../../core/noteEntry';
@@ -577,6 +577,17 @@ export function LayersPane({
               change={change}
               onOpen={(id) => setSelection(id ? { kind: 'clip', id } : null)}
               disabled={running}
+              looping={!loopingMix && !!loopSection && loopSection.start === selectedClip.start && loopSection.end === selectedClip.start + selectedClip.length}
+              onLoop={(on) => {
+                if (!on) return setLoop(null, false);
+                const now = new Date();
+                const made = sectionForClip(song, selectedClip, now);
+                if (made.added) change((s) => addSection(s, made.section, now), { now: true });
+                setLoopId(made.section.id);
+                setLoopingMix(false);
+                carryOnWithLoop(transport, made.section);
+              }}
+              loopDisabled={loopLocked}
             />
           ) : (
           <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
