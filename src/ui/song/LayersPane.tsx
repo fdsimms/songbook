@@ -1324,7 +1324,7 @@ function ClipPanel({ song, storage, clip, change, position, onDone, disabled }: 
         <Button title="Move to playhead" icon="arrow.right.to.line" small disabled={disabled} onPress={() => set({ ...clip, start: Math.max(0, position) })} style={{ flex: 1 }} />
       </View>
       <TightenClip song={song} clip={clip} storage={storage} change={change} disabled={disabled} />
-      <ClipMakes song={song} take={take} storage={storage} change={change} disabled={disabled} />
+      <ClipMakes song={song} clip={clip} take={take} storage={storage} change={change} disabled={disabled} />
       <Disclosure title="Exact times">
         <NudgeRow
           disabled={disabled}

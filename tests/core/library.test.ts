@@ -226,7 +226,11 @@ describe('parseSettings', () => {
   });
 
   it('keeps how Share mix and stems come out', () => {
-    expect(parseSettings(JSON.stringify({ mixLoudness: 'loud', mixLossless: true, stemSound: 'dry' }))).toMatchObject({ mixLoudness: 'loud', mixLossless: true, stemSound: 'dry' });
+    expect(parseSettings(JSON.stringify({ mixLoudness: 'loud', mixFormat: 'wav', stemSound: 'dry' }))).toMatchObject({ mixLoudness: 'loud', mixFormat: 'wav', stemSound: 'dry' });
+    // Saved before WAV was a choice, with the old Lossless switch.
+    expect(parseSettings(JSON.stringify({ mixLossless: true })).mixFormat).toBe('lossless');
+    expect(parseSettings(JSON.stringify({ mixLossless: false })).mixFormat).toBe('aac');
+    expect(parseSettings(JSON.stringify({ mixFormat: 'flac' })).mixFormat).toBe('aac');
     expect(parseSettings(JSON.stringify({ mixLoudness: 'deafening', stemSound: 'wet' }))).toMatchObject({ mixLoudness: 'streaming', stemSound: 'mix' });
   });
 
