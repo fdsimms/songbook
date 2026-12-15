@@ -106,7 +106,7 @@ synth.
   and copy, octave and delete. A switch at the top changes between the two. A tapped note is heard at once.
 - **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one
   for the bars outside them) on a grid of steps: kick, snare, clap, hat, open hat and tom, a tap for
-  a hit and another for a louder one. Replace a beat with a ready-made one (Rock, Pop, Four on the
+  a hit and another for a louder one. Tap a sound's name to hear it on its own. Replace a beat with a ready-made one (Rock, Pop, Four on the
   floor, Hip-hop, Shuffle), add swing, and add a fill for a section's last bar on the fill tab. The sounds are made on the
   phone, and the track is made again in the background whenever a beat, the tempo or the song's
   length changes, so it mixes, shares and merges like any recording. While you record a track, the
@@ -125,8 +125,8 @@ synth.
 - **Mix versions**: keep the mix under a name ("Louder vocal"), try another, and switch between them
   while the song plays to hear which is better. A version keeps every track's volume, pan, mute,
   lines, effects, plugins and group, with the song reverb, the song echo and the whole mix, but not the clips or Clean
-  up and pitch correction. Update keeps a change in the version playing; undo goes back after a
-  switch. On the Tracks tab, beside Whole mix and Compare.
+  up and pitch correction. After a change, Save changes keeps it in the version and Revert to saved
+  puts the saved mix back; undo goes back after either. On the Tracks tab, beside Whole mix and Compare.
 - **Check the mix**: plays each track and the whole mix through once without sound, then goes through
   six checks, each passed or flagged: tracks crowding each other (strongest at the same pitches), a
   track ringing at one pitch, a track or the mix thinning out in mono, recordings that clipped, the
@@ -173,7 +173,8 @@ synth.
   to, and set how loud it is. The count-in plays even with the metronome off.
 - **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record pass
   after pass: each pass is kept as its own take, the last full one goes on the track, and the clip
-  can switch to any other pass.
+  can switch to any other pass. With a clip open on the Tracks tab, Loop above the timeline makes a
+  section as long as the clip and loops it; tap Stop loop to end it. The section stays on the timeline.
 - **Lyrics follow playback**: a heading in the lyrics like `[Chorus]` goes with the section of the
   same name on the timeline, so the part playing is marked and kept in view, and tapping a heading
   plays from there.

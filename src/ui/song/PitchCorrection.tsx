@@ -1,6 +1,7 @@
 import { TUNE_ABOUT } from '../../core/trackPanel';
 import React, { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
+import { prettyAccidentals } from '../../core/chords';
 import {
   AMOUNT_LABELS,
   SPEED_LABELS,
@@ -43,7 +44,7 @@ export function TuneControls({ settings: s, songKey, onChange }: { settings: Tun
           {songKey.trim() ? <SubLabel>{`The song is in ${songKey.trim()}`}</SubLabel> : null}
         </View>
         <Chips
-          options={TUNE_KEYS.map((k, i) => ({ value: i, title: k }))}
+          options={TUNE_KEYS.map((k, i) => ({ value: i, title: prettyAccidentals(k) }))}
           value={s.tonic}
           onPick={(tonic) => onChange({ ...s, tonic })}
           label={(k) => `Key of ${k}`}
@@ -51,7 +52,7 @@ export function TuneControls({ settings: s, songKey, onChange }: { settings: Tun
           disabled={s.scale === 'chromatic'}
         />
         <Chips options={TUNE_SCALES.map((v) => ({ value: v, title: TUNE_SCALE_LABEL[v] }))} value={s.scale} onPick={(scale) => onChange({ ...s, scale })} label={(l) => l} />
-        <Body soft>{notesHint(s)}</Body>
+        <Body soft>{prettyAccidentals(notesHint(s))}</Body>
       </View>
       <View style={{ gap: space.sm }}>
         <Segmented
@@ -109,7 +110,9 @@ export function TrackPitchCorrection({
         <Button title="Edit notes" icon="pianokeys" onPress={() => setEditing(true)} style={{ alignSelf: 'flex-start' }} />
         <Body soft>Move a note to another, take out its drift or change its vibrato, one note at a time.</Body>
       </View>
-      <Toggle title="Show notes on the Tracks tab" about="A row of notes under the track. Tap a note to edit it." on={tune.showNotes === true} onToggle={(showNotes) => onChange({ ...tune, showNotes })} />
+      <View style={{ marginLeft: space.sm, paddingLeft: space.md, borderLeftWidth: 2, borderLeftColor: c.border }}>
+        <Toggle title="Show notes on the Tracks tab" about="A row of notes under the track. Tap a note to edit it." on={tune.showNotes === true} onToggle={(showNotes) => onChange({ ...tune, showNotes })} />
+      </View>
       {unavailable ? (
         <Body soft>{unavailable}</Body>
       ) : status?.making ? (

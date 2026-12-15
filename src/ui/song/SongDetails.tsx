@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { capoOf } from '../../core/chords';
+import { capoOf, prettyAccidentals } from '../../core/chords';
 import { isCover } from '../../core/cover';
 import { editSong, isUntouched, UNTITLED } from '../../core/song';
 import { signatureLabel } from '../../core/timeSignature';
@@ -69,13 +69,13 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
   );
 
   if (!open) {
-        const badges: { label: string; focus: PillFocus }[] = [
+    const badges: { label: string; focus: PillFocus }[] = [
       // These two switch themselves off from their own card, so they stay while it's open instead of vanishing under the finger.
       isCover(song) || focus === 'cover' ? { label: 'Cover', focus: 'cover' as const } : null,
       song.instrumental || focus === 'instrumental' ? { label: 'Instrumental', focus: 'instrumental' as const } : null,
       { label: STATUS_LABEL[song.status], focus: 'status' as const },
-      isCover(song) && song.originalKey?.trim() ? { label: `Original in ${song.originalKey.trim()}`, focus: 'cover' as const } : null,
-      song.key.trim() || focus === 'key' ? { label: song.key.trim() ? `Key of ${song.key.trim()}` : 'Key', focus: 'key' as const } : null,
+      isCover(song) && song.originalKey?.trim() ? { label: `Original in ${prettyAccidentals(song.originalKey.trim())}`, focus: 'cover' as const } : null,
+      song.key.trim() || focus === 'key' ? { label: song.key.trim() ? `Key of ${prettyAccidentals(song.key.trim())}` : 'Key', focus: 'key' as const } : null,
       // Stays while the tempo is being typed, so clearing the field doesn't remove the badge being edited.
       song.bpm || focus === 'tempo' ? { label: song.bpm ? `${song.bpm} BPM` : 'Tempo', focus: 'tempo' as const } : null,
       capoOf(song.capo) > 0 || focus === 'capo' ? { label: capoOf(song.capo) > 0 ? `Capo ${capoOf(song.capo)}` : 'Capo', focus: 'capo' as const } : null,
