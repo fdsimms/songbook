@@ -29,6 +29,7 @@ import { clearNowPlaying, nowPlayingOf, showNowPlaying, songSource, updateNowPla
 import { keepInScraps, loadClips, setSpeedFor, soundOf as engineSound, startOne, startSong, swapDrums, type OneRecording } from './playback';
 import { lateFor } from './plugins';
 import type { Storage } from './storage';
+import { noteRecording } from './recoveryNote';
 import type { Change } from './useSong';
 
 /**
@@ -561,7 +562,8 @@ export function useTransport(args: {
       target.current = { kind: 'take', from: positionNow.current };
       pendingMarks.current = [];
       await speedFor('record');
-      await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
+      const temp = await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
+      void noteRecording(latest.current.storage, temp, { kind: 'song', songId: latest.current.song?.id ?? '' });
       if (gone()) return void (await halt());
       void activateKeepAwakeAsync('recording');
       setLoud(false);
@@ -598,7 +600,8 @@ export function useTransport(args: {
           await speedFor('record');
           await engine.setSweepLoop(loop.start, loopLength(loop));
           const segments = await lateFor(mixWithPaths(s), withFades(loopSegments(schedule, loop), schedule), schedule);
-          await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId ?? '');
+          const temp = await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId ?? '');
+          void noteRecording(latest.current.storage, temp, { kind: 'song', songId: s.id });
           if (gone()) return void (await halt());
           void activateKeepAwakeAsync('recording');
           setRecordingTrack(trackId ?? 'new');
@@ -625,7 +628,8 @@ export function useTransport(args: {
         await engine.setClickVolume(set.clickVolume);
         await speedFor('record');
         const segments = await lateFor(mixWithPaths(s), withFades(songSegments(schedule), schedule), schedule);
-        await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId ?? '');
+        const temp = await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId ?? '');
+        void noteRecording(latest.current.storage, temp, { kind: 'song', songId: s.id });
         if (gone()) return void (await halt());
         void activateKeepAwakeAsync('recording');
         setRecordingTrack(trackId ?? 'new');
@@ -664,7 +668,8 @@ export function useTransport(args: {
         await engine.setClickVolume(set.clickVolume);
         await speedFor('record');
         const segments = await lateFor(mixWithPaths(s), withFades(punchSegments(schedule, trackId, range), schedule), schedule);
-        await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId);
+        const temp = await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId);
+        void noteRecording(latest.current.storage, temp, { kind: 'song', songId: s.id });
         if (gone()) return void (await halt());
         void activateKeepAwakeAsync('recording');
         setRecordingTrack(trackId);

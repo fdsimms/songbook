@@ -536,6 +536,55 @@ describe('recordings with no scrap', () => {
   });
 });
 
+describe('recordings cut off by a crash', () => {
+  const note = (target: object) => JSON.stringify({ version: 1, target, startedAt: NOW.toISOString() });
+
+  it('puts a recording in its song’s folder, where it is offered back as a stray', async () => {
+    const { lib, files } = setup();
+    const song = await lib.saveSong(newSong('Porch Light', NOW), null);
+    await files.writeText(join('/tmp', 'take-A.caf'), 'sound');
+    await files.writeText(join('/tmp', 'take-A.json'), note({ kind: 'song', songId: song.id }));
+    const moved = await lib.rescueRecordings('/tmp', await files.list('/tmp'), NOW);
+    expect(moved).toEqual([]);
+    expect(await files.list('/tmp')).toEqual([]);
+    const strays = await lib.strayRecordings(song);
+    expect(strays).toHaveLength(1);
+    expect(strays[0]).toMatch(/^audio\/recovered-.*\.caf$/);
+    expect(await files.readText(lib.path(song.id, strays[0]))).toBe('sound');
+  });
+
+  it('puts it in the bin when its song is gone, or the note is, or it was a scrap', async () => {
+    const { lib, files } = setup();
+    await files.writeText(join('/tmp', 'take-A.caf'), 'a');
+    await files.writeText(join('/tmp', 'take-A.json'), note({ kind: 'song', songId: 'deleted-elsewhere' }));
+    await files.writeText(join('/tmp', 'take-B.caf'), 'b');
+    await files.writeText(join('/tmp', 'take-C.caf'), 'c');
+    await files.writeText(join('/tmp', 'take-C.json'), note({ kind: 'scraps' }));
+    const moved = await lib.rescueRecordings('/tmp', await files.list('/tmp'), NOW);
+    expect(moved).toHaveLength(3);
+    expect(await files.list('/tmp')).toEqual([]);
+  });
+
+  it('keeps the .caf and drops a half-written .m4a of the same recording', async () => {
+    const { lib, files } = setup();
+    const song = await lib.saveSong(newSong('Porch Light', NOW), null);
+    for (const n of ['take-A.caf', 'take-A.m4a']) await files.writeText(join('/tmp', n), n);
+    await files.writeText(join('/tmp', 'take-A.json'), note({ kind: 'song', songId: song.id }));
+    await lib.rescueRecordings('/tmp', await files.list('/tmp'), NOW);
+    const [stray] = await lib.strayRecordings(song);
+    expect(await files.readText(lib.path(song.id, stray))).toBe('take-A.caf');
+    expect(await files.list('/tmp')).toEqual([]);
+  });
+
+  it('removes a note whose recording finished normally, and leaves everything else alone', async () => {
+    const { lib, files } = setup();
+    await files.writeText(join('/tmp', 'take-A.json'), note({ kind: 'scraps' }));
+    await files.writeText(join('/tmp', 'pass-1.m4a'), 'cut');
+    await lib.rescueRecordings('/tmp', await files.list('/tmp'), NOW);
+    expect(await files.list('/tmp')).toEqual(['pass-1.m4a']);
+  });
+});
+
 describe('ear training progress', () => {
   it('starts from nothing, and keeps the other device’s answers when saving', async () => {
     const { lib } = setup();

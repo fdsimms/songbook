@@ -1056,8 +1056,10 @@ struct ClickRecord: Record {
 /// Timeline times are seconds. Playback begins at `startAt` (the count-in is before the song's own
 /// position), so a node's sample time 0 is timeline time `startAt`.
 ///
-/// Recording goes to a temporary file in 24-bit lossless ALAC (.m4a), or 24-bit PCM (.caf) if the encoder
-/// can't be made. JS moves it into the song's folder (src/core/library.ts `importRecording`).
+/// Recording goes to a temporary file in 24-bit PCM (.caf), which can still be read if the app is killed
+/// mid-take (src/core/recovery.ts brings it back on the next launch). When the recording stops it is
+/// converted to 24-bit lossless ALAC (.m4a), or left as the .caf if that fails. JS moves it into the
+/// song's folder (src/core/library.ts `importRecording`).
 /// `stop` reports when the first sample arrived on the timeline and the latencies iOS reports, and
 /// `placeRecording` (timeline.ts) moves the take back by the delay.
 public class SongAudioModule: Module {
@@ -1449,9 +1451,13 @@ public class SongAudioModule: Module {
     /// Plays from `startAt` and records the microphone to a new temporary file at the same time. With
     /// `monitor`, the microphone is also heard in the output (JS only asks for wired headphones),
     /// through `monitorTrack`'s effects when that track is loaded. The recording itself is always dry.
-    AsyncFunction("record") { (startAt: Double, clicks: [ClickRecord], monitor: Bool, segments: [SegmentRecord], monitorTrack: String) throws in
+    /// Returns the path of the .caf being written, for JS to keep a note beside (src/core/recovery.ts).
+    AsyncFunction("record") { (startAt: Double, clicks: [ClickRecord], monitor: Bool, segments: [SegmentRecord], monitorTrack: String) throws -> String in
       let name = "take-\(UUID().uuidString)"
       try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (NSTemporaryDirectory() as NSString).appendingPathComponent(name), monitor: monitor, monitorTrack: monitorTrack)
+      self.recordLock.lock()
+      defer { self.recordLock.unlock() }
+      return self.recordPath ?? ""
     }.runOnQueue(.main)
 
     /// The section the next play or record loops round, for filter sweeps (`moveSweeps`); 0 long for none.
@@ -2293,12 +2299,9 @@ public class SongAudioModule: Module {
     let format = input.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else { throw NoMicrophoneException() }
 
-    let lossless: [String: Any] = [
-      AVFormatIDKey: kAudioFormatAppleLossless,
-      AVSampleRateKey: format.sampleRate,
-      AVNumberOfChannelsKey: format.channelCount,
-      AVEncoderBitDepthHintKey: 24,
-    ]
+    // PCM in a .caf, not ALAC in an .m4a: an .m4a is only readable once it is finished, and a .caf is
+    // readable however far it got, so a take cut off by a crash or a dead battery can be recovered.
+    // `endRecording` converts it to lossless ALAC when the recording stops.
     let pcm: [String: Any] = [
       AVFormatIDKey: kAudioFormatLinearPCM,
       AVSampleRateKey: format.sampleRate,
@@ -2307,14 +2310,8 @@ public class SongAudioModule: Module {
       AVLinearPCMIsFloatKey: false,
       AVLinearPCMIsBigEndianKey: false,
     ]
-    var file: AVAudioFile
-    var path = base + ".m4a"
-    do {
-      file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: lossless, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
-    } catch {
-      path = base + ".caf"
-      file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: pcm, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
-    }
+    let path = base + ".caf"
+    let file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: pcm, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
 
     recordLock.lock()
     recordFile = file
@@ -2384,14 +2381,56 @@ public class SongAudioModule: Module {
     // Releasing the file closes it, writing its header.
     recordFile = nil
     recordPath = nil
+    // Lossless ALAC takes about half the room of the PCM it was recorded as. If it can't be made (no
+    // room left, or the encoder refuses) the .caf is what JS imports, so nothing heard is lost.
+    let kept = Self.convertToLossless(path) ?? path
     let duration = recordRate > 0 ? Double(recordedFrames) / recordRate : 0
     let first = firstSampleHost.map { startAt + rate * (AVAudioTime.seconds(forHostTime: $0) - AVAudioTime.seconds(forHostTime: startHost)) } ?? startAt
     var out = recordRoute ?? Self.routeReport()
     recordRoute = nil
-    out["path"] = path
+    out["path"] = kept
     out["duration"] = duration
     out["firstSampleAt"] = first
     return out
+  }
+
+  /// Re-encodes the finished recording at `path` (a .caf) as lossless ALAC in an .m4a of the same name,
+  /// and removes the .caf once the .m4a is checked to be as long. Returns the .m4a's path, or nil with
+  /// the .caf untouched when anything went wrong. A crash part way leaves both files, and
+  /// `leftRecordings` (src/core/recovery.ts) then starts again from the .caf.
+  static func convertToLossless(_ path: String) -> String? {
+    guard path.hasSuffix(".caf") else { return nil }
+    let out = (path as NSString).deletingPathExtension + ".m4a"
+    do {
+      let input = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+      let format = input.processingFormat
+      let lossless: [String: Any] = [
+        AVFormatIDKey: kAudioFormatAppleLossless,
+        AVSampleRateKey: format.sampleRate,
+        AVNumberOfChannelsKey: format.channelCount,
+        AVEncoderBitDepthHintKey: 24,
+      ]
+      guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 65536) else { return nil }
+      var output: AVAudioFile? = try AVAudioFile(forWriting: URL(fileURLWithPath: out), settings: lossless, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
+      while input.framePosition < input.length {
+        try input.read(into: buffer)
+        if buffer.frameLength == 0 { break }
+        try output?.write(from: buffer)
+      }
+      // Releasing the file closes it, finishing the .m4a.
+      output = nil
+      // A little slack for the encoder's own padding; a file far short of the original is thrown away.
+      let written = try AVAudioFile(forReading: URL(fileURLWithPath: out))
+      guard abs(written.length - input.length) <= 4096 else {
+        try? FileManager.default.removeItem(atPath: out)
+        return nil
+      }
+      try? FileManager.default.removeItem(atPath: path)
+      return out
+    } catch {
+      try? FileManager.default.removeItem(atPath: out)
+      return nil
+    }
   }
 
   /// Queues one segment on its player, to start `segment.at - startAt` seconds after the player does
