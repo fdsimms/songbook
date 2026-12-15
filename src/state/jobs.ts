@@ -49,6 +49,8 @@ export function useJobs(): readonly Job[] {
 }
 
 export interface RunningJob {
+  /** Its id on the list. */
+  id: string;
   /** Reports how far along it is, 0 to 1. */
   progress(done: number): void;
   /** True once Stop was pressed. */
@@ -84,6 +86,7 @@ export function beginJob(spec: JobSpec): RunningJob {
     set(endJob(jobs, id, outcome, Date.now()));
   };
   return {
+    id,
     progress: (done) => set(progressJob(jobs, id, done)),
     stopped: () => stopped.has(id),
     // A pass the app started itself (a track's clean up) leaves nothing to read when it worked.
