@@ -3,7 +3,7 @@ import { DEFAULT_EQ, STARTING_BANDS } from '../../src/core/eq';
 import { newSong, parseSong, serializeSong } from '../../src/core/song';
 import { DEFAULT_WHOLE_MIX, nativeWholeMix, NO_WHOLE_MIX, parseWholeMix, wholeMixOf, wholeMixSummary, wholeMixUsed, type WholeMix } from '../../src/core/wholeMix';
 
-const on: WholeMix = { eq: { on: true, lowCut: false, bands: [{ kind: 'bell', at: 3000, db: 4, width: 1 }] }, saturation: { on: true, amount: 0.7 }, glue: { on: true, amount: 0.25 }, width: { on: true, amount: 0.8 } };
+const on: WholeMix = { eq: { on: true, lowCut: false, bands: [{ kind: 'bell', on: true, at: 3000, db: 4, width: 1 }] }, saturation: { on: true, amount: 0.7 }, glue: { on: true, amount: 0.25 }, width: { on: true, amount: 0.8 } };
 
 describe('parseWholeMix', () => {
   it('reads back what was written, through a song file', () => {

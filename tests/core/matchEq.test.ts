@@ -63,8 +63,8 @@ describe('matchBands', () => {
 
 describe('withMatch', () => {
   const bands: EqBand[] = [
-    { kind: 'bell', at: 300, db: -4, width: 1 },
-    { kind: 'high', at: 8000, db: 3, width: 1 },
+    { kind: 'bell', on: true, at: 300, db: -4, width: 1 },
+    { kind: 'high', on: true, at: 8000, db: 3, width: 1 },
   ];
 
   it("replaces an EQ that was off, with its low cut off too, since neither was heard", () => {
@@ -73,14 +73,14 @@ describe('withMatch', () => {
   });
 
   it('adds to an EQ that was on, after its own bands, letting its flat ones go', () => {
-    const own: EqBand = { kind: 'bell', at: 1000, db: 2, width: 1 };
+    const own: EqBand = { kind: 'bell', on: true, at: 1000, db: 2, width: 1 };
     const eq: Eq = { on: true, lowCut: true, bands: [STARTING_BANDS[0], own, STARTING_BANDS[2]] };
     const result = withMatch(eq, bands);
     expect(result).toEqual({ ok: true, eq: { on: true, lowCut: true, bands: [own, ...bands] }, added: 2 });
   });
 
   it('adds only as many as fit, biggest first, and refuses when none does', () => {
-    const own = (at: number): EqBand => ({ kind: 'bell', at, db: 1, width: 1 });
+    const own = (at: number): EqBand => ({ kind: 'bell', on: true, at, db: 1, width: 1 });
     const almost: Eq = { on: true, lowCut: true, bands: Array.from({ length: EQ_MOST_BANDS - 1 }, (_, i) => own(100 * (i + 1))) };
     const one = withMatch(almost, bands);
     expect(one.ok && one.eq.bands.at(-1)).toEqual(bands[0]);

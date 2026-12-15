@@ -27,7 +27,7 @@ describe('describeMix', () => {
       ...DEFAULT_EFFECTS,
       reverb: { ...DEFAULT_EFFECTS.reverb, on: true, amount: 0.4 },
       compression: { ...DEFAULT_EFFECTS.compression, on: true, attack: 'fast' as const },
-      eq: { on: true, lowCut: true, bands: [{ kind: 'bell' as const, at: 300, db: -4, width: 1 }, { kind: 'high' as const, at: 8000, db: 0, width: 1 }, { kind: 'low' as const, at: 120, db: 3, width: 1 }] },
+      eq: { on: true, lowCut: true, bands: [{ kind: 'bell' as const, on: true, at: 300, db: -4, width: 1 }, { kind: 'high' as const, on: true, at: 8000, db: 0, width: 1 }, { kind: 'low' as const, on: true, at: 120, db: 3, width: 1 }] },
     };
     const mix = describeMix(song([track('Vocal', { effects })]));
     expect(mix.tracks[0].effects).toEqual([
@@ -35,6 +35,13 @@ describe('describeMix', () => {
       { name: 'Compression', amount: '50%', startsTurningDownAt: '−18 dB, set by Amount', turnItBackUp: 'By what it took off (+7.2 dB)', attack: 'Fast', release: 'Medium' },
       { name: 'Reverb', amount: '40%', space: 'Room', length: expect.stringMatching(/ s$/), wait: expect.stringMatching(/ ms$/), tone: expect.any(String) },
     ]);
+  });
+
+  it('marks a band that is switched off, and says it keeps its settings', () => {
+    const eq = { on: true, lowCut: false, bands: [{ kind: 'bell' as const, on: false, at: 420, db: -9, width: 0.25 }, { kind: 'bell' as const, on: true, at: 900, db: -3, width: 1 }] };
+    const mix = describeMix(song([track('Vocal', { effects: { ...DEFAULT_EFFECTS, eq } })]));
+    expect(mix.tracks[0].effects[0]).toMatchObject({ name: 'EQ', bands: [{ band: '420 Hz', boost: '−9 dB', state: 'Off' }, { band: '900 Hz', boost: '−3 dB' }] });
+    expect(JSON.stringify(mix.tracks[0].effects[0])).not.toContain('"state":"On"');
   });
 
   it('describes compression set by hand and the moving effects as their cards do', () => {
@@ -137,7 +144,7 @@ describe('effects that are off, and every setting of those that are on', () => {
   });
 
   it('counts the flat bands of an EQ that is on', () => {
-    const effects = { ...DEFAULT_EFFECTS, eq: { on: true, lowCut: false, bands: [{ kind: 'bell' as const, at: 300, db: -4, width: 1 }, { kind: 'high' as const, at: 8000, db: 0, width: 1 }] } };
+    const effects = { ...DEFAULT_EFFECTS, eq: { on: true, lowCut: false, bands: [{ kind: 'bell' as const, on: true, at: 300, db: -4, width: 1 }, { kind: 'high' as const, on: true, at: 8000, db: 0, width: 1 }] } };
     expect(describeMix(song([track('Vocal', { effects })])).tracks[0].effects[0]).toMatchObject({ name: 'EQ', lowCut: 'Off', flatBands: 1 });
   });
 });

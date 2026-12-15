@@ -209,7 +209,7 @@ function crowdingCheck(tracks: readonly TrackHeard[]): Omit<MixCheckResult, 'kin
   const elsewhere = (t: { strong: boolean[] }) => t.strong.filter((on, k) => on && (k < from || k > to)).length;
   const loudness = (t: { lv: (number | null)[] }) => Math.max(...t.lv.slice(from, to + 1).map((v) => v ?? -Infinity));
   const cut = elsewhere(a) !== elsewhere(b) ? (elsewhere(a) > elsewhere(b) ? a : b) : loudness(a) <= loudness(b) ? a : b;
-  const band: EqBand = { kind: 'bell', at: roundPitch(center), db: -3, width: Math.min(2, Math.max(0.5, Math.round(Math.log2(high / low) * 4) / 4)) };
+  const band: EqBand = { kind: 'bell', on: true, at: roundPitch(center), db: -3, width: Math.min(2, Math.max(0.5, Math.round(Math.log2(high / low) * 4) / 4)) };
   const span = `${pitchLabel(low)} to ${pitchLabel(high)}`;
   const text = `${a.track.name} and ${b.track.name} crowd each other. Both are strongest from ${span}, so each is harder to hear.`;
   // Nothing more to offer once that track's EQ cuts there or has no band left; flagging it again is a check that can never pass.
