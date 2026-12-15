@@ -256,7 +256,7 @@ export function DeskToolbar({
         />
         <View style={{ width: space.sm }} />
         <ToolButton icon="sidebar.left" fallback="◧" label={lyricsShown ? 'Hide the lyrics' : 'Show the lyrics'} on={lyricsShown} onPress={onLyrics} />
-        {view === 'layers' ? <ToolButton icon="sidebar.right" fallback="◨" label={inspectorShown ? 'Hide the inspector' : 'Show the inspector'} on={inspectorShown} onPress={onInspector} /> : null}
+        <ToolButton icon="sidebar.right" fallback="◨" label={inspectorShown ? 'Hide the inspector' : 'Show the inspector'} on={inspectorShown} onPress={onInspector} />
         <ToolButton icon="arrow.uturn.backward" fallback="↶" label="Undo" disabled={!canUndo} onPress={onUndo} />
         <ToolButton icon="arrow.uturn.forward" fallback="↷" label="Redo" disabled={!canRedo} onPress={onRedo} />
         <MoreMenu items={more} label="More" icon="ellipsis" fallback="⋯" diameter={BUTTON} color={c.inkSoft} />

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongAudio } from '../../../modules/song-audio';
 import { isCover, ownTakes, referenceTakes } from '../../core/cover';
@@ -20,9 +20,11 @@ import { canPickAudioFiles, importAsTakes, pickAudioFiles } from '../../state/pi
 import { shareTake } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButton, Label } from '../kit';
+import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButton, Label, PanelHeader } from '../kit';
 import { radius, size, space, tabular, useColors, useContentMax, useSongLayout, weight } from '../theme';
-import { COLUMN } from '../../core/layout';
+import { COLUMN, sheetPlacement } from '../../core/layout';
+import { useApp } from '../../state/AppState';
+import { EmptyInspector, PanelDock } from './PanelDock';
 import { Waveform } from '../Waveform';
 import { InputMeters } from './InputMeters';
 import { TakeMarks } from './TakeMarks';
@@ -40,6 +42,7 @@ import type { Change } from '../../state/useSong';
  * as lyrics, turned into a synth version or a pad (a new take), or deleted. A moment can be marked while a take records or plays (src/core/marks.ts).
  * Once any take is starred, the list can be narrowed to the starred ones. Swiping a take left starts picking
  * several to delete together (TakeSelection.tsx).
+ * In a roomy window the record button is in the toolbar, and an open take's details are in the inspector at the right.
  */
 export function TakesPane({
   song,
@@ -66,6 +69,11 @@ export function TakesPane({
   // In a roomy window the list keeps a reading width in the middle of the pane, not stretched across it.
   const { split } = useSongLayout();
   const columnMax = useContentMax(COLUMN.form);
+  // While shown, the inspector at the right holds the open take's details, as it holds a track's on the Tracks tab (`sheetPlacement`).
+  const { settings } = useApp();
+  const [pane, setPane] = useState({ width: 0, height: 0 });
+  const dock = sheetPlacement(useWindowDimensions(), pane, settings.deskInspector);
+  const inspector = split && dock.edge === 'right';
   const [open, setOpen] = useState<string | null>(startOpen ?? null);
   const [strays, setStrays] = useState<string[]>([]);
   const [recovering, setRecovering] = useState(false);
@@ -239,6 +247,7 @@ export function TakesPane({
       song={song}
       take={take}
       open={open === take.id}
+      inspector={inspector}
       onToggle={() => setOpen(open === take.id ? null : take.id)}
       playing={transport.playingTakeId === take.id}
       playhead={transport.playingTakeId === take.id ? transport.takePosition : null}
@@ -273,8 +282,11 @@ export function TakesPane({
     selection.start(take.id);
   }
 
+  const openTake = inspector && open ? rows.find((t) => t.id === open) ?? null : null;
+
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, flexDirection: inspector ? 'row' : 'column' }} onLayout={(e) => setPane({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
+      <View style={{ flex: 1 }}>
       <ScrollView onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} contentContainerStyle={{ padding: space.lg, paddingTop: split ? space.lg : space.sm, gap: space.md, maxWidth: columnMax, width: '100%', alignSelf: 'center' }}>
         {strays.length > 0 ? (
           <Card style={{ padding: space.md, gap: space.sm }}>
@@ -352,6 +364,27 @@ export function TakesPane({
         // A roomy window records a take from the toolbar, and shows the meter in its status bar (`DeskToolbar`).
         <RecordBar transport={transport} bottom={insets.bottom} />
       )}
+      </View>
+      {openTake ? (
+        <PanelDock key={openTake.id} edge="right" extent={dock.size} fixed onClose={() => setOpen(null)}>
+          <TakeDetails
+            song={song}
+            take={openTake}
+            storage={storage}
+            change={change}
+            disabled={recording}
+            marks={{ onPlayFrom: (at) => void transport.playTake(openTake, at) }}
+            onCompare={(otherId) => {
+              setComparing([openTake.id, otherId]);
+              setOpen(null);
+            }}
+            onDelete={() => void trash([openTake])}
+            onClose={() => setOpen(null)}
+          />
+        </PanelDock>
+      ) : inspector ? (
+        <EmptyInspector width={dock.size} text={rows.length === 0 ? 'Record a take, and its details show here when you tap it.' : 'Tap a take to rename it, add a note, write it down, compare it or make a synth version. Its details show here.'} />
+      ) : null}
     </View>
   );
 }
@@ -360,6 +393,7 @@ function TakeRow({
   song,
   take,
   open,
+  inspector,
   onToggle,
   playing,
   playhead,
@@ -379,6 +413,8 @@ function TakeRow({
   song: Song;
   take: Take;
   open: boolean;
+  /** A roomy window's inspector holds the open take's details (`TakeDetails`), so the row only shows that it's the open one. */
+  inspector: boolean;
   onToggle: () => void;
   playing: boolean;
   playhead: number | null;
@@ -406,22 +442,10 @@ function TakeRow({
   // Work on this take (src/state/jobs.ts), shown here while the row is closed; its open row shows it itself.
   const working = runningOnTake(useJobs(), song.id, take.id);
 
-  function confirmDelete() {
-    const used = clipsUsingTake(song, take.id);
-    if (Platform.OS === 'web') return onDelete();
-    const kept = 'You can put it back from Recently Deleted, under the takes, for 30 days.';
-    Alert.alert(
-      `Delete ${take.name}?`,
-      used > 0 ? `Its ${used === 1 ? 'clip' : `${used} clips`} on the Tracks tab will be removed too. ${kept}` : kept,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: onDelete },
-      ],
-    );
-  }
-
+  // Inline on a phone; in the inspector, beside the list, in a roomy window.
+  const inline = open && !inspector;
   return (
-    <View style={{ paddingVertical: space.md, paddingHorizontal: space.lg, gap: space.sm }}>
+    <View style={{ paddingVertical: space.md, paddingHorizontal: space.lg, gap: space.sm, backgroundColor: open && inspector ? c.fill : 'transparent' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
         <IconButton
           icon={playing ? 'stop.fill' : 'play.fill'}
@@ -450,7 +474,7 @@ function TakeRow({
             <Text style={{ color: c.inkFaint, fontSize: size.small }}>{shortDateTime(take.recordedAt)}</Text>
           </View>
           <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>{formatTime(take.duration)}</Text>
-          {selecting ? null : <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={12} fallback={open ? '⌃' : '⌄'} />}
+          {selecting ? null : inspector ? <Icon name="chevron.right" color={open ? c.ink : c.inkFaint} size={12} fallback="›" /> : <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={12} fallback={open ? '⌃' : '⌄'} />}
         </Pressable>
         {playing ? <IconButton icon="flag" label="Mark this moment" color={c.accent} onPress={onMark} fallback="⚑" /> : null}
         {selecting ? (
@@ -495,43 +519,100 @@ function TakeRow({
           <Text style={{ color: c.inkSoft, fontSize: size.small }}>{loud.length === 1 ? 'Too loud in one place, so it may sound distorted there' : `Too loud in ${loud.length} places, so it may sound distorted there`}</Text>
         </Pressable>
       ) : null}
-      <TakeMarks take={take} editing={open} change={change} onPlayFrom={onPlayFrom} disabled={disabled} />
-      {!open && working ? (
+      <TakeMarks take={take} editing={inline} change={change} onPlayFrom={onPlayFrom} disabled={disabled} />
+      {!inline && working ? (
         <View style={{ gap: 4 }}>
           <Text style={{ color: c.inkSoft, fontSize: size.small }}>{jobTitle(working)}</Text>
           <View style={{ height: 3, borderRadius: 2, backgroundColor: c.fill }}>{working.done !== null ? <View style={{ width: `${working.done * 100}%`, height: 3, borderRadius: 2, backgroundColor: c.accent }} /> : null}</View>
         </View>
       ) : null}
-      {take.note && !open ? <Body soft>{take.note}</Body> : null}
-      {open ? (
-        <View style={{ gap: space.md, marginTop: space.xs }}>
-          <Field label="Name" value={take.name} onChangeText={(name) => edit({ name })} placeholder="e.g. Chorus idea" returnKeyType="done" />
-          <Field label="Note" optional value={take.note} onChangeText={(note) => edit({ note })} placeholder="e.g. Good feel, flat on the high note" multiline />
-          <WriteDown song={song} take={take} storage={storage} change={change} tab="takes" />
-          {compareChoices(song.takes, take).length > 0 ? (
-            <View style={{ gap: space.xs }}>
-              <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Compare with</Text>
-              <Chips options={compareChoices(song.takes, take).map((t) => ({ value: t.id, title: t.name }))} value={null} onPick={onCompare} label={(name) => `Compare ${take.name} with ${name}`} />
-            </View>
-          ) : null}
-          <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} tab="takes" />
-          <NotesFromTake song={song} take={take} storage={storage} change={change} disabled={disabled} tab="takes" />
-          <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
-            <Button title="Add to a track" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
-            <Button
-              title="Share"
-              icon="square.and.arrow.up"
-              disabled={!storage}
-              onPress={() =>
-                storage &&
-                void shareTake(song, take, storage).catch((e: unknown) => Alert.alert(`Couldn't share ${take.name}`, errorDetail(e)))
-              }
-            />
-            <Button title="Delete" icon="trash" kind="danger" onPress={confirmDelete} disabled={disabled} />
-          </View>
-        </View>
-      ) : null}
+      {take.note && !inline ? <Body soft>{take.note}</Body> : null}
+      {inline ? <TakeDetails song={song} take={take} storage={storage} change={change} disabled={disabled} peaks={peaks} onCompare={onCompare} onDelete={onDelete} /> : null}
     </View>
+  );
+}
+
+/**
+ * What can be done with a take once it's open: its name and note, writing it down, comparing it, a synth
+ * version or its notes, putting it on a track, sharing and deleting it. Under its row on a phone; in the
+ * inspector in a roomy window, with its marks (which the row shows inline on a phone) and a header to close it.
+ */
+function TakeDetails({
+  song,
+  take,
+  storage,
+  change,
+  disabled,
+  peaks: rowPeaks,
+  marks,
+  onCompare,
+  onDelete,
+  onClose,
+}: {
+  song: Song;
+  take: Take;
+  storage: Storage | null;
+  change: Change;
+  disabled: boolean;
+  /** The row's waveform, when it's under the row; the inspector reads its own (kept for the session, so not read twice). */
+  peaks?: number[] | null;
+  /** In the inspector: its marks, to name and delete them there. */
+  marks?: { onPlayFrom: (at: number) => void };
+  onCompare: (otherId: string) => void;
+  onDelete: () => void;
+  /** In the inspector: closes it. */
+  onClose?: () => void;
+}) {
+  const c = useColors();
+  const ownPeaks = usePeaks(rowPeaks === undefined && storage ? storage.library.path(song.id, take.file) : null, storage?.ensureDownloaded ?? noDownload);
+  const peaks = rowPeaks === undefined ? ownPeaks : rowPeaks;
+  const edit = (changes: Parameters<typeof editTake>[2]) => change((s) => editTake(s, take.id, changes, new Date()));
+
+  function confirmDelete() {
+    const used = clipsUsingTake(song, take.id);
+    if (Platform.OS === 'web') return onDelete();
+    const kept = 'You can put it back from Recently Deleted, under the takes, for 30 days.';
+    Alert.alert(
+      `Delete ${take.name}?`,
+      used > 0 ? `Its ${used === 1 ? 'clip' : `${used} clips`} on the Tracks tab will be removed too. ${kept}` : kept,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: onDelete },
+      ],
+    );
+  }
+
+  return (
+    <>
+      {onClose ? <PanelHeader kind="Take" title={take.name} onClose={onClose} /> : null}
+      {marks ? <TakeMarks take={take} editing change={change} onPlayFrom={marks.onPlayFrom} disabled={disabled} /> : null}
+      <View style={{ gap: space.md, marginTop: onClose ? space.md : space.xs }}>
+        <Field label="Name" value={take.name} onChangeText={(name) => edit({ name })} placeholder="e.g. Chorus idea" returnKeyType="done" />
+        <Field label="Note" optional value={take.note} onChangeText={(note) => edit({ note })} placeholder="e.g. Good feel, flat on the high note" multiline />
+        <WriteDown song={song} take={take} storage={storage} change={change} tab="takes" />
+        {compareChoices(song.takes, take).length > 0 ? (
+          <View style={{ gap: space.xs }}>
+            <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Compare with</Text>
+            <Chips options={compareChoices(song.takes, take).map((t) => ({ value: t.id, title: t.name }))} value={null} onPick={onCompare} label={(name) => `Compare ${take.name} with ${name}`} />
+          </View>
+        ) : null}
+        <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} tab="takes" />
+        <NotesFromTake song={song} take={take} storage={storage} change={change} disabled={disabled} tab="takes" />
+        <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
+          <Button title="Add to a track" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
+          <Button
+            title="Share"
+            icon="square.and.arrow.up"
+            disabled={!storage}
+            onPress={() =>
+              storage &&
+              void shareTake(song, take, storage).catch((e: unknown) => Alert.alert(`Couldn't share ${take.name}`, errorDetail(e)))
+            }
+          />
+          <Button title="Delete" icon="trash" kind="danger" onPress={confirmDelete} disabled={disabled} />
+        </View>
+      </View>
+    </>
   );
 }
 

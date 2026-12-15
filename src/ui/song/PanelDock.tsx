@@ -70,3 +70,14 @@ export function Disclosure({ title, children }: { title: string; children: React
     </View>
   );
 }
+
+/** The inspector in a roomy window with nothing selected: what to tap to fill it. Tracks and Takes alike. */
+export function EmptyInspector({ width, text }: { width: number; text: string }) {
+  const c = useColors();
+  return (
+    <View style={{ width, borderLeftWidth: 1, borderLeftColor: c.border, padding: space.xl, alignItems: 'center', justifyContent: 'center', gap: space.sm }}>
+      <Icon name="slider.horizontal.3" color={c.inkFaint} size={22} fallback="≡" />
+      <Text style={{ color: c.inkSoft, fontSize: size.small, textAlign: 'center' }}>{text}</Text>
+    </View>
+  );
+}

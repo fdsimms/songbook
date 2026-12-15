@@ -40,7 +40,7 @@ type Tab = 'lyrics' | 'takes' | 'layers';
  * One song: its lyrics, its takes and its layers. On a phone, upright or sideways, they're three tabs;
  * in a roomy window (the Mac, an iPad; `songLayout`, src/core/layout.ts) it is laid out like a desktop
  * DAW: a toolbar with the transport, the lyrics in a sidebar on the left so the words are in view while
- * recording, Takes or Tracks beside them with Tracks' inspector at the right, and a status bar.
+ * recording, Takes or Tracks beside them with an inspector at the right, and a status bar.
  */
 export function SongScreen({ id, startTab, startTake }: { id: string; startTab?: 'takes' | 'layers'; /** The take whose row opens on the Takes tab (a job's bar or Activity entry opens it). */ startTake?: string }) {
   const c = useColors();
@@ -233,7 +233,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     );
 
   // A roomy window is laid out like a desktop DAW: the toolbar with the transport, the lyrics in a sidebar, Takes or
-  // Tracks (with its inspector) beside them, and the status bar (src/ui/song/DeskTransport.tsx).
+  // Tracks (each with its inspector) beside them, and the status bar (src/ui/song/DeskTransport.tsx).
   if (split) {
     const side: 'takes' | 'layers' = tab === 'layers' ? 'layers' : 'takes';
     const loop = side === 'layers' ? loopSection : null;

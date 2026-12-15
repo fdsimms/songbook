@@ -32,7 +32,7 @@ import type { SFSymbol } from 'expo-symbols';
 import { radius, size, space, tabular, trackColors, useColors, useSongLayout, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TrackPanel } from './TrackPanel';
-import { Disclosure, PanelDock } from './PanelDock';
+import { Disclosure, EmptyInspector, PanelDock } from './PanelDock';
 import { MoreMenu } from '../MoreMenu';
 import { NotesLaneHeader, NotesLaneRow, showsNotes } from './NotesLane';
 import { DuckLane } from './Duck';
@@ -764,17 +764,6 @@ export function LayersPane({
       />}
     </View>
     </ScrollHoldContext.Provider>
-  );
-}
-
-/** The inspector in a roomy window with nothing selected: what to tap to fill it. */
-function EmptyInspector({ width, text }: { width: number; text: string }) {
-  const c = useColors();
-  return (
-    <View style={{ width, borderLeftWidth: 1, borderLeftColor: c.border, padding: space.xl, alignItems: 'center', justifyContent: 'center', gap: space.sm }}>
-      <Icon name="slider.horizontal.3" color={c.inkFaint} size={22} fallback="≡" />
-      <Text style={{ color: c.inkSoft, fontSize: size.small, textAlign: 'center' }}>{text}</Text>
-    </View>
   );
 }
 

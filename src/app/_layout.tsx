@@ -10,7 +10,7 @@ import { useRecordRequests } from '../state/useRecordRequests';
 import { NowPlayingDock } from '../ui/NowPlayingBar';
 import { Sidebar, useSidebarShown } from '../ui/Sidebar';
 import { View } from 'react-native';
-import { useColors, useIsDark } from '../ui/theme';
+import { useColors, useIsDark, useRoomy } from '../ui/theme';
 
 /**
  * The song list is under every other screen, also when the app is opened straight to one (a song from
@@ -44,6 +44,7 @@ function Screens() {
   // A song's color band reaches back out to the edges itself (`ColorBand`).
   const insets = useSafeAreaInsets();
   const sidebar = useSidebarShown();
+  const roomy = useRoomy();
   return (
     <>
       <StatusBar style={dark ? 'light' : 'dark'} />
@@ -65,6 +66,9 @@ function Screens() {
             headerTitleStyle: { color: c.ink },
             headerStyle: { backgroundColor: c.bg },
             headerShadowVisible: false,
+            // A roomy window switches screens in place, as a desktop app does. A slide there also showed the
+            // sidebar leaving (a song takes the whole window), the screen jumping sideways by its width mid-slide.
+            animation: roomy ? 'none' : 'default',
             contentStyle: { backgroundColor: c.bg, paddingLeft: sidebar ? 0 : insets.left, paddingRight: insets.right },
           }}
         >
@@ -74,14 +78,14 @@ function Screens() {
           <Stack.Screen name="settings" />
           <Stack.Screen name="font" />
           <Stack.Screen name="deleted" />
-          <Stack.Screen name="import" options={{ title: 'Add to a song', presentation: 'modal', headerShown: true }} />
+          <Stack.Screen name="import" options={{ title: 'Add to a song', presentation: 'modal', headerShown: true, animation: 'default' }} />
           <Stack.Screen name="setlists" />
           <Stack.Screen name="album/[id]" />
           <Stack.Screen name="setlist/[id]" />
           <Stack.Screen name="perform/[id]" />
           <Stack.Screen name="ear" />
           <Stack.Screen name="activity" />
-          <Stack.Screen name="walkthrough" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="walkthrough" options={{ presentation: 'modal', animation: 'default' }} />
         </Stack>
       </NowPlayingDock>
       </View>

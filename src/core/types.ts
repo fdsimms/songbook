@@ -646,7 +646,7 @@ export interface Settings {
   trackWidth: 'narrow' | 'wide' | null;
   /** In a roomy window (an iPad, a Mac window), the lyrics shown in a sidebar beside Takes and Tracks (src/core/layout.ts). */
   deskLyrics: boolean;
-  /** In a roomy window, the inspector shown at the right of Tracks, holding the selected track's, clip's or section's panel. */
+  /** In a roomy window, the inspector shown at the right of Tracks and Takes, holding the selected track's, clip's or section's panel, or the open take's details. */
   deskInspector: boolean;
   /** How loud the metronome and count-in click, 0 to 1. */
   clickVolume: number;

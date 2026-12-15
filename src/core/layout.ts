@@ -13,7 +13,7 @@ export const LANDSCAPE_BELOW = 500;
 export type SongLayout = {
   /**
    * The desktop layout of a roomy window: a toolbar with the transport, the lyrics in a sidebar on the left,
-   * Takes or Tracks beside them, an inspector at the right of Tracks and a status bar along the bottom,
+   * Takes or Tracks beside them, an inspector at the right and a status bar along the bottom,
    * instead of three tabs. Never on a phone, which gives the recordings the whole width.
    */
   split: boolean;
@@ -100,7 +100,7 @@ export const SHEET_SHARE = 0.45;
 /** The least the timeline keeps above a panel at the bottom, so the ruler and a track stay in view. */
 export const TIMELINE_MIN = 200;
 
-/** The inspector's width at the right of Tracks in a roomy window, where its text draws at `WIDE_SCALE`. */
+/** The inspector's width at the right of Tracks and Takes in a roomy window, where its text draws at `WIDE_SCALE`. */
 export const INSPECTOR_W = 380;
 /** The lyrics sidebar's width in a roomy window. */
 export const LYRICS_SIDEBAR_W = 340;
