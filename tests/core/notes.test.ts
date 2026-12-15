@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyNoteEdits,
   centsOff,
+  dragNote,
   editOf,
   findNotes,
   noteAbout,
@@ -358,5 +359,39 @@ describe("a note's loop", () => {
     expect(tone.tones).toHaveLength(1);
     expect(tone.tones[0].midi).toBe(41);
     expect(tone.duration).toBeGreaterThan(tone.tones[0].length);
+  });
+});
+
+describe('dragging a note', () => {
+  const C_MAJOR = [0, 2, 4, 5, 7, 9, 11];
+  const base = { note: { start: 1, end: 1.5 }, target: 62, move: 0, dx: 0, dy: 0, pps: 120, rowH: 22, pitchClasses: C_MAJOR, range: [50, 74] as const, duration: 4 };
+
+  it('leaves a note where it is for a drag that does not reach a row or a hundredth', () => {
+    expect(dragNote({ ...base, dx: 0.5, dy: 5 })).toEqual({ to: 62, move: 0 });
+  });
+  it('moves up a row for each rowH up, to the next note in the key', () => {
+    expect(dragNote({ ...base, dy: -22 })).toEqual({ to: 64, move: 0 });
+    expect(dragNote({ ...base, dy: 22 })).toEqual({ to: 60, move: 0 });
+    expect(dragNote({ ...base, dy: -44 })).toEqual({ to: 64, move: 0 });
+  });
+  it('lands on the key note on the side it was dragged toward', () => {
+    // From G, one row down is F#, which is out of the key: down finds F, not back to G.
+    expect(dragNote({ ...base, target: 67, dy: 22 }).to).toBe(65);
+    expect(dragNote({ ...base, target: 65, dy: -22 }).to).toBe(67);
+  });
+  it('lets any row be reached when the key has every note', () => {
+    expect(dragNote({ ...base, pitchClasses: Array.from({ length: 12 }, (_, i) => i), dy: -22 }).to).toBe(63);
+  });
+  it('keeps the note inside the rows drawn', () => {
+    expect(dragNote({ ...base, dy: -2200 }).to).toBe(74);
+    expect(dragNote({ ...base, dy: 2200 }).to).toBe(50);
+  });
+  it('moves later and earlier in hundredths of a second, added to how far it already was moved', () => {
+    expect(dragNote({ ...base, dx: 60 }).move).toBe(0.5);
+    expect(dragNote({ ...base, move: 0.25, dx: -12 }).move).toBe(0.15);
+  });
+  it('keeps the start inside the take', () => {
+    expect(dragNote({ ...base, dx: -12000 }).move).toBe(-1);
+    expect(dragNote({ ...base, dx: 12000 }).move).toBe(2.96);
   });
 });
