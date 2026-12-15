@@ -11,7 +11,7 @@ import { OriginalRecordingRow } from './OriginalRecording';
 import { LyricsFontPicker } from './LyricsFontPicker';
 import { Button, Field, Icon, NudgeRow, Segmented, Switch } from '../kit';
 import { TimeSignature } from './TimeSignature';
-import { DetectPanel } from './DetectPanel';
+import { DetectKey, DetectTakes, DetectTempo, useDetect } from './DetectPanel';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
 import { radius, size, space, useColors, useIsDark, weight } from '../theme';
@@ -46,6 +46,8 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
     setBpmText(String(bpm));
     edit({ bpm });
   }
+
+  const detect = useDetect(song, change, transport.mode === 'recording');
 
   const clickButton = (
     <Button
@@ -135,8 +137,12 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Status</Text>
         <Segmented options={STATUSES.map((v) => ({ value: v, label: STATUS_LABEL[v] }))} value={song.status} onChange={(status) => edit({ status })} />
       </View>
-      <View style={{ flexDirection: 'row', gap: space.md }}>
-        <Field label="Key" optional value={song.key} onChangeText={(key) => edit({ key: typedKey(key) })} placeholder="e.g. G, Am or Bb" autoCapitalize="none" autoCorrect={false} style={{ flex: 1 }} />
+      <DetectTakes detect={detect} />
+      <View style={{ gap: space.sm }}>
+        <Field label="Key" optional value={song.key} onChangeText={(key) => edit({ key: typedKey(key) })} placeholder="e.g. G, Am or Bb" autoCapitalize="none" autoCorrect={false} />
+        <DetectKey detect={detect} />
+      </View>
+      <View style={{ gap: space.sm }}>
         <Field
           label="Tempo (BPM)"
           optional
@@ -147,8 +153,12 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
           }}
           placeholder="e.g. 92"
           keyboardType="number-pad"
-          style={{ flex: 1 }}
         />
+        <DetectTempo detect={detect} />
+        <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
+          {clickButton}
+        </View>
       </View>
       <NudgeRow
         label="Capo"
@@ -168,11 +178,7 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
       </View>
       <LyricsFontPicker value={song.lyricsFont} onChange={(lyricsFont) => edit({ lyricsFont })} />
       <ColorPicker value={songColorOf(song).key} onChange={(color) => edit({ color })} />
-      <DetectPanel song={song} change={change} disabled={transport.mode === 'recording'} />
-      <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', alignItems: 'center' }}>
-        <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
-        {clickButton}
-        <View style={{ flex: 1 }} />
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
         <Button title="Done" kind="ghost" accessibilityLabel="Fold the song details away" onPress={() => setOpen(false)} />
       </View>
     </View>
