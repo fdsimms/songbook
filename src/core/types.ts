@@ -596,8 +596,15 @@ export interface Song {
   updatedAt: string;
 }
 
-/** What a mix version keeps of a track: its mix, not its clips or what's done to its recordings. */
-export type TrackMix = Pick<Track, 'volume' | 'pan' | 'muted'> & Partial<Pick<Track, 'volumeLine' | 'panLine' | 'sendLine' | 'echoSendLine' | 'effectLines' | 'effects' | 'effectOrder' | 'plugins' | 'songReverbSend' | 'songEchoSend' | 'duck' | 'group'>>;
+/** What a mix version keeps of a track's pitch correction: how it sounds, not the notes changed by hand or whether they're shown. */
+export type MixTune = Omit<TrackTune, 'notes' | 'showNotes'>;
+
+/** What a mix version keeps of a track: its mix and pitch correction, not its clips, Clean up or the notes changed by hand. */
+export type TrackMix = Pick<Track, 'volume' | 'pan' | 'muted'> &
+  Partial<Pick<Track, 'volumeLine' | 'panLine' | 'sendLine' | 'echoSendLine' | 'effectLines' | 'effects' | 'effectOrder' | 'plugins' | 'songReverbSend' | 'songEchoSend' | 'duck' | 'group'>> & {
+    /** Its pitch correction, on or off (src/core/mixVersions.ts). Absent is none, in a version that `keepsTune`. */
+    tune?: MixTune;
+  };
 
 /** The mix kept under a name (src/core/mixVersions.ts). */
 export interface MixVersion {
@@ -606,6 +613,11 @@ export interface MixVersion {
   savedAt: string;
   /** Each track's mix, by the track's id. */
   tracks: Record<string, TrackMix>;
+  /**
+   * Keeps each track's pitch correction (`TrackMix.tune`), so a track without it had none. Absent on a
+   * version saved before versions kept it: switching to one leaves pitch correction as it is.
+   */
+  keepsTune?: true;
   songReverb?: Song['songReverb'];
   songEcho?: Song['songEcho'];
   wholeMix?: Song['wholeMix'];

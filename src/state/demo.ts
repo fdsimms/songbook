@@ -13,7 +13,7 @@ import { newSetlist } from '../core/setlist';
 import { PUNCH_FADE } from '../core/punch';
 import { saveMixVersion } from '../core/mixVersions';
 import { newSong } from '../core/song';
-import { tuneStart } from '../core/tune';
+import { tuneStart, withStrength } from '../core/tune';
 import type { InputInfo } from '../core/recordingInput';
 import { newNoteTrack, sortNotes } from '../core/noteTrack';
 import { notePlan, placeNotes } from '../core/noteSound';
@@ -245,9 +245,16 @@ function withDemoGroup(song: Song): Song {
   return { ...song, tracks: [...song.tracks.map((t) => (t.id === 't2' || t.id === 't3' ? { ...t, group: group.id } : t)), group] };
 }
 
-/** Two mix versions (src/core/mixVersions.ts): yesterday's "First mix" with the Vocal at 0 dB, and "Louder vocal", the mix playing now. */
+/**
+ * Two mix versions (src/core/mixVersions.ts): yesterday's "First mix" with the Vocal at 0 dB and its
+ * pitch correction at Natural, and "Louder vocal", the mix playing now, at Medium.
+ */
 function withDemoMixVersions(song: Song, now: Date): Song {
-  const first = saveMixVersion({ ...song, tracks: song.tracks.map((t) => (t.id === 't2' ? { ...t, volume: 1 } : t)) }, 'First mix', new Date(daysAgo(now, 1)));
+  const first = saveMixVersion(
+    { ...song, tracks: song.tracks.map((t) => (t.id === 't2' ? { ...t, volume: 1, ...(t.tune ? { tune: withStrength(t.tune, 0) } : {}) } : t)) },
+    'First mix',
+    new Date(daysAgo(now, 1)),
+  );
   return { ...saveMixVersion({ ...first, tracks: song.tracks }, 'Louder vocal', now), updatedAt: song.updatedAt };
 }
 

@@ -6,7 +6,8 @@ import { newId } from './id';
 import { parsePlugins } from './plugins';
 import { parseSend, parseSongReverb } from './songReverb';
 import { parseEchoSend, parseSongEcho } from './songEcho';
-import type { MixVersion, Song, Track, TrackMix } from './types';
+import { canTune, parseTune, tuneWork } from './tune';
+import type { MixTune, MixVersion, Song, Track, TrackMix, TrackTune } from './types';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { parseLines } from './lines';
 import { parseWholeMix } from './wholeMix';
@@ -16,9 +17,17 @@ import { parseWholeMix } from './wholeMix';
  * compared by switching between them while the song plays (src/ui/song/MixVersions.tsx).
  *
  * A version holds every track's mix (`TrackMix`: volume, pan, mute, volume line, effects, their order,
- * plugins, the song reverb and echo sends, every line, ducking and the group it plays through) and the song reverb, song echo and whole mix. Not the arrangement
- * (clips and their volumes), nor what's done to the recordings (Clean up, pitch correction), nor solo,
- * which is for listening. Switching is an ordinary change to the song, so undo goes back.
+ * plugins, the song reverb and echo sends, every line, ducking, the group it plays through and its pitch
+ * correction) and the song reverb, song echo and whole mix. Not the arrangement (clips and their
+ * volumes), nor Clean up, nor solo, which is for listening. Switching is an ordinary change to the song,
+ * so undo goes back.
+ *
+ * Pitch correction is kept as it sounds (on or off, the notes it pulls to, Strength or Speed and Amount),
+ * not the notes changed by hand in the Notes editor: those belong to the track's takes, as its clips do,
+ * and switching to a version saved before them would wipe them out. So switching keeps the track's own
+ * changed notes (and whether they're shown), and its takes are tuned again with the version's settings
+ * in the background (src/state/useTune.ts). A version saved before versions kept pitch correction has no
+ * `keepsTune`, and switching to one leaves pitch correction as it is.
  *
  * `Song.mixVersion` names the version last saved or switched to; `mixChanged` says whether the mix has
  * moved on since.
@@ -27,10 +36,20 @@ import { parseWholeMix } from './wholeMix';
 /** The fields of a track a version holds, in the order they're kept. */
 const MIX_FIELDS = ['volume', 'pan', 'muted', 'volumeLine', 'panLine', 'sendLine', 'echoSendLine', 'effectLines', 'effects', 'effectOrder', 'plugins', 'songReverbSend', 'songEchoSend', 'duck', 'group'] as const;
 
+/** The fields of pitch correction a version holds, in the order they're compared. */
+const TUNE_FIELDS = ['on', 'tonic', 'scale', 'detailed', 'strength', 'speed', 'amount'] as const;
+
+/** A track's pitch correction as a version keeps it: without the notes changed by hand, or whether they're shown. */
+function mixTuneOf(tune: TrackTune): MixTune {
+  const { notes: _notes, showNotes: _shown, ...kept } = tune;
+  return kept;
+}
+
 /** A track's mix as a version keeps it: only the fields it has. */
 export function trackMixOf(track: Track): TrackMix {
   const out: Record<string, unknown> = {};
   for (const key of MIX_FIELDS) if (track[key] !== undefined) out[key] = track[key];
+  if (track.tune && canTune(track)) out.tune = mixTuneOf(track.tune);
   return out as unknown as TrackMix;
 }
 
@@ -61,11 +80,16 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /**
  * Whether the mix has changed since `version` was saved: a track's mix differs, a track has been
- * added since, or the song reverb, song echo or whole mix differs. A track deleted since doesn't count.
+ * added since, or the song reverb, song echo or whole mix differs. A track deleted since doesn't count,
+ * nor pitch correction for a version saved before versions kept it.
  */
 export function mixChanged(song: Song, version: MixVersion): boolean {
   const now = songMixOf(song);
-  for (const [id, mix] of Object.entries(now.tracks)) if (!version.tracks[id] || !same(trackMixOrdered(mix), trackMixOrdered(version.tracks[id]))) return true;
+  for (const [id, mix] of Object.entries(now.tracks)) {
+    const saved = version.tracks[id];
+    if (!saved || !same(trackMixOrdered(mix), trackMixOrdered(saved))) return true;
+    if (version.keepsTune && !sameTune(mix.tune, saved.tune)) return true;
+  }
   return !same(now.songReverb, version.songReverb) || !same(now.songEcho, version.songEcho) || !same(now.wholeMix, version.wholeMix);
 }
 
@@ -74,18 +98,30 @@ function trackMixOrdered(mix: TrackMix): unknown[] {
   return MIX_FIELDS.map((k) => mix[k] ?? null);
 }
 
+/**
+ * Whether pitch correction is as a version keeps it. None is the same as off, whatever its settings:
+ * switching to a version that had none turns a track's off rather than taking it away (`switchMixVersion`).
+ */
+function sameTune(now: MixTune | undefined, saved: MixTune | undefined): boolean {
+  if (!now || !saved) return !(now ?? saved)?.on;
+  return same(
+    TUNE_FIELDS.map((k) => now[k]),
+    TUNE_FIELDS.map((k) => saved[k]),
+  );
+}
+
 const touched = (song: Song, now: Date): Song => ({ ...song, updatedAt: now.toISOString() });
 
 /** The song with its mix as it is now saved as a new version named `name` (`nextMixName` when blank), which becomes the current one. */
 export function saveMixVersion(song: Song, name: string, now: Date): Song {
-  const version: MixVersion = { id: newId(now), name: name.trim() || nextMixName(song), savedAt: now.toISOString(), ...songMixOf(song) };
+  const version: MixVersion = { id: newId(now), name: name.trim() || nextMixName(song), savedAt: now.toISOString(), ...songMixOf(song), keepsTune: true };
   return touched({ ...song, mixVersions: [...mixVersionsOf(song), version], mixVersion: version.id }, now);
 }
 
 /** The song with `id` holding the mix as it is now (keeping its name), as the current version. */
 export function updateMixVersion(song: Song, id: string, now: Date): Song {
   if (!mixVersionsOf(song).some((v) => v.id === id)) return song;
-  const mixVersions = mixVersionsOf(song).map((v) => (v.id === id ? { id: v.id, name: v.name, savedAt: now.toISOString(), ...songMixOf(song) } : v));
+  const mixVersions = mixVersionsOf(song).map((v) => (v.id === id ? { id: v.id, name: v.name, savedAt: now.toISOString(), ...songMixOf(song), keepsTune: true as const } : v));
   return touched({ ...song, mixVersions, mixVersion: id }, now);
 }
 
@@ -106,6 +142,9 @@ export function deleteMixVersion(song: Song, id: string, now: Date): Song {
 /**
  * The song playing the version's mix: each track it has a mix for takes it (fields the version doesn't
  * have are cleared), and so do the song reverb and whole mix. A track added since keeps its own mix.
+ * Pitch correction takes the version's settings and keeps the track's own changed notes; a track the
+ * version had none on has its turned off, keeping its settings. A version from before versions kept
+ * pitch correction leaves it as it is.
  */
 export function switchMixVersion(song: Song, id: string, now: Date): Song {
   const version = mixVersionsOf(song).find((v) => v.id === id);
@@ -117,6 +156,12 @@ export function switchMixVersion(song: Song, id: string, now: Date): Song {
     for (const key of MIX_FIELDS) {
       if (mix[key] === undefined) delete next[key];
       else next[key] = mix[key];
+    }
+    if (version.keepsTune && canTune(t)) {
+      const own = t.tune;
+      // The notes changed by hand stay with the track's takes: a version never holds them (see the top of this file).
+      if (mix.tune) next.tune = { ...mix.tune, ...(own?.notes ? { notes: own.notes } : {}), ...(own?.showNotes ? { showNotes: true } : {}) };
+      else if (own) next.tune = { ...own, on: false };
     }
     // A group deleted since, or one this track can't be in, isn't put back (src/core/groups.ts).
     if (mix.group !== undefined && (!canJoinGroup(t) || !song.tracks.some((g) => g.id === mix.group && g.isGroup))) delete next.group;
@@ -134,6 +179,24 @@ export function versionTrackMixes(song: Pick<Song, 'mixVersions'>): TrackMix[] {
   return mixVersionsOf(song).flatMap((v) => Object.values(v.tracks));
 }
 
+/**
+ * The tuned copies the versions would play, by their key (`tuneKey`): each track's takes tuned with a
+ * version's pitch correction and the track's own changed notes. Kept when the song is opened
+ * (`Library.cleanTuned`), so switching back to a version plays its tuning without making it again.
+ */
+export function versionTuneKeys(song: Song): string[] {
+  const keys = new Set<string>();
+  for (const v of mixVersionsOf(song)) {
+    if (!v.keepsTune) continue;
+    for (const t of song.tracks) {
+      const kept = v.tracks[t.id]?.tune;
+      if (!kept?.on) continue;
+      for (const w of tuneWork(song, { ...t, tune: { ...kept, ...(t.tune?.notes ? { notes: t.tune.notes } : {}) } })) keys.add(w.key);
+    }
+  }
+  return [...keys];
+}
+
 // ==== Reading a song file ====
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -145,6 +208,7 @@ function parseTrackMix(raw: unknown): TrackMix {
   const effectOrder = parseEffectOrder(t.effectOrder);
   const plugins = parsePlugins(t.plugins);
   const duck = parseDuck(t.duck);
+  const tune = parseTune(t.tune);
   return {
     volume: Math.min(MOST_VOLUME, Math.max(0, num(t.volume, 1))),
     pan: Math.min(1, Math.max(-1, num(t.pan, 0))),
@@ -158,6 +222,7 @@ function parseTrackMix(raw: unknown): TrackMix {
     ...parseLines(t),
     ...(duck ? { duck } : {}),
     ...(typeof t.group === 'string' && t.group ? { group: t.group } : {}),
+    ...(tune ? { tune: mixTuneOf(tune) } : {}),
   };
 }
 
@@ -178,6 +243,7 @@ export function parseMixVersions(raw: unknown): MixVersion[] | undefined {
       name: v.name.trim(),
       savedAt: typeof v.savedAt === 'string' ? v.savedAt : new Date(0).toISOString(),
       tracks,
+      ...(v.keepsTune === true ? { keepsTune: true as const } : {}),
       ...(songReverb ? { songReverb } : {}),
       ...(songEcho ? { songEcho } : {}),
       ...(wholeMix ? { wholeMix } : {}),

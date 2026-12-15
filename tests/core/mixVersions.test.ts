@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
+import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
 import { Library, MemoryFiles } from '../../src/core/library';
 import { mergeConflict, mergeSong } from '../../src/core/merge';
 import {
@@ -14,12 +15,14 @@ import {
   songMixOf,
   switchMixVersion,
   updateMixVersion,
+  versionTuneKeys,
 } from '../../src/core/mixVersions';
+import { placeTuned, tracksTuning, tuneStart, tuneWork, tunedFile, withStrength } from '../../src/core/tune';
 import { MOST_VOLUME } from '../../src/core/volume';
 import { songReverbLevelOf, songReverbWithLevel } from '../../src/core/songReverb';
 import { songEchoLevelOf, songEchoWithLevel } from '../../src/core/songEcho';
-import { addTrack, editSong, editTrack, newSong, newTrack, parseSong, serializeSong } from '../../src/core/song';
-import type { Song } from '../../src/core/types';
+import { addTake, addTrack, editSong, editTrack, newSong, newTrack, parseSong, serializeSong } from '../../src/core/song';
+import type { Song, TakeNotes, TrackTune } from '../../src/core/types';
 
 const T0 = new Date(2026, 11, 13, 12);
 const T1 = new Date(2026, 11, 13, 12, 5);
@@ -51,7 +54,7 @@ describe('saving a version', () => {
     expect(saved.updatedAt).toBe(T1.toISOString());
   });
 
-  it('keeps no solo, clips, Clean up or pitch correction', () => {
+  it('keeps no solo, clips or Clean up', () => {
     const s = { ...song(), tracks: song().tracks.map((t) => (t.id === 'vox' ? { ...t, solo: true, clean: { on: true, hiss: 2, hum: 60 as const } } : t)) };
     expect(Object.keys(songMixOf(s).tracks.vox)).toEqual(['volume', 'pan', 'muted']);
   });
@@ -194,5 +197,152 @@ describe('mixVersionsSummary', () => {
     expect(mixVersionsSummary(saved)).toBe('First mix');
     expect(mixVersionsSummary(editTrack(saved, 'vox', { volume: 0.5 }, T2))).toBe('First mix (changed since saved)');
     expect(mixVersionsSummary({ ...saved, mixVersion: undefined })).toBe('1 saved');
+  });
+});
+
+describe('pitch correction', () => {
+  /** Pitch correction in G major at a Strength, on or off. */
+  const tune = (strength: number, on = true): TrackTune => ({ ...withStrength(tuneStart('G'), strength), on });
+  const ROBOT = 4;
+  const NATURAL = 0;
+  const handNotes: Record<string, TakeNotes> = { a: { edits: [{ start: 1, end: 1.5, to: 69, drift: 0, vibrato: 2 }], splits: [] } };
+  /** The song with a take on the vocal, its pitch correction `t` (none when absent), and notes changed by hand. */
+  function tuned(t: TrackTune | undefined): Song {
+    const s = addTake(song(), { id: 'a', file: 'audio/a.m4a', name: 'Take 1', duration: 10, recordedAt: T0.toISOString(), starred: false, note: '' }, T0);
+    return { ...s, tracks: s.tracks.map((x) => (x.id === 'vox' ? { ...x, clips: [{ id: 'c1', takeId: 'a', start: 0, offset: 0, length: 4 }], ...(t ? { tune: t } : {}) } : x)) };
+  }
+  const withTune = (s: Song, t: TrackTune) => editTrack(s, 'vox', { tune: t }, T1);
+
+  it('keeps how it sounds, on or off, but not the notes changed by hand or whether they show', () => {
+    const v = currentMixVersion(saveMixVersion(tuned({ ...tune(ROBOT), notes: handNotes, showNotes: true }), 'Robot', T1))!;
+    expect(v.keepsTune).toBe(true);
+    expect(v.tracks.vox.tune).toEqual(tune(ROBOT));
+    expect(currentMixVersion(saveMixVersion(tuned(tune(ROBOT, false)), 'Off', T1))!.tracks.vox.tune).toEqual(tune(ROBOT, false));
+    // A track that never had it keeps none, and a reference never has it.
+    expect(currentMixVersion(saveMixVersion(tuned(undefined), 'None', T1))!.tracks.vox).not.toHaveProperty('tune');
+  });
+
+  it('switching plays the version\'s Robot or Natural, on or off, and keeps the notes changed since', () => {
+    const robot = saveMixVersion(tuned(tune(ROBOT)), 'Robot', T1);
+    const natural = saveMixVersion(withTune(robot, tune(NATURAL, false)), 'Natural off', T1);
+    // Notes changed by hand after both were saved.
+    const edited = withTune(natural, { ...tune(NATURAL, false), notes: handNotes, showNotes: true });
+    const back = switchMixVersion(edited, robot.mixVersion!, T2);
+    expect(vocal(back).tune).toEqual({ ...tune(ROBOT), notes: handNotes, showNotes: true });
+    expect(mixChanged(back, currentMixVersion(back)!)).toBe(false);
+    const again = switchMixVersion(back, natural.mixVersion!, T2);
+    expect(vocal(again).tune).toEqual({ ...tune(NATURAL, false), notes: handNotes, showNotes: true });
+  });
+
+  it('a version saved with none turns it off, keeping its settings and changed notes', () => {
+    const none = saveMixVersion(tuned(undefined), 'Dry', T1);
+    const s = withTune(none, { ...tune(ROBOT), notes: handNotes });
+    expect(mixChanged(s, currentMixVersion(s)!)).toBe(true);
+    const back = switchMixVersion(s, none.mixVersion!, T2);
+    expect(vocal(back).tune).toEqual({ ...tune(ROBOT, false), notes: handNotes });
+    // None and off are heard the same.
+    expect(mixChanged(back, currentMixVersion(back)!)).toBe(false);
+    // A track that still has none is left with none.
+    expect(vocal(switchMixVersion(withTune(none, tune(ROBOT)), none.mixVersion!, T2)).tune?.on).toBe(false);
+    expect(vocal(switchMixVersion(none, none.mixVersion!, T2))).not.toHaveProperty('tune');
+  });
+
+  it('a version saved before versions kept it leaves pitch correction alone, until it is saved again', () => {
+    // As a file written before this change has it: no keepsTune, no tune on any track.
+    const s0 = saveMixVersion(tuned(tune(NATURAL)), 'Old', T1);
+    const raw = JSON.parse(serializeSong(s0));
+    for (const v of raw.mixVersions) {
+      delete v.keepsTune;
+      for (const t of Object.values(v.tracks) as Record<string, unknown>[]) delete t.tune;
+    }
+    const old = parseSong(JSON.stringify(raw));
+    const v = currentMixVersion(old)!;
+    expect(v).not.toHaveProperty('keepsTune');
+    expect(v.tracks.vox).not.toHaveProperty('tune');
+    const robot = withTune(old, tune(ROBOT));
+    expect(mixChanged(robot, v)).toBe(false);
+    expect(vocal(switchMixVersion(robot, v.id, T2)).tune).toEqual(tune(ROBOT));
+    // Saving over it keeps pitch correction from then on.
+    const updated = updateMixVersion(editTrack(robot, 'gtr', { pan: 0.5 }, T2), v.id, T2);
+    expect(currentMixVersion(updated)).toMatchObject({ keepsTune: true, tracks: { vox: { tune: tune(ROBOT) } } });
+  });
+
+  it('counts as a change, and Save changes, Revert to saved and undo all include it', () => {
+    const saved = saveMixVersion(tuned(tune(NATURAL)), 'Natural', T1);
+    const id = saved.mixVersion!;
+    const robot = withTune(saved, tune(ROBOT));
+    expect(mixChanged(robot, currentMixVersion(robot)!)).toBe(true);
+    expect(mixChanged(withTune(saved, tune(NATURAL, false)), currentMixVersion(saved)!)).toBe(true);
+    // A change to the notes changed by hand, or to whether they show, isn't a change to the mix.
+    expect(mixChanged(withTune(saved, { ...tune(NATURAL), notes: handNotes, showNotes: true }), currentMixVersion(saved)!)).toBe(false);
+    // Revert to saved.
+    expect(vocal(switchMixVersion(robot, id, T2)).tune).toEqual(tune(NATURAL));
+    // Save changes.
+    const kept = updateMixVersion(robot, id, T2);
+    expect(currentMixVersion(kept)!.tracks.vox.tune).toEqual(tune(ROBOT));
+    expect(mixChanged(kept, currentMixVersion(kept)!)).toBe(false);
+    // Undo after a switch puts the pitch correction back.
+    const other = saveMixVersion(robot, 'Robot', T1);
+    const switched = switchMixVersion(other, id, T2);
+    const undone = undo(recordEdit(EMPTY_HISTORY, other, switched, T2.getTime()), switched, T2)!;
+    expect(vocal(undone.song).tune).toEqual(tune(ROBOT));
+    expect(undone.song.mixVersion).toBe(other.mixVersion);
+  });
+
+  it('reads the same after a round trip through the file, and reads damaged settings as the start', () => {
+    const s = saveMixVersion(tuned({ ...tune(ROBOT), notes: handNotes }), 'Robot', T1);
+    const back = parseSong(serializeSong(s));
+    expect(back.mixVersions).toEqual(s.mixVersions);
+    expect(mixChanged(back, currentMixVersion(back)!)).toBe(false);
+    const [v] = parseMixVersions([{ id: 'a', name: 'Odd', keepsTune: 'yes', tracks: { vox: { tune: { on: true, scale: 'nope', strength: 9, notes: handNotes } } } }])!;
+    expect(v).not.toHaveProperty('keepsTune');
+    expect(v.tracks.vox.tune).toMatchObject({ on: true, scale: tuneStart('').scale, strength: 4 });
+    expect(v.tracks.vox.tune).not.toHaveProperty('notes');
+  });
+
+  it('says a track is still tuning after a switch until its takes are tuned the version\'s way', () => {
+    const robot = saveMixVersion(tuned(tune(ROBOT)), 'Robot', T1);
+    const placed = (s: Song) => {
+      const [w] = tuneWork(s, vocal(s));
+      return placeTuned(s, 'vox', 'a', w.key, tunedFile(w.key, 'm4a'), T2);
+    };
+    const natural = saveMixVersion(placed(withTune(placed(robot), tune(NATURAL))), 'Natural', T1);
+    expect(tracksTuning(natural)).toEqual([]);
+    const back = switchMixVersion(natural, robot.mixVersion!, T2);
+    expect(tracksTuning(back).map((t) => t.id)).toEqual(['vox']);
+    expect(tracksTuning(placed(back))).toEqual([]);
+  });
+
+  it('keeps the tuned copies a version would play when the song is opened', async () => {
+    const files = new MemoryFiles();
+    const lib = new Library(files, '/songs');
+    let s = await lib.saveSong(tuned({ ...tune(ROBOT), notes: handNotes }), null);
+    s = saveMixVersion(s, 'Robot', T1);
+    const [robotKey] = versionTuneKeys(s);
+    // The track now plays Natural, tuned with the same changed notes.
+    s = withTune(s, { ...tune(NATURAL), notes: handNotes });
+    const [w] = tuneWork(s, vocal(s));
+    s = placeTuned(s, 'vox', 'a', w.key, tunedFile(w.key, 'm4a'), T2);
+    expect(robotKey).not.toBe(w.key);
+    // A version with it off has nothing tuned to keep.
+    expect(versionTuneKeys(saveMixVersion(withTune(s, { ...tune(ROBOT, false), notes: handNotes }), 'Off', T2))).toEqual(versionTuneKeys(s));
+    for (const f of [tunedFile(robotKey, 'caf'), tunedFile(w.key, 'm4a'), 'tuned/stale.m4a']) await files.writeText(lib.path(s.id, f), 'x');
+    await lib.cleanTuned(s);
+    expect(await files.exists(lib.path(s.id, tunedFile(robotKey, 'caf')))).toBe(true);
+    expect(await files.exists(lib.path(s.id, tunedFile(w.key, 'm4a')))).toBe(true);
+    expect(await files.exists(lib.path(s.id, 'tuned/stale.m4a'))).toBe(false);
+  });
+
+  it('two devices: whether a version keeps it goes with the mix that wins', () => {
+    // Base as an old device left it; ours saves over it with pitch correction, theirs renames it.
+    const s0 = saveMixVersion(tuned(tune(NATURAL)), 'Old', T0);
+    const base = { ...s0, mixVersions: s0.mixVersions!.map(({ keepsTune: _k, ...v }) => ({ ...v, tracks: { vox: { volume: 1, pan: 0, muted: false } } })) };
+    const id = base.mixVersion!;
+    const ours = updateMixVersion(withTune(base, tune(ROBOT)), id, T1);
+    const theirs = renameMixVersion(base, id, 'Renamed', T2);
+    const [v] = mergeSong(base, ours, theirs).mixVersions!;
+    expect(v).toMatchObject({ name: 'Renamed', keepsTune: true, tracks: { vox: { tune: tune(ROBOT) } } });
+    const [w] = mergeSong(base, theirs, ours).mixVersions!;
+    expect(w).toMatchObject({ name: 'Renamed', keepsTune: true });
   });
 });

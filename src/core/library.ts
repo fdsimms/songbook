@@ -12,7 +12,7 @@ import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
 import { parseSavedSound, serializeSavedSound, SOUNDS, type FileCopy, type SavedSound } from './savedSounds';
 import { cleanedFile } from './clean';
-import { versionTrackMixes } from './mixVersions';
+import { versionTrackMixes, versionTuneKeys } from './mixVersions';
 import { drumFile } from './drums';
 import { pluginStateFiles } from './plugins';
 import { tunedFile } from './tune';
@@ -98,6 +98,8 @@ export const SCRAPS = 'Scraps';
  */
 export const AUDIO_FILE = /\.(m4a|caf|wav|aif|aiff|mp3|aac|flac)$/i;
 const SONG_FILE = 'song.json';
+/** What the engine writes a made take (tuned, cleaned) as, in the order they're looked for. */
+const MADE_EXTS = ['m4a', 'caf'];
 /** The folders beside the songs that aren't songs: the song list skips them, and `moveSongs` moves what's in each. */
 const OWN_FOLDERS = new Set([DELETED, SETLISTS, ALBUMS, SCRAPS, EAR_FOLDER, SOUNDS]);
 
@@ -480,9 +482,14 @@ export class Library {
     return this.importMade(songId, tempPath, (ext) => tunedFile(key, ext));
   }
 
-  /** Removes tuned takes no track lists: made with settings since changed. Only when a song is opened, as `cleanMadeTakes`. */
+  /**
+   * Removes tuned takes no track lists, made with settings since changed, unless a mix version would play
+   * them (`versionTuneKeys`), so switching back to one doesn't tune again. Only when a song is opened, as `cleanMadeTakes`.
+   */
   async cleanTuned(song: Song): Promise<void> {
-    await this.cleanMade(song.id, 'tuned', new Set(song.tracks.flatMap((t) => Object.values(t.tuned ?? {}).map((x) => x.file))));
+    const listed = song.tracks.flatMap((t) => Object.values(t.tuned ?? {}).map((x) => x.file));
+    const versions = versionTuneKeys(song).flatMap((key) => MADE_EXTS.map((ext) => tunedFile(key, ext)));
+    await this.cleanMade(song.id, 'tuned', new Set([...listed, ...versions]));
   }
 
   /** Where a take cleaned as `key` says already is (`cleanedFile`), or null when it hasn't been made on this device or the other. */
@@ -514,7 +521,7 @@ export class Library {
   }
 
   private async findMade(songId: string, fileOf: (ext: string) => string): Promise<string | null> {
-    for (const ext of ['m4a', 'caf']) {
+    for (const ext of MADE_EXTS) {
       const file = fileOf(ext);
       if (await this.files.exists(this.path(songId, file))) return file;
     }
