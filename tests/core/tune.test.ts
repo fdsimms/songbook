@@ -163,6 +163,27 @@ describe('following the pitch', () => {
     const gap = cleanPitch(Float32Array.from([60, 60, 60, N, N, N, 63, 63, 63]));
     expect([3, 4, 5].every((j) => Number.isNaN(gap[j]))).toBe(true);
   });
+
+  it('folds a run of frames an octave out back to the note sung around them', () => {
+    const slipped = [...cleanPitch(Float32Array.from([60, 60, 60, 60, 60, 48, 48, 60, 60, 60, 60, 60]))];
+    expect(slipped).toEqual(Array(12).fill(60));
+    const twoUp = [...cleanPitch(Float32Array.from([60, 60, 60, 60, 84, 84, 84, 60, 60, 60, 60]))];
+    expect(twoUp).toEqual(Array(11).fill(60));
+  });
+
+  it('drops a frame or two a long way off the note in some other way', () => {
+    const blip = [...cleanPitch(Float32Array.from([60, 60, 60, 60, 60, 54, 53, 60, 60, 60, 60, 60]))];
+    expect(blip.every((m) => Math.abs(m - 60) < 0.5)).toBe(true);
+  });
+
+  it('keeps a leap that is held, and a short note that is really sung', () => {
+    const leap = [...cleanPitch(Float32Array.from([60, 60, 60, 60, 60, 60, 67, 67, 67, 67, 67, 67]))];
+    expect(leap).toEqual([60, 60, 60, 60, 60, 60, 67, 67, 67, 67, 67, 67]);
+    const short = [...cleanPitch(Float32Array.from([60, 60, 60, 60, 60, 60, 65, 65, 65, 65, 60, 60, 60, 60, 60, 60]))];
+    expect(short).toEqual([60, 60, 60, 60, 60, 60, 65, 65, 65, 65, 60, 60, 60, 60, 60, 60]);
+    const octave = [...cleanPitch(Float32Array.from([60, 60, 60, 60, 60, 60, 72, 72, 72, 72, 72, 72, 72, 72]))];
+    expect(octave.slice(8)).toEqual([72, 72, 72, 72, 72, 72]);
+  });
 });
 
 describe('how far to move', () => {
