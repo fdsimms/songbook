@@ -76,4 +76,52 @@ describe('recording the keys as notes', () => {
       [62, 13.5, 0.5, 90],
     ]);
   });
+
+  it('holds a key let go under the sustain pedal until the pedal comes up', () => {
+    const r = new KeysRecording();
+    r.down(60, 90, at(1));
+    r.pedal(true, at(1.2));
+    r.down(64, 90, at(1.4));
+    r.up(60, at(1.5));
+    r.up(64, at(1.6));
+    r.pedal(false, at(2.5));
+    r.down(67, 90, at(3));
+    r.up(67, at(3.5));
+    expect(shape(r, 4)).toEqual([
+      [60, 1, 1.5, 90],
+      [64, 1.4, 1.1, 90],
+      [67, 3, 0.5, 90],
+    ]);
+  });
+
+  it('leaves a key still down when the pedal comes up sounding until it is let go', () => {
+    const r = new KeysRecording();
+    r.pedal(true, at(0.5));
+    r.down(60, 90, at(1));
+    r.pedal(false, at(1.5));
+    r.up(60, at(2));
+    expect(shape(r, 4)).toEqual([[60, 1, 1, 90]]);
+  });
+
+  it('ends a note held by the pedal when its key is struck again', () => {
+    const r = new KeysRecording();
+    r.pedal(true, at(0));
+    r.down(60, 90, at(1));
+    r.up(60, at(1.2));
+    r.down(60, 80, at(2));
+    r.up(60, at(2.2));
+    r.pedal(false, at(3));
+    expect(shape(r, 4)).toEqual([
+      [60, 1, 1, 90],
+      [60, 2, 1, 80],
+    ]);
+  });
+
+  it('lets go of notes the pedal still holds when it ends', () => {
+    const r = new KeysRecording();
+    r.pedal(true, at(0));
+    r.down(60, 90, at(1));
+    r.up(60, at(1.2));
+    expect(shape(r, 3)).toEqual([[60, 1, 2, 90]]);
+  });
 });

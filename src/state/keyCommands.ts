@@ -13,6 +13,8 @@ let registrations: Registration[] = [];
 let nextOwner = 1;
 let live = new Map<string, Shortcut>();
 let subscribed = false;
+/** The keys playing notes now (`playNoteKeys`), left out of the shortcuts meanwhile. */
+let playing: readonly string[] = [];
 
 function isTyping(): boolean {
   try {
@@ -24,7 +26,7 @@ function isTyping(): boolean {
 
 function publish() {
   if (!KeyCommands) return;
-  live = liveShortcuts(registrations);
+  live = liveShortcuts(registrations, playing);
   KeyCommands.setCommands(
     [...live].map(([id, s]) => ({ id, input: s.input, modifiers: s.modifiers ?? [], title: s.title })),
   );
@@ -59,6 +61,26 @@ export function useKeyCommands(shortcuts: Shortcut[], opts: { priority?: number;
       publish();
     };
   }, [signature, priority, active]);
+}
+
+/**
+ * Hands `keys` to a Keys track's keyboard (src/state/useKeysInput.ts) until the returned function is called:
+ * each is reported going down and coming up, and its plain shortcuts (S to split the open clip) are left out
+ * meanwhile. One keyboard has them at a time; a second call takes them over.
+ */
+export function playNoteKeys(keys: readonly string[], on: (key: string, down: boolean) => void): () => void {
+  if (!KeyCommands) return () => undefined;
+  playing = keys;
+  publish();
+  KeyCommands.setNoteKeys([...keys]);
+  const sub = KeyCommands.addListener('onNoteKey', (e) => on(e.key, e.down));
+  return () => {
+    sub.remove();
+    if (playing !== keys) return;
+    playing = [];
+    publish();
+    KeyCommands?.setNoteKeys([]);
+  };
 }
 
 /**

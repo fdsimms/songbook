@@ -1128,6 +1128,8 @@ public class SongAudioModule: Module {
   /// The synth a Keys track is played on live while a keyboard is open (Synth.swift, `armKeys`). While it's
   /// armed the engine runs with nothing playing, so a key sounds at once.
   private let keys = LiveKeys()
+  /// MIDI keyboards playing the synth while it's armed (MidiInput.swift).
+  private let midi = MidiInput()
   /// Carries the microphone to the output while recording, when monitoring is on (`shouldMonitor`).
   private let monitorMixer = AVAudioMixerNode()
   private var monitoring = false
@@ -1232,7 +1234,7 @@ public class SongAudioModule: Module {
     /// `onRemote` { command: "play" | "pause" | "toggle" } or { command: "skip", by } or { command: "seek", to }
     /// when a lock screen, Control Center or headphone button is pressed (`setNowPlaying`). JS decides what it does.
     /// `onRoute` { airplay, name } whenever the output changes (`airPlayReport`), for the AirPlay button's look.
-    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote")
+    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote", "onMidi", "onMidiSources")
 
     OnCreate {
       let center = NotificationCenter.default
@@ -1701,11 +1703,13 @@ public class SongAudioModule: Module {
     AsyncFunction("armKeys") { (trackId: String, voice: Int) in
       self.keys.arm(trackId: trackId, voice: voice, engine: self.engine, destination: self.chains[trackId]?.input ?? self.engine.mainMixerNode)
       self.resumeKeys()
+      self.listenToMidi()
     }.runOnQueue(.main)
 
     /// Closes the live synth, letting every note go, and stops the engine if nothing else needs it.
     AsyncFunction("disarmKeys") { () in
       guard self.keys.armed else { return }
+      self.midi.stop()
       self.keys.disarm(engine: self.engine)
       if !self.running && !self.tuning && self.engine.isRunning { self.engine.stop() }
     }.runOnQueue(.main)
@@ -1714,6 +1718,11 @@ public class SongAudioModule: Module {
     /// key isn't held up behind other work on the main queue. Nothing happens while no keyboard is open.
     Function("keysMidi") { (status: Int, data1: Int, data2: Int) in
       self.keys.note(UInt8(status & 0xFF), UInt8(data1 & 0x7F), UInt8(data2 & 0x7F))
+    }
+
+    /// The names of the MIDI keyboards plugged in now; `onMidiSources` says when they change while the synth is armed.
+    Function("midiSources") { () -> [String] in
+      MidiInput.sourceNames()
     }
 
     /// The file's length in seconds.
@@ -2558,6 +2567,21 @@ public class SongAudioModule: Module {
   // MARK: - Playing a Keys track live
 
   /// Wires the synth into the played track's chain, or the main mixer when the loaded arrangement has none.
+  /// Starts MIDI keyboards playing the synth (MidiInput.swift), and tells JavaScript what each played and
+  /// where in the song: `at` is the song time it arrived at while the song plays, and null while it doesn't.
+  private func listenToMidi() {
+    guard !midi.open else { return }
+    midi.forward = { [weak self] status, d1, d2 in self?.keys.note(status, d1, d2) }
+    midi.onMessage = { [weak self] status, d1, d2, host in
+      guard let self = self else { return }
+      // Read on CoreMIDI's thread, as `position` is read on JavaScript's.
+      let at: Any = self.running ? self.position(at: host) : NSNull()
+      self.sendEvent("onMidi", ["status": Int(status), "data1": Int(d1), "data2": Int(d2), "at": at])
+    }
+    midi.onSources = { [weak self] in self?.sendEvent("onMidiSources", ["names": MidiInput.sourceNames()]) }
+    if midi.start() { sendEvent("onMidiSources", ["names": MidiInput.sourceNames()]) }
+  }
+
   private func plugKeys() {
     guard keys.armed, let id = keys.trackId else { return }
     keys.connect(engine: engine, to: chains[id]?.input ?? engine.mainMixerNode)
