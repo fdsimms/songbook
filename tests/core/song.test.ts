@@ -18,7 +18,8 @@ import {
   summarize,
   takeToNewTrack,
 } from '../../src/core/song';
-import { addClip, addTrack, lyricPreview, newTrack } from '../../src/core/song';
+import { addClip, addTrack, lyricPreview, newTrack, titleFromLyrics } from '../../src/core/song';
+import { randomSongName } from '../../src/core/songNames';
 import type { Take } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 11, 12);
@@ -339,5 +340,47 @@ describe('the latest take in the song list', () => {
     const newer = { ...take('b', 'Take 2'), recordedAt: LATER.toISOString(), duration: 12 };
     expect(summarize({ ...s, takes: [newer, older] }).latestTake).toEqual({ file: 'audio/b.m4a', duration: 12 });
     expect(summarize(s).latestTake).toBeNull();
+  });
+});
+
+describe('a title taken from the first line', () => {
+  const fresh = () => newSong('', NOW);
+
+  it('names an untitled song after the first line as it is typed, and follows edits to it', () => {
+    let s = editSong(fresh(), { lyrics: 'I' }, NOW);
+    expect(s.title).toBe('I');
+    s = editSong(s, { lyrics: 'I walked outside,\nI saw the night' }, NOW);
+    expect(s.title).toBe('I walked outside');
+    s = editSong(s, { lyrics: 'I walked outside\nI saw the night' }, NOW);
+    expect(s.title).toBe('I walked outside');
+    s = editSong(s, { lyrics: 'I walked inside\nI saw the night' }, NOW);
+    expect(s.title).toBe('I walked inside');
+  });
+
+  it('replaces a new song\'s made-up name, but not a title the person typed', () => {
+    const named = newSong(randomSongName(() => 0), NOW);
+    expect(editSong(named, { lyrics: 'I walked outside' }, NOW).title).toBe('I walked outside');
+    expect(editSong(editSong(named, { title: 'Night walk' }, NOW), { lyrics: 'I walked outside' }, NOW).title).toBe('Night walk');
+  });
+
+  it('skips headings and chords, and goes back to Untitled song when the lyrics are cleared', () => {
+    let s = editSong(fresh(), { lyrics: '[Verse]\n[Am]Late train knows my [G]name' }, NOW);
+    expect(s.title).toBe('Late train knows my name');
+    s = editSong(s, { lyrics: '' }, NOW);
+    expect(s.title).toBe('Untitled song');
+  });
+
+  it('leaves a title the person set alone', () => {
+    let s = editSong(fresh(), { title: 'Block and a half' }, NOW);
+    s = editSong(s, { lyrics: 'I walked outside' }, NOW);
+    expect(s.title).toBe('Block and a half');
+    const t = editSong(editSong(fresh(), { lyrics: 'I walked outside' }, NOW), { title: 'Night walk' }, NOW);
+    expect(editSong(t, { lyrics: 'Something else' }, NOW).title).toBe('Night walk');
+  });
+
+  it('cuts a long first line at a word', () => {
+    const t = titleFromLyrics('I walked outside and I saw the night and there was a sound and a sight');
+    expect(t).toBe('I walked outside and I saw the night and there was…');
+    expect(t.length).toBeLessThanOrEqual(51);
   });
 });

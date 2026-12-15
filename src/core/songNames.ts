@@ -28,3 +28,9 @@ const pick = <T,>(list: readonly T[], random: () => number): T => list[Math.min(
 export function randomSongName(random: () => number = Math.random): string {
   return `${pick(MOODS, random)} ${pick(COLORS, random)} ${pick(THINGS, random)}`;
 }
+
+/** Whether a title is one `randomSongName` could have made, so it can give way to a first line. */
+export function isRandomSongName(title: string): boolean {
+  const [mood, color, thing, ...rest] = title.trim().split(/\s+/);
+  return rest.length === 0 && MOODS.includes(mood ?? '') && COLORS.includes(color ?? '') && THINGS.includes(thing ?? '');
+}
