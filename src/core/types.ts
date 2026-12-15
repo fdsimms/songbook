@@ -642,8 +642,8 @@ export interface Settings {
   metronome: boolean;
   /** Clips dragged on Layers land on the song's beats (when it has a tempo). */
   snapToGrid: boolean;
-  /** Layers' track controls shown narrow (the name, mute and solo), so the timeline has more room. */
-  narrowTracks: boolean;
+  /** Layers' track controls: narrow (the name, mute and solo) gives the timeline more room. null until chosen, then the window's default applies (`narrowTracks`, src/core/layout.ts). */
+  trackWidth: 'narrow' | 'wide' | null;
   /** How loud the metronome and count-in click, 0 to 1. */
   clickVolume: number;
   /** Hear the microphone in headphones while recording (wired ones only, `shouldMonitor`). */
