@@ -19,8 +19,19 @@ import { openSpotlight } from './Spotlight';
  */
 
 /** A round button at the top of a screen. `onBand` draws it for the song's colored band. */
+/**
+ * The band is slim (a phone turned sideways, `ColorBand`'s `slim`): its round buttons and tabs are smaller, so the
+ * band is 44 points tall and the Tracks timeline keeps the height.
+ */
+const SlimBand = React.createContext(false);
+/** A round button's width on the band: smaller on the slim one. */
+function useBandDiameter(onBand?: boolean): number {
+  return React.useContext(SlimBand) && onBand ? 36 : 40;
+}
+
 export function HeaderButton({ icon, label, text, caption, onPress, disabled, fallback, onBand, badge }: { icon: SFSymbol; label: string; /** A count in a red dot on the button's corner; nothing when 0. */ badge?: number; /** Words beside the icon, for a window with the room (the song list on an iPad). */ text?: string; /** One short word under the round button, for a phone where the icon alone doesn't say what it opens. */ caption?: string; onPress: () => void; disabled?: boolean; fallback?: string; onBand?: boolean }) {
   const c = useColors();
+  const diameter = useBandDiameter(onBand);
   const dot = badge ? (
     <View pointerEvents="none" style={{ position: 'absolute', top: -2, right: -2, minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 8, backgroundColor: c.record, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: c.onRecord, fontSize: 10, fontWeight: weight.bold }}>{badge > 9 ? '9+' : badge}</Text>
@@ -42,7 +53,7 @@ export function HeaderButton({ icon, label, text, caption, onPress, disabled, fa
         onPress={onPress}
         disabled={disabled}
         fallback={fallback}
-        diameter={40}
+        diameter={diameter}
         color={onBand ? c.onSong : c.ink}
         background={onBand ? c.onSongSoft : c.fill}
       />
@@ -92,8 +103,9 @@ function LabeledButton({ icon, label, text, fallback, onPress, disabled }: { ico
 /** A round button at the top of a screen that opens a short list of actions; with `text`, an icon and a word. */
 export function HeaderMenu({ items, label, text, caption, icon = 'ellipsis', fallback = '⋯', onBand }: { items: MenuItem[]; label: string; text?: string; /** One short word under the round button (see `HeaderButton`). */ caption?: string; icon?: SFSymbol; fallback?: string; onBand?: boolean }) {
   const c = useColors();
+  const diameter = useBandDiameter(onBand);
   if (text) return <MoreMenu items={items} label={label} trigger={(open) => <LabeledButton icon={icon} label={label} text={text} fallback={fallback} onPress={open} />} />;
-  const round = { icon, fallback, diameter: 40, color: onBand ? c.onSong : c.ink, background: onBand ? c.onSongSoft : c.fill };
+  const round = { icon, fallback, diameter, color: onBand ? c.onSong : c.ink, background: onBand ? c.onSongSoft : c.fill };
   if (caption) {
     return <MoreMenu items={items} label={label} trigger={(open) => <Captioned caption={caption} onPress={open}><IconButton {...round} label={label} onPress={open} /></Captioned>} />;
   }
@@ -180,23 +192,24 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
         backgroundColor: c.song,
         // Above the pane under it, so content slides beneath the band rather than over its tabs.
         zIndex: 1,
-        paddingTop: insets.top + space.sm,
+        paddingTop: insets.top + (slim ? space.xs : space.sm),
         // Turned sideways, the screen is inset clear of the notch (src/app/_layout.tsx): the band reaches back out to the
         // edges, and what's on it stays in.
         marginLeft: -insets.left,
         marginRight: -insets.right,
         paddingLeft: insets.left + space.md,
         paddingRight: insets.right + space.md,
-        paddingBottom: slim ? space.sm : space.md + 2,
-        borderBottomLeftRadius: 26,
-        borderBottomRightRadius: 26,
+        paddingBottom: slim ? space.xs : space.md + 2,
+        borderBottomLeftRadius: slim ? 20 : 26,
+        borderBottomRightRadius: slim ? 20 : 26,
         gap: space.md,
       }}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: small ? space.sm + 2 : space.xs + 2, minHeight: 44 }}>
+      <SlimBand.Provider value={!!slim}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: small ? space.sm + 2 : space.xs + 2, minHeight: slim ? 36 : 44 }}>
         <BackButton onBand hidden={lockBack} />
         {small ? (
-          <Text accessibilityRole="header" numberOfLines={1} style={[titleStyle(size.title), { flex: 1 }]}>
+          <Text accessibilityRole="header" numberOfLines={1} style={[titleStyle(slim ? 22 : size.title), { flex: 1 }]}>
             {title}
           </Text>
         ) : (
@@ -228,6 +241,7 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
         </Animated.View>
       )}
       {slim ? null : children}
+      </SlimBand.Provider>
     </View>
   );
 }
@@ -235,6 +249,7 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
 /** Tabs on the song's band: the picked one in the screen's background with its text in `ink` (white in dark, black in light), the rest washed white. */
 export function BandTabs<T extends string>({ options, value, onChange, disabled }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; disabled?: boolean }) {
   const c = useColors();
+  const slim = React.useContext(SlimBand);
   return (
     <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: space.xs + 2 }}>
       {options.map((o) => {
@@ -251,7 +266,7 @@ export function BandTabs<T extends string>({ options, value, onChange, disabled 
             }}
             style={({ pressed }) => ({
               flex: 1,
-              minHeight: 38,
+              minHeight: slim ? 32 : 38,
               borderRadius: radius.pill,
               alignItems: 'center',
               justifyContent: 'center',

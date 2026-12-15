@@ -4,7 +4,7 @@ import { barBeat, formatTenths, stepPlayhead } from '../../core/timeline';
 import type { Section, Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { Icon, IconButton, Stepper } from '../kit';
-import { radius, size, space, tabular, useColors, weight } from '../theme';
+import { radius, size, space, tabular, useColors, useSongLayout, weight } from '../theme';
 import { ABButton } from './ComparePanel';
 import { useMixMeter } from '../../state/meters';
 import { MeterBar } from './LayerMeters';
@@ -17,6 +17,8 @@ const BAR_SUBLINE = 16;
 const SCRUBBER_H = 32;
 /** What the Lyrics tab's bar (no scrubber) keeps for the mix's level while the song plays. */
 const COMPACT_LEVEL_H = 8;
+/** The clock's width in the one-row bar, where it no longer takes the room left over: "Count-in" fits at 22 points. */
+const ROW_CLOCK_W = 96;
 
 /** What the song is doing that Back to the start can act on: playing the song itself (not a take on its own or the click). */
 export function songIsPlaying(transport: Transport): boolean {
@@ -95,7 +97,8 @@ export function backToStart(transport: Transport, loop: Section | null): void {
  * scrubber, which the level meter takes the place of while recording (and a thin one runs along while the
  * song plays); on the Lyrics tab (`compact`) it's the same bar without it, so a song can be played and
  * recorded from the words. What a recording goes onto is on the record button's label and the armed track;
- * the loop chip and the playhead steps are above the timeline (`LoopChip`, `PlayheadSteps`).
+ * the loop chip and the playhead steps are above the timeline (`LoopChip`, `PlayheadSteps`). On a phone turned
+ * sideways (`slimBand`) it's one row, the scrubber between the clock and the buttons, so the timeline keeps the height.
  */
 export function LayerTransport({
   song,
@@ -131,8 +134,25 @@ export function LayerTransport({
   const bb = transport.playingTakeId ? null : barBeat(position, song.bpm, song.beatsPerBar);
   const mix = useMixMeter();
   const mixLevel = running && !recording ? mix : null;
+  const oneRow = useSongLayout().slimBand;
+  const big = oneRow ? 40 : 48;
+  // The scrubber's line: the mic's level while recording, and the mix's as a thin bar along its foot while the song plays.
+  const scrubLine = (
+    <View style={{ minHeight: compact ? COMPACT_LEVEL_H : SCRUBBER_H, justifyContent: 'center', ...(oneRow ? { flex: 1 } : null) }}>
+      {recording ? (
+        <Meter level={transport.level} tooLoud={transport.tooLoud} inputs={transport.inputMeters} />
+      ) : compact ? null : (
+        <Scrubber song={song} transport={transport} />
+      )}
+      {mixLevel ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: compact ? 0 : 2, height: 3, borderRadius: 2, backgroundColor: c.fill, overflow: 'hidden' }} accessibilityLabel="Mix level">
+          <MeterBar meter={mixLevel.meter} color={c.accent} />
+        </View>
+      ) : null}
+    </View>
+  );
   return (
-    <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(bottom, space.sm), gap: space.xs }}>
+    <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface, paddingHorizontal: space.lg, paddingTop: oneRow ? space.xs : space.sm, paddingBottom: Math.max(bottom, oneRow ? space.xs : space.sm), gap: space.xs }}>
       {/* `space.sm` between the buttons, and a clock that shrinks to fit, so the time stays on one line on a 375-point phone with A/B beside it. */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         {recording ? (
@@ -153,7 +173,7 @@ export function LayerTransport({
             fallback="⏮"
           />
         )}
-        <View style={{ flex: 1 }}>
+        <View style={oneRow ? { width: ROW_CLOCK_W } : { flex: 1 }}>
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: recording ? c.record : c.ink, fontSize: 22, fontWeight: weight.semibold, ...tabular }}>
             {counting ? 'Count-in' : formatTenths(Math.max(0, position))}
           </Text>
@@ -166,6 +186,7 @@ export function LayerTransport({
             ) : null}
           </View>
         </View>
+        {oneRow ? scrubLine : null}
         <ABButton song={song} transport={transport} />
         <IconButton
           icon="metronome"
@@ -180,7 +201,7 @@ export function LayerTransport({
           label={running && !recording ? 'Stop' : 'Play'}
           color={c.onAccent}
           background={c.accent}
-          diameter={48}
+          diameter={big}
           disabled={recording}
           onPress={() => (running ? void transport.stop() : void transport.playSong(undefined, loop))}
           fallback={running ? '■' : '▶'}
@@ -190,25 +211,13 @@ export function LayerTransport({
           label={recording ? 'Stop recording' : `Record on ${armedName}`}
           color={recording ? c.onRecord : c.record}
           background={recording ? c.record : c.recordSoft}
-          diameter={48}
+          diameter={big}
           disabled={running && !recording}
           onPress={() => (recording ? void transport.stop() : onRecord())}
           fallback={recording ? '■' : '●'}
         />
       </View>
-      {/* The scrubber's line: the mic's level while recording, and the mix's as a thin bar along its foot while the song plays. */}
-      <View style={{ minHeight: compact ? COMPACT_LEVEL_H : SCRUBBER_H, justifyContent: 'center' }}>
-        {recording ? (
-          <Meter level={transport.level} tooLoud={transport.tooLoud} inputs={transport.inputMeters} />
-        ) : compact ? null : (
-          <Scrubber song={song} transport={transport} />
-        )}
-        {mixLevel ? (
-          <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: compact ? 0 : 2, height: 3, borderRadius: 2, backgroundColor: c.fill, overflow: 'hidden' }} accessibilityLabel="Mix level">
-            <MeterBar meter={mixLevel.meter} color={c.accent} />
-          </View>
-        ) : null}
-      </View>
+      {oneRow ? null : scrubLine}
       {mixLevel?.wentOver ? (
         <Text accessibilityLiveRegion="polite" style={{ color: c.record, fontSize: size.small, fontWeight: weight.medium }}>
           The mix went over full volume. Turn some tracks down.
