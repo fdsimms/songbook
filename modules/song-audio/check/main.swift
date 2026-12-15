@@ -79,6 +79,8 @@ let cases: [Case] = [
   Case(name: "phaser", make: { ModulationUnit.make(.phaser) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 2, option: false) }),
 ]
 
+var lastInfo = ""
+
 /// tone -> mixer -> unit -> main mixer, rendered offline for a second. Returns the output's RMS, or a failure.
 func render(_ unit: AVAudioUnit, rate: Double, setUp: (AVAudioUnit) -> Void) -> Result<Double, Error> {
   let engine = AVAudioEngine()
@@ -95,6 +97,8 @@ func render(_ unit: AVAudioUnit, rate: Double, setUp: (AVAudioUnit) -> Void) -> 
     engine.connect(unit, to: engine.mainMixerNode, format: format)
     setUp(unit)
     try engine.start()
+    let au = unit.auAudioUnit
+    lastInfo = "allocated \(au.renderResourcesAllocated), max frames \(au.maximumFramesToRender), in \(au.inputBusses[0].format.sampleRate)/\(au.inputBusses[0].format.channelCount), out \(au.outputBusses[0].format.sampleRate)/\(au.outputBusses[0].format.channelCount)"
     let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: engine.manualRenderingMaximumFrameCount)!
     var total = 0.0
     var blocks = 0
@@ -116,7 +120,52 @@ func render(_ unit: AVAudioUnit, rate: Double, setUp: (AVAudioUnit) -> Void) -> 
   }
 }
 
+/// Calls a unit's render block the way a host does, outside any engine, and says what came back.
+func direct(_ au: AUAudioUnit, rate: Double) -> String {
+  let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+  do {
+    try au.inputBusses[0].setFormat(format)
+    try au.outputBusses[0].setFormat(format)
+    au.maximumFramesToRender = 512
+    try au.allocateRenderResources()
+  } catch {
+    return "allocate failed: \(error)"
+  }
+  let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 512)!
+  out.frameLength = 512
+  var ts = AudioTimeStamp()
+  ts.mFlags = .sampleTimeValid
+  var flags = AudioUnitRenderActionFlags()
+  var pulls = 0
+  let status = au.renderBlock(&flags, &ts, 256, 0, out.mutableAudioBufferList) { _, _, frames, _, list in
+    pulls += 1
+    for b in UnsafeMutableAudioBufferListPointer(list) {
+      guard let d = b.mData?.assumingMemoryBound(to: Float.self) else { return kAudioUnitErr_InvalidParameter }
+      for n in 0..<Int(frames) { d[n] = 0.25 }
+    }
+    return noErr
+  }
+  out.frameLength = 256
+  au.deallocateRenderResources()
+  return "status \(status), pulls \(pulls), level \(String(format: "%.4f", rms(out)))"
+}
+
 var failed = false
+
+// Control: the same graph with Apple's delay (bypassed) where a unit goes, so a failure below is the unit's.
+switch render(AVAudioUnitDelay(), rate: 48000, setUp: { ($0 as! AVAudioUnitDelay).bypass = true }) {
+case .success(let level): print("control (Apple's delay, bypassed): level \(String(format: "%.4f", level))")
+case .failure(let error): print("control failed: \(error)")
+}
+for c in cases {
+  _ = prepared(tracks: 1)
+  let unit = c.make()
+  c.set(unit, false)
+  print("direct \(c.name) off: \(direct(unit.auAudioUnit, rate: 48000))")
+  c.set(unit, true)
+  print("direct \(c.name) on:  \(direct(unit.auAudioUnit, rate: 48000))")
+}
+
 let made = prepared(tracks: 2)
 print(String(format: "OwnUnits.prepare for two tracks took %.2f s", made))
 
@@ -149,7 +198,7 @@ for rate in [48000.0, 44100.0] {
         switch result {
         case .success(let level):
           let heard = level.isFinite && level > 0.01
-          print("\(heard ? "ok  " : "FAIL") \(label): level \(String(format: "%.4f", level))")
+          print("\(heard ? "ok  " : "FAIL") \(label): level \(String(format: "%.4f", level)); \(lastInfo)")
           if !heard && how == "app" { failed = true }
         case .failure(let error):
           print("FAIL \(label): \(error)")
