@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contentMax, deskShowsSongReadout, INSPECTOR_W, isRoomy, narrowTracks, sheetPlacement, songLayout, tracksChrome, WIDE_SCALE, wideScale } from '../../src/core/layout';
+import { contentMax, deskShowsSongReadout, dockDrop, INSPECTOR_W, isRoomy, narrowTracks, sheetPlacement, songLayout, tracksChrome, WIDE_SCALE, wideScale } from '../../src/core/layout';
 
 describe('songLayout', () => {
   it('keeps three tabs on a phone held upright', () => {
@@ -108,5 +108,30 @@ describe('deskShowsSongReadout', () => {
   it('gives the same answer while they are hidden, so the toolbar does not flicker between the two', () => {
     expect(deskShowsSongReadout({ room: 899, center: 360, actions: 400, songReadout: 140, showing: false })).toBe(false);
     expect(deskShowsSongReadout({ room: 900, center: 360, actions: 400, songReadout: 140, showing: false })).toBe(true);
+  });
+});
+
+describe('dockDrop', () => {
+  it('toggles tall and usual on a tap', () => {
+    expect(dockDrop('bottom', false, 2, -3)).toBe('tall');
+    expect(dockDrop('bottom', true, 0, 0)).toBe('usual');
+  });
+  it('makes a usual panel tall when dragged up, and puts it away when dragged down', () => {
+    expect(dockDrop('bottom', false, 0, -80)).toBe('tall');
+    expect(dockDrop('bottom', false, 0, 80)).toBe('close');
+  });
+  it('makes a tall panel usual, not away, when dragged down', () => {
+    expect(dockDrop('bottom', true, 0, 80)).toBe('usual');
+    expect(dockDrop('bottom', true, 0, -80)).toBe('back');
+  });
+  it('returns the panel when the drag falls short', () => {
+    expect(dockDrop('bottom', false, 0, 40)).toBe('back');
+    expect(dockDrop('bottom', false, 0, -40)).toBe('back');
+  });
+  it('puts a panel at the right away only when dragged to the right', () => {
+    expect(dockDrop('right', false, 80, 0)).toBe('close');
+    expect(dockDrop('right', false, 30, 0)).toBe('back');
+    expect(dockDrop('right', false, -80, 0)).toBe('back');
+    expect(dockDrop('right', false, 0, 0)).toBe('back');
   });
 });
