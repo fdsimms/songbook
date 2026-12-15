@@ -28,6 +28,7 @@ import { withCut, type MixFix } from '../../core/mixCheck';
 import { CompareHeader, CompareLane, ComparePanel } from './ComparePanel';
 import { LineLanes, withPointAdded } from './OverTheSong';
 import { shownLineKind, type LineKind } from '../../core/lines';
+import { useClipBoard } from '../../state/clipboard';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
@@ -49,7 +50,7 @@ import { TightenClip } from './Tighten';
 import { ClipMakes } from './ClipMakes';
 import { ClipStrip, deleteClip, duplicateOpenClip, splitClipAt } from './ClipStrip';
 import { CutSurface } from './DrawCut';
-import { ClipsStrip, copyPicked, deletePicked, PICKING_HINT } from './ClipPicking';
+import { ClipsStrip, CopiedNote, copyToBoard, deletePicked, duplicatePicked, PasteButton, pasteFromBoard, PICKING_HINT } from './ClipPicking';
 import { canPickClip, groupShift, moveClips, pickedClips, togglePicked } from '../../core/clipGroup';
 import { SelectionDot } from '../RowSelection';
 import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
@@ -308,6 +309,23 @@ export function LayersPane({
   const picking = selection?.kind === 'clips' ? selection.ids : null;
   const setPicked = (ids: string[]) => setSelection({ kind: 'clips', ids });
   const [groupDrag, setGroupDrag] = useState<number | null>(null);
+  // The clipboard (src/core/clipboard.ts): Copy puts clips on it and says how many ("3 clips copied"), and Paste
+  // puts them at the playhead, on the tapped track, the open clip's, or the picked clips' when they're on one.
+  const board = useClipBoard();
+  const [copied, setCopied] = useState<{ count: number; n: number } | null>(null);
+  const copy = (ids: readonly string[]) => {
+    const count = copyToBoard(song, ids);
+    if (count > 0) setCopied((p) => ({ count, n: (p?.n ?? 0) + 1 }));
+    return count;
+  };
+  const pickedTracks = picking ? song.tracks.filter((t) => t.clips.some((cl) => picking.includes(cl.id))) : [];
+  const pasteOnto =
+    selection?.kind === 'track' ? selection.id
+    : selection?.kind === 'clip' ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selection.id))?.id ?? null
+    : pickedTracks.length === 1 ? pickedTracks[0].id
+    : null;
+  // What Copy and Cut take: the picked clips, or the open clip when it's one that can be pasted.
+  const copyable = picking ?? (selectedClip && canPickClip(song, selectedClip.id) ? [selectedClip.id] : null);
   // Putting a clip's panel away leaves the clip picked, as its Settings opened it; any other panel goes with what it's for.
   const closePanel = () => (selection?.kind === 'clip' && !inspector ? setClipPanel(false) : setSelection(null));
   const selectedTrack = selection?.kind === 'track' ? song.tracks.find((t) => t.id === selection.id) ?? null : null;
@@ -490,12 +508,36 @@ export function LayersPane({
       {
         input: 'd',
         modifiers: ['command'],
-        title: picking ? 'Copy the picked clips' : 'Copy the open clip',
+        title: picking ? 'Duplicate the picked clips' : 'Duplicate the open clip',
         run: () => {
           if (running) return;
-          if (picking) return copyPicked(change, picking, setPicked);
+          if (picking) return duplicatePicked(change, picking, setPicked);
           if (selectedClip) setSelection({ kind: 'clip', id: duplicateOpenClip(change, selectedClip) });
         },
+      },
+      {
+        input: 'c',
+        modifiers: ['command'],
+        title: picking ? 'Copy the picked clips' : 'Copy the open clip',
+        unlessTyping: true,
+        run: () => void (copyable && copy(copyable)),
+      },
+      {
+        input: 'x',
+        modifiers: ['command'],
+        title: picking ? 'Cut the picked clips' : 'Cut the open clip',
+        unlessTyping: true,
+        run: () => {
+          if (running || !copyable || copy(copyable) === 0) return;
+          deletePicked(change, copyable, () => setSelection(null));
+        },
+      },
+      {
+        input: 'v',
+        modifiers: ['command'],
+        title: 'Paste the copied clips at the playhead',
+        unlessTyping: true,
+        run: () => void (!running && board && pasteFromBoard(change, board, transport.position, pasteOnto, setPicked)),
       },
       {
         input: 'delete',
@@ -676,13 +718,16 @@ export function LayersPane({
               loopDisabled={loopLocked}
               settingsOpen={clipPanelShown}
               onSettings={inspector ? undefined : () => setClipPanel(!clipPanel)}
+              onCopy={canPickClip(song, selectedClip.id) ? () => void copy([selectedClip.id]) : undefined}
               onPickSeveral={canPickClip(song, selectedClip.id) ? () => setPicked([selectedClip.id]) : undefined}
               iconsOnly={!words}
             >
               {trailing}
             </ClipStrip>
           ) : picking ? (
-            <ClipsStrip ids={picking} change={change} onPicked={setPicked} onDone={() => setSelection(null)} disabled={running} iconsOnly={!words} />
+            <ClipsStrip ids={picking} change={change} onPicked={setPicked} onDone={() => setSelection(null)} onCopy={() => void copy(picking)} disabled={running} iconsOnly={!words}>
+              <PasteButton song={song} board={board} onto={pasteOnto} at={transport.position} change={change} onPicked={setPicked} disabled={running} />
+            </ClipsStrip>
           ) : (
           <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
             {chrome.oneRowToolbar ? (
@@ -700,6 +745,7 @@ export function LayersPane({
             ) : (
               <Button title="Add track" icon="plus" small disabled={running} onPress={addPlainTrack} />
             )}
+            <PasteButton song={song} board={board} onto={pasteOnto} at={transport.position} change={change} onPicked={setPicked} disabled={running} />
             {song.tracks.some((t) => t.drums) || chrome.oneRowToolbar ? null : (
               <Button
                 title="Add drums"
@@ -1027,6 +1073,7 @@ export function LayersPane({
       ) : inspector ? (
         <EmptyInspector width={dock.size} text={song.tracks.length === 0 ? 'Record a track, and its settings show here when you tap its name.' : picking ? PICKING_HINT : lanesOpen ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.' : "Tap a track's name for its effects, or a clip to trim, fade, split or copy it. Its settings show here."} />
       ) : null}
+      <CopiedNote copied={copied} />
       </View>
       {keysTrack ? <KeysPanel song={song} storage={storage} track={keysTrack} change={change} onClose={() => setKeysOpen(null)} playback={keysPlayback} /> : null}
 

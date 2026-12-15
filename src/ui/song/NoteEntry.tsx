@@ -282,7 +282,7 @@ function PickedNote({ name, velocity, onVelocity, onOctave, onCopy, onDelete }: 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         <Button title="Octave up" small onPress={() => onOctave(1)} />
         <Button title="Octave down" small onPress={() => onOctave(-1)} />
-        <Button title="Copy" small onPress={onCopy} accessibilityLabel="Copy this note right after itself" />
+        <Button title="Duplicate" small onPress={onCopy} accessibilityLabel="Duplicate this note right after itself" />
         <Button title="Delete" small kind="danger" onPress={onDelete} />
       </View>
     </Card>
