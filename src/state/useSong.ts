@@ -32,6 +32,8 @@ export function useSong(id: string): {
   canRedo: boolean;
   /** Why the last save failed, while it hasn't succeeded since; null once saved. */
   saveError: string | null;
+  /** How many saves have succeeded, for what a save writes beside the song (the lyrics History's copies). */
+  saves: number;
   /** Writes anything waiting, now. Resolves to the song as written, or null when the write failed. */
   flush(): Promise<Song | null>;
   reload(): Promise<void>;
@@ -40,6 +42,7 @@ export function useSong(id: string): {
   const [song, setSong] = useState<Song | null>(null);
   const [missing, setMissing] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [saves, setSaves] = useState(0);
   const current = useRef<Song | null>(null);
   const base = useRef<Song | null>(null);
   const dirty = useRef(false);
@@ -88,6 +91,7 @@ export function useSong(id: string): {
         return;
       }
       setSaveError(null);
+      setSaves((n) => n + 1);
       void refresh();
     });
     return chain.current.then(() => saved);
@@ -181,5 +185,5 @@ export function useSong(id: string): {
     apply(done.song, true);
   }, [apply]);
 
-  return { song, missing, saveError, change, undo, redo, canUndo: steps.undo > 0, canRedo: steps.redo > 0, flush: save, reload };
+  return { song, missing, saveError, saves, change, undo, redo, canUndo: steps.undo > 0, canRedo: steps.redo > 0, flush: save, reload };
 }
