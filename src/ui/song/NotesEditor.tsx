@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
+import { ActivityIndicator, Modal, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { cleanedSource } from '../../core/clean';
@@ -7,6 +7,7 @@ import { COLUMN } from '../../core/layout';
 import {
   DRIFT_LABELS,
   VIBRATO_LABELS,
+  dragNote,
   editOf,
   findNotes,
   noteAbout,
@@ -39,6 +40,7 @@ import type { Change } from '../../state/useSong';
 import { Body, Button, Chips, NudgeRow } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, tabular, useColors, useContentMax, weight } from '../theme';
+import { DraggableNote } from './DraggableNote';
 import { StepLevel } from './EffectParts';
 import { NOTE_LOOP_ID, NoteLoopControls, useNoteLoop } from './NoteLoop';
 import type { PluginPlayback } from './Plugins';
@@ -53,6 +55,7 @@ import { useSongUndo } from './SongUndo';
  * joined back, or go back to plain pitch correction. Notes are drawn where they're heard once moved
  * (`placeNotes`), but picked and edited by where they were sung, which a move doesn't change.
  * Every change is an undo step (Undo in its header is the song screen's, SongUndo.tsx), and the track is tuned again in the background (useTune.ts).
+ * A note can also be dragged: up or down for the note, to the next one in the key, and across for when it starts.
  * The picked note can be heard on a loop or as a plain tone (NoteLoop.tsx); a line across the notes shows
  * where the song is while it plays.
  *
@@ -138,6 +141,7 @@ export function NotesEditor({
   const undo = useSongUndo();
   const targets = useMemo(() => notes.map((n) => noteTarget(n.centre, editOf(n, takeNotes), snap)), [notes, takeNotes, snap]);
   const edited = useMemo(() => notes.map((n) => editOf(n, takeNotes) !== null), [notes, takeNotes]);
+  const moves = useMemo(() => notes.map((n) => editOf(n, takeNotes)?.move ?? 0), [notes, takeNotes]);
 
   // Where the picked note is heard in the song, and the stretch its loop goes round.
   const heardAt = picked && take ? songTimeOf(track, take.id, placed[pickedIndex].start, placed[pickedIndex].end) : null;
@@ -218,7 +222,14 @@ export function NotesEditor({
               duration={take.duration}
               band={band}
               playhead={playhead}
+              moves={moves}
               onPick={(n) => setPickedAt((n.start + n.end) / 2)}
+              onMove={(n, to, move) =>
+                editNotes((t) => {
+                  const e = editOf(n, t);
+                  return withNoteEdit(t, n, { ...(to !== noteTarget(n.centre, e, snap) ? { to } : {}), ...(move !== (e?.move ?? 0) ? { move } : {}) });
+                })
+              }
             />
             {picked ? (
               <NotePanel
@@ -252,7 +263,7 @@ export function NotesEditor({
                 }
               />
             ) : (
-              <Body soft>Tap a note to change it. A note you've changed has a solid outline.</Body>
+              <Body soft>Tap a note to change it, or drag it to move it. A note you've changed has a solid outline.</Body>
             )}
           </>
         )}
@@ -284,7 +295,9 @@ function NoteRoll({
   duration,
   band,
   playhead,
+  moves,
   onPick,
+  onMove,
 }: {
   notes: SungNote[];
   /** Where each note is heard (`placeNotes`). */
@@ -302,13 +315,20 @@ function NoteRoll({
   band: { start: number; end: number } | null;
   /** Where the song is playing, in the take's seconds; null when it isn't playing this take. */
   playhead: number | null;
+  /** How far each note is moved in time, one for each of `notes`. */
+  moves: number[];
   onPick: (n: SungNote) => void;
+  /** A note was dragged: the note it's now tuned to, and how far it's now moved in time. */
+  onMove: (n: SungNote, to: number, move: number) => void;
 }) {
   const c = useColors();
   const scroll = useRef<ScrollViewInstance>(null);
   const [viewW, setViewW] = useState(0);
   const pick = useRef(onPick);
   pick.current = onPick;
+  // The sideways scroll is held still while a note is held, and the note dragged is drawn where it'll land.
+  const [held, setHeld] = useState(false);
+  const [drag, setDrag] = useState<{ index: number; to: number; move: number } | null>(null);
   const top = Math.max(...notes.map((n, i) => Math.max(targets[i], Math.ceil(n.centre)))) + ROOM;
   const bottom = Math.min(...notes.map((n, i) => Math.min(targets[i], Math.floor(n.centre)))) - ROOM;
   const count = top - bottom + 1;
@@ -318,6 +338,8 @@ function NoteRoll({
   const width = Math.max(viewW, duration * PPS + space.lg);
   const inKey = (m: number) => pitchClasses.includes(((m % 12) + 12) % 12);
   const rows = Array.from({ length: count }, (_, i) => top - i);
+  const dragged = (i: number, dx: number, dy: number) =>
+    dragNote({ note: notes[i], target: targets[i], move: moves[i], dx, dy, pps: PPS, rowH, pitchClasses, range: [bottom, top], duration });
 
   // Brings the picked note into view when it's picked from outside the screen (the notes row).
   const scrolledTo = useRef<number | null>(null);
@@ -337,36 +359,61 @@ function NoteRoll({
           const isPicked = picked?.start === n.start;
           const x = placed[i].start * PPS;
           const w = Math.max(4, (placed[i].end - placed[i].start) * PPS - 2);
+          // Where a note being dragged is drawn: shifted to the note and time it would be dropped on.
+          const isDragged = drag?.index === i;
+          const shownTo = isDragged ? drag.to : targets[i];
+          const shiftX = isDragged ? (drag.move - moves[i]) * PPS : 0;
           return (
-            <Pressable
+            <DraggableNote
               key={n.start}
-              accessibilityRole="button"
-              accessibilityLabel={`${name(targets[i])}, at ${placed[i].start.toFixed(1)} seconds`}
-              accessibilityState={{ selected: isPicked }}
-              onPress={() => pick.current(n)}
-              // Taller than it's drawn, so a short note is still easy to tap.
-              hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
+              label={`${name(targets[i])}, at ${placed[i].start.toFixed(1)} seconds`}
+              picked={isPicked}
+              onHold={(h) => {
+                setHeld(h);
+                if (h) pick.current(n);
+              }}
+              onTap={() => pick.current(n)}
+              onDrag={(dx, dy) => {
+                const to = dragged(i, dx, dy);
+                setDrag((d) => (d && d.index === i && d.to === to.to && d.move === to.move ? d : { index: i, ...to }));
+              }}
+              onDrop={(dx, dy) => {
+                const to = dragged(i, dx, dy);
+                setDrag(null);
+                if (to.to !== targets[i] || to.move !== moves[i]) onMove(n, to.to, to.move);
+              }}
               style={{
                 position: 'absolute',
-                left: x,
-                top: yOf(targets[i]) - rowH / 2 + 3,
+                left: x + shiftX,
+                top: yOf(shownTo) - rowH / 2 + 3,
                 width: w,
                 height: rowH - 6,
                 borderRadius: radius.sm - 2,
                 borderWidth: 1.5,
                 borderColor: c.accent,
-                borderStyle: edited[i] ? 'solid' : 'dashed',
+                borderStyle: edited[i] || isDragged ? 'solid' : 'dashed',
                 backgroundColor: isPicked ? c.accent : c.accentSoft,
               }}
             />
           );
         })}
         {notes.map((n, i) => (
-          <HeardLine key={n.start} note={n} at={placed[i]} pitch={pitch} shift={shift} yOf={yOf} height={height} color={picked?.start === n.start ? c.onAccent : c.ink} halo={picked?.start === n.start ? c.accent : undefined} />
+          <HeardLine
+            key={n.start}
+            note={n}
+            at={placed[i]}
+            pitch={pitch}
+            shift={shift}
+            yOf={yOf}
+            height={height}
+            color={picked?.start === n.start ? c.onAccent : c.ink}
+            halo={picked?.start === n.start ? c.accent : undefined}
+            by={drag?.index === i ? { x: (drag.move - moves[i]) * PPS, y: (targets[i] - drag.to) * rowH } : null}
+          />
         ))}
       </>
     );
-  }, [notes, placed, pitch, shift, targets, edited, picked, top, rowH, height, c, name]);
+  }, [notes, placed, pitch, shift, targets, edited, moves, drag, picked, top, bottom, rowH, height, c, name, pitchClasses, duration]);
 
   return (
     <View style={{ flexDirection: 'row', borderWidth: 1, borderColor: c.border, borderRadius: radius.sm, overflow: 'hidden' }}>
@@ -377,7 +424,7 @@ function NoteRoll({
           </View>
         ))}
       </View>
-      <ScrollView ref={scroll} horizontal onLayout={(e) => setViewW(e.nativeEvent.layout.width)} style={{ flex: 1 }}>
+      <ScrollView ref={scroll} horizontal scrollEnabled={!held} onLayout={(e) => setViewW(e.nativeEvent.layout.width)} style={{ flex: 1 }}>
         <View style={{ width, height }}>
           {rows.map((m, i) => (
             <View key={m} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: i * rowH, height: rowH, backgroundColor: inKey(m) ? c.bg : c.surface }} />
@@ -396,9 +443,9 @@ function NoteRoll({
   );
 }
 
-/** The pitch a note will be heard at, frame by frame, drawn over its block where it's heard (`at`), stretched to fit it. */
-function HeardLine({ note, at, pitch, shift, yOf, height, color, halo }: { note: SungNote; at: { start: number; end: number }; pitch: Float32Array; shift: Float32Array; yOf: (midi: number) => number; height: number; color: string; halo?: string }) {
-  const x0 = at.start * PPS;
+/** The pitch a note will be heard at, frame by frame, drawn over its block where it's heard (`at`), stretched to fit it; `by` moves it along with a note being dragged. */
+function HeardLine({ note, at, pitch, shift, yOf, height, color, halo, by }: { note: SungNote; at: { start: number; end: number }; pitch: Float32Array; shift: Float32Array; yOf: (midi: number) => number; height: number; color: string; halo?: string; by: { x: number; y: number } | null }) {
+  const x0 = at.start * PPS + (by?.x ?? 0);
   const w = Math.max(2, (at.end - at.start) * PPS);
   const scale = note.end > note.start ? (at.end - at.start) / (note.end - note.start) : 1;
   let d = '';
@@ -416,7 +463,7 @@ function HeardLine({ note, at, pitch, shift, yOf, height, color, halo }: { note:
     last = heard;
   }
   return (
-    <Svg pointerEvents="none" width={w} height={height} style={{ position: 'absolute', left: x0, top: 0 }}>
+    <Svg pointerEvents="none" width={w} height={height} style={{ position: 'absolute', left: x0, top: by?.y ?? 0 }}>
       {/* The picked note's line is drawn dark to read on its solid block, so where the pitch wanders off the
           block it needs the block's color around it to read on the rows. */}
       {halo ? <Path d={d} stroke={halo} strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round" /> : null}
