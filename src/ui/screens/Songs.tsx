@@ -229,7 +229,7 @@ export function Songs() {
             {carried ? <NowPlayingBar /> : null}
           </View>
         ) : null}
-        <View style={{ flexDirection: 'row', gap: space.md, maxWidth: barWidth, width: '100%', alignSelf: 'center' }}>
+        <View style={{ flexDirection: 'row', gap: space.sm, maxWidth: barWidth, width: '100%', alignSelf: 'center' }}>
           <BarButton title="New song" icon="square.and.pencil" fallback="✎" onPress={() => void start()} disabled={!storage || busy} style={{ flex: 1 }} />
           {canPickAudioFiles && storage?.inboxRoot ? <BarButton title="Import audio" onPress={() => void importAudio()} disabled={busy} style={{ flex: 1 }} /> : null}
           <BarButton title="Record an idea" record onPress={recordIdea} disabled={!storage} style={{ flex: 1.3 }} />
@@ -258,11 +258,13 @@ function BarButton({ title, icon, fallback, record, onPress, disabled, style }: 
       style={({ pressed }) => [
         {
           minHeight: Math.round(52 * wide),
-          borderRadius: radius.pill,
+          borderRadius: radius.lg,
+          paddingHorizontal: space.md,
+          paddingVertical: space.md,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: space.sm,
+          gap: space.sm - 2,
           backgroundColor: record ? c.ink : c.bg,
           borderWidth: record ? 0 : 2,
           borderColor: c.ink,
@@ -272,8 +274,8 @@ function BarButton({ title, icon, fallback, record, onPress, disabled, style }: 
         style,
       ]}
     >
-      {record ? <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={18} fallback={fallback} /> : null}
-      <Text style={{ color: record ? c.bg : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{title}</Text>
+      {record ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={16} fallback={fallback} /> : null}
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, color: record ? c.bg : c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{title}</Text>
     </Pressable>
   );
 }
