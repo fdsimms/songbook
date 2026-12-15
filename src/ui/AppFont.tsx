@@ -26,6 +26,8 @@ import { SchemeContext } from './theme';
 const FontContext = createContext<FontId>('system');
 /** The lyrics' font, for `LyricsFont`. */
 const LyricsFontContext = createContext<FontId>('system');
+/** The font one song's lyrics are in, when it picked its own (Song details); undefined follows Settings. */
+const SongLyricsFontContext = createContext<FontId | undefined>(undefined);
 /** The weight of the `Text` this one is nested in, which it keeps unless it sets its own (as on iOS). */
 const InheritedWeight = createContext<TextStyle['fontWeight']>(undefined);
 /** How much larger than its own size text draws (Settings, Text size, times the roomy window's step, src/core/layout.ts). */
@@ -150,7 +152,13 @@ export function AppearanceScope({ children }: { children: React.ReactNode }) {
 
 /** Text below this is in the lyrics' font: the lyrics, the chord sheet and the performance view. */
 export function LyricsFont({ children }: { children: React.ReactNode }) {
-  return <FontContext.Provider value={useContext(LyricsFontContext)}>{children}</FontContext.Provider>;
+  const song = useContext(SongLyricsFontContext);
+  return <FontContext.Provider value={song ?? useContext(LyricsFontContext)}>{children}</FontContext.Provider>;
+}
+
+/** Lyrics below this are in the song's own font when it has one (`Song.lyricsFont`), else the one in Settings. */
+export function SongLyricsFont({ font, children }: { font: FontId | undefined; children: React.ReactNode }) {
+  return <SongLyricsFontContext.Provider value={font}>{children}</SongLyricsFontContext.Provider>;
 }
 
 /** Text below this keeps its own size, whatever the text size setting. */
