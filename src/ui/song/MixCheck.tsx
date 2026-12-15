@@ -8,6 +8,7 @@ import type { Storage } from '../../state/storage';
 import { Body, Button, Card, Icon, PanelHeader } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { SONG_REVERB_H } from './SongReverbPanel';
+import { MixLaneCell } from './MixLaneCell';
 
 /**
  * Check the mix (src/core/mixCheck.ts, src/state/mixCheck.ts): a row on the Layers tab beside Whole
@@ -52,19 +53,15 @@ function laneText(state: MixCheckState, song: Song): string {
 }
 
 /** Its lane on the timeline: what the last check found; a tap opens the panel too. */
-export function MixCheckLane({ song, width, onPress }: { song: Song; width: number; onPress: () => void }) {
+export function MixCheckLane({ song, width, selected, onPress }: { song: Song; width: number; selected: boolean; onPress: () => void }) {
   const c = useColors();
   const state = useMixCheck(song.id);
   return (
-    <Pressable
-      accessibilityLabel="Check the mix timeline"
-      onPress={onPress}
-      style={{ width, height: SONG_REVERB_H, borderBottomWidth: 1, borderBottomColor: c.border, justifyContent: 'center', paddingHorizontal: space.sm }}
-    >
-      <Text numberOfLines={1} style={{ color: state.kind === 'idle' ? c.inkFaint : c.inkSoft, fontSize: size.small }}>
+    <MixLaneCell label="Check the mix" width={width} selected={selected} onPress={onPress}>
+      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small }}>
         {laneText(state, song)}
       </Text>
-    </Pressable>
+    </MixLaneCell>
   );
 }
 

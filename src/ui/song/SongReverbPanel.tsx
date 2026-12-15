@@ -8,6 +8,7 @@ import type { Change } from '../../state/useSong';
 import { Body, Card, Icon, Label, PanelHeader } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 import { Level } from './EffectParts';
+import { MixLaneCell } from './MixLaneCell';
 import { lineIsOn, sendLabel } from '../../core/lines';
 import { ReverbSpaceControls } from './Effects';
 
@@ -48,18 +49,14 @@ export function SongReverbHeader({ selected, onPress }: { selected: boolean; onP
 }
 
 /** Its lane on the timeline: what it is (or that nothing goes to it yet); a tap opens the panel too. */
-export function SongReverbLane({ song, width, onPress }: { song: Song; width: number; onPress: () => void }) {
+export function SongReverbLane({ song, width, selected, onPress }: { song: Song; width: number; selected: boolean; onPress: () => void }) {
   const c = useColors();
   const used = songReverbUsed(song);
   return (
-    <Pressable
-      accessibilityLabel="Song reverb timeline"
-      onPress={onPress}
-      style={{ width, height: SONG_REVERB_H, borderBottomWidth: 1, borderBottomColor: c.border, justifyContent: 'center', paddingHorizontal: space.sm }}
-    >
-      <Text style={{ color: used ? c.inkSoft : c.inkFaint, fontSize: size.small }}>{songReverbSummary(song)}</Text>
+    <MixLaneCell label="Song reverb" width={width} selected={selected} onPress={onPress}>
+      <Text style={{ color: c.inkSoft, fontSize: size.small }}>{songReverbSummary(song)}</Text>
       {used ? <Text style={{ color: c.inkFaint, fontSize: size.small }}>{reverbLengthLabel(songReverbOf(song).length)}</Text> : null}
-    </Pressable>
+    </MixLaneCell>
   );
 }
 
