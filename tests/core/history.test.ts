@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_HISTORY, recordEdit, redo, touches, undo, type History } from '../../src/core/history';
+import { describeStep, EMPTY_HISTORY, recordEdit, redo, touches, undo, type History } from '../../src/core/history';
 import { addTake, editSong, editTrack, newSong, removeClip, replaceClip, takeToNewTrack } from '../../src/core/song';
 import { moveClip } from '../../src/core/timeline';
 import type { Song, Take } from '../../src/core/types';
@@ -92,5 +92,26 @@ describe('undo and redo', () => {
     const u = undo(h, s, at(2))!;
     const [h2] = edit(u.history, u.song, (x) => editSong(x, { bpm: 90 }, at(3)), 3000);
     expect(h2.redo).toHaveLength(0);
+  });
+});
+
+describe('describeStep', () => {
+  it('names the one thing an edit changed', () => {
+    const s = base();
+    const t = s.tracks[0];
+    expect(describeStep(s, editSong(s, { lyrics: 'la' }, at(1)))).toBe('Changed the lyrics');
+    expect(describeStep(s, editTrack(s, t.id, { muted: true }, at(1)))).toBe(`Muted ${t.name}`);
+    expect(describeStep(s, editTrack(s, t.id, { volume: 0.5 }, at(1)))).toBe(`Changed ${t.name} volume`);
+    expect(describeStep(s, replaceClip(s, moveClip(t.clips[0], 2), at(1)))).toBe(`Moved a clip on ${t.name}`);
+    expect(describeStep(editTrack(s, t.id, { muted: true }, at(1)), s)).toBe(`Unmuted ${t.name}`);
+  });
+
+  it('counts several changes and handles added and removed items', () => {
+    const s = base();
+    const t = s.tracks[0];
+    expect(describeStep(s, editSong(editTrack(s, t.id, { muted: true }, at(1)), { lyrics: 'la' }, at(1)))).toBe('2 changes');
+    expect(describeStep(s, { ...s, tracks: [] })).toBe(`Removed ${t.name}`);
+    expect(describeStep({ ...s, tracks: [] }, s)).toBe(`Added ${t.name}`);
+    expect(describeStep(s, { ...s, updatedAt: at(5).toISOString() })).toBe('Changed the song');
   });
 });
