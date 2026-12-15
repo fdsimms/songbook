@@ -47,10 +47,16 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+/** What a song's latest take plays as (`useFilePlayer`'s source key); null when it has no take. */
+function latestKeyOf(song: SongSummary): string | null {
+  return song.latestTake ? `latest:${song.id}:${song.latestTake.file}` : null;
+}
+
 /**
  * Every song, in the order chosen (newest change first unless set otherwise), with the two ways to
  * start: a new song, or recording an idea. Ideas left alone for a month are offered again at the top.
- * The first song shown, when it has a take, is a large card in its color that plays that take.
+ * The first song shown, when it has a take, is a large card in its color that plays that take; every other
+ * song with a take has a play button in its row.
  */
 export function Songs() {
   const c = useColors();
@@ -84,10 +90,11 @@ export function Songs() {
       ),
     [songs, settings.songSort, filter, kindShown, query],
   );
-  // The newest song's latest take, played from its card; the card takes it back when shown again.
+  // A song's latest take, played from its card (the newest song) or its row's play button; the one that was
+  // playing is taken back when this screen is shown again.
   const first = shown[0]?.song;
-  const latestKey = first?.latestTake ? `latest:${first.id}:${first.latestTake.file}` : null;
-  const player = useFilePlayer(focused, (key) => key === latestKey);
+  const latestKey = first ? latestKeyOf(first) : null;
+  const player = useFilePlayer(focused, (key) => songs.some((s) => latestKeyOf(s) === key));
   // Roomy, the newest song's card sits above the grid, so the grid's first row isn't a half-width gap.
   const featured = roomy && !!first?.latestTake;
   const rest = featured ? shown.slice(1) : shown;
@@ -206,7 +213,21 @@ export function Songs() {
           !roomy && index === 0 && item.song.latestTake ? (
             latestCard(item)
           ) : (
-            <SongRow song={item.song} line={item.line} first={index === 0} card={roomy} onPress={() => open(item.song.id)} />
+            <SongRow
+              song={item.song}
+              line={item.line}
+              first={index === 0}
+              card={roomy}
+              playable={!!storage && player.available}
+              playing={player.playingKey !== null && player.playingKey === latestKeyOf(item.song)}
+              onPlay={() => {
+                const take = item.song.latestTake;
+                const key = latestKeyOf(item.song);
+                if (storage && take && key) void player.play({ source: { ...songSource(item.song), key }, path: storage.library.path(item.song.id, take.file), duration: take.duration, label: 'Latest take' });
+              }}
+              onStop={() => void player.stop()}
+              onPress={() => open(item.song.id)}
+            />
           )
         }
       />
@@ -279,7 +300,29 @@ function BarButton({ title, icon, fallback, record, onPress, disabled, style }: 
 }
 
 /** One song: its tile in its color, its title, the first lyric line (or the line that matched the search), and where it's at. */
-function SongRow({ song, line, first, card, onPress }: { song: SongSummary; line: string | null; first: boolean; /** A card in a grid, rather than a row with a rule above it. */ card?: boolean; onPress: () => void }) {
+function SongRow({
+  song,
+  line,
+  first,
+  card,
+  playable,
+  playing,
+  onPlay,
+  onStop,
+  onPress,
+}: {
+  song: SongSummary;
+  line: string | null;
+  first: boolean;
+  /** A card in a grid, rather than a row with a rule above it. */
+  card?: boolean;
+  /** Whether a take can be played from here (a take to play, and somewhere to play it). */
+  playable: boolean;
+  playing: boolean;
+  onPlay: () => void;
+  onStop: () => void;
+  onPress: () => void;
+}) {
   const c = useColors();
   const shown = line ?? song.firstLine;
   return (
@@ -322,6 +365,21 @@ function SongRow({ song, line, first, card, onPress }: { song: SongSummary; line
         <StatusBadge status={song.status} />
         {song.kind === 'cover' ? <CoverBadge /> : null}
       </View>
+      {song.latestTake && playable ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={playing ? `Stop ${song.title}` : `Play ${song.title}`}
+          hitSlop={6}
+          onPress={() => {
+            tap();
+            if (playing) onStop();
+            else onPlay();
+          }}
+          style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, backgroundColor: playing ? c.ink : c.fill, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+        >
+          <Icon name={playing ? 'stop.fill' : 'play.fill'} color={playing ? c.bg : c.ink} size={14} fallback={playing ? '■' : '▶'} />
+        </Pressable>
+      ) : null}
     </Pressable>
   );
 }
