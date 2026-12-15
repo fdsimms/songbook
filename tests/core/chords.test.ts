@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHORD_KINDS, chordRoots, insertChord, keyChords, offeredChords, usedChords, insertSection, capoOf, chordNumber, chordViews, firstLyricLine, isChord, isMinorKey, keyTonic, letteredSections, lyricsHaveChords, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, typedKey, plainAccidentals, prettyAccidentals, keySpelling, pickedKey, keyChoice, usableView } from '../../src/core/chords';
+import { CHORD_KINDS, chordRoots, insertChord, keyChords, offeredChords, usedChords, insertSection, capoOf, chordNumber, chordViews, firstLyricLine, isChord, isMinorKey, keyTonic, letteredSections, lyricsHaveChords, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, typedKey, plainAccidentals, keySpelling, pickedKey, keyChoice, usableView } from '../../src/core/chords';
 
 describe('isChord', () => {
   it('knows chords from words', () => {
@@ -319,24 +319,5 @@ describe('chord buttons', () => {
     expect(insertChord('Hello there', 6, 'G')).toEqual({ lyrics: 'Hello [G]there', cursor: 9 });
     expect(insertChord('', 0, 'F#m7')).toEqual({ lyrics: '[F#m7]', cursor: 6 });
     expect(insertChord('ab', 99, 'C')).toEqual({ lyrics: 'ab[C]', cursor: 5 });
-  });
-});
-
-describe('prettyAccidentals', () => {
-  it('writes the real signs for a key or note', () => {
-    expect(prettyAccidentals('Ebm')).toBe('E♭m');
-    expect(prettyAccidentals('F# minor')).toBe('F♯ minor');
-    expect(prettyAccidentals('Bb')).toBe('B♭');
-    expect(prettyAccidentals('Gb4')).toBe('G♭4');
-    expect(prettyAccidentals('Pulls each note to the nearest of Bb major: Bb, C, D, Eb, F, G, A.')).toBe('Pulls each note to the nearest of B♭ major: B♭, C, D, E♭, F, G, A.');
-  });
-  it('leaves natural keys and ordinary words alone', () => {
-    expect(prettyAccidentals('G')).toBe('G');
-    expect(prettyAccidentals('Am')).toBe('Am');
-    expect(prettyAccidentals('Abstract')).toBe('Abstract');
-    expect(prettyAccidentals('Bad Bob')).toBe('Bad Bob');
-  });
-  it('is undone by plainAccidentals', () => {
-    expect(plainAccidentals(prettyAccidentals('Ebm'))).toBe('Ebm');
   });
 });

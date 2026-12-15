@@ -19,7 +19,6 @@ import {
   type Question,
   type Sound,
 } from '../../core/ear';
-import { prettyAccidentals } from '../../core/chords';
 import { failureText } from '../../core/failure';
 import { playSound, stopSound } from '../../state/earAudio';
 import { Body, Button } from '../kit';
@@ -100,7 +99,7 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
   const rights = checked ? grade(q.answer, picked).filter(Boolean).length : 0;
   const what = mode === 'notes' ? (many ? 'notes' : 'note') : many ? 'chords' : 'chord';
   const ask = mode === 'notes' ? (many ? 'Which steps of the scale are these notes?' : 'Which step of the scale is this note?') : many ? 'Which chords are these?' : 'Which chord is this?';
-  const keyLine = step.context === 'song' && !checked ? 'Find 1 from the chords' : `In the key of ${prettyAccidentals(keyName(q.tonic, q.scale))}`;
+  const keyLine = step.context === 'song' && !checked ? 'Find 1 from the chords' : `In the key of ${keyName(q.tonic, q.scale)}`;
 
   const slots: Slot[] = q.answer.map((a, i) =>
     checked ? (picked[i] === a ? { kind: 'right', label: a } : { kind: 'wrong', label: a, picked: picked[i] }) : i < picked.length ? { kind: 'filled', label: picked[i] } : i === picked.length ? { kind: 'next' } : { kind: 'empty' },
