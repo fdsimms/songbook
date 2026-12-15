@@ -49,6 +49,8 @@ import { ClipStrip, deleteClip, duplicateOpenClip, splitAtPlayhead } from './Cli
 import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
 import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
+import { moveSectionTo } from '../../core/arrange';
+import { newId } from '../../core/id';
 import { BarsPanel } from './BarsPanel';
 import { ClipWords } from './ClipWords';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
@@ -56,7 +58,7 @@ import { SectionBar } from './SectionHandles';
 import { TrackFader, TrackPan } from './TrackFader';
 import { backToStart, carryOnWithLoop, LayerTransport, LoopChip, PlayheadSteps, songIsPlaying } from './LayerTransport';
 import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
-import { ScrollHoldContext, useScrollHold, type ScrollHolds } from './ScrollHold';
+import { ScrollHoldContext, TimelineScrollContext, useScrollHold, type ScrollHolds, type TimelineScroll } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
 import type { Change } from '../../state/useSong';
 import type { LayersTarget } from '../../core/songSearch';
@@ -168,6 +170,7 @@ export function LayersPane({
   const [timelineHeld, setTimelineHeld] = useState(false);
   // A selected section shows handles and a small bar on the timeline; its full panel opens from the bar's More.
   const [sectionPanel, setSectionPanel] = useState(false);
+  const [sectionDragging, setSectionDragging] = useState(false);
   useEffect(() => setSectionPanel(false), [selection?.kind === 'section' ? selection.id : null]);
   const holds = useMemo<ScrollHolds>(() => ({ down: setPageHeld, across: setTimelineHeld }), []);
   const scrollX = useRef(0);
@@ -200,6 +203,18 @@ export function LayersPane({
   const end = songLength(song);
   const shownEnd = Math.max(end, recording ? transport.position : 0);
   const width = Math.max(viewW, (shownEnd + 30) * pps);
+  const extent = useRef({ width, viewW });
+  extent.current = { width, viewW };
+  const timelineScroll = useMemo<TimelineScroll>(
+    () => ({
+      get: () => ({ x: scrollX.current, viewW: extent.current.viewW, max: Math.max(0, extent.current.width - extent.current.viewW) }),
+      to: (x) => {
+        scrollX.current = x;
+        scroll.current?.scrollTo({ x, animated: false });
+      },
+    }),
+    [],
+  );
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
   const loopSection = chosenLoop(song, loopId, loopingMix);
   // The loop can be switched while the song plays, which carries on from the playhead; any other run (a recording, a take, the click) keeps it as it is.
@@ -583,6 +598,7 @@ export function LayersPane({
 
   return (
     <ScrollHoldContext.Provider value={holds}>
+    <TimelineScrollContext.Provider value={timelineScroll}>
     <View style={{ flex: 1 }} onLayout={(e) => setPane(e.nativeEvent.layout)}>
       <View style={{ flex: 1, flexDirection: dock.edge === 'right' && (hasPanel || inspector) ? 'row' : 'column' }}>
       <ScrollView ref={page} style={{ flex: 1 }} onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!pageHeld} contentContainerStyle={{ paddingBottom: space.lg }}>
@@ -785,6 +801,8 @@ export function LayersPane({
                 locked={running}
                 onSelect={(id) => setSelection(id ? { kind: 'section', id } : null)}
                 onEdit={(id, changes) => change((s) => editSection(s, id, changes, new Date()))}
+                onMove={(id, at) => change((s) => moveSectionTo(s, id, at, newId, new Date()), { now: true })}
+                onDragging={setSectionDragging}
               />
               {lanes.map(({ track, index }) => (
                 <React.Fragment key={track?.id ?? 'new'}>
@@ -867,7 +885,7 @@ export function LayersPane({
                 pointerEvents="none"
                 style={{ position: 'absolute', top: 0, bottom: 0, left: (scrubbing ?? transport.position) * pps - 1, width: 2, backgroundColor: c.playhead }}
               />
-              {selectedSection && !sectionPanel ? (
+              {selectedSection && !sectionPanel && !sectionDragging ? (
                 <SectionBar
                   section={selectedSection}
                   top={RULER_H + SECTION_H + 4}
@@ -936,6 +954,7 @@ export function LayersPane({
       />}
       {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} /> : null}
     </View>
+    </TimelineScrollContext.Provider>
     </ScrollHoldContext.Provider>
   );
 }
