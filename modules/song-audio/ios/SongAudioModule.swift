@@ -161,6 +161,9 @@ struct InputOptionsRecord: Record {
   @Field var stereo: Bool = false
   @Field var raw: Bool = false
   @Field var gains: [String: Double] = [:]
+  /// How many inputs to ask an audio interface for before recording several of them at once (src/core/recordingInput.ts
+  /// `neededChannels`); 0 leaves the session's own choice alone.
+  @Field var channels: Int = 0
 }
 
 /// One meter's loudest sample since its last report (`onMeters`). With nothing new heard since (a tap
@@ -1097,8 +1100,9 @@ public class SongAudioModule: Module {
 
   /// Touched from the tap's thread as well as the main queue.
   private let recordLock = NSLock()
-  private var recordFile: AVAudioFile?
-  private var recordPath: String?
+  /// The files being written: one, holding every channel the input node gives (a recording from the one
+  /// input the phone chooses), or one per input of an audio interface (`recordInputs`).
+  private var recordOutputs: [RecordOutput] = []
   private var recordRate: Double = 0
   private var firstSampleHost: UInt64?
   private var recordedFrames: AVAudioFramePosition = 0
@@ -1141,6 +1145,8 @@ public class SongAudioModule: Module {
   private var ownConfigUntil: Double = 0
   /// Whether `activateSession` last turned the iPhone microphone's stereo on, so it's turned off only then.
   private var stereoApplied = false
+  /// Whether `applyInputCount` has asked for more inputs, so it is put back when none are armed any more.
+  private var inputCountApplied = false
 
   /// The meters (`onMeters`): what each chain's and the mix's taps heard since the last report, filled
   /// on the taps' threads, sent from the sweep timer about 20 times a second.
@@ -1179,7 +1185,7 @@ public class SongAudioModule: Module {
     /// names a target: the latest `spectrumWindow` samples it played, mixed to mono, after its effects.
     /// `onRemote` { command: "play" | "pause" | "toggle" } or { command: "skip", by } or { command: "seek", to }
     /// when a lock screen, Control Center or headphone button is pressed (`setNowPlaying`). JS decides what it does.
-    Events("onLevel", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote")
+    Events("onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote")
 
     OnCreate {
       // Hear in mono needs one of the app's own units before any song is loaded.
@@ -1366,6 +1372,10 @@ public class SongAudioModule: Module {
           "current": isCurrent,
           "gainSettable": settable,
           "gain": settable ? (Double(session.inputGain) as Any) : (NSNull() as Any),
+          // How many inputs it can send. Unconfirmed without an interface: `channels` is listed for the port
+          // in the current route only, and `maximumInputNumberOfChannels` describes the route in use, so an
+          // interface that isn't the current one reads 0 here and isn't offered several inputs.
+          "channels": max(port.channels?.count ?? 0, isCurrent ? session.maximumInputNumberOfChannels : 0),
         ]
       }
     }.runOnQueue(.main)
@@ -1436,7 +1446,7 @@ public class SongAudioModule: Module {
 
     /// Plays these segments of the loaded clips, from timeline time `startAt`, with these clicks.
     AsyncFunction("play") { (startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord]) throws in
-      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: nil, monitor: false)
+      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: nil, inputs: [], monitor: false)
     }.runOnQueue(.main)
 
     /// While playing: swaps loaded clip `index` for `clip`, at timeline time `at`, with no gap. The new
@@ -1454,10 +1464,23 @@ public class SongAudioModule: Module {
     /// Returns the path of the .caf being written, for JS to keep a note beside (src/core/recovery.ts).
     AsyncFunction("record") { (startAt: Double, clicks: [ClickRecord], monitor: Bool, segments: [SegmentRecord], monitorTrack: String) throws -> String in
       let name = "take-\(UUID().uuidString)"
-      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (NSTemporaryDirectory() as NSString).appendingPathComponent(name), monitor: monitor, monitorTrack: monitorTrack)
+      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (NSTemporaryDirectory() as NSString).appendingPathComponent(name), inputs: [], monitor: monitor, monitorTrack: monitorTrack)
       self.recordLock.lock()
       defer { self.recordLock.unlock() }
-      return self.recordPath ?? ""
+      return self.recordOutputs.first?.path ?? ""
+    }.runOnQueue(.main)
+
+    /// `record` for several inputs of an audio interface: one file per entry of `inputs` (zero-based input
+    /// numbers, one or two next to each other), each `take-<id>-ch3.caf`. Returns the first file's path and
+    /// the inputs actually recorded, one entry per file; that is empty when the interface sent fewer inputs
+    /// than were asked for (or not as float samples) and the one input the phone gives was recorded instead.
+    AsyncFunction("recordInputs") { (startAt: Double, clicks: [ClickRecord], monitor: Bool, segments: [SegmentRecord], monitorTrack: String, inputs: [[Int]]) throws -> [String: Any] in
+      let name = "take-\(UUID().uuidString)"
+      try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: (NSTemporaryDirectory() as NSString).appendingPathComponent(name), inputs: inputs, monitor: monitor, monitorTrack: monitorTrack)
+      self.recordLock.lock()
+      defer { self.recordLock.unlock() }
+      let used = self.recordOutputs.compactMap { $0.channels }
+      return ["path": self.recordOutputs.first?.path ?? "", "inputs": used]
     }.runOnQueue(.main)
 
     /// The section the next play or record loops round, for filter sweeps (`moveSweeps`); 0 long for none.
@@ -1782,7 +1805,7 @@ public class SongAudioModule: Module {
 
   private func activateSession() throws {
     let session = AVAudioSession.sharedInstance()
-    let choice = "\(inputOptions.uid)|\(inputOptions.stereo)|\(inputOptions.raw)"
+    let choice = "\(inputOptions.uid)|\(inputOptions.stereo)|\(inputOptions.raw)|\(inputOptions.channels)"
     if choice != appliedInput { ownConfigUntil = Self.now() + 1.5 }
     try setCategory(session)
     try? session.setPreferredIOBufferDuration(0.005)
@@ -1825,11 +1848,29 @@ public class SongAudioModule: Module {
         stereoApplied = false
       }
     }
+    applyInputCount(session)
     // A level chosen in Settings, otherwise full: iOS leaves a microphone's level wherever it was last
     // (Voice Memos and other apps share it), and takes came in about 30 dB under Voice Memos' level.
     // Unconfirmed without a device: that this raises the level; the built-in microphone may not allow it.
     if session.isInputGainSettable, let uid = session.currentRoute.inputs.first?.uid {
       try? session.setInputGain(Float(max(0, min(1, inputOptions.gains[uid] ?? 1))))
+    }
+  }
+
+  /// Asks an audio interface for the number of inputs src/core/recordingInput.ts says are armed, so the input
+  /// node's format has them all. Unconfirmed without an interface: that the preferred count, set after
+  /// activation and before the engine reads the input's format, is what `inputNode` then reports (Apple's
+  /// documentation says the session gives "as many as it can, up to" the preferred number). `beginRecording`
+  /// checks the format it is really handed and falls back to one file when it has fewer.
+  private func applyInputCount(_ session: AVAudioSession) {
+    if inputOptions.channels > 0 {
+      let most = session.maximumInputNumberOfChannels
+      if most > 0 { try? session.setPreferredInputNumberOfChannels(min(inputOptions.channels, most)) }
+      inputCountApplied = true
+    } else if inputCountApplied {
+      // Back to what the phone's own microphone would use, once, after an interface was asked for more.
+      try? session.setPreferredInputNumberOfChannels(inputOptions.stereo ? 2 : 1)
+      inputCountApplied = false
     }
   }
 
@@ -1875,7 +1916,7 @@ public class SongAudioModule: Module {
     }
   }
 
-  private func startTransport(startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord], recordTo base: String?, monitor: Bool, monitorTrack: String = "") throws {
+  private func startTransport(startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord], recordTo base: String?, inputs: [[Int]], monitor: Bool, monitorTrack: String = "") throws {
     // As in `load`: a recording still going is kept for the next `stop`.
     if let result = stopTransport() { finished = result }
     // The tuner's tap is on the same input bus a recording uses.
@@ -1889,10 +1930,12 @@ public class SongAudioModule: Module {
     prepareClicks()
 
     if let base = base {
-      try beginRecording(base)
+      try beginRecording(base, inputs: inputs)
       if monitor {
         if monitorMixer.engine == nil { engine.attach(monitorMixer) }
         let input = engine.inputNode
+        // With an interface sending more than two inputs this connects them all; which of them the
+        // mixer sends to the headphones (expected: the first two) is unconfirmed without an interface.
         engine.connect(input, to: monitorMixer, format: input.outputFormat(forBus: 0))
         // Into the track's own chain, so the singer hears its reverb and echo; a mixer input takes
         // its next free bus, leaving the clips' connections alone.
@@ -2294,28 +2337,82 @@ public class SongAudioModule: Module {
 
   // MARK: - Recording
 
-  private func beginRecording(_ base: String) throws {
+  /// One file of a recording: where it is, which input channels (zero-based) go into it, or nil for every
+  /// channel the input node gives, as a recording from one input has always been.
+  private final class RecordOutput {
+    let path: String
+    let channels: [Int]?
+    var file: AVAudioFile?
+    /// Reused for each tap call: the channels picked out of the input's buffer.
+    var scratch: AVAudioPCMBuffer?
+    var peak: Float = 0
+    init(path: String, channels: [Int]?, file: AVAudioFile) {
+      self.path = path
+      self.channels = channels
+      self.file = file
+    }
+  }
+
+  /// The inputs of `asked` the format can hold, or nil to record the input node as it is. Only whole,
+  /// well-formed groups of one input or two next to each other are written (src/core/recordingInput.ts
+  /// `InputGroup` decides them; this only drops what the interface didn't send), and only from float,
+  /// non-interleaved buffers, which is what an input tap hands over; anything else is not guessed at.
+  private static func usableInputs(_ asked: [[Int]], format: AVAudioFormat) -> [[Int]]? {
+    guard !asked.isEmpty, format.commonFormat == .pcmFormatFloat32, !format.isInterleaved else { return nil }
+    var used: [[Int]] = []
+    var taken = Set<Int>()
+    for group in asked where (group.count == 1 || group.count == 2) && group.allSatisfy({ $0 >= 0 && $0 < Int(format.channelCount) && !taken.contains($0) }) {
+      if group.count == 2 && group[1] != group[0] + 1 { continue }
+      used.append(group)
+      taken.formUnion(group)
+    }
+    return used.isEmpty ? nil : used
+  }
+
+  private func beginRecording(_ base: String, inputs asked: [[Int]]) throws {
     let input = engine.inputNode
     let format = input.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else { throw NoMicrophoneException() }
 
     // PCM in a .caf, not ALAC in an .m4a: an .m4a is only readable once it is finished, and a .caf is
     // readable however far it got, so a take cut off by a crash or a dead battery can be recovered.
-    // `endRecording` converts it to lossless ALAC when the recording stops.
-    let pcm: [String: Any] = [
-      AVFormatIDKey: kAudioFormatLinearPCM,
-      AVSampleRateKey: format.sampleRate,
-      AVNumberOfChannelsKey: format.channelCount,
-      AVLinearPCMBitDepthKey: 24,
-      AVLinearPCMIsFloatKey: false,
-      AVLinearPCMIsBigEndianKey: false,
-    ]
-    let path = base + ".caf"
-    let file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: pcm, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
+    // `endRecording` converts it to lossless ALAC when the recording stops. Every input's file is written
+    // this way, and the names (`-ch3`, `-ch1-2`) are what src/core/recovery.ts reads to put them back together.
+    func pcm(channels: AVAudioChannelCount) -> [String: Any] {
+      [
+        AVFormatIDKey: kAudioFormatLinearPCM,
+        AVSampleRateKey: format.sampleRate,
+        AVNumberOfChannelsKey: channels,
+        AVLinearPCMBitDepthKey: 24,
+        AVLinearPCMIsFloatKey: false,
+        AVLinearPCMIsBigEndianKey: false,
+      ]
+    }
+    var outputs: [RecordOutput] = []
+    do {
+      if let groups = Self.usableInputs(asked, format: format) {
+        for group in groups {
+          let suffix = "-ch" + group.map { String($0 + 1) }.joined(separator: "-")
+          let path = base + suffix + ".caf"
+          let file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: pcm(channels: AVAudioChannelCount(group.count)), commonFormat: .pcmFormatFloat32, interleaved: false)
+          outputs.append(RecordOutput(path: path, channels: group, file: file))
+        }
+      } else {
+        let path = base + ".caf"
+        let file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: pcm(channels: format.channelCount), commonFormat: format.commonFormat, interleaved: format.isInterleaved)
+        outputs.append(RecordOutput(path: path, channels: nil, file: file))
+      }
+    } catch {
+      // A file that can't be made leaves none of the others behind.
+      for out in outputs {
+        out.file = nil
+        try? FileManager.default.removeItem(atPath: out.path)
+      }
+      throw error
+    }
 
     recordLock.lock()
-    recordFile = file
-    recordPath = path
+    recordOutputs = outputs
     recordRoute = Self.routeReport()
     writeFailed = false
     recordRate = format.sampleRate
@@ -2330,9 +2427,27 @@ public class SongAudioModule: Module {
     }
   }
 
+  /// The channels of `group` from `buffer` as a buffer of their own (one input, or a stereo pair), in
+  /// `out.scratch`. The tap hands over float, non-interleaved buffers (`usableInputs` checked the format).
+  private static func picked(_ group: [Int], from buffer: AVAudioPCMBuffer, into out: RecordOutput) -> AVAudioPCMBuffer? {
+    guard let source = buffer.floatChannelData else { return nil }
+    if out.scratch == nil || out.scratch!.frameCapacity < buffer.frameLength {
+      guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: buffer.format.sampleRate, channels: AVAudioChannelCount(group.count), interleaved: false),
+            let made = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: max(buffer.frameCapacity, buffer.frameLength)) else { return nil }
+      out.scratch = made
+    }
+    guard let scratch = out.scratch, let target = scratch.floatChannelData else { return nil }
+    let frames = Int(buffer.frameLength)
+    for (i, channel) in group.enumerated() where channel < Int(buffer.format.channelCount) {
+      memcpy(target[i], source[channel], frames * MemoryLayout<Float>.size)
+    }
+    scratch.frameLength = buffer.frameLength
+    return scratch
+  }
+
   private func received(_ buffer: AVAudioPCMBuffer, at when: AVAudioTime) {
     recordLock.lock()
-    guard let file = recordFile else {
+    guard !recordOutputs.isEmpty else {
       recordLock.unlock()
       return
     }
@@ -2340,25 +2455,45 @@ public class SongAudioModule: Module {
       firstSampleHost = when.isHostTimeValid ? when.hostTime : mach_absolute_time()
     }
     var failedNow = false
-    do {
-      try file.write(from: buffer)
-      recordedFrames += AVAudioFramePosition(buffer.frameLength)
-    } catch {
-      // A full disk: nothing more can be written, so end the recording now, keeping what was, rather
-      // than let the timer run on over a recording that has stopped growing.
-      if !writeFailed {
-        writeFailed = true
-        failedNow = true
+    var wrote = false
+    for out in recordOutputs {
+      guard let file = out.file else { continue }
+      // Every output gets the same frames from the same buffer, so the files are as long as each other and
+      // start on the same sample: that is what lets JS line them up from one `firstSampleAt`.
+      let part: AVAudioPCMBuffer
+      if let group = out.channels {
+        guard let picked = Self.picked(group, from: buffer, into: out) else { continue }
+        part = picked
+      } else {
+        part = buffer
       }
+      do {
+        try file.write(from: part)
+        wrote = true
+      } catch {
+        // A full disk: nothing more can be written, so end the recording now, keeping what was, rather
+        // than let the timer run on over a recording that has stopped growing.
+        if !writeFailed {
+          writeFailed = true
+          failedNow = true
+        }
+      }
+      out.peak = max(out.peak, Self.peak(of: part))
     }
+    if wrote { recordedFrames += AVAudioFramePosition(buffer.frameLength) }
     // Every channel, for a stereo recording.
     levelPeak = max(levelPeak, Self.peak(of: buffer))
     let now = AVAudioTime.seconds(forHostTime: mach_absolute_time())
     var send: Float?
+    var perInput: [Double]?
     if now - lastLevelAt >= 0.05 {
       send = levelPeak
       levelPeak = 0
       lastLevelAt = now
+      if recordOutputs.count > 1 {
+        perInput = recordOutputs.map { Double(min(1, $0.peak)) }
+        for out in recordOutputs { out.peak = 0 }
+      }
     }
     recordLock.unlock()
     if failedNow {
@@ -2366,31 +2501,37 @@ public class SongAudioModule: Module {
       return
     }
     if let level = send { sendEvent("onLevel", ["level": Double(min(1, level))]) }
+    if let levels = perInput { sendEvent("onInputLevels", ["levels": levels]) }
   }
 
   private func endRecording() -> [String: Any]? {
     recordLock.lock()
-    let recording = recordFile != nil
+    let recording = !recordOutputs.isEmpty
     recordLock.unlock()
     guard recording else { return nil }
     // Outside the lock: removing the tap waits for a tap call in progress, which may be waiting on it.
     engine.inputNode.removeTap(onBus: 0)
     recordLock.lock()
     defer { recordLock.unlock() }
-    guard let path = recordPath else { return nil }
-    // Releasing the file closes it, writing its header.
-    recordFile = nil
-    recordPath = nil
+    let outputs = recordOutputs
+    recordOutputs = []
+    // Releasing the files closes them, writing their headers.
+    for out in outputs { out.file = nil }
     // Lossless ALAC takes about half the room of the PCM it was recorded as. If it can't be made (no
-    // room left, or the encoder refuses) the .caf is what JS imports, so nothing heard is lost.
-    let kept = Self.convertToLossless(path) ?? path
+    // room left, or the encoder refuses) the .caf is what JS imports, so nothing heard is lost. Each
+    // file is converted on its own: one that fails stays a .caf and the others are still made.
+    let kept = outputs.map { Self.convertToLossless($0.path) ?? $0.path }
     let duration = recordRate > 0 ? Double(recordedFrames) / recordRate : 0
     let first = firstSampleHost.map { startAt + rate * (AVAudioTime.seconds(forHostTime: $0) - AVAudioTime.seconds(forHostTime: startHost)) } ?? startAt
     var out = recordRoute ?? Self.routeReport()
     recordRoute = nil
-    out["path"] = kept
+    out["path"] = kept.first ?? ""
     out["duration"] = duration
     out["firstSampleAt"] = first
+    // Only a recording of several inputs lists its files: one from the phone's own input is as before.
+    if outputs.contains(where: { $0.channels != nil }) {
+      out["inputs"] = zip(outputs, kept).map { ["path": $1, "channels": $0.channels ?? []] as [String: Any] }
+    }
     return out
   }
 

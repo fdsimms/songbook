@@ -6,7 +6,7 @@ import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
 import { MIX_LOUDNESS, type MixLoudness } from './mixdown';
 import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './song';
-import { leftRecordings, parseNote, recoveredFile, whereLeft } from './recovery';
+import { inputFileSuffix, inputsOfFile, leftRecordings, parseNote, recoveredFile, whereLeft, type RecordingTarget } from './recovery';
 import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
 import { cleanedFile } from './clean';
@@ -15,7 +15,7 @@ import { drumFile } from './drums';
 import { pluginStateFiles } from './plugins';
 import { tunedFile } from './tune';
 import { trashedFile } from './trash';
-import { parseInputGains } from './recordingInput';
+import { parseArmedInputs, parseInputGains } from './recordingInput';
 import { DEFAULT_APPEARANCE, parseAppearance } from './appearance';
 import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types';
 
@@ -103,6 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
   stereo: false,
   rawInput: false,
   inputGains: {},
+  armedInputs: {},
   syllables: false,
   stresses: false,
   rhymeScheme: false,
@@ -148,6 +149,7 @@ export function parseSettings(text: string | null): Settings {
       stereo: typeof raw.stereo === 'boolean' ? raw.stereo : DEFAULT_SETTINGS.stereo,
       rawInput: typeof raw.rawInput === 'boolean' ? raw.rawInput : DEFAULT_SETTINGS.rawInput,
       inputGains: parseInputGains(raw.inputGains),
+      armedInputs: parseArmedInputs(raw.armedInputs),
       syllables: typeof raw.syllables === 'boolean' ? raw.syllables : DEFAULT_SETTINGS.syllables,
       stresses: typeof raw.stresses === 'boolean' ? raw.stresses : DEFAULT_SETTINGS.stresses,
       rhymeScheme: typeof raw.rhymeScheme === 'boolean' ? raw.rhymeScheme : DEFAULT_SETTINGS.rhymeScheme,
@@ -675,22 +677,32 @@ export class Library {
   async rescueRecordings(tempDir: string, names: readonly string[], now: Date): Promise<string[]> {
     const out: string[] = [];
     const { recordings, strayNotes } = leftRecordings(names);
+    // The files of one recording of several inputs all go where its one note says, under one id.
+    const placed = new Map<string, { target: RecordingTarget; id: string }>();
+    const finished = new Set<string>();
     for (const left of recordings) {
       const ext = /\.(\w+)$/.exec(left.audio)?.[1] ?? 'm4a';
-      const note = left.note ? parseNote(await this.files.readText(join(tempDir, left.note)).catch(() => null)) : null;
-      const target = whereLeft(note, note?.target.kind === 'song' && (await this.files.exists(this.folder(note.target.songId))));
-      if (target.kind === 'song') {
-        await this.files.makeDir(join(this.folder(target.songId), 'audio'));
-        await this.files.move(join(tempDir, left.audio), this.path(target.songId, recoveredFile(newId(now), ext)));
+      let where = placed.get(left.recording);
+      if (!where) {
+        const note = left.note ? parseNote(await this.files.readText(join(tempDir, left.note)).catch(() => null)) : null;
+        where = { target: whereLeft(note, note?.target.kind === 'song' && (await this.files.exists(this.folder(note.target.songId)))), id: newId(now) };
+        placed.set(left.recording, where);
+      }
+      const channels = inputsOfFile(left.audio);
+      if (where.target.kind === 'song') {
+        await this.files.makeDir(join(this.folder(where.target.songId), 'audio'));
+        await this.files.move(join(tempDir, left.audio), this.path(where.target.songId, recoveredFile(where.id, ext, channels)));
       } else {
-        const file = scrapAudioFile(newId(now), ext);
+        const file = scrapAudioFile(`${where.id}${inputFileSuffix(channels)}`, ext);
         await this.files.makeDir(join(this.root, SCRAPS));
         await this.files.move(join(tempDir, left.audio), this.scrapPath(file));
         out.push(file);
       }
-      // Only once the recording is safe: a failed move above leaves the note, and everything, for next launch.
-      for (const gone of [...left.superseded, ...(left.note ? [left.note] : [])]) await this.files.remove(join(tempDir, gone)).catch(() => undefined);
+      for (const gone of left.superseded) await this.files.remove(join(tempDir, gone)).catch(() => undefined);
+      if (left.note) finished.add(left.note);
     }
+    // Only once every file of a recording is safe: a failed move above leaves the note, and everything, for next launch.
+    for (const note of finished) await this.files.remove(join(tempDir, note)).catch(() => undefined);
     for (const note of strayNotes) await this.files.remove(join(tempDir, note)).catch(() => undefined);
     return out;
   }
