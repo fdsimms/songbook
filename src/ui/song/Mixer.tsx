@@ -328,7 +328,7 @@ function TrackColumn({
         </Text>
       </View>
       <View style={{ alignItems: 'center' }}>
-        <TrackFader track={track} color={color} height={FADER_H} selected={open} edit={edit} />
+        <TrackFader track={track} color={color} height={FADER_H} selected={open} edit={edit} readout="above" />
       </View>
       <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: 11, lineHeight: 13, textAlign: 'center', ...tabular }}>
         {lineIsOn(track, 'volume') ? 'Follows the line' : volumeLabel(track.volume)}
@@ -400,6 +400,7 @@ function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH }: { s
           color={c.accent}
           height={FADER_H}
           selected={selected}
+          readout="above"
         />
       </View>
       <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: 11, lineHeight: 13, textAlign: 'center', ...tabular }}>

@@ -15,8 +15,14 @@ const DOUBLE_TAP_MS = 300;
 const READOUT_HALF_WIDTH = 44;
 const READOUT_HEIGHT = 26;
 
+/**
+ * Where a fader's readout bubble goes. `beside`: to its left, for a header with room there. `above`: over the
+ * cap, for a mixer strip, where the first strip is against the screen's edge and a bubble to its left is cut off.
+ */
+export type Readout = 'beside' | 'above';
+
 /** What a slider is set to, in a bubble beside the finger for as long as it is dragged. */
-function Readout({ text }: { text: string }) {
+function ReadoutBubble({ text }: { text: string }) {
   const c = useColors();
   return (
     <View pointerEvents="none" style={{ height: READOUT_HEIGHT, justifyContent: 'center', paddingHorizontal: 9, borderRadius: radius.sm, backgroundColor: c.ink }}>
@@ -33,7 +39,7 @@ function Readout({ text }: { text: string }) {
  * A drag sets it, with its dB beside the finger, and a double tap puts it back to 0 dB. While a volume line
  * is on, the line sets it and the fader waits.
  */
-export function TrackFader({ track, color, height, selected, edit }: { track: Track; color: string; height: number; selected: boolean; edit: (changes: { volume: number }) => void }) {
+export function TrackFader({ track, color, height, selected, edit, readout }: { track: Track; color: string; height: number; selected: boolean; edit: (changes: { volume: number }) => void; readout?: Readout }) {
   const meter = useTrackMeter(track.id);
   return (
     <LevelFader
@@ -47,6 +53,7 @@ export function TrackFader({ track, color, height, selected, edit }: { track: Tr
       color={color}
       height={height}
       selected={selected}
+      readout={readout}
     />
   );
 }
@@ -69,6 +76,7 @@ export function LevelFader({
   color,
   height,
   selected,
+  readout = 'beside',
 }: {
   label: string;
   position: number;
@@ -81,6 +89,7 @@ export function LevelFader({
   color: string;
   height: number;
   selected: boolean;
+  readout?: Readout;
 }) {
   const c = useColors();
   const holdDown = useScrollHold('down');
@@ -164,8 +173,16 @@ export function LevelFader({
       {/* Beside the cap, on the header's side, where the finger isn't. Kept inside the row at the fader's ends. */}
       {dragging ? (
         // A width of its own: the fader is 30 wide, so a bubble sized by its parent would have no room and truncate its text.
-        <View pointerEvents="none" style={{ position: 'absolute', right: 38, width: 2 * READOUT_HALF_WIDTH, alignItems: 'flex-end', bottom: Math.min(h - READOUT_HEIGHT + 8, Math.max(-8, fader * h - READOUT_HEIGHT / 2)) }}>
-          <Readout text={shown(fader)} />
+        <View
+          pointerEvents="none"
+          style={
+            readout === 'above'
+              ? // Centered on the fader and clear of the finger, so it stays inside the strip.
+                { position: 'absolute', left: 15 - READOUT_HALF_WIDTH, width: 2 * READOUT_HALF_WIDTH, alignItems: 'center', bottom: fader * h + 28 }
+              : { position: 'absolute', right: 38, width: 2 * READOUT_HALF_WIDTH, alignItems: 'flex-end', bottom: Math.min(h - READOUT_HEIGHT + 8, Math.max(-8, fader * h - READOUT_HEIGHT / 2)) }
+          }
+        >
+          <ReadoutBubble text={shown(fader)} />
         </View>
       ) : null}
     </View>
@@ -250,7 +267,7 @@ export function TrackPan({ track, selected, edit }: { track: Track; selected: bo
       {/* Above the dot, over the buttons, so the finger doesn't hide it. */}
       {dragging ? (
         <View pointerEvents="none" style={{ position: 'absolute', bottom: 22, left: bubbleAt - READOUT_HALF_WIDTH, width: 2 * READOUT_HALF_WIDTH, alignItems: 'center' }}>
-          <Readout text={panLabel(snapPan(pan))} />
+          <ReadoutBubble text={panLabel(snapPan(pan))} />
         </View>
       ) : null}
     </View>
