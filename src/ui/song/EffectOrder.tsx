@@ -6,7 +6,7 @@ import { Body, Button, IconButton } from '../kit';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 
 /**
- * The Order list at the top of a track's effects on Layers: what's on, plugins included, numbered in
+ * The Order list in a track's panel on Layers, folded under Advanced as Order of effects: what's on, plugins included, numbered in
  * the order it plays, each with Earlier and Later (src/core/effectOrder.ts). Shown once two or more are
  * on, since one alone has nothing to move past.
  */
