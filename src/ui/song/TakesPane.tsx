@@ -501,14 +501,14 @@ function TakeRow({
         <View style={{ gap: space.md, marginTop: space.xs }}>
           <Field label="Name" value={take.name} onChangeText={(name) => edit({ name })} placeholder="e.g. Chorus idea" returnKeyType="done" />
           <Field label="Note" optional value={take.note} onChangeText={(note) => edit({ note })} placeholder="e.g. Good feel, flat on the high note" multiline />
-          <WriteDown song={song} take={take} storage={storage} change={change} />
+          <WriteDown song={song} take={take} storage={storage} change={change} tab="takes" />
           {compareChoices(song.takes, take).length > 0 ? (
             <View style={{ gap: space.xs }}>
               <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Compare with</Text>
               <Chips options={compareChoices(song.takes, take).map((t) => ({ value: t.id, title: t.name }))} value={null} onPick={onCompare} label={(name) => `Compare ${take.name} with ${name}`} />
             </View>
           ) : null}
-          <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} />
+          <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} tab="takes" />
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button title="Add to Layers" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
             <Button
