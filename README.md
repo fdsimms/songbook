@@ -47,7 +47,7 @@ synth.
   strumming. Undo puts the clip back.
 - **Volume** in dB, from silent up to +12 dB, so a quiet take can be brought up past how it was
   recorded. Tap the number beside a volume, send, input level, click volume, duck or swing slider to type it (e.g. -4.5), and double tap the slider to put it back to 0 dB or none. Under **Over the song**, pick Volume, Left and right, Reverb send, Echo send or the amount
-  of an effect that's on (reverb, echo, distortion, saturation, or the filter's brightness) and turn on
+  of an effect that's on (reverb, echo, distortion, saturation, chorus, doubler, tremolo, phaser, or the filter's brightness) and turn on
   its line to draw it on the track's lane: tap to add a point, tap one to move it or change it. A
   volume line goes up and down from the track's volume; every other line sets its value, and the
   slider waits ("Follows the line") until the line is off. They play as drawn, in playback, Share mix,
@@ -55,9 +55,9 @@ synth.
 - **Effects** on a track: reverb (room, hall, plate or cathedral as a starting point, then its length,
   a wait before it starts and its tone), echo timed to the song's tempo, an EQ of up to six bands
   (each a bell, a low shelf or a high shelf, dragged on a graph or set with sliders) and a low cut for
-  rumble, compression with a fast, medium or slow
-  attack and release, a de-esser that turns down sharp "s" sounds, a gate that silences the gaps between phrases, saturation (rounds off the loudest
-  moments and adds warmth, like tape or a tube amp), distortion (fuzz, lo-fi, radio or robot), a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song, and stereo width, which
+  rumble, compression with a threshold and makeup gain (or one Amount that sets them), a fast, medium or slow
+  attack and release, and a meter of how many dB it is turning down while the song plays, a de-esser that turns down sharp "s" sounds, a gate that silences the gaps between phrases, saturation (rounds off the loudest
+  moments and adds warmth, like tape or a tube amp), distortion (fuzz, lo-fi, radio or robot), a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song, chorus, a doubler (one take sounding like two), tremolo and a phaser (each swept in time with the song's tempo), and stereo width, which
   spreads left and right further apart or draws them together (a stereo recording, or the reverb and echo on one from a single microphone). They never change the recordings, and
   they're heard in playback, Share mix and wired headphones while recording onto the track.
   Behind the EQ's curve is how loud each pitch is: what you hear from the track while the song plays,
