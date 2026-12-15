@@ -14,7 +14,7 @@ import {
   sweepLabel,
   thresholdLabel,
 } from './effects';
-import { bandName, boostLabel } from './eq';
+import { bandName, boostLabel, heardBands } from './eq';
 import { LINE_NAME, lineIsOn, lineKindsOf } from './lines';
 import { DOUBLER_PLACE_LABEL, TREMOLO_SHAPE_LABEL, chorusSpeedLabel, phaserSpeedLabel, tremoloSpeedLabel } from './modulation';
 import { pluginsOf } from './plugins';
@@ -124,7 +124,7 @@ export function effectSummary(track: Pick<Track, 'effects' | 'effectLines'>, eff
     case 'echo':
       return `${echoTimeLabel(e.echo.beats, bpm, beatUnit)}, ${REPEATS[repeatsName(e.echo.repeats)] ?? ''}, ${amount('echo', e.echo.amount)}`;
     case 'eq': {
-      const parts = [...(e.eq.lowCut ? ['Low cut'] : []), ...e.eq.bands.filter((b) => Math.round(b.db) !== 0).map((b) => `${bandName(b)} ${boostLabel(b.db)}`)];
+      const parts = [...(e.eq.lowCut ? ['Low cut'] : []), ...heardBands(e.eq).filter((b) => Math.round(b.db) !== 0).map((b) => `${bandName(b)} ${boostLabel(b.db)}`)];
       return parts.length > 0 ? parts.join(', ') : 'Flat';
     }
     case 'compression':

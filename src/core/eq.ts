@@ -34,9 +34,9 @@ export const EQ_KIND_HINT: Record<EqBandKind, string> = {
 
 /** The three bands an EQ starts with, flat: where Bass, Middle and Treble always were. */
 export const STARTING_BANDS: readonly EqBand[] = [
-  { kind: 'low', at: 200, db: 0, width: 1 },
-  { kind: 'bell', at: 1000, db: 0, width: 1 },
-  { kind: 'high', at: 5000, db: 0, width: 1 },
+  { kind: 'low', on: true, at: 200, db: 0, width: 1 },
+  { kind: 'bell', on: true, at: 1000, db: 0, width: 1 },
+  { kind: 'high', on: true, at: 5000, db: 0, width: 1 },
 ];
 
 export const DEFAULT_EQ: Eq = { on: false, lowCut: true, bands: [...STARTING_BANDS] };
@@ -64,6 +64,8 @@ export function parseEq(raw: unknown): Eq {
     if (!EQ_KINDS.includes(o.kind as EqBandKind)) continue;
     bands.push({
       kind: o.kind as EqBandKind,
+      // A band saved before it could be turned off is on.
+      on: o.on !== false,
       at: num(o.at, EQ_LOWEST, EQ_HIGHEST, 1000),
       db: num(o.db, -EQ_RANGE, EQ_RANGE, 0),
       width: num(o.width, EQ_NARROWEST, EQ_WIDEST, 1),
@@ -116,7 +118,7 @@ export function widthReadout(octaves: number): string {
 }
 
 /** The EQ with one more bell, flat, in the middle; unchanged at `EQ_MOST_BANDS`. */
-export function withBandAdded(eq: Eq, band: EqBand = { kind: 'bell', at: 1000, db: 0, width: 1 }): Eq {
+export function withBandAdded(eq: Eq, band: EqBand = { kind: 'bell', on: true, at: 1000, db: 0, width: 1 }): Eq {
   if (eq.bands.length >= EQ_MOST_BANDS) return eq;
   return { ...eq, bands: [...eq.bands, band] };
 }
@@ -174,11 +176,16 @@ function gainDb(c: Biquad, hz: number): number {
   return 10 * Math.log10((nr * nr + ni * ni) / (dr * dr + di * di));
 }
 
-/** How much the EQ turns `hz` up or down, in dB: its bands and low cut together. Flat while it's off. */
+/** The bands that are heard: those turned on. Everything that plays, draws or measures the EQ goes through this. */
+export function heardBands(eq: Eq): EqBand[] {
+  return eq.bands.filter((b) => b.on);
+}
+
+/** How much the EQ turns `hz` up or down, in dB: its bands that are on and low cut together. Flat while it's off. */
 export function eqResponse(eq: Eq, hz: number): number {
   if (!eq.on) return 0;
   let db = eq.lowCut ? gainDb(biquad('cut', LOW_CUT_AT, 0, 1), hz) : 0;
-  for (const b of eq.bands) if (b.db !== 0) db += gainDb(biquad(b.kind, b.at, b.db, b.width), hz);
+  for (const b of heardBands(eq)) if (b.db !== 0) db += gainDb(biquad(b.kind, b.at, b.db, b.width), hz);
   return db;
 }
 
@@ -195,7 +202,7 @@ export interface NativeEqBand {
 export interface NativeEq {
   eqOn: boolean;
   eqLowCut: boolean;
-  /** At most `EQ_MOST_BANDS`; the engine leaves the rest of its bands out. */
+  /** The bands that are on, at most `EQ_MOST_BANDS`; the engine leaves the rest of its bands out. */
   eqBands: NativeEqBand[];
 }
 
@@ -203,6 +210,6 @@ export function nativeEq(eq: Eq, on = eq.on): NativeEq {
   return {
     eqOn: on,
     eqLowCut: eq.lowCut,
-    eqBands: eq.bands.slice(0, EQ_MOST_BANDS).map((b) => ({ kind: b.kind, frequency: b.at, gain: b.db, bandwidth: b.width })),
+    eqBands: heardBands(eq).slice(0, EQ_MOST_BANDS).map((b) => ({ kind: b.kind, frequency: b.at, gain: b.db, bandwidth: b.width })),
   };
 }
