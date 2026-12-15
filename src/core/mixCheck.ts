@@ -1,7 +1,7 @@
 import { effectsOf } from './effects';
 import { EQ_MOST_BANDS, pitchLabel, roundPitch, withBandAdded } from './eq';
 import { LOUDNESS_TARGET, type MixLoudness } from './mixdown';
-import { addToSpectrum, alreadyCut, cutFor, emptySpectrumSum, ringingPitch, SPECTRUM_FREQS, spectrumDb, spectrumReads, type Spectrum, type SpectrumSum } from './spectrum';
+import { addToSpectrum, alreadyCut, cutFallsShort, cutFor, cutOffered, CUT_DEEPEST, emptySpectrumSum, ringingPitch, SPECTRUM_FREQS, spectrumDb, spectrumReads, type Spectrum, type SpectrumSum } from './spectrum';
 import { loudPlaces } from './levels';
 import type { Clip, EqBand, Song, Track, TrackEffects } from './types';
 import { songMixOf } from './mixVersions';
@@ -242,12 +242,12 @@ function ringingCheck(tracks: readonly TrackHeard[]): Omit<MixCheckResult, 'kind
     const ring = ringingPitch(t.heard.spectrum);
     // A track whose EQ is full has no band left for a cut, so there is nothing to offer for it.
     const eq = effectsOf(t.track).eq;
-    if (!ring || alreadyCut(eq, ring) || eq.bands.length >= EQ_MOST_BANDS) continue;
+    if (!ring || !cutOffered(eq, ring) || eq.bands.length >= EQ_MOST_BANDS) continue;
     found.push({ track: t.track, ...ring });
   }
   if (found.length === 0) return passed('No track rings at one pitch.');
   found.sort((a, b) => b.by - a.by);
-  const describe = (f: (typeof found)[number]) => `${f.track.name} rings at ${pitchLabel(f.at)}. One pitch stands ${Math.round(f.by)} dB above the ones around it.`;
+  const describe = (f: (typeof found)[number]) => `${f.track.name} rings at ${pitchLabel(f.at)}. One pitch stands ${Math.round(f.by)} dB above the ones around it.${cutFallsShort(f) ? ` The cut takes off ${CUT_DEEPEST} dB, so it may still stand out.` : ''}`;
   const cutOf = (f: (typeof found)[number]) => cutFix(f.track, cutFor(f));
   if (found.length === 1) return { flagged: true, text: describe(found[0]), fix: cutOf(found[0]) };
   const cuts = found.map((f) => ({ trackId: f.track.id, band: cutFor(f) }));

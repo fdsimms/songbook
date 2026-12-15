@@ -242,9 +242,35 @@ export function ringingPitch(sum: SpectrumSum): Ringing | null {
   return best;
 }
 
+/** The deepest cut offered for a ringing pitch, and the shallowest. A pitch standing out by more than the deepest keeps some of it. */
+export const CUT_DEEPEST = 9;
+const CUT_SHALLOWEST = 3;
+
 /** The cut the EQ offers for a ringing pitch: a narrow bell down by what it stands out, within 3 to 9 dB. */
 export function cutFor(ring: Ringing): { kind: 'bell'; at: number; db: number; width: number } {
-  return { kind: 'bell', at: roundPitch(ring.at), db: -Math.min(9, Math.max(3, Math.round(ring.by))), width: 0.25 };
+  return { kind: 'bell', at: roundPitch(ring.at), db: -Math.min(CUT_DEEPEST, Math.max(CUT_SHALLOWEST, Math.round(ring.by))), width: 0.25 };
+}
+
+/** Whether the cut offered for this ring takes off less than the pitch stands out. */
+export function cutFallsShort(ring: Ringing): boolean {
+  return Math.round(ring.by) > CUT_DEEPEST;
+}
+
+/**
+ * How many narrow cuts a track's EQ can hold before no more are offered for ringing. Each cut takes a
+ * thin slice out of the sound, and a part with several of them reads as hollow, so past this the ring is
+ * left to the person to deal with (a wider cut, or recording it again) instead of one more notch.
+ */
+export const RINGING_MOST_CUTS = 3;
+
+/** The cuts in the EQ that are as narrow as the ones offered for ringing, while it is on. */
+export function narrowCuts(eq: Eq): number {
+  return eq.on ? eq.bands.filter((b) => b.kind === 'bell' && b.db < 0 && b.width <= 0.25).length : 0;
+}
+
+/** Whether to offer a cut for a ring: the EQ doesn't cut there already and holds fewer than `RINGING_MOST_CUTS` narrow cuts. */
+export function cutOffered(eq: Eq, ring: Ringing): boolean {
+  return !alreadyCut(eq, ring) && narrowCuts(eq) < RINGING_MOST_CUTS;
 }
 
 /**
