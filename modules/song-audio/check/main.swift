@@ -1,7 +1,8 @@
 import AVFoundation
 
 // Runs the app's own Audio Units (DeEsser.swift, Width.swift, Saturation.swift, Modulation.swift) in a
-// real AVAudioEngine on a Mac and fails when one turned on, or wired in and off, passes no sound.
+// real AVAudioEngine on a Mac and fails when one turned on, wired in and off, or wired in while the
+// engine runs, passes no sound.
 // Nothing else runs the Swift, so this is the one check that the units play at all.
 // Built and run by run.sh, on the iOS workflow's Mac.
 
@@ -161,6 +162,39 @@ func direct(_ au: AUAudioUnit, rate: Double, inPlace: Bool = false) -> String {
   return "status \(status), pulls \(pulls), level \(String(format: "%.4f", level))"
 }
 
+/// Starts with nothing between the mixer and the main mixer, then wires `unit` in while the engine runs,
+/// as `TrackChain.rewire` does when an effect is turned on mid-song. Returns the level after the change.
+func switchedOn(_ unit: AVAudioUnit, setUp: (AVAudioUnit) -> Void) -> Result<Double, Error> {
+  let engine = AVAudioEngine()
+  let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
+  do {
+    try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+    let source = tone(format)
+    let input = AVAudioMixerNode()
+    engine.attach(source)
+    engine.attach(input)
+    engine.attach(unit)
+    engine.connect(source, to: input, format: format)
+    engine.connect(input, to: engine.mainMixerNode, format: format)
+    try engine.start()
+    let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 4096)!
+    for _ in 0..<4 { _ = try engine.renderOffline(4096, to: buffer) }
+    setUp(unit)
+    engine.disconnectNodeOutput(input)
+    engine.connect(input, to: unit, format: format)
+    engine.connect(unit, to: engine.mainMixerNode, format: format)
+    var total = 0.0
+    for _ in 0..<8 {
+      guard try engine.renderOffline(4096, to: buffer) == .success else { throw NSError(domain: "render", code: 0) }
+      total += rms(buffer)
+    }
+    engine.stop()
+    return .success(total / 8)
+  } catch {
+    return .failure(error)
+  }
+}
+
 var failed = false
 
 // Control: the same graph with Apple's delay (bypassed) where a unit goes, so a failure below is the unit's.
@@ -199,6 +233,18 @@ for rate in [48000.0, 44100.0] {
         failed = true
       }
     }
+  }
+}
+
+for c in cases {
+  switch switchedOn(c.make(), setUp: { c.set($0, true) }) {
+  case .success(let level):
+    let heard = level.isFinite && level > 0.01
+    print("\(heard ? "ok  " : "FAIL") \(c.name) turned on while playing: level \(String(format: "%.4f", level))")
+    if !heard { failed = true }
+  case .failure(let error):
+    print("FAIL \(c.name) turned on while playing: \(error)")
+    failed = true
   }
 }
 
