@@ -231,6 +231,15 @@ export function within(c: ScheduledClip, from: number, to: number): { start: num
 }
 
 /**
+ * Where a run over `loop` starts in the song: the loop's start, or with `resume` (Loop switched on while the song
+ * plays) the playhead `from`, when it is inside the loop. Run time inside the first pass is song time, so the
+ * unrolled run (`loopSegments`) can be entered anywhere in it.
+ */
+export function loopEntry(loop: Loop, from: number, resume: boolean): number {
+  return resume && from >= loop.start && from < loop.end ? from : loop.start;
+}
+
+/**
  * The segments for looping: whatever plays before the loop (heard during the count-in), then the
  * part of every clip inside the loop, once per pass. Each clip's segments come in time order and never
  * overlap, which is what a player can queue.

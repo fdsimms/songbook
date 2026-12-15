@@ -135,8 +135,10 @@ export interface Transport {
    * Plays from `from` (the playhead by default), or round and round `loop`. `as` plays that version of
    * the song instead, unsaved: a beatboxed beat heard before it's kept. `alone` plays only that track
    * (`aloneTracks`), until it stops, without changing the song: a note's loop in the Notes editor.
+   * `resume` is for switching a loop on while the song plays: it goes round `loop` from `from` when that is
+   * inside it, instead of from the loop's start.
    */
-  playSong(from?: number, loop?: Section | null, as?: Song, alone?: string | null): Promise<void>;
+  playSong(from?: number, loop?: Section | null, as?: Song, alone?: string | null, resume?: boolean): Promise<void>;
   /** The track heard on its own while the song plays, as `playSong`'s `alone` asked; null when every track is. */
   playingAlone: string | null;
   /** Plays a take on its own, from `from` seconds in (the start by default). */
@@ -574,7 +576,7 @@ export function useTransport(args: {
   }, [engine]);
 
   const playSong = useCallback(
-    (from?: number, loop?: Section | null, as?: Song, only?: string | null) => begin(async (gone) => {
+    (from?: number, loop?: Section | null, as?: Song, only?: string | null, resume?: boolean) => begin(async (gone) => {
       const { storage: st, settings: set, practice: pr, mono: mo, comparing: cmp } = latest.current;
       if (!engine || !latest.current.song) return setMessage(NO_ENGINE);
       try {
@@ -588,7 +590,7 @@ export function useTransport(args: {
         setPlayingAlone(alone.current);
         const what: Extract<Playing, { kind: 'song' }> = { kind: 'song', loop: loop && loopLength(loop) > 0 ? loop : null, alone: alone.current };
         playing.current = what;
-        const at = await startSong(engine, owner, { song: heard(s), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, from ?? positionNow.current, what.loop);
+        const at = await startSong(engine, owner, { song: heard(s), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, from ?? positionNow.current, what.loop, resume);
         if (gone()) return void (await halt());
         setPosition(at);
         if (what.loop) {
