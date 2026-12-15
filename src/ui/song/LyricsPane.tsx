@@ -1,15 +1,16 @@
 import { LyricsFont } from '../AppFont';
 import React, { useState } from 'react';
-import { Text, View, type HostInstance } from 'react-native';
+import { InputAccessoryView, Platform, Text, View, type HostInstance } from 'react-native';
 import { alternatesFor, orphanAlternates } from '../../core/alternates';
-import { chordViews, letteredSections, lyricsHaveChords, parseLine, showChord, usableView, type ChordView } from '../../core/chords';
+import { chordViews, insertSection, letteredSections, lyricsHaveChords, parseLine, showChord, usableView, type ChordView } from '../../core/chords';
 import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
+import { SECTION_NAMES } from '../../core/loop';
 import { editSong } from '../../core/song';
 import { type Settings, type Song } from '../../core/types';
 import { lastWord, lineStresses, lineSyllables } from '../../core/words';
 import type { Transport } from '../../state/useTransport';
-import { Body, Chip, Field, NudgeRow, Segmented, TapToFocusInput } from '../kit';
+import { Body, Chip, Chips, Field, NudgeRow, Segmented, TapToFocusInput } from '../kit';
 import { ChordSheet } from './ChordSheet';
 import { Learn } from './Learn';
 import { LineVersions, OrphanVersions } from './LineVersions';
@@ -21,6 +22,7 @@ import { StressDots } from './StressDots';
 import { WorkOnList } from './WorkOn';
 import { lyricSize, radius, size, space, useColors } from '../theme';
 
+const SECTION_BAR_ID = 'lyrics-sections';
 const VIEW_LABEL: Record<ChordView, string> = { chords: 'Chords', shapes: 'Capo shapes', numbers: 'Numbers' };
 import type { Change } from '../../state/useSong';
 
@@ -52,12 +54,30 @@ export function LyricsPane({
   const [cursor, setCursor] = useState(song.lyrics.length);
   const [rhymeWord, setRhymeWord] = useState<string | null>(null);
   const [scrapsOpen, setScrapsOpen] = useState(false);
+  // Set after a section heading goes in, so the caret moves below it; cleared by the next selection change.
+  const [forcedSelection, setForcedSelection] = useState<{ start: number; end: number } | undefined>(undefined);
   const lineStart = song.lyrics.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1;
   const lineEnd = song.lyrics.indexOf('\n', lineStart);
   const currentLine = song.lyrics.slice(lineStart, lineEnd < 0 ? undefined : lineEnd);
   const currentKind = parseLine(currentLine, letteredSections(song.lyrics)).kind;
   const currentCount = currentKind === 'lyric' ? lineSyllables(currentLine) : 0;
   const edit = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
+  // Worked out on the lyrics as they are when the change lands, not as they were rendered.
+  const addSection = (name: string) => {
+    let placed = cursor;
+    change((s) => {
+      const r = insertSection(s.lyrics, cursor, name);
+      placed = r.cursor;
+      return editSong(s, { lyrics: r.lyrics }, new Date());
+    }, { now: true });
+    setCursor(placed);
+    setForcedSelection({ start: placed, end: placed });
+  };
+  const sectionBar = (
+    <View style={{ backgroundColor: c.surface, borderTopColor: c.border, borderTopWidth: 1, paddingHorizontal: space.md, paddingVertical: space.sm }}>
+      <Chips options={SECTION_NAMES.map((n) => ({ value: n, title: n }))} value={null} onPick={addSection} label={(t) => `Add ${t} section`} />
+    </View>
+  );
   // The line whose other versions are open under it, by its line number.
   const [versionsOf, setVersionsOf] = useState<number | null>(null);
   const orphans = orphanAlternates(song);
@@ -107,7 +127,12 @@ export function LyricsPane({
               <TapToFocusInput
                 value={song.lyrics}
                 onChangeText={(lyrics) => edit({ lyrics })}
-                onSelectionChange={(e) => setCursor(e.nativeEvent.selection.start)}
+                onSelectionChange={(e) => {
+                  setCursor(e.nativeEvent.selection.start);
+                  setForcedSelection(undefined);
+                }}
+                selection={forcedSelection}
+                inputAccessoryViewID={Platform.OS === 'ios' ? SECTION_BAR_ID : undefined}
                 multiline
                 scrollEnabled={false}
                 placeholder={song.instrumental ? 'e.g.\n[Intro]\n[G] [Em] [C] [D]' : 'e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me'}
@@ -128,6 +153,7 @@ export function LyricsPane({
                 }}
               />
             </LyricsFont>
+            {Platform.OS === 'ios' ? <InputAccessoryView nativeID={SECTION_BAR_ID}>{sectionBar}</InputAccessoryView> : sectionBar}
             {currentKind === 'lyric' ? (
               <View>
                 <Text style={{ color: c.inkSoft, fontSize: size.small }}>
@@ -157,8 +183,8 @@ export function LyricsPane({
             ) : null}
             <Text style={{ color: c.inkFaint, fontSize: size.small }}>
               {song.instrumental
-                ? 'Put a chord in brackets, like [G]. A line like [Intro] starts a section.'
-                : 'Put a chord in brackets just before the word it falls on, like [G]. A line like [Chorus] starts a section.'}
+                ? 'Put a chord in brackets, like [G]. Tap a section name above the keyboard to add one.'
+                : 'Put a chord in brackets just before the word it falls on, like [G]. Tap a section name above the keyboard to add one.'}
             </Text>
           </>
         ) : mode === 'learn' ? (
