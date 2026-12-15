@@ -68,8 +68,8 @@ type Selection =
 
 /** The track names' column on a phone at the default text size; it grows with the text (`useTextScale`), so a name fits as it does there. */
 const HEADER_W = 168;
-/** The same column in narrow mode (`Settings.narrowTracks`): the color bar, a short name, mute and solo. */
-const NARROW_HEADER_W = 64;
+/** The same column in narrow mode (`Settings.narrowTracks`): the color bar, a short name, mute, solo and record. */
+const NARROW_HEADER_W = 88;
 const ROW_H = 72;
 const RULER_H = 28;
 /** The rows under the tracks (Song reverb, Song echo, Whole mix, Compare, Mix versions, Check the mix), which the playhead stops above. */
@@ -665,7 +665,7 @@ function TrackHeader({
   track: Track;
   /** In a group, so set in under the group's row. */
   member: boolean;
-  /** Narrow mode: the name, mute and solo only. Volume, pan and record are in the track's panel. */
+  /** Narrow mode: the name, mute, solo and record only. Volume and pan are in the track's panel. */
   narrow: boolean;
   color: string;
   selected: boolean;
@@ -691,13 +691,12 @@ function TrackHeader({
           <Pressable
             onPress={onSelect}
             accessibilityRole="button"
-            accessibilityLabel={`${track.name}${armed ? ', recording goes here' : ''}${track.isGroup ? ', group' : ''}, ${track.isGroup ? 'group' : 'track'} settings`}
+            accessibilityLabel={`${track.name}${track.isGroup ? ', group' : ''}, ${track.isGroup ? 'group' : 'track'} settings`}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}
           >
             <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.tiny, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
               {track.name}
             </Text>
-            {armed ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: c.record }} /> : null}
           </Pressable>
           <View style={{ flexDirection: 'row' }}>
             <LaneToggle
@@ -708,7 +707,7 @@ function TrackHeader({
               onBackground={c.fill}
               onPress={onMute}
               fallback={track.muted ? '🔇' : '🔈'}
-              width={26}
+              width={25}
             />
             <LaneToggle
               icon="headphones"
@@ -718,8 +717,21 @@ function TrackHeader({
               onBackground={c.accentSoft}
               onPress={onSolo}
               fallback="🎧"
-              width={26}
+              width={25}
             />
+            {track.reference || track.drums || track.isGroup ? null : (
+              <LaneToggle
+                icon={armed ? 'record.circle.fill' : 'record.circle'}
+                label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
+                on={armed}
+                onColor={c.record}
+                onBackground={c.recordSoft}
+                disabled={disabled}
+                onPress={onArm}
+                fallback={armed ? '●' : '○'}
+                width={25}
+              />
+            )}
           </View>
         </View>
       </View>
