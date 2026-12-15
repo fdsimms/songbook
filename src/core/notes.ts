@@ -255,6 +255,54 @@ export function stepNote(midi: number, dir: 1 | -1, pitchClasses: readonly numbe
   return m;
 }
 
+/** What dragging a note on the Notes editor's rows does: `dragNote`. */
+export interface NoteDrag {
+  note: Pick<SungNote, 'start' | 'end'>;
+  /** The note it's tuned to now, and how far it's moved in time (seconds, later is positive). */
+  target: number;
+  move: number;
+  /** How far the finger has gone: across and down, in points. */
+  dx: number;
+  dy: number;
+  /** Points to a second across, and to a row (a semitone) down. */
+  pps: number;
+  rowH: number;
+  pitchClasses: readonly number[];
+  /** The lowest and highest row drawn, which a note is kept between while it's dragged. */
+  range: readonly [number, number];
+  duration: number;
+}
+
+/** The step a dragged note's start is moved in (10 ms), so a drag lands on the same values the Starts buttons do. */
+const DRAG_STEP = 0.01;
+
+/**
+ * Where a note dragged by a finger ends up: the note it's tuned to (a row for each `rowH` down, the one in
+ * the key nearest to it on the side dragged, as Lower and Higher keep to it) and how far it starts later
+ * or earlier (a hundredth of a second at a time, kept inside the take). Dragging up is higher.
+ */
+export function dragNote(a: NoteDrag): { to: number; move: number } {
+  const [low, high] = a.range;
+  const rows = Math.round(-a.dy / a.rowH);
+  let to = a.target;
+  if (rows !== 0) {
+    const wanted = Math.min(high, Math.max(low, a.target + rows));
+    const dir = rows > 0 ? 1 : -1;
+    to = wanted;
+    for (let d = 0; d <= 6 && a.pitchClasses.length > 0; d++) {
+      const hit = [d * dir, -d * dir].map((s) => wanted + s).find((m) => m >= low && m <= high && a.pitchClasses.includes(((m % 12) + 12) % 12));
+      if (hit !== undefined) {
+        to = hit;
+        break;
+      }
+    }
+  }
+  const earliest = Math.min(-a.note.start, a.move);
+  const latest = Math.max(a.duration - a.note.start - SHORTEST_HEARD, a.move);
+  const move = ms(Math.min(latest, Math.max(earliest, Math.round((a.move + a.dx / a.pps) / DRAG_STEP) * DRAG_STEP)));
+  return { to, move };
+}
+
 /**
  * How far to move each frame (semitones, up is positive): `auto`, what pitch correction does, with
  * each edit's frames worked out from the edit instead. Over an edit, a frame lands at the edit's note,
