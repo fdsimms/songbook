@@ -38,6 +38,7 @@ import { NotePianoRoll } from './NotePianoRoll';
 import { NoteStepGrid } from './NoteStepGrid';
 import type { PluginPlayback } from './Plugins';
 import { useSongUndo } from './SongUndo';
+import { OpenSongDetails } from './SongDetails';
 
 /**
  * Entering a note track's notes by hand (src/core/noteEntry.ts): a step grid for a phone, where a tap turns
@@ -152,7 +153,10 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xl, width: '100%', maxWidth: view === 'grid' ? MAX_GRID_WIDTH : undefined, alignSelf: 'center' }}>
         <Segmented options={[{ value: 'grid', label: 'Step grid' }, { value: 'roll', label: 'Piano roll' }]} value={view} onChange={setView} />
         {refusal ? (
-          <Body soft>{refusal}</Body>
+          <>
+            <Body soft>{refusal}</Body>
+            <OpenSongDetails />
+          </>
         ) : (
           <>
             {view === 'grid' ? (
