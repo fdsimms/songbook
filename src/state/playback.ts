@@ -1,6 +1,7 @@
 import { SongAudio, type NativeClip, type NativeMix } from '../../modules/song-audio';
 import type { Levels } from '../core/duck';
-import { loopClicks, loopLength, loopSegments, songSegments, withFades } from '../core/loop';
+import { untilNextStep } from '../core/drums';
+import { loopClicks, loopLength, loopSegments, loopTime, songSegments, withFades } from '../core/loop';
 import { comparedSound, type Comparing } from '../core/reference';
 import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { playbackSpeed, type Practice } from '../core/speed';
@@ -165,4 +166,43 @@ export async function startOne(
   await setSpeedFor(engine, setup.practice, false, 'take');
   await engine.play(at, [], [{ clip: 0, at: 0, offset: 0, length: what.duration }]);
   return at;
+}
+
+/** How far ahead of the playhead, in timeline seconds, new drums start: time to connect them and queue them. */
+const SWAP_AHEAD = 0.35;
+
+/**
+ * While the song plays: puts new drums in place of the ones playing, from the next step of the grid,
+ * without stopping (`replaceClip`). Only when nothing but Drums tracks' clips differ from `before`, the
+ * song as it was loaded; otherwise, or when the engine can't, it resolves false and the caller plays
+ * again instead. Afterwards the engine holds an arrangement no key describes, so the next Play loads.
+ */
+export async function swapDrums(engine: Engine, setup: PlaybackSetup, before: Song, loop: Section | null): Promise<boolean> {
+  const { song: s, storage } = setup;
+  if (!storage) return false;
+  const was = scheduleOf(before);
+  const now = scheduleOf(s);
+  if (was.length !== now.length) return false;
+  const swapped: number[] = [];
+  for (let i = 0; i < now.length; i++) {
+    if (JSON.stringify(was[i]) === JSON.stringify(now[i])) continue;
+    if (!s.tracks.some((t) => t.id === now[i].trackId && t.drums)) return false;
+    swapped.push(i);
+  }
+  if (swapped.length === 0) return true;
+  try {
+    const ahead = engine.position() + SWAP_AHEAD;
+    const at = ahead + untilNextStep(s, loop ? loopTime(ahead, loop).time : ahead);
+    const sound = soundOf(s, await duckLevels(s, storage), storage, setup.comparing);
+    const segments = await lateFor(sound.mix, withFades(loop && loopLength(loop) > 0 ? loopSegments(now, loop) : songSegments(now), now), now);
+    for (const i of swapped) {
+      const path = storage.library.path(s.id, now[i].file);
+      await storage.ensureDownloaded(path);
+      await engine.replaceClip(i, { ...now[i], path }, segments, at);
+    }
+    engineLoaded(null);
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -142,6 +142,12 @@ export interface SongAudioNative {
   setMix(mix: NativeMix[], songReverb: NativeSongReverb, wholeMix: NativeWholeMix): Promise<void>;
   play(startAt: number, clicks: NativeClick[], segments: NativeSegment[]): Promise<void>;
   /**
+   * While playing: puts `clip` in place of loaded clip `index` from timeline time `at` on, with no gap.
+   * `segments` is the whole list `play` was given for the new arrangement (only those for `index` are
+   * used). Rejects when it can't (nothing playing, `at` too soon): play again from the top then.
+   */
+  replaceClip(index: number, clip: NativeClip, segments: NativeSegment[], at: number): Promise<void>;
+  /**
    * With `monitor`, the microphone is heard through `monitorTrack`'s effects (the track being recorded
    * onto), or as it is when that's empty or not loaded.
    */

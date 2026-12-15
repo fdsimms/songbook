@@ -1068,6 +1068,9 @@ public class SongAudioModule: Module {
   /// The whole mix's EQ and Glue the chains and the song reverb go through, made fresh with them by `load`.
   private var wholeMix: WholeMixBus?
   private var clips: [(player: AVAudioPlayerNode, stage: AVAudioUnitEQ?, file: AVAudioFile, clip: ClipRecord)] = []
+  /// Players a `replaceClip` took the place of, still holding their queues until they are let go, so a stop in
+  /// between stops them too.
+  private var retiring: [(player: AVAudioPlayerNode, stage: AVAudioUnitEQ?)] = []
   private let clickPlayer = AVAudioPlayerNode()
   private let musicMixer = AVAudioMixerNode()
   private let timePitch = AVAudioUnitTimePitch()
@@ -1424,6 +1427,15 @@ public class SongAudioModule: Module {
       try self.startTransport(startAt: startAt, clicks: clicks, segments: segments, recordTo: nil, monitor: false)
     }.runOnQueue(.main)
 
+    /// While playing: swaps loaded clip `index` for `clip`, at timeline time `at`, with no gap. The new
+    /// file's `segments` (only those for `index` are used, in the same timeline as `play`'s) play on a
+    /// player of their own that starts at the host time `at` falls on; the old player is silenced a
+    /// moment before and let go after. Throws when nothing is playing, `index` or its track isn't
+    /// loaded, or `at` is too close to make; JS then plays again from the top instead.
+    AsyncFunction("replaceClip") { (index: Int, clip: ClipRecord, segments: [SegmentRecord], at: Double) throws in
+      try self.replaceClip(index, clip, segments, at: at)
+    }.runOnQueue(.main)
+
     /// Plays from `startAt` and records the microphone to a new temporary file at the same time. With
     /// `monitor`, the microphone is also heard in the output (JS only asks for wired headphones),
     /// through `monitorTrack`'s effects when that track is loaded. The recording itself is always dry.
@@ -1606,6 +1618,11 @@ public class SongAudioModule: Module {
       engine.detach(c.player)
       if let stage = c.stage { engine.detach(stage) }
     }
+    for r in retiring {
+      if r.player.engine != nil { engine.detach(r.player) }
+      if let stage = r.stage, stage.engine != nil { engine.detach(stage) }
+    }
+    retiring = []
     // Plugins stay open from one load to the next, by track, plugin and which Audio Unit it is; any the
     // new arrangement doesn't wire in again are let go when this returns.
     var kept: [String: PluginSlot] = [:]
@@ -1902,6 +1919,55 @@ public class SongAudioModule: Module {
     startSweeps()
   }
 
+  /// How far ahead of now a swap has to be, so its player is connected and its segments queued in time.
+  private static let swapLead = 0.08
+  /// How long before the swap the old clip is silenced, and how long after it is let go.
+  private static let swapHush = 0.01
+  private static let swapLinger = 0.5
+
+  /// `replaceClip`. Unconfirmed without a device: that connecting a new player to a running engine's
+  /// mixer doesn't make the render skip, and that a player started at a host time `swapLead` ahead plays
+  /// its first sample on it. If the drums are heard to stutter or to flam at a swap, that's why.
+  private func replaceClip(_ index: Int, _ record: ClipRecord, _ segments: [SegmentRecord], at: Double) throws {
+    guard running, rate > 0, index >= 0, index < clips.count,
+          clips[index].clip.trackId == record.trackId,
+          let mixer = chains[record.trackId]?.input else { throw SwapFailedException() }
+    let ahead = (at - startAt) / rate - (AVAudioTime.seconds(forHostTime: mach_absolute_time()) - AVAudioTime.seconds(forHostTime: startHost))
+    guard ahead >= Self.swapLead else { throw SwapFailedException() }
+    let swapHost = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: ahead)
+
+    let file = try AVAudioFile(forReading: URL(fileURLWithPath: record.path))
+    let player = AVAudioPlayerNode()
+    engine.attach(player)
+    let stage = clipGainStage(record.gain, engine: engine)
+    connectClip(player, through: stage, to: mixer, format: file.processingFormat, engine: engine)
+    let faded = FadedPieces()
+    do {
+      for segment in segments.filter({ $0.clip == index }).sorted(by: { $0.at < $1.at }) {
+        try Self.schedule(segment, on: player, from: file, startAt: at, faded: faded)
+      }
+    } catch {
+      engine.detach(player)
+      if let stage = stage { engine.detach(stage) }
+      throw error
+    }
+
+    let old = clips[index]
+    clips[index] = (player, stage, file, record)
+    retiring.append((old.player, old.stage))
+    player.play(at: AVAudioTime(hostTime: swapHost))
+    DispatchQueue.main.asyncAfter(deadline: .now() + max(0, ahead - Self.swapHush)) {
+      old.player.volume = 0
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + ahead + Self.swapLinger) { [weak self] in
+      guard let self = self, let slot = self.retiring.firstIndex(where: { $0.player === old.player }) else { return }
+      self.retiring.remove(at: slot)
+      old.player.stop()
+      if old.player.engine != nil { self.engine.detach(old.player) }
+      if let stage = old.stage, stage.engine != nil { self.engine.detach(stage) }
+    }
+  }
+
   // MARK: - Filter sweeps
 
   /// Sets every sweeping filter and volume line for where the timeline is now: in song time, so in a
@@ -2039,6 +2105,7 @@ public class SongAudioModule: Module {
     stopSweeps()
     stopMeters(report: true)
     for (player, _, _, _) in clips { player.stop() }
+    for r in retiring { r.player.stop() }
     clickPlayer.stop()
     if monitoring {
       engine.disconnectNodeInput(monitorMixer)
@@ -2699,6 +2766,10 @@ public class SongAudioModule: Module {
       "outputLatency": session.outputLatency + session.ioBufferDuration,
     ]
   }
+}
+
+internal final class SwapFailedException: Exception {
+  override var reason: String { "The clip couldn't be swapped while playing." }
 }
 
 internal final class NothingToExportException: Exception {
