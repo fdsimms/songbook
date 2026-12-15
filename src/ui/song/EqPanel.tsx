@@ -22,9 +22,9 @@ import {
 import { CUT_DEEPEST, cutFallsShort, cutFor, cutOffered } from '../../core/spectrum';
 import type { Eq, EqBand, EqBandKind } from '../../core/types';
 import { useSpectrum, type SpectrumSource } from '../../state/spectrum';
-import { Body, Button, Chips, Segmented } from '../kit';
+import { Button, Chips, Segmented } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
-import { Level, Toggle } from './EffectParts';
+import { HelpLabel, Level, SubLabel, Toggle } from './EffectParts';
 import { EqGraph } from './EqGraph';
 
 /**
@@ -115,6 +115,9 @@ export function EqControls({ eq, onChange, spectrum }: { eq: Eq; onChange: (eq: 
 
       {band ? (
         <View style={{ gap: space.md }}>
+          <HelpLabel name="Band type" text={EQ_KIND_HINT[band.kind]}>
+            <SubLabel>Band type</SubLabel>
+          </HelpLabel>
           <Segmented<EqBandKind> options={EQ_KINDS.map((k) => ({ value: k, label: EQ_KIND_LABEL[k] }))} value={band.kind} onChange={(kind) => save({ kind })} />
           <Level label="Pitch" value={pitchToSlider(band.at)} shown={(v) => pitchLabel(sliderToPitch(v))} resetTo={start ? pitchToSlider(start.at) : undefined} onMove={(v) => move({ at: sliderToPitch(v) })} onDone={(v) => save({ at: sliderToPitch(v) })} />
           <Level
@@ -130,7 +133,6 @@ export function EqControls({ eq, onChange, spectrum }: { eq: Eq; onChange: (eq: 
           {band.kind === 'bell' ? (
             <Level label="Width" value={band.width} min={EQ_NARROWEST} max={EQ_WIDEST} shown={widthLabel} resetTo={start?.width} onMove={(width) => move({ width })} onDone={(width) => save({ width: Math.round(width * 100) / 100 })} />
           ) : null}
-          <Body soft>{EQ_KIND_HINT[band.kind]}</Body>
           <Button title="Remove band" kind="ghost" small onPress={() => onChange(withBandRemoved(eq, index))} style={{ alignSelf: 'flex-start' }} />
         </View>
       ) : null}

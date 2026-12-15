@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { TermId } from '../../core/termHelp';
 import { Icon, Slider, Switch } from '../kit';
-import { useTermHelp } from '../TermHelp';
+import { useNoteHelp, useTermHelp } from '../TermHelp';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 /**
@@ -17,17 +17,34 @@ export function SubLabel({ children }: { children: string }) {
   return <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{children}</Text>;
 }
 
+/**
+ * A label with a mark that opens what the option picked below it does (`text`, which follows the pick).
+ * Wraps the label a screen already uses, so a row keeps its own look.
+ */
+export function HelpLabel({ name, text, children }: { name: string; text?: string; children: React.ReactNode }) {
+  const note = useNoteHelp(name, text);
+  return (
+    <View style={{ gap: space.xs }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        {children}
+        {note.button}
+      </View>
+      {note.panel}
+    </View>
+  );
+}
+
 /** How strong an amount from 0 to 1 is, for compression, the de-esser and Glue. */
 export function strength(v: number): string {
   return v < 0.34 ? 'Gentle' : v < 0.67 ? 'Medium' : 'Strong';
 }
 
 /** One effect: its switch, and its settings below while it's on. */
-export function Effect({ title, about, help, on, onToggle, children }: { title: string; about?: string; /** Marks the title as having an explanation (src/core/termHelp.ts). */ help?: TermId; on: boolean; onToggle: (on: boolean) => void; children: React.ReactNode }) {
+export function Effect({ title, help, on, onToggle, children }: { title: string; /** Marks the title as having an explanation (src/core/termHelp.ts). */ help?: TermId; on: boolean; onToggle: (on: boolean) => void; children: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
-      <Toggle title={title} about={on ? undefined : about} help={help} on={on} onToggle={onToggle} strong />
+      <Toggle title={title} help={help} on={on} onToggle={onToggle} strong />
       {on ? children : null}
     </View>
   );
@@ -60,7 +77,7 @@ export function Fold({ title, summary, open, onOpen, plain, children }: { title:
   );
 }
 
-export function Toggle({ title, about, help, on, onToggle, strong }: { title: string; about?: string; /** Marks the title as having an explanation (src/core/termHelp.ts). */ help?: TermId; on: boolean; onToggle: (on: boolean) => void; strong?: boolean }) {
+export function Toggle({ title, help, on, onToggle, strong }: { title: string; /** Marks the title as having an explanation (src/core/termHelp.ts). */ help?: TermId; on: boolean; onToggle: (on: boolean) => void; strong?: boolean }) {
   const c = useColors();
   const note = useTermHelp(help);
   return (
@@ -71,7 +88,6 @@ export function Toggle({ title, about, help, on, onToggle, strong }: { title: st
             <Text style={{ color: c.ink, fontSize: size.body, fontWeight: strong ? weight.semibold : weight.regular }}>{title}</Text>
             {note.button}
           </View>
-          {about ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{about}</Text> : null}
         </View>
         <Switch value={on} onValueChange={onToggle} accessibilityLabel={title} />
       </View>

@@ -7,7 +7,7 @@ import { DEFAULT_SONG_ECHO, echoSendOf, songEchoOf, songEchoSummary } from '../.
 import { lineIsOn, sendLabel } from '../../core/lines';
 import type { Song, SongEcho } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { Body, Card, Icon, Label, PanelHeader, Segmented } from '../kit';
+import { Card, Icon, Label, PanelHeader, Segmented } from '../kit';
 import { useTermHelp } from '../TermHelp';
 import { size, space, useColors, weight } from '../theme';
 import { Level, SubLabel } from './EffectParts';
@@ -68,7 +68,6 @@ export function SongEchoPanel({ song, change, onDone }: { song: Song; change: Ch
     <Card style={{ padding: space.lg, gap: space.lg }}>
       <PanelHeader kind="Song echo" mark={help.button} onClose={onDone} />
       {help.panel}
-      <Body soft>One echo the tracks share, so their echoes repeat in time with each other.</Body>
       <View style={{ gap: space.xs }}>
         <SubLabel>Time between echoes</SubLabel>
         <Segmented
@@ -94,7 +93,6 @@ export function SongEchoPanel({ song, change, onDone }: { song: Song; change: Ch
           />
         ))}
       </View>
-      <Body soft>A track's own Echo still works as well. To push the echo up on one phrase, draw an Echo send line in the track's panel.</Body>
     </Card>
   );
 }
