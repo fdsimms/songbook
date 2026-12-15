@@ -375,10 +375,6 @@ function SongRow({
           </Text>
         ) : null}
       </View>
-      <View style={{ alignItems: 'flex-end', gap: space.xs }}>
-        <StatusBadge status={song.status} />
-        {song.kind === 'cover' ? <CoverBadge /> : null}
-      </View>
       {song.latestTake && playable ? (
         <Pressable
           accessibilityRole="button"
@@ -394,6 +390,10 @@ function SongRow({
           <Icon name={playing ? 'stop.fill' : 'play.fill'} color={playing ? c.bg : c.ink} size={14} fallback={playing ? '■' : '▶'} />
         </Pressable>
       ) : null}
+      <View style={{ alignItems: 'flex-end', gap: space.xs }}>
+        <StatusBadge status={song.status} />
+        {song.kind === 'cover' ? <CoverBadge /> : null}
+      </View>
     </Pressable>
   );
 }
