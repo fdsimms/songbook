@@ -407,6 +407,7 @@ function NoteRoll({
             yOf={yOf}
             height={height}
             color={picked?.start === n.start ? c.onAccent : c.ink}
+            halo={picked?.start === n.start ? c.accent : undefined}
             by={drag?.index === i ? { x: (drag.move - moves[i]) * PPS, y: (targets[i] - drag.to) * rowH } : null}
           />
         ))}
@@ -443,7 +444,7 @@ function NoteRoll({
 }
 
 /** The pitch a note will be heard at, frame by frame, drawn over its block where it's heard (`at`), stretched to fit it; `by` moves it along with a note being dragged. */
-function HeardLine({ note, at, pitch, shift, yOf, height, color, by }: { note: SungNote; at: { start: number; end: number }; pitch: Float32Array; shift: Float32Array; yOf: (midi: number) => number; height: number; color: string; by: { x: number; y: number } | null }) {
+function HeardLine({ note, at, pitch, shift, yOf, height, color, halo, by }: { note: SungNote; at: { start: number; end: number }; pitch: Float32Array; shift: Float32Array; yOf: (midi: number) => number; height: number; color: string; halo?: string; by: { x: number; y: number } | null }) {
   const x0 = at.start * PPS + (by?.x ?? 0);
   const w = Math.max(2, (at.end - at.start) * PPS);
   const scale = note.end > note.start ? (at.end - at.start) / (note.end - note.start) : 1;
@@ -463,6 +464,9 @@ function HeardLine({ note, at, pitch, shift, yOf, height, color, by }: { note: S
   }
   return (
     <Svg pointerEvents="none" width={w} height={height} style={{ position: 'absolute', left: x0, top: by?.y ?? 0 }}>
+      {/* The picked note's line is drawn dark to read on its solid block, so where the pitch wanders off the
+          block it needs the block's color around it to read on the rows. */}
+      {halo ? <Path d={d} stroke={halo} strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round" /> : null}
       <Path d={d} stroke={color} strokeWidth={1.6} fill="none" strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
