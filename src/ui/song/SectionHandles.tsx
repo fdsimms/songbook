@@ -237,7 +237,7 @@ function SectionHandle({ side, handlers }: { side: Edge; handlers: object }) {
     <View
       {...handlers}
       accessible={false}
-      style={{ position: 'absolute', top: -3, bottom: -3, width: 24, [side === 'start' ? 'left' : 'right']: -12, alignItems: 'center', justifyContent: 'center' }}
+      style={{ position: 'absolute', top: -3, bottom: -3, width: 36, [side === 'start' ? 'left' : 'right']: -18, alignItems: 'center', justifyContent: 'center' }}
     >
       <View style={{ width: 10, height: 22, borderRadius: radius.pill, backgroundColor: c.accent, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
         <View style={{ width: 1.5, height: 10, backgroundColor: c.onAccent, opacity: 0.7 }} />
