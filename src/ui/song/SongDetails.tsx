@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { capoOf, typedKey } from '../../core/chords';
 import { isCover } from '../../core/cover';
-import { editSong, UNTITLED } from '../../core/song';
+import { editSong, isUntouched, UNTITLED } from '../../core/song';
 import { TAP_RESET, tapTempo } from '../../core/timeline';
 import { FASTEST_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
@@ -17,8 +17,8 @@ const METER: Record<number, string> = { 2: '2/4', 3: '3/4', 4: '4/4', 6: '6/8' }
 
 /**
  * The song's title, status, key, tempo and beats in a bar, at the top of the Lyrics tab. Once a song
- * has lyrics they fold into one row of badges, so the words are what the tab opens on; the row opens
- * them again. A new song starts with them open.
+ * has been touched at all (lyrics, a take, a title) they fold into one row of badges, so the words are
+ * what the tab opens on; the row opens them again. Only a song New song just made starts with them open.
  */
 /** The tempo typed in the field, or null when it's blank or outside what the metronome takes. */
 function bpmOf(text: string): number | null {
@@ -28,7 +28,7 @@ function bpmOf(text: string): number | null {
 
 export function SongDetails({ song, change, transport }: { song: Song; change: Change; transport: Transport }) {
   const c = useColors();
-  const [open, setOpen] = useState(!song.lyrics.trim());
+  const [open, setOpen] = useState(isUntouched(song));
   const [bpmText, setBpmText] = useState(song.bpm ? String(song.bpm) : '');
   const bpmRefused = bpmText.trim() !== '' && bpmOf(bpmText) === null;
   // A tempo changed elsewhere (merged in from the Mac, Tap tempo) shows in the field, unless what's typed already says it.
