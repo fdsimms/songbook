@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongAudio } from '../../../modules/song-audio';
 import { isCover, ownTakes, referenceTakes } from '../../core/cover';
@@ -44,6 +44,7 @@ export function TakesPane({
   transport,
   storage,
   startOpen,
+  onScroll,
 }: {
   song: Song;
   change: Change;
@@ -53,6 +54,8 @@ export function TakesPane({
   flush: () => Promise<Song | null>;
   transport: Transport;
   storage: Storage | null;
+  /** The list's scroll, for the song's band to fold by (`useBandFold`). */
+  onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -265,7 +268,7 @@ export function TakesPane({
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md }}>
+      <ScrollView onScroll={onScroll} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md }}>
         {strays.length > 0 ? (
           <Card style={{ padding: space.md, gap: space.sm }}>
             <Body>
@@ -470,6 +473,7 @@ function TakeRow({
           marks={take.marks?.map((m) => m.at)}
           markColor={c.accent}
           playhead={playhead}
+          playheadColor={c.playhead}
           clipColor={c.record}
         />
       </View>

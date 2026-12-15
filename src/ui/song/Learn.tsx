@@ -183,7 +183,7 @@ function LearnLine({
               ) : null}
               {wordHidden && word ? (
                 <Pressable onPress={() => onReveal?.(wordKey)} disabled={!onReveal} accessibilityRole="button" accessibilityLabel="Hidden word. Shows it.">
-                  <Text style={{ color: c.inkFaint, ...wordStyle }}>{(word.hint + gap).replace(/ /g, '\u00A0')}</Text>
+                  <Text style={{ color: c.ink, ...wordStyle }}>{(word.hint + gap).replace(/ /g, '\u00A0')}</Text>
                 </Pressable>
               ) : (
                 <Text style={{ color: c.ink, ...wordStyle }}>{p.text.replace(/ /g, '\u00A0')}</Text>

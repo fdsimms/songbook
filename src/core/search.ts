@@ -43,11 +43,12 @@ export function searchSongs(songs: readonly SongSummary[], query: string): SongM
   return out;
 }
 
-/** Which songs the list shows by whose they are: every song, the person's own, or covers (`Song.kind`). */
-export type KindFilter = 'all' | 'original' | 'cover';
+/** Which songs the list shows: every song, the person's own, covers (`Song.kind`), or songs with no singing (`Song.instrumental`). */
+export type KindFilter = 'all' | 'original' | 'cover' | 'instrumental';
 
-export function filterByKind<T extends Pick<SongSummary, 'kind'>>(songs: readonly T[], by: KindFilter): T[] {
-  return by === 'all' ? [...songs] : songs.filter((s) => s.kind === by);
+export function filterByKind<T extends Pick<SongSummary, 'kind' | 'instrumental'>>(songs: readonly T[], by: KindFilter): T[] {
+  if (by === 'all') return [...songs];
+  return songs.filter((s) => (by === 'instrumental' ? s.instrumental : s.kind === by));
 }
 
 /** The titles' own order: case and a leading "The" or "A" don't count, and "Song 2" comes before "Song 10". */

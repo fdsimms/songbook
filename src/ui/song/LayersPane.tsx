@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTextScale } from '../AppFont';
 import { useIsFocused } from 'expo-router';
-import { PanResponder, Pressable, ScrollView, Text, View, type HostInstance, type ScrollViewInstance } from 'react-native';
+import { PanResponder, Pressable, ScrollView, Text, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addSection, newSection } from '../../core/loop';
 import { newDrumTrack } from '../../core/drums';
@@ -91,6 +91,7 @@ export function LayersPane({
   armed,
   setArmed,
   recordFrom,
+  onScroll,
 }: {
   song: Song;
   change: Change;
@@ -103,6 +104,8 @@ export function LayersPane({
   setArmed: (armed: string | 'new') => void;
   /** Where the recording now under way began, for drawing it as it grows. Set by whichever tab started it. */
   recordFrom: { current: number };
+  /** The page's scroll, for the song's band to fold by (`useBandFold`). */
+  onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
 }) {
   const c = useColors();
   const textScale = useTextScale();
@@ -298,8 +301,8 @@ export function LayersPane({
   return (
     <ScrollHoldContext.Provider value={holds}>
     <View style={{ flex: 1 }}>
-      <ScrollView keyboardShouldPersistTaps="handled" scrollEnabled={!pageHeld} contentContainerStyle={{ paddingBottom: space.lg }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingBottom: space.sm }}>
+      <ScrollView onScroll={onScroll} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" scrollEnabled={!pageHeld} contentContainerStyle={{ paddingBottom: space.lg }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm }}>
           {selectedClip ? (
             <ClipStrip
               clip={selectedClip}

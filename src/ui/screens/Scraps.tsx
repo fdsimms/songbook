@@ -133,7 +133,7 @@ export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
         contentContainerStyle={{ padding: space.lg, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
         <Card style={{ padding: space.lg, gap: space.md }}>
-          <Field label="New scrap" value={text} onChangeText={setText} multiline placeholder="e.g. Every radio I own still plays your songs" />
+          <Field label="New scrap" value={text} onChangeText={setText} multiline placeholder="A line or a title that isn't a song yet" />
           <Field label="Tags" optional value={tagsText} onChangeText={setTagsText} placeholder="e.g. title, chorus" autoCapitalize="none" autoCorrect={false} />
           {recording ? (
             <View style={{ alignItems: 'center', gap: space.sm }}>
@@ -366,7 +366,6 @@ function ScrapRow({
             onChangeText={setText}
             onBlur={saveText}
             multiline
-            placeholder="e.g. Every radio I own still plays your songs"
           />
           <Field
             label="Tags"
