@@ -1,0 +1,37 @@
+/**
+ * Where the sound goes, and what playing does when that changes. iOS stops the engine whenever the
+ * output changes (AirPlay or Bluetooth connecting, headphones in or out); modules/song-audio reports it
+ * as `onStopped` with reason 'route' and the output before and after (`OutputChange`), and this decides
+ * whether what was playing starts again on the new one.
+ */
+
+/** The kind of output the sound was going to, as the engine reports it. */
+export type OutputKind = 'speaker' | 'wired' | 'bluetooth' | 'airplay' | 'other';
+
+/** The output before and after a change; either is missing where the engine couldn't tell. */
+export interface OutputChange {
+  from?: OutputKind;
+  to?: OutputKind;
+}
+
+/**
+ * How many times playing may go on by itself within `PLAYS_ON_WINDOW_MS` before the next change stops
+ * it. An AirPlay speaker can change the output more than once while it connects, but one that keeps
+ * connecting and dropping would otherwise start and stop playback over and over.
+ */
+export const PLAYS_ON_TIMES = 3;
+export const PLAYS_ON_WINDOW_MS = 10_000;
+
+/**
+ * Whether playback starts again from where it was after the output changed (a recording never does:
+ * it's saved instead). It goes on to a speaker or headphones that came along, an AirPlay speaker picked
+ * in the list included, so picking one doesn't stop the song. It stays paused when the output it was
+ * on went away and the sound fell back to the iPhone's own speaker (headphones unplugged, a Bluetooth
+ * or AirPlay speaker turned off), as every iPhone app does, so a song meant for headphones isn't played
+ * out loud. `recent` is when playback went on by itself before (ms, any order), and `now` the time now.
+ */
+export function playsOn(change: OutputChange, recent: number[], now: number): boolean {
+  if (recent.filter((t) => now - t < PLAYS_ON_WINDOW_MS).length >= PLAYS_ON_TIMES) return false;
+  if (!change.from || !change.to) return false;
+  return !(change.to === 'speaker' && change.from !== 'speaker');
+}

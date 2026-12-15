@@ -7,6 +7,7 @@ import { OUTPUT_RATE } from '../core/synth';
 import type { CleanSettings } from '../core/types';
 import { letGoOfEngine, onEngineTaken, ownsEngine } from './engineOwner';
 import { cleanedPreview, readPreview } from './clean';
+import { playsOnAfter } from './output';
 import { startOne } from './playback';
 import type { Storage } from './storage';
 import { writeAudio } from './synth';
@@ -134,15 +135,20 @@ export function useCleanPreview(path: string | null, name: string, settings: Cle
   const start = useCallback((which: Hearing) => play(which, 0), [play]);
   const pick = useCallback((which: Hearing) => play(which, engine ? passPosition(engine.position(), seconds.current) : 0), [engine, play]);
 
-  // The engine stopped by itself (a call, headphones unplugged).
+  // The engine stopped by itself (a call, headphones unplugged). A speaker that was picked or plugged
+  // in plays it on from where it stopped (src/core/output.ts).
   useEffect(() => {
     if (!engine || !hearing) return;
-    const stopped = engine.addListener('onStopped', () => {
+    const stopped = engine.addListener('onStopped', (e) => {
+      if (playsOnAfter(e)) {
+        void play(hearing, passPosition(engine.position(), seconds.current));
+        return;
+      }
       run.current++;
       setHearing(null);
     });
     return () => stopped.remove();
-  }, [engine, hearing]);
+  }, [engine, hearing, play]);
 
   // A change to the settings while it plays: the After is made again, from where it was.
   const settingsKey = `${path}:${settings.hiss}:${settings.hum ?? 0}`;

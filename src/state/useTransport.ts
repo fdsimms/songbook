@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio, type FinishedRecording, type NativeClick, type NativeMix, type NativeSegment } from '../../modules/song-audio';
 import { louderRecording } from './boost';
 import { failureText, stoppedMessage } from '../core/failure';
+import { playsOnAfter } from './output';
 import { landRecording } from '../core/comp';
 import { newId } from '../core/id';
 import { tooLoud } from '../core/levels';
@@ -898,6 +899,15 @@ export function useTransport(args: {
       if (latest.current.mode === 'stopped') return;
       // Read before stopping: it says whether there was a recording to save.
       const recording = latest.current.mode === 'recording';
+      // The song or a take moved to a speaker that was picked or plugged in goes on there, from where
+      // the engine stopped (as the lock screen's pause and play would, with the loop kept).
+      const what = playing.current;
+      if (engine && what && carriesOn(latest.current.mode, what) && playsOnAfter(e)) {
+        const at = placeOf(what, engine.position());
+        if (what.kind === 'take' && playingOne.current) void api.current.playOne(playingOne.current, at);
+        else if (what.kind === 'song') void api.current.playSong(at, what.loop);
+        return;
+      }
       // Said before stopping, so that a recording that then fails to save says so instead.
       setMessage(stoppedMessage(e.reason, recording));
       // The song or a take is held paused, to go on from the lock screen once the call is over.
