@@ -149,14 +149,22 @@ export function LayersPane({
     if (loopId && !song.sections.some((s) => s.id === loopId)) setLoopId(null);
   }, [loopId, song.sections]);
 
-  // Keep the playhead in view while it runs.
+  // Keep the playhead in view while it runs, until the timeline is dragged. Following starts again with the next play, or from the Follow button.
+  const [following, setFollowing] = useState(true);
   useEffect(() => {
-    if (!running) return;
+    if (!running) setFollowing(true);
+  }, [running]);
+  useEffect(() => {
+    if (!running || !following) return;
     const x = transport.position * pps;
     if (x > scrollX.current + viewW * 0.85 || x < scrollX.current) {
       scroll.current?.scrollTo({ x: Math.max(0, x - viewW * 0.2), animated: false });
     }
-  }, [running, transport.position, pps, viewW]);
+  }, [running, following, transport.position, pps, viewW]);
+  function followPlayhead() {
+    setFollowing(true);
+    scroll.current?.scrollTo({ x: Math.max(0, transport.position * pps - viewW * 0.2), animated: true });
+  }
 
   const selectedClip = selection?.kind === 'clip' ? song.tracks.flatMap((t) => t.clips).find((cl) => cl.id === selection.id) ?? null : null;
   const selectedTrack = selection?.kind === 'track' ? song.tracks.find((t) => t.id === selection.id) ?? null : null;
@@ -361,13 +369,16 @@ export function LayersPane({
             <AirPlayButton disabled={recording} />
           </View>
           )}
-          <Stepper
-            compact
-            buttons={[
-              { title: '−', label: 'Zoom out', onPress: () => zoomBy(1 / 1.5) },
-              { title: '+', label: 'Zoom in', onPress: () => zoomBy(1.5) },
-            ]}
-          />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            {running && !following ? <Button title="Follow" icon="location.fill" small accessibilityLabel="Follow the playhead again" onPress={followPlayhead} /> : null}
+            <Stepper
+              compact
+              buttons={[
+                { title: '−', label: 'Zoom out', onPress: () => zoomBy(1 / 1.5) },
+                { title: '+', label: 'Zoom in', onPress: () => zoomBy(1.5) },
+              ]}
+            />
+          </View>
         </View>
 
         {sharing ? (
@@ -437,6 +448,7 @@ export function LayersPane({
             onScroll={(e) => {
               scrollX.current = e.nativeEvent.contentOffset.x;
             }}
+            onScrollBeginDrag={() => running && setFollowing(false)}
             scrollEventThrottle={32}
             // A selected clip is dragged, so the timeline holds still until it's let go of; so does a pick across a recording's lane.
             scrollEnabled={!selectedClip && !timelineHeld && !pinching}
