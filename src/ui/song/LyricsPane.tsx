@@ -1,3 +1,4 @@
+import { SongAudio } from '../../../modules/song-audio';
 import { LyricsFont } from '../AppFont';
 import React, { useState } from 'react';
 import { InputAccessoryView, Platform, Text, View, type HostInstance } from 'react-native';
@@ -73,6 +74,8 @@ export function LyricsPane({
     setCursor(placed);
     setForcedSelection({ start: placed, end: placed });
   };
+  // The keyboard's bar only exists for the on-screen keyboard: a Mac has none, so the bar sits under the editor there.
+  const barOnKeyboard = Platform.OS === 'ios' && !SongAudio?.onMac();
   const sectionBar = (
     <View style={{ backgroundColor: c.surface, borderTopColor: c.border, borderTopWidth: 1, paddingHorizontal: space.md, paddingVertical: space.sm }}>
       <Chips options={SECTION_NAMES.map((n) => ({ value: n, title: n }))} value={null} onPick={addSection} label={(t) => `Add ${t} section`} />
@@ -132,7 +135,7 @@ export function LyricsPane({
                   setForcedSelection(undefined);
                 }}
                 selection={forcedSelection}
-                inputAccessoryViewID={Platform.OS === 'ios' ? SECTION_BAR_ID : undefined}
+                inputAccessoryViewID={barOnKeyboard ? SECTION_BAR_ID : undefined}
                 multiline
                 scrollEnabled={false}
                 placeholder={song.instrumental ? 'e.g.\n[Intro]\n[G] [Em] [C] [D]' : 'e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me'}
@@ -153,7 +156,7 @@ export function LyricsPane({
                 }}
               />
             </LyricsFont>
-            {Platform.OS === 'ios' ? <InputAccessoryView nativeID={SECTION_BAR_ID}>{sectionBar}</InputAccessoryView> : sectionBar}
+            {barOnKeyboard ? <InputAccessoryView nativeID={SECTION_BAR_ID}>{sectionBar}</InputAccessoryView> : sectionBar}
             {currentKind === 'lyric' ? (
               <View>
                 <Text style={{ color: c.inkSoft, fontSize: size.small }}>
@@ -183,8 +186,8 @@ export function LyricsPane({
             ) : null}
             <Text style={{ color: c.inkFaint, fontSize: size.small }}>
               {song.instrumental
-                ? 'Put a chord in brackets, like [G]. Tap a section name above the keyboard to add one.'
-                : 'Put a chord in brackets just before the word it falls on, like [G]. Tap a section name above the keyboard to add one.'}
+                ? 'Put a chord in brackets, like [G]. Tap a section name to add one.'
+                : 'Put a chord in brackets just before the word it falls on, like [G]. Tap a section name to add one.'}
             </Text>
           </>
         ) : mode === 'learn' ? (
