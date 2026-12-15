@@ -95,6 +95,24 @@ export function parseLine(line: string, lettered: boolean): Line {
   return { kind: 'lyric', segments };
 }
 
+/**
+ * Puts a section heading ("[Chorus]") into the lyrics at the cursor, on a line of its own: a line break
+ * goes before it unless the cursor is at the start of a line, and one after it unless the cursor is
+ * already at the end of one. Returns the new lyrics and the cursor, at the start of the line below the
+ * heading, ready for its first line.
+ */
+export function insertSection(lyrics: string, cursor: number, name: string): { lyrics: string; cursor: number } {
+  const at = Math.max(0, Math.min(lyrics.length, cursor));
+  const before = at > 0 && lyrics[at - 1] !== '\n' ? '\n' : '';
+  const heading = `[${name.trim()}]`;
+  const endsLine = at >= lyrics.length || lyrics[at] === '\n';
+  // At the very end there is no line below yet, so one is added; before an existing line break, that one is used.
+  const after = '\n';
+  const rest = lyrics.slice(at);
+  const tail = endsLine && at < lyrics.length ? rest.slice(1) : rest;
+  return { lyrics: lyrics.slice(0, at) + before + heading + after + tail, cursor: at + before.length + heading.length + after.length };
+}
+
 /** The lyrics with chord marks taken out (section headings stay). */
 export function stripChords(lyrics: string): string {
   return replaceChords(lyrics, () => '');

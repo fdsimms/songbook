@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capoOf, chordNumber, chordViews, firstLyricLine, isChord, isMinorKey, keyTonic, letteredSections, lyricsHaveChords, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, typedKey, keySpelling, usableView } from '../../src/core/chords';
+import { insertSection, capoOf, chordNumber, chordViews, firstLyricLine, isChord, isMinorKey, keyTonic, letteredSections, lyricsHaveChords, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, typedKey, keySpelling, usableView } from '../../src/core/chords';
 
 describe('isChord', () => {
   it('knows chords from words', () => {
@@ -233,5 +233,28 @@ describe('sections named by letters', () => {
     expect(lyricsHaveChords('[A]\nHello\n[B]\nAgain')).toBe(false);
     // A chord alone on its line still moves.
     expect(transposeLyrics('[G]\n[C]Hello', 2, '')).toBe('[A]\n[D]Hello');
+  });
+});
+
+describe('insertSection', () => {
+  it('adds a heading line at the end, with the cursor on the line below', () => {
+    expect(insertSection('abc', 3, 'Verse')).toEqual({ lyrics: 'abc\n[Verse]\n', cursor: 12 });
+  });
+  it('starts the heading on its own line when the cursor is mid-line', () => {
+    expect(insertSection('abcdef', 3, 'Chorus')).toEqual({ lyrics: 'abc\n[Chorus]\ndef', cursor: 13 });
+  });
+  it('puts it above the line when the cursor is at the start of one', () => {
+    expect(insertSection('abc\ndef', 4, 'Bridge')).toEqual({ lyrics: 'abc\n[Bridge]\ndef', cursor: 13 });
+  });
+  it('at the end of a line, does not leave a blank line behind', () => {
+    expect(insertSection('abc\ndef', 3, 'Verse')).toEqual({ lyrics: 'abc\n[Verse]\ndef', cursor: 12 });
+  });
+  it('works on empty lyrics and a cursor past the end', () => {
+    expect(insertSection('', 0, 'Intro')).toEqual({ lyrics: '[Intro]\n', cursor: 8 });
+    expect(insertSection('ab', 99, 'Outro')).toEqual({ lyrics: 'ab\n[Outro]\n', cursor: 11 });
+  });
+  it('is read back as a section heading', () => {
+    const r = insertSection('abc', 3, 'Pre-chorus');
+    expect(parseLine(r.lyrics.split('\n')[1], false)).toEqual({ kind: 'section', name: 'Pre-chorus' });
   });
 });
