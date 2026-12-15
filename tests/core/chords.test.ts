@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHORD_KINDS, chordRoots, insertChord, keyChords, offeredChords, usedChords, insertSection, capoOf, chordNumber, chordViews, firstLyricLine, isChord, isMinorKey, keyTonic, letteredSections, lyricsHaveChords, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, typedKey, plainAccidentals, prettyAccidentals, keySpelling, usableView } from '../../src/core/chords';
+import { CHORD_KINDS, chordRoots, insertChord, keyChords, offeredChords, usedChords, insertSection, capoOf, chordNumber, chordViews, firstLyricLine, isChord, isMinorKey, keyTonic, letteredSections, lyricsHaveChords, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, typedKey, plainAccidentals, prettyAccidentals, keySpelling, pickedKey, keyChoice, usableView } from '../../src/core/chords';
 
 describe('isChord', () => {
   it('knows chords from words', () => {
@@ -202,6 +202,31 @@ describe('typedKey', () => {
     expect(typedKey('g major')).toBe('G major');
     expect(typedKey('Eb')).toBe('Eb');
     expect(typedKey('')).toBe('');
+  });
+});
+
+describe('the key picker', () => {
+  it('writes the short form with the usual spelling for the tonic', () => {
+    expect(pickedKey(7, false)).toBe('G');
+    expect(pickedKey(9, true)).toBe('Am');
+    expect(pickedKey(10, false)).toBe('Bb');
+    expect(pickedKey(6, true)).toBe('F#m');
+    expect(pickedKey(1, true)).toBe('C#m');
+  });
+
+  it('reads back every key it writes', () => {
+    for (const minor of [false, true]) {
+      for (let tonic = 0; tonic < 12; tonic++) expect(keyChoice(pickedKey(tonic, minor))).toEqual({ tonic, minor });
+    }
+  });
+
+  it('recognizes a key typed another way, and nothing it cannot place', () => {
+    expect(keyChoice('G major')).toEqual({ tonic: 7, minor: false });
+    expect(keyChoice('Bbmin')).toEqual({ tonic: 10, minor: true });
+    expect(keyChoice('A minor')).toEqual({ tonic: 9, minor: true });
+    expect(keyChoice('AM')).toEqual({ tonic: 9, minor: false });
+    expect(keyChoice('F#m7')).toBeNull();
+    expect(keyChoice('')).toBeNull();
   });
 });
 

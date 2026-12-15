@@ -1244,7 +1244,8 @@ public class SongAudioModule: Module {
     /// names a target: the latest `spectrumWindow` samples it played, mixed to mono, after its effects.
     /// `onRemote` { command: "play" | "pause" | "toggle" } or { command: "skip", by } or { command: "seek", to }
     /// when a lock screen, Control Center or headphone button is pressed (`setNowPlaying`). JS decides what it does.
-    Events("onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote")
+    /// `onRoute` { airplay, name } whenever the output changes (`airPlayReport`), for the AirPlay button's look.
+    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote")
 
     OnCreate {
       // Hear in mono needs one of the app's own units before any song is loaded.
@@ -1271,6 +1272,12 @@ public class SongAudioModule: Module {
         var change: [String: Any] = ["to": to]
         if let from = from { change["from"] = from }
         self.endByItself("route", change)
+      })
+      // The AirPlay button shows the speaker the sound is on, so it hears every route change, not only
+      // the ones that stop the engine.
+      self.observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+        guard let self = self else { return }
+        self.sendEvent("onRoute", Self.airPlayReport())
       })
       DispatchQueue.main.async { self.addRemoteCommands() }
     }
@@ -1699,6 +1706,11 @@ public class SongAudioModule: Module {
     }
 
     /// Where sound is going now, and the delays iOS reports for it.
+    /// Whether the sound goes to an AirPlay speaker now, and its name (`airPlayReport`).
+    Function("airPlay") { () -> [String: Any] in
+      Self.airPlayReport()
+    }
+
     Function("route") { () -> [String: Any] in
       Self.routeReport()
     }
@@ -3033,6 +3045,14 @@ public class SongAudioModule: Module {
     var result = meter.report
     result["path"] = path
     return result
+  }
+
+  /// `{ airplay, name }`: whether the current output is an AirPlay speaker, and the name iOS gives it.
+  static func airPlayReport() -> [String: Any] {
+    guard let out = AVAudioSession.sharedInstance().currentRoute.outputs.first(where: { $0.portType == .airPlay }) else {
+      return ["airplay": false, "name": ""]
+    }
+    return ["airplay": true, "name": out.portName]
   }
 
   static func routeReport() -> [String: Any] {
