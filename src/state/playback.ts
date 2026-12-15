@@ -1,5 +1,6 @@
 import { SongAudio, type NativeClip, type NativeMix } from '../../modules/song-audio';
 import { louderRecording } from './boost';
+import { boostable, recordedInputs, type RecordedInput } from '../core/recordingInput';
 import type { Levels } from '../core/duck';
 import { untilNextStep } from '../core/drums';
 import { loopClicks, loopLength, loopSegments, loopTime, songSegments, type Segment, withFades } from '../core/loop';
@@ -29,10 +30,20 @@ type Engine = NonNullable<typeof SongAudio>;
  * Saves a finished recording as a scrap in the rummage bin. For a recording no screen claims (one
  * started elsewhere), so nothing that went through the microphone is dropped.
  */
-export async function keepInScraps(storage: Storage, result: { path: string; duration: number }): Promise<void> {
-  const scrap = newScrap('', [], new Date());
-  const file = await storage.library.importScrapRecording(scrap.id, await louderRecording(result.path, result.duration));
-  await storage.library.saveScrap({ ...scrap, audio: file, duration: result.duration });
+export async function keepInScraps(storage: Storage, result: { path: string; duration: number; inputs?: readonly RecordedInput[] }): Promise<void> {
+  // A recording of several inputs of an interface is a scrap per file, each tried even if another fails.
+  let failure: unknown = null;
+  for (const input of recordedInputs(result)) {
+    try {
+      const scrap = newScrap('', [], new Date());
+      const path = boostable({ path: input.path, inputs: [input] }) ? await louderRecording(input.path, result.duration) : input.path;
+      const file = await storage.library.importScrapRecording(scrap.id, path);
+      await storage.library.saveScrap({ ...scrap, audio: file, duration: result.duration });
+    } catch (e) {
+      failure = failure ?? e;
+    }
+  }
+  if (failure) throw failure;
 }
 
 

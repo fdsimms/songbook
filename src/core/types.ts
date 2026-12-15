@@ -624,6 +624,8 @@ export interface Settings {
   rawInput: boolean;
   /** The level set for each microphone, 0 to 1, by its id; one not listed keeps the phone's own. */
   inputGains: Record<string, number>;
+  /** The inputs of each audio interface recorded together, by its id, each onto its own track (src/core/recordingInput.ts `InputGroup`). None listed records the one input the phone gives. */
+  armedInputs: Record<string, number[][]>;
   /** Show how many syllables each line of lyrics has (src/core/words.ts). */
   syllables: boolean;
   /** Show which syllables of each line are stressed (src/core/words.ts `lineStresses`). */

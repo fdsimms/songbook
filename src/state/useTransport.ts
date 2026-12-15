@@ -1,6 +1,6 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { SongAudio, type FinishedRecording, type NativeMix } from '../../modules/song-audio';
+import { SongAudio, type FinishedRecording, type NativeClick, type NativeMix, type NativeSegment } from '../../modules/song-audio';
 import { louderRecording } from './boost';
 import { failureText, stoppedMessage } from '../core/failure';
 import { landRecording } from '../core/comp';
@@ -15,6 +15,7 @@ import { groupsOf } from '../core/timeSignature';
 import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
 import { drumsRunOn } from '../core/drums';
 import { PUNCH_TAIL, prerollStart, punchSegments, punchedClip, type PunchRange } from '../core/punch';
+import { boostable, eachInput, inputTakeName, trackForInput, type InputTarget } from '../core/recordingInput';
 import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
 import { newScrap, type Scrap } from '../core/scraps';
 import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
@@ -30,6 +31,8 @@ import { keepInScraps, loadClips, setSpeedFor, soundOf as engineSound, startOne,
 import { lateFor } from './plugins';
 import type { Storage } from './storage';
 import { noteRecording } from './recoveryNote';
+import { inputsToRecord, startedInputs, type StartedRecording } from './recordInputs';
+import { useInputMeters } from './useInputMeters';
 import type { Change } from './useSong';
 
 /**
@@ -56,6 +59,12 @@ type Target =
   | { kind: 'loop'; trackId: string | null; section: Section }
   | { kind: 'punch'; trackId: string; range: PunchRange };
 
+/** Which input of a recording of several a file is, and the name the take for the whole recording would have. */
+type NamedInput = { target: InputTarget; base: string };
+
+/** `name` for a take of one input of several: "Take 4, Input 2". */
+const named = (name: string, input?: NamedInput) => (input ? inputTakeName(name, input.target) : name);
+
 /** How long Play click goes on for before stopping by itself. */
 const PRACTICE_MINUTES = 10;
 
@@ -81,6 +90,8 @@ export interface Transport {
   level: number;
   /** Whether the recording going now has been too loud anywhere (src/core/levels.ts). */
   tooLoud: boolean;
+  /** A meter for each input while several inputs of an interface record at once; none otherwise. */
+  inputMeters: { label: string; short: string; level: number }[];
   /** The take (or rummage bin scrap) playing on its own, if one is, and how far into it. */
   playingTakeId: string | null;
   takePosition: number;
@@ -155,6 +166,7 @@ export function useTransport(args: {
   const [saving, setSaving] = useState(false);
   const [level, setLevel] = useState(0);
   const [loud, setLoud] = useState(false);
+  const inputs = useInputMeters(engine);
   const [message, setMessage] = useState<string | null>(null);
   const [playingTakeId, setPlayingTakeId] = useState<string | null>(null);
   const [recordingTrack, setRecordingTrack] = useState<string | 'new' | null>(null);
@@ -211,6 +223,42 @@ export function useTransport(args: {
     return now;
   };
 
+  /** Starts recording on the engine: the inputs armed for the interface in use, one file each, or the one input the phone gives. */
+  const startRecord = async (set: Settings, startAt: number, clicks: NativeClick[], monitor: boolean, segments: NativeSegment[], monitorTrack: string): Promise<StartedRecording> => {
+    if (!engine) throw new Error(NO_ENGINE);
+    const asked = await inputsToRecord(engine, set);
+    if (asked.length === 0) return { path: await engine.record(startAt, clicks, monitor, segments, monitorTrack), labels: [], notice: null };
+    return startedInputs(asked, await engine.recordInputs(startAt, clicks, monitor, segments, monitorTrack, asked));
+  };
+
+  /** A recording just started: a note of where it is headed beside its file, the meter of each input, and what to say about inputs the interface didn't send. */
+  const begun = (r: StartedRecording, songId: string) => {
+    void noteRecording(latest.current.storage, r.path, { kind: 'song', songId });
+    inputs.begin(r.labels);
+    if (r.notice) setMessage(r.notice);
+  };
+
+  /** `t` aimed at the track named `name`, which is made when the song has none (an interface's second input and on). */
+  const onInputTrack = (t: Target, name: string): Target => {
+    if (t.kind === 'take') return t;
+    const now = new Date();
+    let trackId = '';
+    latest.current.change(
+      (cur) => {
+        const found = trackForInput(cur.tracks, name);
+        if (found) {
+          trackId = found;
+          return cur;
+        }
+        const track = newTrack(name, now);
+        trackId = track.id;
+        return addTrack(cur, track, now);
+      },
+      { now: true, history: false },
+    );
+    return { ...t, trackId };
+  };
+
   /** Loads clips into the engine unless they're what it already holds. */
   const load = useCallback(
     async (clips: (ScheduledClip & { path?: string })[], mix: NativeMix[], songReverb: NativeSongReverb, wholeMix: NativeWholeMix) => {
@@ -234,7 +282,7 @@ export function useTransport(args: {
    * the engine, and puts the chosen pass on the track. If cutting fails the whole recording becomes
    * one take instead, so nothing the microphone heard is lost.
    */
-  const finishLoop = useCallback(async (result: FinishedRecording, t: Extract<Target, { kind: 'loop' }>, marked: number[]) => {
+  const finishLoop = useCallback(async (result: FinishedRecording, t: Extract<Target, { kind: 'loop' }>, marked: number[], input?: NamedInput) => {
     const { storage: st, settings: set, change: apply } = latest.current;
     const s = songNow();
     if (!engine || !s || !st) throw new Error('The song is closed.');
@@ -248,12 +296,12 @@ export function useTransport(args: {
       for (const piece of pieces) paths.push(pieces.length === 1 ? result.path : await engine.extract(result.path, piece.from, piece.length));
       for (let i = 0; i < pieces.length; i++) {
         const piece = pieces[i];
-        const take = await st.library.importRecording(s.id, paths[i], piece.length, passName(t.section.name, piece.pass), now);
+        const take = await st.library.importRecording(s.id, paths[i], piece.length, named(passName(t.section.name, piece.pass), input), now);
         takes.push({ take: { ...take, loop: { id: loopId, pass: piece.pass, at: piece.at } }, piece });
       }
     } catch (e) {
       // Passes already moved into the song stay; the whole recording joins them as one more take.
-      const imported = await st.library.importRecording(s.id, result.path, result.duration, `${t.section.name}, every pass`, now);
+      const imported = await st.library.importRecording(s.id, result.path, result.duration, named(`${t.section.name}, every pass`, input), now);
       const wholeMarks = marksInFile(marked, result.firstSampleAt - result.inputLatency, result.duration).map((at) => newMark(at, now));
       const whole: Take = wholeMarks.length > 0 ? { ...imported, marks: wholeMarks } : imported;
       apply((cur) => [...takes.map((x) => x.take), whole].reduce((acc, tk) => addTake(acc, tk, now), cur), { now: true, history: false });
@@ -283,13 +331,15 @@ export function useTransport(args: {
     );
   }, [engine]);
 
-  const finish = useCallback(async (result: FinishedRecording, t: Target, marked: number[]) => {
+  const finish = useCallback(async (result: FinishedRecording, t: Target, marked: number[], input?: NamedInput) => {
     const { storage: st, settings: set, change: apply } = latest.current;
     const s = songNow();
     if (!s || !st) throw new Error('The song is closed.');
     const now = new Date();
-    if (t.kind === 'loop') return finishLoop(result, t, marked);
-    const imported = await st.library.importRecording(s.id, await louderRecording(result.path, result.duration), result.duration, nextTakeName(s), now);
+    if (t.kind === 'loop') return finishLoop(result, t, marked, input);
+    // An interface's inputs keep the level set on it, so the inputs of one take stay in balance (`boostable`).
+    const file = boostable(result) ? await louderRecording(result.path, result.duration) : result.path;
+    const imported = await st.library.importRecording(s.id, file, result.duration, input ? named(input.base, input) : nextTakeName(s), now);
     // A mark is about what was being sung when it was tapped, which reached the file an input delay later.
     const marks = marksInFile(marked, result.firstSampleAt - result.inputLatency, result.duration).map((at) => newMark(at, now));
     const take: Take = marks.length > 0 ? { ...imported, marks } : imported;
@@ -346,15 +396,11 @@ export function useTransport(args: {
    * other device, the file wouldn't move) or that this screen didn't start goes to Scraps instead, so
    * nothing that went through the microphone is dropped. Throws only when Scraps can't take it either.
    */
-  const settle = useCallback(
-    async (result: FinishedRecording, t: Target | null, marked: number[]) => {
+  const settleOne = useCallback(
+    async (result: FinishedRecording, t: Target, marked: number[], input?: NamedInput) => {
       const st = latest.current.storage;
-      if (!t) {
-        if (st) await keepInScraps(st, result);
-        return;
-      }
       try {
-        await finish(result, t, marked);
+        await finish(result, t, marked, input);
       } catch (e) {
         if (!st) throw e;
         try {
@@ -366,6 +412,29 @@ export function useTransport(args: {
       }
     },
     [finish],
+  );
+
+  /**
+   * `settleOne` for a whole recording. Several inputs of an interface are one file each on the same
+   * clock (src/core/recordingInput.ts `eachInput`), settled in turn: the first onto the track recorded
+   * on, the others each onto the track named for its input, made if the song has none. A file that can't
+   * be added goes to Scraps without holding up the rest.
+   */
+  const settle = useCallback(
+    async (whole: FinishedRecording, t: Target | null, marked: number[]) => {
+      const st = latest.current.storage;
+      if (!t) {
+        if (st) await keepInScraps(st, whole);
+        return;
+      }
+      const song = songNow();
+      const base = song ? nextTakeName(song) : '';
+      for (const { result, target } of eachInput(whole)) {
+        const where = target.track.kind === 'named' ? onInputTrack(t, target.track.name) : t;
+        await settleOne(result, where, marked, target.label ? { target, base } : undefined);
+      }
+    },
+    [settleOne],
   );
 
   /** Stops the engine and saves a recording in progress. What ends by itself (the end of the song, a punch) stops through here. */
@@ -401,6 +470,7 @@ export function useTransport(args: {
         setMarksMade(0);
         setMode('stopped');
         setLevel(0);
+        inputs.end();
         setPlayingTakeId(null);
         setRecordingTrack(null);
         setLooping(null);
@@ -600,8 +670,8 @@ export function useTransport(args: {
           await speedFor('record');
           await engine.setSweepLoop(loop.start, loopLength(loop));
           const segments = await lateFor(mixWithPaths(s), withFades(loopSegments(schedule, loop), schedule), schedule);
-          const temp = await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId ?? '');
-          void noteRecording(latest.current.storage, temp, { kind: 'song', songId: s.id });
+          const started = await startRecord(set, startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId ?? '');
+          begun(started, s.id);
           if (gone()) return void (await halt());
           void activateKeepAwakeAsync('recording');
           setRecordingTrack(trackId ?? 'new');
@@ -628,8 +698,8 @@ export function useTransport(args: {
         await engine.setClickVolume(set.clickVolume);
         await speedFor('record');
         const segments = await lateFor(mixWithPaths(s), withFades(songSegments(schedule), schedule), schedule);
-        const temp = await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId ?? '');
-        void noteRecording(latest.current.storage, temp, { kind: 'song', songId: s.id });
+        const started = await startRecord(set, startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId ?? '');
+        begun(started, s.id);
         if (gone()) return void (await halt());
         void activateKeepAwakeAsync('recording');
         setRecordingTrack(trackId ?? 'new');
@@ -668,8 +738,8 @@ export function useTransport(args: {
         await engine.setClickVolume(set.clickVolume);
         await speedFor('record');
         const segments = await lateFor(mixWithPaths(s), withFades(punchSegments(schedule, trackId, range), schedule), schedule);
-        const temp = await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId);
-        void noteRecording(latest.current.storage, temp, { kind: 'song', songId: s.id });
+        const started = await startRecord(set, startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId);
+        begun(started, s.id);
         if (gone()) return void (await halt());
         void activateKeepAwakeAsync('recording');
         setRecordingTrack(trackId);
@@ -942,6 +1012,7 @@ export function useTransport(args: {
     },
     level,
     tooLoud: loud,
+    inputMeters: inputs.meters,
     playingTakeId,
     takePosition,
     practice,

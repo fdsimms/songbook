@@ -217,6 +217,8 @@ describe('parseSettings', () => {
       inputGains: { 'USB-1': 0.4, loud: 1 },
     });
     expect(parseSettings(JSON.stringify({ input: '', inputGains: [1] }))).toMatchObject({ input: null, inputGains: {} });
+    expect(parseSettings(JSON.stringify({ armedInputs: { 'USB-1': [[0], [2, 3], [1, 2], [0]], bad: 'x' } })).armedInputs).toEqual({ 'USB-1': [[0], [2, 3]] });
+    expect(parseSettings('{}').armedInputs).toEqual({});
   });
 
   it('keeps how Share mix and stems come out', () => {
@@ -573,6 +575,31 @@ describe('recordings cut off by a crash', () => {
     await lib.rescueRecordings('/tmp', await files.list('/tmp'), NOW);
     const [stray] = await lib.strayRecordings(song);
     expect(await files.readText(lib.path(song.id, stray))).toBe('take-A.caf');
+    expect(await files.list('/tmp')).toEqual([]);
+  });
+
+  it('keeps every input of a recording together, in the song its one note names', async () => {
+    const { lib, files } = setup();
+    const song = await lib.saveSong(newSong('Porch Light', NOW), null);
+    for (const n of ['take-A-ch1.caf', 'take-A-ch3.caf', 'take-A-ch5-6.m4a']) await files.writeText(join('/tmp', n), n);
+    await files.writeText(join('/tmp', 'take-A.json'), note({ kind: 'song', songId: song.id }));
+    const moved = await lib.rescueRecordings('/tmp', await files.list('/tmp'), NOW);
+    expect(moved).toEqual([]);
+    expect(await files.list('/tmp')).toEqual([]);
+    const strays = await lib.strayRecordings(song);
+    expect(strays.map((f) => /-ch[\d-]+\.\w+$/.exec(f)?.[0]).sort()).toEqual(['-ch1.caf', '-ch3.caf', '-ch5-6.m4a']);
+    // One id for the lot, so they read as one recording.
+    expect(new Set(strays.map((f) => f.replace(/-ch[\d-]+\.\w+$/, ''))).size).toBe(1);
+    expect(await files.readText(lib.path(song.id, strays.find((f) => f.endsWith('-ch3.caf'))!))).toBe('take-A-ch3.caf');
+  });
+
+  it('puts every input in the bin together when the song is gone', async () => {
+    const { lib, files } = setup();
+    for (const n of ['take-A-ch1.caf', 'take-A-ch2.caf']) await files.writeText(join('/tmp', n), n);
+    await files.writeText(join('/tmp', 'take-A.json'), note({ kind: 'song', songId: 'deleted-elsewhere' }));
+    const moved = await lib.rescueRecordings('/tmp', await files.list('/tmp'), NOW);
+    expect(moved).toHaveLength(2);
+    expect(new Set(moved).size).toBe(2);
     expect(await files.list('/tmp')).toEqual([]);
   });
 
