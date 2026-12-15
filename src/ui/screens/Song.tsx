@@ -28,6 +28,7 @@ import { artworkAt } from '../../core/original';
 import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { SongLyricsFont } from '../AppFont';
 import { space, SongColorContext, useColors, useSongLayout } from '../theme';
+import { SongUndoContext } from '../song/SongUndo';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
 
@@ -214,7 +215,9 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     which === 'takes' ? (
       <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={startTake} onScroll={bandFold.onScroll} />
     ) : (
-      <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} onScroll={bandFold.onScroll} />
+      <SongUndoContext.Provider value={busy || !canUndo ? null : undo}>
+        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} onScroll={bandFold.onScroll} />
+      </SongUndoContext.Provider>
     );
 
   if (split) {

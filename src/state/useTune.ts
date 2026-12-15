@@ -85,7 +85,7 @@ export function useTune(song: Song | null, change: Change, storage: Storage | nu
             }
             status.set(trackId, { making: true });
             job = beginJob({ kind: 'tuneTrack', songId: now.id, songTitle: now.title, takeId: null, target: track.name, tab: 'layers', stoppable: false });
-            const out = await renderTuned(storage.library.path(now.id, wanted.file), track.tune, storage, { onProgress: job.progress, cancelled: () => stopped });
+            const out = await renderTuned(storage.library.path(now.id, wanted.file), track.tune, storage, { onProgress: job.progress, cancelled: () => stopped }, track.tune.notes?.[takeId]);
             if (stopped) return job.cancel();
             const temp = await writeAudio(out);
             file = await storage.library.importTuned(now.id, temp, key);

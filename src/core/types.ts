@@ -200,6 +200,34 @@ export interface TuneSettings {
 
 export interface TrackTune extends TuneSettings {
   on: boolean;
+  /** Notes changed by hand in the Notes editor, by the take's id (src/core/notes.ts). Absent is none. */
+  notes?: Record<string, TakeNotes>;
+  /** Shows the track's notes in a row under it on the Layers tab. */
+  showNotes?: boolean;
+}
+
+/** One note of a take changed by hand (src/core/notes.ts), found by where it is in the take. */
+export interface NoteEdit {
+  /** Where the note starts and ends in the take, in seconds. */
+  start: number;
+  end: number;
+  /** The note it's moved to, as MIDI (60 is middle C); null keeps the note pitch correction pulls it to. */
+  to: number | null;
+  /** How much of its drift around the note is taken out: 0 (as sung) to 4 (flat). */
+  drift: number;
+  /** Its vibrato: 0 (none) to 4 (twice as much); 2 is as sung. */
+  vibrato: number;
+  /** Seconds it's moved, later (positive) or earlier. Absent is where it was sung. */
+  move?: number;
+  /** Seconds it's made longer (positive) or shorter. Absent is as long as it was sung. */
+  lengthen?: number;
+}
+
+/** What's been changed by hand in one take's notes. */
+export interface TakeNotes {
+  edits: NoteEdit[];
+  /** Where a note was split in two by hand, in seconds into the take. */
+  splits: number[];
 }
 
 /** A mains hum's note: 60 Hz in North America, 50 Hz in most other places. */

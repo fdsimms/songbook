@@ -30,6 +30,7 @@ import type { SFSymbol } from 'expo-symbols';
 import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TrackPanel } from './TrackPanel';
+import { NotesLaneHeader, NotesLaneRow, showsNotes } from './NotesLane';
 import { DuckLane } from './Duck';
 import { GroupLane } from './Groups';
 import { groupOf, layerRows } from '../../core/groups';
@@ -142,6 +143,8 @@ export function LayersPane({
   const width = Math.max(viewW, (shownEnd + 30) * pps);
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
   const loopSection = song.sections.find((s) => s.id === loopId) ?? null;
+  // Play and Stop for a plugin's controls sheet and the Notes editor; from a moment given, the section looped is let go.
+  const playback = { play: (from?: number) => void (running || transport.playSong(from, from === undefined ? loopSection : null)), stop: () => void transport.stop() };
 
   // A deleted track can't stay armed, and a deleted section can't keep looping.
   useEffect(() => {
@@ -447,6 +450,7 @@ export function LayersPane({
                   onEdit={(changes) => change((s) => editTrack(s, track.id, changes, new Date()))}
                 />
                 {lanesOpen === track.id && lanesOf(song, track).length > 1 ? <LaneHeaders song={song} track={track} color={colorOf(track, index)} transport={transport} /> : null}
+                {showsNotes(track) ? <NotesLaneHeader /> : null}
                 </React.Fragment>
               ) : (
                 <NewTrackHeader key="new" armed={armed === 'new'} disabled={recording} onArm={() => setArmed('new')} />
@@ -564,6 +568,7 @@ export function LayersPane({
                 {track && lanesOpen === track.id && lanesOf(song, track).length > 1 ? (
                   <LaneRows song={song} track={track} color={colorOf(track, index)} pps={pps} width={width} storage={storage} change={change} locked={running} />
                 ) : null}
+                {track && showsNotes(track) ? <NotesLaneRow song={song} track={track} color={colorOf(track, index)} pps={pps} width={width} storage={storage} change={change} playback={playback} playing={songPlaying} /> : null}
                 </React.Fragment>
               ))}
               {song.tracks.length > 0 ? <SongReverbLane song={song} width={width} selected={selection?.kind === 'songReverb'} onPress={toggleSongReverb} /> : null}
@@ -622,7 +627,7 @@ export function LayersPane({
               onLineKind={setLineKind}
               point={point}
               onPoint={setPoint}
-              playback={{ play: () => void (running || transport.playSong(undefined, loopSection)), stop: () => void transport.stop() }}
+              playback={playback}
               view={settings.trackPanel}
               onView={(trackPanel) => void updateSettings({ trackPanel })}
             />
