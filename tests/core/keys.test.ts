@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyOf, liveShortcuts, type Shortcut } from '../../src/core/keys';
+import { keyOf, liveShortcuts, shortcutLabel, type Shortcut } from '../../src/core/keys';
 
 const run = () => {};
 const s = (input: string, title: string, modifiers?: Shortcut['modifiers']): Shortcut => ({ input, title, modifiers, run });
@@ -25,5 +25,14 @@ describe('keyboard shortcuts', () => {
       { owner: 2, priority: 0, shortcuts: [s('n', 'New', ['command'])] },
     ]);
     expect(live.get('command+n')?.title).toBe('New');
+  });
+});
+
+describe('shortcutLabel', () => {
+  it('writes a shortcut the way the Mac does', () => {
+    expect(shortcutLabel({ input: 'r', modifiers: ['command'] })).toBe('⌘R');
+    expect(shortcutLabel({ input: 'z', modifiers: ['command', 'shift'] })).toBe('⇧⌘Z');
+    expect(shortcutLabel({ input: ' ' })).toBe('Space');
+    expect(shortcutLabel({ input: 'escape' })).toBe('esc');
   });
 });

@@ -7,6 +7,7 @@ import { useKeyCommands } from '../../state/keyCommands';
 import { printSong } from '../../state/print';
 import { useDiscardUntouched } from '../../state/useDiscardUntouched';
 import { useSong } from '../../state/useSong';
+import { useSongCommands } from '../../state/songCommands';
 import { isCover } from '../../core/cover';
 import { UNTITLED } from '../../core/song';
 import { useDrums } from '../../state/useDrums';
@@ -30,6 +31,8 @@ import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { SongLyricsFont } from '../AppFont';
 import { space, SongColorContext, useColors, useSongLayout, useTracksChrome } from '../theme';
 import { SongUndoContext } from '../song/SongUndo';
+import { openSpotlight } from '../Spotlight';
+import type { SongTarget } from '../../core/songSearch';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
 
@@ -76,6 +79,20 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     bandFold.reset();
     setTabNow(t);
   };
+  // A part of the song picked in Spotlight (src/core/songSearch.ts): its tab, and what opens on it. `n`
+  // counts the picks, so picking the same part again opens it again.
+  const [focus, setFocus] = useState<{ target: SongTarget; n: number } | null>(null);
+  const openPart = (target: SongTarget) => {
+    setTab(target.tab);
+    setFocus((f) => ({ target, n: (f?.n ?? 0) + 1 }));
+  };
+  // The to-work-on list is at the end of the Lyrics tab, once it has drawn.
+  useEffect(() => {
+    if (focus?.target.tab !== 'lyrics') return;
+    const end = focus.target.at === 'workOn';
+    const t = setTimeout(() => (end ? lyricsScroll.current?.scrollToEnd({ animated: true }) : lyricsScroll.current?.scrollTo({ y: 0, animated: true })), 100);
+    return () => clearTimeout(t);
+  }, [focus]);
   // Where a recording goes (a track, or a new one) and where it began: set on Layers, used by the record button on Lyrics too.
   const [armed, setArmed] = useState<string | 'new'>('new');
   const recordFrom = useRef(0);
@@ -94,16 +111,20 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   const busy = transport.busy;
   const running = transport.mode !== 'stopped';
 
+  const playOrStop = () => void (transport.mode === 'stopped' ? transport.playSong() : transport.stop());
+  const recordTake = () => void (transport.mode === 'stopped' ? transport.recordTake() : transport.stop());
   // The Layers pane registers its own Space and ⌘R (looping, the armed track), which win while it shows.
   useKeyCommands(
     [
-      { input: ' ', title: 'Play or stop', unlessTyping: true, run: () => void (transport.mode === 'stopped' ? transport.playSong() : transport.stop()) },
-      { input: 'r', modifiers: ['command'], title: 'Record a take', run: () => void (transport.mode === 'stopped' ? transport.recordTake() : transport.stop()) },
+      { input: ' ', title: 'Play or stop', unlessTyping: true, run: playOrStop },
+      { input: 'r', modifiers: ['command'], title: 'Record a take', run: recordTake },
       { input: 'escape', title: 'Stop', unlessTyping: true, run: () => void transport.stop() },
       { input: 'm', title: 'Mark this moment', unlessTyping: true, run: transport.mark },
       // While typing, the text field's own undo answers instead.
       { input: 'z', modifiers: ['command'], title: 'Undo', unlessTyping: true, run: () => !busy && undo() },
       { input: 'z', modifiers: ['command', 'shift'], title: 'Redo', unlessTyping: true, run: () => !busy && redo() },
+      // The app's own Command-K, held back while recording as the search button is.
+      { input: 'k', modifiers: ['command'], title: 'Search', run: () => !locked && openSpotlight() },
     ],
     // Not while another song is on top of this one ("Record an idea" opens one over it).
     { active: focused && !!song },
@@ -146,8 +167,13 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   // leave a song that looks untouched; stop first. Playing goes on after leaving (src/state/carried.ts).
   const locked = transport.busy && transport.mode !== 'playing';
   const lock = <Stack.Screen options={{ gestureEnabled: !locked }} />;
+  // Saves first: the performance view reads the song from its file.
+  const perform = () => song && void flush().then(() => router.push({ pathname: '/perform/[id]', params: { id: song.id } }));
+  useSongCommands({ song, change, active: focused && !locked, playing: running, playOrStop, recordTake, openPractice: () => setPracticeOpen(true), openTuner: () => setTunerOpen(true), perform, print: () => void print(), playFrom: (at) => void transport.playSong(at, null), open: openPart });
   const actions = song ? (
     <>
+      {/* Not while recording: a result would leave the screen, as Back would, which is hidden then too. */}
+      <HeaderButton icon="magnifyingglass" label="Search" onBand disabled={locked} onPress={openSpotlight} fallback="⌕" />
       <HeaderButton icon="arrow.uturn.backward" label="Undo" onBand disabled={busy || !canUndo} onPress={undo} fallback="↶" />
       <HeaderButton icon="arrow.uturn.forward" label="Redo" onBand disabled={busy || !canRedo} onPress={redo} fallback="↷" />
       <HeaderMenu
@@ -156,8 +182,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
         items={[
           { title: 'Speed and key', onPress: () => setPracticeOpen((o) => !o) },
           { title: 'Tuner', onPress: () => setTunerOpen(true) },
-          // Saves first: the performance view reads the song from its file.
-          { title: 'Perform', onPress: () => void flush().then(() => router.push({ pathname: '/perform/[id]', params: { id: song.id } })) },
+          { title: 'Perform', onPress: perform },
           // The web preview's print would print the page itself.
           ...(Platform.OS === 'web' ? [] : [{ title: 'Print or save as PDF', onPress: () => void print() }]),
           { title: 'Delete song', destructive: true, disabled: busy, onPress: confirmDelete },
@@ -211,17 +236,17 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom }}
     >
       <View ref={lyricsContent} collapsable={false}>
-        <LyricsPane song={song} change={change} settings={settings} updateSettings={updateSettings} transport={transport} reveal={reveal} />
+        <LyricsPane song={song} change={change} settings={settings} updateSettings={updateSettings} transport={transport} reveal={reveal} openDetails={focus?.target.tab === 'lyrics' && focus.target.at === 'details' ? focus.n : undefined} />
       </View>
     </ScrollView>
   );
 
   const recordingSide = (which: 'takes' | 'layers') =>
     which === 'takes' ? (
-      <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={startTake} onScroll={bandFold.onScroll} />
+      <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={focus?.target.tab === 'takes' ? focus.target.take : startTake} onScroll={bandFold.onScroll} />
     ) : (
       <SongUndoContext.Provider value={busy || !canUndo ? null : undo}>
-        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} onScroll={bandFold.onScroll} />
+        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} onScroll={bandFold.onScroll} focus={focus?.target.tab === 'layers' ? { open: focus.target.open, n: focus.n } : null} />
       </SongUndoContext.Provider>
     );
 

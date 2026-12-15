@@ -54,6 +54,8 @@ import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
 import { ScrollHoldContext, useScrollHold, type ScrollHolds } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
 import type { Change } from '../../state/useSong';
+import type { LayersTarget } from '../../core/songSearch';
+import { useLayersFocus, useTrackCommands } from './TrackCommands';
 
 /**
  * When a clip or one of its edges was last let go of. In a browser, letting go after a drag also
@@ -104,6 +106,7 @@ export function LayersPane({
   setArmed,
   recordFrom,
   onScroll,
+  focus,
 }: {
   song: Song;
   change: Change;
@@ -118,6 +121,8 @@ export function LayersPane({
   recordFrom: { current: number };
   /** The page's scroll, for the song's band to fold by (`useBandFold`). */
   onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  /** What Spotlight picked to open here (src/ui/song/TrackCommands.ts); `n` changes with each pick. */
+  focus?: { open: LayersTarget; n: number } | null;
 }) {
   const c = useColors();
   const textScale = useTextScale();
@@ -220,6 +225,12 @@ export function LayersPane({
   const selectedTrack = selection?.kind === 'track' ? song.tracks.find((t) => t.id === selection.id) ?? null : null;
   const selectedSection = selection?.kind === 'section' ? song.sections.find((s) => s.id === selection.id) ?? null : null;
   useEffect(() => setPoint(null), [selectedTrack?.id]);
+  // Spotlight: what it picked opens here, and a picked track's commands are offered there.
+  useLayersFocus(focus, song, { select: setSelection, loop: (section) => {
+    setLoopId(section.id);
+    void transport.stop().then(() => transport.playSong(undefined, section));
+  } });
+  useTrackCommands({ song, track: selectedTrack, change, armed, setArmed, onMerge: (t) => setSelection({ kind: 'merge', id: t.id }), onDone: () => setSelection(null), active: useIsFocused(), running });
 
   // Zooms around the playhead while it's in view, otherwise around the middle, so what you were looking at stays put.
   function zoomBy(factor: number) {

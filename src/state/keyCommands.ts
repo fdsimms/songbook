@@ -60,3 +60,12 @@ export function useKeyCommands(shortcuts: Shortcut[], opts: { priority?: number;
     };
   }, [signature, priority, active]);
 }
+
+/**
+ * The title of the shortcut a key goes to now, or null where there are no shortcuts. Spotlight shows a
+ * command's key beside it only while the key still does that command: ⌘R records an idea on the song
+ * list but a take in a song.
+ */
+export function liveShortcutTitle(s: Pick<Shortcut, 'input' | 'modifiers'>): string | null {
+  return live.get(keyOf(s))?.title ?? null;
+}

@@ -63,6 +63,10 @@ export function TakesPane({
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState<string | null>(startOpen ?? null);
+  // A take picked in Spotlight while the tab is already showing opens too.
+  useEffect(() => {
+    if (startOpen) setOpen(startOpen);
+  }, [startOpen]);
   const [strays, setStrays] = useState<string[]>([]);
   const [recovering, setRecovering] = useState(false);
   // Set at once, so a second tap before the button shows it's busy does nothing.

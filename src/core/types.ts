@@ -685,6 +685,8 @@ export interface Settings {
   appleMusic: boolean;
   /** The first-run walkthrough has been shown on this device (src/core/walkthrough.ts). Settings opens it again without changing this. */
   walkthroughSeen: boolean;
+  /** Spotlight's latest searches, newest first, offered while its field is empty (src/core/spotlight.ts `rememberSearch`). */
+  recentSearches: string[];
 }
 
 /** A track's panel: the few controls most tracks need, or all of them. */
