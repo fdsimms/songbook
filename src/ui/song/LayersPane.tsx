@@ -1507,8 +1507,12 @@ function ClipBlock({
           onPress();
         }}
         // Holding a clip opens it (or, while picking, adds it), so the same touch can go on to drag it without a tap first.
+        // The touch began before the clip was selected, so `onTouchStart` didn't hold the timeline: hold it now, while
+        // the finger is still, or the drag that follows scrolls the timeline under the clip. Lifting the finger lets go.
         onLongPress={() => {
-          if (locked || (picking && selected)) return;
+          if (locked) return;
+          holdTimeline(true);
+          if (picking && selected) return;
           tap();
           onPress();
         }}
