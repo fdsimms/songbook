@@ -46,6 +46,8 @@ export function useRecordKeys(playback: KeysPlayback | null, trackId: string, ch
   // The clock as last read, for the end of a recording the song stopped by itself (the engine reads none then).
   const last = useRef<SongClock | null>(null);
   const heardPlaying = useRef(false);
+  // The sustain pedal as last heard, recording or not, so a recording started with it down holds notes.
+  const pedalDown = useRef(false);
   const latest = useRef({ playback, trackId, change });
   latest.current = { playback, trackId, change };
 
@@ -104,7 +106,7 @@ export function useRecordKeys(playback: KeysPlayback | null, trackId: string, ch
     start: () => {
       const p = latest.current.playback;
       if (!p?.available || take.current) return;
-      take.current = new KeysRecording();
+      take.current = new KeysRecording(pedalDown.current);
       last.current = null;
       heardPlaying.current = p.playing;
       setTold(null);
@@ -124,6 +126,7 @@ export function useRecordKeys(playback: KeysPlayback | null, trackId: string, ch
       if (c) take.current?.up(pitch, c);
     },
     pedal: (down, at) => {
+      pedalDown.current = down;
       const c = clockFor(at);
       if (c) take.current?.pedal(down, c);
     },
