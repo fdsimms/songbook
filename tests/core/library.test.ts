@@ -179,6 +179,12 @@ describe('Library', () => {
 });
 
 describe('parseSettings', () => {
+  it('has shake to undo on, and keeps it off once turned off', () => {
+    expect(parseSettings(null).shakeToUndo).toBe(true);
+    expect(parseSettings(JSON.stringify({ shakeToUndo: false })).shakeToUndo).toBe(false);
+    expect(parseSettings(JSON.stringify({ shakeToUndo: 'no' })).shakeToUndo).toBe(true);
+  });
+
   it('falls back to defaults', () => {
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings('nope')).toEqual(DEFAULT_SETTINGS);

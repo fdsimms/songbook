@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Platform, ScrollView, View, type HostInstance, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../state/AppState';
+import { useShakeToUndo } from '../../state/useShakeToUndo';
 import { useKeyCommands } from '../../state/keyCommands';
 import { printSong } from '../../state/print';
 import { useDiscardUntouched } from '../../state/useDiscardUntouched';
@@ -57,7 +58,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   const { split, slimBand, lyricsBeside } = useSongLayout();
   const chrome = useTracksChrome();
   const { storage, settings, updateSettings, refresh } = useApp();
-  const { song, missing, saveError, saves, change, undo, redo, canUndo, canRedo, lastStep, flush, reload } = useSong(id);
+  const { song, missing, saveError, saves, change, undo, redo, canUndo, canRedo, next, lastStep, flush, reload } = useSong(id);
   const focused = useIsFocused();
   // Coming back from the performance view shows what was added to To work on there.
   const wasFocused = useRef(focused);
@@ -142,6 +143,8 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   // Running, or still saving a recording that just stopped: neither is a moment to leave or undo in.
   const busy = transport.busy;
   const running = transport.mode !== 'stopped';
+  // A shake offers undo and redo only while this song is showing and nothing is playing or recording.
+  useShakeToUndo(settings.shakeToUndo && focused && !!song && !busy && (canUndo || canRedo), { undo: next.undo, redo: next.redo, onUndo: undo, onRedo: redo });
 
   const playOrStop = () => void (transport.mode === 'stopped' ? transport.playSong() : transport.stop());
   const recordTake = () => void (transport.mode === 'stopped' ? transport.recordTake() : transport.stop());
