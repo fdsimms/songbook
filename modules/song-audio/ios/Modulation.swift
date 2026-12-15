@@ -10,7 +10,7 @@ import AVFoundation
 /// its own clock between, so the cycle runs smoothly, and only sets it from the song time when playback
 /// starts again or the timeline jumps (a loop going round, a seek).
 ///
-/// Built like `WidthUnit`, and made with `OwnUnits.make` (`AVAudioUnit.instantiate`) for the same reason.
+/// Built like `WidthUnit`, and made with `OwnUnits.make`.
 final class ModulationUnit: AUAudioUnit {
   static let componentDescription = AudioComponentDescription(
     componentType: kAudioUnitType_Effect,
@@ -20,7 +20,7 @@ final class ModulationUnit: AUAudioUnit {
     componentFlagsMask: 0
   )
 
-  static let registered: Void = {
+  private static let registered: Void = {
     AUAudioUnit.registerSubclass(ModulationUnit.self, as: componentDescription, name: "Tinpan: Modulation", version: 1)
   }()
 
