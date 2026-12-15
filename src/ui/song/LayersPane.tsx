@@ -58,7 +58,7 @@ import { SectionBar } from './SectionHandles';
 import { TrackFader, TrackPan } from './TrackFader';
 import { backToStart, carryOnWithLoop, LayerTransport, LoopChip, PlayheadSteps, songIsPlaying } from './LayerTransport';
 import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
-import { ScrollHoldContext, useScrollHold, type ScrollHolds } from './ScrollHold';
+import { ScrollHoldContext, TimelineScrollContext, useScrollHold, type ScrollHolds, type TimelineScroll } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
 import type { Change } from '../../state/useSong';
 import type { LayersTarget } from '../../core/songSearch';
@@ -203,6 +203,18 @@ export function LayersPane({
   const end = songLength(song);
   const shownEnd = Math.max(end, recording ? transport.position : 0);
   const width = Math.max(viewW, (shownEnd + 30) * pps);
+  const extent = useRef({ width, viewW });
+  extent.current = { width, viewW };
+  const timelineScroll = useMemo<TimelineScroll>(
+    () => ({
+      get: () => ({ x: scrollX.current, viewW: extent.current.viewW, max: Math.max(0, extent.current.width - extent.current.viewW) }),
+      to: (x) => {
+        scrollX.current = x;
+        scroll.current?.scrollTo({ x, animated: false });
+      },
+    }),
+    [],
+  );
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
   const loopSection = chosenLoop(song, loopId, loopingMix);
   // The loop can be switched while the song plays, which carries on from the playhead; any other run (a recording, a take, the click) keeps it as it is.
@@ -586,6 +598,7 @@ export function LayersPane({
 
   return (
     <ScrollHoldContext.Provider value={holds}>
+    <TimelineScrollContext.Provider value={timelineScroll}>
     <View style={{ flex: 1 }} onLayout={(e) => setPane(e.nativeEvent.layout)}>
       <View style={{ flex: 1, flexDirection: dock.edge === 'right' && (hasPanel || inspector) ? 'row' : 'column' }}>
       <ScrollView ref={page} style={{ flex: 1 }} onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!pageHeld} contentContainerStyle={{ paddingBottom: space.lg }}>
@@ -941,6 +954,7 @@ export function LayersPane({
       />}
       {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} /> : null}
     </View>
+    </TimelineScrollContext.Provider>
     </ScrollHoldContext.Provider>
   );
 }

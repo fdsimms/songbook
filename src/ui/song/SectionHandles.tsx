@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, Text, View } from 'react-native';
 import { dropTarget } from '../../core/arrange';
 import { dragSectionEdge } from '../../core/loop';
@@ -7,9 +7,13 @@ import type { Section, Song } from '../../core/types';
 import type { SFSymbol } from 'expo-symbols';
 import { Icon } from '../kit';
 import { radius, size, useColors, weight } from '../theme';
-import { useScrollHold } from './ScrollHold';
+import { useScrollHold, useTimelineScroll } from './ScrollHold';
 
 type Edge = 'start' | 'end';
+
+/** How near an edge of the view (px) a lifted section starts scrolling the timeline, and the most it scrolls per 16 ms. */
+const EDGE_ZONE = 56;
+const EDGE_SPEED = 14;
 
 /**
  * One block in the section lane. Selected, it grows a handle on each end: drag one to change where the
@@ -54,6 +58,7 @@ export function SectionBlock({
   const [drag, setDrag] = useState<{ edge: Edge; dx: number } | null>(null);
   const holdTimeline = useScrollHold('across');
   const [lift, setLift] = useState<number | null>(null);
+  const timeline = useTimelineScroll();
   const latest = useRef({ section, pps, snapBpm, bpm, targets, onEdit, onMove, onSelect, onDragging });
   latest.current = { section, pps, snapBpm, bpm, targets, onEdit, onMove, onSelect, onDragging };
   const dragged = (edge: Edge, dx: number): Section => {
@@ -83,10 +88,37 @@ export function SectionBlock({
     });
   const startOf = (dx: number) => Math.max(0, latest.current.section.start + dx / latest.current.pps);
   // A touch on the selected block is taken at once, as the handles' are, so the timeline is held before
-  // the finger moves. Without a drag it was a tap, which selects or deselects as before.
+  // the finger moves. Without a drag it was a tap, which selects or deselects as before. The timeline
+  // scrolls under a lifted block that nears an edge, so the block's move is the finger's plus the scroll's.
+  const edgeTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  useEffect(() => () => {
+    if (edgeTimer.current) clearInterval(edgeTimer.current);
+  }, []);
   const body = useMemo(() => {
     let moved = false;
+    let finger = 0;
+    let scroll0 = 0;
+    const total = () => finger + (timeline.get().x - scroll0);
+    const stopEdge = () => {
+      if (edgeTimer.current) clearInterval(edgeTimer.current);
+      edgeTimer.current = null;
+    };
+    const edge = () => {
+      const l = latest.current;
+      const { x, viewW, max } = timeline.get();
+      const move = total();
+      const left = startOf(move) * l.pps - x;
+      const right = left + Math.max(6, (l.section.end - l.section.start) * l.pps - 2);
+      let step = 0;
+      if (move > 0 && right > viewW - EDGE_ZONE) step = Math.min(EDGE_SPEED, 2 + ((right - (viewW - EDGE_ZONE)) / EDGE_ZONE) * EDGE_SPEED);
+      else if (move < 0 && left < EDGE_ZONE) step = -Math.min(EDGE_SPEED, 2 + ((EDGE_ZONE - left) / EDGE_ZONE) * EDGE_SPEED);
+      const next = Math.max(0, Math.min(max, x + step));
+      if (next === x) return;
+      timeline.to(next);
+      setLift(total());
+    };
     const done = () => {
+      stopEdge();
       holdTimeline(false);
       setLift(null);
       latest.current.onDragging(false);
@@ -96,17 +128,24 @@ export function SectionBlock({
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
         moved = false;
+        finger = 0;
+        scroll0 = timeline.get().x;
         holdTimeline(true);
       },
       onPanResponderMove: (_e, g) => {
+        finger = g.dx;
         if (!moved && Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6) return;
-        if (!moved) latest.current.onDragging(true);
+        if (!moved) {
+          latest.current.onDragging(true);
+          edgeTimer.current = setInterval(edge, 16);
+        }
         moved = true;
-        setLift(g.dx);
+        setLift(total());
       },
       onPanResponderRelease: (_e, g) => {
         const l = latest.current;
-        const drop = moved ? dropTarget(l.targets, l.section, startOf(g.dx)) : null;
+        finger = g.dx;
+        const drop = moved ? dropTarget(l.targets, l.section, startOf(total())) : null;
         done();
         if (!moved) l.onSelect();
         else if (drop) l.onMove(drop.at);

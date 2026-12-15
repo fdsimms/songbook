@@ -33,3 +33,19 @@ export function useScrollHold(which: keyof ScrollHolds): (held: boolean) => void
   useEffect(() => () => hold(false), [hold]);
   return hold;
 }
+
+/**
+ * The timeline's horizontal scroll, for something dragged that has to carry it along: a section lifted
+ * to be moved scrolls the timeline when it nears an edge. `get` is where it is now (`x`), how wide the
+ * view is and how far it can go (`max`); `to` scrolls there at once.
+ */
+export interface TimelineScroll {
+  get(): { x: number; viewW: number; max: number };
+  to(x: number): void;
+}
+
+export const TimelineScrollContext = createContext<TimelineScroll>({ get: () => ({ x: 0, viewW: 0, max: 0 }), to: () => undefined });
+
+export function useTimelineScroll(): TimelineScroll {
+  return useContext(TimelineScrollContext);
+}
