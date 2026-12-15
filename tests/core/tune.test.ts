@@ -24,7 +24,9 @@ import {
   tuneKey,
   tuneOf,
   tuneRefusal,
-  tuneSamples,
+  tuneWithPitch,
+  noteCorrections,
+  noteName,
   tuneStart,
   tuneWork,
   tunedFile,
@@ -34,7 +36,7 @@ import {
   withDetailed,
   withStrength,
 } from '../../src/core/tune';
-import type { Song, Take, TrackTune, TuneSettings } from '../../src/core/types';
+import type { Song, Take, TakeNotes, TrackTune, TuneSettings } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 12, 12);
 const RATE = 44100;
@@ -46,6 +48,9 @@ function run<T>(g: Generator<number, T>): T {
     if (s.done) return s.value;
   }
 }
+
+/** A take tuned the way the app does it: its pitch followed in `low`, then moved in `full`. */
+const tuneSamples = (low: Float32Array, lowRate: number, full: Float32Array[], rate: number, s: TuneSettings, notes?: TakeNotes) => tuneWithPitch(run(trackPitch(low, lowRate)), lowRate, full, rate, s, notes);
 
 function sine(hz: number, seconds: number, rate: number, level = 0.5): Float32Array {
   const out = new Float32Array(Math.round(seconds * rate));
@@ -95,6 +100,12 @@ describe('scales', () => {
     expect(scaleNoteNames(9, 'minorPentatonic')).toEqual(['A', 'C', 'D', 'E', 'G']);
     expect(scaleNoteNames(5, 'lydian')).toEqual(['F', 'G', 'A', 'B', 'C', 'D', 'E']);
     expect(scaleNoteNames(0, 'chromatic')).toEqual(TUNE_KEYS);
+  });
+
+  it('names a single note the way the key writes it', () => {
+    expect(noteName(66, 7, 'major')).toBe('F#4');
+    expect(noteName(66, 1, 'major')).toBe('Gb4');
+    expect(noteName(60, 0, 'chromatic')).toBe('C4');
   });
 
   it('names a scale', () => {
@@ -237,6 +248,41 @@ describe('moving the pitch', () => {
     for (let i = 0; i < l.length; i += 997) expect(r[i]).toBeCloseTo(l[i] * 0.5, 4);
   });
 
+  it('moves a note changed by hand to its new note instead of the nearest', () => {
+    // 228 Hz is a little sharp of A3 (57); moved by hand to C4 (60).
+    const notes = { edits: [{ start: 0, end: 1, to: 60, drift: 4, vibrato: 0 }], splits: [] };
+    const [out] = run(tuneSamples(voice(228, 1, TUNE_ANALYSIS_RATE), TUNE_ANALYSIS_RATE, [voice(228, 1, RATE)], RATE, settings(), notes));
+    expect(Math.abs(1200 * Math.log2(pitchIn(out, RATE, 0.6) / 261.63))).toBeLessThan(15);
+    // What's drawn on the Notes screen is worked out the same way.
+    const pitch = run(trackPitch(voice(228, 1, TUNE_ANALYSIS_RATE)));
+    const shift = noteCorrections(pitch, settings(), notes);
+    expect(pitch[25] + shift[25]).toBeCloseTo(60, 3);
+  });
+
+  it('plays a note moved earlier where it was moved to, keeping its pitch', () => {
+    // A3 for half a second, then E4: the E moved 0.2 s earlier starts at 0.3 s and cuts the A short.
+    const sung = (rate: number) => {
+      const a = voice(220, 0.5, rate);
+      const e = voice(329.63, 0.5, rate);
+      const out = new Float32Array(a.length + e.length);
+      out.set(a);
+      out.set(e, a.length);
+      return out;
+    };
+    const pitch = run(trackPitch(sung(TUNE_ANALYSIS_RATE)));
+    const notes = { edits: [{ start: 0.5, end: 1, to: null, drift: 0, vibrato: 2, move: -0.2 }], splits: [] };
+    const [out] = run(tuneWithPitch(pitch, TUNE_ANALYSIS_RATE, [sung(RATE)], RATE, settings(), notes));
+    expect(out.length).toBe(RATE);
+    expect(pitchIn(sung(RATE), RATE, 0.38)).toBeCloseTo(220, -0.5);
+    expect(pitchIn(out, RATE, 0.38)).toBeCloseTo(329.63, -0.5);
+    expect(pitchIn(out, RATE, 0.1)).toBeCloseTo(220, -0.5);
+    // Nothing moved in time: the same as tuning without the map.
+    const still = { edits: [{ start: 0.5, end: 1, to: null, drift: 0, vibrato: 2 }], splits: [] };
+    const [a] = run(tuneWithPitch(pitch, TUNE_ANALYSIS_RATE, [sung(RATE)], RATE, settings(), still));
+    const b = run(shiftPitch(sung(RATE), RATE, pitch, noteCorrections(pitch, settings(), still), TUNE_HOP / TUNE_ANALYSIS_RATE, (t) => t));
+    for (let i = 0; i < a.length; i += 101) expect(b[i]).toBeCloseTo(a[i], 5);
+  });
+
   it('leaves a sine as loud as it was', () => {
     const input = sine(300, 0.5, RATE);
     const frames = Math.ceil(0.5 / FRAME);
@@ -259,6 +305,17 @@ describe('a tuned track', () => {
     // Simple and Detailed at the same Speed and Amount sound the same.
     expect(tuneKey(t, settings())).toBe(tuneKey(t, { ...settings(), detailed: true, strength: 0 }));
     expect(tunedFile('abc', 'm4a')).toBe('tuned/abc.m4a');
+  });
+
+  it('makes a take again once a note on it is changed by hand, and only that take', () => {
+    const t = take('a');
+    const edits = { edits: [{ start: 1, end: 1.5, to: 62, drift: 0, vibrato: 2 }], splits: [] };
+    expect(tuneKey(t, settings(), { edits: [], splits: [1] })).toBe(tuneKey(t, settings()));
+    expect(tuneKey(t, settings(), edits)).not.toBe(tuneKey(t, settings()));
+    const { s, trackId } = tunedSong(on({ notes: { a: edits } }));
+    const work = tuneWork(s, s.tracks.find((x) => x.id === trackId)!);
+    expect(work.find((w) => w.take.id === 'a')!.key).toBe(tuneKey(take('a'), on(), edits));
+    expect(work.find((w) => w.take.id === 'b')!.key).toBe(tuneKey(take('b'), on()));
   });
 
   it('tunes each take its clips play, once', () => {
@@ -322,6 +379,8 @@ describe('song file', () => {
     expect(back.tracks[0].tune).toEqual(placed.tracks[0].tune);
     expect(back.tracks[0].tuned).toEqual({ a: { key: 'k1', file: 'tuned/k1.m4a' } });
     expect(parseSong(serializeSong(tunedSong(undefined).s)).tracks[0]).not.toHaveProperty('tune');
+    const edited = tunedSong({ ...tuneStart('G'), on: true, showNotes: true, notes: { a: { edits: [{ start: 1, end: 1.5, to: 69, drift: 1, vibrato: 3 }], splits: [1.2] } } }).s;
+    expect(parseSong(serializeSong(edited)).tracks[0].tune).toEqual(edited.tracks[0].tune);
   });
 
   it('reads what it can of a damaged one', () => {
@@ -337,6 +396,9 @@ describe('a tuned version of a take', () => {
     const { s } = tunedSong({ ...tuneStart('E'), on: false, detailed: true, speed: 1 });
     expect(tunedVersionStart(s, take('a'))).toEqual({ ...tuneStart('E'), detailed: true, speed: 1 });
     expect(tunedVersionStart({ ...s, key: 'Bb' }, take('elsewhere'))).toEqual(tuneStart('Bb'));
+    // The track's notes changed by hand stay with the track.
+    const withNotes = tunedSong({ ...tuneStart('E'), on: true, showNotes: true, notes: { a: { edits: [], splits: [1] } } }).s;
+    expect(tunedVersionStart(withNotes, take('a'))).toEqual(tuneStart('E'));
   });
 
   it('names the new take and where it came from', () => {

@@ -31,7 +31,8 @@ import { radius, size, space, useColors, weight } from '../theme';
  */
 /** Starting and stopping the song from a plugin's controls sheet, so a change can be heard as it's made. */
 export interface PluginPlayback {
-  play(): void;
+  /** Plays the song from the playhead, or from `from` seconds (the Notes editor plays from a note). */
+  play(from?: number): void;
   stop(): void;
 }
 
