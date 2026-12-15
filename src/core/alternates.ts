@@ -1,5 +1,6 @@
 import { isChord, lyricTextLines } from './chords';
 import { newId } from './id';
+import { editSong } from './song';
 import type { LineAlternates, Song } from './types';
 
 /**
@@ -69,7 +70,8 @@ export function chooseAlternate(song: Song, lineIndex: number, index: number, no
   lines[lineIndex] = indent + option;
   const options = set.options.map((o, i) => (i === index ? lineKey(raw) : o));
   const alternates = (song.alternates ?? []).map((a) => (a.id === set.id ? { ...a, line: option, options } : a));
-  return touched(withAlternates({ ...song, lyrics: lines.join('\n') }, alternates), now);
+  // Through editSong, so a title taken from the first line follows when that line is the one swapped.
+  return editSong(withAlternates(song, alternates), { lyrics: lines.join('\n') }, now);
 }
 
 /**
