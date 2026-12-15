@@ -270,6 +270,17 @@ describe('untitled and untouched songs', () => {
   });
 });
 
+describe("a song's lyrics font", () => {
+  it('is kept, and following Settings is no key at all', () => {
+    const s = newSong('a', NOW);
+    expect(parseSong(serializeSong(s)).lyricsFont).toBeUndefined();
+    const picked = editSong(s, { lyricsFont: 'caveat' }, NOW);
+    expect(parseSong(serializeSong(picked)).lyricsFont).toBe('caveat');
+    expect('lyricsFont' in editSong(picked, { lyricsFont: undefined }, NOW)).toBe(false);
+    expect(parseSong(JSON.stringify({ ...s, lyricsFont: 'wingdings' })).lyricsFont).toBeUndefined();
+  });
+});
+
 describe("a song's color", () => {
   it('is read back when picked, and left out when not or when no longer offered', () => {
     const s = newSong('Song', NOW);

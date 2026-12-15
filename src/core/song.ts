@@ -17,6 +17,7 @@ import { parseMixVersions } from './mixVersions';
 import { MIN_CLIP, setClipDb } from './timeline';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { parseLines } from './lines';
+import { isFontId } from './appearance';
 import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
 
 /**
@@ -54,7 +55,7 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'kind' | 'artist' | 'originalKey' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'kind' | 'artist' | 'originalKey' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
@@ -62,6 +63,8 @@ export function editSong(
   if ('kind' in changes && changes.kind !== 'cover') delete next.kind;
   if ('artist' in changes && !changes.artist?.trim()) delete next.artist;
   if ('originalKey' in changes && !changes.originalKey?.trim()) delete next.originalKey;
+  // Following Settings is an absent field, so a song that never picked one reads back the same.
+  if ('lyricsFont' in changes && !changes.lyricsFont) delete next.lyricsFont;
   // No capo is no key at all, so a song without one reads back the same.
   if ('capo' in changes && !capoOf(changes.capo)) delete next.capo;
   else if ('capo' in changes) next.capo = capoOf(changes.capo);
@@ -458,6 +461,7 @@ export function parseSong(text: string): Song {
     ...recallOf(raw.recall),
     ...alternatesOf(raw.alternates),
     ...(isSongColorKey(raw.color) ? { color: raw.color } : {}),
+    ...(isFontId(raw.lyricsFont) ? { lyricsFont: raw.lyricsFont } : {}),
     ...deletedOf(raw.deletedTakes, created, takeIds),
     ...workOnOf(raw.workOn, created),
     ...(parseSongReverb(raw.songReverb) ? { songReverb: parseSongReverb(raw.songReverb) } : {}),

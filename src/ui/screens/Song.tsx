@@ -24,6 +24,7 @@ import { TakesPane } from '../song/TakesPane';
 import { errorDetail } from '../../core/failure';
 import { songColorOf } from '../../core/songColor';
 import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
+import { SongLyricsFont } from '../AppFont';
 import { space, SongColorContext, useColors, useSongLayout } from '../theme';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
@@ -210,6 +211,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     const side: 'takes' | 'layers' = tab === 'layers' ? 'layers' : 'takes';
     return (
       <SongColorContext.Provider value={songColorOf(song)}>
+      <SongLyricsFont font={song.lyricsFont}>
         <View style={{ flex: 1 }}>
           {lock}
           {band(
@@ -230,12 +232,14 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
             <View style={{ flex: 5, paddingTop: space.sm }}>{recordingSide(side)}</View>
           </View>
         </View>
+      </SongLyricsFont>
       </SongColorContext.Provider>
     );
   }
 
   return (
     <SongColorContext.Provider value={songColorOf(song)}>
+      <SongLyricsFont font={song.lyricsFont}>
       <View style={{ flex: 1 }}>
         {lock}
         {band(
@@ -271,6 +275,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
           />
         ) : null}
       </View>
-    </SongColorContext.Provider>
+    </SongLyricsFont>
+      </SongColorContext.Provider>
   );
 }

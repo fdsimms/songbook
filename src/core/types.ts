@@ -12,7 +12,7 @@
  * Every time is in seconds. Dates are ISO strings.
  */
 
-import type { AppearanceSettings } from './appearance';
+import type { AppearanceSettings, FontId } from './appearance';
 import type { SongColorKey } from './songColor';
 
 import type { ChordView } from './chords';
@@ -426,6 +426,8 @@ export interface Song {
   recall?: LineRecall[];
   /** Other versions of lines of the lyrics (src/core/alternates.ts). Absent is none. */
   alternates?: LineAlternates[];
+  /** The font this song's lyrics are in, picked in Song details (src/core/appearance.ts). Absent follows the lyrics font in Settings. */
+  lyricsFont?: FontId;
   /** The color picked in Song details (src/core/songColor.ts). Absent is the one the song's id gives. */
   color?: SongColorKey;
   /** Takes deleted in the last 30 days, newest last (src/core/trash.ts). Absent is none. */
