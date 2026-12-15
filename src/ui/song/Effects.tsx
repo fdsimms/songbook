@@ -183,9 +183,9 @@ export const SATURATION_HINT = 'Rounds off the loudest moments and adds warmth, 
 
 const DISTORTION_HINT: Record<DistortionKind, string> = {
   fuzz: 'Clips the sound into a thick, buzzing fuzz.',
-  lofi: 'Lowers the sample rate and bit depth, like an old sampler or a video game.',
+  lofi: 'Crunchy and grainy, like an old sampler or a video game.',
   radio: 'Squeezes the sound into a thin, crackly radio.',
-  robot: 'Rings the sound against a tone, so it turns metallic and robotic.',
+  robot: 'Makes the sound metallic and robotic.',
 };
 
 /**

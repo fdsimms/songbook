@@ -174,7 +174,8 @@ function LearnLine({
                   disabled={!chordHidden || !onReveal}
                   onPress={() => onReveal?.(chordKey)}
                   accessibilityRole={chordHidden ? 'button' : undefined}
-                  accessibilityLabel={chordHidden ? 'Hidden chord. Shows it.' : undefined}
+                  accessibilityLabel={chordHidden ? 'Hidden chord' : undefined}
+                  accessibilityHint={chordHidden ? 'Shows the chord' : undefined}
                 >
                   <Text style={{ color: c.chord, fontSize: size.small, fontWeight: weight.bold, minHeight: size.small * 1.4, paddingRight: chords ? space.xs : 0 }}>
                     {chords ? (chordHidden ? p.chords.map(() => '?').join(' ') : chords) : ' '}
@@ -182,7 +183,7 @@ function LearnLine({
                 </Pressable>
               ) : null}
               {wordHidden && word ? (
-                <Pressable onPress={() => onReveal?.(wordKey)} disabled={!onReveal} accessibilityRole="button" accessibilityLabel="Hidden word. Shows it.">
+                <Pressable onPress={() => onReveal?.(wordKey)} disabled={!onReveal} accessibilityRole="button" accessibilityLabel="Hidden word" accessibilityHint="Shows the word">
                   <Text style={{ color: c.ink, ...wordStyle }}>{(word.hint + gap).replace(/ /g, '\u00A0')}</Text>
                 </Pressable>
               ) : (

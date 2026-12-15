@@ -36,7 +36,7 @@ export function stoppedMessage(reason: 'interrupted' | 'route' | 'storage' | 'ef
       : reason === 'storage'
         ? "there's no space left on this device"
         : reason === 'effects'
-          ? "the de-esser, saturation and width can't be turned on or off while playing"
+          ? "you turned De-esser, Saturation or Width on or off while it was playing"
           : 'headphones were connected or disconnected';
   const kept = recording ? ' What was recorded is saved.' : '';
   const next = reason === 'storage' ? ' Free up some space before recording again.' : reason === 'effects' ? ' Press play to hear the change.' : '';

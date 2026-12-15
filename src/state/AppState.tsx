@@ -3,7 +3,7 @@ import { AppState as RNAppState } from 'react-native';
 import { SongFiles } from '../../modules/song-files';
 import { failureText } from '../core/failure';
 import { DEFAULT_SETTINGS } from '../core/library';
-import { widgetJson } from '../core/widget';
+import { shareSongsJson, widgetJson } from '../core/widget';
 import type { Settings, SongSummary } from '../core/types';
 import { loadSettings, openStorage, relocateSongs, saveSettings, type Storage } from './storage';
 import { useInputOptions } from './useInputOptions';
@@ -40,6 +40,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [listed, setListed] = useState(false);
   const storageRef = useRef<Storage | null>(null);
   const widgetWritten = useRef<string | null>(null);
+  const shareSongsWritten = useRef<string | null>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   useInputOptions(settings);
@@ -58,6 +59,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (SongFiles && json !== widgetWritten.current) {
         widgetWritten.current = json;
         SongFiles.updateRecentSongs(json).catch(() => (widgetWritten.current = null));
+      }
+      // The share extension's "Add to a song" list, the same way.
+      const shareJson = shareSongsJson(list.songs);
+      if (SongFiles && shareJson !== shareSongsWritten.current) {
+        shareSongsWritten.current = shareJson;
+        SongFiles.updateShareSongs(shareJson).catch(() => (shareSongsWritten.current = null));
       }
     } catch (e) {
       setError(failureText("Couldn't read your songs.", e));

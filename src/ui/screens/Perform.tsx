@@ -14,7 +14,7 @@ import { useSong } from '../../state/useSong';
 import { Body, Button, Empty, IconButton } from '../kit';
 import { ChordSheet } from '../song/ChordSheet';
 import { songColorOf } from '../../core/songColor';
-import { NoTextScale } from '../AppFont';
+import { NoTextScale, SongLyricsFont } from '../AppFont';
 import { ColorBand, HeaderButton } from '../ScreenHeader';
 import { WorkOnCard, WorkOnSheet } from '../song/WorkOn';
 import { size, space, SongColorContext, songPalette, tabular, useColors, useIsDark, weight } from '../theme';
@@ -116,6 +116,7 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
 
   return (
     <SongColorContext.Provider value={songColor}>
+      <SongLyricsFont font={song.lyricsFont}>
       <View style={{ flex: 1 }}>
         {header}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.sm, borderBottomWidth: 1, borderBottomColor: c.border }}>
@@ -182,7 +183,8 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
         ) : null}
         <WorkOnSheet open={notesOpen} onClose={() => setNotesOpen(false)} song={song} change={change} />
       </View>
-    </SongColorContext.Provider>
+    </SongLyricsFont>
+      </SongColorContext.Provider>
   );
 }
 

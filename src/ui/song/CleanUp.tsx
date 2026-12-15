@@ -1,12 +1,12 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
-import { HISS_HINTS, HISS_LABELS, HUM_HINT, HUM_OPTIONS, cleanOf, cleanRefusal, cleanWork, cleanedAs, cleanedTakeName, cleansAnything, foundHumText, hissLeftText, humLabel, nothingToCleanText } from '../../core/clean';
+import { HISS_HINTS, HISS_LABELS, HUM_CHOICES, HUM_NOTE, cleanOf, cleanRefusal, cleanWork, cleanedAs, cleansAnything, hissLeftText, humDetailText, nothingToCleanText } from '../../core/clean';
 import type { CleanSettings, HumAt, Song, Take, Track, TrackClean } from '../../core/types';
 import { CLEAN_ABOUT } from '../../core/trackPanel';
 import { cleanUnavailable, useHeard } from '../../state/clean';
 import type { Storage } from '../../state/storage';
 import { useCleanStatus } from '../../state/useClean';
-import { Body, Button, Chips } from '../kit';
+import { Body, Button, Chips, Switch } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 import { Effect } from './EffectParts';
 
@@ -27,19 +27,38 @@ export function CleanControls({
   hissLeft: string | null;
   onChange: (s: CleanSettings) => void;
 }) {
+  const [changing, setChanging] = useState(false);
+  const hissHint = HISS_HINTS[s.hiss];
   return (
     <View style={{ gap: space.md }}>
       <View style={{ gap: space.xs }}>
         <SubLabel>Hiss</SubLabel>
         <Chips options={HISS_LABELS.map((title, value) => ({ value, title }))} value={s.hiss} onPick={(hiss) => onChange({ ...s, hiss })} label={(l) => `Hiss: ${l}`} />
         {s.hiss > 0 && hissLeft ? <Body>{hissLeft}</Body> : null}
-        <Body soft>{HISS_HINTS[s.hiss]}</Body>
+        {hissHint ? <Body soft>{hissHint}</Body> : null}
       </View>
       <View style={{ gap: space.xs }}>
-        <SubLabel>Hum</SubLabel>
-        <Chips options={HUM_OPTIONS.map((hum) => ({ value: hum ?? 0, title: humLabel(hum) }))} value={s.hum ?? 0} onPick={(v) => onChange({ ...s, hum: v === 50 || v === 60 ? v : null })} label={(l) => `Hum: ${l}`} />
-        {found !== undefined ? <Body>{foundHumText(found)}</Body> : null}
-        <Body soft>{HUM_HINT}</Body>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <SubLabel>Hum</SubLabel>
+            <Body>{humDetailText(s.hum, found)}</Body>
+          </View>
+          {s.hum ? <Button title={changing ? 'Done' : 'Change'} kind="ghost" onPress={() => setChanging(!changing)} /> : null}
+          <Switch
+            value={s.hum !== null}
+            accessibilityLabel="Remove hum"
+            onValueChange={(on) => {
+              if (!on) setChanging(false);
+              onChange({ ...s, hum: on ? (found ?? 50) : null });
+            }}
+          />
+        </View>
+        {changing && s.hum ? (
+          <>
+            <Chips options={HUM_CHOICES.map((hz) => ({ value: hz, title: `${hz} Hz` }))} value={s.hum} onPick={(hum) => onChange({ ...s, hum })} label={(l) => `Hum: ${l}`} />
+            <Body soft>{HUM_NOTE}</Body>
+          </>
+        ) : null}
       </View>
     </View>
   );
@@ -131,12 +150,10 @@ export function CleanedVersionForm({
       {refusal ? <Body soft>{refusal}</Body> : null}
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
-          <Button title="Make the cleaned version" icon="wand.and.stars" kind="primary" disabled={!!refusal || !storage || disabled} onPress={onMake} />
+          <Button title="Make cleaned version" icon="wand.and.stars" kind="primary" disabled={!!refusal || !storage || disabled} onPress={onMake} />
           <Button title="Cancel" kind="ghost" onPress={onCancel} />
         </View>
-        <Body soft>
-          Makes a new take, {cleanedTakeName(take)}. {take.name} stays as it was.
-        </Body>
+        <Body soft>The original take is kept.</Body>
       </View>
     </View>
   );

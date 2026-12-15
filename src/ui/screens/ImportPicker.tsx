@@ -6,7 +6,7 @@ import { failureText } from '../../core/failure';
 import { useApp } from '../../state/AppState';
 import { useInbox } from '../../state/useInbox';
 import { Body, Empty, Segmented } from '../kit';
-import { StatusBadge } from '../StatusBadge';
+import { CoverBadge, StatusBadge } from '../StatusBadge';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 
 /** Picking the song a shared recording goes into. It's added as a take, and the song opens. */
@@ -94,8 +94,9 @@ export function ImportPicker({ itemId }: { itemId: string }) {
           <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
             {s.title}
           </Text>
-          <View style={{ flexDirection: 'row' }}>
+          <View style={{ flexDirection: 'row', gap: space.xs }}>
             <StatusBadge status={s.status} />
+            {s.kind === 'cover' ? <CoverBadge /> : null}
           </View>
         </Pressable>
       )}
