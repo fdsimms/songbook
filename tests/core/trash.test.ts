@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Library, MemoryFiles, join } from '../../src/core/library';
 import { mergeSong } from '../../src/core/merge';
 import { addTake, newSong, parseSong, removeTrack, serializeSong, takeToNewTrack } from '../../src/core/song';
-import { daysLeft, deleteTake, expiredTakes, forgetDeleted, restoreTake, trashedFile } from '../../src/core/trash';
+import { daysLeft, deleteTake, deleteTakes, expiredTakes, forgetDeleted, restoreTake, trashedFile } from '../../src/core/trash';
 import type { Song, Take } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 11, 12);
@@ -15,6 +15,22 @@ function take(id: string): Take {
 function song(): Song {
   return takeToNewTrack(addTake(addTake(newSong('A', NOW), take('a'), NOW), take('b'), NOW), 'a', NOW);
 }
+
+describe('deleteTakes', () => {
+  it('sends each take to Recently Deleted with its clips, and each can be put back', () => {
+    const s = song();
+    const deleted = deleteTakes(s, ['a', 'b'], LATER);
+    expect(deleted.takes).toEqual([]);
+    expect(deleted.tracks[0].clips).toEqual([]);
+    expect(deleted.deletedTakes!.map((d) => d.id).sort()).toEqual(['a', 'b']);
+    expect(restoreTake(deleted, 'a', LATER).tracks[0].clips).toEqual(s.tracks[0].clips);
+  });
+  it('leaves the song alone for no takes or unknown ones', () => {
+    const s = song();
+    expect(deleteTakes(s, [], LATER)).toBe(s);
+    expect(deleteTakes(s, ['nope'], LATER)).toBe(s);
+  });
+});
 
 describe('deleteTake and restoreTake', () => {
   it('takes the take and its clips out, and puts both back', () => {

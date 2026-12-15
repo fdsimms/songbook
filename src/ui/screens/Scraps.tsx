@@ -1,7 +1,8 @@
 import { useIsFocused } from 'expo-router';
 import { COLUMN } from '../../core/layout';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, ScrollView, Text, View } from 'react-native';
+import { Alert, Keyboard, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { failureText } from '../../core/failure';
 import { allTags, editScrap, findScraps, newScrap, parseTags, type Scrap } from '../../core/scraps';
 import { formatTime } from '../../core/timeline';
@@ -10,6 +11,7 @@ import { useScrapAudio, useScraps } from '../../state/useScraps';
 import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, SearchField, TagFilter } from '../kit';
 import { Meter } from '../song/TakesPane';
 import { ScrapView } from '../ScrapView';
+import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { ScreenHeader } from '../ScreenHeader';
 import { size, space, tabular, useColors, useContentMax, weight } from '../theme';
 
@@ -18,6 +20,7 @@ import { size, space, tabular, useColors, useContentMax, weight } from '../theme
  * Write one down or record one at the top; search and narrow by tag below. They're used from a song's
  * Lyrics tab (Scraps, beside Rhymes), which notes the song on the scrap. "Record an idea" (on the song
  * list, or from outside the app) opens this screen with a `recordRequest`, and it starts recording.
+ * Swiping a scrap left starts picking several to delete together (RowSelection.tsx).
  */
 export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
   const contentWidth = useContentMax(COLUMN.form);
@@ -59,6 +62,55 @@ export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
   const shown = useMemo(() => findScraps(scraps, query, shownTag), [scraps, query, shownTag]);
   const now = new Date();
 
+  // Picking scraps to delete together. Only scraps in the list count, so one a search took out of it is never deleted unseen.
+  const insets = useSafeAreaInsets();
+  const selection = useRowSelection();
+  const { selecting, stop: stopSelecting } = selection;
+  const picked = shown.filter((s) => selection.ids.has(s.id));
+  // Scraps being deleted, so a row going away doesn't save its typed words back first.
+  const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (selecting && shown.length === 0) stopSelecting();
+  }, [selecting, shown.length, stopSelecting]);
+
+  function startSelecting(scrap: Scrap) {
+    Keyboard.dismiss();
+    setOpen(null);
+    selection.start(scrap.id);
+  }
+
+  async function removeAll(list: Scrap[]) {
+    stopSelecting();
+    setRemoving(new Set(list.map((s) => s.id)));
+    let failed = 0;
+    let last: unknown = null;
+    for (const scrap of list) {
+      try {
+        await remove(scrap);
+      } catch (e) {
+        failed += 1;
+        last = e;
+      }
+    }
+    setRemoving(new Set());
+    if (failed > 0) setError(failureText(failed === 1 ? "Couldn't delete a scrap." : `Couldn't delete ${failed} scraps.`, last));
+  }
+
+  function deletePicked() {
+    const list = picked;
+    if (list.length === 0) return;
+    if (Platform.OS === 'web') return void removeAll(list);
+    const recordings = list.filter((s) => s.audio).length;
+    Alert.alert(
+      list.length === 1 ? 'Delete this scrap?' : `Delete ${list.length} scraps?`,
+      `${recordings === 0 ? '' : recordings === 1 && list.length === 1 ? 'Its recording will be deleted too. ' : 'Their recordings will be deleted too. '}This can’t be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => void removeAll(list) },
+      ],
+    );
+  }
+
   async function add() {
     if (!text.trim()) return;
     try {
@@ -75,6 +127,7 @@ export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
     <View style={{ flex: 1 }}>
       <ScreenHeader title="Scraps" column={COLUMN.form} />
       <ScrollView
+        scrollEnabled={!selection.painting}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={{ padding: space.lg, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
@@ -126,26 +179,50 @@ export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
         ) : shown.length === 0 ? (
           <Empty icon="magnifyingglass" fallback="⌕" title="No scraps match" body={query.trim() ? 'Try other words, or show all tags.' : 'Choose All to see every scrap.'} />
         ) : (
-          <Card>
-            {shown.map((s, i) => (
-              <View key={s.id}>
-                {i > 0 ? <Divider inset={space.lg} /> : null}
-                <ScrapRow
-                  scrap={s}
-                  now={now}
-                  open={open === s.id}
-                  onToggle={() => setOpen(open === s.id ? null : s.id)}
-                  playing={audio.playingId === s.id}
-                  onPlay={() => void (audio.playingId === s.id ? audio.stop() : audio.play(s))}
-                  canPlay={audio.available && !recording}
-                  onSave={(next) => save(next).catch((e: unknown) => setError(failureText("Couldn't save the scrap.", e)))}
-                  onDelete={() => remove(s).catch((e: unknown) => setError(failureText("Couldn't delete the scrap.", e)))}
-                />
-              </View>
-            ))}
-          </Card>
+          <PaintList enabled={selecting} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting}>
+            {(rowLayout) => (
+              <Card>
+                {shown.map((s, i) => (
+                  <View key={s.id} onLayout={rowLayout(s.id)}>
+                    {i > 0 ? <Divider inset={space.lg} /> : null}
+                    {/* Stays mounted while selecting (the gesture is only switched off), so starting it doesn't remount the row. */}
+                    <SwipeToSelect enabled={!selecting && !recording && open !== s.id} onSelect={() => startSelecting(s)}>
+                      <ScrapRow
+                        scrap={s}
+                        now={now}
+                        open={open === s.id}
+                        onToggle={() => setOpen(open === s.id ? null : s.id)}
+                        playing={audio.playingId === s.id}
+                        onPlay={() => void (audio.playingId === s.id ? audio.stop() : audio.play(s))}
+                        canPlay={audio.available && !recording}
+                        onSave={(next) => save(next).catch((e: unknown) => setError(failureText("Couldn't save the scrap.", e)))}
+                        onDelete={() => remove(s).catch((e: unknown) => setError(failureText("Couldn't delete the scrap.", e)))}
+                        removing={removing.has(s.id)}
+                        selecting={selecting}
+                        picked={selection.ids.has(s.id)}
+                        onPick={() => selection.toggle(s.id)}
+                        onStartSelecting={!recording ? () => startSelecting(s) : undefined}
+                      />
+                    </SwipeToSelect>
+                  </View>
+                ))}
+              </Card>
+            )}
+          </PaintList>
         )}
       </ScrollView>
+      {selecting ? (
+        <SelectBar
+          noun="scraps"
+          count={picked.length}
+          total={shown.length}
+          bottom={insets.bottom}
+          onAll={() => selection.all(shown.map((s) => s.id))}
+          onNone={selection.none}
+          onCancel={stopSelecting}
+          onDelete={deletePicked}
+        />
+      ) : null}
     </View>
   );
 }
@@ -160,6 +237,11 @@ function ScrapRow({
   canPlay,
   onSave,
   onDelete,
+  removing,
+  selecting,
+  picked,
+  onPick,
+  onStartSelecting,
 }: {
   scrap: Scrap;
   now: Date;
@@ -170,6 +252,14 @@ function ScrapRow({
   canPlay: boolean;
   onSave: (s: Scrap) => void;
   onDelete: () => void;
+  /** Being deleted with others: what's typed is dropped with it rather than saved on the way out. */
+  removing: boolean;
+  /** Picking scraps to delete together: the dot replaces the arrow, and a tap picks instead of opening the row. */
+  selecting: boolean;
+  picked: boolean;
+  onPick: () => void;
+  /** Starts picking with this scrap; absent while recording. */
+  onStartSelecting?: () => void;
 }) {
   const c = useColors();
   const [text, setText] = useState(scrap.text);
@@ -178,6 +268,7 @@ function ScrapRow({
   const latest = useRef({ text, tagsText, scrap, onSave });
   latest.current = { text, tagsText, scrap, onSave };
   const deleted = useRef(false);
+  if (removing) deleted.current = true;
   /**
    * Saves what's typed in both fields, as one change. A scrap with no recording keeps its words rather
    * than going blank (`keptWords`).
@@ -228,17 +319,43 @@ function ScrapRow({
             fallback={playing ? '■' : '▶'}
           />
         ) : null}
-        <ScrapView scrap={scrap} now={now} lines={open ? undefined : 3} />
-        <IconButton
-          icon={open ? 'chevron.up' : 'chevron.down'}
-          label={open ? 'Done changing this scrap' : 'Change this scrap'}
-          color={c.inkFaint}
-          onPress={() => {
-            if (open) saveTags();
-            onToggle();
-          }}
-          fallback={open ? '⌃' : '⌄'}
-        />
+        {selecting ? (
+          <Pressable
+            style={{ flex: 1 }}
+            onPress={onPick}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: picked }}
+            accessibilityLabel={scrap.text || 'Recording'}
+          >
+            <ScrapView scrap={scrap} now={now} lines={3} />
+          </Pressable>
+        ) : (
+          // The swipe has no equivalent for VoiceOver, so the same thing is an action on the scrap.
+          <View
+            style={{ flex: 1 }}
+            accessible={!open && !!onStartSelecting}
+            accessibilityActions={!open && onStartSelecting ? [{ name: 'select', label: 'Select to delete' }] : undefined}
+            onAccessibilityAction={(e) => e.nativeEvent.actionName === 'select' && onStartSelecting?.()}
+          >
+            <ScrapView scrap={scrap} now={now} lines={open ? undefined : 3} />
+          </View>
+        )}
+        {selecting ? (
+          <View style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+            <SelectionDot picked={picked} />
+          </View>
+        ) : (
+          <IconButton
+            icon={open ? 'chevron.up' : 'chevron.down'}
+            label={open ? 'Done changing this scrap' : 'Change this scrap'}
+            color={c.inkFaint}
+            onPress={() => {
+              if (open) saveTags();
+              onToggle();
+            }}
+            fallback={open ? '⌃' : '⌄'}
+          />
+        )}
       </View>
       {open ? (
         <View style={{ gap: space.md }}>
