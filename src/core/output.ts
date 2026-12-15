@@ -35,3 +35,16 @@ export function playsOn(change: OutputChange, recent: number[], now: number): bo
   if (!change.from || !change.to) return false;
   return !(change.to === 'speaker' && change.from !== 'speaker');
 }
+
+/** The longest speaker name the AirPlay button shows before it is cut with an ellipsis. */
+export const AIRPLAY_NAME_MAX = 18;
+
+/**
+ * What the AirPlay button says: the speaker's name while the sound is on one, cut to fit the toolbar,
+ * and plain "AirPlay" when it isn't or iOS gave no name.
+ */
+export function airPlayLabel(report: { airplay: boolean; name: string }): string {
+  const name = report.name.trim();
+  if (!report.airplay || !name) return 'AirPlay';
+  return name.length > AIRPLAY_NAME_MAX ? `${name.slice(0, AIRPLAY_NAME_MAX - 1).trimEnd()}…` : name;
+}
