@@ -718,6 +718,7 @@ export function SearchField({
   inputRef,
   autoFocus,
   onSubmitEditing,
+  chip,
 }: {
   value: string;
   onChangeText: (t: string) => void;
@@ -727,16 +728,30 @@ export function SearchField({
   inputRef?: React.Ref<React.ComponentRef<typeof TextInput>>;
   autoFocus?: boolean;
   onSubmitEditing?: () => void;
+  /** What the search is limited to (Spotlight's picked track), before the text; tapping it or Backspace in an empty field removes it. */
+  chip?: { title: string; onRemove: () => void };
 }) {
   const c = useColors();
   const wide = useWideScale();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, borderRadius: radius.sm, paddingLeft: space.md }}>
       <Icon name="magnifyingglass" color={c.inkFaint} size={15} fallback="⌕" />
+      {chip ? (
+        <Pressable
+          onPress={chip.onRemove}
+          accessibilityRole="button"
+          accessibilityLabel={`Search all of the song, not only ${chip.title}`}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: c.surface, borderRadius: radius.sm, paddingHorizontal: space.sm, paddingVertical: space.xs, maxWidth: 140 }}
+        >
+          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.small, fontWeight: '600', flexShrink: 1 }}>{chip.title}</Text>
+          <Icon name="xmark" color={c.inkFaint} size={10} fallback="×" />
+        </Pressable>
+      ) : null}
       <TextInput
         ref={inputRef}
         autoFocus={autoFocus}
         onSubmitEditing={onSubmitEditing}
+        onKeyPress={chip ? (e) => { if (e.nativeEvent.key === 'Backspace' && value === '') chip.onRemove(); } : undefined}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}

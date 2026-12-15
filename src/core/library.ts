@@ -21,6 +21,7 @@ import { parseArmedInputs, parseInputGains } from './recordingInput';
 import { DEFAULT_APPEARANCE, parseAppearance } from './appearance';
 import { RECENT_LIMIT } from './spotlight';
 import { parsePanels } from './floatingPanel';
+import { parseRecentControls } from './effectSearch';
 import { parseTakeGroups } from './takeGroups';
 import { parsePanelSize } from './layout';
 import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types';
@@ -134,6 +135,7 @@ export const DEFAULT_SETTINGS: Settings = {
   shakeToUndo: true,
   walkthroughSeen: false,
   recentSearches: [],
+  recentControls: [],
   takeGroups: {},
   panels: {},
 };
@@ -191,6 +193,7 @@ export function parseSettings(text: string | null): Settings {
       takeGroups: parseTakeGroups(raw.takeGroups),
       panels: parsePanels(raw.panels),
       recentSearches: Array.isArray(raw.recentSearches) ? raw.recentSearches.filter((r): r is string => typeof r === 'string' && r.trim() !== '').slice(0, RECENT_LIMIT) : DEFAULT_SETTINGS.recentSearches,
+      recentControls: parseRecentControls(raw.recentControls),
     };
   } catch {
     return DEFAULT_SETTINGS;

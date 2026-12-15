@@ -14,6 +14,7 @@
 
 import type { AppearanceSettings, FontId } from './appearance';
 import type { SongColorKey } from './songColor';
+import type { RecentControl } from './effectSearch';
 
 import type { ChordView } from './chords';
 import type { MixFormat, MixLoudness, StemSound } from './mixdown';
@@ -732,6 +733,8 @@ export interface Settings {
   walkthroughSeen: boolean;
   /** Spotlight's latest searches, newest first, offered while its field is empty (src/core/spotlight.ts `rememberSearch`). */
   recentSearches: string[];
+  /** Effects opened from Spotlight, newest first, the picked track's offered while its field is empty (src/core/effectSearch.ts `rememberControl`). */
+  recentControls: RecentControl[];
   /** Which of a song's groups on the Takes tab the person opened or closed, by song id then group id (src/core/takeGroups.ts). One not listed follows `isGroupOpen`. */
   takeGroups: Record<string, Record<string, boolean>>;
   /** Where each floating panel was left in a roomy window, by the panel's id (src/core/floatingPanel.ts). One not listed opens at its starting place. */
