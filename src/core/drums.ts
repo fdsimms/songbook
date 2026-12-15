@@ -1,5 +1,5 @@
 import { newId } from './id';
-import { beatUnitOf } from './timeSignature';
+import { beatUnitOf, groupsOf } from './timeSignature';
 import { PUNCH_FADE } from './punch';
 import { OUTPUT_RATE, seeded } from './synth';
 import type { DrumBeat, Drums, DrumSound, DrumSteps, Song, Take, Track } from './types';
@@ -74,6 +74,17 @@ export const STARTER_FILL: DrumSteps = stepsOf({ kick: [-0, 8], snare: [4, 10, 1
 /** Steps in a bar. A step is a sixteenth note, so a bar of 4/4 is 16 and a bar of 6/8 is 12 (a beat is as many steps as sixteenths fit in its note). */
 export function stepsPerBar(song: Pick<Song, 'beatsPerBar' | 'beatUnit'>): number {
   return Math.max(1, Math.round((Math.max(1, song.beatsPerBar) * 16) / beatUnitOf(song)));
+}
+
+/**
+ * How the steps of a bar group for the grid: a group is a beat, or a run of beats when the song
+ * groups them (the two threes of 6/8, the 2+2+3 of 7/8). With a quarter or longer note for a beat
+ * every beat is a group, as in 4/4. The sizes add up to `stepsPerBar`.
+ */
+export function stepGroups(song: Pick<Song, 'beatsPerBar' | 'beatUnit' | 'grouping'>): number[] {
+  const perBeat = 16 / beatUnitOf(song);
+  const beats = beatUnitOf(song) >= 8 ? groupsOf(song) : Array(Math.max(1, song.beatsPerBar)).fill(1);
+  return beats.map((b) => Math.max(1, Math.round(b * perBeat)));
 }
 
 /** A sound's row `n` steps long: cut short, or filled out with rests, for a bar of another length. */
