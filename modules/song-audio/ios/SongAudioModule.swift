@@ -1158,6 +1158,9 @@ public class SongAudioModule: Module {
   public func definition() -> ModuleDefinition {
     Name("SongAudio")
 
+    /// The invisible speaker picker under the Layers tab's AirPlay button (AirPlayPicker.swift).
+    View(AirPlayPickerView.self) {}
+
     /// `onLevel` { level: 0...1 } about 20 times a second while recording, for the meter.
     /// `onMeters` { levels: { trackId: 0...1 }, mix: 0...1, done? } about 20 times a second while the
     /// transport runs: each track's and the whole mix's loudest sample lately. `done` once when it stops.
@@ -1782,11 +1785,13 @@ public class SongAudioModule: Module {
     appliedInput = choice
   }
 
+  /// `.allowAirPlay` is what lets iOS send a `.playAndRecord` session to an AirPlay speaker (the Layers tab's
+  /// AirPlay button, or Control Center); without it the speakers aren't offered or the audio stays on the phone.
   /// Bluetooth A2DP lets AirPods play in full quality; the microphone is then the iPhone's own, which is
   /// better for singing than the headset's anyway (and Bluetooth microphones aren't offered: HFP would
   /// turn what's heard down to call quality). Measurement mode leaves out the processing for speech.
   private func setCategory(_ session: AVAudioSession) throws {
-    try session.setCategory(.playAndRecord, mode: inputOptions.raw ? .measurement : .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+    try session.setCategory(.playAndRecord, mode: inputOptions.raw ? .measurement : .default, options: [.defaultToSpeaker, .allowBluetoothA2DP, .allowAirPlay])
   }
 
   /// The chosen microphone if it's plugged in (otherwise the phone's own choice), stereo on the iPhone's

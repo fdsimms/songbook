@@ -7,6 +7,7 @@ import type { Change } from '../../state/useSong';
 import { Body, Button, Card, Field, Icon, IconButton, PanelHeader } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 import { SONG_REVERB_H } from './SongReverbPanel';
+import { MixLaneCell } from './MixLaneCell';
 
 /**
  * Mix versions (src/core/mixVersions.ts): the mix kept under names, a row on the Layers tab beside
@@ -43,21 +44,17 @@ export function MixVersionsHeader({ selected, onPress }: { selected: boolean; on
 }
 
 /** Its lane on the timeline: the version playing, or that none is saved; a tap opens the panel too. */
-export function MixVersionsLane({ song, width, onPress }: { song: Song; width: number; onPress: () => void }) {
+export function MixVersionsLane({ song, width, selected, onPress }: { song: Song; width: number; selected: boolean; onPress: () => void }) {
   const c = useColors();
   const current = currentMixVersion(song);
   const count = mixVersionsOf(song).length;
   const text = current ? (mixChanged(song, current) ? `${current.name} (changed since saved)` : current.name) : count > 0 ? `${count} saved` : 'None saved';
   return (
-    <Pressable
-      accessibilityLabel="Mix versions timeline"
-      onPress={onPress}
-      style={{ width, height: SONG_REVERB_H, borderBottomWidth: 1, borderBottomColor: c.border, justifyContent: 'center', paddingHorizontal: space.sm }}
-    >
-      <Text numberOfLines={1} style={{ color: count > 0 ? c.inkSoft : c.inkFaint, fontSize: size.small }}>
+    <MixLaneCell label="Mix versions" width={width} selected={selected} onPress={onPress}>
+      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small }}>
         {text}
       </Text>
-    </Pressable>
+    </MixLaneCell>
   );
 }
 

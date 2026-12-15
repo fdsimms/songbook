@@ -1,4 +1,6 @@
-import { requireOptionalNativeModule } from 'expo';
+import { requireNativeView, requireOptionalNativeModule } from 'expo';
+import type { ComponentType } from 'react';
+import type { ViewProps } from 'react-native';
 import type { NativeEffectLines, NativeEffects } from '../../src/core/effects';
 import type { InputInfo, NativeInputOptions } from '../../src/core/recordingInput';
 import type { MasterPlan, MixMeasure } from '../../src/core/mixdown';
@@ -298,3 +300,9 @@ export interface MetersEvent {
 export type StopReason = 'interrupted' | 'route' | 'storage' | 'effects';
 
 export const SongAudio = requireOptionalNativeModule<SongAudioNative>('SongAudio');
+
+/**
+ * AirPlayPicker.swift: an invisible tap target that opens iOS's list of AirPlay speakers, drawn over a button
+ * of the app's (src/ui/song/AirPlayButton.tsx). Null where it isn't built in (the web preview).
+ */
+export const AirPlayPicker: ComponentType<ViewProps> | null = SongAudio ? requireNativeView<ViewProps>('SongAudio', 'AirPlayPickerView') : null;

@@ -3,13 +3,14 @@ import { Pressable, Text, View } from 'react-native';
 import { editSong, editTrack } from '../../core/song';
 import { beatUnitOf } from '../../core/timeSignature';
 import { ECHO_BEATS, echoTimeLabel, reverbToneLabel } from '../../core/effects';
-import { echoSendOf, songEchoOf, songEchoSummary, songEchoUsed } from '../../core/songEcho';
+import { echoSendOf, songEchoOf, songEchoSummary } from '../../core/songEcho';
 import { lineIsOn, sendLabel } from '../../core/lines';
 import type { Song, SongEcho } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Card, Icon, Label, PanelHeader, Segmented } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 import { Level, SubLabel } from './EffectParts';
+import { MixLaneCell } from './MixLaneCell';
 import { SONG_REVERB_H } from './SongReverbPanel';
 
 /**
@@ -47,16 +48,12 @@ export function SongEchoHeader({ selected, onPress }: { selected: boolean; onPre
 }
 
 /** Its lane on the timeline: the time between echoes (or that nothing goes to it yet); a tap opens the panel too. */
-export function SongEchoLane({ song, width, onPress }: { song: Song; width: number; onPress: () => void }) {
+export function SongEchoLane({ song, width, selected, onPress }: { song: Song; width: number; selected: boolean; onPress: () => void }) {
   const c = useColors();
   return (
-    <Pressable
-      accessibilityLabel="Song echo timeline"
-      onPress={onPress}
-      style={{ width, height: SONG_REVERB_H, borderBottomWidth: 1, borderBottomColor: c.border, justifyContent: 'center', paddingHorizontal: space.sm }}
-    >
-      <Text style={{ color: songEchoUsed(song) ? c.inkSoft : c.inkFaint, fontSize: size.small }}>{songEchoSummary(song)}</Text>
-    </Pressable>
+    <MixLaneCell label="Song echo" width={width} selected={selected} onPress={onPress}>
+      <Text style={{ color: c.inkSoft, fontSize: size.small }}>{songEchoSummary(song)}</Text>
+    </MixLaneCell>
   );
 }
 
