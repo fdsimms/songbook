@@ -133,7 +133,25 @@ export function demoSong(now: Date): Song {
         // Clean up taking out its hiss and a 60 Hz hum (src/core/clean.ts); the web preview has no engine to clean with, so it plays as recorded.
         clean: { on: true, hiss: 2, hum: 60 },
         // Pitch correction to G major (src/core/tune.ts); the web preview has no engine to tune with, so it plays as sung.
-        tune: { ...tuneStart('G'), on: true },
+        // Three notes changed by hand in the Notes editor (src/core/notes.ts), shown in a row under the track: one moved
+        // up to A4, one started a little later and made longer, and a long one with half its drift taken out and more
+        // vibrato. Their times are notes of the web
+        // preview's made-up melody for this take (src/state/notePitch.web.ts).
+        tune: {
+          ...tuneStart('G'),
+          on: true,
+          showNotes: true,
+          notes: {
+            vox: {
+              edits: [
+                { start: 1.28, end: 1.62, to: 69, drift: 0, vibrato: 2 },
+                { start: 3.53, end: 4.27, to: null, drift: 0, vibrato: 2, move: 0.05, lengthen: 0.1 },
+                { start: 5.47, end: 6.94, to: null, drift: 2, vibrato: 3 },
+              ],
+              splits: [],
+            },
+          },
+        },
         // Brought up past 0 dB, and up again for the chorus on its volume line (src/core/volume.ts).
         volume: fromDb(2),
         volumeLine: { on: true, points: [{ at: CHORUS.start - 1, db: 0 }, { at: CHORUS.start, db: 3 }, { at: 31, db: 3 }, { at: 35, db: -6 }] },

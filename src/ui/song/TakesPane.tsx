@@ -7,6 +7,7 @@ import { addTake, clipsUsingTake, editTake, takeToNewTrack } from '../../core/so
 import { daysLeft, deleteTakes, expiredTakes, forgetDeleted, restoreTake } from '../../core/trash';
 import { newId } from '../../core/id';
 import { shortDateTime } from '../../core/dates';
+import { strayOffer } from '../../core/recovery';
 import { compareChoices, switchPosition } from '../../core/compare';
 import { errorDetail } from '../../core/failure';
 import { loudPlaces } from '../../core/levels';
@@ -271,10 +272,8 @@ export function TakesPane({
       <ScrollView onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md }}>
         {strays.length > 0 ? (
           <Card style={{ padding: space.md, gap: space.sm }}>
-            <Body>
-              {strays.length === 1 ? "1 recording in this song's folder isn't in its list." : `${strays.length} recordings in this song's folder aren't in its list.`}
-            </Body>
-            <Button title="Add them back" icon="arrow.uturn.backward" busy={recovering} onPress={() => void recoverStrays()} />
+            <Body>{strayOffer(strays).text}</Body>
+            <Button title={strayOffer(strays).button} icon="arrow.uturn.backward" busy={recovering} onPress={() => void recoverStrays()} />
           </Card>
         ) : null}
         {pair.length === 2 ? <CompareBar pair={pair} transport={transport} onDone={() => setComparing(null)} /> : null}

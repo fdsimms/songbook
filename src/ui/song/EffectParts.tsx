@@ -132,3 +132,36 @@ export function Level({
     </View>
   );
 }
+
+/** A slider with a stop for each of `names`, that moves smoothly and settles on the nearest stop when let go: pitch correction's Strength, Speed and Amount, and a note's Drift and Vibrato. */
+export function StepLevel({ label, names, value, low, high, onPick }: { label: string; names: string[]; value: number; low: string; high: string; onPick: (v: number) => void }) {
+  const c = useColors();
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  const top = names.length - 1;
+  const at = Math.min(top, Math.max(0, Math.round(v)));
+  return (
+    <View style={{ gap: space.xs }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <SubLabel>{label}</SubLabel>
+        <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{names[at]}</Text>
+      </View>
+      <Slider
+        label={label}
+        value={v}
+        min={0}
+        max={top}
+        onChange={setV}
+        onDone={(x) => {
+          const stop = Math.round(x);
+          setV(stop);
+          onPick(stop);
+        }}
+      />
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={{ color: c.inkSoft, fontSize: size.small }}>{low}</Text>
+        <Text style={{ color: c.inkSoft, fontSize: size.small }}>{high}</Text>
+      </View>
+    </View>
+  );
+}

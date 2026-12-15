@@ -6,6 +6,7 @@ import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
 import { MIX_LOUDNESS, type MixLoudness } from './mixdown';
 import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './song';
+import { leftRecordings, parseNote, recoveredFile, whereLeft } from './recovery';
 import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
 import { cleanedFile } from './clean';
@@ -87,8 +88,6 @@ export const AUDIO_FILE = /\.(m4a|caf|wav|aif|aiff|mp3|aac|flac)$/i;
 const SONG_FILE = 'song.json';
 /** The folders beside the songs that aren't songs: the song list skips them, and `moveSongs` moves what's in each. */
 const OWN_FOLDERS = new Set([DELETED, SETLISTS, ALBUMS, SCRAPS, EAR_FOLDER]);
-/** A recording the engine was writing (`SongAudioModule.swift` `record`), as it's named in the temporary folder. */
-const LEFT_RECORDING = /^take-[\w-]+\.(m4a|caf)$/i;
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
@@ -665,20 +664,34 @@ export class Library {
   }
 
   /**
-   * Moves recordings left in the temporary folder into the rummage bin, one scrap each: the app was
-   * closed while recording, or a recording couldn't be moved into its song. `names` are what's in
-   * `tempDir`; only the engine's own recordings (`take-...`) are taken, never a cut or a mix.
+   * Moves recordings left in the temporary folder to where they were headed (src/core/recovery.ts): the
+   * app was closed or killed while recording, or a recording couldn't be moved into its song. One whose
+   * note names a song that still exists goes into that song's audio folder, where `strayRecordings`
+   * offers it back; any other goes into the rummage bin, one scrap each. `names` are what's in `tempDir`;
+   * only the engine's own recordings (`take-...`) are taken, never a cut or a mix. A recording goes to
+   * the bin whenever its song can't be reached, so nothing the microphone heard is lost.
    * Returns the new scraps' file names, for the caller to measure and save (see `listScraps`).
    */
   async rescueRecordings(tempDir: string, names: readonly string[], now: Date): Promise<string[]> {
     const out: string[] = [];
-    for (const name of names) {
-      if (!LEFT_RECORDING.test(name)) continue;
-      const file = scrapAudioFile(newId(now), /\.(\w+)$/.exec(name)?.[1] ?? 'm4a');
-      await this.files.makeDir(join(this.root, SCRAPS));
-      await this.files.move(join(tempDir, name), this.scrapPath(file));
-      out.push(file);
+    const { recordings, strayNotes } = leftRecordings(names);
+    for (const left of recordings) {
+      const ext = /\.(\w+)$/.exec(left.audio)?.[1] ?? 'm4a';
+      const note = left.note ? parseNote(await this.files.readText(join(tempDir, left.note)).catch(() => null)) : null;
+      const target = whereLeft(note, note?.target.kind === 'song' && (await this.files.exists(this.folder(note.target.songId))));
+      if (target.kind === 'song') {
+        await this.files.makeDir(join(this.folder(target.songId), 'audio'));
+        await this.files.move(join(tempDir, left.audio), this.path(target.songId, recoveredFile(newId(now), ext)));
+      } else {
+        const file = scrapAudioFile(newId(now), ext);
+        await this.files.makeDir(join(this.root, SCRAPS));
+        await this.files.move(join(tempDir, left.audio), this.scrapPath(file));
+        out.push(file);
+      }
+      // Only once the recording is safe: a failed move above leaves the note, and everything, for next launch.
+      for (const gone of [...left.superseded, ...(left.note ? [left.note] : [])]) await this.files.remove(join(tempDir, gone)).catch(() => undefined);
     }
+    for (const note of strayNotes) await this.files.remove(join(tempDir, note)).catch(() => undefined);
     return out;
   }
 
