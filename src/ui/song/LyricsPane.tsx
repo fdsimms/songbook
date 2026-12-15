@@ -7,7 +7,7 @@ import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
 import { editSong } from '../../core/song';
 import { type Settings, type Song } from '../../core/types';
-import { lastWord, lineStresses, lineSyllables, stressMarks } from '../../core/words';
+import { lastWord, lineStresses, lineSyllables } from '../../core/words';
 import type { Transport } from '../../state/useTransport';
 import { Body, Chip, Field, NudgeRow, Segmented, TapToFocusInput } from '../kit';
 import { ChordSheet } from './ChordSheet';
@@ -17,6 +17,7 @@ import { RhymePanel } from './RhymePanel';
 import { ScrapsPanel } from './ScrapsPanel';
 import { SongAlbums } from './SongAlbums';
 import { SongDetails } from './SongDetails';
+import { StressDots } from './StressDots';
 import { WorkOnList } from './WorkOn';
 import { lyricSize, radius, size, space, useColors } from '../theme';
 
@@ -132,10 +133,12 @@ export function LyricsPane({
                   This line: {currentCount} {currentCount === 1 ? 'syllable' : 'syllables'}
                 </Text>
                 {currentCount > 0 ? (
-                  <Text style={{ color: c.inkSoft, fontSize: size.small }}>
-                    Stress: {stressMarks(lineStresses(currentLine))} (● stressed)
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.xs }}>
+                    <Text style={{ color: c.inkSoft, fontSize: size.small }}>Stress:</Text>
+                    <StressDots stresses={lineStresses(currentLine)} />
+                  </View>
                 ) : null}
+                {currentCount > 0 ? <Text style={{ color: c.inkFaint, fontSize: size.small }}>Filled is stressed, empty is unstressed.</Text> : null}
               </View>
             ) : null}
             {rhymeWord !== null ? <RhymePanel word={rhymeWord} onClose={() => setRhymeWord(null)} /> : null}
