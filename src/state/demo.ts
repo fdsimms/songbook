@@ -196,14 +196,17 @@ function withDemoMixVersions(song: Song, now: Date): Song {
   return { ...saveMixVersion({ ...first, tracks: song.tracks }, 'Louder vocal', now), updatedAt: song.updatedAt };
 }
 
-/** A Drums track (src/core/drums.ts): a rock beat with a fill into the chorus, and a pop beat for the chorus. Placed as if made, with no audio behind it. */
+/**
+ * A Drums track (src/core/drums.ts): a rock beat with a fill into the chorus, and a two-bar pop beat
+ * for the chorus, its second bar ending on a snare pickup. Placed as if made, with no audio behind it.
+ */
 function withDemoDrums(song: Song, now: Date): Song {
   const rock = STARTER_BEATS.find((b) => b.name === 'Rock')!;
   const pop = STARTER_BEATS.find((b) => b.name === 'Pop')!;
   const track: Track = {
     ...newDrumTrack(song, now),
     id: 't5', // taken: a track added to the sample song above needs another id, or it collides with this one
-    drums: { beats: { s1: { steps: rock.steps, swing: 0, fill: STARTER_FILL }, s2: { steps: pop.steps, swing: 0 }, [OTHER_BARS]: { steps: rock.steps, swing: 0 } } },
+    drums: { beats: { s1: { steps: rock.steps, swing: 0, fill: STARTER_FILL }, s2: { steps: pop.steps, moreBars: [{ ...pop.steps, snare: [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 1] }], swing: 0 }, [OTHER_BARS]: { steps: rock.steps, swing: 0 } } },
   };
   const withTrack = { ...song, tracks: [...song.tracks, track] };
   const plan = drumPlan(withTrack, track)!;

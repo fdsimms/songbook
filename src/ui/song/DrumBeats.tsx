@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTextScale } from '../AppFont';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import {
@@ -8,7 +8,12 @@ import {
   swingLabel,
   OTHER_BARS,
   STARTER_BEATS,
+  addBar,
+  barsOf,
   beatFor,
+  editBar,
+  removeBar,
+  withBars,
   cycleStep,
   drumBars,
   drumsRefusal,
@@ -28,12 +33,15 @@ import type { Change } from '../../state/useSong';
 import { clampTyped } from '../../core/typedValue';
 import { Body, Button, Card, Chips, Label, Segmented, Slider, tap } from '../kit';
 import { TypedValue } from '../TypedValue';
+import { BeatboxPanel } from './BeatboxPanel';
+import { DrumBars } from './DrumBars';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /**
  * A Drums track's beats (src/core/drums.ts): one for each section and one for the bars outside them,
- * each a grid of steps with an optional fill for the stretch's last bar (its own tab, added and removed there). Shown above the track's own
- * panel. On a phone the grid shows half a bar (two beats) at a time, so each step is big enough to
+ * each a grid of steps for each of its bars (`DrumBars` picks the bar shown) with an optional fill for
+ * the stretch's last bar (its own tab, added and removed there), and a beat can be beatboxed
+ * (`BeatboxPanel`). Shown above the track's own panel. On a phone the grid shows half a bar (two beats) at a time, so each step is big enough to
  * tap; where there's room, the whole bar.
  */
 
@@ -54,6 +62,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   const [part, setPart] = useState<'beat' | 'fill'>('beat');
   const [picking, setPicking] = useState(false);
   const [page, setPage] = useState(0);
+  const [shownBar, setShownBar] = useState(0);
   const [width, setWidth] = useState(0);
   const [swing, setSwing] = useState<number | null>(null);
   const drums = track.drums;
@@ -83,8 +92,9 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   // The step the playhead is on, while the song or a recording runs (not a take playing on its own).
   const running = transport.mode !== 'stopped';
   const now = drums && running && transport.playingTakeId === null ? playingStep(song, drums, key, transport.position) : null;
-  // Only on the grid being shown: the main beat's marker waits while the fill plays, and the other way round.
-  const marker = now && now.fill === (showing === 'fill') ? now.step : null;
+  // Only on the grid being shown: the main beat's marker waits while the fill plays, and the other way round, and waits for its bar.
+  const onShown = !!now && now.fill === (showing === 'fill') && (now.fill || now.bar === shownBar);
+  const marker = now && onShown ? now.step : null;
   const markerPage = now ? Math.floor(starts.findIndex((st, i) => now.step >= st && now.step < starts[i + 1]) / pageGroups) : null;
   // The grid turns to the page the playhead is on, until the person picks a page themselves; the next Play follows again.
   const following = useRef(true);
@@ -94,14 +104,28 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   useEffect(() => {
     if (markerPage !== null && following.current) setPage(markerPage);
   }, [markerPage]);
+  // The bar shown follows the playhead the same way.
+  const playingBar = now && !now.fill ? now.bar : null;
+  useEffect(() => {
+    if (playingBar !== null && following.current) setShownBar(playingBar);
+  }, [playingBar]);
+  const showPart = useCallback((k: string) => {
+    setSection(k);
+    setPart('beat');
+    setPicking(false);
+    setShownBar(0);
+  }, []);
   if (!drums) return null;
 
   const beat = beatFor(drums, key);
+  const bars = barsOf(beat);
+  const bar = Math.min(shownBar, bars.length - 1);
   const noFill = showing === 'fill' && !beat.fill;
-  const steps = showing === 'fill' ? (beat.fill ?? beat.steps) : beat.steps;
+  const steps = showing === 'fill' ? (beat.fill ?? beat.steps) : bars[bar];
   const edit = (fn: (b: DrumBeat) => DrumBeat) => change((s) => editBeat(s, track.id, key, fn, new Date()), { now: true });
   const editSteps = (fn: (steps: typeof beat.steps) => typeof beat.steps) =>
-    edit((b) => (showing === 'fill' && b.fill ? { ...b, fill: fn(b.fill) } : { ...b, steps: fn(b.steps) }));
+    edit((b) => (showing === 'fill' && b.fill ? { ...b, fill: fn(b.fill) } : editBar(b, bar, fn)));
+  const who = sectionNameOf(song, key);
 
   const sectionOf = song.sections.find((s) => s.id === key) ?? null;
   const playFrom = sectionOf ? sectionOf.start : (drumBars(song).find((b) => b.beat === OTHER_BARS)?.start ?? 0);
@@ -136,11 +160,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
         <Chips
           options={names}
           value={key}
-          onPick={(v) => {
-            setSection(v);
-            setPicking(false);
-            setPart('beat');
-          }}
+          onPick={showPart}
           label={(t) => `Beats for ${t}`}
         />
       ) : null}
@@ -153,6 +173,27 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
         value={showing}
         onChange={setPart}
       />
+
+      {showing === 'beat' ? (
+        <View style={{ gap: space.sm }}>
+          <DrumBars
+            bars={bars}
+            shown={bar}
+            starts={starts}
+            color={color}
+            disabled={disabled}
+            onShow={(b) => {
+              if (running) following.current = false;
+              setShownBar(b);
+            }}
+            onAdd={() => {
+              edit((b) => addBar(b, bar));
+              setShownBar(bars.length);
+            }}
+          />
+          {bars.length > 1 ? <Body soft style={{ fontSize: size.small }}>{barsHint(who, bars.length)}</Body> : null}
+        </View>
+      ) : null}
 
       {noFill ? (
         <View style={{ gap: space.sm }}>
@@ -198,9 +239,39 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
           : null}
       </View>
       <Body soft style={{ fontSize: size.small }}>Tap once for a hit, twice for a louder hit, three times to clear.</Body>
+      {showing === 'beat' && bars.length > 1 ? (
+        <View style={{ alignItems: 'flex-end' }}>
+          <Button
+            title={`Remove bar ${bar + 1}`}
+            kind="ghost"
+            small
+            disabled={disabled}
+            onPress={() => {
+              edit((b) => removeBar(b, bar));
+              setShownBar(Math.max(0, bar - 1));
+            }}
+          />
+        </View>
+      ) : null}
 
         </>
       )}
+
+      {showing === 'beat' && drums ? (
+        <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
+          <BeatboxPanel
+            song={song}
+            track={track}
+            beatKey={key}
+            partName={sectionOf?.name ?? null}
+            color={color}
+            change={change}
+            transport={transport}
+            disabled={disabled || !!refusal}
+            onShowPart={showPart}
+          />
+        </View>
+      ) : null}
 
       {showing === 'beat' ? (
       <View style={{ gap: space.xs }}>
@@ -240,12 +311,13 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
               <Body soft style={{ fontSize: size.small }}>Choose one. This replaces the {name} beat.</Body>
               <Chips
                 options={STARTER_BEATS.map((st) => ({ value: st.name, title: st.name }))}
-                value={starterOf(beat.steps, n)}
+                value={bars.length === 1 ? starterOf(beat.steps, n) : null}
                 disabled={disabled}
                 onPick={(v) => {
                   const starter = STARTER_BEATS.find((st) => st.name === v)!;
                   setPicking(false);
-                  edit((b) => ({ ...b, steps: tidySteps(starter.steps, n), swing: starter.swing }));
+                  edit((b) => ({ ...withBars(b, [tidySteps(starter.steps, n)]), swing: starter.swing }));
+                  setShownBar(0);
                 }}
                 label={(t) => `Replace ${name} with ${t}`}
               />
@@ -270,6 +342,19 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
       )}
     </Card>
   );
+}
+
+/** What a beat is called in a sentence: the section's name, or the bars outside every section. */
+function sectionNameOf(song: Song, key: string): string {
+  const section = song.sections.find((s) => s.id === key);
+  return section ? `The ${section.name}` : song.sections.length > 0 ? 'The bars outside parts' : 'The song';
+}
+
+/** How a beat of `count` bars plays through its stretch, e.g. "The Verse plays bar 1, then bar 2, and starts over." */
+function barsHint(who: string, count: number): string {
+  const plays = who === 'The bars outside parts' ? 'play' : 'plays';
+  const start = who === 'The bars outside parts' ? 'start' : 'starts';
+  return count === 2 ? `${who} ${plays} bar 1, then bar 2, and ${start} over.` : `${who} ${plays} bars 1 to ${count} in turn, then ${start} over.`;
 }
 
 /** The beat numbers over the grid's columns, lined up with the steps below (the grid's own gaps). */

@@ -5,7 +5,13 @@ import {
   RUN_ON_SECONDS,
   STARTER_BEATS,
   STARTER_FILL,
+  MAX_BEAT_BARS,
+  addBar,
+  barsOf,
   beatFor,
+  editBar,
+  removeBar,
+  withBars,
   clearDrums,
   cycleStep,
   drumBars,
@@ -32,7 +38,7 @@ import {
 } from '../../src/core/drums';
 import { addTake, addTrack, editSong, newSong, newTrack, parseSong, removeTrack, serializeSong } from '../../src/core/song';
 import { ownTakes } from '../../src/core/cover';
-import type { Song, Take, Track } from '../../src/core/types';
+import type { DrumBeat, Song, Take, Track } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 12, 12);
 // 120 bpm in 4/4: a bar is two seconds, a 16th an eighth of a second.
@@ -183,17 +189,17 @@ describe('playingStep', () => {
 
   it('names the step the playhead is on, in a bar of that beat', () => {
     const { s, drums } = sectioned();
-    expect(playingStep(s, drums, 'v', 0)).toEqual({ step: 0, fill: false });
-    expect(playingStep(s, drums, 'v', 0.3)).toEqual({ step: 2, fill: false });
-    expect(playingStep(s, drums, 'v', BAR - 0.01)).toEqual({ step: 15, fill: false });
-    expect(playingStep(s, drums, 'v', 2 * BAR - 0.01)).toEqual({ step: 15, fill: true });
+    expect(playingStep(s, drums, 'v', 0)).toEqual({ step: 0, bar: 0, fill: false });
+    expect(playingStep(s, drums, 'v', 0.3)).toEqual({ step: 2, bar: 0, fill: false });
+    expect(playingStep(s, drums, 'v', BAR - 0.01)).toEqual({ step: 15, bar: 0, fill: false });
+    expect(playingStep(s, drums, 'v', 2 * BAR - 0.01)).toEqual({ step: 15, bar: 0, fill: true });
   });
 
   it("is null in another beat's bars and outside the song", () => {
     const { s, drums } = sectioned();
     expect(playingStep(s, drums, 'v', 2 * BAR + 0.1)).toBeNull();
     expect(playingStep(s, drums, OTHER_BARS, 0.1)).toBeNull();
-    expect(playingStep(s, drums, OTHER_BARS, 2 * BAR + 0.1)).toEqual({ step: 0, fill: false });
+    expect(playingStep(s, drums, OTHER_BARS, 2 * BAR + 0.1)).toEqual({ step: 0, bar: 0, fill: false });
     expect(playingStep(s, drums, 'v', 99 * BAR)).toBeNull();
     expect(playingStep(s, drums, 'v', -1)).toBeNull();
   });
@@ -203,8 +209,67 @@ describe('playingStep', () => {
     s = editBeat(s, track.id, OTHER_BARS, (b) => ({ ...b, swing: 0.4 }), NOW);
     const drums = s.tracks.find((t) => t.id === track.id)!.drums!;
     // The second step is due at 0.125 s, swung to 0.175 s.
-    expect(playingStep(s, drums, OTHER_BARS, 0.15)).toEqual({ step: 0, fill: false });
-    expect(playingStep(s, drums, OTHER_BARS, 0.18)).toEqual({ step: 1, fill: false });
+    expect(playingStep(s, drums, OTHER_BARS, 0.15)).toEqual({ step: 0, bar: 0, fill: false });
+    expect(playingStep(s, drums, OTHER_BARS, 0.18)).toEqual({ step: 1, bar: 0, fill: false });
+  });
+});
+
+describe('a beat of several bars', () => {
+  const one = { kick: [2] };
+  const two = { snare: [0, 0, 0, 0, 2] };
+  const three = { hat: [1] };
+
+  it('keeps its first bar where an older Tinpan reads it, and the rest after', () => {
+    const beat = withBars({ steps: {}, swing: 0.1, fill: { tom: [1] } }, [one, two]);
+    expect(beat).toEqual({ steps: one, moreBars: [two], swing: 0.1, fill: { tom: [1] } });
+    expect(barsOf(beat)).toEqual([one, two]);
+    expect(withBars(beat, [three])).toEqual({ steps: three, swing: 0.1, fill: { tom: [1] } });
+    expect(barsOf(withBars(beat, Array(12).fill(one)))).toHaveLength(MAX_BEAT_BARS);
+  });
+
+  it('adds a bar as a copy, edits one bar, and removes any but the last one left', () => {
+    let beat = addBar({ steps: one, swing: 0 }, 0);
+    expect(barsOf(beat)).toEqual([one, one]);
+    beat = editBar(beat, 1, () => two);
+    expect(barsOf(beat)).toEqual([one, two]);
+    expect(barsOf(addBar(beat, 1))).toEqual([one, two, two]);
+    expect(barsOf(removeBar(beat, 0))).toEqual([two]);
+    expect(removeBar({ steps: one, swing: 0 }, 0)).toEqual({ steps: one, swing: 0 });
+    expect(editBar(beat, 5, () => three)).toBe(beat);
+    let full: DrumBeat = { steps: one, swing: 0 };
+    for (let i = 0; i < 20; i++) full = addBar(full, 0);
+    expect(barsOf(full)).toHaveLength(MAX_BEAT_BARS);
+  });
+
+  it("plays its bars in turn through each stretch, starting over in the next one, with the fill last", () => {
+    let { s, track } = withDrums(withRecording(song(), 7 * BAR));
+    s = { ...s, sections: [{ id: 'v', name: 'Verse', start: 0, end: 3 * BAR }, { id: 'v2', name: 'Verse', start: 5 * BAR, end: 7 * BAR }] };
+    s = editBeat(s, track.id, 'v', () => withBars({ steps: {}, swing: 0 }, [one, two]), NOW);
+    s = editBeat(s, track.id, 'v2', () => withBars({ steps: {}, swing: 0, fill: three }, [one, two]), NOW);
+    s = editBeat(s, track.id, OTHER_BARS, () => withBars({ steps: {}, swing: 0 }, [three, one]), NOW);
+    expect(drumBars(s).map((b) => b.index)).toEqual([0, 1, 2, 0, 1, 0, 1]);
+    const hits = drumHits(s, s.tracks.find((t) => t.id === track.id)!.drums!);
+    expect(hits.map((h) => `${h.at}:${h.sound}`)).toEqual([
+      '0:kick', // verse bar 1
+      `${BAR + 0.5}:snare`, // verse bar 2
+      `${2 * BAR}:kick`, // verse bar 3 starts over
+      `${3 * BAR}:hat`, // the other bars, their own first bar
+      `${4 * BAR}:kick`,
+      `${5 * BAR}:kick`, // the second verse starts at its first bar
+      `${6 * BAR}:hat`, // and its last bar is the fill
+    ]);
+    const drums = s.tracks.find((t) => t.id === track.id)!.drums!;
+    expect(playingStep(s, drums, 'v', BAR + 0.01)).toEqual({ step: 0, bar: 1, fill: false });
+    expect(playingStep(s, drums, 'v', 2 * BAR + 0.01)).toEqual({ step: 0, bar: 0, fill: false });
+  });
+
+  it('reads its bars back, and cleans up damaged ones', () => {
+    let { s, track } = withDrums(song());
+    s = editBeat(s, track.id, OTHER_BARS, (b) => addBar(b, 0), NOW);
+    expect(parseSong(serializeSong(s))).toEqual(s);
+    expect(parseDrums({ beats: { other: { steps: { kick: [1] }, moreBars: [{ hat: [2] }, 'x'], swing: 0 } } })).toEqual({
+      beats: { other: { steps: { kick: [1] }, moreBars: [{ hat: [2] }, {}], swing: 0 } },
+    });
   });
 });
 

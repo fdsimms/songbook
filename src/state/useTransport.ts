@@ -14,6 +14,7 @@ import { startGate } from '../core/starting';
 import { groupsOf } from '../core/timeSignature';
 import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
 import { drumsRunOn } from '../core/drums';
+import { gridOf, nextBeatboxName, type BeatboxRecording } from '../core/beatbox';
 import { PUNCH_TAIL, prerollStart, punchSegments, punchedClip, type PunchRange } from '../core/punch';
 import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
 import { newScrap, type Scrap } from '../core/scraps';
@@ -46,13 +47,15 @@ export type Mode = 'stopped' | 'playing' | 'recording';
 /**
  * What is being recorded: a take on its own, a layer on a track (null makes a new track), pass after
  * pass over a looping section (src/core/loop.ts), each pass its own take, or a punch-in replacing one
- * stretch of a track (src/core/punch.ts). A take on its own keeps where the song's playhead was (`from`),
- * since the clock that runs while it records is the take's, not the song's.
+ * stretch of a track (src/core/punch.ts), or a beatbox over a looping part, kept as one take for a
+ * Drums track's beat to be made from (src/core/beatbox.ts). A take on its own keeps where the song's
+ * playhead was (`from`), since the clock that runs while it records is the take's, not the song's.
  */
 type Target =
   | { kind: 'take'; from: number }
   | { kind: 'layer'; trackId: string | null; from: number }
   | { kind: 'loop'; trackId: string | null; section: Section }
+  | { kind: 'beatbox'; trackId: string; key: string; section: Section }
   | { kind: 'punch'; trackId: string; range: PunchRange };
 
 /** How long Play click goes on for before stopping by itself. */
@@ -125,6 +128,11 @@ export interface Transport {
   recordTake(): Promise<void>;
   /** Records a layer from the playhead, or pass after pass over `loop`. */
   recordLayer(trackId: string | null, loop?: Section | null): Promise<void>;
+  /** Records beatboxing over `loop`, pass after pass, for the beat `key` of the Drums track `trackId` (src/core/beatbox.ts). */
+  recordBeatbox(trackId: string, key: string, loop: Section): Promise<void>;
+  /** The last beatbox recorded, once it's a take, until the Drums panel has used it or let it go. */
+  beatboxed: BeatboxRecording | null;
+  clearBeatboxed(): void;
   /** Records over `range` of a track to replace that stretch, starting a little before it and stopping just after. */
   recordPunch(trackId: string, range: PunchRange): Promise<void>;
   stop(): Promise<void>;
@@ -165,6 +173,7 @@ export function useTransport(args: {
   const [mono, setMono] = useState(false);
   const [comparing, setComparing] = useState<Comparing | null>(null);
   const [marksMade, setMarksMade] = useState(0);
+  const [beatboxed, setBeatboxed] = useState<BeatboxRecording | null>(null);
   // Run times of the moments marked while recording, for the take(s) the recording becomes.
   const pendingMarks = useRef<number[]>([]);
 
@@ -288,6 +297,15 @@ export function useTransport(args: {
     if (!s || !st) throw new Error('The song is closed.');
     const now = new Date();
     if (t.kind === 'loop') return finishLoop(result, t, marked);
+    if (t.kind === 'beatbox') {
+      // The whole recording is one take: what's heard in it is worked out from where the loop's first pass starts in it.
+      const take = await st.library.importRecording(s.id, result.path, result.duration, nextBeatboxName(s), now);
+      apply((cur) => addTake(cur, take, now), { now: true, history: false });
+      const performedAt = result.firstSampleAt - recordingDelay(result, set);
+      const bars = Math.max(1, Math.round(loopLength(t.section) / gridOf(s).bar));
+      setBeatboxed({ takeId: take.id, trackId: t.trackId, key: t.key, origin: t.section.start - performedAt, duration: result.duration, bars });
+      return;
+    }
     const imported = await st.library.importRecording(s.id, await louderRecording(result.path, result.duration), result.duration, nextTakeName(s), now);
     // A mark is about what was being sung when it was tapped, which reached the file an input delay later.
     const marks = marksInFile(marked, result.firstSampleAt - result.inputLatency, result.duration).map((at) => newMark(at, now));
@@ -408,7 +426,7 @@ export function useTransport(args: {
         deactivateKeepAwake('recording');
         if (t?.kind === 'layer' || t?.kind === 'take') setPosition(t.from);
         else if (t?.kind === 'punch') setPosition(t.range.start);
-        else if (t?.kind === 'loop') setPosition(t.section.start);
+        else if (t?.kind === 'loop' || t?.kind === 'beatbox') setPosition(t.section.start);
         else if (what?.kind === 'song') setPosition(Math.max(0, what.loop ? loopTime(p, what.loop).time : p));
         if (result) await settle(result, t, marked);
       } catch (e) {
@@ -572,8 +590,9 @@ export function useTransport(args: {
     }
   }), [begin, engine, ensureMicrophone, halt, load, speedFor]);
 
-  const recordLayer = useCallback(
-    (trackId: string | null, loop?: Section | null) => begin(async (gone) => {
+  /** A layer from the playhead, pass after pass over `loop`, or a beatbox (`beatbox`, with `loop`) for a Drums track's beat. */
+  const recordOver = useCallback(
+    (trackId: string | null, loop: Section | null, beatbox: { trackId: string; key: string } | null) => begin(async (gone) => {
       const { settings: set } = latest.current;
       if (!engine || !latest.current.song) return setMessage(NO_ENGINE);
       try {
@@ -589,9 +608,11 @@ export function useTransport(args: {
         const sound = soundOf(s);
         await load(schedule, sound.mix, sound.songReverb, sound.wholeMix);
         if (gone()) return;
+        if (beatbox && !(loop && loopLength(loop) > 0)) return;
         if (loop && loopLength(loop) > 0) {
           const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), loop, countInBars: set.countInBars, metronome: set.metronome });
-          target.current = { kind: 'loop', trackId, section: loop };
+          target.current = beatbox ? { kind: 'beatbox', ...beatbox, section: loop } : { kind: 'loop', trackId, section: loop };
+          if (beatbox) setBeatboxed(null);
           playing.current = { kind: 'song', loop };
           pendingMarks.current = [];
           await engine.setClickVolume(set.clickVolume);
@@ -601,7 +622,8 @@ export function useTransport(args: {
           await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId ?? '');
           if (gone()) return void (await halt());
           void activateKeepAwakeAsync('recording');
-          setRecordingTrack(trackId ?? 'new');
+          // A beatbox goes on no track: it's a take the Drums track's beat is made from.
+          setRecordingTrack(beatbox ? null : (trackId ?? 'new'));
           setLooping(loop);
           setPass(0);
           setLoud(false);
@@ -639,6 +661,8 @@ export function useTransport(args: {
     }),
     [begin, engine, ensureMicrophone, halt, load, speedFor],
   );
+  const recordLayer = useCallback((trackId: string | null, loop?: Section | null) => recordOver(trackId, loop ?? null, null), [recordOver]);
+  const recordBeatbox = useCallback((trackId: string, key: string, loop: Section) => recordOver(null, loop, { trackId, key }), [recordOver]);
 
   const recordPunch = useCallback(
     (trackId: string, range: PunchRange) => begin(async (gone) => {
@@ -964,6 +988,9 @@ export function useTransport(args: {
     playClick,
     recordTake,
     recordLayer,
+    recordBeatbox,
+    beatboxed,
+    clearBeatboxed: () => setBeatboxed(null),
     recordPunch,
     stop,
     leave: async () => {
