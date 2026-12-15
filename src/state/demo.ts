@@ -241,6 +241,19 @@ export function demoCover(now: Date): Song {
   };
 }
 
+/** A song with no singing, so the web preview shows the Instrumental switch, badge and chord-only lyrics (`Song.instrumental`). */
+export function demoInstrumental(now: Date): Song {
+  const then = new Date(now.getTime() - 9 * 24 * 60 * 60 * 1000);
+  return {
+    ...newSong('Porch Swing Waltz', then),
+    instrumental: true,
+    status: 'writing',
+    key: 'D',
+    bpm: 84,
+    lyrics: ['[Intro]', '[D] [A] [Bm] [G]', '[Verse]', '[D] [A] [G] [A]'].join('\n'),
+  };
+}
+
 /** A setlist with both songs in it. */
 export function demoSetlist(now: Date, songIds: string[]): Setlist {
   return { ...newSetlist('Friday at the cafe', now), songIds, notes: 'The set ran long. Cut a song next time.' };

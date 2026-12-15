@@ -39,6 +39,7 @@ const KIND_FILTERS: { value: KindFilter; label: string }[] = [
   { value: 'all', label: 'All songs' },
   { value: 'original', label: 'Originals' },
   { value: 'cover', label: 'Covers' },
+  { value: 'instrumental', label: 'Instrumentals' },
 ];
 
 const SORT_LABEL: Record<SongSort, string> = { edited: 'Sort by last edited', title: 'Sort by title', status: 'Sort by status' };
@@ -79,9 +80,13 @@ export function Songs() {
   const listWidth = useContentMax(roomy ? 880 : COLUMN.list);
   const barWidth = useContentMax(COLUMN.list);
 
-  // The Originals and Covers choice is offered once there's a cover; with none, it would only ever show everything.
+  // The choice is offered once there's a cover or an instrumental; with neither, it would only ever show everything.
+  // Covers and Instrumentals are listed only while there's one, and a choice with none left falls back to All songs.
   const anyCover = songs.some((s) => s.kind === 'cover');
-  const kindShown = anyCover ? kind : 'all';
+  const anyInstrumental = songs.some((s) => s.instrumental);
+  const kindOptions = KIND_FILTERS.filter((o) => (o.value === 'cover' ? anyCover : o.value === 'instrumental' ? anyInstrumental : true));
+  const kindOffered = anyCover || anyInstrumental;
+  const kindShown = kindOffered && kindOptions.some((o) => o.value === kind) ? kind : 'all';
   const shown = useMemo(
     () =>
       searchSongs(
@@ -192,7 +197,7 @@ export function Songs() {
             <BigTitle large>Songs</BigTitle>
             <SearchField value={query} onChangeText={setQuery} placeholder="Search titles and lyrics" label="Search songs" />
             {songs.length > 0 ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
-            {anyCover ? <Pills options={KIND_FILTERS} value={kind} onChange={setKind} /> : null}
+            {kindOffered ? <Pills options={kindOptions} value={kindShown} onChange={setKind} /> : null}
             {error || failed || player.message ? <Body style={{ color: c.danger }}>{error ?? failed ?? player.message}</Body> : null}
             <InboxCard reloadKey={inboxKey} />
             {unreadable > 0 ? (
@@ -250,7 +255,7 @@ export function Songs() {
             {carried ? <NowPlayingBar /> : null}
           </View>
         ) : null}
-        <View style={{ flexDirection: 'row', gap: space.md, maxWidth: barWidth, width: '100%', alignSelf: 'center' }}>
+        <View style={{ flexDirection: 'row', gap: space.sm, maxWidth: barWidth, width: '100%', alignSelf: 'center' }}>
           <BarButton title="New song" icon="square.and.pencil" fallback="✎" onPress={() => void start()} disabled={!storage || busy} style={{ flex: 1 }} />
           {canPickAudioFiles && storage?.inboxRoot ? <BarButton title="Import audio" onPress={() => void importAudio()} disabled={busy} style={{ flex: 1 }} /> : null}
           <BarButton title="Record an idea" record onPress={recordIdea} disabled={!storage} style={{ flex: 1.3 }} />
@@ -279,11 +284,13 @@ function BarButton({ title, icon, fallback, record, onPress, disabled, style }: 
       style={({ pressed }) => [
         {
           minHeight: Math.round(52 * wide),
-          borderRadius: radius.pill,
+          borderRadius: radius.lg,
+          paddingHorizontal: space.md,
+          paddingVertical: space.md,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: space.sm,
+          gap: space.sm - 2,
           backgroundColor: record ? c.ink : c.bg,
           borderWidth: record ? 0 : 2,
           borderColor: c.ink,
@@ -293,8 +300,8 @@ function BarButton({ title, icon, fallback, record, onPress, disabled, style }: 
         style,
       ]}
     >
-      {record ? <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={18} fallback={fallback} /> : null}
-      <Text style={{ color: record ? c.bg : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{title}</Text>
+      {record ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={16} fallback={fallback} /> : null}
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, color: record ? c.bg : c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{title}</Text>
     </Pressable>
   );
 }
@@ -353,6 +360,11 @@ function SongRow({
         {song.artist ? (
           <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small + 1, fontWeight: weight.medium }}>
             {song.artist}
+          </Text>
+        ) : null}
+        {song.instrumental ? (
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small + 1, fontWeight: weight.medium }}>
+            Instrumental
           </Text>
         ) : null}
         {shown ? (

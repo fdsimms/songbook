@@ -101,7 +101,7 @@ export const TOOLS: Tool[] = [
     async run({ library }) {
       const { songs, unreadable } = await library.listSongs({ repair: false });
       return {
-        songs: songs.map((s) => ({ id: s.id, title: s.title, status: s.status, kind: s.kind, artist: s.artist || undefined, tags: s.tags, takes: s.takeCount, tracks: s.trackCount, updatedAt: s.updatedAt, firstLine: s.firstLine })),
+        songs: songs.map((s) => ({ id: s.id, title: s.title, status: s.status, kind: s.kind, artist: s.artist || undefined, instrumental: s.instrumental || undefined, tags: s.tags, takes: s.takeCount, tracks: s.trackCount, updatedAt: s.updatedAt, firstLine: s.firstLine })),
         ...(unreadable > 0 ? { unreadable, note: `${unreadable} song files ${UNREADABLE}` } : {}),
       };
     },
@@ -116,6 +116,7 @@ export const TOOLS: Tool[] = [
       return {
         ...SCALAR_SONG(s),
         artist: s.artist,
+        instrumental: s.instrumental,
         originalKey: s.originalKey,
         beatsPerBar: s.beatsPerBar,
         notes: s.notes,
