@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contentMax, INSPECTOR_W, isRoomy, narrowTracks, sheetPlacement, songLayout, tracksChrome, WIDE_SCALE, wideScale } from '../../src/core/layout';
+import { contentMax, deskShowsSongReadout, INSPECTOR_W, isRoomy, narrowTracks, sheetPlacement, songLayout, tracksChrome, WIDE_SCALE, wideScale } from '../../src/core/layout';
 
 describe('songLayout', () => {
   it('keeps three tabs on a phone held upright', () => {
@@ -85,5 +85,21 @@ describe('sheetPlacement', () => {
   it('leaves the timeline its minimum in a short pane', () => {
     expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 380 }, true)).toEqual({ edge: 'bottom', size: 171 });
     expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 150 }, true).size).toBe(0);
+  });
+});
+
+describe('deskShowsSongReadout', () => {
+  it('shows the tempo, time and key while the transport, the readout and the buttons fit', () => {
+    expect(deskShowsSongReadout({ room: 1000, center: 500, actions: 400, songReadout: 140, showing: true })).toBe(true);
+    expect(deskShowsSongReadout({ room: 900, center: 500, actions: 400, songReadout: 140, showing: true })).toBe(true);
+  });
+
+  it('drops them when they would run into the buttons', () => {
+    expect(deskShowsSongReadout({ room: 899, center: 500, actions: 400, songReadout: 140, showing: true })).toBe(false);
+  });
+
+  it('gives the same answer while they are hidden, so the toolbar does not flicker between the two', () => {
+    expect(deskShowsSongReadout({ room: 899, center: 360, actions: 400, songReadout: 140, showing: false })).toBe(false);
+    expect(deskShowsSongReadout({ room: 900, center: 360, actions: 400, songReadout: 140, showing: false })).toBe(true);
   });
 });

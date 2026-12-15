@@ -34,6 +34,18 @@ export function songLayout(width: number, height: number): SongLayout {
   return { split: !slimBand && width >= WIDE_FROM, slimBand, lyricsBeside: slimBand && width >= LYRICS_BESIDE_FROM };
 }
 
+/**
+ * What the song toolbar of a roomy window has room for, measured in points (`DeskToolbar`). The right-hand buttons
+ * never give up room, so they can't run into the transport, and Back stays; what gives is the song's name, and then the
+ * readout's tempo, time signature and key (the lyrics sidebar and Song details show them too). `center` is the
+ * transport and readout as drawn now, `songReadout` the tempo, time and key cells' width when last drawn, so the answer
+ * is the same whether they're showing or not.
+ */
+export function deskShowsSongReadout(m: { room: number; center: number; actions: number; songReadout: number; showing: boolean }): boolean {
+  const full = m.showing ? m.center : m.center + m.songReadout;
+  return full + m.actions <= m.room;
+}
+
 /** How much larger text and the controls around it draw in a roomy window (an iPad, a Mac window). */
 export const WIDE_SCALE = 1.2;
 
