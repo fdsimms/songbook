@@ -6,7 +6,7 @@ import AVFoundation
 /// `nativeEffects` and `nativeWholeMix`), and `WidthKernel.process` runs its `widen` sample for
 /// sample, which is where it's tested. Change one, change the other.
 ///
-/// Built like `DeEsserUnit`, and made with `OwnUnits.make` (`AVAudioUnit.instantiate`) for the same reason.
+/// Built like `DeEsserUnit`, and made with `OwnUnits.make`.
 final class WidthUnit: AUAudioUnit {
   static let componentDescription = AudioComponentDescription(
     componentType: kAudioUnitType_Effect,
@@ -16,7 +16,7 @@ final class WidthUnit: AUAudioUnit {
     componentFlagsMask: 0
   )
 
-  static let registered: Void = {
+  private static let registered: Void = {
     AUAudioUnit.registerSubclass(WidthUnit.self, as: componentDescription, name: "Tinpan: Width", version: 1)
   }()
 

@@ -46,17 +46,6 @@ func tone(_ format: AVAudioFormat) -> AVAudioSourceNode {
   }
 }
 
-/// Makes the units the way the app does: `OwnUnits.prepare` off the main queue, then `make` on it.
-func prepared(tracks: Int) -> Double {
-  var done = false
-  let start = Date()
-  OwnUnits.prepare(tracks: tracks) { done = true }
-  while !done && Date().timeIntervalSince(start) < 60 {
-    RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
-  }
-  return Date().timeIntervalSince(start)
-}
-
 struct Case {
   let name: String
   let make: () -> AVAudioUnit
@@ -180,7 +169,6 @@ case .success(let level): print("control (Apple's delay, bypassed): level \(Stri
 case .failure(let error): print("control failed: \(error)")
 }
 for c in cases {
-  _ = prepared(tracks: 1)
   let unit = c.make()
   c.set(unit, false)
   print("direct \(c.name) off: \(direct(unit.auAudioUnit, rate: 48000))")
@@ -189,44 +177,26 @@ for c in cases {
   print("direct \(c.name) on, in place:  \(direct(unit.auAudioUnit, rate: 48000, inPlace: true))")
 }
 
-let made = prepared(tracks: 2)
-print(String(format: "OwnUnits.prepare for two tracks took %.2f s", made))
-
 for rate in [48000.0, 44100.0] {
   for c in cases {
     for on in [true, false] {
-      for how in ["app", "sync"] {
-        let unit: AVAudioUnit
-        if how == "app" {
-          _ = prepared(tracks: 1)
-          unit = c.make()
-        } else {
-          _ = DeEsserUnit.registered; _ = WidthUnit.registered; _ = SaturationUnit.registered; _ = ModulationUnit.registered
-          let d: AudioComponentDescription
-          switch c.name {
-          case "de-esser": d = DeEsserUnit.componentDescription
-          case "width", "mono": d = WidthUnit.componentDescription
-          case "saturation": d = SaturationUnit.componentDescription
-          default: d = ModulationUnit.componentDescription
-          }
-          unit = AVAudioUnitEffect(audioComponentDescription: d)
-          if d.componentSubType == ModulationUnit.componentDescription.componentSubType {
-            let kind: ModulationUnit.Kind = ["chorus": .chorus, "doubler": .doubler, "tremolo": .tremolo, "phaser": .phaser][c.name]!
-            unit.auAudioUnit.parameterTree?.parameter(withAddress: ModulationUnit.Param.kind.rawValue)?.value = AUValue(kind.rawValue)
-          }
-        }
-        let own = unit.auAudioUnit is DeEsserUnit || unit.auAudioUnit is WidthUnit || unit.auAudioUnit is SaturationUnit || unit.auAudioUnit is ModulationUnit
-        let result = render(unit, rate: rate) { c.set($0, on) }
-        let label = "\(Int(rate)) \(c.name) \(on ? "on " : "off") made \(how) (\(own ? "own class" : String(describing: type(of: unit.auAudioUnit))))"
-        switch result {
-        case .success(let level):
-          let heard = level.isFinite && level > 0.01
-          print("\(heard ? "ok  " : "FAIL") \(label): level \(String(format: "%.4f", level)); \(lastInfo)")
-          if !heard && how == "app" { failed = true }
-        case .failure(let error):
-          print("FAIL \(label): \(error)")
-          if how == "app" { failed = true }
-        }
+      let unit = c.make()
+      let au = unit.auAudioUnit
+      let own = au is DeEsserUnit || au is WidthUnit || au is SaturationUnit || au is ModulationUnit
+      let label = "\(Int(rate)) \(c.name) \(on ? "on " : "off")"
+      guard own else {
+        print("FAIL \(label): made as \(type(of: au)), not the app's own class")
+        failed = true
+        continue
+      }
+      switch render(unit, rate: rate, setUp: { c.set($0, on) }) {
+      case .success(let level):
+        let heard = level.isFinite && level > 0.01
+        print("\(heard ? "ok  " : "FAIL") \(label): level \(String(format: "%.4f", level)); \(lastInfo)")
+        if !heard { failed = true }
+      case .failure(let error):
+        print("FAIL \(label): \(error)")
+        failed = true
       }
     }
   }
