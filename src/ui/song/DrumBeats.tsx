@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTextScale } from '../AppFont';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import {
@@ -13,6 +13,7 @@ import {
   drumBars,
   drumsRefusal,
   editBeat,
+  playingStep,
   rowOf,
   starterOf,
   stepGroups,
@@ -56,15 +57,10 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   const [width, setWidth] = useState(0);
   const [swing, setSwing] = useState<number | null>(null);
   const drums = track.drums;
-  if (!drums) return null;
-
   const key = section === OTHER_BARS || song.sections.some((s) => s.id === section) ? section : OTHER_BARS;
   const names = [...song.sections.map((s) => ({ value: s.id, title: s.name })), { value: OTHER_BARS, title: song.sections.length > 0 ? 'Bars outside parts' : 'Every bar' }];
   const name = names.find((n) => n.value === key)!.title;
-  const beat = beatFor(drums, key);
   const showing = part;
-  const noFill = showing === 'fill' && !beat.fill;
-  const steps = showing === 'fill' ? (beat.fill ?? beat.steps) : beat.steps;
   const n = stepsPerBar(song);
   // The grid groups its steps by beat, or by the song's groups of beats (the two threes of 6/8).
   const groups = stepGroups(song);
@@ -84,13 +80,31 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   const shownBeats = lastGroup - firstGroup;
   const cellW = width > 0 ? Math.max(12, (room - (shownBeats - 1) * BEAT_GAP - (shown - shownBeats) * GAP) / shown) : 0;
 
+  // The step the playhead is on, while the song or a recording runs (not a take playing on its own).
+  const running = transport.mode !== 'stopped';
+  const now = drums && running && transport.playingTakeId === null ? playingStep(song, drums, key, transport.position) : null;
+  // Only on the grid being shown: the main beat's marker waits while the fill plays, and the other way round.
+  const marker = now && now.fill === (showing === 'fill') ? now.step : null;
+  const markerPage = now ? Math.floor(starts.findIndex((st, i) => now.step >= st && now.step < starts[i + 1]) / pageGroups) : null;
+  // The grid turns to the page the playhead is on, until the person picks a page themselves; the next Play follows again.
+  const following = useRef(true);
+  useEffect(() => {
+    if (!running) following.current = true;
+  }, [running]);
+  useEffect(() => {
+    if (markerPage !== null && following.current) setPage(markerPage);
+  }, [markerPage]);
+  if (!drums) return null;
+
+  const beat = beatFor(drums, key);
+  const noFill = showing === 'fill' && !beat.fill;
+  const steps = showing === 'fill' ? (beat.fill ?? beat.steps) : beat.steps;
   const edit = (fn: (b: DrumBeat) => DrumBeat) => change((s) => editBeat(s, track.id, key, fn, new Date()), { now: true });
   const editSteps = (fn: (steps: typeof beat.steps) => typeof beat.steps) =>
     edit((b) => (showing === 'fill' && b.fill ? { ...b, fill: fn(b.fill) } : { ...b, steps: fn(b.steps) }));
 
   const sectionOf = song.sections.find((s) => s.id === key) ?? null;
   const playFrom = sectionOf ? sectionOf.start : (drumBars(song).find((b) => b.beat === OTHER_BARS)?.start ?? 0);
-  const running = transport.mode !== 'stopped';
   const refusal = drumsRefusal(song) ?? drumsUnavailable();
   const shownSwing = swing ?? beat.swing;
 
@@ -152,7 +166,11 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
       {pages > 1 ? (
         <View style={{ flexDirection: 'row', gap: space.xs }}>
           {Array.from({ length: pages }, (_, p) => (
-            <PageButton key={p} first={p * pageGroups} last={Math.min(beats, p * pageGroups + pageGroups)} starts={starts} steps={steps} on={p === shownPage} color={color} onPress={() => setPage(p)} />
+            <PageButton key={p} first={p * pageGroups} last={Math.min(beats, p * pageGroups + pageGroups)} starts={starts} steps={steps} on={p === shownPage} color={color} onPress={() => {
+                if (running) following.current = false;
+                setPage(p);
+              }}
+            />
           ))}
         </View>
       ) : null}
@@ -173,6 +191,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
                 cellH={pages > 1 ? 34 : 28}
                 color={color}
                 disabled={disabled}
+                marker={marker}
                 onTap={(s) => editSteps((st) => cycleStep(st, sound, s, n))}
               />
             ))
@@ -286,6 +305,7 @@ function StepRow({
   cellH,
   color,
   disabled,
+  marker,
   onTap,
 }: {
   labelW: number;
@@ -299,6 +319,8 @@ function StepRow({
   cellH: number;
   color: string;
   disabled: boolean;
+  /** The step the playhead is on, or null. Drawn as an outline down every row. */
+  marker: number | null;
   onTap: (step: number) => void;
 }) {
   const c = useColors();
@@ -328,8 +350,8 @@ function StepRow({
               marginLeft: i === 0 ? 0 : starts.includes(s) ? BEAT_GAP : GAP,
               borderRadius: cellW > 20 ? radius.sm - 2 : 4,
               backgroundColor: v === 2 ? color : v === 1 ? `${color}80` : c.fill,
-              borderWidth: v === 0 && starts.includes(s) ? 1 : 0,
-              borderColor: c.border,
+              borderWidth: s === marker ? 2 : v === 0 && starts.includes(s) ? 1 : 0,
+              borderColor: s === marker ? c.ink : c.border,
             }}
           />
         );

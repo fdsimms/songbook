@@ -20,10 +20,12 @@ import {
   newDrumTrack,
   parseDrums,
   placeDrums,
+  playingStep,
   renderDrums,
   rowOf,
   starterOf,
   stepGroups,
+  untilNextStep,
   stepsPerBar,
   withFill,
   withoutUnusedDrums,
@@ -168,6 +170,50 @@ describe('drumHits', () => {
   it('lets a section without a beat of its own play the other bars', () => {
     const { track } = withDrums(song());
     expect(beatFor(track.drums!, 'chorus')).toBe(track.drums!.beats[OTHER_BARS]);
+  });
+});
+
+describe('playingStep', () => {
+  function sectioned() {
+    let { s, track } = withDrums(withRecording(song(), 3 * BAR));
+    s = { ...s, sections: [{ id: 'v', name: 'Verse', start: 0, end: 2 * BAR }] };
+    s = editBeat(s, track.id, 'v', (b) => ({ ...b, fill: { tom: [1] } }), NOW);
+    return { s, drums: s.tracks.find((t) => t.id === track.id)!.drums! };
+  }
+
+  it('names the step the playhead is on, in a bar of that beat', () => {
+    const { s, drums } = sectioned();
+    expect(playingStep(s, drums, 'v', 0)).toEqual({ step: 0, fill: false });
+    expect(playingStep(s, drums, 'v', 0.3)).toEqual({ step: 2, fill: false });
+    expect(playingStep(s, drums, 'v', BAR - 0.01)).toEqual({ step: 15, fill: false });
+    expect(playingStep(s, drums, 'v', 2 * BAR - 0.01)).toEqual({ step: 15, fill: true });
+  });
+
+  it("is null in another beat's bars and outside the song", () => {
+    const { s, drums } = sectioned();
+    expect(playingStep(s, drums, 'v', 2 * BAR + 0.1)).toBeNull();
+    expect(playingStep(s, drums, OTHER_BARS, 0.1)).toBeNull();
+    expect(playingStep(s, drums, OTHER_BARS, 2 * BAR + 0.1)).toEqual({ step: 0, fill: false });
+    expect(playingStep(s, drums, 'v', 99 * BAR)).toBeNull();
+    expect(playingStep(s, drums, 'v', -1)).toBeNull();
+  });
+
+  it('waits for a swung step to start late', () => {
+    let { s, track } = withDrums(withRecording(song(), BAR));
+    s = editBeat(s, track.id, OTHER_BARS, (b) => ({ ...b, swing: 0.4 }), NOW);
+    const drums = s.tracks.find((t) => t.id === track.id)!.drums!;
+    // The second step is due at 0.125 s, swung to 0.175 s.
+    expect(playingStep(s, drums, OTHER_BARS, 0.15)).toEqual({ step: 0, fill: false });
+    expect(playingStep(s, drums, OTHER_BARS, 0.18)).toEqual({ step: 1, fill: false });
+  });
+});
+
+describe('untilNextStep', () => {
+  it('counts to the next 16th, and none when on one', () => {
+    expect(untilNextStep(song(), 0)).toBe(0);
+    expect(untilNextStep(song(), 0.125)).toBe(0);
+    expect(untilNextStep(song(), 0.13)).toBeCloseTo(0.12, 9);
+    expect(untilNextStep(song(), BAR - 0.01)).toBeCloseTo(0.01, 9);
   });
 });
 
