@@ -1080,6 +1080,7 @@ export function LayersPane({
 
       {split ? null : <LayerTransport
         song={song}
+        change={change}
         transport={transport}
         bottom={insets.bottom}
         armedName={armedTrack ? armedTrack.name : 'a new track'}
