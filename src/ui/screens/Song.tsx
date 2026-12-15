@@ -35,6 +35,7 @@ import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { SongLyricsFont } from '../AppFont';
 import { space, SongColorContext, useColors, useSongLayout, useTracksChrome } from '../theme';
 import { SongUndoContext } from '../song/SongUndo';
+import { UndoToast } from '../song/UndoToast';
 import { openSpotlight } from '../Spotlight';
 import type { SongTarget } from '../../core/songSearch';
 
@@ -54,7 +55,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   const { split, slimBand, lyricsBeside } = useSongLayout();
   const chrome = useTracksChrome();
   const { storage, settings, updateSettings, refresh } = useApp();
-  const { song, missing, saveError, change, undo, redo, canUndo, canRedo, flush, reload } = useSong(id);
+  const { song, missing, saveError, change, undo, redo, canUndo, canRedo, lastStep, flush, reload } = useSong(id);
   const focused = useIsFocused();
   // Coming back from the performance view shows what was added to To work on there.
   const wasFocused = useRef(focused);
@@ -226,6 +227,8 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
 
   // A recording's message first; a save that keeps failing stays up until a save succeeds.
   const notice = transport.message ?? saveError;
+  // Above the transport: the bar under the tabs on a phone, the status bar in a roomy window.
+  const undoToast = <UndoToast step={lastStep} bottom={insets.bottom + (split ? 56 : 176)} disabled={busy} onUndo={undo} onRedo={redo} />;
   const message = notice ? <Notice text={notice} onDismiss={transport.message ? transport.clearMessage : undefined} style={{ marginHorizontal: space.lg, marginTop: space.sm }} /> : null;
 
   const practice = (
@@ -324,6 +327,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
               }}
             />
           </View>
+          {undoToast}
         </View>
       </SongLyricsFont>
       </SongColorContext.Provider>
@@ -377,6 +381,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
             }}
           />
         ) : null}
+        {undoToast}
       </View>
     </SongLyricsFont>
       </SongColorContext.Provider>
