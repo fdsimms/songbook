@@ -171,88 +171,6 @@ func direct(_ au: AUAudioUnit, rate: Double, inPlace: Bool = false) -> String {
   return "status \(status), pulls \(pulls), level \(String(format: "%.4f", level))"
 }
 
-/// A pass-through unit built like the app's, pulling its input in one of several ways (`probeVariant`),
-/// to find which the engine accepts.
-var probeVariant = 0
-final class ProbeUnit: AUAudioUnit {
-  static let description = AudioComponentDescription(componentType: kAudioUnitType_Effect, componentSubType: PluginHost.code("prob"), componentManufacturer: PluginHost.code("Tinp"), componentFlags: 0, componentFlagsMask: 0)
-  static let registered: Void = { AUAudioUnit.registerSubclass(ProbeUnit.self, as: description, name: "Tinpan: Probe", version: 1) }()
-  let pulled = PulledInput()
-  private var inputBus: AUAudioUnitBus
-  private var outputBus: AUAudioUnitBus
-  private var inputs: AUAudioUnitBusArray!
-  private var outputs: AUAudioUnitBusArray!
-  var status: Int32 = 0
-  override init(componentDescription: AudioComponentDescription, options: AudioComponentInstantiationOptions = []) throws {
-    let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
-    inputBus = try AUAudioUnitBus(format: format)
-    outputBus = try AUAudioUnitBus(format: format)
-    try super.init(componentDescription: componentDescription, options: options)
-    inputs = AUAudioUnitBusArray(audioUnit: self, busType: .input, busses: [inputBus])
-    outputs = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [outputBus])
-    maximumFramesToRender = 4096
-  }
-  override var inputBusses: AUAudioUnitBusArray { inputs }
-  override var outputBusses: AUAudioUnitBusArray { outputs }
-  override var canProcessInPlace: Bool { true }
-  override func allocateRenderResources() throws {
-    try super.allocateRenderResources()
-    pulled.allocate(format: inputBus.format, frames: maximumFramesToRender)
-  }
-  override func deallocateRenderResources() {
-    pulled.release()
-    super.deallocateRenderResources()
-  }
-  override var internalRenderBlock: AUInternalRenderBlock {
-    let pulled = self.pulled
-    let variant = probeVariant
-    return { [unowned self] actionFlags, timestamp, frames, _, outputData, _, pullInput in
-      guard let pull = pullInput, let input = pulled.prepare(frames: frames) else { return kAudioUnitErr_NoConnection }
-      var status: OSStatus
-      switch variant {
-      case 1:
-        // the render's own flags passed on
-        status = pull(actionFlags, timestamp, frames, 0, input)
-      case 2:
-        // the host's output buffers pulled into directly
-        var flags = AudioUnitRenderActionFlags()
-        status = pull(&flags, timestamp, frames, 0, outputData)
-        self.status = status
-        return status
-      case 3:
-        // our buffers, data left for upstream to supply
-        let list = UnsafeMutableAudioBufferListPointer(input)
-        for i in 0..<list.count { list[i].mData = nil }
-        var flags = AudioUnitRenderActionFlags()
-        status = pull(&flags, timestamp, frames, 0, input)
-      case 4:
-        // a copy of the timestamp, with only the sample time
-        var flags = AudioUnitRenderActionFlags()
-        var ts = AudioTimeStamp()
-        ts.mSampleTime = timestamp.pointee.mSampleTime
-        ts.mFlags = .sampleTimeValid
-        status = pull(&flags, &ts, frames, 0, input)
-      default:
-        var flags = AudioUnitRenderActionFlags()
-        status = pull(&flags, timestamp, frames, 0, input)
-      }
-      self.status = status
-      if status != noErr { return status }
-      let from = UnsafeMutableAudioBufferListPointer(input)
-      let to = UnsafeMutableAudioBufferListPointer(outputData)
-      for i in 0..<min(from.count, to.count) {
-        if to[i].mData == nil {
-          to[i].mData = from[i].mData
-          to[i].mDataByteSize = from[i].mDataByteSize
-        } else if to[i].mData != from[i].mData, let f = from[i].mData {
-          to[i].mData!.copyMemory(from: f, byteCount: Int(frames) * 4)
-        }
-      }
-      return noErr
-    }
-  }
-}
-
 var failed = false
 
 // Control: the same graph with Apple's delay (bypassed) where a unit goes, so a failure below is the unit's.
@@ -260,18 +178,6 @@ switch render(AVAudioUnitDelay(), rate: 48000, setUp: { ($0 as! AVAudioUnitDelay
 case .success(let level): print("control (Apple's delay, bypassed): level \(String(format: "%.4f", level))")
 case .failure(let error): print("control failed: \(error)")
 }
-_ = ProbeUnit.registered
-for variant in 0...4 {
-  probeVariant = variant
-  let unit = AVAudioUnitEffect(audioComponentDescription: ProbeUnit.description)
-  let result = render(unit, rate: 48000) { _ in }
-  let status = (unit.auAudioUnit as? ProbeUnit)?.status ?? 99
-  switch result {
-  case .success(let level): print("probe \(variant): level \(String(format: "%.4f", level)), last pull \(status); \(lastInfo)")
-  case .failure(let error): print("probe \(variant): failed \(error)")
-  }
-}
-
 for c in cases {
   _ = prepared(tracks: 1)
   let unit = c.make()
