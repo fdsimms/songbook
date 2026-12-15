@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { prettyAccidentals } from '../../core/chords';
 import { HARMONY_CHOICES, HARMONY_SCALES, harmonyHint, harmonyKeyLine, harmonyRefusal, songHasKey, type HarmonySettings } from '../../core/harmony';
 import { TUNE_KEYS, TUNE_SCALE_LABEL } from '../../core/tune';
 import type { Song, Take } from '../../core/types';
@@ -53,18 +52,18 @@ export function HarmonyForm({
       />
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
-          <Body style={{ flexShrink: 1 }}>{prettyAccidentals(harmonyKeyLine(s, song.key))}</Body>
+          <Body style={{ flexShrink: 1 }}>{harmonyKeyLine(s, song.key)}</Body>
           <Button title={keyOpen ? 'Done' : 'Change key'} small onPress={() => setKeyOpen(!keyOpen)} />
         </View>
         {!songHasKey(song.key) ? <Body soft>The song has no key set. Pick the key it's in.</Body> : null}
         {keyOpen ? (
           <>
-            <Chips options={TUNE_KEYS.map((k, i) => ({ value: i, title: prettyAccidentals(k) }))} value={s.tonic} onPick={(tonic) => onChange({ ...s, tonic })} label={(k) => `Key of ${k}`} />
+            <Chips options={TUNE_KEYS.map((k, i) => ({ value: i, title: k }))} value={s.tonic} onPick={(tonic) => onChange({ ...s, tonic })} label={(k) => `Key of ${k}`} />
             <Chips options={HARMONY_SCALES.map((v) => ({ value: v, title: TUNE_SCALE_LABEL[v] }))} value={s.scale} onPick={(scale) => onChange({ ...s, scale })} label={(l) => l} />
           </>
         ) : null}
       </View>
-      <Body soft>{prettyAccidentals(harmonyHint(s))}</Body>
+      <Body soft>{harmonyHint(s)}</Body>
       {refusal ? <Body soft>{refusal}</Body> : null}
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { capoOf, prettyAccidentals } from '../../core/chords';
+import { capoOf } from '../../core/chords';
 import { isCover } from '../../core/cover';
 import { COLUMN } from '../../core/layout';
 import { editSong, isUntouched, UNTITLED } from '../../core/song';
@@ -176,7 +176,7 @@ export function SongSummary({ song }: { song: Song }) {
   const open = useContext(SongDetailsContext);
   const key = song.key.trim();
   const badges: { label: string; at: DetailsAt }[] = [];
-  if (key) badges.push({ label: `Key of ${prettyAccidentals(key)}`, at: 'key' });
+  if (key) badges.push({ label: `Key of ${key}`, at: 'key' });
   if (capoOf(song.capo) > 0) badges.push({ label: `Capo ${capoOf(song.capo)}`, at: 'capo' });
   if (song.bpm) badges.push({ label: `${song.bpm} BPM`, at: 'tempo' });
   badges.push({ label: `${signatureLabel(song)} time`, at: 'signature' });

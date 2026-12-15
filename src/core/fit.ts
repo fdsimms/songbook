@@ -1,4 +1,4 @@
-import { isMinorKey, keyTonic, prettyAccidentals } from './chords';
+import { isMinorKey, keyTonic } from './chords';
 import type { KeyGuess, TempoGuess } from './detect';
 import { sameStretch } from './reverse';
 import { replaceClip } from './song';
@@ -129,12 +129,12 @@ function sharedMajor(key: string): number | null {
 /** What was heard of the clip's key, for under Shift by, and the shift that would put it in the song's key (null for none to offer). */
 export function heardKeyLine(heard: KeyGuess | { reason: string }, songKey: string): { text: string; shift: number | null } {
   if ('reason' in heard) return { text: heard.reason, shift: null };
-  const key = prettyAccidentals(heard.key);
+  const key = heard.key;
   const about = heard.sure === 'sure' ? '' : 'about ';
   const shift = keyShift(heard.key, songKey);
   if (shift === null) return { text: `Heard ${about}${key} in this clip.`, shift: null };
   if (shift === 0) return { text: `Heard ${about}${key} in this clip, the song's key.`, shift: null };
-  return { text: `Heard ${about}${key} in this clip. The song is in ${prettyAccidentals(songKey.trim())}: ${shiftLabel(shift).toLowerCase()}.`, shift };
+  return { text: `Heard ${about}${key} in this clip. The song is in ${songKey.trim()}: ${shiftLabel(shift).toLowerCase()}.`, shift };
 }
 
 export function fittedTakeName(source: Pick<Take, 'name'>): string {

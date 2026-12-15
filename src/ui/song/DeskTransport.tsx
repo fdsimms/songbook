@@ -2,7 +2,6 @@ import type { SFSymbol } from 'expo-symbols';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { prettyAccidentals } from '../../core/chords';
 import { deskShowsSongReadout } from '../../core/layout';
 import { isCover } from '../../core/cover';
 import { UNTITLED } from '../../core/song';
@@ -288,7 +287,7 @@ export function DeskToolbar({
                   <Readout value={signatureLabel(song)} caption="Time" />
                 </>
               ) : null}
-              {song.key.trim() ? <Readout value={prettyAccidentals(song.key.trim())} caption="Key" /> : null}
+              {song.key.trim() ? <Readout value={song.key.trim()} caption="Key" /> : null}
             </View>
           ) : null}
         </View>

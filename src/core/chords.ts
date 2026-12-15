@@ -18,16 +18,6 @@ export function plainAccidentals(text: string): string {
   return text.replace(/♭/g, 'b').replace(/♯/g, '#');
 }
 
-/**
- * The reverse, for display only: a note or key with "b" and "#" written as "♭" and "♯" ("Bbm" as "B♭m",
- * "F# minor" as "F♯ minor"). Only a note letter A to G followed by the sign counts, and not when more
- * letters follow it but "m" ("Abstract" stays), so it is safe on a sentence that names a key. What is
- * stored and typed stays plain: this is never written back, and `plainAccidentals` undoes it.
- */
-export function prettyAccidentals(text: string): string {
-  return text.replace(/\b([A-G])([#b])(?=$|[^A-Za-z]|[mM])/g, (_, letter: string, sign: string) => letter + (sign === 'b' ? '♭' : '♯'));
-}
-
 export function isChord(text: string): boolean {
   return CHORD.test(plainAccidentals(text.trim()));
 }

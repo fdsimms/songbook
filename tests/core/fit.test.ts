@@ -103,7 +103,7 @@ describe('fit', () => {
 
   it('offers the shift heard only when there is one to make', () => {
     expect(heardKeyLine({ key: 'F', sure: 'sure', alsoCouldBe: null }, 'G')).toEqual({ text: 'Heard F in this clip. The song is in G: up 2 half steps.', shift: 2 });
-    expect(heardKeyLine({ key: 'Bb', sure: 'maybe', alsoCouldBe: 'Gm' }, 'A')).toEqual({ text: 'Heard about B♭ in this clip. The song is in A: down 1 half step.', shift: -1 });
+    expect(heardKeyLine({ key: 'Bb', sure: 'maybe', alsoCouldBe: 'Gm' }, 'A')).toEqual({ text: 'Heard about Bb in this clip. The song is in A: down 1 half step.', shift: -1 });
     expect(heardKeyLine({ key: 'Em', sure: 'sure', alsoCouldBe: null }, 'G')).toEqual({ text: "Heard Em in this clip, the song's key.", shift: null });
     expect(heardKeyLine({ key: 'F', sure: 'sure', alsoCouldBe: null }, '')).toEqual({ text: 'Heard F in this clip.', shift: null });
     expect(heardKeyLine({ reason: 'Too quiet.' }, 'G')).toEqual({ text: 'Too quiet.', shift: null });
