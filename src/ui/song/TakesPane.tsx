@@ -75,7 +75,7 @@ export function TakesPane({
   const { settings, updateSettings } = useApp();
   const [pane, setPane] = useState({ width: 0, height: 0 });
   // Takes has a panel only as the inspector at the right, which has no height to drag taller.
-  const dock = sheetPlacement(useWindowDimensions(), pane, settings.deskInspector, false);
+  const dock = sheetPlacement(useWindowDimensions(), pane, settings.deskInspector, settings.panelSize);
   const inspector = split && dock.edge === 'right';
   const [open, setOpen] = useState<string | null>(startOpen ?? null);
   // A take picked in Spotlight while the tab is already showing opens too.
@@ -442,7 +442,7 @@ export function TakesPane({
       )}
       </View>
       {openTake ? (
-        <PanelDock key={openTake.id} edge="right" extent={dock.size} usual={dock.size} most={dock.size} fixed tall={false} onTall={() => {}} onClose={() => setOpen(null)}>
+        <PanelDock key={openTake.id} edge="right" extent={dock.size} range={dock.range} fixed onResize={() => {}} onClose={() => setOpen(null)}>
           <TakeDetails
             song={song}
             take={openTake}
