@@ -29,14 +29,14 @@ import type { CleanSettings, HumAt, Song, Take, Track, TrackClean } from './type
 
 export const HISS_LABELS = ['Off', 'Light', 'Medium', 'Strong'];
 export const HISS_HINTS = [
-  'Hiss is left as it is.',
-  'Takes out a little. Breaths and soft consonants stay natural.',
+  '',
+  'Takes out a little.',
   'Takes out most hiss. Start here.',
-  'Takes out nearly all of it. Very quiet parts can sound a little watery.',
+  'Takes out nearly all. Quiet parts can sound watery.',
 ];
-export const HUM_OPTIONS: readonly (HumAt | null)[] = [null, 50, 60];
-export const humLabel = (hum: HumAt | null) => (hum ? `${hum} Hz` : 'Off');
-export const HUM_HINT = "Takes out the hum's note and the ones above it. 60 Hz is the hum in North America, 50 Hz in most other places.";
+/** The notes a hum is at: 60 Hz in North America, 50 Hz in most other places. */
+export const HUM_CHOICES: readonly HumAt[] = [50, 60];
+export const HUM_NOTE = '60 Hz in North America, 50 Hz in most other places.';
 
 const TOP_HISS = HISS_LABELS.length - 1;
 const hissStep = (v: number) => Math.min(TOP_HISS, Math.max(0, Math.round(v)));
@@ -62,9 +62,10 @@ export function cleansAnything(s: CleanSettings): boolean {
   return s.hiss > 0 || s.hum !== null;
 }
 
-/** What the found line says once the recording's quiet parts have been listened to. */
-export function foundHumText(found: HumAt | null): string {
-  return found ? `Found a ${found} Hz hum in the quiet parts.` : 'No hum found in the quiet parts.';
+/** The Hum row's line: the note being taken out, or what listening to the quiet parts found when none is. */
+export function humDetailText(hum: HumAt | null, found: HumAt | null | undefined): string {
+  if (hum) return hum === found ? `${hum} Hz, found in the quiet parts` : `${hum} Hz`;
+  return found === null ? 'No hum found in the quiet parts' : 'Off';
 }
 
 // ==== Hum ====

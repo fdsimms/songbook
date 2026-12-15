@@ -55,6 +55,20 @@ export function removeAlternate(song: Song, id: string, index: number, now: Date
 }
 
 /**
+ * Rewrites one version in place (by its place in `options`), for fixing a typo. Blank text changes
+ * nothing. A rewrite that comes out the same as the line itself or another version is that version
+ * twice, so it is dropped instead.
+ */
+export function editAlternate(song: Song, id: string, index: number, text: string, now: Date): Song {
+  const set = song.alternates?.find((a) => a.id === id);
+  const option = text.trim();
+  if (!set || !option || set.options[index] === undefined || set.options[index] === option) return song;
+  const duplicate = option === set.line || set.options.some((o, i) => i !== index && o === option);
+  const options = duplicate ? set.options.filter((_, i) => i !== index) : set.options.map((o, i) => (i === index ? option : o));
+  return touched(withAlternates(song, (song.alternates ?? []).map((a) => (a.id === id ? { ...a, options } : a))), now);
+}
+
+/**
  * Puts version `index` in the lyrics in place of line `lineIndex` (a line number in the lyrics), and
  * keeps the line it replaces as a version in its place.
  */

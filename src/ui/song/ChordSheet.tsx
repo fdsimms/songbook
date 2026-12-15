@@ -4,9 +4,10 @@ import { Pressable, Text, View, type HostInstance } from 'react-native';
 import { letteredSections, parseLine } from '../../core/chords';
 import { blockSections, lyricBlocks, lyricsAt } from '../../core/follow';
 import type { Section } from '../../core/types';
-import { lineStresses, lineSyllables, stressMarks } from '../../core/words';
+import { lineStresses, lineSyllables } from '../../core/words';
 import { Icon } from '../kit';
 import { lyricSize, radius, size, space, useColors, weight } from '../theme';
+import { StressDots } from './StressDots';
 
 /** What the chord sheet follows: the timeline time playing (null while stopped) and the song's sections. */
 export interface Follow {
@@ -153,7 +154,7 @@ export function ChordSheet({
       </View>
     );
     const count = syllables ? lineSyllables(raw) : 0;
-    const marks = stresses ? stressMarks(lineStresses(raw)) : '';
+    const marks = stresses ? lineStresses(raw) : [];
     const note = lineNote?.(raw, i) ?? null;
     const row = (
       <View style={{ gap: 2 }}>
@@ -164,11 +165,7 @@ export function ChordSheet({
             <Text style={{ width: 28, textAlign: 'right', color: c.inkFaint, fontSize: size.small, lineHeight: wordSize * 1.4, fontVariant: ['tabular-nums'] }}>{count}</Text>
           ) : null}
         </View>
-        {marks ? (
-          <Text accessibilityLabel={`Stresses: ${marks.replace(/●/g, 'strong ').replace(/○/g, 'weak ').replace(/·/g, 'unknown ').trim()}`} style={{ color: c.inkFaint, fontSize: size.tiny, letterSpacing: 2 }}>
-            {marks}
-          </Text>
-        ) : null}
+        {marks.length > 0 ? <StressDots stresses={marks} dot={7} /> : null}
       </View>
     );
     if (!onLine) return row;

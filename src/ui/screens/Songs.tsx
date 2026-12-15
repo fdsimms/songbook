@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { failureText } from '../../core/failure';
+import { lyricPreview } from '../../core/song';
 import { filterByKind, searchSongs, sortSongs, type KindFilter } from '../../core/search';
 import type { SongSort, SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
@@ -22,7 +23,7 @@ import { useJobs } from '../../state/jobs';
 import { songSource, useNowPlaying } from '../../state/nowPlaying';
 import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { initialOf, SongTile } from '../SongTile';
-import { STATUS_PLURAL, StatusBadge } from '../StatusBadge';
+import { CoverBadge, STATUS_PLURAL, StatusBadge } from '../StatusBadge';
 import { radius, size, space, useColors, useContentMax, useRoomy, useWideScale, weight } from '../theme';
 
 type Filter = 'all' | SongStatus;
@@ -306,7 +307,7 @@ function BarButton({ title, icon, fallback, record, onPress, disabled, style }: 
   );
 }
 
-/** One song: its tile in its color, its title, the first lyric line (or the line that matched the search), and where it's at. */
+/** One song: its tile in its color, its title, the start of its lyrics (or the line that matched the search), and where it's at. */
 function SongRow({
   song,
   line,
@@ -331,7 +332,7 @@ function SongRow({
   onPress: () => void;
 }) {
   const c = useColors();
-  const shown = line ?? song.firstLine;
+  const shown = line ?? lyricPreview(song.lyricLines);
   return (
     <Pressable
       onPress={onPress}
@@ -368,12 +369,15 @@ function SongRow({
           </Text>
         ) : null}
         {shown ? (
-          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small + 1 }}>
+          <Text numberOfLines={2} style={{ color: c.inkSoft, fontSize: size.small + 1 }}>
             {shown}
           </Text>
         ) : null}
       </View>
-      <StatusBadge status={song.status} />
+      <View style={{ alignItems: 'flex-end', gap: space.xs }}>
+        <StatusBadge status={song.status} />
+        {song.kind === 'cover' ? <CoverBadge /> : null}
+      </View>
       {song.latestTake && playable ? (
         <Pressable
           accessibilityRole="button"

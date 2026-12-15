@@ -100,7 +100,7 @@ async function check(
 ): Promise<MixCheckResult[] | string> {
   const engine = SongAudio!;
   const song = withoutReference(full);
-  if (songLength(song) <= 0) return 'There are no layers to check yet. Record one, or add a take to Layers.';
+  if (songLength(song) <= 0) return 'There are no tracks to check yet. Record one, or add a take to Layers.';
   const waiting = stillCleaning(song) ?? stillTuning(song);
   if (waiting) return waiting;
   const levels = await duckLevels(song, storage);

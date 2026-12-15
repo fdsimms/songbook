@@ -330,7 +330,7 @@ export function demoMixCheck(song: Song): MixCheckResult[] {
       : { flagged: false, text: 'Left and right are in balance.', fix: null },
     loudness: {
       flagged: true,
-      text: 'The limiter will work hard. Share mix at -14 LUFS takes off up to 6 dB at the loudest moments, which can sound squashed. Glue in Whole mix evens the mix out first.',
+      text: 'Share mix at -14 LUFS has to turn the loudest moments down by up to 6 dB, which can sound squashed. Turning on Glue in Whole mix evens the mix out first.',
       fix: { kind: 'wholeMix', label: 'Open Whole mix' },
     },
   };

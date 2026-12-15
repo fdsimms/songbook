@@ -133,8 +133,8 @@ export function TrackPanel({
           {/* A reference never goes into a mix, so it sends nothing to the song reverb. */}
           {track.reference ? null : <SendSlider track={track} edit={edit} to="reverb" room />}
           {cleanUp}
-          {elsewhere.length > 0 ? <Body soft>{`Also on, under Everything: ${listed(elsewhere)}.`}</Body> : null}
-          <Body soft>Everything has all the effects and their controls, changes over the song, groups and plugins.</Body>
+          {elsewhere.length > 0 ? <Body soft>{`Also on: ${listed(elsewhere)}.`}</Body> : null}
+          <Button title="Show all controls" small onPress={() => onView('everything')} />
         </>
       ) : (
         <>
