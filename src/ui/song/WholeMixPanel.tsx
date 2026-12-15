@@ -5,6 +5,7 @@ import { wholeMixOf, wholeMixSummary, type WholeMix } from '../../core/wholeMix'
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Card, Icon, PanelHeader } from '../kit';
+import { useTermHelp } from '../TermHelp';
 import { size, space, useColors, weight } from '../theme';
 import { SATURATION_HINT, StereoWidthEffect } from './Effects';
 import { Effect, Level, percent, strength, Toggle } from './EffectParts';
@@ -79,18 +80,20 @@ export function WholeMixPanel({
       const now = wholeMixOf(s);
       return editSong(s, { wholeMix: { ...now, [key]: { ...now[key], ...changes } } }, new Date());
     });
+  const help = useTermHelp('wholeMix');
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
-      <PanelHeader kind="Whole mix" onClose={onDone} />
+      <PanelHeader kind="Whole mix" mark={help.button} onClose={onDone} />
+      {help.panel}
       <Body soft>Effects on every track at once, after the song reverb and song echo. Share mix sets the loudness after these.</Body>
-      <Effect title="EQ" on={m.eq.on} onToggle={(on) => set('eq', { on })}>
+      <Effect title="EQ" help="eq" on={m.eq.on} onToggle={(on) => set('eq', { on })}>
         <EqControls eq={m.eq} onChange={(eq) => set('eq', eq)} spectrum={{ kind: 'mix', live: playing }} />
       </Effect>
-      <Effect title="Saturation" on={m.saturation.on} onToggle={(on) => set('saturation', { on })}>
+      <Effect title="Saturation" help="saturation" on={m.saturation.on} onToggle={(on) => set('saturation', { on })}>
         <Level label="Amount" value={m.saturation.amount} shown={percent} onDone={(amount) => set('saturation', { amount })} />
         <Body soft>{`${SATURATION_HINT} On the whole mix, a little is usually enough.`}</Body>
       </Effect>
-      <Effect title="Glue" on={m.glue.on} onToggle={(on) => set('glue', { on })}>
+      <Effect title="Glue" help="glue" on={m.glue.on} onToggle={(on) => set('glue', { on })}>
         <Level label="Amount" value={m.glue.amount} shown={strength} onDone={(amount) => set('glue', { amount })} />
         <Body soft>A gentle compressor on the whole song, so the parts move together. It's slow to act, so drums keep their punch.</Body>
       </Effect>
@@ -110,7 +113,7 @@ function HearInMono({ on, onToggle }: { on: boolean; onToggle: (on: boolean) => 
   const c = useColors();
   return (
     <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
-      <Toggle title="Hear in mono" on={on} onToggle={onToggle} strong />
+      <Toggle title="Hear in mono" help="hearInMono" on={on} onToggle={onToggle} strong />
       <Body soft>
         {on
           ? 'Playing in mono, the way one speaker plays it. Listen for anything that goes quiet or disappears.'

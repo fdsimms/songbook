@@ -43,6 +43,31 @@ export function drumsUnavailable(): string | null {
 
 const breather = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
+/**
+ * Renders `plan`, letting the screen draw between pieces, and moves the file into the song's drums.
+ * Null when `stopped` says so first. Also how a beatboxed beat is heard before it's kept
+ * (src/ui/song/BeatboxPanel.tsx): the file it makes is found again if the beat is then kept, and
+ * cleaned up with other unused drums if it isn't.
+ */
+export async function makeDrumsFile(storage: Storage, songId: string, plan: DrumPlan, stopped: () => boolean): Promise<string | null> {
+  const engine = SongAudio;
+  if (!engine) return null;
+  const render = renderDrums(plan.hits, plan.seconds, OUTPUT_RATE);
+  let step = render.next();
+  while (!step.done) {
+    if (stopped()) return null;
+    await breather();
+    step = render.next();
+  }
+  const temp = await engine.writeSamples(pcmToBase64(step.value), OUTPUT_RATE);
+  // Stopped while it was written (a recording started): the drums are made again once it ends.
+  if (stopped()) {
+    void storage.files.remove(temp).catch(() => undefined);
+    return null;
+  }
+  return storage.library.importDrums(songId, temp, plan.key);
+}
+
 export function useDrums(song: Song | null, change: Change, storage: Storage | null, busy: boolean): void {
   const latest = useRef(song);
   latest.current = song;
@@ -100,7 +125,7 @@ export function useDrums(song: Song | null, change: Change, storage: Storage | n
           if (!file) {
             setStatus(trackId, { making: true });
             job = beginJob({ kind: 'drums', songId: now.id, songTitle: now.title, takeId: null, target: track?.name ?? '', tab: 'layers', stoppable: false });
-            file = await make(now.id, plan);
+            file = await makeDrumsFile(storage, now.id, plan, () => stopped);
           }
           if (!file) {
             job?.cancel();
@@ -127,24 +152,6 @@ export function useDrums(song: Song | null, change: Change, storage: Storage | n
         }
       }
     }, SETTLE_MS);
-
-    /** Renders `plan`, letting the screen draw between pieces, and moves the file into the song. Null when stopped first. */
-    async function make(id: string, plan: DrumPlan): Promise<string | null> {
-      const render = renderDrums(plan.hits, plan.seconds, OUTPUT_RATE);
-      let step = render.next();
-      while (!step.done) {
-        if (stopped) return null;
-        await breather();
-        step = render.next();
-      }
-      const temp = await engine!.writeSamples(pcmToBase64(step.value), OUTPUT_RATE);
-      // Stopped while it was written (a recording started): the drums are made again once it ends.
-      if (stopped) {
-        void storage!.files.remove(temp).catch(() => undefined);
-        return null;
-      }
-      return storage!.library.importDrums(id, temp, plan.key);
-    }
 
     return () => {
       stopped = true;

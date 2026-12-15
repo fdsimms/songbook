@@ -116,6 +116,7 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: DEFAULT_APPEARANCE,
   trackPanel: 'simple',
   appleMusic: false,
+  walkthroughSeen: false,
 };
 
 /** The mix loudness, or what the old "Make the mix a usual loudness" switch (`levelMix`) comes to. */
@@ -161,6 +162,7 @@ export function parseSettings(text: string | null): Settings {
       appearance: parseAppearance(raw.appearance && typeof raw.appearance === 'object' ? (raw.appearance as unknown as Record<string, unknown>) : {}),
       trackPanel: raw.trackPanel === 'everything' ? 'everything' : DEFAULT_SETTINGS.trackPanel,
       appleMusic: typeof raw.appleMusic === 'boolean' ? raw.appleMusic : DEFAULT_SETTINGS.appleMusic,
+      walkthroughSeen: typeof raw.walkthroughSeen === 'boolean' ? raw.walkthroughSeen : DEFAULT_SETTINGS.walkthroughSeen,
     };
   } catch {
     return DEFAULT_SETTINGS;

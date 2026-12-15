@@ -1,0 +1,52 @@
+import React, { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { TERM_HELP, type TermId } from '../core/termHelp';
+import { Icon, tap } from './kit';
+import { radius, size, space, useColors } from './theme';
+
+/**
+ * How an audio term says it has an explanation, and where the explanation opens. The mark is a small
+ * round "i" right after the term; a tap opens the explanation in place, as a note under the term's
+ * row, and a second tap shuts it. The wording is in src/core/termHelp.ts.
+ *
+ * `useTermHelp(term)` gives the two pieces separately, because the mark sits beside the term and the
+ * explanation sits under its whole row: put `button` after the title and `panel` below the row. With no
+ * `term` both are null, so a component can take an optional `help` prop and pass it straight in.
+ */
+export function useTermHelp(term?: TermId): { button: React.ReactNode; panel: React.ReactNode } {
+  const [open, setOpen] = useState(false);
+  if (!term) return { button: null, panel: null };
+  const { name, text } = TERM_HELP[term];
+  return {
+    button: <TermHelpButton name={name} open={open} onPress={() => setOpen((o) => !o)} />,
+    panel: open ? <TermHelpNote text={text} /> : null,
+  };
+}
+
+function TermHelpButton({ name, open, onPress }: { name: string; open: boolean; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`About ${name}`}
+      accessibilityState={{ expanded: open }}
+      hitSlop={12}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => ({ width: 22, height: 22, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+    >
+      <Icon name={open ? 'info.circle.fill' : 'info.circle'} color={open ? c.ink : c.inkFaint} size={17} fallback="ⓘ" />
+    </Pressable>
+  );
+}
+
+function TermHelpNote({ text }: { text: string }) {
+  const c = useColors();
+  return (
+    <View style={{ backgroundColor: c.fill, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.sm + 2 }}>
+      <Text style={{ color: c.ink, fontSize: size.small, lineHeight: size.small * 1.45 }}>{text}</Text>
+    </View>
+  );
+}

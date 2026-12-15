@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import type { TermId } from '../../core/termHelp';
 import { Icon, Slider, Switch } from '../kit';
+import { useTermHelp } from '../TermHelp';
 import { size, space, tabular, useColors, weight } from '../theme';
 
 /**
@@ -21,11 +23,11 @@ export function strength(v: number): string {
 }
 
 /** One effect: its switch, and its settings below while it's on. */
-export function Effect({ title, about, on, onToggle, children }: { title: string; about?: string; on: boolean; onToggle: (on: boolean) => void; children: React.ReactNode }) {
+export function Effect({ title, about, help, on, onToggle, children }: { title: string; about?: string; /** Marks the title as having an explanation (src/core/termHelp.ts). */ help?: TermId; on: boolean; onToggle: (on: boolean) => void; children: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
-      <Toggle title={title} about={on ? undefined : about} on={on} onToggle={onToggle} strong />
+      <Toggle title={title} about={on ? undefined : about} help={help} on={on} onToggle={onToggle} strong />
       {on ? children : null}
     </View>
   );
@@ -58,15 +60,22 @@ export function Fold({ title, summary, open, onOpen, plain, children }: { title:
   );
 }
 
-export function Toggle({ title, about, on, onToggle, strong }: { title: string; about?: string; on: boolean; onToggle: (on: boolean) => void; strong?: boolean }) {
+export function Toggle({ title, about, help, on, onToggle, strong }: { title: string; about?: string; /** Marks the title as having an explanation (src/core/termHelp.ts). */ help?: TermId; on: boolean; onToggle: (on: boolean) => void; strong?: boolean }) {
   const c = useColors();
+  const note = useTermHelp(help);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: c.ink, fontSize: size.body, fontWeight: strong ? weight.semibold : weight.regular }}>{title}</Text>
-        {about ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{about}</Text> : null}
+    <View style={{ gap: space.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+            <Text style={{ color: c.ink, fontSize: size.body, fontWeight: strong ? weight.semibold : weight.regular }}>{title}</Text>
+            {note.button}
+          </View>
+          {about ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{about}</Text> : null}
+        </View>
+        <Switch value={on} onValueChange={onToggle} accessibilityLabel={title} />
       </View>
-      <Switch value={on} onValueChange={onToggle} accessibilityLabel={title} />
+      {note.panel}
     </View>
   );
 }

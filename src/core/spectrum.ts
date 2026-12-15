@@ -25,8 +25,8 @@ const QUIET_DB = -60;
 /** Where a spectrum's dB starts: nothing is drawn quieter than this. */
 export const SPECTRUM_FLOOR = -100;
 
-/** In place: `re` and `im` become their transform. Their length is a power of two. */
-function fft(re: Float64Array, im: Float64Array): void {
+/** In place: `re` and `im` become their transform. Their length is a power of two. Also how a beatbox hit is told apart (src/core/beatbox.ts). */
+export function fft(re: Float64Array, im: Float64Array): void {
   const n = re.length;
   for (let i = 1, j = 0; i < n; i++) {
     let bit = n >> 1;

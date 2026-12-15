@@ -6,6 +6,8 @@ import type { Settings, Song } from '../../core/types';
 import { startMixCheck, stopMixCheck, useMixCheck, type MixCheckState } from '../../state/mixCheck';
 import type { Storage } from '../../state/storage';
 import { Body, Button, Card, Icon, PanelHeader } from '../kit';
+import { checkTerm } from '../../core/termHelp';
+import { useTermHelp } from '../TermHelp';
 import { radius, size, space, useColors, weight } from '../theme';
 import { SONG_REVERB_H } from './SongReverbPanel';
 import { MixLaneCell } from './MixLaneCell';
@@ -142,6 +144,7 @@ function Results({ song, state, onFix, disabled }: { song: Song; state: Extract<
 
 function Row({ result, first, onFix, disabled }: { result: MixCheckResult; first: boolean; onFix: (fix: MixFix) => void; disabled: boolean }) {
   const c = useColors();
+  const note = useTermHelp(checkTerm(result.kind));
   return (
     <View
       accessible={false}
@@ -159,7 +162,11 @@ function Row({ result, first, onFix, disabled }: { result: MixCheckResult; first
         />
       </View>
       <View style={{ flex: 1, gap: space.xs }}>
-        <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{result.name}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold, flexShrink: 1 }}>{result.name}</Text>
+          {note.button}
+        </View>
+        {note.panel}
         <Body soft style={{ fontSize: size.small }}>{result.text}</Body>
         {result.fix && result.items ? (
           <View style={{ flexDirection: 'row', marginTop: space.xs }}>

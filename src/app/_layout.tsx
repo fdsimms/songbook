@@ -74,6 +74,7 @@ function Screens() {
           <Stack.Screen name="perform/[id]" />
           <Stack.Screen name="ear" />
           <Stack.Screen name="activity" />
+          <Stack.Screen name="walkthrough" options={{ presentation: 'modal' }} />
         </Stack>
       </NowPlayingDock>
     </>

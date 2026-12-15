@@ -6,7 +6,8 @@ import type { DrumBeat, Drums, DrumSound, DrumSteps, Song, Take, Track } from '.
 
 /**
  * Drum beats. A Drums track holds a beat for each section of the song (and one for the bars outside
- * every section), each a grid of steps, one to a sixteenth note. Its sound is made here, in TypeScript, as a
+ * every section), each a grid of steps, one to a sixteenth note, for each of its bars: a beat of two
+ * bars plays the first, then the second, then starts over, all through its stretch (`barsOf`). Its sound is made here, in TypeScript, as a
  * drum machine does it: a kick from a falling sine, a snare and claps from noise, and so on. The whole
  * track is made into one take (`renderDrums`), which the engine writes as it writes a synth version
  * (`writeSamples`) and plays like any other clip, so it mixes, shares and merges like a recording.
@@ -28,6 +29,9 @@ export const MOST_SWING = 0.4;
 
 /** The longest a Drums track is made: ten minutes of 16-bit samples is about 50 MB to hand the engine. */
 export const MAX_DRUM_SECONDS = 600;
+
+/** The most bars a beat can have before it starts over. */
+export const MAX_BEAT_BARS = 8;
 
 /** How long a song with nothing on it yet gets drums for, in bars. */
 export const EMPTY_SONG_BARS = 8;
@@ -154,6 +158,40 @@ function barSeconds(song: Pick<Song, 'bpm' | 'beatsPerBar'>): number {
   return song.bpm ? (60 / song.bpm) * Math.max(1, song.beatsPerBar) : 0;
 }
 
+/** A beat's bars in the order they play: always at least one. */
+export function barsOf(beat: DrumBeat): DrumSteps[] {
+  return [beat.steps, ...(beat.moreBars ?? [])];
+}
+
+/** `beat` playing `bars` (one at least, `MAX_BEAT_BARS` at most), its fill and swing kept. */
+export function withBars(beat: DrumBeat, bars: readonly DrumSteps[]): DrumBeat {
+  const { moreBars: _gone, ...rest } = beat;
+  const kept = bars.slice(0, MAX_BEAT_BARS);
+  const first = kept[0] ?? {};
+  return kept.length > 1 ? { ...rest, steps: first, moreBars: kept.slice(1) } : { ...rest, steps: first };
+}
+
+/** One bar of a beat changed by `fn`; a bar it doesn't have is left alone. */
+export function editBar(beat: DrumBeat, bar: number, fn: (steps: DrumSteps) => DrumSteps): DrumBeat {
+  const bars = barsOf(beat);
+  if (bar < 0 || bar >= bars.length) return beat;
+  return withBars(beat, bars.map((b, i) => (i === bar ? fn(b) : b)));
+}
+
+/** A bar added to the end of the beat, a copy of bar `copy` (so it starts as the beat it follows). */
+export function addBar(beat: DrumBeat, copy: number): DrumBeat {
+  const bars = barsOf(beat);
+  if (bars.length >= MAX_BEAT_BARS) return beat;
+  return withBars(beat, [...bars, bars[Math.min(Math.max(0, copy), bars.length - 1)]]);
+}
+
+/** The beat without bar `bar`; its only bar can't go. */
+export function removeBar(beat: DrumBeat, bar: number): DrumBeat {
+  const bars = barsOf(beat);
+  if (bars.length <= 1 || bar < 0 || bar >= bars.length) return beat;
+  return withBars(beat, bars.filter((_, i) => i !== bar));
+}
+
 /** The beat a section (or `OTHER_BARS`) plays: its own, else the other bars', else none. */
 export function beatFor(drums: Drums, key: string): DrumBeat {
   return drums.beats[key] ?? drums.beats[OTHER_BARS] ?? { steps: {}, swing: 0 };
@@ -164,7 +202,14 @@ export interface DrumBar {
   start: number;
   /** A section's id, or `OTHER_BARS`. */
   beat: string;
+  /** Which bar of its stretch it is, from 0: which of the beat's bars it plays (`barOfBeat`). */
+  index: number;
   last: boolean;
+}
+
+/** Which of `beat`'s bars the stretch's bar `index` plays: they go round in turn. */
+export function barOfBeat(beat: DrumBeat, index: number): number {
+  return index % barsOf(beat).length;
 }
 
 /**
@@ -188,7 +233,9 @@ export function drumBars(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | '
     for (const s of song.sections) {
       if (s.start <= start + 1e-3 && start + 1e-3 < s.end && (!section || s.start > section.start)) section = s;
     }
-    bars.push({ start, beat: section ? section.id : OTHER_BARS, last: false });
+    const beat = section ? section.id : OTHER_BARS;
+    const before = bars[bars.length - 1];
+    bars.push({ start, beat, index: before && before.beat === beat ? before.index + 1 : 0, last: false });
   }
   for (let i = 0; i < bars.length; i++) bars[i].last = i === bars.length - 1 || bars[i + 1].beat !== bars[i].beat;
   return bars;
@@ -196,10 +243,16 @@ export function drumBars(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | '
 
 /**
  * The step of the grid the playhead is on, for the beat `key` (a section's id or `OTHER_BARS`): which
- * step of the bar, and whether the bar plays the stretch's fill. Null when the playhead is outside the
- * song's bars or in a bar that plays another beat. A swung step starts late, as `drumHits` places it.
+ * step of the bar, which of the beat's bars it is (`barOfBeat`), and whether the bar plays the
+ * stretch's fill. Null when the playhead is outside the song's bars or in a bar that plays another
+ * beat. A swung step starts late, as `drumHits` places it.
  */
-export function playingStep(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections'>, drums: Drums, key: string, position: number): { step: number; fill: boolean } | null {
+export function playingStep(
+  song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections'>,
+  drums: Drums,
+  key: string,
+  position: number,
+): { step: number; bar: number; fill: boolean } | null {
   const bars = drumBars(song);
   const bar = barSeconds(song);
   if (bar <= 0 || !(position >= 0)) return null;
@@ -211,7 +264,8 @@ export function playingStep(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' 
   const into = position - at.start;
   let s = n - 1;
   while (s > 0 && into < s * step + (s % 2 === 1 ? swing * step : 0)) s--;
-  return { step: s, fill: at.last && !!beatFor(drums, key).fill };
+  const beat = beatFor(drums, key);
+  return { step: s, bar: barOfBeat(beat, at.index), fill: at.last && !!beat.fill };
 }
 
 /** How many seconds from song time `songTime` to the next step of the grid (0 when it is on one). */
@@ -235,7 +289,7 @@ export function drumHits(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | '
   const hits: DrumHit[] = [];
   for (const bar of drumBars(song)) {
     const beat = beatFor(drums, bar.beat);
-    const steps = bar.last && beat.fill ? beat.fill : beat.steps;
+    const steps = bar.last && beat.fill ? beat.fill : barsOf(beat)[barOfBeat(beat, bar.index)];
     const swing = clampSwing(beat.swing);
     for (const sound of DRUM_SOUNDS) {
       const row = rowOf(steps, sound, n);
@@ -275,7 +329,7 @@ export function drumPlan(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | '
   return { hits, seconds, played, key: drumsKey(hits, seconds, played) };
 }
 
-/** The run-on's hits: `bars` bars of the other bars' beat, no fill, from `at` seconds into the file. */
+/** The run-on's hits: `bars` bars of the other bars' beat, its bars in turn from its first, no fill, from `at` seconds into the file. */
 function runOnHits(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, drums: Drums, bars: number, at: number): DrumHit[] {
   const n = stepsPerBar(song);
   const bar = barSeconds(song);
@@ -284,8 +338,9 @@ function runOnHits(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, drums: 
   const swing = clampSwing(beat.swing);
   const hits: DrumHit[] = [];
   for (let b = 0; b < bars; b++) {
+    const steps = barsOf(beat)[barOfBeat(beat, b)];
     for (const sound of DRUM_SOUNDS) {
-      const row = rowOf(beat.steps, sound, n);
+      const row = rowOf(steps, sound, n);
       for (let s = 0; s < n; s++) {
         if (row[s] > 0) hits.push({ at: at + b * bar + s * step + (s % 2 === 1 ? swing * step : 0), sound, level: row[s] });
       }
@@ -389,7 +444,7 @@ export function editBeat(song: Song, trackId: string, key: string, fn: (beat: Dr
   const tracks = song.tracks.map((t) => {
     if (t.id !== trackId || !t.drums) return t;
     const next = fn(beatFor(t.drums, key));
-    const beat: DrumBeat = { steps: tidySteps(next.steps, n), swing: clampSwing(next.swing), ...(next.fill ? { fill: tidySteps(next.fill, n) } : {}) };
+    const beat = withBars({ steps: {}, swing: clampSwing(next.swing), ...(next.fill ? { fill: tidySteps(next.fill, n) } : {}) }, barsOf(next).map((b) => tidySteps(b, n)));
     changed = true;
     return { ...t, drums: { beats: { ...t.drums.beats, [key]: beat } } };
   });
@@ -413,9 +468,11 @@ export function parseDrums(v: unknown): Drums | null {
   const beats: Record<string, DrumBeat> = {};
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!value || typeof value !== 'object') continue;
-    const b = value as { steps?: unknown; fill?: unknown; swing?: unknown };
+    const b = value as { steps?: unknown; moreBars?: unknown; fill?: unknown; swing?: unknown };
     const fill = parseSteps(b.fill);
-    beats[key] = { steps: parseSteps(b.steps) ?? {}, swing: clampSwing(typeof b.swing === 'number' ? b.swing : 0), ...(fill ? { fill } : {}) };
+    const more = Array.isArray(b.moreBars) ? b.moreBars.map((m) => parseSteps(m) ?? {}) : [];
+    const beat: DrumBeat = { steps: {}, swing: clampSwing(typeof b.swing === 'number' ? b.swing : 0), ...(fill ? { fill } : {}) };
+    beats[key] = withBars(beat, [parseSteps(b.steps) ?? {}, ...more]);
   }
   return { beats };
 }
