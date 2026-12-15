@@ -8,6 +8,8 @@ import type { Settings, Song } from '../../core/types';
 import { shareMix, shareSection, shareStems, type MixShareResult } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import { Body, Button, Card, Icon, Label, PanelHeader, Segmented } from '../kit';
+import type { TermId } from '../../core/termHelp';
+import { useTermHelp } from '../TermHelp';
 import { size, space, tabular, trackColors, useColors, weight } from '../theme';
 
 /**
@@ -215,22 +217,37 @@ function Choice({ label, hint, children }: { label: string; hint?: string; child
   );
 }
 
+/** One reading of the last mix: its name with a mark for its explanation, and its value. */
+function LastMixRow({ name, value, term }: { name: string; value: string; term: TermId }) {
+  const c = useColors();
+  const note = useTermHelp(term);
+  return (
+    <View style={{ gap: space.xs + 2 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          <Text style={{ color: c.ink, fontSize: size.small }}>{name}</Text>
+          {note.button}
+        </View>
+        <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>{value}</Text>
+      </View>
+      {note.panel}
+    </View>
+  );
+}
+
 /** What the last mix came out as, one fact a line. */
 function LastMix({ report }: { report: MixReport }) {
   const c = useColors();
-  const rows: [string, string][] = [];
-  if (report.loudness !== null) rows.push(['Loudness', `${dbLabel(report.loudness)} LUFS`]);
-  if (report.truePeakDb !== null) rows.push(['Loudest peak', `${dbLabel(report.truePeakDb)} dBTP`]);
-  if (report.limited !== null) rows.push(['Limiter', report.limited < 0.05 ? 'Not needed' : `Up to ${dbLabel(report.limited)} dB`]);
+  const rows: [string, string, TermId][] = [];
+  if (report.loudness !== null) rows.push(['Loudness', `${dbLabel(report.loudness)} LUFS`, 'loudness']);
+  if (report.truePeakDb !== null) rows.push(['Loudest peak', `${dbLabel(report.truePeakDb)} dBTP`, 'loudestPeak']);
+  if (report.limited !== null) rows.push(['Limiter', report.limited < 0.05 ? 'Not needed' : `Up to ${dbLabel(report.limited)} dB`, 'limiter']);
   if (rows.length === 0) return null;
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.sm + 2, gap: space.xs + 2 }}>
       <Label style={{ fontSize: size.tiny }}>Last mix</Label>
-      {rows.map(([k, v]) => (
-        <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={{ color: c.ink, fontSize: size.small }}>{k}</Text>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>{v}</Text>
-        </View>
+      {rows.map(([k, v, term]) => (
+        <LastMixRow key={k} name={k} value={v} term={term} />
       ))}
       {report.loudness !== null ? (
         <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{`Streaming services play songs at about ${dbLabel(LOUDNESS_TARGET.streaming)} LUFS and ask for peaks no higher than ${dbLabel(CEILING_DB)} dBTP. A lower number is quieter.`}</Text>

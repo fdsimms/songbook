@@ -9,6 +9,7 @@ import { filterByKind, searchSongs, sortSongs, type KindFilter } from '../../cor
 import type { SongSort, SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
+import { useFirstRunWalkthrough } from '../../state/useWalkthrough';
 import { stopCarried } from '../../state/carried';
 import { createSong } from '../../state/startSong';
 import { useFilePlayer, type FileToPlay } from '../../state/useFilePlayer';
@@ -86,6 +87,7 @@ export function Songs() {
   const [inboxKey, setInboxKey] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
   const focused = useIsFocused();
+  useFirstRunWalkthrough(focused);
   // A song still playing from its closed screen has its bar above the two buttons.
   const now = useNowPlaying();
   const carried = !!now?.carried;
@@ -244,19 +246,20 @@ export function Songs() {
 
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.sm, flexDirection: 'row', justifyContent: 'flex-end', gap: space.xs, minHeight: 44 }}>
+      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.sm, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-start', gap: space.xs + 2, minHeight: 44 }}>
         <HeaderMenu
           label="Sort songs"
           text={roomy ? 'Sort' : undefined}
+          caption={roomy ? undefined : 'Sort'}
           icon="arrow.up.arrow.down"
           fallback="⇅"
           items={(Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ title: SORT_LABEL[by], disabled: settings.songSort === by, onPress: () => void updateSettings({ songSort: by }) }))}
         />
-        {jobs.length > 0 ? <HeaderButton icon="bell" label="Activity" text={roomy ? 'Activity' : undefined} badge={unreadCount(jobs)} onPress={() => router.push('/activity')} fallback="🔔" /> : null}
-        <HeaderButton icon="music.note.list" label="Albums and setlists" text={roomy ? 'Albums' : undefined} onPress={() => router.push('/setlists')} fallback="☰" />
-        <HeaderButton icon="tray.full" label="Scraps" text={roomy ? 'Scraps' : undefined} onPress={() => router.push('/scraps')} fallback="▤" />
-        <HeaderButton icon="ear" label="Ear training" text={roomy ? 'Ear training' : undefined} onPress={() => router.push('/ear')} fallback="♫" />
-        <HeaderButton icon="gearshape" label="Settings" onPress={() => router.push('/settings')} fallback="⚙" />
+        {jobs.length > 0 ? <HeaderButton icon="bell" label="Activity" text={roomy ? 'Activity' : undefined} caption={roomy ? undefined : 'Activity'} badge={unreadCount(jobs)} onPress={() => router.push('/activity')} fallback="🔔" /> : null}
+        <HeaderButton icon="music.note.list" label="Albums and setlists" text={roomy ? 'Albums' : undefined} caption={roomy ? undefined : 'Albums'} onPress={() => router.push('/setlists')} fallback="☰" />
+        <HeaderButton icon="tray.full" label="Scraps" text={roomy ? 'Scraps' : undefined} caption={roomy ? undefined : 'Scraps'} onPress={() => router.push('/scraps')} fallback="▤" />
+        <HeaderButton icon="ear" label="Ear training" text={roomy ? 'Ear training' : undefined} caption={roomy ? undefined : 'Ear'} onPress={() => router.push('/ear')} fallback="♫" />
+        <HeaderButton icon="gearshape" label="Settings" caption={roomy ? undefined : 'Settings'} onPress={() => router.push('/settings')} fallback="⚙" />
       </View>
       <PaintList enabled={selecting && !roomy} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting} offset={() => scrolled.current} style={{ flex: 1 }}>
         {(rowLayout) => (

@@ -225,12 +225,19 @@ export function Stepper({ buttons, compact, disabled }: { buttons: { title: stri
 }
 
 /** The top of a panel (a clip's, a track's): what kind of thing it is, its name, and a close button. */
-export function PanelHeader({ kind, title, onClose, closeLabel = 'Close' }: { kind: string; title?: string; onClose: () => void; closeLabel?: string }) {
+export function PanelHeader({ kind, title, onClose, closeLabel = 'Close', mark }: { kind: string; title?: string; onClose: () => void; closeLabel?: string; /** Beside the kind: `useTermHelp`'s button, for a kind that has an explanation. */ mark?: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
       <View style={{ flex: 1, gap: 2 }}>
-        <Label>{kind}</Label>
+        {mark ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+            <Label>{kind}</Label>
+            {mark}
+          </View>
+        ) : (
+          <Label>{kind}</Label>
+        )}
         {title ? (
           <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>
             {title}

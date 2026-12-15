@@ -28,6 +28,8 @@ import { toDb } from '../../core/loudness';
 import { faderOf, lineHeightOf, LEAST_VOLUME_DB, MOST_VOLUME_DB, volumeLabel, volumeOfFader } from '../../core/volume';
 import { editTrack } from '../../core/song';
 import { Body, Button, Chips, NudgeRow, pressPosition, Slider, Switch } from '../kit';
+import type { TermId } from '../../core/termHelp';
+import { useTermHelp } from '../TermHelp';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { TypedValue } from '../TypedValue';
 
@@ -163,14 +165,19 @@ export function withPointAdded(track: Track, kind: LineKind, at: number, value: 
 }
 
 /** A slider's label and value above it. `typed` is the value as a field that can be typed into (src/ui/TypedValue.tsx), in place of the plain text. */
-function SliderRow({ label, value, typed, children }: { label: string; value: string; typed?: React.ReactNode; children: React.ReactNode }) {
+function SliderRow({ label, value, typed, help, children }: { label: string; value: string; typed?: React.ReactNode; /** Marks the label as having an explanation (src/core/termHelp.ts). */ help?: TermId; children: React.ReactNode }) {
   const c = useColors();
+  const note = useTermHelp(help);
   return (
     <View style={{ gap: space.xs }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
+          {note.button}
+        </View>
         {typed ?? <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{value}</Text>}
       </View>
+      {note.panel}
       {children}
     </View>
   );
@@ -254,6 +261,7 @@ export function SendSlider({ track, edit, to, room }: { track: Track; edit: Edit
   return (
     <SliderRow
       label={label}
+      help={room ? undefined : to === 'reverb' ? 'reverbSend' : 'echoSend'}
       value={follows ? 'Follows the line' : sendLabel(send)}
       typed={
         <TypedValue

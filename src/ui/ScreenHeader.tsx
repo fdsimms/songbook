@@ -17,7 +17,7 @@ import { radius, size, space, useColors, useContentMax, useWideScale, weight } f
  */
 
 /** A round button at the top of a screen. `onBand` draws it for the song's colored band. */
-export function HeaderButton({ icon, label, text, onPress, disabled, fallback, onBand, badge }: { icon: SFSymbol; label: string; /** A count in a red dot on the button's corner; nothing when 0. */ badge?: number; /** Words beside the icon, for a window with the room (the song list on an iPad). */ text?: string; onPress: () => void; disabled?: boolean; fallback?: string; onBand?: boolean }) {
+export function HeaderButton({ icon, label, text, caption, onPress, disabled, fallback, onBand, badge }: { icon: SFSymbol; label: string; /** A count in a red dot on the button's corner; nothing when 0. */ badge?: number; /** Words beside the icon, for a window with the room (the song list on an iPad). */ text?: string; /** One short word under the round button, for a phone where the icon alone doesn't say what it opens. */ caption?: string; onPress: () => void; disabled?: boolean; fallback?: string; onBand?: boolean }) {
   const c = useColors();
   const dot = badge ? (
     <View pointerEvents="none" style={{ position: 'absolute', top: -2, right: -2, minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 8, backgroundColor: c.record, alignItems: 'center', justifyContent: 'center' }}>
@@ -32,7 +32,7 @@ export function HeaderButton({ icon, label, text, onPress, disabled, fallback, o
       </View>
     );
   }
-  return (
+  const button = (
     <View>
       <IconButton
         icon={icon}
@@ -45,6 +45,22 @@ export function HeaderButton({ icon, label, text, onPress, disabled, fallback, o
         background={onBand ? c.onSongSoft : c.fill}
       />
       {dot}
+    </View>
+  );
+  return caption ? <Captioned caption={caption} onPress={onPress} disabled={disabled}>{button}</Captioned> : button;
+}
+
+/** A round button with one short word under it. The word is a second place to tap, and is left out of what VoiceOver reads (the button's own label says it). */
+function Captioned({ caption, onPress, disabled, children }: { caption: string; onPress: () => void; disabled?: boolean; children: React.ReactNode }) {
+  const c = useColors();
+  return (
+    <View style={{ alignItems: 'center', gap: 2 }}>
+      {children}
+      <Pressable accessible={false} disabled={disabled} onPress={onPress} hitSlop={4}>
+        <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.medium, opacity: disabled ? 0.35 : 1 }}>
+          {caption}
+        </Text>
+      </Pressable>
     </View>
   );
 }
@@ -72,10 +88,14 @@ function LabeledButton({ icon, label, text, fallback, onPress, disabled }: { ico
 }
 
 /** A round button at the top of a screen that opens a short list of actions; with `text`, an icon and a word. */
-export function HeaderMenu({ items, label, text, icon = 'ellipsis', fallback = '⋯', onBand }: { items: MenuItem[]; label: string; text?: string; icon?: SFSymbol; fallback?: string; onBand?: boolean }) {
+export function HeaderMenu({ items, label, text, caption, icon = 'ellipsis', fallback = '⋯', onBand }: { items: MenuItem[]; label: string; text?: string; /** One short word under the round button (see `HeaderButton`). */ caption?: string; icon?: SFSymbol; fallback?: string; onBand?: boolean }) {
   const c = useColors();
   if (text) return <MoreMenu items={items} label={label} trigger={(open) => <LabeledButton icon={icon} label={label} text={text} fallback={fallback} onPress={open} />} />;
-  return <MoreMenu items={items} label={label} icon={icon} fallback={fallback} diameter={40} color={onBand ? c.onSong : c.ink} background={onBand ? c.onSongSoft : c.fill} />;
+  const round = { icon, fallback, diameter: 40, color: onBand ? c.onSong : c.ink, background: onBand ? c.onSongSoft : c.fill };
+  if (caption) {
+    return <MoreMenu items={items} label={label} trigger={(open) => <Captioned caption={caption} onPress={open}><IconButton {...round} label={label} onPress={open} /></Captioned>} />;
+  }
+  return <MoreMenu items={items} label={label} {...round} />;
 }
 
 function BackButton({ onBand, hidden }: { onBand?: boolean; hidden?: boolean }) {

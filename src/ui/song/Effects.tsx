@@ -72,7 +72,7 @@ export function TrackEffectsEditor({
   if (part === 'main')
     return (
       <View style={{ gap: space.md }}>
-      <Effect title="Reverb" about={EFFECT_ABOUT.reverb} on={e.reverb.on} onToggle={(on) => set('reverb', { on })}>
+      <Effect title="Reverb" about={EFFECT_ABOUT.reverb} help="reverb" on={e.reverb.on} onToggle={(on) => set('reverb', { on })}>
         <ReverbSpaceControls
           space={e.reverb}
           onChange={(space) => onChange({ ...e, reverb: { ...e.reverb, ...space } })}
@@ -83,7 +83,7 @@ export function TrackEffectsEditor({
         <Body soft>Picking a kind sets Length and Tone to suit it. A short wait before it starts keeps the words clear in front of the reverb.</Body>
       </Effect>
 
-      <Effect title="Echo" about={EFFECT_ABOUT.echo} on={e.echo.on} onToggle={(on) => set('echo', { on })}>
+      <Effect title="Echo" about={EFFECT_ABOUT.echo} help="echo" on={e.echo.on} onToggle={(on) => set('echo', { on })}>
         <View style={{ gap: space.xs }}>
           <SubLabel>Time between echoes</SubLabel>
           <Segmented
@@ -96,11 +96,11 @@ export function TrackEffectsEditor({
         <Level label="Amount" value={e.echo.amount} shown={shownOr('echo', percent)} disabled={follows('echo')} onDone={(amount) => set('echo', { amount })} />
       </Effect>
 
-      <Effect title="EQ" about={EFFECT_ABOUT.eq} on={e.eq.on} onToggle={(on) => set('eq', { on })}>
+      <Effect title="EQ" about={EFFECT_ABOUT.eq} help="eq" on={e.eq.on} onToggle={(on) => set('eq', { on })}>
         <EqControls eq={e.eq} onChange={(eq) => onChange({ ...e, eq })} spectrum={spectrum} />
       </Effect>
 
-      <Effect title="Compression" about={EFFECT_ABOUT.compression} on={e.compression.on} onToggle={(on) => set('compression', { on })}>
+      <Effect title="Compression" about={EFFECT_ABOUT.compression} help="compression" on={e.compression.on} onToggle={(on) => set('compression', { on })}>
         <Level label="Amount" value={e.compression.amount} shown={strength} onDone={(amount) => set('compression', { amount })} />
         <Body soft>Evens out the loud and quiet parts, so a voice sits steadily in the mix.</Body>
         <Fold plain title="More controls" summary={`Attack: ${ATTACK_LABEL[e.compression.attack]}. Release: ${RELEASE_LABEL[e.compression.release]}.`} open={fine} onOpen={setFine}>
@@ -120,7 +120,7 @@ export function TrackEffectsEditor({
     );
   return (
     <View style={{ gap: space.md }}>
-      <Effect title="De-esser" about={EFFECT_ABOUT.deEsser} on={e.deEsser.on} onToggle={(on) => set('deEsser', { on })}>
+      <Effect title="De-esser" about={EFFECT_ABOUT.deEsser} help="deEsser" on={e.deEsser.on} onToggle={(on) => set('deEsser', { on })}>
         <Level label="Amount" value={e.deEsser.amount} shown={strength} onDone={(amount) => set('deEsser', { amount })} />
         <View style={{ gap: space.xs }}>
           <SubLabel>Sounds at</SubLabel>
@@ -130,23 +130,23 @@ export function TrackEffectsEditor({
         <Body soft>Turns down sharp "s" and "t" sounds the moment they happen, so a bright vocal stops hissing without sounding dull. Raise Amount until they stop jumping out.</Body>
       </Effect>
 
-      <Effect title="Gate" about={EFFECT_ABOUT.gate} on={e.gate.on} onToggle={(on) => set('gate', { on })}>
+      <Effect title="Gate" about={EFFECT_ABOUT.gate} help="gate" on={e.gate.on} onToggle={(on) => set('gate', { on })}>
         <Level label="Quieter than this goes silent" value={e.gate.below} min={GATE_LOWEST} max={GATE_HIGHEST} shown={gateLabel} onDone={(below) => set('gate', { below: Math.round(below) })} />
         <Body soft>Turns the track down between phrases, so hiss, breaths and room noise drop out. Raise it until the gaps go quiet but no words are cut.</Body>
       </Effect>
 
-      <Effect title="Saturation" about={EFFECT_ABOUT.saturation} on={e.saturation.on} onToggle={(on) => set('saturation', { on })}>
+      <Effect title="Saturation" about={EFFECT_ABOUT.saturation} help="saturation" on={e.saturation.on} onToggle={(on) => set('saturation', { on })}>
         <Level label="Amount" value={e.saturation.amount} shown={shownOr('saturation', percent)} disabled={follows('saturation')} onDone={(amount) => set('saturation', { amount })} />
         <Body soft>{`${SATURATION_HINT} Try a little on vocals, bass and drums.`}</Body>
       </Effect>
 
-      <Effect title="Distortion" about={EFFECT_ABOUT.distortion} on={e.distortion.on} onToggle={(on) => set('distortion', { on })}>
+      <Effect title="Distortion" about={EFFECT_ABOUT.distortion} help="distortion" on={e.distortion.on} onToggle={(on) => set('distortion', { on })}>
         <Segmented options={DISTORTION_KINDS.map((k) => ({ value: k, label: DISTORTION_LABEL[k] }))} value={e.distortion.kind} onChange={(kind) => set('distortion', { kind })} />
         <Level label="Amount" value={e.distortion.amount} shown={shownOr('distortion', percent)} disabled={follows('distortion')} onDone={(amount) => set('distortion', { amount })} />
         <Body soft>{DISTORTION_HINT[e.distortion.kind]}</Body>
       </Effect>
 
-      <Effect title="Filter" about={EFFECT_ABOUT.filter} on={e.filter.on} onToggle={(on) => set('filter', { on })}>
+      <Effect title="Filter" about={EFFECT_ABOUT.filter} help="filter" on={e.filter.on} onToggle={(on) => set('filter', { on })}>
         <Level
           label="Brightness"
           value={e.filter.brightness}
@@ -240,7 +240,7 @@ export function StereoWidthEffect({
   const [moving, setMoving] = useState(width.amount);
   useEffect(() => setMoving(width.amount), [width.amount]);
   return (
-    <Effect title="Stereo width" about={EFFECT_ABOUT.width} on={width.on} onToggle={(on) => onChange({ on })}>
+    <Effect title="Stereo width" about={EFFECT_ABOUT.width} help="width" on={width.on} onToggle={(on) => onChange({ on })}>
       <WidthPicture width={moving} pan={pan} />
       <Level label="Width" value={width.amount} max={WIDTH_MOST} shown={widthName} onMove={setMoving} onDone={(amount) => onChange({ amount: Math.abs(amount - 1) < 0.03 ? 1 : amount })} />
       <Body soft>{hint}</Body>

@@ -229,6 +229,7 @@ export function SettingsScreen() {
         </Group>
 
         <Group>
+          <Row title="How Tinpan works" subtitle="From an idea to a shared mix" icon="questionmark.circle" fallback="?" onPress={() => router.push('/walkthrough')} />
           <Row title="Recently Deleted" icon="trash" fallback="🗑" onPress={() => router.push('/deleted')} />
         </Group>
       </ScrollView>
