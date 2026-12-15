@@ -169,5 +169,18 @@ async function stemsForSharing(full: Song, storage: Storage, trackIds: readonly 
 export async function shareTake(song: Song, take: Take, storage: Storage): Promise<void> {
   const path = storage.library.path(song.id, take.file);
   await storage.ensureDownloaded(path);
-  await Share.share({ url: fileUrl(path), title: take.name });
+  // The share sheet and the receiving app show the file's own name, which on disk is a random id.
+  // A copy named after the take goes in the same temporary folder the mixes are written to.
+  const temp = (await SongFiles?.folders())?.temp;
+  if (!temp) {
+    await Share.share({ url: fileUrl(path), title: take.name });
+    return;
+  }
+  const ext = /\.(\w+)$/.exec(take.file)?.[1] ?? 'm4a';
+  const folder = `${temp.replace(/\/+$/, '')}/Exports`;
+  const named = `${folder}/${exportFileName(take.name)}.${ext}`;
+  await storage.files.makeDir(folder);
+  await storage.files.remove(named).catch(() => undefined);
+  await storage.files.copy(path, named);
+  await Share.share({ url: fileUrl(named), title: take.name });
 }
