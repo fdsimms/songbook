@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addTake, addTrack, newSong, newTrack, replaceClipWith } from '../../src/core/song';
-import { CUT_BEFORE, CUT_FADE, gridName, MIN_NOTE_GAP, nearestOnGrid, noteOnsets, swingApplies, tightenFiles, tightenInSong, type ClipTightening, ONSET_BUCKET, piecesIntact, rejoinTightened, strengthName, strengthOf, tightenClip, tightenedText, tightenHint } from '../../src/core/tighten';
+import { CUT_BEFORE, CUT_FADE, gridName, MIN_NOTE_GAP, nearestOnGrid, noteOnsets, swingApplies, tightenFiles, tightenInSong, type ClipTightening, ONSET_BUCKET, piecesIntact, rejoinTightened, strengthName, strengthReadout, strengthOf, tightenClip, tightenedText, tightenHint } from '../../src/core/tighten';
 import type { Clip } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 12, 12);
@@ -213,6 +213,7 @@ describe('tightenedText', () => {
 
   it('names a strength, and says how far it moves the notes', () => {
     expect([0.25, 0.6, 0.95, 1].map(strengthName)).toEqual(['Light', 'Medium', 'Medium', 'Full']);
+    expect([0.25, 0.6, 1].map(strengthReadout)).toEqual(['Light, 25%', 'Medium, 60%', 'Full, 100%']);
     expect([0.1, 0.62, 0.98, 2].map(strengthOf)).toEqual([0.25, 0.6, 1, 1]);
     expect(tightenHint(0.6, 'eighth note', null)).toBe('Cuts the clip where each note starts and moves each one part of the way to the nearest eighth note.');
     expect(tightenHint(1, 'beat', null)).toBe('Cuts the clip where each note starts and moves each one all the way to the nearest beat.');
