@@ -4,12 +4,12 @@ import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { failureText } from '../../core/failure';
 import { useApp } from '../../state/AppState';
-import { useInbox } from '../../state/useInbox';
+import { useInbox, type InboxAs } from '../../state/useInbox';
 import { Body, Empty, Segmented } from '../kit';
 import { CoverBadge, StatusBadge } from '../StatusBadge';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 
-/** Picking the song a shared recording goes into. It's added as a take, and the song opens. */
+/** Picking the song a shared recording goes into. It's added as a take (on a track of its own, if picked), and the song opens. */
 export function ImportPicker({ itemId }: { itemId: string }) {
   const contentWidth = useContentMax(COLUMN.form);
   const c = useColors();
@@ -19,7 +19,7 @@ export function ImportPicker({ itemId }: { itemId: string }) {
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [as, setAs] = useState<'take' | 'reference'>('take');
+  const [as, setAs] = useState<InboxAs>('take');
   const item = items.find((i) => i.id === itemId);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -31,10 +31,10 @@ export function ImportPicker({ itemId }: { itemId: string }) {
     setBusy(true);
     setError(null);
     try {
-      await toSong(item, songId, as === 'reference');
+      await toSong(item, songId, as);
       // Close this sheet, then open the song over the list (replacing would open the song as a sheet).
       router.dismiss();
-      router.push({ pathname: '/song/[id]', params: { id: songId, tab: 'takes' } });
+      router.push({ pathname: '/song/[id]', params: { id: songId, tab: as === 'track' ? 'layers' : 'takes' } });
     } catch (e) {
       setError(failureText("Couldn't add it.", e));
       setBusy(false);
@@ -58,11 +58,13 @@ export function ImportPicker({ itemId }: { itemId: string }) {
           <Segmented
             options={[
               { value: 'take', label: 'As a take' },
+              { value: 'track', label: 'On a new track' },
               { value: 'reference', label: 'As a reference' },
             ]}
             value={as}
             onChange={setAs}
           />
+          {as === 'track' ? <Body soft>A take on a track of its own, starting at the beginning of the song. For a track sent back from Logic, exported from the start of the project.</Body> : null}
           {as === 'reference' ? <Body soft>A reference is someone else's recording: the original of a cover, to learn it from, or a finished song to compare your mix with. It stays out of Share mix.</Body> : null}
           <TextInput
             value={query}

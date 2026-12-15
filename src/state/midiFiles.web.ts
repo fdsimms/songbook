@@ -24,3 +24,8 @@ export async function shareMidiFile(bytes: Uint8Array, name: string): Promise<vo
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** The web preview shares no stems, so it never writes one beside them (src/state/share.ts). */
+export async function saveMidiFile(): Promise<string> {
+  throw new Error('Sharing tracks works in the iPhone and Mac app.');
+}

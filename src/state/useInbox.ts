@@ -4,8 +4,12 @@ import { SongAudio } from '../../modules/song-audio';
 import { inboxItems, type InboxItem } from '../core/inbox';
 import { join } from '../core/library';
 import { asReference } from '../core/cover';
+import { onNewTracks } from '../core/roundTrip';
 import { addTake, newSong } from '../core/song';
 import { useApp } from './AppState';
+
+/** How a recording goes into a song: as a take, as a take on a new track of its own, or as a reference (src/core/cover.ts). */
+export type InboxAs = 'take' | 'track' | 'reference';
 
 /**
  * Recordings shared to Tinpan from other apps (src/core/inbox.ts), and putting one into a song.
@@ -17,8 +21,8 @@ export function useInbox(): {
   loaded: boolean;
   /** Makes a song named after the recording, with it as the first take. Returns the song's id. */
   toNewSong(item: InboxItem): Promise<string>;
-  /** Adds the recording to a song as a take. */
-  toSong(item: InboxItem, songId: string, reference?: boolean): Promise<void>;
+  /** Adds the recording to a song as a take, as a take on a new track of its own from the song's start, or as a reference. */
+  toSong(item: InboxItem, songId: string, as?: InboxAs): Promise<void>;
   discard(item: InboxItem): Promise<void>;
   reload(): Promise<void>;
 } {
@@ -54,7 +58,7 @@ export function useInbox(): {
   }, [reload]);
 
   const take = useCallback(
-    async (item: InboxItem, songId: string, reference = false) => {
+    async (item: InboxItem, songId: string, as: InboxAs = 'take') => {
       if (!storage || !root) throw new Error('Songs aren’t open yet.');
       const lib = storage.library;
       const song = await lib.loadSong(songId);
@@ -63,7 +67,7 @@ export function useInbox(): {
       const duration = SongAudio ? await SongAudio.duration(from) : 0;
       const now = new Date();
       const t = await lib.importRecording(songId, from, duration, item.name, now);
-      await lib.saveSong(addTake(song, reference ? asReference(t) : t, now), song);
+      await lib.saveSong(as === 'track' ? onNewTracks(song, [t], now) : addTake(song, as === 'reference' ? asReference(t) : t, now), song);
       await storage.files.remove(join(root, `${item.id}.json`)).catch(() => undefined);
     },
     [storage, root],
@@ -85,8 +89,8 @@ export function useInbox(): {
   );
 
   const toSong = useCallback(
-    async (item: InboxItem, songId: string, reference = false) => {
-      await take(item, songId, reference);
+    async (item: InboxItem, songId: string, as: InboxAs = 'take') => {
+      await take(item, songId, as);
       await Promise.all([reload(), refresh()]);
     },
     [take, reload, refresh],

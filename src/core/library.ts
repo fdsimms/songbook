@@ -184,7 +184,7 @@ export function parseSettings(text: string | null): Settings {
       mixLoudness: parseMixLoudness(raw),
       matchLoudness: typeof raw.matchLoudness === 'boolean' ? raw.matchLoudness : DEFAULT_SETTINGS.matchLoudness,
       mixFormat: parseMixFormat(raw),
-      stemSound: raw.stemSound === 'dry' || raw.stemSound === 'mix' ? raw.stemSound : DEFAULT_SETTINGS.stemSound,
+      stemSound: raw.stemSound === 'dry' || raw.stemSound === 'mix' || raw.stemSound === 'both' ? raw.stemSound : DEFAULT_SETTINGS.stemSound,
       songSort: raw.songSort === 'title' || raw.songSort === 'status' ? raw.songSort : DEFAULT_SETTINGS.songSort,
       performSize: typeof raw.performSize === 'number' && raw.performSize > 0 ? Math.max(PERFORM_SIZES[0], Math.min(PERFORM_SIZES[PERFORM_SIZES.length - 1], raw.performSize)) : DEFAULT_SETTINGS.performSize,
       appearance: parseAppearance(raw.appearance && typeof raw.appearance === 'object' ? (raw.appearance as unknown as Record<string, unknown>) : {}),
