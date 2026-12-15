@@ -65,6 +65,7 @@ export function TrackPanel({
   onHear,
   view,
   onView,
+  scopeSwitch,
 }: {
   song: Song;
   storage: Storage | null;
@@ -90,6 +91,8 @@ export function TrackPanel({
   onHear?: (take: Take) => void;
   view: TrackPanelView;
   onView: (view: TrackPanelView) => void;
+  /** Set when a clip on this track is selected: the "This clip" / "Whole track" switch (ClipTrackScope.tsx), shown under the header. */
+  scopeSwitch?: React.ReactNode;
 }) {
   const c = useColors();
   const edit = (changes: Parameters<typeof editTrack>[2]) => change((s) => editTrack(s, track.id, changes, new Date()));
@@ -114,6 +117,8 @@ export function TrackPanel({
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
       <PanelHeader kind={track.isGroup ? 'Group' : 'Track'} title={track.name} onClose={onDone} />
+      {scopeSwitch}
+      {scopeSwitch ? <Body soft>Changes here affect every clip on this track.</Body> : null}
       <Segmented options={TRACK_PANEL_VIEWS.map((v) => ({ value: v, label: TRACK_PANEL_VIEW_NAME[v] }))} value={view} onChange={onView} />
       <Field label="Name" value={track.name} onChangeText={(name) => edit({ name })} />
       {track.isGroup ? <GroupTracks song={song} group={track} change={change} disabled={disabled} /> : null}

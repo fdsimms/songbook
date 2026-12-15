@@ -43,7 +43,8 @@ final class SaturationUnit: AUAudioUnit {
   }
 
   private let kernel = SaturationKernel()
-  private let pulled = PulledInput()
+  /// The input pulled for each render, and why the last one failed (`PulledInput.failure`).
+  let pulled = PulledInput()
   private var inputBus: AUAudioUnitBus
   private var outputBus: AUAudioUnitBus
   private var inputs: AUAudioUnitBusArray!
@@ -106,19 +107,9 @@ final class SaturationUnit: AUAudioUnit {
     let kernel = self.kernel
     let pulled = self.pulled
     return { _, timestamp, frames, _, outputData, _, pullInput in
-      guard let pull = pullInput, let input = pulled.prepare(frames: frames) else { return kAudioUnitErr_NoConnection }
-      var flags = AudioUnitRenderActionFlags()
-      let status = pull(&flags, timestamp, frames, 0, input)
-      if status != noErr { return status }
-      let from = UnsafeMutableAudioBufferListPointer(input)
-      let to = UnsafeMutableAudioBufferListPointer(outputData)
-      // In place when the host gives no buffers of its own.
-      for i in 0..<min(from.count, to.count) where to[i].mData == nil {
-        to[i].mData = from[i].mData
-        to[i].mDataByteSize = from[i].mDataByteSize
+      pulled.render(frames: frames, timestamp: timestamp, output: outputData, pullInput: pullInput) { from, to in
+        kernel.process(from, to, frames: Int(frames))
       }
-      kernel.process(from, to, frames: Int(frames))
-      return noErr
     }
   }
 }

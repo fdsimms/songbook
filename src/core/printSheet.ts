@@ -1,4 +1,4 @@
-import { capoOf, letteredSections, parseLine } from './chords';
+import { capoOf, letteredSections, parseLine, prettyAccidentals } from './chords';
 import type { Song } from './types';
 
 /**
@@ -31,7 +31,7 @@ function lineHtml(raw: string, lettered: boolean, chordText: (chord: string) => 
 export function chordSheetHtml(song: Pick<Song, 'title' | 'key' | 'bpm' | 'capo' | 'lyrics' | 'kind' | 'artist'>, chordText: (chord: string) => string = (c) => c): string {
   const facts = [
     song.kind === 'cover' && song.artist?.trim() ? song.artist.trim() : null,
-    song.key.trim() ? `Key of ${song.key.trim()}` : null,
+    song.key.trim() ? `Key of ${prettyAccidentals(song.key.trim())}` : null,
     capoOf(song.capo) > 0 ? `Capo ${capoOf(song.capo)}` : null,
     song.bpm ? `${song.bpm} BPM` : null,
   ].filter((f): f is string => !!f);

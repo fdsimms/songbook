@@ -24,12 +24,12 @@ function summary(version: LyricsVersion, current: string): string {
 }
 
 /**
- * A "History" row at the bottom of the Lyrics pane that opens the song's earlier lyrics
+ * A "History" row at the bottom of the Lyrics pane, shown once there is an earlier copy, that opens the song's earlier lyrics
  * (src/core/lyricsHistory.ts): one copy a day at most, newest first, each with when those lyrics were
  * last changed and what restoring it would do. Tapping a copy reads it in full; Restore puts it in the
  * lyrics as an ordinary edit (Undo takes it back), after keeping the lyrics it replaces as a copy.
  */
-export function LyricsHistory({ song, change }: { song: Song; change: Change }) {
+export function LyricsHistory({ song, change, saves }: { song: Song; change: Change; saves: number }) {
   const c = useColors();
   const { storage } = useApp();
   const [open, setOpen] = useState(false);
@@ -39,7 +39,7 @@ export function LyricsHistory({ song, change }: { song: Song; change: Change }) 
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!open || !storage) return;
+    if (!storage) return;
     let current = true;
     storage.library
       .lyricsVersions(song.id)
@@ -48,7 +48,7 @@ export function LyricsHistory({ song, change }: { song: Song; change: Change }) 
     return () => {
       current = false;
     };
-  }, [open, storage, song.id]);
+  }, [storage, song.id, saves]);
 
   async function restore(version: LyricsVersion) {
     if (!storage || busy) return;
@@ -67,6 +67,12 @@ export function LyricsHistory({ song, change }: { song: Song; change: Change }) 
     }
   }
 
+  // A copy identical to the current lyrics has nothing to read or restore, so it isn't listed.
+  const earlier = versions?.filter((v) => v.lyrics !== song.lyrics) ?? null;
+
+  // Nothing to show until there is a copy to read: the row appears with the first one, after the save that keeps it.
+  if (storage && (earlier === null || earlier.length === 0)) return null;
+
   return (
     <View style={{ gap: space.sm }}>
       <Button title="History" icon="clock.arrow.circlepath" kind="ghost" onPress={() => setOpen(!open)} accessibilityLabel={open ? 'Hide earlier lyrics' : 'Show earlier lyrics'} />
@@ -74,12 +80,10 @@ export function LyricsHistory({ song, change }: { song: Song; change: Change }) 
         <Card style={{ padding: space.md, gap: space.sm }}>
           <Label>Earlier lyrics</Label>
           {note ? <Body soft>{note}</Body> : null}
-          {versions === null ? (
+          {earlier === null ? (
             <Body soft>Looking for earlier lyrics.</Body>
-          ) : versions.length === 0 ? (
-            <Body soft>None yet. The first time you change the lyrics on a day, they are kept as they were.</Body>
           ) : (
-            versions.map((v) => {
+            earlier.map((v) => {
               const day = longDay(dayKeyOf(new Date(v.asOf))) ?? longDay(versionDay(v)) ?? v.id;
               const on = reading === v.id;
               return (
@@ -89,7 +93,7 @@ export function LyricsHistory({ song, change }: { song: Song; change: Change }) 
                       <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>As of {day}</Text>
                       <Text style={{ color: c.inkSoft, fontSize: size.small }}>{summary(v, song.lyrics)}</Text>
                     </Pressable>
-                    <Button title="Restore" small disabled={busy || v.lyrics === song.lyrics} onPress={() => void restore(v)} accessibilityLabel={`Restore the lyrics as of ${day}`} />
+                    <Button title="Restore" small disabled={busy} onPress={() => void restore(v)} accessibilityLabel={`Restore the lyrics as of ${day}`} />
                   </View>
                   {on ? (
                     <View style={{ padding: space.md, borderRadius: radius.sm, backgroundColor: c.fill }}>

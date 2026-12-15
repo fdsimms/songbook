@@ -26,7 +26,7 @@ export function deleteClip(change: Change, clip: Clip) {
 }
 
 /**
- * What can be done to the open clip, in one fixed place above the timeline while a clip is open: Split (at the playhead), Copy (a duplicate right after it) and Delete.
+ * What can be done to the open clip, in one fixed place above the timeline while a clip is open: Split (at the playhead), Copy (a duplicate right after it), Delete and Loop (a section as long as the clip, played round and round).
  */
 export function ClipStrip({
   clip,
@@ -34,6 +34,10 @@ export function ClipStrip({
   change,
   onOpen,
   disabled,
+  looping,
+  onLoop,
+  loopDisabled,
+  children,
 }: {
   clip: Clip;
   position: number;
@@ -41,12 +45,28 @@ export function ClipStrip({
   /** Opens another clip (the copy) or, with null, none (after Delete). */
   onOpen: (id: string | null) => void;
   disabled: boolean;
+  /** This clip is what Play goes round on. */
+  looping: boolean;
+  onLoop: (on: boolean) => void;
+  /** Looping can't be switched while a recording or a take plays; unlike the rest, it can while the song plays. */
+  loopDisabled: boolean;
+  /** Goes after Delete, wrapping to the next line when the width runs out (the playhead steps). */
+  children?: React.ReactNode;
 }) {
   const canSplit = !!splitClip(clip, position, 'x');
   return (
-    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+    <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
       <Button title="Split" icon="scissors" small disabled={disabled || !canSplit} onPress={() => splitAtPlayhead(change, clip, position)} />
       <Button title="Copy" icon="plus.square.on.square" small disabled={disabled} onPress={() => onOpen(duplicateOpenClip(change, clip))} />
+      <Button
+        title={looping ? 'Stop loop' : 'Loop'}
+        icon="repeat"
+        small
+        kind={looping ? 'primary' : 'secondary'}
+        disabled={loopDisabled}
+        accessibilityLabel={looping ? 'Stop looping this clip' : 'Loop this clip'}
+        onPress={() => onLoop(!looping)}
+      />
       <Button
         title="Delete"
         icon="trash"
@@ -58,6 +78,7 @@ export function ClipStrip({
           onOpen(null);
         }}
       />
+      {children}
     </View>
   );
 }

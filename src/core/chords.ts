@@ -18,6 +18,16 @@ export function plainAccidentals(text: string): string {
   return text.replace(/♭/g, 'b').replace(/♯/g, '#');
 }
 
+/**
+ * The reverse, for display only: a note or key with "b" and "#" written as "♭" and "♯" ("Bbm" as "B♭m",
+ * "F# minor" as "F♯ minor"). Only a note letter A to G followed by the sign counts, and not when more
+ * letters follow it but "m" ("Abstract" stays), so it is safe on a sentence that names a key. What is
+ * stored and typed stays plain: this is never written back, and `plainAccidentals` undoes it.
+ */
+export function prettyAccidentals(text: string): string {
+  return text.replace(/\b([A-G])([#b])(?=$|[^A-Za-z]|[mM])/g, (_, letter: string, sign: string) => letter + (sign === 'b' ? '♭' : '♯'));
+}
+
 export function isChord(text: string): boolean {
   return CHORD.test(plainAccidentals(text.trim()));
 }
@@ -212,6 +222,29 @@ const KEY = /^([A-G][#b]?)(\s*(?:m|M|[Mm]in(?:or)?|MIN(?:OR)?|[Mm]aj(?:or)?|MAJ(
  */
 export function typedKey(text: string): string {
   return text.replace(/^[a-g]/, (letter) => letter.toUpperCase());
+}
+
+/** The twelve tonics as the key picker offers them, in order from C, written the usual way for a major or a minor key. */
+export function keyNames(minor: boolean): readonly string[] {
+  return minor ? MINOR_KEYS : MAJOR_KEYS;
+}
+
+/** The key the picker writes for a tonic (C is 0): "G", "Bb", "F#m". The same short form the Key field has always kept. */
+export function pickedKey(tonic: number, minor: boolean): string {
+  return keyNames(minor)[tonic] + (minor ? 'm' : '');
+}
+
+/**
+ * Which tonic and mode a key already written names, for the picker to show it picked: "G", "Am",
+ * "Bbmin" and "A minor" all do. Anything else ("F#m7", "Dorian", blank) is null, and the picker shows
+ * it as written and leaves it alone until something is picked.
+ */
+export function keyChoice(key: string): { tonic: number; minor: boolean } | null {
+  const k = plainAccidentals(key.trim());
+  const m = KEY.exec(k);
+  if (!m) return null;
+  const tonic = noteIndex(m[1]);
+  return tonic < 0 ? null : { tonic, minor: isMinorKey(k) };
 }
 
 /** Whether `key` is a minor one: "Am", "F#m", "Bbmin", "A minor". A capital M alone ("AM") is major. */

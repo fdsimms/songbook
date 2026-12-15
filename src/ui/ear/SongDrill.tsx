@@ -17,6 +17,7 @@ import {
   type SongPhrase,
   type Sound,
 } from '../../core/ear';
+import { prettyAccidentals } from '../../core/chords';
 import { failureText } from '../../core/failure';
 import { useApp } from '../../state/AppState';
 import { playSound, stopSound } from '../../state/earAudio';
@@ -124,7 +125,7 @@ export function SongDrill() {
             <PlayButton diameter={56} label={heard ? 'Hear the chords again' : 'Hear the key, then the chords'} onPress={() => (heard ? play(askedSound(q)) : (setHeard(true), play(questionSound(q))))} />
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>A line from one of your songs</Text>
-              <Text style={{ color: c.inkSoft, fontSize: size.small }}>In the key of {keyName(phrase.tonic, phrase.scale)}</Text>
+              <Text style={{ color: c.inkSoft, fontSize: size.small }}>In the key of {prettyAccidentals(keyName(phrase.tonic, phrase.scale))}</Text>
               <Text style={{ color: c.inkSoft, fontSize: size.small }}>{q.answer.length} chords</Text>
             </View>
           </View>

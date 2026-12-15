@@ -3,7 +3,7 @@ import { LyricsFont } from '../AppFont';
 import React, { useState } from 'react';
 import { InputAccessoryView, Platform, Text, View, type HostInstance } from 'react-native';
 import { alternatesFor, orphanAlternates } from '../../core/alternates';
-import { capoOf, chordViews, insertChord, insertSection, letteredSections, lyricsHaveChords, parseLine, showChord, usableView, type ChordView } from '../../core/chords';
+import { capoOf, chordViews, insertChord, insertSection, letteredSections, lyricsHaveChords, parseLine, prettyAccidentals, showChord, usableView, type ChordView } from '../../core/chords';
 import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
 import { editSong } from '../../core/song';
@@ -35,11 +35,12 @@ import type { Change } from '../../state/useSong';
  * The song's details, its lyrics (typed, or read with chords over the words) and notes. While writing,
  * the line being typed shows its syllable count, and Rhymes looks up its last word (src/core/words.ts).
  * While reading, the part of the lyrics that's playing is marked and kept in view (src/core/follow.ts
- * links a [Chorus] heading to the Chorus section on Layers), and a linked heading plays from its section.
+ * links a [Chorus] heading to the Chorus section on Layers), and a linked heading plays from its section, also while the song is playing.
  */
 export function LyricsPane({
   song,
   change,
+  saves,
   settings,
   updateSettings,
   transport,
@@ -49,6 +50,8 @@ export function LyricsPane({
 }: {
   song: Song;
   change: Change;
+  /** `useSong`'s count of successful saves, which History rechecks its copies on. */
+  saves: number;
   settings: Settings;
   updateSettings(changes: Partial<Settings>): Promise<void>;
   transport: Transport;
@@ -248,7 +251,8 @@ export function LyricsPane({
                 // The song's own timeline only: not a take on its own, nor the click.
                 at: transport.mode !== 'stopped' && !transport.playingTakeId && !transport.clicking ? transport.position : null,
                 sections: song.sections,
-                canPlay: transport.mode === 'stopped',
+                // Also while the song plays: playSong stops first, so a tap jumps. Not over a recording, a take or the click.
+                canPlay: transport.mode === 'stopped' || (transport.mode === 'playing' && !transport.playingTakeId && !transport.clicking),
                 onPlay: (section) => void transport.playSong(section.start),
                 reveal,
               }}
@@ -264,7 +268,7 @@ export function LyricsPane({
               <View style={{ marginTop: space.sm }}>
               <NudgeRow
                 label="Transpose"
-                value={song.key.trim() ? `Key of ${song.key.trim()}` : 'Chords'}
+                value={song.key.trim() ? `Key of ${prettyAccidentals(song.key.trim())}` : 'Chords'}
                 buttons={[-1, 1].map((by) => ({
                   title: by < 0 ? 'Half step down' : 'Half step up',
                   label: by < 0 ? 'Move the chords down a half step' : 'Move the chords up a half step',
@@ -276,7 +280,7 @@ export function LyricsPane({
             ) : null}
           </>
         )}
-        <LyricsHistory song={song} change={change} />
+        <LyricsHistory song={song} change={change} saves={saves} />
       </View>
 
       <Field

@@ -26,6 +26,15 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # Plays a tone through the app's own Audio Units (de-esser, width, saturation, the moving effects) in
+  # a real AVAudioEngine and fails when one turned on passes no sound. A minute or two, so it runs
+  # beside the build rather than after it.
+  own-units:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: modules/song-audio/check/run.sh
   build:
     runs-on: macos-26
     timeout-minutes: 60

@@ -10,16 +10,25 @@ import { radius, size, space, useColors } from './theme';
  * row, and a second tap shuts it. The wording is in src/core/termHelp.ts.
  *
  * `useTermHelp(term)` gives the two pieces separately, because the mark sits beside the term and the
- * explanation sits under its whole row: put `button` after the title and `panel` below the row. With no
- * `term` both are null, so a component can take an optional `help` prop and pass it straight in.
+ * explanation sits under its whole row: put `button` after the title and `panel` below the row. `extra`
+ * adds a sentence about what is on screen now, after the fixed text. With no `term` both are null, so a component can take an optional `help` prop and pass it straight in.
  */
-export function useTermHelp(term?: TermId): { button: React.ReactNode; panel: React.ReactNode } {
+export function useTermHelp(term?: TermId, extra?: string | null): { button: React.ReactNode; panel: React.ReactNode } {
+  const explanation = term ? TERM_HELP[term] : undefined;
+  return useNoteHelp(explanation?.name, explanation?.text, extra);
+}
+
+/**
+ * The same mark and note for wording that isn't a term's: what the option picked on a row does, which
+ * changes with the pick. With no `text` both are null, so a row with nothing to say for one choice
+ * (Hiss: Off) shows no mark.
+ */
+export function useNoteHelp(name?: string, text?: string, extra?: string | null): { button: React.ReactNode; panel: React.ReactNode } {
   const [open, setOpen] = useState(false);
-  if (!term) return { button: null, panel: null };
-  const { name, text } = TERM_HELP[term];
+  if (!name || !text) return { button: null, panel: null };
   return {
     button: <TermHelpButton name={name} open={open} onPress={() => setOpen((o) => !o)} />,
-    panel: open ? <TermHelpNote text={text} /> : null,
+    panel: open ? <TermHelpNote text={extra ? `${text} ${extra}` : text} /> : null,
   };
 }
 
