@@ -39,6 +39,7 @@ import { NotePianoRoll } from './NotePianoRoll';
 import { NoteStepGrid } from './NoteStepGrid';
 import { PlayKeys } from './PlayKeys';
 import type { PluginPlayback } from './Plugins';
+import type { KeysPlayback } from '../../state/useRecordKeys';
 import { useSongUndo } from './SongUndo';
 import { OpenSongDetails } from './SongDetails';
 
@@ -65,6 +66,7 @@ export function NoteEntry({
   position,
   running,
   playback,
+  keysPlayback,
   storage,
 }: {
   open: boolean;
@@ -77,18 +79,20 @@ export function NoteEntry({
   /** Whether the song is playing, so Play becomes Stop and a tapped note isn't heard over it. */
   running: boolean;
   playback: PluginPlayback;
+  /** The song's playback for the Play view's keys to record along with. */
+  keysPlayback: KeysPlayback | null;
   /** For the Play view's keys, which load the song to sound through the track's effects. */
   storage: Storage | null;
 }) {
   const track = song.tracks.find((t) => t.id === trackId && t.notes) ?? null;
   return (
     <Modal visible={open && !!track} presentationStyle="fullScreen" animationType="slide" onRequestClose={onClose}>
-      {open && track ? <NoteEntryScreen onClose={onClose} song={song} trackId={trackId} change={change} position={position} running={running} playback={playback} storage={storage} /> : null}
+      {open && track ? <NoteEntryScreen onClose={onClose} song={song} trackId={trackId} change={change} position={position} running={running} playback={playback} keysPlayback={keysPlayback} storage={storage} /> : null}
     </Modal>
   );
 }
 
-function NoteEntryScreen({ onClose, song, trackId, change, position, running, playback, storage }: Omit<React.ComponentProps<typeof NoteEntry>, 'open'>) {
+function NoteEntryScreen({ onClose, song, trackId, change, position, running, playback, keysPlayback, storage }: Omit<React.ComponentProps<typeof NoteEntry>, 'open'>) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const win = useWindowDimensions();
@@ -173,7 +177,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
       {view === 'play' ? (
         <View style={{ flex: 1, padding: space.lg, gap: space.md }}>
           {switcher}
-          <PlayKeys song={song} storage={storage} track={track} change={change} hint />
+          <PlayKeys song={song} storage={storage} track={track} change={change} hint playback={keysPlayback} />
         </View>
       ) : (
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xl, width: '100%', maxWidth: view === 'grid' ? MAX_GRID_WIDTH : undefined, alignSelf: 'center' }}>

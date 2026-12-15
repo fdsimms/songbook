@@ -39,6 +39,7 @@ import { noteRecording } from './recoveryNote';
 import { inputsToRecord, startedInputs, type StartedRecording } from './recordInputs';
 import { useInputMeters } from './useInputMeters';
 import { useKeysTrack } from './usePlayKeys';
+import type { SongClock } from '../core/keysRecording';
 import type { Change } from './useSong';
 
 /**
@@ -141,7 +142,12 @@ export interface Transport {
    * `resume` is for switching a loop on while the song plays: it goes round `loop` from `from` when that is
    * inside it, instead of from the loop's start.
    */
-  playSong(from?: number, loop?: Section | null, as?: Song, alone?: string | null, resume?: boolean): Promise<void>;
+  playSong(from?: number, loop?: Section | null, as?: Song, alone?: string | null, resume?: boolean, countIn?: boolean): Promise<void>;
+  /**
+   * The song's clock now, read from the engine at once, while the song plays (src/core/keysRecording.ts
+   * `SongClock`); null when it isn't playing.
+   */
+  songClock(): SongClock | null;
   /** The track heard on its own while the song plays, as `playSong`'s `alone` asked; null when every track is. */
   playingAlone: string | null;
   /** Plays a take on its own, from `from` seconds in (the start by default). */
@@ -584,7 +590,7 @@ export function useTransport(args: {
   }, [engine]);
 
   const playSong = useCallback(
-    (from?: number, loop?: Section | null, as?: Song, only?: string | null, resume?: boolean) => begin(async (gone) => {
+    (from?: number, loop?: Section | null, as?: Song, only?: string | null, resume?: boolean, countIn?: boolean) => begin(async (gone) => {
       const { storage: st, settings: set, practice: pr, mono: mo, comparing: cmp } = latest.current;
       if (!engine || !latest.current.song) return setMessage(NO_ENGINE);
       try {
@@ -611,7 +617,7 @@ export function useTransport(args: {
         setPlayingAlone(alone.current);
         const what: Extract<Playing, { kind: 'song' }> = { kind: 'song', loop: loop && loopLength(loop) > 0 ? loop : null, alone: alone.current };
         playing.current = what;
-        const at = await startSong(engine, owner, { song: heard(s), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, from ?? positionNow.current, what.loop, resume);
+        const at = await startSong(engine, owner, { song: heard(s), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, from ?? positionNow.current, what.loop, resume, countIn ? set.countInBars : 0);
         if (gone()) return void (await halt());
         setPosition(at);
         if (what.loop) {
@@ -1156,6 +1162,11 @@ export function useTransport(args: {
     clearMessage: () => setMessage(null),
     available: !!engine,
     playSong,
+    songClock: () => {
+      const what = playing.current;
+      if (!engine || latest.current.mode !== 'playing' || what?.kind !== 'song') return null;
+      return { at: engine.position(), loop: what.loop };
+    },
     playTake,
     playScrap,
     playClick,

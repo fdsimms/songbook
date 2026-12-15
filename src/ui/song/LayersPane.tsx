@@ -38,6 +38,7 @@ import { Waveform } from '../Waveform';
 import { ScopeSwitch, type PanelScope } from './ClipTrackScope';
 import { TrackPanel } from './TrackPanel';
 import type { PluginPlayback } from './Plugins';
+import type { KeysPlayback } from '../../state/useRecordKeys';
 import { Disclosure, EmptyInspector, PanelDock } from './PanelDock';
 import { MoreMenu } from '../MoreMenu';
 import { NotesLaneHeader, NotesLaneRow, showsNotes } from './NotesLane';
@@ -243,6 +244,14 @@ export function LayersPane({
     stop: () => void transport.stop(),
     looping: songPlaying && transport.looping ? { section: transport.looping, alone: transport.playingAlone } : null,
     at: songPlaying ? transport.position : null,
+  };
+  // The song's playback for a Keys track's keyboard to record along with (src/state/useRecordKeys.ts).
+  const keysPlayback: KeysPlayback = {
+    available: transport.available,
+    playing: songPlaying,
+    clock: transport.songClock,
+    start: () => void transport.playSong(undefined, loopSection, undefined, null, false, true),
+    stop: () => void transport.stop(),
   };
 
   // A deleted track can't stay armed, and a deleted section can't keep looping.
@@ -970,7 +979,7 @@ export function LayersPane({
         <EmptyInspector width={dock.size} text={song.tracks.length === 0 ? 'Record a track, and its settings show here when you tap its name.' : lanesOpen ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.' : "Tap a track's name for its effects, or a clip to trim, fade, split or copy it. Its settings show here."} />
       ) : null}
       </View>
-      {keysTrack ? <KeysPanel song={song} storage={storage} track={keysTrack} change={change} onClose={() => setKeysOpen(null)} /> : null}
+      {keysTrack ? <KeysPanel song={song} storage={storage} track={keysTrack} change={change} onClose={() => setKeysOpen(null)} playback={keysPlayback} /> : null}
 
       {split ? null : <LayerTransport
         song={song}
@@ -983,7 +992,7 @@ export function LayersPane({
         onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
         onRecord={startRecording}
       />}
-      {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} storage={storage} /> : null}
+      {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} keysPlayback={keysPlayback} storage={storage} /> : null}
     </View>
     </TimelineScrollContext.Provider>
     </ScrollHoldContext.Provider>

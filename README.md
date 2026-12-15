@@ -112,7 +112,9 @@ synth.
   effects, while the song plays or not; Play the keys on the track opens the same keyboard under the
   timeline. It fits as many keys as the window is wide (three octaves or more on a phone turned
   sideways), takes chords and a finger slid along the keys, and the track is heard while it's open,
-  even muted or with another track soloed.
+  even muted or with another track soloed. Record on the keyboard plays the song from the playhead after
+  the count-in (or records at once while it plays), and Stop adds what you played to the track's notes,
+  exactly where you played them; one Undo takes them back off.
 - **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one
   for the bars outside them) on a grid of steps: kick, snare, clap, hat, open hat and tom, a tap for
   a hit and another for a louder one. Tap a sound's name to hear it on its own. Replace a beat with a ready-made one (Rock, Pop, Four on the

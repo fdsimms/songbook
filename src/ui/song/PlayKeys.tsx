@@ -8,8 +8,9 @@ import type { Song, Track } from '../../core/types';
 import { keyDown, keyUp, keysHeard } from '../../state/keysSound';
 import type { Storage } from '../../state/storage';
 import { usePlayKeys } from '../../state/usePlayKeys';
+import { useRecordKeys, type KeysPlayback } from '../../state/useRecordKeys';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Label } from '../kit';
+import { Body, Button, IconButton, Label } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 
 /**
@@ -17,7 +18,8 @@ import { size, space, useColors, weight } from '../theme';
  * the sound): a key sounds while it's held, through the track's effects, and fingers can hold a chord or
  * slide along the keys. As many keys as fit the width, so a phone turned sideways, an iPad or the Mac gets
  * more of them. Shown in the note editor's Play view (NoteEntry.tsx) and under the Tracks tab
- * (LayersPane.tsx). Nothing played is written down yet.
+ * (LayersPane.tsx). Record plays the song and writes down what's played as the track's notes
+ * (src/state/useRecordKeys.ts).
  */
 export function PlayKeys({
   song,
@@ -28,6 +30,7 @@ export function PlayKeys({
   onClose,
   height,
   hint,
+  playback,
 }: {
   song: Song;
   storage: Storage | null;
@@ -41,6 +44,8 @@ export function PlayKeys({
   height?: number;
   /** Says how to play under the keys, where there's room (not in a short window). */
   hint?: boolean;
+  /** The song's playback, to record along with; none where the song can't be played from here. */
+  playback: KeysPlayback | null;
 }) {
   const c = useColors();
   const win = useWindowDimensions();
@@ -48,6 +53,7 @@ export function PlayKeys({
   const short = shortWindow(win);
   const voice = voiceOf(track);
   usePlayKeys(song, storage, track.id, voice);
+  const rec = useRecordKeys(playback, track.id, change);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [low, setLow] = useState(DEFAULT_LOW);
   const whites = whiteKeysFor(box.w);
@@ -82,14 +88,23 @@ export function PlayKeys({
         return { id: String(t.identifier ?? 'mouse'), pitch: y < 0 || y > h ? null : keyAt(l, x, y, h) };
       }),
     );
-    for (const p of next.off) keyUp(p);
-    for (const p of next.on) keyDown(p, SCREEN_VELOCITY);
+    for (const p of next.off) {
+      keyUp(p);
+      rec.up(p);
+    }
+    for (const p of next.on) {
+      keyDown(p, SCREEN_VELOCITY);
+      rec.down(p, SCREEN_VELOCITY);
+    }
     fingers.current = next.fingers;
     if (next.fingers.size === 0) origin.current = null;
     if (next.on.length > 0 || next.off.length > 0) setHeld(new Set(next.fingers.values()));
   };
   const lift = () => {
-    for (const p of new Set(fingers.current.values())) keyUp(p);
+    for (const p of new Set(fingers.current.values())) {
+      keyUp(p);
+      rec.up(p);
+    }
     fingers.current = new Map();
     origin.current = null;
     setHeld(new Set());
@@ -104,11 +119,23 @@ export function PlayKeys({
   const lower = <Button title="Lower" small disabled={!canShift(layout.low, -1, whites)} onPress={() => move(-1)} accessibilityLabel="Show the octave below" />;
   const higher = <Button title="Higher" small disabled={!canShift(layout.low, 1, whites)} onPress={() => move(1)} accessibilityLabel="Show the octave above" />;
   const sound = <Button title={SYNTH_VOICE_LABEL[voice]} icon="pianokeys" small accessibilityLabel={`Sound: ${SYNTH_VOICE_LABEL[voice]}. Change it.`} onPress={nextVoice} />;
-  const hide = onClose ? <Button title="Hide" icon="xmark" kind="ghost" small accessibilityLabel="Hide the keyboard" onPress={onClose} /> : null;
+  const hide = onClose && !rec.recording ? <Button title="Hide" icon="xmark" kind="ghost" small accessibilityLabel="Hide the keyboard" onPress={onClose} /> : null;
+  const recordLabel = rec.recording ? 'Stop recording' : 'Record what you play as notes';
+  const onRecord = rec.recording ? rec.stop : rec.start;
+  const recordOff = !rec.recording && !playback?.available;
+  // A round button beside the keys in a short window; with its word where there's a row to spare.
+  const record = playback ? (
+    short ? (
+      <IconButton icon={rec.recording ? 'stop.fill' : 'record.circle.fill'} label={recordLabel} color={rec.recording ? c.onAccent : c.record} background={rec.recording ? c.record : c.fill} diameter={34} disabled={recordOff} onPress={onRecord} fallback={rec.recording ? '■' : '●'} />
+    ) : (
+      <Button title={rec.recording ? 'Stop' : 'Record'} icon={rec.recording ? 'stop.fill' : 'record.circle.fill'} kind={rec.recording ? 'primary' : 'secondary'} small accessibilityLabel={recordLabel} disabled={recordOff} onPress={onRecord} />
+    )
+  ) : null;
   // Beside the keys, two rows of two and no name, so they take no more height than the keys.
   const controls = short ? (
     <View style={{ gap: space.sm, justifyContent: 'center' }}>
       <View style={{ flexDirection: 'row', gap: space.sm }}>
+        {record}
         {lower}
         {higher}
       </View>
@@ -120,6 +147,7 @@ export function PlayKeys({
   ) : (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
       {title ? <Label style={{ flexGrow: 1 }}>{title}</Label> : null}
+      {record}
       {lower}
       {higher}
       {sound}
@@ -129,6 +157,8 @@ export function PlayKeys({
   const notes = (
     <>
       {keysHeard() ? null : <Body soft style={{ fontSize: size.small }}>Keys can't be heard on this device.</Body>}
+      {rec.recording ? <Body style={{ fontSize: size.small, color: c.record }}>Recording. What you play is added to the track's notes when you stop.</Body> : null}
+      {rec.told && !rec.recording ? <Body soft style={{ fontSize: size.small }}>{rec.told}</Body> : null}
     </>
   );
 
@@ -199,13 +229,13 @@ function shortWindow(win: { width: number; height: number }): boolean {
  * sideways keeps room for the lanes. It runs the whole width, under the timeline and its panel or inspector,
  * so every window gets as many keys as it has room for.
  */
-export function KeysPanel({ song, storage, track, change, onClose }: { song: Song; storage: Storage | null; track: Track; change: Change; onClose: () => void }) {
+export function KeysPanel({ song, storage, track, change, onClose, playback }: { song: Song; storage: Storage | null; track: Track; change: Change; onClose: () => void; playback: KeysPlayback | null }) {
   const c = useColors();
   const win = useWindowDimensions();
   const height = shortWindow(win) ? 100 : Math.round(Math.min(260, Math.max(120, win.height * 0.28)));
   return (
     <View style={{ paddingHorizontal: space.md, paddingVertical: space.sm, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border }}>
-      <PlayKeys song={song} storage={storage} track={track} change={change} title={track.name} onClose={onClose} height={height} />
+      <PlayKeys song={song} storage={storage} track={track} change={change} title={track.name} onClose={onClose} height={height} playback={playback} />
     </View>
   );
 }
