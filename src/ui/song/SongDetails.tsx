@@ -8,11 +8,10 @@ import { TAP_RESET, tapTempo, TEMPO_RANGE, typedBpm } from '../../core/timeline'
 import { STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { OriginalRecordingRow } from './OriginalRecording';
-import { KeyField } from './KeyPicker';
 import { LyricsFontPicker } from './LyricsFontPicker';
 import { Button, Field, Icon, NudgeRow, Segmented, Switch } from '../kit';
 import { TimeSignature } from './TimeSignature';
-import { PillEditor, type PillFocus } from './PillEditor';
+import { ArtistField, CapoRow, CoverKeyHint, InstrumentalRow, OriginalKeyField, PillEditor, SongKeyField, WhoseSongField, type PillFocus } from './PillEditor';
 import { DetectPanel } from './DetectPanel';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
@@ -23,7 +22,7 @@ import type { Change } from '../../state/useSong';
  * The song's title, status, key, tempo and beats in a bar, at the top of the Lyrics tab. Once a song
  * has been touched at all (lyrics, a take, a title) they fold into one row of badges, so the words are
  * what the tab opens on; the row opens them again. Only a song New song just made starts with them open.
- * The status, tempo and time signature badges open just their own fields under the row (`PillEditor`).
+ * Each badge opens just its own fields under the row (`PillEditor`); "Details" opens them all.
  */
 export function SongDetails({ song, change, transport, openAt }: { song: Song; change: Change; transport: Transport; /** Changes each time Song details is picked in Spotlight, which opens them. */ openAt?: number }) {
   const c = useColors();
@@ -70,31 +69,31 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
   );
 
   if (!open) {
-    // A badge with a `focus` opens only its own fields; the rest open the whole form.
-    const badges: { label: string; focus?: PillFocus }[] = [
-      isCover(song) ? { label: 'Cover' } : null,
-      song.instrumental ? { label: 'Instrumental' } : null,
+        const badges: { label: string; focus: PillFocus }[] = [
+      // These two switch themselves off from their own card, so they stay while it's open instead of vanishing under the finger.
+      isCover(song) || focus === 'cover' ? { label: 'Cover', focus: 'cover' as const } : null,
+      song.instrumental || focus === 'instrumental' ? { label: 'Instrumental', focus: 'instrumental' as const } : null,
       { label: STATUS_LABEL[song.status], focus: 'status' as const },
-      isCover(song) && song.originalKey?.trim() ? { label: `Original in ${song.originalKey.trim()}` } : null,
-      song.key.trim() ? { label: `Key of ${song.key.trim()}` } : null,
+      isCover(song) && song.originalKey?.trim() ? { label: `Original in ${song.originalKey.trim()}`, focus: 'cover' as const } : null,
+      song.key.trim() || focus === 'key' ? { label: song.key.trim() ? `Key of ${song.key.trim()}` : 'Key', focus: 'key' as const } : null,
       // Stays while the tempo is being typed, so clearing the field doesn't remove the badge being edited.
       song.bpm || focus === 'tempo' ? { label: song.bpm ? `${song.bpm} BPM` : 'Tempo', focus: 'tempo' as const } : null,
-      capoOf(song.capo) > 0 ? { label: `Capo ${capoOf(song.capo)}` } : null,
+      capoOf(song.capo) > 0 || focus === 'capo' ? { label: capoOf(song.capo) > 0 ? `Capo ${capoOf(song.capo)}` : 'Capo', focus: 'capo' as const } : null,
       { label: `${signatureLabel(song)} time`, focus: 'signature' as const },
-    ].filter((b): b is { label: string; focus?: PillFocus } => !!b);
+    ].filter((b): b is { label: string; focus: PillFocus } => !!b);
     return (
       <View style={{ gap: space.sm }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <View accessibilityLabel={`Song details: ${badges.map((b) => b.label).join(', ')}`} style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 }}>
             {badges.map((b) => {
-              const on = !!b.focus && b.focus === focus;
+              const on = b.focus === focus;
               return (
                 <Pressable
                   key={b.label}
                   accessibilityRole="button"
                   accessibilityState={{ expanded: on }}
-                  accessibilityHint={b.focus ? 'Shows just this setting so you can change it' : 'Opens the details so you can change them'}
-                  onPress={() => (b.focus ? setFocus(on ? null : b.focus) : setOpen(true))}
+                  accessibilityHint="Shows just this setting so you can change it"
+                  onPress={() => setFocus(on ? null : b.focus)}
                   style={({ pressed }) => ({ backgroundColor: on ? c.raised : c.fill, borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 4, opacity: pressed ? 0.6 : 1 })}
                 >
                   <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{b.label}</Text>
@@ -147,30 +146,14 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
         }}
         returnKeyType="done"
       />
-      <View style={{ gap: space.xs }}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Whose song</Text>
-        <Segmented
-          options={[
-            { value: 'original', label: 'Original' },
-            { value: 'cover', label: 'Cover' },
-          ]}
-          value={isCover(song) ? 'cover' : 'original'}
-          onChange={(v) => edit({ kind: v === 'cover' ? 'cover' : undefined })}
-        />
-      </View>
-      <View style={{ gap: space.xs }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-          <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>Instrumental</Text>
-          <Switch accessibilityLabel="Instrumental" value={!!song.instrumental} onValueChange={(instrumental) => edit({ instrumental: instrumental || undefined })} />
-        </View>
-        <Text style={{ color: c.inkFaint, fontSize: size.small }}>For a song with no singing. The Lyrics tab keeps its chords and sections.</Text>
-      </View>
+      <WhoseSongField song={song} edit={edit} />
+      <InstrumentalRow song={song} edit={edit} />
       {isCover(song) ? (
         <>
-          <Field label="Artist" optional value={song.artist ?? ''} onChangeText={(artist) => edit({ artist })} placeholder="e.g. Oasis" autoCorrect={false} returnKeyType="done" />
+          <ArtistField song={song} edit={edit} />
           <OriginalRecordingRow song={song} change={change} />
-          <KeyField label="Original key" value={song.originalKey ?? ''} onChange={(originalKey) => edit({ originalKey })} placeholder="None" />
-          <Text style={{ color: c.inkFaint, fontSize: size.small }}>Key below is the key you play it in. Original key is the key the recording is in.</Text>
+          <OriginalKeyField song={song} edit={edit} />
+          <CoverKeyHint />
         </>
       ) : null}
       <View style={{ gap: space.xs }}>
@@ -178,7 +161,7 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
         <Segmented options={STATUSES.map((v) => ({ value: v, label: STATUS_LABEL[v] }))} value={song.status} onChange={(status) => edit({ status })} />
       </View>
       <View style={{ flexDirection: 'row', gap: space.md }}>
-        <KeyField label="Key" value={song.key} onChange={(key) => edit({ key })} placeholder="None" style={{ flex: 1 }} />
+        <SongKeyField song={song} edit={edit} style={{ flex: 1 }} />
         <Field
           label="Tempo (BPM)"
           optional
@@ -189,14 +172,7 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
           style={{ flex: 1 }}
         />
       </View>
-      <NudgeRow
-        label="Capo"
-        value={capoOf(song.capo) > 0 ? `Fret ${capoOf(song.capo)}` : 'None'}
-        buttons={[
-          { title: 'Lower', label: 'Move the capo down a fret', onPress: () => edit({ capo: capoOf(song.capo) - 1 }) },
-          { title: 'Higher', label: 'Move the capo up a fret', onPress: () => edit({ capo: capoOf(song.capo) + 1 }) },
-        ]}
-      />
+      <CapoRow song={song} edit={edit} />
       <View style={{ gap: space.xs }}>
         <TimeSignature song={song} change={change} />
         {bpmRefused ? (
