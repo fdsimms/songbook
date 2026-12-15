@@ -538,23 +538,51 @@ function* gateHiss(channels: readonly Float32Array[], mix: Float32Array, noise: 
 /** The longest take that can be cleaned, in seconds: its samples are all held at once. */
 export const MAX_CLEAN_SECONDS = 300;
 
+/** `channels` with the hum notched out (the same arrays when there is no hum to take out). */
+function* humRemoved(channels: readonly Float32Array[], rate: number, hum: HumAt | null): Generator<number, Float32Array[]> {
+  if (!hum) return channels.map((c) => c);
+  const notches = humNotches(hum, rate);
+  const out: Float32Array[] = [];
+  const share = 0.3 / channels.length;
+  for (const [i, c] of channels.entries()) out.push(yield* part(filtered(c, notches, rate), share * i, share * (i + 1)));
+  return out;
+}
+
+/** The channels as one, to learn the hiss from and to work out the gains by: the channel itself when there is one. */
+function* mixOf(out: readonly Float32Array[]): Generator<number, Float32Array> {
+  return out.length === 1 ? out[0] : yield* part(mixedSteps(out), 0.3, 0.3);
+}
+
+/**
+ * How loud the hiss is at each pitch, learned from `channels` (a whole take) as `cleanSamples` learns it:
+ * the hum taken out first, the channels mixed, the noise heard in `quiet`. Null when there is nothing to
+ * learn from. Handed to `cleanSamples` as `learned` to clean a stretch of the take by the take's own
+ * noise, which is how a few seconds are heard (src/core/cleanPreview.ts).
+ */
+export function* learnNoise(channels: readonly Float32Array[], rate: number, hum: HumAt | null, quiet: readonly QuietMoment[]): Generator<number, Float64Array | null> {
+  const out = yield* humRemoved(channels, rate, hum);
+  return yield* part(noiseProfileSteps(yield* mixOf(out), rate, quiet), 0.3, 1);
+}
+
 /**
  * A take cleaned as `s` says, one array per channel at `rate`. The hum comes out first, so the noise
  * learned for the hiss doesn't hold it. The hiss is learned from `quiet`, the take's quiet moments
- * (`quietMoments`), and left as it is when there are none. Yields how far along it is.
+ * (`quietMoments`), and left as it is when there are none. Yields how far along it is. With `learned`
+ * (`learnNoise` on the whole take) the noise isn't learned from `channels`, which are then a stretch
+ * of the take.
  */
-export function* cleanSamples(channels: readonly Float32Array[], rate: number, s: CleanSettings, quiet: readonly QuietMoment[]): Generator<number, Float32Array[]> {
-  let out = channels.map((c) => c);
-  if (s.hum) {
-    const notches = humNotches(s.hum, rate);
-    out = [];
-    const share = 0.3 / channels.length;
-    for (const [i, c] of channels.entries()) out.push(yield* part(filtered(c, notches, rate), share * i, share * (i + 1)));
-  }
+export function* cleanSamples(
+  channels: readonly Float32Array[],
+  rate: number,
+  s: CleanSettings,
+  quiet: readonly QuietMoment[],
+  learned?: Float64Array | null,
+): Generator<number, Float32Array[]> {
+  const out = yield* humRemoved(channels, rate, s.hum);
   const strength = hissStep(cleanedAs(s, quiet).hiss);
   if (strength === 0) return out.map((c) => (channels.includes(c) ? c.slice() : c));
-  const mix = out.length === 1 ? out[0] : yield* part(mixedSteps(out), 0.3, 0.3);
-  const noise = yield* part(noiseProfileSteps(mix, rate, quiet), 0.3, 0.33);
+  const mix = yield* mixOf(out);
+  const noise = learned !== undefined ? learned : yield* part(noiseProfileSteps(mix, rate, quiet), 0.3, 0.33);
   if (!noise) return out.map((c) => (channels.includes(c) ? c.slice() : c));
   return yield* part(gateHiss(out, mix, noise, strength), 0.33, 1);
 }

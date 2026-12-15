@@ -392,6 +392,18 @@ function alternatesOf(v: unknown): Pick<Song, 'alternates'> {
   return alternates.length > 0 ? { alternates } : {};
 }
 
+/** Rhyme letters corrected by hand (src/core/rhymeOverrides.ts), when there are any; nothing otherwise. */
+function rhymeOverridesOf(v: unknown): Pick<Song, 'rhymeOverrides'> {
+  const rhymeOverrides = arr(v)
+    .map((x) => {
+      const r = obj(x);
+      const line = str(r.line).trim();
+      return { id: str(r.id) || line, line, with: typeof r.with === 'string' && r.with.trim() ? r.with.trim() : null };
+    })
+    .filter((r) => r.line);
+  return rhymeOverrides.length > 0 ? { rhymeOverrides } : {};
+}
+
 /** What's to work on (src/core/workOn.ts), when there's anything; nothing otherwise. */
 function workOnOf(v: unknown, created: string): Pick<Song, 'workOn'> {
   const workOn = arr(v)
@@ -514,6 +526,7 @@ export function parseSong(text: string): Song {
       .filter((x) => x.id && x.end > x.start),
     ...recallOf(raw.recall),
     ...alternatesOf(raw.alternates),
+    ...rhymeOverridesOf(raw.rhymeOverrides),
     ...(isSongColorKey(raw.color) ? { color: raw.color } : {}),
     ...(isFontId(raw.lyricsFont) ? { lyricsFont: raw.lyricsFont } : {}),
     ...deletedOf(raw.deletedTakes, created, takeIds),

@@ -9,7 +9,7 @@ import type { Song, Track } from './types';
  *
  * - `base` is what this screen loaded (or last saved), `ours` what it holds now, `theirs` the file now.
  * - A field changed here wins; otherwise the other device's value is kept.
- * - Takes, tracks, clips, sections, other versions of lines, what's known of each line, deleted takes,
+ * - Takes, tracks, clips, sections, other versions of lines, rhyme letters corrected by hand, what's known of each line, deleted takes,
  *   things to work on and a take's marks merge by id: one added on either side is kept, one removed on either side
  *   is removed, and one changed on both takes this side's version. A take deleted on either side
  *   stays deleted, even one changed on the other. A track removed on one side stays when the other
@@ -142,7 +142,7 @@ function mergeTrack(b: Track, o: Track, t: Track): Track {
 }
 
 export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
-  const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'sections', 'alternates', 'recall', 'deletedTakes', 'workOn', 'mixVersions', 'tags', 'wholeMix', 'updatedAt']);
+  const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'sections', 'alternates', 'rhymeOverrides', 'recall', 'deletedTakes', 'workOn', 'mixVersions', 'tags', 'wholeMix', 'updatedAt']);
   merged.tags = mergeTags(base.tags, ours.tags, theirs.tags);
   const wholeMix = mergeKeys(base.wholeMix, ours.wholeMix, theirs.wholeMix);
   if (wholeMix) merged.wholeMix = wholeMix;
@@ -152,6 +152,10 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   const alternates = mergeList(base.alternates ?? [], ours.alternates ?? [], theirs.alternates ?? [], (b, o, t) => mergeFields(b, o, t, []));
   if (alternates.length > 0) merged.alternates = alternates;
   else delete merged.alternates;
+  // A rhyme letter corrected on both devices for the same line (they share an id) takes this side's.
+  const rhymeOverrides = mergeList(base.rhymeOverrides ?? [], ours.rhymeOverrides ?? [], theirs.rhymeOverrides ?? [], (b, o, t) => mergeFields(b, o, t, []));
+  if (rhymeOverrides.length > 0) merged.rhymeOverrides = rhymeOverrides;
+  else delete merged.rhymeOverrides;
   // Things to work on added on both devices are both kept; one checked off on either side is fixed.
   const workOn = mergeList(base.workOn ?? [], ours.workOn ?? [], theirs.workOn ?? [], (b, o, t) => mergeFields(b, o, t, []));
   if (workOn.length > 0) merged.workOn = workOn;
@@ -273,6 +277,7 @@ export function mergeConflict(a: Song, b: Song): Song {
     tracks: inNewer(older.tracks, newer.tracks).map(({ lanes: _lanes, ...t }) => ({ ...t, clips: [] })),
     sections: [],
     alternates: [],
+    rhymeOverrides: [],
     recall: [],
     deletedTakes: [],
     workOn: [],

@@ -200,6 +200,34 @@ export interface TuneSettings {
 
 export interface TrackTune extends TuneSettings {
   on: boolean;
+  /** Notes changed by hand in the Notes editor, by the take's id (src/core/notes.ts). Absent is none. */
+  notes?: Record<string, TakeNotes>;
+  /** Shows the track's notes in a row under it on the Layers tab. */
+  showNotes?: boolean;
+}
+
+/** One note of a take changed by hand (src/core/notes.ts), found by where it is in the take. */
+export interface NoteEdit {
+  /** Where the note starts and ends in the take, in seconds. */
+  start: number;
+  end: number;
+  /** The note it's moved to, as MIDI (60 is middle C); null keeps the note pitch correction pulls it to. */
+  to: number | null;
+  /** How much of its drift around the note is taken out: 0 (as sung) to 4 (flat). */
+  drift: number;
+  /** Its vibrato: 0 (none) to 4 (twice as much); 2 is as sung. */
+  vibrato: number;
+  /** Seconds it's moved, later (positive) or earlier. Absent is where it was sung. */
+  move?: number;
+  /** Seconds it's made longer (positive) or shorter. Absent is as long as it was sung. */
+  lengthen?: number;
+}
+
+/** What's been changed by hand in one take's notes. */
+export interface TakeNotes {
+  edits: NoteEdit[];
+  /** Where a note was split in two by hand, in seconds into the take. */
+  splits: number[];
 }
 
 /** A mains hum's note: 60 Hz in North America, 50 Hz in most other places. */
@@ -378,6 +406,19 @@ export interface LineAlternates {
 }
 
 /**
+ * A rhyme letter corrected by hand (src/core/rhymeOverrides.ts). `line` is the line's words with the
+ * chords taken out and trimmed, which is how the correction finds its line (so it stops applying when
+ * the line is reworded, and survives a transpose); it is also the id, so two devices correcting the
+ * same line meet in one entry. `with` is the words of another line of the same section that this one
+ * rhymes with, or null for no rhyme at all.
+ */
+export interface RhymeOverride {
+  id: string;
+  line: string;
+  with: string | null;
+}
+
+/**
  * How well one line is known, from Learn's line by line (src/core/memorize.ts). `id` is what was
  * tested and the line (`recallId`); `streak` is how many times running it was got right (0 after a
  * miss); `at` is when it was last asked.
@@ -455,6 +496,8 @@ export interface Song {
   recall?: LineRecall[];
   /** Other versions of lines of the lyrics (src/core/alternates.ts). Absent is none. */
   alternates?: LineAlternates[];
+  /** Rhyme letters corrected by hand (src/core/rhymeOverrides.ts). Absent is none. */
+  rhymeOverrides?: RhymeOverride[];
   /** The font this song's lyrics are in, picked in Song details (src/core/appearance.ts). Absent follows the lyrics font in Settings. */
   lyricsFont?: FontId;
   /** The color picked in Song details (src/core/songColor.ts). Absent is the one the song's id gives. */

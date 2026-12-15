@@ -6,6 +6,7 @@ import { DEFAULT_EFFECTS, reverbSpaceOf } from '../core/effects';
 import { DEFAULT_EQ, STARTING_BANDS } from '../core/eq';
 import { fromDb } from '../core/loudness';
 import { endWith, lineKey } from '../core/alternates';
+import { lyricsVersionFile, serializeVersion, type LyricsVersion } from '../core/lyricsHistory';
 import { markUsed, newScrap, type Scrap } from '../core/scraps';
 import { newSetlist } from '../core/setlist';
 import { PUNCH_FADE } from '../core/punch';
@@ -132,7 +133,25 @@ export function demoSong(now: Date): Song {
         // Clean up taking out its hiss and a 60 Hz hum (src/core/clean.ts); the web preview has no engine to clean with, so it plays as recorded.
         clean: { on: true, hiss: 2, hum: 60 },
         // Pitch correction to G major (src/core/tune.ts); the web preview has no engine to tune with, so it plays as sung.
-        tune: { ...tuneStart('G'), on: true },
+        // Three notes changed by hand in the Notes editor (src/core/notes.ts), shown in a row under the track: one moved
+        // up to A4, one started a little later and made longer, and a long one with half its drift taken out and more
+        // vibrato. Their times are notes of the web
+        // preview's made-up melody for this take (src/state/notePitch.web.ts).
+        tune: {
+          ...tuneStart('G'),
+          on: true,
+          showNotes: true,
+          notes: {
+            vox: {
+              edits: [
+                { start: 1.28, end: 1.62, to: 69, drift: 0, vibrato: 2 },
+                { start: 3.53, end: 4.27, to: null, drift: 0, vibrato: 2, move: 0.05, lengthen: 0.1 },
+                { start: 5.47, end: 6.94, to: null, drift: 2, vibrato: 3 },
+              ],
+              splits: [],
+            },
+          },
+        },
         // Brought up past 0 dB, and up again for the chorus on its volume line (src/core/volume.ts).
         volume: fromDb(2),
         volumeLine: { on: true, points: [{ at: CHORUS.start - 1, db: 0 }, { at: CHORUS.start, db: 3 }, { at: 31, db: 3 }, { at: 35, db: -6 }] },
@@ -165,6 +184,8 @@ export function demoSong(now: Date): Song {
       { id: 'alt1', line: lineKey('[G]Leave the porch light [Em]on for me'), options: ['Keep the porch light burning low'] },
       { id: 'alt2', line: lineKey("[C]I'll be late but [D]I'll be home"), options: [endWith("[C]I'll be late but [D]I'll be home", 'free')] },
     ],
+    // A slant rhyme the dictionary misses, set by hand under the rhyme letters (src/core/rhymeOverrides.ts).
+    rhymeOverrides: [{ id: "I'll be late but I'll be home", line: "I'll be late but I'll be home", with: 'Leave the porch light on for me' }],
     // What to work on next time (src/core/workOn.ts): two still open, one fixed.
     workOn: [
       { id: 'w1', text: 'Forgot the words in verse 2.', addedAt: daysAgo(now, 17) },
@@ -218,6 +239,16 @@ export function demoIdea(now: Date): Song {
   const then = new Date(now.getTime() - 42 * 24 * 60 * 60 * 1000);
   // In 7/8 grouped 2+3+2, so the web preview shows the time signature and its grouping.
   return { ...newSong('Late Train', then), status: 'idea', bpm: 168, beatsPerBar: 7, beatUnit: 8, grouping: [2, 3, 2], lyrics: 'The [Am]late train knows my name' };
+}
+
+/**
+ * An earlier copy of the demo song's lyrics (src/core/lyricsHistory.ts), as they were a week ago with the
+ * first line worded another way, so History on the Lyrics tab has something to read and restore. The
+ * chords in the lyrics show a diagram when tapped (src/core/chordShapes.ts), the song's capo included.
+ */
+export function demoLyricsVersion(now: Date, song: Song): LyricsVersion {
+  const kept = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 20);
+  return { id: dayKeyOf(kept), keptAt: kept.toISOString(), asOf: new Date(kept.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString(), lyrics: song.lyrics.replace('Leave the porch light [Em]on for me', 'Keep the porch light [Em]burning low') };
 }
 
 /**

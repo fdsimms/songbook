@@ -2,7 +2,7 @@ import { SongAudio, type NativeClip, type NativeMix } from '../../modules/song-a
 import { louderRecording } from './boost';
 import type { Levels } from '../core/duck';
 import { untilNextStep } from '../core/drums';
-import { loopClicks, loopLength, loopSegments, loopTime, songSegments, withFades } from '../core/loop';
+import { loopClicks, loopLength, loopSegments, loopTime, songSegments, type Segment, withFades } from '../core/loop';
 import { comparedSound, type Comparing } from '../core/reference';
 import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { playbackSpeed, type Practice } from '../core/speed';
@@ -152,6 +152,8 @@ export async function startOne(
   setup: { song: Song | null; storage: Storage | null; practice: Practice },
   what: OneRecording,
   from: number,
+  /** What to play of it (`previewSegments` for round and round); the whole recording once when absent. */
+  segments?: Segment[],
 ): Promise<number> {
   await takeEngineClean(engine, owner, setup.storage);
   await loadClips(
@@ -165,7 +167,7 @@ export async function startOne(
   );
   const at = Math.min(Math.max(0, from), Math.max(0, what.duration - 0.05));
   await setSpeedFor(engine, setup.practice, false, 'take');
-  await engine.play(at, [], [{ clip: 0, at: 0, offset: 0, length: what.duration }]);
+  await engine.play(at, [], segments ?? [{ clip: 0, at: 0, offset: 0, length: what.duration }]);
   return at;
 }
 

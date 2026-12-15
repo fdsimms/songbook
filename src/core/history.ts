@@ -35,7 +35,7 @@ export const EMPTY_HISTORY: History = { undo: [], redo: [] };
 export const RUN_TOGETHER_MS = 1500;
 const MOST_STEPS = 100;
 
-const LISTS = ['takes', 'tracks', 'sections', 'alternates', 'recall', 'deletedTakes', 'workOn'] as const;
+const LISTS = ['takes', 'tracks', 'sections', 'alternates', 'rhymeOverrides', 'recall', 'deletedTakes', 'workOn'] as const;
 
 /**
  * What an edit changed, as a short key: the song's own fields that differ, and for its lists the ids

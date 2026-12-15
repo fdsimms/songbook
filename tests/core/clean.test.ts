@@ -9,6 +9,7 @@ import {
   cleanRefusal,
   cleanSamples,
   cleanedAs,
+  learnNoise,
   cleanWork,
   cleanedFile,
   cleanedSource,
@@ -21,6 +22,7 @@ import {
   hissLeftText,
   humNotches,
   nothingToCleanText,
+  noiseProfile,
   parseClean,
   parseCleaned,
   placeCleaned,
@@ -458,5 +460,30 @@ describe('song file', () => {
   it('reads only cleaned copies in the cleaned folder', () => {
     expect(parseCleaned({ a: { key: 'k', file: 'cleaned/k.m4a' }, b: { key: 'k', file: 'audio/b.m4a' }, c: { key: 'k', file: 'cleaned/../x' } })).toEqual({ a: { key: 'k', file: 'cleaned/k.m4a' } });
     expect(parseCleaned({})).toBeNull();
+  });
+});
+
+describe('learning the hiss from the whole take', () => {
+  const n = RATE * 4;
+  const take = [add(hiss(n, 0.02), sine(440, n, RATE, 0.3, RATE, n))];
+  const quiet = quietMoments(take[0], RATE);
+
+  it('learns the same noise a real clean does, so a preview can use it', () => {
+    expect(quiet.length).toBeGreaterThan(0);
+    const learned = run(learnNoise(take, RATE, null, quiet));
+    expect(learned).not.toBeNull();
+    expect(Array.from(learned!)).toEqual(Array.from(noiseProfile(take[0], RATE, quiet)!));
+    const settings = { hiss: 2, hum: null };
+    const real = run(cleanSamples(take, RATE, settings, quiet))[0];
+    const given = run(cleanSamples(take, RATE, settings, quiet, learned))[0];
+    expect(Array.from(given)).toEqual(Array.from(real));
+  });
+
+  it('cleans a stretch of the take by the whole take noise', () => {
+    const learned = run(learnNoise(take, RATE, null, quiet));
+    const stretch = [take[0].slice(2 * RATE, 3 * RATE)];
+    const out = run(cleanSamples(stretch, RATE, { hiss: 2, hum: null }, quiet, learned))[0];
+    expect(out.length).toBe(stretch[0].length);
+    expect(Array.from(out)).not.toEqual(Array.from(stretch[0]));
   });
 });
