@@ -5,7 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import { isCover } from '../../core/cover';
 import { UNTITLED } from '../../core/song';
 import { songColorOf } from '../../core/songColor';
-import { barBeat, formatTenths, stepPlayhead } from '../../core/timeline';
+import { barBeat, formatTenths } from '../../core/timeline';
 import { signatureLabel } from '../../core/timeSignature';
 import type { Section, Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
@@ -14,7 +14,7 @@ import { MoreMenu, type MenuItem } from '../MoreMenu';
 import { songTileColor } from '../SongTile';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { ABButton, HearingReference } from './ComparePanel';
-import { backToStart, songIsPlaying } from './LayerTransport';
+import { backToStart, canStepPlayhead, songIsPlaying, stepPlayheadBy } from './LayerTransport';
 import { MixMeter } from './LayerMeters';
 import { Meter } from './TakesPane';
 
@@ -266,16 +266,15 @@ export function DeskToolbar({
 }
 
 /**
- * The status bar along the bottom: what a recording goes onto and the section looping, with the steps
- * that move the playhead a beat or a bar, while stopped; the level meter while recording, the mix's
- * while playing.
+ * The status bar along the bottom: what a recording goes onto and the loop, with the steps that move the
+ * playhead a beat or a bar (`canStepPlayhead`); the level meter while recording, the mix's while playing.
  */
 export function DeskStatus({ song, transport, view, armedName, loop, onEndLoop }: { song: Song; transport: Transport; view: 'takes' | 'layers'; armedName: string; loop: Section | null; onEndLoop: () => void }) {
   const c = useColors();
   const running = transport.mode !== 'stopped';
   const recording = transport.mode === 'recording';
-  const steps = view === 'layers' && !!song.bpm && !running;
-  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => transport.setPosition(stepPlayhead(transport.position, song.bpm, song.beatsPerBar, direction, unit));
+  const steps = view === 'layers' && !!song.bpm && canStepPlayhead(transport);
+  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => stepPlayheadBy(transport, song, direction, unit);
   return (
     <View style={{ minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border }}>
       <View style={{ flex: 1, gap: space.xs, justifyContent: 'center' }}>

@@ -3,10 +3,13 @@ import { useTextScale } from '../AppFont';
 import { useIsFocused } from 'expo-router';
 import { PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addSection, newSection } from '../../core/loop';
+import { addSection, chosenLoop, mixLoop, newSection } from '../../core/loop';
 import { narrowTracks, sheetPlacement, tracksChrome } from '../../core/layout';
 import { newDrumTrack } from '../../core/drums';
+import { keysName } from '../../core/noteEntry';
+import { newNoteTrack } from '../../core/noteTrack';
 import { DrumBeats } from './DrumBeats';
+import { NoteEntry } from './NoteEntry';
 import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
 import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
@@ -89,8 +92,8 @@ const MAX_PPS = 200;
 /**
  * The layered arrangement: one row per track, each clip drawn where it plays, a playhead, and the
  * transport. Recording goes onto the track whose record button is on (or a new track), from the
- * playhead, after the count-in. Tap the ruler or an empty spot to move the playhead; tap a clip, a
- * track's name or a section for its controls below. With a section looping, Play and Record go round
+ * playhead, after the count-in. Tap the ruler or an empty spot to move the playhead (while the song plays,
+ * it goes on from there); tap a clip, a track's name or a section for its controls below. With a section looping, Play and Record go round
  * it (src/core/loop.ts).
  */
 export function LayersPane({
@@ -105,6 +108,8 @@ export function LayersPane({
   recordFrom,
   loopId,
   setLoopId,
+  loopingMix,
+  setLoopingMix,
   controls,
   onScroll,
 }: {
@@ -122,6 +127,9 @@ export function LayersPane({
   /** The section Play and Record go round, or null. Kept by the song screen, whose toolbar plays it in a roomy window. */
   loopId: string | null;
   setLoopId: (id: string | null) => void;
+  /** Loop on the Tracks tab's toolbar: the whole mix goes round (`mixLoop`), instead of one section. Kept by the song screen too. */
+  loopingMix: boolean;
+  setLoopingMix: (on: boolean) => void;
   /** Filled in with this pane's Record and Back to the start, for the song screen's toolbar in a roomy window (`DeskToolbar`). */
   controls: { current: LayerControls | null };
   /** The page's scroll, for the song's band to fold by (`useBandFold`). */
@@ -163,6 +171,14 @@ export function LayersPane({
     change((s) => addTrack(s, track, new Date()), { now: true });
     setSelection({ kind: 'track', id: track.id });
   }
+  // The note track whose notes are being entered (src/ui/song/NoteEntry.tsx).
+  const [noteEntry, setNoteEntry] = useState<string | null>(null);
+  function addKeys() {
+    const track = newNoteTrack(keysName(song), new Date());
+    change((s) => addTrack(s, track, new Date()), { now: true });
+    setSelection({ kind: 'track', id: track.id });
+    setNoteEntry(track.id);
+  }
   const toggleNarrow = () => void updateSettings({ trackWidth: narrow ? 'wide' : 'narrow' });
 
   const recording = transport.mode === 'recording';
@@ -173,7 +189,7 @@ export function LayersPane({
   const shownEnd = Math.max(end, recording ? transport.position : 0);
   const width = Math.max(viewW, (shownEnd + 30) * pps);
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
-  const loopSection = song.sections.find((s) => s.id === loopId) ?? null;
+  const loopSection = chosenLoop(song, loopId, loopingMix);
   // Play and Stop for a plugin's controls sheet and the Notes editor; from a moment given, the section looped is let go.
   const playback = { play: (from?: number) => void (running || transport.playSong(from, from === undefined ? loopSection : null)), stop: () => void transport.stop() };
 
@@ -185,18 +201,27 @@ export function LayersPane({
     if (loopId && !song.sections.some((s) => s.id === loopId)) setLoopId(null);
   }, [loopId, song.sections]);
 
+  // Where the playhead is shown while a finger drags it along the ruler during playback (`seek` below).
+  const [scrubbing, setScrubbingState] = useState<number | null>(null);
+  const scrubbed = useRef<number | null>(null);
+  const setScrubbing = (t: number | null) => {
+    scrubbed.current = t;
+    setScrubbingState(t);
+  };
+
   // Keep the playhead in view while it runs, until the timeline is dragged. Following starts again with the next play, or from the Follow button.
+  // Not while the ruler is being dragged, which would scroll the timeline out from under the finger.
   const [following, setFollowing] = useState(true);
   useEffect(() => {
     if (!running) setFollowing(true);
   }, [running]);
   useEffect(() => {
-    if (!running || !following) return;
+    if (!running || !following || scrubbing !== null) return;
     const x = transport.position * pps;
     if (x > scrollX.current + viewW * 0.85 || x < scrollX.current) {
       scroll.current?.scrollTo({ x: Math.max(0, x - viewW * 0.2), animated: false });
     }
-  }, [running, following, transport.position, pps, viewW]);
+  }, [running, following, scrubbing, transport.position, pps, viewW]);
   // Back to the start also brings the timeline's scroll back to the beginning, and follows the playhead again.
   function scrollToStart() {
     setFollowing(true);
@@ -304,13 +329,32 @@ export function LayersPane({
   });
   useEffect(() => () => void (controls.current = null), [controls]);
 
-  // A tap or drag on the ruler or a lane puts the playhead on the nearest beat while Snap is on.
-  const seek = (t: number) => {
-    if (!running && Number.isFinite(t)) transport.setPosition(playheadAt(t, song.bpm, settings.snapToGrid));
+  // A tap or drag on the ruler or a lane puts the playhead on the nearest beat while Snap is on. While the
+  // song plays (not a loop, which would be let go), the playhead follows the finger and playback goes on from
+  // where it's let go, like the scrubber, so a drag doesn't restart playback at every point it passes.
+  const jumps = songIsPlaying(transport) && !transport.looping;
+  const seek = (t: number, done = true) => {
+    if (!Number.isFinite(t)) return;
+    const at = playheadAt(t, song.bpm, settings.snapToGrid);
+    if (!running) return transport.setPosition(at);
+    if (!jumps) return;
+    if (!done) return setScrubbing(at);
+    setScrubbing(null);
+    void transport.playSong(at);
   };
-  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => {
-    if (!running) transport.setPosition(stepPlayhead(transport.position, song.bpm, song.beatsPerBar, direction, unit));
+  // The finger is let go of the ruler: playback goes on from there.
+  const seekDone = () => {
+    const at = scrubbed.current;
+    if (at === null) return;
+    setScrubbing(null);
+    if (jumps) void transport.playSong(at);
   };
+  // Playback stopped mid-drag: the rest of the drag moves the playhead itself, as while stopped.
+  useEffect(() => {
+    if (!jumps) setScrubbing(null);
+  }, [jumps]);
+  // A beat or a bar along the grid; while the song plays, it goes on from there.
+  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => seek(stepPlayhead(transport.position, song.bpm, song.beatsPerBar, direction, unit));
 
   useKeyCommands(
     [
@@ -408,7 +452,7 @@ export function LayersPane({
                 disabled={running}
               />
             ) : null}
-            {selectedTrack.notes ? <NoteVoice song={song} track={selectedTrack} change={change} disabled={running} /> : null}
+            {selectedTrack.notes ? <NoteVoice song={song} track={selectedTrack} change={change} disabled={running} onEdit={() => setNoteEntry(selectedTrack.id)} /> : null}
             <TrackPanel
               key={selectedTrack.id}
               song={song}
@@ -453,7 +497,10 @@ export function LayersPane({
               change={change}
               position={transport.position}
               looping={loopId === selectedSection.id}
-              onLoop={(on) => setLoopId(on ? selectedSection.id : null)}
+              onLoop={(on) => {
+                setLoopId(on ? selectedSection.id : null);
+                if (on) setLoopingMix(false);
+              }}
               onDone={() => setSelection(null)}
               disabled={running}
               punchTrack={armedTrack ? armedTrack.name : null}
@@ -500,6 +547,7 @@ export function LayersPane({
                 onPress={addDrums}
               />
             )}
+            {chrome.oneRowToolbar ? null : <Button title="Add keys" icon="pianokeys" small disabled={running} onPress={addKeys} />}
             {song.bpm ? (
               <Button
                 title="Snap"
@@ -510,6 +558,18 @@ export function LayersPane({
                 onPress={() => void updateSettings({ snapToGrid: !settings.snapToGrid })}
               />
             ) : null}
+            <Button
+              title="Loop"
+              icon="repeat"
+              small
+              kind={loopingMix ? 'primary' : 'secondary'}
+              disabled={running || (!loopingMix && !mixLoop(song))}
+              accessibilityLabel={loopingMix ? 'Looping the mix. Turn it off.' : 'Play the whole mix on a loop'}
+              onPress={() => {
+                setLoopingMix(!loopingMix);
+                setLoopId(null);
+              }}
+            />
             <Button title="Share" icon="square.and.arrow.up" small disabled={song.tracks.length === 0} onPress={() => setSharing((s) => !s)} />
             {chrome.oneRowToolbar ? (
               <MoreMenu
@@ -517,6 +577,7 @@ export function LayersPane({
                 diameter={34}
                 items={[
                   ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
+                  { title: 'Add keys', disabled: running, onPress: addKeys },
                   { title: narrow ? 'Show the full track controls' : 'Narrow the track controls', onPress: toggleNarrow },
                 ]}
               />
@@ -620,7 +681,7 @@ export function LayersPane({
             style={{ flex: 1 }}
           >
             <View style={{ width }}>
-              <Ruler width={width} pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} onSeek={seek} />
+              <Ruler width={width} pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} onSeek={(t) => seek(t, false)} onSeekDone={seekDone} />
               <SectionLane
                 song={song}
                 pps={pps}
@@ -714,7 +775,7 @@ export function LayersPane({
               <BeatGrid pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} width={width} bottom={song.tracks.length > 0 ? MIX_ROWS * SONG_REVERB_H : 0} />
               <View
                 pointerEvents="none"
-                style={{ position: 'absolute', top: 0, bottom: song.tracks.length > 0 ? MIX_ROWS * SONG_REVERB_H : 0, left: transport.position * pps - 1, width: 2, backgroundColor: c.playhead }}
+                style={{ position: 'absolute', top: 0, bottom: song.tracks.length > 0 ? MIX_ROWS * SONG_REVERB_H : 0, left: (scrubbing ?? transport.position) * pps - 1, width: 2, backgroundColor: c.playhead }}
               />
             </View>
           </ScrollView>
@@ -756,12 +817,16 @@ export function LayersPane({
         bottom={insets.bottom}
         armedName={armedTrack ? armedTrack.name : 'a new track'}
         loop={loopSection}
-        onEndLoop={() => setLoopId(null)}
+        onEndLoop={() => {
+          setLoopId(null);
+          setLoopingMix(false);
+        }}
         onBackToStart={scrollToStart}
         metronome={settings.metronome}
         onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
         onRecord={startRecording}
       />}
+      {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} /> : null}
     </View>
     </ScrollHoldContext.Provider>
   );
@@ -1010,7 +1075,22 @@ function BeatGrid({ pps, bpm, beatsPerBar, width, bottom }: { pps: number; bpm: 
   );
 }
 
-function Ruler({ width, pps, bpm, beatsPerBar, onSeek }: { width: number; pps: number; bpm: number | null; beatsPerBar: number; onSeek: (t: number) => void }) {
+function Ruler({
+  width,
+  pps,
+  bpm,
+  beatsPerBar,
+  onSeek,
+  onSeekDone,
+}: {
+  width: number;
+  pps: number;
+  bpm: number | null;
+  beatsPerBar: number;
+  onSeek: (t: number) => void;
+  /** The finger is let go: while the song plays, it goes on from there. */
+  onSeekDone: () => void;
+}) {
   const c = useColors();
   const step = rulerStep(pps);
   // With a tempo the ruler counts bars, the way the song is written; without one, seconds.
@@ -1025,8 +1105,8 @@ function Ruler({ width, pps, bpm, beatsPerBar, onSeek }: { width: number; pps: n
   // A touch on the ruler puts the playhead there and a drag along it carries the playhead with the finger
   // (onSeek snaps it to the beats while Snap is on). Scrolling the timeline is done on the lanes below.
   const holdTimeline = useScrollHold('across');
-  const latest = useRef({ pps, onSeek });
-  latest.current = { pps, onSeek };
+  const latest = useRef({ pps, onSeek, onSeekDone });
+  latest.current = { pps, onSeek, onSeekDone };
   const startX = useRef(0);
   const responder = useMemo(
     () =>
@@ -1040,8 +1120,14 @@ function Ruler({ width, pps, bpm, beatsPerBar, onSeek }: { width: number; pps: n
           latest.current.onSeek(startX.current / latest.current.pps);
         },
         onPanResponderMove: (_e, g) => latest.current.onSeek((startX.current + g.dx) / latest.current.pps),
-        onPanResponderRelease: () => holdTimeline(false),
-        onPanResponderTerminate: () => holdTimeline(false),
+        onPanResponderRelease: () => {
+          holdTimeline(false);
+          latest.current.onSeekDone();
+        },
+        onPanResponderTerminate: () => {
+          holdTimeline(false);
+          latest.current.onSeekDone();
+        },
       }),
     [holdTimeline],
   );
@@ -1324,7 +1410,7 @@ function ClipPanel({ song, storage, clip, change, position, onDone, disabled }: 
         <Button title="Move to playhead" icon="arrow.right.to.line" small disabled={disabled} onPress={() => set({ ...clip, start: Math.max(0, position) })} style={{ flex: 1 }} />
       </View>
       <TightenClip song={song} clip={clip} storage={storage} change={change} disabled={disabled} />
-      <ClipMakes song={song} take={take} storage={storage} change={change} disabled={disabled} />
+      <ClipMakes song={song} clip={clip} take={take} storage={storage} change={change} disabled={disabled} />
       <Disclosure title="Exact times">
         <NudgeRow
           disabled={disabled}

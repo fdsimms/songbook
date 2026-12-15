@@ -480,7 +480,7 @@ export function tuneWork(song: Pick<Song, 'takes'>, track: Track): { take: Take;
   const ids = [...new Set(track.clips.map((c) => c.takeId))];
   return ids.flatMap((id) => {
     const take = song.takes.find((t) => t.id === id);
-    const file = take && !take.drums ? cleanedSource(track, take) : null;
+    const file = take && !take.made ? cleanedSource(track, take) : null;
     return take && file ? [{ take, file, key: tuneKey({ file }, track.tune!, track.tune!.notes?.[id]) }] : [];
   });
 }

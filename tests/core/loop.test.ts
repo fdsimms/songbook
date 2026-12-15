@@ -9,6 +9,9 @@ import {
   loopPasses,
   loopSegments,
   loopTime,
+  chosenLoop,
+  MIX_LOOP_ID,
+  mixLoop,
   moveSection,
   moveSectionEdge,
   withFades,
@@ -22,7 +25,7 @@ import {
   switchPass,
   passLengthOf,
 } from '../../src/core/loop';
-import { newSong, parseSong, serializeSong } from '../../src/core/song';
+import { newSong, newTrack, parseSong, serializeSong } from '../../src/core/song';
 import { mergeSong } from '../../src/core/merge';
 import type { ScheduledClip } from '../../src/core/timeline';
 import type { Clip, Section, Take } from '../../src/core/types';
@@ -289,3 +292,40 @@ describe('withFades', () => {
   });
 });
 
+
+describe('mixLoop', () => {
+  it('goes round from the start to where the last clip ends', () => {
+    const s = newSong('T', NOW);
+    const clip = (start: number, length: number): Clip => ({ id: `c${start}`, takeId: 't', start, offset: 0, length });
+    const song = { ...s, tracks: [{ ...newTrackFor(s), clips: [clip(2, 3)] }, { ...newTrackFor(s), id: 'b', clips: [clip(0, 9.5)] }] };
+    expect(mixLoop(song)).toMatchObject({ start: 0, end: 9.5 });
+  });
+
+  it('is nothing while the song has no clips', () => {
+    expect(mixLoop(newSong('T', NOW))).toBeNull();
+  });
+});
+
+describe('chosenLoop', () => {
+  const s = newSong('T', NOW);
+  const clip: Clip = { id: 'c', takeId: 't', start: 0, offset: 0, length: 12 };
+  const section = { id: 'v', name: 'Verse', start: 2, end: 6 };
+  const song = { ...s, sections: [section], tracks: [{ ...newTrackFor(s), clips: [clip] }] };
+
+  it('is the whole mix while Loop is on, whatever section was chosen', () => {
+    expect(chosenLoop(song, 'v', true)).toMatchObject({ id: MIX_LOOP_ID, start: 0, end: 12 });
+  });
+
+  it('is the chosen section otherwise', () => {
+    expect(chosenLoop(song, 'v', false)).toEqual(section);
+  });
+
+  it('is nothing with no section chosen, or one since deleted', () => {
+    expect(chosenLoop(song, null, false)).toBeNull();
+    expect(chosenLoop(song, 'gone', false)).toBeNull();
+  });
+});
+
+function newTrackFor(song: ReturnType<typeof newSong>) {
+  return { ...newTrack('Track', NOW), id: 'a' + song.tracks.length };
+}

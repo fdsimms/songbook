@@ -20,6 +20,7 @@ import { useBandFold } from '../../state/useBandFold';
 import { LayersPane, type LayerControls } from '../song/LayersPane';
 import { DeskStatus, DeskToolbar } from '../song/DeskTransport';
 import { LYRICS_SIDEBAR_W } from '../../core/layout';
+import { chosenLoop } from '../../core/loop';
 import type { MenuItem } from '../MoreMenu';
 import { LayerTransport } from '../song/LayerTransport';
 import { LyricsPane } from '../song/LyricsPane';
@@ -84,6 +85,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   const recordFrom = useRef(0);
   // The section Play and Record go round on Tracks (src/core/loop.ts): kept here, so a roomy window's toolbar plays it too.
   const [loopId, setLoopId] = useState<string | null>(null);
+  const [loopingMix, setLoopingMix] = useState(false);
   // Tracks' own Record and Back to the start, for the toolbar of a roomy window (`LayerControls`).
   const layerControls = useRef<LayerControls | null>(null);
   const [practiceOpen, setPracticeOpen] = useState(false);
@@ -189,7 +191,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   if (!song) return <View style={{ flex: 1 }}>{band()}</View>;
 
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
-  const loopSection = song.sections.find((s) => s.id === loopId) ?? null;
+  const loopSection = chosenLoop(song, loopId, loopingMix);
 
   // A recording's message first; a save that keeps failing stays up until a save succeeds.
   const notice = transport.message ?? saveError;
@@ -228,7 +230,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
       <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={startTake} onScroll={bandFold.onScroll} />
     ) : (
       <SongUndoContext.Provider value={busy || !canUndo ? null : undo}>
-        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} loopId={loopId} setLoopId={setLoopId} controls={layerControls} onScroll={bandFold.onScroll} />
+        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} loopId={loopId} setLoopId={setLoopId} loopingMix={loopingMix} setLoopingMix={setLoopingMix} controls={layerControls} onScroll={bandFold.onScroll} />
       </SongUndoContext.Provider>
     );
 
@@ -278,7 +280,12 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
             <View style={{ flex: 1, minWidth: 0 }}>{recordingSide(side)}</View>
           </View>
           <View style={{ paddingBottom: insets.bottom, backgroundColor: c.surface }}>
-            <DeskStatus song={song} transport={transport} view={side} armedName={armedTrack ? armedTrack.name : 'a new track'} loop={loop} onEndLoop={() => setLoopId(null)} />
+            <DeskStatus song={song} transport={transport} view={side} armedName={armedTrack ? armedTrack.name : 'a new track'} loop={loop}
+              onEndLoop={() => {
+                setLoopId(null);
+                setLoopingMix(false);
+              }}
+            />
           </View>
         </View>
       </SongLyricsFont>

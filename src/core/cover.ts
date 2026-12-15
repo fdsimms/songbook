@@ -16,7 +16,7 @@ export function isCover(song: Pick<Song, 'kind'>): boolean {
 
 /** The takes that are the person's own, in the order they're kept. Drums a Drums track made (src/core/drums.ts) aren't takes to them. */
 export function ownTakes(song: Pick<Song, 'takes'>): Take[] {
-  return song.takes.filter((t) => !t.reference && !t.drums);
+  return song.takes.filter((t) => !t.reference && !t.made);
 }
 
 /** The reference recordings, in the order they were added. */

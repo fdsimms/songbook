@@ -191,7 +191,7 @@ const SWAP_AHEAD = 0.35;
  * song as it was loaded; otherwise, or when the engine can't, it resolves false and the caller plays
  * again instead. Afterwards the engine holds an arrangement no key describes, so the next Play loads.
  */
-export async function swapDrums(engine: Engine, setup: PlaybackSetup, before: Song, loop: Section | null): Promise<boolean> {
+export async function swapMadeTakes(engine: Engine, setup: PlaybackSetup, before: Song, loop: Section | null): Promise<boolean> {
   const { song: s, storage } = setup;
   if (!storage) return false;
   const was = scheduleOf(before);
