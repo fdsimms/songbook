@@ -127,10 +127,16 @@ export function LyricsPane({
               />
             </LyricsFont>
             {currentKind === 'lyric' ? (
-              <Text style={{ color: c.inkSoft, fontSize: size.small }}>
-                This line: {currentCount} {currentCount === 1 ? 'syllable' : 'syllables'}
-                {currentCount > 0 ? `   ${stressMarks(lineStresses(currentLine))}` : ''}
-              </Text>
+              <View>
+                <Text style={{ color: c.inkSoft, fontSize: size.small }}>
+                  This line: {currentCount} {currentCount === 1 ? 'syllable' : 'syllables'}
+                </Text>
+                {currentCount > 0 ? (
+                  <Text style={{ color: c.inkSoft, fontSize: size.small }}>
+                    Stress: {stressMarks(lineStresses(currentLine))} (● stressed)
+                  </Text>
+                ) : null}
+              </View>
             ) : null}
             {rhymeWord !== null ? <RhymePanel word={rhymeWord} onClose={() => setRhymeWord(null)} /> : null}
             {scrapsOpen ? (
