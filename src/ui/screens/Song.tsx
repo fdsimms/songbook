@@ -39,13 +39,14 @@ type Tab = 'lyrics' | 'takes' | 'layers';
 /**
  * One song: its lyrics, its takes and its layers. On a phone, upright or sideways, they're three tabs;
  * in a roomy window (the Mac, an iPad; `songLayout`, src/core/layout.ts) the lyrics sit on the left
- * beside the other two, so the words are in view while recording.
+ * beside the other two, so the words are in view while recording. A phone turned sideways keeps the tabs,
+ * but its Lyrics tab shows Takes beside the words when it is wide enough (`lyricsBeside`).
  */
 export function SongScreen({ id, startTab, startTake }: { id: string; startTab?: 'takes' | 'layers'; /** The take whose row opens on the Takes tab (a job's bar or Activity entry opens it). */ startTake?: string }) {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { split, slimBand } = useSongLayout();
+  const { split, slimBand, lyricsBeside } = useSongLayout();
   const chrome = useTracksChrome();
   const { storage, settings, updateSettings, refresh } = useApp();
   const { song, missing, saveError, change, undo, redo, canUndo, canRedo, flush, reload } = useSong(id);
@@ -297,7 +298,16 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
         )}
         {message}
         {practice}
-        {tab === 'lyrics' ? lyrics : recordingSide(tab)}
+        {tab !== 'lyrics' ? (
+          recordingSide(tab)
+        ) : lyricsBeside ? (
+          <View style={{ flex: 1, flexDirection: 'row' }}>
+            <View style={{ flex: 1, borderRightWidth: 1, borderRightColor: c.border }}>{lyrics}</View>
+            <View style={{ flex: 1, paddingTop: space.sm }}>{recordingSide('takes')}</View>
+          </View>
+        ) : (
+          lyrics
+        )}
         {/* Play and record from the words, the same bar as Layers; it records onto the track Layers has armed. */}
         {tab === 'lyrics' ? (
           <LayerTransport

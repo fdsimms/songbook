@@ -1,0 +1,232 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { PanResponder, Pressable, ScrollView, Text, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
+import { barSeconds } from '../../core/drums';
+import { applyDrag, draggedNote, DRAG_SLOP, hitTest, isBlackKey, noteRect, pitchToY, rollGeometry, rollLow, rollPps, type Drag, type RollGeometry } from '../../core/noteEntry';
+import type { Note, Song } from '../../core/types';
+import { pressPosition } from '../kit';
+import { size, useColors, weight } from '../theme';
+
+/**
+ * The piano roll (src/core/noteEntry.ts): a keyboard down the left and the notes as bars across it, two bars
+ * wide and scrolled sideways for the rest. Tap an empty square to add a note (Draw), drag a note to move it,
+ * drag its right end to change its length. Where a touch lands is `hitTest` and what a drag does is
+ * `draggedNote` and `applyDrag`; this only draws and passes the finger's position on.
+ *
+ * Drags are a PanResponder that takes a touch only when it starts on a note (as EqGraph's dots do), and holds
+ * the sideways scroll still while one is held, since iOS hands a touch along the scroll's direction to the
+ * scroll view whatever is under the finger. A touch on empty space is the Pressable's tap, or scrolls.
+ */
+
+const KEYS_W = 44;
+/** Where the playhead sits from the left edge of the roll when it is brought back into view. */
+const FOLLOW_LEAD = 40;
+/** How long after a note was touched a tap on empty space is ignored, in milliseconds. */
+const TAP_AFTER_DRAG = 300;
+
+export function NotePianoRoll({
+  song,
+  notes,
+  bottom,
+  rowH,
+  bars,
+  snap,
+  mode,
+  selected,
+  position,
+  running,
+  nameOf,
+  onSelect,
+  onTap,
+  onDragEnd,
+  onKey,
+  onScroll,
+}: {
+  song: Song;
+  notes: readonly Note[];
+  /** The octave shown: the roll draws two octaves from the one this pitch is in. */
+  bottom: number;
+  rowH: number;
+  bars: number;
+  snap: number;
+  mode: 'draw' | 'select';
+  selected: string | null;
+  position: number;
+  running: boolean;
+  nameOf: (pitch: number) => string;
+  onSelect: (id: string | null) => void;
+  /** A tap on empty space in Draw, where the roll was touched and how the roll is drawn. */
+  onTap: (x: number, y: number, g: RollGeometry) => void;
+  /** A drag let go: the notes after it, and the pitch the note ended on (to hear it). */
+  onDragEnd: (apply: (notes: readonly Note[]) => Note[], pitch: number) => void;
+  /** A key was tapped: it is heard. */
+  onKey: (pitch: number) => void;
+  /** The roll was scrolled to this many seconds. */
+  onScroll: (seconds: number) => void;
+}) {
+  const c = useColors();
+  const win = useWindowDimensions();
+  const [viewW, setViewW] = useState(Math.max(0, win.width - KEYS_W));
+  const g = rollGeometry(bottom, rollPps(song, viewW), rowH);
+  const bar = barSeconds(song);
+  const width = Math.max(viewW, bars * bar * g.pps);
+  const height = g.rows * g.rowH;
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [locked, setLocked] = useState(false);
+  const scroller = useRef<ScrollViewInstance>(null);
+  const scrollX = useRef(0);
+
+  const latest = useRef({ notes, g, song, snap, onSelect, onDragEnd });
+  latest.current = { notes, g, song, snap, onSelect, onDragEnd };
+  const held = useRef<{ kind: 'move' | 'resize'; id: string; moved: boolean } | null>(null);
+  // When a touch the roll took last ended. The web sends a click after the mouse is let go, and that tap on empty space must not add a note under a note that was just picked or dragged.
+  const tookAt = useRef(0);
+
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        // Only a touch that starts on a note is the roll's; anything else is the Pressable's tap or scrolls.
+        onStartShouldSetPanResponderCapture: (e) => {
+          const { notes: ns, g: geo } = latest.current;
+          const hit = hitTest(ns, geo, e.nativeEvent.locationX, e.nativeEvent.locationY);
+          held.current = hit.kind === 'empty' ? null : { kind: hit.kind, id: hit.id, moved: false };
+          return hit.kind !== 'empty';
+        },
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => {
+          setLocked(true);
+          if (held.current) latest.current.onSelect(held.current.id);
+        },
+        onPanResponderMove: (_e, s) => {
+          const h = held.current;
+          if (!h) return;
+          if (!h.moved && Math.hypot(s.dx, s.dy) < DRAG_SLOP) return;
+          h.moved = true;
+          setDrag({ kind: h.kind, id: h.id, dx: s.dx, dy: s.dy });
+        },
+        onPanResponderRelease: (_e, s) => {
+          const h = held.current;
+          held.current = null;
+          tookAt.current = Date.now();
+          setLocked(false);
+          setDrag(null);
+          if (!h || !h.moved) return;
+          const { notes: ns, g: geo, song: sg, snap: sn, onDragEnd: done } = latest.current;
+          const d: Drag = { kind: h.kind, id: h.id, dx: s.dx, dy: s.dy };
+          const to = draggedNote(ns, d, geo, sg, sn);
+          if (to) done((current) => applyDrag(current, d, geo, sg, sn), to.pitch);
+        },
+        onPanResponderTerminate: () => {
+          held.current = null;
+          tookAt.current = Date.now();
+          setLocked(false);
+          setDrag(null);
+        },
+      }),
+    [],
+  );
+
+  // The playhead is brought back into view while the song plays, from where it was left.
+  useEffect(() => {
+    if (!running) return;
+    const x = position * g.pps;
+    if (x < scrollX.current || x > scrollX.current + viewW - FOLLOW_LEAD) scroller.current?.scrollTo({ x: Math.max(0, x - FOLLOW_LEAD), animated: false });
+  }, [running, position, g.pps, viewW]);
+
+  const low = rollLow(g);
+  const shown = (n: Note): Note => (drag && drag.id === n.id ? draggedNote(notes, drag, g, song, snap) ?? n : n);
+  const beatSeconds = bar / Math.max(1, song.beatsPerBar);
+  const lines = Math.ceil(bars * Math.max(1, song.beatsPerBar));
+
+  return (
+    <View style={{ flexDirection: 'row', height, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: c.border, backgroundColor: c.bg }}>
+      <View style={{ width: KEYS_W, height, borderRightWidth: 1, borderRightColor: c.border }}>
+        {Array.from({ length: g.rows }, (_, i) => g.top - i).map((pitch) => (
+          <Pressable
+            key={pitch}
+            accessibilityRole="button"
+            accessibilityLabel={`Hear ${nameOf(pitch)}`}
+            onPress={() => onKey(pitch)}
+            style={{
+              position: 'absolute',
+              top: pitchToY(g, pitch),
+              height: g.rowH,
+              left: 0,
+              width: isBlackKey(pitch) ? KEYS_W * 0.62 : KEYS_W,
+              backgroundColor: isBlackKey(pitch) ? c.ink : c.surface,
+              borderBottomWidth: 1,
+              borderBottomColor: c.border,
+              justifyContent: 'center',
+              alignItems: 'flex-end',
+              paddingRight: 4,
+              zIndex: isBlackKey(pitch) ? 1 : 0,
+            }}
+          >
+            {pitch % 12 === 0 ? <Text style={{ color: c.inkSoft, fontSize: size.tiny - 2, fontWeight: weight.semibold }}>{nameOf(pitch)}</Text> : null}
+          </Pressable>
+        ))}
+      </View>
+      <ScrollView
+        ref={scroller}
+        horizontal
+        scrollEnabled={!locked}
+        showsHorizontalScrollIndicator
+        scrollEventThrottle={32}
+        onScroll={(e) => {
+          scrollX.current = e.nativeEvent.contentOffset.x;
+          onScroll(scrollX.current / g.pps);
+        }}
+        onLayout={(e) => setViewW(e.nativeEvent.layout.width)}
+        style={{ flex: 1 }}
+      >
+        <View {...responder.panHandlers} style={{ width, height }}>
+          <Pressable
+            accessibilityLabel={mode === 'draw' ? 'Piano roll. Tap an empty square to add a note.' : 'Piano roll. Tap a note to pick it.'}
+            onPress={(e) => {
+              if (held.current || Date.now() - tookAt.current < TAP_AFTER_DRAG) return;
+              const p = pressPosition(e);
+              if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+              if (mode === 'select') return onSelect(null);
+              onTap(p.x, p.y, g);
+            }}
+            style={{ width, height }}
+          >
+            {Array.from({ length: g.rows }, (_, i) => g.top - i).map((pitch) => (
+              <View key={pitch} pointerEvents="none" style={{ position: 'absolute', left: 0, width, top: pitchToY(g, pitch), height: g.rowH, backgroundColor: isBlackKey(pitch) ? c.surface : c.bg, borderBottomWidth: 1, borderBottomColor: c.border }} />
+            ))}
+            {Array.from({ length: lines }, (_, i) => (
+              <View key={i} pointerEvents="none" style={{ position: 'absolute', left: i * beatSeconds * g.pps, top: 0, width: 1, height, backgroundColor: i % Math.max(1, song.beatsPerBar) === 0 ? c.inkFaint : c.border }} />
+            ))}
+            {notes.map((n0) => {
+              const n = shown(n0);
+              const r = noteRect(g, n);
+              if (n.pitch < low || n.pitch > g.top) return null;
+              const on = n0.id === selected;
+              return (
+                <View
+                  key={n0.id}
+                  pointerEvents="none"
+                  accessibilityLabel={`${nameOf(n.pitch)} note${on ? ', picked' : ''}`}
+                  style={{
+                    position: 'absolute',
+                    left: r.x,
+                    top: r.y + 1,
+                    width: r.w,
+                    height: r.h - 2,
+                    borderRadius: 4,
+                    backgroundColor: c.accent,
+                    opacity: 0.45 + 0.55 * (n.velocity / 127),
+                    borderWidth: on ? 2 : 0,
+                    borderColor: c.ink,
+                  }}
+                >
+                  <View style={{ position: 'absolute', right: 1, top: 2, bottom: 2, width: 3, borderRadius: 2, backgroundColor: c.onAccent, opacity: 0.6 }} />
+                </View>
+              );
+            })}
+            {position * g.pps <= width ? <View pointerEvents="none" style={{ position: 'absolute', left: position * g.pps - 1, top: 0, width: 2, height, backgroundColor: c.playhead }} /> : null}
+          </Pressable>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}

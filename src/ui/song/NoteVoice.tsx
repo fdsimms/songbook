@@ -6,22 +6,24 @@ import { SYNTH_VOICES, SYNTH_VOICE_LABEL } from '../../core/synth';
 import type { Song, Track } from '../../core/types';
 import { notesUnavailable, useNotesStatus } from '../../state/useNoteSound';
 import type { Change } from '../../state/useSong';
-import { Body, Card, Label, Segmented } from '../kit';
+import { Body, Button, Card, Label, Segmented } from '../kit';
 import { VOICE_HINT } from './SynthVersion';
 import { size, space, useColors } from '../theme';
 
 /**
  * A note track's sound (src/core/noteSound.ts): the synth voice its notes play on, and whether the sound is
- * up to date with them. Shown above the track's own panel, as a Drums track's beats are (DrumBeats.tsx).
- * Nothing is recorded onto a note track.
+ * up to date with them, and the button that opens where the notes are entered (NoteEntry.tsx). Shown above the
+ * track's own panel, as a Drums track's beats are (DrumBeats.tsx). Nothing is recorded onto a note track.
  */
-export function NoteVoice({ track, change, disabled }: { song: Song; track: Track; change: Change; disabled: boolean }) {
+export function NoteVoice({ track, change, disabled, onEdit }: { song: Song; track: Track; change: Change; disabled: boolean; /** Opens the note entry screens (NoteEntry.tsx). */ onEdit: () => void }) {
   const c = useColors();
   const status = useNotesStatus(track.id);
   const voice = voiceOf(track);
   const refusal = notesRefusal(track) ?? notesUnavailable();
   return (
     <Card style={{ padding: space.lg, gap: space.md }}>
+      <Label>Notes</Label>
+      <Button title="Edit notes" icon="pianokeys" onPress={onEdit} />
       <Label>Sound</Label>
       <Segmented options={SYNTH_VOICES.map((v) => ({ value: v, label: SYNTH_VOICE_LABEL[v] }))} value={voice} onChange={(next) => !disabled && change((s) => setNoteVoice(s, track.id, next, new Date()))} />
       <Body soft>{VOICE_HINT[voice]}</Body>

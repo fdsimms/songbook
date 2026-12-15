@@ -9,7 +9,9 @@ import {
   mergedName,
   mergeGain,
   mergePlan,
+  mixExportFormat,
   mixReport,
+  parseMixFormat,
   MOST_GAIN_DB,
   planGainDb,
   stemName,
@@ -281,5 +283,20 @@ describe('mergedName', () => {
   it('joins a few names, and gives up past three', () => {
     expect(mergedName([{ name: 'Guitar' }, { name: 'Vocal' }])).toBe('Guitar + Vocal');
     expect(mergedName([{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }])).toBe('Merged tracks');
+  });
+});
+
+describe('the shared mix file format', () => {
+  it('carries the old Lossless switch over to the format', () => {
+    expect(parseMixFormat({ mixLossless: true })).toBe('lossless');
+    expect(parseMixFormat({})).toBe('aac');
+    expect(parseMixFormat({ mixFormat: 'wav', mixLossless: true })).toBe('wav');
+    expect(parseMixFormat({ mixFormat: 'mp3' })).toBe('aac');
+  });
+
+  it('asks the engine for 24-bit WAV, not the stems 32-bit float one', () => {
+    expect(mixExportFormat('wav')).toBe('wav24');
+    expect(mixExportFormat('lossless')).toBe('lossless');
+    expect(mixExportFormat('aac')).toBe('aac');
   });
 });

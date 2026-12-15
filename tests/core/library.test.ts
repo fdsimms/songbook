@@ -87,23 +87,23 @@ describe('Library', () => {
   it('keeps made drums apart from the recordings, finds them by key and clears out old ones', async () => {
     const { lib, files } = setup();
     const song = await lib.saveSong(newSong('Song', NOW), null);
-    expect(await lib.findDrums(song.id, 'abc')).toBeNull();
+    expect(await lib.findMadeTake(song.id, 'abc')).toBeNull();
     await files.writeText('/tmp/synth-1.m4a', 'drums');
-    const file = await lib.importDrums(song.id, '/tmp/synth-1.m4a', 'abc');
+    const file = await lib.importMadeTake(song.id, '/tmp/synth-1.m4a', 'abc');
     expect(file).toBe('drums/abc.m4a');
-    expect(await lib.findDrums(song.id, 'abc')).toBe('drums/abc.m4a');
+    expect(await lib.findMadeTake(song.id, 'abc')).toBe('drums/abc.m4a');
     // Made again (the file went missing on the other device): the copy is replaced, not refused.
     await files.writeText('/tmp/synth-2.m4a', 'drums again');
-    await lib.importDrums(song.id, '/tmp/synth-2.m4a', 'abc');
+    await lib.importMadeTake(song.id, '/tmp/synth-2.m4a', 'abc');
     expect(await files.readText(lib.path(song.id, file))).toBe('drums again');
     // Drums are never offered back as a stray recording.
     expect(await lib.strayRecordings(song)).toEqual([]);
     await files.writeText('/tmp/synth-3.caf', 'kept');
-    const kept = await lib.importDrums(song.id, '/tmp/synth-3.caf', 'def');
-    const listed = addTake(song, { id: 'drums-def', file: kept, name: 'Drums', duration: 1, recordedAt: NOW.toISOString(), starred: false, note: '', drums: true }, NOW);
-    await lib.cleanDrums(listed);
-    expect(await lib.findDrums(song.id, 'abc')).toBeNull();
-    expect(await lib.findDrums(song.id, 'def')).toBe('drums/def.caf');
+    const kept = await lib.importMadeTake(song.id, '/tmp/synth-3.caf', 'def');
+    const listed = addTake(song, { id: 'drums-def', file: kept, name: 'Drums', duration: 1, recordedAt: NOW.toISOString(), starred: false, note: '', made: true }, NOW);
+    await lib.cleanMadeTakes(listed);
+    expect(await lib.findMadeTake(song.id, 'abc')).toBeNull();
+    expect(await lib.findMadeTake(song.id, 'def')).toBe('drums/def.caf');
   });
 
   it('keeps tuned takes in their own folder, finds them by key and clears out ones no track plays', async () => {
@@ -226,7 +226,11 @@ describe('parseSettings', () => {
   });
 
   it('keeps how Share mix and stems come out', () => {
-    expect(parseSettings(JSON.stringify({ mixLoudness: 'loud', mixLossless: true, stemSound: 'dry' }))).toMatchObject({ mixLoudness: 'loud', mixLossless: true, stemSound: 'dry' });
+    expect(parseSettings(JSON.stringify({ mixLoudness: 'loud', mixFormat: 'wav', stemSound: 'dry' }))).toMatchObject({ mixLoudness: 'loud', mixFormat: 'wav', stemSound: 'dry' });
+    // Saved before WAV was a choice, with the old Lossless switch.
+    expect(parseSettings(JSON.stringify({ mixLossless: true })).mixFormat).toBe('lossless');
+    expect(parseSettings(JSON.stringify({ mixLossless: false })).mixFormat).toBe('aac');
+    expect(parseSettings(JSON.stringify({ mixFormat: 'flac' })).mixFormat).toBe('aac');
     expect(parseSettings(JSON.stringify({ mixLoudness: 'deafening', stemSound: 'wet' }))).toMatchObject({ mixLoudness: 'streaming', stemSound: 'mix' });
   });
 

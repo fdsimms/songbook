@@ -16,6 +16,6 @@ export function switchPosition(at: number, to: Pick<Take, 'duration'>): number {
 /** The takes worth offering to compare `take` with: the others, starred ones first, newest first within each. */
 export function compareChoices(takes: readonly Take[], take: Take): Take[] {
   // Drums a Drums track made aren't takes to compare (src/core/drums.ts).
-  const others = takes.filter((t) => t.id !== take.id && !t.drums).reverse();
+  const others = takes.filter((t) => t.id !== take.id && !t.made).reverse();
   return [...others.filter((t) => t.starred), ...others.filter((t) => !t.starred)];
 }

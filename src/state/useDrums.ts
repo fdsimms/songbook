@@ -17,10 +17,10 @@ import type { Change } from './useSong';
  * other), or rendered here and written by the engine (`writeSamples`), then put on the track. Not
  * while a recording runs, which shouldn't share the phone with it. While the song plays they are made
  * too: the engine hears a changed clip only when it is loaded, so once the new drums are on the track
- * the transport swaps them in at the next step (`swapDrums`), or plays on from where it is.
+ * the transport swaps them in at the next step (`swapMadeTakes`), or plays on from where it is.
  *
  * Making drums never becomes an undo step: undoing a beat brings back the old beat, and this puts
- * the matching drums back (their file is kept until the song is next opened, `Library.cleanDrums`).
+ * the matching drums back (their file is kept until the song is next opened, `Library.cleanMadeTakes`).
  */
 
 /** How long after the last change to wait, so a run of taps on the grid makes the drums once. */
@@ -65,7 +65,7 @@ export async function makeDrumsFile(storage: Storage, songId: string, plan: Drum
     void storage.files.remove(temp).catch(() => undefined);
     return null;
   }
-  return storage.library.importDrums(songId, temp, plan.key);
+  return storage.library.importMadeTake(songId, temp, plan.key);
 }
 
 export function useDrums(song: Song | null, change: Change, storage: Storage | null, busy: boolean): void {
@@ -103,7 +103,7 @@ export function useDrums(song: Song | null, change: Change, storage: Storage | n
       const opened = latest.current;
       if (cleaned.current !== songId && opened) {
         cleaned.current = songId;
-        await storage.library.cleanDrums(opened).catch(() => undefined);
+        await storage.library.cleanMadeTakes(opened).catch(() => undefined);
       }
       for (const item of work ? work.split(',') : []) {
         const [trackId, key, what] = item.split(':');
@@ -121,7 +121,7 @@ export function useDrums(song: Song | null, change: Change, storage: Storage | n
         if (!now || !plan || plan.key !== key) continue;
         let job: RunningJob | null = null;
         try {
-          let file = await storage.library.findDrums(now.id, plan.key);
+          let file = await storage.library.findMadeTake(now.id, plan.key);
           if (!file) {
             setStatus(trackId, { making: true });
             job = beginJob({ kind: 'drums', songId: now.id, songTitle: now.title, takeId: null, target: track?.name ?? '', tab: 'layers', stoppable: false });

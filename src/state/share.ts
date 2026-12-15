@@ -6,7 +6,7 @@ import { fileUrlOf } from '../core/library';
 import { exportFileName } from '../core/song';
 import { kWeightingList, truePeakFilter } from '../core/loudness';
 import { songSegments, withFades } from '../core/loop';
-import { correctedPlan, masterPlan, mixReport, PLAIN_MASTER, stemsPlan, type MixReport, type StemSound } from '../core/mixdown';
+import { correctedPlan, masterPlan, mixExportFormat, mixReport, PLAIN_MASTER, stemsPlan, type MixFormat, type MixReport, type StemSound } from '../core/mixdown';
 import { sectionClipLength, sectionClipName, sectionClipSegments } from '../core/sectionClip';
 import { nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { nativeWholeMix, type NativeWholeMix } from '../core/wholeMix';
@@ -51,7 +51,7 @@ async function shareRendered(
     from: number;
     name: string;
     title: string;
-    lossless: boolean;
+    format: MixFormat;
   },
   settings: Pick<Settings, 'mixLoudness'>,
 ): Promise<MixShareResult> {
@@ -69,17 +69,17 @@ async function shareRendered(
     const limited = await engine.measure(clips, mix, segments, plan, songReverb, wholeMix, render);
     plan = correctedPlan(settings.mixLoudness, plan, first, limited) ?? plan;
   }
-  const written = await engine.export(clips, mix, segments, plan, songReverb, wholeMix, { ...render, name: args.name, format: args.lossless ? 'lossless' : 'aac' });
+  const written = await engine.export(clips, mix, segments, plan, songReverb, wholeMix, { ...render, name: args.name, format: mixExportFormat(args.format) });
   await Share.share({ url: fileUrl(written.path), title: args.title });
   return { ok: true, report: mixReport(plan, first, written) };
 }
 
 /** Mixes the song as it sounds now (mute and solo included) and opens the share sheet with it (`shareRendered`). */
-export function shareMix(full: Song, storage: Storage, settings: Pick<Settings, 'mixLoudness' | 'mixLossless'>): Promise<MixShareResult> {
+export function shareMix(full: Song, storage: Storage, settings: Pick<Settings, 'mixLoudness' | 'mixFormat'>): Promise<MixShareResult> {
   return withJob({ kind: 'shareMix', songId: full.id, songTitle: full.title, takeId: null, target: '', tab: 'layers' }, () => mixForSharing(full, storage, settings));
 }
 
-async function mixForSharing(full: Song, storage: Storage, settings: Pick<Settings, 'mixLoudness' | 'mixLossless'>): Promise<MixShareResult> {
+async function mixForSharing(full: Song, storage: Storage, settings: Pick<Settings, 'mixLoudness' | 'mixFormat'>): Promise<MixShareResult> {
   const song = withoutReference(full);
   if (!SongAudio) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
   const tuning = stillCleaning(song) ?? stillTuning(song);
@@ -95,7 +95,7 @@ async function mixForSharing(full: Song, storage: Storage, settings: Pick<Settin
   const mix = engineMix(song, mixOf(song, levels), storage);
   await ensurePluginStates(mix, storage);
   return shareRendered(
-    { clips, mix, songReverb: nativeSongReverb(song), wholeMix: nativeWholeMix(song, 'mix'), length, segments, from: 0, name: exportFileName(song.title), title: song.title, lossless: settings.mixLossless },
+    { clips, mix, songReverb: nativeSongReverb(song), wholeMix: nativeWholeMix(song, 'mix'), length, segments, from: 0, name: exportFileName(song.title), title: song.title, format: settings.mixFormat },
     settings,
   );
 }
@@ -125,7 +125,7 @@ async function clipForSharing(full: Song, section: Section, label: string, stora
   const mix = engineMix(song, mixOf(song, levels), storage);
   await ensurePluginStates(mix, storage);
   return shareRendered(
-    { clips, mix, songReverb: nativeSongReverb(song), wholeMix: nativeWholeMix(song, 'mix'), length: sectionClipLength(section), segments, from: section.start, name, title: `${song.title} (${label})`, lossless: false },
+    { clips, mix, songReverb: nativeSongReverb(song), wholeMix: nativeWholeMix(song, 'mix'), length: sectionClipLength(section), segments, from: section.start, name, title: `${song.title} (${label})`, format: 'aac' },
     settings,
   );
 }

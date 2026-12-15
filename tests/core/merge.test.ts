@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Library, MemoryFiles } from '../../src/core/library';
 import { CONFLICT_LYRICS, mergeConflict, mergeSong, rebaseOnSave } from '../../src/core/merge';
-import { addClip, addTake, editSong, editTake, editTrack, newSong, removeTrack, takeToNewTrack } from '../../src/core/song';
+import { addClip, addTake, editSong, editTake, editTrack, newSong, parseSong, removeTrack, serializeSong, takeToNewTrack } from '../../src/core/song';
 import { deleteTake, forgetDeleted, restoreTake } from '../../src/core/trash';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
 import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
@@ -382,5 +382,34 @@ describe('mergeConflict', () => {
     expect(merged.notes).toBe(`Capo 2\n\n${CONFLICT_LYRICS}\nfrom the plane`);
     // Merging the same pair again doesn't add them twice.
     expect(mergeConflict(merged, editSong(b, { lyrics: 'from the plane' }, T1)).notes).toBe(merged.notes);
+  });
+});
+
+describe('a song saved by a device that still writes `drums: true` on a made take', () => {
+  const made: Take = { ...take('m'), file: 'drums/x.m4a', made: true };
+  const common = () => addTake(base(), made, T0);
+  const asOldDevice = (s: Song): Song => {
+    const raw = JSON.parse(serializeSong(s));
+    for (const t of raw.takes) if (t.made) delete t.made;
+    return parseSong(JSON.stringify(raw));
+  };
+
+  it('merges with a new device\'s edit, the take staying made', () => {
+    const b = parseSong(serializeSong(common()));
+    const old = editSong(asOldDevice(b), { lyrics: 'from the old device' }, T1);
+    const next = editSong(b, { bpm: 90 }, T2);
+    const merged = mergeSong(b, old, next);
+    expect(merged.lyrics).toBe('from the old device');
+    expect(merged.bpm).toBe(90);
+    expect(merged.takes.find((t) => t.id === 'm')?.made).toBe(true);
+    expect(JSON.parse(serializeSong(merged)).takes.find((t: Take) => t.id === 'm')).toMatchObject({ made: true, drums: true });
+  });
+
+  it('merges when the other device saved before it was updated and the base is the old file', () => {
+    const old = asOldDevice(common());
+    const b = parseSong(serializeSong(old));
+    expect(b.takes.find((t) => t.id === 'm')?.made).toBe(true);
+    const merged = mergeSong(b, editSong(b, { lyrics: 'x' }, T1), editSong(parseSong(serializeSong(b)), { bpm: 70 }, T2));
+    expect(merged.takes.find((t) => t.id === 'm')?.made).toBe(true);
   });
 });

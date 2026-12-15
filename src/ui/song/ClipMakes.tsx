@@ -1,11 +1,12 @@
 import React from 'react';
 import { View } from 'react-native';
-import type { Song, Take } from '../../core/types';
+import type { Clip, Song, Take } from '../../core/types';
 import { usePeaks } from '../../state/peaks';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Body, Label } from '../kit';
 import { space, useColors } from '../theme';
+import { ReverseClip } from './ReverseClip';
 import { NotesFromTake } from './NotesFromTake';
 import { SynthVersion } from './SynthVersion';
 import { WriteDown } from './WriteDown';
@@ -18,7 +19,7 @@ const noDownload = async () => undefined;
  * plays this take, a synth or tuned version can then go on a track beside it, and a cleaned or louder
  * one can take its place (SynthVersion).
  */
-export function ClipMakes({ song, take, storage, change, disabled }: { song: Song; take: Take; storage: Storage | null; change: Change; disabled: boolean }) {
+export function ClipMakes({ song, clip, take, storage, change, disabled }: { song: Song; clip: Clip; take: Take; storage: Storage | null; change: Change; disabled: boolean }) {
   const c = useColors();
   const path = storage ? storage.library.path(song.id, take.file) : null;
   const peaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
@@ -27,6 +28,7 @@ export function ClipMakes({ song, take, storage, change, disabled }: { song: Son
       <Label>Make from this recording</Label>
       <WriteDown song={song} take={take} storage={storage} change={change} tab="layers" />
       <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} tab="layers" />
+      <ReverseClip song={song} clip={clip} take={take} storage={storage} change={change} disabled={disabled} />
       <NotesFromTake song={song} take={take} storage={storage} change={change} disabled={disabled} tab="layers" />
       <Body soft>A new version is added to the Takes tab, and notes to a new track. {take.name} stays as it is.</Body>
     </View>

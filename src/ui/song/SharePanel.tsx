@@ -126,9 +126,10 @@ export function SharePanel({
               options={[
                 { value: 'aac', label: 'Smaller (AAC)' },
                 { value: 'lossless', label: 'Lossless' },
+                { value: 'wav', label: 'WAV' },
               ]}
-              value={settings.mixLossless ? 'lossless' : 'aac'}
-              onChange={(v) => void updateSettings({ mixLossless: v === 'lossless' })}
+              value={settings.mixFormat}
+              onChange={(mixFormat) => void updateSettings({ mixFormat })}
             />
           </Choice>
           {note ? <Body>{note}</Body> : null}

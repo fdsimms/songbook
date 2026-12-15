@@ -26,6 +26,25 @@ export type MixLoudness = 'asis' | 'streaming' | 'loud';
 
 export const MIX_LOUDNESS: readonly MixLoudness[] = ['asis', 'streaming', 'loud'];
 
+/** The file Share mix writes: smaller AAC, lossless ALAC (.m4a), or 24-bit WAV, which distributors, mastering services and most other apps take. */
+export type MixFormat = 'aac' | 'lossless' | 'wav';
+
+export const MIX_FORMATS: readonly MixFormat[] = ['aac', 'lossless', 'wav'];
+
+/**
+ * The format the shared mix is saved as: `mixFormat`, or what the old "Lossless" switch (`mixLossless`)
+ * comes to for settings saved before there was a WAV choice.
+ */
+export function parseMixFormat(raw: { mixFormat?: unknown; mixLossless?: unknown }): MixFormat {
+  if (typeof raw.mixFormat === 'string' && (MIX_FORMATS as readonly string[]).includes(raw.mixFormat)) return raw.mixFormat as MixFormat;
+  return raw.mixLossless === true ? 'lossless' : 'aac';
+}
+
+/** What the engine's `export` is asked for to write a shared mix in `format`: its WAV is 24-bit, where stems are 32-bit float. */
+export function mixExportFormat(format: MixFormat): 'aac' | 'lossless' | 'wav24' {
+  return format === 'wav' ? 'wav24' : format;
+}
+
 /** The integrated loudness (LUFS) each choice aims for. */
 export const LOUDNESS_TARGET: Record<Exclude<MixLoudness, 'asis'>, number> = { streaming: -14, loud: -9 };
 
