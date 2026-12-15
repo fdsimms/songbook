@@ -41,7 +41,7 @@ import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { TrackFader, TrackPan } from './TrackFader';
-import { LayerTransport } from './LayerTransport';
+import { backToStart, LayerTransport, songIsPlaying } from './LayerTransport';
 import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
 import { ScrollHoldContext, useScrollHold, type ScrollHolds } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
@@ -163,6 +163,11 @@ export function LayersPane({
       scroll.current?.scrollTo({ x: Math.max(0, x - viewW * 0.2), animated: false });
     }
   }, [running, following, transport.position, pps, viewW]);
+  // Back to the start also brings the timeline's scroll back to the beginning, and follows the playhead again.
+  function scrollToStart() {
+    setFollowing(true);
+    scroll.current?.scrollTo({ x: 0, animated: false });
+  }
   function followPlayhead() {
     setFollowing(true);
     scroll.current?.scrollTo({ x: Math.max(0, transport.position * pps - viewW * 0.2), animated: true });
@@ -279,7 +284,11 @@ export function LayersPane({
   // The editing keys of a DAW, on the clip that's open.
   useKeyCommands(
     [
-      { input: 'return', title: 'Back to the start', unlessTyping: true, run: () => !running && transport.setPosition(0) },
+      { input: 'return', title: 'Back to the start', unlessTyping: true, run: () => {
+          if (running && !songIsPlaying(transport)) return;
+          scrollToStart();
+          backToStart(transport, loopSection);
+        } },
       { input: 'left', title: 'Playhead back a beat', unlessTyping: true, run: () => stepBy(-1, 'beat') },
       { input: 'right', title: 'Playhead forward a beat', unlessTyping: true, run: () => stepBy(1, 'beat') },
       { input: 'left', modifiers: ['option'], title: 'Playhead back a bar', unlessTyping: true, run: () => stepBy(-1, 'bar') },
@@ -670,6 +679,7 @@ export function LayersPane({
         armedName={armedTrack ? armedTrack.name : 'a new track'}
         loop={loopSection}
         onEndLoop={() => setLoopId(null)}
+        onBackToStart={scrollToStart}
         metronome={settings.metronome}
         onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
         onRecord={startRecording}
