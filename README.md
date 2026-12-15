@@ -169,7 +169,8 @@ synth.
 - **Tuner**: a chromatic tuner for a guitar or a voice, in the song screen's More menu.
 - **Hear yourself** in wired headphones while recording, when that's on in Settings.
 - **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start
-  a song with or add to one as a take.
+  a song with or add to one as a take. The share card also lets you rename it, start a song or add it
+  to a recent song right there (done when you next open Tinpan), and open Tinpan.
 - **Import audio**: the song list's Import audio button picks one or more audio files from Files (a
   GarageBand song exported with Share, then Song to Files, or its tracks one by one) and lists them
   under "From other apps". A song's Takes tab has Add audio files, which adds each file to that song as
