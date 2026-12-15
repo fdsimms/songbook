@@ -37,6 +37,7 @@ export function ClipStrip({
   looping,
   onLoop,
   loopDisabled,
+  iconsOnly,
   children,
 }: {
   clip: Clip;
@@ -50,16 +51,19 @@ export function ClipStrip({
   onLoop: (on: boolean) => void;
   /** Looping can't be switched while a recording or a take plays; unlike the rest, it can while the song plays. */
   loopDisabled: boolean;
+  /** Round icons without their words, pushing `children` to the row's end: a phone's one-row toolbar (`TracksChrome.oneRowToolbar`). */
+  iconsOnly?: boolean;
   /** Goes after Delete, wrapping to the next line when the width runs out (the playhead steps). */
   children?: React.ReactNode;
 }) {
   const canSplit = !!splitClip(clip, position, 'x');
+  const words = !iconsOnly;
   return (
     <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
-      <Button title="Split" icon="scissors" small disabled={disabled || !canSplit} onPress={() => splitAtPlayhead(change, clip, position)} />
-      <Button title="Copy" icon="plus.square.on.square" small disabled={disabled} onPress={() => onOpen(duplicateOpenClip(change, clip))} />
+      <Button title={words ? 'Split' : undefined} icon="scissors" small accessibilityLabel="Split the clip at the playhead" disabled={disabled || !canSplit} onPress={() => splitAtPlayhead(change, clip, position)} />
+      <Button title={words ? 'Copy' : undefined} icon="plus.square.on.square" small accessibilityLabel="Copy the clip" disabled={disabled} onPress={() => onOpen(duplicateOpenClip(change, clip))} />
       <Button
-        title={looping ? 'Stop loop' : 'Loop'}
+        title={words ? (looping ? 'Stop loop' : 'Loop') : undefined}
         icon="repeat"
         small
         kind={looping ? 'primary' : 'secondary'}
@@ -68,17 +72,18 @@ export function ClipStrip({
         onPress={() => onLoop(!looping)}
       />
       <Button
-        title="Delete"
+        title={words ? 'Delete' : undefined}
         icon="trash"
         kind="danger"
         small
+        accessibilityLabel="Delete the clip"
         disabled={disabled}
         onPress={() => {
           deleteClip(change, clip);
           onOpen(null);
         }}
       />
-      {children}
+      {words ? children : <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: space.sm }}>{children}</View>}
     </View>
   );
 }

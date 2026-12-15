@@ -592,9 +592,11 @@ export function LayersPane({
   const trailing = split ? null : (
     <>
       {loopSection && !loopLocked ? <LoopChip loop={loopSection} onEnd={() => setLoop(null, false)} /> : null}
-      <PlayheadSteps song={song} transport={transport} />
+      <PlayheadSteps song={song} transport={transport} tight={chrome.oneRowToolbar} />
     </>
   );
+  // A phone's toolbar is one row of round icons (`TracksChrome.oneRowToolbar`), the open clip's too: Share and zoom are in More.
+  const words = !chrome.oneRowToolbar;
 
   return (
     <ScrollHoldContext.Provider value={holds}>
@@ -621,15 +623,17 @@ export function LayersPane({
                 carryOnWithLoop(transport, made.section);
               }}
               loopDisabled={loopLocked}
+              iconsOnly={!words}
             >
               {trailing}
             </ClipStrip>
           ) : (
           <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
             <Button
-              title="Add track"
+              title={words ? 'Add track' : undefined}
               icon="plus"
               small
+              accessibilityLabel="Add track"
               disabled={running}
               onPress={() => change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true })}
             />
@@ -645,7 +649,7 @@ export function LayersPane({
             {chrome.oneRowToolbar ? null : <Button title="Add keys" icon="pianokeys" small disabled={running} onPress={addKeys} />}
             {song.bpm ? (
               <Button
-                title="Snap"
+                title={words ? 'Snap' : undefined}
                 icon="square.grid.3x3"
                 small
                 kind={settings.snapToGrid ? 'primary' : 'secondary'}
@@ -665,7 +669,7 @@ export function LayersPane({
               />
             )}
             <Button
-              title="Loop"
+              title={words ? 'Loop' : undefined}
               icon="repeat"
               small
               kind={loopingMix ? 'primary' : 'secondary'}
@@ -673,15 +677,22 @@ export function LayersPane({
               accessibilityLabel={loopingMix ? 'Looping the mix. Turn it off.' : 'Play the whole mix on a loop'}
               onPress={() => setLoop(null, !loopingMix)}
             />
-            <Button title="Share" icon="square.and.arrow.up" small disabled={song.tracks.length === 0} onPress={() => setSharing((s) => !s)} />
+            {words ? <Button title="Share" icon="square.and.arrow.up" small disabled={song.tracks.length === 0} onPress={() => setSharing((s) => !s)} /> : null}
+            <AirPlayButton disabled={recording} iconOnly={!words} />
             {chrome.oneRowToolbar ? (
               <MoreMenu
                 label="More track controls"
+                icon="ellipsis"
+                color={c.ink}
+                background={c.fill}
                 diameter={34}
                 items={[
                   ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
                   { title: 'Add keys', disabled: running, onPress: addKeys },
                   { title: 'Insert or delete bars', disabled: running || song.tracks.length === 0, onPress: toggleBars },
+                  { title: 'Share', disabled: song.tracks.length === 0, onPress: () => setSharing((s) => !s) },
+                  { title: 'Zoom in', onPress: () => zoomBy(1.5) },
+                  { title: 'Zoom out', onPress: () => zoomBy(1 / 1.5) },
                   { title: narrow ? 'Show the full track controls' : 'Narrow the track controls', onPress: toggleNarrow },
                 ]}
               />
@@ -694,19 +705,20 @@ export function LayersPane({
                 onPress={toggleNarrow}
               />
             )}
-            <AirPlayButton disabled={recording} iconOnly={chrome.oneRowToolbar} />
-            {trailing}
+            {words ? trailing : <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: space.sm }}>{trailing}</View>}
           </View>
           )}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             {running && !following ? <Button title="Follow" icon="location.fill" small accessibilityLabel="Follow the playhead again" onPress={followPlayhead} /> : null}
-            <Stepper
-              compact
-              buttons={[
-                { title: '−', label: 'Zoom out', onPress: () => zoomBy(1 / 1.5) },
-                { title: '+', label: 'Zoom in', onPress: () => zoomBy(1.5) },
-              ]}
-            />
+            {words ? (
+              <Stepper
+                compact
+                buttons={[
+                  { title: '−', label: 'Zoom out', onPress: () => zoomBy(1 / 1.5) },
+                  { title: '+', label: 'Zoom in', onPress: () => zoomBy(1.5) },
+                ]}
+              />
+            ) : null}
           </View>
         </View>
 

@@ -110,7 +110,8 @@ export function Button({
       style={({ pressed }) => [
         {
           minHeight: small ? 34 : 44,
-          paddingHorizontal: title ? (small ? space.md : space.lg) : space.md,
+          // The icon alone is a circle (AirPlay and the Tracks tab's toolbar on a phone), the same size as `MoreMenu`'s beside it.
+          ...(title ? { paddingHorizontal: small ? space.md : space.lg } : { width: small ? 34 : 44 }),
           borderRadius: radius.pill,
           backgroundColor: lit && !solid ? (kind === 'ghost' ? c.hoverWash : c.hover) : bg,
           cursor: 'pointer',
@@ -199,20 +200,21 @@ export function NudgeRow({ label, value, buttons, disabled }: { label: string; v
 
 /**
  * Buttons side by side in one rounded group, for moving a value in steps. `compact` sizes it for the
- * end of a row; `disabled` greys it out (a change that couldn't be heard until the next Play).
+ * end of a row, and `tight` narrows a compact one's buttons for a row with little room to spare;
+ * `disabled` greys it out (a change that couldn't be heard until the next Play).
  */
-export function Stepper({ buttons, compact, disabled }: { buttons: { title: string; onPress: () => void; label: string }[]; compact?: boolean; disabled?: boolean }) {
+export function Stepper({ buttons, compact, tight, disabled }: { buttons: { title: string; onPress: () => void; label: string }[]; compact?: boolean; tight?: boolean; disabled?: boolean }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, overflow: 'hidden', opacity: disabled ? 0.4 : 1 }}>
       {buttons.map((b, i) => (
-        <StepperButton key={b.title} button={b} first={i === 0} compact={compact} disabled={disabled} />
+        <StepperButton key={b.title} button={b} first={i === 0} compact={compact} tight={tight} disabled={disabled} />
       ))}
     </View>
   );
 }
 
-function StepperButton({ button: b, first, compact, disabled }: { button: { title: string; onPress: () => void; label: string }; first: boolean; compact?: boolean; disabled?: boolean }) {
+function StepperButton({ button: b, first, compact, tight, disabled }: { button: { title: string; onPress: () => void; label: string }; first: boolean; compact?: boolean; tight?: boolean; disabled?: boolean }) {
   const c = useColors();
   const hover = useHover();
   return (
@@ -228,7 +230,7 @@ function StepperButton({ button: b, first, compact, disabled }: { button: { titl
       }}
       style={({ pressed }) => ({
         flex: compact ? undefined : 1,
-        minWidth: compact ? 48 : undefined,
+        minWidth: compact ? (tight ? 36 : 48) : undefined,
         minHeight: compact ? 34 : 38,
         alignItems: 'center',
         justifyContent: 'center',
