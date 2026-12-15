@@ -30,6 +30,8 @@ import { Meter } from './TakesPane';
 
 /** The toolbar's height, so the panes under it start in the same place on every song. */
 export const DESK_TOOLBAR_H = 52;
+/** The status bar's least height, which `DeskFrame` holds while the song loads. */
+const DESK_STATUS_MIN_H = 34;
 const BUTTON = 32;
 
 /** A square button in the toolbar: an icon, tinted and washed when it's on. */
@@ -99,6 +101,28 @@ function Readout({ value, caption, wide, color }: { value: string; caption: stri
       <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: 10, ...tabular }}>
         {caption}
       </Text>
+    </View>
+  );
+}
+
+/**
+ * What a roomy window shows while the song is still loading, or isn't there: the toolbar's and status bar's
+ * frame with only Back in it, so the real toolbar fills in without the panes moving. `children` is the body.
+ */
+export function DeskFrame({ top, bottom, children }: { top: number; bottom: number; children?: React.ReactNode }) {
+  const c = useColors();
+  const router = useRouter();
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ paddingTop: top, backgroundColor: c.surface }}>
+        <View style={{ height: DESK_TOOLBAR_H, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.border }}>
+          <ToolButton icon="chevron.left" fallback="‹" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        </View>
+      </View>
+      <View style={{ flex: 1 }}>{children}</View>
+      <View style={{ paddingBottom: bottom, backgroundColor: c.surface }}>
+        <View style={{ minHeight: DESK_STATUS_MIN_H, borderTopWidth: 1, borderTopColor: c.border }} />
+      </View>
     </View>
   );
 }
@@ -278,7 +302,7 @@ export function DeskStatus({ song, transport, view, armedName, loop, onEndLoop }
   const running = transport.mode !== 'stopped';
   const recording = transport.mode === 'recording';
   return (
-    <View style={{ minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border }}>
+    <View style={{ minHeight: DESK_STATUS_MIN_H, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border }}>
       <View style={{ flex: 1, gap: space.xs, justifyContent: 'center' }}>
         {recording ? (
           <View style={{ alignItems: 'flex-start' }}>

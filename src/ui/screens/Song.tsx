@@ -19,7 +19,7 @@ import { useTransport } from '../../state/useTransport';
 import { Empty, Notice } from '../kit';
 import { useBandFold } from '../../state/useBandFold';
 import { LayersPane, type LayerControls } from '../song/LayersPane';
-import { DeskStatus, DeskToolbar } from '../song/DeskTransport';
+import { DeskFrame, DeskStatus, DeskToolbar } from '../song/DeskTransport';
 import { LYRICS_SIDEBAR_W } from '../../core/layout';
 import { chosenLoop } from '../../core/loop';
 import type { MenuItem } from '../MoreMenu';
@@ -230,15 +230,18 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     </ColorBand>
   );
 
+  // A roomy window holds the desk layout's frame while loading, so the toolbar and panes don't jump when the song arrives.
+  const gone = <Empty icon="questionmark.folder" fallback="?" title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings." />;
   if (missing) {
+    if (split) return <DeskFrame top={insets.top} bottom={insets.bottom}>{gone}</DeskFrame>;
     return (
       <View style={{ flex: 1 }}>
         {band()}
-        <Empty icon="questionmark.folder" fallback="?" title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings." />
+        {gone}
       </View>
     );
   }
-  if (!song) return <View style={{ flex: 1 }}>{band()}</View>;
+  if (!song) return split ? <DeskFrame top={insets.top} bottom={insets.bottom} /> : <View style={{ flex: 1 }}>{band()}</View>;
 
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
   const loopSection = chosenLoop(song, loopId, loopingMix);
