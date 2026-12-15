@@ -1,7 +1,8 @@
 import AVFoundation
 
 // Runs the app's own Audio Units (DeEsser.swift, Width.swift, Saturation.swift, Modulation.swift) in a
-// real AVAudioEngine on a Mac and fails when one turned on, or wired in and off, passes no sound.
+// real AVAudioEngine on a Mac and fails when one turned on, or wired in and off, passes no sound; then
+// renders fitted versions through Apple's time-pitch (Stretch.swift) and checks them (at the end).
 // Nothing else runs the Swift, so this is the one check that the units play at all.
 // Built and run by run.sh, on the iOS workflow's Mac.
 
@@ -322,6 +323,68 @@ for rate in [48000.0, 44100.0] {
         }
       }
     }
+  }
+}
+
+// A fitted version (Stretch.swift): a 440 Hz tone that starts 0.25 s into a recording written as the app
+// writes one (TakeFile), rendered through the time-pitch. Fails when the result isn't as long as asked,
+// when the tone doesn't start where it should (the time-pitch's delay not cut off), or when it isn't at
+// the pitch asked for.
+
+/// A recording of `seconds`, silent for its first `silence`, then a 440 Hz tone, in `channels` channels.
+func toneFile(channels: Int, rate: Double, seconds: Double, silence: Double) throws -> String {
+  let made = try TakeFile.create(prefix: "check", rate: rate, channels: channels)
+  let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: AVAudioChannelCount(channels))!
+  let frames = Int(seconds * rate)
+  let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames))!
+  buffer.frameLength = AVAudioFrameCount(frames)
+  for ch in 0..<channels {
+    for n in 0..<frames {
+      let t = Double(n) / rate
+      buffer.floatChannelData![ch][n] = t < silence ? 0 : Float(0.4 * sin(2 * Double.pi * 440 * (t - silence)))
+    }
+  }
+  try made.file.write(from: buffer)
+  return made.path
+}
+
+for (channels, rate, cents) in [(1, 0.8, 0.0), (1, 1.25, 0.0), (1, 1.0, 200.0), (2, 0.92, -300.0), (2, 1.04, 100.0)] {
+  let fileRate = 44100.0
+  let label = "stretch \(channels == 2 ? "stereo" : "mono") rate \(rate) cents \(Int(cents))"
+  do {
+    let silence = 0.25
+    let path = try toneFile(channels: channels, rate: fileRate, seconds: 2, silence: silence)
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    // The clip is 1.75 s from 0.05 s in, so the tone starts 0.2 s into the clip.
+    let from = 0.05, length = 1.75
+    let outLength = length / rate
+    var samples: [Float] = []
+    var outChannels = 0
+    try Stretch.render(path: path, from: from, length: length, rate: rate, cents: cents, outLength: outLength) { buffer in
+      outChannels = Int(buffer.format.channelCount)
+      let d = buffer.floatChannelData![0]
+      samples.append(contentsOf: UnsafeBufferPointer(start: d, count: Int(buffer.frameLength)))
+    }
+    let wantFrames = Int((outLength * fileRate).rounded())
+    let onset = samples.firstIndex(where: { abs($0) > 0.05 }).map { Double($0) / fileRate } ?? -1
+    let wantOnset = (silence - from) / rate
+    // Rising zero crossings over the steady middle of the tone.
+    let a = Int((wantOnset + 0.2) * fileRate), b = samples.count - Int(0.2 * fileRate)
+    var rises = 0
+    if a < b { for n in (a + 1)..<b where samples[n - 1] < 0 && samples[n] >= 0 { rises += 1 } }
+    let pitch = a < b ? Double(rises) / (Double(b - a) / fileRate) : 0
+    let wantPitch = 440 * pow(2, cents / 1200)
+    let lengthOk = abs(samples.count - wantFrames) <= 1
+    // A time-pitch fades each sound in over its window, so the start is placed to within 30 ms.
+    let onsetOk = abs(onset - wantOnset) < 0.03
+    let pitchOk = abs(pitch - wantPitch) / wantPitch < 0.02
+    let channelsOk = outChannels == channels
+    let ok = lengthOk && onsetOk && pitchOk && channelsOk
+    print("\(ok ? "ok  " : "FAIL") \(label): frames \(samples.count) of \(wantFrames), channels \(outChannels), tone starts at \(String(format: "%.4f", onset)) s (want \(String(format: "%.4f", wantOnset))), pitch \(String(format: "%.1f", pitch)) Hz (want \(String(format: "%.1f", wantPitch)))")
+    if !ok { failed = true }
+  } catch {
+    print("FAIL \(label): \(error)")
+    failed = true
   }
 }
 

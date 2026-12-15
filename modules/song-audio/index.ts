@@ -202,6 +202,12 @@ export interface SongAudioNative {
   /** `writeSamples` for `channels` (1 or 2) interleaved channels, as `readChannels` gives them. */
   writeChannels(samples: string, rate: number, channels: number): Promise<string>;
   /**
+   * A fitted version of a clip (src/core/fit.ts `fitPlan`): `length` seconds of an audio file from `from`,
+   * through Apple's time-pitch at `rate` (2 is twice as fast) and `cents`, rendered to a new temporary file
+   * `outLength` seconds long, written as a recording is; returns its path. One or two channels, as the file has.
+   */
+  stretch(path: string, from: number, length: number, rate: number, cents: number, outLength: number): Promise<string>;
+  /**
    * Mixes the segments of the clips into `<temp>/Exports/<name>` and returns its path, with what was
    * written measured (`measure`). `master` is the gain and limiter on the whole mix (src/core/mixdown.ts
    * `masterPlan`), `songReverb` and `wholeMix` are as for `load`, and `render` is the rest (`RenderOptions`).

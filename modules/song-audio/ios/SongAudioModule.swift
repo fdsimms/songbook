@@ -1597,6 +1597,18 @@ public class SongAudioModule: Module {
       try Self.writeSamples(samples, rate: rate, channels: channels)
     }
 
+    /// A fitted version of a clip (src/core/fit.ts `fitPlan`): `length` seconds of the audio file at `path`
+    /// from `from`, through Apple's time-pitch at `rate` (2 is twice as fast) and `cents`, rendered offline
+    /// to a new temporary file `outLength` seconds long, written as a recording is, and its path returned
+    /// to be moved into the song like one. Uses an engine of its own (Stretch.swift), so playback isn't disturbed.
+    AsyncFunction("stretch") { (path: String, from: Double, length: Double, rate: Double, cents: Double, outLength: Double) throws -> String in
+      do {
+        return try Stretch.write(path: path, from: from, length: length, rate: rate, cents: cents, outLength: outLength)
+      } catch let error as StretchError {
+        throw StretchFailedException(error.errorDescription ?? "The fitted version couldn't be rendered.")
+      }
+    }
+
     /// Mixes the segments of the clips (with their fades, as `play` takes them) down to one stereo file
     /// named `name` in the temporary folder, faster than real time, and returns its path with what was
     /// written measured (`LoudnessMeter`). Uses an engine of its own, so playback isn't disturbed.
@@ -2827,29 +2839,7 @@ public class SongAudioModule: Module {
           let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: AVAudioChannelCount(count), interleaved: false) else {
       throw SamplesFailedException()
     }
-    let base = (NSTemporaryDirectory() as NSString).appendingPathComponent("synth-\(UUID().uuidString)")
-    let lossless: [String: Any] = [
-      AVFormatIDKey: kAudioFormatAppleLossless,
-      AVSampleRateKey: rate,
-      AVNumberOfChannelsKey: count,
-      AVEncoderBitDepthHintKey: 16,
-    ]
-    let pcm: [String: Any] = [
-      AVFormatIDKey: kAudioFormatLinearPCM,
-      AVSampleRateKey: rate,
-      AVNumberOfChannelsKey: count,
-      AVLinearPCMBitDepthKey: 16,
-      AVLinearPCMIsFloatKey: false,
-      AVLinearPCMIsBigEndianKey: false,
-    ]
-    var path = base + ".m4a"
-    let file: AVAudioFile
-    do {
-      file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: lossless, commonFormat: .pcmFormatFloat32, interleaved: false)
-    } catch {
-      path = base + ".caf"
-      file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: pcm, commonFormat: .pcmFormatFloat32, interleaved: false)
-    }
+    let made = try TakeFile.create(prefix: "synth", rate: rate, channels: count)
     // Frames, each `count` samples interleaved; the file's buffer keeps each channel apart.
     let total = data.count / (2 * count)
     let chunk = 65536
@@ -2868,12 +2858,12 @@ public class SongAudioModule: Module {
           }
         }
         buffer.frameLength = AVAudioFrameCount(frames)
-        try file.write(from: buffer)
+        try made.file.write(from: buffer)
         at += frames
       }
     }
     // Releasing the file closes it, writing its header, before JS moves it.
-    return path
+    return made.path
   }
 
   // MARK: - Export
@@ -3088,6 +3078,10 @@ internal final class CutFailedException: Exception {
 
 internal final class SamplesFailedException: Exception {
   override var reason: String { "The recording couldn't be read or written." }
+}
+
+internal final class StretchFailedException: GenericException<String> {
+  override var reason: String { param }
 }
 
 internal final class NoMicrophoneException: Exception {

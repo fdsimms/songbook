@@ -96,6 +96,8 @@ export function demoSong(now: Date): Song {
       take('synth', 'Synth of Guitar, verse and chorus', 48),
       // A reversed version of the melody idea's clip (src/core/reverse.ts), as "Make a reversed version" in Layers adds it.
       { ...take('vox-reversed', 'Melody idea (reversed)', 30), note: 'Made from Melody idea, played backward.' },
+      // A fitted version of the same clip (src/core/fit.ts), as "Make a fitted version" in Layers adds it.
+      { ...take('vox-fitted', 'Melody idea (fitted)', 31.3), note: 'Made from Melody idea, 96 BPM to 92 BPM and up 2 half steps.' },
       // Recordings on no track: the Takes tab lists them first, under "Not on a track" (src/core/takeGroups.ts).
       take('hook-slower', 'Hook, slower', 19),
       take('walking-home', 'Walking home melody', 27),
