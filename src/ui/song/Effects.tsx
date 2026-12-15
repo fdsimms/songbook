@@ -50,6 +50,7 @@ export function TrackEffectsEditor({
   part,
   bpm,
   beatsPerBar,
+  beatUnit,
   onChange,
   spectrum,
 }: {
@@ -57,6 +58,8 @@ export function TrackEffectsEditor({
   part: 'main' | 'more';
   bpm: number | null;
   beatsPerBar: number;
+  /** The note a beat is (`beatUnitOf`), for naming echo times. */
+  beatUnit: number;
   onChange: (effects: TrackEffects) => void;
   /** Where the EQ's spectrum comes from: this track, playing or not. */
   spectrum: SpectrumSource;
@@ -84,7 +87,7 @@ export function TrackEffectsEditor({
         <View style={{ gap: space.xs }}>
           <SubLabel>Time between echoes</SubLabel>
           <Segmented
-            options={ECHO_BEATS.map((b) => ({ value: String(b), label: echoTimeLabel(b, bpm, beatsPerBar) }))}
+            options={ECHO_BEATS.map((b) => ({ value: String(b), label: echoTimeLabel(b, bpm, beatUnit) }))}
             value={String(e.echo.beats)}
             onChange={(v) => set('echo', { beats: Number(v) })}
           />

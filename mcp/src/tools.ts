@@ -5,6 +5,7 @@ import { editScrap } from '../../src/core/scraps';
 import { searchSongs } from '../../src/core/search';
 import { editSong, editTake } from '../../src/core/song';
 import { FASTEST_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../src/core/types';
+import { signatureLabel } from '../../src/core/timeSignature';
 import { addWorkItem, setWorkItemFixed } from '../../src/core/workOn';
 
 /**
@@ -119,6 +120,7 @@ export const TOOLS: Tool[] = [
         instrumental: s.instrumental,
         originalKey: s.originalKey,
         beatsPerBar: s.beatsPerBar,
+        timeSignature: signatureLabel(s),
         notes: s.notes,
         lyrics: s.lyrics,
         sections: s.sections.map((x) => ({ name: x.name, start: x.start, end: x.end })),

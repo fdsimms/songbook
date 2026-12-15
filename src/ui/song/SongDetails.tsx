@@ -3,17 +3,16 @@ import { Pressable, Text, View } from 'react-native';
 import { capoOf, typedKey } from '../../core/chords';
 import { isCover } from '../../core/cover';
 import { editSong, isUntouched, UNTITLED } from '../../core/song';
+import { signatureLabel } from '../../core/timeSignature';
 import { TAP_RESET, tapTempo } from '../../core/timeline';
 import { FASTEST_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { Button, Field, Icon, NudgeRow, Segmented, Switch } from '../kit';
+import { TimeSignature } from './TimeSignature';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
 import { radius, size, space, useColors, useIsDark, weight } from '../theme';
 import type { Change } from '../../state/useSong';
-
-/** How a time signature is usually written for this many beats in a bar. */
-const METER: Record<number, string> = { 2: '2/4', 3: '3/4', 4: '4/4', 6: '6/8' };
 
 /**
  * The song's title, status, key, tempo and beats in a bar, at the top of the Lyrics tab. Once a song
@@ -67,7 +66,7 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
       song.key.trim() ? `Key of ${song.key.trim()}` : null,
       song.bpm ? `${song.bpm} BPM` : null,
       capoOf(song.capo) > 0 ? `Capo ${capoOf(song.capo)}` : null,
-      METER[song.beatsPerBar] ? `${METER[song.beatsPerBar]} time` : `${song.beatsPerBar} beats a bar`,
+      `${signatureLabel(song)} time`,
     ].filter((b): b is string => !!b);
     return (
       <View style={{ gap: space.sm }}>
@@ -158,8 +157,7 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
         ]}
       />
       <View style={{ gap: space.xs }}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Beats in a bar</Text>
-        <Segmented options={['2', '3', '4', '6'].map((v) => ({ value: v, label: v }))} value={String(song.beatsPerBar)} onChange={(v) => edit({ beatsPerBar: Number(v) })} />
+        <TimeSignature song={song} change={change} />
         {bpmRefused ? (
           <Text style={{ color: c.danger, fontSize: size.small }}>{`The tempo has to be from ${SLOWEST_BPM} to ${FASTEST_BPM} BPM.`}</Text>
         ) : !song.bpm ? (

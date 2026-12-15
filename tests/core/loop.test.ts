@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { defaultGrouping } from '../../src/core/timeSignature';
 import {
   addSection,
   chosenPass,
@@ -137,7 +138,7 @@ describe('the unrolled loop', () => {
   });
 
   it('clicks the count-in, then the loop beats once per pass', () => {
-    const { startAt, clicks } = loopClicks({ bpm: 120, beatsPerBar: 2, loop: { start: 4, end: 5 }, countInBars: 1, metronome: true, passes: 2 });
+    const { startAt, clicks } = loopClicks({ bpm: 120, beatsPerBar: 2, groups: defaultGrouping(2, 4), loop: { start: 4, end: 5 }, countInBars: 1, metronome: true, passes: 2 });
     expect(startAt).toBe(3);
     expect(clicks).toEqual([
       { time: 3, accent: true },
@@ -150,8 +151,8 @@ describe('the unrolled loop', () => {
   });
 
   it('clicks only the count-in with the metronome off, and nothing without a tempo', () => {
-    expect(loopClicks({ bpm: 120, beatsPerBar: 2, loop, countInBars: 1, metronome: false }).clicks).toHaveLength(2);
-    expect(loopClicks({ bpm: null, beatsPerBar: 4, loop, countInBars: 1, metronome: true })).toEqual({ startAt: 10, clicks: [] });
+    expect(loopClicks({ bpm: 120, beatsPerBar: 2, groups: defaultGrouping(2, 4), loop, countInBars: 1, metronome: false }).clicks).toHaveLength(2);
+    expect(loopClicks({ bpm: null, beatsPerBar: 4, groups: defaultGrouping(4, 4), loop, countInBars: 1, metronome: true })).toEqual({ startAt: 10, clicks: [] });
   });
 });
 

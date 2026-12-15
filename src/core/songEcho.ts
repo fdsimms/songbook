@@ -1,3 +1,4 @@
+import { beatUnitOf } from './timeSignature';
 import { ECHO_BEATS, echoFeedback, echoTime, echoTimeLabel } from './effects';
 import { echoSendHeard } from './lines';
 import type { Song, SongEcho, Track } from './types';
@@ -76,7 +77,7 @@ export function nativeSongEcho(song: Pick<Song, 'tracks'> & Partial<Pick<Song, '
 }
 
 /** What the song echo's row on Layers says: the time between its echoes, or that nothing is sent to it yet. */
-export function songEchoSummary(song: Pick<Song, 'tracks' | 'songEcho' | 'bpm' | 'beatsPerBar'>): string {
+export function songEchoSummary(song: Pick<Song, 'tracks' | 'songEcho' | 'bpm' | 'beatsPerBar' | 'beatUnit'>): string {
   if (!songEchoUsed(song)) return 'No tracks sent to it';
-  return echoTimeLabel(songEchoOf(song).beats, song.bpm, song.beatsPerBar);
+  return echoTimeLabel(songEchoOf(song).beats, song.bpm, beatUnitOf(song));
 }

@@ -1039,6 +1039,7 @@ struct NowPlayingRecord: Record {
 struct ClickRecord: Record {
   @Field var time: Double = 0
   @Field var accent: Bool = false
+  @Field var medium: Bool = false
 }
 
 /// The engine behind layering: it plays every clip of a song in sync and records a new take while they
@@ -1080,6 +1081,7 @@ public class SongAudioModule: Module {
   private var monitoring = false
   private var clickRate: Double = 0
   private var accentClick: AVAudioPCMBuffer?
+  private var mediumClick: AVAudioPCMBuffer?
   private var beatClick: AVAudioPCMBuffer?
 
   /// The transport: when playback started (host time) and the timeline time it started at.
@@ -1831,6 +1833,7 @@ public class SongAudioModule: Module {
     if rate != clickRate || accentClick == nil {
       clickRate = rate
       accentClick = makeClick(frequency: 1760, rate: rate, loud: 0.7)
+      mediumClick = makeClick(frequency: 1480, rate: rate, loud: 0.6)
       beatClick = makeClick(frequency: 1175, rate: rate, loud: 0.5)
       // With the music, so the clicks keep in time with it when it's slowed down.
       if let format = accentClick?.format { engine.connect(clickPlayer, to: musicMixer, format: format) }
@@ -1882,10 +1885,10 @@ public class SongAudioModule: Module {
       try Self.schedule(segment, on: player, from: file, startAt: startAt, faded: faded)
     }
 
-    if let accent = accentClick, let beat = beatClick {
+    if let accent = accentClick, let medium = mediumClick, let beat = beatClick {
       for click in clicks where click.time >= startAt {
         let t = AVAudioFramePosition((click.time - startAt) * clickRate)
-        clickPlayer.scheduleBuffer(click.accent ? accent : beat, at: AVAudioTime(sampleTime: t, atRate: clickRate))
+        clickPlayer.scheduleBuffer(click.accent ? accent : (click.medium ? medium : beat), at: AVAudioTime(sampleTime: t, atRate: clickRate))
       }
     }
 

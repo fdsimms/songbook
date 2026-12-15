@@ -1,4 +1,5 @@
 import { cleanActive } from './clean';
+import { clickFor } from './timeSignature';
 import { effectsTail, nativeEffectLines, nativeEffects, type NativeEffectLines, type NativeEffects } from './effects';
 import { FASTEST_BPM, SLOWEST_BPM, type Clip, type OutputKind, type Settings, type Song, type Take, type Track } from './types';
 import { nativePlugins, type NativePlugin } from './plugins';
@@ -281,6 +282,8 @@ export interface Click {
   time: number;
   /** The first beat of a bar, played higher. */
   accent: boolean;
+  /** The first beat of a group inside a bar (the 4th of 6/8), between the accent and a plain beat. Absent is a plain beat. */
+  medium?: boolean;
 }
 
 /**
@@ -290,13 +293,13 @@ export interface Click {
  * accented where the song's bars start. `startAt` is where the run begins: the first count-in click,
  * or `at` itself with no count-in.
  */
-export function countIn(bpm: number, beatsPerBar: number, at: number, bars: number): { startAt: number; clicks: Click[] } {
+export function countIn(bpm: number, beatsPerBar: number, groups: readonly number[], at: number, bars: number): { startAt: number; clicks: Click[] } {
   const beat = 60 / bpm;
   const beats = Math.max(0, Math.round(bars)) * beatsPerBar;
   // Small tolerance so an `at` that is a beat, give or take float error, counts in to that beat.
   const first = Math.ceil(at / beat - 1e-6);
   const clicks: Click[] = [];
-  for (let n = first - beats; n < first; n++) clicks.push({ time: n * beat, accent: ((n % beatsPerBar) + beatsPerBar) % beatsPerBar === 0 });
+  for (let n = first - beats; n < first; n++) clicks.push({ time: n * beat, ...clickFor(n, beatsPerBar, groups) });
   return { startAt: Math.min(at, (first - beats) * beat), clicks };
 }
 
@@ -308,19 +311,21 @@ export function countIn(bpm: number, beatsPerBar: number, at: number, bars: numb
 export function clicksFor(args: {
   bpm: number | null;
   beatsPerBar: number;
+  /** How the beats of a bar group (`groupsOf`), for the medium clicks. */
+  groups: readonly number[];
   from: number;
   until: number;
   countInBars: number;
   metronome: boolean;
 }): { startAt: number; clicks: Click[] } {
-  const { bpm, beatsPerBar, from, until } = args;
+  const { bpm, beatsPerBar, groups, from, until } = args;
   if (!bpm || bpm <= 0) return { startAt: from, clicks: [] };
   const beat = 60 / bpm;
-  const { startAt, clicks } = countIn(bpm, beatsPerBar, from, args.countInBars);
+  const { startAt, clicks } = countIn(bpm, beatsPerBar, groups, from, args.countInBars);
   if (args.metronome) {
     // Small tolerance so a `from` that is a beat, give or take float error, still clicks on it.
     let n = Math.ceil(from / beat - 1e-6) + 0; // + 0 turns -0 into 0
-    for (let t = n * beat; t <= until + 1e-9; n++, t = n * beat) clicks.push({ time: t, accent: n % beatsPerBar === 0 });
+    for (let t = n * beat; t <= until + 1e-9; n++, t = n * beat) clicks.push({ time: t, ...clickFor(n, beatsPerBar, groups) });
   }
   return { startAt, clicks };
 }
@@ -349,8 +354,8 @@ export const TAP_RESET = 2;
  * The clicks for the metronome played on its own (the Lyrics tab's Play click): the song's beats from
  * 0 for `minutes`, the first of each bar accented. Empty with no tempo.
  */
-export function practiceClicks(bpm: number | null, beatsPerBar: number, minutes = 10): Click[] {
-  return clicksFor({ bpm, beatsPerBar, from: 0, until: minutes * 60, countInBars: 0, metronome: true }).clicks;
+export function practiceClicks(bpm: number | null, beatsPerBar: number, groups: readonly number[], minutes = 10): Click[] {
+  return clicksFor({ bpm, beatsPerBar, groups, from: 0, until: minutes * 60, countInBars: 0, metronome: true }).clicks;
 }
 
 /** Bar and beat (both from 1) at timeline time `t`, e.g. "5.3". Null with no tempo. */

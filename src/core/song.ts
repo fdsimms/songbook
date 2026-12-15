@@ -1,4 +1,5 @@
 import { newId } from './id';
+import { beatUnitOf, defaultGrouping, UNITS } from './timeSignature';
 import { capoOf, lyricTextLines } from './chords';
 import { isCover, ownTakes } from './cover';
 import { parseDrums, withoutUnusedDrums } from './drums';
@@ -54,7 +55,7 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'beatUnit' | 'grouping' | 'lyrics' | 'notes' | 'tags' | 'color' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
@@ -66,6 +67,10 @@ export function editSong(
   // No capo is no key at all, so a song without one reads back the same.
   if ('capo' in changes && !capoOf(changes.capo)) delete next.capo;
   else if ('capo' in changes) next.capo = capoOf(changes.capo);
+  // Changing the beats alone keeps the note the song was counting (a song from before the bottom number was 8 only at 6 beats).
+  if ('beatsPerBar' in changes && !('beatUnit' in changes)) next.beatUnit = beatUnitOf(song);
+  // A grouping that no longer adds up, or is the signature's own, is an absent field.
+  if (next.grouping && (next.grouping.reduce((a, b) => a + b, 0) !== next.beatsPerBar || next.grouping.join() === defaultGrouping(next.beatsPerBar, beatUnitOf(next)).join())) delete next.grouping;
   return touched(next, now);
 }
 
@@ -447,6 +452,8 @@ export function parseSong(text: string): Song {
     ...(str(raw.artist).trim() ? { artist: str(raw.artist).trim() } : {}),
     ...(str(raw.originalKey).trim() ? { originalKey: str(raw.originalKey).trim() } : {}),
     beatsPerBar: Math.max(1, Math.round(num(raw.beatsPerBar, 4))),
+    ...(typeof raw.beatUnit === 'number' && (UNITS as readonly number[]).includes(raw.beatUnit) ? { beatUnit: raw.beatUnit } : {}),
+    ...(Array.isArray(raw.grouping) && raw.grouping.every((g) => Number.isInteger(g) && g >= 1) && raw.grouping.length > 0 ? { grouping: raw.grouping as number[] } : {}),
     lyrics: str(raw.lyrics),
     notes: str(raw.notes),
     tags: arr(raw.tags).filter((t): t is string => typeof t === 'string'),

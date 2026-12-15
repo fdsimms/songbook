@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { editSong, editTrack } from '../../core/song';
+import { beatUnitOf } from '../../core/timeSignature';
 import { ECHO_BEATS, echoTimeLabel, reverbToneLabel } from '../../core/effects';
 import { echoSendOf, songEchoOf, songEchoSummary, songEchoUsed } from '../../core/songEcho';
 import { lineIsOn, sendLabel } from '../../core/lines';
@@ -71,7 +72,7 @@ export function SongEchoPanel({ song, change, onDone }: { song: Song; change: Ch
       <View style={{ gap: space.xs }}>
         <SubLabel>Time between echoes</SubLabel>
         <Segmented
-          options={ECHO_BEATS.map((b) => ({ value: String(b), label: echoTimeLabel(b, song.bpm, song.beatsPerBar) }))}
+          options={ECHO_BEATS.map((b) => ({ value: String(b), label: echoTimeLabel(b, song.bpm, beatUnitOf(song)) }))}
           value={String(echo.beats)}
           onChange={(v) => set({ beats: Number(v) })}
         />
