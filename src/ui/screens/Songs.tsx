@@ -292,7 +292,7 @@ export function Songs() {
           <BarButton compact title="Record an idea" record onPress={recordIdea} disabled={!storage} />
         </View>
       ) : (
-      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.sm, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-start', gap: space.xs + 2, minHeight: 44 }}>
+      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.sm, paddingBottom: space.sm, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-start', gap: space.xs + 2, minHeight: 44 }}>
         <HeaderMenu
           label="Sort songs"
           caption="Sort"
