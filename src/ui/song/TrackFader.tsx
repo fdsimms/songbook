@@ -33,7 +33,7 @@ function Readout({ text }: { text: string }) {
  * with its dB beside the finger, and a double tap puts it back to 0 dB. While a volume line is on, the line
  * sets it and the fader waits.
  */
-export function TrackFader({ track, color, height, edit }: { track: Track; color: string; height: number; edit: (changes: { volume: number }) => void }) {
+export function TrackFader({ track, color, height, selected, edit }: { track: Track; color: string; height: number; selected: boolean; edit: (changes: { volume: number }) => void }) {
   const c = useColors();
   const meter = useTrackMeter(track.id);
   const hold = useScrollHold('down');
@@ -101,7 +101,7 @@ export function TrackFader({ track, color, height, edit }: { track: Track; color
         edit({ volume: volumeOfFader(v) });
       }}
       onLayout={(e) => setH(Math.max(1, e.nativeEvent.layout.height))}
-      style={{ width: 30, height, borderRadius: radius.sm - 2, backgroundColor: c.fill, opacity: follows ? 0.4 : 1 }}
+      style={{ width: 30, height, borderRadius: radius.sm - 2, backgroundColor: selected ? c.bg : c.fill, opacity: follows ? 0.4 : 1 }}
       {...responder.panHandlers}
     >
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${level * 100}%`, borderRadius: radius.sm - 2, backgroundColor: color, opacity: 0.55 }} />
@@ -122,7 +122,7 @@ export function TrackFader({ track, color, height, edit }: { track: Track; color
 }
 
 /** A track's pan as a short left and right slider under its buttons. A drag sets it, with where it is beside the finger, and a double tap puts it back to the center. */
-export function TrackPan({ track, edit }: { track: Track; edit: (changes: { pan: number }) => void }) {
+export function TrackPan({ track, selected, edit }: { track: Track; selected: boolean; edit: (changes: { pan: number }) => void }) {
   const c = useColors();
   const follows = lineIsOn(track, 'pan');
   const [pan, setPan] = useState(track.pan);
@@ -192,7 +192,7 @@ export function TrackPan({ track, edit }: { track: Track; edit: (changes: { pan:
       {...responder.panHandlers}
     >
       <Pressable accessible={false} onPress={onTap} style={{ height: 14, justifyContent: 'center' }}>
-        <View pointerEvents="none" style={{ height: 2, borderRadius: 1, backgroundColor: c.fill }} />
+        <View pointerEvents="none" style={{ height: 2, borderRadius: 1, backgroundColor: selected ? c.inkFaint : c.fill }} />
         <View pointerEvents="none" style={{ position: 'absolute', left: '50%', width: 1, height: 8, backgroundColor: c.inkFaint }} />
         <View pointerEvents="none" style={{ position: 'absolute', left: at * w - 5, width: 10, height: 10, borderRadius: 5, backgroundColor: c.ink }} />
       </Pressable>

@@ -1027,11 +1027,11 @@ function TrackHeader({
             />
           )}
         </View>
-        <TrackPan track={track} edit={onEdit} />
+        <TrackPan track={track} selected={selected} edit={onEdit} />
       </View>
       {/* The track's volume, with how loud it plays filling the groove. */}
       <View style={{ justifyContent: 'center', paddingRight: space.sm }}>
-        <TrackFader track={track} color={color} height={ROW_H - 16} edit={onEdit} />
+        <TrackFader track={track} color={color} height={ROW_H - 16} selected={selected} edit={onEdit} />
       </View>
     </View>
   );
