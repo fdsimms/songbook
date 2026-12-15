@@ -28,6 +28,7 @@ import { withCut, type MixFix } from '../../core/mixCheck';
 import { CompareHeader, CompareLane, ComparePanel } from './ComparePanel';
 import { LineLanes, withPointAdded } from './OverTheSong';
 import { shownLineKind, type LineKind } from '../../core/lines';
+import { useClipBoard } from '../../state/clipboard';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
@@ -49,6 +50,9 @@ import { TightenClip } from './Tighten';
 import { ClipMakes } from './ClipMakes';
 import { ClipStrip, deleteClip, duplicateOpenClip, splitClipAt } from './ClipStrip';
 import { CutSurface } from './DrawCut';
+import { ClipsStrip, CopiedNote, copyToBoard, deletePicked, duplicatePicked, PasteButton, pasteFromBoard, PICKING_HINT } from './ClipPicking';
+import { canPickClip, groupShift, moveClips, pickedClips, togglePicked } from '../../core/clipGroup';
+import { SelectionDot } from '../RowSelection';
 import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
 import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
@@ -79,6 +83,8 @@ export type LayerControls = { record: () => void; toStart: () => void };
 
 type Selection =
   | { kind: 'clip'; id: string }
+  /** Several clips picked with Select, to copy, delete or move together (src/core/clipGroup.ts). */
+  | { kind: 'clips'; ids: string[] }
   | { kind: 'track'; id: string }
   | { kind: 'section'; id: string }
   | { kind: 'merge'; id: string }
@@ -295,6 +301,33 @@ export function LayersPane({
   }
 
   const selectedClip = selection?.kind === 'clip' ? song.tracks.flatMap((t) => t.clips).find((cl) => cl.id === selection.id) ?? null : null;
+  // A tap picks a clip without opening its panel, which its strip's Settings opens, as a section's More does.
+  // A roomy window's inspector is always there, so there it opens with the tap.
+  const [clipPanel, setClipPanel] = useState(false);
+  const clipPanelShown = clipPanel || inspector;
+  // The clips picked with Select, and how far the others go while one of them is dragged (seconds, held by `groupShift`).
+  const picking = selection?.kind === 'clips' ? selection.ids : null;
+  const setPicked = (ids: string[]) => setSelection({ kind: 'clips', ids });
+  const [groupDrag, setGroupDrag] = useState<number | null>(null);
+  // The clipboard (src/core/clipboard.ts): Copy puts clips on it and says how many ("3 clips copied"), and Paste
+  // puts them at the playhead, on the tapped track, the open clip's, or the picked clips' when they're on one.
+  const board = useClipBoard();
+  const [copied, setCopied] = useState<{ count: number; n: number } | null>(null);
+  const copy = (ids: readonly string[]) => {
+    const count = copyToBoard(song, ids);
+    if (count > 0) setCopied((p) => ({ count, n: (p?.n ?? 0) + 1 }));
+    return count;
+  };
+  const pickedTracks = picking ? song.tracks.filter((t) => t.clips.some((cl) => picking.includes(cl.id))) : [];
+  const pasteOnto =
+    selection?.kind === 'track' ? selection.id
+    : selection?.kind === 'clip' ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selection.id))?.id ?? null
+    : pickedTracks.length === 1 ? pickedTracks[0].id
+    : null;
+  // What Copy and Cut take: the picked clips, or the open clip when it's one that can be pasted.
+  const copyable = picking ?? (selectedClip && canPickClip(song, selectedClip.id) ? [selectedClip.id] : null);
+  // Putting a clip's panel away leaves the clip picked, as its Settings opened it; any other panel goes with what it's for.
+  const closePanel = () => (selection?.kind === 'clip' && !inspector ? setClipPanel(false) : setSelection(null));
   const selectedTrack = selection?.kind === 'track' ? song.tracks.find((t) => t.id === selection.id) ?? null : null;
   // A selected clip's panel has two levels, the clip's own controls and its track's (ClipTrackScope.tsx).
   const clipTrack = selectedClip ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selectedClip.id)) ?? null : null;
@@ -475,17 +508,45 @@ export function LayersPane({
       {
         input: 'd',
         modifiers: ['command'],
-        title: 'Copy the open clip',
+        title: picking ? 'Duplicate the picked clips' : 'Duplicate the open clip',
         run: () => {
-          if (!running && selectedClip) setSelection({ kind: 'clip', id: duplicateOpenClip(change, selectedClip) });
+          if (running) return;
+          if (picking) return duplicatePicked(change, picking, setPicked);
+          if (selectedClip) setSelection({ kind: 'clip', id: duplicateOpenClip(change, selectedClip) });
         },
       },
       {
-        input: 'delete',
-        title: 'Delete the open clip',
+        input: 'c',
+        modifiers: ['command'],
+        title: picking ? 'Copy the picked clips' : 'Copy the open clip',
+        unlessTyping: true,
+        run: () => void (copyable && copy(copyable)),
+      },
+      {
+        input: 'x',
+        modifiers: ['command'],
+        title: picking ? 'Cut the picked clips' : 'Cut the open clip',
         unlessTyping: true,
         run: () => {
-          if (running || !selectedClip) return;
+          if (running || !copyable || copy(copyable) === 0) return;
+          deletePicked(change, copyable, () => setSelection(null));
+        },
+      },
+      {
+        input: 'v',
+        modifiers: ['command'],
+        title: 'Paste the copied clips at the playhead',
+        unlessTyping: true,
+        run: () => void (!running && board && pasteFromBoard(change, board, transport.position, pasteOnto, setPicked)),
+      },
+      {
+        input: 'delete',
+        title: picking ? 'Delete the picked clips' : 'Delete the open clip',
+        unlessTyping: true,
+        run: () => {
+          if (running) return;
+          if (picking) return deletePicked(change, picking, setPicked);
+          if (!selectedClip) return;
           deleteClip(change, selectedClip);
           setSelection(null);
         },
@@ -512,7 +573,7 @@ export function LayersPane({
 
   // The Keys track played on the keyboard along the bottom (PlayKeys.tsx), in place of its panel except in a roomy window's inspector.
   const keysTrack = showTrack?.notes && keysOpen === showTrack.id ? showTrack : null;
-  const hasPanel = selection ? (selection.kind === 'clip' ? !!selectedClip : selection.kind === 'track' ? !!selectedTrack : selection.kind === 'section' ? !!selectedSection && sectionPanel : true) : false;
+  const hasPanel = selection ? (selection.kind === 'clip' ? !!selectedClip && clipPanelShown : selection.kind === 'clips' ? false : selection.kind === 'track' ? !!selectedTrack : selection.kind === 'section' ? !!selectedSection && sectionPanel : true) : false;
   // With a panel open the timeline is shorter, so the selected clip's, track's or mix row's lane scrolls up to the top of it.
   const rowsTop = useRef(0);
   const selectedKey = selection ? `${selection.kind}:${'id' in selection ? selection.id : ''}` : '';
@@ -524,14 +585,23 @@ export function LayersPane({
     if (lane < 0) return;
     page.current?.scrollTo({ y: Math.max(0, rowsTop.current + RULER_H + SECTION_H + lane * ROW_H - ROW_H / 2), animated: true });
   }, [selectedKey]);
-  // A newly selected clip opens on its own controls.
-  useEffect(() => setScope('clip'), [selectedKey]);
+  // A newly selected clip opens on its own controls, with its panel put away.
+  useEffect(() => {
+    setScope('clip');
+    setClipPanel(false);
+  }, [selectedKey]);
+  // A picked clip that's gone (an undo, the other device) drops out of the picked ones.
+  useEffect(() => {
+    if (!picking) return;
+    const kept = pickedClips(song, picking).map((cl) => cl.id);
+    if (kept.length !== picking.length) setPicked(kept);
+  }, [song, picking]);
 
   // The panel for what's selected, kept under the timeline in `PanelDock` so the timeline stays in view.
   const panel = (
     <>
           {selectedClip && !showTrack ? (
-            <ClipPanel song={song} track={clipTrack} scopeSwitch={scopeSwitch} storage={storage} clip={selectedClip} change={change} position={transport.position} onDone={() => setSelection(null)} disabled={running} />
+            <ClipPanel song={song} track={clipTrack} scopeSwitch={scopeSwitch} storage={storage} clip={selectedClip} change={change} position={transport.position} onDone={closePanel} disabled={running} />
           ) : showTrack ? (
             <View style={{ gap: space.md }}>
             {showTrack.drums ? (
@@ -646,10 +716,18 @@ export function LayersPane({
                 carryOnWithLoop(transport, made.section);
               }}
               loopDisabled={loopLocked}
+              settingsOpen={clipPanelShown}
+              onSettings={inspector ? undefined : () => setClipPanel(!clipPanel)}
+              onCopy={canPickClip(song, selectedClip.id) ? () => void copy([selectedClip.id]) : undefined}
+              onPickSeveral={canPickClip(song, selectedClip.id) ? () => setPicked([selectedClip.id]) : undefined}
               iconsOnly={!words}
             >
               {trailing}
             </ClipStrip>
+          ) : picking ? (
+            <ClipsStrip ids={picking} change={change} onPicked={setPicked} onDone={() => setSelection(null)} onCopy={() => void copy(picking)} disabled={running} iconsOnly={!words}>
+              <PasteButton song={song} board={board} onto={pasteOnto} at={transport.position} change={change} onPicked={setPicked} disabled={running} />
+            </ClipsStrip>
           ) : (
           <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
             {chrome.oneRowToolbar ? (
@@ -667,6 +745,7 @@ export function LayersPane({
             ) : (
               <Button title="Add track" icon="plus" small disabled={running} onPress={addPlainTrack} />
             )}
+            <PasteButton song={song} board={board} onto={pasteOnto} at={transport.position} change={change} onPicked={setPicked} disabled={running} />
             {song.tracks.some((t) => t.drums) || chrome.oneRowToolbar ? null : (
               <Button
                 title="Add drums"
@@ -852,7 +931,8 @@ export function LayersPane({
                     if (justDragged()) return;
                     const x = pressPosition(e).x;
                     seek(x / pps);
-                    setSelection(null);
+                    // While picking, a tap off the clips only moves the playhead: Done ends it.
+                    if (!picking) setSelection(null);
                   }}
                   style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: index % 2 ? c.bg : c.surface }}
                 >
@@ -866,14 +946,25 @@ export function LayersPane({
                           pps={pps}
                           color={colorOf(track, index)}
                           dim={track.muted || (song.tracks.some((t) => t.solo) && !track.solo)}
-                          selected={selection?.kind === 'clip' && selection.id === clip.id}
+                          selected={picking ? picking.includes(clip.id) : selection?.kind === 'clip' && selection.id === clip.id}
+                          picking={picking ? !track.drums && !track.notes : false}
+                          shift={picking && groupDrag !== null && picking.includes(clip.id) ? groupDrag : 0}
                           storage={storage}
-                          // A Drums or note track's clip is made from its beats or notes, so a tap opens the track instead.
-                          onPress={() => !recording && setSelection(track.drums || track.notes ? { kind: 'track', id: track.id } : { kind: 'clip', id: clip.id })}
+                          // A Drums or note track's clip is made from its beats or notes, so a tap opens the track instead; while picking, it can't be picked.
+                          onPress={() => {
+                            if (recording) return;
+                            if (picking) return void (canPickClip(song, clip.id) && setPicked(togglePicked(picking, clip.id)));
+                            setSelection(track.drums || track.notes ? { kind: 'track', id: track.id } : { kind: 'clip', id: clip.id });
+                          }}
                           // Not moved or trimmed while playing: the engine only hears the change at the next Play.
                           locked={running}
                           snapBpm={settings.snapToGrid ? song.bpm : null}
-                          onMove={(by) => change((s) => replaceClip(s, moveClip(clip, by), new Date()), { now: true })}
+                          onDrag={picking ? (by) => setGroupDrag(by === null ? null : groupShift(pickedClips(song, picking), by)) : undefined}
+                          onMove={(by) => {
+                            setGroupDrag(null);
+                            if (picking) change((s) => moveClips(s, picking, by, new Date()), { now: true });
+                            else change((s) => replaceClip(s, moveClip(clip, by), new Date()), { now: true });
+                          }}
                           onTrim={(next) => change((s) => replaceClip(s, next, new Date()), { now: true })}
                           onCut={(at) => splitClipAt(change, clip, at)}
                         />
@@ -965,7 +1056,9 @@ export function LayersPane({
             <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center', justifyContent: 'center', paddingVertical: space.md }}>
               <Icon name="hand.tap" color={c.inkFaint} size={14} fallback="i" />
               <Text style={{ color: c.inkFaint, fontSize: size.small, flexShrink: 1 }}>
-                {lanesOpen
+                {picking
+                  ? PICKING_HINT
+                  : lanesOpen
                   ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.'
                   : "Hold a clip to pick it up and move it, or tap it to trim, fade, split or copy it. Tap a track's name for its effects."}
               </Text>
@@ -974,12 +1067,13 @@ export function LayersPane({
         ) : null}
       </ScrollView>
       {hasPanel && (!keysTrack || inspector) ? (
-        <PanelDock key={selectedKey} edge={dock.edge} extent={dock.size} range={dock.range} fixed={inspector} onResize={onPanelResize} onClose={() => setSelection(null)}>
+        <PanelDock key={selectedKey} edge={dock.edge} extent={dock.size} range={dock.range} fixed={inspector} onResize={onPanelResize} onClose={closePanel}>
           {panel}
         </PanelDock>
       ) : inspector ? (
-        <EmptyInspector width={dock.size} text={song.tracks.length === 0 ? 'Record a track, and its settings show here when you tap its name.' : lanesOpen ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.' : "Tap a track's name for its effects, or a clip to trim, fade, split or copy it. Its settings show here."} />
+        <EmptyInspector width={dock.size} text={song.tracks.length === 0 ? 'Record a track, and its settings show here when you tap its name.' : picking ? PICKING_HINT : lanesOpen ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.' : "Tap a track's name for its effects, or a clip to trim, fade, split or copy it. Its settings show here."} />
       ) : null}
+      <CopiedNote copied={copied} />
       </View>
       {keysTrack ? <KeysPanel song={song} storage={storage} track={keysTrack} change={change} onClose={() => setKeysOpen(null)} playback={keysPlayback} /> : null}
 
@@ -1336,8 +1430,11 @@ function ClipBlock({
   color,
   dim,
   selected,
+  picking,
+  shift,
   storage,
   onPress,
+  onDrag,
   onMove,
   onTrim,
   onCut,
@@ -1349,9 +1446,16 @@ function ClipBlock({
   pps: number;
   color: string;
   dim: boolean;
+  /** Open, or one of the clips picked while `picking`. */
   selected: boolean;
+  /** Several clips are being picked and this one can be: it shows its dot, and has no trim or fade handles. */
+  picking: boolean;
+  /** Seconds it's drawn along by while another picked clip is dragged (`groupShift`). */
+  shift: number;
   storage: Storage | null;
   onPress: () => void;
+  /** While picking: how far a drag has gone, in seconds, and null once it's let go of, so the other picked clips follow it. */
+  onDrag?: (by: number | null) => void;
   /** A selected clip dragged sideways, by this many seconds. */
   onMove: (by: number) => void;
   /** The clip trimmed by dragging one of its edges. */
@@ -1383,8 +1487,8 @@ function ClipBlock({
   const w = Math.max(4, shown.length * pps);
   const clipStart = useRef(clip.start);
   clipStart.current = clip.start;
-  const latest = useRef({ selected: selected && !locked, pps, onMove, onTrim, trimmed, seconds, clip });
-  latest.current = { selected: selected && !locked, pps, onMove, onTrim, trimmed, seconds, clip };
+  const latest = useRef({ selected: selected && !locked, pps, onDrag, onMove, onTrim, trimmed, seconds, clip });
+  latest.current = { selected: selected && !locked, pps, onDrag, onMove, onTrim, trimmed, seconds, clip };
   // Set while an edge handle has the touch, so the clip's own drag doesn't take it over.
   const onEdge = useRef(false);
   // Only a selected clip drags, so a swipe over the timeline still scrolls it.
@@ -1393,14 +1497,21 @@ function ClipBlock({
       PanResponder.create({
         onMoveShouldSetPanResponderCapture: (_e, g) => !onEdge.current && latest.current.selected && Math.abs(g.dx) > 3 && Math.abs(g.dx) > Math.abs(g.dy),
         onPanResponderTerminationRequest: () => false,
-        onPanResponderMove: (_e, g) => setDrag(g.dx),
+        onPanResponderMove: (_e, g) => {
+          setDrag(g.dx);
+          latest.current.onDrag?.(latest.current.seconds(clipStart.current, g.dx));
+        },
         onPanResponderRelease: (_e, g) => {
           dragEndedAt = Date.now();
           setDrag(0);
+          latest.current.onDrag?.(null);
           const by = latest.current.seconds(clipStart.current, g.dx);
           if (Math.abs(g.dx) > 0 && by !== 0) latest.current.onMove(by);
         },
-        onPanResponderTerminate: () => setDrag(0),
+        onPanResponderTerminate: () => {
+          setDrag(0);
+          latest.current.onDrag?.(null);
+        },
       }),
     [],
   );
@@ -1463,7 +1574,7 @@ function ClipBlock({
       onTouchStart={() => selected && !locked && holdTimeline(true)}
       onTouchEnd={(e) => e.nativeEvent.touches.length === 0 && holdTimeline(false)}
       onTouchCancel={() => holdTimeline(false)}
-      style={{ position: 'absolute', top: 4, bottom: 4, left: Math.max(0, shown.start * pps + (drag ? snapBy(shown.start, drag / pps, snapBpm) * pps : 0)), width: w }}
+      style={{ position: 'absolute', top: 4, bottom: 4, left: Math.max(0, shown.start * pps + (drag ? snapBy(shown.start, drag / pps, snapBpm) * pps : shift * pps)), width: w }}
     >
       <CutSurface
         clip={clip}
@@ -1471,7 +1582,7 @@ function ClipBlock({
         snapBpm={snapBpm}
         bpm={song.bpm}
         beatsPerBar={song.beatsPerBar}
-        enabled={selected && !locked}
+        enabled={selected && !locked && !picking}
         onCut={onCut}
         onLetGo={() => (dragEndedAt = Date.now())}
       >
@@ -1480,16 +1591,25 @@ function ClipBlock({
             tap();
             onPress();
           }}
-          // Holding a clip opens it, so the same touch can go on to drag it without a tap first.
+          // Holding a clip opens it (or, while picking, adds it), so the same touch can go on to drag it without a tap first.
+          // The touch began before the clip was selected, so `onTouchStart` didn't hold the timeline: hold it now, while
+          // the finger is still, or the drag that follows scrolls the timeline under the clip. Lifting the finger lets go.
           onLongPress={() => {
             if (locked) return;
+            holdTimeline(true);
+            if (picking && selected) return;
             tap();
             onPress();
           }}
           delayLongPress={350}
           accessibilityRole="button"
           accessibilityLabel={`${take?.name ?? 'Clip'} at ${formatTenths(clip.start)}`}
-          accessibilityHint={selected ? 'Drag to move it, or drag an edge to trim it' : 'Selects it. Hold to pick it up and move it.'}
+          accessibilityState={picking ? { selected } : undefined}
+          accessibilityHint={
+            picking
+              ? selected ? 'Tap to leave it out, or drag to move the picked clips' : 'Tap to pick it'
+              : selected ? 'Drag to move it, or drag an edge to trim it' : 'Selects it. Hold to pick it up and move it.'
+          }
           style={{
             flex: 1,
             borderRadius: 6,
@@ -1531,7 +1651,12 @@ function ClipBlock({
           />
         </Pressable>
       </CutSurface>
-      {selected ? (
+      {picking ? (
+        <View pointerEvents="none" style={{ position: 'absolute', top: 4, right: 4 }}>
+          <SelectionDot picked={selected} />
+        </View>
+      ) : null}
+      {selected && !picking ? (
         <>
           <EdgeHandle side="start" handlers={startHandle.panHandlers} />
           <EdgeHandle side="end" handlers={endHandle.panHandlers} />

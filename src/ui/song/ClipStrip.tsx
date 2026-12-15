@@ -26,7 +26,8 @@ export function deleteClip(change: Change, clip: Clip) {
 }
 
 /**
- * What can be done to the open clip, in one fixed place above the timeline while a clip is open: Split (at the playhead), Copy (a duplicate right after it), Delete and Loop (a section as long as the clip, played round and round).
+ * What can be done to the open clip, in one fixed place above the timeline while a clip is open: Split (at the playhead), Duplicate (a copy right after it), Copy (onto the clipboard, to paste elsewhere), Delete and Loop (a section as long as the clip, played round and round),
+ * then Settings (the clip's panel, which a tap on the clip doesn't open) and Select (picking several clips, `ClipsStrip`).
  */
 export function ClipStrip({
   clip,
@@ -37,6 +38,10 @@ export function ClipStrip({
   looping,
   onLoop,
   loopDisabled,
+  settingsOpen,
+  onSettings,
+  onCopy,
+  onPickSeveral,
   iconsOnly,
   children,
 }: {
@@ -51,6 +56,14 @@ export function ClipStrip({
   onLoop: (on: boolean) => void;
   /** Looping can't be switched while a recording or a take plays; unlike the rest, it can while the song plays. */
   loopDisabled: boolean;
+  /** The clip's panel is showing. */
+  settingsOpen: boolean;
+  /** Opens or puts away the clip's panel; none where the panel is always shown (a roomy window's inspector). */
+  onSettings?: () => void;
+  /** Puts the clip on the clipboard (src/core/clipboard.ts); none for a clip that can't be pasted (a Drums or note track's). */
+  onCopy?: () => void;
+  /** Starts picking several clips, with this one picked; none for a clip that can't be (a Drums or note track's). */
+  onPickSeveral?: () => void;
   /** Round icons without their words, pushing `children` to the row's end: a phone's one-row toolbar (`TracksChrome.oneRowToolbar`). */
   iconsOnly?: boolean;
   /** Goes after Delete, wrapping to the next line when the width runs out (the playhead steps). */
@@ -61,7 +74,8 @@ export function ClipStrip({
   return (
     <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
       <Button title={words ? 'Split' : undefined} icon="scissors" small accessibilityLabel="Split the clip at the playhead" disabled={disabled || !canSplit} onPress={() => splitClipAt(change, clip, position)} />
-      <Button title={words ? 'Copy' : undefined} icon="plus.square.on.square" small accessibilityLabel="Copy the clip" disabled={disabled} onPress={() => onOpen(duplicateOpenClip(change, clip))} />
+      <Button title={words ? 'Duplicate' : undefined} icon="plus.square.on.square" small accessibilityLabel="Duplicate the clip" disabled={disabled} onPress={() => onOpen(duplicateOpenClip(change, clip))} />
+      {onCopy ? <Button title={words ? 'Copy' : undefined} icon="doc.on.doc" small accessibilityLabel="Copy the clip" onPress={onCopy} /> : null}
       <Button
         title={words ? (looping ? 'Stop loop' : 'Loop') : undefined}
         icon="repeat"
@@ -83,6 +97,17 @@ export function ClipStrip({
           onOpen(null);
         }}
       />
+      {onSettings ? (
+        <Button
+          title={words ? 'Settings' : undefined}
+          icon="slider.horizontal.3"
+          small
+          kind={settingsOpen ? 'primary' : 'secondary'}
+          accessibilityLabel={settingsOpen ? "Hide the clip's settings" : "Show the clip's settings"}
+          onPress={onSettings}
+        />
+      ) : null}
+      {onPickSeveral ? <Button title={words ? 'Select' : undefined} icon="checkmark.circle" small accessibilityLabel="Select several clips" onPress={onPickSeveral} /> : null}
       {words ? children : <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: space.sm }}>{children}</View>}
     </View>
   );
