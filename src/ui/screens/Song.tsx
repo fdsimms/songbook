@@ -29,6 +29,7 @@ import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { SongLyricsFont } from '../AppFont';
 import { space, SongColorContext, useColors, useSongLayout } from '../theme';
 import { SongUndoContext } from '../song/SongUndo';
+import { openSpotlight } from '../Spotlight';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
 
@@ -100,6 +101,8 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
       // While typing, the text field's own undo answers instead.
       { input: 'z', modifiers: ['command'], title: 'Undo', unlessTyping: true, run: () => !busy && undo() },
       { input: 'z', modifiers: ['command', 'shift'], title: 'Redo', unlessTyping: true, run: () => !busy && redo() },
+      // The app's own Command-K, held back while recording as the search button is.
+      { input: 'k', modifiers: ['command'], title: 'Search', run: () => !locked && openSpotlight() },
     ],
     // Not while another song is on top of this one ("Record an idea" opens one over it).
     { active: focused && !!song },
@@ -144,6 +147,8 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   const lock = <Stack.Screen options={{ gestureEnabled: !locked }} />;
   const actions = song ? (
     <>
+      {/* Not while recording: a result would leave the screen, as Back would, which is hidden then too. */}
+      <HeaderButton icon="magnifyingglass" label="Search" onBand disabled={locked} onPress={openSpotlight} fallback="⌕" />
       <HeaderButton icon="arrow.uturn.backward" label="Undo" onBand disabled={busy || !canUndo} onPress={undo} fallback="↶" />
       <HeaderButton icon="arrow.uturn.forward" label="Redo" onBand disabled={busy || !canRedo} onPress={redo} fallback="↷" />
       <HeaderMenu

@@ -211,8 +211,13 @@ synth.
   the iPhone and the Mac share it.
 - **The song list** sorts by last edited, title or status, and offers again the ideas left alone for
   a month. A Home Screen widget shows the songs changed last.
+- **Search everything**: the song list's search field also finds settings, screens, scraps, setlists
+  and albums, a few of them above the songs that match. Words you might use instead work too
+  ("latency" finds the recording delay). Light or dark and the switches can be changed right in the
+  result. Every other screen has a search button (⌘K on the Mac) that opens the same search as a
+  sheet, with your recent searches and songs while it's empty.
 - **Keyboard shortcuts** on the Mac (or with a keyboard): Space plays or stops, ⌘R records, Escape
-  stops, M marks a moment, and on the song list ⌘N starts a song and ⌘R records an idea (⌘R again on Scraps stops it). Hold ⌘ on an iPad to see them.
+  stops, M marks a moment, ⌘K searches, and on the song list ⌘N starts a song and ⌘R records an idea (⌘R again on Scraps stops it). Hold ⌘ on an iPad to see them.
 - **iCloud Drive** keeps songs on the iPhone and the Mac in step. Each song is a folder of plain files
   (`song.json` and an `audio/` folder of lossless .m4a recordings) in the Tinpan folder in Files and
   Finder, so a recording can be dragged straight into another app. Scraps are files too, one each,

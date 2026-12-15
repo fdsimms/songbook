@@ -16,6 +16,7 @@ import {
   type SwitchProps,
   type TextInputProps,
   type TextStyle,
+  type ViewProps,
   type ViewStyle,
 } from 'react-native';
 import { radius, size, space, tabular, useColors, useWideScale, weight } from './theme';
@@ -613,11 +614,11 @@ export function Chip({ title, icon, fallback, on, onPress, disabled }: { title: 
  * A group of rows in a card, the way iOS Settings lays them out: a small heading above, and what the
  * rows mean in a footer under the card rather than inside it.
  */
-export function Group({ title, footer, children }: { title?: string; footer?: React.ReactNode; children: React.ReactNode }) {
+export function Group({ title, footer, children, onLayout }: { title?: string; footer?: React.ReactNode; children: React.ReactNode; /** Where it landed, for scrolling to it (Settings opened at a group by a search result). */ onLayout?: ViewProps['onLayout'] }) {
   const c = useColors();
   const rows = React.Children.toArray(children).filter(Boolean);
   return (
-    <View style={{ gap: space.sm }}>
+    <View style={{ gap: space.sm }} onLayout={onLayout}>
       {title ? <Label style={{ paddingHorizontal: space.lg, fontSize: size.tiny }}>{title}</Label> : null}
       <Card>
         {rows.map((row, i) => (
@@ -667,13 +668,33 @@ export function Row({ title, subtitle, children, onPress, icon, fallback }: { ti
 }
 
 /** A search box: a magnifying glass, then the field. */
-export function SearchField({ value, onChangeText, placeholder, label }: { value: string; onChangeText: (t: string) => void; placeholder: string; label: string }) {
+export function SearchField({
+  value,
+  onChangeText,
+  placeholder,
+  label,
+  inputRef,
+  autoFocus,
+  onSubmitEditing,
+}: {
+  value: string;
+  onChangeText: (t: string) => void;
+  placeholder: string;
+  label: string;
+  /** For putting the cursor in it from elsewhere (Command-K on the song list). */
+  inputRef?: React.Ref<React.ComponentRef<typeof TextInput>>;
+  autoFocus?: boolean;
+  onSubmitEditing?: () => void;
+}) {
   const c = useColors();
   const wide = useWideScale();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, borderRadius: radius.sm, paddingLeft: space.md }}>
       <Icon name="magnifyingglass" color={c.inkFaint} size={15} fallback="⌕" />
       <TextInput
+        ref={inputRef}
+        autoFocus={autoFocus}
+        onSubmitEditing={onSubmitEditing}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
