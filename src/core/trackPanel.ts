@@ -78,9 +78,9 @@ export function orderSummary(track: Parameters<typeof isUsualOrder>[0]): string 
   return isUsualOrder(track) ? 'The usual order' : 'Your own order';
 }
 
-/** Whether Simple offers starting sounds: on a track of recordings, not a group, Drums or a reference. */
-export function hasSoundRow(track: Pick<Track, 'isGroup' | 'drums' | 'reference'>): boolean {
-  return !track.isGroup && !track.drums && !track.reference;
+/** Whether Simple offers starting sounds: on a track of recordings, not a group, Drums, a note track or a reference. */
+export function hasSoundRow(track: Pick<Track, 'isGroup' | 'drums' | 'notes' | 'reference'>): boolean {
+  return !track.isGroup && !track.drums && !track.notes && !track.reference;
 }
 
 /**

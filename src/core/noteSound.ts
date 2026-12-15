@@ -1,0 +1,247 @@
+import { hash, withoutUnusedDrums } from './drums';
+import { MOST_NOTES, newNoteTrack, notesEnd, setNoteVoice, sortNotes, tidyNote, voiceOf, MIN_NOTE_LENGTH } from './noteTrack';
+import { addTrack } from './song';
+import { LOWEST_NOTE, OUTPUT_RATE, frameTime, lowPass, noteFrequency, voiceShape, voiceWave, warmSteps, WARM_PHASES, type SynthVoice } from './synth';
+import type { Clip, Note, Song, Take, Track } from './types';
+import { newId } from './id';
+
+/**
+ * Hearing a note track, and making one from a recording. A note track's sound is made here, in
+ * TypeScript, from its notes and its synth voice (src/core/synth.ts, the voices a synth version plays on):
+ * the whole track is made into one take (`renderNotes`), which the engine writes as it writes a synth
+ * version (`writeSamples`) and plays like any other clip, so effects, volume lines, ducking, groups and
+ * Share mix work on it unchanged. The take is marked `drums`, which means "made from the track, not
+ * recorded": it is kept out of Takes, dropped when no clip plays it (`withoutUnusedDrums`) and kept in the
+ * song's `drums/` folder like a Drums track's.
+ *
+ * What it's made from is summed up by `notesKey`: the same notes (at the millisecond) on the same voice
+ * make the same key, the take's id and its file's name come from it, and a track is up to date when its
+ * clip plays that take (`notesPlaced`). src/state/useNoteSound.ts makes it again whenever that changes.
+ * Note ids and the song's tempo are not in the key: neither changes what is heard.
+ */
+
+/** The longest a note track is made, as long as Drums: ten minutes of 16-bit samples is about 50 MB to hand the engine. */
+export const MAX_NOTE_SECONDS = 600;
+
+/** Left on after the last note so its release rings out (the longest voice release is 0.6 s). */
+const TAIL = 1;
+
+/** Bumped when the sound of a voice or the loudness of a note changes, so every note track is made again. */
+const SOUND_VERSION = 1;
+
+/** How loud one note at full velocity is, leaving room for chords and low-passing. */
+const PER_NOTE = 0.3;
+
+/** The loudest the sum of the notes gets: past it the whole track is turned down, so a dense chord never clips. */
+const CEILING = 0.95;
+
+/** About how many samples are made between two breaks for the screen to draw (a quarter of a second of one note). */
+const PIECE = 11025;
+
+/** A note's loudness for its velocity, 1 to 127: 127 is full, and a soft note is still heard. */
+export function velocityGain(velocity: number): number {
+  return Math.pow(Math.min(127, Math.max(1, velocity)) / 127, 0.75);
+}
+
+// ==== What a note track plays ====
+
+/** Why the note track can't be made into sound, or null when it can. */
+export function notesRefusal(track: Pick<Track, 'name' | 'notes'>): string | null {
+  const notes = track.notes?.notes ?? [];
+  if (notesEnd(notes) + TAIL > MAX_NOTE_SECONDS) return `Notes go up to ${MAX_NOTE_SECONDS / 60} minutes. ${track.name} goes on past that.`;
+  return null;
+}
+
+/** What a note track is made from, worked out once. */
+export interface NotePlan {
+  notes: Note[];
+  voice: SynthVoice;
+  /** How long the file is: the last note's end and a second to ring out. */
+  seconds: number;
+  key: string;
+}
+
+/** The plan for `track`'s sound, or null when it has no notes or can't be made (`notesRefusal`). */
+export function notePlan(track: Track): NotePlan | null {
+  const notes = track.notes?.notes ?? [];
+  if (!track.notes || notes.length === 0 || notesRefusal(track)) return null;
+  const voice = voiceOf(track);
+  const seconds = Math.ceil((notesEnd(notes) + TAIL) * 1000) / 1000;
+  return { notes: [...notes], voice, seconds, key: notesKey(notes, voice, seconds) };
+}
+
+/** A short name for exactly this sound: the notes to the millisecond, the voice and the sound's version. */
+export function notesKey(notes: readonly Note[], voice: SynthVoice, seconds: number): string {
+  let text = `v${SOUND_VERSION};${voice};${Math.round(seconds * 1000)};`;
+  for (const n of notes) text += `${Math.round(n.start * 1000)}:${Math.round(n.length * 1000)}:${n.pitch}:${n.velocity};`;
+  // The `n` apart from a drums key, since both are kept in the same folder.
+  return `n${hash(text, 0x811c9dc5)}${hash(text, 0x01000193)}`;
+}
+
+/** The take a key's sound is: its id, from the key, so two devices making the same sound make one take. */
+export function noteTakeId(key: string): string {
+  return `notes-${key}`;
+}
+
+/** Whether `track` plays the sound `plan` describes, as its only clip, from the start of the song. */
+export function notesPlaced(song: Pick<Song, 'takes'>, track: Track, plan: NotePlan): boolean {
+  const id = noteTakeId(plan.key);
+  const clip = track.clips[0];
+  return track.clips.length === 1 && clip.takeId === id && clip.start === 0 && clip.offset === 0 && clip.length === plan.seconds && song.takes.some((t) => t.id === id);
+}
+
+/** Puts the sound `plan` describes, made into `file`, on its track as the only clip. Sounds no track plays any more are dropped. */
+export function placeNotes(song: Song, trackId: string, plan: NotePlan, file: string, now: Date): Song {
+  if (!song.tracks.some((t) => t.id === trackId && t.notes)) return song;
+  const take: Take = { id: noteTakeId(plan.key), file, name: 'Notes', duration: plan.seconds, recordedAt: now.toISOString(), starred: false, note: '', drums: true };
+  // Already there (made on the other device, or undone back to): it keeps its id, with the file found here.
+  const takes = song.takes.some((t) => t.id === take.id) ? song.takes.map((t) => (t.id === take.id ? { ...t, file } : t)) : [...song.takes, take];
+  const clip = { id: `${take.id}-clip`, takeId: take.id, start: 0, offset: 0, length: plan.seconds };
+  const tracks = song.tracks.map((t) => (t.id === trackId ? { ...t, clips: [clip] } : t));
+  return withoutUnusedDrums({ ...song, takes, tracks, updatedAt: now.toISOString() });
+}
+
+/** A note track with nothing to play (no notes, or too long, `notesRefusal`): the sound it had is out of date, so it's taken off. The notes are kept. */
+export function clearNotes(song: Song, trackId: string, now: Date): Song {
+  if (!song.tracks.some((t) => t.id === trackId && t.notes && t.clips.length > 0)) return song;
+  const tracks = song.tracks.map((t) => (t.id === trackId ? { ...t, clips: [] } : t));
+  return withoutUnusedDrums({ ...song, tracks, updatedAt: now.toISOString() });
+}
+
+// ==== Making the sound ====
+
+/**
+ * `notes` played on `voice` as `seconds` of mono audio at `rate`. Each note comes up over the voice's
+ * attack (never more than half the note, so a short note still reaches its level), holds, and falls away
+ * over the voice's release after it ends, so no note starts or stops with a click. Its loudness is its
+ * velocity (`velocityGain`). Yields how far along it is, 0 to 1, every so often.
+ */
+export function* renderNotes(notes: readonly Note[], voice: SynthVoice, seconds: number, rate = OUTPUT_RATE): Generator<number, Float32Array> {
+  const out = new Float32Array(Math.max(0, Math.round(seconds * rate)));
+  const shape = voiceShape(voice);
+  const release = Math.max(1, Math.round(shape.release * rate));
+  let worked = 0;
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i];
+    const start = Math.round(n.start * rate);
+    if (start >= out.length) continue;
+    const body = Math.max(1, Math.round(n.length * rate));
+    const attack = Math.max(1, Math.round(Math.min(shape.attack, n.length / 2) * rate));
+    const end = Math.min(out.length, start + body + release);
+    const dt = noteFrequency(n.pitch) / rate;
+    const warm = warmSteps(dt);
+    let [p0, p1, p2] = WARM_PHASES;
+    const gain = PER_NOTE * velocityGain(n.velocity);
+    for (let s = start; s < end; s++) {
+      const k = s - start;
+      const env = k < attack ? k / attack : k < body ? 1 : 1 - (k - body) / release;
+      out[s] += voiceWave(voice, p0, p1, p2, dt, warm.low, warm.high) * env * gain;
+      p0 += dt;
+      if (p0 >= 1) p0 -= 1;
+      if (voice === 'warm') {
+        p1 += warm.low;
+        if (p1 >= 1) p1 -= 1;
+        p2 += warm.high;
+        if (p2 >= 1) p2 -= 1;
+      }
+    }
+    worked += end - start;
+    if (worked >= PIECE) {
+      worked = 0;
+      yield (i / notes.length) * 0.9;
+    }
+  }
+  if (shape.lowPass > 0) lowPass(out, shape.lowPass, rate);
+  let top = 0;
+  for (let i = 0; i < out.length; i++) top = Math.max(top, Math.abs(out[i]));
+  if (top > CEILING) {
+    const g = CEILING / top;
+    for (let i = 0; i < out.length; i++) out[i] *= g;
+  }
+  yield 1;
+  return out;
+}
+
+// ==== Notes from a take ====
+
+/**
+ * The notes in what `hearTake` heard (src/core/synth.ts, either mode: the same finding a synth version
+ * plays), one note for each unbroken run of a pitch. A note starts where its first frame is centered and
+ * ends where the frame after its last would be, as `playNotes` ramps the level between frame centers. Its
+ * velocity is the run's average level, in the loudness `velocityGain` gives back. Times are from the start
+ * of the take.
+ */
+export function notesFromFrames(frames: readonly Float32Array[], now: Date): Note[] {
+  const width = frames[0]?.length ?? 0;
+  const out: Note[] = [];
+  for (let k = 0; k < width; k++) {
+    let from = -1;
+    let sum = 0;
+    for (let j = 0; j <= frames.length; j++) {
+      const level = j < frames.length ? frames[j][k] : 0;
+      if (level > 0) {
+        if (from < 0) {
+          from = j;
+          sum = 0;
+        }
+        sum += level;
+      } else if (from >= 0) {
+        const mean = sum / (j - from);
+        const start = frameTime(from);
+        out.push(tidyNote({ id: newId(now), pitch: LOWEST_NOTE + k, start, length: Math.max(MIN_NOTE_LENGTH, frameTime(j) - start), velocity: Math.round(127 * Math.pow(Math.min(1, mean), 0.8)) }));
+        from = -1;
+      }
+    }
+  }
+  return sortNotes(out);
+}
+
+/** Why heard notes can't be kept as a track, or null when they can: no notes at all, or more than a track holds. */
+export function heardNotesRefusal(notes: readonly Note[], takeName: string): string | null {
+  if (notes.length === 0) return `No notes were heard in ${takeName}.`;
+  if (notes.length > MOST_NOTES) return `${takeName} has more notes than a track can hold. Try One note at a time.`;
+  return null;
+}
+
+/** The take's first clip in the song (the earliest start), or null when no track plays it. */
+export function firstClipOf(song: Pick<Song, 'tracks'>, takeId: string): Clip | null {
+  let first: Clip | null = null;
+  for (const t of song.tracks) for (const c of t.clips) if (c.takeId === takeId && (!first || c.start < first.start)) first = c;
+  return first;
+}
+
+/**
+ * Notes from a take placed where `clip` plays it: only the part the clip plays, moved to where the clip
+ * is in the song, so the new track lines up with the track the take is on.
+ */
+export function notesForClip(notes: readonly Note[], clip: Pick<Clip, 'start' | 'offset' | 'length'>): Note[] {
+  const from = clip.offset;
+  const to = clip.offset + clip.length;
+  const shift = clip.start - clip.offset;
+  const out: Note[] = [];
+  for (const n of notes) {
+    const start = Math.max(n.start, from);
+    const end = Math.min(n.start + n.length, to);
+    if (end - start < MIN_NOTE_LENGTH) continue;
+    out.push(tidyNote({ ...n, start: start + shift, length: end - start }));
+  }
+  return sortNotes(out);
+}
+
+/** The name a track made from a take starts with. */
+export const KEYS_TRACK_NAME = 'Keys';
+
+/**
+ * Adds a new note track, named Keys, holding `heard` (notes from `notesFromFrames`, from the start of
+ * `take`) on `voice`. Where a track plays the take, the notes go where it plays them (`notesForClip`);
+ * a take no track plays gives notes from its own start. Unchanged when no note is left to keep.
+ */
+export function addNotesFromTake(song: Song, take: Pick<Take, 'id'>, heard: readonly Note[], voice: SynthVoice, now: Date): Song {
+  const clip = firstClipOf(song, take.id);
+  const notes = clip ? notesForClip(heard, clip) : [...heard];
+  if (notes.length === 0) return song;
+  const track = newNoteTrack(KEYS_TRACK_NAME, now);
+  const added = addTrack(song, { ...track, notes: { notes } }, now);
+  return setNoteVoice(added, track.id, voice, now);
+}
+

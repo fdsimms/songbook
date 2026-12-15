@@ -7,6 +7,7 @@ import type { Change } from '../../state/useSong';
 import { Body, Label } from '../kit';
 import { space, useColors } from '../theme';
 import { ReverseClip } from './ReverseClip';
+import { NotesFromTake } from './NotesFromTake';
 import { SynthVersion } from './SynthVersion';
 import { WriteDown } from './WriteDown';
 
@@ -28,7 +29,8 @@ export function ClipMakes({ song, clip, take, storage, change, disabled }: { son
       <WriteDown song={song} take={take} storage={storage} change={change} tab="layers" />
       <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} tab="layers" />
       <ReverseClip song={song} clip={clip} take={take} storage={storage} change={change} disabled={disabled} />
-      <Body soft>The new version is added to the Takes tab. {take.name} stays as it is.</Body>
+      <NotesFromTake song={song} take={take} storage={storage} change={change} disabled={disabled} tab="layers" />
+      <Body soft>A new version is added to the Takes tab, and notes to a new track. {take.name} stays as it is.</Body>
     </View>
   );
 }

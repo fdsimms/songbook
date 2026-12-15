@@ -25,6 +25,7 @@ import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { InputMeters } from './InputMeters';
 import { TakeMarks } from './TakeMarks';
+import { NotesFromTake } from './NotesFromTake';
 import { SynthVersion } from './SynthVersion';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { jobTitle, runningOnTake } from '../../core/jobs';
@@ -509,6 +510,7 @@ function TakeRow({
             </View>
           ) : null}
           <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} tab="takes" />
+          <NotesFromTake song={song} take={take} storage={storage} change={change} disabled={disabled} tab="takes" />
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button title="Add to a track" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
             <Button

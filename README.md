@@ -90,6 +90,11 @@ synth.
   recorded over since), then drag across one to use it for that stretch, or tap for the whole bar.
   Recording again over part of a track plays the new recording there and keeps the old one as a lane,
   so nothing is lost. The joins fade over a moment so they don't click.
+- **Note tracks**: notes you can edit, played on one of the synth sounds (Bright, Hollow, Soft, Warm). Open a
+  take and tap Make notes from this take: it listens for the notes (one at a time, or chords) and makes a
+  Keys track from them, lined up with where the take plays. The track is made into sound on the phone
+  whenever its notes or its sound change, so it mixes, shares and merges like any recording, up to 10 minutes.
+  Nothing is recorded onto it. Entering notes by hand comes later.
 - **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one
   for the bars outside them) on a grid of steps: kick, snare, clap, hat, open hat and tom, a tap for
   a hit and another for a louder one. Replace a beat with a ready-made one (Rock, Pop, Four on the
