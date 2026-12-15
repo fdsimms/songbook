@@ -110,6 +110,8 @@ export interface Track {
   lanes?: Clip[];
   /** A Drums track's beats (src/core/drums.ts): its one clip is made from them, and nothing is recorded onto it. Absent is a track of recordings. */
   drums?: Drums;
+  /** A note track's notes (src/core/noteTrack.ts), played by an instrument and made into a clip, as a Drums track's beats are. Absent is a track of recordings. */
+  notes?: NoteTrack;
   /** Hiss and hum taken out of everything the track plays, before pitch correction (src/core/clean.ts). Absent is none. */
   clean?: TrackClean;
   /**
@@ -243,6 +245,26 @@ export interface CleanSettings {
 
 export interface TrackClean extends CleanSettings {
   on: boolean;
+}
+
+/** One note of a note track (src/core/noteTrack.ts). Times are seconds from the song's start, like a clip's. */
+export interface Note {
+  /** From `newId`, so two devices that each add a note keep both when they merge. */
+  id: string;
+  /** MIDI number, 0 to 127: 60 is middle C. */
+  pitch: number;
+  /** Seconds from the song's start. */
+  start: number;
+  /** Seconds it sounds for. */
+  length: number;
+  /** 1 (softest) to 127. */
+  velocity: number;
+}
+
+/** What a note track holds. An object, not a bare list, so an instrument can be added beside the notes. */
+export interface NoteTrack {
+  /** By start, then pitch, as every edit leaves them. */
+  notes: Note[];
 }
 
 /** The sounds a Drums track plays, in the order the step editor lists them (src/core/drums.ts). */

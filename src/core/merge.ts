@@ -1,5 +1,6 @@
 import { DEFAULT_EFFECTS } from './effects';
-import type { Song, Track } from './types';
+import { sortNotes } from './noteTrack';
+import type { NoteTrack, Song, Track } from './types';
 
 /**
  * Two devices can change one song at once: lyrics typed on the Mac while the iPhone records a take.
@@ -14,6 +15,7 @@ import type { Song, Track } from './types';
  *   is removed, and one changed on both takes this side's version. A take deleted on either side
  *   stays deleted, even one changed on the other. A track removed on one side stays when the other
  *   put a recording on it meanwhile (`keptTrack`).
+ * - A note track's notes merge by id like clips (`mergeNotes`).
  * - A track's effects, the lines over its effects and a Drums track's beats merge one effect, line or
  *   stretch at a time, and tags one tag at a time, so reverb turned on here and EQ there are both on.
  * - Two devices that each recorded a take since they last met both call it "Take 4" (`nextTakeName`
@@ -60,8 +62,8 @@ const keepsNone: Keeps<unknown> = () => false;
  */
 const keptTrack: Keeps<Track> = (base, kept, side) => {
   if (side === 'ours') return !same(kept, base);
-  const before = new Set([...base.clips, ...(base.lanes ?? [])].map((c) => c.id));
-  return [...kept.clips, ...(kept.lanes ?? [])].some((c) => !before.has(c.id));
+  const before = new Set([...base.clips, ...(base.lanes ?? []), ...(base.notes?.notes ?? [])].map((c) => c.id));
+  return [...kept.clips, ...(kept.lanes ?? []), ...(kept.notes?.notes ?? [])].some((c) => !before.has(c.id));
 };
 
 function mergeList<T extends WithId>(base: T[], ours: T[], theirs: T[], mergeItem: (b: T, o: T, t: T) => T, keeps: Keeps<T> = keepsChangedHere): T[] {
@@ -122,7 +124,7 @@ function mergeTags(base: string[], ours: string[], theirs: string[]): string[] {
 
 /** A track's fields, with what holds several things (effects, lines, beats) merged one at a time. */
 function mergeTrack(b: Track, o: Track, t: Track): Track {
-  const track = mergeFields(b, o, t, ['clips', 'lanes', 'effects', 'effectLines', 'drums']);
+  const track = mergeFields(b, o, t, ['clips', 'lanes', 'effects', 'effectLines', 'drums', 'notes']);
   const effects = mergeKeys(b.effects, o.effects, t.effects, DEFAULT_EFFECTS);
   if (effects) track.effects = effects;
   else delete track.effects;
@@ -133,12 +135,22 @@ function mergeTrack(b: Track, o: Track, t: Track): Track {
   const drums = b.drums && o.drums && t.drums ? { ...mergeFields(b.drums, o.drums, t.drums, ['beats']), beats: mergeFields(b.drums.beats, o.drums.beats, t.drums.beats, []) } : pick(b.drums, o.drums, t.drums);
   if (drums) track.drums = drums;
   else delete track.drums;
+  // A note track's notes merge by id: notes added on both devices are both kept, a note moved here and
+  // another there both move, one deleted on either side is gone, and one changed on both takes this side's.
+  const notes = mergeNotes(b.notes, o.notes, t.notes);
+  if (notes) track.notes = notes;
+  else delete track.notes;
   track.clips = mergeList(b.clips, o.clips, t.clips, (bc, oc, tc) => mergeFields(bc, oc, tc, []));
   // Recordings kept to comp from, made on two devices at once, are both kept, like clips.
   const lanes = mergeList(b.lanes ?? [], o.lanes ?? [], t.lanes ?? [], (bc, oc, tc) => mergeFields(bc, oc, tc, []));
   if (lanes.length > 0) track.lanes = lanes;
   else delete track.lanes;
   return track;
+}
+
+function mergeNotes(base: NoteTrack | undefined, ours: NoteTrack | undefined, theirs: NoteTrack | undefined): NoteTrack | undefined {
+  if (!base || !ours || !theirs) return pick(base, ours, theirs);
+  return { ...mergeFields(base, ours, theirs, ['notes']), notes: sortNotes(mergeList(base.notes, ours.notes, theirs.notes, (b, o, t) => mergeFields(b, o, t, []))) };
 }
 
 export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
@@ -274,7 +286,7 @@ export function mergeConflict(a: Song, b: Song): Song {
     ...older,
     takes: inNewer(older.takes, newer.takes).map((t) => ({ ...t, marks: [] })),
     // Kept recordings too: one only the older version has would otherwise read as removed by the newer.
-    tracks: inNewer(older.tracks, newer.tracks).map(({ lanes: _lanes, ...t }) => ({ ...t, clips: [] })),
+    tracks: inNewer(older.tracks, newer.tracks).map(({ lanes: _lanes, ...t }) => ({ ...t, clips: [], ...(t.notes ? { notes: { ...t.notes, notes: [] } } : {}) })),
     sections: [],
     alternates: [],
     rhymeOverrides: [],
