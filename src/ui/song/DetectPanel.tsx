@@ -5,16 +5,15 @@ import { editSong } from '../../core/song';
 import { detectUnavailable, listenToTake, type Heard } from '../../state/detect';
 import { useApp } from '../../state/AppState';
 import type { Change } from '../../state/useSong';
-import { Button, Card, Chips } from '../kit';
+import { Button, Card } from '../kit';
+import { DetectTakePicker } from './DetectTakePicker';
 import { size, space, useColors, weight } from '../theme';
 
 /**
- * "Work out from a take" in Song details: listens to a take (the newest, or one picked from the latest
- * few) and offers the tempo and key it hears, each with a Use button. It never changes the song by
- * itself (src/core/detect.ts, src/state/detect.ts).
+ * "Work out from a take" in Song details: listens to a take (the newest, or one picked from all of them)
+ * and offers the tempo and key it hears, each with a Use button. It never changes the song by itself
+ * (src/core/detect.ts, src/state/detect.ts).
  */
-const PICKABLE = 4;
-
 export function DetectPanel({ song, change, disabled }: { song: Parameters<typeof detectableTakes>[0] & Parameters<typeof editSong>[0]; change: Change; disabled: boolean }) {
   const c = useColors();
   const { storage } = useApp();
@@ -43,8 +42,8 @@ export function DetectPanel({ song, change, disabled }: { song: Parameters<typeo
   return (
     <View style={{ gap: space.sm }}>
       {takes.length > 1 ? (
-        <Chips
-          options={takes.slice(0, PICKABLE).map((t) => ({ value: t.id, title: t.name }))}
+        <DetectTakePicker
+          takes={takes}
           value={take?.id ?? null}
           onPick={(id) => {
             run.current++;
@@ -52,7 +51,6 @@ export function DetectPanel({ song, change, disabled }: { song: Parameters<typeo
             setPickedId(id);
             setHeard(null);
           }}
-          label={(t) => `Listen to ${t}`}
           disabled={busy}
         />
       ) : null}
