@@ -362,7 +362,7 @@ function NoteRoll({
           );
         })}
         {notes.map((n, i) => (
-          <HeardLine key={n.start} note={n} at={placed[i]} pitch={pitch} shift={shift} yOf={yOf} height={height} color={picked?.start === n.start ? c.onAccent : c.ink} />
+          <HeardLine key={n.start} note={n} at={placed[i]} pitch={pitch} shift={shift} yOf={yOf} height={height} color={picked?.start === n.start ? c.onAccent : c.ink} halo={picked?.start === n.start ? c.accent : undefined} />
         ))}
       </>
     );
@@ -397,7 +397,7 @@ function NoteRoll({
 }
 
 /** The pitch a note will be heard at, frame by frame, drawn over its block where it's heard (`at`), stretched to fit it. */
-function HeardLine({ note, at, pitch, shift, yOf, height, color }: { note: SungNote; at: { start: number; end: number }; pitch: Float32Array; shift: Float32Array; yOf: (midi: number) => number; height: number; color: string }) {
+function HeardLine({ note, at, pitch, shift, yOf, height, color, halo }: { note: SungNote; at: { start: number; end: number }; pitch: Float32Array; shift: Float32Array; yOf: (midi: number) => number; height: number; color: string; halo?: string }) {
   const x0 = at.start * PPS;
   const w = Math.max(2, (at.end - at.start) * PPS);
   const scale = note.end > note.start ? (at.end - at.start) / (note.end - note.start) : 1;
@@ -417,6 +417,9 @@ function HeardLine({ note, at, pitch, shift, yOf, height, color }: { note: SungN
   }
   return (
     <Svg pointerEvents="none" width={w} height={height} style={{ position: 'absolute', left: x0, top: 0 }}>
+      {/* The picked note's line is drawn dark to read on its solid block, so where the pitch wanders off the
+          block it needs the block's color around it to read on the rows. */}
+      {halo ? <Path d={d} stroke={halo} strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round" /> : null}
       <Path d={d} stroke={color} strokeWidth={1.6} fill="none" strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
