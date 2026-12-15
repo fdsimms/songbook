@@ -6,7 +6,7 @@ import { editSong, isUntouched, UNTITLED } from '../../core/song';
 import { TAP_RESET, tapTempo } from '../../core/timeline';
 import { FASTEST_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
-import { Button, Field, Icon, NudgeRow, Segmented } from '../kit';
+import { Button, Field, Icon, NudgeRow, Segmented, Switch } from '../kit';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
 import { radius, size, space, useColors, useIsDark, weight } from '../theme';
@@ -61,6 +61,7 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
   if (!open) {
     const badges = [
       isCover(song) ? 'Cover' : null,
+      song.instrumental ? 'Instrumental' : null,
       STATUS_LABEL[song.status],
       isCover(song) && song.originalKey?.trim() ? `Original in ${song.originalKey.trim()}` : null,
       song.key.trim() ? `Key of ${song.key.trim()}` : null,
@@ -114,6 +115,13 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
           value={isCover(song) ? 'cover' : 'original'}
           onChange={(v) => edit({ kind: v === 'cover' ? 'cover' : undefined })}
         />
+      </View>
+      <View style={{ gap: space.xs }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+          <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>Instrumental</Text>
+          <Switch accessibilityLabel="Instrumental" value={!!song.instrumental} onValueChange={(instrumental) => edit({ instrumental: instrumental || undefined })} />
+        </View>
+        <Text style={{ color: c.inkFaint, fontSize: size.small }}>For a song with no singing. The Lyrics tab keeps its chords and sections.</Text>
       </View>
       {isCover(song) ? (
         <>

@@ -1,3 +1,4 @@
+import { filterByKind } from '../../src/core/search';
 import { describe, expect, it } from 'vitest';
 import { MOST_VOLUME } from '../../src/core/volume';
 import { reverbSpaceOf } from '../../src/core/effects';
@@ -52,6 +53,26 @@ describe('changes', () => {
     s = addTake(s, take('b', 'Chorus idea'), NOW);
     expect(nextTakeName(s)).toBe('Take 5');
     expect(nextTrackName(s)).toBe('Track 1');
+  });
+});
+
+describe('instrumental', () => {
+  it('is a flag that reads back as absent when turned off', () => {
+    const on = editSong(newSong('A', NOW), { instrumental: true }, NOW);
+    expect(on.instrumental).toBe(true);
+    expect(summarize(on).instrumental).toBe(true);
+    expect(parseSong(JSON.stringify(on)).instrumental).toBe(true);
+    const off = editSong(on, { instrumental: undefined }, NOW);
+    expect('instrumental' in off).toBe(false);
+    expect(summarize(off).instrumental).toBe(false);
+    expect('instrumental' in parseSong(JSON.stringify(off))).toBe(false);
+  });
+
+  it('is a filter on the song list', () => {
+    const a = summarize(editSong(newSong('Waltz', NOW), { instrumental: true }, NOW));
+    const b = summarize(newSong('Porch Light', NOW));
+    expect(filterByKind([a, b], 'instrumental').map((s) => s.title)).toEqual(['Waltz']);
+    expect(filterByKind([a, b], 'original')).toHaveLength(2);
   });
 });
 
