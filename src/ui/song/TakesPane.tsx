@@ -218,7 +218,7 @@ export function TakesPane({
     const kept = 'You can put them back from Recently Deleted, under the takes, for 30 days.';
     Alert.alert(
       list.length === 1 ? `Delete ${list[0].name}?` : `Delete ${list.length} takes?`,
-      clips > 0 ? `Their ${clips === 1 ? 'clip' : `${clips} clips`} in Layers will be removed too. ${kept}` : kept,
+      clips > 0 ? `Their ${clips === 1 ? 'clip' : `${clips} clips`} on the Tracks tab will be removed too. ${kept}` : kept,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: done },
@@ -303,7 +303,7 @@ export function TakesPane({
                 </Card>
               )}
             </PaintList>
-            <Body soft>Speed and key work on a reference, like a take. Add it to Layers to loop a section with it, or to compare your mix with it. It stays out of Share mix.</Body>
+            <Body soft>Speed and key work on a reference, like a take. Put it on a track to loop a section with it, or to compare your mix with it. It stays out of Share mix.</Body>
           </View>
         ) : null}
         {ownTakes(song).length > 0 ? (
@@ -406,7 +406,7 @@ function TakeRow({
     const kept = 'You can put it back from Recently Deleted, under the takes, for 30 days.';
     Alert.alert(
       `Delete ${take.name}?`,
-      used > 0 ? `Its ${used === 1 ? 'clip' : `${used} clips`} in Layers will be removed too. ${kept}` : kept,
+      used > 0 ? `Its ${used === 1 ? 'clip' : `${used} clips`} on the Tracks tab will be removed too. ${kept}` : kept,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: onDelete },
@@ -510,7 +510,7 @@ function TakeRow({
           ) : null}
           <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} />
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
-            <Button title="Add to Layers" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
+            <Button title="Add to a track" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
             <Button
               title="Share"
               icon="square.and.arrow.up"
