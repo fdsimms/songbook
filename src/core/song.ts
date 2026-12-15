@@ -5,6 +5,7 @@ import { capoOf, firstLyricLine, lyricTextLines } from './chords';
 import { isCover, ownTakes } from './cover';
 import { parseOriginal } from './original';
 import { parseDrums, withoutUnusedDrums } from './drums';
+import { parseNoteTrack } from './noteTrack';
 import { parsePlugins } from './plugins';
 import { parseEffectOrder } from './effectOrder';
 import { parseDuck } from './duck';
@@ -488,6 +489,7 @@ export function parseSong(text: string): Song {
       ...parseLines(t),
       ...parseLanes(t.lanes, keptTakeIds),
       ...(parseDrums(t.drums) ? { drums: parseDrums(t.drums)! } : {}),
+      ...(parseNoteTrack(t.notes) ? { notes: parseNoteTrack(t.notes)! } : {}),
       ...(parseClean(t.clean) ? { clean: parseClean(t.clean)! } : {}),
       ...(parseCleaned(t.cleaned) ? { cleaned: parseCleaned(t.cleaned)! } : {}),
       ...(parseTune(t.tune) ? { tune: parseTune(t.tune)! } : {}),
