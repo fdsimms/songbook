@@ -34,6 +34,7 @@ import { artworkAt } from '../../core/original';
 import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { SongLyricsFont } from '../AppFont';
 import { space, SongColorContext, useColors, useSongLayout, useTracksChrome } from '../theme';
+import { PanelLayer, PanelsProvider } from '../FloatingPanel';
 import { SongUndoContext } from '../song/SongUndo';
 import { UndoToast } from '../song/UndoToast';
 import { openSpotlight } from '../Spotlight';
@@ -300,6 +301,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     return (
       <SongColorContext.Provider value={songColorOf(song)}>
       <SongDetailsContext.Provider value={openDetails}>
+      <PanelsProvider>
       <SongLyricsFont font={song.lyricsFont}>
         <View style={{ flex: 1 }}>
           {lock}
@@ -349,8 +351,10 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
           </View>
           {undoToast}
           {detailsSheet}
+          <PanelLayer />
         </View>
       </SongLyricsFont>
+      </PanelsProvider>
       </SongDetailsContext.Provider>
       </SongColorContext.Provider>
     );

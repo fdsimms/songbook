@@ -722,6 +722,8 @@ export interface Settings {
   recentSearches: string[];
   /** Which of a song's groups on the Takes tab the person opened or closed, by song id then group id (src/core/takeGroups.ts). One not listed follows `isGroupOpen`. */
   takeGroups: Record<string, Record<string, boolean>>;
+  /** Where each floating panel was left in a roomy window, by the panel's id (src/core/floatingPanel.ts). One not listed opens at its starting place. */
+  panels: Record<string, { x: number; y: number; width: number; height: number }>;
 }
 
 /** A track's panel: the few controls most tracks need, or all of them. */
