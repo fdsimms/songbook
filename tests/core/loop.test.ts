@@ -6,6 +6,7 @@ import {
   FADE_STEPS,
   fadeGain,
   loopClicks,
+  loopEntry,
   loopPasses,
   loopSegments,
   loopTime,
@@ -39,6 +40,21 @@ function section(id: string, name: string, start: number, end: number): Section 
 function passTake(id: string, pass: number, at: number, duration: number): Take {
   return { id, file: `audio/${id}.m4a`, name: id, duration, recordedAt: NOW.toISOString(), starred: false, note: '', loop: { id: 'L', pass, at } };
 }
+
+describe('loopEntry', () => {
+  const loop = { start: 10, end: 20 };
+  it('starts at the loop start unless resuming', () => {
+    expect(loopEntry(loop, 14, false)).toBe(10);
+  });
+  it('resumes from the playhead when it is inside the loop', () => {
+    expect(loopEntry(loop, 14, true)).toBe(14);
+    expect(loopEntry(loop, 10, true)).toBe(10);
+  });
+  it('starts at the loop start when the playhead is outside it', () => {
+    expect(loopEntry(loop, 4, true)).toBe(10);
+    expect(loopEntry(loop, 20, true)).toBe(10);
+  });
+});
 
 describe('sections', () => {
   it('names new sections Verse, Chorus, Bridge, then by number', () => {

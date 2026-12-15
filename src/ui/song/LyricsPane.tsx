@@ -35,7 +35,7 @@ import type { Change } from '../../state/useSong';
  * The song's details, its lyrics (typed, or read with chords over the words) and notes. While writing,
  * the line being typed shows its syllable count, and Rhymes looks up its last word (src/core/words.ts).
  * While reading, the part of the lyrics that's playing is marked and kept in view (src/core/follow.ts
- * links a [Chorus] heading to the Chorus section on Layers), and a linked heading plays from its section.
+ * links a [Chorus] heading to the Chorus section on Layers), and a linked heading plays from its section, also while the song is playing.
  */
 export function LyricsPane({
   song,
@@ -251,7 +251,8 @@ export function LyricsPane({
                 // The song's own timeline only: not a take on its own, nor the click.
                 at: transport.mode !== 'stopped' && !transport.playingTakeId && !transport.clicking ? transport.position : null,
                 sections: song.sections,
-                canPlay: transport.mode === 'stopped',
+                // Also while the song plays: playSong stops first, so a tap jumps. Not over a recording, a take or the click.
+                canPlay: transport.mode === 'stopped' || (transport.mode === 'playing' && !transport.playingTakeId && !transport.clicking),
                 onPlay: (section) => void transport.playSong(section.start),
                 reveal,
               }}

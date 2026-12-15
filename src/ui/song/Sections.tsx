@@ -82,6 +82,7 @@ export function SectionPanel({
   position,
   looping,
   onLoop,
+  loopDisabled,
   onDone,
   disabled,
   punchTrack,
@@ -93,6 +94,8 @@ export function SectionPanel({
   position: number;
   looping: boolean;
   onLoop: (on: boolean) => void;
+  /** Whether the loop button is locked: the rest of the panel is locked while anything runs, but the loop can be switched while the song plays. */
+  loopDisabled: boolean;
   onDone: () => void;
   disabled: boolean;
   /** The name of the track whose record button is on, when it's an existing track; null otherwise. */
@@ -122,7 +125,7 @@ export function SectionPanel({
         title={looping ? 'Stop looping' : 'Loop this section'}
         icon="repeat"
         kind={looping ? 'secondary' : 'primary'}
-        disabled={disabled}
+        disabled={loopDisabled}
         onPress={() => onLoop(!looping)}
       />
       <View style={{ gap: space.xs }}>

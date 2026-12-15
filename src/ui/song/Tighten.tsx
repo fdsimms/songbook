@@ -147,6 +147,7 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
           <Slider
             label="Swing"
             value={swing}
+            resetTo={0}
             min={0}
             max={MOST_SWING}
             onChange={(v) => {
@@ -164,6 +165,7 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
         <Slider
           label="Strength"
           value={strength}
+          resetTo={DEFAULT_STRENGTH}
           min={STRENGTH_LEAST}
           max={STRENGTH_MOST}
           onChange={(v) => {

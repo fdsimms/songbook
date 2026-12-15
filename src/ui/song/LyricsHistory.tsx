@@ -67,8 +67,11 @@ export function LyricsHistory({ song, change, saves }: { song: Song; change: Cha
     }
   }
 
-  // Nothing to show until a copy exists: the row appears with the first one, after the save that keeps it.
-  if (storage && (versions === null || versions.length === 0)) return null;
+  // A copy identical to the current lyrics has nothing to read or restore, so it isn't listed.
+  const earlier = versions?.filter((v) => v.lyrics !== song.lyrics) ?? null;
+
+  // Nothing to show until there is a copy to read: the row appears with the first one, after the save that keeps it.
+  if (storage && (earlier === null || earlier.length === 0)) return null;
 
   return (
     <View style={{ gap: space.sm }}>
@@ -77,10 +80,10 @@ export function LyricsHistory({ song, change, saves }: { song: Song; change: Cha
         <Card style={{ padding: space.md, gap: space.sm }}>
           <Label>Earlier lyrics</Label>
           {note ? <Body soft>{note}</Body> : null}
-          {versions === null ? (
+          {earlier === null ? (
             <Body soft>Looking for earlier lyrics.</Body>
           ) : (
-            versions.map((v) => {
+            earlier.map((v) => {
               const day = longDay(dayKeyOf(new Date(v.asOf))) ?? longDay(versionDay(v)) ?? v.id;
               const on = reading === v.id;
               return (
@@ -90,7 +93,7 @@ export function LyricsHistory({ song, change, saves }: { song: Song; change: Cha
                       <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>As of {day}</Text>
                       <Text style={{ color: c.inkSoft, fontSize: size.small }}>{summary(v, song.lyrics)}</Text>
                     </Pressable>
-                    <Button title="Restore" small disabled={busy || v.lyrics === song.lyrics} onPress={() => void restore(v)} accessibilityLabel={`Restore the lyrics as of ${day}`} />
+                    <Button title="Restore" small disabled={busy} onPress={() => void restore(v)} accessibilityLabel={`Restore the lyrics as of ${day}`} />
                   </View>
                   {on ? (
                     <View style={{ padding: space.md, borderRadius: radius.sm, backgroundColor: c.fill }}>

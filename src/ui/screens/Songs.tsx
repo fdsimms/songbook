@@ -24,7 +24,7 @@ import { InboxCard } from '../InboxCard';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { skippedMessage, splitPicked } from '../../core/pickedAudio';
 import { canPickAudioFiles, importToInbox, pickAudioFiles } from '../../state/pickAudio';
-import { LatestSongCard } from '../LatestSongCard';
+import { LATEST_RADIUS, LatestSongCard } from '../LatestSongCard';
 import { ActivityBar } from '../ActivityBar';
 import { NowPlayingBar } from '../NowPlayingBar';
 import { runningJobs, unreadCount } from '../../core/jobs';
@@ -379,7 +379,7 @@ export function Songs() {
                 );
                 // Stays mounted while selecting (the gesture is only switched off), so starting it doesn't remount the row.
                 return (
-                  <SwipeToSelect enabled={!selecting} background={c.bg} onSelect={() => startSelecting(song)}>
+                  <SwipeToSelect enabled={!selecting} background={c.bg} radius={latest ? LATEST_RADIUS : undefined} onSelect={() => startSelecting(song)}>
                     {body}
                   </SwipeToSelect>
                 );
