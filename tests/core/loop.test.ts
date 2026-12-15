@@ -9,6 +9,7 @@ import {
   loopPasses,
   loopSegments,
   loopTime,
+  nextPassStart,
   chosenLoop,
   MIX_LOOP_ID,
   mixLoop,
@@ -292,6 +293,22 @@ describe('withFades', () => {
   });
 });
 
+
+describe('nextPassStart', () => {
+  const loop = { start: 10, end: 12 };
+  it('is the loop start before the loop begins', () => {
+    expect(nextPassStart(4, loop)).toBe(10);
+    expect(nextPassStart(10, loop)).toBe(10);
+  });
+  it('is the start of the next pass on the unrolled run, or this one exactly on it', () => {
+    expect(nextPassStart(10.5, loop)).toBe(12);
+    expect(nextPassStart(12, loop)).toBe(12);
+    expect(nextPassStart(13.9, loop)).toBe(14);
+  });
+  it('is the loop start for a loop with no length', () => {
+    expect(nextPassStart(20, { start: 5, end: 5 })).toBe(5);
+  });
+});
 
 describe('mixLoop', () => {
   it('goes round from the start to where the last clip ends', () => {

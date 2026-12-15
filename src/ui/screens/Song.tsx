@@ -75,7 +75,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   useDrums(song, change, storage, transport.mode === 'recording');
   useNoteSound(song, change, storage, transport.mode === 'recording');
   useClean(song, change, storage, transport.mode !== 'stopped');
-  useTune(song, change, storage, transport.mode !== 'stopped');
+  useTune(song, change, storage, transport.mode === 'recording');
   usePluginFiles(song, storage);
   const [tab, setTabNow] = useState<Tab>(startTab ?? 'lyrics');
   // Scrolling a pane down folds the band's title into its button row; a pane just opened starts at its top.

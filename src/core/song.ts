@@ -12,6 +12,7 @@ import { parseDuck } from './duck';
 import { withoutGroup } from './groups';
 import { parseClean, parseCleaned } from './clean';
 import { parseTune, parseTuned } from './tune';
+import { NOTE_LOOP_SIDES } from './notes';
 import { parseEffects } from './effects';
 import { isSongColorKey, songColorOf } from './songColor';
 import { parseSend, parseSongReverb } from './songReverb';
@@ -74,7 +75,7 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'beatUnit' | 'grouping' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'beatUnit' | 'grouping' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'noteLoop' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
@@ -92,6 +93,8 @@ export function editSong(
   if ('original' in changes && !changes.original) delete next.original;
   // Following Settings is an absent field, so a song that never picked one reads back the same.
   if ('lyricsFont' in changes && !changes.lyricsFont) delete next.lyricsFont;
+  // Just the note is an absent field, as it is for a song that never picked one.
+  if ('noteLoop' in changes && !changes.noteLoop) delete next.noteLoop;
   // No capo is no key at all, so a song without one reads back the same.
   if ('capo' in changes && !capoOf(changes.capo)) delete next.capo;
   else if ('capo' in changes) next.capo = capoOf(changes.capo);
@@ -532,6 +535,7 @@ export function parseSong(text: string): Song {
     ...rhymeOverridesOf(raw.rhymeOverrides),
     ...(isSongColorKey(raw.color) ? { color: raw.color } : {}),
     ...(isFontId(raw.lyricsFont) ? { lyricsFont: raw.lyricsFont } : {}),
+    ...(typeof raw.noteLoop === 'number' && (NOTE_LOOP_SIDES as readonly number[]).includes(raw.noteLoop) && raw.noteLoop > 0 ? { noteLoop: raw.noteLoop } : {}),
     ...deletedOf(raw.deletedTakes, created, takeIds),
     ...workOnOf(raw.workOn, created),
     ...(parseSongReverb(raw.songReverb) ? { songReverb: parseSongReverb(raw.songReverb) } : {}),

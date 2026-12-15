@@ -7,6 +7,7 @@ import type { Settings, Song } from '../core/types';
 import { letGoOfEngine, onEngineTaken, takeEngine } from './engineOwner';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, updateNowPlaying, type NowPlayingSource, type PlaybackControls } from './nowPlaying';
 import { playsOnAfter } from './output';
+import { heardAlone } from '../core/volume';
 import { startOne, startSong, type OneRecording } from './playback';
 import type { Storage } from './storage';
 
@@ -102,7 +103,7 @@ export function carryOn(handoff: Handoff): void {
     try {
       let at: number;
       if (h.what.kind === 'take' && h.one) at = await startOne(engine, owner, h, h.one, from);
-      else if (h.what.kind === 'song' && h.song) at = await startSong(engine, owner, { ...h, song: h.song }, from, h.what.loop);
+      else if (h.what.kind === 'song' && h.song) at = await startSong(engine, owner, { ...h, song: heardAlone(h.song, h.what.alone) }, from, h.what.loop);
       else return end();
       if (done) return;
       h = { ...h, playing: true, at };

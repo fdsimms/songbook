@@ -35,6 +35,7 @@ import type { SFSymbol } from 'expo-symbols';
 import { radius, size, space, tabular, trackColors, useColors, useSongLayout, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TrackPanel } from './TrackPanel';
+import type { PluginPlayback } from './Plugins';
 import { Disclosure, EmptyInspector, PanelDock } from './PanelDock';
 import { MoreMenu } from '../MoreMenu';
 import { NotesLaneHeader, NotesLaneRow, showsNotes } from './NotesLane';
@@ -196,7 +197,14 @@ export function LayersPane({
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
   const loopSection = chosenLoop(song, loopId, loopingMix);
   // Play and Stop for a plugin's controls sheet and the Notes editor; from a moment given, the section looped is let go.
-  const playback = { play: (from?: number) => void (running || transport.playSong(from, from === undefined ? loopSection : null)), stop: () => void transport.stop() };
+  const playback: PluginPlayback = {
+    // From a moment given (the Notes editor's Play), even over a note's loop going round; from the playhead only when stopped.
+    play: (from?: number) => void (from !== undefined ? transport.playSong(from, null) : running || transport.playSong(undefined, loopSection)),
+    loop: (section, alone) => void transport.playSong(section.start, section, undefined, alone),
+    stop: () => void transport.stop(),
+    looping: songPlaying && transport.looping ? { section: transport.looping, alone: transport.playingAlone } : null,
+    at: songPlaying ? transport.position : null,
+  };
 
   // A deleted track can't stay armed, and a deleted section can't keep looping.
   useEffect(() => {

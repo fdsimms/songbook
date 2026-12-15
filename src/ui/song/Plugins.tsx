@@ -16,7 +16,7 @@ import {
   type PluginInfo,
 } from '../../core/plugins';
 import { editTrack } from '../../core/song';
-import type { Song, Track, TrackPlugin } from '../../core/types';
+import type { Section, Song, Track, TrackPlugin } from '../../core/types';
 import { deviceName, enginePlugin, notePluginFailure, pluginsUnavailable, savePluginState, useInstalledPlugins, usePluginFailure } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
@@ -33,7 +33,13 @@ import { radius, size, space, useColors, weight } from '../theme';
 export interface PluginPlayback {
   /** Plays the song from the playhead, or from `from` seconds (the Notes editor plays from a note). */
   play(from?: number): void;
+  /** Plays `section` round and round, with only `alone`'s track heard when given (the Notes editor's note loop). */
+  loop(section: Section, alone: string | null): void;
   stop(): void;
+  /** The stretch going round while the song loops, and the track heard on its own; null when it isn't looping. */
+  looping: { section: Section; alone: string | null } | null;
+  /** Where the song is playing, in song time; null when it isn't. */
+  at: number | null;
 }
 
 export function TrackPlugins({

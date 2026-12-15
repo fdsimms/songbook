@@ -227,18 +227,28 @@ export function* trackPitch(samples: Float32Array, rate = TUNE_ANALYSIS_RATE): G
   return cleanPitch(raw);
 }
 
+/** Frames each side of a frame that say what note is being sung around it (60 ms). */
+const AROUND = 3;
+/** How far from the note around it, in semitones, a frame has to be to be taken as a slip rather than sung. */
+const SLIP = 3;
+/** The longest run of frames, away from the note around them and not an octave out, taken as a slip (40 ms). */
+const LONGEST_SLIP = 2;
+
 /**
- * A frame-by-frame pitch tidied: a frame an octave out from both neighbors is put back between them,
- * notes too short to be notes are dropped, and short gaps inside a note are bridged.
+ * A frame-by-frame pitch tidied: a frame an octave or two out from the note sung around it is put back
+ * in that octave, a frame or two a long way off it in some other way is dropped, a frame out from both
+ * neighbors is put back between them, notes too short to be notes are dropped, and short gaps inside a
+ * note are bridged.
  */
 export function cleanPitch(raw: Float32Array): Float32Array {
   const n = raw.length;
-  const out = Float32Array.from(raw);
-  // The middle of each three, where all three are sung: one frame jumping an octave is YIN's slip.
+  const folded = foldSlips(raw);
+  const out = Float32Array.from(folded);
+  // The middle of each three, where all three are sung: one frame jumping is YIN's slip.
   for (let j = 1; j < n - 1; j++) {
-    const a = raw[j - 1];
-    const b = raw[j];
-    const c = raw[j + 1];
+    const a = folded[j - 1];
+    const b = folded[j];
+    const c = folded[j + 1];
     if (Number.isNaN(a) || Number.isNaN(b) || Number.isNaN(c)) continue;
     out[j] = Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
   }
@@ -261,6 +271,42 @@ export function cleanPitch(raw: Float32Array): Float32Array {
     let end = j;
     while (end < n && !Number.isNaN(out[end])) end++;
     if (end - j < SHORTEST_NOTE) out.fill(NaN, j, end);
+    j = end;
+  }
+  return out;
+}
+
+/**
+ * YIN's slips, which a voice through a phone's microphone (breathy, its lowest harmonic weak) makes now
+ * and then: read against the middle of the frames around each one (`AROUND` each side, so a note as
+ * short as 80 ms is its own), a frame an octave or two out is moved back by those octaves, which tuning
+ * would have treated the same (it's the same note name) but drew across the rows, and a run of up to
+ * `LONGEST_SLIP` frames more than `SLIP` semitones off in some other way is dropped, since tuning would
+ * pull it to the wrong note and be heard as a blip. A leap sung and held is the note around itself, so
+ * it stays.
+ */
+function foldSlips(raw: Float32Array): Float32Array {
+  const n = raw.length;
+  const out = Float32Array.from(raw);
+  const around: number[] = [];
+  const away = new Uint8Array(n);
+  for (let j = 0; j < n; j++) {
+    if (Number.isNaN(raw[j])) continue;
+    around.length = 0;
+    for (let k = Math.max(0, j - AROUND); k <= Math.min(n - 1, j + AROUND); k++) if (!Number.isNaN(raw[k])) around.push(raw[k]);
+    if (around.length < AROUND + 1) continue;
+    around.sort((a, b) => a - b);
+    const middle = around[around.length >> 1];
+    const off = raw[j] - middle;
+    const octaves = Math.round(off / 12);
+    if (octaves !== 0 && Math.abs(off - 12 * octaves) < 1) out[j] = raw[j] - 12 * octaves;
+    else if (Math.abs(off) > SLIP) away[j] = 1;
+  }
+  for (let j = 0; j < n; j++) {
+    if (!away[j]) continue;
+    let end = j;
+    while (end < n && away[end]) end++;
+    if (end - j <= LONGEST_SLIP) out.fill(NaN, j, end);
     j = end;
   }
   return out;
@@ -448,7 +494,7 @@ export function* tuneWithPitch(pitch: Float32Array, lowRate: number, full: reado
 // ==== A tuned track ====
 
 /** Raised when what `tuneWithPitch` makes changes, so every tuned file is made again. */
-const TUNE_VERSION = 1;
+const TUNE_VERSION = 2;
 
 /**
  * What a tuned copy is made from, as a file name: the same recording pulled to the same notes the same
