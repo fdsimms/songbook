@@ -17,6 +17,7 @@ import {
   drumBars,
   drumHits,
   drumPlan,
+  drumPlayhead,
   drumTakeId,
   drumVoices,
   drumsPlaced,
@@ -30,6 +31,7 @@ import {
   renderDrums,
   rowOf,
   starterOf,
+  stepsOfBar,
   stepGroups,
   untilNextStep,
   stepsPerBar,
@@ -176,6 +178,37 @@ describe('drumHits', () => {
   it('lets a section without a beat of its own play the other bars', () => {
     const { track } = withDrums(song());
     expect(beatFor(track.drums!, 'chorus')).toBe(track.drums!.beats[OTHER_BARS]);
+  });
+});
+
+describe('drumPlayhead', () => {
+  function sectioned() {
+    let { s, track } = withDrums(withRecording(song(), 4 * BAR));
+    s = { ...s, sections: [{ id: 'v', name: 'Verse', start: BAR, end: 3 * BAR }] };
+    s = editBeat(s, track.id, 'v', (b) => ({ ...b, fill: { tom: [1] } }), NOW);
+    return { s, drums: s.tracks.find((t) => t.id === track.id)!.drums! };
+  }
+
+  it('names the bar, whatever beat it plays, and how far across it the song is', () => {
+    const { s, drums } = sectioned();
+    expect(drumPlayhead(s, drums, 0)).toEqual({ bar: 0, fraction: 0, key: OTHER_BARS, fill: false, inStretch: 0, stretchBars: 1 });
+    expect(drumPlayhead(s, drums, BAR + 0.5)).toEqual({ bar: 1, fraction: 0.25, key: 'v', fill: false, inStretch: 0, stretchBars: 2 });
+    expect(drumPlayhead(s, drums, 3 * BAR - 0.01)).toMatchObject({ bar: 2, key: 'v', fill: true, inStretch: 1, stretchBars: 2 });
+    expect(drumPlayhead(s, drums, 3 * BAR + 0.1)).toMatchObject({ bar: 3, key: OTHER_BARS, inStretch: 0 });
+  });
+
+  it('is null outside the song', () => {
+    const { s, drums } = sectioned();
+    expect(drumPlayhead(s, drums, -1)).toBeNull();
+    expect(drumPlayhead(s, drums, 99 * BAR)).toBeNull();
+  });
+
+  it("gives each bar what it plays: the beat's bars in turn, and the fill in the stretch's last bar", () => {
+    const { s, drums } = sectioned();
+    const bars = drumBars(s);
+    expect(stepsOfBar(drums, bars[0])).toBe(drums.beats[OTHER_BARS].steps);
+    expect(stepsOfBar(drums, bars[1])).toBe(drums.beats.v.steps);
+    expect(stepsOfBar(drums, bars[2])).toBe(drums.beats.v.fill);
   });
 });
 

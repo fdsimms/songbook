@@ -1,6 +1,6 @@
 import { newId } from './id';
 import { clickFor } from './timeSignature';
-import { countIn, MIN_CLIP, songLength, type Click, type ScheduledClip } from './timeline';
+import { countIn, MIN_CLIP, snapBy, songLength, type Click, type ScheduledClip } from './timeline';
 import type { Clip, Section, Song, Take } from './types';
 
 /**
@@ -88,6 +88,14 @@ export function moveSectionEdge(section: Section, edge: 'start' | 'end', by: num
   const least = sectionStep(bpm);
   if (edge === 'start') return { ...section, start: Math.min(section.end - least, Math.max(0, section.start + by)) };
   return { ...section, end: Math.max(section.start + least, section.end + by) };
+}
+
+/**
+ * One edge of a section dragged by `by` seconds: moved on to the nearest beat when `snapBpm` is given
+ * (Snap is on), then kept inside `moveSectionEdge`'s limits. `bpm` is the song's tempo, for the shortest length.
+ */
+export function dragSectionEdge(section: Section, edge: 'start' | 'end', by: number, bpm: number | null, snapBpm: number | null): Section {
+  return moveSectionEdge(section, edge, snapBy(edge === 'start' ? section.start : section.end, by, snapBpm), bpm);
 }
 
 /** Moves the whole section, keeping its length; it can't start before the song does. */

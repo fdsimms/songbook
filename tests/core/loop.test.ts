@@ -3,6 +3,7 @@ import { defaultGrouping } from '../../src/core/timeSignature';
 import {
   addSection,
   chosenPass,
+  dragSectionEdge,
   FADE_STEPS,
   fadeGain,
   loopClicks,
@@ -96,6 +97,16 @@ describe('sections', () => {
     expect(moveSectionEdge(sec, 'start', 10, 120).start).toBe(2.5);
     expect(moveSectionEdge(sec, 'end', -10, 120).end).toBe(1.5);
     expect(moveSection(sec, -4)).toEqual({ ...sec, start: 0, end: 2 });
+  });
+
+  it('drags an edge onto the nearest beat, or freely with Snap off, within the section limits', () => {
+    const sec = section('a', 'Verse', 2, 6);
+    // 120 bpm: a beat is half a second.
+    expect(dragSectionEdge(sec, 'end', 0.6, 120, 120).end).toBe(6.5);
+    expect(dragSectionEdge(sec, 'end', 0.6, 120, null).end).toBeCloseTo(6.6);
+    expect(dragSectionEdge(sec, 'start', -9, 120, 120).start).toBe(0);
+    // Dragged past the other edge, it stops one beat short.
+    expect(dragSectionEdge(sec, 'end', -9, 120, 120).end).toBe(2.5);
   });
 
   it('round-trips through the file and drops a section with no length', () => {
