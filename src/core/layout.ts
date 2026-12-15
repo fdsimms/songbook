@@ -1,17 +1,17 @@
 /**
- * How the song screen is laid out for the window it's in. A window at least this wide (the Mac, an
- * iPad, a Pro Max turned sideways) shows lyrics beside the recordings.
+ * How the song screen is laid out for the window it's in. A roomy window at least this wide (the Mac,
+ * an iPad) shows lyrics beside the recordings.
  */
 export const WIDE_FROM = 860;
 
 /**
  * A window shorter than this and wider than tall is a phone turned sideways: the stacked band takes
- * a quarter of the height, so it shrinks to one row. An iPad's landscape height is 744 or more.
+ * a quarter of the height, so it shrinks to one row and the three tabs stay, each with the whole width. An iPad's landscape height is 744 or more.
  */
 export const LANDSCAPE_BELOW = 500;
 
 export type SongLayout = {
-  /** Lyrics on the left, Takes or Layers on the right, instead of three tabs. */
+  /** Lyrics on the left, Takes or Layers on the right, instead of three tabs. Never on a phone, which gives the recordings the whole width. */
   split: boolean;
   /** The title and tabs share one row of the band. */
   slimBand: boolean;
@@ -19,7 +19,7 @@ export type SongLayout = {
 
 export function songLayout(width: number, height: number): SongLayout {
   const slimBand = width > height && height < LANDSCAPE_BELOW;
-  return { split: slimBand || width >= WIDE_FROM, slimBand };
+  return { split: !slimBand && width >= WIDE_FROM, slimBand };
 }
 
 /** How much larger text and the controls around it draw in a roomy window (an iPad, a Mac window). */

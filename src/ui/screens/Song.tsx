@@ -33,9 +33,9 @@ import { SongUndoContext } from '../song/SongUndo';
 type Tab = 'lyrics' | 'takes' | 'layers';
 
 /**
- * One song: its lyrics, its takes and its layers. On a phone they're three tabs; in a wide window
- * (the Mac, an iPad) or on a phone turned sideways (`songLayout`, src/core/layout.ts) the lyrics sit on
- * the left beside the other two, so the words are in view while recording.
+ * One song: its lyrics, its takes and its layers. On a phone, upright or sideways, they're three tabs;
+ * in a roomy window (the Mac, an iPad; `songLayout`, src/core/layout.ts) the lyrics sit on the left
+ * beside the other two, so the words are in view while recording.
  */
 export function SongScreen({ id, startTab, startTake }: { id: string; startTab?: 'takes' | 'layers'; /** The take whose row opens on the Takes tab (a job's bar or Activity entry opens it). */ startTake?: string }) {
   const c = useColors();
