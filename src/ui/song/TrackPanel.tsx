@@ -114,7 +114,7 @@ export function TrackPanel({
       {track.isGroup ? <GroupTracks song={song} group={track} change={change} disabled={disabled} /> : null}
       <VolumeSlider track={track} edit={edit} />
       <PanSlider track={track} edit={edit} />
-      <TrackTakes song={song} track={track} change={change} disabled={disabled} onHear={onHear} />
+      <TrackTakes song={song} track={track} change={change} disabled={disabled} onHear={onHear} storage={storage} />
 
       {view === 'simple' ? (
         <>
