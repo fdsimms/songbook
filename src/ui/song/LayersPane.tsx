@@ -3,7 +3,7 @@ import { useTextScale } from '../AppFont';
 import { useIsFocused } from 'expo-router';
 import { PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addSection, chosenLoop, mixLoop, newSection } from '../../core/loop';
+import { addSection, chosenLoop, editSection, mixLoop, newSection } from '../../core/loop';
 import { narrowTracks, sheetPlacement, tracksChrome } from '../../core/layout';
 import { newDrumTrack } from '../../core/drums';
 import { keysName } from '../../core/noteEntry';
@@ -51,6 +51,7 @@ import { hasEffects } from '../../core/effects';
 import { BarsPanel } from './BarsPanel';
 import { ClipWords } from './ClipWords';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
+import { SectionBar } from './SectionHandles';
 import { TrackFader, TrackPan } from './TrackFader';
 import { backToStart, LayerTransport, songIsPlaying } from './LayerTransport';
 import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
@@ -164,6 +165,9 @@ export function LayersPane({
   // Drags inside the page and the timeline that go the way they scroll hold them still (ScrollHold.tsx).
   const [pageHeld, setPageHeld] = useState(false);
   const [timelineHeld, setTimelineHeld] = useState(false);
+  // A selected section shows handles and a small bar on the timeline; its full panel opens from the bar's More.
+  const [sectionPanel, setSectionPanel] = useState(false);
+  useEffect(() => setSectionPanel(false), [selection?.kind === 'section' ? selection.id : null]);
   const holds = useMemo<ScrollHolds>(() => ({ down: setPageHeld, across: setTimelineHeld }), []);
   const scrollX = useRef(0);
   const [sharing, setSharing] = useState(false);
@@ -457,7 +461,7 @@ export function LayersPane({
     { track: null, index: song.tracks.length, member: false },
   ];
 
-  const hasPanel = selection ? (selection.kind === 'clip' ? !!selectedClip : selection.kind === 'track' ? !!selectedTrack : selection.kind === 'section' ? !!selectedSection : true) : false;
+  const hasPanel = selection ? (selection.kind === 'clip' ? !!selectedClip : selection.kind === 'track' ? !!selectedTrack : selection.kind === 'section' ? !!selectedSection && sectionPanel : true) : false;
   // With a panel open the timeline is shorter, so the selected clip's, track's or mix row's lane scrolls up to the top of it.
   const rowsTop = useRef(0);
   const selectedKey = selection ? `${selection.kind}:${'id' in selection ? selection.id : ''}` : '';
@@ -528,7 +532,7 @@ export function LayersPane({
             <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'bars' ? (
             <BarsPanel song={song} position={transport.position} change={change} disabled={running} onDone={() => setSelection(null)} />
-          ) : selectedSection ? (
+          ) : selectedSection && sectionPanel ? (
             <SectionPanel
               song={song}
               section={selectedSection}
@@ -738,7 +742,10 @@ export function LayersPane({
                 width={width}
                 selectedId={selectedSection?.id ?? null}
                 loopId={loopId}
+                snapBpm={settings.snapToGrid ? song.bpm : null}
+                locked={running}
                 onSelect={(id) => setSelection(id ? { kind: 'section', id } : null)}
+                onEdit={(id, changes) => change((s) => editSection(s, id, changes, new Date()))}
               />
               {lanes.map(({ track, index }) => (
                 <React.Fragment key={track?.id ?? 'new'}>
@@ -821,6 +828,21 @@ export function LayersPane({
                 pointerEvents="none"
                 style={{ position: 'absolute', top: 0, bottom: 0, left: (scrubbing ?? transport.position) * pps - 1, width: 2, backgroundColor: c.playhead }}
               />
+              {selectedSection && !sectionPanel ? (
+                <SectionBar
+                  section={selectedSection}
+                  top={RULER_H + SECTION_H + 4}
+                  pps={pps}
+                  width={width}
+                  looping={loopId === selectedSection.id}
+                  disabled={running}
+                  onLoop={(on) => {
+                    setLoopId(on ? selectedSection.id : null);
+                    if (on) setLoopingMix(false);
+                  }}
+                  onMore={() => setSectionPanel(true)}
+                />
+              ) : null}
             </View>
           </ScrollView>
           {/* The rows under the tracks (Song reverb, Song echo, Whole mix, Compare, Mix versions, Check the mix) hold no timeline data, so they sit outside the horizontal scroll and their text stays in view. */}
