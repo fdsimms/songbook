@@ -2,14 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { HISS_HINTS, HISS_LABELS, HUM_CHOICES, HUM_NOTE, cleanOf, cleanRefusal, cleanWork, cleanedAs, cleansAnything, hissLeftText, humDetailText, nothingToCleanText } from '../../core/clean';
 import type { CleanSettings, HumAt, Song, Take, Track, TrackClean } from '../../core/types';
-import { CLEAN_ABOUT } from '../../core/trackPanel';
 import { cleanUnavailable, useHeard } from '../../state/clean';
 import type { Storage } from '../../state/storage';
 import { useCleanStatus } from '../../state/useClean';
 import { Body, Button, Chips, Switch } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 import { CleanPreview } from './CleanPreview';
-import { Effect } from './EffectParts';
+import { Effect, HelpLabel } from './EffectParts';
 
 /**
  * Clean up's settings (src/core/clean.ts): how much hiss to take out, and the hum's note, with what
@@ -33,15 +32,18 @@ export function CleanControls({
   return (
     <View style={{ gap: space.md }}>
       <View style={{ gap: space.xs }}>
-        <SubLabel>Hiss</SubLabel>
+        <HelpLabel name="Hiss" text={hissHint || undefined}>
+          <SubLabel>Hiss</SubLabel>
+        </HelpLabel>
         <Chips options={HISS_LABELS.map((title, value) => ({ value, title }))} value={s.hiss} onPick={(hiss) => onChange({ ...s, hiss })} label={(l) => `Hiss: ${l}`} />
         {s.hiss > 0 && hissLeft ? <Body>{hissLeft}</Body> : null}
-        {hissHint ? <Body soft>{hissHint}</Body> : null}
       </View>
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
           <View style={{ flex: 1, gap: 2 }}>
-            <SubLabel>Hum</SubLabel>
+            <HelpLabel name="Hum" text={HUM_NOTE}>
+              <SubLabel>Hum</SubLabel>
+            </HelpLabel>
             <Body>{humDetailText(s.hum, found)}</Body>
           </View>
           {s.hum ? <Button title={changing ? 'Done' : 'Change'} kind="ghost" onPress={() => setChanging(!changing)} /> : null}
@@ -57,7 +59,6 @@ export function CleanControls({
         {changing && s.hum ? (
           <>
             <Chips options={HUM_CHOICES.map((hz) => ({ value: hz, title: `${hz} Hz` }))} value={s.hum} onPick={(hum) => onChange({ ...s, hum })} label={(l) => `Hum: ${l}`} />
-            <Body soft>{HUM_NOTE}</Body>
           </>
         ) : null}
       </View>
@@ -90,12 +91,9 @@ export function TrackCleanUp({ song, track, storage, disabled, onChange }: { son
   const status = useCleanStatus(track.id);
   const unavailable = cleanUnavailable();
   return (
-    <Effect title="Clean up" about={CLEAN_ABOUT} on={clean.on} onToggle={(on) => onChange({ ...clean, on })}>
+    <Effect title="Clean up" help="cleanUp" on={clean.on} onToggle={(on) => onChange({ ...clean, on })}>
       <CleanControls settings={clean} found={found} hissLeft={hissLeft} onChange={(s) => onChange({ ...s, on: clean.on })} />
       <CleanPreview path={first} name={track.name} settings={clean} storage={storage} disabled={disabled} refusal={firstTake ? cleanRefusal(firstTake) : null} />
-      <Body soft>
-        Everything on {track.name} is cleaned, new recordings too. It's made again in the background when you change these. Turn it off to hear it as recorded.
-      </Body>
       {unavailable ? (
         <Body soft>{unavailable}</Body>
       ) : status?.making ? (

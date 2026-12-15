@@ -33,26 +33,8 @@ export const EFFECT_NAME: Record<EffectKey, string> = {
   phaser: 'Phaser',
 };
 
-/** One line on what each effect does, shown under its name while it's off. */
-export const EFFECT_ABOUT: Record<EffectKey, string> = {
-  reverb: 'Puts the track in a room or a hall.',
-  echo: 'Repeats the sound after a short wait.',
-  eq: 'Turns the low, middle and high parts up or down.',
-  compression: 'Evens out the loud and quiet parts.',
-  deEsser: 'Turns down sharp "s" and "t" sounds.',
-  gate: 'Silences the gaps between phrases.',
-  saturation: 'Adds warmth, the way tape does.',
-  distortion: 'Fuzz, lo-fi, radio or robot.',
-  filter: 'Cuts the high end, like a synth.',
-  width: 'Spreads left and right apart, or draws them together.',
-  chorus: 'Thickens the sound with slightly detuned copies that drift around it.',
-  doubler: 'Sounds like two takes sung or played together.',
-  tremolo: 'Turns the track up and down in time with the song.',
-  phaser: 'A slow, swirling sweep through the sound.',
-};
-
+/** What Clean up does in one line, for its Spotlight command. Its explanation on the panel is `TERM_HELP.cleanUp`. */
 export const CLEAN_ABOUT = 'Takes out hiss and hum.';
-export const TUNE_ABOUT = 'Moves notes that are a little off onto the right pitch.';
 
 /** The effects shown first under Everything, and the ones folded under More effects (with plugins). */
 export const MAIN_EFFECTS: readonly EffectKey[] = ['reverb', 'echo', 'eq', 'compression'];

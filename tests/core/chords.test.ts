@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHORD_KINDS, chordRoots, insertChord, keyChords, offeredChords, usedChords, insertSection, capoOf, chordNumber, chordViews, firstLyricLine, isChord, isMinorKey, keyTonic, letteredSections, lyricsHaveChords, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, typedKey, keySpelling, usableView } from '../../src/core/chords';
+import { CHORD_KINDS, chordRoots, insertChord, keyChords, offeredChords, usedChords, insertSection, capoOf, chordNumber, chordViews, firstLyricLine, isChord, isMinorKey, keyTonic, letteredSections, lyricsHaveChords, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, typedKey, plainAccidentals, prettyAccidentals, keySpelling, pickedKey, keyChoice, usableView } from '../../src/core/chords';
 
 describe('isChord', () => {
   it('knows chords from words', () => {
@@ -205,6 +205,31 @@ describe('typedKey', () => {
   });
 });
 
+describe('the key picker', () => {
+  it('writes the short form with the usual spelling for the tonic', () => {
+    expect(pickedKey(7, false)).toBe('G');
+    expect(pickedKey(9, true)).toBe('Am');
+    expect(pickedKey(10, false)).toBe('Bb');
+    expect(pickedKey(6, true)).toBe('F#m');
+    expect(pickedKey(1, true)).toBe('C#m');
+  });
+
+  it('reads back every key it writes', () => {
+    for (const minor of [false, true]) {
+      for (let tonic = 0; tonic < 12; tonic++) expect(keyChoice(pickedKey(tonic, minor))).toEqual({ tonic, minor });
+    }
+  });
+
+  it('recognizes a key typed another way, and nothing it cannot place', () => {
+    expect(keyChoice('G major')).toEqual({ tonic: 7, minor: false });
+    expect(keyChoice('Bbmin')).toEqual({ tonic: 10, minor: true });
+    expect(keyChoice('A minor')).toEqual({ tonic: 9, minor: true });
+    expect(keyChoice('AM')).toEqual({ tonic: 9, minor: false });
+    expect(keyChoice('F#m7')).toBeNull();
+    expect(keyChoice('')).toBeNull();
+  });
+});
+
 describe('sections named by letters', () => {
   it('are told from a chord alone on its line by the lyrics around them', () => {
     expect(letteredSections('[A]\nHello\n\n[B]\nAgain\n\n[A]\nHello')).toBe(true);
@@ -294,5 +319,24 @@ describe('chord buttons', () => {
     expect(insertChord('Hello there', 6, 'G')).toEqual({ lyrics: 'Hello [G]there', cursor: 9 });
     expect(insertChord('', 0, 'F#m7')).toEqual({ lyrics: '[F#m7]', cursor: 6 });
     expect(insertChord('ab', 99, 'C')).toEqual({ lyrics: 'ab[C]', cursor: 5 });
+  });
+});
+
+describe('prettyAccidentals', () => {
+  it('writes the real signs for a key or note', () => {
+    expect(prettyAccidentals('Ebm')).toBe('E♭m');
+    expect(prettyAccidentals('F# minor')).toBe('F♯ minor');
+    expect(prettyAccidentals('Bb')).toBe('B♭');
+    expect(prettyAccidentals('Gb4')).toBe('G♭4');
+    expect(prettyAccidentals('Pulls each note to the nearest of Bb major: Bb, C, D, Eb, F, G, A.')).toBe('Pulls each note to the nearest of B♭ major: B♭, C, D, E♭, F, G, A.');
+  });
+  it('leaves natural keys and ordinary words alone', () => {
+    expect(prettyAccidentals('G')).toBe('G');
+    expect(prettyAccidentals('Am')).toBe('Am');
+    expect(prettyAccidentals('Abstract')).toBe('Abstract');
+    expect(prettyAccidentals('Bad Bob')).toBe('Bad Bob');
+  });
+  it('is undone by plainAccidentals', () => {
+    expect(plainAccidentals(prettyAccidentals('Ebm'))).toBe('Ebm');
   });
 });

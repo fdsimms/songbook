@@ -47,7 +47,7 @@ export function CompareHeader({ selected, onPress }: { selected: boolean; onPres
       }}
     >
       <Icon name="arrow.left.arrow.right" size={14} color={c.accent} fallback="⇄" />
-      <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+      <Text numberOfLines={2} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
         Compare
       </Text>
     </Pressable>

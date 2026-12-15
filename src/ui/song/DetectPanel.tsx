@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
+import { prettyAccidentals } from '../../core/chords';
 import { detectableTakes, guessed, sureLine } from '../../core/detect';
 import { editSong } from '../../core/song';
 import { detectUnavailable, listenToTake, type Heard } from '../../state/detect';
@@ -76,7 +77,7 @@ export function DetectPanel({ song, change, disabled }: { song: Parameters<typeo
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>{`Heard in ${heard.take.name}`}</Text>
           <Result
             what="Key"
-            guess={guessed(heard.key) ? { value: heard.key.key, lines: [sureLine(heard.key.sure), ...(heard.key.alsoCouldBe ? [`Could also be ${heard.key.alsoCouldBe}.`] : [])] } : null}
+            guess={guessed(heard.key) ? { value: prettyAccidentals(heard.key.key), lines: [sureLine(heard.key.sure), ...(heard.key.alsoCouldBe ? [`Could also be ${prettyAccidentals(heard.key.alsoCouldBe)}.`] : [])] } : null}
             reason={guessed(heard.key) ? '' : heard.key.reason}
             used={guessed(heard.key) && song.key === heard.key.key}
             onUse={() => guessed(heard.key) && use({ key: heard.key.key })}

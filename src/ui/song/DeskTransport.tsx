@@ -2,6 +2,7 @@ import type { SFSymbol } from 'expo-symbols';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { prettyAccidentals } from '../../core/chords';
 import { isCover } from '../../core/cover';
 import { UNTITLED } from '../../core/song';
 import { songColorOf } from '../../core/songColor';
@@ -9,13 +10,13 @@ import { barBeat, formatTenths } from '../../core/timeline';
 import { signatureLabel } from '../../core/timeSignature';
 import type { Section, Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
-import { Icon, Stepper, tap } from '../kit';
+import { Icon, tap } from '../kit';
 import { MoreMenu, type MenuItem } from '../MoreMenu';
 import { openSpotlight } from '../Spotlight';
 import { songTileColor } from '../SongTile';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { ABButton, HearingReference } from './ComparePanel';
-import { backToStart, canStepPlayhead, songIsPlaying, stepPlayheadBy } from './LayerTransport';
+import { backToStart, LoopChip, PlayheadSteps, songIsPlaying } from './LayerTransport';
 import { MixMeter } from './LayerMeters';
 import { Meter } from './TakesPane';
 
@@ -239,7 +240,7 @@ export function DeskToolbar({
               <Readout value={signatureLabel(song)} caption="Time" />
             </>
           ) : null}
-          {song.key.trim() ? <Readout value={song.key.trim()} caption="Key" /> : null}
+          {song.key.trim() ? <Readout value={prettyAccidentals(song.key.trim())} caption="Key" /> : null}
         </View>
         <ABButton song={song} transport={transport} />
       </View>
@@ -276,8 +277,6 @@ export function DeskStatus({ song, transport, view, armedName, loop, onEndLoop }
   const c = useColors();
   const running = transport.mode !== 'stopped';
   const recording = transport.mode === 'recording';
-  const steps = view === 'layers' && !!song.bpm && canStepPlayhead(transport);
-  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => stepPlayheadBy(transport, song, direction, unit);
   return (
     <View style={{ minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border }}>
       <View style={{ flex: 1, gap: space.xs, justifyContent: 'center' }}>
@@ -303,29 +302,8 @@ export function DeskStatus({ song, transport, view, armedName, loop, onEndLoop }
           </View>
         ) : null}
       </View>
-      {loop && view === 'layers' ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Looping ${loop.name}. Tap to stop looping.`}
-          onPress={onEndLoop}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accentSoft }}
-        >
-          <Icon name="repeat" color={c.accent} size={12} fallback="↻" />
-          <Text style={{ color: c.accent, fontSize: size.tiny, fontWeight: weight.medium }}>Looping {loop.name}</Text>
-          <Icon name="xmark" color={c.inkFaint} size={10} fallback="×" />
-        </Pressable>
-      ) : null}
-      {steps ? (
-        <Stepper
-          compact
-          buttons={[
-            { title: '«', label: 'Playhead back a bar', onPress: () => stepBy(-1, 'bar') },
-            { title: '‹', label: 'Playhead back a beat', onPress: () => stepBy(-1, 'beat') },
-            { title: '›', label: 'Playhead forward a beat', onPress: () => stepBy(1, 'beat') },
-            { title: '»', label: 'Playhead forward a bar', onPress: () => stepBy(1, 'bar') },
-          ]}
-        />
-      ) : null}
+      {loop && view === 'layers' ? <LoopChip loop={loop} onEnd={onEndLoop} /> : null}
+      {view === 'layers' ? <PlayheadSteps song={song} transport={transport} /> : null}
     </View>
   );
 }

@@ -119,6 +119,11 @@ export interface NativeWord {
   length: number;
 }
 
+export interface AirPlayReport {
+  airplay: boolean;
+  name: string;
+}
+
 export interface RouteReport {
   output: 'speaker' | 'wired' | 'bluetooth' | 'other';
   inputLatency: number;
@@ -285,6 +290,10 @@ export interface SongAudioNative {
   duration(path: string): Promise<number>;
   peaks(path: string, bucket: number): Promise<number[]>;
   route(): RouteReport;
+  /** Whether the sound goes to an AirPlay speaker now, and the name iOS gives it (src/core/output.ts `airPlayLabel`). */
+  airPlay(): AirPlayReport;
+  /** The output changed (an AirPlay speaker connecting or going away, headphones in or out). */
+  addListener(event: 'onRoute', listener: (e: AirPlayReport) => void): { remove(): void };
   addListener(event: 'onLevel', listener: (e: { level: number }) => void): { remove(): void };
   /** While recording several inputs: each input's loudest sample since the last report, 0 to 1, in the order of `StartedRecording.inputs`. */
   addListener(event: 'onInputLevels', listener: (e: { levels: number[] }) => void): { remove(): void };
