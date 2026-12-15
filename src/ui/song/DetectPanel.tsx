@@ -6,18 +6,17 @@ import { editSong } from '../../core/song';
 import { detectUnavailable, listenToTake, type Heard } from '../../state/detect';
 import { useApp } from '../../state/AppState';
 import type { Change } from '../../state/useSong';
-import { Button, Card, Chips } from '../kit';
+import { Button, Card } from '../kit';
+import { DetectTakePicker } from './DetectTakePicker';
 import { size, space, useColors, weight } from '../theme';
 
 /**
  * Working out the key and the tempo from a take, in Song details. The take is picked once (the newest,
- * or one of the latest few) by `DetectTakes`; `DetectKey` sits under the Key field and `DetectTempo`
+ * or any of them, from a list) by `DetectTakes`; `DetectKey` sits under the Key field and `DetectTempo`
  * under the Tempo field, each with its own button and its own Use button. Both read the same listen:
  * tapping the second button for the same take shows what the first already heard instead of listening
  * again. It never changes the song by itself (src/core/detect.ts, src/state/detect.ts).
  */
-const PICKABLE = 4;
-
 type What = 'key' | 'tempo';
 
 export function useDetect(song: Parameters<typeof detectableTakes>[0] & Parameters<typeof editSong>[0], change: Change, disabled: boolean) {
@@ -63,25 +62,14 @@ export function useDetect(song: Parameters<typeof detectableTakes>[0] & Paramete
 
 export type Detect = ReturnType<typeof useDetect>;
 
-/** The take to listen to: a row of the latest few when there is more than one, else why there is none. */
+/** The take to listen to: a row naming it, which opens a list of every take, when there is more than one, else why there is none. */
 export function DetectTakes({ detect }: { detect: Detect }) {
   const c = useColors();
   const { takes, take, busy, unavailable } = detect;
   if (unavailable) return <Text style={{ color: c.inkFaint, fontSize: size.small }}>{unavailable}</Text>;
   if (!take) return <Text style={{ color: c.inkFaint, fontSize: size.small }}>Record a take first, then it can work out the key and tempo.</Text>;
   if (takes.length < 2) return null;
-  return (
-    <View style={{ gap: space.xs }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Listen to</Text>
-      <Chips
-        options={takes.slice(0, PICKABLE).map((t) => ({ value: t.id, title: t.name }))}
-        value={take.id}
-        onPick={detect.pick}
-        label={(t) => `Listen to ${t}`}
-        disabled={!!busy}
-      />
-    </View>
-  );
+  return <DetectTakePicker takes={takes} value={take.id} onPick={detect.pick} disabled={!!busy} />;
 }
 
 /** "Work out key", and what it heard, to go under the Key field. */
