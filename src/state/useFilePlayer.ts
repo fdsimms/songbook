@@ -10,6 +10,7 @@ import { useApp } from './AppState';
 import { carryOn, takeBack } from './carried';
 import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, updateNowPlaying, type NowPlayingSource, type PlaybackControls } from './nowPlaying';
+import { playsOnAfter } from './output';
 import { startOne, startSong, type OneRecording } from './playback';
 
 /** One recording, or one song's mix, to play outside a song screen. */
@@ -190,10 +191,14 @@ export function useFilePlayer(
   }, [engine, owner, playingKey, stop]);
 
   // A call, Siri or headphones unplugged stops the engine: held paused, to go on from the lock screen.
+  // A speaker that was picked or plugged in plays it on from where it stopped (src/core/output.ts).
   useEffect(() => {
     if (!engine) return;
-    const sub = engine.addListener('onStopped', () => {
-      if (playing.current) void controls.current.pause();
+    const sub = engine.addListener('onStopped', (e) => {
+      const file = playing.current;
+      if (!file) return;
+      if (playsOnAfter(e)) void api.current.start(file, placeOf(whatOf(file), engine.position()));
+      else void controls.current.pause();
     });
     return () => sub.remove();
   }, [engine]);

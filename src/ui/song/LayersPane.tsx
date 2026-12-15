@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTextScale } from '../AppFont';
 import { useIsFocused } from 'expo-router';
-import { PanResponder, Pressable, ScrollView, Text, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addSection, newSection } from '../../core/loop';
+import { addSection, mixLoop, newSection } from '../../core/loop';
+import { narrowTracks, sheetPlacement, tracksChrome } from '../../core/layout';
 import { newDrumTrack } from '../../core/drums';
+import { keysName } from '../../core/noteEntry';
+import { newNoteTrack } from '../../core/noteTrack';
 import { DrumBeats } from './DrumBeats';
+import { NoteEntry } from './NoteEntry';
 import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
 import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
@@ -31,6 +35,8 @@ import type { SFSymbol } from 'expo-symbols';
 import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TrackPanel } from './TrackPanel';
+import { Disclosure, PanelDock } from './PanelDock';
+import { MoreMenu } from '../MoreMenu';
 import { NotesLaneHeader, NotesLaneRow, showsNotes } from './NotesLane';
 import { DuckLane } from './Duck';
 import { GroupLane } from './Groups';
@@ -71,7 +77,7 @@ type Selection =
 
 /** The track names' column on a phone at the default text size; it grows with the text (`useTextScale`), so a name fits as it does there. */
 const HEADER_W = 168;
-/** The same column in narrow mode (`Settings.narrowTracks`): the color bar, a short name, mute, solo and record. */
+/** The same column in narrow mode (`Settings.trackWidth`): the color bar, a short name, mute, solo and record. */
 const NARROW_HEADER_W = 88;
 const ROW_H = 72;
 const RULER_H = 28;
@@ -121,7 +127,16 @@ export function LayersPane({
   const levels = useDuckLevels(song, storage);
   const [selection, setSelection] = useState<Selection>(null);
   const [loopId, setLoopId] = useState<string | null>(null);
+  // Loop on the toolbar: the whole mix goes round (`mixLoop`), instead of one section.
+  const [loopingMix, setLoopingMix] = useState(false);
   const [viewW, setViewW] = useState(300);
+  // The pane's own size and the window's decide where a panel sits (`sheetPlacement`); the track controls' width follows the window until chosen.
+  const [pane, setPane] = useState({ width: 0, height: 0 });
+  const win = useWindowDimensions();
+  const dock = sheetPlacement(win, pane);
+  const narrow = narrowTracks(settings.trackWidth, win.width, win.height);
+  const chrome = tracksChrome(win.width, win.height);
+  const page = useRef<ScrollViewInstance>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   // Drags inside the page and the timeline that go the way they scroll hold them still (ScrollHold.tsx).
   const [pageHeld, setPageHeld] = useState(false);
@@ -135,6 +150,21 @@ export function LayersPane({
   // The track whose recordings to comp from are shown under it (src/ui/song/TakeLanes.tsx).
   const [lanesOpen, setLanesOpen] = useState<string | null>(null);
 
+  function addDrums() {
+    const track = newDrumTrack(song, new Date());
+    change((s) => addTrack(s, track, new Date()), { now: true });
+    setSelection({ kind: 'track', id: track.id });
+  }
+  // The note track whose notes are being entered (src/ui/song/NoteEntry.tsx).
+  const [noteEntry, setNoteEntry] = useState<string | null>(null);
+  function addKeys() {
+    const track = newNoteTrack(keysName(song), new Date());
+    change((s) => addTrack(s, track, new Date()), { now: true });
+    setSelection({ kind: 'track', id: track.id });
+    setNoteEntry(track.id);
+  }
+  const toggleNarrow = () => void updateSettings({ trackWidth: narrow ? 'wide' : 'narrow' });
+
   const recording = transport.mode === 'recording';
   const running = transport.mode !== 'stopped';
   // The song itself playing (not a take on its own or the click), for an EQ's spectrum.
@@ -143,7 +173,7 @@ export function LayersPane({
   const shownEnd = Math.max(end, recording ? transport.position : 0);
   const width = Math.max(viewW, (shownEnd + 30) * pps);
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
-  const loopSection = song.sections.find((s) => s.id === loopId) ?? null;
+  const loopSection = loopingMix ? mixLoop(song) : song.sections.find((s) => s.id === loopId) ?? null;
   // Play and Stop for a plugin's controls sheet and the Notes editor; from a moment given, the section looped is let go.
   const playback = { play: (from?: number) => void (running || transport.playSong(from, from === undefined ? loopSection : null)), stop: () => void transport.stop() };
 
@@ -343,10 +373,104 @@ export function LayersPane({
     { track: null, index: song.tracks.length, member: false },
   ];
 
+  const hasPanel = selection ? (selection.kind === 'clip' ? !!selectedClip : selection.kind === 'track' ? !!selectedTrack : selection.kind === 'section' ? !!selectedSection : true) : false;
+  // With a panel open the timeline is shorter, so the selected clip's, track's or mix row's lane scrolls up to the top of it.
+  const rowsTop = useRef(0);
+  const selectedKey = selection ? `${selection.kind}:${'id' in selection ? selection.id : ''}` : '';
+  useEffect(() => {
+    if (!selection || selection.kind === 'section' || selection.kind === 'merge') return;
+    const mixRow = ['songReverb', 'songEcho', 'wholeMix', 'compare', 'mixVersions', 'mixCheck'].indexOf(selection.kind);
+    const trackId = selection.kind === 'clip' ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selection.id))?.id : selection.kind === 'track' ? selection.id : null;
+    const lane = mixRow >= 0 ? lanes.length + mixRow * (SONG_REVERB_H / ROW_H) : lanes.findIndex((l) => l.track?.id === trackId);
+    if (lane < 0) return;
+    page.current?.scrollTo({ y: Math.max(0, rowsTop.current + RULER_H + SECTION_H + lane * ROW_H - ROW_H / 2), animated: true });
+  }, [selectedKey]);
+
+  // The panel for what's selected, kept under the timeline in `PanelDock` so the timeline stays in view.
+  const panel = (
+    <>
+          {selectedClip ? (
+            <ClipPanel song={song} storage={storage} clip={selectedClip} change={change} position={transport.position} onDone={() => setSelection(null)} disabled={running} />
+          ) : selectedTrack ? (
+            <View style={{ gap: space.md }}>
+            {selectedTrack.drums ? (
+              <DrumBeats
+                song={song}
+                track={selectedTrack}
+                color={trackColors[song.tracks.indexOf(selectedTrack) % trackColors.length]}
+                change={change}
+                transport={transport}
+                disabled={running}
+              />
+            ) : null}
+            {selectedTrack.notes ? <NoteVoice song={song} track={selectedTrack} change={change} disabled={running} onEdit={() => setNoteEntry(selectedTrack.id)} /> : null}
+            <TrackPanel
+              key={selectedTrack.id}
+              song={song}
+              storage={storage}
+              track={selectedTrack}
+              songKey={song.key}
+              bpm={song.bpm}
+              beatsPerBar={song.beatsPerBar}
+              change={change}
+              onDone={() => setSelection(null)}
+              onMerge={song.tracks.length > 1 ? () => setSelection({ kind: 'merge', id: selectedTrack.id }) : undefined}
+              disabled={running}
+              playing={songPlaying}
+              position={transport.position}
+              lineKind={lineKind}
+              onLineKind={setLineKind}
+              point={point}
+              onPoint={setPoint}
+              playback={playback}
+              view={settings.trackPanel}
+              onView={(trackPanel) => void updateSettings({ trackPanel })}
+            />
+            </View>
+          ) : selection?.kind === 'songReverb' ? (
+            <SongReverbPanel song={song} change={change} onDone={() => setSelection(null)} />
+          ) : selection?.kind === 'songEcho' ? (
+            <SongEchoPanel song={song} change={change} onDone={() => setSelection(null)} />
+          ) : selection?.kind === 'wholeMix' ? (
+            <WholeMixPanel song={song} change={change} mono={transport.mono} onMono={transport.setMono} playing={songPlaying} onDone={() => setSelection(null)} />
+          ) : selection?.kind === 'compare' ? (
+            <ComparePanel song={song} storage={storage} change={change} transport={transport} playing={songPlaying} disabled={recording} onDone={() => setSelection(null)} />
+          ) : selection?.kind === 'mixVersions' ? (
+            <MixVersionsPanel song={song} change={change} disabled={recording} onDone={() => setSelection(null)} />
+          ) : selection?.kind === 'mixCheck' ? (
+            <MixCheckPanel song={song} storage={storage} settings={settings} disabled={running} onFix={applyMixFix} onDone={() => setSelection(null)} />
+          ) : selection?.kind === 'merge' ? (
+            <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
+          ) : selectedSection ? (
+            <SectionPanel
+              song={song}
+              section={selectedSection}
+              change={change}
+              position={transport.position}
+              looping={loopId === selectedSection.id}
+              onLoop={(on) => {
+                setLoopId(on ? selectedSection.id : null);
+                if (on) setLoopingMix(false);
+              }}
+              onDone={() => setSelection(null)}
+              disabled={running}
+              punchTrack={armedTrack ? armedTrack.name : null}
+              onPunch={() => {
+                if (!armedTrack) return;
+                recordFrom.current = selectedSection.start;
+                setSelection(null);
+                void transport.recordPunch(armedTrack.id, { start: selectedSection.start, end: selectedSection.end });
+              }}
+            />
+          ) : null}
+    </>
+  );
+
   return (
     <ScrollHoldContext.Provider value={holds}>
-    <View style={{ flex: 1 }}>
-      <ScrollView onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!pageHeld} contentContainerStyle={{ paddingBottom: space.lg }}>
+    <View style={{ flex: 1 }} onLayout={(e) => setPane(e.nativeEvent.layout)}>
+      <View style={{ flex: 1, flexDirection: dock.edge === 'right' && hasPanel ? 'row' : 'column' }}>
+      <ScrollView ref={page} style={{ flex: 1 }} onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!pageHeld} contentContainerStyle={{ paddingBottom: space.lg }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm }}>
           {selectedClip ? (
             <ClipStrip
@@ -365,19 +489,16 @@ export function LayersPane({
               disabled={running}
               onPress={() => change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true })}
             />
-            {song.tracks.some((t) => t.drums) ? null : (
+            {song.tracks.some((t) => t.drums) || chrome.oneRowToolbar ? null : (
               <Button
                 title="Add drums"
                 icon="square.grid.3x3.fill"
                 small
                 disabled={running}
-                onPress={() => {
-                  const track = newDrumTrack(song, new Date());
-                  change((s) => addTrack(s, track, new Date()), { now: true });
-                  setSelection({ kind: 'track', id: track.id });
-                }}
+                onPress={addDrums}
               />
             )}
+            {chrome.oneRowToolbar ? null : <Button title="Add keys" icon="pianokeys" small disabled={running} onPress={addKeys} />}
             {song.bpm ? (
               <Button
                 title="Snap"
@@ -388,15 +509,39 @@ export function LayersPane({
                 onPress={() => void updateSettings({ snapToGrid: !settings.snapToGrid })}
               />
             ) : null}
-            <Button title="Share" icon="square.and.arrow.up" small disabled={song.tracks.length === 0} onPress={() => setSharing((s) => !s)} />
             <Button
-              title={settings.narrowTracks ? 'Wide' : 'Narrow'}
-              icon={settings.narrowTracks ? 'arrow.left.and.right' : 'arrow.right.to.line'}
+              title="Loop"
+              icon="repeat"
               small
-              accessibilityLabel={settings.narrowTracks ? 'Show the full track controls' : 'Narrow the track controls to give the timeline more room'}
-              onPress={() => void updateSettings({ narrowTracks: !settings.narrowTracks })}
+              kind={loopingMix ? 'primary' : 'secondary'}
+              disabled={running || (!loopingMix && !mixLoop(song))}
+              accessibilityLabel={loopingMix ? 'Looping the mix. Turn it off.' : 'Play the whole mix on a loop'}
+              onPress={() => {
+                setLoopingMix(!loopingMix);
+                setLoopId(null);
+              }}
             />
-            <AirPlayButton disabled={recording} />
+            <Button title="Share" icon="square.and.arrow.up" small disabled={song.tracks.length === 0} onPress={() => setSharing((s) => !s)} />
+            {chrome.oneRowToolbar ? (
+              <MoreMenu
+                label="More track controls"
+                diameter={34}
+                items={[
+                  ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
+                  { title: 'Add keys', disabled: running, onPress: addKeys },
+                  { title: narrow ? 'Show the full track controls' : 'Narrow the track controls', onPress: toggleNarrow },
+                ]}
+              />
+            ) : (
+              <Button
+                title={narrow ? 'Wide' : 'Narrow'}
+                icon={narrow ? 'arrow.left.and.right' : 'arrow.right.to.line'}
+                small
+                accessibilityLabel={narrow ? 'Show the full track controls' : 'Narrow the track controls to give the timeline more room'}
+                onPress={toggleNarrow}
+              />
+            )}
+            <AirPlayButton disabled={recording} iconOnly={chrome.oneRowToolbar} />
           </View>
           )}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -416,9 +561,9 @@ export function LayersPane({
             <SharePanel song={song} storage={storage} settings={settings} updateSettings={updateSettings} disabled={running} onClose={() => setSharing(false)} />
           </View>
         ) : null}
-        <View style={{ flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
+        <View onLayout={(e) => (rowsTop.current = e.nativeEvent.layout.y)} style={{ flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
           {/* Track names and their buttons, beside the scrolling timeline. */}
-          <View style={{ width: Math.round((settings.narrowTracks ? NARROW_HEADER_W : HEADER_W) * textScale), borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
+          <View style={{ width: Math.round((narrow ? NARROW_HEADER_W : HEADER_W) * textScale), borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
             <View style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border }} />
             <Pressable
               accessibilityRole="button"
@@ -436,7 +581,7 @@ export function LayersPane({
                 <TrackHeader
                   track={track}
                   member={member}
-                  narrow={settings.narrowTracks}
+                  narrow={narrow}
                   lanes={lanesOf(song, track).length}
                   lanesOpen={lanesOpen === track.id}
                   onLanes={() => setLanesOpen(lanesOpen === track.id ? null : track.id)}
@@ -595,78 +740,8 @@ export function LayersPane({
           </View>
         ) : null}
 
-        <View style={{ padding: space.lg }}>
-          {selectedClip ? (
-            <ClipPanel song={song} storage={storage} clip={selectedClip} change={change} position={transport.position} onDone={() => setSelection(null)} disabled={running} />
-          ) : selectedTrack ? (
-            <View style={{ gap: space.md }}>
-            {selectedTrack.drums ? (
-              <DrumBeats
-                song={song}
-                track={selectedTrack}
-                color={trackColors[song.tracks.indexOf(selectedTrack) % trackColors.length]}
-                change={change}
-                transport={transport}
-                disabled={running}
-              />
-            ) : null}
-            {selectedTrack.notes ? <NoteVoice song={song} track={selectedTrack} change={change} disabled={running} /> : null}
-            <TrackPanel
-              key={selectedTrack.id}
-              song={song}
-              storage={storage}
-              track={selectedTrack}
-              songKey={song.key}
-              bpm={song.bpm}
-              beatsPerBar={song.beatsPerBar}
-              change={change}
-              onDone={() => setSelection(null)}
-              onMerge={song.tracks.length > 1 ? () => setSelection({ kind: 'merge', id: selectedTrack.id }) : undefined}
-              disabled={running}
-              playing={songPlaying}
-              position={transport.position}
-              lineKind={lineKind}
-              onLineKind={setLineKind}
-              point={point}
-              onPoint={setPoint}
-              playback={playback}
-              view={settings.trackPanel}
-              onView={(trackPanel) => void updateSettings({ trackPanel })}
-            />
-            </View>
-          ) : selection?.kind === 'songReverb' ? (
-            <SongReverbPanel song={song} change={change} onDone={() => setSelection(null)} />
-          ) : selection?.kind === 'songEcho' ? (
-            <SongEchoPanel song={song} change={change} onDone={() => setSelection(null)} />
-          ) : selection?.kind === 'wholeMix' ? (
-            <WholeMixPanel song={song} change={change} mono={transport.mono} onMono={transport.setMono} playing={songPlaying} onDone={() => setSelection(null)} />
-          ) : selection?.kind === 'compare' ? (
-            <ComparePanel song={song} storage={storage} change={change} transport={transport} playing={songPlaying} disabled={recording} onDone={() => setSelection(null)} />
-          ) : selection?.kind === 'mixVersions' ? (
-            <MixVersionsPanel song={song} change={change} disabled={recording} onDone={() => setSelection(null)} />
-          ) : selection?.kind === 'mixCheck' ? (
-            <MixCheckPanel song={song} storage={storage} settings={settings} disabled={running} onFix={applyMixFix} onDone={() => setSelection(null)} />
-          ) : selection?.kind === 'merge' ? (
-            <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
-          ) : selectedSection ? (
-            <SectionPanel
-              song={song}
-              section={selectedSection}
-              change={change}
-              position={transport.position}
-              looping={loopId === selectedSection.id}
-              onLoop={(on) => setLoopId(on ? selectedSection.id : null)}
-              onDone={() => setSelection(null)}
-              disabled={running}
-              punchTrack={armedTrack ? armedTrack.name : null}
-              onPunch={() => {
-                if (!armedTrack) return;
-                recordFrom.current = selectedSection.start;
-                setSelection(null);
-                void transport.recordPunch(armedTrack.id, { start: selectedSection.start, end: selectedSection.end });
-              }}
-            />
-          ) : song.tracks.length > 0 ? (
+        {!hasPanel && song.tracks.length > 0 ? (
+          <View style={{ padding: space.lg }}>
             <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center', justifyContent: 'center', paddingVertical: space.md }}>
               <Icon name="hand.tap" color={c.inkFaint} size={14} fallback="i" />
               <Text style={{ color: c.inkFaint, fontSize: size.small, flexShrink: 1 }}>
@@ -675,9 +750,15 @@ export function LayersPane({
                   : "Hold a clip to pick it up and move it, or tap it to trim, fade, split or copy it. Tap a track's name for its effects."}
               </Text>
             </View>
-          ) : null}
-        </View>
+          </View>
+        ) : null}
       </ScrollView>
+      {hasPanel ? (
+        <PanelDock key={selectedKey} edge={dock.edge} extent={dock.size} onClose={() => setSelection(null)}>
+          {panel}
+        </PanelDock>
+      ) : null}
+      </View>
 
       <LayerTransport
         song={song}
@@ -685,12 +766,16 @@ export function LayersPane({
         bottom={insets.bottom}
         armedName={armedTrack ? armedTrack.name : 'a new track'}
         loop={loopSection}
-        onEndLoop={() => setLoopId(null)}
+        onEndLoop={() => {
+          setLoopId(null);
+          setLoopingMix(false);
+        }}
         onBackToStart={scrollToStart}
         metronome={settings.metronome}
         onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
         onRecord={startRecording}
       />
+      {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} /> : null}
     </View>
     </ScrollHoldContext.Provider>
   );
@@ -1249,66 +1334,68 @@ function ClipPanel({ song, storage, clip, change, position, onDone, disabled }: 
       <PanelHeader kind="Clip" title={take.name} onClose={onDone} />
       <PassPicker song={song} clip={clip} change={change} disabled={disabled} />
       <ClipVolume clip={clip} set={set} disabled={disabled} />
-      <NudgeRow
-        disabled={disabled}
-        label="Starts at"
-        value={formatTenths(clip.start) + ` (${clip.start.toFixed(2)} s)`}
-        buttons={[
-          { title: '−0.1 s', label: 'Move earlier by a tenth of a second', onPress: () => set(moveClip(clip, -0.1)) },
-          { title: '−0.01', label: 'Move earlier by a hundredth of a second', onPress: () => set(moveClip(clip, -0.01)) },
-          { title: '+0.01', label: 'Move later by a hundredth of a second', onPress: () => set(moveClip(clip, 0.01)) },
-          { title: '+0.1 s', label: 'Move later by a tenth of a second', onPress: () => set(moveClip(clip, 0.1)) },
-        ]}
-      />
-      <NudgeRow
-        disabled={disabled}
-        label="Front edge"
-        value={`${clip.offset.toFixed(1)} s trimmed`}
-        buttons={[
-          { title: '−1 s', label: 'Bring back a second at the front', onPress: () => set(trimStart(clip, -1)) },
-          { title: '−0.1 s', label: 'Bring back a tenth of a second at the front', onPress: () => set(trimStart(clip, -0.1)) },
-          { title: '+0.1 s', label: 'Trim a tenth of a second off the front', onPress: () => set(trimStart(clip, 0.1)) },
-          { title: '+1 s', label: 'Trim a second off the front', onPress: () => set(trimStart(clip, 1)) },
-        ]}
-      />
-      <NudgeRow
-        disabled={disabled}
-        label="Back edge"
-        value={`${Math.max(0, take.duration - clip.offset - clip.length).toFixed(1)} s trimmed`}
-        buttons={[
-          { title: '−1 s', label: 'Trim a second off the end', onPress: () => set(trimEnd(clip, take, -1)) },
-          { title: '−0.1 s', label: 'Trim a tenth of a second off the end', onPress: () => set(trimEnd(clip, take, -0.1)) },
-          { title: '+0.1 s', label: 'Bring back a tenth of a second at the end', onPress: () => set(trimEnd(clip, take, 0.1)) },
-          { title: '+1 s', label: 'Bring back a second at the end', onPress: () => set(trimEnd(clip, take, 1)) },
-        ]}
-      />
-      <NudgeRow
-        disabled={disabled}
-        label="Fade in"
-        value={fadeLabel(fadesOf(clip).fadeIn)}
-        buttons={[
-          { title: '−1 s', label: 'Fade in a second shorter', onPress: () => set(setFade(clip, 'in', fadesOf(clip).fadeIn - 1)) },
-          { title: '−0.1 s', label: 'Fade in a tenth of a second shorter', onPress: () => set(setFade(clip, 'in', fadesOf(clip).fadeIn - 0.1)) },
-          { title: '+0.1 s', label: 'Fade in a tenth of a second longer', onPress: () => set(setFade(clip, 'in', fadesOf(clip).fadeIn + 0.1)) },
-          { title: '+1 s', label: 'Fade in a second longer', onPress: () => set(setFade(clip, 'in', fadesOf(clip).fadeIn + 1)) },
-        ]}
-      />
-      <NudgeRow
-        disabled={disabled}
-        label="Fade out"
-        value={fadeLabel(fadesOf(clip).fadeOut)}
-        buttons={[
-          { title: '−1 s', label: 'Fade out a second shorter', onPress: () => set(setFade(clip, 'out', fadesOf(clip).fadeOut - 1)) },
-          { title: '−0.1 s', label: 'Fade out a tenth of a second shorter', onPress: () => set(setFade(clip, 'out', fadesOf(clip).fadeOut - 0.1)) },
-          { title: '+0.1 s', label: 'Fade out a tenth of a second longer', onPress: () => set(setFade(clip, 'out', fadesOf(clip).fadeOut + 0.1)) },
-          { title: '+1 s', label: 'Fade out a second longer', onPress: () => set(setFade(clip, 'out', fadesOf(clip).fadeOut + 1)) },
-        ]}
-      />
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         <Button title="Move to playhead" icon="arrow.right.to.line" small disabled={disabled} onPress={() => set({ ...clip, start: Math.max(0, position) })} style={{ flex: 1 }} />
       </View>
       <TightenClip song={song} clip={clip} storage={storage} change={change} disabled={disabled} />
-      <ClipMakes song={song} take={take} storage={storage} change={change} disabled={disabled} />
+      <ClipMakes song={song} clip={clip} take={take} storage={storage} change={change} disabled={disabled} />
+      <Disclosure title="Exact times">
+        <NudgeRow
+          disabled={disabled}
+          label="Starts at"
+          value={formatTenths(clip.start) + ` (${clip.start.toFixed(2)} s)`}
+          buttons={[
+            { title: '−0.1 s', label: 'Move earlier by a tenth of a second', onPress: () => set(moveClip(clip, -0.1)) },
+            { title: '−0.01', label: 'Move earlier by a hundredth of a second', onPress: () => set(moveClip(clip, -0.01)) },
+            { title: '+0.01', label: 'Move later by a hundredth of a second', onPress: () => set(moveClip(clip, 0.01)) },
+            { title: '+0.1 s', label: 'Move later by a tenth of a second', onPress: () => set(moveClip(clip, 0.1)) },
+          ]}
+        />
+        <NudgeRow
+          disabled={disabled}
+          label="Front edge"
+          value={`${clip.offset.toFixed(1)} s trimmed`}
+          buttons={[
+            { title: '−1 s', label: 'Bring back a second at the front', onPress: () => set(trimStart(clip, -1)) },
+            { title: '−0.1 s', label: 'Bring back a tenth of a second at the front', onPress: () => set(trimStart(clip, -0.1)) },
+            { title: '+0.1 s', label: 'Trim a tenth of a second off the front', onPress: () => set(trimStart(clip, 0.1)) },
+            { title: '+1 s', label: 'Trim a second off the front', onPress: () => set(trimStart(clip, 1)) },
+          ]}
+        />
+        <NudgeRow
+          disabled={disabled}
+          label="Back edge"
+          value={`${Math.max(0, take.duration - clip.offset - clip.length).toFixed(1)} s trimmed`}
+          buttons={[
+            { title: '−1 s', label: 'Trim a second off the end', onPress: () => set(trimEnd(clip, take, -1)) },
+            { title: '−0.1 s', label: 'Trim a tenth of a second off the end', onPress: () => set(trimEnd(clip, take, -0.1)) },
+            { title: '+0.1 s', label: 'Bring back a tenth of a second at the end', onPress: () => set(trimEnd(clip, take, 0.1)) },
+            { title: '+1 s', label: 'Bring back a second at the end', onPress: () => set(trimEnd(clip, take, 1)) },
+          ]}
+        />
+        <NudgeRow
+          disabled={disabled}
+          label="Fade in"
+          value={fadeLabel(fadesOf(clip).fadeIn)}
+          buttons={[
+            { title: '−1 s', label: 'Fade in a second shorter', onPress: () => set(setFade(clip, 'in', fadesOf(clip).fadeIn - 1)) },
+            { title: '−0.1 s', label: 'Fade in a tenth of a second shorter', onPress: () => set(setFade(clip, 'in', fadesOf(clip).fadeIn - 0.1)) },
+            { title: '+0.1 s', label: 'Fade in a tenth of a second longer', onPress: () => set(setFade(clip, 'in', fadesOf(clip).fadeIn + 0.1)) },
+            { title: '+1 s', label: 'Fade in a second longer', onPress: () => set(setFade(clip, 'in', fadesOf(clip).fadeIn + 1)) },
+          ]}
+        />
+        <NudgeRow
+          disabled={disabled}
+          label="Fade out"
+          value={fadeLabel(fadesOf(clip).fadeOut)}
+          buttons={[
+            { title: '−1 s', label: 'Fade out a second shorter', onPress: () => set(setFade(clip, 'out', fadesOf(clip).fadeOut - 1)) },
+            { title: '−0.1 s', label: 'Fade out a tenth of a second shorter', onPress: () => set(setFade(clip, 'out', fadesOf(clip).fadeOut - 0.1)) },
+            { title: '+0.1 s', label: 'Fade out a tenth of a second longer', onPress: () => set(setFade(clip, 'out', fadesOf(clip).fadeOut + 0.1)) },
+            { title: '+1 s', label: 'Fade out a second longer', onPress: () => set(setFade(clip, 'out', fadesOf(clip).fadeOut + 1)) },
+          ]}
+        />
+      </Disclosure>
       <Body soft style={{ fontSize: size.small, lineHeight: size.small * 1.4 }}>
         Drag the clip to move it, an edge to trim it, or a dot in its top corners to set a fade. Split, Copy and Delete are above the timeline. Close this to scroll the timeline again. Deleting a clip keeps its take in the Takes tab.
       </Body>

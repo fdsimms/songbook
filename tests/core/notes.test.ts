@@ -244,7 +244,7 @@ describe('where a note is heard', () => {
   });
 
   it('lists the takes the clips play, in the order they are heard, once each', () => {
-    const take = (id: string, drums = false) => ({ id, file: `audio/${id}.m4a`, name: id, duration: 5, recordedAt: '', starred: false, note: '', ...(drums ? { drums: true } : {}) });
+    const take = (id: string, made = false) => ({ id, file: `audio/${id}.m4a`, name: id, duration: 5, recordedAt: '', starred: false, note: '', ...(made ? { made: true } : {}) });
     const song = { takes: [take('a'), take('b'), take('d', true)] };
     const t = { clips: [...track.clips, { id: 'c3', takeId: 'a', start: 20, offset: 0, length: 1 }, { id: 'c4', takeId: 'd', start: 1, offset: 0, length: 1 }].reverse() };
     expect(notesTakes(song as never, t).map((x) => x.id)).toEqual(['a', 'b']);

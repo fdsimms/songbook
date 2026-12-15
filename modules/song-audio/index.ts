@@ -8,6 +8,7 @@ import type { NativePlugin, PluginInfo } from '../../src/core/plugins';
 import type { NativeSongReverb } from '../../src/core/songReverb';
 import type { NativeWholeMix } from '../../src/core/wholeMix';
 import type { NowPlayingInfo } from '../../src/core/nowPlaying';
+import type { OutputChange } from '../../src/core/output';
 
 /** modules/song-audio/ios/SongAudioModule.swift. Null where it isn't built in (the web preview). */
 
@@ -77,7 +78,7 @@ export interface NativeSegment {
   gainTo?: number;
 }
 
-export type ExportFormat = 'aac' | 'lossless' | 'wav';
+export type ExportFormat = 'aac' | 'lossless' | 'wav' | 'wav24';
 
 /**
  * What `export` and `measure` render, apart from the arguments of their own (SongAudioModule.swift's
@@ -288,7 +289,7 @@ export interface SongAudioNative {
   /** While recording several inputs: each input's loudest sample since the last report, 0 to 1, in the order of `StartedRecording.inputs`. */
   addListener(event: 'onInputLevels', listener: (e: { levels: number[] }) => void): { remove(): void };
   addListener(event: 'onMeters', listener: (e: MetersEvent) => void): { remove(): void };
-  addListener(event: 'onStopped', listener: (e: { reason: StopReason }) => void): { remove(): void };
+  addListener(event: 'onStopped', listener: (e: StoppedEvent) => void): { remove(): void };
   addListener(event: 'onSamples', listener: (e: { samples: number[]; rate: number }) => void): { remove(): void };
   addListener(event: 'onSpectrum', listener: (e: { samples: number[]; rate: number }) => void): { remove(): void };
   /**
@@ -324,10 +325,14 @@ export interface MetersEvent {
 }
 
 /**
- * Why the engine stopped by itself: a call or another app took the sound, headphones came or went,
- * or the device ran out of space while recording (what was written is kept).
+ * Why the engine stopped by itself: a call or another app took the sound, the output changed (an AirPlay
+ * or Bluetooth speaker, headphones in or out), the device ran out of space while recording (what was
+ * written is kept), or an effect that needs a restart was turned on or off.
  */
 export type StopReason = 'interrupted' | 'route' | 'storage' | 'effects';
+
+/** `onStopped`: why, and for 'route', the output before and after (src/core/output.ts decides what follows). */
+export type StoppedEvent = { reason: StopReason } & OutputChange;
 
 export const SongAudio = requireOptionalNativeModule<SongAudioNative>('SongAudio');
 

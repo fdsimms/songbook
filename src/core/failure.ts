@@ -37,7 +37,7 @@ export function stoppedMessage(reason: 'interrupted' | 'route' | 'storage' | 'ef
         ? "there's no space left on this device"
         : reason === 'effects'
           ? "you turned De-esser, Saturation, Chorus, Doubler, Tremolo, Phaser or Width on or off while it was playing"
-          : 'headphones were connected or disconnected';
+          : 'the sound moved to a different speaker or headphones';
   const kept = recording ? ' What was recorded is saved.' : '';
   const next = reason === 'storage' ? ' Free up some space before recording again.' : reason === 'effects' ? ' Press play to hear the change.' : '';
   return `${recording ? 'Recording' : 'Playback'} stopped because ${why}.${kept}${next}`;

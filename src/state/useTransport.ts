@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio, type FinishedRecording, type NativeClick, type NativeMix, type NativeSegment } from '../../modules/song-audio';
 import { louderRecording } from './boost';
 import { failureText, stoppedMessage } from '../core/failure';
+import { playsOnAfter } from './output';
 import { landRecording } from '../core/comp';
 import { newId } from '../core/id';
 import { tooLoud } from '../core/levels';
@@ -28,7 +29,7 @@ import { duckLevels, useDuckLevels } from './levels';
 import { carryOn, takeBack } from './carried';
 import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, songSource, updateNowPlaying, type PlaybackControls } from './nowPlaying';
-import { keepInScraps, loadClips, setSpeedFor, soundOf as engineSound, startOne, startSong, swapDrums, type OneRecording } from './playback';
+import { keepInScraps, loadClips, setSpeedFor, soundOf as engineSound, startOne, startSong, swapMadeTakes, type OneRecording } from './playback';
 import { lateFor } from './plugins';
 import type { Storage } from './storage';
 import { noteRecording } from './recoveryNote';
@@ -863,24 +864,24 @@ export function useTransport(args: {
   // New drums on a Drums track or new sound on a note track (the beats or notes were edited, and `useDrums` or `useNoteSound` has made them) reach the engine
   // only by loading them again, so a song that is playing goes on from where it is, or from the top of
   // the loop it is going round.
-  const drumsNow = song ? song.tracks.map((t) => (t.drums || t.notes ? (t.clips[0]?.takeId ?? '-') : '')).join(',') : '';
-  const drumsWas = useRef(drumsNow);
+  const madeNow = song ? song.tracks.map((t) => (t.drums || t.notes ? (t.clips[0]?.takeId ?? '-') : '')).join(',') : '';
+  const madeWas = useRef(madeNow);
   // The song as the last render had it: what the engine was playing when the drums changed.
   const songWas = useRef(song);
   useEffect(() => {
-    const was = drumsWas.current;
-    drumsWas.current = drumsNow;
+    const was = madeWas.current;
+    madeWas.current = madeNow;
     const what = playing.current;
-    if (!engine || was === drumsNow || mode !== 'playing' || what?.kind !== 'song') return;
+    if (!engine || was === madeNow || mode !== 'playing' || what?.kind !== 'song') return;
     const { song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp } = latest.current;
     const before = songWas.current;
     // Swapped in at the next step with no gap; when the engine can't, it plays on from here instead.
     void (async () => {
-      if (s && before && (await swapDrums(engine, { song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, before, what.loop))) return;
+      if (s && before && (await swapMadeTakes(engine, { song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, before, what.loop))) return;
       if (playing.current === what && latest.current.mode === 'playing') await api.current.playSong(placeOf(what, engine.position()), what.loop);
     })();
     // Only the drums matter here, not the rest of the song.
-  }, [engine, drumsNow, mode]);
+  }, [engine, madeNow, mode]);
   useEffect(() => {
     songWas.current = song;
   });
@@ -898,6 +899,15 @@ export function useTransport(args: {
       if (latest.current.mode === 'stopped') return;
       // Read before stopping: it says whether there was a recording to save.
       const recording = latest.current.mode === 'recording';
+      // The song or a take moved to a speaker that was picked or plugged in goes on there, from where
+      // the engine stopped (as the lock screen's pause and play would, with the loop kept).
+      const what = playing.current;
+      if (engine && what && carriesOn(latest.current.mode, what) && playsOnAfter(e)) {
+        const at = placeOf(what, engine.position());
+        if (what.kind === 'take' && playingOne.current) void api.current.playOne(playingOne.current, at);
+        else if (what.kind === 'song') void api.current.playSong(at, what.loop);
+        return;
+      }
       // Said before stopping, so that a recording that then fails to save says so instead.
       setMessage(stoppedMessage(e.reason, recording));
       // The song or a take is held paused, to go on from the lock screen once the call is over.

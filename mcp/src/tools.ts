@@ -125,7 +125,7 @@ export const TOOLS: Tool[] = [
         lyrics: s.lyrics,
         sections: s.sections.map((x) => ({ name: x.name, start: x.start, end: x.end })),
         takes: s.takes
-          .filter((t) => !t.drums)
+          .filter((t) => !t.made)
           .map((t) => ({ id: t.id, name: t.name, seconds: Math.round(t.duration), recordedAt: t.recordedAt, starred: t.starred, note: t.note, reference: t.reference, marks: (t.marks ?? []).map((m) => ({ at: Math.round(m.at), text: m.text })) })),
         workOn: (s.workOn ?? []).map((w) => ({ id: w.id, text: w.text, fixed: !!w.fixedAt })),
         otherVersionsOfLines: s.alternates?.length ?? 0,
@@ -224,7 +224,7 @@ export const TOOLS: Tool[] = [
     },
     async run({ library, now }, args) {
       const base = await loadOrThrow(library, args.songId);
-      const take = base.takes.find((t) => t.id === args.takeId && !t.drums);
+      const take = base.takes.find((t) => t.id === args.takeId && !t.made);
       if (!take) throw new Error(`That song has no take with the id ${String(args.takeId)}. get_song lists its takes.`);
       const changes: Parameters<typeof editTake>[2] = {};
       if (args.name !== undefined) {

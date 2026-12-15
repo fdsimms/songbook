@@ -28,21 +28,22 @@ import { songColorOf } from '../../core/songColor';
 import { artworkAt } from '../../core/original';
 import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { SongLyricsFont } from '../AppFont';
-import { space, SongColorContext, useColors, useSongLayout } from '../theme';
+import { space, SongColorContext, useColors, useSongLayout, useTracksChrome } from '../theme';
 import { SongUndoContext } from '../song/SongUndo';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
 
 /**
- * One song: its lyrics, its takes and its layers. On a phone they're three tabs; in a wide window
- * (the Mac, an iPad) or on a phone turned sideways (`songLayout`, src/core/layout.ts) the lyrics sit on
- * the left beside the other two, so the words are in view while recording.
+ * One song: its lyrics, its takes and its layers. On a phone, upright or sideways, they're three tabs;
+ * in a roomy window (the Mac, an iPad; `songLayout`, src/core/layout.ts) the lyrics sit on the left
+ * beside the other two, so the words are in view while recording.
  */
 export function SongScreen({ id, startTab, startTake }: { id: string; startTab?: 'takes' | 'layers'; /** The take whose row opens on the Takes tab (a job's bar or Activity entry opens it). */ startTake?: string }) {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { split, slimBand } = useSongLayout();
+  const chrome = useTracksChrome();
   const { storage, settings, updateSettings, refresh } = useApp();
   const { song, missing, saveError, change, undo, redo, canUndo, canRedo, flush, reload } = useSong(id);
   const focused = useIsFocused();
@@ -163,8 +164,9 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
       />
     </>
   ) : null;
+  // The Tracks tab on a phone keeps the band folded, giving the timeline the height of the big title (src/core/layout.ts).
   const band = (tabs?: React.ReactNode) => (
-    <ColorBand slim={slimBand} folded={!split && bandFold.folded} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) ? artworkAt(song.original?.artwork, 228) : undefined} actions={actions} lockBack={locked}>
+    <ColorBand slim={slimBand} folded={!split && (bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) ? artworkAt(song.original?.artwork, 228) : undefined} actions={actions} lockBack={locked}>
       {tabs}
     </ColorBand>
   );

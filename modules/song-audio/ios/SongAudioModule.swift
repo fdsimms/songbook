@@ -1194,6 +1194,9 @@ public class SongAudioModule: Module {
   /// Until when (`Self.now()`, seconds) a configuration change is taken to be the one `activateSession`
   /// just made, before the engine started: see the observer in `OnCreate`.
   private var ownConfigUntil: Double = 0
+  /// The kind of output (`outputKind`) when the session was last activated or the route last changed, so a
+  /// route change can say what it changed from.
+  private var lastOutput: String?
   /// Whether `activateSession` last turned the iPhone microphone's stereo on, so it's turned off only then.
   private var stereoApplied = false
   /// Whether `applyInputCount` has asked for more inputs, so it is put back when none are armed any more.
@@ -1224,8 +1227,8 @@ public class SongAudioModule: Module {
     /// `onMeters` { levels: { trackId: 0...1 }, mix: 0...1, done? } about 20 times a second while the
     /// transport runs: each track's and the whole mix's loudest sample lately. `done` once when it stops.
     /// `onStopped` { reason: "interrupted" | "route" | "storage" | "effects" } when iOS stopped the transport itself,
-  /// or a recording ran out of space; call
-    /// `stop()` to collect any recording it ended.
+    /// or a recording ran out of space; call `stop()` to collect any recording it ended. A "route" one also
+    /// carries `from` and `to`, the kind of output before and after (`outputKind`), for src/core/output.ts.
     /// `onSamples` { samples, rate } about 12 times a second while the tuner is on: the latest
     /// `tunerWindow` samples of the microphone at `rate`.
     /// `onPlugin` { trackId, pluginId, reason } when a loaded track's plugin couldn't be opened (`reason`)
@@ -1247,14 +1250,22 @@ public class SongAudioModule: Module {
               AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
         self?.endByItself("interrupted")
       })
-      // A route change (headphones in or out) reconfigures the hardware and stops the engine.
+      // A route change (an AirPlay or Bluetooth speaker connecting, headphones in or out) reconfigures
+      // the hardware and stops the engine. JS decides from `from` and `to` whether playing goes on.
       self.observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: self.engine, queue: .main) { [weak self] _ in
         guard let self = self else { return }
         // A change of microphone, stereo or mode that `activateSession` made just before starting is
         // reported after the engine has started. A real change stops the engine before it's reported;
         // that one has left it running, so it was the earlier, harmless one.
         if self.engine.isRunning && Self.now() < self.ownConfigUntil { return }
-        self.endByItself("route")
+        // Unconfirmed without a device: that the session's route already names the new output when the
+        // engine reports the change (the route change is what reconfigures the engine).
+        let from = self.lastOutput
+        let to = Self.outputKind()
+        self.lastOutput = to
+        var change: [String: Any] = ["to": to]
+        if let from = from { change["from"] = from }
+        self.endByItself("route", change)
       })
       DispatchQueue.main.async { self.addRemoteCommands() }
     }
@@ -1579,7 +1590,7 @@ public class SongAudioModule: Module {
     /// written measured (`LoudnessMeter`). Uses an engine of its own, so playback isn't disturbed.
     /// `master` is the gain and limiter on the whole mix (src/core/mixdown.ts `masterPlan`). `format` is
     /// "aac" or "lossless" (ALAC, for a mix that becomes a take of its own) in an .m4a, or "wav", 32-bit
-    /// float, for stems.
+    /// float, for stems, or "wav24", 24-bit integer, for a shared mix.
     AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], segments: [SegmentRecord], master: MasterRecord, songReverb: SongReverbRecord, wholeMix: WholeMixRecord, render: RenderRecord) throws -> [String: Any] in
       try Self.exportMix(clips: clips, mix: mix, length: render.length, name: render.name, segments: segments, master: master, format: render.format, kWeights: render.kWeights, truePeak: render.truePeak, from: render.from, songReverb: songReverb, wholeMix: wholeMix)
     }
@@ -1863,6 +1874,19 @@ public class SongAudioModule: Module {
     try session.setActive(true)
     applyInput(session)
     appliedInput = choice
+    lastOutput = Self.outputKind()
+  }
+
+  /// The kind of output the sound goes to now, as src/core/output.ts names them (`OutputKind`).
+  private static func outputKind() -> String {
+    guard let port = AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType else { return "other" }
+    switch port {
+    case .builtInSpeaker, .builtInReceiver: return "speaker"
+    case .headphones, .usbAudio, .lineOut, .HDMI: return "wired"
+    case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP: return "bluetooth"
+    case .airPlay: return "airplay"
+    default: return "other"
+    }
   }
 
   /// `.allowAirPlay` is what lets iOS send a `.playAndRecord` session to an AirPlay speaker (the Layers tab's
@@ -2333,10 +2357,10 @@ public class SongAudioModule: Module {
     )
   }
 
-  private func endByItself(_ reason: String) {
+  private func endByItself(_ reason: String, _ details: [String: Any] = [:]) {
     guard running else { return }
     if let result = stopTransport() { finished = result }
-    sendEvent("onStopped", ["reason": reason])
+    sendEvent("onStopped", details.merging(["reason": reason]) { _, given in given })
   }
 
   // MARK: - The tuner
@@ -2954,7 +2978,7 @@ public class SongAudioModule: Module {
   static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double], from: Double, songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> [String: Any] {
     let folder = (NSTemporaryDirectory() as NSString).appendingPathComponent("Exports")
     try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-    let path = (folder as NSString).appendingPathComponent(format == "wav" ? "\(name).wav" : "\(name).m4a")
+    let path = (folder as NSString).appendingPathComponent(format == "wav" || format == "wav24" ? "\(name).wav" : "\(name).m4a")
     try? FileManager.default.removeItem(atPath: path)
     let settings: [String: Any]
     switch format {
@@ -2966,6 +2990,17 @@ public class SongAudioModule: Module {
         AVNumberOfChannelsKey: 2,
         AVLinearPCMBitDepthKey: 32,
         AVLinearPCMIsFloatKey: true,
+        AVLinearPCMIsBigEndianKey: false,
+        AVLinearPCMIsNonInterleaved: false,
+      ]
+    case "wav24":
+      // A shared mix: 24-bit integer, which distributors and mastering services take (32-bit float often isn't).
+      settings = [
+        AVFormatIDKey: kAudioFormatLinearPCM,
+        AVSampleRateKey: exportRate,
+        AVNumberOfChannelsKey: 2,
+        AVLinearPCMBitDepthKey: 24,
+        AVLinearPCMIsFloatKey: false,
         AVLinearPCMIsBigEndianKey: false,
         AVLinearPCMIsNonInterleaved: false,
       ]
