@@ -5,7 +5,7 @@ import AVFoundation
 /// (`deEssSettings`, through `nativeEffects`), and `DeEsserKernel.process` runs src/core/deess.ts `deEss`
 /// step for step, which is where it's tested. Change one, change the other.
 ///
-/// Made with `OwnUnits.make` (`AVAudioUnit.instantiate`), not `AVAudioUnitEffect(audioComponentDescription:)`:
+/// Made with `OwnUnits.make` (`AVAudioUnit.instantiate`, ahead of time), not `AVAudioUnitEffect(audioComponentDescription:)`:
 /// with the latter a track with the de-esser on played nothing on a device.
 final class DeEsserUnit: AUAudioUnit {
   static let componentDescription = AudioComponentDescription(
@@ -16,12 +16,12 @@ final class DeEsserUnit: AUAudioUnit {
     componentFlagsMask: 0
   )
 
-  private static let registered: Void = {
+  static let registered: Void = {
     AUAudioUnit.registerSubclass(DeEsserUnit.self, as: componentDescription, name: "Tinpan: De-esser", version: 1)
   }()
 
   /// A new de-esser, off, to attach to an engine.
-  static func make() -> AVAudioUnitEffect {
+  static func make() -> AVAudioUnit {
     _ = registered
     return OwnUnits.make(componentDescription)
   }
@@ -115,44 +115,103 @@ final class DeEsserUnit: AUAudioUnit {
 }
 
 /// Makes the app's own Audio Units (the de-esser, saturation and width) the way Apple documents for a
-/// registered subclass, `AVAudioUnit.instantiate`, and waits for it. They were made with
-/// `AVAudioUnitEffect(audioComponentDescription:)` before, and on a device a track with any of them
-/// turned on went silent, so that shortcut is the likely cause. The wait runs the main run loop when on
-/// the main thread, since the completion may come back there, and gives up after half a second, when
-/// it falls back to the old way.
+/// registered subclass, `AVAudioUnit.instantiate`. That call is asynchronous, and its completion can
+/// need the main queue. A track is built on the main queue (`load` runs there), which is serial, so
+/// waiting for the completion there can't succeed until the build returns: every unit timed out after
+/// half a second (a song took many seconds to open) and was replaced by one made with
+/// `AVAudioUnitEffect(audioComponentDescription:)`, which on a device plays nothing.
+///
+/// So the units are made ahead of time, off the main queue, where waiting is safe: `prepare` fills a
+/// stock for the tracks about to be built and calls back on the main queue, and `make` only takes one
+/// from it. `make` waits itself only when it isn't on the main thread (an export), and falls back to the
+/// old way, saying so in the log, only when it has no choice.
 enum OwnUnits {
-  private final class Result {
-    let lock = NSLock()
-    var unit: AVAudioUnit?
-    var done = false
-    let semaphore = DispatchSemaphore(value: 0)
+  private static let lock = NSLock()
+  private static var stock: [UInt32: [AVAudioUnit]] = [:]
+  private static let queue = DispatchQueue(label: "tinpan.own-units")
+
+  /// Which units each track needs, and how many the whole mix and Hear in mono need beyond that.
+  private static let perTrack: [AudioComponentDescription] = [DeEsserUnit.componentDescription, WidthUnit.componentDescription, SaturationUnit.componentDescription]
+  private static let spare: [(AudioComponentDescription, Int)] = [(WidthUnit.componentDescription, 2), (SaturationUnit.componentDescription, 1)]
+
+  private static func label(_ d: AudioComponentDescription) -> String {
+    String(decoding: [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: d.componentSubType >> UInt32($0)) }, as: UTF8.self)
   }
 
-  static func make(_ description: AudioComponentDescription) -> AVAudioUnitEffect {
-    let result = Result()
-    AVAudioUnit.instantiate(with: description, options: []) { unit, _ in
-      result.lock.lock()
-      result.unit = unit
-      result.done = true
-      result.lock.unlock()
-      result.semaphore.signal()
+  /// One unit, made here and waited for. Never call it on the main queue.
+  private static func instantiate(_ description: AudioComponentDescription) -> AVAudioUnit? {
+    let semaphore = DispatchSemaphore(value: 0)
+    let lock = NSLock()
+    var made: AVAudioUnit?
+    var failure: Error?
+    AVAudioUnit.instantiate(with: description, options: []) { unit, error in
+      lock.lock()
+      made = unit
+      failure = error
+      lock.unlock()
+      semaphore.signal()
     }
-    let deadline = Date(timeIntervalSinceNow: 0.5)
-    if Thread.isMainThread {
-      while Date() < deadline {
-        result.lock.lock()
-        let finished = result.done
-        result.lock.unlock()
-        if finished { break }
-        RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.005))
+    if semaphore.wait(timeout: .now() + 5) == .timedOut {
+      NSLog("Tinpan: an Audio Unit (%@) was not made within 5 seconds", label(description))
+      return nil
+    }
+    lock.lock()
+    defer { lock.unlock() }
+    if made == nil { NSLog("Tinpan: an Audio Unit (%@) could not be made: %@", label(description), String(describing: failure)) }
+    return made
+  }
+
+  private static func count(_ description: AudioComponentDescription) -> Int {
+    lock.lock()
+    defer { lock.unlock() }
+    return stock[description.componentSubType]?.count ?? 0
+  }
+
+  private static func take(_ description: AudioComponentDescription) -> AVAudioUnit? {
+    lock.lock()
+    defer { lock.unlock() }
+    guard var units = stock[description.componentSubType], !units.isEmpty else { return nil }
+    let unit = units.removeLast()
+    stock[description.componentSubType] = units
+    return unit
+  }
+
+  /// Makes sure the stock holds what `tracks` tracks, the whole mix and Hear in mono will take, then
+  /// calls `done` on the main queue (at once, when it already does). Call it on the main queue.
+  static func prepare(tracks: Int, then done: @escaping () -> Void) {
+    _ = DeEsserUnit.registered
+    _ = WidthUnit.registered
+    _ = SaturationUnit.registered
+    var needed: [(AudioComponentDescription, Int)] = []
+    for d in perTrack { needed.append((d, tracks)) }
+    for (d, extra) in spare { needed.append((d, extra)) }
+    var missing: [(AudioComponentDescription, Int)] = []
+    for (d, _) in needed {
+      // Width and saturation are listed twice (a track's, and the spares): ask for each once, summed.
+      if missing.contains(where: { $0.0.componentSubType == d.componentSubType }) { continue }
+      let total = needed.filter { $0.0.componentSubType == d.componentSubType }.reduce(0) { $0 + $1.1 }
+      let short = total - count(d)
+      if short > 0 { missing.append((d, short)) }
+    }
+    if missing.isEmpty { done(); return }
+    queue.async {
+      for (d, n) in missing {
+        for _ in 0..<n {
+          guard let unit = instantiate(d) else { break }
+          lock.lock()
+          stock[d.componentSubType, default: []].append(unit)
+          lock.unlock()
+        }
       }
-    } else {
-      _ = result.semaphore.wait(timeout: .now() + 0.5)
+      DispatchQueue.main.async(execute: done)
     }
-    result.lock.lock()
-    let made = result.unit as? AVAudioUnitEffect
-    result.lock.unlock()
-    return made ?? AVAudioUnitEffect(audioComponentDescription: description)
+  }
+
+  static func make(_ description: AudioComponentDescription) -> AVAudioUnit {
+    if let unit = take(description) { return unit }
+    if !Thread.isMainThread, let unit = instantiate(description) { return unit }
+    NSLog("Tinpan: no Audio Unit (%@) was ready, so the old way of making one is used", label(description))
+    return AVAudioUnitEffect(audioComponentDescription: description)
   }
 }
 
