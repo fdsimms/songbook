@@ -176,7 +176,7 @@ const SWAP_AHEAD = 0.35;
 
 /**
  * While the song plays: puts new drums in place of the ones playing, from the next step of the grid,
- * without stopping (`replaceClip`). Only when nothing but Drums tracks' clips differ from `before`, the
+ * without stopping (`replaceClip`). Only when nothing but Drums and note tracks' clips differ from `before`, the
  * song as it was loaded; otherwise, or when the engine can't, it resolves false and the caller plays
  * again instead. Afterwards the engine holds an arrangement no key describes, so the next Play loads.
  */
@@ -189,7 +189,7 @@ export async function swapDrums(engine: Engine, setup: PlaybackSetup, before: So
   const swapped: number[] = [];
   for (let i = 0; i < now.length; i++) {
     if (JSON.stringify(was[i]) === JSON.stringify(now[i])) continue;
-    if (!s.tracks.some((t) => t.id === now[i].trackId && t.drums)) return false;
+    if (!s.tracks.some((t) => t.id === now[i].trackId && (t.drums || t.notes))) return false;
     swapped.push(i);
   }
   if (swapped.length === 0) return true;

@@ -1,5 +1,6 @@
 import { SongAudio } from '../../modules/song-audio';
 import { errorDetail } from '../core/failure';
+import { heardNotesRefusal, notesFromFrames } from '../core/noteSound';
 import { joinChannels, pcmFromBase64, pcmToBase64 } from '../core/pcm';
 import {
   ANALYSIS_RATE,
@@ -17,7 +18,7 @@ import {
   type SynthVoice,
 } from '../core/synth';
 import { formatTime } from '../core/timeline';
-import type { Song, Take } from '../core/types';
+import type { Note, Song, Take } from '../core/types';
 import type { Storage } from './storage';
 
 /**
@@ -58,21 +59,47 @@ export function synthRefusal(take: Take): string | null {
   return null;
 }
 
+/**
+ * The notes heard in the take (src/core/synth.ts `hearTake`), and how long the take is that they were heard in.
+ * What a synth version plays and what a note track is made from (`findNotes`), so the two hear the same.
+ */
+async function hearNotesIn(song: Song, take: Take, mode: SynthMode, storage: Storage, progress: Progress, to: number): Promise<{ frames: Float32Array[]; seconds: number }> {
+  const path = storage.library.path(song.id, take.file);
+  await storage.ensureDownloaded(path);
+  const samples = pcmFromBase64(await SongAudio!.readSamples(path, ANALYSIS_RATE, 0, 0));
+  const frames = await drive(hearTake(samples, ANALYSIS_RATE, mode), progress, 0.05, to);
+  return { frames, seconds: samples.length / ANALYSIS_RATE };
+}
+
 /** The notes heard in the take, played on a synth `voice`, as a new take as long as the take. */
 export async function makeSynthVersion(song: Song, take: Take, voice: SynthVoice, mode: SynthMode, storage: Storage, progress: Progress): Promise<MakeResult> {
   const engine = SongAudio;
   const refusal = synthRefusal(take);
   if (!engine || refusal) return { ok: false, reason: refusal ?? 'Synth versions work in the iPhone and Mac app.' };
-  const path = storage.library.path(song.id, take.file);
   try {
-    await storage.ensureDownloaded(path);
-    const samples = pcmFromBase64(await engine.readSamples(path, ANALYSIS_RATE, 0, 0));
-    const notes = await drive(hearTake(samples, ANALYSIS_RATE, mode), progress, 0.05, 0.55);
-    const out = await drive(playNotes(notes, voice, samples.length / ANALYSIS_RATE), progress, 0.55, 0.95);
+    const heard = await hearNotesIn(song, take, mode, storage, progress, 0.55);
+    const out = await drive(playNotes(heard.frames, voice, heard.seconds), progress, 0.55, 0.95);
     if (!out) return { ok: false, reason: `No notes were heard in ${take.name}.` };
     return { ok: true, take: await saveAsTake(song, out, synthTakeName(take), synthTakeNote(take, voice, mode), storage) };
   } catch (e) {
     return failed(e);
+  }
+}
+
+export type FoundNotes = { ok: true; notes: Note[] } | { ok: false; reason: string } | { ok: false; cancelled: true };
+
+/** The notes heard in the take as `Note`s from its start (src/core/noteSound.ts), for a new note track. The same hearing as a synth version's. */
+export async function findNotes(song: Song, take: Take, mode: SynthMode, storage: Storage, progress: Progress): Promise<FoundNotes> {
+  const refusal = synthRefusal(take);
+  if (!SongAudio || refusal) return { ok: false, reason: refusal ?? 'Notes are found in the iPhone and Mac app.' };
+  try {
+    const heard = await hearNotesIn(song, take, mode, storage, progress, 0.95);
+    const notes = notesFromFrames(heard.frames, new Date());
+    const why = heardNotesRefusal(notes, take.name);
+    return why ? { ok: false, reason: why } : { ok: true, notes };
+  } catch (e) {
+    const made = failed(e);
+    return 'cancelled' in made ? { ok: false, cancelled: true } : { ok: false, reason: (made as { reason: string }).reason };
   }
 }
 

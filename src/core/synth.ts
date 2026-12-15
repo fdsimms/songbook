@@ -423,6 +423,37 @@ function blep(t: number, dt: number): number {
   return 0;
 }
 
+/** The phase steps Warm's second and third saws take for a note whose first steps `dt` per sample (`voiceWave`'s `dtLow` and `dtHigh`). */
+export function warmSteps(dt: number): { low: number; high: number } {
+  return { low: dt * Math.pow(2, -WARM_DETUNE / 1200), high: dt * Math.pow(2, WARM_DETUNE / 1200) };
+}
+
+/**
+ * One sample of `voice` at phases `p0` (every voice), `p1` and `p2` (Warm's other two saws), each 0 to 1,
+ * `dt` being how far the first advances per sample. The caller advances the phases. Shared by the synth
+ * version (`playNotes`) and the note tracks (src/core/noteSound.ts) so the two sound the same.
+ */
+export function voiceWave(voice: SynthVoice, p0: number, p1: number, p2: number, dt: number, dtLow: number, dtHigh: number): number {
+  if (voice === 'bright') return 2 * p0 - 1 - blep(p0, dt);
+  if (voice === 'hollow') {
+    const half = p0 < 0.5 ? p0 + 0.5 : p0 - 0.5;
+    return (p0 < 0.5 ? 1 : -1) + blep(p0, dt) - blep(half, dt);
+  }
+  if (voice === 'soft') {
+    const p = 2 * Math.PI * p0;
+    return Math.sin(p) + 0.25 * Math.sin(2 * p) + 0.1 * Math.sin(3 * p);
+  }
+  return (2 * p0 - 1 - blep(p0, dt) + 2 * p1 - 1 - blep(p1, dtLow) + 2 * p2 - 1 - blep(p2, dtHigh)) / 3;
+}
+
+/** What a voice's note does at its edges: seconds to come up and to fall away, and where the whole voice is low-passed (0 is not at all). */
+export function voiceShape(voice: SynthVoice): { attack: number; release: number; lowPass: number } {
+  return VOICE[voice];
+}
+
+/** The phases Warm's saws start at: a little apart, but not a third of a cycle apart, which would cancel the note itself until the detuning drifts them. */
+export const WARM_PHASES: readonly number[] = [0, 0.12, 0.31];
+
 /** Louder notes are pulled down a little, so a quiet note in a chord is still heard. */
 const shape = (v: number) => (v > 0 ? Math.pow(v, 0.6) : 0);
 
@@ -442,7 +473,7 @@ export function* playNotes(notes: Float32Array[], voice: SynthVoice, duration: n
   const level = new Float64Array(NOTE_COUNT);
   // Warm's three saws start a little apart, but not a third of a cycle apart, which would cancel the note
   // itself until the detuning drifts them.
-  const phases = Array.from({ length: NOTE_COUNT }, () => [0, 0.12, 0.31]);
+  const phases = Array.from({ length: NOTE_COUNT }, () => [...WARM_PHASES]);
   const detune = [Math.pow(2, -WARM_DETUNE / 1200), 1, Math.pow(2, WARM_DETUNE / 1200)];
   const frames = notes.length;
   for (let j = 0; j < frames; j++) {
@@ -470,17 +501,8 @@ export function* playNotes(notes: Float32Array[], voice: SynthVoice, duration: n
       for (let s = s0; s < s1; s++) {
         const target = a0 + ((a1 - a0) * (s - s0)) / (s1 - s0);
         env += (target - env) * (target > env ? up : down);
-        let x: number;
-        if (voice === 'bright') {
-          x = 2 * p0 - 1 - blep(p0, dt);
-        } else if (voice === 'hollow') {
-          const half = p0 < 0.5 ? p0 + 0.5 : p0 - 0.5;
-          x = (p0 < 0.5 ? 1 : -1) + blep(p0, dt) - blep(half, dt);
-        } else if (voice === 'soft') {
-          const p = 2 * Math.PI * p0;
-          x = Math.sin(p) + 0.25 * Math.sin(2 * p) + 0.1 * Math.sin(3 * p);
-        } else {
-          x = (2 * p0 - 1 - blep(p0, dt) + 2 * p1 - 1 - blep(p1, dtLow) + 2 * p2 - 1 - blep(p2, dtHigh)) / 3;
+        const x = voiceWave(voice, p0, p1, p2, dt, dtLow, dtHigh);
+        if (voice === 'warm') {
           p1 += dtLow;
           if (p1 >= 1) p1 -= 1;
           p2 += dtHigh;
@@ -509,7 +531,7 @@ export function* playNotes(notes: Float32Array[], voice: SynthVoice, duration: n
 }
 
 /** A one-pole low-pass over `samples`, in place. */
-function lowPass(samples: Float32Array, cutoff: number, rate: number): void {
+export function lowPass(samples: Float32Array, cutoff: number, rate: number): void {
   const a = 1 - Math.exp((-2 * Math.PI * cutoff) / rate);
   let y = 0;
   for (let i = 0; i < samples.length; i++) {

@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addSection, newSection } from '../../core/loop';
 import { newDrumTrack } from '../../core/drums';
 import { DrumBeats } from './DrumBeats';
+import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
 import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
@@ -519,8 +520,8 @@ export function LayersPane({
                           dim={track.muted || (song.tracks.some((t) => t.solo) && !track.solo)}
                           selected={selection?.kind === 'clip' && selection.id === clip.id}
                           storage={storage}
-                          // A Drums track's clip is made from its beats, so a tap opens the beats instead.
-                          onPress={() => !recording && setSelection(track.drums ? { kind: 'track', id: track.id } : { kind: 'clip', id: clip.id })}
+                          // A Drums or note track's clip is made from its beats or notes, so a tap opens the track instead.
+                          onPress={() => !recording && setSelection(track.drums || track.notes ? { kind: 'track', id: track.id } : { kind: 'clip', id: clip.id })}
                           // Not moved or trimmed while playing: the engine only hears the change at the next Play.
                           locked={running}
                           snapBpm={settings.snapToGrid ? song.bpm : null}
@@ -609,6 +610,7 @@ export function LayersPane({
                 disabled={running}
               />
             ) : null}
+            {selectedTrack.notes ? <NoteVoice song={song} track={selectedTrack} change={change} disabled={running} /> : null}
             <TrackPanel
               key={selectedTrack.id}
               song={song}
@@ -768,7 +770,7 @@ function TrackHeader({
               fallback="🎧"
               width={25}
             />
-            {track.reference || track.drums || track.isGroup ? null : (
+            {track.reference || track.drums || track.notes || track.isGroup ? null : (
               <LaneToggle
                 icon={armed ? 'record.circle.fill' : 'record.circle'}
                 label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
@@ -827,8 +829,8 @@ function TrackHeader({
             fallback="🎧"
           />
           {/* Nothing is recorded onto a reference: Share mix leaves it out, and a recording there would go with it. Nor onto
-              Drums, whose clip is made again from the beats, nor a group, which plays only its tracks. */}
-          {track.reference || track.drums || track.isGroup ? null : (
+              Drums or a note track, whose clip is made again from the beats or notes, nor a group, which plays only its tracks. */}
+          {track.reference || track.drums || track.notes || track.isGroup ? null : (
             <LaneToggle
               icon={armed ? 'record.circle.fill' : 'record.circle'}
               label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}

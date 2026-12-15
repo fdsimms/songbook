@@ -23,7 +23,7 @@ import { size, space, tabular, useColors, weight } from '../theme';
 
 import type { Change } from '../../state/useSong';
 
-const VOICE_HINT: Record<SynthVoice, string> = {
+export const VOICE_HINT: Record<SynthVoice, string> = {
   bright: 'A buzzy sawtooth, like a classic analog synth.',
   hollow: 'A square wave, hollow like a clarinet or an old video game.',
   soft: 'Rounded and gentle, like an organ or a flute.',
@@ -280,7 +280,7 @@ export function SynthVersion({
   );
 }
 
-function SubLabel({ children }: { children: string }) {
+export function SubLabel({ children }: { children: string }) {
   const c = useColors();
   return <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{children}</Text>;
 }

@@ -6,6 +6,7 @@ import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Body, Label } from '../kit';
 import { space, useColors } from '../theme';
+import { NotesFromTake } from './NotesFromTake';
 import { SynthVersion } from './SynthVersion';
 import { WriteDown } from './WriteDown';
 
@@ -26,7 +27,8 @@ export function ClipMakes({ song, take, storage, change, disabled }: { song: Son
       <Label>Make from this recording</Label>
       <WriteDown song={song} take={take} storage={storage} change={change} tab="layers" />
       <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} tab="layers" />
-      <Body soft>The new version is added to the Takes tab. {take.name} stays as it is.</Body>
+      <NotesFromTake song={song} take={take} storage={storage} change={change} disabled={disabled} tab="layers" />
+      <Body soft>A new version is added to the Takes tab, and notes to a new track. {take.name} stays as it is.</Body>
     </View>
   );
 }
