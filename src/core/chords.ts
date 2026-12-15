@@ -95,6 +95,24 @@ export function parseLine(line: string, lettered: boolean): Line {
   return { kind: 'lyric', segments };
 }
 
+/**
+ * Puts a section heading ("[Chorus]") into the lyrics at the cursor, on a line of its own: a line break
+ * goes before it unless the cursor is at the start of a line, and one after it unless the cursor is
+ * already at the end of one. Returns the new lyrics and the cursor, at the start of the line below the
+ * heading, ready for its first line.
+ */
+export function insertSection(lyrics: string, cursor: number, name: string): { lyrics: string; cursor: number } {
+  const at = Math.max(0, Math.min(lyrics.length, cursor));
+  const before = at > 0 && lyrics[at - 1] !== '\n' ? '\n' : '';
+  const heading = `[${name.trim()}]`;
+  const endsLine = at >= lyrics.length || lyrics[at] === '\n';
+  // At the very end there is no line below yet, so one is added; before an existing line break, that one is used.
+  const after = '\n';
+  const rest = lyrics.slice(at);
+  const tail = endsLine && at < lyrics.length ? rest.slice(1) : rest;
+  return { lyrics: lyrics.slice(0, at) + before + heading + after + tail, cursor: at + before.length + heading.length + after.length };
+}
+
 /** The lyrics with chord marks taken out (section headings stay). */
 export function stripChords(lyrics: string): string {
   return replaceChords(lyrics, () => '');
@@ -226,6 +244,63 @@ export function transposeKey(key: string, steps: number): string {
   const tonic = keyTonic(moved);
   if (tonic === null) return moved;
   return moved.replace(/^[A-G][#b]?/, (isMinorKey(moved) ? MINOR_KEYS : MAJOR_KEYS)[tonic]);
+}
+
+// ==== Chord buttons ====
+
+/** What the editor offers when the song has no key and no chords yet. */
+const STARTER_CHORDS = ['C', 'G', 'Am', 'F', 'D', 'Em'];
+
+// The seven chords of a key by their step in semitones from the tonic, and each one's kind.
+const MAJOR_SCALE_CHORDS: [number, string][] = [[0, ''], [2, 'm'], [4, 'm'], [5, ''], [7, ''], [9, 'm'], [11, 'dim']];
+const MINOR_SCALE_CHORDS: [number, string][] = [[0, 'm'], [2, 'dim'], [3, ''], [5, 'm'], [7, 'm'], [8, ''], [10, '']];
+
+/** The seven chords of the song's key (G: G, Am, Bm, C, D, Em, F#dim), spelled the way the key is; empty when the key isn't set or can't be read. */
+export function keyChords(key: string): string[] {
+  const tonic = keyTonic(key);
+  if (tonic === null) return [];
+  const spelling = keySpelling(key) ?? '#';
+  return (isMinorKey(key) ? MINOR_SCALE_CHORDS : MAJOR_SCALE_CHORDS).map(([step, kind]) => shiftNote('C', tonic + step, spelling) + kind);
+}
+
+/** The chords written in the lyrics, most used first (the first written wins a tie), each once. */
+export function usedChords(lyrics: string): string[] {
+  const lettered = letteredSections(lyrics);
+  const counts = new Map<string, number>();
+  for (const raw of lyrics.split('\n')) {
+    const line = parseLine(raw, lettered);
+    if (line.kind !== 'lyric') continue;
+    for (const seg of line.segments) if (seg.chord) counts.set(seg.chord, (counts.get(seg.chord) ?? 0) + 1);
+  }
+  return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)!);
+}
+
+/**
+ * The chords the editor puts on a button: the key's seven, then up to six others the song already
+ * uses (a borrowed Bb is one tap the second time). With no key, the song's own chords come first,
+ * and a song with neither gets a few common ones.
+ */
+export function offeredChords(key: string, lyrics: string): { inKey: string[]; others: string[] } {
+  const used = usedChords(lyrics);
+  const inKey = keyChords(key);
+  if (inKey.length === 0) return { inKey: used.length > 0 ? used.slice(0, 8) : STARTER_CHORDS, others: [] };
+  return { inKey, others: used.filter((c) => !inKey.includes(c)).slice(0, 6) };
+}
+
+/** The notes the "More" picker offers as a chord's root, spelled the way the key is (C to B, flats when the key has none). */
+export function chordRoots(key: string): string[] {
+  const spelling = keySpelling(key) ?? 'b';
+  return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => shiftNote('C', i, spelling));
+}
+
+/** The kinds of chord the "More" picker offers after a root, as they follow it ("m7" makes Em7). */
+export const CHORD_KINDS = ['', 'm', '7', 'maj7', 'm7', 'sus4', 'dim', 'aug'];
+
+/** Puts a chord ("[G]") into the lyrics at the cursor, with no line break, and returns the cursor just after it. */
+export function insertChord(lyrics: string, cursor: number, chord: string): { lyrics: string; cursor: number } {
+  const at = Math.max(0, Math.min(lyrics.length, cursor));
+  const mark = `[${chord.trim()}]`;
+  return { lyrics: lyrics.slice(0, at) + mark + lyrics.slice(at), cursor: at + mark.length };
 }
 
 // ==== Capo shapes and numbers ====

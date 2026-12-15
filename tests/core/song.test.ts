@@ -333,6 +333,22 @@ describe("a song's color", () => {
   });
 });
 
+describe('the mix in the song list', () => {
+  const clip = (takeId: string, start: number, length: number) => ({ id: `c-${takeId}`, takeId, start, offset: 0, length });
+
+  it('is null until a track has a clip to play, however many takes there are', () => {
+    expect(summarize(addTake(newSong('Song', NOW), take('a'), NOW)).mix).toBeNull();
+    const withEmptyTrack = addTrack(addTake(newSong('Song', NOW), take('a'), NOW), newTrack('Track 1', NOW), NOW);
+    expect(summarize(withEmptyTrack).mix).toBeNull();
+  });
+
+  it('runs to where the last clip ends', () => {
+    const t = newTrack('Track 1', NOW);
+    const s = addClip(addTrack(addTake(newSong('Song', NOW), take('a'), NOW), t, NOW), t.id, clip('a', 2, 6), NOW);
+    expect(summarize(s).mix).toEqual({ length: 8 });
+  });
+});
+
 describe('the latest take in the song list', () => {
   it('is the take recorded last, whatever the order of the list', () => {
     const s = newSong('Song', NOW);
