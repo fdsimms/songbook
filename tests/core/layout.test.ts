@@ -3,20 +3,20 @@ import { contentMax, INSPECTOR_W, isRoomy, narrowTracks, sheetPlacement, songLay
 
 describe('songLayout', () => {
   it('keeps three tabs on a phone held upright', () => {
-    expect(songLayout(390, 844)).toEqual({ split: false, slimBand: false });
-    expect(songLayout(430, 932)).toEqual({ split: false, slimBand: false });
+    expect(songLayout(390, 844)).toEqual({ split: false, slimBand: false, lyricsBeside: false });
+    expect(songLayout(430, 932)).toEqual({ split: false, slimBand: false, lyricsBeside: false });
   });
 
-  it('keeps three tabs, with a slim band, on a phone turned sideways', () => {
-    expect(songLayout(844, 390)).toEqual({ split: false, slimBand: true });
-    expect(songLayout(667, 375)).toEqual({ split: false, slimBand: true });
-    expect(songLayout(932, 430)).toEqual({ split: false, slimBand: true });
+  it('keeps three tabs, with a slim band, on a phone turned sideways, and shows Takes beside the words on the Lyrics tab when it is wide enough', () => {
+    expect(songLayout(844, 390)).toEqual({ split: false, slimBand: true, lyricsBeside: true });
+    expect(songLayout(667, 375)).toEqual({ split: false, slimBand: true, lyricsBeside: false });
+    expect(songLayout(932, 430)).toEqual({ split: false, slimBand: true, lyricsBeside: true });
   });
 
   it('splits an iPad or Mac window without slimming the band', () => {
-    expect(songLayout(1024, 768)).toEqual({ split: true, slimBand: false });
-    expect(songLayout(820, 1180)).toEqual({ split: false, slimBand: false });
-    expect(songLayout(1000, 900)).toEqual({ split: true, slimBand: false });
+    expect(songLayout(1024, 768)).toEqual({ split: true, slimBand: false, lyricsBeside: false });
+    expect(songLayout(820, 1180)).toEqual({ split: false, slimBand: false, lyricsBeside: false });
+    expect(songLayout(1000, 900)).toEqual({ split: true, slimBand: false, lyricsBeside: false });
   });
 });
 
