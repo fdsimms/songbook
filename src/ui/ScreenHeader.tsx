@@ -4,6 +4,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconButton, Icon, tap } from './kit';
+import { OriginalArt } from './OriginalArt';
 import { MoreMenu, type MenuItem } from './MoreMenu';
 import { COLUMN } from '../core/layout';
 import { radius, size, space, useColors, useContentMax, useWideScale, weight } from './theme';
@@ -125,7 +126,7 @@ export function ScreenHeader({ title, actions, column = COLUMN.list }: { title?:
  * `folded` is the song screen scrolled down: the title shrinks into the button row, the tabs stay.
  * `lockBack` hides the back button (recording).
  */
-export function ColorBand({ title, subtitle, actions, children, compact, slim, folded, lockBack }: { title: string; /** A line under the title (a cover's artist); not shown in the compact, slim or folded band. */ subtitle?: string; actions?: React.ReactNode; children?: React.ReactNode; compact?: boolean; /** One row: back, title, `children`, then the buttons. For a phone turned sideways, where height is scarce. */ slim?: boolean; /** Scrolled down: the title sits in the button row at a smaller size. */ folded?: boolean; lockBack?: boolean }) {
+export function ColorBand({ title, subtitle, art, actions, children, compact, slim, folded, lockBack }: { title: string; /** A line under the title (a cover's artist); not shown in the compact, slim or folded band. */ subtitle?: string; /** The album art of a cover's original (src/core/original.ts), beside the title; not shown in the compact, slim or folded band. */ art?: string; actions?: React.ReactNode; children?: React.ReactNode; compact?: boolean; /** One row: back, title, `children`, then the buttons. For a phone turned sideways, where height is scarce. */ slim?: boolean; /** Scrolled down: the title sits in the button row at a smaller size. */ folded?: boolean; lockBack?: boolean }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const small = compact || slim;
@@ -163,12 +164,19 @@ export function ColorBand({ title, subtitle, actions, children, compact, slim, f
         {slim ? children : null}
         {actions}
       </View>
-      {inRow ? null : titleText}
-      {subtitle && !inRow ? (
-        <Text numberOfLines={1} style={{ color: c.onSong, fontSize: size.body + 1, fontWeight: weight.medium, paddingHorizontal: space.xs, marginTop: -space.sm }}>
-          {subtitle}
-        </Text>
-      ) : null}
+      {inRow ? null : (
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
+          <View style={{ flex: 1, gap: space.md }}>
+            {titleText}
+            {subtitle ? (
+              <Text numberOfLines={1} style={{ color: c.onSong, fontSize: size.body + 1, fontWeight: weight.medium, paddingHorizontal: space.xs, marginTop: -space.sm }}>
+                {subtitle}
+              </Text>
+            ) : null}
+          </View>
+          {art ? <OriginalArt uri={art} side={76} /> : null}
+        </View>
+      )}
       {slim ? null : children}
     </View>
   );

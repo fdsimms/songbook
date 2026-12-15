@@ -96,7 +96,7 @@ src/core     the model (types.ts), the share inbox (inbox.ts), the rummage bin o
              (keys.ts), "Record an idea" requests (requests.ts), measuring the recording delay (delay.ts), merging two devices'
              saves (merge.ts), the song folders (library.ts), setlists (setlist.ts), albums and EPs (album.ts), the order
              both keep their songs in (order.ts), the performance view (perform.ts), a section shared as an alarm clip (sectionClip.ts), the
-             printed chord sheet (printSheet.ts), the Recent songs widget (widget.ts), ear training (ear.ts), what a failure says (failure.ts), a song's color (songColor.ts), the
+             printed chord sheet (printSheet.ts), the Recent songs widget (widget.ts), ear training (ear.ts), what a failure says (failure.ts), a song's color (songColor.ts), a cover's original on Apple Music (original.ts), the
              light or dark, font and text size settings (appearance.ts), which layout the song screen takes for a window (layout.ts). Pure
              TypeScript, tested.
 src/state    storage and settings (storage.ts, AppState.tsx), a song bound to its file (useSong.ts),
@@ -150,8 +150,10 @@ first. The PR body says `Mock: <shown and picked>` or `Mock: skipped, <why>`.
 ## Architecture and its rules
 
 **Everything stays on the device.** iCloud Drive is the only sync, speech recognition is held to the
-device (`Transcriber.swift`), and nothing in the app makes a network request. A future feature that
-needs the network ships behind its own setting, off unless the owner says otherwise.
+device (`Transcriber.swift`), and the one network request is finding and playing a cover's original on
+Apple Music (`src/state/appleMusic.ts`, `Settings.appleMusic`, off until the person turns it on, and
+asked before the first search). A future feature that needs the network ships behind its own setting,
+off unless the owner says otherwise.
 
 **Songs are folders of plain files, never a database.** `src/core/library.ts` has the layout. iCloud
 Drive syncs files, and corrupts a SQLite file written from two devices. Plain files also make every

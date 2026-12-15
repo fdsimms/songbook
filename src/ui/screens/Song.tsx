@@ -24,6 +24,7 @@ import { TunerPanel } from '../song/Tuner';
 import { TakesPane } from '../song/TakesPane';
 import { errorDetail } from '../../core/failure';
 import { songColorOf } from '../../core/songColor';
+import { artworkAt } from '../../core/original';
 import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { SongLyricsFont } from '../AppFont';
 import { space, SongColorContext, useColors, useSongLayout } from '../theme';
@@ -160,7 +161,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     </>
   ) : null;
   const band = (tabs?: React.ReactNode) => (
-    <ColorBand slim={slimBand} folded={!split && bandFold.folded} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} actions={actions} lockBack={locked}>
+    <ColorBand slim={slimBand} folded={!split && bandFold.folded} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) ? artworkAt(song.original?.artwork, 228) : undefined} actions={actions} lockBack={locked}>
       {tabs}
     </ColorBand>
   );

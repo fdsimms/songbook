@@ -105,7 +105,7 @@ private final class PickerHandler: NSObject, MPMediaPickerControllerDelegate {
 }
 
 internal final class ProtectedSongException: Exception {
-  override var reason: String { "Apple Music protects this song, so Tinpan can't read it. Songs you bought or added from a CD can be used." }
+  override var reason: String { "Apple Music protects this song, so Tinpan can't read it. Songs you bought or added from a CD can be used. On a cover, you can link the song under Original recording in Song details instead." }
 }
 
 internal final class ExportFailedException: Exception {

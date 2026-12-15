@@ -7,7 +7,9 @@ import { nowPlayingStatus, seekTarget } from '../core/nowPlaying';
 import { runningJobs } from '../core/jobs';
 import { useJobs } from '../state/jobs';
 import { nowPlayingControls, useNowPlaying } from '../state/nowPlaying';
+import { useOriginalPlayback } from '../state/appleMusic';
 import { ActivityBar } from './ActivityBar';
+import { OriginalPlayerBar } from './OriginalPlayerBar';
 import { IconButton, tap } from './kit';
 import { initialOf, SongTile, songTileColor } from './SongTile';
 import { radius, size, space, tabular, useColors, useContentMax, weight } from './theme';
@@ -80,7 +82,8 @@ export function NowPlayingDock({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   const working = runningJobs(useJobs()).length > 0 && path !== '/activity';
   const carried = !!now?.carried;
-  const shown = (carried || working) && path !== '/';
+  const original = !!useOriginalPlayback();
+  const shown = (carried || working || original) && path !== '/';
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <SafeAreaInsetsContext.Provider value={shown ? { ...insets, bottom: 0 } : insets}>
@@ -92,6 +95,7 @@ export function NowPlayingDock({ children }: { children: React.ReactNode }) {
           <View style={{ maxWidth: contentWidth, width: '100%', alignSelf: 'center', gap: space.sm }}>
             {working ? <ActivityBar /> : null}
             {carried ? <NowPlayingBar /> : null}
+            {original ? <OriginalPlayerBar /> : null}
           </View>
         </View>
       ) : null}
