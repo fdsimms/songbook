@@ -86,6 +86,9 @@ export function demoSong(now: Date): Song {
       take('synth', 'Synth of Guitar, verse and chorus', 48),
       // A reversed version of the melody idea's clip (src/core/reverse.ts), as "Make a reversed version" in Layers adds it.
       { ...take('vox-reversed', 'Melody idea (reversed)', 30), note: 'Made from Melody idea, played backward.' },
+      // Recordings on no track: the Takes tab lists them first, under "Not on a track" (src/core/takeGroups.ts).
+      take('hook-slower', 'Hook, slower', 19),
+      take('walking-home', 'Walking home melody', 27),
       // A finished song to compare the mix with (src/core/reference.ts), on a reference track below.
       { ...take('harbor', 'Harbor Lights', 214), reference: true as const },
     ],
