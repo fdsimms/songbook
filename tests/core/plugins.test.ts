@@ -12,7 +12,6 @@ import {
   pluginStateFile,
   pluginStateFiles,
   pluginStatus,
-  pluginsHint,
   samePlugin,
   withLatency,
   withPluginAdded,
@@ -213,16 +212,5 @@ describe('what a plugin says on a device that can\'t play it', () => {
     expect(pluginNotice(plugin, { kind: 'failed', reason: '' }, 'Guitar', 'iPhone')).toBe("Couldn't open Crunchbox, so Guitar plays without it here.");
     expect(pluginNotice(plugin, { kind: 'ready' }, 'Guitar', 'iPhone')).toBeNull();
     expect(pluginNotice(plugin, { kind: 'loading' }, 'Guitar', 'iPhone')).toBeNull();
-  });
-
-  it('says what plugins change', () => {
-    expect(pluginsHint({ name: 'Guitar' })).toBe(
-      'Guitar is recorded clean. Plugins are heard on playback, in Share mix, and in wired headphones while you record onto this track, so you can change the sound after you play.',
-    );
-  });
-
-  it("doesn't call a group or a Drums track recorded: nothing is recorded onto either", () => {
-    expect(pluginsHint({ name: 'Vocals', isGroup: true })).toBe("Plugins here change every track in Vocals together. They're heard on playback and in Share mix.");
-    expect(pluginsHint({ name: 'Drums', drums: { beats: [] } as never })).not.toContain('recorded');
   });
 });

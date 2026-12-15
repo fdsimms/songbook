@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
 import { Alert, Platform, View } from 'react-native';
-import { canClean } from '../../core/clean';
-import { heardOrder } from '../../core/effectOrder';
-import { beatUnitOf } from '../../core/timeSignature';
+import { canClean, cleanOf } from '../../core/clean';
 import type { LineKind } from '../../core/lines';
 import { editTrack, removeTrack } from '../../core/song';
-import { TRACK_PANEL_VIEWS, TRACK_PANEL_VIEW_NAME, hasSoundRow, listed, moreEffectsSummary, onOutsideSimple, orderSummary, overTheSongSummary } from '../../core/trackPanel';
-import { canTune } from '../../core/tune';
+import { TRACK_PANEL_VIEWS, TRACK_PANEL_VIEW_NAME, cleanSummary, hasSoundRow, listed, onOutsideSimple, overTheSongSummary, tuneSummary } from '../../core/trackPanel';
+import { canTune, tuneOf } from '../../core/tune';
 import type { Song, Take, Track, TrackPanelView } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
@@ -14,13 +12,12 @@ import { Body, Button, Card, Field, Label, PanelHeader, Segmented } from '../kit
 import { space, useColors } from '../theme';
 import { TrackCleanUp } from './CleanUp';
 import { DuckControls } from './Duck';
-import { EffectOrder } from './EffectOrder';
-import { Fold } from './EffectParts';
-import { TrackEffectsEditor } from './Effects';
+import { Fold, InEffectList } from './EffectParts';
+import { EffectStrip } from './EffectStrip';
 import { GroupTracks, TrackGroupPicker } from './Groups';
 import { OverTheSong, PanSlider, SendSlider, VolumeSlider } from './OverTheSong';
 import { TrackPitchCorrection } from './PitchCorrection';
-import { TrackPlugins, type PluginPlayback } from './Plugins';
+import type { PluginPlayback } from './Plugins';
 import { SoundRow } from './SoundRow';
 import { TrackTakes } from './TrackTakes';
 
@@ -39,10 +36,11 @@ export function confirmDeleteTrack(track: Track, change: Change, onDone: () => v
 
 /**
  * A track's (or a group's) panel on Layers, in two views the phone remembers (`Settings.trackPanel`).
- * Simple has what most tracks need: its name, volume, left and right, a starting sound, how much room
- * it has and Clean up, and it says what else is switched on. Everything has every control, grouped,
- * with the ones used less often folded under rows that say what's on inside them. Which rows there are
- * and what the folded ones say is src/core/trackPanel.ts.
+ * Simple has what most tracks need: its name, volume, left and right, a starting sound, its song reverb
+ * send and Clean up, and it says what else is switched on. Everything reads like a channel strip, top
+ * to bottom: volume and left and right, the sends and where the track plays through, what fixes the
+ * recording before the effects, then the effects in the order they play (EffectStrip.tsx), each one
+ * line until it's opened. Which rows there are and what they say is src/core/trackPanel.ts.
  */
 export function TrackPanel({
   song,
@@ -96,22 +94,14 @@ export function TrackPanel({
 }) {
   const c = useColors();
   const edit = (changes: Parameters<typeof editTrack>[2]) => change((s) => editTrack(s, track.id, changes, new Date()));
-  const [moreOpen, setMoreOpen] = useState(false);
   const [linesOpen, setLinesOpen] = useState(false);
-  const [orderOpen, setOrderOpen] = useState(false);
+  // The row of Clean up, Pitch correction or an effect that's open: one at a time.
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  const rowOf = (key: string, summary: string) => ({ summary, open: openRow === key, onOpen: (o: boolean) => setOpenRow(o ? key : null) });
 
   const confirmDelete = () => confirmDeleteTrack(track, change, onDone);
 
   const cleanUp = canClean(track) ? <TrackCleanUp song={song} track={track} storage={storage} disabled={disabled} onChange={(clean) => edit({ clean })} /> : null;
-  const level = (
-    <>
-      <VolumeSlider track={track} edit={edit} />
-      <PanSlider track={track} edit={edit} />
-    </>
-  );
-  const effectsEditor = (part: 'main' | 'more') => (
-    <TrackEffectsEditor track={track} part={part} bpm={bpm} beatsPerBar={beatsPerBar} beatUnit={beatUnitOf(song)} onChange={(effects) => edit({ effects })} spectrum={{ kind: 'track', song, track, storage, live: playing }} />
-  );
   const elsewhere = onOutsideSimple(track);
 
   return (
@@ -122,12 +112,13 @@ export function TrackPanel({
       <Segmented options={TRACK_PANEL_VIEWS.map((v) => ({ value: v, label: TRACK_PANEL_VIEW_NAME[v] }))} value={view} onChange={onView} />
       <Field label="Name" value={track.name} onChangeText={(name) => edit({ name })} />
       {track.isGroup ? <GroupTracks song={song} group={track} change={change} disabled={disabled} /> : null}
-      {level}
+      <VolumeSlider track={track} edit={edit} />
+      <PanSlider track={track} edit={edit} />
       <TrackTakes song={song} track={track} change={change} disabled={disabled} onHear={onHear} storage={storage} />
 
       {view === 'simple' ? (
         <>
-          {hasSoundRow(track) ? <SoundRow song={song} track={track} storage={storage} change={change} disabled={disabled} /> : null}
+          {hasSoundRow(track) ? <SoundRow song={song} track={track} storage={storage} change={change} disabled={disabled} view="simple" /> : null}
           {/* A reference never goes into a mix, so it sends nothing to the song reverb. */}
           {track.reference ? null : <SendSlider track={track} edit={edit} to="reverb" room />}
           {cleanUp}
@@ -136,45 +127,35 @@ export function TrackPanel({
         </>
       ) : (
         <>
-          {track.reference ? null : <SendSlider track={track} edit={edit} to="reverb" />}
-          {track.reference ? null : <SendSlider track={track} edit={edit} to="echo" />}
+          <View style={{ gap: space.md }}>
+            <Label>Sends and routing</Label>
+            {track.reference ? null : <SendSlider track={track} edit={edit} to="reverb" />}
+            {track.reference ? null : <SendSlider track={track} edit={edit} to="echo" />}
+            <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
+              <TrackGroupPicker song={song} track={track} change={change} disabled={disabled} />
+            </View>
+            <DuckControls song={song} track={track} edit={edit} disabled={disabled} />
+          </View>
 
           {cleanUp || canTune(track) ? (
             <View style={{ gap: space.md }}>
-              <Label>Fix the recording</Label>
-              {cleanUp}
-              {canTune(track) ? <TrackPitchCorrection song={song} track={track} storage={storage} change={change} playback={playback} playing={playing} onChange={(tune) => edit({ tune })} /> : null}
+              <Label>Before the effects</Label>
+              {cleanUp ? <InEffectList row={rowOf('clean', cleanSummary(cleanOf(track, null)))}>{cleanUp}</InEffectList> : null}
+              {canTune(track) ? (
+                <InEffectList row={rowOf('tune', tuneSummary(tuneOf(track, song.key)))}>
+                  <TrackPitchCorrection song={song} track={track} storage={storage} change={change} playback={playback} playing={playing} onChange={(tune) => edit({ tune })} />
+                </InEffectList>
+              ) : null}
               <Body soft>To make a separate cleaned or tuned version of a recording, tap its clip.</Body>
             </View>
           ) : null}
 
-          <View style={{ gap: space.md }}>
-            <Label>Shape the sound</Label>
-            {effectsEditor('main')}
-            <Fold title="More effects" summary={moreEffectsSummary(track)} open={moreOpen} onOpen={setMoreOpen}>
-              {effectsEditor('more')}
-              <TrackPlugins song={song} track={track} storage={storage} change={change} playback={playback} />
-            </Fold>
-            <Body soft>Effects don't change the recordings. They're heard when the song plays, in Share mix, and in wired headphones while recording onto this track.</Body>
-          </View>
+          <EffectStrip song={song} track={track} storage={storage} change={change} edit={edit} disabled={disabled} playing={playing} playback={playback} bpm={bpm} beatsPerBar={beatsPerBar} open={openRow} onOpen={setOpenRow} />
 
-          <View style={{ gap: space.md }}>
-            <Label>Advanced</Label>
-            {/* A point picked on the track's lane opens the row, since its controls are in there. */}
-            <Fold title="Change over the song" summary={overTheSongSummary(track)} open={linesOpen || point !== null} onOpen={setLinesOpen}>
-              <OverTheSong track={track} kind={lineKind} onKind={onLineKind} position={position} picked={point} onPick={onPoint} edit={edit} disabled={disabled} />
-            </Fold>
-            <DuckControls song={song} track={track} edit={edit} disabled={disabled} />
-            <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
-              <TrackGroupPicker song={song} track={track} change={change} disabled={disabled} />
-            </View>
-            {/* One effect alone has nothing to move past, so the row waits for a second. */}
-            {heardOrder(track).length >= 2 ? (
-              <Fold title="Order of effects" summary={orderSummary(track)} open={orderOpen} onOpen={setOrderOpen}>
-                <EffectOrder track={track} onChange={(effectOrder) => edit({ effectOrder })} />
-              </Fold>
-            ) : null}
-          </View>
+          {/* A point picked on the track's lane opens the row, since its controls are in there. */}
+          <Fold title="Change over the song" summary={overTheSongSummary(track)} open={linesOpen || point !== null} onOpen={setLinesOpen}>
+            <OverTheSong track={track} kind={lineKind} onKind={onLineKind} position={position} picked={point} onPick={onPoint} edit={edit} disabled={disabled} />
+          </Fold>
         </>
       )}
 

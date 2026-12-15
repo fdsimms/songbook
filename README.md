@@ -50,7 +50,7 @@ synth.
   did. It needs the song's tempo, and it works best on clear notes played to the click: drums, bass,
   strumming. Undo puts the clip back.
 - **Volume** in dB, from silent up to +12 dB, so a quiet take can be brought up past how it was
-  recorded. Tap the number beside a volume, send, input level, click volume, duck or swing slider to type it (e.g. -4.5), and double tap the slider to put it back to 0 dB or none. Under **Over the song**, pick Volume, Left and right, Reverb send, Echo send or the amount
+  recorded. Tap the number beside a volume, send, input level, click volume, duck or swing slider to type it (e.g. -4.5), and double tap the slider to put it back to 0 dB or none. Under **Over the song**, pick Volume, Left and right, Song reverb send, Song echo send or the amount
   of an effect that's on (reverb, echo, distortion, saturation, or the filter's brightness) and turn on
   its line to draw it on the track's lane: tap to add a point, tap one to move it or change it. A
   volume line goes up and down from the track's volume; every other line sets its value, and the
@@ -67,9 +67,10 @@ synth.
   Behind the EQ's curve is how loud each pitch is: what you hear from the track while the song plays,
   and its recordings over the whole song when it's stopped. A pitch that stands out all through the
   recordings shows as "Rings out at 420 Hz", with Cut it to add a narrow cut there.
-  The Order list at the top of a track's effects shows what's on, plugins included, in the order
-  it plays, and moves any of them earlier or later (compression before an amp plugin, say, or EQ
-  after distortion). Each one hears what the one above it made.
+  A track's panel lists its effects, plugins included, in the order they play, each one line saying
+  what it's set to until it's opened, and any of them can be dragged earlier or later (compression
+  before an amp plugin, say, or EQ after distortion). Each one hears what the one above it made. The
+  ones that are off wait under Add an effect. Drag the panel's handle up to make it taller.
 - **Turn down under another track**: a track can go down a few dB while another one sounds and come
   back up in the gaps, so a guitar makes room for the vocal without being turned down all song. It
   follows how loud the other track's recordings are, and the dips show on the track's lane. It's heard
@@ -78,7 +79,7 @@ synth.
   were played in one room. Its row is under the tracks on the Tracks tab, with how much of each track goes to it.
 - **Song echo**: one echo every track can send some of itself to, timed to the song's tempo, so the
   parts repeat in time together. Set the time between echoes, how many repeats and how bright they
-  are. Its row is under Song reverb on the Tracks tab; an Echo send line pushes it up on one phrase.
+  are. Its row is under Song reverb on the Tracks tab; a Song echo send line pushes it up on one phrase.
 - **Compare with a reference**: add a finished song you'd like yours to sound like (from the music
   library, or shared to Tinpan As a reference), and switch between it and your mix while the song plays,
   with the A/B button by Play or in Compare under the whole mix. The reference plays as it is, without

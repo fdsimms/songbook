@@ -1,31 +1,66 @@
-import React, { useMemo, useState } from 'react';
+import React, { useContext, useMemo, useState } from 'react';
 import { PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
 import { Icon } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import type { SheetEdge } from '../../core/layout';
+import { ScrollHoldContext, type ScrollHolds } from './ScrollHold';
 
-/** How far the handle is dragged down (or to the right) before the panel is put away. */
-const DISMISS_BY = 60;
+/** How far the handle is dragged before the panel grows, shrinks or is put away. */
+const DRAG_BY = 60;
+/** Less than this and a drag is a tap. */
+const TAP_WITHIN = 8;
 
 /**
  * Where a track's, clip's or mix row's panel sits on the Tracks tab: under the timeline, or beside it on
  * a phone turned sideways (`sheetPlacement`, src/core/layout.ts), so the timeline stays in view while
  * the panel changes it. It is part of the page, not a modal, so the transport under it stays reachable.
- * The panel scrolls inside itself, and dragging its handle away from the timeline puts it away. Each
- * panel has its own close button. `fixed` is the inspector of a roomy window, which stays put: no handle.
+ * The panel scrolls inside itself. Under the timeline its handle makes it taller (`tall`, dragged up or
+ * tapped) and back (dragged down or tapped), and dragged down from its usual height puts it away; beside
+ * the timeline, dragging the handle to the right puts it away. Each panel has its own close button.
+ * `fixed` is the inspector of a roomy window, which stays put: no handle.
  */
-export function PanelDock({ edge, extent, fixed, onClose, children }: { edge: SheetEdge; /** Its height at the bottom, its width at the right. */ extent: number; fixed?: boolean; onClose: () => void; children: React.ReactNode }) {
+export function PanelDock({
+  edge,
+  extent,
+  fixed,
+  tall,
+  onTall,
+  onClose,
+  children,
+}: {
+  edge: SheetEdge;
+  /** Its height at the bottom, its width at the right. */
+  extent: number;
+  fixed?: boolean;
+  /** Whether a panel at the bottom is dragged up tall (`Settings.tallPanel`). */
+  tall: boolean;
+  onTall: (tall: boolean) => void;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
   const c = useColors();
+  // Something dragged up and down inside the panel (an EQ dot, an effect's row) holds the panel's own
+  // scroll still, not the page behind it.
+  const outer = useContext(ScrollHoldContext);
+  const [held, setHeld] = useState(false);
+  const holds = useMemo<ScrollHolds>(() => ({ down: setHeld, across: outer.across }), [outer]);
   const drag = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onPanResponderRelease: (_e, g) => {
-          if ((edge === 'bottom' ? g.dy : g.dx) > DISMISS_BY) onClose();
+          if (edge === 'right') {
+            if (g.dx > DRAG_BY) onClose();
+            return;
+          }
+          if (Math.abs(g.dy) < TAP_WITHIN && Math.abs(g.dx) < TAP_WITHIN) onTall(!tall);
+          else if (g.dy < -DRAG_BY) onTall(true);
+          else if (g.dy > DRAG_BY) tall ? onTall(false) : onClose();
         },
       }),
-    [edge, onClose],
+    [edge, tall, onTall, onClose],
   );
+  const actions = edge === 'bottom' ? [{ name: tall ? 'shorter' : 'taller', label: tall ? 'Make the panel shorter' : 'Make the panel taller' }, { name: 'close', label: 'Put the panel away' }] : [{ name: 'close', label: 'Put the panel away' }];
   return (
     <View
       style={{
@@ -38,14 +73,19 @@ export function PanelDock({ edge, extent, fixed, onClose, children }: { edge: Sh
     >
       {fixed ? null : <View
         {...drag.panHandlers}
-        accessibilityLabel="Drag to put the panel away"
+        accessibilityRole="adjustable"
+        accessibilityLabel={edge === 'bottom' ? (tall ? 'Panel handle. Drag down to make it shorter.' : 'Panel handle. Drag up to make it taller, or down to put it away.') : 'Panel handle. Drag to the right to put it away.'}
+        accessibilityActions={actions}
+        onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'close' ? onClose() : onTall(e.nativeEvent.actionName === 'taller'))}
         style={edge === 'bottom' ? { alignItems: 'center', paddingVertical: space.sm } : { position: 'absolute', left: 0, top: 0, bottom: 0, width: 20, justifyContent: 'center', alignItems: 'center', zIndex: 1 }}
       >
         <View style={edge === 'bottom' ? { width: 40, height: 4, borderRadius: radius.pill, backgroundColor: c.border } : { width: 4, height: 40, borderRadius: radius.pill, backgroundColor: c.border }} />
       </View>}
-      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingTop: edge === 'bottom' ? space.xs : space.lg, paddingLeft: edge === 'right' && !fixed ? space.lg + 12 : space.lg, paddingBottom: space.xl }}>
+      <ScrollHoldContext.Provider value={holds}>
+      <ScrollView scrollEnabled={!held} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingTop: edge === 'bottom' ? space.xs : space.lg, paddingLeft: edge === 'right' && !fixed ? space.lg + 12 : space.lg, paddingBottom: space.xl }}>
         {children}
       </ScrollView>
+      </ScrollHoldContext.Provider>
     </View>
   );
 }

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { tuneStart } from '../../src/core/tune';
 import {
   autoMakeup,
+  compressionReadout,
+  repeatsReadout,
   compressionMakeup,
   compressionSummary,
   compressionThreshold,
@@ -286,8 +288,22 @@ describe('effects on a track', () => {
   });
 });
 
+describe('echo repeats', () => {
+  it('says the feedback beside the word', () => {
+    expect(repeatsReadout(0)).toBe('One, 0% feedback');
+    expect(repeatsReadout(0.3)).toBe('A few, 24% feedback');
+    expect(repeatsReadout(1)).toBe('Many, 80% feedback');
+  });
+});
+
 describe('compression set by hand', () => {
   const c = DEFAULT_EFFECTS.compression;
+
+  it("says how strong Amount is and where it starts, a hand's start until Amount moves", () => {
+    expect(compressionReadout(c, c.amount)).toBe('Medium, starts at −18 dB');
+    expect(compressionReadout({ ...c, threshold: -30 }, c.amount)).toBe('Medium, starts at −30 dB');
+    expect(compressionReadout({ ...c, threshold: -30 }, 0.9)).toBe(`Strong, starts at ${thresholdLabel(compressionThreshold({ amount: 0.9 }))}`);
+  });
 
   it('starts and turns back up where Amount puts it, until a hand sets either', () => {
     expect(compressionThreshold(c)).toBe(-18);

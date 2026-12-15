@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTextScale } from '../AppFont';
 import { useIsFocused } from 'expo-router';
 import { PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
@@ -157,7 +157,7 @@ export function LayersPane({
   // The pane's own size and the window's decide where a panel sits (`sheetPlacement`); the track controls' width follows the window until chosen.
   const [pane, setPane] = useState({ width: 0, height: 0 });
   const win = useWindowDimensions();
-  const dock = sheetPlacement(win, pane, settings.deskInspector);
+  const dock = sheetPlacement(win, pane, settings.deskInspector, settings.tallPanel);
   // A roomy window: the transport is in the song screen's toolbar, and the inspector, while shown, stays at the right with or without a panel in it.
   const { split } = useSongLayout();
   const inspector = split && dock.edge === 'right';
@@ -195,6 +195,7 @@ export function LayersPane({
     setNoteEntry(track.id);
   }
   const toggleNarrow = () => void updateSettings({ trackWidth: narrow ? 'wide' : 'narrow' });
+  const onTallPanel = useCallback((tallPanel: boolean) => void updateSettings({ tallPanel }), [updateSettings]);
 
   const recording = transport.mode === 'recording';
   const running = transport.mode !== 'stopped';
@@ -945,7 +946,7 @@ export function LayersPane({
         ) : null}
       </ScrollView>
       {hasPanel ? (
-        <PanelDock key={selectedKey} edge={dock.edge} extent={dock.size} fixed={inspector} onClose={() => setSelection(null)}>
+        <PanelDock key={selectedKey} edge={dock.edge} extent={dock.size} fixed={inspector} tall={settings.tallPanel} onTall={onTallPanel} onClose={() => setSelection(null)}>
           {panel}
         </PanelDock>
       ) : inspector ? (

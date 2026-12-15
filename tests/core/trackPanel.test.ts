@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
-import { EFFECT_NAME, MAIN_EFFECTS, MORE_EFFECTS, hasSoundRow, listed, moreEffectsSummary, onOutsideSimple, orderSummary, overTheSongSummary } from '../../src/core/trackPanel';
+import { ADD_EFFECTS, EFFECT_NAME, addableEffects, cleanSummary, effectSummary, effectsNote, hasSoundRow, listed, onOutsideSimple, overTheSongSummary, stripSteps, tuneSummary } from '../../src/core/trackPanel';
 import type { Track, TrackEffects, TrackPlugin } from '../../src/core/types';
 
 const on = (...keys: (keyof TrackEffects)[]): TrackEffects => {
@@ -12,8 +12,8 @@ const plugin = (id: string, name: string, isOn = true): TrackPlugin => ({ id, ty
 const track = (more: Partial<Track> = {}): Track => ({ id: 't', name: 'Vocal', volume: 1, pan: 0, muted: false, solo: false, clips: [], ...more });
 
 describe("a track's panel", () => {
-  it('has every effect in one of its two lists, each with a name', () => {
-    const all = [...MAIN_EFFECTS, ...MORE_EFFECTS];
+  it('offers every effect under Add an effect, each once, with a name', () => {
+    const all = ADD_EFFECTS;
     expect([...all].sort()).toEqual(Object.keys(DEFAULT_EFFECTS).sort());
     expect(new Set(all).size).toBe(all.length);
     for (const k of all) {
@@ -28,22 +28,69 @@ describe("a track's panel", () => {
     expect(listed(['Gate', 'Filter', 'Tube Amp'])).toBe('Gate, Filter and Tube Amp');
   });
 
-  it('says what is on inside More effects while it is shut, plugins included', () => {
-    expect(moreEffectsSummary(track())).toBe('De-esser, Gate, Saturation, Distortion, Chorus, Doubler, Tremolo, Phaser, Filter and Stereo width, and plugins');
-    expect(moreEffectsSummary(track({ effects: on('gate', 'reverb') }))).toBe('On: Gate');
-    expect(moreEffectsSummary(track({ effects: on('gate', 'width'), plugins: [plugin('amp', 'Tube Amp'), plugin('off', 'Chorus', false)] }))).toBe('On: Gate, Stereo width and Tube Amp');
+  it('lists the plugins and the effects that are on, in the order they play', () => {
+    const t = track({ effects: on('reverb', 'eq', 'compression'), plugins: [plugin('amp', 'Tube Amp'), plugin('off', 'Cabinet', false)] });
+    expect(stripSteps(t, new Set()).map((s) => [s.name, s.on])).toEqual([
+      ['Tube Amp', true],
+      ['Cabinet', false],
+      ['EQ', true],
+      ['Compression', true],
+      ['Reverb', true],
+    ]);
+    // A saved order is followed.
+    expect(stripSteps({ ...t, effectOrder: ['reverb', 'eq'] }, new Set()).map((s) => s.name)).toEqual(['Tube Amp', 'Cabinet', 'Reverb', 'EQ', 'Compression']);
+  });
+
+  it('keeps the row of an effect switched off since the panel opened, and offers the rest to add', () => {
+    const t = track({ effects: on('eq') });
+    expect(stripSteps(t, new Set(['gate'])).map((s) => [s.name, s.on])).toEqual([
+      ['EQ', true],
+      ['Gate', false],
+    ]);
+    expect(addableEffects(t, new Set(['gate']))).toEqual(['compression', 'reverb', 'echo', 'deEsser', 'saturation', 'distortion', 'chorus', 'doubler', 'tremolo', 'phaser', 'filter', 'width']);
+    expect(addableEffects(track(), new Set())).toEqual(ADD_EFFECTS);
+  });
+
+  it("says what each effect is set to while its row is shut", () => {
+    const times = { bpm: 120, beatsPerBar: 4, beatUnit: 4 };
+    const all = track({ effects: on(...ADD_EFFECTS) });
+    for (const k of ADD_EFFECTS) {
+      expect(effectSummary(all, k, times)).toBeTruthy();
+      expect(effectSummary(track(), k, times)).toBe('Off');
+      expect(effectSummary(all, k, times)).not.toMatch(/ · |—/);
+    }
+    expect(effectSummary(all, 'gate', times)).toBe('Silent below −50 dB');
+    const e = all.effects!;
+    expect(effectSummary(track({ effects: { ...e, eq: { on: true, lowCut: true, bands: [{ kind: 'bell', at: 3000, db: 3, width: 1 }, { kind: 'low', at: 100, db: 0, width: 1 }] } } }), 'eq', times)).toBe('Low cut, 3 kHz +3 dB');
+    expect(effectSummary(track({ effects: { ...e, eq: { on: true, lowCut: false, bands: [] } } }), 'eq', times)).toBe('Flat');
+    expect(effectSummary(track({ effects: { ...e, reverb: { ...e.reverb, kind: 'plate', amount: 0.3 } } }), 'reverb', times)).toBe('Plate on this track only, 30%');
+    expect(effectSummary(track({ effects: { ...e, echo: { on: true, beats: 0.75, repeats: 0.3, amount: 0.25 } } }), 'echo', times)).toBe('Dotted 1/8, a few repeats, 25%');
+    // An amount a line sets over the song says so rather than a number that isn't heard.
+    expect(effectSummary(track({ effects: e, effectLines: { reverb: { on: true, points: [{ at: 0, value: 0.2 }] } } }), 'reverb', times)).toMatch(/follows its line$/);
+  });
+
+  it('says what Clean up and Pitch correction are set to', () => {
+    expect(cleanSummary({ on: false, hiss: 2, hum: 60 })).toBe('Off');
+    expect(cleanSummary({ on: true, hiss: 2, hum: 60 })).toBe('Takes out hiss (Medium) and 60 Hz hum');
+    expect(cleanSummary({ on: true, hiss: 0, hum: 50 })).toBe('Takes out 50 Hz hum');
+    expect(cleanSummary({ on: true, hiss: 0, hum: null })).toBe('Hiss and hum are both off');
+    const tune = { on: true, tonic: 7, scale: 'major', detailed: false, strength: 2, speed: 4, amount: 4 } as const;
+    expect(tuneSummary({ ...tune, on: false })).toBe('Off');
+    expect(tuneSummary(tune)).toBe('G major, Medium');
+    expect(tuneSummary({ ...tune, detailed: true })).toBe('G major, Instant speed, 100%');
+  });
+
+  it("says once what the effects change, and doesn't call a group or a Drums track recorded", () => {
+    expect(effectsNote({ name: 'Guitar' })).toBe("Effects don't change the recordings. They're heard on playback, in Share mix, and in wired headphones while you record onto this track.");
+    expect(effectsNote({ name: 'Vocals', isGroup: true })).toBe("Effects here change every track in Vocals together. They're heard on playback and in Share mix.");
+    expect(effectsNote({ name: 'Drums', drums: { beats: [] } as never })).not.toContain('recording');
   });
 
   it('says which lines change the track over the song', () => {
     expect(overTheSongSummary(track())).toBe('Volume, left and right, and sends at different points');
-    expect(overTheSongSummary(track({ volumeLine: { on: true, points: [{ at: 0, db: 0 }] }, sendLine: { on: true, points: [{ at: 1, value: 0.2 }] } }))).toBe('Changing: Volume and Reverb send');
+    expect(overTheSongSummary(track({ volumeLine: { on: true, points: [{ at: 0, db: 0 }] }, sendLine: { on: true, points: [{ at: 1, value: 0.2 }] } }))).toBe('Changing: Volume and Song reverb send');
     // A line switched on with no points yet changes nothing.
     expect(overTheSongSummary(track({ volumeLine: { on: true, points: [] } }))).toBe('Volume, left and right, and sends at different points');
-  });
-
-  it('says whether the effects play in the usual order', () => {
-    expect(orderSummary(track({ effects: on('eq', 'reverb') }))).toBe('The usual order');
-    expect(orderSummary(track({ effects: on('eq', 'reverb'), effectOrder: ['reverb', 'eq'] }))).toBe('Your own order');
   });
 
   it('offers starting sounds only on a track of recordings', () => {
@@ -68,7 +115,7 @@ describe("a track's panel", () => {
           volumeLine: { on: true, points: [{ at: 0, db: 0 }] },
         }),
       ),
-    ).toEqual(['Pitch correction', 'Gate', 'Tube Amp', 'Echo send', 'Turn down under another track', 'Changes over the song']);
+    ).toEqual(['Pitch correction', 'Gate', 'Tube Amp', 'Song echo send', 'Turn down under another track', 'Changes over the song']);
     // A group has no Sound row, so its EQ and compression are named too.
     expect(onOutsideSimple(track({ isGroup: true, effects: on('eq', 'compression') }))).toEqual(['EQ', 'Compression']);
   });

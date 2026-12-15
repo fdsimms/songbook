@@ -202,13 +202,3 @@ export function pluginNotice(plugin: Pick<TrackPlugin, 'name'>, status: PluginSt
   }
 }
 
-/**
- * The plugin section's note under the list, saying what plugins do and don't change. Nothing is
- * recorded onto a group, a Drums track or a note track, so theirs only says where the plugins are heard.
- */
-export function pluginsHint(track: Pick<Track, 'name' | 'isGroup' | 'drums' | 'notes'>): string {
-  if (track.isGroup) return `Plugins here change every track in ${track.name} together. They're heard on playback and in Share mix.`;
-  if (track.drums) return `Plugins change how ${track.name} sounds on playback and in Share mix. The beats stay as you set them.`;
-  if (track.notes) return `Plugins change how ${track.name} sounds on playback and in Share mix. The notes stay as you set them.`;
-  return `${track.name} is recorded clean. Plugins are heard on playback, in Share mix, and in wired headphones while you record onto this track, so you can change the sound after you play.`;
-}

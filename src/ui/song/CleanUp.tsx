@@ -5,7 +5,7 @@ import type { CleanSettings, HumAt, Song, Take, Track, TrackClean } from '../../
 import { cleanUnavailable, useHeard } from '../../state/clean';
 import type { Storage } from '../../state/storage';
 import { useCleanStatus } from '../../state/useClean';
-import { Body, Button, Chips, Switch } from '../kit';
+import { Body, Button, Segmented, Switch } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 import { CleanPreview } from './CleanPreview';
 import { Effect, HelpLabel } from './EffectParts';
@@ -35,7 +35,7 @@ export function CleanControls({
         <HelpLabel name="Hiss" text={hissHint || undefined}>
           <SubLabel>Hiss</SubLabel>
         </HelpLabel>
-        <Chips options={HISS_LABELS.map((title, value) => ({ value, title }))} value={s.hiss} onPick={(hiss) => onChange({ ...s, hiss })} label={(l) => `Hiss: ${l}`} />
+        <Segmented options={HISS_LABELS.map((label, value) => ({ value: String(value), label }))} value={String(s.hiss)} onChange={(v) => onChange({ ...s, hiss: Number(v) })} />
         {s.hiss > 0 && hissLeft ? <Body>{hissLeft}</Body> : null}
       </View>
       <View style={{ gap: space.xs }}>
@@ -57,9 +57,7 @@ export function CleanControls({
           />
         </View>
         {changing && s.hum ? (
-          <>
-            <Chips options={HUM_CHOICES.map((hz) => ({ value: hz, title: `${hz} Hz` }))} value={s.hum} onPick={(hum) => onChange({ ...s, hum })} label={(l) => `Hum: ${l}`} />
-          </>
+          <Segmented options={HUM_CHOICES.map((hz) => ({ value: String(hz), label: `${hz} Hz` }))} value={String(s.hum)} onChange={(v) => onChange({ ...s, hum: Number(v) as HumAt })} />
         ) : null}
       </View>
     </View>

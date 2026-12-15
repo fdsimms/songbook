@@ -178,6 +178,31 @@ export function compressionSummary(c: Compression): string {
   return `${start} ${up} Attack: ${ATTACK_LABEL[c.attack]}. Release: ${RELEASE_LABEL[c.release]}.`;
 }
 
+/** How strong an amount from 0 to 1 is, for compression, the de-esser and Glue. */
+export function strength(v: number): string {
+  return v < 0.34 ? 'Gentle' : v < 0.67 ? 'Medium' : 'Strong';
+}
+
+/** How long an echo goes on, from its `repeats` 0 to 1. */
+export function repeatsName(repeats: number): string {
+  return repeats < 0.15 ? 'One' : repeats < 0.5 ? 'A few' : 'Many';
+}
+
+/** What an echo's Repeats says beside its slider: the word, then the feedback it sets. */
+export function repeatsReadout(repeats: number): string {
+  return `${repeatsName(repeats)}, ${Math.round(echoFeedback(repeats))}% feedback`;
+}
+
+/**
+ * What compression's Amount says beside its slider: how strong, then where it starts turning down.
+ * `amount` is where the slider is; while it's where the compression was left, a start set by hand
+ * counts, and once it's moved, Amount sets the start again (`withCompressionAmount`).
+ */
+export function compressionReadout(c: Compression, amount: number): string {
+  const start = amount === c.amount ? compressionThreshold(c) : compressionThreshold({ amount });
+  return `${strength(amount)}, starts at ${thresholdLabel(start)}`;
+}
+
 /** The gate's level can be set between these, in dB under full scale. */
 export const GATE_LOWEST = -70;
 export const GATE_HIGHEST = -20;

@@ -93,10 +93,11 @@ describe('starting sounds', () => {
   });
 
   it('says what a pick did', () => {
-    expect(soundHint(null)).toContain('switches on EQ and Compression');
-    expect(soundHint('acoustic')).toBe(`EQ and Compression are set for the ${SOUND_NAME.acoustic.toLowerCase()} sound. Change them under Everything.`);
-    expect(soundHint('lofi')).toBe('EQ, Compression, Saturation and Distortion are set for the lo-fi vocal sound. Change them under Everything.');
+    expect(soundHint(null, 'simple')).toContain('switches on EQ and Compression');
+    expect(soundHint('acoustic', 'simple')).toBe(`EQ and Compression are set for the ${SOUND_NAME.acoustic.toLowerCase()} sound. Change them under Everything.`);
+    expect(soundHint('acoustic', 'everything')).toMatch(/Change them below\.$/);
+    expect(soundHint('lofi', 'simple')).toBe('EQ, Compression, Saturation and Distortion are set for the lo-fi vocal sound. Change them under Everything.');
     expect(soundEffectNames('roomy')).toBe('EQ, Compression and Reverb');
-    expect(soundHint(undefined)).toContain('settings of your own');
+    expect(soundHint(undefined, 'simple')).toContain('settings of your own');
   });
 });

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bandQ,
+  widthReadout,
   DEFAULT_EQ,
   EQ_MOST_BANDS,
   STARTING_BANDS,
@@ -123,6 +125,13 @@ describe('labels', () => {
     expect(boostLabel(3)).toBe('+3 dB');
     expect(boostLabel(-6)).toBe('−6 dB');
     expect([0.25, 1, 2].map(widthLabel)).toEqual(['Narrow', 'Medium', 'Wide']);
+  });
+
+  it("gives a bell's width as the Q other EQs use, narrower being higher", () => {
+    expect(bandQ(1)).toBeCloseTo(1.414, 3);
+    expect(bandQ(2)).toBeCloseTo(0.667, 3);
+    expect(bandQ(0.25)).toBeGreaterThan(5);
+    expect(widthReadout(1)).toBe('Medium, Q 1.4');
   });
 });
 

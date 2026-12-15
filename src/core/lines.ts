@@ -40,8 +40,8 @@ export const EFFECT_LINE_KINDS: readonly EffectLineKind[] = ['reverb', 'echo', '
 export const LINE_NAME: Record<LineKind, string> = {
   volume: 'Volume',
   pan: 'Left and right',
-  send: 'Reverb send',
-  echoSend: 'Echo send',
+  send: 'Song reverb send',
+  echoSend: 'Song echo send',
   reverb: 'Reverb amount',
   echo: 'Echo amount',
   distortion: 'Distortion amount',

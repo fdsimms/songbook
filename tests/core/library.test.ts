@@ -217,6 +217,12 @@ describe('parseSettings', () => {
     expect(parseSettings(JSON.stringify({ trackPanel: 'all' })).trackPanel).toBe('simple');
   });
 
+  it("keeps a panel dragged up tall, and starts at its usual height", () => {
+    expect(parseSettings(JSON.stringify({})).tallPanel).toBe(false);
+    expect(parseSettings(JSON.stringify({ tallPanel: true })).tallPanel).toBe(true);
+    expect(parseSettings(JSON.stringify({ tallPanel: 'yes' })).tallPanel).toBe(false);
+  });
+
   it('snaps to the grid unless turned off', () => {
     expect(parseSettings(JSON.stringify({})).snapToGrid).toBe(true);
     expect(parseSettings(JSON.stringify({ snapToGrid: false })).snapToGrid).toBe(false);

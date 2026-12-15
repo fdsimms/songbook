@@ -716,6 +716,8 @@ export interface Settings {
   appearance: AppearanceSettings;
   /** How much of a track's panel on Layers is shown, as it was last left (src/core/trackPanel.ts). */
   trackPanel: TrackPanelView;
+  /** A panel under the timeline (a track's, a clip's) dragged up by its handle to take all but the timeline's least height (src/core/layout.ts `sheetPlacement`). */
+  tallPanel: boolean;
   /** Look up and play a cover's original on Apple Music. Off sends nothing to Apple (src/core/original.ts). */
   appleMusic: boolean;
   /** Shaking the phone on a song offers to undo or redo its last change (src/core/shake.ts, src/state/useShakeToUndo.ts). */
