@@ -1518,12 +1518,12 @@ function movedTo(song: Song, start: number): string {
 function FadeDot({ side, at, width, handlers }: { side: 'in' | 'out'; at: number; width: number; handlers: object }) {
   const c = useColors();
   // Clear of the edge grip, so a touch near the corner trims instead of fading.
-  const x = Math.min(width - 22, Math.max(22, at));
+  const x = Math.min(width - 34, Math.max(34, at));
   return (
     <View
       {...handlers}
       accessible={false}
-      style={{ position: 'absolute', top: -4, width: 32, height: 32, [side === 'in' ? 'left' : 'right']: x - 16, alignItems: 'center', justifyContent: 'center' }}
+      style={{ position: 'absolute', top: -4, width: 44, height: 44, [side === 'in' ? 'left' : 'right']: x - 22, alignItems: 'center', justifyContent: 'center' }}
     >
       <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: c.bg, borderWidth: 2, borderColor: c.ink }} />
     </View>
@@ -1537,7 +1537,7 @@ function EdgeHandle({ side, handlers }: { side: 'start' | 'end'; handlers: objec
     <View
       {...handlers}
       accessible={false}
-      style={{ position: 'absolute', top: 0, bottom: 0, width: 16, [side === 'start' ? 'left' : 'right']: -6, alignItems: 'center', justifyContent: 'center' }}
+      style={{ position: 'absolute', top: 0, bottom: 0, width: 36, [side === 'start' ? 'left' : 'right']: -12, alignItems: 'center', justifyContent: 'center' }}
     >
       <View style={{ width: 5, height: 22, borderRadius: 3, backgroundColor: c.ink }} />
     </View>
