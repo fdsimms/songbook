@@ -247,7 +247,11 @@ export function cutFor(ring: Ringing): { kind: 'bell'; at: number; db: number; w
   return { kind: 'bell', at: roundPitch(ring.at), db: -Math.min(9, Math.max(3, Math.round(ring.by))), width: 0.25 };
 }
 
-/** Whether the EQ already cuts near the ringing pitch (a bell turned down within a sixth of an octave), so it needn't be offered again. */
+/**
+ * Whether the EQ already cuts near the ringing pitch (a bell turned down within a third of an octave),
+ * so it needn't be offered again. A ring is measured after the EQ, so the shoulders of a ring that was
+ * cut read as new peaks a few steps from the cut, and offering each one is a cut after cut with no end.
+ */
 export function alreadyCut(eq: Eq, ring: Ringing): boolean {
-  return eq.on && eq.bands.some((b) => b.kind === 'bell' && b.db < 0 && Math.abs(Math.log2(b.at / ring.at)) <= 1 / 6);
+  return eq.on && eq.bands.some((b) => b.kind === 'bell' && b.db < 0 && Math.abs(Math.log2(b.at / ring.at)) <= 1 / 3);
 }

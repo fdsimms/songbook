@@ -235,7 +235,9 @@ function ringingCheck(tracks: readonly TrackHeard[]): Omit<MixCheckResult, 'kind
   let worst: { track: Track; at: number; by: number } | null = null;
   for (const t of tracks) {
     const ring = ringingPitch(t.heard.spectrum);
-    if (!ring || alreadyCut(effectsOf(t.track).eq, ring)) continue;
+    // A track whose EQ is full has no band left for a cut, so there is nothing to offer for it.
+    const eq = effectsOf(t.track).eq;
+    if (!ring || alreadyCut(eq, ring) || eq.bands.length >= EQ_MOST_BANDS) continue;
     if (!worst || ring.by > worst.by) worst = { track: t.track, ...ring };
   }
   if (!worst) return passed('No track rings at one pitch.');
