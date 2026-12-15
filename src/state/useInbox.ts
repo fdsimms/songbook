@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
 import { inboxItems, type InboxItem } from '../core/inbox';
@@ -26,6 +26,8 @@ export function useInbox(): {
   const [items, setItems] = useState<InboxItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const root = storage?.inboxRoot ?? null;
+  // Each file's length is read once: the list is read again whenever the app comes to the front.
+  const lengths = useRef(new Map<string, number | null>());
 
   const reload = useCallback(async () => {
     if (!storage || !root) return;
@@ -33,7 +35,12 @@ export function useInbox(): {
       const names = await storage.files.list(root);
       const details: Record<string, string | null> = {};
       for (const n of names.filter((n) => n.endsWith('.json'))) details[n] = await storage.files.readText(join(root, n));
-      setItems(inboxItems(names, details));
+      const listed = inboxItems(names, details);
+      for (const item of listed) {
+        if (lengths.current.has(item.file)) continue;
+        lengths.current.set(item.file, SongAudio ? await SongAudio.duration(join(root, item.file)).catch(() => null) : null);
+      }
+      setItems(listed.map((item) => ({ ...item, duration: lengths.current.get(item.file) ?? null })));
     } catch {
       setItems([]);
     }

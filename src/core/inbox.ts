@@ -13,6 +13,10 @@ export interface InboxItem {
   /** The name it was shared with, for the take ("Kitchen idea"), without its extension. */
   name: string;
   sharedAt: string | null;
+  /** "M4A", "WAV": the file's kind, from its extension. */
+  format: string;
+  /** Length in seconds, read from the file by the caller (the engine); null until then, or when it can't be read. */
+  duration: number | null;
 }
 
 /** Pairs each audio file with its details. A file with no readable details is still listed, by its name. */
@@ -30,7 +34,7 @@ export function inboxItems(names: string[], details: Record<string, string | nul
     } catch {
       // Named by the file instead.
     }
-    items.push({ id, file, name: takeName(name) || 'Shared recording', sharedAt });
+    items.push({ id, file, name: takeName(name) || 'Shared recording', sharedAt, format: file.slice(file.lastIndexOf('.') + 1).toUpperCase(), duration: null });
   }
   return items.sort((a, b) => (b.sharedAt ?? '').localeCompare(a.sharedAt ?? ''));
 }

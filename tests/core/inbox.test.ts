@@ -11,8 +11,8 @@ describe('inboxItems', () => {
       'b.json': JSON.stringify({ name: 'Bridge', sharedAt: '2026-12-11T10:00:00.000Z' }),
     });
     expect(items).toEqual([
-      { id: 'b', file: 'b.mp3', name: 'Bridge', sharedAt: '2026-12-11T10:00:00.000Z' },
-      { id: 'a', file: 'a.m4a', name: 'Kitchen idea', sharedAt: '2026-12-10T10:00:00.000Z' },
+      { id: 'b', file: 'b.mp3', name: 'Bridge', sharedAt: '2026-12-11T10:00:00.000Z', format: 'MP3', duration: null },
+      { id: 'a', file: 'a.m4a', name: 'Kitchen idea', sharedAt: '2026-12-10T10:00:00.000Z', format: 'M4A', duration: null },
     ]);
   });
 
