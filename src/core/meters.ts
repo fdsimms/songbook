@@ -7,8 +7,10 @@
 
 import { tooLoud } from './levels';
 
-/** How long the peak mark stays at a peak before following the level down, in seconds. */
+/** How long the peak mark stays at a peak before it starts to fall, in seconds. */
 export const PEAK_HOLD = 1.5;
+/** How fast the peak mark falls after that, in bar lengths (0 to 1) per second: from the top in 2.5 s. */
+export const PEAK_FALL = 0.4;
 /** How long a peak that hit the top keeps its mark red, in seconds. */
 export const OVER_HOLD = 2;
 
@@ -18,11 +20,13 @@ export interface MeterState {
   /** The peak mark: the loudest lately, and when it was reached (seconds, any clock). */
   peak: number;
   peakAt: number;
+  /** When the latest report came in, for how far the peak mark has fallen since the last one. */
+  at: number;
   /** When it last hit the top, or null. */
   overAt: number | null;
 }
 
-export const SILENT_METER: MeterState = { level: 0, peak: 0, peakAt: 0, overAt: null };
+export const SILENT_METER: MeterState = { level: 0, peak: 0, peakAt: 0, at: 0, overAt: null };
 
 /**
  * How far along a meter's bar is for a level: its square root, as the recording meter has it, so quiet
@@ -35,11 +39,16 @@ export function meterFill(level: number): number {
 /** The meter after a report of `level` at time `now`. */
 export function nextMeter(prev: MeterState, level: number, now: number): MeterState {
   const v = Math.max(0, level);
-  const newPeak = v >= prev.peak || now - prev.peakAt > PEAK_HOLD;
+  // Held at its peak for PEAK_HOLD, then falling at a steady speed along the bar (not in raw level,
+  // which would crawl at the top and race at the bottom), until the level catches it or it reaches 0.
+  const fill = Math.sqrt(prev.peak);
+  const fallen = now - prev.peakAt <= PEAK_HOLD ? prev.peak : (Math.max(0, fill - PEAK_FALL * Math.max(0, now - prev.at))) ** 2;
+  const newPeak = v >= fallen;
   return {
     level: v,
-    peak: newPeak ? v : prev.peak,
+    peak: newPeak ? v : fallen,
     peakAt: newPeak ? now : prev.peakAt,
+    at: now,
     overAt: tooLoud(v) ? now : prev.overAt,
   };
 }
