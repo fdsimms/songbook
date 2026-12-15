@@ -1,9 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { cleanedSource } from '../../core/clean';
-import { COLUMN } from '../../core/layout';
 import {
   DRIFT_LABELS,
   VIBRATO_LABELS,
@@ -36,9 +34,10 @@ import { tuneUnavailable } from '../../state/tune';
 import { useNotePitch } from '../../state/useNotePitch';
 import { useTuneStatus } from '../../state/useTune';
 import type { Change } from '../../state/useSong';
+import { PanelSheet } from '../FloatingPanel';
 import { Body, Button, Chips, NudgeRow } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
-import { radius, size, space, tabular, useColors, useContentMax, weight } from '../theme';
+import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { StepLevel } from './EffectParts';
 import { NOTE_LOOP_ID, NoteLoopControls, useNoteLoop } from './NoteLoop';
 import type { PluginPlayback } from './Plugins';
@@ -106,8 +105,6 @@ export function NotesEditor({
   start?: NotesStart | null;
 }) {
   const c = useColors();
-  const insets = useSafeAreaInsets();
-  const contentWidth = useContentMax(COLUMN.list);
   const takes = notesTakes(song, track);
   const [takeId, setTakeId] = useState<string | null>(start?.takeId ?? null);
   // The note picked, by a moment inside it as sung, so it stays picked when the notes are found again
@@ -165,11 +162,12 @@ export function NotesEditor({
   };
 
   return (
-    <Modal visible={open} presentationStyle="pageSheet" animationType="slide" onRequestClose={onClose}>
-      <ScrollView
-        style={{ flex: 1, backgroundColor: c.bg }}
-        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
-      >
+    <PanelSheet
+      id="notes"
+      open={open}
+      onClose={onClose}
+      size={{ width: 560, height: 700 }}
+      header={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <View style={{ flex: 1, gap: space.xs }}>
             <BigTitle>Notes</BigTitle>
@@ -178,7 +176,8 @@ export function NotesEditor({
           <HeaderButton icon="arrow.uturn.backward" label="Undo" disabled={!undo} onPress={() => undo?.()} fallback="↶" />
           <HeaderButton icon="xmark" label="Done" onPress={onClose} fallback="×" />
         </View>
-
+      }
+    >
         {tuneUnavailable() ? <Body soft>{tuneUnavailable()!}</Body> : null}
         {takes.length > 1 && take ? (
           <Chips
@@ -265,8 +264,7 @@ export function NotesEditor({
         ) : status && !status.making ? (
           <Body soft>{`Couldn't tune ${track.name}. ${status.failed}`}</Body>
         ) : null}
-      </ScrollView>
-    </Modal>
+    </PanelSheet>
   );
 }
 

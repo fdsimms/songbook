@@ -198,6 +198,13 @@ describe('parseSettings', () => {
     expect(parseSettings(JSON.stringify({ deskLyrics: 'no', deskInspector: 0 }))).toMatchObject({ deskLyrics: true, deskInspector: true });
   });
 
+  it('keeps where floating panels were left, and drops what is not a panel', () => {
+    expect(DEFAULT_SETTINGS.panels).toEqual({});
+    const notes = { x: 10, y: 20, width: 500, height: 600 };
+    expect(parseSettings(JSON.stringify({ panels: { notes, bad: 'x' } })).panels).toEqual({ notes });
+    expect(parseSettings(JSON.stringify({ panels: 7 })).panels).toEqual({});
+  });
+
   it("keeps the track panel's view, and starts on Simple", () => {
     expect(parseSettings(JSON.stringify({})).trackPanel).toBe('simple');
     expect(parseSettings(JSON.stringify({ trackPanel: 'everything' })).trackPanel).toBe('everything');
