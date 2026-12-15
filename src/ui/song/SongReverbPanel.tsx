@@ -42,7 +42,7 @@ export function SongReverbHeader({ selected, onPress }: { selected: boolean; onP
       }}
     >
       <Icon name="dot.radiowaves.left.and.right" size={14} color={c.accent} fallback="~" />
-      <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+      <Text numberOfLines={2} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
         Song reverb
       </Text>
     </Pressable>

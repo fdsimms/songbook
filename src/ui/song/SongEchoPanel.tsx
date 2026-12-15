@@ -41,7 +41,7 @@ export function SongEchoHeader({ selected, onPress }: { selected: boolean; onPre
       }}
     >
       <Icon name="repeat" size={14} color={c.accent} fallback="↻" />
-      <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+      <Text numberOfLines={2} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
         Song echo
       </Text>
     </Pressable>
