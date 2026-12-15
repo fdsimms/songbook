@@ -69,6 +69,8 @@ type Selection =
 
 /** The track names' column on a phone at the default text size; it grows with the text (`useTextScale`), so a name fits as it does there. */
 const HEADER_W = 168;
+/** The same column in narrow mode (`Settings.narrowTracks`): the color bar, a short name, mute, solo and record. */
+const NARROW_HEADER_W = 88;
 const ROW_H = 72;
 const RULER_H = 28;
 /** The rows under the tracks (Song reverb, Song echo, Whole mix, Compare, Mix versions, Check the mix), which the playhead stops above. */
@@ -366,6 +368,13 @@ export function LayersPane({
               />
             ) : null}
             <Button title="Share" icon="square.and.arrow.up" small disabled={song.tracks.length === 0} onPress={() => setSharing((s) => !s)} />
+            <Button
+              title={settings.narrowTracks ? 'Wide' : 'Narrow'}
+              icon={settings.narrowTracks ? 'arrow.left.and.right' : 'arrow.right.to.line'}
+              small
+              accessibilityLabel={settings.narrowTracks ? 'Show the full track controls' : 'Narrow the track controls to give the timeline more room'}
+              onPress={() => void updateSettings({ narrowTracks: !settings.narrowTracks })}
+            />
             <AirPlayButton disabled={recording} />
           </View>
           )}
@@ -388,7 +397,7 @@ export function LayersPane({
         ) : null}
         <View style={{ flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
           {/* Track names and their buttons, beside the scrolling timeline. */}
-          <View style={{ width: Math.round(HEADER_W * textScale), borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
+          <View style={{ width: Math.round((settings.narrowTracks ? NARROW_HEADER_W : HEADER_W) * textScale), borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
             <View style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border }} />
             <Pressable
               accessibilityRole="button"
@@ -406,6 +415,7 @@ export function LayersPane({
                 <TrackHeader
                   track={track}
                   member={member}
+                  narrow={settings.narrowTracks}
                   lanes={lanesOf(song, track).length}
                   lanesOpen={lanesOpen === track.id}
                   onLanes={() => setLanesOpen(lanesOpen === track.id ? null : track.id)}
@@ -664,6 +674,7 @@ export function LayersPane({
 function TrackHeader({
   track,
   member,
+  narrow,
   color,
   selected,
   armed,
@@ -680,6 +691,8 @@ function TrackHeader({
   track: Track;
   /** In a group, so set in under the group's row. */
   member: boolean;
+  /** Narrow mode: the name, mute, solo and record only. Volume and pan are in the track's panel. */
+  narrow: boolean;
   color: string;
   selected: boolean;
   armed: boolean;
@@ -696,6 +709,60 @@ function TrackHeader({
   onLanes: () => void;
 }) {
   const c = useColors();
+  if (narrow) {
+    return (
+      <View style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
+        <View style={{ width: 4, backgroundColor: color }} />
+        <View style={{ flex: 1, paddingLeft: member ? space.sm : 6, paddingRight: 2, justifyContent: 'center', gap: 6 }}>
+          <Pressable
+            onPress={onSelect}
+            accessibilityRole="button"
+            accessibilityLabel={`${track.name}${track.isGroup ? ', group' : ''}, ${track.isGroup ? 'group' : 'track'} settings`}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}
+          >
+            <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.tiny, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
+              {track.name}
+            </Text>
+          </Pressable>
+          <View style={{ flexDirection: 'row' }}>
+            <LaneToggle
+              icon={track.muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'}
+              label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
+              on={track.muted}
+              onColor={c.danger}
+              onBackground={c.fill}
+              onPress={onMute}
+              fallback={track.muted ? '🔇' : '🔈'}
+              width={25}
+            />
+            <LaneToggle
+              icon="headphones"
+              label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
+              on={track.solo}
+              onColor={c.accent}
+              onBackground={c.accentSoft}
+              onPress={onSolo}
+              fallback="🎧"
+              width={25}
+            />
+            {track.reference || track.drums || track.isGroup ? null : (
+              <LaneToggle
+                icon={armed ? 'record.circle.fill' : 'record.circle'}
+                label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
+                on={armed}
+                onColor={c.record}
+                onBackground={c.recordSoft}
+                disabled={disabled}
+                onPress={onArm}
+                fallback={armed ? '●' : '○'}
+                width={25}
+              />
+            )}
+          </View>
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
       {/* The track's color, the same as its clips'. */}
@@ -790,6 +857,7 @@ function LaneToggle({
   onPress,
   disabled,
   fallback,
+  width = 34,
 }: {
   icon: SFSymbol;
   label: string;
@@ -799,6 +867,7 @@ function LaneToggle({
   onPress: () => void;
   disabled?: boolean;
   fallback: string;
+  width?: number;
 }) {
   const c = useColors();
   return (
@@ -813,7 +882,7 @@ function LaneToggle({
         onPress();
       }}
       style={({ pressed }) => ({
-        width: 34,
+        width,
         height: 28,
         borderRadius: radius.sm - 2,
         alignItems: 'center',
