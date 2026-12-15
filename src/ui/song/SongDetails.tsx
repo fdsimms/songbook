@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { capoOf } from '../../core/chords';
+import { capoOf, prettyAccidentals } from '../../core/chords';
 import { isCover } from '../../core/cover';
 import { editSong, isUntouched, UNTITLED } from '../../core/song';
 import { signatureLabel } from '../../core/timeSignature';
@@ -63,8 +63,8 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
       isCover(song) ? 'Cover' : null,
       song.instrumental ? 'Instrumental' : null,
       STATUS_LABEL[song.status],
-      isCover(song) && song.originalKey?.trim() ? `Original in ${song.originalKey.trim()}` : null,
-      song.key.trim() ? `Key of ${song.key.trim()}` : null,
+      isCover(song) && song.originalKey?.trim() ? `Original in ${prettyAccidentals(song.originalKey.trim())}` : null,
+      song.key.trim() ? `Key of ${prettyAccidentals(song.key.trim())}` : null,
       song.bpm ? `${song.bpm} BPM` : null,
       capoOf(song.capo) > 0 ? `Capo ${capoOf(song.capo)}` : null,
       `${signatureLabel(song)} time`,
