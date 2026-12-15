@@ -76,7 +76,7 @@ export function NotesLaneRow({
       {storage
         ? track.clips.map((clip) => {
             const take = song.takes.find((t) => t.id === clip.takeId);
-            return take && !take.drums ? <ClipNotes key={clip.id} song={song} track={track} clip={clip} path={notesFile(song, track, take, storage)} duration={take.duration} storage={storage} pps={pps} color={color} /> : null;
+            return take && !take.made ? <ClipNotes key={clip.id} song={song} track={track} clip={clip} path={notesFile(song, track, take, storage)} duration={take.duration} storage={storage} pps={pps} color={color} /> : null;
           })
         : null}
       <NotesEditor open={start !== null} onClose={() => setStart(null)} song={song} track={track} storage={storage} change={change} playback={playback} playing={playing} start={start} />

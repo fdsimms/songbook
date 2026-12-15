@@ -34,7 +34,7 @@ import {
   untilNextStep,
   stepsPerBar,
   withFill,
-  withoutUnusedDrums,
+  withoutUnusedMade,
 } from '../../src/core/drums';
 import { addTake, addTrack, editSong, newSong, newTrack, parseSong, removeTrack, serializeSong } from '../../src/core/song';
 import { ownTakes } from '../../src/core/cover';
@@ -340,7 +340,7 @@ describe('placing the drums', () => {
 
   it('leaves a song with no unused drums as it is', () => {
     const s = song();
-    expect(withoutUnusedDrums(s)).toBe(s);
+    expect(withoutUnusedMade(s)).toBe(s);
   });
 });
 

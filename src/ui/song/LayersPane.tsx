@@ -3,10 +3,13 @@ import { useTextScale } from '../AppFont';
 import { useIsFocused } from 'expo-router';
 import { PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addSection, newSection } from '../../core/loop';
+import { addSection, mixLoop, newSection } from '../../core/loop';
 import { narrowTracks, sheetPlacement, tracksChrome } from '../../core/layout';
 import { newDrumTrack } from '../../core/drums';
+import { keysName } from '../../core/noteEntry';
+import { newNoteTrack } from '../../core/noteTrack';
 import { DrumBeats } from './DrumBeats';
+import { NoteEntry } from './NoteEntry';
 import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
 import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
@@ -124,6 +127,8 @@ export function LayersPane({
   const levels = useDuckLevels(song, storage);
   const [selection, setSelection] = useState<Selection>(null);
   const [loopId, setLoopId] = useState<string | null>(null);
+  // Loop on the toolbar: the whole mix goes round (`mixLoop`), instead of one section.
+  const [loopingMix, setLoopingMix] = useState(false);
   const [viewW, setViewW] = useState(300);
   // The pane's own size and the window's decide where a panel sits (`sheetPlacement`); the track controls' width follows the window until chosen.
   const [pane, setPane] = useState({ width: 0, height: 0 });
@@ -150,6 +155,14 @@ export function LayersPane({
     change((s) => addTrack(s, track, new Date()), { now: true });
     setSelection({ kind: 'track', id: track.id });
   }
+  // The note track whose notes are being entered (src/ui/song/NoteEntry.tsx).
+  const [noteEntry, setNoteEntry] = useState<string | null>(null);
+  function addKeys() {
+    const track = newNoteTrack(keysName(song), new Date());
+    change((s) => addTrack(s, track, new Date()), { now: true });
+    setSelection({ kind: 'track', id: track.id });
+    setNoteEntry(track.id);
+  }
   const toggleNarrow = () => void updateSettings({ trackWidth: narrow ? 'wide' : 'narrow' });
 
   const recording = transport.mode === 'recording';
@@ -160,7 +173,7 @@ export function LayersPane({
   const shownEnd = Math.max(end, recording ? transport.position : 0);
   const width = Math.max(viewW, (shownEnd + 30) * pps);
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
-  const loopSection = song.sections.find((s) => s.id === loopId) ?? null;
+  const loopSection = loopingMix ? mixLoop(song) : song.sections.find((s) => s.id === loopId) ?? null;
   // Play and Stop for a plugin's controls sheet and the Notes editor; from a moment given, the section looped is let go.
   const playback = { play: (from?: number) => void (running || transport.playSong(from, from === undefined ? loopSection : null)), stop: () => void transport.stop() };
 
@@ -418,7 +431,7 @@ export function LayersPane({
                 disabled={running}
               />
             ) : null}
-            {selectedTrack.notes ? <NoteVoice song={song} track={selectedTrack} change={change} disabled={running} /> : null}
+            {selectedTrack.notes ? <NoteVoice song={song} track={selectedTrack} change={change} disabled={running} onEdit={() => setNoteEntry(selectedTrack.id)} /> : null}
             <TrackPanel
               key={selectedTrack.id}
               song={song}
@@ -463,7 +476,10 @@ export function LayersPane({
               change={change}
               position={transport.position}
               looping={loopId === selectedSection.id}
-              onLoop={(on) => setLoopId(on ? selectedSection.id : null)}
+              onLoop={(on) => {
+                setLoopId(on ? selectedSection.id : null);
+                if (on) setLoopingMix(false);
+              }}
               onDone={() => setSelection(null)}
               disabled={running}
               punchTrack={armedTrack ? armedTrack.name : null}
@@ -510,6 +526,7 @@ export function LayersPane({
                 onPress={addDrums}
               />
             )}
+            {chrome.oneRowToolbar ? null : <Button title="Add keys" icon="pianokeys" small disabled={running} onPress={addKeys} />}
             {song.bpm ? (
               <Button
                 title="Snap"
@@ -520,6 +537,18 @@ export function LayersPane({
                 onPress={() => void updateSettings({ snapToGrid: !settings.snapToGrid })}
               />
             ) : null}
+            <Button
+              title="Loop"
+              icon="repeat"
+              small
+              kind={loopingMix ? 'primary' : 'secondary'}
+              disabled={running || (!loopingMix && !mixLoop(song))}
+              accessibilityLabel={loopingMix ? 'Looping the mix. Turn it off.' : 'Play the whole mix on a loop'}
+              onPress={() => {
+                setLoopingMix(!loopingMix);
+                setLoopId(null);
+              }}
+            />
             <Button title="Share" icon="square.and.arrow.up" small disabled={song.tracks.length === 0} onPress={() => setSharing((s) => !s)} />
             {chrome.oneRowToolbar ? (
               <MoreMenu
@@ -527,6 +556,7 @@ export function LayersPane({
                 diameter={34}
                 items={[
                   ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
+                  { title: 'Add keys', disabled: running, onPress: addKeys },
                   { title: narrow ? 'Show the full track controls' : 'Narrow the track controls', onPress: toggleNarrow },
                 ]}
               />
@@ -764,12 +794,16 @@ export function LayersPane({
         bottom={insets.bottom}
         armedName={armedTrack ? armedTrack.name : 'a new track'}
         loop={loopSection}
-        onEndLoop={() => setLoopId(null)}
+        onEndLoop={() => {
+          setLoopId(null);
+          setLoopingMix(false);
+        }}
         onBackToStart={scrollToStart}
         metronome={settings.metronome}
         onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
         onRecord={startRecording}
       />
+      {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} /> : null}
     </View>
     </ScrollHoldContext.Provider>
   );
@@ -1353,7 +1387,7 @@ function ClipPanel({ song, storage, clip, change, position, onDone, disabled }: 
         <Button title="Move to playhead" icon="arrow.right.to.line" small disabled={disabled} onPress={() => set({ ...clip, start: Math.max(0, position) })} style={{ flex: 1 }} />
       </View>
       <TightenClip song={song} clip={clip} storage={storage} change={change} disabled={disabled} />
-      <ClipMakes song={song} take={take} storage={storage} change={change} disabled={disabled} />
+      <ClipMakes song={song} clip={clip} take={take} storage={storage} change={change} disabled={disabled} />
       <Disclosure title="Exact times">
         <NudgeRow
           disabled={disabled}

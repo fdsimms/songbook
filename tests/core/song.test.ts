@@ -400,3 +400,37 @@ describe('a title taken from the first line', () => {
     expect(t.length).toBeLessThanOrEqual(51);
   });
 });
+
+describe('a take the app made', () => {
+  const song = () => {
+    const s = addTake(newSong('Song', new Date(2026, 11, 11, 12)), { id: 'd', file: 'drums/x.m4a', name: 'Drums', duration: 2, recordedAt: '2026-12-11T12:00:00', starred: false, note: '', made: true }, new Date(2026, 11, 11, 12));
+    return s;
+  };
+
+  it('reads a take an older file marked `drums: true` as made', () => {
+    const old = JSON.parse(serializeSong(song()));
+    delete old.takes[0].made;
+    expect(old.takes[0].drums).toBe(true);
+    expect(parseSong(JSON.stringify(old)).takes[0].made).toBe(true);
+    expect(parseSong(JSON.stringify(old)).takes[0]).not.toHaveProperty('drums');
+  });
+
+  it('writes `made`, and the old `drums` key beside it for a device not yet updated, and reads it back the same', () => {
+    const written = JSON.parse(serializeSong(song()));
+    expect(written.takes[0]).toMatchObject({ made: true, drums: true });
+    expect(parseSong(serializeSong(song())).takes).toEqual(song().takes);
+  });
+
+  it('leaves a recording unmarked', () => {
+    const rec = addTake(newSong('Song', new Date(2026, 11, 11, 12)), { id: 'r', file: 'audio/r.m4a', name: 'Take 1', duration: 2, recordedAt: '2026-12-11T12:00:00', starred: false, note: '' }, new Date(2026, 11, 11, 12));
+    expect(JSON.parse(serializeSong(rec)).takes[0]).not.toHaveProperty('drums');
+    expect(parseSong(serializeSong(rec)).takes[0].made).toBeUndefined();
+  });
+
+  it('keeps a made take in the deleted takes marked too', () => {
+    const s = song();
+    const withDeleted = { ...s, takes: [], deletedTakes: [{ id: 'd', take: s.takes[0], deletedAt: '2026-12-11T12:00:00' }] };
+    const back = parseSong(serializeSong(withDeleted as never));
+    expect(back.deletedTakes?.[0].take.made).toBe(true);
+  });
+});

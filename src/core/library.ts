@@ -4,7 +4,7 @@ import { LYRICS_FOLDER, dueVersion, keepBeforeRestore, lyricsVersionFile, parseV
 import { mergeConflict, mergeSong } from './merge';
 import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
-import { MIX_LOUDNESS, type MixLoudness } from './mixdown';
+import { MIX_LOUDNESS, parseMixFormat, type MixLoudness } from './mixdown';
 import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './song';
 import { inputFileSuffix, inputsOfFile, leftRecordings, parseNote, recoveredFile, whereLeft, type RecordingTarget } from './recovery';
 import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
@@ -26,7 +26,9 @@ import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types'
  *     <songs>/<id>/audio/<take>.m4a  one file per take
  *     <songs>/<id>/lyrics/<day>.json  the lyrics as they were before that day's first edit (src/core/lyricsHistory.ts)
  *     <songs>/<id>/deleted/<take>.m4a  a deleted take's file, until it's put back or 30 days pass
- *     <songs>/<id>/drums/<key>.m4a  what a Drums track made from its beats (src/core/drums.ts)
+ *     <songs>/<id>/drums/<key>.m4a  what a Drums track made from its beats (src/core/drums.ts),
+ *                                   and a note track from its notes. Still named for the first: files
+ *                                   already here and on the other device are in it, and renaming it would orphan them
  *     <songs>/<id>/tuned/<key>.m4a  a take tuned by a track's pitch correction (src/core/tune.ts)
  *     <songs>/<id>/plugins/<id>-<time>.aupreset  a track's plugin's settings (src/core/plugins.ts)
  *     <songs>/Recently Deleted/<id>/  a deleted song, until it is emptied
@@ -109,7 +111,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rhymeScheme: false,
   chordView: 'chords',
   mixLoudness: 'streaming',
-  mixLossless: false,
+  mixFormat: 'aac',
   stemSound: 'mix',
   songSort: 'edited',
   performSize: DEFAULT_PERFORM_SIZE,
@@ -129,7 +131,7 @@ function parseMixLoudness(raw: Partial<Settings> & { levelMix?: unknown }): MixL
 export function parseSettings(text: string | null): Settings {
   if (!text) return DEFAULT_SETTINGS;
   try {
-    const raw = JSON.parse(text) as Partial<Settings>;
+    const raw = JSON.parse(text) as Partial<Settings> & { mixLossless?: unknown };
     const delay = { ...DEFAULT_SETTINGS.extraDelay };
     for (const k of Object.keys(delay) as (keyof Settings['extraDelay'])[]) {
       const v = raw.extraDelay?.[k];
@@ -156,7 +158,7 @@ export function parseSettings(text: string | null): Settings {
       rhymeScheme: typeof raw.rhymeScheme === 'boolean' ? raw.rhymeScheme : DEFAULT_SETTINGS.rhymeScheme,
       chordView: raw.chordView === 'shapes' || raw.chordView === 'numbers' ? raw.chordView : DEFAULT_SETTINGS.chordView,
       mixLoudness: parseMixLoudness(raw),
-      mixLossless: typeof raw.mixLossless === 'boolean' ? raw.mixLossless : DEFAULT_SETTINGS.mixLossless,
+      mixFormat: parseMixFormat(raw),
       stemSound: raw.stemSound === 'dry' || raw.stemSound === 'mix' ? raw.stemSound : DEFAULT_SETTINGS.stemSound,
       songSort: raw.songSort === 'title' || raw.songSort === 'status' ? raw.songSort : DEFAULT_SETTINGS.songSort,
       performSize: typeof raw.performSize === 'number' && raw.performSize > 0 ? Math.max(PERFORM_SIZES[0], Math.min(PERFORM_SIZES[PERFORM_SIZES.length - 1], raw.performSize)) : DEFAULT_SETTINGS.performSize,
@@ -405,12 +407,12 @@ export class Library {
    * Where drums made from `key` already are (`drumFile`, either extension `writeSamples` writes), or
    * null when they haven't been made on this device or the other: the same beats make the same file.
    */
-  async findDrums(songId: string, key: string): Promise<string | null> {
+  async findMadeTake(songId: string, key: string): Promise<string | null> {
     return this.findMade(songId, (ext) => drumFile(key, ext));
   }
 
   /** Moves drums the engine wrote to `tempPath` into the song as `drumFile(key)`, over any copy already there; returns that file. */
-  async importDrums(songId: string, tempPath: string, key: string): Promise<string> {
+  async importMadeTake(songId: string, tempPath: string, key: string): Promise<string> {
     return this.importMade(songId, tempPath, (ext) => drumFile(key, ext));
   }
 
@@ -418,7 +420,7 @@ export class Library {
    * Removes drums no take lists: made from beats since changed. Only when a song is opened, so undo,
    * which can bring an older beat back while it's open, finds its file still there.
    */
-  async cleanDrums(song: Song): Promise<void> {
+  async cleanMadeTakes(song: Song): Promise<void> {
     const known = new Set([...song.takes, ...(song.deletedTakes ?? []).map((d) => d.take)].map((t) => t.file));
     await this.cleanMade(song.id, 'drums', known);
   }
@@ -433,7 +435,7 @@ export class Library {
     return this.importMade(songId, tempPath, (ext) => tunedFile(key, ext));
   }
 
-  /** Removes tuned takes no track lists: made with settings since changed. Only when a song is opened, as `cleanDrums`. */
+  /** Removes tuned takes no track lists: made with settings since changed. Only when a song is opened, as `cleanMadeTakes`. */
   async cleanTuned(song: Song): Promise<void> {
     await this.cleanMade(song.id, 'tuned', new Set(song.tracks.flatMap((t) => Object.values(t.tuned ?? {}).map((x) => x.file))));
   }
@@ -448,7 +450,7 @@ export class Library {
     return this.importMade(songId, tempPath, (ext) => cleanedFile(key, ext));
   }
 
-  /** Removes cleaned takes no track lists: made with settings since changed. Only when a song is opened, as `cleanDrums`. */
+  /** Removes cleaned takes no track lists: made with settings since changed. Only when a song is opened, as `cleanMadeTakes`. */
   async clearOldCleaned(song: Song): Promise<void> {
     await this.cleanMade(song.id, 'cleaned', new Set(song.tracks.flatMap((t) => Object.values(t.cleaned ?? {}).map((x) => x.file))));
   }
@@ -460,7 +462,7 @@ export class Library {
     return file;
   }
 
-  /** Removes plugin settings no track uses: since changed, or the plugin removed. Only when a song is opened, as `cleanDrums`. */
+  /** Removes plugin settings no track uses: since changed, or the plugin removed. Only when a song is opened, as `cleanMadeTakes`. */
   async cleanPluginStates(song: Song): Promise<void> {
     // Settings a mix version still holds are kept too, for switching back to it.
     await this.cleanMade(song.id, 'plugins', pluginStateFiles([...song.tracks, ...versionTrackMixes(song)]));
