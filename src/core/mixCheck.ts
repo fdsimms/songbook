@@ -208,7 +208,8 @@ function crowdingCheck(tracks: readonly TrackHeard[]): Omit<MixCheckResult, 'kin
   const band: EqBand = { kind: 'bell', at: roundPitch(center), db: -3, width: Math.min(2, Math.max(0.5, Math.round(Math.log2(high / low) * 4) / 4)) };
   const span = `${pitchLabel(low)} to ${pitchLabel(high)}`;
   const text = `${a.track.name} and ${b.track.name} crowd each other. Both are strongest from ${span}, so each is harder to hear.`;
-  if (alreadyCuts(cut.track, band.at)) return { flagged: true, text: `${text} ${cut.track.name}'s EQ already cuts there; a little more may help.`, fix: { kind: 'track', trackId: cut.track.id, label: `Open ${cut.track.name}` } };
+  // Nothing more to offer once that track's EQ cuts there or has no band left; flagging it again is a check that can never pass.
+  if (alreadyCuts(cut.track, band.at) || effectsOf(cut.track).eq.bands.length >= EQ_MOST_BANDS) return passed('No two tracks are strongest at the same pitches.');
   return { flagged: true, text, fix: cutFix(cut.track, band) };
 }
 
