@@ -107,7 +107,8 @@ func render(_ unit: AVAudioUnit, rate: Double, setUp: (AVAudioUnit) -> Void) -> 
     try engine.start()
     defer {
       let failure = (au as? DeEsserUnit)?.pulled.failure ?? (au as? WidthUnit)?.pulled.failure ?? (au as? SaturationUnit)?.pulled.failure ?? (au as? ModulationUnit)?.pulled.failure ?? 0
-      lastInfo += ", renders \(counts.calls), errors \(counts.errors), last frames \(counts.frames), failure \(failure)"
+      let first = (au as? DeEsserUnit)?.pulled.firstPull ?? (au as? WidthUnit)?.pulled.firstPull ?? (au as? SaturationUnit)?.pulled.firstPull ?? (au as? ModulationUnit)?.pulled.firstPull ?? (au as? ProbeUnit)?.pulled.firstPull ?? 0
+      lastInfo += ", renders \(counts.calls), errors \(counts.errors), last frames \(counts.frames), first pull \(first), failure \(failure)"
     }
     lastInfo = "allocated \(au.renderResourcesAllocated), max frames \(au.maximumFramesToRender), in \(au.inputBusses[0].format.sampleRate)/\(au.inputBusses[0].format.channelCount), out \(au.outputBusses[0].format.sampleRate)/\(au.outputBusses[0].format.channelCount)"
     let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: engine.manualRenderingMaximumFrameCount)!
@@ -171,6 +172,61 @@ func direct(_ au: AUAudioUnit, rate: Double, inPlace: Bool = false) -> String {
   return "status \(status), pulls \(pulls), level \(String(format: "%.4f", level))"
 }
 
+/// A pass-through unit on the units' shared render (`PulledInput.render`), with a parameter tree or
+/// without (`probeTree`), to tell a fault in that render from one in the units around it.
+var probeTree = false
+final class ProbeUnit: AUAudioUnit {
+  static let description = AudioComponentDescription(componentType: kAudioUnitType_Effect, componentSubType: PluginHost.code("prob"), componentManufacturer: PluginHost.code("Tinp"), componentFlags: 0, componentFlagsMask: 0)
+  static let registered: Void = { AUAudioUnit.registerSubclass(ProbeUnit.self, as: description, name: "Tinpan: Probe", version: 1) }()
+  let pulled = PulledInput()
+  private var inputBus: AUAudioUnitBus
+  private var outputBus: AUAudioUnitBus
+  private var inputs: AUAudioUnitBusArray!
+  private var outputs: AUAudioUnitBusArray!
+  private var tree: AUParameterTree?
+  override init(componentDescription: AudioComponentDescription, options: AudioComponentInstantiationOptions = []) throws {
+    let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
+    inputBus = try AUAudioUnitBus(format: format)
+    outputBus = try AUAudioUnitBus(format: format)
+    try super.init(componentDescription: componentDescription, options: options)
+    inputs = AUAudioUnitBusArray(audioUnit: self, busType: .input, busses: [inputBus])
+    outputs = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [outputBus])
+    if probeTree {
+      let on = AUParameterTree.createParameter(withIdentifier: "on", name: "On", address: 0, min: 0, max: 1, unit: .boolean, unitName: nil, flags: [.flag_IsReadable, .flag_IsWritable], valueStrings: nil, dependentParameters: nil)
+      let t = AUParameterTree.createTree(withChildren: [on])
+      t.implementorValueObserver = { _, _ in }
+      t.implementorValueProvider = { _ in 0 }
+      tree = t
+    }
+    maximumFramesToRender = 4096
+  }
+  override var inputBusses: AUAudioUnitBusArray { inputs }
+  override var outputBusses: AUAudioUnitBusArray { outputs }
+  override var parameterTree: AUParameterTree? {
+    get { tree }
+    set {}
+  }
+  override var canProcessInPlace: Bool { true }
+  override func allocateRenderResources() throws {
+    try super.allocateRenderResources()
+    pulled.allocate(format: inputBus.format, frames: maximumFramesToRender)
+  }
+  override func deallocateRenderResources() {
+    pulled.release()
+    super.deallocateRenderResources()
+  }
+  override var internalRenderBlock: AUInternalRenderBlock {
+    let pulled = self.pulled
+    return { _, timestamp, frames, _, outputData, _, pullInput in
+      pulled.render(frames: frames, timestamp: timestamp, output: outputData, pullInput: pullInput) { from, to in
+        for i in 0..<min(from.count, to.count) where to[i].mData != from[i].mData {
+          if let f = from[i].mData, let t = to[i].mData { t.copyMemory(from: f, byteCount: Int(frames) * 4) }
+        }
+      }
+    }
+  }
+}
+
 var failed = false
 
 // Control: the same graph with Apple's delay (bypassed) where a unit goes, so a failure below is the unit's.
@@ -178,6 +234,15 @@ switch render(AVAudioUnitDelay(), rate: 48000, setUp: { ($0 as! AVAudioUnitDelay
 case .success(let level): print("control (Apple's delay, bypassed): level \(String(format: "%.4f", level))")
 case .failure(let error): print("control failed: \(error)")
 }
+_ = ProbeUnit.registered
+for tree in [false, true] {
+  probeTree = tree
+  switch render(AVAudioUnitEffect(audioComponentDescription: ProbeUnit.description), rate: 48000, setUp: { _ in }) {
+  case .success(let level): print("probe on the shared render, \(tree ? "with" : "no") parameter tree: level \(String(format: "%.4f", level)); \(lastInfo)")
+  case .failure(let error): print("probe failed: \(error)")
+  }
+}
+
 for c in cases {
   _ = prepared(tracks: 1)
   let unit = c.make()

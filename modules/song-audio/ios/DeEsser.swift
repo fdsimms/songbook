@@ -235,6 +235,8 @@ final class PulledInput {
   /// Why the last render failed, for modules/song-audio/check: 1 no input connected, 2 not allocated or
   /// too many frames, else the status pulling the input gave. 0 once one succeeds.
   private(set) var failure: Int32 = 0
+  /// What the first pull of the last render gave (the one the engine fills), for the same check.
+  private(set) var firstPull: Int32 = 0
 
   /// One render of a unit of the app's own: pulls the input, points the output at it when the host gives
   /// no buffers of its own, and calls `process` with both.
@@ -243,6 +245,7 @@ final class PulledInput {
     guard let input = prepare(frames: frames, own: false) else { failure = 2; return kAudioUnitErr_TooManyFramesToProcess }
     var flags = AudioUnitRenderActionFlags()
     var status = pull(&flags, timestamp, frames, 0, input)
+    firstPull = status
     if status != noErr {
       flags = AudioUnitRenderActionFlags()
       _ = prepare(frames: frames, own: true)
