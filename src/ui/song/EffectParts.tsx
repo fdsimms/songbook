@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { TermId } from '../../core/termHelp';
 import { Icon, Slider, Switch } from '../kit';
 import { useNoteHelp, useTermHelp } from '../TermHelp';
-import { size, space, tabular, useColors, weight } from '../theme';
+import { radius, size, space, tabular, useColors, weight } from '../theme';
 
 /**
  * The pieces every effect's settings are built from, on a track (Effects.tsx), its EQ (EqPanel.tsx), the
@@ -34,18 +34,98 @@ export function HelpLabel({ name, text, children }: { name: string; text?: strin
   );
 }
 
-/** How strong an amount from 0 to 1 is, for compression, the de-esser and Glue. */
-export function strength(v: number): string {
-  return v < 0.34 ? 'Gentle' : v < 0.67 ? 'Medium' : 'Strong';
+export { strength } from '../../core/effects';
+
+/**
+ * How an effect sits in a track's list of effects (EffectStrip.tsx): one line saying what it's set to
+ * until it's opened, its place in the order, and what goes under its settings (moving it). Without
+ * one, an effect is a switch with its settings under it while it's on (the whole mix, the song reverb).
+ */
+export interface EffectRow {
+  summary: string;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  /** In the numbered list of effects: a badge with its place in the order while it's on, an empty one while it's off. */
+  ordered?: boolean;
+  /** Its place in the order the effects play in, while it's on. */
+  number?: number;
+  footer?: React.ReactNode;
 }
 
-/** One effect: its switch, and its settings below while it's on. */
+const EffectRowContext = createContext<EffectRow | null>(null);
+
+/** Puts the effect rendered inside it in a list, as `row` says. */
+export function InEffectList({ row, children }: { row: EffectRow; children: React.ReactNode }) {
+  return <EffectRowContext.Provider value={row}>{children}</EffectRowContext.Provider>;
+}
+
+/** One effect: its switch, and its settings below while it's on; in a track's list, one line that opens to them. */
 export function Effect({ title, help, on, onToggle, children }: { title: string; /** Marks the title as having an explanation (src/core/termHelp.ts). */ help?: TermId; on: boolean; onToggle: (on: boolean) => void; children: React.ReactNode }) {
   const c = useColors();
+  const row = useContext(EffectRowContext);
+  if (row)
+    return (
+      <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
+        <ListRow title={title} help={help} on={on} onToggle={onToggle} row={row} />
+        {row.open && on ? children : null}
+        {row.open ? row.footer : null}
+      </View>
+    );
   return (
     <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
       <Toggle title={title} help={help} on={on} onToggle={onToggle} strong />
       {on ? children : null}
+    </View>
+  );
+}
+
+/**
+ * An effect's line in a track's list: its number in the order, its name and what it's set to, which
+ * opens it, and its switch. A plugin's card (Plugins.tsx) uses the same line.
+ */
+export function ListRow({ title, help, on, onToggle, row, detail }: { title: string; help?: TermId; on: boolean; onToggle: (on: boolean) => void; row: EffectRow; /** A second line under the name that stays while it's open (a plugin's maker). */ detail?: string }) {
+  const c = useColors();
+  const note = useTermHelp(help);
+  return (
+    <View style={{ gap: space.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm + 2 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={row.number ? `${title}, number ${row.number}` : title}
+          accessibilityHint={row.open ? undefined : row.summary}
+          accessibilityState={{ expanded: row.open }}
+          onPress={() => row.onOpen(!row.open)}
+          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm + 2, minHeight: 44 }}
+        >
+          {row.ordered ? <View
+            style={{
+              width: 24,
+              height: 24,
+              borderRadius: radius.pill,
+              backgroundColor: row.number ? c.fill : 'transparent',
+              borderWidth: row.number ? 0 : 1,
+              borderColor: c.border,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {row.number ? <Text style={{ color: c.inkSoft, fontSize: size.tiny + 1, fontWeight: weight.semibold, ...tabular }}>{row.number}</Text> : null}
+          </View> : null}
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.body, fontWeight: weight.semibold }}>{title}</Text>
+            {detail ? <Text style={{ color: c.inkSoft, fontSize: size.tiny + 1 }}>{detail}</Text> : null}
+            {row.open ? null : (
+              <Text style={{ color: c.inkSoft, fontSize: size.small }} numberOfLines={2}>
+                {row.summary}
+              </Text>
+            )}
+          </View>
+          <Icon name={row.open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={13} fallback={row.open ? '▴' : '▾'} />
+        </Pressable>
+        {row.open ? note.button : null}
+        <Switch value={on} onValueChange={onToggle} accessibilityLabel={title} />
+      </View>
+      {row.open ? note.panel : null}
     </View>
   );
 }

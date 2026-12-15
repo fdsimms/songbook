@@ -10,6 +10,7 @@ import {
   MAKEUP_MOST,
   RELEASE_LABEL,
   compressionMakeup,
+  compressionReadout,
   compressionSummary,
   compressionThreshold,
   makeupLabel,
@@ -21,7 +22,7 @@ import type { TrackEffects } from '../../core/types';
 import { useCompressionMeter } from '../../state/meters';
 import { Body, Segmented } from '../kit';
 import { size, space, tabular, useColors } from '../theme';
-import { Fold, Level, SubLabel, strength } from './EffectParts';
+import { Fold, Level, SubLabel } from './EffectParts';
 
 type Compression = TrackEffects['compression'];
 
@@ -39,7 +40,7 @@ export function CompressionControls({ trackId, compression: comp, onChange }: { 
   const byHand = comp.makeup !== undefined;
   return (
     <>
-      <Level label="Amount" value={comp.amount} shown={strength} resetTo={DEFAULT_EFFECTS.compression.amount} onDone={(amount) => onChange(withCompressionAmount(comp, amount))} />
+      <Level label="Amount" value={comp.amount} shown={(v) => compressionReadout(comp, v)} resetTo={DEFAULT_EFFECTS.compression.amount} onDone={(amount) => onChange(withCompressionAmount(comp, amount))} />
       <CompressionMeter trackId={trackId} />
       <Fold plain title="More controls" summary={compressionSummary(comp)} open={fine} onOpen={setFine}>
         <View style={{ gap: space.xs }}>

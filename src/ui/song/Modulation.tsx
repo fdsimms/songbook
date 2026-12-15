@@ -19,11 +19,12 @@ import { Effect, Level, SubLabel, percent } from './EffectParts';
 type Moving = 'chorus' | 'doubler' | 'tremolo' | 'phaser';
 
 /**
- * Chorus, Doubler, Tremolo and Phaser, each a card of its own under More effects (Effects.tsx): a switch,
+ * Chorus, Doubler, Tremolo and Phaser, each a row of its own among a track's effects (Effects.tsx): a switch,
  * Amount, and its own choices. What each does to the sound is src/core/modulation.ts. The paces are in
  * beats and bars, so they follow the song's tempo.
  */
 export function ModulationEffects({
+  only,
   effects: e,
   bpm,
   beatsPerBar,
@@ -31,6 +32,8 @@ export function ModulationEffects({
   set,
   follows,
 }: {
+  /** The one of the four to show. */
+  only: Moving;
   effects: TrackEffects;
   bpm: number | null;
   beatsPerBar: number;
@@ -52,55 +55,63 @@ export function ModulationEffects({
   );
   return (
     <>
-      <Effect title="Chorus" help="chorus" on={e.chorus.on} onToggle={(on) => set('chorus', { on })}>
-        {amount('chorus')}
-        <View style={{ gap: space.xs }}>
-          <SubLabel>Speed</SubLabel>
-          <Segmented options={CHORUS_SPEEDS.map((s) => ({ value: s, label: chorusSpeedLabel(s, bpm, beatsPerBar) }))} value={e.chorus.speed} onChange={(speed) => set('chorus', { speed })} />
-        </View>
-      </Effect>
+      {only === 'chorus' ? (
+        <Effect title="Chorus" help="chorus" on={e.chorus.on} onToggle={(on) => set('chorus', { on })}>
+          {amount('chorus')}
+          <View style={{ gap: space.xs }}>
+            <SubLabel>Speed</SubLabel>
+            <Segmented options={CHORUS_SPEEDS.map((s) => ({ value: s, label: chorusSpeedLabel(s, bpm, beatsPerBar) }))} value={e.chorus.speed} onChange={(speed) => set('chorus', { speed })} />
+          </View>
+        </Effect>
+      ) : null}
 
-      <Effect title="Doubler" help="doubler" on={e.doubler.on} onToggle={(on) => set('doubler', { on })}>
-        {amount('doubler')}
-        <View style={{ gap: space.xs }}>
-          <SubLabel>The second take</SubLabel>
-          <Segmented
-            options={[
-              { value: 'middle', label: DOUBLER_PLACE_LABEL.middle },
-              { value: 'spread', label: DOUBLER_PLACE_LABEL.spread },
-            ]}
-            value={e.doubler.spread ? 'spread' : 'middle'}
-            onChange={(v) => set('doubler', { spread: v === 'spread' })}
-          />
-        </View>
-      </Effect>
+      {only === 'doubler' ? (
+        <Effect title="Doubler" help="doubler" on={e.doubler.on} onToggle={(on) => set('doubler', { on })}>
+          {amount('doubler')}
+          <View style={{ gap: space.xs }}>
+            <SubLabel>The second take</SubLabel>
+            <Segmented
+              options={[
+                { value: 'middle', label: DOUBLER_PLACE_LABEL.middle },
+                { value: 'spread', label: DOUBLER_PLACE_LABEL.spread },
+              ]}
+              value={e.doubler.spread ? 'spread' : 'middle'}
+              onChange={(v) => set('doubler', { spread: v === 'spread' })}
+            />
+          </View>
+        </Effect>
+      ) : null}
 
-      <Effect title="Tremolo" help="tremolo" on={e.tremolo.on} onToggle={(on) => set('tremolo', { on })}>
-        {amount('tremolo')}
-        <View style={{ gap: space.xs }}>
-          <SubLabel>Speed</SubLabel>
-          <Segmented options={TREMOLO_BEATS.map((b) => ({ value: String(b), label: tremoloSpeedLabel(b, bpm, beatUnit) }))} value={String(e.tremolo.beats)} onChange={(v) => set('tremolo', { beats: Number(v) })} />
-        </View>
-        <View style={{ gap: space.xs }}>
-          <SubLabel>Shape</SubLabel>
-          <Segmented
-            options={[
-              { value: 'smooth', label: TREMOLO_SHAPE_LABEL.smooth },
-              { value: 'choppy', label: TREMOLO_SHAPE_LABEL.choppy },
-            ]}
-            value={e.tremolo.choppy ? 'choppy' : 'smooth'}
-            onChange={(v) => set('tremolo', { choppy: v === 'choppy' })}
-          />
-        </View>
-      </Effect>
+      {only === 'tremolo' ? (
+        <Effect title="Tremolo" help="tremolo" on={e.tremolo.on} onToggle={(on) => set('tremolo', { on })}>
+          {amount('tremolo')}
+          <View style={{ gap: space.xs }}>
+            <SubLabel>Speed</SubLabel>
+            <Segmented options={TREMOLO_BEATS.map((b) => ({ value: String(b), label: tremoloSpeedLabel(b, bpm, beatUnit) }))} value={String(e.tremolo.beats)} onChange={(v) => set('tremolo', { beats: Number(v) })} />
+          </View>
+          <View style={{ gap: space.xs }}>
+            <SubLabel>Shape</SubLabel>
+            <Segmented
+              options={[
+                { value: 'smooth', label: TREMOLO_SHAPE_LABEL.smooth },
+                { value: 'choppy', label: TREMOLO_SHAPE_LABEL.choppy },
+              ]}
+              value={e.tremolo.choppy ? 'choppy' : 'smooth'}
+              onChange={(v) => set('tremolo', { choppy: v === 'choppy' })}
+            />
+          </View>
+        </Effect>
+      ) : null}
 
-      <Effect title="Phaser" help="phaser" on={e.phaser.on} onToggle={(on) => set('phaser', { on })}>
-        {amount('phaser')}
-        <View style={{ gap: space.xs }}>
-          <SubLabel>Speed</SubLabel>
-          <Segmented options={PHASER_BARS.map((b) => ({ value: String(b), label: phaserSpeedLabel(b, bpm, beatsPerBar) }))} value={String(e.phaser.bars)} onChange={(v) => set('phaser', { bars: Number(v) })} />
-        </View>
-      </Effect>
+      {only === 'phaser' ? (
+        <Effect title="Phaser" help="phaser" on={e.phaser.on} onToggle={(on) => set('phaser', { on })}>
+          {amount('phaser')}
+          <View style={{ gap: space.xs }}>
+            <SubLabel>Speed</SubLabel>
+            <Segmented options={PHASER_BARS.map((b) => ({ value: String(b), label: phaserSpeedLabel(b, bpm, beatsPerBar) }))} value={String(e.phaser.bars)} onChange={(v) => set('phaser', { bars: Number(v) })} />
+          </View>
+        </Effect>
+      ) : null}
     </>
   );
 }

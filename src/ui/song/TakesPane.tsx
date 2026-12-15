@@ -74,7 +74,8 @@ export function TakesPane({
   // While shown, the inspector at the right holds the open take's details, as it holds a track's on the Tracks tab (`sheetPlacement`).
   const { settings, updateSettings } = useApp();
   const [pane, setPane] = useState({ width: 0, height: 0 });
-  const dock = sheetPlacement(useWindowDimensions(), pane, settings.deskInspector);
+  // Takes has a panel only as the inspector at the right, which has no height to drag taller.
+  const dock = sheetPlacement(useWindowDimensions(), pane, settings.deskInspector, false);
   const inspector = split && dock.edge === 'right';
   const [open, setOpen] = useState<string | null>(startOpen ?? null);
   // A take picked in Spotlight while the tab is already showing opens too.
@@ -441,7 +442,7 @@ export function TakesPane({
       )}
       </View>
       {openTake ? (
-        <PanelDock key={openTake.id} edge="right" extent={dock.size} fixed onClose={() => setOpen(null)}>
+        <PanelDock key={openTake.id} edge="right" extent={dock.size} fixed tall={false} onTall={() => {}} onClose={() => setOpen(null)}>
           <TakeDetails
             song={song}
             take={openTake}

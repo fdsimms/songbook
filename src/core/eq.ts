@@ -104,6 +104,17 @@ export function widthLabel(octaves: number): string {
   return octaves < 0.45 ? 'Narrow' : octaves < 1.2 ? 'Medium' : 'Wide';
 }
 
+/** A bell's width in octaves as the Q a producer knows from other EQs: 1 octave is Q 1.4. */
+export function bandQ(octaves: number): number {
+  const r = Math.pow(2, Math.max(0.01, octaves));
+  return Math.sqrt(r) / (r - 1);
+}
+
+/** What a bell's width says beside its slider: the word, then its Q. */
+export function widthReadout(octaves: number): string {
+  return `${widthLabel(octaves)}, Q ${bandQ(octaves).toFixed(1)}`;
+}
+
 /** The EQ with one more bell, flat, in the middle; unchanged at `EQ_MOST_BANDS`. */
 export function withBandAdded(eq: Eq, band: EqBand = { kind: 'bell', at: 1000, db: 0, width: 1 }): Eq {
   if (eq.bands.length >= EQ_MOST_BANDS) return eq;

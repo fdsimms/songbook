@@ -54,8 +54,9 @@ export interface GuideGoal {
 
 const TRACK = "On the Tracks tab, tap the track's name to open its panel";
 const EVERYTHING = `${TRACK}, then pick Everything at the top of the panel`;
-const MORE = `${EVERYTHING}, and open More effects under Shape the sound`;
-const ADVANCED = `${EVERYTHING}, under Advanced`;
+/** An effect's row: listed under Effects while it's on, and under Add an effect while it's off. */
+const EFFECT = `${EVERYTHING}, under Effects: tap its row, or pick it under Add an effect if it's off`;
+const ROUTING = `${EVERYTHING}, under Sends and routing`;
 const MIX_ROW = (name: string) => `On the Tracks tab, tap ${name} in the rows under the tracks`;
 
 const S = (text: string, file: string) => ({ text, file });
@@ -85,7 +86,7 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'eq',
     name: 'EQ',
-    where: `${EVERYTHING}, under Shape the sound. Pick a band (Bass, Treble or a pitch), or Add a band, then set its Pitch and Boost or cut.`,
+    where: `${EFFECT}. Pick a band (Bass, Treble or a pitch), or Add a band, then set its Pitch and Boost or cut.`,
     does: 'Turns a range of pitches up or down. Bass and Treble are shelves that move everything below or above a pitch; a bell moves one spot, and its Width says how wide. Cutting what is in the way usually works better than boosting.',
     shown: [S('EQ', 'ui/song/Effects.tsx'), S('Add a band', 'ui/song/EqPanel.tsx'), S('Boost or cut', 'ui/song/EqPanel.tsx'), S('Pitch', 'ui/song/EqPanel.tsx')],
   },
@@ -99,7 +100,7 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'compression',
     name: 'Compression',
-    where: `${EVERYTHING}, under Shape the sound. Starts turning down at, Turn it back up, Attack and Release are under More controls.`,
+    where: `${EFFECT}. Starts turning down at, Turn it back up, Attack and Release are under More controls.`,
     does: "Turns the loudest moments down so the track's level is more even and quiet parts stay heard. Turning down shows how many dB it takes off while the song plays. Amount sets where it starts and how far it turns the track back up; either can be set by hand under More controls, until Amount is moved again. Attack is how quickly it reacts: Slow lets the start of each note or hit through, which keeps punch. Release is how quickly it lets go.",
     shown: [
       S('Compression', 'ui/song/Effects.tsx'),
@@ -114,105 +115,105 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'deEsser',
     name: 'De-esser',
-    where: `${MORE}.`,
+    where: `${EFFECT}.`,
     does: 'Turns down sharp "s" and "t" sounds only when they happen. Sounds at says where it listens; around 6 kHz suits most voices.',
     shown: [S('De-esser', 'ui/song/Effects.tsx'), S('Sounds at', 'ui/song/Effects.tsx')],
   },
   {
     id: 'gate',
     name: 'Gate',
-    where: `${MORE}.`,
+    where: `${EFFECT}.`,
     does: 'Silences the track while it is quieter than a level you set ("Quieter than this goes silent"), so noise and bleed between phrases or hits go away.',
     shown: [S('Gate', 'ui/song/Effects.tsx'), S('Quieter than this goes silent', 'ui/song/Effects.tsx')],
   },
   {
     id: 'saturation',
     name: 'Saturation',
-    where: `${MORE}. The whole mix has one too, in Whole mix.`,
+    where: `${EFFECT}. The whole mix has one too, in Whole mix.`,
     does: 'Rounds off the loudest moments and adds warmth and thickness, like tape or a warm amp. A little goes a long way.',
     shown: [S('Saturation', 'ui/song/Effects.tsx')],
   },
   {
     id: 'distortion',
     name: 'Distortion',
-    where: `${MORE}. Kinds: Fuzz, Lo-fi, Radio, Robot.`,
+    where: `${EFFECT}. Kinds: Fuzz, Lo-fi, Radio, Robot.`,
     does: 'Changes the character of a sound on purpose: gritty, small and old, or like a telephone or radio.',
     shown: [S('Distortion', 'ui/song/Effects.tsx')],
   },
   {
     id: 'chorus',
     name: 'Chorus',
-    where: `${MORE}.`,
+    where: `${EFFECT}.`,
     does: 'Mixes in slightly detuned copies that drift around the sound, once every Speed (a beat to two bars, in time with the song). Thickens clean guitar, keys and backing vocals.',
     shown: [S('Chorus', 'ui/song/Modulation.tsx'), S('Speed', 'ui/song/Modulation.tsx')],
   },
   {
     id: 'doubler',
     name: 'Doubler',
-    where: `${MORE}.`,
+    where: `${EFFECT}.`,
     does: 'Makes a part sound sung or played twice. The second take sits In the middle or Spread left and right, which also makes it wider.',
     shown: [S('Doubler', 'ui/song/Modulation.tsx'), S('The second take', 'ui/song/Modulation.tsx')],
   },
   {
     id: 'tremolo',
     name: 'Tremolo',
-    where: `${MORE}.`,
+    where: `${EFFECT}.`,
     does: 'Turns the track down and up again in time with the song, at a Speed from a sixteenth to a half note. Shape is Smooth, like an old amp, or Choppy, cutting in and out.',
     shown: [S('Tremolo', 'ui/song/Modulation.tsx'), S('Shape', 'ui/song/Modulation.tsx')],
   },
   {
     id: 'phaser',
     name: 'Phaser',
-    where: `${MORE}.`,
+    where: `${EFFECT}.`,
     does: 'Sweeps a hollow, swirling notch up and down through the sound over one to eight bars.',
     shown: [S('Phaser', 'ui/song/Modulation.tsx')],
   },
   {
     id: 'filter',
     name: 'Filter',
-    where: `${MORE}.`,
+    where: `${EFFECT}.`,
     does: 'Darkens the track by taking off the high end above Brightness. Resonance makes it ring at that point, and Sweep moves it down and back over a few bars.',
     shown: [S('Filter', 'ui/song/Effects.tsx'), S('Brightness', 'ui/song/Effects.tsx'), S('Resonance', 'ui/song/Effects.tsx'), S('Sweep', 'ui/song/Effects.tsx')],
   },
   {
     id: 'width',
     name: 'Stereo width',
-    where: `${MORE}. The whole mix has one too, in Whole mix.`,
+    where: `${EFFECT}. The whole mix has one too, in Whole mix.`,
     does: 'Makes a stereo recording wider or narrower, down to mono. It does nothing to a mono recording; for that, use Left and right.',
     shown: [S('Stereo width', 'ui/song/Effects.tsx'), S('Width', 'ui/song/Effects.tsx')],
   },
   {
     id: 'reverb',
     name: 'Reverb',
-    where: `${EVERYTHING}, under Shape the sound.`,
+    where: `${EFFECT}.`,
     does: "The track's own space: Room, Hall, Plate or Cathedral, with Amount, Length, Wait before it starts and Tone. For several tracks in one space, the Song reverb is usually better.",
     shown: [S('Reverb', 'ui/song/Effects.tsx'), S('Wait before it starts', 'ui/song/Effects.tsx'), S('Length', 'ui/song/Effects.tsx'), S('Tone', 'ui/song/Effects.tsx')],
   },
   {
     id: 'echo',
     name: 'Echo',
-    where: `${EVERYTHING}, under Shape the sound.`,
+    where: `${EFFECT}.`,
     does: 'Repeats of the track in time with the song: Time between echoes, Repeats and Amount.',
     shown: [S('Echo', 'ui/song/Effects.tsx'), S('Time between echoes', 'ui/song/Effects.tsx'), S('Repeats', 'ui/song/Effects.tsx')],
   },
   {
     id: 'songReverb',
     name: 'Song reverb',
-    where: `${MIX_ROW('Song reverb')}. How much of each track goes to it is set there under How much of each track, or in each track's panel (Room in Simple, Reverb send in Everything).`,
+    where: `${MIX_ROW('Song reverb')}. How much of each track goes to it is set there under How much of each track, or with Song reverb send in each track's panel.`,
     does: 'One reverb that every track can send some of itself to, so they sound like they were played in the same room.',
-    shown: [S('Song reverb', 'ui/song/SongReverbPanel.tsx'), S('How much of each track', 'ui/song/SongReverbPanel.tsx'), S('Room', 'ui/song/OverTheSong.tsx'), S('Reverb send', 'core/lines.ts')],
+    shown: [S('Song reverb', 'ui/song/SongReverbPanel.tsx'), S('How much of each track', 'ui/song/SongReverbPanel.tsx'), S('Song reverb send', 'core/lines.ts')],
   },
   {
     id: 'songEcho',
     name: 'Song echo',
-    where: `${MIX_ROW('Song echo')}. Each track's share is set there, or with Echo send in the track's panel under Everything.`,
+    where: `${MIX_ROW('Song echo')}. Each track's share is set there, or with Song echo send in the track's panel under Everything.`,
     does: 'One echo every track can send to, in time with the song.',
-    shown: [S('Song echo', 'ui/song/SongEchoPanel.tsx'), S('Echo send', 'core/lines.ts')],
+    shown: [S('Song echo', 'ui/song/SongEchoPanel.tsx'), S('Song echo send', 'core/lines.ts')],
   },
   {
     id: 'lines',
     name: 'Change over the song',
-    where: `${ADVANCED}. Pick what changes (Volume, Left and right, a send or an effect's amount), turn on its switch, then tap the track's lane on the timeline to add points.`,
+    where: `${EVERYTHING}, near the bottom. Pick what changes (Volume, Left and right, a send or an effect's amount), turn on its switch, then tap the track's lane on the timeline to add points.`,
     does: 'Lets a setting change through the song: the vocal up a little in the chorus, more reverb on the last line, a filter opening into a section.',
     shown: [S('Change over the song', 'ui/song/TrackPanel.tsx')],
   },
@@ -240,31 +241,31 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'groups',
     name: 'Group',
-    where: `${ADVANCED}: pick New group, or a group's name to put the track in it. Tap the group's own name on the Tracks tab for its panel.`,
+    where: `${ROUTING}: pick New group, or a group's name to put the track in it. Tap the group's own name on the Tracks tab for its panel.`,
     does: "Several tracks played through one volume and one set of effects, so backing vocals or a drum kit can be turned up, compressed or sent to reverb together.",
     shown: [S('New group', 'ui/song/Groups.tsx')],
   },
   {
     id: 'duck',
     name: 'Turn down under another track',
-    where: `${ADVANCED}. Pick the track it goes Under, and By how much.`,
+    where: `${ROUTING}. Pick the track it goes Under, and By how much.`,
     does: 'Turns this track down only while another one sounds: a guitar that steps back each time the vocal comes in.',
     shown: [S('Turn down under another track', 'ui/song/Duck.tsx')],
   },
   {
     id: 'order',
     name: 'Order of effects',
-    where: `${ADVANCED}. Shown once two or more effects are on.`,
+    where: `${EVERYTHING}, under Effects, which lists them in the order they play. Open one to move it earlier or later.`,
     does: "The order the effects play in: each hears what the one above it made, so moving one changes what the next one reacts to. A Compression after the EQ reacts to the EQ'd sound, so a boost makes it work harder at that pitch; before the EQ, it evens the level first and the EQ shapes the result. A Gate belongs before Compression, since Compression would lift the noise it is meant to remove. Saturation before Reverb sends a warm sound into the room; after it, the reverb tail is warmed too. Reverb before Echo repeats the reverb tail; Echo before Reverb puts the repeats in the room. Only the track's own effects are in this list. The track's Volume, Left and right, and its sends to the Song reverb and Song echo come after all of them: a send carries the finished sound, and Volume does not change how hard Compression works.",
-    values: `Plugins first, then ${EFFECT_STEPS.map((e) => STEP_LABEL[e]).join(', ')}. Only the effects that are on appear in the list, and moving one passes it by the one next to it.`,
-    shown: [S('Order of effects', 'ui/song/TrackPanel.tsx')],
+    values: `Plugins first, then ${EFFECT_STEPS.map((e) => STEP_LABEL[e]).join(', ')}. The effects that are on are numbered in the list, and moving one passes it by the one next to it.`,
+    shown: [S('In the order they play. Each one hears what the one above it made.', 'ui/song/EffectStrip.tsx'), S('Its place in the order', 'ui/song/EffectStrip.tsx')],
   },
   {
     id: 'plugins',
     name: 'Plugins',
-    where: `${MORE}: Add a plugin.`,
+    where: `${EVERYTHING}: Add an effect, under Effects, lists the installed plugins after the effects. An added plugin has its own row in the list.`,
     does: 'Effects from other apps installed on the device, such as an amp or a different reverb.',
-    shown: [S('Add a plugin', 'ui/song/Plugins.tsx')],
+    shown: [S('Add an effect', 'ui/song/EffectStrip.tsx'), S('Plugins', 'ui/song/EffectStrip.tsx')],
   },
   {
     id: 'mixVersions',
@@ -311,14 +312,14 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'cleanUp',
     name: 'Clean up',
-    where: `${TRACK} (in Simple, or under Fix the recording in Everything).`,
+    where: `${TRACK} (in Simple, or under Before the effects in Everything).`,
     does: 'Takes hiss and hum out of a recording. Hear it plays Before and After.',
     shown: [S('Clean up', 'ui/song/CleanUp.tsx')],
   },
   {
     id: 'pitchCorrection',
     name: 'Pitch correction',
-    where: `${EVERYTHING}, under Fix the recording.`,
+    where: `${EVERYTHING}, under Before the effects.`,
     does: 'Pulls sung notes toward the notes of a key. Natural or Light keeps it unnoticed; Robot is the obvious effect.',
     shown: [S('Pitch correction', 'ui/song/PitchCorrection.tsx')],
   },
@@ -590,7 +591,7 @@ export const GOALS: readonly GuideGoal[] = [
     words: ['chorus', 'lift', 'build', 'bigger chorus', 'section', 'flat', 'boring', 'same all the way', 'movement', 'change', 'automation', 'swell', 'drop', 'bridge'],
     why: 'A mix that is the same all the way through sounds flat. Small changes from section to section (a little louder, wider, more reverb) make a section arrive.',
     try: [
-      { control: 'lines', how: 'Draw Volume up a couple of dB for the chorus on a few tracks, or more Reverb send on the last line.' },
+      { control: 'lines', how: 'Draw Volume up a couple of dB for the chorus on a few tracks, or more Song reverb send on the last line.' },
       { control: 'pan', how: 'With a Left and right line, parts can spread out for the chorus.' },
       { control: 'filter', how: 'A Filter brightness line opening into the chorus is a common build.' },
       { control: 'phaser', how: 'A Phaser amount line brought up for one section makes it sound different from the rest.' },

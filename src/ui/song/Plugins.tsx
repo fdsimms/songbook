@@ -7,7 +7,6 @@ import {
   pluginChoices,
   pluginNotice,
   pluginStatus,
-  pluginsHint,
   pluginsOf,
   withPluginAdded,
   withPluginOn,
@@ -20,15 +19,10 @@ import type { Section, Song, Track, TrackPlugin } from '../../core/types';
 import { deviceName, enginePlugin, notePluginFailure, pluginsUnavailable, savePluginState, useInstalledPlugins, usePluginFailure } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Chips, Icon, Switch } from '../kit';
+import { Body, Button, Chips, Icon } from '../kit';
+import { ListRow, type EffectRow } from './EffectParts';
 import { radius, size, space, useColors, weight } from '../theme';
 
-/**
- * A track's effect plugins, among its effects on Layers (src/core/plugins.ts): the ones on it, each with its
- * own switch and, opened, its presets, its own controls and Remove (the Order list, EffectOrder.tsx,
- * moves them); and Add a plugin, which lists what's installed. A plugin this device doesn't have says so
- * and keeps its settings.
- */
 /** Starting and stopping the song from a plugin's controls sheet, so a change can be heard as it's made. */
 export interface PluginPlayback {
   /** Plays the song from the playhead, or from `from` seconds (the Notes editor plays from a note). */
@@ -42,76 +36,40 @@ export interface PluginPlayback {
   at: number | null;
 }
 
-export function TrackPlugins({
-  song,
-  track,
-  storage,
-  change,
-  playback,
-}: {
-  song: Song;
-  track: Track;
-  storage: Storage | null;
-  change: Change;
-  playback: PluginPlayback;
-}) {
-  const c = useColors();
-  const plugins = pluginsOf(track);
-  const installed = useInstalledPlugins();
-  const unavailable = pluginsUnavailable();
-  const [picking, setPicking] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
-
-  // Applied to the track as it is when it runs, so a change made after an await isn't lost to an older copy.
-  const editPlugins = (fn: (list: TrackPlugin[]) => TrackPlugin[]) =>
+/**
+ * Changes a track's plugins, applied to the track as it is when the change runs, so a change made after
+ * an await isn't lost to an older copy.
+ */
+export function usePluginEdit(track: Track, change: Change): (fn: (list: TrackPlugin[]) => TrackPlugin[]) => void {
+  return (fn) =>
     change((s) => {
       const t = s.tracks.find((x) => x.id === track.id);
       return t ? editTrack(s, t.id, { plugins: fn(pluginsOf(t)) }, new Date()) : s;
     });
-
-  function add(info: PluginInfo) {
-    const id = newId();
-    editPlugins((list) => withPluginAdded(list, info, id));
-    setPicking(false);
-    setOpenId(id);
-  }
-
-  return (
-    <View style={{ gap: space.sm + 2, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
-      <View style={{ gap: 2 }}>
-        <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Plugins</Text>
-      </View>
-      {plugins.map((p) => (
-        <PluginCard
-          key={p.id}
-          song={song}
-          track={track}
-          plugin={p}
-          installed={installed}
-          storage={storage}
-          open={openId === p.id}
-          onOpen={(open) => setOpenId(open ? p.id : null)}
-          editPlugins={editPlugins}
-          playback={playback}
-        />
-      ))}
-      {unavailable ? null : picking ? (
-        <PluginPicker installed={installed} onPick={add} onCancel={() => setPicking(false)} />
-      ) : (
-        <Button title="Add a plugin" icon="plus" onPress={() => setPicking(true)} style={{ alignSelf: 'flex-start' }} />
-      )}
-      <Body soft>{pluginsHint(track)}</Body>
-      {unavailable ? <Body soft>{unavailable}</Body> : null}
-    </View>
-  );
 }
 
-function PluginPicker({ installed, onPick, onCancel }: { installed: PluginInfo[] | null; onPick: (p: PluginInfo) => void; onCancel: () => void }) {
+/** Adds `info` to the track, and gives the id it's added under, for opening its row. */
+export function addPlugin(edit: ReturnType<typeof usePluginEdit>, info: PluginInfo): string {
+  const id = newId();
+  edit((list) => withPluginAdded(list, info, id));
+  return id;
+}
+
+/**
+ * The plugins installed on this device, to add one to a track, under Add an effect (EffectStrip.tsx). A
+ * plugin this device can't use says why instead.
+ */
+export function PluginChoices({ installed, onPick }: { installed: PluginInfo[] | null; onPick: (p: PluginInfo) => void }) {
+  const unavailable = pluginsUnavailable();
+  if (unavailable) return <Body soft>{unavailable}</Body>;
+  return <PluginPicker installed={installed} onPick={onPick} />;
+}
+
+function PluginPicker({ installed, onPick }: { installed: PluginInfo[] | null; onPick: (p: PluginInfo) => void }) {
   const c = useColors();
   const choices = installed ? pluginChoices(installed) : null;
   return (
     <View style={{ gap: space.sm }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Pick a plugin</Text>
       {!choices ? (
         <ActivityIndicator color={c.inkSoft} style={{ alignSelf: 'flex-start' }} />
       ) : choices.length === 0 ? (
@@ -151,33 +109,39 @@ function PluginPicker({ installed, onPick, onCancel }: { installed: PluginInfo[]
           </Body>
         </>
       )}
-      <Button title="Cancel" kind="ghost" onPress={onCancel} style={{ alignSelf: 'flex-start' }} />
     </View>
   );
 }
 
-function PluginCard({
+/**
+ * One effect plugin among a track's effects on Layers (src/core/plugins.ts): its line in the list, with
+ * its own switch and, opened, its presets, its own controls and Remove. A plugin this device doesn't
+ * have says so and keeps its settings.
+ */
+export function PluginRow({
   song,
   track,
   plugin,
   installed,
   storage,
-  open,
-  onOpen,
-  editPlugins,
+  row,
+  change,
   playback,
 }: {
   song: Song;
   track: Track;
   plugin: TrackPlugin;
+  /** What this device has installed, read once for the whole list (`useInstalledPlugins`). */
   installed: PluginInfo[] | null;
   storage: Storage | null;
-  open: boolean;
-  onOpen: (open: boolean) => void;
-  editPlugins: (fn: (list: TrackPlugin[]) => TrackPlugin[]) => void;
+  /** Its place in the list, and whether it's open (EffectStrip.tsx). */
+  row: EffectRow;
+  change: Change;
   playback: PluginPlayback;
 }) {
   const c = useColors();
+  const editPlugins = usePluginEdit(track, change);
+  const open = row.open;
   // The sheet stays open across renders: its button reaches the playback as it is now, not as it was.
   const playbackNow = useRef(playback);
   playbackNow.current = playback;
@@ -246,23 +210,8 @@ function PluginCard({
 
   const presets = details?.presets ?? [];
   return (
-    <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: radius.md, backgroundColor: c.bg, paddingVertical: space.sm + 2, paddingHorizontal: space.md, gap: space.md }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: open }}
-          accessibilityLabel={`${plugin.name}${plugin.maker ? `, by ${plugin.maker}` : ''}`}
-          onPress={() => onOpen(!open)}
-          style={{ flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space.sm + 2 }}
-        >
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{plugin.name}</Text>
-            {plugin.maker ? <Text style={{ color: c.inkSoft, fontSize: size.tiny + 1 }}>{plugin.maker}</Text> : null}
-          </View>
-          <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={13} fallback={open ? '▴' : '▾'} />
-        </Pressable>
-        <Switch value={plugin.on} onValueChange={(on) => editPlugins((list) => withPluginOn(list, plugin.id, on))} accessibilityLabel={`${plugin.name} on`} />
-      </View>
+    <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
+      <ListRow title={plugin.name} detail={plugin.maker ? `Plugin by ${plugin.maker}` : 'Plugin'} on={plugin.on} onToggle={(on) => editPlugins((list) => withPluginOn(list, plugin.id, on))} row={row} />
       {notice ? (
         <View style={{ flexDirection: 'row', gap: space.sm + 2, padding: space.md, borderRadius: radius.sm + 2, backgroundColor: c.fill }}>
           <Icon name="exclamationmark.triangle" color={c.song} size={18} fallback="!" />
@@ -297,6 +246,7 @@ function PluginCard({
           </View>
           {usable && details && !details.hasControls ? <Body soft>{plugin.name} has no controls of its own. Pick one of its presets instead.</Body> : null}
           {message ? <Body soft>{message}</Body> : null}
+          {row.footer}
         </View>
       ) : null}
     </View>

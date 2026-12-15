@@ -22,12 +22,14 @@ import {
   reverbSpaceOf,
   reverbToneLabel,
   reverbWaitLabel,
+  repeatsReadout,
   sweepLabel,
   withReverbKind,
 } from '../../core/effects';
 import { DE_ESS_AT, DE_ESS_HINT } from '../../core/deess';
 import { WIDTH_MOST, widthName } from '../../core/width';
 import { lineIsOn } from '../../core/lines';
+import type { EffectStep } from '../../core/effectOrder';
 import type { EffectLineKind, ReverbSpace, Track, TrackEffects } from '../../core/types';
 import { Segmented } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
@@ -39,14 +41,14 @@ import { ModulationEffects } from './Modulation';
 import type { SpectrumSource } from '../../state/spectrum';
 
 /**
- * A track's effects, in its panel on Layers (TrackPanel.tsx): `part` "main" is reverb, echo, EQ and compression, and "more" is the de-esser,
- * gate, saturation, distortion, chorus, doubler, tremolo, phaser (Modulation.tsx), filter and stereo width, which the panel keeps folded. Each has a switch, a line on what it does while it's
- * off (src/core/trackPanel.ts) and, while on, its settings. What each setting does to the sound is decided in src/core/effects.ts. A setting
- * a line changes over the song (src/core/lines.ts) says "Follows the line" and waits until the line is off.
+ * One of a track's effects, in its panel on Layers (EffectStrip.tsx lists them in the order they play):
+ * its switch and, while on, its settings. What each setting does to the sound is decided in
+ * src/core/effects.ts. A setting a line changes over the song (src/core/lines.ts) says "Follows the line"
+ * and waits until the line is off.
  */
-export function TrackEffectsEditor({
+export function TrackEffect({
   track,
-  part,
+  effect,
   bpm,
   beatsPerBar,
   beatUnit,
@@ -54,7 +56,7 @@ export function TrackEffectsEditor({
   spectrum,
 }: {
   track: Track;
-  part: 'main' | 'more';
+  effect: EffectStep;
   bpm: number | null;
   beatsPerBar: number;
   /** The note a beat is (`beatUnitOf`), for naming echo times. */
@@ -67,96 +69,113 @@ export function TrackEffectsEditor({
   const set = <K extends keyof TrackEffects>(key: K, changes: Partial<TrackEffects[K]>) => onChange({ ...e, [key]: { ...e[key], ...changes } });
   const follows = (kind: EffectLineKind) => lineIsOn(track, kind);
   const shownOr = (kind: EffectLineKind, shown: (v: number) => string) => (v: number) => (follows(kind) ? 'Follows the line' : shown(v));
-  if (part === 'main')
-    return (
-      <View style={{ gap: space.md }}>
-      <Effect title="Reverb" help="reverb" on={e.reverb.on} onToggle={(on) => set('reverb', { on })}>
-        <ReverbSpaceControls
-          space={e.reverb}
-          onChange={(space) => onChange({ ...e, reverb: { ...e.reverb, ...space } })}
-          amount={e.reverb.amount}
-          onAmount={(amount) => set('reverb', { amount })}
-          amountFollowsLine={follows('reverb')}
-        />
-      </Effect>
-
-      <Effect title="Echo" help="echo" on={e.echo.on} onToggle={(on) => set('echo', { on })}>
-        <View style={{ gap: space.xs }}>
-          <SubLabel>Time between echoes</SubLabel>
-          <Segmented
-            options={ECHO_BEATS.map((b) => ({ value: String(b), label: echoTimeLabel(b, bpm, beatUnit) }))}
-            value={String(e.echo.beats)}
-            onChange={(v) => set('echo', { beats: Number(v) })}
+  switch (effect) {
+    case 'reverb':
+      return (
+        <Effect title="Reverb" help="reverb" on={e.reverb.on} onToggle={(on) => set('reverb', { on })}>
+          <ReverbSpaceControls
+            space={e.reverb}
+            onChange={(space) => onChange({ ...e, reverb: { ...e.reverb, ...space } })}
+            amount={e.reverb.amount}
+            onAmount={(amount) => set('reverb', { amount })}
+            amountFollowsLine={follows('reverb')}
           />
-        </View>
-        <Level label="Repeats" value={e.echo.repeats} shown={(v) => (v < 0.15 ? 'One' : v < 0.5 ? 'A few' : 'Many')} resetTo={DEFAULT_EFFECTS.echo.repeats} onDone={(repeats) => set('echo', { repeats })} />
-        <Level label="Amount" value={e.echo.amount} shown={shownOr('echo', percent)} resetTo={DEFAULT_EFFECTS.echo.amount} disabled={follows('echo')} onDone={(amount) => set('echo', { amount })} />
-      </Effect>
-
-      <Effect title="EQ" help="eq" on={e.eq.on} onToggle={(on) => set('eq', { on })}>
-        <EqControls eq={e.eq} onChange={(eq) => onChange({ ...e, eq })} spectrum={spectrum} />
-      </Effect>
-
-      <Effect title="Compression" help="compression" on={e.compression.on} onToggle={(on) => set('compression', { on })}>
-        <CompressionControls trackId={track.id} compression={e.compression} onChange={(compression) => onChange({ ...e, compression })} />
-      </Effect>
-      </View>
-    );
-  return (
-    <View style={{ gap: space.md }}>
-      <Effect title="De-esser" help="deEsser" on={e.deEsser.on} onToggle={(on) => set('deEsser', { on })}>
-        <Level label="Amount" value={e.deEsser.amount} shown={strength} resetTo={DEFAULT_EFFECTS.deEsser.amount} onDone={(amount) => set('deEsser', { amount })} />
-        <View style={{ gap: space.xs }}>
-          <HelpLabel name="Sounds at" text={DE_ESS_HINT[e.deEsser.at]}>
-            <SubLabel>Sounds at</SubLabel>
-          </HelpLabel>
-          <Segmented options={DE_ESS_AT.map((hz) => ({ value: String(hz), label: frequencyLabel(hz) }))} value={String(e.deEsser.at)} onChange={(v) => set('deEsser', { at: Number(v) as typeof e.deEsser.at })} />
-        </View>
-      </Effect>
-
-      <Effect title="Gate" help="gate" on={e.gate.on} onToggle={(on) => set('gate', { on })}>
-        <Level label="Quieter than this goes silent" value={e.gate.below} min={GATE_LOWEST} max={GATE_HIGHEST} shown={gateLabel} resetTo={DEFAULT_EFFECTS.gate.below} onDone={(below) => set('gate', { below: Math.round(below) })} />
-      </Effect>
-
-      <Effect title="Saturation" help="saturation" on={e.saturation.on} onToggle={(on) => set('saturation', { on })}>
-        <Level label="Amount" value={e.saturation.amount} shown={shownOr('saturation', percent)} resetTo={DEFAULT_EFFECTS.saturation.amount} disabled={follows('saturation')} onDone={(amount) => set('saturation', { amount })} />
-      </Effect>
-
-      <Effect title="Distortion" help="distortion" on={e.distortion.on} onToggle={(on) => set('distortion', { on })}>
-        <Segmented options={DISTORTION_KINDS.map((k) => ({ value: k, label: DISTORTION_LABEL[k] }))} value={e.distortion.kind} onChange={(kind) => set('distortion', { kind })} />
-        <Level label="Amount" value={e.distortion.amount} shown={shownOr('distortion', percent)} resetTo={DEFAULT_EFFECTS.distortion.amount} disabled={follows('distortion')} onDone={(amount) => set('distortion', { amount })} />
-      </Effect>
-
-      <ModulationEffects effects={e} bpm={bpm} beatsPerBar={beatsPerBar} beatUnit={beatUnit} set={set} follows={follows} />
-
-      <Effect title="Filter" help="filter" on={e.filter.on} onToggle={(on) => set('filter', { on })}>
-        <Level
-          label="Brightness"
-          value={e.filter.brightness}
-          shown={shownOr('filter', (v) => frequencyLabel(filterFrequency(v)))}
-          disabled={follows('filter')}
-          resetTo={DEFAULT_EFFECTS.filter.brightness}
-          onDone={(brightness) => set('filter', { brightness })}
-        />
-        <Level label="Resonance" value={e.filter.resonance} shown={percent} resetTo={DEFAULT_EFFECTS.filter.resonance} onDone={(resonance) => set('filter', { resonance })} />
-        <View style={{ gap: space.xs }}>
-          <SubLabel>Sweep</SubLabel>
-          <Segmented
-            options={SWEEP_BARS.map((b) => ({ value: String(b), label: sweepLabel(b, bpm, beatsPerBar) }))}
-            value={String(e.filter.sweep)}
-            onChange={(v) => set('filter', { sweep: Number(v) })}
+        </Effect>
+      );
+    case 'echo':
+      return (
+        <Effect title="Echo" help="echo" on={e.echo.on} onToggle={(on) => set('echo', { on })}>
+          <View style={{ gap: space.xs }}>
+            <SubLabel>Time between echoes</SubLabel>
+            <Segmented
+              options={ECHO_BEATS.map((b) => ({ value: String(b), label: echoTimeLabel(b, bpm, beatUnit) }))}
+              value={String(e.echo.beats)}
+              onChange={(v) => set('echo', { beats: Number(v) })}
+            />
+          </View>
+          <Level label="Repeats" value={e.echo.repeats} shown={repeatsReadout} resetTo={DEFAULT_EFFECTS.echo.repeats} onDone={(repeats) => set('echo', { repeats })} />
+          <Level label="Amount" value={e.echo.amount} shown={shownOr('echo', percent)} resetTo={DEFAULT_EFFECTS.echo.amount} disabled={follows('echo')} onDone={(amount) => set('echo', { amount })} />
+        </Effect>
+      );
+    case 'eq':
+      return (
+        <Effect title="EQ" help="eq" on={e.eq.on} onToggle={(on) => set('eq', { on })}>
+          <EqControls eq={e.eq} onChange={(eq) => onChange({ ...e, eq })} spectrum={spectrum} />
+        </Effect>
+      );
+    case 'compression':
+      return (
+        <Effect title="Compression" help="compression" on={e.compression.on} onToggle={(on) => set('compression', { on })}>
+          <CompressionControls trackId={track.id} compression={e.compression} onChange={(compression) => onChange({ ...e, compression })} />
+        </Effect>
+      );
+    case 'deEsser':
+      return (
+        <Effect title="De-esser" help="deEsser" on={e.deEsser.on} onToggle={(on) => set('deEsser', { on })}>
+          <Level label="Amount" value={e.deEsser.amount} shown={strength} resetTo={DEFAULT_EFFECTS.deEsser.amount} onDone={(amount) => set('deEsser', { amount })} />
+          <View style={{ gap: space.xs }}>
+            <HelpLabel name="Sounds at" text={DE_ESS_HINT[e.deEsser.at]}>
+              <SubLabel>Sounds at</SubLabel>
+            </HelpLabel>
+            <Segmented options={DE_ESS_AT.map((hz) => ({ value: String(hz), label: frequencyLabel(hz) }))} value={String(e.deEsser.at)} onChange={(v) => set('deEsser', { at: Number(v) as typeof e.deEsser.at })} />
+          </View>
+        </Effect>
+      );
+    case 'gate':
+      return (
+        <Effect title="Gate" help="gate" on={e.gate.on} onToggle={(on) => set('gate', { on })}>
+          <Level label="Quieter than this goes silent" value={e.gate.below} min={GATE_LOWEST} max={GATE_HIGHEST} shown={gateLabel} resetTo={DEFAULT_EFFECTS.gate.below} onDone={(below) => set('gate', { below: Math.round(below) })} />
+        </Effect>
+      );
+    case 'saturation':
+      return (
+        <Effect title="Saturation" help="saturation" on={e.saturation.on} onToggle={(on) => set('saturation', { on })}>
+          <Level label="Amount" value={e.saturation.amount} shown={shownOr('saturation', percent)} resetTo={DEFAULT_EFFECTS.saturation.amount} disabled={follows('saturation')} onDone={(amount) => set('saturation', { amount })} />
+        </Effect>
+      );
+    case 'distortion':
+      return (
+        <Effect title="Distortion" help="distortion" on={e.distortion.on} onToggle={(on) => set('distortion', { on })}>
+          <Segmented options={DISTORTION_KINDS.map((k) => ({ value: k, label: DISTORTION_LABEL[k] }))} value={e.distortion.kind} onChange={(kind) => set('distortion', { kind })} />
+          <Level label="Amount" value={e.distortion.amount} shown={shownOr('distortion', percent)} resetTo={DEFAULT_EFFECTS.distortion.amount} disabled={follows('distortion')} onDone={(amount) => set('distortion', { amount })} />
+        </Effect>
+      );
+    case 'filter':
+      return (
+        <Effect title="Filter" help="filter" on={e.filter.on} onToggle={(on) => set('filter', { on })}>
+          <Level
+            label="Brightness"
+            value={e.filter.brightness}
+            shown={shownOr('filter', (v) => frequencyLabel(filterFrequency(v)))}
+            disabled={follows('filter')}
+            resetTo={DEFAULT_EFFECTS.filter.brightness}
+            onDone={(brightness) => set('filter', { brightness })}
           />
-        </View>
-      </Effect>
-
-      <StereoWidthEffect
-        width={e.width}
-        pan={track.pan}
-        onChange={(changes) => set('width', changes)}
-      />
-
-    </View>
-  );
+          <Level label="Resonance" value={e.filter.resonance} shown={percent} resetTo={DEFAULT_EFFECTS.filter.resonance} onDone={(resonance) => set('filter', { resonance })} />
+          <View style={{ gap: space.xs }}>
+            <SubLabel>Sweep</SubLabel>
+            <Segmented
+              options={SWEEP_BARS.map((b) => ({ value: String(b), label: sweepLabel(b, bpm, beatsPerBar) }))}
+              value={String(e.filter.sweep)}
+              onChange={(v) => set('filter', { sweep: Number(v) })}
+            />
+          </View>
+        </Effect>
+      );
+    case 'width':
+      return (
+        <StereoWidthEffect
+          width={e.width}
+          pan={track.pan}
+          onChange={(changes) => set('width', changes)}
+        />
+      );
+    case 'chorus':
+    case 'doubler':
+    case 'tremolo':
+    case 'phaser':
+      return <ModulationEffects only={effect} effects={e} bpm={bpm} beatsPerBar={beatsPerBar} beatUnit={beatUnit} set={set} follows={follows} />;
+  }
 }
 
 /**

@@ -20,6 +20,8 @@ const guitar = (effectOrder?: string[]): Ordered => ({
   ...(effectOrder ? { effectOrder } : {}),
 });
 const names = (t: Ordered) => heardOrder(t).map((s) => s.name);
+/** Moved among what's on, the way a list of the heard steps shows them. */
+const moved = (t: Ordered, step: string, by: -1 | 1) => withStepMoved(t, step, by, heardOrder(t).map((s) => s.step));
 
 describe('the order a track plays its plugins and effects in', () => {
   it('is its plugins first, then the effects, with no order saved', () => {
@@ -37,19 +39,26 @@ describe('the order a track plays its plugins and effects in', () => {
 
   it('moves a step past the next one that is on, leaving those that are off in place', () => {
     // Compression earlier: past EQ, with the gate (off) between them staying where it was.
-    const once = withStepMoved(guitar(), 'compression', -1);
+    const once = moved(guitar(), 'compression', -1);
     expect(once).toEqual(['plugin:amp', 'compression', 'gate', 'eq', 'deEsser', 'saturation', 'distortion', 'chorus', 'doubler', 'tremolo', 'phaser', 'filter', 'echo', 'reverb', 'width']);
-    const twice = withStepMoved(guitar(once), 'compression', -1);
+    const twice = moved(guitar(once), 'compression', -1);
     expect(names(guitar(twice))).toEqual(['Compression', 'Tube Amp', 'EQ', 'Echo', 'Reverb']);
     expect(isUsualOrder(guitar(twice))).toBe(false);
   });
 
+  it('moves past the next step a list shows, an effect that is off included', () => {
+    // A list that also shows the gate, switched off: compression moves past it, not past EQ.
+    const shown = ['plugin:amp', 'eq', 'gate', 'compression', 'echo', 'reverb'];
+    const order = withStepMoved(guitar(), 'compression', -1, shown)!;
+    expect(order.slice(0, 4)).toEqual(['plugin:amp', 'eq', 'compression', 'gate']);
+  });
+
   it('stays put at either end, and saves nothing once it is back to the usual order', () => {
-    expect(withStepMoved(guitar(), 'plugin:amp', -1)).toBeUndefined();
-    expect(withStepMoved(guitar(), 'reverb', 1)).toBeUndefined();
-    const moved = withStepMoved(guitar(), 'echo', 1)!;
-    expect(names(guitar(moved))).toEqual(['Tube Amp', 'EQ', 'Compression', 'Reverb', 'Echo']);
-    expect(withStepMoved(guitar(moved), 'echo', -1)).toBeUndefined();
+    expect(moved(guitar(), 'plugin:amp', -1)).toBeUndefined();
+    expect(moved(guitar(), 'reverb', 1)).toBeUndefined();
+    const later = moved(guitar(), 'echo', 1)!;
+    expect(names(guitar(later))).toEqual(['Tube Amp', 'EQ', 'Compression', 'Reverb', 'Echo']);
+    expect(moved(guitar(later), 'echo', -1)).toBeUndefined();
   });
 
   it('puts a step the saved order lacks in its usual place, and drops ones that are gone', () => {

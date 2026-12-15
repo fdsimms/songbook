@@ -108,16 +108,16 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
     text: 'Sweeps a set of notches up and down through the sound, slowly, in time with the song. It sounds swirling and a little hollow, like a jet passing. Use it on keys, a guitar part or a drum loop for a section that should feel different.',
   },
   reverbSend: {
-    name: 'Reverb send',
+    name: 'Song reverb send',
     text: 'Sets how much of this track goes to Song reverb, the one room all the tracks share. A higher setting sounds farther away, and 0 leaves the track dry. Use it to put several tracks in the same room instead of giving each its own reverb.',
   },
   echoSend: {
-    name: 'Echo send',
+    name: 'Song echo send',
     text: 'Sets how much of this track goes to Song echo, the one echo all the tracks share. A higher setting gives more repeats of this track. Use it to add echo to one part while the rest stays clean, and draw a line over the song to push it up on a single phrase.',
   },
   songReverb: {
     name: 'Song reverb',
-    text: 'One room that every track can send some of its sound to. It sounds like the whole band playing in the same space. Set the room here, then use each track\'s Reverb send to choose how much goes in. A track\'s own Reverb still works too.',
+    text: 'One room that every track can send some of its sound to. It sounds like the whole band playing in the same space. Set the room here, then use each track\'s Song reverb send to choose how much goes in. A track\'s own Reverb still works too.',
   },
   drums: {
     name: 'Drums',
@@ -125,7 +125,7 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   },
   songEcho: {
     name: 'Song echo',
-    text: 'One echo that every track can send some of its sound to. It sounds like the same repeats following several parts. Set the echo here, then use each track\'s Echo send to choose how much goes in. A track\'s own Echo still works too.',
+    text: 'One echo that every track can send some of its sound to. It sounds like the same repeats following several parts. Set the echo here, then use each track\'s Song echo send to choose how much goes in. A track\'s own Echo still works too.',
   },
   wholeMix: {
     name: 'Whole mix',

@@ -65,26 +65,33 @@ describe('the Tracks tab chrome', () => {
 
 describe('sheetPlacement', () => {
   it('puts the panel under the timeline on an upright phone, at 45% of the pane', () => {
-    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 600 }, true)).toEqual({ edge: 'bottom', size: 270 });
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 600 }, true, false)).toEqual({ edge: 'bottom', size: 270 });
   });
 
   it('puts it at the right, half the width, on a phone turned sideways', () => {
-    expect(sheetPlacement({ width: 852, height: 393 }, { width: 800, height: 280 }, true)).toEqual({ edge: 'right', size: 400 });
+    expect(sheetPlacement({ width: 852, height: 393 }, { width: 800, height: 280 }, true, false)).toEqual({ edge: 'right', size: 400 });
   });
 
   it('puts it in the inspector at the right in a roomy window, and under the timeline with the inspector hidden', () => {
-    expect(sheetPlacement({ width: 1180, height: 820 }, { width: 700, height: 700 }, true)).toEqual({ edge: 'right', size: INSPECTOR_W });
-    expect(sheetPlacement({ width: 1180, height: 820 }, { width: 700, height: 700 }, false)).toEqual({ edge: 'bottom', size: 315 });
+    expect(sheetPlacement({ width: 1180, height: 820 }, { width: 700, height: 700 }, true, false)).toEqual({ edge: 'right', size: INSPECTOR_W });
+    expect(sheetPlacement({ width: 1180, height: 820 }, { width: 700, height: 700 }, false, false)).toEqual({ edge: 'bottom', size: 315 });
   });
 
   it('never puts it in an inspector on a phone, whatever the setting', () => {
-    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 600 }, false)).toEqual({ edge: 'bottom', size: 270 });
-    expect(sheetPlacement({ width: 852, height: 393 }, { width: 800, height: 280 }, false)).toEqual({ edge: 'right', size: 400 });
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 600 }, false, false)).toEqual({ edge: 'bottom', size: 270 });
+    expect(sheetPlacement({ width: 852, height: 393 }, { width: 800, height: 280 }, false, false)).toEqual({ edge: 'right', size: 400 });
+  });
+
+  it("takes all but the timeline's least height when dragged up tall, and leaves the right edge as it was", () => {
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 600 }, true, true)).toEqual({ edge: 'bottom', size: 400 });
+    expect(sheetPlacement({ width: 1180, height: 820 }, { width: 700, height: 700 }, false, true)).toEqual({ edge: 'bottom', size: 500 });
+    expect(sheetPlacement({ width: 852, height: 393 }, { width: 800, height: 280 }, true, true)).toEqual({ edge: 'right', size: 400 });
+    expect(sheetPlacement({ width: 1180, height: 820 }, { width: 700, height: 700 }, true, true)).toEqual({ edge: 'right', size: INSPECTOR_W });
   });
 
   it('leaves the timeline its minimum in a short pane', () => {
-    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 380 }, true)).toEqual({ edge: 'bottom', size: 171 });
-    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 150 }, true).size).toBe(0);
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 380 }, true, false)).toEqual({ edge: 'bottom', size: 171 });
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 150 }, true, false).size).toBe(0);
   });
 });
 

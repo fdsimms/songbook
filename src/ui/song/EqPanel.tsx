@@ -14,7 +14,7 @@ import {
   pitchLabel,
   pitchToSlider,
   sliderToPitch,
-  widthLabel,
+  widthReadout,
   withBandAdded,
   withBandChanged,
   withBandRemoved,
@@ -131,9 +131,9 @@ export function EqControls({ eq, onChange, spectrum }: { eq: Eq; onChange: (eq: 
             onDone={(db) => save({ db: Math.round(db) })}
           />
           {band.kind === 'bell' ? (
-            <Level label="Width" value={band.width} min={EQ_NARROWEST} max={EQ_WIDEST} shown={widthLabel} resetTo={start?.width} onMove={(width) => move({ width })} onDone={(width) => save({ width: Math.round(width * 100) / 100 })} />
+            <Level label="Width" value={band.width} min={EQ_NARROWEST} max={EQ_WIDEST} shown={widthReadout} resetTo={start?.width} onMove={(width) => move({ width })} onDone={(width) => save({ width: Math.round(width * 100) / 100 })} />
           ) : null}
-          <Button title="Remove band" kind="ghost" small onPress={() => onChange(withBandRemoved(eq, index))} style={{ alignSelf: 'flex-start' }} />
+          <Button title="Remove band" kind="danger" small onPress={() => onChange(withBandRemoved(eq, index))} style={{ alignSelf: 'flex-start' }} />
         </View>
       ) : null}
 

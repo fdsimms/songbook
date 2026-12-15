@@ -3,7 +3,7 @@ import { pluginsOf } from './plugins';
 import type { Track } from './types';
 
 /**
- * The order a track's plugins and effects play in (the Order list in a track's effects panel). Each
+ * The order a track's plugins and effects play in (the effects in a track's panel, TrackPanel.tsx, are listed in it). Each
  * step hears what the one before it made. The order is kept as a list of steps: an effect by its name
  * in `EFFECT_STEPS`, a plugin as `plugin:` and its id. What's missing from a saved list (a plugin added
  * since, an effect it predates) goes in its usual place, so a list never has to be complete, and a
@@ -14,7 +14,7 @@ import type { Track } from './types';
 export const EFFECT_STEPS = ['eq', 'gate', 'compression', 'deEsser', 'saturation', 'distortion', 'chorus', 'doubler', 'tremolo', 'phaser', 'filter', 'echo', 'reverb', 'width'] as const;
 export type EffectStep = (typeof EFFECT_STEPS)[number];
 
-/** What the Order list calls each effect, the same as its panel. */
+/** What each effect is called, the same as its row in the track's panel. */
 export const STEP_LABEL: Record<EffectStep, string> = {
   eq: 'EQ',
   gate: 'Gate',
@@ -39,7 +39,7 @@ export function pluginStep(id: string): string {
   return PLUGIN + id;
 }
 
-/** One step of the order as the Order list shows it. */
+/** One step of the order, as the mix's readout (mcp/src/mix.ts) names it. */
 export type OrderStep = { step: string; kind: 'effect'; effect: EffectStep; name: string } | { step: string; kind: 'plugin'; pluginId: string; name: string };
 
 type Ordered = Pick<Track, 'plugins' | 'effects' | 'effectOrder'>;
@@ -70,7 +70,7 @@ function isOn(track: Ordered, step: string): boolean {
   return effectsOf(track)[effect].on;
 }
 
-/** The steps that are on, in the order they play: what the Order list shows. */
+/** The steps that are on, in the order they play. */
 export function heardOrder(track: Ordered): OrderStep[] {
   return effectOrderOf(track)
     .filter((s) => isOn(track, s))
@@ -90,18 +90,18 @@ export function isUsualOrder(track: Ordered): boolean {
 }
 
 /**
- * The track's saved order after moving `step` past the step next to it in the Order list (`by` -1 is
- * earlier). Steps that are off keep their places. Undefined when that's the usual order, so a track
- * moved back reads the same as one never moved.
+ * The track's saved order after moving `step` past the step next to it in the list a person sees
+ * (`shown`, in play order: the track panel's strip, `stripSteps`; `by` -1 is earlier). Steps that
+ * aren't shown keep their places. Undefined when that's the usual order, so a track moved back reads
+ * the same as one never moved.
  */
-export function withStepMoved(track: Ordered, step: string, by: -1 | 1): string[] | undefined {
+export function withStepMoved(track: Ordered, step: string, by: -1 | 1, shown: readonly string[]): string[] | undefined {
   const order = effectOrderOf(track);
-  const heard = heardOrder(track).map((s) => s.step);
-  const i = heard.indexOf(step);
+  const i = shown.indexOf(step);
   const j = i + by;
-  if (i < 0 || j < 0 || j >= heard.length) return orderToSave(track, order);
+  if (i < 0 || j < 0 || j >= shown.length) return orderToSave(track, order);
   const a = order.indexOf(step);
-  const b = order.indexOf(heard[j]);
+  const b = order.indexOf(shown[j]);
   [order[a], order[b]] = [order[b], order[a]];
   return orderToSave(track, order);
 }

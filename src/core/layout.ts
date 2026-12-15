@@ -130,11 +130,13 @@ export const LYRICS_SIDEBAR_W = 340;
  * roomy window with the inspector shown (`Settings.deskInspector`) it is the inspector at the right, as
  * in a desktop DAW; with the inspector hidden it takes the bottom. On a phone turned sideways it sits at
  * the right, so the timeline keeps its whole height. `pane` is the Tracks pane's own size, transport included.
+ * `tall` (`Settings.tallPanel`, the panel's handle dragged up) gives a panel at the bottom all but the
+ * timeline's least height.
  */
-export function sheetPlacement(window: { width: number; height: number }, pane: { width: number; height: number }, inspector: boolean): SheetPlacement {
+export function sheetPlacement(window: { width: number; height: number }, pane: { width: number; height: number }, inspector: boolean, tall: boolean): SheetPlacement {
   const layout = songLayout(window.width, window.height);
   if (layout.slimBand) return { edge: 'right', size: Math.round(pane.width / 2) };
   if (layout.split && inspector) return { edge: 'right', size: INSPECTOR_W };
   const most = Math.max(0, pane.height - TIMELINE_MIN);
-  return { edge: 'bottom', size: Math.round(Math.min(pane.height * SHEET_SHARE, most)) };
+  return { edge: 'bottom', size: Math.round(tall ? most : Math.min(pane.height * SHEET_SHARE, most)) };
 }

@@ -34,7 +34,7 @@ import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { TypedValue } from '../TypedValue';
 
 /**
- * A track's Volume, Left and right, Reverb send and Echo send, and the lines that change them and its
+ * A track's Volume, Left and right, Song reverb send and Song echo send, and the lines that change them and its
  * effects' settings over the song (src/core/lines.ts): the sliders, the Over the song section that picks
  * which line to edit, and the lines drawn over the track's lane.
  */
@@ -251,17 +251,17 @@ export function PanSlider({ track, edit }: { track: Track; edit: Edit }) {
  * How much of a track goes to the song reverb (src/core/songReverb.ts) or the song echo
  * (src/core/songEcho.ts). While its line is on, the line sets it.
  */
-export function SendSlider({ track, edit, to, room }: { track: Track; edit: Edit; to: 'reverb' | 'echo'; /** In the Simple panel the reverb send is called Room, and says what it does in a line. */ room?: boolean }) {
+export function SendSlider({ track, edit, to, room }: { track: Track; edit: Edit; to: 'reverb' | 'echo'; /** In the Simple panel the reverb send says what it does as room sound. */ room?: boolean }) {
   const kind = to === 'reverb' ? 'send' : 'echoSend';
   const saved = (to === 'reverb' ? track.songReverbSend : track.songEchoSend) ?? 0;
   const [send, setSend] = useState(saved);
   useEffect(() => setSend(saved), [saved]);
   const follows = lineIsOn(track, kind);
-  const label = room ? 'Room' : LINE_NAME[kind];
+  const label = LINE_NAME[kind];
   return (
     <SliderRow
       label={label}
-      help={room ? undefined : to === 'reverb' ? 'reverbSend' : 'echoSend'}
+      help={to === 'reverb' ? 'reverbSend' : 'echoSend'}
       value={follows ? 'Follows the line' : sendLabel(send)}
       typed={
         <TypedValue
