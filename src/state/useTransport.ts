@@ -32,7 +32,7 @@ import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOw
 import { callers, trace } from './stopTrace';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, songSource, updateNowPlaying, type PlaybackControls } from './nowPlaying';
 import { applyMaster } from './matchLoudness';
-import { keepInScraps, loadClips, seekOne, seekSong, setSpeedFor, soundOf as engineSound, startOne, startSong, swapMadeTakes, type OneRecording } from './playback';
+import { keepInScraps, loadClips, seekOne, seekSong, setClipGains, setSpeedFor, soundOf as engineSound, startOne, startSong, swapMadeTakes, type OneRecording } from './playback';
 import { lateFor } from './plugins';
 import type { Storage } from './storage';
 import { noteRecording } from './recoveryNote';
@@ -939,6 +939,16 @@ export function useTransport(args: {
     void engine.setMix(sound.mix, sound.songReverb, sound.wholeMix);
     // Only the mix matters here, not the rest of the song.
   }, [engine, mixKey, mode]);
+
+  // A clip's own volume changed (Clip volume, under a track on the Tracks tab) reaches the engine while the song plays.
+  const clipGainsKey = song ? JSON.stringify(scheduleOf(heard(song)).map((c) => [c.trackId, c.file, c.start, c.offset, c.gain ?? 1])) : '';
+  useEffect(() => {
+    const s = latest.current.song;
+    if (!engine || !s || mode === 'stopped' || playing.current?.kind !== 'song') return;
+    void setClipGains(engine, s, latest.current.storage, scheduleOf(heard(s))).catch(() => {});
+    // Only the clips' volumes matter here, not the rest of the song.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, clipGainsKey, mode]);
 
   // New drums on a Drums track, new sound on a note track (the beats or notes were edited, and `useDrums` or `useNoteSound` has made them)
   // or a take tuned again (`useTune`, after a note was changed in the Notes editor) are swapped in while

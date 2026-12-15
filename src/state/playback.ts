@@ -105,7 +105,8 @@ function nativeClips(s: Song | null, st: Storage, clips: readonly (ScheduledClip
  * needs a load of its own.
  */
 function loadKey(native: readonly NativeClip[], mix: readonly NativeMix[]): string {
-  return JSON.stringify({ native, tracks: mix.map((m) => m.trackId) });
+  // Not a clip's volume: `setClipGains` changes that on what is loaded, so it needs no new load.
+  return JSON.stringify({ native: native.map(({ gain: _gain, ...clip }) => clip), tracks: mix.map((m) => m.trackId) });
 }
 
 /** Loads clips into the engine unless they're what it already holds. */
@@ -124,6 +125,7 @@ export async function loadClips(
   const native = nativeClips(s, st, clips);
   const key = loadKey(native, mix);
   if (engineHolds(key)) {
+    await engine.setClipGains(native);
     await engine.setMix(mix, songReverb, wholeMix);
     return;
   }
@@ -132,6 +134,12 @@ export async function loadClips(
   engineLoaded(null);
   await engine.load(native, mix, songReverb, wholeMix);
   engineLoaded(key);
+}
+
+/** A clip's own volume changed while the song plays: the engine's loaded clips take the new levels, with no reload. */
+export async function setClipGains(engine: Engine, s: Song | null, st: Storage | null, clips: readonly (ScheduledClip & { path?: string })[]): Promise<void> {
+  if (!st || (!s && clips.some((c) => !c.path))) return;
+  await engine.setClipGains(nativeClips(s, st, clips));
 }
 
 /**
