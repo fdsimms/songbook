@@ -152,7 +152,7 @@ export function LineVersions({ song, lineIndex, change, onDone }: { song: Song; 
           <Body soft>{rhymes ? `No rhymes found for "${rhymes.word}".` : `Tinpan doesn't know how "${rhymeWith.trim()}" is said, so it can't find rhymes for it. Try another word.`}</Body>
         ) : null}
       </View>
-      <Field label="Another version" value={draft} onChangeText={setDraft} placeholder="e.g. Keep the kitchen light on" onSubmitEditing={add} returnKeyType="done" />
+      <Field label="Another version" value={draft} onChangeText={setDraft} placeholder={stripChords(raw).trim() || 'e.g. Keep the kitchen light on'} onSubmitEditing={add} returnKeyType="done" />
       <View style={{ flexDirection: 'row' }}>
         <Button title="Add version" icon="plus" disabled={!draft.trim()} onPress={add} />
       </View>

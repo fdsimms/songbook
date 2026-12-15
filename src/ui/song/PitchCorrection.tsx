@@ -12,6 +12,7 @@ import {
   notesHint,
   strengthHint,
   tuneOf,
+  tuneStart,
   withDetailed,
   withStrength,
 } from '../../core/tune';
@@ -23,6 +24,9 @@ import { useTuneStatus } from '../../state/useTune';
 import { Body, Button, Chips, Segmented } from '../kit';
 import { space, useColors } from '../theme';
 import { Effect, StepLevel, SubLabel, Toggle } from './EffectParts';
+
+/** Where Strength, Speed and Amount start. Only the key and scale depend on the song. */
+const TUNE_START = tuneStart('');
 import { NotesEditor } from './NotesEditor';
 import type { PluginPlayback } from './Plugins';
 
@@ -61,11 +65,11 @@ export function TuneControls({ settings: s, songKey, onChange }: { settings: Tun
         />
         {s.detailed ? (
           <>
-            <StepLevel label="Speed" names={SPEED_LABELS} value={s.speed} low="Slow" high="Instant" onPick={(speed) => onChange({ ...s, speed })} />
-            <StepLevel label="Amount" names={AMOUNT_LABELS} value={s.amount} low="A little" high="All the way" onPick={(amount) => onChange({ ...s, amount })} />
+            <StepLevel label="Speed" names={SPEED_LABELS} value={s.speed} low="Slow" high="Instant" resetTo={TUNE_START.speed} onPick={(speed) => onChange({ ...s, speed })} />
+            <StepLevel label="Amount" names={AMOUNT_LABELS} value={s.amount} low="A little" high="All the way" resetTo={TUNE_START.amount} onPick={(amount) => onChange({ ...s, amount })} />
           </>
         ) : (
-          <StepLevel label="Strength" names={STRENGTH_LABELS} value={s.strength} low="Natural" high="Robot" onPick={(strength) => onChange(withStrength(s, strength))} />
+          <StepLevel label="Strength" names={STRENGTH_LABELS} value={s.strength} low="Natural" high="Robot" resetTo={TUNE_START.strength} onPick={(strength) => onChange(withStrength(s, strength))} />
         )}
         <Body soft>{strengthHint(s.detailed)}</Body>
       </View>
