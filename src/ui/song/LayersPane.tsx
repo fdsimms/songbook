@@ -1052,14 +1052,13 @@ function TrackHeader({
             />
             {track.reference || track.drums || track.notes || track.isGroup ? null : (
               <LaneToggle
-                icon={armed ? 'record.circle.fill' : 'record.circle'}
+                letter="R"
                 label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
                 on={armed}
                 onColor={c.record}
                 onBackground={c.recordSoft}
                 disabled={disabled}
                 onPress={onArm}
-                fallback={armed ? '●' : '○'}
                 width={25}
               />
             )}
@@ -1121,14 +1120,13 @@ function TrackHeader({
               Drums or a note track, whose clip is made again from the beats or notes, nor a group, which plays only its tracks. */}
           {track.reference || track.drums || track.notes || track.isGroup ? null : (
             <LaneToggle
-              icon={armed ? 'record.circle.fill' : 'record.circle'}
+              letter="R"
               label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
               on={armed}
               onColor={c.record}
               onBackground={c.recordSoft}
               disabled={disabled}
               onPress={onArm}
-              fallback={armed ? '●' : '○'}
             />
           )}
         </View>
@@ -1150,14 +1148,13 @@ function NewTrackHeader({ armed, disabled, onArm }: { armed: boolean; disabled: 
     <View style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, paddingLeft: space.sm + 4, paddingRight: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
       <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>New track</Text>
       <LaneToggle
-        icon={armed ? 'record.circle.fill' : 'record.circle'}
+        letter="R"
         label={armed ? 'Recording goes on a new track' : 'Record on a new track'}
         on={armed}
         onColor={c.record}
         onBackground={c.recordSoft}
         disabled={disabled}
         onPress={onArm}
-        fallback={armed ? '●' : '○'}
       />
     </View>
   );
@@ -1166,7 +1163,7 @@ function NewTrackHeader({ armed, disabled, onArm }: { armed: boolean; disabled: 
 /**
  * A track header's switch: mute and solo as the letters M and S, the way other DAWs label them (a
  * headphone for solo reads as hearing the track in headphones, which Hear yourself does), and record
- * as its red circle. A letter sits in an outlined box while off, so it still reads as a button.
+ * (arming a track) as R. A letter sits in an outlined box while off, so it still reads as a button.
  */
 function LaneToggle({
   label,
