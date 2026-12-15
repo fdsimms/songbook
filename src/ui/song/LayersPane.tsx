@@ -512,12 +512,12 @@ export function LayersPane({
                 ) : null}
                 </React.Fragment>
               ))}
-              {song.tracks.length > 0 ? <SongReverbLane song={song} width={width} onPress={toggleSongReverb} /> : null}
-              {song.tracks.length > 0 ? <SongEchoLane song={song} width={width} onPress={toggleSongEcho} /> : null}
-              {song.tracks.length > 0 ? <WholeMixLane song={song} width={width} onPress={toggleWholeMix} /> : null}
-              {song.tracks.length > 0 ? <CompareLane song={song} comparing={transport.comparing} width={width} onPress={toggleCompare} /> : null}
-              {song.tracks.length > 0 ? <MixVersionsLane song={song} width={width} onPress={toggleMixVersions} /> : null}
-              {song.tracks.length > 0 ? <MixCheckLane song={song} width={width} onPress={toggleMixCheck} /> : null}
+              {song.tracks.length > 0 ? <SongReverbLane song={song} width={width} selected={selection?.kind === 'songReverb'} onPress={toggleSongReverb} /> : null}
+              {song.tracks.length > 0 ? <SongEchoLane song={song} width={width} selected={selection?.kind === 'songEcho'} onPress={toggleSongEcho} /> : null}
+              {song.tracks.length > 0 ? <WholeMixLane song={song} width={width} selected={selection?.kind === 'wholeMix'} onPress={toggleWholeMix} /> : null}
+              {song.tracks.length > 0 ? <CompareLane song={song} comparing={transport.comparing} width={width} selected={selection?.kind === 'compare'} onPress={toggleCompare} /> : null}
+              {song.tracks.length > 0 ? <MixVersionsLane song={song} width={width} selected={selection?.kind === 'mixVersions'} onPress={toggleMixVersions} /> : null}
+              {song.tracks.length > 0 ? <MixCheckLane song={song} width={width} selected={selection?.kind === 'mixCheck'} onPress={toggleMixCheck} /> : null}
               <BeatGrid pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} width={width} bottom={song.tracks.length > 0 ? MIX_ROWS * SONG_REVERB_H : 0} />
               <View
                 pointerEvents="none"

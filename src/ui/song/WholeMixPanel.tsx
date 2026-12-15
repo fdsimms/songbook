@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { editSong } from '../../core/song';
-import { wholeMixOf, wholeMixSummary, wholeMixUsed, type WholeMix } from '../../core/wholeMix';
+import { wholeMixOf, wholeMixSummary, type WholeMix } from '../../core/wholeMix';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Card, Icon, PanelHeader } from '../kit';
@@ -10,6 +10,7 @@ import { SATURATION_HINT, StereoWidthEffect } from './Effects';
 import { Effect, Level, percent, strength, Toggle } from './EffectParts';
 import { EqControls } from './EqPanel';
 import { SONG_REVERB_H } from './SongReverbPanel';
+import { MixLaneCell } from './MixLaneCell';
 
 /**
  * The whole mix on Layers (src/core/wholeMix.ts): a row under the song reverb, beside a lane that says
@@ -46,16 +47,12 @@ export function WholeMixHeader({ selected, onPress }: { selected: boolean; onPre
 }
 
 /** Its lane on the timeline: what's on, or that nothing is; a tap opens the panel too. */
-export function WholeMixLane({ song, width, onPress }: { song: Song; width: number; onPress: () => void }) {
+export function WholeMixLane({ song, width, selected, onPress }: { song: Song; width: number; selected: boolean; onPress: () => void }) {
   const c = useColors();
   return (
-    <Pressable
-      accessibilityLabel="Whole mix timeline"
-      onPress={onPress}
-      style={{ width, height: SONG_REVERB_H, borderBottomWidth: 1, borderBottomColor: c.border, justifyContent: 'center', paddingHorizontal: space.sm }}
-    >
-      <Text style={{ color: wholeMixUsed(song) ? c.inkSoft : c.inkFaint, fontSize: size.small }}>{wholeMixSummary(song)}</Text>
-    </Pressable>
+    <MixLaneCell label="Whole mix" width={width} selected={selected} onPress={onPress}>
+      <Text style={{ color: c.inkSoft, fontSize: size.small }}>{wholeMixSummary(song)}</Text>
+    </MixLaneCell>
   );
 }
 

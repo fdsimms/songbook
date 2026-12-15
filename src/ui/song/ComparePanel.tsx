@@ -15,6 +15,7 @@ import { radius, size, space, useColors, weight } from '../theme';
 import { CompareGraph } from './CompareGraph';
 import { Toggle } from './EffectParts';
 import { SONG_REVERB_H } from './SongReverbPanel';
+import { MixLaneCell } from './MixLaneCell';
 
 /**
  * Comparing the mix with a reference on Layers (src/core/reference.ts): a row under the whole mix,
@@ -53,19 +54,15 @@ export function CompareHeader({ selected, onPress }: { selected: boolean; onPres
 }
 
 /** Its lane on the timeline: which reference, or that there's none yet; a tap opens the panel too. */
-export function CompareLane({ song, comparing, width, onPress }: { song: Song; comparing: Comparing | null; width: number; onPress: () => void }) {
+export function CompareLane({ song, comparing, width, selected, onPress }: { song: Song; comparing: Comparing | null; width: number; selected: boolean; onPress: () => void }) {
   const c = useColors();
   const ref = compareTrack(song, { trackId: comparing?.trackId ?? null });
   return (
-    <Pressable
-      accessibilityLabel="Compare timeline"
-      onPress={onPress}
-      style={{ width, height: SONG_REVERB_H, borderBottomWidth: 1, borderBottomColor: c.border, justifyContent: 'center', paddingHorizontal: space.sm }}
-    >
-      <Text numberOfLines={1} style={{ color: ref ? c.inkSoft : c.inkFaint, fontSize: size.small }}>
+    <MixLaneCell label="Compare" width={width} selected={selected} onPress={onPress}>
+      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small }}>
         {ref ? `With ${ref.name}` : 'No reference yet'}
       </Text>
-    </Pressable>
+    </MixLaneCell>
   );
 }
 
