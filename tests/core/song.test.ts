@@ -17,7 +17,7 @@ import {
   summarize,
   takeToNewTrack,
 } from '../../src/core/song';
-import { addClip, addTrack, newTrack } from '../../src/core/song';
+import { addClip, addTrack, lyricPreview, newTrack } from '../../src/core/song';
 import type { Take } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 11, 12);
@@ -223,6 +223,21 @@ describe('parseSong', () => {
   it('refuses a file with no id', () => {
     expect(() => parseSong('{}')).toThrow();
     expect(() => parseSong('not json')).toThrow();
+  });
+});
+
+describe('lyricPreview', () => {
+  it('quotes the first three lines with slashes', () => {
+    expect(lyricPreview(['I walked outside', 'I saw the night', 'there was'])).toBe('"I walked outside / I saw the night / there was"');
+  });
+
+  it('ends with dots when the song goes on, and quotes a short song whole', () => {
+    expect(lyricPreview(['a', 'b', 'c', 'd'])).toBe('"a / b / c..."');
+    expect(lyricPreview(['a'])).toBe('"a"');
+  });
+
+  it('is empty with no lyrics', () => {
+    expect(lyricPreview([])).toBe('');
   });
 });
 

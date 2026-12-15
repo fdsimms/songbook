@@ -246,6 +246,19 @@ export function summarize(song: Song): SongSummary {
   };
 }
 
+/** How many sung lines the song list quotes under a title. */
+export const PREVIEW_LINES = 3;
+
+/**
+ * The start of the lyrics as the song list quotes it: `"I walked outside / I saw the night / there was..."`,
+ * the first few sung lines joined with slashes and ended with dots when the song goes on. Empty with no lyrics.
+ */
+export function lyricPreview(lines: readonly string[]): string {
+  if (lines.length === 0) return '';
+  const more = lines.length > PREVIEW_LINES ? '...' : '';
+  return `"${lines.slice(0, PREVIEW_LINES).join(' / ')}${more}"`;
+}
+
 /** The take recorded last, for playing from the song list; null when the song has none. */
 export function latestTake(song: Song): { file: string; duration: number } | null {
   let latest: Take | null = null;
