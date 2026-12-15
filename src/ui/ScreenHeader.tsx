@@ -145,6 +145,9 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
     <View
       style={{
         backgroundColor: c.song,
+        // Above the pane under it: while the band folds, the pane's frame animates up beneath it, and
+        // without this it draws over the tabs mid-animation.
+        zIndex: 1,
         paddingTop: insets.top + space.sm,
         // Turned sideways, the screen is inset clear of the notch (src/app/_layout.tsx): the band reaches back out to the
         // edges, and what's on it stays in.
