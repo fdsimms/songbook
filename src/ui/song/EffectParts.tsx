@@ -39,7 +39,7 @@ export { strengthReadout } from '../../core/effects';
 /**
  * How an effect sits in a track's list of effects (EffectStrip.tsx): one line saying what it's set to
  * until it's opened, its place in the order, and the handle it's dragged by to move it. Without
- * one, an effect is a switch with its settings under it while it's on (the whole mix, the song reverb).
+ * one, an effect is a switch with its settings under it while it's on (the whole mix, the song reverb, the song echo).
  */
 export interface EffectRow {
   summary: string;

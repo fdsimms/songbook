@@ -2,7 +2,7 @@ import { echoSendHeard, effectLineHeard, nativeLine, sendHeard } from './lines';
 import { DE_ESS_AT, deEssSettings } from './deess';
 import { hasPluginsOn, PLUGIN_TAIL } from './plugins';
 import { DEFAULT_EQ, nativeEq, parseEq, type NativeEq } from './eq';
-import type { ChorusSpeed, CompressionAttack, CompressionRelease, DeEssAt, DistortionKind, EffectLineKind, ReverbKind, ReverbSpace, SongEcho, Track, TrackEffects } from './types';
+import type { ChorusSpeed, CompressionAttack, CompressionRelease, DeEssAt, DistortionKind, EffectLineKind, ReverbKind, ReverbSpace, SongEcho, SongReverb, Track, TrackEffects } from './types';
 import { nativeWidth, parseWidth, WIDTH_START } from './width';
 import { nativeSaturation, parseSaturation, saturationDrive, SATURATION_START, type NativeSaturation } from './saturation';
 import { FILTER_LOWEST, filterFrequency } from './frequency';
@@ -609,17 +609,17 @@ export const NO_EFFECT_LINES: NativeEffectLines = nativeEffectLines({});
 
 /**
  * How long the effects ring on after a track's last clip ends: its reverb's tail, the song reverb's
- * or the song echo's when the track sends to them (`songReverb` and `songEcho`, the song's), or the echoes until they've died away to a
+ * or the song echo's when the track sends to them and they're on (`songReverb` and `songEcho`, the song's), or the echoes until they've died away to a
  * thousandth, or `PLUGIN_TAIL` with a plugin on. Share mix adds the longest of these to the song, so a
  * mix doesn't cut off the last echo. Zero for a track that's silent or has none of them.
  */
-export function effectsTail(track: Track, gain: number, bpm: number | null, songReverb: ReverbSpace, songEcho: SongEcho): number {
+export function effectsTail(track: Track, gain: number, bpm: number | null, songReverb: SongReverb, songEcho: SongEcho): number {
   if (gain <= 0) return 0;
   const e = effectsOf(track);
   let tail = 0;
   if (e.reverb.on && e.reverb.amount > 0) tail = Math.max(tail, reverbTail(e.reverb));
-  if (sendHeard(track)) tail = Math.max(tail, reverbTail(songReverb));
-  if (echoSendHeard(track)) tail = Math.max(tail, echoTail(songEcho.beats, songEcho.repeats, bpm));
+  if (songReverb.on && sendHeard(track)) tail = Math.max(tail, reverbTail(songReverb));
+  if (songEcho.on && echoSendHeard(track)) tail = Math.max(tail, echoTail(songEcho.beats, songEcho.repeats, bpm));
   if (hasPluginsOn(track)) tail = Math.max(tail, PLUGIN_TAIL);
   if (e.echo.on && e.echo.amount > 0) tail = Math.max(tail, echoTail(e.echo.beats, e.echo.repeats, bpm));
   return tail;

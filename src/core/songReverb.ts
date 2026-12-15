@@ -1,6 +1,6 @@
 import { parseReverbSpace, REVERB_LABEL, reverbShape, reverbSpaceOf, type ReverbShape } from './effects';
 import { sendHeard } from './lines';
-import type { ReverbSpace, Song, Track } from './types';
+import type { Song, SongReverb, Track } from './types';
 import { nativeSongEcho, type NativeSongEcho } from './songEcho';
 
 /**
@@ -8,19 +8,25 @@ import { nativeSongEcho, type NativeSongEcho } from './songEcho';
  * parts sound like they were played in one room. A track's own Reverb still works beside it, for a part
  * that needs a different space. The engine runs it fully wet on a bus of its own; each track's send is
  * taken after its volume and pan, so muting a track or turning it down takes its reverb with it.
+ * Turning it off (`SongReverb.on`) silences it everywhere it's mixed and keeps its space and every
+ * track's send, so turning it back on brings back what was set.
  */
 
-/** The space a song reverb starts as. */
-export const DEFAULT_SONG_REVERB: ReverbSpace = reverbSpaceOf('hall');
+/** The space a song reverb starts as, on. */
+export const DEFAULT_SONG_REVERB: SongReverb = { on: true, ...reverbSpaceOf('hall') };
 
-/** The song's reverb space, or the one it starts as. */
-export function songReverbOf(song: Pick<Song, 'songReverb'>): ReverbSpace {
+/** The song's reverb, or the one it starts as. */
+export function songReverbOf(song: Pick<Song, 'songReverb'>): SongReverb {
   return song.songReverb ?? DEFAULT_SONG_REVERB;
 }
 
-/** A song reverb as read from a song file: anything missing or out of range is the default's. Absent stays absent. */
-export function parseSongReverb(raw: unknown): ReverbSpace | undefined {
-  return raw && typeof raw === 'object' ? parseReverbSpace(raw, DEFAULT_SONG_REVERB) : undefined;
+/**
+ * A song reverb as read from a song file: anything missing or out of range is the default's, and one
+ * saved before it could be turned off is on. Absent stays absent.
+ */
+export function parseSongReverb(raw: unknown): SongReverb | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  return { on: (raw as Record<string, unknown>).on !== false, ...parseReverbSpace(raw, DEFAULT_SONG_REVERB) };
 }
 
 /** How much of a track goes to the song reverb, 0 to 1. */
@@ -35,13 +41,18 @@ export function parseSend(raw: unknown): Pick<Track, 'songReverbSend'> {
   return v > 0 ? { songReverbSend: v } : {};
 }
 
-/** Whether any track sends to the song reverb, so it's heard at all: by its send, or by its send line (src/core/lines.ts). */
+/** Whether any track sends to the song reverb: by its send, or by its send line (src/core/lines.ts). It's heard only while it's on too (`songReverbHeard`). */
 export function songReverbUsed(song: Pick<Song, 'tracks'>): boolean {
   return song.tracks.some(sendHeard);
 }
 
+/** Whether the song reverb is heard at all: it's on and a track sends to it. */
+export function songReverbHeard(song: Pick<Song, 'tracks' | 'songReverb'>): boolean {
+  return songReverbOf(song).on && songReverbUsed(song);
+}
+
 /**
- * The numbers modules/song-audio's song reverb takes: off when nothing sends to it, and its shape
+ * The numbers modules/song-audio's song reverb takes: off while it's turned off or nothing sends to it, and its shape
  * (src/core/effects.ts `reverbShape`). The song echo (src/core/songEcho.ts) rides along in the same
  * record, `echo...`, since the engine builds the two buses together and every mix carries both.
  */
@@ -50,13 +61,14 @@ export interface NativeSongReverb extends ReverbShape, NativeSongEcho {
 }
 
 export function nativeSongReverb(song: Pick<Song, 'tracks' | 'songReverb'> & Partial<Pick<Song, 'songEcho' | 'bpm'>>): NativeSongReverb {
-  return { on: songReverbUsed(song), ...reverbShape(songReverbOf(song)), ...nativeSongEcho(song) };
+  return { on: songReverbHeard(song), ...reverbShape(songReverbOf(song)), ...nativeSongEcho(song) };
 }
 
 /** The song reverb and echo off: for a mix with no song around it (one take, the click, a dry stem). */
 export const NO_SONG_REVERB: NativeSongReverb = { on: false, ...reverbShape(DEFAULT_SONG_REVERB), ...nativeSongEcho({ tracks: [] }) };
 
-/** What the song reverb's row on Layers says: its kind, or that nothing is sent to it yet. */
+/** What the song reverb's row on Layers says: Off while it's turned off, else its kind, or that nothing is sent to it yet. */
 export function songReverbSummary(song: Pick<Song, 'tracks' | 'songReverb'>): string {
+  if (!songReverbOf(song).on) return 'Off';
   return songReverbUsed(song) ? REVERB_LABEL[songReverbOf(song).kind] : 'No tracks sent to it';
 }

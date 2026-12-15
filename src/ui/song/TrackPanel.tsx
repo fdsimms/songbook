@@ -3,6 +3,8 @@ import { Alert, Platform, View } from 'react-native';
 import { canClean, cleanOf } from '../../core/clean';
 import type { LineKind } from '../../core/lines';
 import { editTrack, removeTrack } from '../../core/song';
+import { songReverbOf } from '../../core/songReverb';
+import { songEchoOf } from '../../core/songEcho';
 import { TRACK_PANEL_VIEWS, TRACK_PANEL_VIEW_NAME, cleanSummary, hasSoundRow, listed, onOutsideSimple, overTheSongSummary, tuneSummary } from '../../core/trackPanel';
 import { canTune, tuneOf } from '../../core/tune';
 import type { Song, Take, Track, TrackPanelView } from '../../core/types';
@@ -120,7 +122,7 @@ export function TrackPanel({
         <>
           {hasSoundRow(track) ? <SoundRow song={song} track={track} storage={storage} change={change} view="simple" /> : null}
           {/* A reference never goes into a mix, so it sends nothing to the song reverb. */}
-          {track.reference ? null : <SendSlider track={track} edit={edit} to="reverb" room />}
+          {track.reference ? null : <SendSlider track={track} edit={edit} to="reverb" room busOn={songReverbOf(song).on} />}
           {cleanUp}
           {elsewhere.length > 0 ? <Body soft>{`Also on: ${listed(elsewhere)}.`}</Body> : null}
           <Button title="Show all controls" small onPress={() => onView('everything')} />
@@ -129,8 +131,8 @@ export function TrackPanel({
         <>
           <View style={{ gap: space.md }}>
             <Label>Sends and routing</Label>
-            {track.reference ? null : <SendSlider track={track} edit={edit} to="reverb" />}
-            {track.reference ? null : <SendSlider track={track} edit={edit} to="echo" />}
+            {track.reference ? null : <SendSlider track={track} edit={edit} to="reverb" busOn={songReverbOf(song).on} />}
+            {track.reference ? null : <SendSlider track={track} edit={edit} to="echo" busOn={songEchoOf(song).on} />}
             <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
               <TrackGroupPicker song={song} track={track} change={change} running={disabled} />
             </View>
