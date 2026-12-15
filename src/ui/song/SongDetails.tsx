@@ -6,11 +6,8 @@ import { editSong, isUntouched, UNTITLED } from '../../core/song';
 import { TAP_RESET, tapTempo } from '../../core/timeline';
 import { FASTEST_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
-<<<<<<< HEAD
 import { OriginalRecordingRow } from './OriginalRecording';
-=======
 import { LyricsFontPicker } from './LyricsFontPicker';
->>>>>>> origin/main
 import { Button, Field, Icon, NudgeRow, Segmented, Switch } from '../kit';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';

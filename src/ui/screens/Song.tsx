@@ -161,11 +161,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     </>
   ) : null;
   const band = (tabs?: React.ReactNode) => (
-<<<<<<< HEAD
-    <ColorBand slim={slimBand} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) ? artworkAt(song.original?.artwork, 228) : undefined} actions={actions} lockBack={locked}>
-=======
-    <ColorBand slim={slimBand} folded={!split && bandFold.folded} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} actions={actions} lockBack={locked}>
->>>>>>> origin/main
+    <ColorBand slim={slimBand} folded={!split && bandFold.folded} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) ? artworkAt(song.original?.artwork, 228) : undefined} actions={actions} lockBack={locked}>
       {tabs}
     </ColorBand>
   );

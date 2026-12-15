@@ -72,11 +72,7 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-<<<<<<< HEAD
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
-=======
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
->>>>>>> origin/main
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
@@ -91,12 +87,9 @@ export function editSong(
   if ('instrumental' in changes && !changes.instrumental) delete next.instrumental;
   if ('artist' in changes && !changes.artist?.trim()) delete next.artist;
   if ('originalKey' in changes && !changes.originalKey?.trim()) delete next.originalKey;
-<<<<<<< HEAD
   if ('original' in changes && !changes.original) delete next.original;
-=======
   // Following Settings is an absent field, so a song that never picked one reads back the same.
   if ('lyricsFont' in changes && !changes.lyricsFont) delete next.lyricsFont;
->>>>>>> origin/main
   // No capo is no key at all, so a song without one reads back the same.
   if ('capo' in changes && !capoOf(changes.capo)) delete next.capo;
   else if ('capo' in changes) next.capo = capoOf(changes.capo);
