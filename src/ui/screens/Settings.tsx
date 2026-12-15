@@ -137,7 +137,7 @@ export function SettingsScreen() {
           </Row>
         </Group>
 
-        <Group title="Metronome" footer="The count-in plays even with the metronome off. Both need the song's tempo, set on its Lyrics tab.">
+        <Group title="Metronome" footer="The count-in plays even with the metronome off. Both need the song's tempo. Set one in Song details.">
           <Row title="Click while playing and recording layers">
             <Switch value={settings.metronome} onValueChange={(metronome) => void updateSettings({ metronome })} accessibilityLabel="Metronome" />
           </Row>

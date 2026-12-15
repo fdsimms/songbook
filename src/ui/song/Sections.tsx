@@ -169,7 +169,7 @@ export function SectionPanel({
         ]}
       />
       <Body soft style={{ fontSize: size.small, lineHeight: size.small * 1.4 }}>
-        While a section loops, Play and Record go round it until you stop. Each pass you record is kept as its own take, and the last full pass goes on the track. Removing a section keeps the recordings.
+        While a section loops, Play and Record go round it until you stop. Each time around you record is kept as its own take, and the last full one goes on the track. Removing a section keeps the recordings.
       </Body>
       <View style={{ flexDirection: 'row' }}>
         <Button

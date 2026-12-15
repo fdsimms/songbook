@@ -61,7 +61,7 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
     ? said.text
     : bpm
       ? tightenHint(strength, name, isWhole && track ? track.name : null)
-      : "Tightening needs the song's tempo, set on its Lyrics tab.";
+      : "Tightening needs the song's tempo. Set one in Song details.";
   const changed = () => setSaid(null);
 
   const tighten = async () => {
