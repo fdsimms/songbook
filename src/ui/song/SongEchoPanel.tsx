@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { editSong, editTrack } from '../../core/song';
 import { beatUnitOf } from '../../core/timeSignature';
 import { ECHO_BEATS, echoTimeLabel, reverbToneLabel } from '../../core/effects';
-import { echoSendOf, songEchoOf, songEchoSummary } from '../../core/songEcho';
+import { DEFAULT_SONG_ECHO, echoSendOf, songEchoOf, songEchoSummary } from '../../core/songEcho';
 import { lineIsOn, sendLabel } from '../../core/lines';
 import type { Song, SongEcho } from '../../core/types';
 import type { Change } from '../../state/useSong';
@@ -77,8 +77,8 @@ export function SongEchoPanel({ song, change, onDone }: { song: Song; change: Ch
           onChange={(v) => set({ beats: Number(v) })}
         />
       </View>
-      <Level label="Repeats" value={echo.repeats} shown={(v) => (v < 0.15 ? 'One' : v < 0.5 ? 'A few' : 'Many')} onDone={(repeats) => set({ repeats })} />
-      <Level label="Tone" value={echo.tone} shown={reverbToneLabel} onDone={(tone) => set({ tone })} />
+      <Level label="Repeats" value={echo.repeats} shown={(v) => (v < 0.15 ? 'One' : v < 0.5 ? 'A few' : 'Many')} resetTo={DEFAULT_SONG_ECHO.repeats} onDone={(repeats) => set({ repeats })} />
+      <Level label="Tone" value={echo.tone} shown={reverbToneLabel} resetTo={DEFAULT_SONG_ECHO.tone} onDone={(tone) => set({ tone })} />
       <View style={{ gap: space.md }}>
         <Label>How much of each track</Label>
         {tracks.map((t) => (
@@ -89,6 +89,7 @@ export function SongEchoPanel({ song, change, onDone }: { song: Song; change: Ch
             // While its echo send line is on, the line sets it (src/core/lines.ts).
             shown={(v) => (lineIsOn(t, 'echoSend') ? 'Follows the line' : sendLabel(v))}
             disabled={lineIsOn(t, 'echoSend')}
+            resetTo={0}
             onDone={(v) => change((s) => editTrack(s, t.id, { songEchoSend: v < 0.005 ? 0 : Math.round(v * 100) / 100 }, new Date()))}
           />
         ))}
