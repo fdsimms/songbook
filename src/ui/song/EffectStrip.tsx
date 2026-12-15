@@ -32,7 +32,6 @@ export function EffectStrip({
   storage,
   change,
   edit,
-  disabled,
   playing,
   playback,
   bpm,
@@ -45,7 +44,6 @@ export function EffectStrip({
   storage: Storage | null;
   change: Change;
   edit: Edit;
-  disabled: boolean;
   /** Whether the song is playing, for the EQ's spectrum. */
   playing: boolean;
   playback: PluginPlayback;
@@ -112,7 +110,7 @@ export function EffectStrip({
         <Label>Effects</Label>
         <Body soft>In the order they play. Each one hears what the one above it made.</Body>
       </View>
-      {hasSoundRow(track) ? <SoundRow song={song} track={track} storage={storage} change={change} disabled={disabled} view="everything" /> : null}
+      {hasSoundRow(track) ? <SoundRow song={song} track={track} storage={storage} change={change} view="everything" /> : null}
 
       {steps.length > 0 ? (
       <View style={{ marginBottom: -space.md }}>
