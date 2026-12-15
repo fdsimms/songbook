@@ -374,6 +374,12 @@ export function barBeat(t: number, bpm: number | null, beatsPerBar: number): str
   return `${Math.floor(beats / beatsPerBar) + 1}.${(beats % beatsPerBar) + 1}`;
 }
 
+/** Where `t` is, as the badge on a moved clip or a drawn cut says it: "Bar 5, beat 3" with a tempo, else its time. */
+export function barBeatLabel(t: number, bpm: number | null, beatsPerBar: number): string {
+  const bb = barBeat(t, bpm, beatsPerBar);
+  return bb ? `Bar ${bb.replace('.', ', beat ')}` : formatTenths(t);
+}
+
 /** "0:07", "3:42", "1:02:05". */
 export function formatTime(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds + 1e-6));
@@ -451,12 +457,7 @@ export interface GridLine {
 export function gridLines(pps: number, bpm: number | null, beatsPerBar: number, width: number, minGap = 14): GridLine[] {
   if (!bpm || bpm <= 0 || beatsPerBar < 1 || pps <= 0) return [];
   const beat = 60 / bpm;
-  let every = 1;
-  // Beats first; once they're too close, whole bars, doubling until there's room.
-  if (beat * pps < minGap) {
-    every = beatsPerBar;
-    while (every * beat * pps < minGap * 2) every *= 2;
-  }
+  const every = gridEvery(pps, bpm, beatsPerBar, minGap);
   const lines: GridLine[] = [];
   const total = Math.ceil(width / pps / beat) + 1;
   for (let n = 0; n <= total; n += every) {
@@ -464,6 +465,20 @@ export function gridLines(pps: number, bpm: number | null, beatsPerBar: number, 
     lines.push(bar ? { at: n * beat, bar, number: n / beatsPerBar + 1 } : { at: n * beat, bar });
   }
   return lines;
+}
+
+/**
+ * How many beats apart `gridLines` draws its lines at `pps`: 1 while beats are at least `minGap` pixels
+ * apart, otherwise a bar, doubling until there's room. A drawn cut snaps to the same lines, so it lands
+ * on one that is showing.
+ */
+export function gridEvery(pps: number, bpm: number, beatsPerBar: number, minGap = 14): number {
+  const beat = 60 / bpm;
+  if (beat * pps >= minGap) return 1;
+  // Beats are too close: whole bars, doubling until there's room.
+  let every = Math.max(1, beatsPerBar);
+  while (every * beat * pps < minGap * 2) every *= 2;
+  return every;
 }
 
 /** Seconds between labeled marks on the ruler, so labels sit at least `minGap` pixels apart. */

@@ -13,7 +13,7 @@ import { NoteEntry } from './NoteEntry';
 import { KeysPanel } from './PlayKeys';
 import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
-import { barBeat, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
+import { barBeatLabel, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Section, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { MergePanel } from './MergePanel';
@@ -47,7 +47,8 @@ import { GroupLane } from './Groups';
 import { groupOf, layerRows } from '../../core/groups';
 import { TightenClip } from './Tighten';
 import { ClipMakes } from './ClipMakes';
-import { ClipStrip, deleteClip, duplicateOpenClip, splitAtPlayhead } from './ClipStrip';
+import { ClipStrip, deleteClip, duplicateOpenClip, splitClipAt } from './ClipStrip';
+import { CutSurface } from './DrawCut';
 import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
 import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
@@ -469,7 +470,7 @@ export function LayersPane({
         input: 's',
         title: 'Split the open clip at the playhead',
         unlessTyping: true,
-        run: () => !running && selectedClip && splitAtPlayhead(change, selectedClip, transport.position),
+        run: () => !running && selectedClip && splitClipAt(change, selectedClip, transport.position),
       },
       {
         input: 'd',
@@ -874,6 +875,7 @@ export function LayersPane({
                           snapBpm={settings.snapToGrid ? song.bpm : null}
                           onMove={(by) => change((s) => replaceClip(s, moveClip(clip, by), new Date()), { now: true })}
                           onTrim={(next) => change((s) => replaceClip(s, next, new Date()), { now: true })}
+                          onCut={(at) => splitClipAt(change, clip, at)}
                         />
                       ))
                     : null}
@@ -1338,6 +1340,7 @@ function ClipBlock({
   onPress,
   onMove,
   onTrim,
+  onCut,
   locked,
   snapBpm,
 }: {
@@ -1353,6 +1356,8 @@ function ClipBlock({
   onMove: (by: number) => void;
   /** The clip trimmed by dragging one of its edges. */
   onTrim: (next: Clip) => void;
+  /** The clip cut in two at this time, by a line drawn down through it. */
+  onCut: (at: number) => void;
   locked: boolean;
   /** The song's tempo while snapping is on, so a drag lands on a beat; null otherwise. */
   snapBpm: number | null;
@@ -1460,61 +1465,72 @@ function ClipBlock({
       onTouchCancel={() => holdTimeline(false)}
       style={{ position: 'absolute', top: 4, bottom: 4, left: Math.max(0, shown.start * pps + (drag ? snapBy(shown.start, drag / pps, snapBpm) * pps : 0)), width: w }}
     >
-      <Pressable
-        onPress={() => {
-          tap();
-          onPress();
-        }}
-        // Holding a clip opens it, so the same touch can go on to drag it without a tap first.
-        onLongPress={() => {
-          if (locked) return;
-          tap();
-          onPress();
-        }}
-        delayLongPress={350}
-        accessibilityRole="button"
-        accessibilityLabel={`${take?.name ?? 'Clip'} at ${formatTenths(clip.start)}`}
-        accessibilityHint={selected ? 'Drag to move it, or drag an edge to trim it' : 'Selects it. Hold to pick it up and move it.'}
-        style={{
-          flex: 1,
-          borderRadius: 6,
-          // The outline is drawn over the clip (below), not as a border, so selecting a clip
-          // can't change the room its contents have. The padding is the selected outline's width.
-          padding: 2,
-          backgroundColor: color + '33',
-          overflow: 'hidden',
-          opacity: dim ? 0.4 : drag ? 0.8 : 1,
-        }}
+      <CutSurface
+        clip={clip}
+        pps={pps}
+        snapBpm={snapBpm}
+        bpm={song.bpm}
+        beatsPerBar={song.beatsPerBar}
+        enabled={selected && !locked}
+        onCut={onCut}
+        onLetGo={() => (dragEndedAt = Date.now())}
       >
-        <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.tiny, fontWeight: weight.medium, paddingHorizontal: 4, paddingTop: 1 }}>
-          {take?.name ?? ''}
-        </Text>
-        <Waveform
-          peaks={peaks}
-          bucket={PEAK_BUCKET}
-          offset={shown.offset}
-          length={shown.length}
-          width={w - 4}
-          height={ROW_H - 30}
-          color={color}
-          fadeIn={fadeIn}
-          fadeOut={fadeOut}
-          gain={clipGain(shown)}
-          marks={take?.marks?.map((m) => m.at)}
-          markColor={c.ink}
-        />
-        <ClipWords take={take} clip={shown} pps={pps} />
-        <ClipVolumeBadge clip={shown} />
-        {drag ? (
-          <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accent }}>
-            <Text style={{ color: c.onAccent, fontSize: size.tiny, fontWeight: weight.semibold, ...tabular }}>{movedTo(song, Math.max(0, clip.start + snapBy(clip.start, drag / pps, snapBpm)))}</Text>
-          </View>
-        ) : null}
-        <View
-          pointerEvents="none"
-          style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 6, borderWidth: selected ? 2 : 1, borderColor: selected ? c.ink : color }}
-        />
-      </Pressable>
+        <Pressable
+          onPress={() => {
+            tap();
+            onPress();
+          }}
+          // Holding a clip opens it, so the same touch can go on to drag it without a tap first.
+          onLongPress={() => {
+            if (locked) return;
+            tap();
+            onPress();
+          }}
+          delayLongPress={350}
+          accessibilityRole="button"
+          accessibilityLabel={`${take?.name ?? 'Clip'} at ${formatTenths(clip.start)}`}
+          accessibilityHint={selected ? 'Drag to move it, or drag an edge to trim it' : 'Selects it. Hold to pick it up and move it.'}
+          style={{
+            flex: 1,
+            borderRadius: 6,
+            // The outline is drawn over the clip (below), not as a border, so selecting a clip
+            // can't change the room its contents have. The padding is the selected outline's width.
+            padding: 2,
+            backgroundColor: color + '33',
+            overflow: 'hidden',
+            opacity: dim ? 0.4 : drag ? 0.8 : 1,
+          }}
+        >
+          <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.tiny, fontWeight: weight.medium, paddingHorizontal: 4, paddingTop: 1 }}>
+            {take?.name ?? ''}
+          </Text>
+          <Waveform
+            peaks={peaks}
+            bucket={PEAK_BUCKET}
+            offset={shown.offset}
+            length={shown.length}
+            width={w - 4}
+            height={ROW_H - 30}
+            color={color}
+            fadeIn={fadeIn}
+            fadeOut={fadeOut}
+            gain={clipGain(shown)}
+            marks={take?.marks?.map((m) => m.at)}
+            markColor={c.ink}
+          />
+          <ClipWords take={take} clip={shown} pps={pps} />
+          <ClipVolumeBadge clip={shown} />
+          {drag ? (
+            <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accent }}>
+              <Text style={{ color: c.onAccent, fontSize: size.tiny, fontWeight: weight.semibold, ...tabular }}>{barBeatLabel(Math.max(0, clip.start + snapBy(clip.start, drag / pps, snapBpm)), song.bpm, song.beatsPerBar)}</Text>
+            </View>
+          ) : null}
+          <View
+            pointerEvents="none"
+            style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 6, borderWidth: selected ? 2 : 1, borderColor: selected ? c.ink : color }}
+          />
+        </Pressable>
+      </CutSurface>
       {selected ? (
         <>
           <EdgeHandle side="start" handlers={startHandle.panHandlers} />
@@ -1529,11 +1545,6 @@ function ClipBlock({
 
 const noDownload = async () => undefined;
 
-/** Where a clip dragged to `start` would begin, as the badge shows it: its bar and beat with a tempo, else its time. */
-function movedTo(song: Song, start: number): string {
-  const bb = barBeat(start, song.bpm, song.beatsPerBar);
-  return bb ? `Bar ${bb.replace('.', ', beat ')}` : formatTenths(start);
-}
 
 /** The dot in a selected clip's top corner: drag it along the clip to set the fade in (left) or out (right). `at` is how long the fade is, in pixels. */
 function FadeDot({ side, at, width, handlers }: { side: 'in' | 'out'; at: number; width: number; handlers: object }) {
@@ -1664,7 +1675,7 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
         />
       </Disclosure>
       <Body soft style={{ fontSize: size.small, lineHeight: size.small * 1.4 }}>
-        Drag the clip to move it, an edge to trim it, or a dot in its top corners to set a fade. Split, Copy and Delete are above the timeline. Close this to scroll the timeline again. Deleting a clip keeps its take in the Takes tab.
+        Drag the clip to move it, an edge to trim it, or a dot in its top corners to set a fade. Draw a line down through it to cut it there. Split, Copy and Delete are above the timeline. Close this to scroll the timeline again. Deleting a clip keeps its take in the Takes tab.
       </Body>
     </Card>
   );

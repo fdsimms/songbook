@@ -8,9 +8,9 @@ import type { Change } from '../../state/useSong';
 import { Button } from '../kit';
 import { space } from '../theme';
 
-/** The open clip cut in two at the playhead (nothing when the playhead isn't inside it). */
-export function splitAtPlayhead(change: Change, clip: Clip, position: number) {
-  const parts = splitClip(clip, position, newId());
+/** The open clip cut in two at `at`: the playhead, or a line drawn through it (nothing when `at` isn't inside it). The first part keeps the clip's id, so it stays open. */
+export function splitClipAt(change: Change, clip: Clip, at: number) {
+  const parts = splitClip(clip, at, newId());
   if (parts) change((s) => replaceClipWith(s, clip.id, parts, new Date()), { now: true });
 }
 
@@ -60,7 +60,7 @@ export function ClipStrip({
   const words = !iconsOnly;
   return (
     <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
-      <Button title={words ? 'Split' : undefined} icon="scissors" small accessibilityLabel="Split the clip at the playhead" disabled={disabled || !canSplit} onPress={() => splitAtPlayhead(change, clip, position)} />
+      <Button title={words ? 'Split' : undefined} icon="scissors" small accessibilityLabel="Split the clip at the playhead" disabled={disabled || !canSplit} onPress={() => splitClipAt(change, clip, position)} />
       <Button title={words ? 'Copy' : undefined} icon="plus.square.on.square" small accessibilityLabel="Copy the clip" disabled={disabled} onPress={() => onOpen(duplicateOpenClip(change, clip))} />
       <Button
         title={words ? (looping ? 'Stop loop' : 'Loop') : undefined}

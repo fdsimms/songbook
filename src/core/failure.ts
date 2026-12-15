@@ -32,7 +32,7 @@ export function failureText(what: string, e: unknown): string {
 export function stoppedMessage(reason: 'interrupted' | 'route' | 'storage', recording: boolean): string {
   const why =
     reason === 'interrupted'
-      ? 'another app needed the sound (a call, say)'
+      ? 'a call or another app took over the audio'
       : reason === 'storage'
         ? "there's no space left on this device"
         : 'the sound moved to a different speaker or headphones';
