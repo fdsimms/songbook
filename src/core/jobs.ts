@@ -5,7 +5,7 @@
  * bar under the screens, the take's own row and the Activity screen.
  */
 
-export type JobKind = 'synth' | 'pad' | 'tune' | 'harmony' | 'clean' | 'louder' | 'reverse' | 'fit' | 'writeDown' | 'shareMix' | 'shareClip' | 'shareTracks' | 'merge' | 'mixCheck' | 'cleanTrack' | 'tuneTrack' | 'drums' | 'notes' | 'findNotes';
+export type JobKind = 'synth' | 'pad' | 'tune' | 'harmony' | 'suggestComp' | 'clean' | 'louder' | 'reverse' | 'fit' | 'writeDown' | 'shareMix' | 'shareClip' | 'shareTracks' | 'merge' | 'mixCheck' | 'cleanTrack' | 'tuneTrack' | 'drums' | 'notes' | 'findNotes';
 
 export interface Job {
   id: string;
@@ -39,6 +39,7 @@ const MAKING: Record<JobKind, string> = {
   pad: 'Making the pad',
   tune: 'Making the tuned version',
   harmony: 'Making the harmony',
+  suggestComp: 'Listening to the takes',
   clean: 'Making the cleaned version',
   louder: 'Making the louder version',
   reverse: 'Making the reversed version',
@@ -61,6 +62,7 @@ const READY: Record<JobKind, string> = {
   pad: 'Pad is ready',
   tune: 'Tuned version is ready',
   harmony: 'Harmony is ready',
+  suggestComp: 'Comp is suggested',
   clean: 'Cleaned version is ready',
   louder: 'Louder version is ready',
   reverse: 'Reversed version is ready',
@@ -83,6 +85,7 @@ const COULDNT: Record<JobKind, string> = {
   pad: "Couldn't make the pad",
   tune: "Couldn't make the tuned version",
   harmony: "Couldn't make the harmony",
+  suggestComp: "Couldn't suggest a comp",
   clean: "Couldn't make the cleaned version",
   louder: "Couldn't make the louder version",
   reverse: "Couldn't make the reversed version",
@@ -172,7 +175,7 @@ export function agoText(at: number, now: number): string {
   return days === 1 ? '1 day ago' : `${days} days ago`;
 }
 
-const KINDS: readonly JobKind[] = ['synth', 'pad', 'tune', 'harmony', 'clean', 'louder', 'reverse', 'fit', 'writeDown', 'shareMix', 'shareClip', 'shareTracks', 'merge', 'mixCheck', 'cleanTrack', 'tuneTrack', 'drums', 'notes', 'findNotes'];
+const KINDS: readonly JobKind[] = ['synth', 'pad', 'tune', 'harmony', 'suggestComp', 'clean', 'louder', 'reverse', 'fit', 'writeDown', 'shareMix', 'shareClip', 'shareTracks', 'merge', 'mixCheck', 'cleanTrack', 'tuneTrack', 'drums', 'notes', 'findNotes'];
 
 /** What is kept on the phone: only what finished or failed. Work that was running when the app closed is gone. */
 export function serializeJobs(jobs: readonly Job[]): string {

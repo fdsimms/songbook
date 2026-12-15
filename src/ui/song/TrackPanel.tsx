@@ -123,7 +123,7 @@ export function TrackPanel({
       <Field label="Name" value={track.name} onChangeText={(name) => edit({ name })} />
       {track.isGroup ? <GroupTracks song={song} group={track} change={change} disabled={disabled} /> : null}
       {level}
-      <TrackTakes song={song} track={track} change={change} disabled={disabled} onHear={onHear} />
+      <TrackTakes song={song} track={track} change={change} disabled={disabled} onHear={onHear} storage={storage} />
 
       {view === 'simple' ? (
         <>
