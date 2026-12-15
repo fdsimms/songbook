@@ -182,6 +182,9 @@ export function LayersPane({
   // The track whose recordings to comp from are shown under it (src/ui/song/TakeLanes.tsx).
   const [lanesOpen, setLanesOpen] = useState<string | null>(null);
 
+  function addPlainTrack() {
+    change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true });
+  }
   function addDrums() {
     const track = newDrumTrack(song, new Date());
     change((s) => addTrack(s, track, new Date()), { now: true });
@@ -639,14 +642,21 @@ export function LayersPane({
             </ClipStrip>
           ) : (
           <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
-            <Button
-              title={words ? 'Add track' : undefined}
-              icon="plus"
-              small
-              accessibilityLabel="Add track"
-              disabled={running}
-              onPress={() => change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true })}
-            />
+            {chrome.oneRowToolbar ? (
+              // A phone has room for one add button, so it offers every kind of track.
+              <MoreMenu
+                label="Add a track, drums or keys"
+                title="Add"
+                items={[
+                  { title: 'Add track', disabled: running, onPress: addPlainTrack },
+                  ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
+                  { title: 'Add keys', disabled: running, onPress: addKeys },
+                ]}
+                trigger={(open) => <Button icon="plus" small accessibilityLabel="Add a track, drums or keys" disabled={running} onPress={open} />}
+              />
+            ) : (
+              <Button title="Add track" icon="plus" small disabled={running} onPress={addPlainTrack} />
+            )}
             {song.tracks.some((t) => t.drums) || chrome.oneRowToolbar ? null : (
               <Button
                 title="Add drums"
@@ -697,8 +707,6 @@ export function LayersPane({
                 background={c.fill}
                 diameter={34}
                 items={[
-                  ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
-                  { title: 'Add keys', disabled: running, onPress: addKeys },
                   { title: 'Insert or delete bars', disabled: running || song.tracks.length === 0, onPress: toggleBars },
                   { title: 'Share', disabled: song.tracks.length === 0, onPress: () => setSharing((s) => !s) },
                   { title: 'Zoom in', onPress: () => zoomBy(1.5) },

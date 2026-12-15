@@ -128,7 +128,6 @@ export function PlayKeys({
   );
   const notes = (
     <>
-      {track.muted ? <Body soft style={{ fontSize: size.small }}>This track is muted, so the keys can't be heard.</Body> : null}
       {keysHeard() ? null : <Body soft style={{ fontSize: size.small }}>Keys can't be heard on this device.</Body>}
     </>
   );

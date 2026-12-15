@@ -167,6 +167,26 @@ export function heardAlone<S extends { tracks: Track[] }>(song: S, trackId: stri
   return trackId ? { ...song, tracks: aloneTracks(song.tracks, trackId) } : song;
 }
 
+/**
+ * The tracks with `trackId` heard alongside the rest: it and the group it plays through unmuted, and soloed
+ * when another track is, every other track as it was. A Keys track while its keyboard is open
+ * (src/ui/song/PlayKeys.tsx), so a key always sounds; nothing is saved.
+ */
+export function keysTracks(tracks: readonly Track[], trackId: string): Track[] {
+  const track = tracks.find((t) => t.id === trackId);
+  if (!track) return [...tracks];
+  const group = groupOf(tracks, track);
+  const solo = tracks.some((t) => t.solo) && !soloed(track, group, tracks);
+  return tracks.map((t) =>
+    t.id === trackId ? { ...t, muted: false, solo: t.solo || solo } : t.id === group?.id ? { ...t, muted: false } : t,
+  );
+}
+
+/** The song as it's heard with `trackId`'s keyboard open (`keysTracks`), or as it is when none is. */
+export function heardWithKeys<S extends { tracks: Track[] }>(song: S, trackId: string | null | undefined): S {
+  return trackId ? { ...song, tracks: keysTracks(song.tracks, trackId) } : song;
+}
+
 function soloed(track: Track, group: Track | null, tracks: readonly Track[]): boolean {
   if (track.solo || group?.solo) return true;
   return !!track.isGroup && tracks.some((t) => t.solo && groupOf(tracks, t)?.id === track.id);

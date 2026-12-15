@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import type { SynthVoice } from '../core/synth';
 import type { Song } from '../core/types';
@@ -8,7 +8,8 @@ import type { Storage } from './storage';
 /**
  * Keeps the live synth open on a Keys track while a keyboard for it is on screen (src/ui/song/PlayKeys.tsx),
  * and closes it when the last one goes. The note editor's Play view can open over the Tracks tab's keyboard,
- * so the synth follows the keyboard opened last, and goes back to the one below when that closes.
+ * so the synth follows the keyboard opened last, and goes back to the one below when that closes. The
+ * track it plays is heard while it's open, muted or not (`useKeysTrack`, src/core/volume.ts `keysTracks`).
  */
 
 interface Opened {
@@ -19,6 +20,27 @@ interface Opened {
 }
 
 const open: { current: Opened }[] = [];
+
+let heardTrack: string | null = null;
+const listeners = new Set<() => void>();
+
+/** Tells `useKeysTrack` when the keyboard on top plays another track, or none is left. */
+function changed(): void {
+  const id = open[open.length - 1]?.current.trackId ?? null;
+  if (id === heardTrack) return;
+  heardTrack = id;
+  for (const l of listeners) l();
+}
+
+function subscribe(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+/** The track an open keyboard plays, heard whatever its mute and solo say (src/state/useTransport.ts); null with none open. */
+export function useKeysTrack(): string | null {
+  return useSyncExternalStore(subscribe, () => heardTrack, () => heardTrack);
+}
 
 /** Opens the synth for the keyboard on top, or closes it when none is left. */
 async function apply(): Promise<void> {
@@ -44,14 +66,17 @@ export function usePlayKeys(song: Song, storage: Storage | null, trackId: string
 
   useEffect(() => {
     open.push(mine);
+    changed();
     return () => {
       open.splice(open.indexOf(mine), 1);
+      changed();
       void follow().catch(() => undefined);
     };
   }, []);
 
   // A new track or voice, and the app back in front (a call or another app may have stopped the engine).
   useEffect(() => {
+    changed();
     if (open[open.length - 1] === mine) void follow().catch(() => undefined);
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active' && open[open.length - 1] === mine) void follow().catch(() => undefined);

@@ -2,6 +2,7 @@ import { SongAudio } from '../../modules/song-audio';
 import { SYNTH_VOICES, type SynthVoice } from '../core/synth';
 import { scheduleOf } from '../core/timeline';
 import type { Song } from '../core/types';
+import { heardWithKeys } from '../core/volume';
 import { duckLevels } from './levels';
 import { loadClips, soundOf } from './playback';
 import type { Storage } from './storage';
@@ -21,15 +22,17 @@ export function keysHeard(): boolean {
 /**
  * Opens the synth on `trackId`, with `voice`. With nothing playing, the song is loaded first (as Play
  * loads it), so the track's effects are there to play through; while something plays, the engine is left
- * as it is and the keys go through the track if what's loaded has it.
+ * as it is and the keys go through the track if what's loaded has it. The track is heard either way, muted
+ * or not (`heardWithKeys`; the transport hears it the same way while the keyboard is open).
  */
 export async function openKeys(song: Song, storage: Storage | null, trackId: string, voice: SynthVoice): Promise<void> {
   const engine = SongAudio;
   if (!engine) return;
   if (!engine.isRunning()) {
     try {
-      const sound = soundOf(song, await duckLevels(song, storage), storage, null);
-      await loadClips(engine, song, storage, scheduleOf(song), sound.mix, sound.songReverb, sound.wholeMix);
+      const heard = heardWithKeys(song, trackId);
+      const sound = soundOf(heard, await duckLevels(heard, storage), storage, null);
+      await loadClips(engine, heard, storage, scheduleOf(heard), sound.mix, sound.songReverb, sound.wholeMix);
     } catch {
       // The keys still sound, without the track's effects, until the song is next played.
     }

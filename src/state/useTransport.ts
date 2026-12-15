@@ -13,7 +13,7 @@ import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../cor
 import { carriesOn, placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
 import { startGate } from '../core/starting';
 import { groupsOf } from '../core/timeSignature';
-import { heardAlone } from '../core/volume';
+import { heardAlone, heardWithKeys } from '../core/volume';
 import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
 import { drumsRunOn } from '../core/drums';
 import { gridOf, nextBeatboxName, type BeatboxRecording } from '../core/beatbox';
@@ -38,6 +38,7 @@ import type { Storage } from './storage';
 import { noteRecording } from './recoveryNote';
 import { inputsToRecord, startedInputs, type StartedRecording } from './recordInputs';
 import { useInputMeters } from './useInputMeters';
+import { useKeysTrack } from './usePlayKeys';
 import type { Change } from './useSong';
 
 /**
@@ -215,8 +216,12 @@ export function useTransport(args: {
   // The track `playSong` was asked to play on its own, until the next stop.
   const alone = useRef<string | null>(null);
   const [playingAlone, setPlayingAlone] = useState<string | null>(null);
-  /** The song as it's heard: with only `alone`'s track when one plays on its own. */
-  const heard = (s: Song): Song => heardAlone(s, alone.current);
+  // The track an open keyboard plays (src/ui/song/PlayKeys.tsx), heard muted or not so its keys always sound.
+  const keysTrack = useKeysTrack();
+  const keysOpen = useRef(keysTrack);
+  keysOpen.current = keysTrack;
+  /** The song as it's heard: with only `alone`'s track when one plays on its own, and with an open keyboard's track. */
+  const heard = (s: Song): Song => heardAlone(heardWithKeys(s, keysOpen.current), alone.current);
   const mixWithPaths = (s: Song): NativeMix[] => soundOf(s).mix;
   /** Waits for the levels the song's dips need, so a Play straight after turning one down under another isn't without them. */
   const readLevels = async (s: Song) => {
@@ -919,9 +924,9 @@ export function useTransport(args: {
     void engine.setClickVolume(settings.clickVolume);
   }, [engine, mode, settings.clickVolume]);
 
-  // Mute, solo and volume changes reach the engine while it plays, and so does switching between the
-  // mix and a reference.
-  const mixKey = song ? JSON.stringify([mixOf(song, levels), nativeSongReverb(song), nativeWholeMix(song, 'mix'), comparing, playingAlone]) : '';
+  // Mute, solo and volume changes reach the engine while it plays, and so do switching between the
+  // mix and a reference and a keyboard opened or closed.
+  const mixKey = song ? JSON.stringify([mixOf(song, levels), nativeSongReverb(song), nativeWholeMix(song, 'mix'), comparing, playingAlone, keysTrack]) : '';
   useEffect(() => {
     if (!engine || !song || mode === 'stopped' || playing.current?.kind !== 'song') return;
     const sound = soundOf(heard(song));
