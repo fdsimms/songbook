@@ -64,8 +64,8 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   const showing = part;
   const noFill = showing === 'fill' && !beat.fill;
   const steps = showing === 'fill' ? (beat.fill ?? beat.steps) : beat.steps;
-  const n = stepsPerBar(song.beatsPerBar);
-  const beats = n / 4;
+  const n = stepsPerBar(song);
+  const beats = Math.ceil(n / 4);
 
   // The whole bar where every step can be at least MIN_STEP wide; otherwise two beats at a time.
   const room = width - labelW;

@@ -56,9 +56,14 @@ function withRecording(s: Song, length: number): Song {
 }
 
 describe('steps', () => {
-  it('has four steps a beat', () => {
-    expect(stepsPerBar(4)).toBe(16);
-    expect(stepsPerBar(3)).toBe(12);
+  it('has a step for each sixteenth note in a bar', () => {
+    expect(stepsPerBar({ beatsPerBar: 4 })).toBe(16);
+    expect(stepsPerBar({ beatsPerBar: 3 })).toBe(12);
+    // A song from before the bottom number was 6/8 at 6 beats: twelve sixteenths, not twenty-four.
+    expect(stepsPerBar({ beatsPerBar: 6 })).toBe(12);
+    expect(stepsPerBar({ beatsPerBar: 7, beatUnit: 8 })).toBe(14);
+    expect(stepsPerBar({ beatsPerBar: 2, beatUnit: 2 })).toBe(16);
+    expect(stepsPerBar({ beatsPerBar: 5, beatUnit: 16 })).toBe(5);
   });
 
   it('cycles a step through a hit, a louder hit and off', () => {
