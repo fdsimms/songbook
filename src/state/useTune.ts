@@ -16,7 +16,7 @@ import type { Change } from './useSong';
  * background, found where the same take was tuned the same way before (on this device or the other),
  * or tuned here and written by the engine, then listed on the track (`placeTuned`), which plays it in
  * the take's place. Not while recording, as with drums (useDrums.ts): while the song plays, the
- * transport swaps the new copy in (`swapClips`), so a note changed while it loops is heard on its next pass.
+ * transport swaps the new copy in (`swapMadeTakes`), so a note changed while it loops is heard on its next pass.
  *
  * Tuning never becomes an undo step: undoing a setting brings back the old setting, and this puts the
  * matching copy back (its file is kept until the song is next opened, `Library.cleanTuned`).

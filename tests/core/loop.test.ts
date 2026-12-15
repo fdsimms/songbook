@@ -10,6 +10,7 @@ import {
   loopSegments,
   loopTime,
   nextPassStart,
+  mixLoop,
   moveSection,
   moveSectionEdge,
   withFades,
@@ -23,7 +24,7 @@ import {
   switchPass,
   passLengthOf,
 } from '../../src/core/loop';
-import { newSong, parseSong, serializeSong } from '../../src/core/song';
+import { newSong, newTrack, parseSong, serializeSong } from '../../src/core/song';
 import { mergeSong } from '../../src/core/merge';
 import type { ScheduledClip } from '../../src/core/timeline';
 import type { Clip, Section, Take } from '../../src/core/types';
@@ -306,3 +307,20 @@ describe('nextPassStart', () => {
     expect(nextPassStart(20, { start: 5, end: 5 })).toBe(5);
   });
 });
+
+describe('mixLoop', () => {
+  it('goes round from the start to where the last clip ends', () => {
+    const s = newSong('T', NOW);
+    const clip = (start: number, length: number): Clip => ({ id: `c${start}`, takeId: 't', start, offset: 0, length });
+    const song = { ...s, tracks: [{ ...newTrackFor(s), clips: [clip(2, 3)] }, { ...newTrackFor(s), id: 'b', clips: [clip(0, 9.5)] }] };
+    expect(mixLoop(song)).toMatchObject({ start: 0, end: 9.5 });
+  });
+
+  it('is nothing while the song has no clips', () => {
+    expect(mixLoop(newSong('T', NOW))).toBeNull();
+  });
+});
+
+function newTrackFor(song: ReturnType<typeof newSong>) {
+  return { ...newTrack('Track', NOW), id: 'a' + song.tracks.length };
+}

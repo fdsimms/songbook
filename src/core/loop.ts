@@ -1,6 +1,6 @@
 import { newId } from './id';
 import { clickFor } from './timeSignature';
-import { countIn, MIN_CLIP, type Click, type ScheduledClip } from './timeline';
+import { countIn, MIN_CLIP, songLength, type Click, type ScheduledClip } from './timeline';
 import type { Clip, Section, Song, Take } from './types';
 
 /**
@@ -78,6 +78,18 @@ export function moveSectionEdge(section: Section, edge: 'start' | 'end', by: num
 export function moveSection(section: Section, by: number): Section {
   const d = Math.max(-section.start, by);
   return { ...section, start: section.start + d, end: section.end + d };
+}
+
+/** The id of the loop `mixLoop` makes, which is no section of the song's. */
+export const MIX_LOOP_ID = 'mix';
+
+/**
+ * The whole mix as a loop: from the start to where the last clip ends, so Loop on the Tracks tab
+ * goes round the song the way a section goes round. Null while there is nothing to play.
+ */
+export function mixLoop(song: Song): Section | null {
+  const end = songLength(song);
+  return end > 0 ? { id: MIX_LOOP_ID, name: 'the mix', start: 0, end } : null;
 }
 
 // ==== The unrolled loop ====

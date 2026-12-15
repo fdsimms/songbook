@@ -91,7 +91,7 @@ describe('placing the sound, and noticing it is stale', () => {
     const placed = placeNotes(song, track.id, plan, 'drums/x.m4a', T1);
     const t = placed.tracks[0];
     expect(t.clips).toEqual([{ id: `${noteTakeId(plan.key)}-clip`, takeId: noteTakeId(plan.key), start: 0, offset: 0, length: plan.seconds }]);
-    expect(placed.takes[0]).toMatchObject({ id: noteTakeId(plan.key), file: 'drums/x.m4a', drums: true, duration: plan.seconds });
+    expect(placed.takes[0]).toMatchObject({ id: noteTakeId(plan.key), file: 'drums/x.m4a', made: true, duration: plan.seconds });
     expect(notesPlaced(placed, t, plan)).toBe(true);
   });
 
@@ -159,7 +159,7 @@ describe('placing the sound, and noticing it is stale', () => {
     const placed = placeNotes(song, track.id, notePlan(track)!, 'drums/a.m4a', T1);
     const back = parseSong(serializeSong(placed));
     expect(back.tracks[0].notes?.voice).toBe('warm');
-    expect(back.takes[0].drums).toBe(true);
+    expect(back.takes[0].made).toBe(true);
   });
 });
 

@@ -15,9 +15,9 @@ import type { Change } from './useSong';
  * it plays), as useDrums.ts does for beats: a short while after the notes or the voice last changed, the
  * sound is made again in the background (found where the same notes were made before, on this device or
  * the other, or rendered here and written by the engine) and put on the track. Not while a recording runs.
- * While the song plays the transport swaps the new clip in (`swapClips`). Making the sound never becomes
+ * While the song plays the transport swaps the new clip in (`swapMadeTakes`). Making the sound never becomes
  * an undo step: undoing an edit brings back the old notes, and this puts the matching sound back (its
- * file is kept until the song is next opened, `Library.cleanDrums`).
+ * file is kept until the song is next opened, `Library.cleanMadeTakes`).
  */
 
 /** How long after the last change to wait, so a run of edits makes the sound once. */
@@ -58,7 +58,7 @@ async function makeNotesFile(storage: Storage, songId: string, plan: NotePlan, s
     void storage.files.remove(temp).catch(() => undefined);
     return null;
   }
-  return storage.library.importDrums(songId, temp, plan.key);
+  return storage.library.importMadeTake(songId, temp, plan.key);
 }
 
 export function useNoteSound(song: Song | null, change: Change, storage: Storage | null, busy: boolean): void {
@@ -109,7 +109,7 @@ export function useNoteSound(song: Song | null, change: Change, storage: Storage
         if (!now || !plan || plan.key !== key) continue;
         let job: RunningJob | null = null;
         try {
-          let file = await storage.library.findDrums(now.id, plan.key);
+          let file = await storage.library.findMadeTake(now.id, plan.key);
           if (!file) {
             setStatus(trackId, { making: true });
             job = beginJob({ kind: 'notes', songId: now.id, songTitle: now.title, takeId: null, target: track?.name ?? '', tab: 'layers', stoppable: false });

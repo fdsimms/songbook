@@ -16,7 +16,7 @@ import type { AppearanceSettings, FontId } from './appearance';
 import type { SongColorKey } from './songColor';
 
 import type { ChordView } from './chords';
-import type { MixLoudness, StemSound } from './mixdown';
+import type { MixFormat, MixLoudness, StemSound } from './mixdown';
 import type { SynthVoice } from './synth';
 
 export type SongStatus = 'idea' | 'writing' | 'demo' | 'done';
@@ -48,8 +48,9 @@ export interface Take {
    * out of Share mix and Merge tracks. Absent is a take of the person's own.
    */
   reference?: true;
-  /** Made by a Drums track from its beats (src/core/drums.ts) or a note track from its notes (src/core/noteSound.ts), and made again when they change: not listed in Takes. Absent is a recording. */
-  drums?: true;
+  /** Made by the app, not recorded: by a Drums track from its beats (src/core/drums.ts) or a note track from its notes (src/core/noteSound.ts), and made again when they change: not listed in Takes. Absent is a recording.
+   * Older song files wrote this as `drums: true`; `parseTake` still reads it and `serializeSong` still writes it beside `made`, so a device on an older version keeps hiding these takes. */
+  made?: true;
 }
 
 /** A moment in a take, `at` seconds into its file, with what it's about (blank is allowed). */
@@ -670,8 +671,8 @@ export interface Settings {
   chordView: ChordView;
   /** How loud Share mix comes out (src/core/mixdown.ts `masterPlan`). */
   mixLoudness: MixLoudness;
-  /** Share mix as lossless audio (ALAC) rather than the smaller AAC. */
-  mixLossless: boolean;
+  /** The file Share mix writes: smaller AAC, lossless ALAC or 24-bit WAV (src/core/mixdown.ts `MixFormat`). */
+  mixFormat: MixFormat;
   /** How shared stems sound (src/core/mixdown.ts `stemsPlan`). */
   stemSound: StemSound;
   /** How the song list is ordered (src/core/search.ts `sortSongs`). */

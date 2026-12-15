@@ -257,7 +257,7 @@ export function guessed<T extends object>(result: T | { reason: string }): resul
 
 /** The takes that can be listened to, newest first: the person's own recordings, not a reference and not a drum machine's. */
 export function detectableTakes(song: Pick<Song, 'takes'>): Take[] {
-  return song.takes.filter((t) => !t.reference && !t.drums && t.duration > 0).sort((a, b) => (a.recordedAt < b.recordedAt ? 1 : a.recordedAt > b.recordedAt ? -1 : 0));
+  return song.takes.filter((t) => !t.reference && !t.made && t.duration > 0).sort((a, b) => (a.recordedAt < b.recordedAt ? 1 : a.recordedAt > b.recordedAt ? -1 : 0));
 }
 
 /** How the card says how sure a guess is. */

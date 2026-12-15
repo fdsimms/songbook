@@ -94,7 +94,12 @@ synth.
   take and tap Make notes from this take: it listens for the notes (one at a time, or chords) and makes a
   Keys track from them, lined up with where the take plays. The track is made into sound on the phone
   whenever its notes or its sound change, so it mixes, shares and merges like any recording, up to 10 minutes.
-  Nothing is recorded onto it. Entering notes by hand comes later.
+  Nothing is recorded onto it. Add keys (in More on a phone) makes an empty Keys track and opens where notes
+  are entered by hand, and Edit notes on the track opens it again. A phone opens a step grid: a row for each
+  note of the song's key and a square for each sixteenth note, tapped on and off, with Lower and Higher for the
+  octave and Longer notes for how long a new note is. A roomy window opens a piano roll: tap to add a note, drag
+  to move it, drag its right end to change its length, with a snap to the beat, a loudness for the note picked,
+  and copy, octave and delete. A switch at the top changes between the two. A tapped note is heard at once.
 - **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one
   for the bars outside them) on a grid of steps: kick, snare, clap, hat, open hat and tom, a tap for
   a hit and another for a louder one. Replace a beat with a ready-made one (Rock, Pop, Four on the

@@ -4,7 +4,7 @@ import { isRandomSongName } from './songNames';
 import { capoOf, firstLyricLine, lyricTextLines } from './chords';
 import { isCover, ownTakes } from './cover';
 import { parseOriginal } from './original';
-import { parseDrums, withoutUnusedDrums } from './drums';
+import { parseDrums, withoutUnusedMade } from './drums';
 import { parseNoteTrack } from './noteTrack';
 import { parsePlugins } from './plugins';
 import { parseEffectOrder } from './effectOrder';
@@ -125,7 +125,7 @@ export function nextTakeName(song: Song): string {
     const m = /^Take (\d+)$/.exec(t.name);
     if (m) highest = Math.max(highest, Number(m[1]));
   }
-  return `Take ${Math.max(highest, song.takes.filter((t) => !t.drums).length) + 1}`;
+  return `Take ${Math.max(highest, song.takes.filter((t) => !t.made).length) + 1}`;
 }
 
 export function addTake(song: Song, take: Take, now: Date): Song {
@@ -189,7 +189,7 @@ export function removeTrack(song: Song, trackId: string, now: Date): Song {
   // A Drums track's take goes with it: it's made from the beats, which are gone too. A group's tracks
   // stay, and play straight into the mix.
   const tracks = song.tracks.filter((t) => t.id !== trackId).map((t) => (t.group === trackId ? withoutGroup(t) : t));
-  return touched(withoutUnusedDrums({ ...song, tracks }), now);
+  return touched(withoutUnusedMade({ ...song, tracks }), now);
 }
 
 /** Puts a whole take on a new track of its own, starting at the beginning of the song. */
@@ -358,7 +358,8 @@ function parseTake(v: unknown, created: string): Take {
     ...loopOf(t.loop),
     ...marksOf(t.marks),
     ...(t.reference === true ? { reference: true as const } : {}),
-    ...(t.drums === true ? { drums: true as const } : {}),
+    // `drums` is what files said before note tracks made takes too (a `drums: true` take is a made one).
+    ...(t.made === true || t.drums === true ? { made: true as const } : {}),
   };
 }
 
@@ -548,5 +549,8 @@ export function parseSong(text: string): Song {
 }
 
 export function serializeSong(song: Song): string {
-  return JSON.stringify(song, null, 2) + '\n';
+  // A made take also gets the old `drums: true`, so a device not yet updated still reads it as made
+  // (it would list it in Takes otherwise) and writes it back for the updated one to read.
+  const withOldKey = (_key: string, v: unknown) => (v && typeof v === 'object' && (v as { made?: unknown }).made === true ? { ...v, drums: true } : v);
+  return JSON.stringify(song, withOldKey, 2) + '\n';
 }

@@ -154,7 +154,8 @@ export function drumsRefusal(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'
   return null;
 }
 
-function barSeconds(song: Pick<Song, 'bpm' | 'beatsPerBar'>): number {
+/** Seconds in a bar: the tempo counts the beat note, so a bar is its beats of 60 / bpm. 0 without a tempo. */
+export function barSeconds(song: Pick<Song, 'bpm' | 'beatsPerBar'>): number {
   return song.bpm ? (60 / song.bpm) * Math.max(1, song.beatsPerBar) : 0;
 }
 
@@ -386,16 +387,16 @@ export function drumsPlaced(song: Pick<Song, 'takes'>, track: Track, plan: DrumP
 /**
  * Puts the drums `plan` describes, made into `file`, on their track: its only clip, from the start,
  * playing the song's bars and their ring-out (never the run-on). Drum takes no track plays any more
- * are dropped (`withoutUnusedDrums`).
+ * are dropped (`withoutUnusedMade`).
  */
 export function placeDrums(song: Song, trackId: string, plan: DrumPlan, file: string, now: Date): Song {
   if (!song.tracks.some((t) => t.id === trackId && t.drums)) return song;
-  const take: Take = { id: drumTakeId(plan.key), file, name: 'Drums', duration: plan.seconds, recordedAt: now.toISOString(), starred: false, note: '', drums: true };
+  const take: Take = { id: drumTakeId(plan.key), file, name: 'Drums', duration: plan.seconds, recordedAt: now.toISOString(), starred: false, note: '', made: true };
   // Already there (made on the other device, or undone back to): it keeps its id, with the file found here.
   const takes = song.takes.some((t) => t.id === take.id) ? song.takes.map((t) => (t.id === take.id ? { ...t, file } : t)) : [...song.takes, take];
   const clip = { id: `${take.id}-clip`, takeId: take.id, start: 0, offset: 0, length: plan.played };
   const tracks = song.tracks.map((t) => (t.id === trackId ? { ...t, clips: [clip] } : t));
-  return withoutUnusedDrums({ ...song, takes, tracks, updatedAt: now.toISOString() });
+  return withoutUnusedMade({ ...song, takes, tracks, updatedAt: now.toISOString() });
 }
 
 /**
@@ -408,7 +409,7 @@ export function drumsRunOn(song: Song): Song {
   let changed = false;
   const tracks = song.tracks.map((t) => {
     const clip = t.clips[0];
-    const take = clip && t.drums && t.clips.length === 1 ? song.takes.find((x) => x.id === clip.takeId && x.drums) : undefined;
+    const take = clip && t.drums && t.clips.length === 1 ? song.takes.find((x) => x.id === clip.takeId && x.made) : undefined;
     // Drums made before there was a run-on, or with none left under the longest there can be.
     if (!clip || !take || take.duration <= clip.offset + clip.length + TAIL + 1e-3) return t;
     const end = clip.length - TAIL;
@@ -428,13 +429,13 @@ export function drumsRunOn(song: Song): Song {
 export function clearDrums(song: Song, trackId: string, now: Date): Song {
   if (!song.tracks.some((t) => t.id === trackId && t.drums && t.clips.length > 0)) return song;
   const tracks = song.tracks.map((t) => (t.id === trackId ? { ...t, clips: [] } : t));
-  return withoutUnusedDrums({ ...song, tracks, updatedAt: now.toISOString() });
+  return withoutUnusedMade({ ...song, tracks, updatedAt: now.toISOString() });
 }
 
-/** The song without drum takes that no clip plays: they're made from beats, so there's nothing to keep. Their files go when the song is next opened (`Library.cleanDrums`). */
-export function withoutUnusedDrums(song: Song): Song {
+/** The song without drum takes that no clip plays: they're made from beats, so there's nothing to keep. Their files go when the song is next opened (`Library.cleanMadeTakes`). */
+export function withoutUnusedMade(song: Song): Song {
   const used = new Set(song.tracks.flatMap((t) => t.clips.map((c) => c.takeId)));
-  return song.takes.some((t) => t.drums && !used.has(t.id)) ? { ...song, takes: song.takes.filter((t) => !t.drums || used.has(t.id)) } : song;
+  return song.takes.some((t) => t.made && !used.has(t.id)) ? { ...song, takes: song.takes.filter((t) => !t.made || used.has(t.id)) } : song;
 }
 
 /** Changes one beat of a Drums track: `fn` is given the beat the stretch plays now (its own or the other bars'), and its answer becomes the stretch's own. */
