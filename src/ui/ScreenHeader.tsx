@@ -1,7 +1,7 @@
 import type { SFSymbol } from 'expo-symbols';
 import { useNavigation, usePathname, useRouter } from 'expo-router';
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Modal, Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconButton, Icon, tap } from './kit';
@@ -186,6 +186,11 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
     return { height: fullHeight.value * (1 - p), marginBottom: -space.md * p, opacity: 1 - p };
   });
   const rowTitleStyle = useAnimatedStyle(() => ({ opacity: fold.value }));
+  // The folded title is two lines at most, so a longer name is read in full on a card opened by tapping it.
+  const [fullTitle, setFullTitle] = React.useState(false);
+  React.useEffect(() => {
+    if (!folded) setFullTitle(false);
+  }, [folded]);
   return (
     <View
       style={{
@@ -213,10 +218,12 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
             {title}
           </Text>
         ) : (
-          <Animated.View style={[{ flex: 1 }, rowTitleStyle]} pointerEvents="none" accessibilityElementsHidden={!folded} importantForAccessibility={folded ? 'auto' : 'no-hide-descendants'}>
-            <Text numberOfLines={1} style={titleStyle(20)}>
-              {title}
-            </Text>
+          <Animated.View style={[{ flex: 1 }, rowTitleStyle]} pointerEvents={folded ? 'auto' : 'none'} accessibilityElementsHidden={!folded} importantForAccessibility={folded ? 'auto' : 'no-hide-descendants'}>
+            <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint="Shows the full title" disabled={!folded || !title} onPress={() => setFullTitle(true)}>
+              <Text numberOfLines={2} style={titleStyle(16)}>
+                {title}
+              </Text>
+            </Pressable>
           </Animated.View>
         )}
         {slim ? children : null}
@@ -227,7 +234,7 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
           {/* Measured folded or not: a title that arrives while the band is folded (the Tracks tab) would otherwise leave the height at what the empty title measured, and Lyrics and Takes would open with no title. The minimum keeps an empty title from measuring 0. */}
           <View onLayout={(e) => { fullHeight.value = e.nativeEvent.layout.height; }} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md, minHeight: 38 * 1.1 }}>
             <View style={{ flex: 1, gap: space.md }}>
-              <Text accessibilityRole="header" numberOfLines={1} style={[titleStyle(38), { paddingHorizontal: space.xs }]}>
+              <Text accessibilityRole="header" numberOfLines={2} style={[titleStyle(38), { paddingHorizontal: space.xs }]}>
                 {title}
               </Text>
               {subtitle ? (
@@ -242,6 +249,29 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
       )}
       {slim ? null : children}
       </SlimBand.Provider>
+      <Modal visible={fullTitle} transparent animationType="fade" onRequestClose={() => setFullTitle(false)}>
+        <Pressable style={{ flex: 1 }} onPress={() => setFullTitle(false)} accessibilityLabel="Close the title">
+          <View
+            style={{
+              position: 'absolute',
+              top: insets.top + space.sm + 48,
+              left: insets.left + space.md,
+              right: insets.right + space.md,
+              padding: space.md,
+              borderRadius: radius.md,
+              backgroundColor: c.surface,
+              borderWidth: 1,
+              borderColor: c.border,
+              shadowColor: '#000',
+              shadowOpacity: 0.15,
+              shadowRadius: 16,
+              shadowOffset: { width: 0, height: 4 },
+            }}
+          >
+            <Text style={{ color: c.ink, fontSize: size.heading, lineHeight: size.heading * 1.2, fontWeight: weight.bold }}>{title}</Text>
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
