@@ -14,6 +14,7 @@ import {
   hearNotes,
   hearTake,
   loudestMoment,
+  melodyFrames,
   noteFrequency,
   padLengths,
   padTakeName,
@@ -189,7 +190,7 @@ describe('hearTake', () => {
     const rate = ANALYSIS_RATE;
     const take = new Float32Array(Math.round(2 * rate));
     take.set(note(60, 1, rate).subarray(0, Math.round(0.5 * rate)), Math.round(0.5 * rate));
-    const frames = finish(hearTake(take, rate));
+    const frames = finish(hearTake(take, rate, 'chords'));
     const k = 60 - LOWEST_NOTE;
     const sounding = frames.map((row, j) => (row[k] > 0 ? frameTime(j) : null)).filter((t): t is number => t !== null);
     expect(sounding.length).toBeGreaterThan(10);
@@ -203,7 +204,7 @@ describe('hearTake', () => {
   });
 
   it('handles a take shorter than one frame', () => {
-    expect(finish(hearTake(new Float32Array(100), ANALYSIS_RATE))).toHaveLength(1);
+    expect(finish(hearTake(new Float32Array(100), ANALYSIS_RATE, 'chords'))).toHaveLength(1);
   });
 });
 
@@ -226,10 +227,67 @@ describe('trackNotes', () => {
   });
 });
 
+describe('melodyFrames', () => {
+  const N = HIGHEST_NOTE - LOWEST_NOTE + 1;
+  /** One row per entry: [midi, level] pairs heard in that frame, none for silence. */
+  const rows = (frames: [number, number][][]) =>
+    frames.map((heard) => {
+      const row = new Float32Array(N);
+      for (const [midi, v] of heard) row[midi - LOWEST_NOTE] = v;
+      return row;
+    });
+  /** The loudest note of each frame as a MIDI number, 0 for silence, and how many were sounding. */
+  const pitches = (out: Float32Array[]) => out.map((r) => r.reduce((n, v, k) => (v > 0 ? n + 1 : n), 0) === 0 ? 0 : r.findIndex((v) => v > 0) + LOWEST_NOTE);
+  const held = (midi: number, n: number, v = 1): [number, number][][] => Array.from({ length: n }, () => [[midi, v]]);
+
+  it('keeps one note per frame, the strongest', () => {
+    const out = melodyFrames(rows(Array.from({ length: 6 }, () => [[60, 1], [72, 0.4], [67, 0.3]])));
+    expect(out.every((r) => r.filter((v) => v > 0).length === 1)).toBe(true);
+    expect(pitches(out)).toEqual([60, 60, 60, 60, 60, 60]);
+  });
+
+  it('turns a slide into the two notes it joins', () => {
+    const slide = [...held(60, 8), ...held(62, 2), ...held(63, 2), ...held(64, 2), ...held(67, 8)];
+    const p = pitches(melodyFrames(rows(slide)));
+    expect([...new Set(p)].sort()).toEqual([60, 67]);
+    expect(p[0]).toBe(60);
+    expect(p[p.length - 1]).toBe(67);
+  });
+
+  it('holds a wobble between two neighboring pitches on one note', () => {
+    const vibrato = [...held(60, 6), ...held(61, 2), ...held(60, 3), ...held(61, 2), ...held(60, 6)];
+    expect([...new Set(pitches(melodyFrames(rows(vibrato))))]).toEqual([60]);
+  });
+
+  it('leaves two notes held long enough, and the silence between them', () => {
+    const p = pitches(melodyFrames(rows([...held(60, 5), [], [], ...held(64, 5)])));
+    expect(p).toEqual([60, 60, 60, 60, 60, 0, 0, 64, 64, 64, 64, 64]);
+  });
+
+  it('drops a short pitch with silence on both sides', () => {
+    expect(pitches(melodyFrames(rows([[], ...held(60, 2), [], []])))).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('keeps the level each frame was heard at', () => {
+    const out = melodyFrames(rows([...held(60, 4, 0.5), ...held(60, 4, 1)]));
+    expect(out.map((r) => r[60 - LOWEST_NOTE])).toEqual([0.5, 0.5, 0.5, 0.5, 1, 1, 1, 1]);
+  });
+});
+
+describe('hearTake in melody mode', () => {
+  it('hears a note from a take, and nothing else', () => {
+    const rate = ANALYSIS_RATE;
+    const frames = finish(hearTake(note(60, 1, rate), rate, 'melody'));
+    const k = 60 - LOWEST_NOTE;
+    expect(frames.some((r) => r[k] > 0)).toBe(true);
+    expect(frames.every((row) => row.every((v, i) => i === k || v === 0))).toBe(true);
+  });
+});
+
 describe('playNotes', () => {
   const rate = ANALYSIS_RATE;
   const take = mix(note(57, 1.5, rate));
-  const frames = finish(hearTake(take, rate));
+  const frames = finish(hearTake(take, rate, 'chords'));
 
   for (const voice of ['bright', 'hollow', 'soft', 'warm'] as const) {
     it(`plays the note heard on the ${voice} voice, as long as the take`, () => {
@@ -257,13 +315,13 @@ describe('playNotes', () => {
   it('is silent before the note starts', () => {
     const late = new Float32Array(Math.round(1.5 * rate));
     late.set(note(57, 1, rate).subarray(0, rate), Math.round(0.5 * rate));
-    const out = finish(playNotes(finish(hearTake(late, rate)), 'bright', 1.5))!;
+    const out = finish(playNotes(finish(hearTake(late, rate, 'chords')), 'bright', 1.5))!;
     const early = out.subarray(0, Math.round(0.3 * OUTPUT_RATE));
     expect(peak(early)).toBe(0);
   });
 
   it('gives back nothing when no notes were heard', () => {
-    expect(finish(playNotes(finish(hearTake(new Float32Array(rate), rate)), 'soft', 1))).toBeNull();
+    expect(finish(playNotes(finish(hearTake(new Float32Array(rate), rate, 'chords')), 'soft', 1))).toBeNull();
   });
 });
 
@@ -352,7 +410,8 @@ describe('names', () => {
   const take: Take = { id: 't', file: 'audio/t.m4a', name: 'Take 3', duration: 30, recordedAt: '2026-12-11T10:00', starred: false, note: '' };
   it('says where the new take came from', () => {
     expect(synthTakeName(take)).toBe('Synth of Take 3');
-    expect(synthTakeNote(take, 'warm')).toBe('Made from Take 3 with the Warm sound.');
+    expect(synthTakeNote(take, 'warm', 'chords')).toBe('Made from Take 3 with the Warm sound.');
+    expect(synthTakeNote(take, 'warm', 'melody')).toBe('Made from Take 3 with the Warm sound, one note at a time.');
     expect(padTakeName(take)).toBe('Pad from Take 3');
     expect(padTakeNote(take, 72.4)).toBe(`Made from Take 3 at 1:12.`);
   });

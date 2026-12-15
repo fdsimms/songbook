@@ -11,6 +11,7 @@ import { OriginalRecordingRow } from './OriginalRecording';
 import { LyricsFontPicker } from './LyricsFontPicker';
 import { Button, Field, Icon, NudgeRow, Segmented, Switch } from '../kit';
 import { TimeSignature } from './TimeSignature';
+import { DetectPanel } from './DetectPanel';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
 import { radius, size, space, useColors, useIsDark, weight } from '../theme';
@@ -170,6 +171,7 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
       </View>
       <LyricsFontPicker value={song.lyricsFont} onChange={(lyricsFont) => edit({ lyricsFont })} />
       <ColorPicker value={songColorOf(song).key} onChange={(color) => edit({ color })} />
+      <DetectPanel song={song} change={change} disabled={transport.mode === 'recording'} />
       <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', alignItems: 'center' }}>
         <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
         {clickButton}

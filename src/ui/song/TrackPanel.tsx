@@ -146,6 +146,7 @@ export function TrackPanel({
               <Label>Fix the recording</Label>
               {cleanUp}
               {canTune(track) ? <TrackPitchCorrection track={track} songKey={songKey} onChange={(tune) => edit({ tune })} /> : null}
+              <Body soft>To make a separate cleaned or tuned version of a recording, tap its clip.</Body>
             </View>
           ) : null}
 

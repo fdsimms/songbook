@@ -218,7 +218,7 @@ export function TakesPane({
     const kept = 'You can put them back from Recently Deleted, under the takes, for 30 days.';
     Alert.alert(
       list.length === 1 ? `Delete ${list[0].name}?` : `Delete ${list.length} takes?`,
-      clips > 0 ? `Their ${clips === 1 ? 'clip' : `${clips} clips`} in Layers will be removed too. ${kept}` : kept,
+      clips > 0 ? `Their ${clips === 1 ? 'clip' : `${clips} clips`} on the Tracks tab will be removed too. ${kept}` : kept,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: done },
@@ -268,7 +268,7 @@ export function TakesPane({
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView onScroll={onScroll} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md }}>
+      <ScrollView onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md }}>
         {strays.length > 0 ? (
           <Card style={{ padding: space.md, gap: space.sm }}>
             <Body>
@@ -303,7 +303,7 @@ export function TakesPane({
                 </Card>
               )}
             </PaintList>
-            <Body soft>Speed and key work on a reference, like a take. Add it to Layers to loop a section with it, or to compare your mix with it. It stays out of Share mix.</Body>
+            <Body soft>Speed and key work on a reference, like a take. Put it on a track to loop a section with it, or to compare your mix with it. It stays out of Share mix.</Body>
           </View>
         ) : null}
         {ownTakes(song).length > 0 ? (
@@ -406,7 +406,7 @@ function TakeRow({
     const kept = 'You can put it back from Recently Deleted, under the takes, for 30 days.';
     Alert.alert(
       `Delete ${take.name}?`,
-      used > 0 ? `Its ${used === 1 ? 'clip' : `${used} clips`} in Layers will be removed too. ${kept}` : kept,
+      used > 0 ? `Its ${used === 1 ? 'clip' : `${used} clips`} on the Tracks tab will be removed too. ${kept}` : kept,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: onDelete },
@@ -501,16 +501,16 @@ function TakeRow({
         <View style={{ gap: space.md, marginTop: space.xs }}>
           <Field label="Name" value={take.name} onChangeText={(name) => edit({ name })} placeholder="e.g. Chorus idea" returnKeyType="done" />
           <Field label="Note" optional value={take.note} onChangeText={(note) => edit({ note })} placeholder="e.g. Good feel, flat on the high note" multiline />
-          <WriteDown song={song} take={take} storage={storage} change={change} />
+          <WriteDown song={song} take={take} storage={storage} change={change} tab="takes" />
           {compareChoices(song.takes, take).length > 0 ? (
             <View style={{ gap: space.xs }}>
               <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Compare with</Text>
               <Chips options={compareChoices(song.takes, take).map((t) => ({ value: t.id, title: t.name }))} value={null} onPick={onCompare} label={(name) => `Compare ${take.name} with ${name}`} />
             </View>
           ) : null}
-          <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} />
+          <SynthVersion song={song} take={take} peaks={peaks} storage={storage} change={change} disabled={disabled} tab="takes" />
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
-            <Button title="Add to Layers" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
+            <Button title="Add to a track" icon="square.stack.3d.up" onPress={() => change((s) => takeToNewTrack(s, take.id, new Date()), { now: true })} />
             <Button
               title="Share"
               icon="square.and.arrow.up"

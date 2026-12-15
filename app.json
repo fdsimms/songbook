@@ -31,7 +31,7 @@
       },
       "infoPlist": {
         "NSAppleMusicUsageDescription": "Tinpan plays the original recording of a cover from Apple Music, using your subscription, so you can listen to it while you practice. It can also add a song from your music library to a cover, so you can learn it by playing along.",
-        "NSMicrophoneUsageDescription": "Tinpan records your song ideas and the layers you add to them.",
+        "NSMicrophoneUsageDescription": "Tinpan records your song ideas and the tracks you add to them.",
         "NSSpeechRecognitionUsageDescription": "Tinpan writes down the words you sing in a take, so you can add them to the lyrics. It's done on this device and the recording isn't sent anywhere.",
         "UIBackgroundModes": [
           "audio"

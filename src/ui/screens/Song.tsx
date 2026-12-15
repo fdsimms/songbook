@@ -228,7 +228,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
             <BandTabs
               options={[
                 { value: 'takes', label: 'Takes' },
-                { value: 'layers', label: 'Layers' },
+                { value: 'layers', label: 'Tracks' },
               ]}
               value={side}
               disabled={busy}
@@ -257,7 +257,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
             options={[
               { value: 'lyrics', label: 'Lyrics' },
               { value: 'takes', label: 'Takes' },
-              { value: 'layers', label: 'Layers' },
+              { value: 'layers', label: 'Tracks' },
             ]}
             value={tab}
             onChange={setTab}

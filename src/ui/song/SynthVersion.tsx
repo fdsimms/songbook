@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
 import { cleanedVersionStart } from '../../core/clean';
 import { addTake, clipsUsingTake, layerAlongside, layerInPlaceOf } from '../../core/song';
-import { PAD_SOURCE_SECONDS, SYNTH_VOICES, SYNTH_VOICE_LABEL, loudestMoment, padLengths, type SynthVoice } from '../../core/synth';
+import { PAD_SOURCE_SECONDS, SYNTH_MODES, SYNTH_MODE_LABEL, SYNTH_VOICES, SYNTH_VOICE_LABEL, loudestMoment, padLengths, type SynthMode, type SynthVoice } from '../../core/synth';
 import { formatTime } from '../../core/timeline';
 import type { CleanSettings, Song, Take, TuneSettings } from '../../core/types';
 import { PEAK_BUCKET } from '../../state/peaks';
@@ -34,7 +34,7 @@ type What = 'synth' | 'pad' | 'tune' | 'clean' | 'louder';
 
 type State =
   | { kind: 'idle' }
-  | { kind: 'synth'; voice: SynthVoice }
+  | { kind: 'synth'; voice: SynthVoice; mode: SynthMode }
   | { kind: 'pad'; at: number; length: number }
   | { kind: 'tune'; settings: TuneSettings }
   | { kind: 'clean'; settings: CleanSettings; humSet: boolean }
@@ -42,6 +42,11 @@ type State =
   | { kind: 'failed'; what: What; reason: string };
 
 const MAKES: readonly JobKind[] = ['synth', 'pad', 'tune', 'clean', 'louder'];
+const MODE_HINT: Record<SynthMode, string> = {
+  melody: 'Plays one note at a time and holds a slide on a single note. Best for a voice, a whistle or a lead line.',
+  chords: 'Plays every note it hears at once. Best for a guitar or a piano.',
+};
+
 const COULDNT: Record<What, string> = {
   synth: "Couldn't make the synth version.",
   pad: "Couldn't make the pad.",
@@ -63,6 +68,7 @@ export function SynthVersion({
   storage,
   change,
   disabled,
+  tab,
 }: {
   song: Song;
   take: Take;
@@ -70,6 +76,8 @@ export function SynthVersion({
   storage: Storage | null;
   change: Change;
   disabled: boolean;
+  /** The tab the take is open on, which the activity bar goes back to for this work. */
+  tab: 'takes' | 'layers';
 }) {
   const c = useColors();
   const [state, setState] = useState<State>({ kind: 'idle' });
@@ -90,7 +98,7 @@ export function SynthVersion({
 
   async function run(what: What, work: (progress: { onProgress(d: number): void; cancelled(): boolean }) => Promise<MakeResult>) {
     if (!storage) return;
-    const job = beginJob({ kind: what, songId: song.id, songTitle: song.title, takeId: take.id, target: take.name, tab: 'takes', stoppable: true });
+    const job = beginJob({ kind: what, songId: song.id, songTitle: song.title, takeId: take.id, target: take.name, tab, stoppable: true });
     setState({ kind: 'idle' });
     const result = await work({ onProgress: job.progress, cancelled: job.stopped });
     if (result.ok) {
@@ -110,8 +118,11 @@ export function SynthVersion({
     return (
       <View style={{ gap: space.sm }}>
         <Body soft>Listens for the notes in {take.name} and plays them on a synth, as a new take. Works best on one instrument played cleanly.</Body>
+        <SubLabel>Notes</SubLabel>
+        <Segmented options={SYNTH_MODES.map((m) => ({ value: m, label: SYNTH_MODE_LABEL[m] }))} value={state.mode} onChange={(mode) => setState({ ...state, mode })} />
+        <Body soft>{MODE_HINT[state.mode]}</Body>
         <SubLabel>Sound</SubLabel>
-        <Segmented options={SYNTH_VOICES.map((v) => ({ value: v, label: SYNTH_VOICE_LABEL[v] }))} value={state.voice} onChange={(voice) => setState({ kind: 'synth', voice })} />
+        <Segmented options={SYNTH_VOICES.map((v) => ({ value: v, label: SYNTH_VOICE_LABEL[v] }))} value={state.voice} onChange={(voice) => setState({ ...state, voice })} />
         <Body soft>{VOICE_HINT[state.voice]}</Body>
         {refusal ? <Body soft>{refusal}</Body> : null}
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
@@ -120,7 +131,7 @@ export function SynthVersion({
             icon="pianokeys"
             kind="primary"
             disabled={!!refusal || !storage || disabled}
-            onPress={() => storage && void run('synth', (p) => makeSynthVersion(song, take, state.voice, storage, p))}
+            onPress={() => storage && void run('synth', (p) => makeSynthVersion(song, take, state.voice, state.mode, storage, p))}
           />
           <Button title="Cancel" kind="ghost" onPress={() => setState({ kind: 'idle' })} />
         </View>
@@ -210,7 +221,7 @@ export function SynthVersion({
   return (
     <View style={{ gap: space.xs }}>
       <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
-        <Button title="Make a synth version" icon="pianokeys" disabled={!storage || disabled} onPress={() => setState({ kind: 'synth', voice: 'bright' })} />
+        <Button title="Make a synth version" icon="pianokeys" disabled={!storage || disabled} onPress={() => setState({ kind: 'synth', voice: 'bright', mode: 'chords' })} />
         <Button
           title="Make a pad"
           icon="waveform"
@@ -244,7 +255,7 @@ export function SynthVersion({
       {inLayers && state.kind === 'made' && !state.layered ? (
         state.what === 'clean' || state.what === 'louder' ? (
           <Button
-            title={`Use in Layers in place of ${take.name}`}
+            title={`Use in place of ${take.name} on its track`}
             icon="square.stack.3d.up"
             onPress={() => {
               change((s) => layerInPlaceOf(s, take.id, state.take.id, new Date()), { now: true });
@@ -253,7 +264,7 @@ export function SynthVersion({
           />
         ) : (
           <Button
-            title={`Add to Layers alongside ${take.name}`}
+            title={`Add on a new track next to ${take.name}`}
             icon="square.stack.3d.up"
             onPress={() => {
               change((s) => layerAlongside(s, take.id, state.take.id, new Date()), { now: true });
@@ -263,7 +274,7 @@ export function SynthVersion({
         )
       ) : null}
       {state.kind === 'made' && state.layered ? (
-        <Body soft>{state.what === 'clean' || state.what === 'louder' ? `${state.take.name} now plays in Layers in place of ${take.name}.` : `Added to Layers on a new track, in time with ${take.name}.`}</Body>
+        <Body soft>{state.what === 'clean' || state.what === 'louder' ? `${state.take.name} now plays on the track in place of ${take.name}.` : `Added on a new track, in time with ${take.name}.`}</Body>
       ) : null}
     </View>
   );
