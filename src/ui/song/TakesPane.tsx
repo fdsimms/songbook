@@ -442,7 +442,7 @@ export function TakesPane({
       )}
       </View>
       {openTake ? (
-        <PanelDock key={openTake.id} edge="right" extent={dock.size} fixed tall={false} onTall={() => {}} onClose={() => setOpen(null)}>
+        <PanelDock key={openTake.id} edge="right" extent={dock.size} usual={dock.size} most={dock.size} fixed tall={false} onTall={() => {}} onClose={() => setOpen(null)}>
           <TakeDetails
             song={song}
             take={openTake}

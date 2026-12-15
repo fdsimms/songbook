@@ -120,6 +120,27 @@ export const SHEET_SHARE = 0.45;
 /** The least the timeline keeps above a panel at the bottom, so the ruler and a track stay in view. */
 export const TIMELINE_MIN = 200;
 
+/** How far a panel's handle is dragged before the panel grows, shrinks or is put away. */
+export const DOCK_DRAG_BY = 60;
+/** Less than this, in both directions, and a drag on the handle is a tap. */
+export const DOCK_TAP_WITHIN = 8;
+
+/** Where a panel's handle lets go: the panel's tall height, its usual height, away, or back where it was. */
+export type DockDrop = 'tall' | 'usual' | 'close' | 'back';
+
+/**
+ * What a drag of a panel's handle ends in. Under the timeline a tap toggles tall and usual, up makes the
+ * panel tall, and down makes a tall panel usual or puts a usual one away; beside the timeline, right puts
+ * it away. A drag that falls short of `DOCK_DRAG_BY` is `back`: the panel returns to where it was.
+ */
+export function dockDrop(edge: SheetEdge, tall: boolean, dx: number, dy: number): DockDrop {
+  if (edge === 'right') return dx > DOCK_DRAG_BY ? 'close' : 'back';
+  if (Math.abs(dy) < DOCK_TAP_WITHIN && Math.abs(dx) < DOCK_TAP_WITHIN) return tall ? 'usual' : 'tall';
+  if (dy < -DOCK_DRAG_BY) return tall ? 'back' : 'tall';
+  if (dy > DOCK_DRAG_BY) return tall ? 'usual' : 'close';
+  return 'back';
+}
+
 /** The inspector's width at the right of Tracks and Takes in a roomy window, where its text draws at `WIDE_SCALE`. */
 export const INSPECTOR_W = 380;
 /** The lyrics sidebar's width in a roomy window. */

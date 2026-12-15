@@ -158,6 +158,9 @@ export function LayersPane({
   const [pane, setPane] = useState({ width: 0, height: 0 });
   const win = useWindowDimensions();
   const dock = sheetPlacement(win, pane, settings.deskInspector, settings.tallPanel);
+  // The heights the panel's handle settles between (PanelDock).
+  const usualDock = sheetPlacement(win, pane, settings.deskInspector, false);
+  const tallDock = sheetPlacement(win, pane, settings.deskInspector, true);
   // A roomy window: the transport is in the song screen's toolbar, and the inspector, while shown, stays at the right with or without a panel in it.
   const { split } = useSongLayout();
   const inspector = split && dock.edge === 'right';
@@ -946,7 +949,7 @@ export function LayersPane({
         ) : null}
       </ScrollView>
       {hasPanel ? (
-        <PanelDock key={selectedKey} edge={dock.edge} extent={dock.size} fixed={inspector} tall={settings.tallPanel} onTall={onTallPanel} onClose={() => setSelection(null)}>
+        <PanelDock key={selectedKey} edge={dock.edge} extent={dock.size} usual={usualDock.size} most={tallDock.size} fixed={inspector} tall={settings.tallPanel} onTall={onTallPanel} onClose={() => setSelection(null)}>
           {panel}
         </PanelDock>
       ) : inspector ? (
