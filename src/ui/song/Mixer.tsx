@@ -99,8 +99,8 @@ export function Mixer({
       accessibilityState={{ selected: isOpen(b.kind) }}
       onPress={() => onOpen({ kind: b.kind })}
       style={({ pressed }) => ({
-        flex: roomy ? undefined : 1,
-        minWidth: roomy ? 150 : undefined,
+        flex: 1,
+        maxWidth: roomy ? 240 : undefined,
         paddingVertical: 6,
         paddingHorizontal: space.sm,
         borderRadius: radius.sm,
