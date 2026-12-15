@@ -127,9 +127,10 @@ export function ChordSheet({
     const Mark = onScheme ? Pressable : View;
     return (
       <Mark
-        accessible
+        // Inside a tappable line it's tapped, not a button of its own: the line has it as an action (`lineActions`).
+        accessible={!onLine}
         accessibilityLabel={letter ? `Rhyme ${letter}` : 'No rhyme'}
-        {...(onScheme ? { accessibilityRole: 'button' as const, accessibilityHint: 'Choose which line this one rhymes with', onPress: () => onScheme(i) } : {})}
+        {...(onScheme ? { ...(onLine ? {} : { accessibilityRole: 'button' as const, accessibilityHint: RHYME_HINT }), onPress: () => onScheme(i) } : {})}
         style={{ width: 22 * scale, height: wordSize * 1.4, alignItems: 'center', justifyContent: 'center' }}
       >
         {hue ? (
@@ -180,7 +181,7 @@ export function ChordSheet({
           <View key={n}>
             {hasChords ? (
               <Text
-                {...(onChord && p.chord ? { accessibilityRole: 'button' as const, accessibilityHint: 'Shows how to play this chord', onPress: () => onChord(p.chord!, i), suppressHighlighting: true } : {})}
+                {...(onChord && p.chord ? { ...(onLine ? {} : { accessibilityRole: 'button' as const, accessibilityHint: 'Shows how to play this chord' }), onPress: () => onChord(p.chord!, i), suppressHighlighting: true } : {})}
                 style={{ color: c.chord, fontSize: chordSize, fontWeight: weight.bold, minHeight: chordSize * 1.4, paddingRight: p.chord ? space.xs : 0 }}
               >
                 {p.chord ? chordText(p.chord) : ' '}
@@ -208,10 +209,36 @@ export function ChordSheet({
       </View>
     );
     if (!onLine) return row;
+    const actions = lineActions(onChord ? pieces.flatMap((p) => (p.chord ? [p.chord] : [])) : [], chordText, !!(onScheme && letters));
     return (
-      <Pressable accessibilityRole="button" accessibilityHint="Shows other versions of this line" onPress={() => onLine(i)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint="Shows other versions of this line"
+        accessibilityActions={actions.length > 0 ? actions.map(({ name, label }) => ({ name, label })) : undefined}
+        onAccessibilityAction={(e) => {
+          const action = actions.find((a) => a.name === e.nativeEvent.actionName);
+          if (!action) return;
+          if (action.chord) onChord?.(action.chord, i);
+          else onScheme?.(i);
+        }}
+        onPress={() => onLine(i)}
+        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+      >
         {row}
       </Pressable>
     );
   }
+}
+
+const RHYME_HINT = 'Choose which line this one rhymes with';
+
+/**
+ * A tappable line's chords and rhyme letter as VoiceOver actions on the line. The line is one element to
+ * VoiceOver, which can't reach a button inside it, and on the web a button can't hold another; so inside
+ * a line they're tapped as before but reached this way. Each chord once, in the order it's played.
+ */
+function lineActions(chords: readonly string[], chordText: (chord: string) => string, rhyme: boolean): { name: string; label: string; chord: string | null }[] {
+  const out: { name: string; label: string; chord: string | null }[] = [...new Set(chords)].map((chord) => ({ name: `chord ${chord}`, label: `Show how to play ${chordText(chord)}`, chord }));
+  if (rhyme) out.push({ name: 'rhyme', label: RHYME_HINT, chord: null });
+  return out;
 }

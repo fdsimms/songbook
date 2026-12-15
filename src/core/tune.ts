@@ -462,7 +462,7 @@ export function* shiftPitch(samples: Float32Array, rate: number, pitch: Float32A
 }
 
 /** Runs `work`, reporting its progress as `from`..`to` of the whole. */
-function* part<T>(work: Generator<number, T>, from: number, to: number): Generator<number, T> {
+export function* part<T>(work: Generator<number, T>, from: number, to: number): Generator<number, T> {
   for (;;) {
     const s = work.next();
     if (s.done) return s.value;
