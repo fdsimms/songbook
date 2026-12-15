@@ -1,6 +1,6 @@
 import { ALBUMS, mergeAlbum, parseAlbum, serializeAlbum } from './album';
 import { EAR_FILE, EAR_FOLDER, NO_PROGRESS, mergeProgress, parseProgress, serializeProgress, type EarProgress } from './ear';
-import { LYRICS_FOLDER, dueVersion, lyricsVersionFile, parseVersion, serializeVersion, thinVersions, type LyricsVersion } from './lyricsHistory';
+import { LYRICS_FOLDER, dueVersion, keepBeforeRestore, lyricsVersionFile, parseVersion, serializeVersion, thinVersions, type LyricsVersion } from './lyricsHistory';
 import { mergeConflict, mergeSong } from './merge';
 import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
@@ -340,6 +340,24 @@ export class Library {
       if (version) found.push(version);
     }
     return thinVersions(found, new Date(), Infinity);
+  }
+
+  /**
+   * Keeps the song's lyrics as they are now as a copy, before they are replaced by a restore (src/core/lyricsHistory.ts
+   * `keepBeforeRestore`), and returns the copies after. Unlike a save's copy, this one reports a failure: a
+   * restore that can't keep what it replaces shouldn't go ahead.
+   */
+  async keepBeforeRestore(song: Song): Promise<LyricsVersion[]> {
+    const now = new Date();
+    const versions = await this.lyricsVersions(song.id);
+    const copy = keepBeforeRestore(versions, song, now);
+    if (!copy) return versions;
+    await this.files.makeDir(join(this.folder(song.id), LYRICS_FOLDER));
+    await this.files.writeText(this.path(song.id, lyricsVersionFile(copy.id)), serializeVersion(copy));
+    const kept = thinVersions([...versions, copy], now);
+    const keep = new Set(kept.map((v) => v.id));
+    for (const v of versions) if (!keep.has(v.id)) await this.files.remove(this.path(song.id, lyricsVersionFile(v.id)));
+    return kept;
   }
 
   /**

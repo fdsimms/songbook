@@ -17,7 +17,7 @@ import type { Song } from './types';
  */
 
 export interface LyricsVersion {
-  /** The local calendar day the copy was taken on, "2026-12-15". One a day, so also its file's name. */
+  /** The local calendar day the copy was taken on, "2026-12-15", and its file's name. A second copy that day (`keepBeforeRestore`) adds the time: "2026-12-15-143005". */
   id: string;
   /** When the copy was taken. */
   keptAt: string;
@@ -47,7 +47,7 @@ export function serializeVersion(v: LyricsVersion): string {
 export function parseVersion(text: string): LyricsVersion | null {
   try {
     const v = JSON.parse(text) as Partial<LyricsVersion> | null;
-    if (!v || typeof v.id !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v.id) || typeof v.lyrics !== 'string') return null;
+    if (!v || typeof v.id !== 'string' || !/^\d{4}-\d{2}-\d{2}(-\d{6})?$/.test(v.id) || typeof v.lyrics !== 'string') return null;
     const keptAt = typeof v.keptAt === 'string' ? v.keptAt : '';
     return { id: v.id, keptAt, asOf: typeof v.asOf === 'string' && v.asOf ? v.asOf : keptAt, lyrics: v.lyrics };
   } catch {
@@ -64,7 +64,7 @@ export function parseVersion(text: string): LyricsVersion | null {
 export function dueVersion(versions: readonly LyricsVersion[], before: Pick<Song, 'lyrics' | 'updatedAt'>, after: Pick<Song, 'lyrics'>, now: Date): LyricsVersion | null {
   if (before.lyrics === after.lyrics || !before.lyrics.trim()) return null;
   const id = dayKeyOf(now);
-  if (versions.some((v) => v.id === id)) return null;
+  if (versions.some((v) => v.id.startsWith(id))) return null;
   if (newestFirst(versions)[0]?.lyrics === before.lyrics) return null;
   return { id, keptAt: now.toISOString(), asOf: before.updatedAt, lyrics: before.lyrics };
 }
@@ -91,6 +91,25 @@ export function thinVersions(versions: readonly LyricsVersion[], now: Date, most
     return true;
   });
   return list.slice(0, most);
+}
+
+/**
+ * The copy to keep just before a restore, so the lyrics being replaced are never lost, even when today
+ * already has its copy: a second one for the day, its id with the time added. Null when the lyrics are
+ * blank or the newest copy already holds them.
+ */
+export function keepBeforeRestore(versions: readonly LyricsVersion[], song: Pick<Song, 'lyrics' | 'updatedAt'>, now: Date): LyricsVersion | null {
+  if (!song.lyrics.trim() || newestFirst(versions)[0]?.lyrics === song.lyrics) return null;
+  const day = dayKeyOf(now);
+  const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map((n) => String(n).padStart(2, '0')).join('');
+  const id = versions.some((v) => v.id === day) ? `${day}-${time}` : day;
+  if (versions.some((v) => v.id === id)) return null;
+  return { id, keptAt: now.toISOString(), asOf: song.updatedAt, lyrics: song.lyrics };
+}
+
+/** The day a copy's id names, "2026-12-15". */
+export function versionDay(v: Pick<LyricsVersion, 'id'>): string {
+  return v.id.slice(0, 10);
 }
 
 /** The song with the lyrics put back to a kept copy: an ordinary edit, which Undo takes back. */

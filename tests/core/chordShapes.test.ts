@@ -47,8 +47,24 @@ describe('chord diagrams', () => {
     expect(chordDiagram('B♭m7')).toEqual(chordDiagram('A#m7'));
   });
 
+  it('has open shapes for the common slash chords, bass lowest, every note in the chord', () => {
+    for (const chord of ['C/E', 'C/G', 'D/F#', 'D/A', 'G/B', 'G/D', 'A/C#', 'E/G#', 'Am/G']) {
+      const name = chordName(chord);
+      const diagram = chordDiagram(chord);
+      if ('reason' in name || !hasDiagram(diagram)) throw new Error(chord);
+      const notes = soundedNotes(diagram);
+      const tones = QUALITY_TONES[name.quality].map((t) => (name.root + t) % 12);
+      // The bass may be a note the chord doesn't have (Am/G).
+      expect(notes.every((n) => tones.includes(n) || n === name.bass), chord).toBe(true);
+      expect(notes[0], `${chord} starts on its bass`).toBe(name.bass);
+      expect(tones.filter((t) => t !== (name.root + 7) % 12).every((t) => notes.includes(t)), chord).toBe(true);
+    }
+    expect(chordDiagram('D/A')).toEqual(chordDiagram('D/A'));
+  });
+
   it('says plainly when there is no diagram, and why', () => {
-    expect(chordDiagram('D/F#')).toEqual({ chord: 'D/F#', reason: 'it has a different bass note' });
+    expect(chordDiagram('D/C')).toEqual({ chord: 'D/C', reason: 'it has a different bass note' });
+    expect(chordDiagram('D/D')).toEqual(chordDiagram('D'));
     expect(chordDiagram('C9')).toMatchObject({ reason: 'the app has no shape for "9" chords' });
     expect(chordDiagram('Cmaj7#11')).toMatchObject({ chord: 'Cmaj7#11' });
     expect(chordDiagram('hello')).toMatchObject({ reason: 'it is not a chord Tinpan can read' });

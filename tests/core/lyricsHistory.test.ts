@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Library, MemoryFiles } from '../../src/core/library';
-import { MOST_VERSIONS, dueVersion, lineChanges, lyricsVersionFile, parseVersion, restoreLyrics, serializeVersion, thinVersions, type LyricsVersion } from '../../src/core/lyricsHistory';
+import { MOST_VERSIONS, dueVersion, keepBeforeRestore, versionDay, lineChanges, lyricsVersionFile, parseVersion, restoreLyrics, serializeVersion, thinVersions, type LyricsVersion } from '../../src/core/lyricsHistory';
 import { mergeSong } from '../../src/core/merge';
 import { editSong, newSong } from '../../src/core/song';
 import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
@@ -73,6 +73,39 @@ describe('restoring', () => {
     const ours = restoreLyrics(base, version('2026-12-01', 'Old words'), NOW);
     const theirs = editSong(base, { notes: 'a note' }, NOW);
     expect(mergeSong(base, ours, theirs)).toMatchObject({ lyrics: 'Old words', notes: 'a note' });
+  });
+});
+
+describe('keeping the lyrics before a restore', () => {
+  const now = { lyrics: 'Now words', updatedAt: '2026-12-15T10:00:00' };
+
+  it('keeps them as the day\'s copy, or as a second one with the time when the day has its copy', () => {
+    expect(keepBeforeRestore([], now, NOW)?.id).toBe('2026-12-15');
+    const second = keepBeforeRestore([version('2026-12-15', 'Older')], now, new Date(2026, 11, 15, 14, 30, 5));
+    expect(second).toMatchObject({ id: '2026-12-15-143005', lyrics: 'Now words', asOf: now.updatedAt });
+    expect(versionDay(second!)).toBe('2026-12-15');
+  });
+
+  it('keeps nothing blank, or what the newest copy already holds', () => {
+    expect(keepBeforeRestore([], { ...now, lyrics: ' ' }, NOW)).toBeNull();
+    expect(keepBeforeRestore([version('2026-12-14', 'Now words')], now, NOW)).toBeNull();
+  });
+
+  it('is read back from its file, and counts as the day\'s copy for the automatic one', () => {
+    const copy = keepBeforeRestore([version('2026-12-15', 'Older')], now, new Date(2026, 11, 15, 14, 30, 5))!;
+    expect(parseVersion(serializeVersion(copy))).toEqual(copy);
+    expect(dueVersion([copy], { lyrics: 'a', updatedAt: '' }, { lyrics: 'b' }, NOW)).toBeNull();
+  });
+
+  it('survives a restart: the library still has the lyrics a restore replaced', async () => {
+    const files = new MemoryFiles();
+    const lib = new Library(files, '/songs');
+    const s0 = await lib.saveSong(editSong(newSong('A', NOW), { lyrics: 'First words' }, NOW), null);
+    const s1 = await lib.saveSong(editSong(s0, { lyrics: 'Second words' }, NOW), s0);
+    const kept = await lib.keepBeforeRestore(s1);
+    expect(kept.map((v) => v.lyrics).sort()).toEqual(['First words', 'Second words']);
+    expect((await new Library(files, '/songs').lyricsVersions(s1.id)).map((v) => v.lyrics).sort()).toEqual(['First words', 'Second words']);
+    expect((await lib.keepBeforeRestore(s1)).length).toBe(2);
   });
 });
 

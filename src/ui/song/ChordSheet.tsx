@@ -23,7 +23,8 @@ export interface Follow {
  * The lyrics with each chord printed over the word it falls on, and sections as headings. With
  * `syllables`, each line's syllable count sits at its right; with `stresses`, its stressed syllables
  * show under it (src/core/words.ts); with `scheme`, each line starts with its letter in the rhyme scheme
- * (src/core/rhymeScheme.ts), corrected by `overrides`, and tapping a letter calls `onScheme`. With `follow`, the part playing is marked and scrolled into view,
+ * (src/core/rhymeScheme.ts), corrected by `overrides`, and tapping a letter calls `onScheme`. `onChord` makes each
+ * chord's name tappable (as written, with the line it's on). With `follow`, the part playing is marked and scrolled into view,
  * and a heading linked to a section plays from it.
  *
  * `chordText` turns a chord into what's shown (capo shapes or numbers, src/core/chords.ts `showChord`);
@@ -37,6 +38,7 @@ export function ChordSheet({
   scheme = false,
   overrides = [],
   onScheme,
+  onChord,
   chordText = (chord: string) => chord,
   follow,
   scale = 1,
@@ -50,6 +52,7 @@ export function ChordSheet({
   scheme?: boolean;
   overrides?: RhymeOverride[];
   onScheme?: (index: number) => void;
+  onChord?: (chord: string, index: number) => void;
   chordText?: (chord: string) => string;
   follow?: Follow;
   scale?: number;
@@ -176,7 +179,10 @@ export function ChordSheet({
         {pieces.map((p, n) => (
           <View key={n}>
             {hasChords ? (
-              <Text style={{ color: c.chord, fontSize: chordSize, fontWeight: weight.bold, minHeight: chordSize * 1.4, paddingRight: p.chord ? space.xs : 0 }}>
+              <Text
+                {...(onChord && p.chord ? { accessibilityRole: 'button' as const, accessibilityHint: 'Shows how to play this chord', onPress: () => onChord(p.chord!, i), suppressHighlighting: true } : {})}
+                style={{ color: c.chord, fontSize: chordSize, fontWeight: weight.bold, minHeight: chordSize * 1.4, paddingRight: p.chord ? space.xs : 0 }}
+              >
                 {p.chord ? chordText(p.chord) : ' '}
               </Text>
             ) : null}

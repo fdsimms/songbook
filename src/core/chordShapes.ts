@@ -111,9 +111,33 @@ const OPEN_BY_NAME: Record<string, (number | null)[]> = {
 /** The same, keyed by the root's pitch class and kind ("0:major" is C). */
 const OPEN: Record<string, (number | null)[]> = Object.fromEntries(Object.entries(OPEN_BY_NAME).map(([key, shape]) => [`${NOTES[key.split(':')[0]]}:${key.split(':')[1]}`, shape]));
 
+/** Open shapes for the slash chords played most, by chord as written (the bass is the lowest note sounded). */
+const SLASH_BY_NAME: Record<string, (number | null)[]> = {
+  'C/E': [0, 3, 2, 0, 1, 0],
+  'C/G': [3, 3, 2, 0, 1, 0],
+  'D/F#': [2, X, 0, 2, 3, 2],
+  'D/A': [X, 0, 0, 2, 3, 2],
+  'G/B': [X, 2, 0, 0, 0, 3],
+  'G/D': [X, X, 0, 0, 0, 3],
+  'A/C#': [X, 4, 2, 2, 2, X],
+  'E/G#': [4, 2, 2, 1, 0, 0],
+  'Am/G': [3, 0, 2, 2, 1, 0],
+};
+
+/** The same, keyed by root, kind and bass as pitch classes ("2:major/6" is D/F#). */
+const SLASH: Record<string, (number | null)[]> = Object.fromEntries(
+  Object.entries(SLASH_BY_NAME).map(([name, shape]) => {
+    const [root, bass] = name.split('/');
+    const m = /^([A-G][#b]?)(m?)$/.exec(root)!;
+    return [`${NOTES[m[1]]}:${m[2] ? 'minor' : 'major'}/${NOTES[bass]}`, shape];
+  }),
+);
+
 export interface ChordName {
   root: number;
   quality: Quality;
+  /** The bass note when it isn't the root, as a pitch class. */
+  bass: number | null;
 }
 
 /** What a chord can't be drawn for, in words that finish "No diagram yet for this chord: ...". */
@@ -125,10 +149,10 @@ export function chordName(chord: string): ChordName | NoDiagram {
   if (!isChord(text)) return { chord, reason: 'it is not a chord Tinpan can read' };
   const m = /^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/.exec(text);
   if (!m) return { chord, reason: 'it is not a chord Tinpan can read' };
-  if (m[3]) return { chord, reason: 'it has a different bass note' };
   const quality = QUALITY_NAMES[m[2]];
   if (!quality) return { chord, reason: `the app has no shape for "${m[2]}" chords` };
-  return { root: NOTES[m[1]], quality };
+  const bass = m[3] && NOTES[m[3]] !== NOTES[m[1]] ? NOTES[m[3]] : null;
+  return { root: NOTES[m[1]], quality, bass };
 }
 
 function shapeAt(template: (number | null)[], fret: number): ChordDiagram {
@@ -143,6 +167,10 @@ function shapeAt(template: (number | null)[], fret: number): ChordDiagram {
 export function chordDiagram(chord: string): ChordDiagram | NoDiagram {
   const name = chordName(chord);
   if ('reason' in name) return name;
+  if (name.bass !== null) {
+    const slash = SLASH[`${name.root}:${name.quality}/${name.bass}`];
+    return slash ? { frets: slash, baseFret: 1, barre: null } : { chord, reason: 'it has a different bass note' };
+  }
   const open = OPEN[`${name.root}:${name.quality}`];
   if (open) return { frets: open, baseFret: 1, barre: null };
   const candidates: { fret: number; diagram: ChordDiagram }[] = [];
