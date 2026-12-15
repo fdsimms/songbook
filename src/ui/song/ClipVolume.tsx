@@ -8,13 +8,15 @@ import { size, space, useColors, weight } from '../theme';
 
 const STEPS = [-3, -1, 1, 3];
 
-/** One clip louder or quieter than as recorded, in 1 and 3 dB steps, before the track's effects. */
-export function ClipVolume({ clip, set, disabled }: { clip: Clip; set: (next: Clip) => void; disabled: boolean }) {
+/**
+ * One clip louder or quieter than as recorded, in 1 and 3 dB steps, before the track's effects. Never
+ * disabled: it is heard while the song plays (`setClipGains`, src/state/playback.ts), like the track's Volume.
+ */
+export function ClipVolume({ clip, set }: { clip: Clip; set: (next: Clip) => void }) {
   const db = clipDbOf(clip);
   return (
     <View style={{ gap: space.xs + 2 }}>
       <NudgeRow
-        disabled={disabled}
         label="Clip volume"
         value={dbChangeLabel(db)}
         buttons={STEPS.map((by) => ({

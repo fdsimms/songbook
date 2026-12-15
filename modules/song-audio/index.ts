@@ -161,6 +161,11 @@ export interface SongAudioNative {
    */
   load(clips: NativeClip[], mix: NativeMix[], songReverb: NativeSongReverb, wholeMix: NativeWholeMix): Promise<void>;
   setMix(mix: NativeMix[], songReverb: NativeSongReverb, wholeMix: NativeWholeMix): Promise<void>;
+  /**
+   * Sets the clips' own volumes (`gain` of each, src/core/timeline.ts `clipGain`) on the loaded clips while
+   * they play. A clip is found by its track, `path`, `start` and `offset`; one not loaded is left alone.
+   */
+  setClipGains(clips: NativeClip[]): Promise<void>;
   play(startAt: number, clicks: NativeClick[], segments: NativeSegment[]): Promise<void>;
   /**
    * While playing: puts `clip` in place of loaded clip `index` from timeline time `at` on, with no gap.

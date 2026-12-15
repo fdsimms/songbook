@@ -18,12 +18,13 @@ struct ClipRecord: Record {
 
 /// The gain stage a clip with its own volume (`ClipRecord.gain`) plays through, between its player and
 /// its track's chain, so the track's effects hear the clip at its new level. Nil at 1, when the player
-/// goes straight to the chain. It is an `AVAudioUnitEQ` with its one band bypassed, using its overall
+/// goes straight to the chain, unless `live`: playback makes one for every clip, so `setClipGains` can
+/// change a clip's volume while it plays (a stage can't be added to a running engine without a glitch). It is an `AVAudioUnitEQ` with its one band bypassed, using its overall
 /// gain, like `TrackChain.trim`, and carries the same open risk: unconfirmed from Apple's docs that
 /// `globalGain` applies while every band is bypassed. If a clip's volume is never heard, that's why.
 /// `globalGain` goes from -96 to +24 dB, so -36 to +12 fits.
-func clipGainStage(_ gain: Double, engine: AVAudioEngine) -> AVAudioUnitEQ? {
-  guard gain > 0, abs(gain - 1) > 1e-6 else { return nil }
+func clipGainStage(_ gain: Double, engine: AVAudioEngine, live: Bool = false) -> AVAudioUnitEQ? {
+  guard gain > 0, live || abs(gain - 1) > 1e-6 else { return nil }
   let stage = AVAudioUnitEQ(numberOfBands: 1)
   stage.bands[0].bypass = true
   stage.bypass = false
@@ -1328,6 +1329,19 @@ public class SongAudioModule: Module {
       self.moveSweeps()
     }.runOnQueue(.main)
 
+    /// Changes clips' own volumes while playing or stopped (the Clip volume buttons). A clip is found among
+    /// the loaded ones by track, file, start and offset; one that isn't there (moved since the load) is
+    /// left, since the next load brings it in. Unconfirmed without a device: that `globalGain` set on a
+    /// stage in a running engine is heard at once, with no click.
+    AsyncFunction("setClipGains") { (clips: [ClipRecord]) in
+      for c in clips where c.gain > 0 {
+        for loaded in self.clips where loaded.clip.trackId == c.trackId && loaded.clip.path == c.path
+          && abs(loaded.clip.start - c.start) < 1e-6 && abs(loaded.clip.offset - c.offset) < 1e-6 {
+          loaded.stage?.globalGain = Float(20 * log10(c.gain))
+        }
+      }
+    }.runOnQueue(.main)
+
     /// Whether this is the app running on a Mac, for "on this Mac" rather than "on this iPad".
     Function("onMac") { () -> Bool in
       ProcessInfo.processInfo.isiOSAppOnMac
@@ -1827,7 +1841,7 @@ public class SongAudioModule: Module {
       let file = try AVAudioFile(forReading: URL(fileURLWithPath: c.path))
       let player = AVAudioPlayerNode()
       engine.attach(player)
-      let stage = clipGainStage(c.gain, engine: engine)
+      let stage = clipGainStage(c.gain, engine: engine, live: true)
       connectClip(player, through: stage, to: mixer, format: file.processingFormat, engine: engine)
       self.clips.append((player, stage, file, c))
     }
@@ -2163,7 +2177,7 @@ public class SongAudioModule: Module {
     let file = try AVAudioFile(forReading: URL(fileURLWithPath: record.path))
     let player = AVAudioPlayerNode()
     engine.attach(player)
-    let stage = clipGainStage(record.gain, engine: engine)
+    let stage = clipGainStage(record.gain, engine: engine, live: true)
     connectClip(player, through: stage, to: mixer, format: file.processingFormat, engine: engine)
     let faded = FadedPieces()
     do {

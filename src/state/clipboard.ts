@@ -3,7 +3,7 @@ import type { ClipBoard } from '../core/clipboard';
 
 /**
  * The clips last copied on the Tracks tab (src/core/clipboard.ts), kept in memory for as long as the app
- * runs, so a song closed and opened again can still paste them. Copying again replaces them.
+ * runs, so they can be pasted in this song or another. Copying again replaces them.
  */
 let board: ClipBoard | null = null;
 const listeners = new Set<() => void>();
@@ -22,5 +22,30 @@ export function useClipBoard(): ClipBoard | null {
       };
     },
     () => board,
+  );
+}
+
+/** Whether a paste is copying recordings in from another song, so a second Paste waits for it. */
+let pasting = false;
+const pastingListeners = new Set<() => void>();
+
+export function isPasting(): boolean {
+  return pasting;
+}
+
+export function setPasting(next: boolean) {
+  pasting = next;
+  for (const l of pastingListeners) l();
+}
+
+export function usePasting(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      pastingListeners.add(listener);
+      return () => {
+        pastingListeners.delete(listener);
+      };
+    },
+    () => pasting,
   );
 }
