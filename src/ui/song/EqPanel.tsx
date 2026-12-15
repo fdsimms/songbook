@@ -131,7 +131,10 @@ export function EqControls({ eq, onChange, spectrum }: { eq: Eq; onChange: (eq: 
         </View>
       ) : null}
 
-      <Toggle title="Cut low rumble" on={eq.lowCut} onToggle={(lowCut) => onChange({ ...eq, lowCut })} />
+      {/* Indented with a rule beside it: it belongs to the EQ above, not to the next effect's row. */}
+      <View style={{ marginLeft: space.sm, paddingLeft: space.md, borderLeftWidth: 2, borderLeftColor: c.border }}>
+        <Toggle title="Cut low rumble" on={eq.lowCut} onToggle={(lowCut) => onChange({ ...eq, lowCut })} />
+      </View>
     </>
   );
 }
