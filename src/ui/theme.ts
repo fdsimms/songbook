@@ -41,6 +41,10 @@ const light = {
   switchOn: '#C9501D',
   /** A switch that's off: its track, darker than `fill` so it shows on a card. */
   switchOff: '#CFC8BE',
+  /** Piano keys (PlayKeys.tsx, the piano roll's keyboard): white keys, black keys and the C labels. Lighter white keys than black in dark too, as a piano's. */
+  keyWhite: '#F7F5F1',
+  keyBlack: '#16130F',
+  keyLabel: '#6B645C',
   /** Someone else's recording being heard: the A/B button and its note while the reference plays, and its spectrum. Only that. */
   reference: '#3E7CB1',
   onReference: '#FFFFFF',
@@ -74,6 +78,9 @@ const dark: typeof light = {
   scrim: 'rgba(0, 0, 0, 0.6)',
   switchOn: '#C9501D',
   switchOff: '#4F4855',
+  keyWhite: '#D9D3CB',
+  keyBlack: '#141216',
+  keyLabel: '#4A4450',
   reference: '#6FA3D2',
   onReference: '#0E1A24',
   song: '#C9501D',

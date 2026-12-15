@@ -7,7 +7,7 @@ import { newSong, parseSong, removeTrack, serializeSong, summarize } from '../..
 import { mixLength, mixOf } from '../../src/core/timeline';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
 import type { Clip, Song, Take, Track } from '../../src/core/types';
-import { aloneTracks, heardAlone, trackGain } from '../../src/core/volume';
+import { aloneTracks, heardAlone, heardWithKeys, keysTracks, trackGain } from '../../src/core/volume';
 
 const NOW = new Date(2026, 11, 13, 12);
 const LATER = new Date(2026, 11, 13, 12, 5);
@@ -116,6 +116,21 @@ describe('mute and solo through a group', () => {
     const s = song();
     expect(heardAlone(s, null)).toBe(s);
     expect(heardAlone(s, 'gtr').tracks.map((t) => t.solo)).toEqual([true, false, false, false]);
+  });
+
+  it('hears an open keyboard’s track alongside the rest, muted or not soloed, its group too', () => {
+    const s = { ...song(), tracks: song().tracks.map((t) => (t.id === 'bv' || t.id === 'har' ? { ...t, muted: true } : t.id === 'gtr' ? { ...t, solo: true } : t)) };
+    const keys = { ...s, tracks: keysTracks(s.tracks, 'har') };
+    // Guitar stays soloed and Double stays out of it: only the keyboard's track joins what's heard.
+    expect([gain(keys, 'gtr'), gain(keys, 'har'), gain(keys, 'dbl'), gain(keys, 'bv')]).toEqual([1, 1, 0, 1]);
+    expect(byId(s, 'har').muted).toBe(true);
+  });
+
+  it('leaves the tracks as they are with no solo, and the song as it is with no keyboard open', () => {
+    const s = song();
+    expect(keysTracks(s.tracks, 'gtr').map((t) => [t.muted, t.solo])).toEqual(s.tracks.map((t) => [t.muted, t.solo]));
+    expect(heardWithKeys(s, null)).toBe(s);
+    expect(heardWithKeys(s, 'gone').tracks).toEqual(s.tracks);
   });
 
   it('silences a muted group’s tracks', () => {

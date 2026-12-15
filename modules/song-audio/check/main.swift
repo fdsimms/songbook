@@ -3,7 +3,8 @@ import AVFoundation
 // Runs the app's own Audio Units (DeEsser.swift, Width.swift, Saturation.swift, Modulation.swift) in a
 // real AVAudioEngine on a Mac and fails when one turned on, wired in and off, or wired in while the
 // engine runs, passes no sound; then renders fitted versions through Apple's time-pitch (Stretch.swift)
-// and checks them (at the end).
+// and checks them; then plays the live synth (Synth.swift) a note in each voice and fails when it's
+// silent while held or still sounding once let go (at the end).
 // Nothing else runs the Swift, so this is the one check that the units play at all.
 // Built and run by run.sh, on the iOS workflow's Mac.
 
@@ -308,6 +309,61 @@ for (channels, rate, cents) in [(1, 0.8, 0.0), (1, 1.25, 0.0), (1, 1.0, 200.0), 
   } catch {
     print("FAIL \(label): \(error)")
     failed = true
+  }
+}
+
+// The live synth (Synth.swift): wired in through `LiveKeys` as the app does, sent a note by MIDI, rendered
+// offline. Each voice must sound while the note is held and fall silent after its release.
+
+/// RMS of `seconds` rendered offline.
+func renderFor(_ engine: AVAudioEngine, _ seconds: Double, rate: Double) throws -> (mean: Double, last: Double) {
+  let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: engine.manualRenderingMaximumFrameCount)!
+  var rendered = 0
+  var total = 0.0
+  var blocks = 0
+  var last = 0.0
+  let want = Int(seconds * rate)
+  while rendered < want {
+    let status = try engine.renderOffline(AVAudioFrameCount(min(1024, want - rendered)), to: buffer)
+    guard status == .success else { throw NSError(domain: "render", code: status.rawValue) }
+    rendered += Int(buffer.frameLength)
+    last = rms(buffer)
+    total += last
+    blocks += 1
+  }
+  return (total / Double(max(1, blocks)), last)
+}
+
+for rate in [48000.0, 44100.0] {
+  for (program, name) in ["bright", "hollow", "soft", "warm"].enumerated() {
+    let label = "\(Int(rate)) synth \(name)"
+    let engine = AVAudioEngine()
+    let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+    do {
+      try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+      let keys = LiveKeys()
+      keys.arm(trackId: "t", voice: program, engine: engine, destination: engine.mainMixerNode)
+      guard keys.unit?.auAudioUnit is SynthUnit else {
+        print("FAIL \(label): made as \(type(of: keys.unit?.auAudioUnit)), not the app's own class")
+        failed = true
+        continue
+      }
+      try engine.start()
+      _ = try renderFor(engine, 0.05, rate: rate)
+      keys.note(0x90, 60, 100)
+      let held = try renderFor(engine, 0.5, rate: rate)
+      keys.note(0x80, 60, 0)
+      let after = try renderFor(engine, 1.0, rate: rate)
+      let heard = held.mean.isFinite && held.mean > 0.01
+      let quiet = after.last.isFinite && after.last < 0.0005
+      print("\(heard && quiet ? "ok  " : "FAIL") \(label): held \(String(format: "%.4f", held.mean)), after release \(String(format: "%.5f", after.last))")
+      if !(heard && quiet) { failed = true }
+      engine.stop()
+      keys.disarm(engine: engine)
+    } catch {
+      print("FAIL \(label): \(error)")
+      failed = true
+    }
   }
 }
 

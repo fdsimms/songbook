@@ -30,13 +30,16 @@ import { songLength } from '../../core/timeline';
 import { noteName } from '../../core/tune';
 import type { Note, Song } from '../../core/types';
 import { playSound } from '../../state/earAudio';
+import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Card, Chips, Label, Segmented, Slider } from '../kit';
 import { HeaderButton } from '../ScreenHeader';
 import { size, space, useColors, useWideScale, weight } from '../theme';
 import { NotePianoRoll } from './NotePianoRoll';
 import { NoteStepGrid } from './NoteStepGrid';
+import { PlayKeys } from './PlayKeys';
 import type { PluginPlayback } from './Plugins';
+import type { KeysPlayback } from '../../state/useRecordKeys';
 import { useSongUndo } from './SongUndo';
 import { OpenSongDetails } from './SongDetails';
 
@@ -46,7 +49,8 @@ import { OpenSongDetails } from './SongDetails';
  * note is a bar to add, move and stretch. Either opens by default for the window and the small switch at the
  * top changes it. Every edit is `editNotes` through the song's `change`, so it is an undo step and
  * src/state/useNoteSound.ts makes the track's sound again from the new notes. A tapped note is heard on the
- * track's voice at once (`previewSound`), without waiting for that.
+ * track's voice at once (`previewSound`), without waiting for that. A third view, Play, is a keyboard to play
+ * the track's sound on live (PlayKeys.tsx), the song playing or not.
  */
 
 /** Row height of the roll at the phone's size; a roomy window scales it. */
@@ -62,6 +66,8 @@ export function NoteEntry({
   position,
   running,
   playback,
+  keysPlayback,
+  storage,
 }: {
   open: boolean;
   onClose: () => void;
@@ -73,16 +79,20 @@ export function NoteEntry({
   /** Whether the song is playing, so Play becomes Stop and a tapped note isn't heard over it. */
   running: boolean;
   playback: PluginPlayback;
+  /** The song's playback for the Play view's keys to record along with. */
+  keysPlayback: KeysPlayback | null;
+  /** For the Play view's keys, which load the song to sound through the track's effects. */
+  storage: Storage | null;
 }) {
   const track = song.tracks.find((t) => t.id === trackId && t.notes) ?? null;
   return (
     <Modal visible={open && !!track} presentationStyle="fullScreen" animationType="slide" onRequestClose={onClose}>
-      {open && track ? <NoteEntryScreen onClose={onClose} song={song} trackId={trackId} change={change} position={position} running={running} playback={playback} /> : null}
+      {open && track ? <NoteEntryScreen onClose={onClose} song={song} trackId={trackId} change={change} position={position} running={running} playback={playback} keysPlayback={keysPlayback} storage={storage} /> : null}
     </Modal>
   );
 }
 
-function NoteEntryScreen({ onClose, song, trackId, change, position, running, playback }: Omit<React.ComponentProps<typeof NoteEntry>, 'open'>) {
+function NoteEntryScreen({ onClose, song, trackId, change, position, running, playback, keysPlayback, storage }: Omit<React.ComponentProps<typeof NoteEntry>, 'open'>) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const win = useWindowDimensions();
@@ -94,7 +104,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   const refusal = entryRefusal(song);
   const voice = voiceOf(track);
   const roomy = isRoomy(win.width, win.height);
-  const [view, setView] = useState<'grid' | 'roll'>(roomy ? 'roll' : 'grid');
+  const [view, setView] = useState<'grid' | 'roll' | 'play'>(roomy ? 'roll' : 'grid');
   const [bottom, setBottom] = useState(() => startBottom(notes));
   const [lengthSteps, setLengthSteps] = useState(1);
   const [snap, setSnap] = useState<number>(DEFAULT_SNAP);
@@ -133,9 +143,23 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   };
   const play = () => {
     if (running) return playback.stop();
+    // Play from the playhead, to play along from where the song is.
+    if (view === 'play') return playback.play();
     const from = view === 'grid' ? stepTime(song, shownBar, 0) : Math.floor(scrolled.current / Math.max(0.001, barSeconds(song))) * barSeconds(song);
     playback.play(from);
   };
+
+  const switcher = (
+    <Segmented
+      options={[
+        { value: 'grid', label: 'Step grid' },
+        { value: 'roll', label: 'Piano roll' },
+        { value: 'play', label: 'Play' },
+      ]}
+      value={view}
+      onChange={setView}
+    />
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -150,8 +174,14 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
         <HeaderButton icon="arrow.uturn.backward" label="Undo" disabled={!undo} onBand onPress={() => undo?.()} fallback="↶" />
       </View>
 
+      {view === 'play' ? (
+        <View style={{ flex: 1, padding: space.lg, gap: space.md }}>
+          {switcher}
+          <PlayKeys song={song} storage={storage} track={track} change={change} hint playback={keysPlayback} />
+        </View>
+      ) : (
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xl, width: '100%', maxWidth: view === 'grid' ? MAX_GRID_WIDTH : undefined, alignSelf: 'center' }}>
-        <Segmented options={[{ value: 'grid', label: 'Step grid' }, { value: 'roll', label: 'Piano roll' }]} value={view} onChange={setView} />
+        {switcher}
         {refusal ? (
           <>
             <Body soft>{refusal}</Body>
@@ -232,9 +262,10 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
           </>
         )}
       </ScrollView>
+      )}
 
       <View style={{ paddingTop: space.md, paddingBottom: insets.bottom + space.md, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border, alignItems: 'center' }}>
-        <Button title={running ? 'Stop' : 'Play'} icon={running ? 'stop.fill' : 'play.fill'} kind="primary" disabled={!!refusal} onPress={play} accessibilityLabel={running ? 'Stop' : view === 'grid' ? `Play from bar ${shownBar + 1}` : 'Play from the bar at the left'} style={{ minWidth: 140 }} />
+        <Button title={running ? 'Stop' : 'Play'} icon={running ? 'stop.fill' : 'play.fill'} kind="primary" disabled={!!refusal && view !== 'play'} onPress={play} accessibilityLabel={running ? 'Stop' : view === 'play' ? 'Play from the playhead' : view === 'grid' ? `Play from bar ${shownBar + 1}` : 'Play from the bar at the left'} style={{ minWidth: 140 }} />
       </View>
     </View>
   );

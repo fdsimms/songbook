@@ -305,6 +305,16 @@ export interface SongAudioNative {
   clearNowPlaying(): Promise<void>;
   position(): number;
   isRunning(): boolean;
+  /**
+   * Opens the live synth a Keys track is played on (Synth.swift), on `trackId`'s chain when the loaded
+   * arrangement has it, with `voice` 0 to 3 in src/core/synth.ts `SYNTH_VOICES` order, and keeps the engine
+   * running while nothing plays. Again on the same track changes the voice.
+   */
+  armKeys(trackId: string, voice: number): Promise<void>;
+  /** Closes the live synth, letting every note go. */
+  disarmKeys(): Promise<void>;
+  /** One MIDI message to the live synth: 0x90 pitch velocity starts a note, 0x80 pitch 0 stops it. Synchronous, so a key sounds without waiting a turn. */
+  keysMidi(status: number, data1: number, data2: number): void;
   duration(path: string): Promise<number>;
   peaks(path: string, bucket: number): Promise<number[]>;
   route(): RouteReport;

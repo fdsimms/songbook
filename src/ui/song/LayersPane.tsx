@@ -10,6 +10,7 @@ import { keysName } from '../../core/noteEntry';
 import { newNoteTrack } from '../../core/noteTrack';
 import { DrumBeats } from './DrumBeats';
 import { NoteEntry } from './NoteEntry';
+import { KeysPanel } from './PlayKeys';
 import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
 import { barBeatLabel, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
@@ -37,6 +38,7 @@ import { Waveform } from '../Waveform';
 import { ScopeSwitch, type PanelScope } from './ClipTrackScope';
 import { TrackPanel } from './TrackPanel';
 import type { PluginPlayback } from './Plugins';
+import type { KeysPlayback } from '../../state/useRecordKeys';
 import { Disclosure, EmptyInspector, PanelDock } from './PanelDock';
 import { MoreMenu } from '../MoreMenu';
 import { NotesLaneHeader, NotesLaneRow, showsNotes } from './NotesLane';
@@ -182,6 +184,9 @@ export function LayersPane({
   // The track whose recordings to comp from are shown under it (src/ui/song/TakeLanes.tsx).
   const [lanesOpen, setLanesOpen] = useState<string | null>(null);
 
+  function addPlainTrack() {
+    change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true });
+  }
   function addDrums() {
     const track = newDrumTrack(song, new Date());
     change((s) => addTrack(s, track, new Date()), { now: true });
@@ -189,6 +194,8 @@ export function LayersPane({
   }
   // The note track whose notes are being entered (src/ui/song/NoteEntry.tsx).
   const [noteEntry, setNoteEntry] = useState<string | null>(null);
+  // The note track being played on the keyboard in place of its panel (src/ui/song/PlayKeys.tsx).
+  const [keysOpen, setKeysOpen] = useState<string | null>(null);
   function addKeys() {
     const track = newNoteTrack(keysName(song), new Date());
     change((s) => addTrack(s, track, new Date()), { now: true });
@@ -238,6 +245,14 @@ export function LayersPane({
     stop: () => void transport.stop(),
     looping: songPlaying && transport.looping ? { section: transport.looping, alone: transport.playingAlone } : null,
     at: songPlaying ? transport.position : null,
+  };
+  // The song's playback for a Keys track's keyboard to record along with (src/state/useRecordKeys.ts).
+  const keysPlayback: KeysPlayback = {
+    available: transport.available,
+    playing: songPlaying,
+    clock: transport.songClock,
+    start: () => void transport.playSong(undefined, loopSection, undefined, null, false, true),
+    stop: () => void transport.stop(),
   };
 
   // A deleted track can't stay armed, and a deleted section can't keep looping.
@@ -495,6 +510,8 @@ export function LayersPane({
     { track: null, index: song.tracks.length, member: false },
   ];
 
+  // The Keys track played on the keyboard along the bottom (PlayKeys.tsx), in place of its panel except in a roomy window's inspector.
+  const keysTrack = showTrack?.notes && keysOpen === showTrack.id ? showTrack : null;
   const hasPanel = selection ? (selection.kind === 'clip' ? !!selectedClip : selection.kind === 'track' ? !!selectedTrack : selection.kind === 'section' ? !!selectedSection && sectionPanel : true) : false;
   // With a panel open the timeline is shorter, so the selected clip's, track's or mix row's lane scrolls up to the top of it.
   const rowsTop = useRef(0);
@@ -527,7 +544,7 @@ export function LayersPane({
                 disabled={running}
               />
             ) : null}
-            {showTrack.notes ? <NoteVoice song={song} track={showTrack} change={change} disabled={running} onEdit={() => setNoteEntry(showTrack.id)} /> : null}
+            {showTrack.notes ? <NoteVoice song={song} track={showTrack} change={change} disabled={running} onEdit={() => setNoteEntry(showTrack.id)} onPlay={() => setKeysOpen(showTrack.id)} /> : null}
             <TrackPanel
               key={showTrack.id}
               song={song}
@@ -635,14 +652,21 @@ export function LayersPane({
             </ClipStrip>
           ) : (
           <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
-            <Button
-              title={words ? 'Add track' : undefined}
-              icon="plus"
-              small
-              accessibilityLabel="Add track"
-              disabled={running}
-              onPress={() => change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true })}
-            />
+            {chrome.oneRowToolbar ? (
+              // A phone has room for one add button, so it offers every kind of track.
+              <MoreMenu
+                label="Add a track, drums or keys"
+                title="Add"
+                items={[
+                  { title: 'Add track', disabled: running, onPress: addPlainTrack },
+                  ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
+                  { title: 'Add keys', disabled: running, onPress: addKeys },
+                ]}
+                trigger={(open) => <Button icon="plus" small accessibilityLabel="Add a track, drums or keys" disabled={running} onPress={open} />}
+              />
+            ) : (
+              <Button title="Add track" icon="plus" small disabled={running} onPress={addPlainTrack} />
+            )}
             {song.tracks.some((t) => t.drums) || chrome.oneRowToolbar ? null : (
               <Button
                 title="Add drums"
@@ -693,8 +717,6 @@ export function LayersPane({
                 background={c.fill}
                 diameter={34}
                 items={[
-                  ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
-                  { title: 'Add keys', disabled: running, onPress: addKeys },
                   { title: 'Insert or delete bars', disabled: running || song.tracks.length === 0, onPress: toggleBars },
                   { title: 'Share', disabled: song.tracks.length === 0, onPress: () => setSharing((s) => !s) },
                   { title: 'Zoom in', onPress: () => zoomBy(1.5) },
@@ -951,7 +973,7 @@ export function LayersPane({
           </View>
         ) : null}
       </ScrollView>
-      {hasPanel ? (
+      {hasPanel && (!keysTrack || inspector) ? (
         <PanelDock key={selectedKey} edge={dock.edge} extent={dock.size} range={dock.range} fixed={inspector} onResize={onPanelResize} onClose={() => setSelection(null)}>
           {panel}
         </PanelDock>
@@ -959,6 +981,7 @@ export function LayersPane({
         <EmptyInspector width={dock.size} text={song.tracks.length === 0 ? 'Record a track, and its settings show here when you tap its name.' : lanesOpen ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.' : "Tap a track's name for its effects, or a clip to trim, fade, split or copy it. Its settings show here."} />
       ) : null}
       </View>
+      {keysTrack ? <KeysPanel song={song} storage={storage} track={keysTrack} change={change} onClose={() => setKeysOpen(null)} playback={keysPlayback} /> : null}
 
       {split ? null : <LayerTransport
         song={song}
@@ -971,7 +994,7 @@ export function LayersPane({
         onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
         onRecord={startRecording}
       />}
-      {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} /> : null}
+      {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} keysPlayback={keysPlayback} storage={storage} /> : null}
     </View>
     </TimelineScrollContext.Provider>
     </ScrollHoldContext.Provider>
