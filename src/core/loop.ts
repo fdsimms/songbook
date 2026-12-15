@@ -241,6 +241,41 @@ export function withFades(segments: readonly Segment[], schedule: readonly Sched
   return out;
 }
 
+/** How long the sound rises from silence where a seek lands (`fadeInAt`): short enough not to be heard as a fade. */
+export const SEEK_FADE = 0.012;
+
+/**
+ * The segments as a seek to `at` plays them, while the song goes on playing: those already over are left
+ * out, and one that `at` falls inside starts at `at` and rises from silence over `ramp` seconds to its own
+ * level there, so landing mid-note doesn't click. A segment starting at or after `at` is as it was.
+ */
+export function fadeInAt(segments: readonly Segment[], at: number, ramp = SEEK_FADE): Segment[] {
+  const out: Segment[] = [];
+  for (const s of segments) {
+    const end = s.at + s.length;
+    if (end <= at + 1e-9) continue;
+    if (s.at >= at) {
+      out.push(s);
+      continue;
+    }
+    const from = s.gainFrom ?? 1;
+    const to = s.gainTo ?? 1;
+    const levelAt = (t: number) => from + ((to - from) * (t - s.at)) / s.length;
+    const into = at - s.at;
+    const r = Math.min(ramp, end - at);
+    const risen = levelAt(at + r);
+    out.push({ clip: s.clip, at, offset: s.offset + into, length: r, gainFrom: 0, gainTo: risen });
+    if (end - (at + r) < 1e-6) continue;
+    const rest: Segment = { clip: s.clip, at: at + r, offset: s.offset + into + r, length: end - at - r };
+    if (Math.abs(risen - 1) > 1e-9 || Math.abs(to - 1) > 1e-9) {
+      rest.gainFrom = risen;
+      rest.gainTo = to;
+    }
+    out.push(rest);
+  }
+  return out;
+}
+
 /** The segments for playing the song straight through: each clip once, where it sits. */
 export function songSegments(schedule: readonly ScheduledClip[]): Segment[] {
   return schedule.map((c, i) => ({ clip: i, at: c.start, offset: c.offset, length: c.length }));

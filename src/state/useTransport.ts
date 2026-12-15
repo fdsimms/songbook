@@ -32,7 +32,7 @@ import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOw
 import { callers, trace } from './stopTrace';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, songSource, updateNowPlaying, type PlaybackControls } from './nowPlaying';
 import { applyMaster } from './matchLoudness';
-import { keepInScraps, loadClips, setSpeedFor, soundOf as engineSound, startOne, startSong, swapMadeTakes, type OneRecording } from './playback';
+import { keepInScraps, loadClips, seekOne, seekSong, setSpeedFor, soundOf as engineSound, startOne, startSong, swapMadeTakes, type OneRecording } from './playback';
 import { lateFor } from './plugins';
 import type { Storage } from './storage';
 import { noteRecording } from './recoveryNote';
@@ -583,6 +583,19 @@ export function useTransport(args: {
       const { storage: st, settings: set, practice: pr, mono: mo, comparing: cmp } = latest.current;
       if (!engine || !latest.current.song) return setMessage(NO_ENGINE);
       try {
+        // Only moving the playhead of the song playing straight through: it goes on from there without a
+        // stop (`seekSong`), so it isn't heard to stop and nothing here goes to stopped and back.
+        const now = playing.current;
+        if (from !== undefined && !as && !resume && !(loop && loopLength(loop) > 0) && latest.current.mode === 'playing' && now?.kind === 'song' && !now.loop && (only ?? null) === now.alone) {
+          const s = songNow();
+          const at = s && (await seekSong(engine, owner, { song: heard(s), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, from));
+          if (gone()) return;
+          if (at != null && playing.current === now) {
+            setPosition(at);
+            updateNowPlaying(owner, { at }, true);
+            return;
+          }
+        }
         await halt();
         // Read after the stop: a recording it saved is in the song now, and the playhead is back where it started.
         const saved = songNow();
@@ -616,6 +629,17 @@ export function useTransport(args: {
       const { storage: st, practice: pr } = latest.current;
       if (!engine) return setMessage(NO_ENGINE);
       try {
+        // Only moving the playhead of this same recording while it plays: on from there without a stop, as `playSong` does.
+        const now = playing.current;
+        if (latest.current.mode === 'playing' && now?.kind === 'take' && now.takeId === what.id && playingOne.current?.id === what.id) {
+          const at = await seekOne(engine, owner, { song: latest.current.song, storage: st }, what, from);
+          if (gone()) return;
+          if (at != null && playing.current === now) {
+            setTakePosition(at);
+            updateNowPlaying(owner, { at }, true);
+            return;
+          }
+        }
         await halt();
         if (gone()) return;
         paused.current = null;
