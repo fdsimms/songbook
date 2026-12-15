@@ -1,6 +1,6 @@
 import { SongAudio } from '../../modules/song-audio';
 import type { Comparing } from '../core/reference';
-import { placeOf, playbackOver, type Playing } from '../core/nowPlaying';
+import { placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
 import { playbackSpeed, type Practice } from '../core/speed';
 import { songLength } from '../core/timeline';
 import type { Settings, Song } from '../core/types';
@@ -79,8 +79,11 @@ export function carryOn(handoff: Handoff): void {
     timer = setInterval(() => {
       const p = engine.position();
       if (playbackOver(h.what, p, length())) {
+        // Held paused at the start, so the lock screen's Play starts it again.
+        stopFollowing();
+        h = { ...h, playing: false, at: restartAt(h.what) };
         void stopEngine();
-        end();
+        show();
         return;
       }
       // Stopped without saying so: held where it was, never lost.

@@ -36,6 +36,14 @@ export function placeOf(what: Playing, runTime: number): number {
 }
 
 /**
+ * Where the lock screen's Play starts from once `what` has played to its end: the top of the song or
+ * take, or the start of the section a loop was playing.
+ */
+export function restartAt(what: Playing): number {
+  return what.kind === 'song' && what.loop ? what.loop.start : 0;
+}
+
+/**
  * Whether leaving the song leaves this playing. The song and a take do; a recording is stopped and
  * saved (nobody would see it going), and so is the click, which is for practicing on that screen.
  */
