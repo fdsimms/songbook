@@ -6,6 +6,7 @@ import { DEFAULT_EFFECTS, reverbSpaceOf } from '../core/effects';
 import { DEFAULT_EQ, STARTING_BANDS } from '../core/eq';
 import { fromDb } from '../core/loudness';
 import { endWith, lineKey } from '../core/alternates';
+import { lyricsVersionFile, serializeVersion, type LyricsVersion } from '../core/lyricsHistory';
 import { markUsed, newScrap, type Scrap } from '../core/scraps';
 import { newSetlist } from '../core/setlist';
 import { PUNCH_FADE } from '../core/punch';
@@ -183,6 +184,8 @@ export function demoSong(now: Date): Song {
       { id: 'alt1', line: lineKey('[G]Leave the porch light [Em]on for me'), options: ['Keep the porch light burning low'] },
       { id: 'alt2', line: lineKey("[C]I'll be late but [D]I'll be home"), options: [endWith("[C]I'll be late but [D]I'll be home", 'free')] },
     ],
+    // A slant rhyme the dictionary misses, set by hand under the rhyme letters (src/core/rhymeOverrides.ts).
+    rhymeOverrides: [{ id: "I'll be late but I'll be home", line: "I'll be late but I'll be home", with: 'Leave the porch light on for me' }],
     // What to work on next time (src/core/workOn.ts): two still open, one fixed.
     workOn: [
       { id: 'w1', text: 'Forgot the words in verse 2.', addedAt: daysAgo(now, 17) },
@@ -233,6 +236,16 @@ export function demoIdea(now: Date): Song {
   const then = new Date(now.getTime() - 42 * 24 * 60 * 60 * 1000);
   // In 7/8 grouped 2+3+2, so the web preview shows the time signature and its grouping.
   return { ...newSong('Late Train', then), status: 'idea', bpm: 168, beatsPerBar: 7, beatUnit: 8, grouping: [2, 3, 2], lyrics: 'The [Am]late train knows my name' };
+}
+
+/**
+ * An earlier copy of the demo song's lyrics (src/core/lyricsHistory.ts), as they were a week ago with the
+ * first line worded another way, so History on the Lyrics tab has something to read and restore. The
+ * chords in the lyrics show a diagram when tapped (src/core/chordShapes.ts), the song's capo included.
+ */
+export function demoLyricsVersion(now: Date, song: Song): LyricsVersion {
+  const kept = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 20);
+  return { id: dayKeyOf(kept), keptAt: kept.toISOString(), asOf: new Date(kept.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString(), lyrics: song.lyrics.replace('Leave the porch light [Em]on for me', 'Keep the porch light [Em]burning low') };
 }
 
 /**

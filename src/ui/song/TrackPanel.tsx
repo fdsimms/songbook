@@ -95,7 +95,7 @@ export function TrackPanel({
     ]);
   }
 
-  const cleanUp = canClean(track) ? <TrackCleanUp song={song} track={track} storage={storage} onChange={(clean) => edit({ clean })} /> : null;
+  const cleanUp = canClean(track) ? <TrackCleanUp song={song} track={track} storage={storage} disabled={disabled} onChange={(clean) => edit({ clean })} /> : null;
   const level = (
     <>
       <VolumeSlider track={track} edit={edit} />
