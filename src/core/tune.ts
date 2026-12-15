@@ -1,8 +1,9 @@
 import { isMinorKey, keySpelling, keyTonic, transposeChord } from './chords';
 import { cleanedSource } from './clean';
 import { hash } from './drums';
+import { applyNoteEdits, notesKeyPart, parseTakeNotes } from './notes';
 import { detectPitch } from './tuner';
-import type { Song, Take, Track, TrackTune, TuneScale, TuneSettings } from './types';
+import type { Song, TakeNotes, Take, Track, TrackTune, TuneScale, TuneSettings } from './types';
 
 /**
  * Pitch correction: each sung note pulled toward the nearest note of a scale, for a whole track (made
@@ -103,6 +104,13 @@ export function scaleName(tonic: number, scale: TuneScale): string {
   const lower = ['major', 'minor', 'majorPentatonic', 'minorPentatonic', 'blues'].includes(scale);
   const first = scaleNoteNames(tonic, scale)[0];
   return `${first} ${lower ? label.toLowerCase() : label}`;
+}
+
+/** A note by name and octave, spelled the way the key writes it: "F#4" in G major, "Gb4" in Db major. */
+export function noteName(midi: number, tonic: number, scale: TuneScale): string {
+  const m = Math.round(midi);
+  const spelling = keySpelling(TUNE_KEYS[pc(tonic - ABOVE_MAJOR[scale])]);
+  return `${transposeChord('C', pc(m), spelling)}${Math.floor(m / 12) - 1}`;
 }
 
 /** What the picked notes do, for under the picker. */
@@ -310,6 +318,17 @@ export function corrections(pitch: Float32Array, s: TuneSettings, frameSeconds =
   return out;
 }
 
+/** The note pitch correction pulls a note's middle to, given its settings: what a note changed by hand starts from (src/core/notes.ts). */
+export function snapOf(s: Pick<TuneSettings, 'tonic' | 'scale'>): (midi: number) => number {
+  const notes = scaleNotes(s.tonic, s.scale);
+  return (midi) => nearestNote(midi, notes, null);
+}
+
+/** How far to move each frame: pitch correction's `corrections`, with the notes changed by hand worked out from their edits (`applyNoteEdits`). */
+export function noteCorrections(pitch: Float32Array, s: TuneSettings, notes: TakeNotes | undefined, frameSeconds = TUNE_HOP / TUNE_ANALYSIS_RATE): Float32Array {
+  return applyNoteEdits(pitch, corrections(pitch, s, frameSeconds), notes, snapOf(s), frameSeconds);
+}
+
 // ==== Moving the pitch ====
 
 /** The slice spacing where nothing is sung (10 ms): there's no cycle to follow, and nothing moves there. */
@@ -403,32 +422,32 @@ function* part<T>(work: Generator<number, T>, from: number, to: number): Generat
 }
 
 /**
- * A take tuned: its pitch followed in `low` (at `lowRate`, the channels mixed into one) and moved in
- * each of `full`'s channels (at `rate`), the same recording read at two rates. Every channel is moved
- * the same way at the same moments, since where `shiftPitch` lays each slice depends only on the pitch,
- * so a stereo recording keeps its left and right. Yields how far along it is.
+ * A take tuned: its pitch, already followed in the recording read at `lowRate` (`trackPitch`), moved in
+ * each of `full`'s channels (at `rate`), with any notes changed by hand (`noteCorrections`). Every channel is moved the same way at the same moments, since where
+ * `shiftPitch` lays each slice depends only on the pitch, so a stereo recording keeps its left and
+ * right. Yields how far along it is.
  */
-export function* tuneSamples(low: Float32Array, lowRate: number, full: readonly Float32Array[], rate: number, s: TuneSettings): Generator<number, Float32Array[]> {
-  const pitch = yield* part(trackPitch(low, lowRate), 0, 0.5);
+export function* tuneWithPitch(pitch: Float32Array, lowRate: number, full: readonly Float32Array[], rate: number, s: TuneSettings, notes?: TakeNotes): Generator<number, Float32Array[]> {
   const frameSeconds = TUNE_HOP / lowRate;
-  const shift = corrections(pitch, s, frameSeconds);
-  const share = 0.5 / Math.max(1, full.length);
+  const shift = noteCorrections(pitch, s, notes, frameSeconds);
+  const share = 1 / Math.max(1, full.length);
   const out: Float32Array[] = [];
-  for (const [i, channel] of full.entries()) out.push(yield* part(shiftPitch(channel, rate, pitch, shift, frameSeconds), 0.5 + share * i, 0.5 + share * (i + 1)));
+  for (const [i, channel] of full.entries()) out.push(yield* part(shiftPitch(channel, rate, pitch, shift, frameSeconds), share * i, share * (i + 1)));
   return out;
 }
 
 // ==== A tuned track ====
 
-/** Raised when what `tuneSamples` makes changes, so every tuned file is made again. */
+/** Raised when what `tuneWithPitch` makes changes, so every tuned file is made again. */
 const TUNE_VERSION = 1;
 
 /**
  * What a tuned copy is made from, as a file name: the same recording pulled to the same notes the same
- * way makes the same key. A key and its relative minor have the same notes, so they share a file.
+ * way, with the same notes changed by hand, makes the same key. A key and its relative minor have the
+ * same notes, so they share a file.
  */
-export function tuneKey(take: Pick<Take, 'file'>, s: TuneSettings): string {
-  const text = `v${TUNE_VERSION};${take.file};${[...scaleNotes(s.tonic, s.scale)].sort((a, b) => a - b).join('.')};${step(s.speed)};${step(s.amount)}`;
+export function tuneKey(take: Pick<Take, 'file'>, s: TuneSettings, notes?: TakeNotes): string {
+  const text = `v${TUNE_VERSION};${take.file};${[...scaleNotes(s.tonic, s.scale)].sort((a, b) => a - b).join('.')};${step(s.speed)};${step(s.amount)}${notesKeyPart(notes)}`;
   return hash(text, 0x811c9dc5) + hash(text, 0x01000193);
 }
 
@@ -453,7 +472,7 @@ export function tuneWork(song: Pick<Song, 'takes'>, track: Track): { take: Take;
   return ids.flatMap((id) => {
     const take = song.takes.find((t) => t.id === id);
     const file = take && !take.drums ? cleanedSource(track, take) : null;
-    return take && file ? [{ take, file, key: tuneKey({ file }, track.tune!) }] : [];
+    return take && file ? [{ take, file, key: tuneKey({ file }, track.tune!, track.tune!.notes?.[id]) }] : [];
   });
 }
 
@@ -490,7 +509,8 @@ export function stillTuning(song: Pick<Song, 'takes' | 'tracks'>, trackIds?: rea
 export function tunedVersionStart(song: Pick<Song, 'key' | 'tracks'>, take: Pick<Take, 'id'>): TuneSettings {
   const tuned = song.tracks.find((t) => t.tune && t.clips.some((c) => c.takeId === take.id));
   if (!tuned?.tune) return tuneStart(song.key);
-  const { on: _on, ...settings } = tuned.tune;
+  // Notes changed by hand belong to the track's own takes, not to a version made of one.
+  const { on: _on, notes: _notes, showNotes: _show, ...settings } = tuned.tune;
   return settings;
 }
 
@@ -520,6 +540,8 @@ export function parseTune(raw: unknown): TrackTune | null {
     strength: stepOf(r.strength, start.strength),
     speed: stepOf(r.speed, start.speed),
     amount: stepOf(r.amount, start.amount),
+    ...(parseTakeNotes(r.notes) ? { notes: parseTakeNotes(r.notes)! } : {}),
+    ...(r.showNotes === true ? { showNotes: true } : {}),
   };
 }
 

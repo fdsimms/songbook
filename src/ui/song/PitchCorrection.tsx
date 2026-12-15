@@ -1,11 +1,10 @@
 import { TUNE_ABOUT } from '../../core/trackPanel';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 import {
   AMOUNT_LABELS,
   SPEED_LABELS,
   STRENGTH_LABELS,
-  TOP_STEP,
   TUNE_KEYS,
   TUNE_SCALES,
   TUNE_SCALE_LABEL,
@@ -15,12 +14,16 @@ import {
   withDetailed,
   withStrength,
 } from '../../core/tune';
-import type { Track, TrackTune, TuneSettings } from '../../core/types';
+import type { Song, Track, TrackTune, TuneSettings } from '../../core/types';
+import type { Storage } from '../../state/storage';
+import type { Change } from '../../state/useSong';
 import { tuneUnavailable } from '../../state/tune';
 import { useTuneStatus } from '../../state/useTune';
-import { Body, Chips, Segmented, Slider } from '../kit';
-import { size, space, tabular, useColors, weight } from '../theme';
-import { Effect } from './EffectParts';
+import { Body, Button, Chips, Segmented } from '../kit';
+import { space, useColors } from '../theme';
+import { Effect, StepLevel, SubLabel, Toggle } from './EffectParts';
+import { NotesEditor } from './NotesEditor';
+import type { PluginPlayback } from './Plugins';
 
 /**
  * Pitch correction's settings (src/core/tune.ts): the notes to pull to, as a key and a scale, and how
@@ -69,18 +72,40 @@ export function TuneControls({ settings: s, songKey, onChange }: { settings: Tun
   );
 }
 
-/** Pitch correction as the first of a track's effects: its switch, its settings while on, and how the tuning is going. */
-export function TrackPitchCorrection({ track, songKey, onChange }: { track: Track; songKey: string; onChange: (tune: TrackTune) => void }) {
+/** Pitch correction as the first of a track's effects: its switch, its settings while on, its notes, and how the tuning is going. */
+export function TrackPitchCorrection({
+  song,
+  track,
+  storage,
+  change,
+  playback,
+  playing,
+  onChange,
+}: {
+  song: Song;
+  track: Track;
+  storage: Storage | null;
+  change: Change;
+  playback: PluginPlayback;
+  playing: boolean;
+  onChange: (tune: TrackTune) => void;
+}) {
   const c = useColors();
-  const tune = tuneOf(track, songKey);
+  const tune = tuneOf(track, song.key);
   const status = useTuneStatus(track.id);
   const unavailable = tuneUnavailable();
+  const [editing, setEditing] = useState(false);
   return (
     <Effect title="Pitch correction" about={TUNE_ABOUT} on={tune.on} onToggle={(on) => onChange({ ...tune, on })}>
-      <TuneControls settings={tune} songKey={songKey} onChange={(s) => onChange({ ...s, on: tune.on })} />
+      <TuneControls settings={tune} songKey={song.key} onChange={(s) => onChange({ ...tune, ...s, on: tune.on })} />
       <Body soft>
         Everything on {track.name} is tuned, new recordings too. It's made again in the background when you change these. Turn it off to hear it as sung.
       </Body>
+      <View style={{ gap: space.sm }}>
+        <Button title="Edit notes" icon="pianokeys" onPress={() => setEditing(true)} style={{ alignSelf: 'flex-start' }} />
+        <Body soft>Move a note to another, take out its drift or change its vibrato, one note at a time.</Body>
+      </View>
+      <Toggle title="Show notes on the Tracks tab" about="A row of notes under the track. Tap a note to edit it." on={tune.showNotes === true} onToggle={(showNotes) => onChange({ ...tune, showNotes })} />
       {unavailable ? (
         <Body soft>{unavailable}</Body>
       ) : status?.making ? (
@@ -93,43 +118,7 @@ export function TrackPitchCorrection({ track, songKey, onChange }: { track: Trac
           Couldn't tune {track.name}. {status.failed}
         </Body>
       ) : null}
+      <NotesEditor open={editing} onClose={() => setEditing(false)} song={song} track={track} storage={storage} change={change} playback={playback} playing={playing} />
     </Effect>
   );
-}
-
-/** A slider with five stops, each named, that moves smoothly and settles on the nearest stop when let go. */
-function StepLevel({ label, names, value, low, high, onPick }: { label: string; names: string[]; value: number; low: string; high: string; onPick: (v: number) => void }) {
-  const c = useColors();
-  const [v, setV] = useState(value);
-  useEffect(() => setV(value), [value]);
-  const at = Math.min(TOP_STEP, Math.max(0, Math.round(v)));
-  return (
-    <View style={{ gap: space.xs }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <SubLabel>{label}</SubLabel>
-        <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{names[at]}</Text>
-      </View>
-      <Slider
-        label={label}
-        value={v}
-        min={0}
-        max={TOP_STEP}
-        onChange={setV}
-        onDone={(x) => {
-          const stop = Math.round(x);
-          setV(stop);
-          onPick(stop);
-        }}
-      />
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small }}>{low}</Text>
-        <Text style={{ color: c.inkSoft, fontSize: size.small }}>{high}</Text>
-      </View>
-    </View>
-  );
-}
-
-function SubLabel({ children }: { children: string }) {
-  const c = useColors();
-  return <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{children}</Text>;
 }

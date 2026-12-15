@@ -130,6 +130,11 @@ synth.
   first effect on a track, and everything on it, new recordings too, is tuned in the background and
   played tuned, in Share mix and Merge tracks as well (stems "As recorded" leave it out). Or make a
   tuned version of one take, as a new take, from the Takes tab. A stereo recording stays stereo.
+- **Editing notes**: Edit notes, under a track's pitch correction, shows each take on it as notes on
+  rows of pitches, with the line each note will be heard at. Tap one to move it up or down the key,
+  take out its drift, change its vibrato, split it in two or join it back, or reset it. Show notes
+  on the Tracks tab puts a row of the track's notes under it, in time with the others; tap it to
+  edit the note there.
 - **Plugins**: put a track through effect plugins from other apps (Audio Units, the kind GarageBand
   lists), such as an amp sim for a guitar recorded clean from an interface. A new one plays after the
   plugins already there and before the track's own EQ and the rest, and the Order list moves it.
