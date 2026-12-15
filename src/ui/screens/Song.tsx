@@ -60,7 +60,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     return flush();
   }, [flush]);
   useDiscardUntouched(id, storage, settled, refresh);
-  useDrums(song, change, storage, transport.mode !== 'stopped');
+  useDrums(song, change, storage, transport.mode === 'recording');
   useClean(song, change, storage, transport.mode !== 'stopped');
   useTune(song, change, storage, transport.mode !== 'stopped');
   usePluginFiles(song, storage);

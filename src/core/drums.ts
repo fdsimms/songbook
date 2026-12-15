@@ -194,6 +194,33 @@ export function drumBars(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | '
   return bars;
 }
 
+/**
+ * The step of the grid the playhead is on, for the beat `key` (a section's id or `OTHER_BARS`): which
+ * step of the bar, and whether the bar plays the stretch's fill. Null when the playhead is outside the
+ * song's bars or in a bar that plays another beat. A swung step starts late, as `drumHits` places it.
+ */
+export function playingStep(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections'>, drums: Drums, key: string, position: number): { step: number; fill: boolean } | null {
+  const bars = drumBars(song);
+  const bar = barSeconds(song);
+  if (bar <= 0 || !(position >= 0)) return null;
+  const at = bars[Math.floor(position / bar + 1e-9)];
+  if (!at || at.beat !== key) return null;
+  const n = stepsPerBar(song);
+  const step = bar / n;
+  const swing = clampSwing(beatFor(drums, key).swing);
+  const into = position - at.start;
+  let s = n - 1;
+  while (s > 0 && into < s * step + (s % 2 === 1 ? swing * step : 0)) s--;
+  return { step: s, fill: at.last && !!beatFor(drums, key).fill };
+}
+
+/** How many seconds from song time `songTime` to the next step of the grid (0 when it is on one). */
+export function untilNextStep(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, songTime: number): number {
+  const step = barSeconds(song) / stepsPerBar(song);
+  if (!(step > 0)) return 0;
+  return Math.max(0, Math.ceil(songTime / step - 1e-9) * step - songTime);
+}
+
 /** A drum hit: `at` seconds into the song, `level` 1 or 2 (louder). */
 export interface DrumHit {
   at: number;
