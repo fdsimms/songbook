@@ -35,8 +35,9 @@ export function RecordingGroup() {
   const footerText = { color: c.inkSoft, fontSize: size.small, lineHeight: size.small * 1.4 };
   const inset = { paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.xs };
 
+  // Its own gap: Settings spaces its groups, but sees this one View, so the interface's group below would sit on this footer.
   return (
-    <>
+    <View style={{ gap: space.xl }}>
     <Group
       title="Recording"
       footer={
@@ -45,7 +46,9 @@ export function RecordingGroup() {
           <Text style={footerText}>
             {gainShown
               ? 'Set Input level so the meter stays out of the red on your loudest part.'
-              : "This microphone's level can't be set from the phone: sing softer or move back if the meter goes red."}
+              : inUse?.kind === 'usb'
+                ? "This interface's level can't be set from the phone. Set it on the interface so the meter stays out of the red on your loudest part."
+                : "This microphone's level can't be set from the phone: sing softer or move back if the meter goes red."}
           </Text>
         </>
       }
@@ -126,6 +129,6 @@ export function RecordingGroup() {
       ) : null}
     </Group>
       <InterfaceInputs input={inUse} />
-    </>
+    </View>
   );
 }

@@ -23,20 +23,20 @@ export interface SettingsEntry {
   control?: SettingControl;
 }
 
-const DELAY_KEYWORDS = ['delay', 'latency', 'late', 'early', 'line up', 'lining up', 'ms', 'milliseconds'];
+const DELAY_KEYWORDS = ['delay', 'latency', 'late', 'early', 'line up', 'lining up', 'ms', 'milliseconds', 'offset', 'compensation', 'round trip'];
 
 export const SETTINGS_INDEX: readonly SettingsEntry[] = [
   { id: 'theme', title: 'Light or dark', group: 'Appearance', keywords: ['dark mode', 'light mode', 'theme', 'night', 'automatic'], control: 'theme' },
   { id: 'font', title: 'Font and text size', group: 'Appearance', keywords: ['typeface', 'text', 'bigger', 'larger', 'smaller', 'handwriting'], route: '/font' },
   { id: 'icloud', title: 'Keep songs in iCloud Drive', group: 'Where songs are kept', keywords: ['icloud', 'sync', 'mac', 'files', 'finder', 'storage', 'backup', 'device'] },
-  { id: 'metronome', title: 'Click while playing and recording', group: 'Metronome', keywords: ['metronome', 'click', 'beat', 'tempo'], control: 'metronome' },
-  { id: 'countIn', title: 'Count-in before recording', group: 'Metronome', keywords: ['count in', 'countin', 'bars', 'click'] },
+  { id: 'metronome', title: 'Click while playing and recording', group: 'Metronome', keywords: ['metronome', 'click', 'click track', 'beat', 'tempo'], control: 'metronome' },
+  { id: 'countIn', title: 'Count-in before recording', group: 'Metronome', keywords: ['count in', 'countin', 'pre-roll', 'preroll', 'bars', 'click'] },
   { id: 'clickVolume', title: 'Click volume', group: 'Metronome', keywords: ['metronome', 'loud', 'quiet', 'louder', 'quieter'] },
   { id: 'microphone', title: 'Microphone', group: 'Recording', keywords: ['mic', 'input', 'usb', 'interface', 'headset'] },
   { id: 'stereo', title: 'Record in stereo', group: 'Recording', keywords: ['mono', 'room', 'instrument'] },
-  { id: 'rawInput', title: "Record without the phone's sound processing", group: 'Recording', keywords: ['processing', 'measurement mode', 'raw', 'studio'] },
+  { id: 'rawInput', title: "Record without the phone's sound processing", group: 'Recording', keywords: ['processing', 'voice processing', 'agc', 'measurement mode', 'raw', 'studio'] },
   { id: 'inputLevel', title: 'Input level', group: 'Recording', keywords: ['gain', 'microphone', 'mic', 'loud', 'quiet'] },
-  { id: 'monitor', title: 'Hear the microphone in headphones while recording', group: 'Hearing yourself', keywords: ['monitor', 'monitoring', 'hear yourself'], control: 'monitor' },
+  { id: 'monitor', title: 'Hear the microphone in headphones while recording', group: 'Hearing yourself', keywords: ['monitor', 'monitoring', 'input monitoring', 'direct monitoring', 'hear yourself'], control: 'monitor' },
   { id: 'output', title: 'Sound is going to', group: 'Lining up new recordings', keywords: ['output', 'speaker', 'headphones', ...DELAY_KEYWORDS] },
   { id: 'measure', title: 'Measure the recording delay', shown: 'Measure', group: 'Lining up new recordings', keywords: DELAY_KEYWORDS },
   { id: 'speaker', title: 'Speaker', group: 'Lining up new recordings', keywords: DELAY_KEYWORDS },
