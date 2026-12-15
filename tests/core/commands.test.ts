@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyOffer, songOffers, trackOffers, VOLUME_RANGE, type OfferSong } from '../../src/core/commands';
+import { AMOUNT_RANGE, applyOffer, NUDGE, nudgedEffects, PAN_RANGE, songOffers, trackOffers, VOLUME_RANGE, type OfferSong } from '../../src/core/commands';
+import { DEFAULT_EFFECTS, effectsOf } from '../../src/core/effects';
 import { addTrack, editSong, newSong, newTrack } from '../../src/core/song';
 import { TEMPO_RANGE } from '../../src/core/timeline';
 
@@ -101,7 +102,7 @@ describe('an offer and its undo', () => {
 });
 
 describe('trackOffers', () => {
-  const vocals = { id: 't1', name: 'Vocals', volume: 1 };
+  const vocals = { id: 't1', name: 'Vocals', volume: 1, pan: 0 };
 
   it('sets the picked track\'s volume in dB', () => {
     const [offer] = trackOffers('volume -6', vocals);
@@ -132,5 +133,84 @@ describe('trackOffers', () => {
     const changed = applyOffer(song, offer.changes!, now);
     expect(changed.tracks[0].volume).toBeCloseTo(0.501, 3);
     expect(applyOffer(changed, offer.undo!, now).tracks[0].volume).toBe(1);
+  });
+});
+
+describe("trackOffers for the picked track's effects and left and right", () => {
+  const now = new Date(2026, 11, 15, 12);
+  const vocals = { id: 't1', name: 'Vocals', volume: 1, pan: 0 };
+  const withComp = (on: boolean) => ({ ...newTrack('Vocals', now), id: 't1', effects: { ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on, amount: 0.45, threshold: -30 } } });
+
+  it('sets an amount, turning the effect on, and puts back only that effect', () => {
+    const track = withComp(false);
+    const song = addTrack(newSong('Porch Light', now), track, now);
+    const [offer] = trackOffers('comp 60', song.tracks[0]);
+    expect(offer).toMatchObject({ id: 'effect', title: 'Turn on Compression at 60%', subtitle: 'Now off', done: { title: 'Compression set to 60%', subtitle: 'It was off' } });
+    const changed = applyOffer(song, offer.changes!, now);
+    // A new Amount takes over where it starts, as moving the slider does.
+    expect(effectsOf(changed.tracks[0]).compression).toEqual({ on: true, amount: 0.6, attack: 'medium', release: 'medium' });
+    // Reverb turned on meanwhile stays on through the undo.
+    const meanwhile = applyOffer(changed, trackOffers('reverb on', changed.tracks[0])[0].changes!, now);
+    const undone = applyOffer(meanwhile, offer.undo!, now);
+    expect(effectsOf(undone.tracks[0]).compression.on).toBe(false);
+    expect(effectsOf(undone.tracks[0]).reverb.on).toBe(true);
+  });
+
+  it('says what it is now when the effect is on, and refuses the same amount', () => {
+    expect(trackOffers('compression 60%', withComp(true))[0]).toMatchObject({ title: 'Set Compression to 60%', subtitle: 'Now 45%' });
+    expect(trackOffers('compress 45', withComp(true))[0]).toMatchObject({ changes: null, title: 'Compression is already at 45%' });
+  });
+
+  it('turns an effect on or off by its name or other words', () => {
+    expect(trackOffers('delay on', withComp(false))[0]).toMatchObject({ title: 'Turn on Echo', subtitle: 'On Vocals' });
+    expect(trackOffers('de-esser on', withComp(false))[0].title).toBe('Turn on De-esser');
+    expect(trackOffers('compression on', withComp(true))[0]).toMatchObject({ changes: null, title: 'Compression is already on', subtitle: 'Type off to turn it off' });
+  });
+
+  it('refuses an amount off the slider, for an effect with no one amount, or one that follows its line', () => {
+    expect(trackOffers('reverb 140', withComp(false))[0]).toMatchObject({ changes: null, subtitle: AMOUNT_RANGE });
+    expect(trackOffers('eq 40', withComp(false))[0]).toMatchObject({ changes: null });
+    const lined = { ...withComp(false), effectLines: { reverb: { on: true, points: [{ at: 0, value: 0.5 }] } } };
+    expect(trackOffers('reverb 40', lined)[0]).toMatchObject({ changes: null, subtitle: 'Its amount follows its line on the Tracks tab.' });
+  });
+
+  it('turns the low cut off and on in the EQ, where it starts on', () => {
+    const [offer] = trackOffers('low cut off', withComp(false));
+    expect(offer).toMatchObject({ title: 'Turn off Cut low rumble', subtitle: 'In the EQ on Vocals' });
+    expect((offer.changes as { effects: { eq: { lowCut: boolean } } }).effects.eq.lowCut).toBe(false);
+    expect(trackOffers('low cut on', withComp(false))[0]).toMatchObject({ changes: null, title: 'Cut low rumble is already on' });
+  });
+
+  it('sets left and right', () => {
+    expect(trackOffers('pan left 20', vocals)[0]).toMatchObject({ title: 'Set Vocals to 20% left', subtitle: 'Now Center', changes: { track: 't1', pan: -0.2 } });
+    expect(trackOffers('pan 30% right', vocals)[0].changes).toEqual({ track: 't1', pan: 0.3 });
+    expect(trackOffers('pan center', { ...vocals, pan: 0.5 })[0].changes).toEqual({ track: 't1', pan: 0 });
+    expect(trackOffers('pan center', vocals)[0].changes).toBeNull();
+    expect(trackOffers('pan left 120', vocals)[0]).toMatchObject({ changes: null, subtitle: PAN_RANGE });
+    expect(trackOffers('pan', vocals)[0]).toMatchObject({ changes: null, subtitle: 'Type the side after it, e.g. pan left 20' });
+  });
+
+  it('leaves other words to the search', () => {
+    expect(trackOffers('compression', withComp(false))).toEqual([]);
+    expect(trackOffers('chorus idea', withComp(false))).toEqual([]);
+    expect(trackOffers('panning', vocals)).toEqual([]);
+  });
+});
+
+describe('nudgedEffects', () => {
+  const now = new Date(2026, 11, 15, 12);
+  const track = (on: boolean) => ({ ...newTrack('Vocals', now), effects: { ...DEFAULT_EFFECTS, reverb: { ...DEFAULT_EFFECTS.reverb, on, amount: 0.98 }, compression: { ...DEFAULT_EFFECTS.compression, on, threshold: -30 } } });
+
+  it('moves the amount and stops at the ends', () => {
+    expect(nudgedEffects(track(true), 'reverb', NUDGE)?.reverb.amount).toBe(1);
+    expect(nudgedEffects({ ...track(true), effects: { ...track(true).effects, reverb: { ...track(true).effects.reverb, amount: 1 } } }, 'reverb', NUDGE)).toBeNull();
+    // Compression's Amount takes back where it starts, as its slider does.
+    expect(nudgedEffects(track(true), 'compression', -NUDGE)?.compression).toEqual({ on: true, amount: 0.45, attack: 'medium', release: 'medium' });
+  });
+
+  it("doesn't move an effect that's off, has no one amount, or follows its line", () => {
+    expect(nudgedEffects(track(false), 'reverb', NUDGE)).toBeNull();
+    expect(nudgedEffects(track(true), 'eq', NUDGE)).toBeNull();
+    expect(nudgedEffects({ ...track(true), effectLines: { reverb: { on: true, points: [{ at: 0, value: 0.5 }] } } }, 'reverb', -NUDGE)).toBeNull();
   });
 });

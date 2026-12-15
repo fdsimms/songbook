@@ -70,6 +70,9 @@ import { lanesOf } from '../../core/comp';
 import type { Change } from '../../state/useSong';
 import type { LayersTarget } from '../../core/songSearch';
 import { useLayersFocus, useTrackCommands } from './TrackCommands';
+import { EffectPanel } from './EffectPanel';
+import type { EffectStep } from '../../core/effectOrder';
+import { reopenSpotlight } from '../Spotlight';
 
 /**
  * When a clip or one of its edges was last let go of. In a browser, letting go after a drag also
@@ -86,6 +89,8 @@ type Selection =
   /** Several clips picked with Select, to copy, delete or move together (src/core/clipGroup.ts). */
   | { kind: 'clips'; ids: string[] }
   | { kind: 'track'; id: string }
+  /** One of a track's effects alone (EffectPanel.tsx), as Spotlight opens it. */
+  | { kind: 'effect'; track: string; effect: EffectStep }
   | { kind: 'section'; id: string }
   | { kind: 'merge'; id: string }
   | { kind: 'songReverb' }
@@ -96,6 +101,12 @@ type Selection =
   | { kind: 'mixCheck' }
   | { kind: 'bars' }
   | null;
+
+/** A track's name tapped: its panel, or shut again; with one effect open alone, that effect on the tapped track instead. */
+function pickTrack(selection: Selection, id: string): Selection {
+  if (selection?.kind === 'effect') return selection.track === id ? null : { ...selection, track: id };
+  return selection?.kind === 'track' && selection.id === id ? null : { kind: 'track', id };
+}
 
 /** The track names' column on a phone at the default text size; it grows with the text (`useTextScale`), so a name fits as it does there. */
 const HEADER_W = 168;
@@ -329,6 +340,8 @@ export function LayersPane({
   // Putting a clip's panel away leaves the clip picked, as its Settings opened it; any other panel goes with what it's for.
   const closePanel = () => (selection?.kind === 'clip' && !inspector ? setClipPanel(false) : setSelection(null));
   const selectedTrack = selection?.kind === 'track' ? song.tracks.find((t) => t.id === selection.id) ?? null : null;
+  // One effect opened alone (EffectPanel.tsx): its track is the picked one, for Spotlight and the lane's highlight.
+  const effectTrack = selection?.kind === 'effect' ? song.tracks.find((t) => t.id === selection.track) ?? null : null;
   // A selected clip's panel has two levels, the clip's own controls and its track's (ClipTrackScope.tsx).
   const clipTrack = selectedClip ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selectedClip.id)) ?? null : null;
   const [scope, setScope] = useState<PanelScope>('clip');
@@ -352,7 +365,7 @@ export function LayersPane({
     }, 100);
     return () => clearTimeout(timer);
   }, [focus?.n]);
-  useTrackCommands({ song, track: selectedTrack, change, armed, setArmed, onMerge: (t) => setSelection({ kind: 'merge', id: t.id }), onDone: () => setSelection(null), active: useIsFocused(), running });
+  useTrackCommands({ song, track: selectedTrack ?? effectTrack, change, armed, setArmed, onMerge: (t) => setSelection({ kind: 'merge', id: t.id }), onDone: () => setSelection(null), active: useIsFocused(), running });
 
   // Zooms around the playhead while it's in view, otherwise around the middle, so what you were looking at stays put.
   function zoomBy(factor: number) {
@@ -573,14 +586,14 @@ export function LayersPane({
 
   // The Keys track played on the keyboard along the bottom (PlayKeys.tsx), in place of its panel except in a roomy window's inspector.
   const keysTrack = showTrack?.notes && keysOpen === showTrack.id ? showTrack : null;
-  const hasPanel = selection ? (selection.kind === 'clip' ? !!selectedClip && clipPanelShown : selection.kind === 'clips' ? false : selection.kind === 'track' ? !!selectedTrack : selection.kind === 'section' ? !!selectedSection && sectionPanel : true) : false;
+  const hasPanel = selection ? (selection.kind === 'clip' ? !!selectedClip && clipPanelShown : selection.kind === 'clips' ? false : selection.kind === 'track' ? !!selectedTrack : selection.kind === 'effect' ? !!effectTrack : selection.kind === 'section' ? !!selectedSection && sectionPanel : true) : false;
   // With a panel open the timeline is shorter, so the selected clip's, track's or mix row's lane scrolls up to the top of it.
   const rowsTop = useRef(0);
-  const selectedKey = selection ? `${selection.kind}:${'id' in selection ? selection.id : ''}` : '';
+  const selectedKey = selection ? `${selection.kind}:${'id' in selection ? selection.id : selection.kind === 'effect' ? `${selection.track}:${selection.effect}` : ''}` : '';
   useEffect(() => {
     if (!selection || selection.kind === 'section' || selection.kind === 'merge') return;
     const mixRow = ['songReverb', 'songEcho', 'wholeMix', 'compare', 'mixVersions', 'mixCheck'].indexOf(selection.kind);
-    const trackId = selection.kind === 'clip' ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selection.id))?.id : selection.kind === 'track' ? selection.id : null;
+    const trackId = selection.kind === 'clip' ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selection.id))?.id : selection.kind === 'track' ? selection.id : selection.kind === 'effect' ? selection.track : null;
     const lane = mixRow >= 0 ? lanes.length + mixRow * (SONG_REVERB_H / ROW_H) : lanes.findIndex((l) => l.track?.id === trackId);
     if (lane < 0) return;
     page.current?.scrollTo({ y: Math.max(0, rowsTop.current + RULER_H + SECTION_H + lane * ROW_H - ROW_H / 2), animated: true });
@@ -600,7 +613,9 @@ export function LayersPane({
   // The panel for what's selected, kept under the timeline in `PanelDock` so the timeline stays in view.
   const panel = (
     <>
-          {selectedClip && !showTrack ? (
+          {selection?.kind === 'effect' && effectTrack ? (
+            <EffectPanel song={song} track={effectTrack} effect={selection.effect} storage={storage} change={change} playing={songPlaying} onDone={() => setSelection(null)} onOpenTrack={() => setSelection({ kind: 'track', id: effectTrack.id })} onSearch={reopenSpotlight} />
+          ) : selectedClip && !showTrack ? (
             <ClipPanel song={song} track={clipTrack} scopeSwitch={scopeSwitch} storage={storage} clip={selectedClip} change={change} position={transport.position} onDone={closePanel} disabled={running} />
           ) : showTrack ? (
             <View style={{ gap: space.md }}>
@@ -859,10 +874,10 @@ export function LayersPane({
                   lanesOpen={lanesOpen === track.id}
                   onLanes={() => setLanesOpen(lanesOpen === track.id ? null : track.id)}
                   color={colorOf(track, index)}
-                  selected={selection?.kind === 'track' && selection.id === track.id}
+                  selected={(selection?.kind === 'track' && selection.id === track.id) || effectTrack?.id === track.id}
                   armed={armed === track.id}
                   disabled={recording}
-                  onSelect={() => setSelection(selection?.kind === 'track' && selection.id === track.id ? null : { kind: 'track', id: track.id })}
+                  onSelect={() => setSelection(pickTrack(selection, track.id))}
                   onEffects={() => {
                     setSelection({ kind: 'track', id: track.id });
                     void updateSettings({ trackPanel: 'everything' });

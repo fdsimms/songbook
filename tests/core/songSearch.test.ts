@@ -24,16 +24,16 @@ function porchLight(): Song {
   };
 }
 
-const ids = (query: string, song = porchLight(), limit?: number) => songParts(query, song, limit).map((p) => p.id);
+const ids = (query: string, song = porchLight(), limit?: number) => songParts(query, song, null, limit).map((p) => p.id);
 
 describe('songParts', () => {
   it('finds a section first, with where it is in the song', () => {
-    const [first] = songParts('chorus', porchLight());
+    const [first] = songParts('chorus', porchLight(), null);
     expect(first).toEqual({ id: 'section:c1', kind: 'section', title: 'Chorus', subtitle: '0:32 to 1:04', target: { tab: 'layers', open: { kind: 'section', id: 'c1' } } });
   });
 
-  it('then the tracks, the takes newest first and what to work on, a take\'s note below its name', () => {
-    expect(ids('chorus', porchLight(), 10)).toEqual(['section:c1', 'track:harm', 'take:t3', 'take:t1', 'workOn:w1', 'take:t2']);
+  it('then the tracks, the takes newest first and what to work on, a take\'s note below its name, and last the Chorus effect on each track', () => {
+    expect(ids('chorus', porchLight(), 10)).toEqual(['section:c1', 'track:harm', 'take:t3', 'take:t1', 'workOn:w1', 'take:t2', 'control:vox:chorus', 'control:harm:chorus']);
   });
 
   it('leaves out what was fixed', () => {
@@ -45,8 +45,8 @@ describe('songParts', () => {
   });
 
   it('opens a take on Takes and a track on the Tracks tab', () => {
-    expect(songParts('vocals', porchLight())[0].target).toEqual({ tab: 'layers', open: { kind: 'track', id: 'vox' } });
-    expect(songParts('run-through', porchLight())[0].target).toEqual({ tab: 'takes', take: 't2' });
+    expect(songParts('vocals', porchLight(), null)[0].target).toEqual({ tab: 'layers', open: { kind: 'track', id: 'vox' } });
+    expect(songParts('run-through', porchLight(), null)[0].target).toEqual({ tab: 'takes', take: 't2' });
   });
 
   it('finds the song\'s panels by their other words', () => {
@@ -54,10 +54,21 @@ describe('songParts', () => {
     expect(ids('bpm')).toEqual(['panel:details']);
     // The lyrics font is on the Lyrics tab, not in Song details.
     expect(ids('font')).toEqual(['panel:lyricsFont']);
-    expect(songParts('reverb', porchLight())[0].target).toEqual({ tab: 'layers', open: { kind: 'songReverb' } });
+    expect(songParts('reverb', porchLight(), null)[0].target).toEqual({ tab: 'layers', open: { kind: 'songReverb' } });
   });
 
   it('waits for two letters', () => {
     expect(ids('c')).toEqual([]);
+  });
+});
+
+describe("songParts and a track's effects", () => {
+  it('puts the picked track\'s effect first, under its name, opening that effect alone', () => {
+    const [first] = songParts('compress', porchLight(), 'vox');
+    expect(first).toEqual({ id: 'control:vox:compression', kind: 'control', title: 'Compression', subtitle: 'Off', target: { tab: 'layers', open: { kind: 'effect', track: 'vox', effect: 'compression' } }, context: 'Vocals' });
+  });
+
+  it('opens the whole mix for Glue', () => {
+    expect(songParts('glue', porchLight(), null)[0].target).toEqual({ tab: 'layers', open: { kind: 'wholeMix' } });
   });
 });

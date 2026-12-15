@@ -243,6 +243,7 @@ export function Songs() {
     router.push({ pathname: '/song/[id]', params: { id } });
   };
   const openHit = (a: Act) => {
+    if ('query' in a) return setQuery(a.query);
     remember(query);
     Keyboard.dismiss();
     if ('href' in a) router.push(a.href);
