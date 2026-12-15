@@ -5,7 +5,10 @@ import {
   DEFAULT_EFFECTS,
   FILTER_HIGHEST,
   FILTER_LOWEST,
+  compressionSettings,
   echoTime,
+  makeupLabel,
+  thresholdLabel,
   echoTimeLabel,
   effectsTail,
   filterFrequency,
@@ -225,6 +228,39 @@ describe('nativeEffects', () => {
     expect(at(0.2).compThreshold).toBeGreaterThan(at(0.8).compThreshold);
     expect(at(0.2).compHeadroom).toBeGreaterThan(at(0.8).compHeadroom);
     expect(at(0.2).compGain).toBeLessThan(at(0.8).compGain);
+  });
+});
+
+describe('compression settings', () => {
+  const comp = (changes: object) => ({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true, ...changes } });
+
+  it('are set together by Amount until the owner sets them', () => {
+    expect(compressionSettings({ amount: 0.5 })).toEqual({ threshold: -18, headroom: 8, makeup: 7.2, autoMakeup: 7.2 });
+    expect(nativeEffects(comp({ amount: 0.5 }), null, 4)).toMatchObject({ compThreshold: -18, compHeadroom: 8, compGain: 7.2 });
+  });
+
+  it('use a threshold the owner set, with automatic makeup following it', () => {
+    const n = nativeEffects(comp({ amount: 0.5, threshold: -30 }), null, 4);
+    expect(n).toMatchObject({ compThreshold: -30, compHeadroom: 8, compGain: 12 });
+  });
+
+  it('use a makeup gain the owner set over the automatic one', () => {
+    expect(nativeEffects(comp({ makeup: 3 }), null, 4).compGain).toBe(3);
+    expect(nativeEffects(comp({ threshold: -10, makeup: 0 }), null, 4)).toMatchObject({ compThreshold: -10, compGain: 0 });
+  });
+
+  it('are read from a song file only when they are numbers, held to their range', () => {
+    expect(parseEffects({ compression: { threshold: -90, makeup: 99 } }).compression).toMatchObject({ threshold: -40, makeup: 24 });
+    const none = parseEffects({ compression: { threshold: 'low', makeup: null } }).compression;
+    expect('threshold' in none).toBe(false);
+    expect('makeup' in none).toBe(false);
+    expect(parseEffects({}).compression).toEqual(DEFAULT_EFFECTS.compression);
+  });
+
+  it('are named in dB', () => {
+    expect(thresholdLabel(-18.4)).toBe('−18 dB');
+    expect(makeupLabel(7.2, false)).toBe('+7.2 dB');
+    expect(makeupLabel(7.2, true)).toBe('Automatic (+7.2 dB)');
   });
 });
 

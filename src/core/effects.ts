@@ -122,6 +122,36 @@ export const RELEASE_LABEL: Record<CompressionRelease, string> = { short: 'Short
 const ATTACK_TIME: Record<CompressionAttack, number> = { fast: 0.001, medium: 0.005, slow: 0.03 };
 const RELEASE_TIME: Record<CompressionRelease, number> = { short: 0.06, medium: 0.15, long: 0.5 };
 
+/** Where compression can be told to start turning down, in dB under full scale. */
+export const COMP_THRESHOLD_LOWEST = -40;
+export const COMP_THRESHOLD_HIGHEST = 0;
+/** The most makeup gain can turn the track back up by, in dB. */
+export const COMP_MAKEUP_MOST = 24;
+
+/**
+ * What a compression's Amount sets together: the threshold, the headroom (how far over it the unit is
+ * given to work, which keeps a gentle amount gentle), and the makeup gain that turns the track back up
+ * by 40% of the threshold's depth so it doesn't come out quieter. A `threshold` or `makeup` the owner
+ * set replaces its part; automatic makeup follows whichever threshold is in use.
+ */
+export function compressionSettings(c: Pick<TrackEffects['compression'], 'amount' | 'threshold' | 'makeup'>): { threshold: number; headroom: number; makeup: number; autoMakeup: number } {
+  const squeeze = Math.min(1, Math.max(0, c.amount));
+  const threshold = c.threshold ?? -6 - 24 * squeeze;
+  const autoMakeup = Math.round(-threshold * 0.4 * 10) / 10;
+  return { threshold, headroom: 12 - 8 * squeeze, makeup: c.makeup ?? autoMakeup, autoMakeup };
+}
+
+/** "−18 dB". */
+export function thresholdLabel(db: number): string {
+  return `−${Math.abs(Math.round(db))} dB`;
+}
+
+/** "+7 dB" for makeup gain, "Automatic (+7 dB)" while it follows the threshold. */
+export function makeupLabel(db: number, automatic: boolean): string {
+  const text = `+${Math.round(db * 10) / 10} dB`;
+  return automatic ? `Automatic (${text})` : text;
+}
+
 /** The gate's level can be set between these, in dB under full scale. */
 export const GATE_LOWEST = -70;
 export const GATE_HIGHEST = -20;
@@ -194,6 +224,9 @@ export function parseEffects(raw: unknown): TrackEffects {
       amount: unit(comp.amount, d.compression.amount),
       attack: oneOf(comp.attack, COMPRESSION_ATTACKS, d.compression.attack),
       release: oneOf(comp.release, COMPRESSION_RELEASES, d.compression.release),
+      // Absent until the owner sets them: Amount decides until then.
+      ...(typeof comp.threshold === 'number' && Number.isFinite(comp.threshold) ? { threshold: within(comp.threshold, COMP_THRESHOLD_LOWEST, COMP_THRESHOLD_HIGHEST, 0) } : {}),
+      ...(typeof comp.makeup === 'number' && Number.isFinite(comp.makeup) ? { makeup: within(comp.makeup, 0, COMP_MAKEUP_MOST, 0) } : {}),
     },
     deEsser: { on: flag(deEsser.on, false), amount: unit(deEsser.amount, d.deEsser.amount), at: oneOf<DeEssAt>(deEsser.at, DE_ESS_AT, d.deEsser.at) },
     gate: { on: flag(gate.on, false), below: within(gate.below, GATE_LOWEST, GATE_HIGHEST, d.gate.below) },
@@ -363,8 +396,7 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
   const e = effects ?? DEFAULT_EFFECTS;
   // Compression: a gentle amount squeezes only the loudest moments a little; a strong one evens out
   // much more and lifts the result back up so it doesn't come out quieter.
-  const squeeze = e.compression.amount;
-  const threshold = -6 - 24 * squeeze;
+  const comp = compressionSettings(e.compression);
   const shape = reverbShape(e.reverb);
   const deEss = deEssSettings(e.deEsser.amount, e.deEsser.at);
   return {
@@ -381,9 +413,9 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
     echoLowPass: 6000,
     ...nativeEq(e.eq),
     compOn: e.compression.on,
-    compThreshold: threshold,
-    compHeadroom: 12 - 8 * squeeze,
-    compGain: Math.round(-threshold * 0.4 * 10) / 10,
+    compThreshold: comp.threshold,
+    compHeadroom: comp.headroom,
+    compGain: comp.makeup,
     compAttack: ATTACK_TIME[e.compression.attack],
     compRelease: RELEASE_TIME[e.compression.release],
     deEssOn: e.deEsser.on,

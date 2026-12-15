@@ -467,6 +467,18 @@ final class TrackChain {
   private var sweepHigh: Double = 1300
   private var sweepLow: Double = 150
 
+  /// How far the compressor is turning the track down right now, in dB: Apple's dynamics processor reports it
+  /// as its read-only parameter 1000 (`kDynamicsProcessorParam_CompressionAmount`, AudioUnitParameters.h). Nil while
+  /// compression is off. Unconfirmed without a device: that the parameter reads while the unit is wired in and bypassed
+  /// off, and whether it is positive or negative (src/core/meters.ts `turnedDown` drops the sign). If the meter
+  /// never moves, this is why.
+  var compressionAmount: Double? {
+    guard !compressor.bypass else { return nil }
+    var value = AudioUnitParameterValue(0)
+    let status = AudioUnitGetParameter(compressor.audioUnit, 1000, kAudioUnitScope_Global, 0, &value)
+    return status == noErr ? Double(value) : nil
+  }
+
   /// Whether the filter is sweeping, so the transport has to move it as the timeline moves.
   var sweeping: Bool { !filter.bypass && sweepPeriod > 0 && sweepLow < sweepHigh }
   /// Whether the track's volume follows a line, so the transport has to move it as the timeline moves.
@@ -2131,6 +2143,9 @@ public class SongAudioModule: Module {
     var levels: [String: Double] = [:]
     for id in Array(meterLevels.keys) { levels[id] = meterLevels[id]!.report() }
     let mix = mixMeter.report()
+    // How far each track's compression is turning it down (`TrackChain.compressionAmount`), for those that have it on.
+    var reduction: [String: Double] = [:]
+    for id in levels.keys { if let amount = chains[id]?.compressionAmount { reduction[id] = amount } }
     // A window every other report (about 10 a second), once a whole one has come in.
     var spectrum: [Float]? = nil
     if spectrumTarget != nil, spectrumSamples.count >= Self.spectrumWindow, !sentSpectrumLast {
@@ -2140,7 +2155,7 @@ public class SongAudioModule: Module {
     sentSpectrumLast = spectrum != nil
     let rate = spectrumRate
     meterLock.unlock()
-    sendEvent("onMeters", ["levels": levels, "mix": mix])
+    sendEvent("onMeters", ["levels": levels, "reduction": reduction, "mix": mix])
     if let samples = spectrum { sendEvent("onSpectrum", ["samples": samples.map { Double($0) }, "rate": rate]) }
   }
 

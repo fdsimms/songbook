@@ -48,3 +48,28 @@ export function nextMeter(prev: MeterState, level: number, now: number): MeterSt
 export function meterOver(m: MeterState, now: number): boolean {
   return m.overAt !== null && now - m.overAt <= OVER_HOLD;
 }
+
+/**
+ * How far compression is turning a track down, in dB, from what the engine reads off Apple's dynamics
+ * processor (its read-only compression amount, modules/song-audio `TrackChain.compressionAmount`).
+ * Whether the unit reports the turn-down as a positive or a negative number is not confirmed without
+ * a device, so the sign is dropped: the amount turned down is the size of the number. Held to the
+ * range the unit reports, 0 to 40 dB, and to a tenth of a dB.
+ */
+export function turnedDown(raw: number): number {
+  if (!Number.isFinite(raw)) return 0;
+  return Math.round(Math.min(40, Math.abs(raw)) * 10) / 10;
+}
+
+/** The turn-down at the end of the compression meter's bar, in dB. */
+export const REDUCTION_FULL = 20;
+
+/** How far along the compression meter's bar `db` of turn-down is, 0 to 1. */
+export function reductionFill(db: number): number {
+  return Math.min(1, Math.max(0, db) / REDUCTION_FULL);
+}
+
+/** What the compression meter says: under half a dB is "Not turning anything down", else the whole dB ("Turning down 4 dB"). */
+export function reductionLabel(db: number): string {
+  return db < 0.5 ? 'Not turning anything down' : `Turning down ${Math.round(db)} dB`;
+}

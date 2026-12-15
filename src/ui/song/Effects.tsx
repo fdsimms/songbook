@@ -4,6 +4,9 @@ import {
   ATTACK_LABEL,
   COMPRESSION_ATTACKS,
   COMPRESSION_RELEASES,
+  COMP_MAKEUP_MOST,
+  COMP_THRESHOLD_HIGHEST,
+  COMP_THRESHOLD_LOWEST,
   DISTORTION_KINDS,
   DISTORTION_LABEL,
   ECHO_BEATS,
@@ -20,11 +23,14 @@ import {
   effectsOf,
   filterFrequency,
   frequencyLabel,
+  compressionSettings,
   gateLabel,
+  makeupLabel,
   reverbLengthLabel,
   reverbToneLabel,
   reverbWaitLabel,
   sweepLabel,
+  thresholdLabel,
   withReverbKind,
 } from '../../core/effects';
 import { DE_ESS_AT, DE_ESS_HINT } from '../../core/deess';
@@ -37,6 +43,7 @@ import { WidthPicture } from './WidthPicture';
 import { Effect, Fold, Level, SubLabel, percent, strength } from './EffectParts';
 import { EFFECT_ABOUT } from '../../core/trackPanel';
 import { EqControls } from './EqPanel';
+import { CompressionMeter } from './CompressionMeter';
 import type { SpectrumSource } from '../../state/spectrum';
 
 /**
@@ -69,6 +76,7 @@ export function TrackEffectsEditor({
   const follows = (kind: EffectLineKind) => lineIsOn(track, kind);
   const shownOr = (kind: EffectLineKind, shown: (v: number) => string) => (v: number) => (follows(kind) ? 'Follows the line' : shown(v));
   const [fine, setFine] = useState(false);
+  const comp = compressionSettings(e.compression);
   if (part === 'main')
     return (
       <View style={{ gap: space.md }}>
@@ -101,9 +109,34 @@ export function TrackEffectsEditor({
       </Effect>
 
       <Effect title="Compression" about={EFFECT_ABOUT.compression} help="compression" on={e.compression.on} onToggle={(on) => set('compression', { on })}>
-        <Level label="Amount" value={e.compression.amount} shown={strength} onDone={(amount) => set('compression', { amount })} />
-        <Body soft>Evens out the loud and quiet parts, so a voice sits steadily in the mix.</Body>
-        <Fold plain title="More controls" summary={`Attack: ${ATTACK_LABEL[e.compression.attack]}. Release: ${RELEASE_LABEL[e.compression.release]}.`} open={fine} onOpen={setFine}>
+        <Level label="Amount" value={e.compression.amount} shown={strength} onDone={(amount) => set('compression', { amount, threshold: undefined, makeup: undefined })} />
+        <Body soft>Evens out the loud and quiet parts, so a voice sits steadily in the mix. Moving Amount sets Threshold and Makeup gain too.</Body>
+        <CompressionMeter trackId={track.id} />
+        <Fold plain title="More controls" summary={`Threshold: ${thresholdLabel(comp.threshold)}. Makeup gain: ${makeupLabel(comp.makeup, e.compression.makeup === undefined)}. Attack: ${ATTACK_LABEL[e.compression.attack]}. Release: ${RELEASE_LABEL[e.compression.release]}.`} open={fine} onOpen={setFine}>
+          <Level
+            label="Threshold"
+            value={comp.threshold}
+            min={COMP_THRESHOLD_LOWEST}
+            max={COMP_THRESHOLD_HIGHEST}
+            shown={thresholdLabel}
+            onDone={(threshold) => set('compression', { threshold: Math.round(threshold) })}
+          />
+          <Body soft>Where it starts turning the sound down. Lower catches only the loudest notes. Higher turns down more of the track.</Body>
+          <View style={{ gap: space.xs }}>
+            <SubLabel>Makeup gain</SubLabel>
+            <Segmented
+              options={[
+                { value: 'auto', label: 'Automatic' },
+                { value: 'set', label: 'Set myself' },
+              ]}
+              value={e.compression.makeup === undefined ? 'auto' : 'set'}
+              onChange={(v) => set('compression', { makeup: v === 'auto' ? undefined : comp.makeup })}
+            />
+            {e.compression.makeup === undefined ? null : (
+              <Level label="Turn up by" value={comp.makeup} min={0} max={COMP_MAKEUP_MOST} shown={(v) => makeupLabel(v, false)} onDone={(makeup) => set('compression', { makeup: Math.round(makeup * 2) / 2 })} />
+            )}
+            <Body soft>{`Turns the track back up after it was turned down, so it doesn't come out quieter. Automatic turns it up by ${makeupLabel(comp.autoMakeup, false).replace('+', '')}.`}</Body>
+          </View>
           <View style={{ gap: space.xs }}>
             <SubLabel>Attack</SubLabel>
             <Segmented options={COMPRESSION_ATTACKS.map((a) => ({ value: a, label: ATTACK_LABEL[a] }))} value={e.compression.attack} onChange={(attack) => set('compression', { attack })} />

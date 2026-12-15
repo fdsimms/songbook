@@ -109,7 +109,7 @@ export function soundOf(effects: TrackEffects): StartingSound | null | undefined
   if (!eq.on || !c.on) return undefined;
   return STARTING_SOUNDS.find((id) => {
     const s = SOUND[id];
-    return eq.lowCut === s.lowCut && sameBands(eq.bands, s.bands) && c.amount === s.compression.amount && c.attack === s.compression.attack && c.release === s.compression.release;
+    return eq.lowCut === s.lowCut && sameBands(eq.bands, s.bands) && c.threshold === undefined && c.makeup === undefined && c.amount === s.compression.amount && c.attack === s.compression.attack && c.release === s.compression.release;
   });
 }
 

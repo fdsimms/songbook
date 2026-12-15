@@ -73,3 +73,13 @@ describe('starting sounds', () => {
     expect(soundHint(undefined)).toContain('settings of your own');
   });
 });
+
+describe('a compression threshold or makeup the owner set', () => {
+  it('means no starting sound is marked, and picking one clears it', () => {
+    const picked = withSound(DEFAULT_EFFECTS, 'voice');
+    expect(soundOf(picked)).toBe('voice');
+    expect(soundOf({ ...picked, compression: { ...picked.compression, threshold: -30 } })).toBeUndefined();
+    expect(soundOf({ ...picked, compression: { ...picked.compression, makeup: 2 } })).toBeUndefined();
+    expect(withSound({ ...picked, compression: { ...picked.compression, threshold: -30, makeup: 2 } }, 'voice').compression).toEqual(picked.compression);
+  });
+});

@@ -314,6 +314,11 @@ export type RemoteCommand = { command: 'play' | 'pause' | 'toggle' } | { command
  */
 export interface MetersEvent {
   levels: Record<string, number>;
+  /**
+   * How far each track's compression is turning it down right now, by track id (src/core/meters.ts
+   * `turnedDown` makes sense of it); only tracks with compression on are listed.
+   */
+  reduction?: Record<string, number>;
   mix: number;
   done?: boolean;
 }

@@ -120,7 +120,8 @@ export function demoSong(now: Date): Song {
           reverb: { on: true, amount: 0.3, ...reverbSpaceOf('plate') },
           // A lift at 3 kHz, and a narrow cut where it rings (src/core/eq.ts).
           eq: { ...DEFAULT_EQ, on: true, bands: [...withDb(STARTING_BANDS, [0, 3, 0]).map((b) => (b.kind === 'bell' ? { ...b, at: 3000 } : b)), { kind: 'bell', at: 420, db: -5, width: 0.25 }] },
-          compression: { on: true, amount: 0.5, attack: 'medium', release: 'medium' },
+          // Threshold set by hand; makeup gain stays automatic (src/core/effects.ts `compressionSettings`).
+          compression: { on: true, amount: 0.5, attack: 'medium', release: 'medium', threshold: -24 },
           deEsser: { on: true, amount: 0.5, at: 6000 },
           gate: { on: true, below: -50 },
         },

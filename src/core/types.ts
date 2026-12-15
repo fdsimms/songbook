@@ -386,8 +386,12 @@ export interface TrackEffects {
   /** `beats` between echoes (worked out at the song's tempo), `repeats` 0 to 1 (how long they go on), `amount` 0 to 1. */
   echo: { on: boolean; beats: number; repeats: number; amount: number };
   eq: Eq;
-  /** `amount` 0 (gentle) to 1 (strong); `attack` how quickly it turns a loud note down, `release` how quickly it lets go. */
-  compression: { on: boolean; amount: number; attack: CompressionAttack; release: CompressionRelease };
+  /**
+   * `amount` 0 (gentle) to 1 (strong); `attack` how quickly it turns a loud note down, `release` how quickly it lets go.
+   * `threshold` (dB, where it starts turning down) and `makeup` (dB it turns the track back up by) are set by `amount` until
+   * the owner sets them (src/core/effects.ts `compressionSettings`); moving Amount clears both again.
+   */
+  compression: { on: boolean; amount: number; attack: CompressionAttack; release: CompressionRelease; threshold?: number; makeup?: number };
   /** Turns down sharp "s" and "t" sounds around `at` Hz, by `amount` 0 (gentle) to 1 (strong) (src/core/deess.ts). */
   deEsser: { on: boolean; amount: number; at: DeEssAt };
   /** Turns the track down to silence while it's quieter than `below` dB (between phrases). */
