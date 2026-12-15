@@ -185,3 +185,10 @@ export function parseMixVersions(raw: unknown): MixVersion[] | undefined {
   }
   return out.length > 0 ? out : undefined;
 }
+
+/** What the mixer's Mix versions button says: the version playing (and whether it has changed since it was saved), or how many are saved. */
+export function mixVersionsSummary(song: Song): string {
+  const current = currentMixVersion(song);
+  const count = mixVersionsOf(song).length;
+  return current ? (mixChanged(song, current) ? `${current.name} (changed since saved)` : current.name) : count > 0 ? `${count} saved` : 'None saved';
+}

@@ -43,6 +43,12 @@ export function compareTrack(song: Pick<Song, 'tracks'>, comparing: Pick<Compari
   return all.find((t) => t.id === comparing.trackId) ?? all[0] ?? null;
 }
 
+/** What the mixer's Compare button says: which reference, or that there's none yet. */
+export function compareSummary(song: Pick<Song, 'tracks'>, comparing: Pick<Comparing, 'trackId'> | null): string {
+  const ref = compareTrack(song, { trackId: comparing?.trackId ?? null });
+  return ref ? `With ${ref.name}` : 'No reference yet';
+}
+
 /** The reference's level while it's heard: matched to the mix when Same loudness is on and it's been measured, otherwise as recorded. */
 export function referenceGain(comparing: Pick<Comparing, 'sameLoudness' | 'matchDb'>): number {
   return comparing.sameLoudness && comparing.matchDb !== null ? fromDb(comparing.matchDb) : 1;

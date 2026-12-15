@@ -1,0 +1,445 @@
+import React, { useContext, useMemo } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import type { EffectStep } from '../../core/effectOrder';
+import { echoTimeLabel, REVERB_LABEL, repeatsName, reverbLengthLabel } from '../../core/effects';
+import { lineIsOn, panLabel, sendLabel } from '../../core/lines';
+import { meterFill } from '../../core/meters';
+import { mixVersionsSummary } from '../../core/mixVersions';
+import { mixerStrips, type ReturnStrip, type TrackStrip, type WholeMixStrip } from '../../core/mixer';
+import { compareSummary, type Comparing } from '../../core/reference';
+import { editSong, editTrack } from '../../core/song';
+import { echoSendOf, songEchoLevelOf, songEchoOf, songEchoUsed, songEchoWithLevel } from '../../core/songEcho';
+import { sendOf, songReverbLevelOf, songReverbOf, songReverbUsed, songReverbWithLevel } from '../../core/songReverb';
+import { beatUnitOf } from '../../core/timeSignature';
+import type { Song } from '../../core/types';
+import { returnFaderOf, returnOfFader, volumeLabel } from '../../core/volume';
+import { useMixMeter } from '../../state/meters';
+import { useMixCheck } from '../../state/mixCheck';
+import type { Change } from '../../state/useSong';
+import { useHoldFlag, HeldScrollView, ScrollHoldContext } from './ScrollHold';
+import { Icon } from '../kit';
+import { radius, size, space, tabular, trackColors, useColors, useRoomy, weight } from '../theme';
+import { LaneToggle } from './LaneToggle';
+import { mixCheckSummary } from './MixCheck';
+import { LevelFader, TrackFader, TrackPan } from './TrackFader';
+
+/**
+ * The mixer on the Tracks tab (Timeline | Mixer, `Settings.tracksView`): a strip per track side by side,
+ * scrolling sideways, then the song reverb, the song echo and the whole mix (src/core/mixer.ts says which
+ * and in what order). A strip's fader, pan, mute and solo are the track header's own (TrackFader.tsx,
+ * LaneToggle.tsx) and make the same edits. A tap on a strip's name or effect opens the same panel the
+ * timeline does, so LayersPane keeps one selection for both views. Compare, Mix versions and Check the mix,
+ * which act on the whole mix rather than one strip, are buttons above the strips.
+ */
+
+/** What a tap in the mixer opens. `trackEffects` is the track's panel showing its effects, for a plugin or pitch correction. */
+export type MixerOpen =
+  | { kind: 'track'; id: string }
+  | { kind: 'trackEffects'; id: string }
+  | { kind: 'effect'; track: string; effect: EffectStep }
+  | { kind: 'songReverb' | 'songEcho' | 'wholeMix' | 'compare' | 'mixVersions' | 'mixCheck' };
+
+/** What's open now, as LayersPane's selection has it: only these fields are read. */
+export interface MixerSelected {
+  kind: string;
+  id?: string;
+  track?: string;
+  effect?: EffectStep;
+}
+
+/** The fader's height: the same on every strip, so their 0 dB lines up. */
+const FADER_H = 170;
+/** The sends and pan, between the effects and the fader. */
+const MIDDLE_H = 92;
+const NAME_H = 50;
+const CHIP_H = 23;
+const BUTTONS_H = 28;
+
+export function Mixer({
+  song,
+  change,
+  selected,
+  onOpen,
+  comparing,
+  mono,
+  onMono,
+}: {
+  song: Song;
+  change: Change;
+  selected: MixerSelected | null;
+  onOpen: (open: MixerOpen) => void;
+  comparing: Comparing | null;
+  /** Hear in mono, the transport's (not saved with the song). */
+  mono: boolean;
+  onMono: (on: boolean) => void;
+}) {
+  const c = useColors();
+  const roomy = useRoomy();
+  const strips = mixerStrips(song);
+  const check = useMixCheck(song.id);
+  // The strips scroll sideways inside the page, so a fader or pan drag holds them as it holds the timeline.
+  const outer = useContext(ScrollHoldContext);
+  const held = useHoldFlag();
+  const holds = useMemo(() => ({ down: outer.down, across: held.set }), [outer, held]);
+  const width = roomy ? 96 : 82;
+  // As many effect chips as fit, the last of them "N more" when there are more.
+  const chips = roomy ? 4 : 3;
+  const fxH = chips * CHIP_H + (chips - 1) * 4;
+  const isOpen = (kind: string) => selected?.kind === kind;
+  const wholeButtons = (
+    [
+      { kind: 'compare', title: 'Compare', icon: 'arrow.left.arrow.right', fallback: '⇄', detail: compareSummary(song, comparing) },
+      { kind: 'mixVersions', title: 'Mix versions', icon: 'square.on.square', fallback: '◧', detail: mixVersionsSummary(song) },
+      { kind: 'mixCheck', title: 'Check the mix', icon: 'checklist', fallback: '✓', detail: mixCheckSummary(check, song) },
+    ] as const
+  ).map((b) => (
+    <Pressable
+      key={b.kind}
+      accessibilityRole="button"
+      accessibilityLabel={`${b.title}, ${b.detail}`}
+      accessibilityState={{ selected: isOpen(b.kind) }}
+      onPress={() => onOpen({ kind: b.kind })}
+      style={({ pressed }) => ({
+        flex: roomy ? undefined : 1,
+        minWidth: roomy ? 150 : undefined,
+        paddingVertical: 6,
+        paddingHorizontal: space.sm,
+        borderRadius: radius.sm,
+        backgroundColor: isOpen(b.kind) ? c.accentSoft : c.fill,
+        borderWidth: 1,
+        borderColor: isOpen(b.kind) ? c.accent : 'transparent',
+        opacity: pressed ? 0.6 : 1,
+        gap: 2,
+      })}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        {/* A phone has room for the words only. */}
+        {roomy ? <Icon name={b.icon} size={12} color={c.accent} fallback={b.fallback} /> : null}
+        <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+          {b.title}
+        </Text>
+      </View>
+      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny }}>
+        {b.detail}
+      </Text>
+    </Pressable>
+  ));
+  return (
+    <View style={{ gap: space.sm }}>
+      <View style={{ flexDirection: 'row', gap: space.xs + 2, paddingHorizontal: space.lg }}>{wholeButtons}</View>
+      <ScrollHoldContext.Provider value={holds}>
+        <HeldScrollView flag={held} horizontal showsHorizontalScrollIndicator style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
+          {strips.map((strip) =>
+            strip.kind === 'track' ? (
+              <TrackColumn key={strip.track.id} strip={strip} change={change} selected={selected} onOpen={onOpen} width={width} fxH={fxH} chips={chips} />
+            ) : strip.kind === 'wholeMix' ? (
+              <WholeMixColumn key="wholeMix" strip={strip} selected={isOpen('wholeMix')} onOpen={() => onOpen({ kind: 'wholeMix' })} width={width} fxH={fxH} mono={mono} onMono={onMono} />
+            ) : (
+              <ReturnColumn key={strip.kind} strip={strip} song={song} change={change} selected={isOpen(strip.kind)} onOpen={() => onOpen({ kind: strip.kind })} width={width} fxH={fxH} />
+            ),
+          )}
+        </HeldScrollView>
+      </ScrollHoldContext.Provider>
+    </View>
+  );
+}
+
+/** A strip's frame: its color along the top, then its name, which opens its panel. */
+function Column({
+  color,
+  name,
+  detail,
+  label,
+  bold,
+  selected,
+  dimmed,
+  last,
+  width,
+  onName,
+  children,
+}: {
+  color: string;
+  name: string;
+  detail: string;
+  label: string;
+  bold?: boolean;
+  selected: boolean;
+  dimmed?: boolean;
+  last?: boolean;
+  width: number;
+  onName: () => void;
+  children: React.ReactNode;
+}) {
+  const c = useColors();
+  return (
+    <View
+      style={{
+        width,
+        paddingTop: space.sm,
+        paddingBottom: space.sm + 2,
+        paddingHorizontal: 6,
+        gap: space.sm,
+        borderRightWidth: last ? 0 : 1,
+        borderRightColor: c.border,
+        backgroundColor: selected ? c.fill : undefined,
+      }}
+    >
+      <View style={{ height: 4, borderRadius: 2, backgroundColor: color }} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ selected }}
+        onPress={onName}
+        style={({ pressed }) => ({ height: NAME_H, opacity: pressed ? 0.6 : dimmed ? 0.55 : 1 })}
+      >
+        <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.tiny, lineHeight: 15, fontWeight: bold ? weight.bold : weight.semibold }}>
+          {name}
+        </Text>
+        {detail ? (
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: 10, lineHeight: 12 }}>
+            {detail}
+          </Text>
+        ) : null}
+      </Pressable>
+      {children}
+    </View>
+  );
+}
+
+/** An effect that's on, as a chip: a tap opens it. `open`: its panel is the one showing. */
+function EffectChip({ name, open, label, onPress }: { name: string; open: boolean; label: string; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: open }}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        borderWidth: 1,
+        borderColor: open ? c.accent : c.border,
+        backgroundColor: open ? c.accentSoft : c.bg,
+        borderRadius: 6,
+        height: CHIP_H,
+        justifyContent: 'center',
+        paddingHorizontal: 4,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <Text numberOfLines={1} style={{ color: c.ink, fontSize: 11, lineHeight: 13 }}>
+        {name}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** A send's amount as a short bar under its name, in the track's color. */
+function SendBar({ name, amount, value, color }: { name: string; amount: number; value: string; color: string }) {
+  const c = useColors();
+  return (
+    <View accessible accessibilityLabel={`${name} send, ${value}`} style={{ gap: 3 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={{ color: c.inkSoft, fontSize: 10, lineHeight: 12 }}>{name}</Text>
+        <Text style={{ color: amount > 0 ? c.ink : c.inkFaint, fontSize: 10, lineHeight: 12, ...tabular }}>{value}</Text>
+      </View>
+      <View style={{ height: 4, borderRadius: 2, backgroundColor: c.fill, overflow: 'hidden' }}>
+        <View style={{ height: 4, width: `${Math.round(amount * 100)}%`, backgroundColor: color }} />
+      </View>
+    </View>
+  );
+}
+
+function TrackColumn({
+  strip,
+  change,
+  selected,
+  onOpen,
+  width,
+  fxH,
+  chips,
+}: {
+  strip: TrackStrip;
+  change: Change;
+  selected: MixerSelected | null;
+  onOpen: (open: MixerOpen) => void;
+  width: number;
+  fxH: number;
+  chips: number;
+}) {
+  const c = useColors();
+  const { track, group, effects } = strip;
+  const shown = effects.length > chips ? effects.slice(0, chips - 1) : effects;
+  const color = track.isGroup ? c.inkSoft : trackColors[strip.index % trackColors.length];
+  const open = (selected?.kind === 'track' && selected.id === track.id) || (selected?.kind === 'effect' && selected.track === track.id);
+  const edit = (changes: { volume?: number; pan?: number; muted?: boolean; solo?: boolean }) => change((s) => editTrack(s, track.id, changes, new Date()));
+  const detail = track.reference ? 'Reference' : track.isGroup ? 'Group' : group ? `Into ${group.name}` : '';
+  const reverb = sendOf(track);
+  const echo = echoSendOf(track);
+  return (
+    <Column
+      color={color}
+      name={track.name}
+      detail={detail}
+      label={`${track.name}${detail ? `, ${detail}` : ''}, ${track.isGroup ? 'group' : 'track'} settings`}
+      bold={track.isGroup}
+      selected={open}
+      dimmed={track.muted}
+      width={width}
+      onName={() => onOpen({ kind: 'track', id: track.id })}
+    >
+      <View style={{ height: fxH, gap: 4, overflow: 'hidden' }}>
+        {shown.map((e) => (
+          <EffectChip
+            key={e.name}
+            name={e.name}
+            open={!!e.effect && selected?.kind === 'effect' && selected.track === track.id && selected.effect === e.effect}
+            label={`${e.name} on ${track.name}`}
+            onPress={() => onOpen(e.effect ? { kind: 'effect', track: track.id, effect: e.effect } : { kind: 'trackEffects', id: track.id })}
+          />
+        ))}
+        {effects.length > shown.length ? (
+          <EffectChip name={`${effects.length - shown.length} more`} open={false} label={`${effects.length - shown.length} more effects on ${track.name}, show them`} onPress={() => onOpen({ kind: 'trackEffects', id: track.id })} />
+        ) : null}
+        {effects.length === 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Add an effect to ${track.name}`}
+            onPress={() => onOpen({ kind: 'trackEffects', id: track.id })}
+            style={({ pressed }) => ({ borderWidth: 1, borderStyle: 'dashed', borderColor: c.inkFaint, borderRadius: 6, padding: 4, opacity: pressed ? 0.6 : 1 })}
+          >
+            <Text style={{ color: c.inkSoft, fontSize: 11, lineHeight: 13 }}>Add an effect</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <View style={{ height: MIDDLE_H, gap: 6, justifyContent: 'flex-end' }}>
+        {track.reference ? (
+          <Text style={{ color: c.inkFaint, fontSize: 10, lineHeight: 12, marginBottom: 'auto' }}>A reference: not in the mix</Text>
+        ) : (
+          <View style={{ gap: 6, marginBottom: 'auto' }}>
+            <SendBar name="Reverb" amount={reverb} value={lineIsOn(track, 'send') ? 'Line' : sendLabel(reverb)} color={color} />
+            <SendBar name="Echo" amount={echo} value={lineIsOn(track, 'echoSend') ? 'Line' : sendLabel(echo)} color={color} />
+          </View>
+        )}
+        <TrackPan track={track} selected={open} edit={edit} />
+        <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: 10, lineHeight: 12, textAlign: 'center' }}>
+          {lineIsOn(track, 'pan') ? 'Follows the line' : panLabel(track.pan)}
+        </Text>
+      </View>
+      <View style={{ alignItems: 'center' }}>
+        <TrackFader track={track} color={color} height={FADER_H} selected={open} edit={edit} />
+      </View>
+      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: 11, lineHeight: 13, textAlign: 'center', ...tabular }}>
+        {lineIsOn(track, 'volume') ? 'Follows the line' : volumeLabel(track.volume)}
+      </Text>
+      <View style={{ height: BUTTONS_H, flexDirection: 'row', justifyContent: 'center', gap: 4 }}>
+        <LaneToggle
+          letter="M"
+          label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
+          on={!!track.muted}
+          onColor={c.danger}
+          onBackground={c.fill}
+          onPress={() => edit({ muted: !track.muted })}
+          width={Math.floor((width - 16) / 2)}
+        />
+        <LaneToggle
+          letter="S"
+          label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
+          on={!!track.solo}
+          onColor={c.accent}
+          onBackground={c.accentSoft}
+          onPress={() => edit({ solo: !track.solo })}
+          width={Math.floor((width - 16) / 2)}
+        />
+      </View>
+    </Column>
+  );
+}
+
+/** The song reverb or song echo: what it's set to, its volume, and the tracks sending to it. */
+function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH }: { strip: ReturnStrip; song: Song; change: Change; selected: boolean; onOpen: () => void; width: number; fxH: number }) {
+  const c = useColors();
+  const reverb = strip.kind === 'songReverb';
+  const name = reverb ? 'Song reverb' : 'Song echo';
+  const used = reverb ? songReverbUsed(song) : songEchoUsed(song);
+  const level = reverb ? songReverbLevelOf(song) : songEchoLevelOf(song);
+  const settings = reverb
+    ? [REVERB_LABEL[songReverbOf(song).kind], reverbLengthLabel(songReverbOf(song).length)]
+    : [echoTimeLabel(songEchoOf(song).beats, song.bpm, beatUnitOf(song)), repeatsName(songEchoOf(song).repeats)];
+  const setLevel = (p: number) => change((s) => editSong(s, reverb ? { songReverb: songReverbWithLevel(s, returnOfFader(p)) } : { songEcho: songEchoWithLevel(s, returnOfFader(p)) }, new Date()));
+  const shown = strip.from.slice(0, 4);
+  return (
+    <Column color={c.accent} name={name} detail="" label={name} selected={selected} width={width} onName={onOpen}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${settings.join(', ')}`} onPress={onOpen} style={{ height: fxH, gap: 4 }}>
+        {settings.map((s, i) => (
+          <Text key={i} numberOfLines={2} style={{ color: i === 0 ? c.ink : c.inkSoft, fontSize: i === 0 ? 11 : 10, lineHeight: i === 0 ? 13 : 12 }}>
+            {s}
+          </Text>
+        ))}
+      </Pressable>
+      <View style={{ height: MIDDLE_H, gap: 3 }}>
+        <Text style={{ color: c.inkFaint, fontSize: 10, lineHeight: 12 }}>{used ? 'Sent from' : 'No tracks sent to it'}</Text>
+        {shown.map((f) => (
+          <View key={f.id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 2 }}>
+            <Text numberOfLines={1} style={{ flexShrink: 1, color: c.inkSoft, fontSize: 10, lineHeight: 12 }}>
+              {f.name}
+            </Text>
+            <Text style={{ color: c.inkSoft, fontSize: 10, lineHeight: 12, ...tabular }}>{f.amount === 'Follows the line' ? 'Line' : f.amount}</Text>
+          </View>
+        ))}
+        {strip.from.length > shown.length ? <Text style={{ color: c.inkFaint, fontSize: 10, lineHeight: 12 }}>and {strip.from.length - shown.length} more</Text> : null}
+      </View>
+      <View style={{ alignItems: 'center' }}>
+        <LevelFader
+          label={`${name} volume`}
+          position={returnFaderOf(level)}
+          zero={1}
+          shown={(p) => volumeLabel(returnOfFader(p))}
+          onDone={setLevel}
+          follows={false}
+          meter={0}
+          color={c.accent}
+          height={FADER_H}
+          selected={selected}
+        />
+      </View>
+      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: 11, lineHeight: 13, textAlign: 'center', ...tabular }}>
+        {volumeLabel(level)}
+      </Text>
+      <View style={{ height: BUTTONS_H }} />
+    </Column>
+  );
+}
+
+/** The whole mix: what's on, how loud the mix plays, and Hear in mono. */
+function WholeMixColumn({ strip, selected, onOpen, width, fxH, mono, onMono }: { strip: WholeMixStrip; selected: boolean; onOpen: () => void; width: number; fxH: number; mono: boolean; onMono: (on: boolean) => void }) {
+  const c = useColors();
+  const mix = useMixMeter();
+  return (
+    <Column color={c.ink} name="Whole mix" detail="" label="Whole mix" bold selected={selected} last width={width} onName={onOpen}>
+      <View style={{ height: fxH, gap: 4, overflow: 'hidden' }}>
+        {strip.effects.map((e) => (
+          <EffectChip key={e} name={e} open={false} label={`${e} on the whole mix`} onPress={onOpen} />
+        ))}
+        {strip.effects.length === 0 ? <Text style={{ color: c.inkFaint, fontSize: 11, lineHeight: 13 }}>Nothing on</Text> : null}
+      </View>
+      <View style={{ height: MIDDLE_H }} />
+      <View style={{ alignItems: 'center' }}>
+        <View accessible accessibilityLabel={mix?.wentOver ? 'Mix level, went over full volume' : 'Mix level'} style={{ width: 30, height: FADER_H, borderRadius: radius.sm - 2, backgroundColor: c.fill, overflow: 'hidden' }}>
+          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${(mix ? meterFill(mix.meter.level) : 0) * 100}%`, backgroundColor: mix?.wentOver ? c.danger : c.accent, opacity: 0.7 }} />
+        </View>
+      </View>
+      <Text style={{ color: c.inkSoft, fontSize: 11, lineHeight: 13, textAlign: 'center' }}>Mix</Text>
+      <Pressable
+        accessibilityRole="switch"
+        accessibilityLabel="Hear in mono"
+        accessibilityState={{ checked: mono }}
+        onPress={() => onMono(!mono)}
+        style={({ pressed }) => ({ height: BUTTONS_H, borderRadius: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: mono ? c.accentSoft : c.fill, opacity: pressed ? 0.6 : 1 })}
+      >
+        <Text numberOfLines={1} style={{ color: mono ? c.accent : c.ink, fontSize: 11, fontWeight: mono ? weight.semibold : weight.regular }}>
+          Hear in mono
+        </Text>
+      </Pressable>
+    </Column>
+  );
+}

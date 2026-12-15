@@ -66,7 +66,7 @@ export function useTrackCommands({
 
 /**
  * Opens what Spotlight picked on the Tracks tab (src/core/songSearch.ts): a track's or a section's panel
- * or a row under the tracks; "Loop the Chorus" also loops the section and plays round it.
+ * or one of the mixer's strips or buttons, switching to the view that shows it; "Loop the Chorus" also loops the section and plays round it.
  */
 export function useLayersFocus(
   focus: { open: LayersTarget; n: number } | null | undefined,

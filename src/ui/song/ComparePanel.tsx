@@ -10,62 +10,19 @@ import { useMixAverage, useSpectrum } from '../../state/spectrum';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Card, Chips, Icon, Label, PanelHeader, Segmented } from '../kit';
+import { Body, Button, Card, Chips, Label, PanelHeader, Segmented } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { CompareGraph } from './CompareGraph';
 import { CompareMatch, matchKey } from './CompareMatch';
 import { Toggle } from './EffectParts';
-import { SONG_REVERB_H } from './SongReverbPanel';
-import { MixLaneCell } from './MixLaneCell';
 
 /**
- * Comparing the mix with a reference on Layers (src/core/reference.ts): a row under the whole mix,
- * beside a lane naming the reference, and the panel the row opens, with the switch between the two,
+ * Comparing the mix with a reference on Layers (src/core/reference.ts): the panel the mixer's Compare
+ * button opens (Mixer.tsx), with the switch between the two,
  * Same loudness, and the two spectra with where they differ. The A/B button in the bar at the bottom
  * switches too, from anywhere on Layers, and `HearingReference` says in the bar when the reference is
  * what's playing. Comparing is the transport's, not the song's: nothing of it is saved.
  */
-
-/** The row under the track names: tap it for the panel. As tall as the song reverb's. */
-export function CompareHeader({ selected, onPress }: { selected: boolean; onPress: () => void }) {
-  const c = useColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Compare with a reference"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={{
-        height: SONG_REVERB_H,
-        borderBottomWidth: 1,
-        borderBottomColor: c.border,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.xs,
-        paddingHorizontal: space.sm,
-        backgroundColor: selected ? c.fill : c.accentSoft,
-      }}
-    >
-      <Icon name="arrow.left.arrow.right" size={14} color={c.accent} fallback="⇄" />
-      <Text numberOfLines={2} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
-        Compare
-      </Text>
-    </Pressable>
-  );
-}
-
-/** Its lane on the timeline: which reference, or that there's none yet; a tap opens the panel too. */
-export function CompareLane({ song, comparing, width, selected, onPress }: { song: Song; comparing: Comparing | null; width: number; selected: boolean; onPress: () => void }) {
-  const c = useColors();
-  const ref = compareTrack(song, { trackId: comparing?.trackId ?? null });
-  return (
-    <MixLaneCell label="Compare" width={width} selected={selected} onPress={onPress}>
-      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small }}>
-        {ref ? `With ${ref.name}` : 'No reference yet'}
-      </Text>
-    </MixLaneCell>
-  );
-}
 
 export function ComparePanel({
   song,

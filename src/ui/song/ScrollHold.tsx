@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { ScrollView, type ScrollViewInstance, type ScrollViewProps } from 'react-native';
 
 /**
  * Holds a scroll view still while something inside it is dragged. iOS hands a touch to the scroll
@@ -7,7 +8,7 @@ import { createContext, useContext, useEffect, useRef } from 'react';
  * works with the scroll view switched off for as long as the finger is down.
  *
  * The Layers tab provides it: `down` is the page (the track panels scroll up and down), `across` the
- * timeline. A touch on a selected clip holds the timeline for as long as the finger is down. A panel
+ * timeline, or the mixer's strips (Mixer.tsx provides its own). A touch on a selected clip holds the timeline for as long as the finger is down. A panel
  * under or beside the timeline (PanelDock.tsx) scrolls on its own, so it provides its own `down`.
  */
 export interface ScrollHolds {
@@ -33,6 +34,44 @@ export function useScrollHold(which: keyof ScrollHolds): (held: boolean) => void
   }).current;
   useEffect(() => () => hold(false), [hold]);
   return hold;
+}
+
+/**
+ * Whether a scroll view is held, kept outside React state. A hold lands as a finger touches down and a
+ * drag can follow at once, while iOS starts scrolling the moment the finger has moved a few points. Held
+ * in the state of the screen around it, every hold re-rendered that whole screen before the scroll view
+ * heard it, and a quick drag scrolled first. `HeldScrollView` reads the flag itself, so a hold re-renders
+ * only the scroll view, whose contents are passed in unchanged and so aren't drawn again.
+ */
+export interface HoldFlag {
+  set(held: boolean): void;
+  get(): boolean;
+  subscribe(listener: () => void): () => void;
+}
+
+export function useHoldFlag(): HoldFlag {
+  return useMemo(() => {
+    let held = false;
+    const listeners = new Set<() => void>();
+    return {
+      set(next: boolean) {
+        if (held === next) return;
+        held = next;
+        for (const l of listeners) l();
+      },
+      get: () => held,
+      subscribe(listener: () => void) {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+    };
+  }, []);
+}
+
+/** A scroll view that stops scrolling while `flag` is held, and while `enabled` is false. */
+export function HeldScrollView({ flag, enabled = true, ref, ...props }: Omit<ScrollViewProps, 'scrollEnabled'> & { flag: HoldFlag; enabled?: boolean; ref?: React.Ref<ScrollViewInstance> }) {
+  const held = useSyncExternalStore(flag.subscribe, flag.get);
+  return <ScrollView ref={ref} {...props} scrollEnabled={enabled && !held} />;
 }
 
 /**

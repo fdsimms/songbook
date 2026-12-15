@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { shortDateTime } from '../../core/dates';
 import { flaggedLabel, mixCheckKey, type MixCheckResult, type MixFix } from '../../core/mixCheck';
 import type { Settings, Song } from '../../core/types';
@@ -9,62 +9,19 @@ import { Body, Button, Card, Icon, PanelHeader } from '../kit';
 import { checkTerm } from '../../core/termHelp';
 import { useTermHelp } from '../TermHelp';
 import { radius, size, space, useColors, weight } from '../theme';
-import { SONG_REVERB_H } from './SongReverbPanel';
-import { MixLaneCell } from './MixLaneCell';
 
 /**
- * Check the mix (src/core/mixCheck.ts, src/state/mixCheck.ts): a row on the Layers tab beside Whole
- * mix, Compare and Mix versions. Its panel lists six checks, each passed or flagged, and a flagged one's
+ * Check the mix (src/core/mixCheck.ts, src/state/mixCheck.ts): a button above the mixer's strips beside
+ * Compare and Mix versions (Mixer.tsx). Its panel lists six checks, each passed or flagged, and a flagged one's
  * button goes to the fix (`onFix`, which LayersPane carries out).
  */
 
-/** Its row beside the track headers. */
-export function MixCheckHeader({ selected, onPress }: { selected: boolean; onPress: () => void }) {
-  const c = useColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Check the mix"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={{
-        height: SONG_REVERB_H,
-        borderBottomWidth: 1,
-        borderBottomColor: c.border,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.xs,
-        paddingHorizontal: space.sm,
-        backgroundColor: selected ? c.fill : c.accentSoft,
-      }}
-    >
-      <Icon name="checklist" size={14} color={c.accent} fallback="✓" />
-      <Text numberOfLines={2} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
-        Check the mix
-      </Text>
-    </Pressable>
-  );
-}
-
-/** What the row's lane says about the last check. */
-function laneText(state: MixCheckState, song: Song): string {
+/** What the mixer's Check the mix button says about the last check. */
+export function mixCheckSummary(state: MixCheckState, song: Song): string {
   if (state.kind === 'checking') return state.step;
   if (state.kind === 'failed') return "Couldn't check";
   if (state.kind === 'done') return state.key === mixCheckKey(song) ? flaggedLabel(state.results) : 'Mix changed since the check';
   return 'Not checked yet';
-}
-
-/** Its lane on the timeline: what the last check found; a tap opens the panel too. */
-export function MixCheckLane({ song, width, selected, onPress }: { song: Song; width: number; selected: boolean; onPress: () => void }) {
-  const c = useColors();
-  const state = useMixCheck(song.id);
-  return (
-    <MixLaneCell label="Check the mix" width={width} selected={selected} onPress={onPress}>
-      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small }}>
-        {laneText(state, song)}
-      </Text>
-    </MixLaneCell>
-  );
 }
 
 export function MixCheckPanel({

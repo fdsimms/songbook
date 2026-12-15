@@ -9,7 +9,7 @@ import { ScrollHoldContext, type ScrollHolds } from './ScrollHold';
 const SETTLE_MS = 180;
 
 /**
- * Where a track's, clip's or mix row's panel sits on the Tracks tab: under the timeline, or beside it on
+ * Where a track's, clip's or mixer strip's panel sits on the Tracks tab: under the timeline, or beside it on
  * a phone turned sideways (`sheetPlacement`, src/core/layout.ts), so the timeline stays in view while
  * the panel changes it. It is part of the page, not a modal, so the transport under it stays reachable.
  * The panel scrolls inside itself. Its handle resizes it: the panel follows the finger and stays where

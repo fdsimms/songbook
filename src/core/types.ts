@@ -355,6 +355,8 @@ export interface SongEcho {
   repeats: number;
   /** 0 (darker) to 1 (brighter). */
   tone: number;
+  /** How loud the echoes come back into the mix, 0 to 1 (0 dB). Absent is 0 dB. */
+  level?: number;
 }
 
 export type ReverbKind = 'room' | 'hall' | 'plate' | 'cathedral';
@@ -400,6 +402,12 @@ export interface ReverbSpace {
   length: number;
   wait: number;
   tone: number;
+}
+
+/** The song reverb: its space, and how loud it comes back into the mix (src/core/songReverb.ts). */
+export interface SongReverb extends ReverbSpace {
+  /** How loud the reverb comes back into the mix, 0 to 1 (0 dB). Absent is 0 dB. */
+  level?: number;
 }
 
 /** Each effect keeps its settings while off, so turning it back on brings back what was set. */
@@ -569,7 +577,7 @@ export interface Song {
   /** Things to work on next time it's played, in the order added (src/core/workOn.ts). Absent is none. */
   workOn?: WorkItem[];
   /** The reverb every track can send to (`Track.songReverbSend`), so they sound like one room (src/core/songReverb.ts). Absent is the default space. */
-  songReverb?: ReverbSpace;
+  songReverb?: SongReverb;
   /** The echo every track can send to (`Track.songEchoSend`) (src/core/songEcho.ts). Absent is the default. */
   songEcho?: SongEcho;
   /** Effects on the whole mix, after every track and the song reverb (src/core/wholeMix.ts). Absent is none. */
@@ -723,6 +731,8 @@ export interface Settings {
   appearance: AppearanceSettings;
   /** How much of a track's panel on Layers is shown, as it was last left (src/core/trackPanel.ts). */
   trackPanel: TrackPanelView;
+  /** What the Tracks tab shows, as it was last left: the timeline, or the mixer (src/core/mixer.ts). */
+  tracksView: 'timeline' | 'mixer';
   /** Where the handle of a panel on Tracks (a track's, a clip's) left it, under the timeline and beside it (src/core/layout.ts `sheetPlacement`). */
   panelSize: PanelSize;
   /** Look up and play a cover's original on Apple Music. Off sends nothing to Apple (src/core/original.ts). */

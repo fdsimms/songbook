@@ -1,61 +1,20 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { View } from 'react-native';
 import { editSong } from '../../core/song';
-import { DEFAULT_WHOLE_MIX, wholeMixOf, wholeMixSummary, type WholeMix } from '../../core/wholeMix';
+import { DEFAULT_WHOLE_MIX, wholeMixOf, type WholeMix } from '../../core/wholeMix';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { Card, Icon, PanelHeader } from '../kit';
+import { Card, PanelHeader } from '../kit';
 import { useTermHelp } from '../TermHelp';
-import { size, space, useColors, weight } from '../theme';
+import { space, useColors } from '../theme';
 import { StereoWidthEffect } from './Effects';
 import { Effect, Level, percent, strengthReadout, Toggle } from './EffectParts';
 import { EqControls } from './EqPanel';
-import { SONG_REVERB_H } from './SongReverbPanel';
-import { MixLaneCell } from './MixLaneCell';
 
 /**
- * The whole mix on Layers (src/core/wholeMix.ts): a row under the song reverb, beside a lane that says
- * what's on, and the panel the row opens, with the EQ, Glue and stereo width every track goes through,
- * and Hear in mono.
+ * The whole mix's panel (src/core/wholeMix.ts), opened from its strip in the mixer (Mixer.tsx): the EQ,
+ * Glue and stereo width every track goes through, and Hear in mono.
  */
-
-/** The row under the track names: tap it for the panel. As tall as the song reverb's. */
-export function WholeMixHeader({ selected, onPress }: { selected: boolean; onPress: () => void }) {
-  const c = useColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Whole mix"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={{
-        height: SONG_REVERB_H,
-        borderBottomWidth: 1,
-        borderBottomColor: c.border,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.xs,
-        paddingHorizontal: space.sm,
-        backgroundColor: selected ? c.fill : c.accentSoft,
-      }}
-    >
-      <Icon name="slider.vertical.3" size={14} color={c.accent} fallback="≡" />
-      <Text numberOfLines={2} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
-        Whole mix
-      </Text>
-    </Pressable>
-  );
-}
-
-/** Its lane on the timeline: what's on, or that nothing is; a tap opens the panel too. */
-export function WholeMixLane({ song, width, selected, onPress }: { song: Song; width: number; selected: boolean; onPress: () => void }) {
-  const c = useColors();
-  return (
-    <MixLaneCell label="Whole mix" width={width} selected={selected} onPress={onPress}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small }}>{wholeMixSummary(song)}</Text>
-    </MixLaneCell>
-  );
-}
 
 export function WholeMixPanel({
   song,

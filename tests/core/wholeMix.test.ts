@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EQ, STARTING_BANDS } from '../../src/core/eq';
 import { newSong, parseSong, serializeSong } from '../../src/core/song';
-import { DEFAULT_WHOLE_MIX, nativeWholeMix, NO_WHOLE_MIX, parseWholeMix, wholeMixOf, wholeMixSummary, wholeMixUsed, type WholeMix } from '../../src/core/wholeMix';
+import { DEFAULT_WHOLE_MIX, nativeWholeMix, NO_WHOLE_MIX, parseWholeMix, wholeMixOf, wholeMixOn, wholeMixUsed, type WholeMix } from '../../src/core/wholeMix';
 
 const on: WholeMix = { eq: { on: true, lowCut: false, bands: [{ kind: 'bell', on: true, at: 3000, db: 4, width: 1 }] }, saturation: { on: true, amount: 0.7 }, glue: { on: true, amount: 0.25 }, width: { on: true, amount: 0.8 } };
 
@@ -30,16 +30,16 @@ describe('parseWholeMix', () => {
   });
 });
 
-describe('wholeMixSummary', () => {
-  it("says what's on, or that nothing is", () => {
-    expect(wholeMixSummary({})).toBe('Nothing on the whole mix');
+describe('wholeMixOn', () => {
+  it("names what's on in the order it plays, or nothing", () => {
+    expect(wholeMixOn({})).toEqual([]);
     const off = { eq: { ...on.eq, on: false }, saturation: { ...on.saturation, on: false }, glue: { ...on.glue, on: false }, width: { ...on.width, on: false } };
-    expect(wholeMixSummary({ wholeMix: on })).toBe('EQ, Saturation, Glue and Stereo width on');
-    expect(wholeMixSummary({ wholeMix: { ...on, saturation: off.saturation, width: off.width } })).toBe('EQ and Glue on');
-    expect(wholeMixSummary({ wholeMix: { ...off, saturation: on.saturation } })).toBe('Saturation on');
-    expect(wholeMixSummary({ wholeMix: { ...off, eq: on.eq } })).toBe('EQ on');
-    expect(wholeMixSummary({ wholeMix: { ...off, glue: on.glue } })).toBe('Glue on');
-    expect(wholeMixSummary({ wholeMix: { ...off, width: on.width } })).toBe('Stereo width on');
+    expect(wholeMixOn({ wholeMix: on })).toEqual(['EQ', 'Saturation', 'Glue', 'Stereo width']);
+    expect(wholeMixOn({ wholeMix: { ...on, saturation: off.saturation, width: off.width } })).toEqual(['EQ', 'Glue']);
+    expect(wholeMixOn({ wholeMix: { ...off, saturation: on.saturation } })).toEqual(['Saturation']);
+    expect(wholeMixOn({ wholeMix: { ...off, eq: on.eq } })).toEqual(['EQ']);
+    expect(wholeMixOn({ wholeMix: { ...off, glue: on.glue } })).toEqual(['Glue']);
+    expect(wholeMixOn({ wholeMix: { ...off, width: on.width } })).toEqual(['Stereo width']);
     expect(wholeMixUsed({ wholeMix: { ...off, width: on.width } })).toBe(true);
     expect(wholeMixUsed({})).toBe(false);
     expect(wholeMixUsed({ wholeMix: on })).toBe(true);

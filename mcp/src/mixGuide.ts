@@ -44,7 +44,7 @@ const EVERYTHING = `${TRACK}, then pick Everything at the top of the panel`;
 /** An effect's row: listed under Effects while it's on, and under Add an effect while it's off. */
 const EFFECT = `${EVERYTHING}, under Effects: tap its row, or pick it under Add an effect if it's off`;
 const ROUTING = `${EVERYTHING}, under Sends and routing`;
-const MIX_ROW = (name: string) => `On the Tracks tab, tap ${name} in the rows under the tracks`;
+const MIX_ROW = (name: string) => `On the Tracks tab, switch to Mixer (on a phone, the sliders button in the toolbar) and tap ${name}`;
 
 const S = (text: string, file: string) => ({ text, file });
 
@@ -187,15 +187,15 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     id: 'songReverb',
     name: 'Song reverb',
     where: `${MIX_ROW('Song reverb')}. How much of each track goes to it is set there under How much of each track, or with Song reverb send in each track's panel.`,
-    does: 'One reverb that every track can send some of itself to, so they sound like they were played in the same room.',
-    shown: [S('Song reverb', 'ui/song/SongReverbPanel.tsx'), S('How much of each track', 'ui/song/SongReverbPanel.tsx'), S('Song reverb send', 'core/lines.ts')],
+    does: 'One reverb that every track can send some of itself to, so they sound like they were played in the same room. Its Volume turns all of it down at once, up to 0 dB.',
+    shown: [S('Song reverb', 'ui/song/Mixer.tsx'), S('How much of each track', 'ui/song/SongReverbPanel.tsx'), S('Volume', 'ui/song/ReturnVolume.tsx'), S('Song reverb send', 'core/lines.ts')],
   },
   {
     id: 'songEcho',
     name: 'Song echo',
     where: `${MIX_ROW('Song echo')}. Each track's share is set there, or with Song echo send in the track's panel under Everything.`,
-    does: 'One echo every track can send to, in time with the song.',
-    shown: [S('Song echo', 'ui/song/SongEchoPanel.tsx'), S('Song echo send', 'core/lines.ts')],
+    does: 'One echo every track can send to, in time with the song. Its Volume turns all of it down at once, up to 0 dB.',
+    shown: [S('Song echo', 'ui/song/Mixer.tsx'), S('Volume', 'ui/song/ReturnVolume.tsx'), S('Song echo send', 'core/lines.ts')],
   },
   {
     id: 'lines',
@@ -209,7 +209,7 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     name: 'Whole mix',
     where: `${MIX_ROW('Whole mix')}.`,
     does: 'Effects on everything together, after every track: EQ, Saturation, Glue and Stereo width, plus Hear in mono to check the mix on one speaker.',
-    shown: [S('Whole mix', 'ui/song/WholeMixPanel.tsx')],
+    shown: [S('Whole mix', 'ui/song/Mixer.tsx')],
   },
   {
     id: 'glue',
@@ -259,21 +259,21 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     name: 'Mix versions',
     where: `${MIX_ROW('Mix versions')}: Save this mix as a version, then Switch between them.`,
     does: 'Keeps the mix under a name so a change can be tried and compared with how it was, or undone by switching back.',
-    shown: [S('Mix versions', 'ui/song/MixVersions.tsx'), S('Save this mix as a version', 'ui/song/MixVersions.tsx')],
+    shown: [S('Mix versions', 'ui/song/Mixer.tsx'), S('Save this mix as a version', 'ui/song/MixVersions.tsx')],
   },
   {
     id: 'mixCheck',
     name: 'Check the mix',
     where: `${MIX_ROW('Check the mix')}, then Check the mix (stop playback first).`,
     does: 'Listens to the mix and each track and points out six things: Tracks crowding each other, Ringing, Mono, Clipping, Left and right, and Loudness, most with a button that opens the fix.',
-    shown: [S('Check the mix', 'ui/song/MixCheck.tsx')],
+    shown: [S('Check the mix', 'ui/song/Mixer.tsx')],
   },
   {
     id: 'compare',
     name: 'Compare',
     where: `${MIX_ROW('Compare')}, then add a reference. The A/B button that switches between your mix and the reference is in the bar at the bottom (a roomy window has it in the top toolbar).`,
     does: "Plays a finished song you like beside your mix, at the same loudness (Same loudness), and shows how the two differ pitch by pitch.",
-    shown: [S('Compare', 'ui/song/ComparePanel.tsx'), S('Same loudness', 'ui/song/ComparePanel.tsx'), S('A/B', 'ui/song/ComparePanel.tsx')],
+    shown: [S('Compare', 'ui/song/Mixer.tsx'), S('Same loudness', 'ui/song/ComparePanel.tsx'), S('A/B', 'ui/song/ComparePanel.tsx')],
   },
   {
     id: 'clipVolume',

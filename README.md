@@ -40,6 +40,12 @@ synth.
   volume (drag the fader in the track's header, double tap for 0 dB) and left/right (the short slider under its buttons, double tap for the center), each showing its value beside your finger while you drag, and move (hold a clip, then drag), trim (drag an edge), fade in and out (drag a dot in its top corners), cut an open clip by drawing a line down through it (on the nearest grid line while Snap is on), split or duplicate a clip, or open its settings (the buttons above the timeline). Select there picks several clips, on any track, to duplicate, move or delete together. Copy puts a clip, or the picked clips, on the clipboard, and Paste puts them at the playhead, on the track whose name you tapped (clips copied from several tracks keep their tracks), in the same song or another one, which gets a copy of their recordings; on the Mac, Command-C, Command-X, Command-V and Command-D copy, cut, paste and duplicate. Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
   song plays, each track's volume fader, in its header, fills with how loud the track is, and a meter under the clock shows
   the whole mix and says when it went over full volume.
+- **Mixer**: Mixer at the top of the Tracks tab (on a phone, the sliders button) shows every track as a
+  strip side by side, scrolling sideways: its fader and meter, left and right, mute and solo, how much
+  goes to the song reverb and song echo, and the effects that are on, in the order they play. Tap an
+  effect to open it, or a strip's name for the track's panel. The song reverb, the song echo and the
+  whole mix have strips at the end, and Compare, Mix versions and Check the mix are above the strips.
+  Timeline switches back.
 - **Clip volume**: in a clip's panel, turn one clip up or down in 1 and 3 dB steps, before the
   track's effects, so a quiet line or a take recorded hotter than the rest can be matched by ear.
   Split at the playhead first to change one line. The clip's waveform follows, with its dB on it.
@@ -76,18 +82,18 @@ synth.
   follows how loud the other track's recordings are, and the dips show on the track's lane. It's heard
   in playback, Share mix, stems "As in the mix" and Merge tracks.
 - **Song reverb**: one reverb every track can send some of itself to, so the parts sound like they
-  were played in one room. Its row is under the tracks on the Tracks tab, with how much of each track goes to it.
+  were played in one room. Its strip is in the mixer on the Tracks tab, with its volume (up to 0 dB) and how much of each track goes to it.
 - **Song echo**: one echo every track can send some of itself to, timed to the song's tempo, so the
   parts repeat in time together. Set the time between echoes, how many repeats and how bright they
-  are. Its row is under Song reverb on the Tracks tab; a Song echo send line pushes it up on one phrase.
+  are. Its strip is in the mixer, after Song reverb, with its volume; a Song echo send line pushes it up on one phrase.
 - **Compare with a reference**: add a finished song you'd like yours to sound like (from the music
   library, or shared to Tinpan As a reference), and switch between it and your mix while the song plays,
-  with the A/B button by Play or in Compare under the whole mix. The reference plays as it is, without
+  with the A/B button by Play or in Compare above the mixer's strips. The reference plays as it is, without
   your effects or the whole mix, and with Same loudness on it's turned to match how loud your mix is,
   measured the way Share mix measures. Compare shows how loud each pitch is in both and says where they
   differ most ("More around 300 Hz"). The bar says when you're hearing the reference.
 - **Whole mix**: an EQ (the same as a track's, its spectrum the whole mix while the song plays), saturation, Glue (a gentle compressor) and stereo width on every track at once, after the
-  song reverb and song echo, and before Share mix sets the loudness. Its row is under Song echo on the Tracks tab. Hear in mono
+  song reverb and song echo, and before Share mix sets the loudness. Its strip is the mixer's last. Hear in mono
   there plays the song in mono while it's on, to check nothing disappears on one speaker; it isn't saved
   and Share mix stays stereo. Match loudness, under it, plays the song at about streaming loudness: the mix is
   measured once the way Share mix measures it, then played through that gain and a limiter, so a quiet phone
@@ -146,13 +152,13 @@ synth.
   while the song plays to hear which is better. A version keeps every track's volume, pan, mute,
   lines, effects, plugins and group, with the song reverb, the song echo and the whole mix, but not the clips or Clean
   up and pitch correction. After a change, Save changes keeps it in the version and Revert to saved
-  puts the saved mix back; undo goes back after either. On the Tracks tab, beside Whole mix and Compare.
+  puts the saved mix back; undo goes back after either. Above the mixer's strips, beside Compare.
 - **Check the mix**: plays each track and the whole mix through once without sound, then goes through
   six checks, each passed or flagged: tracks crowding each other (strongest at the same pitches), a
   track ringing at one pitch, a track or the mix thinning out in mono, recordings that clipped, the
   mix leaning to one side, and how hard Share mix's limiter will work. A flagged check's button goes
-  to the fix: an EQ cut added to the track (undo takes it back), the track, or Whole mix. On the Tracks tab,
-  beside Mix versions.
+  to the fix: an EQ cut added to the track (undo takes it back), the track, or Whole mix. Above the mixer's
+  strips, beside Mix versions.
 - **Group tracks**: put several tracks in a group (the backing vocals, the drums and a shaker) and
   they play through it together, so its volume, effects, plugins and song reverb send act on all of
   them as one sound. A group is a row among the tracks, with its own mute, solo and meter, and its
