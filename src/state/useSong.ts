@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
-import { EMPTY_HISTORY, recordEdit, redo as redoStep, undo as undoStep, type History } from '../core/history';
+import { describeStep, EMPTY_HISTORY, recordEdit, redo as redoStep, undo as undoStep, type History } from '../core/history';
 import { failureText } from '../core/failure';
 import { SongGoneError } from '../core/library';
 import { rebaseOnSave } from '../core/merge';
@@ -13,6 +13,13 @@ import { useApp } from './AppState';
  * that moves a file), which undo can't take back without losing the file (src/core/history.ts).
  */
 export type Change = (fn: (s: Song) => Song, opts?: { now?: boolean; history?: boolean }) => void;
+
+/** What an undo or redo just did (`describeStep`). */
+export interface StepDone {
+  kind: 'undo' | 'redo';
+  what: string;
+  n: number;
+}
 
 /**
  * One song, held in state and saved to its file. `change` applies a pure change (src/core/song.ts)
@@ -30,6 +37,8 @@ export function useSong(id: string): {
   redo(): void;
   canUndo: boolean;
   canRedo: boolean;
+  /** The edit the last undo or redo reversed or reapplied, for the toast that says so; `n` is new each time. Null before the first. */
+  lastStep: StepDone | null;
   /** Why the last save failed, while it hasn't succeeded since; null once saved. */
   saveError: string | null;
   /** How many saves have succeeded, for what a save writes beside the song (the lyrics History's copies). */
@@ -50,6 +59,7 @@ export function useSong(id: string): {
   const chain = useRef<Promise<void>>(Promise.resolve());
   const history = useRef<History>(EMPTY_HISTORY);
   const [steps, setSteps] = useState({ undo: 0, redo: 0 });
+  const [lastStep, setLastStep] = useState<StepDone | null>(null);
   const setHistory = (h: History) => {
     history.current = h;
     setSteps({ undo: h.undo.length, redo: h.redo.length });
@@ -171,19 +181,23 @@ export function useSong(id: string): {
 
   const undo = useCallback(() => {
     const cur = current.current;
+    const step = history.current.undo[history.current.undo.length - 1];
     const done = cur ? undoStep(history.current, cur, new Date()) : null;
     if (!done) return;
     setHistory(done.history);
+    setLastStep((p) => ({ kind: 'undo', what: describeStep(step.before, step.after), n: (p?.n ?? 0) + 1 }));
     apply(done.song, true);
   }, [apply]);
 
   const redo = useCallback(() => {
     const cur = current.current;
+    const step = history.current.redo[history.current.redo.length - 1];
     const done = cur ? redoStep(history.current, cur, new Date()) : null;
     if (!done) return;
     setHistory(done.history);
+    setLastStep((p) => ({ kind: 'redo', what: describeStep(step.before, step.after), n: (p?.n ?? 0) + 1 }));
     apply(done.song, true);
   }, [apply]);
 
-  return { song, missing, saveError, saves, change, undo, redo, canUndo: steps.undo > 0, canRedo: steps.redo > 0, flush: save, reload };
+  return { song, missing, saveError, saves, change, undo, redo, canUndo: steps.undo > 0, canRedo: steps.redo > 0, lastStep, flush: save, reload };
 }
