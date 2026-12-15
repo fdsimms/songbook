@@ -2,6 +2,7 @@ import type { SFSymbol } from 'expo-symbols';
 import { usePathname, useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconButton, Icon, tap } from './kit';
 import { OriginalArt } from './OriginalArt';
@@ -130,23 +131,25 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
   const c = useColors();
   const insets = useSafeAreaInsets();
   const small = compact || slim;
-  const inRow = small || folded;
-  const titleSize = small ? size.title : folded ? 20 : 38;
-  const titleText = (
-    <Text
-      accessibilityRole="header"
-      numberOfLines={1}
-      style={{ flex: inRow ? 1 : undefined, color: c.onSong, fontSize: titleSize, lineHeight: titleSize * 1.1, fontWeight: weight.bold, letterSpacing: -0.5, paddingHorizontal: inRow ? 0 : space.xs }}
-    >
-      {title}
-    </Text>
-  );
+  const titleStyle = (fontSize: number) => ({ color: c.onSong, fontSize, lineHeight: fontSize * 1.1, fontWeight: weight.bold as '700', letterSpacing: -0.5 });
+  // 0 is the full band, 1 the folded one. The big title's height and the small one's opacity follow it
+  // together, so the pane under the band moves with it on every frame instead of snapping first.
+  const fold = useSharedValue(folded ? 1 : 0);
+  const fullHeight = useSharedValue(-1);
+  React.useEffect(() => {
+    fold.value = withTiming(folded ? 1 : 0, { duration: 200 });
+  }, [folded, fold]);
+  const bigStyle = useAnimatedStyle(() => {
+    const p = fold.value;
+    if (fullHeight.value < 0) return { opacity: 1 - p };
+    return { height: fullHeight.value * (1 - p), marginBottom: -space.md * p, opacity: 1 - p };
+  });
+  const rowTitleStyle = useAnimatedStyle(() => ({ opacity: fold.value }));
   return (
     <View
       style={{
         backgroundColor: c.song,
-        // Above the pane under it: while the band folds, the pane's frame animates up beneath it, and
-        // without this it draws over the tabs mid-animation.
+        // Above the pane under it, so content slides beneath the band rather than over its tabs.
         zIndex: 1,
         paddingTop: insets.top + space.sm,
         // Turned sideways, the screen is inset clear of the notch (src/app/_layout.tsx): the band reaches back out to the
@@ -161,24 +164,38 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
         gap: space.md,
       }}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: inRow ? space.sm + 2 : space.xs + 2, minHeight: 44 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: small ? space.sm + 2 : space.xs + 2, minHeight: 44 }}>
         <BackButton onBand hidden={lockBack} />
-        {inRow ? titleText : <View style={{ flex: 1 }} />}
+        {small ? (
+          <Text accessibilityRole="header" numberOfLines={1} style={[titleStyle(size.title), { flex: 1 }]}>
+            {title}
+          </Text>
+        ) : (
+          <Animated.View style={[{ flex: 1 }, rowTitleStyle]} pointerEvents="none" accessibilityElementsHidden={!folded} importantForAccessibility={folded ? 'auto' : 'no-hide-descendants'}>
+            <Text numberOfLines={1} style={titleStyle(20)}>
+              {title}
+            </Text>
+          </Animated.View>
+        )}
         {slim ? children : null}
         {actions}
       </View>
-      {inRow ? null : (
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
-          <View style={{ flex: 1, gap: space.md }}>
-            {titleText}
-            {subtitle ? (
-              <Text numberOfLines={1} style={{ color: c.onSong, fontSize: size.body + 1, fontWeight: weight.medium, paddingHorizontal: space.xs, marginTop: -space.sm }}>
-                {subtitle}
+      {small ? null : (
+        <Animated.View style={[{ overflow: 'hidden' }, bigStyle]} pointerEvents={folded ? 'none' : 'auto'} accessibilityElementsHidden={!!folded} importantForAccessibility={folded ? 'no-hide-descendants' : 'auto'}>
+          <View onLayout={(e) => { if (!folded) fullHeight.value = e.nativeEvent.layout.height; }} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
+            <View style={{ flex: 1, gap: space.md }}>
+              <Text accessibilityRole="header" numberOfLines={1} style={[titleStyle(38), { paddingHorizontal: space.xs }]}>
+                {title}
               </Text>
-            ) : null}
+              {subtitle ? (
+                <Text numberOfLines={1} style={{ color: c.onSong, fontSize: size.body + 1, fontWeight: weight.medium, paddingHorizontal: space.xs, marginTop: -space.sm }}>
+                  {subtitle}
+                </Text>
+              ) : null}
+            </View>
+            {art ? <OriginalArt uri={art} side={76} /> : null}
           </View>
-          {art ? <OriginalArt uri={art} side={76} /> : null}
-        </View>
+        </Animated.View>
       )}
       {slim ? null : children}
     </View>
