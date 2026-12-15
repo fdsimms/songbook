@@ -728,8 +728,8 @@ export function LayersPane({
             }}
             onScrollBeginDrag={() => running && setFollowing(false)}
             scrollEventThrottle={32}
-            // A selected clip is dragged, so the timeline holds still until it's let go of; so does a pick across a recording's lane.
-            scrollEnabled={!selectedClip && !timelineHeld && !pinching}
+            // A touch on a selected clip (to move or trim it) holds the timeline still until it's let go of, as does a pick across a recording's lane.
+            scrollEnabled={!timelineHeld && !pinching}
             style={{ flex: 1 }}
           >
             <View style={{ width }}>
@@ -1234,6 +1234,10 @@ function ClipBlock({
   const path = storage && take ? storage.library.path(song.id, take.file) : null;
   const peaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
   const [drag, setDrag] = useState(0);
+  // iOS gives a sideways drag to the timeline before the clip's responder can ask for it, so a touch on a
+  // draggable clip (its body, edges and fade dots) holds the timeline still for as long as the finger is down.
+  // A swipe anywhere else, selected clip or not, still scrolls.
+  const holdTimeline = useScrollHold('across');
   // An edge being dragged, and by how far: the clip is drawn trimmed until it's let go.
   const [edge, setEdge] = useState<{ side: 'start' | 'end'; dx: number } | null>(null);
   // A fade dot being dragged, and the fade it's at: the clip is drawn with it until it's let go.
@@ -1323,6 +1327,9 @@ function ClipBlock({
   return (
     <View
       {...responder.panHandlers}
+      onTouchStart={() => selected && !locked && holdTimeline(true)}
+      onTouchEnd={(e) => e.nativeEvent.touches.length === 0 && holdTimeline(false)}
+      onTouchCancel={() => holdTimeline(false)}
       style={{ position: 'absolute', top: 4, bottom: 4, left: Math.max(0, shown.start * pps + (drag ? snapBy(shown.start, drag / pps, snapBpm) * pps : 0)), width: w }}
     >
       <Pressable

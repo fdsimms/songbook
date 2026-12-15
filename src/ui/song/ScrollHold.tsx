@@ -7,7 +7,7 @@ import { createContext, useContext, useEffect, useRef } from 'react';
  * works with the scroll view switched off for as long as the finger is down.
  *
  * The Layers tab provides it: `down` is the page (the track panels scroll up and down), `across` the
- * timeline. A selected clip holds the timeline its own way, for as long as it's selected.
+ * timeline. A touch on a selected clip holds the timeline for as long as the finger is down.
  */
 export interface ScrollHolds {
   down(held: boolean): void;
