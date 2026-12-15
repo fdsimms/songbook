@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barNumberAt, barsHint, barStartAt, closeGap, copyName, deleteBars, duplicateSection, insertBars, moveSectionTo, moveTargets, openGap } from '../../src/core/arrange';
+import { barNumberAt, barsHint, barStartAt, closeGap, copyName, deleteBars, dropTarget, duplicateSection, insertBars, moveSectionTo, moveTargets, openGap } from '../../src/core/arrange';
 import { lanesOf } from '../../src/core/comp';
 import { PUNCH_FADE } from '../../src/core/punch';
 import { newSong } from '../../src/core/song';
@@ -225,6 +225,22 @@ describe('moveTargets', () => {
       { at: 0, title: 'Before Verse' },
       { at: 4, title: 'Before Chorus' },
     ]);
+  });
+});
+
+describe('dropTarget', () => {
+  const targets = moveTargets(song([]), 'v', 10);
+  const verse = { start: 0, end: 4 };
+  it('is null while the middle of the dragged section is still over its own place', () => {
+    expect(dropTarget(targets, verse, 0)).toBeNull();
+    expect(dropTarget(targets, verse, 1.5)).toBeNull();
+  });
+  it('takes the target nearest the middle of the dragged section', () => {
+    expect(dropTarget(targets, verse, 5)).toEqual({ at: 8, title: 'Before Bridge' });
+    expect(dropTarget(targets, verse, 9)).toEqual({ at: 10, title: 'At the end' });
+  });
+  it('has nothing to drop on when there are no targets', () => {
+    expect(dropTarget([], verse, 6)).toBeNull();
   });
 });
 

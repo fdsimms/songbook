@@ -20,6 +20,10 @@ const light = {
   inkSoft: '#6B645C',
   inkFaint: '#8F877E',
   border: '#E8E3DB',
+  /** `fill` and `border` one step darker: a control with a trackpad or mouse pointer over it (`useHover`). */
+  hover: '#E4DFD7',
+  /** A faint wash over something with no fill of its own (a ghost button, a row) under the pointer. */
+  hoverWash: 'rgba(22, 19, 15, 0.07)',
   /** What can be done: ink outside a song, the song's color inside one. */
   accent: '#16130F',
   onAccent: '#FFFFFF',
@@ -54,6 +58,8 @@ const dark: typeof light = {
   inkSoft: '#B4ACA5',
   inkFaint: '#8A828B',
   border: '#2E2A32',
+  hover: '#38333D',
+  hoverWash: 'rgba(243, 239, 234, 0.09)',
   accent: '#F3EFEA',
   onAccent: '#141216',
   accentSoft: '#2A262D',
