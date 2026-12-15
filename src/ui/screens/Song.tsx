@@ -15,6 +15,7 @@ import { useTune } from '../../state/useTune';
 import { usePluginFiles } from '../../state/plugins';
 import { useTransport } from '../../state/useTransport';
 import { Empty, Notice } from '../kit';
+import { useBandFold } from '../../state/useBandFold';
 import { LayersPane } from '../song/LayersPane';
 import { LayerTransport } from '../song/LayerTransport';
 import { LyricsPane } from '../song/LyricsPane';
@@ -61,7 +62,13 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   useClean(song, change, storage, transport.mode !== 'stopped');
   useTune(song, change, storage, transport.mode !== 'stopped');
   usePluginFiles(song, storage);
-  const [tab, setTab] = useState<Tab>(startTab ?? 'lyrics');
+  const [tab, setTabNow] = useState<Tab>(startTab ?? 'lyrics');
+  // Scrolling a pane down folds the band's title into its button row; a pane just opened starts at its top.
+  const bandFold = useBandFold();
+  const setTab = (t: Tab) => {
+    bandFold.reset();
+    setTabNow(t);
+  };
   // Where a recording goes (a track, or a new one) and where it began: set on Layers, used by the record button on Lyrics too.
   const [armed, setArmed] = useState<string | 'new'>('new');
   const recordFrom = useRef(0);
@@ -152,7 +159,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     </>
   ) : null;
   const band = (tabs?: React.ReactNode) => (
-    <ColorBand slim={slimBand} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} actions={actions} lockBack={locked}>
+    <ColorBand slim={slimBand} folded={!split && bandFold.folded} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} actions={actions} lockBack={locked}>
       {tabs}
     </ColorBand>
   );
@@ -189,6 +196,8 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
       ref={lyricsScroll}
       contentInsetAdjustmentBehavior="automatic"
       automaticallyAdjustKeyboardInsets
+      onScroll={bandFold.onScroll}
+      scrollEventThrottle={32}
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom }}
@@ -201,9 +210,9 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
 
   const recordingSide = (which: 'takes' | 'layers') =>
     which === 'takes' ? (
-      <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={startTake} />
+      <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={startTake} onScroll={bandFold.onScroll} />
     ) : (
-      <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} />
+      <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} onScroll={bandFold.onScroll} />
     );
 
   if (split) {

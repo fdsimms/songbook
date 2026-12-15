@@ -28,3 +28,14 @@ export function StatusBadge({ status }: { status: SongStatus }) {
     </View>
   );
 }
+
+/** An outlined badge on a cover's row, beside its status (`Song.kind`, src/core/cover.ts). `onColor` for a song's colored card. */
+export function CoverBadge({ onColor }: { onColor?: boolean }) {
+  const c = useColors();
+  const ink = onColor ? '#FFFFFF' : c.inkSoft;
+  return (
+    <View style={{ borderWidth: 1, borderColor: onColor ? 'rgba(255, 255, 255, 0.6)' : c.inkFaint, borderRadius: radius.pill, paddingHorizontal: space.sm + 1, paddingVertical: 2 }}>
+      <Text style={{ color: ink, fontSize: size.tiny + 1, fontWeight: weight.bold }}>Cover</Text>
+    </View>
+  );
+}
