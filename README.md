@@ -321,6 +321,22 @@ npm install --prefix mcp
 claude mcp add tinpan -- /path/to/songbook/mcp/node_modules/.bin/tsx /path/to/songbook/mcp/src/server.ts
 ```
 
+For Claude Desktop, add it in Settings, Developer, Edit Config (use your own path, and restart the app):
+
+```json
+{
+  "mcpServers": {
+    "tinpan": {
+      "command": "/path/to/songbook/mcp/node_modules/.bin/tsx",
+      "args": ["/path/to/songbook/mcp/src/server.ts"]
+    }
+  }
+}
+```
+
+It has to run on the Mac itself: a cloud Claude session can't open a folder under `~/Library`, so it
+can't reach the songs.
+
 It reads `~/Library/Mobile Documents/iCloud~com~fdsimms~tinpan/Documents` ("Tinpan" in iCloud Drive), and
 stops with a message when that folder isn't there; set `TINPAN_SONGS` to
 use another folder. Changes reach the phone at its next iCloud sync.
