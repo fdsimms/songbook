@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
 import { failureText } from '../../core/failure';
+import { DEFAULT_SETTINGS } from '../../core/library';
 import { fontOption, THEME_CHOICES } from '../../core/appearance';
 import type { OutputKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
@@ -182,7 +183,7 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
                 }}
               />
             </View>
-            <Slider label="Click volume" value={clickVolume} onChange={setClickVolume} onDone={(v) => void updateSettings({ clickVolume: v })} />
+            <Slider label="Click volume" value={clickVolume} resetTo={DEFAULT_SETTINGS.clickVolume} onChange={setClickVolume} onDone={(v) => void updateSettings({ clickVolume: v })} />
           </View>
         </Group>
 

@@ -9,6 +9,7 @@ import { shareMix, shareSection, shareStems, type MixShareResult } from '../../s
 import type { Storage } from '../../state/storage';
 import { Body, Button, Card, Icon, Label, PanelHeader, Segmented } from '../kit';
 import type { TermId } from '../../core/termHelp';
+import { HelpLabel } from './EffectParts';
 import { useTermHelp } from '../TermHelp';
 import { size, space, tabular, trackColors, useColors, weight } from '../theme';
 
@@ -85,7 +86,7 @@ export function SharePanel({
     }, "Couldn't make the track files.");
 
   const loudness = (
-    <Choice label="Loudness" hint={LOUDNESS_HINT[settings.mixLoudness]}>
+    <Choice label="Loudness" help={LOUDNESS_HINT[settings.mixLoudness]}>
       <Segmented
         options={[
           { value: 'asis', label: 'As mixed' },
@@ -157,7 +158,7 @@ export function SharePanel({
       ) : (
         <>
           <Body soft>Each track or group as its own WAV file, all starting at the beginning of the song, so they line up when you drop them into Logic or another app.</Body>
-          <Choice label="Sound" hint={SOUND_HINT[settings.stemSound]}>
+          <Choice label="Sound" help={SOUND_HINT[settings.stemSound]}>
             <Segmented
               options={[
                 { value: 'mix', label: 'As in the mix' },
@@ -207,13 +208,14 @@ export function SharePanel({
   );
 }
 
-function Choice({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+function Choice({ label, help, children }: { label: string; /** What the option picked does, behind a mark beside the label. */ help?: string; children: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ gap: space.xs + 2 }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
+      <HelpLabel name={label} text={help}>
+        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
+      </HelpLabel>
       {children}
-      {hint ? <Text style={{ color: c.inkSoft, fontSize: size.small, lineHeight: size.small * 1.4 }}>{hint}</Text> : null}
     </View>
   );
 }

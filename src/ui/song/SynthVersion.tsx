@@ -17,6 +17,7 @@ import { beginJob, stopJob, useJobs } from '../../state/jobs';
 import { makeTunedVersion, tuneUnavailable } from '../../state/tune';
 import { tuneRefusal, tunedVersionStart } from '../../core/tune';
 import { CleanedVersionForm } from './CleanUp';
+import { HelpLabel } from './EffectParts';
 import { TuneControls } from './PitchCorrection';
 import { Body, Button, Segmented, Slider } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
@@ -118,12 +119,14 @@ export function SynthVersion({
     return (
       <View style={{ gap: space.sm }}>
         <Body soft>Listens for the notes in {take.name} and plays them on a synth, as a new take. Works best on one instrument played cleanly.</Body>
-        <SubLabel>Notes</SubLabel>
+        <HelpLabel name="Notes" text={MODE_HINT[state.mode]}>
+          <SubLabel>Notes</SubLabel>
+        </HelpLabel>
         <Segmented options={SYNTH_MODES.map((m) => ({ value: m, label: SYNTH_MODE_LABEL[m] }))} value={state.mode} onChange={(mode) => setState({ ...state, mode })} />
-        <Body soft>{MODE_HINT[state.mode]}</Body>
-        <SubLabel>Sound</SubLabel>
+        <HelpLabel name="Sound" text={VOICE_HINT[state.voice]}>
+          <SubLabel>Sound</SubLabel>
+        </HelpLabel>
         <Segmented options={SYNTH_VOICES.map((v) => ({ value: v, label: SYNTH_VOICE_LABEL[v] }))} value={state.voice} onChange={(voice) => setState({ ...state, voice })} />
-        <Body soft>{VOICE_HINT[state.voice]}</Body>
         {refusal ? <Body soft>{refusal}</Body> : null}
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
           <Button

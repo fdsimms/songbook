@@ -32,7 +32,8 @@ final class DeEsserUnit: AUAudioUnit {
   }
 
   private let kernel = DeEsserKernel()
-  private let pulled = PulledInput()
+  /// The input pulled for each render, and why the last one failed (`PulledInput.failure`).
+  let pulled = PulledInput()
   private var inputBus: AUAudioUnitBus
   private var outputBus: AUAudioUnitBus
   private var inputs: AUAudioUnitBusArray!
@@ -97,19 +98,9 @@ final class DeEsserUnit: AUAudioUnit {
     let kernel = self.kernel
     let pulled = self.pulled
     return { _, timestamp, frames, _, outputData, _, pullInput in
-      guard let pull = pullInput, let input = pulled.prepare(frames: frames) else { return kAudioUnitErr_NoConnection }
-      var flags = AudioUnitRenderActionFlags()
-      let status = pull(&flags, timestamp, frames, 0, input)
-      if status != noErr { return status }
-      let from = UnsafeMutableAudioBufferListPointer(input)
-      let to = UnsafeMutableAudioBufferListPointer(outputData)
-      // In place when the host gives no buffers of its own.
-      for i in 0..<min(from.count, to.count) where to[i].mData == nil {
-        to[i].mData = from[i].mData
-        to[i].mDataByteSize = from[i].mDataByteSize
+      pulled.render(frames: frames, timestamp: timestamp, output: outputData, pullInput: pullInput) { from, to in
+        kernel.process(from, to, frames: Int(frames))
       }
-      kernel.process(from, to, frames: Int(frames))
-      return noErr
     }
   }
 }
@@ -235,6 +226,30 @@ final class PulledInput {
     buffer = nil
     own = []
     capacity = 0
+  }
+
+  /// Why the last render failed, for the check in modules/song-audio/check: 1 no input connected, 2 no
+  /// buffer or too many frames, else the status pulling the input gave. 0 once one succeeds.
+  private(set) var failure: Int32 = 0
+
+  /// One render of a unit of the app's own: pulls the input into this buffer, points the output at it
+  /// when the host gives none of its own, and calls `process` with both.
+  func render(frames: AUAudioFrameCount, timestamp: UnsafePointer<AudioTimeStamp>, output: UnsafeMutablePointer<AudioBufferList>, pullInput: AURenderPullInputBlock?, process: (UnsafeMutableAudioBufferListPointer, UnsafeMutableAudioBufferListPointer) -> Void) -> AUAudioUnitStatus {
+    guard let pull = pullInput else { failure = 1; return kAudioUnitErr_NoConnection }
+    guard let input = prepare(frames: frames) else { failure = 2; return kAudioUnitErr_TooManyFramesToProcess }
+    var flags = AudioUnitRenderActionFlags()
+    let status = pull(&flags, timestamp, frames, 0, input)
+    if status != noErr { failure = status; return status }
+    let from = UnsafeMutableAudioBufferListPointer(input)
+    let to = UnsafeMutableAudioBufferListPointer(output)
+    // In place when the host gives no buffers of its own.
+    for i in 0..<min(from.count, to.count) where to[i].mData == nil {
+      to[i].mData = from[i].mData
+      to[i].mDataByteSize = from[i].mDataByteSize
+    }
+    process(from, to)
+    failure = 0
+    return noErr
   }
 
   func prepare(frames: AUAudioFrameCount) -> UnsafeMutablePointer<AudioBufferList>? {

@@ -7,6 +7,7 @@ import type { Song, Track } from '../../core/types';
 import { notesUnavailable, useNotesStatus } from '../../state/useNoteSound';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Card, Label, Segmented } from '../kit';
+import { HelpLabel } from './EffectParts';
 import { VOICE_HINT } from './SynthVersion';
 import { size, space, useColors } from '../theme';
 
@@ -24,9 +25,10 @@ export function NoteVoice({ track, change, disabled, onEdit }: { song: Song; tra
     <Card style={{ padding: space.lg, gap: space.md }}>
       <Label>Notes</Label>
       <Button title="Edit notes" icon="pianokeys" onPress={onEdit} />
-      <Label>Sound</Label>
+      <HelpLabel name="Sound" text={VOICE_HINT[voice]}>
+        <Label>Sound</Label>
+      </HelpLabel>
       <Segmented options={SYNTH_VOICES.map((v) => ({ value: v, label: SYNTH_VOICE_LABEL[v] }))} value={voice} onChange={(next) => !disabled && change((s) => setNoteVoice(s, track.id, next, new Date()))} />
-      <Body soft>{VOICE_HINT[voice]}</Body>
       {refusal ? (
         <Body soft style={{ fontSize: size.small }}>{refusal}</Body>
       ) : status?.making ? (

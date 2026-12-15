@@ -5,7 +5,7 @@ import { reverbLengthLabel } from '../../core/effects';
 import { sendOf, songReverbOf, songReverbSummary, songReverbUsed } from '../../core/songReverb';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { Body, Card, Icon, Label, PanelHeader } from '../kit';
+import { Card, Icon, Label, PanelHeader } from '../kit';
 import { useTermHelp } from '../TermHelp';
 import { size, space, useColors, weight } from '../theme';
 import { Level } from './EffectParts';
@@ -42,7 +42,7 @@ export function SongReverbHeader({ selected, onPress }: { selected: boolean; onP
       }}
     >
       <Icon name="dot.radiowaves.left.and.right" size={14} color={c.accent} fallback="~" />
-      <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+      <Text numberOfLines={2} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
         Song reverb
       </Text>
     </Pressable>
@@ -70,7 +70,6 @@ export function SongReverbPanel({ song, change, onDone }: { song: Song; change: 
     <Card style={{ padding: space.lg, gap: space.lg }}>
       <PanelHeader kind="Song reverb" mark={help.button} onClose={onDone} />
       {help.panel}
-      <Body soft>One reverb the tracks share, so they sound like they're in one room.</Body>
       <ReverbSpaceControls space={room} onChange={(songReverb) => change((s) => editSong(s, { songReverb }, new Date()))} />
       <View style={{ gap: space.md }}>
         <Label>How much of each track</Label>
@@ -82,11 +81,11 @@ export function SongReverbPanel({ song, change, onDone }: { song: Song; change: 
             // While its send line is on, the line sets it (src/core/lines.ts).
             shown={(v) => (lineIsOn(t, 'send') ? 'Follows the line' : sendLabel(v))}
             disabled={lineIsOn(t, 'send')}
+            resetTo={0}
             onDone={(v) => change((s) => editTrack(s, t.id, { songReverbSend: v < 0.005 ? 0 : Math.round(v * 100) / 100 }, new Date()))}
           />
         ))}
       </View>
-      <Body soft>A track's own Reverb still works as well, for a part that needs a different space.</Body>
     </Card>
   );
 }

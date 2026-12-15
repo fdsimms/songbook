@@ -290,9 +290,9 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'clipVolume',
     name: 'Clip volume',
-    where: "On the Tracks tab, tap a clip: Volume in its panel. To change one line, split at the playhead first.",
+    where: "On the Tracks tab, tap a clip: Clip volume under This clip. The track's own Volume is under Whole track. To change one line, split at the playhead first.",
     does: 'Turns one clip up or down before the track\'s effects: a phrase sung too loud, or a quiet word.',
-    shown: [S('Volume', 'ui/song/ClipVolume.tsx')],
+    shown: [S('Clip volume', 'ui/song/ClipVolume.tsx')],
   },
   {
     id: 'fades',
