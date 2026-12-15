@@ -9,7 +9,7 @@ import { editTrack, removeTrack } from '../../core/song';
 import { SOUND_NAME, STARTING_SOUNDS, soundHint, soundOf, withSound, type StartingSound } from '../../core/sounds';
 import { TRACK_PANEL_VIEWS, TRACK_PANEL_VIEW_NAME, hasSoundRow, listed, moreEffectsSummary, onOutsideSimple, orderSummary, overTheSongSummary } from '../../core/trackPanel';
 import { canTune } from '../../core/tune';
-import type { Song, Track, TrackPanelView } from '../../core/types';
+import type { Song, Take, Track, TrackPanelView } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Card, Chips, Field, Label, PanelHeader, Segmented } from '../kit';
@@ -23,6 +23,7 @@ import { GroupTracks, TrackGroupPicker } from './Groups';
 import { OverTheSong, PanSlider, SendSlider, VolumeSlider } from './OverTheSong';
 import { TrackPitchCorrection } from './PitchCorrection';
 import { TrackPlugins, type PluginPlayback } from './Plugins';
+import { TrackTakes } from './TrackTakes';
 
 const AS_RECORDED = 'none';
 
@@ -64,6 +65,7 @@ export function TrackPanel({
   onLineKind,
   onPoint,
   playback,
+  onHear,
   view,
   onView,
 }: {
@@ -87,6 +89,8 @@ export function TrackPanel({
   onPoint: (index: number | null) => void;
   /** Play and Stop for a plugin's controls sheet, the same as the Space key. */
   playback: PluginPlayback;
+  /** Plays one of the track's takes alone, from its start (the picker's play buttons). */
+  onHear?: (take: Take) => void;
   view: TrackPanelView;
   onView: (view: TrackPanelView) => void;
 }) {
@@ -118,6 +122,7 @@ export function TrackPanel({
       <Field label="Name" value={track.name} onChangeText={(name) => edit({ name })} />
       {track.isGroup ? <GroupTracks song={song} group={track} change={change} disabled={disabled} /> : null}
       {level}
+      <TrackTakes song={song} track={track} change={change} disabled={disabled} onHear={onHear} />
 
       {view === 'simple' ? (
         <>

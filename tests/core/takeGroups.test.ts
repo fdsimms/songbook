@@ -168,3 +168,69 @@ describe('Settings.takeGroups', () => {
     expect(parseSettings(JSON.stringify({ takeGroups: 'x' })).takeGroups).toEqual({});
   });
 });
+
+describe('takesOnTrack', () => {
+  it('lists what plays, what was recorded over and every loop pass, newest first, and skips references and made takes', async () => {
+    const { takesOnTrack } = await import('../../src/core/takeGroups');
+    const takes = [
+      take('old', { recordedAt: '2026-12-01T09:00:00Z' }),
+      take('new', { recordedAt: '2026-12-02T09:00:00Z' }),
+      take('ref', { reference: true, recordedAt: '2026-12-03T09:00:00Z' }),
+      take('made', { made: true, recordedAt: '2026-12-03T10:00:00Z' }),
+    ];
+    const t = track('vocal', [clip('new'), clip('ref'), clip('made')], { lanes: [clip('old', 'l1')] });
+    expect(takesOnTrack({ takes }, t).map((x) => [x.take.id, x.playing, x.laneKey !== null])).toEqual([
+      ['new', true, false],
+      ['old', false, true],
+    ]);
+  });
+
+  it('puts later passes of a loop recording first', async () => {
+    const { takesOnTrack } = await import('../../src/core/takeGroups');
+    const takes = [1, 2, 3].map((n) => take(`p${n}`, { loop: { id: 'L', pass: n, at: 0 } }));
+    expect(takesOnTrack({ takes }, track('h', [clip('p1')])).map((x) => x.take.id)).toEqual(['p3', 'p2', 'p1']);
+  });
+});
+
+describe('playTakeOnTrack', () => {
+  const now = new Date(2026, 11, 15, 12);
+  let n = 0;
+  const id = () => `n${++n}`;
+  const song = (tracks: Track[], takes: Take[]) => ({ ...({} as object), takes, tracks, updatedAt: '' }) as unknown as import('../../src/core/types').Song;
+
+  it('plays the chosen take over the stretch the track plays, and keeps what it replaced to go back to', async () => {
+    const { playTakeOnTrack, takesOnTrack } = await import('../../src/core/takeGroups');
+    const takes = [take('a', { recordedAt: '2026-12-01T09:00:00Z' }), take('b', { recordedAt: '2026-12-02T09:00:00Z' })];
+    const s = song([track('vocal', [clip('a')], { lanes: [{ ...clip('b', 'lb'), length: 12 }] })], takes);
+    const key = takesOnTrack(s, s.tracks[0]).find((x) => x.take.id === 'b')!.laneKey!;
+    const next = playTakeOnTrack(s, 'vocal', key, id, now);
+    const t = next.tracks[0];
+    expect(t.clips.map((c) => [c.takeId, c.start, c.length])).toEqual([['b', 0, 10]]);
+    // The take that played is still on the track, so it can be picked again.
+    expect(takesOnTrack(next, t).map((x) => [x.take.id, x.playing])).toEqual([
+      ['b', true],
+      ['a', false],
+    ]);
+    const back = playTakeOnTrack(next, 'vocal', takesOnTrack(next, t).find((x) => x.take.id === 'a')!.laneKey!, id, now);
+    expect(back.tracks[0].clips.map((c) => c.takeId)).toEqual(['a']);
+  });
+
+  it('changes nothing when the track already plays only that take, or the lane is not on it', async () => {
+    const { playTakeOnTrack } = await import('../../src/core/takeGroups');
+    const s = song([track('vocal', [clip('a')])], [take('a')]);
+    expect(playTakeOnTrack(s, 'vocal', 'a@0', id, now)).toBe(s);
+    expect(playTakeOnTrack(s, 'vocal', 'nope', id, now)).toBe(s);
+    expect(playTakeOnTrack(s, 'missing', 'a@0', id, now)).toBe(s);
+  });
+
+  it('switches between the passes of a loop recording without listing them twice', async () => {
+    const { playTakeOnTrack, takesOnTrack } = await import('../../src/core/takeGroups');
+    const takes = [1, 2, 3].map((n) => take(`p${n}`, { loop: { id: 'L', pass: n, at: 0 } }));
+    const s = song([track('h', [clip('p1')])], takes);
+    const key = takesOnTrack(s, s.tracks[0]).find((x) => x.take.id === 'p3')!.laneKey!;
+    const next = playTakeOnTrack(s, 'h', key, id, now);
+    expect(next.tracks[0].clips.map((c) => c.takeId)).toEqual(['p3']);
+    expect(takesOnTrack(next, next.tracks[0]).map((x) => x.take.id)).toEqual(['p3', 'p2', 'p1']);
+    expect(next.tracks[0].lanes).toBeUndefined();
+  });
+});

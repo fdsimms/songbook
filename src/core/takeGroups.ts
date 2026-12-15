@@ -8,8 +8,9 @@
  * the same take twice: the first track in song order that plays it, otherwise the first that has it as a lane.
  */
 
-import { lanesOf } from './comp';
-import type { Song, Take } from './types';
+import { lanesOf, recordOver } from './comp';
+import { MIN_CLIP } from './timeline';
+import type { Clip, Song, Take, Track } from './types';
 
 /** The id of the group for recordings that aren't on any track. */
 export const LOOSE_GROUP = 'loose';
@@ -122,4 +123,57 @@ export function parseTakeGroups(raw: unknown): Record<string, Record<string, boo
     if (Object.keys(clean).length > 0) out[songId] = clean;
   }
   return out;
+}
+
+/** A take on one track, as the track's panel lists it. */
+export interface TrackTake {
+  take: Take;
+  /** A clip on the track plays it. */
+  playing: boolean;
+  /** The lane (`Lane.key`, src/core/comp.ts) that puts it on the track, or null when it only plays as a clip and isn't kept as one. */
+  laneKey: string | null;
+}
+
+/**
+ * Every take on a track, newest first: the ones its clips play, the ones recorded over and every pass of a
+ * loop recording. Unlike `groupTakes` it lists a take on each track that has it.
+ */
+export function takesOnTrack(song: Pick<Song, 'takes'>, track: Pick<Track, 'clips' | 'lanes'>): TrackTake[] {
+  const byId = new Map(song.takes.map((t) => [t.id, t]));
+  const lanes = lanesOf(song, track);
+  const plays = new Set(track.clips.map((c) => c.takeId));
+  const ids = new Set([...plays, ...lanes.map((l) => l.takeId)]);
+  const out: TrackTake[] = [];
+  for (const id of ids) {
+    const take = byId.get(id);
+    if (!take || take.reference || take.made) continue;
+    out.push({ take, playing: plays.has(id), laneKey: lanes.find((l) => l.takeId === id)?.key ?? null });
+  }
+  return out.sort((a, b) => (a.take.recordedAt < b.take.recordedAt ? 1 : a.take.recordedAt > b.take.recordedAt ? -1 : (b.take.loop?.pass ?? 0) - (a.take.loop?.pass ?? 0)));
+}
+
+/**
+ * The song with the track playing a different take, over the stretch the track plays now: that take's
+ * recording lined up where it was, held to its own length. What it replaces stays on the track as a take to
+ * go back to (`recordOver`). Unchanged when the track already plays only that take, or the lane isn't on it.
+ */
+export function playTakeOnTrack(song: Song, trackId: string, laneKey: string, newId: () => string, now: Date): Song {
+  const track = song.tracks.find((t) => t.id === trackId);
+  const lane = track ? lanesOf(song, track).find((l) => l.key === laneKey) : undefined;
+  if (!track || !lane) return song;
+  if (track.clips.length > 0 && track.clips.every((c) => c.takeId === lane.takeId)) return song;
+  let start = lane.start;
+  let stop = lane.start + lane.length;
+  if (track.clips.length > 0) {
+    const from = Math.max(Math.min(...track.clips.map((c) => c.start)), lane.start);
+    const to = Math.min(Math.max(...track.clips.map((c) => c.start + c.length)), lane.start + lane.length);
+    // A take that doesn't reach where the track plays goes where it was recorded.
+    if (to - from >= MIN_CLIP) {
+      start = from;
+      stop = to;
+    }
+  }
+  const playing: Clip = { id: newId(), takeId: lane.takeId, start, offset: lane.offset + (start - lane.start), length: stop - start };
+  const whole = { takeId: lane.takeId, start: lane.start, offset: lane.offset, length: lane.length };
+  return { ...song, tracks: song.tracks.map((t) => (t.id === trackId ? recordOver(song, t, playing, whole, newId) : t)), updatedAt: now.toISOString() };
 }

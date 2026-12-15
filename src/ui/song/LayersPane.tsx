@@ -491,6 +491,7 @@ export function LayersPane({
               point={point}
               onPoint={setPoint}
               playback={playback}
+              onHear={(take) => void transport.playTake(take)}
               view={settings.trackPanel}
               onView={(trackPanel) => void updateSettings({ trackPanel })}
             />
