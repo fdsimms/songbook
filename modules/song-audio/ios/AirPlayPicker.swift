@@ -17,7 +17,6 @@ class AirPlayPickerView: ExpoView {
     picker.tintColor = .clear
     picker.activeTintColor = .clear
     picker.backgroundColor = .clear
-    picker.prioritizesVideoDevicesOnly = false
     addSubview(picker)
   }
 
