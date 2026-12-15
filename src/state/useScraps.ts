@@ -2,6 +2,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
+import { louderRecording } from './boost';
 import { failureText, stoppedMessage } from '../core/failure';
 import { tooLoud } from '../core/levels';
 import { newScrap, scrapTakeName, type Scrap } from '../core/scraps';
@@ -175,7 +176,7 @@ export function useScrapAudio(
         const now = new Date();
         const { text, tags } = asked();
         const scrap = newScrap(text, tags, now);
-        const file = await st.library.importScrapRecording(scrap.id, result.path);
+        const file = await st.library.importScrapRecording(scrap.id, await louderRecording(result.path, result.duration));
         await latest.current.onRecorded({ ...scrap, audio: file, duration: result.duration });
       } else if (result && st) {
         // A recording this screen didn't start (two Scraps screens stacked): kept, never dropped.

@@ -1,4 +1,5 @@
 import { SongAudio, type NativeClip, type NativeMix } from '../../modules/song-audio';
+import { louderRecording } from './boost';
 import type { Levels } from '../core/duck';
 import { loopClicks, loopLength, loopSegments, songSegments, withFades } from '../core/loop';
 import { comparedSound, type Comparing } from '../core/reference';
@@ -29,7 +30,7 @@ type Engine = NonNullable<typeof SongAudio>;
  */
 export async function keepInScraps(storage: Storage, result: { path: string; duration: number }): Promise<void> {
   const scrap = newScrap('', [], new Date());
-  const file = await storage.library.importScrapRecording(scrap.id, result.path);
+  const file = await storage.library.importScrapRecording(scrap.id, await louderRecording(result.path, result.duration));
   await storage.library.saveScrap({ ...scrap, audio: file, duration: result.duration });
 }
 
