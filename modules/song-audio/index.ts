@@ -333,9 +333,9 @@ export interface MetersEvent {
 /**
  * Why the engine stopped by itself: a call or another app took the sound, the output changed (an AirPlay
  * or Bluetooth speaker, headphones in or out), the device ran out of space while recording (what was
- * written is kept), or an effect that needs a restart was turned on or off.
+ * written is kept).
  */
-export type StopReason = 'interrupted' | 'route' | 'storage' | 'effects';
+export type StopReason = 'interrupted' | 'route' | 'storage';
 
 /** `onStopped`: why, and for 'route', the output before and after (src/core/output.ts decides what follows). */
 export type StoppedEvent = { reason: StopReason } & OutputChange;

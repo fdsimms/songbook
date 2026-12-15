@@ -6,7 +6,7 @@ import AVFoundation
 /// `nativeWholeMix`), and `SaturationKernel.process` runs its `saturate` sample for sample, which is
 /// where it's tested. Change one, change the other.
 ///
-/// Built like `WidthUnit`, and made with `OwnUnits.make` (`AVAudioUnit.instantiate`) for the same reason.
+/// Built like `WidthUnit`, and made with `OwnUnits.make`.
 final class SaturationUnit: AUAudioUnit {
   static let componentDescription = AudioComponentDescription(
     componentType: kAudioUnitType_Effect,
@@ -16,7 +16,7 @@ final class SaturationUnit: AUAudioUnit {
     componentFlagsMask: 0
   )
 
-  static let registered: Void = {
+  private static let registered: Void = {
     AUAudioUnit.registerSubclass(SaturationUnit.self, as: componentDescription, name: "Tinpan: Saturation", version: 1)
   }()
 

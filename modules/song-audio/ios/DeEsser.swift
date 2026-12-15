@@ -4,9 +4,6 @@ import AVFoundation
 /// since Apple's multiband compressor is Mac only. What its settings mean is src/core/deess.ts
 /// (`deEssSettings`, through `nativeEffects`), and `DeEsserKernel.process` runs src/core/deess.ts `deEss`
 /// step for step, which is where it's tested. Change one, change the other.
-///
-/// Made with `OwnUnits.make` (`AVAudioUnit.instantiate`, ahead of time), not `AVAudioUnitEffect(audioComponentDescription:)`:
-/// with the latter a track with the de-esser on played nothing on a device.
 final class DeEsserUnit: AUAudioUnit {
   static let componentDescription = AudioComponentDescription(
     componentType: kAudioUnitType_Effect,
@@ -16,7 +13,7 @@ final class DeEsserUnit: AUAudioUnit {
     componentFlagsMask: 0
   )
 
-  static let registered: Void = {
+  private static let registered: Void = {
     AUAudioUnit.registerSubclass(DeEsserUnit.self, as: componentDescription, name: "Tinpan: De-esser", version: 1)
   }()
 
@@ -105,138 +102,50 @@ final class DeEsserUnit: AUAudioUnit {
   }
 }
 
-/// Makes the app's own Audio Units (the de-esser, saturation and width) the way Apple documents for a
-/// registered subclass, `AVAudioUnit.instantiate`. That call is asynchronous, and its completion can
-/// need the main queue. A track is built on the main queue (`load` runs there), which is serial, so
-/// waiting for the completion there can't succeed until the build returns: every unit timed out after
-/// half a second (a song took many seconds to open) and was replaced by one made with
-/// `AVAudioUnitEffect(audioComponentDescription:)`, which on a device plays nothing.
-///
-/// So the units are made ahead of time, off the main queue, where waiting is safe: `prepare` fills a
-/// stock for the tracks about to be built and calls back on the main queue, and `make` only takes one
-/// from it. `make` waits itself only when it isn't on the main thread (an export), and falls back to the
-/// old way, saying so in the log, only when it has no choice.
+/// Makes the app's own Audio Units (the de-esser, width, saturation and the moving effects), each
+/// registered (`registered`) before its first use. Made directly: they are subclasses in the app's own
+/// process, so making one is immediate. (Their silence on a device was `PulledInput`'s, never how they
+/// were made: modules/song-audio/check plays units made this way.)
 enum OwnUnits {
-  private static let lock = NSLock()
-  private static var stock: [UInt32: [AVAudioUnit]] = [:]
-  private static let queue = DispatchQueue(label: "tinpan.own-units")
-
-  /// Which units each track needs, and how many the whole mix and Hear in mono need beyond that.
-  /// Chorus, Doubler, Tremolo and Phaser are four of the same unit (Modulation.swift), so it's listed four times.
-  private static let perTrack: [AudioComponentDescription] = [DeEsserUnit.componentDescription, WidthUnit.componentDescription, SaturationUnit.componentDescription]
-    + Array(repeating: ModulationUnit.componentDescription, count: 4)
-  private static let spare: [(AudioComponentDescription, Int)] = [(WidthUnit.componentDescription, 2), (SaturationUnit.componentDescription, 1)]
-
-  private static func label(_ d: AudioComponentDescription) -> String {
-    String(decoding: [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: d.componentSubType >> UInt32($0)) }, as: UTF8.self)
-  }
-
-  /// One unit, made here and waited for. Never call it on the main queue.
-  private static func instantiate(_ description: AudioComponentDescription) -> AVAudioUnit? {
-    let semaphore = DispatchSemaphore(value: 0)
-    let lock = NSLock()
-    var made: AVAudioUnit?
-    var failure: Error?
-    AVAudioUnit.instantiate(with: description, options: []) { unit, error in
-      lock.lock()
-      made = unit
-      failure = error
-      lock.unlock()
-      semaphore.signal()
-    }
-    if semaphore.wait(timeout: .now() + 5) == .timedOut {
-      NSLog("Tinpan: an Audio Unit (%@) was not made within 5 seconds", label(description))
-      return nil
-    }
-    lock.lock()
-    defer { lock.unlock() }
-    if made == nil { NSLog("Tinpan: an Audio Unit (%@) could not be made: %@", label(description), String(describing: failure)) }
-    return made
-  }
-
-  private static func count(_ description: AudioComponentDescription) -> Int {
-    lock.lock()
-    defer { lock.unlock() }
-    return stock[description.componentSubType]?.count ?? 0
-  }
-
-  private static func take(_ description: AudioComponentDescription) -> AVAudioUnit? {
-    lock.lock()
-    defer { lock.unlock() }
-    guard var units = stock[description.componentSubType], !units.isEmpty else { return nil }
-    let unit = units.removeLast()
-    stock[description.componentSubType] = units
-    return unit
-  }
-
-  /// Makes sure the stock holds what `tracks` tracks, the whole mix and Hear in mono will take, then
-  /// calls `done` on the main queue (at once, when it already does). Call it on the main queue.
-  static func prepare(tracks: Int, then done: @escaping () -> Void) {
-    _ = DeEsserUnit.registered
-    _ = WidthUnit.registered
-    _ = SaturationUnit.registered
-    _ = ModulationUnit.registered
-    var needed: [(AudioComponentDescription, Int)] = []
-    for d in perTrack { needed.append((d, tracks)) }
-    for (d, extra) in spare { needed.append((d, extra)) }
-    var missing: [(AudioComponentDescription, Int)] = []
-    for (d, _) in needed {
-      // A unit listed more than once (a track's width and the spares, the four modulation units): ask for each once, summed.
-      if missing.contains(where: { $0.0.componentSubType == d.componentSubType }) { continue }
-      let total = needed.filter { $0.0.componentSubType == d.componentSubType }.reduce(0) { $0 + $1.1 }
-      let short = total - count(d)
-      if short > 0 { missing.append((d, short)) }
-    }
-    if missing.isEmpty { done(); return }
-    queue.async {
-      for (d, n) in missing {
-        for _ in 0..<n {
-          guard let unit = instantiate(d) else { break }
-          lock.lock()
-          stock[d.componentSubType, default: []].append(unit)
-          lock.unlock()
-        }
-      }
-      DispatchQueue.main.async(execute: done)
-    }
-  }
-
   static func make(_ description: AudioComponentDescription) -> AVAudioUnit {
-    if let unit = take(description) { return unit }
-    if !Thread.isMainThread, let unit = instantiate(description) { return unit }
-    NSLog("Tinpan: no Audio Unit (%@) was ready, so the old way of making one is used", label(description))
-    return AVAudioUnitEffect(audioComponentDescription: description)
+    AVAudioUnitEffect(audioComponentDescription: description)
   }
 }
 
-/// The buffer the input is pulled into, made when the unit is allocated so the render thread never
-/// allocates. The host may point a pulled buffer's data elsewhere, so each render starts from ours again.
+/// The buffer a unit of the app's own pulls its input into, made when the unit is allocated so the render
+/// thread never allocates.
+///
+/// Each render sets the buffer's `frameLength` and reads `mutableAudioBufferList` once. Reading that
+/// property resets the list to the buffer's own data and to its `frameLength`, which was 0: a second read
+/// after the sizes were set handed AVAudioEngine a list of empty buffers, it refused every pull with -50
+/// (paramErr), and a track with one of these units, or the song with Hear in mono, was silent.
+/// modules/song-audio/check runs each unit in an engine and fails on silence.
 final class PulledInput {
   private var buffer: AVAudioPCMBuffer?
-  private var own: [UnsafeMutableRawPointer?] = []
   private var capacity: AUAudioFrameCount = 0
 
   func allocate(format: AVAudioFormat, frames: AUAudioFrameCount) {
     buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)
     capacity = frames
-    own = buffer.map { b in UnsafeMutableAudioBufferListPointer(b.mutableAudioBufferList).map { $0.mData } } ?? []
   }
 
   func release() {
     buffer = nil
-    own = []
     capacity = 0
   }
 
-  /// Why the last render failed, for the check in modules/song-audio/check: 1 no input connected, 2 no
-  /// buffer or too many frames, else the status pulling the input gave. 0 once one succeeds.
+  /// Why the last render failed, for modules/song-audio/check: 1 no input connected, 2 not allocated or
+  /// too many frames, else the status pulling the input gave. 0 once one succeeds.
   private(set) var failure: Int32 = 0
 
   /// One render of a unit of the app's own: pulls the input into this buffer, points the output at it
-  /// when the host gives none of its own, and calls `process` with both.
+  /// when the host gives no buffers of its own, and calls `process` with both.
   func render(frames: AUAudioFrameCount, timestamp: UnsafePointer<AudioTimeStamp>, output: UnsafeMutablePointer<AudioBufferList>, pullInput: AURenderPullInputBlock?, process: (UnsafeMutableAudioBufferListPointer, UnsafeMutableAudioBufferListPointer) -> Void) -> AUAudioUnitStatus {
     guard let pull = pullInput else { failure = 1; return kAudioUnitErr_NoConnection }
-    guard let input = prepare(frames: frames) else { failure = 2; return kAudioUnitErr_TooManyFramesToProcess }
+    guard let buffer = buffer, frames <= capacity else { failure = 2; return kAudioUnitErr_TooManyFramesToProcess }
+    buffer.frameLength = frames
+    // Read once: each read resets the list (see above), and the host may point it at other data.
+    let input = buffer.mutableAudioBufferList
     var flags = AudioUnitRenderActionFlags()
     let status = pull(&flags, timestamp, frames, 0, input)
     if status != noErr { failure = status; return status }
@@ -250,16 +159,6 @@ final class PulledInput {
     process(from, to)
     failure = 0
     return noErr
-  }
-
-  func prepare(frames: AUAudioFrameCount) -> UnsafeMutablePointer<AudioBufferList>? {
-    guard let buffer = buffer, frames <= capacity else { return nil }
-    let list = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
-    for i in 0..<min(list.count, own.count) {
-      list[i].mData = own[i]
-      list[i].mDataByteSize = frames * UInt32(MemoryLayout<Float>.size)
-    }
-    return buffer.mutableAudioBufferList
   }
 }
 

@@ -316,16 +316,10 @@ final class WholeMixBus {
   let output = AVAudioMixerNode()
   private let engine: AVAudioEngine
   private let format: AVAudioFormat
-  /// Which of eq, saturation, glue and width are wired in now: only the ones turned on are. A unit that
-  /// is off but wired in still sat in the path, and the app's own Audio Units there left every song
-  /// silent on a device (the sound was heard from the music mixer on, and from nowhere before it).
+  /// Which of eq, saturation, glue and width are wired in now. Apple's EQ and Glue always are, bypassed
+  /// while off; the app's own saturation and width only while on, so off they cost nothing. Wiring one
+  /// in or out while the song plays is a change of the graph, made as `TrackChain.rewire` makes one.
   private var wired: [String] = ["none"]
-  /// The app's own units, which are wired in only while on. Apple's EQ and Glue stay wired in and are
-  /// bypassed instead, so turning them on or off while playing never changes the graph.
-  private static let switched: Set<String> = ["saturation", "width"]
-  /// Called when a unit in `switched` is wired in or out while the engine runs: that is a change of the
-  /// graph, which on a device left the sound silent, so playback stops instead (`stoppedMessage`).
-  var needsRestart: (() -> Void)?
 
   init(engine: AVAudioEngine, format: AVAudioFormat, destination: AVAudioMixerNode) {
     self.engine = engine
@@ -341,8 +335,6 @@ final class WholeMixBus {
   private func rewire(_ used: [(String, AVAudioNode)]) {
     let names = used.map { $0.0 }
     if names == wired { return }
-    let changedUnits = names.filter { Self.switched.contains($0) } != wired.filter { Self.switched.contains($0) }
-    let first = wired == ["none"]
     wired = names
     let optional: [AVAudioNode] = [eq, saturation, glue, width]
     engine.disconnectNodeOutput(input)
@@ -358,7 +350,6 @@ final class WholeMixBus {
       last = node
     }
     engine.connect(last, to: output, format: format)
-    if changedUnits && !first && engine.isRunning { needsRestart?() }
   }
 
   func apply(_ r: WholeMixRecord) {
@@ -436,8 +427,8 @@ final class SongReverbBus {
 /// `trim` and `output` for its level and pan, into `destination` (the transport's music mixer, or an
 /// export's main mixer), and from `output` through `send` into the song reverb and through `echoSend`
 /// into the song echo as well.
-/// Every effect is always in place and bypassed while off, so turning one on while playing needs no
-/// change to the graph. `apply` only sets what it's given.
+/// Apple's effects are always in place and bypassed while off; the app's own are wired in only while on
+/// (`switched`). `apply` only sets what it's given.
 final class TrackChain {
   let input = AVAudioMixerNode()
   let eq = ToneEq.make()
@@ -720,8 +711,6 @@ final class TrackChain {
     }
     // Only when what's wired changes: `setMix` calls this on every volume drag.
     if heard == wired { return }
-    let changedUnits = heard.filter { Self.switched.contains($0) } != wired.filter { Self.switched.contains($0) }
-    let first = wired == ["none"]
     wired = heard
     engine.disconnectNodeOutput(input)
     for node in effects.values { engine.disconnectNodeOutput(node) }
@@ -744,20 +733,14 @@ final class TrackChain {
       last = slot.after
     }
     engine.connect(last, to: trim, format: format)
-    if changedUnits && !first && engine.isRunning { needsRestart?() }
   }
 
-  /// The effects that are turned on, by the names `order` uses. Only these are wired in (`rewire`): one
-    /// that is off but wired in still sat in the path, and with every effect there a tone entering at the
-    /// track's input was silent on a device while one entering after them was heard.
+  /// The effects that are turned on, by the names `order` uses.
   private var active: Set<String> = []
-  /// The app's own units, wired in only while on. Apple's effects stay wired in and are bypassed, so
-  /// turning one on or off while playing never changes the graph; wiring one of these in or out does.
+  /// The app's own units, wired in only while on, so off they cost nothing. Apple's effects stay wired in
+  /// and are bypassed instead; turning one of these on or off while playing rewires the chain (`rewire`).
   private static let switched: Set<String> = ["deEsser", "saturation", "chorus", "doubler", "tremolo", "phaser", "width"]
   private func wiredIn(_ step: String) -> Bool { !Self.switched.contains(step) || active.contains(step) }
-  /// Called when a unit in `switched` is wired in or out while the engine runs: a change of the graph
-  /// left the sound silent on a device, so playback stops instead (`stoppedMessage`).
-  var needsRestart: (() -> Void)?
 
   func apply(_ m: MixRecord) {
     order = m.order
@@ -1136,7 +1119,7 @@ public class SongAudioModule: Module {
   private let musicMixer = AVAudioMixerNode()
   private let timePitch = AVAudioUnitTimePitch()
   /// Hear in mono (`setMono`): the music summed to mono on its way out, for listening only. Share mix never has it.
-  /// Made on first use, from the stock `OwnUnits.prepare` keeps (the module warms it when it starts).
+  /// Made on first use.
   private lazy var monoCheck = WidthUnit.make()
   /// How fast the timeline goes (1 is real time), as `setSpeed` last set it.
   private var rate: Double = 1
@@ -1231,7 +1214,7 @@ public class SongAudioModule: Module {
     /// `onLevel` { level: 0...1 } about 20 times a second while recording, for the meter.
     /// `onMeters` { levels: { trackId: 0...1 }, mix: 0...1, done? } about 20 times a second while the
     /// transport runs: each track's and the whole mix's loudest sample lately. `done` once when it stops.
-    /// `onStopped` { reason: "interrupted" | "route" | "storage" | "effects" } when iOS stopped the transport itself,
+    /// `onStopped` { reason: "interrupted" | "route" | "storage" } when iOS stopped the transport itself,
     /// or a recording ran out of space; call `stop()` to collect any recording it ended. A "route" one also
     /// carries `from` and `to`, the kind of output before and after (`outputKind`), for src/core/output.ts.
     /// `onSamples` { samples, rate } about 12 times a second while the tuner is on: the latest
@@ -1248,8 +1231,6 @@ public class SongAudioModule: Module {
     Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote")
 
     OnCreate {
-      // Hear in mono needs one of the app's own units before any song is loaded.
-      OwnUnits.prepare(tracks: 0) {}
       let center = NotificationCenter.default
       self.observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
         guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -1307,22 +1288,18 @@ public class SongAudioModule: Module {
     /// (SongFiles `ensureDownloaded`). Resolves once every track's plugins are open or have failed to
     /// (or after 8 seconds, leaving the rest to join when they open), so `pluginLatency` can be read.
     AsyncFunction("load") { (clips: [ClipRecord], mix: [MixRecord], songReverb: SongReverbRecord, wholeMix: WholeMixRecord, promise: Promise) in
-      // The app's own Audio Units are made first, off the main queue (`OwnUnits`); the arrangement is
-      // built when they are ready, back on it.
-      OwnUnits.prepare(tracks: mix.count) {
-        do {
-          let opening = try self.load(clips: clips, mix: mix, songReverb: songReverb, wholeMix: wholeMix)
-          var settled = false
-          let settle = {
-            if settled { return }
-            settled = true
-            promise.resolve(nil)
-          }
-          opening.notify(queue: .main, execute: settle)
-          DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: settle)
-        } catch {
-          promise.reject(error)
+      do {
+        let opening = try self.load(clips: clips, mix: mix, songReverb: songReverb, wholeMix: wholeMix)
+        var settled = false
+        let settle = {
+          if settled { return }
+          settled = true
+          promise.resolve(nil)
         }
+        opening.notify(queue: .main, execute: settle)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: settle)
+      } catch {
+        promise.reject(error)
       }
     }.runOnQueue(.main)
 
@@ -1754,7 +1731,6 @@ public class SongAudioModule: Module {
     let mainFormat = engine.mainMixerNode.outputFormat(forBus: 0)
     connectMusic(format: mainFormat)
     let whole = WholeMixBus(engine: engine, format: mainFormat, destination: musicMixer)
-    whole.needsRestart = { [weak self] in DispatchQueue.main.async { self?.endByItself("effects") } }
     whole.apply(wholeMix)
     self.wholeMix = whole
     let room = SongReverbBus(engine: engine, format: mainFormat, destination: whole.input)
@@ -1764,7 +1740,6 @@ public class SongAudioModule: Module {
     for m in wiringOrder(mix) {
       // Into its group's chain, built first (`wiringOrder`), or the whole mix.
       let chain = TrackChain(engine: engine, format: mainFormat, destination: chains[m.into]?.input ?? whole.input, songReverb: room)
-      chain.needsRestart = { [weak self] in DispatchQueue.main.async { self?.endByItself("effects") } }
       chain.apply(m)
       let trackId = m.trackId
       chain.reported = { [weak self] pluginId, reason in
