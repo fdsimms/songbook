@@ -6,6 +6,7 @@ import {
   COMPRESSION_HIGHEST,
   COMPRESSION_LOWEST,
   COMPRESSION_RELEASES,
+  DEFAULT_EFFECTS,
   MAKEUP_MOST,
   RELEASE_LABEL,
   compressionMakeup,
@@ -38,7 +39,7 @@ export function CompressionControls({ trackId, compression: comp, onChange }: { 
   const byHand = comp.makeup !== undefined;
   return (
     <>
-      <Level label="Amount" value={comp.amount} shown={strength} onDone={(amount) => onChange(withCompressionAmount(comp, amount))} />
+      <Level label="Amount" value={comp.amount} shown={strength} resetTo={DEFAULT_EFFECTS.compression.amount} onDone={(amount) => onChange(withCompressionAmount(comp, amount))} />
       <CompressionMeter trackId={trackId} />
       <Fold plain title="More controls" summary={compressionSummary(comp)} open={fine} onOpen={setFine}>
         <View style={{ gap: space.xs }}>
@@ -48,6 +49,7 @@ export function CompressionControls({ trackId, compression: comp, onChange }: { 
             min={COMPRESSION_LOWEST}
             max={COMPRESSION_HIGHEST}
             shown={thresholdLabel}
+            resetTo={compressionThreshold({ amount: comp.amount })}
             onDone={(db) => set({ threshold: Math.round(db) })}
           />
           <Body soft>
@@ -74,7 +76,7 @@ export function CompressionControls({ trackId, compression: comp, onChange }: { 
           />
           {byHand ? (
             <>
-              <Level label="Turned back up by" value={makeup} max={MAKEUP_MOST} shown={makeupLabel} onDone={(db) => set({ makeup: Math.round(db * 2) / 2 })} />
+              <Level label="Turned back up by" value={makeup} max={MAKEUP_MOST} shown={makeupLabel} resetTo={compressionMakeup({ amount: comp.amount, threshold: comp.threshold })} onDone={(db) => set({ makeup: Math.round(db * 2) / 2 })} />
               <Body soft>Turns the whole track up by this much after the loud parts are turned down. Moving Amount goes back to turning it up by what it took off.</Body>
             </>
           ) : (

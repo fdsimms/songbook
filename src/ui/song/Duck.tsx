@@ -65,7 +65,7 @@ export function DuckControls({ song, track, edit, disabled }: { song: Song; trac
                 }}
               />
             </View>
-            <Slider label="By" value={db} min={DUCK_LEAST} max={DUCK_MOST} onChange={setDb} onDone={(v) => set({ db: Math.round(v) })} />
+            <Slider label="By" value={db} min={DUCK_LEAST} max={DUCK_MOST} resetTo={DEFAULT_DUCK_DB} onChange={setDb} onDone={(v) => set({ db: Math.round(v) })} />
           </View>
           <Body soft>{hint}</Body>
         </View>

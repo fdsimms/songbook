@@ -27,6 +27,7 @@ export type TermId =
   | 'songReverb'
   | 'songEcho'
   | 'wholeMix'
+  | 'drums'
   | 'glue'
   | 'hearInMono'
   | 'loudness'
@@ -113,6 +114,10 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   songReverb: {
     name: 'Song reverb',
     text: 'One room that every track can send some of its sound to. It sounds like the whole band playing in the same space. Set the room here, then use each track\'s Reverb send to choose how much of it goes in.',
+  },
+  drums: {
+    name: 'Drums',
+    text: 'Tap a sound\'s name to hear it on its own. Tap steps to build a beat: once for a hit, twice for a louder hit, three times to clear. Each part of the song has its own beat, so pick a part first. The strip shows every bar, an outlined bar plays the fill, and tapping a bar opens it.',
   },
   songEcho: {
     name: 'Song echo',
