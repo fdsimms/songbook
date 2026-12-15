@@ -14,9 +14,11 @@ import { saveMixVersion } from '../core/mixVersions';
 import { newSong } from '../core/song';
 import { tuneStart } from '../core/tune';
 import type { InputInfo } from '../core/recordingInput';
+import { newNoteTrack, sortNotes } from '../core/noteTrack';
+import { notePlan, placeNotes } from '../core/noteSound';
 import { OTHER_BARS, STARTER_BEATS, STARTER_FILL, drumFile, drumPlan, newDrumTrack, placeDrums } from '../core/drums';
 import type { Job } from '../core/jobs';
-import type { Album, EqBand, Setlist, Song, Track } from '../core/types';
+import type { Album, EqBand, Note, Setlist, Song, Track } from '../core/types';
 
 /**
  * What the web preview starts with, so its screens have something in them: a song with takes and
@@ -39,7 +41,7 @@ export function demoSong(now: Date): Song {
     starred,
     note: id === 'guitar' ? 'The keeper. Capo on 2.' : id === 'synth' ? 'Made from Guitar, verse and chorus with the Warm sound.' : '',
   });
-  return withDemoMixVersions(withDemoGroup(withDemoDrums({
+  return withDemoMixVersions(withDemoGroup(withDemoNotes(withDemoDrums({
     ...song,
     status: 'writing',
     // A color picked in Song details; Late Train keeps the one its id gives.
@@ -192,7 +194,7 @@ export function demoSong(now: Date): Song {
       { id: 'w2', text: 'Capo on 2 sounds better live than on 4.', addedAt: daysAgo(now, 17), fixedAt: daysAgo(now, 9) },
       { id: 'w3', text: 'Rushed the second chorus. Count it in at 88.', addedAt: daysAgo(now, 2) },
     ],
-  }, now)), now);
+  }, now), now)), now);
 }
 
 /** A group (src/core/groups.ts): the Vocal and the Harmony play through "Vocals", which compresses them together. */
@@ -232,6 +234,28 @@ function withDemoDrums(song: Song, now: Date): Song {
   const withTrack = { ...song, tracks: [...song.tracks, track] };
   const plan = drumPlan(withTrack, track)!;
   return placeDrums(withTrack, track.id, plan, drumFile(plan.key, 'm4a'), new Date(song.updatedAt));
+}
+
+/**
+ * A note track (src/core/noteSound.ts): the verse's G, Em, C and D as three-note chords, a bar each, on
+ * the Warm sound, with a low note under each and the top note a little softer. Placed as if made, with no
+ * audio behind it.
+ */
+function withDemoNotes(song: Song, now: Date): Song {
+  const chords: [number, number, number][] = [
+    [55, 59, 62],
+    [52, 55, 59],
+    [48, 52, 55],
+    [50, 54, 57],
+  ];
+  const notes: Note[] = chords.flatMap((chord, bar) =>
+    chord.map((pitch, i) => ({ id: `demo-n${bar}${i}`, pitch, start: bar * BAR, length: BAR * 0.9, velocity: i === 2 ? 70 : 96 })),
+  );
+  notes.push({ id: 'demo-low', pitch: 43, start: 0, length: BAR * 4 - 0.2, velocity: 80 });
+  const track: Track = { ...newNoteTrack('Keys', now), id: 't6', notes: { notes: sortNotes(notes), voice: 'warm' } };
+  const withTrack = { ...song, tracks: [...song.tracks, track] };
+  const plan = notePlan(track)!;
+  return placeNotes(withTrack, track.id, plan, drumFile(plan.key, 'm4a'), new Date(song.updatedAt));
 }
 
 /** An older idea, so the song list has an Idea in it. */

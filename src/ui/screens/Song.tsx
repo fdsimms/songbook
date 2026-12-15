@@ -10,6 +10,7 @@ import { useSong } from '../../state/useSong';
 import { isCover } from '../../core/cover';
 import { UNTITLED } from '../../core/song';
 import { useDrums } from '../../state/useDrums';
+import { useNoteSound } from '../../state/useNoteSound';
 import { useClean } from '../../state/useClean';
 import { useTune } from '../../state/useTune';
 import { usePluginFiles } from '../../state/plugins';
@@ -62,6 +63,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   }, [flush]);
   useDiscardUntouched(id, storage, settled, refresh);
   useDrums(song, change, storage, transport.mode === 'recording');
+  useNoteSound(song, change, storage, transport.mode === 'recording');
   useClean(song, change, storage, transport.mode !== 'stopped');
   useTune(song, change, storage, transport.mode !== 'stopped');
   usePluginFiles(song, storage);

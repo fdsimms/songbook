@@ -5,7 +5,7 @@
  * bar under the screens, the take's own row and the Activity screen.
  */
 
-export type JobKind = 'synth' | 'pad' | 'tune' | 'clean' | 'louder' | 'writeDown' | 'shareMix' | 'shareClip' | 'shareTracks' | 'merge' | 'mixCheck' | 'cleanTrack' | 'tuneTrack' | 'drums';
+export type JobKind = 'synth' | 'pad' | 'tune' | 'clean' | 'louder' | 'writeDown' | 'shareMix' | 'shareClip' | 'shareTracks' | 'merge' | 'mixCheck' | 'cleanTrack' | 'tuneTrack' | 'drums' | 'notes' | 'findNotes';
 
 export interface Job {
   id: string;
@@ -49,6 +49,8 @@ const MAKING: Record<JobKind, string> = {
   cleanTrack: 'Cleaning the track',
   tuneTrack: 'Tuning the track',
   drums: 'Making the drums',
+  notes: 'Making the sound of the notes',
+  findNotes: 'Finding the notes',
 };
 
 const READY: Record<JobKind, string> = {
@@ -66,6 +68,8 @@ const READY: Record<JobKind, string> = {
   cleanTrack: 'Track is cleaned',
   tuneTrack: 'Track is tuned',
   drums: 'Drums are ready',
+  notes: 'Sound of the notes is ready',
+  findNotes: 'Notes are found',
 };
 
 const COULDNT: Record<JobKind, string> = {
@@ -83,6 +87,8 @@ const COULDNT: Record<JobKind, string> = {
   cleanTrack: "Couldn't clean the track",
   tuneTrack: "Couldn't tune the track",
   drums: "Couldn't make the drums",
+  notes: "Couldn't make the sound of the notes",
+  findNotes: "Couldn't find the notes",
 };
 
 /** What a job says it's doing, as the bar and the take's row show it. */
@@ -138,7 +144,7 @@ export function unreadCount(jobs: readonly Job[]): number {
 
 /** Whether a job is one the app starts itself when a track's settings change: it leaves no entry when it works. */
 export function isAutomatic(kind: JobKind): boolean {
-  return kind === 'cleanTrack' || kind === 'tuneTrack' || kind === 'drums';
+  return kind === 'cleanTrack' || kind === 'tuneTrack' || kind === 'drums' || kind === 'notes';
 }
 
 /** The job running on a take, if there is one: what its row and its buttons go by. */
@@ -157,7 +163,7 @@ export function agoText(at: number, now: number): string {
   return days === 1 ? '1 day ago' : `${days} days ago`;
 }
 
-const KINDS: readonly JobKind[] = ['synth', 'pad', 'tune', 'clean', 'louder', 'writeDown', 'shareMix', 'shareClip', 'shareTracks', 'merge', 'mixCheck', 'cleanTrack', 'tuneTrack', 'drums'];
+const KINDS: readonly JobKind[] = ['synth', 'pad', 'tune', 'clean', 'louder', 'writeDown', 'shareMix', 'shareClip', 'shareTracks', 'merge', 'mixCheck', 'cleanTrack', 'tuneTrack', 'drums', 'notes', 'findNotes'];
 
 /** What is kept on the phone: only what finished or failed. Work that was running when the app closed is gone. */
 export function serializeJobs(jobs: readonly Job[]): string {

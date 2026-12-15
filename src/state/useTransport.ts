@@ -860,10 +860,10 @@ export function useTransport(args: {
     // Only the mix matters here, not the rest of the song.
   }, [engine, mixKey, mode]);
 
-  // New drums on a Drums track (the beats were edited, and `useDrums` has made them) reach the engine
+  // New drums on a Drums track or new sound on a note track (the beats or notes were edited, and `useDrums` or `useNoteSound` has made them) reach the engine
   // only by loading them again, so a song that is playing goes on from where it is, or from the top of
   // the loop it is going round.
-  const drumsNow = song ? song.tracks.map((t) => (t.drums ? (t.clips[0]?.takeId ?? '-') : '')).join(',') : '';
+  const drumsNow = song ? song.tracks.map((t) => (t.drums || t.notes ? (t.clips[0]?.takeId ?? '-') : '')).join(',') : '';
   const drumsWas = useRef(drumsNow);
   // The song as the last render had it: what the engine was playing when the drums changed.
   const songWas = useRef(song);

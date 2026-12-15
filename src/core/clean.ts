@@ -51,10 +51,10 @@ export function cleanOf(track: Pick<Track, 'clean'>, found: HumAt | null): Track
   return track.clean ?? { ...cleanStart(found), on: false };
 }
 
-/** Whether a track can be cleaned: not a Drums track, which has no noise, nor a reference, which is someone else's recording. */
-export function canClean(track: Pick<Track, 'drums' | 'reference' | 'isGroup'>): boolean {
+/** Whether a track can be cleaned: not a Drums or note track, which have no noise, nor a reference, which is someone else's recording. */
+export function canClean(track: Pick<Track, 'drums' | 'notes' | 'reference' | 'isGroup'>): boolean {
   // A group plays no recordings of its own (src/core/groups.ts).
-  return !track.drums && !track.reference && !track.isGroup;
+  return !track.drums && !track.notes && !track.reference && !track.isGroup;
 }
 
 /** Whether these settings change anything. */
