@@ -106,11 +106,14 @@ export function Level({
   onMove,
   onDone,
   disabled,
+  resetTo,
 }: {
   label: string;
   value: number;
   /** Faded and not moved, for a value something else sets for now. */
   disabled?: boolean;
+  /** Where two quick taps put it back to: what the effect starts at. */
+  resetTo?: number;
   min?: number;
   max?: number;
   shown: (v: number) => string;
@@ -144,13 +147,14 @@ export function Level({
           setSlides((n) => n + 1);
         }}
         disabled={disabled}
+        resetTo={resetTo}
       />
     </View>
   );
 }
 
 /** A slider with a stop for each of `names`, that moves smoothly and settles on the nearest stop when let go: pitch correction's Strength, Speed and Amount, and a note's Drift and Vibrato. */
-export function StepLevel({ label, names, value, low, high, onPick }: { label: string; names: string[]; value: number; low: string; high: string; onPick: (v: number) => void }) {
+export function StepLevel({ label, names, value, low, high, resetTo, onPick }: { label: string; names: string[]; value: number; low: string; high: string; /** The stop two quick taps go back to. */ resetTo: number; onPick: (v: number) => void }) {
   const c = useColors();
   const [v, setV] = useState(value);
   useEffect(() => setV(value), [value]);
@@ -167,6 +171,7 @@ export function StepLevel({ label, names, value, low, high, onPick }: { label: s
         value={v}
         min={0}
         max={top}
+        resetTo={resetTo}
         onChange={setV}
         onDone={(x) => {
           const stop = Math.round(x);

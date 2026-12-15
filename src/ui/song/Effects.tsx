@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import {
+  DEFAULT_EFFECTS,
   DISTORTION_KINDS,
   DISTORTION_LABEL,
   ECHO_BEATS,
@@ -18,6 +19,7 @@ import {
   frequencyLabel,
   gateLabel,
   reverbLengthLabel,
+  reverbSpaceOf,
   reverbToneLabel,
   reverbWaitLabel,
   sweepLabel,
@@ -87,8 +89,8 @@ export function TrackEffectsEditor({
             onChange={(v) => set('echo', { beats: Number(v) })}
           />
         </View>
-        <Level label="Repeats" value={e.echo.repeats} shown={(v) => (v < 0.15 ? 'One' : v < 0.5 ? 'A few' : 'Many')} onDone={(repeats) => set('echo', { repeats })} />
-        <Level label="Amount" value={e.echo.amount} shown={shownOr('echo', percent)} disabled={follows('echo')} onDone={(amount) => set('echo', { amount })} />
+        <Level label="Repeats" value={e.echo.repeats} shown={(v) => (v < 0.15 ? 'One' : v < 0.5 ? 'A few' : 'Many')} resetTo={DEFAULT_EFFECTS.echo.repeats} onDone={(repeats) => set('echo', { repeats })} />
+        <Level label="Amount" value={e.echo.amount} shown={shownOr('echo', percent)} resetTo={DEFAULT_EFFECTS.echo.amount} disabled={follows('echo')} onDone={(amount) => set('echo', { amount })} />
       </Effect>
 
       <Effect title="EQ" help="eq" on={e.eq.on} onToggle={(on) => set('eq', { on })}>
@@ -103,7 +105,7 @@ export function TrackEffectsEditor({
   return (
     <View style={{ gap: space.md }}>
       <Effect title="De-esser" help="deEsser" on={e.deEsser.on} onToggle={(on) => set('deEsser', { on })}>
-        <Level label="Amount" value={e.deEsser.amount} shown={strength} onDone={(amount) => set('deEsser', { amount })} />
+        <Level label="Amount" value={e.deEsser.amount} shown={strength} resetTo={DEFAULT_EFFECTS.deEsser.amount} onDone={(amount) => set('deEsser', { amount })} />
         <View style={{ gap: space.xs }}>
           <HelpLabel name="Sounds at" text={DE_ESS_HINT[e.deEsser.at]}>
             <SubLabel>Sounds at</SubLabel>
@@ -113,16 +115,16 @@ export function TrackEffectsEditor({
       </Effect>
 
       <Effect title="Gate" help="gate" on={e.gate.on} onToggle={(on) => set('gate', { on })}>
-        <Level label="Quieter than this goes silent" value={e.gate.below} min={GATE_LOWEST} max={GATE_HIGHEST} shown={gateLabel} onDone={(below) => set('gate', { below: Math.round(below) })} />
+        <Level label="Quieter than this goes silent" value={e.gate.below} min={GATE_LOWEST} max={GATE_HIGHEST} shown={gateLabel} resetTo={DEFAULT_EFFECTS.gate.below} onDone={(below) => set('gate', { below: Math.round(below) })} />
       </Effect>
 
       <Effect title="Saturation" help="saturation" on={e.saturation.on} onToggle={(on) => set('saturation', { on })}>
-        <Level label="Amount" value={e.saturation.amount} shown={shownOr('saturation', percent)} disabled={follows('saturation')} onDone={(amount) => set('saturation', { amount })} />
+        <Level label="Amount" value={e.saturation.amount} shown={shownOr('saturation', percent)} resetTo={DEFAULT_EFFECTS.saturation.amount} disabled={follows('saturation')} onDone={(amount) => set('saturation', { amount })} />
       </Effect>
 
       <Effect title="Distortion" help="distortion" on={e.distortion.on} onToggle={(on) => set('distortion', { on })}>
         <Segmented options={DISTORTION_KINDS.map((k) => ({ value: k, label: DISTORTION_LABEL[k] }))} value={e.distortion.kind} onChange={(kind) => set('distortion', { kind })} />
-        <Level label="Amount" value={e.distortion.amount} shown={shownOr('distortion', percent)} disabled={follows('distortion')} onDone={(amount) => set('distortion', { amount })} />
+        <Level label="Amount" value={e.distortion.amount} shown={shownOr('distortion', percent)} resetTo={DEFAULT_EFFECTS.distortion.amount} disabled={follows('distortion')} onDone={(amount) => set('distortion', { amount })} />
       </Effect>
 
       <ModulationEffects effects={e} bpm={bpm} beatsPerBar={beatsPerBar} beatUnit={beatUnit} set={set} follows={follows} />
@@ -133,9 +135,10 @@ export function TrackEffectsEditor({
           value={e.filter.brightness}
           shown={shownOr('filter', (v) => frequencyLabel(filterFrequency(v)))}
           disabled={follows('filter')}
+          resetTo={DEFAULT_EFFECTS.filter.brightness}
           onDone={(brightness) => set('filter', { brightness })}
         />
-        <Level label="Resonance" value={e.filter.resonance} shown={percent} onDone={(resonance) => set('filter', { resonance })} />
+        <Level label="Resonance" value={e.filter.resonance} shown={percent} resetTo={DEFAULT_EFFECTS.filter.resonance} onDone={(resonance) => set('filter', { resonance })} />
         <View style={{ gap: space.xs }}>
           <SubLabel>Sweep</SubLabel>
           <Segmented
@@ -179,11 +182,11 @@ export function ReverbSpaceControls({
     <>
       <Segmented options={REVERB_KINDS.map((k) => ({ value: k, label: REVERB_LABEL[k] }))} value={r.kind} onChange={(kind) => pick(withReverbKind(r, kind))} />
       {amount !== undefined && onAmount ? (
-        <Level label="Amount" value={amount} shown={(v) => (amountFollowsLine ? 'Follows the line' : percent(v))} disabled={amountFollowsLine} onDone={onAmount} />
+        <Level label="Amount" value={amount} shown={(v) => (amountFollowsLine ? 'Follows the line' : percent(v))} disabled={amountFollowsLine} resetTo={DEFAULT_EFFECTS.reverb.amount} onDone={onAmount} />
       ) : null}
-      <Level label="Length" value={r.length} min={REVERB_SHORTEST} max={REVERB_LONGEST} shown={reverbLengthLabel} onDone={(length) => pick({ ...r, length: Math.round(length * 10) / 10 })} />
-      <Level label="Wait before it starts" value={r.wait} min={0} max={REVERB_MOST_WAIT} shown={reverbWaitLabel} onDone={(wait) => pick({ ...r, wait: Math.round(wait * 1000) / 1000 })} />
-      <Level label="Tone" value={r.tone} shown={reverbToneLabel} onDone={(tone) => pick({ ...r, tone })} />
+      <Level label="Length" value={r.length} min={REVERB_SHORTEST} max={REVERB_LONGEST} shown={reverbLengthLabel} resetTo={reverbSpaceOf(r.kind).length} onDone={(length) => pick({ ...r, length: Math.round(length * 10) / 10 })} />
+      <Level label="Wait before it starts" value={r.wait} min={0} max={REVERB_MOST_WAIT} shown={reverbWaitLabel} resetTo={reverbSpaceOf(r.kind).wait} onDone={(wait) => pick({ ...r, wait: Math.round(wait * 1000) / 1000 })} />
+      <Level label="Tone" value={r.tone} shown={reverbToneLabel} resetTo={reverbSpaceOf(r.kind).tone} onDone={(tone) => pick({ ...r, tone })} />
     </>
   );
 }
@@ -205,7 +208,7 @@ export function StereoWidthEffect({
   return (
     <Effect title="Stereo width" help="width" on={width.on} onToggle={(on) => onChange({ on })}>
       <WidthPicture width={moving} pan={pan} />
-      <Level label="Width" value={width.amount} max={WIDTH_MOST} shown={widthName} onMove={setMoving} onDone={(amount) => onChange({ amount: Math.abs(amount - 1) < 0.03 ? 1 : amount })} />
+      <Level label="Width" value={width.amount} max={WIDTH_MOST} shown={widthName} resetTo={DEFAULT_EFFECTS.width.amount} onMove={setMoving} onDone={(amount) => onChange({ amount: Math.abs(amount - 1) < 0.03 ? 1 : amount })} />
     </Effect>
   );
 }

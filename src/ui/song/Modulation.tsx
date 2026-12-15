@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import {
   CHORUS_SPEEDS,
   DOUBLER_PLACE_LABEL,
+  MODULATION_START,
   PHASER_BARS,
   TREMOLO_BEATS,
   TREMOLO_SHAPE_LABEL,
@@ -45,6 +46,7 @@ export function ModulationEffects({
       value={e[kind].amount}
       shown={(v) => (follows(kind) ? 'Follows the line' : percent(v))}
       disabled={follows(kind)}
+      resetTo={MODULATION_START[kind]}
       onDone={(v) => set(kind, { amount: v })}
     />
   );

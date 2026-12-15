@@ -81,6 +81,7 @@ export function SongReverbPanel({ song, change, onDone }: { song: Song; change: 
             // While its send line is on, the line sets it (src/core/lines.ts).
             shown={(v) => (lineIsOn(t, 'send') ? 'Follows the line' : sendLabel(v))}
             disabled={lineIsOn(t, 'send')}
+            resetTo={0}
             onDone={(v) => change((s) => editTrack(s, t.id, { songReverbSend: v < 0.005 ? 0 : Math.round(v * 100) / 100 }, new Date()))}
           />
         ))}
