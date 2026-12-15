@@ -705,6 +705,8 @@ export interface Settings {
   walkthroughSeen: boolean;
   /** Spotlight's latest searches, newest first, offered while its field is empty (src/core/spotlight.ts `rememberSearch`). */
   recentSearches: string[];
+  /** Which of a song's groups on the Takes tab the person opened or closed, by song id then group id (src/core/takeGroups.ts). One not listed follows `isGroupOpen`. */
+  takeGroups: Record<string, Record<string, boolean>>;
 }
 
 /** A track's panel: the few controls most tracks need, or all of them. */

@@ -19,6 +19,7 @@ import { trashedFile } from './trash';
 import { parseArmedInputs, parseInputGains } from './recordingInput';
 import { DEFAULT_APPEARANCE, parseAppearance } from './appearance';
 import { RECENT_LIMIT } from './spotlight';
+import { parseTakeGroups } from './takeGroups';
 import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types';
 
 /**
@@ -127,6 +128,7 @@ export const DEFAULT_SETTINGS: Settings = {
   appleMusic: false,
   walkthroughSeen: false,
   recentSearches: [],
+  takeGroups: {},
 };
 
 /** The mix loudness, or what the old "Make the mix a usual loudness" switch (`levelMix`) comes to. */
@@ -176,6 +178,7 @@ export function parseSettings(text: string | null): Settings {
       trackPanel: raw.trackPanel === 'everything' ? 'everything' : DEFAULT_SETTINGS.trackPanel,
       appleMusic: typeof raw.appleMusic === 'boolean' ? raw.appleMusic : DEFAULT_SETTINGS.appleMusic,
       walkthroughSeen: typeof raw.walkthroughSeen === 'boolean' ? raw.walkthroughSeen : DEFAULT_SETTINGS.walkthroughSeen,
+      takeGroups: parseTakeGroups(raw.takeGroups),
       recentSearches: Array.isArray(raw.recentSearches) ? raw.recentSearches.filter((r): r is string => typeof r === 'string' && r.trim() !== '').slice(0, RECENT_LIMIT) : DEFAULT_SETTINGS.recentSearches,
     };
   } catch {

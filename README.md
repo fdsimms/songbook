@@ -10,7 +10,10 @@ synth.
 - **Songs** hold lyrics, chords, key, tempo, notes and a status (idea, writing, demo, done). Search
   finds a song by its title, tags or any line of its lyrics.
 - **Covers**: mark a song as a cover in Song details and give it an artist and the key the original is in. The song list can show just originals or just covers, and a cover's artist is searchable and printed on its chord sheet. A recording of the original can be added as a **reference** (any song can have one, see Compare with a reference), from the music library (songs you own, not ones Apple Music protects) or by sharing it to Tinpan and choosing As a reference. It plays with speed and key like a take. On the Tracks tab it sits on a reference track that you can loop a section of and record along with, and it's left out of Share mix and Merge tracks. A cover can also **link to the original on Apple Music** (Song details, Original recording): Tinpan searches Apple Music for the title and artist, you pick the song, and Play streams it with your subscription, with a bar under every screen to pause or move to a part. That is only a link: the audio stays with Apple, so it can't be looped, sped up or recorded along with, which is what a reference take is for. It's off until Settings, Apple Music is turned on, since searching sends the title and artist to Apple.
-- **Takes** are every recording made for a song, like a voice memo list. Star the good ones, add a
+- **Takes** are every recording made for a song, like a voice memo list, grouped under the track each one
+  is on, with the recordings on no track at the top. Tap a track's header to close or open it (Collapse all
+  does every one), and a long song shows each track's playing take and its newest few, with Show more for
+  the rest and a search box. Star the good ones, add a
   note, and show only the starred ones. Mark a moment ("great line") while a take records or plays:
   marks show on the take and on its clips on the Tracks tab, and tapping one plays from there. Compare two
   takes by switching between them a few seconds before the same moment. Swipe a take left to pick several (tap more, or drag down the dots to paint a run) and delete them together.
@@ -31,7 +34,8 @@ synth.
 - **Write down the words** of a sung idea: speech recognition turns a take into lines to check and
   add to the lyrics. It runs on the device only; where the device can't do that, Tinpan says so
   rather than send the recording to Apple.
-- **Tracks** put takes on a timeline. Record a new track while the others play, with a
+- **Tracks** put takes on a timeline. A track's panel lists its takes under "Plays on this track": tap one to play it
+  instead (the one it replaces stays in the list to go back to). Record a new track while the others play, with a
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
   volume (drag the fader in the track's header, double tap for 0 dB) and left/right (the short slider under its buttons, double tap for the center), each showing its value beside your finger while you drag, and move (hold a clip, then drag), trim (drag an edge), fade in and out (drag a dot in its top corners), split or copy a clip (the buttons above the timeline). Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
   song plays, each track's volume fader, in its header, fills with how loud the track is, and a meter under the clock shows

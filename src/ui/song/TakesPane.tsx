@@ -12,6 +12,7 @@ import { compareChoices, switchPosition } from '../../core/compare';
 import { errorDetail } from '../../core/failure';
 import { loudPlaces } from '../../core/levels';
 import { formatTime } from '../../core/timeline';
+import { chooseGroups, groupNote, groupTakes, isGroupOpen, SEARCH_FROM, shownTakes, takeMatches, type TakeGroup } from '../../core/takeGroups';
 import type { DeletedTake, Song, Take } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { canPickFromMusicLibrary, pickReference } from '../../state/musicLibrary';
@@ -20,14 +21,15 @@ import { canPickAudioFiles, importAsTakes, pickAudioFiles } from '../../state/pi
 import { shareTake } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButton, Label, PanelHeader } from '../kit';
-import { radius, size, space, tabular, useColors, useContentMax, useSongLayout, weight } from '../theme';
+import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButton, Label, PanelHeader, SearchField } from '../kit';
+import { radius, size, space, tabular, trackColors, useColors, useContentMax, useSongLayout, weight } from '../theme';
 import { COLUMN, sheetPlacement } from '../../core/layout';
 import { useApp } from '../../state/AppState';
 import { EmptyInspector, PanelDock } from './PanelDock';
 import { Waveform } from '../Waveform';
 import { InputMeters } from './InputMeters';
 import { TakeMarks } from './TakeMarks';
+import { GroupHeader, ShowMore } from './TakeGroups';
 import { NotesFromTake } from './NotesFromTake';
 import { SynthVersion } from './SynthVersion';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
@@ -70,14 +72,21 @@ export function TakesPane({
   const { split } = useSongLayout();
   const columnMax = useContentMax(COLUMN.form);
   // While shown, the inspector at the right holds the open take's details, as it holds a track's on the Tracks tab (`sheetPlacement`).
-  const { settings } = useApp();
+  const { settings, updateSettings } = useApp();
   const [pane, setPane] = useState({ width: 0, height: 0 });
   const dock = sheetPlacement(useWindowDimensions(), pane, settings.deskInspector);
   const inspector = split && dock.edge === 'right';
   const [open, setOpen] = useState<string | null>(startOpen ?? null);
   // A take picked in Spotlight while the tab is already showing opens too.
   useEffect(() => {
-    if (startOpen) setOpen(startOpen);
+    if (!startOpen) return;
+    setOpen(startOpen);
+    // Its group opens, and shows every take, so the row is there to open.
+    const group = groupTakes(song, ownTakes(song)).find((g) => g.takes.some((t) => t.id === startOpen));
+    if (!group) return;
+    setShowAll((all) => ({ ...all, [group.id]: true }));
+    chooseGroup([group.id], true);
+    // Only when a take is picked: the song and the group choices it reads change all the time.
   }, [startOpen]);
   const [strays, setStrays] = useState<string[]>([]);
   const [recovering, setRecovering] = useState(false);
@@ -92,14 +101,30 @@ export function TakesPane({
   const anyStarred = ownTakes(song).some((t) => t.starred);
   // Unstarring the last starred take shows every take again, rather than an empty list.
   const onlyStarred = starredOnly && anyStarred;
-  const takes = ownTakes(song).reverse().filter((t) => !onlyStarred || t.starred);
+  // Typed into the search box (shown from `SEARCH_FROM` takes): narrows the list to takes whose name or note has it.
+  const [query, setQuery] = useState('');
+  const searching = query.trim() !== '';
+  const takes = ownTakes(song).reverse().filter((t) => (!onlyStarred || t.starred) && takeMatches(t, query));
   const references = referenceTakes(song);
+  // The list by track (src/core/takeGroups.ts). Whether a group starts open counts every take, so narrowing the list doesn't open or close them.
+  const groups = groupTakes(song, takes);
+  const allGroups = groupTakes(song, ownTakes(song));
+  const chosen = settings.takeGroups[song.id];
+  // Groups the person asked to see every take of ("Show 10 more"). A search shows every match in every group.
+  const [showAll, setShowAll] = useState<Record<string, boolean>>({});
+  const groupOpen = (g: TakeGroup) => searching || isGroupOpen(allGroups, g.id, chosen);
+  const listed = groups.map((g) => ({ group: g, open: groupOpen(g), ...(groupOpen(g) ? shownTakes(g, searching || !!showAll[g.id]) : { shown: [] as Take[], hidden: 0 }) }));
+  function chooseGroup(ids: string[], open: boolean) {
+    const live = allGroups.map((g) => g.id);
+    void updateSettings((now) => ({ takeGroups: chooseGroups(now.takeGroups, song.id, live, ids, open) }));
+  }
   const recording = transport.mode === 'recording';
   // Picking takes to delete together. Only takes in the list count, so one a filter or a delete elsewhere
   // took out of it is never deleted unseen.
   const selection = useRowSelection();
   // References are picked the same way, in their own card, and deleted together with the takes.
-  const rows = [...references, ...takes];
+  // Only the takes on screen count: a take in a closed group, or one "Show more" hasn't opened, is never picked or deleted unseen.
+  const rows = [...references, ...listed.flatMap((l) => l.shown)];
   const picked = rows.filter((t) => selection.ids.has(t.id));
   const { selecting, stop: stopSelecting } = selection;
   useEffect(() => {
@@ -245,11 +270,12 @@ export function TakesPane({
     );
   }
 
-  const renderTake = (take: Take, selectable = false) => {
+  const renderTake = (take: Take, selectable = false, compact = false) => {
     const row = (
     <TakeRow
       song={song}
       take={take}
+      compact={compact}
       open={open === take.id}
       inspector={inspector}
       onToggle={() => setOpen(open === take.id ? null : take.id)}
@@ -286,12 +312,62 @@ export function TakesPane({
     selection.start(take.id);
   }
 
+  // Each group is a header and, when open, its card of takes: both direct children of the ScrollView, so the header can stick.
+  // `lead` counts what the ScrollView shows before the groups, in the order it shows them below: change one, change the other.
+  const lead =
+    (strays.length > 0 ? 1 : 0) +
+    (pair.length === 2 ? 1 : 0) +
+    (canPickAudioFiles ? 1 : 0) +
+    (canPickFromMusicLibrary ? 1 : 0) +
+    (references.length > 0 ? 1 : 0) +
+    (ownTakes(song).length >= SEARCH_FROM || searching ? 1 : 0) +
+    (ownTakes(song).length > 0 ? 1 : 0);
+  const stickyAt: number[] = [];
+  const groupItems: React.ReactNode[] = [];
+  for (const { group, open: groupIsOpen, shown, hidden } of listed) {
+    stickyAt.push(lead + groupItems.length);
+    groupItems.push(
+      <GroupHeader
+        key={`head-${group.id}`}
+        name={group.name}
+        note={groupNote(group)}
+        count={group.takes.length}
+        color={group.trackIndex < 0 ? null : trackColors[group.trackIndex % trackColors.length]}
+        open={groupIsOpen}
+        onToggle={() => chooseGroup([group.id], !groupIsOpen)}
+      />,
+    );
+    if (!groupIsOpen) continue;
+    groupItems.push(
+      <View key={`takes-${group.id}`} style={{ marginTop: -space.sm }}>
+        <PaintList enabled={selecting} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting}>
+          {(rowLayout) => (
+            <Card>
+              {shown.map((take, i) => (
+                <View key={take.id} onLayout={rowLayout(take.id)}>
+                  {i > 0 ? <Divider inset={space.lg} /> : null}
+                  {renderTake(take, true, !group.playing.includes(take.id))}
+                </View>
+              ))}
+              {hidden > 0 ? (
+                <>
+                  <Divider inset={space.lg} />
+                  <ShowMore hidden={hidden} onPress={() => setShowAll((all) => ({ ...all, [group.id]: true }))} />
+                </>
+              ) : null}
+            </Card>
+          )}
+        </PaintList>
+      </View>,
+    );
+  }
+
   const openTake = inspector && open ? rows.find((t) => t.id === open) ?? null : null;
 
   return (
     <View style={{ flex: 1, flexDirection: inspector ? 'row' : 'column' }} onLayout={(e) => setPane({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
       <View style={{ flex: 1 }}>
-      <ScrollView onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} contentContainerStyle={{ padding: space.lg, paddingTop: split ? space.lg : space.sm, gap: space.md, maxWidth: columnMax, width: '100%', alignSelf: 'center' }}>
+      <ScrollView onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} stickyHeaderIndices={stickyAt} contentContainerStyle={{ padding: space.lg, paddingTop: split ? space.lg : space.sm, gap: space.md, maxWidth: columnMax, width: '100%', alignSelf: 'center' }}>
         {strays.length > 0 ? (
           <Card style={{ padding: space.md, gap: space.sm }}>
             <Body>{strayOffer(strays).text}</Body>
@@ -327,29 +403,24 @@ export function TakesPane({
             <Body soft>Speed and key work on a reference, like a take. Put it on a track to loop a section with it, or to compare your mix with it. It stays out of Share mix.</Body>
           </View>
         ) : null}
+        {ownTakes(song).length >= SEARCH_FROM || searching ? <SearchField value={query} onChangeText={setQuery} placeholder="Search takes" label="Search takes" /> : null}
         {ownTakes(song).length > 0 ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 32 }}>
             <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>
               {onlyStarred ? `${takes.length} starred` : takes.length === 1 ? '1 take' : `${takes.length} takes`}
             </Text>
+            {groups.length > 1 && !searching ? (
+              <Button kind="ghost" small title={listed.some((l) => l.open) ? 'Collapse all' : 'Expand all'} onPress={() => chooseGroup(allGroups.map((g) => g.id), !listed.some((l) => l.open))} />
+            ) : null}
             {anyStarred ? <Chip title="Starred" icon={onlyStarred ? 'star.fill' : 'star'} fallback="★" on={onlyStarred} onPress={() => setStarredOnly(!onlyStarred)} /> : null}
           </View>
         ) : null}
-        {takes.length === 0 && references.length > 0 ? null : takes.length === 0 && !recording ? (
+        {takes.length === 0 && references.length > 0 && !searching ? null : takes.length === 0 && searching ? (
+          <Body soft>{`No takes match "${query.trim()}".`}</Body>
+        ) : takes.length === 0 && !recording ? (
           <Empty icon="waveform" fallback="∿" title="No takes yet" body="Tap Record to record an idea. Every recording for this song is kept here." />
         ) : (
-          <PaintList enabled={selecting} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting}>
-            {(rowLayout) => (
-              <Card>
-                {takes.map((take, i) => (
-                  <View key={take.id} onLayout={rowLayout(take.id)}>
-                    {i > 0 ? <Divider inset={space.lg} /> : null}
-                    {renderTake(take, true)}
-                  </View>
-                ))}
-              </Card>
-            )}
-          </PaintList>
+          groupItems
         )}
         {song.deletedTakes && song.deletedTakes.length > 0 ? <RecentlyDeleted deleted={song.deletedTakes} disabled={recording} onPutBack={(d) => void putBack(d)} /> : null}
       </ScrollView>
@@ -396,6 +467,7 @@ export function TakesPane({
 function TakeRow({
   song,
   take,
+  compact,
   open,
   inspector,
   onToggle,
@@ -416,6 +488,8 @@ function TakeRow({
 }: {
   song: Song;
   take: Take;
+  /** A take no track plays right now, in a group: just its row, with no waveform until it is opened or played. */
+  compact: boolean;
   open: boolean;
   /** A roomy window's inspector holds the open take's details (`TakeDetails`), so the row only shows that it's the open one. */
   inspector: boolean;
@@ -440,7 +514,9 @@ function TakeRow({
   const c = useColors();
   const [width, setWidth] = useState(0);
   const path = storage ? storage.library.path(song.id, take.file) : null;
-  const peaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
+  const showWave = !compact || open || playing;
+  // A compact row reads no file until it's opened or played: a long list of takes would otherwise decode a waveform for each.
+  const peaks = usePeaks(showWave ? path : null, storage?.ensureDownloaded ?? noDownload);
   const loud = useMemo(() => (peaks ? loudPlaces(peaks, PEAK_BUCKET) : []), [peaks]);
   const edit = (changes: Parameters<typeof editTake>[2]) => change((s) => editTake(s, take.id, changes, new Date()));
   // Work on this take (src/state/jobs.ts), shown here while the row is closed; its open row shows it itself.
@@ -495,22 +571,24 @@ function TakeRow({
           />
         )}
       </View>
-      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-        <Waveform
-          peaks={peaks}
-          bucket={PEAK_BUCKET}
-          offset={0}
-          length={take.duration}
-          width={width}
-          height={28}
-          color={c.inkFaint}
-          marks={take.marks?.map((m) => m.at)}
-          markColor={c.accent}
-          playhead={playhead}
-          playheadColor={c.playhead}
-          clipColor={c.record}
-        />
-      </View>
+      {showWave ? (
+        <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+          <Waveform
+            peaks={peaks}
+            bucket={PEAK_BUCKET}
+            offset={0}
+            length={take.duration}
+            width={width}
+            height={28}
+            color={c.inkFaint}
+            marks={take.marks?.map((m) => m.at)}
+            markColor={c.accent}
+            playhead={playhead}
+            playheadColor={c.playhead}
+            clipColor={c.record}
+          />
+        </View>
+      ) : null}
       {loud.length > 0 ? (
         <Pressable
           accessibilityRole="button"
