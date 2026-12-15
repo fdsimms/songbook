@@ -1,8 +1,10 @@
 import { checkSong } from './check';
 import { describeMix } from './mix';
+import { describeLevels, takesPlayed, type Decode } from './levels';
 import { lookUp } from './mixGuide';
 import { keyTonic } from '../../src/core/chords';
 import type { Library } from '../../src/core/library';
+import { mixCheckKey } from '../../src/core/mixCheck';
 import { editScrap } from '../../src/core/scraps';
 import { searchSongs } from '../../src/core/search';
 import { editSong, editTake } from '../../src/core/song';
@@ -35,6 +37,8 @@ export interface Input {
 export interface Context {
   library: Library;
   now: Date;
+  /** Reads a recording's samples, for the tools that measure audio. Absent where nothing can read audio (the tests). */
+  decode?: Decode;
 }
 
 export interface Tool {
@@ -138,7 +142,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'get_mix',
     description:
-      "How a song is mixed, in the words its screens use: each track in the order the Tracks tab lists them, with its volume, left and right, sends to the song reverb and song echo, the effects that are on (in the order they play, with their settings), lines over the song, ducking, clean up and pitch correction; then the song reverb, song echo, the whole mix and the mix versions. For teaching: explain what is set and how the person could change it on the phone. It can't hear the audio, and nothing here changes the mix.",
+      "How a song is mixed, in the words its screens use: each track in the order the Tracks tab lists them, with its clips (start and end in seconds, the take each plays, the clip's own volume and fades), volume, left and right, sends to the song reverb and song echo, the effects that are on (in the order they play, with every setting), the effects that are off by name, every line drawn over the song with its points (on or off), ducking, clean up and pitch correction; then each marked section with the tracks playing in it, the song reverb, song echo, the whole mix and the mix versions. For teaching: explain what is set and how the person could change it on the phone. It can't hear the audio, and nothing here changes the mix.",
     write: false,
     input: { id: { kind: 'id', description: 'The song id from list_songs.' } },
     async run({ library }, { id }) {
@@ -146,9 +150,47 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: 'get_levels',
+    description:
+      "How loud each track and the whole mix are in each marked section and over the whole song: peak and loudness (LUFS), worked out from the recordings as the clips place them, with clip volume, track volume and its line, mute, solo and groups applied. It does not include effects, ducking, left and right or the whole mix's effects, so it compares tracks and sections with each other (\"is the chorus louder than the verse\") and is not the loudness Share mix comes out at. Also lists tracks whose recordings clipped. Takes a few seconds a song; a recording still downloading from iCloud is an error.",
+    write: false,
+    input: { id: { kind: 'id', description: 'The song id from list_songs.' } },
+    async run({ library, decode }, { id }) {
+      if (!decode) throw new Error("This server can't read audio here.");
+      const song = await loadOrThrow(library, id);
+      const audio = new Map<string, Float32Array>();
+      for (const takeId of takesPlayed(song)) {
+        const take = song.takes.find((t) => t.id === takeId);
+        if (take) audio.set(takeId, await decode(library.path(song.id, take.file)));
+      }
+      return describeLevels(song, audio);
+    },
+  },
+  {
+    name: 'get_mix_check',
+    description:
+      "What Check the mix found the last time it was run on the phone for this song: each of its six checks, flagged or passed, with what it found (see mixing_guide for what each measures). It reads a saved result and cannot run the check: the person runs it on the phone (Tracks tab, Check the mix). Says when it was run, and whether the mix has changed since, in which case the result is out of date.",
+    write: false,
+    input: { id: { kind: 'id', description: 'The song id from list_songs.' } },
+    async run({ library }, { id }) {
+      const song = await loadOrThrow(library, id);
+      const saved = await library.loadMixCheck(song.id);
+      if (!saved) return { title: song.title, checked: false, note: "Check the mix hasn't been run on this song on a phone with this version of Tinpan yet. Ask them to run it (Tracks tab, Check the mix), then read this again." };
+      return {
+        title: song.title,
+        checked: true,
+        checkedAt: saved.at,
+        upToDate: saved.key === mixCheckKey(song),
+        ...(saved.key === mixCheckKey(song) ? {} : { note: 'The mix has changed since this check, so these results may no longer be true. Ask them to run it again.' }),
+        shareLoudness: saved.shareLoudness,
+        results: saved.results,
+      };
+    },
+  },
+  {
     name: 'mixing_guide',
     description:
-      "Tinpan's mixing controls by the names its screens give them, where each one is, and what it does, plus sounds someone might want (\"the vocal is buried\", \"muddy\", \"wider\", \"more space\") with the controls that get there and what to listen for. Pass what they said they want, or a control's name; with nothing passed it lists every goal and control. Use only these names and places when telling someone where to find something.",
+      "Tinpan's mixing controls by the names its screens give them, where each one is, and what it does, plus sounds someone might want (\"the vocal is buried\", \"muddy\", \"wider\", \"more space\") with the controls that get there and what to listen for. Takes one parameter, about: what they said they want, or a control's name (or the name of one of Check the mix's checks, for what it measures). Any other parameter is refused. With nothing passed it lists every goal, control and check. Controls come with their ranges and starting points under values. Use only these names and places when telling someone where to find something.",
     write: false,
     input: { about: { kind: 'query', description: 'What they want the mix to sound like, in their words, or the name of a control.', optional: true } },
     async run(_ctx, { about }) {

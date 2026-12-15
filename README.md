@@ -313,8 +313,12 @@ It can also help you learn to mix. Tell Claude how you want a song to sound ("th
 "I want it wider") and it reads how the song is mixed now (`get_mix`) and looks the goal up in a
 guide to Tinpan's own controls (`mixing_guide`). Then it explains what's going on and which controls
 get you there, by the names they have in the app and where to find them. You make the changes on the
-phone: no tool can change the mix. It can't hear the audio either, only see what's set, so Check the
-mix on the Tracks tab is still the way to measure it.
+phone: no tool can change the mix. `get_mix` includes each clip (where it plays and which take),
+every line drawn over the song, the effects that are off, and which tracks play in each section.
+It can't hear the audio, but `get_levels` measures how loud each track and the mix are in each
+section from the recordings (before effects, so it compares sections rather than giving Share mix's
+loudness; it uses the Mac's `afconvert` to read them), and `get_mix_check` reads the last Check the
+mix you ran on the phone (the phone keeps it in `mixcheck.json` in the song's folder).
 
 ```bash
 npm install --prefix mcp

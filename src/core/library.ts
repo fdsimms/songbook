@@ -4,6 +4,7 @@ import { LYRICS_FOLDER, dueVersion, keepBeforeRestore, lyricsVersionFile, parseV
 import { mergeConflict, mergeSong } from './merge';
 import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
+import { MIX_CHECK_FILE, parseSavedMixCheck, type SavedMixCheck } from './mixCheck';
 import { MIX_LOUDNESS, parseMixFormat, type MixLoudness } from './mixdown';
 import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './song';
 import { inputFileSuffix, inputsOfFile, leftRecordings, parseNote, recoveredFile, whereLeft, type RecordingTarget } from './recovery';
@@ -921,6 +922,21 @@ export class Library {
 
   private earPath(): string {
     return join(this.root, EAR_FOLDER, EAR_FILE);
+  }
+
+  /** The last Check the mix of a song, kept for the MCP (src/core/mixCheck.ts `SavedMixCheck`); null when there is none or it can't be read. */
+  async loadMixCheck(songId: string): Promise<SavedMixCheck | null> {
+    try {
+      return parseSavedMixCheck(await this.files.readText(this.path(songId, MIX_CHECK_FILE)));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Keeps a song's last check beside it. A song deleted meanwhile is not brought back by it. */
+  async saveMixCheck(songId: string, check: SavedMixCheck): Promise<void> {
+    if (!(await this.files.exists(this.path(songId, SONG_FILE)))) return;
+    await this.files.writeText(this.path(songId, MIX_CHECK_FILE), JSON.stringify(check, null, 2));
   }
 
   /** Ear training's progress (src/core/ear.ts), or the start when there's none or it can't be read. */
