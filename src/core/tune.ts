@@ -1,7 +1,7 @@
 import { isMinorKey, keySpelling, keyTonic, transposeChord } from './chords';
 import { cleanedSource } from './clean';
 import { hash } from './drums';
-import { applyNoteEdits, notesKeyPart, parseTakeNotes } from './notes';
+import { applyNoteEdits, findNotes, notesKeyPart, parseTakeNotes, placeNotes, takeTimeReader } from './notes';
 import { detectPitch } from './tuner';
 import type { Song, TakeNotes, Take, Track, TrackTune, TuneScale, TuneSettings } from './types';
 
@@ -350,9 +350,11 @@ function windowOf(half: number): Float32Array {
 /**
  * `samples` (at `rate`) with each moment moved by `shift` semitones, given the sung `pitch` (MIDI, NaN
  * where nothing is sung), both a frame each `frameSeconds` from the start. As long as the input.
- * Where nothing moves, it's the input exactly.
+ * Where nothing moves, it's the input exactly. `takeFrom` says which sample of the input each sample
+ * of the output is made from, when notes have been moved in time (`placeNotes`); each slice is then
+ * taken from the cycle nearest that moment instead of the one at the same moment.
  */
-export function* shiftPitch(samples: Float32Array, rate: number, pitch: Float32Array, shift: Float32Array, frameSeconds: number): Generator<number, Float32Array> {
+export function* shiftPitch(samples: Float32Array, rate: number, pitch: Float32Array, shift: Float32Array, frameSeconds: number, takeFrom?: (sample: number) => number): Generator<number, Float32Array> {
   const n = samples.length;
   const frames = pitch.length;
   const frameAt = (t: number) => Math.min(frames - 1, Math.max(0, Math.round(t / rate / frameSeconds)));
@@ -383,10 +385,11 @@ export function* shiftPitch(samples: Float32Array, rate: number, pitch: Float32A
   let i = 0;
   let next = rate;
   for (let at = 0; at < n; ) {
-    // The cycle nearest where this slice is laid down, so the timing stays as sung.
-    while (i + 1 < marks.length && Math.abs(marks[i + 1] - at) <= Math.abs(marks[i] - at)) i++;
+    // The cycle nearest where this slice is laid down, so the timing stays as sung, or nearest where it's taken from.
+    const src = takeFrom ? takeFrom(at) : at;
+    while (i + 1 < marks.length && Math.abs(marks[i + 1] - src) <= Math.abs(marks[i] - src)) i++;
     const period = periods[i];
-    const spacing = period / ratioAt(at);
+    const spacing = period / ratioAt(src);
     // Two periods wide, or wider where slices are laid further apart than that, so they always overlap.
     const half = Math.max(1, Math.round(Math.max(period, spacing)));
     const w = windowOf(half);
@@ -430,9 +433,15 @@ function* part<T>(work: Generator<number, T>, from: number, to: number): Generat
 export function* tuneWithPitch(pitch: Float32Array, lowRate: number, full: readonly Float32Array[], rate: number, s: TuneSettings, notes?: TakeNotes): Generator<number, Float32Array[]> {
   const frameSeconds = TUNE_HOP / lowRate;
   const shift = noteCorrections(pitch, s, notes, frameSeconds);
+  const duration = (full[0]?.length ?? 0) / rate;
+  const { map } = notes?.edits.some((e) => e.move || e.lengthen) ? placeNotes(findNotes(pitch, frameSeconds, notes.splits), notes, duration) : { map: null };
   const share = 1 / Math.max(1, full.length);
   const out: Float32Array[] = [];
-  for (const [i, channel] of full.entries()) out.push(yield* part(shiftPitch(channel, rate, pitch, shift, frameSeconds), share * i, share * (i + 1)));
+  for (const [i, channel] of full.entries()) {
+    const read = map ? takeTimeReader(map) : null;
+    const takeFrom = read ? (sample: number) => read(sample / rate) * rate : undefined;
+    out.push(yield* part(shiftPitch(channel, rate, pitch, shift, frameSeconds, takeFrom), share * i, share * (i + 1)));
+  }
   return out;
 }
 

@@ -131,6 +131,9 @@ Only `src/core` is tested: vitest runs in `node` with no React renderer and no S
 out of screens and the Swift modules so they can be tested; verify a UI change in the web preview
 (`npm run web`, or Playwright against `npx expo export --platform web`) and say what you checked.
 
+**Copy calls the Layers pane "the Tracks tab"**, the label the person sees; `LayersPane` and the code's
+"Layers" are internal names.
+
 **A list whose rows can be deleted picks several the way Takes, Scraps and Songs do** (`src/ui/RowSelection.tsx`:
 swipe left, dots, paint a run, the bar). Don't build a second copy: the swipe, the dot column and the
 paint hit-testing (`src/core/selection.ts`) have to behave the same on every list.

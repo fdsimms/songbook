@@ -12,6 +12,7 @@ import {
   noteAbout,
   noteTarget,
   notesTakes,
+  placeNotes,
   songTimeOf,
   splitBefore,
   splitPoint,
@@ -31,19 +32,22 @@ import { tuneUnavailable } from '../../state/tune';
 import { useNotePitch } from '../../state/useNotePitch';
 import { useTuneStatus } from '../../state/useTune';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Chips } from '../kit';
+import { Body, Button, Chips, NudgeRow } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, tabular, useColors, useContentMax, weight } from '../theme';
 import { StepLevel } from './EffectParts';
 import type { PluginPlayback } from './Plugins';
+import { useSongUndo } from './SongUndo';
 
 /**
  * The Notes editor: a track's pitch correction one note at a time (src/core/notes.ts decides what an
  * edit does). Each take the track plays is drawn as notes on rows of pitches, the key's notes plain
  * and the others shaded, with the line each note will be heard at through it, worked out by the same
  * `noteCorrections` that tunes it. A note picked can be moved up or down the key, have its drift taken
- * out and its vibrato scaled, be split in two or joined back, or go back to plain pitch correction.
- * Every change is an undo step, and the track is tuned again in the background (useTune.ts).
+ * out and its vibrato scaled, start earlier or later, be made longer or shorter, be split in two or
+ * joined back, or go back to plain pitch correction. Notes are drawn where they're heard once moved
+ * (`placeNotes`), but picked and edited by where they were sung, which a move doesn't change.
+ * Every change is an undo step (Undo in its header is the song screen's, SongUndo.tsx), and the track is tuned again in the background (useTune.ts).
  *
  * Opened from Edit notes under a track's Pitch correction (PitchCorrection.tsx), or by tapping a note
  * in the notes row on the Layers tab (NotesLane.tsx), which opens it at that note.
@@ -59,7 +63,7 @@ const ROOM = 2;
 /** How far before a note Play starts, so it's heard coming in. */
 const PLAY_LEAD = 1;
 
-/** Where the editor opens: a take, and a moment in it whose note is picked. */
+/** Where the editor opens: a take, and a moment in its tuned copy whose note is picked. */
 export interface NotesStart {
   takeId: string;
   at: number;
@@ -97,12 +101,14 @@ export function NotesEditor({
   const contentWidth = useContentMax(COLUMN.list);
   const takes = notesTakes(song, track);
   const [takeId, setTakeId] = useState<string | null>(start?.takeId ?? null);
-  // The note picked, by a moment inside it, so it stays picked when the notes are found again after a split.
-  const [pickedAt, setPickedAt] = useState<number | null>(start?.at ?? null);
+  // The note picked, by a moment inside it as sung, so it stays picked when the notes are found again
+  // after a split or a move; or, opened from the notes row, by a moment of the tuned copy (`heard`).
+  const [pick, setPick] = useState<{ at: number; heard: boolean } | null>(start ? { at: start.at, heard: true } : null);
+  const setPickedAt = (at: number | null) => setPick(at === null ? null : { at, heard: false });
   useEffect(() => {
     if (!open) return;
     setTakeId(start?.takeId ?? null);
-    setPickedAt(start?.at ?? null);
+    setPick(start ? { at: start.at, heard: true } : null);
   }, [open, start?.takeId, start?.at]);
   const take = takes.find((t) => t.id === takeId) ?? takes[0] ?? null;
 
@@ -116,8 +122,11 @@ export function NotesEditor({
   const name = (m: number) => noteName(m, tune.tonic, tune.scale);
   const notes = useMemo(() => (pitch ? findNotes(pitch, FRAME, takeNotes?.splits) : []), [pitch, takeNotes]);
   const shift = useMemo(() => (pitch ? noteCorrections(pitch, tune, takeNotes, FRAME) : null), [pitch, tune, takeNotes]);
-  const picked = pickedAt === null ? null : (notes.find((n) => pickedAt >= n.start && pickedAt < n.end) ?? null);
+  const placed = useMemo(() => placeNotes(notes, takeNotes, take?.duration ?? 0).placed, [notes, takeNotes, take?.duration]);
+  const pickedIndex = pick === null ? -1 : (pick.heard ? placed : notes).findIndex((n) => pick.at >= n.start && pick.at < n.end);
+  const picked = pickedIndex >= 0 ? notes[pickedIndex] : null;
   const status = useTuneStatus(track.id);
+  const undo = useSongUndo();
 
   /** Changes this take's notes with `edit`, as an undo step, on the song as it is when it's applied. */
   const editNotes = (edit: (notes: TakeNotes | undefined) => TakeNotes) => {
@@ -141,6 +150,7 @@ export function NotesEditor({
             <BigTitle>Notes</BigTitle>
             <Body soft>{track.name}</Body>
           </View>
+          <HeaderButton icon="arrow.uturn.backward" label="Undo" disabled={!undo} onPress={() => undo?.()} fallback="↶" />
           <HeaderButton icon="xmark" label="Done" onPress={onClose} fallback="×" />
         </View>
 
@@ -172,6 +182,7 @@ export function NotesEditor({
           <>
             <NoteRoll
               notes={notes}
+              placed={placed}
               pitch={pitch}
               shift={shift}
               pitchClasses={scaleNotes(tune.tonic, tune.scale)}
@@ -191,7 +202,7 @@ export function NotesEditor({
                 pitchClasses={scaleNotes(tune.tonic, tune.scale)}
                 snap={snap}
                 name={name}
-                heardAt={songTimeOf(track, take.id, picked.start, picked.end)}
+                heardAt={songTimeOf(track, take.id, placed[pickedIndex].start, placed[pickedIndex].end)}
                 trackName={track.name}
                 playing={playing}
                 playback={playback}
@@ -219,6 +230,7 @@ export function NotesEditor({
 /** The take's notes on rows of pitches, scrolled across, with the line each is heard at. */
 function NoteRoll({
   notes,
+  placed,
   pitch,
   shift,
   pitchClasses,
@@ -230,6 +242,8 @@ function NoteRoll({
   onPick,
 }: {
   notes: SungNote[];
+  /** Where each note is heard (`placeNotes`). */
+  placed: { start: number; end: number }[];
   pitch: Float32Array;
   shift: Float32Array;
   pitchClasses: number[];
@@ -257,11 +271,12 @@ function NoteRoll({
 
   // Brings the picked note into view when it's picked from outside the screen (the notes row).
   const scrolledTo = useRef<number | null>(null);
+  const pickedStart = picked ? placed[notes.indexOf(picked)]?.start : undefined;
   useEffect(() => {
-    if (!picked || viewW === 0 || scrolledTo.current === picked.start) return;
-    scrolledTo.current = picked.start;
-    scroll.current?.scrollTo({ x: Math.max(0, picked.start * PPS - viewW / 3), animated: false });
-  }, [picked, viewW]);
+    if (pickedStart === undefined || viewW === 0 || scrolledTo.current === pickedStart) return;
+    scrolledTo.current = pickedStart;
+    scroll.current?.scrollTo({ x: Math.max(0, pickedStart * PPS - viewW / 3), animated: false });
+  }, [pickedStart, viewW]);
 
   return (
     <View style={{ flexDirection: 'row', borderWidth: 1, borderColor: c.border, borderRadius: radius.sm, overflow: 'hidden' }}>
@@ -279,13 +294,13 @@ function NoteRoll({
           ))}
           {notes.map((n, i) => {
             const isPicked = picked?.start === n.start;
-            const x = n.start * PPS;
-            const w = Math.max(4, (n.end - n.start) * PPS - 2);
+            const x = placed[i].start * PPS;
+            const w = Math.max(4, (placed[i].end - placed[i].start) * PPS - 2);
             return (
               <Pressable
                 key={n.start}
                 accessibilityRole="button"
-                accessibilityLabel={`${name(targets[i])}, at ${n.start.toFixed(1)} seconds`}
+                accessibilityLabel={`${name(targets[i])}, at ${placed[i].start.toFixed(1)} seconds`}
                 accessibilityState={{ selected: isPicked }}
                 onPress={() => onPick(n)}
                 // Taller than it's drawn, so a short note is still easy to tap.
@@ -306,7 +321,7 @@ function NoteRoll({
             );
           })}
           {notes.map((n, i) => (
-            <HeardLine key={n.start} note={n} pitch={pitch} shift={shift} yOf={yOf} height={height} color={picked?.start === n.start ? c.onAccent : c.ink} />
+            <HeardLine key={n.start} note={n} at={placed[i]} pitch={pitch} shift={shift} yOf={yOf} height={height} color={picked?.start === n.start ? c.onAccent : c.ink} />
           ))}
         </View>
       </ScrollView>
@@ -314,14 +329,15 @@ function NoteRoll({
   );
 }
 
-/** The pitch a note will be heard at, frame by frame, drawn over its block. */
-function HeardLine({ note, pitch, shift, yOf, height, color }: { note: SungNote; pitch: Float32Array; shift: Float32Array; yOf: (midi: number) => number; height: number; color: string }) {
-  const x0 = note.start * PPS;
-  const w = Math.max(2, (note.end - note.start) * PPS);
+/** The pitch a note will be heard at, frame by frame, drawn over its block where it's heard (`at`), stretched to fit it. */
+function HeardLine({ note, at, pitch, shift, yOf, height, color }: { note: SungNote; at: { start: number; end: number }; pitch: Float32Array; shift: Float32Array; yOf: (midi: number) => number; height: number; color: string }) {
+  const x0 = at.start * PPS;
+  const w = Math.max(2, (at.end - at.start) * PPS);
+  const scale = note.end > note.start ? (at.end - at.start) / (note.end - note.start) : 1;
   let d = '';
   for (let j = note.from; j < note.to; j++) {
     if (Number.isNaN(pitch[j])) continue;
-    const x = (j - note.from + 0.5) * FRAME * PPS;
+    const x = (j - note.from + 0.5) * FRAME * scale * PPS;
     d += `${d ? 'L' : 'M'}${x.toFixed(1)} ${yOf(pitch[j] + shift[j]).toFixed(1)}`;
   }
   return (
@@ -329,6 +345,14 @@ function HeardLine({ note, pitch, shift, yOf, height, color }: { note: SungNote;
       <Path d={d} stroke={color} strokeWidth={1.6} fill="none" strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
+}
+
+/** How far Starts and Length move a note in one tap. */
+const TIME_STEPS = [-0.05, -0.01, 0.01, 0.05];
+
+/** A note's move or length change as shown: "As sung", "0.04 s later". */
+function timing(by: number, more: string, less: string): string {
+  return Math.abs(by) < 0.0005 ? 'As sung' : `${Math.abs(by).toFixed(2)} s ${by > 0 ? more : less}`;
 }
 
 /** The picked note: what it is, and everything that can be done to it. */
@@ -386,6 +410,24 @@ function NotePanel({
         {joinAt !== null ? <Button title="Join to the note before" onPress={() => onEdit((n) => withoutSplit(n, joinAt))} /> : null}
         {edit ? <Button title="Reset" icon="arrow.uturn.backward" onPress={() => onEdit((n) => withoutNoteEdit(n, note))} /> : null}
       </View>
+      <NudgeRow
+        label="Starts"
+        value={timing(edit?.move ?? 0, 'later', 'earlier')}
+        buttons={TIME_STEPS.map((by) => ({
+          title: `${by < 0 ? '−' : '+'}${Math.abs(by)} s`,
+          label: `Start ${Math.abs(by)} seconds ${by < 0 ? 'earlier' : 'later'}`,
+          onPress: () => onEdit((n) => withNoteEdit(n, note, { move: (editOf(note, n)?.move ?? 0) + by })),
+        }))}
+      />
+      <NudgeRow
+        label="Length"
+        value={timing(edit?.lengthen ?? 0, 'longer', 'shorter')}
+        buttons={TIME_STEPS.map((by) => ({
+          title: `${by < 0 ? '−' : '+'}${Math.abs(by)} s`,
+          label: `Make it ${Math.abs(by)} seconds ${by < 0 ? 'shorter' : 'longer'}`,
+          onPress: () => onEdit((n) => withNoteEdit(n, note, { lengthen: (editOf(note, n)?.lengthen ?? 0) + by })),
+        }))}
+      />
       <StepLevel label="Drift" names={DRIFT_LABELS} value={edit?.drift ?? 0} low="As sung" high="Flat" onPick={(drift) => onEdit((n) => withNoteEdit(n, note, { drift }))} />
       <StepLevel label="Vibrato" names={VIBRATO_LABELS} value={edit?.vibrato ?? 2} low="None" high="Twice as much" onPick={(vibrato) => onEdit((n) => withNoteEdit(n, note, { vibrato }))} />
       <Body soft>Drift is how the pitch wanders around the note. Flat holds it right on the note.</Body>

@@ -259,6 +259,30 @@ describe('moving the pitch', () => {
     expect(pitch[25] + shift[25]).toBeCloseTo(60, 3);
   });
 
+  it('plays a note moved earlier where it was moved to, keeping its pitch', () => {
+    // A3 for half a second, then E4: the E moved 0.2 s earlier starts at 0.3 s and cuts the A short.
+    const sung = (rate: number) => {
+      const a = voice(220, 0.5, rate);
+      const e = voice(329.63, 0.5, rate);
+      const out = new Float32Array(a.length + e.length);
+      out.set(a);
+      out.set(e, a.length);
+      return out;
+    };
+    const pitch = run(trackPitch(sung(TUNE_ANALYSIS_RATE)));
+    const notes = { edits: [{ start: 0.5, end: 1, to: null, drift: 0, vibrato: 2, move: -0.2 }], splits: [] };
+    const [out] = run(tuneWithPitch(pitch, TUNE_ANALYSIS_RATE, [sung(RATE)], RATE, settings(), notes));
+    expect(out.length).toBe(RATE);
+    expect(pitchIn(sung(RATE), RATE, 0.38)).toBeCloseTo(220, -0.5);
+    expect(pitchIn(out, RATE, 0.38)).toBeCloseTo(329.63, -0.5);
+    expect(pitchIn(out, RATE, 0.1)).toBeCloseTo(220, -0.5);
+    // Nothing moved in time: the same as tuning without the map.
+    const still = { edits: [{ start: 0.5, end: 1, to: null, drift: 0, vibrato: 2 }], splits: [] };
+    const [a] = run(tuneWithPitch(pitch, TUNE_ANALYSIS_RATE, [sung(RATE)], RATE, settings(), still));
+    const b = run(shiftPitch(sung(RATE), RATE, pitch, noteCorrections(pitch, settings(), still), TUNE_HOP / TUNE_ANALYSIS_RATE, (t) => t));
+    for (let i = 0; i < a.length; i += 101) expect(b[i]).toBeCloseTo(a[i], 5);
+  });
+
   it('leaves a sine as loud as it was', () => {
     const input = sine(300, 0.5, RATE);
     const frames = Math.ceil(0.5 / FRAME);

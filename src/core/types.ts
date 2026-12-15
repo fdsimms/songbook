@@ -217,6 +217,10 @@ export interface NoteEdit {
   drift: number;
   /** Its vibrato: 0 (none) to 4 (twice as much); 2 is as sung. */
   vibrato: number;
+  /** Seconds it's moved, later (positive) or earlier. Absent is where it was sung. */
+  move?: number;
+  /** Seconds it's made longer (positive) or shorter. Absent is as long as it was sung. */
+  lengthen?: number;
 }
 
 /** What's been changed by hand in one take's notes. */

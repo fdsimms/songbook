@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { canTune, TUNE_ANALYSIS_RATE, TUNE_HOP, snapOf, tuneOf } from '../../core/tune';
-import { editOf, findNotes, noteTarget, takeTimeAt } from '../../core/notes';
+import { editOf, findNotes, noteTarget, placeNotes, takeTimeAt } from '../../core/notes';
 import type { Clip, Song, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import { useNotePitch } from '../../state/useNotePitch';
@@ -14,7 +14,7 @@ import type { PluginPlayback } from './Plugins';
 /**
  * A tuned track's notes as a row under it on the Layers tab, in time with the other tracks, while
  * "Show notes on the Tracks tab" is on (PitchCorrection.tsx): each clip's notes at the note it's tuned to,
- * found the way the Notes editor finds them. Tapping the row opens the editor at the note there.
+ * found the way the Notes editor finds them, and where they're heard once any are moved. Tapping the row opens the editor at the note there.
  */
 
 const FRAME = TUNE_HOP / TUNE_ANALYSIS_RATE;
@@ -99,20 +99,23 @@ function ClipNotes({ song, track, clip, path, duration, storage, pps, color }: {
   const tune = tuneOf(track, song.key);
   const takeNotes = tune.notes?.[clip.takeId];
   const snap = snapOf(tune);
-  const shown = findNotes(state.pitch, FRAME, takeNotes?.splits).filter((n) => n.end > clip.offset && n.start < clip.offset + clip.length);
-  if (shown.length === 0) return null;
-  const placed = shown.map((n) => ({ n, edited: editOf(n, takeNotes) !== null, target: noteTarget(n.centre, editOf(n, takeNotes), snap) }));
+  const notes = findNotes(state.pitch, FRAME, takeNotes?.splits);
+  const at = placeNotes(notes, takeNotes, duration).placed;
+  const placed = notes
+    .map((n, i) => ({ start: at[i].start, end: at[i].end, edited: editOf(n, takeNotes) !== null, target: noteTarget(n.centre, editOf(n, takeNotes), snap) }))
+    .filter((p) => p.end > clip.offset && p.start < clip.offset + clip.length);
+  if (placed.length === 0) return null;
   const high = Math.max(...placed.map((p) => p.target));
   const low = Math.min(...placed.map((p) => p.target));
   const step = high > low ? (NOTES_H - 2 * PAD - NOTE_H) / (high - low) : 0;
   return (
     <>
-      {placed.map(({ n, edited, target }) => {
-        const from = Math.max(n.start, clip.offset);
-        const to = Math.min(n.end, clip.offset + clip.length);
+      {placed.map(({ start, end, edited, target }, i) => {
+        const from = Math.max(start, clip.offset);
+        const to = Math.min(end, clip.offset + clip.length);
         return (
           <View
-            key={n.start}
+            key={i}
             pointerEvents="none"
             style={{
               position: 'absolute',

@@ -19,6 +19,8 @@ import {
   songTimeOf,
   takeTimeAt,
   notesTakes,
+  placeNotes,
+  takeTimeReader,
 } from '../../src/core/notes';
 import { tuneStart } from '../../src/core/tune';
 import type { TakeNotes, TrackTune } from '../../src/core/types';
@@ -252,5 +254,79 @@ describe('where a note is heard', () => {
     expect(takeTimeAt(track, 11)).toEqual({ takeId: 'a', at: 3 });
     expect(takeTimeAt(track, 15)).toEqual({ takeId: 'b', at: 1 });
     expect(takeTimeAt(track, 20)).toBeNull();
+  });
+});
+
+describe('moving a note in time', () => {
+  const note = (start: number, end: number) => ({ start, end, from: Math.round(start / FS), to: Math.round(end / FS), centre: 60 });
+  const notes = [note(1, 1.5), note(2, 2.5), note(2.5, 3)];
+  const moved = (i: number, patch: { move?: number; lengthen?: number }) => withNoteEdit(undefined, notes[i], patch);
+
+  it('keeps a move and a length change, to the thousandth, and drops them once back', () => {
+    let n = withNoteEdit(undefined, notes[0], { move: 0.01 + 0.02 });
+    expect(n.edits[0].move).toBe(0.03);
+    n = withNoteEdit(n, notes[0], { lengthen: -0.2 });
+    expect(n.edits[0]).toMatchObject({ move: 0.03, lengthen: -0.2 });
+    // No shorter than 40 ms.
+    expect(withNoteEdit(undefined, notes[0], { lengthen: -2 }).edits[0].lengthen).toBe(-0.46);
+    expect(withNoteEdit(n, notes[0], { move: 0, lengthen: 0 }).edits).toEqual([]);
+    expect(notesKeyPart(n)).not.toBe(notesKeyPart(withNoteEdit(n, notes[0], { move: 0.04 })));
+  });
+
+  it('leaves everything where it was until a note is moved', () => {
+    const { map, placed } = placeNotes(notes, withNoteEdit(undefined, notes[0], { to: 62 }), 4);
+    expect(map).toBeNull();
+    expect(placed[1]).toEqual({ start: 2, end: 2.5 });
+  });
+
+  it('moves a note, stretching and squeezing what is either side of it', () => {
+    const { map, placed } = placeNotes(notes, moved(0, { move: 0.2 }), 4);
+    expect(placed[0].start).toBeCloseTo(1.2);
+    expect(placed[0].end).toBeCloseTo(1.7);
+    expect(placed[1]).toEqual({ start: 2, end: 2.5 });
+    const read = takeTimeReader(map!);
+    // The gap before is stretched, the note itself is as sung, the gap after squeezed.
+    expect(read(0.6)).toBeCloseTo(0.5);
+    expect(read(1.45)).toBeCloseTo(1.25);
+    expect(read(1.85)).toBeCloseTo(1.75);
+    expect(read(3.5)).toBeCloseTo(3.5);
+  });
+
+  it('cuts short the note before when one is moved into it, and pushes the next along when one is made longer', () => {
+    // The third note, sung right after the second, moved earlier by 0.1 s: the second ends where it now starts.
+    const earlier = placeNotes(notes, moved(2, { move: -0.1 }), 4).placed;
+    expect(earlier[1].end).toBeCloseTo(2.4);
+    expect(earlier[2].start).toBeCloseTo(2.4);
+    // The second made longer by 0.2 s runs on into the third, which starts later and is shorter.
+    const longer = placeNotes(notes, moved(1, { lengthen: 0.2 }), 4).placed;
+    expect(longer[1].end).toBeCloseTo(2.7);
+    expect(longer[2].start).toBeCloseTo(2.7);
+    expect(longer[2].end).toBeCloseTo(3);
+  });
+
+  it('keeps everything inside the take', () => {
+    const { placed } = placeNotes(notes, moved(2, { move: 2 }), 4);
+    expect(placed[2]).toEqual({ start: 4, end: 4 });
+    expect(placeNotes(notes, moved(0, { move: -2 }), 4).placed[0].start).toBe(0);
+  });
+
+  it('holds a moment where the copy plays longer than the take did there', () => {
+    const map = placeNotes(notes, moved(2, { move: 0.1 }), 4).map!;
+    // The second note ends at 2.5 and the third, sung straight after, now starts at 2.6: that tenth holds 2.5.
+    expect(takeTimeReader(map)(2.55)).toBeCloseTo(2.5);
+  });
+
+  it('reads the take back the same whether asked in order or not', () => {
+    const map = placeNotes(notes, moved(0, { move: 0.2, lengthen: 0.1 }), 4).map!;
+    const read = takeTimeReader(map);
+    const inOrder = [0.3, 1.1, 1.6, 2.2, 3.9].map(read);
+    expect([3.9, 2.2, 1.6, 1.1, 0.3].map(takeTimeReader(map)).reverse()).toEqual(inOrder);
+    expect(read(0.3)).toBeCloseTo(inOrder[0]);
+  });
+
+  it('reads a move and a length from the song file', () => {
+    expect(parseTakeNotes({ a: { edits: [{ start: 1, end: 1.5, move: -0.05, lengthen: -3 }], splits: [] } })).toEqual({
+      a: { edits: [{ start: 1, end: 1.5, to: null, drift: 0, vibrato: 2, move: -0.05, lengthen: -0.46 }], splits: [] },
+    });
   });
 });

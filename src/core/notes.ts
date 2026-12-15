@@ -12,6 +12,11 @@ import type { NoteEdit, Song, Take, TakeNotes, Track, TrackTune } from './types'
  * correction would do: the note is moved to its note (`noteTarget`), and its pitch around that note is
  * pulled apart into drift (the slow part) and vibrato (what's left), each kept, cut or scaled.
  *
+ * An edit can also move a note in time or make it longer or shorter (`placeNotes`): the notes' starts
+ * and ends make a map from the take to its tuned copy, the stretches between notes stretched or
+ * squeezed to make room, and a note in the way shortened. `shiftPitch` (tune.ts) takes each slice it
+ * lays down from where the map says, so the timing is changed by the same pass that moves the pitch.
+ *
  * Nothing here knows about scales: what pitch correction would pull a note to comes in as `snap`, so
  * this file and tune.ts don't import each other.
  */
@@ -36,6 +41,9 @@ const LEAP = 0.6;
 const SETTLED = 3;
 /** The shortest note found on its own (100 ms), so a scoop into a note isn't a note of its own; a split made by hand can be shorter. */
 const SHORTEST = 5;
+
+/** The shortest a note can be made (40 ms). */
+const SHORTEST_HEARD = 0.04;
 
 /** The steps of Vibrato: how much of it is kept. */
 const VIBRATO_SCALE = [0, 0.5, 1, 1.5, 2];
@@ -157,7 +165,10 @@ export function noteTarget(centre: number, edit: Pick<NoteEdit, 'to'> | null, sn
 /** The edit a note starts with when it's first changed: as pitch correction would have it, with drift and vibrato as sung. */
 const untouched = (note: Pick<SungNote, 'start' | 'end'>): NoteEdit => ({ start: note.start, end: note.end, to: null, drift: 0, vibrato: VIBRATO_AS_SUNG });
 
-const isUntouched = (e: NoteEdit) => e.to === null && e.drift === 0 && e.vibrato === VIBRATO_AS_SUNG;
+const isUntouched = (e: NoteEdit) => e.to === null && e.drift === 0 && e.vibrato === VIBRATO_AS_SUNG && !e.move && !e.lengthen;
+
+/** Seconds to the nearest thousandth, so steps of a hundredth add up to what's shown. */
+const ms = (seconds: number) => Math.round(seconds * 1000) / 1000;
 
 const tidy = (notes: TakeNotes): TakeNotes => ({ edits: [...notes.edits].sort((a, b) => a.start - b.start), splits: [...notes.splits].sort((a, b) => a - b) });
 
@@ -167,12 +178,19 @@ const NONE: TakeNotes = { edits: [], splits: [] };
  * The take's notes with `note` changed by `patch`, its edit taking the note's start and end. An edit
  * left as it started (`untouched`) is dropped, so the note goes back to plain pitch correction.
  */
-export function withNoteEdit(notes: TakeNotes | undefined, note: Pick<SungNote, 'start' | 'end'>, patch: Partial<Pick<NoteEdit, 'to' | 'drift' | 'vibrato'>>): TakeNotes {
+export function withNoteEdit(notes: TakeNotes | undefined, note: Pick<SungNote, 'start' | 'end'>, patch: Partial<Pick<NoteEdit, 'to' | 'drift' | 'vibrato' | 'move' | 'lengthen'>>): TakeNotes {
   const base = notes ?? NONE;
   const old = editOf(note, base);
   const next: NoteEdit = { ...(old ?? untouched(note)), ...patch, start: note.start, end: note.end };
   next.drift = stepOf(next.drift);
   next.vibrato = stepOf(next.vibrato);
+  // No shorter than the shortest a note is heard.
+  const lengthen = Math.max(next.lengthen ?? 0, SHORTEST_HEARD - (note.end - note.start));
+  const move = ms(next.move ?? 0);
+  delete next.move;
+  delete next.lengthen;
+  if (move !== 0) next.move = move;
+  if (ms(lengthen) !== 0) next.lengthen = ms(lengthen);
   const others = base.edits.filter((e) => e !== old);
   return tidy({ ...base, edits: isUntouched(next) ? others : [...others, next] });
 }
@@ -273,6 +291,66 @@ export function applyNoteEdits(pitch: Float32Array, auto: Float32Array, notes: T
   return out;
 }
 
+/** A map from times in a take to times in its tuned copy: `from` (increasing) to `to` (never decreasing), straight between. */
+export interface TimeMap {
+  from: number[];
+  to: number[];
+}
+
+/**
+ * Where each of `notes` (in order) is heard in the tuned copy, once the ones edited to be moved or
+ * made longer or shorter are, and the map from the take to the copy that puts them there; null when
+ * nothing's moved (every note where it was). The copy is as long as the take. Between notes, the take
+ * is stretched or squeezed to fill. A note that runs into one moved or lengthened next to it is cut
+ * short on that side, and a note pushed past the end of the take is cut at it.
+ */
+export function placeNotes(notes: readonly SungNote[], takeNotes: TakeNotes | undefined, duration: number): { map: TimeMap | null; placed: { start: number; end: number }[] } {
+  const from: number[] = [0];
+  const to: number[] = [0];
+  const fixed: boolean[] = [false];
+  let any = false;
+  for (const n of notes) {
+    const e = editOf(n, takeNotes);
+    const move = e?.move ?? 0;
+    const lengthen = e?.lengthen ?? 0;
+    const timed = move !== 0 || lengthen !== 0;
+    any ||= timed;
+    const start = n.start + move;
+    from.push(Math.min(n.start, duration), Math.min(n.end, duration));
+    to.push(start, start + Math.max(SHORTEST_HEARD, n.end - n.start + lengthen));
+    fixed.push(timed, timed);
+  }
+  from.push(duration);
+  to.push(duration);
+  fixed.push(false);
+  if (!any) return { map: null, placed: notes.map((n) => ({ start: n.start, end: n.end })) };
+  for (let k = 0; k < to.length; k++) to[k] = Math.min(duration, Math.max(0, to[k]));
+  // A note moved earlier than the end of the one before cuts that one short, back to front so it carries on past more than one.
+  for (let k = to.length - 2; k >= 0; k--) if (!fixed[k] && to[k] > to[k + 1]) to[k] = to[k + 1];
+  // Anything still out of order (a note moved or made longer into the next) is pushed later.
+  for (let k = 1; k < to.length; k++) if (to[k] < to[k - 1]) to[k] = to[k - 1];
+  return { map: { from, to }, placed: notes.map((_, i) => ({ start: to[1 + 2 * i], end: to[2 + 2 * i] })) };
+}
+
+/**
+ * Where a moment of the tuned copy is taken from in the take: the map read backwards. A stretch of
+ * the copy made from no time in the take (a note pushed later than a note it was sung right after)
+ * holds the moment the take leaves off at. As a function that keeps its place, for reading moment
+ * after moment in order, as tuning does (it starts over when asked about an earlier one).
+ */
+export function takeTimeReader(map: TimeMap): (t: number) => number {
+  const { from, to } = map;
+  const last = to.length - 2;
+  let k = 0;
+  return (t) => {
+    if (t <= to[0]) return from[0];
+    if (t < to[k]) k = 0;
+    while (k < last && t >= to[k + 1]) k++;
+    const span = to[k + 1] - to[k];
+    return span > 0 ? from[k] + ((Math.min(t, to[k + 1]) - to[k]) * (from[k + 1] - from[k])) / span : from[k + 1];
+  };
+}
+
 /** How far a note was sung from the note nearest it, in cents, and that note. */
 export function centsOff(centre: number): { cents: number; nearest: number } {
   const nearest = Math.round(centre);
@@ -322,8 +400,7 @@ export function withTakeNotes(tune: TrackTune, takeId: string, next: TakeNotes):
 /** What a take's notes add to its tuned copy's key (`tuneKey`): nothing when no note's been changed, so a copy made before still counts. */
 export function notesKeyPart(notes: TakeNotes | undefined): string {
   if (!notes || notes.edits.length === 0) return '';
-  const ms = (s: number) => Math.round(s * 1000);
-  return `;n${notes.edits.map((e) => `${ms(e.start)}-${ms(e.end)}:${e.to ?? ''}:${stepOf(e.drift)}:${stepOf(e.vibrato)}`).join(',')}`;
+  return `;n${notes.edits.map((e) => `${ms(e.start)}-${ms(e.end)}:${e.to ?? ''}:${stepOf(e.drift)}:${stepOf(e.vibrato)}${e.move || e.lengthen ? `:${ms(e.move ?? 0)}:${ms(e.lengthen ?? 0)}` : ''}`).join(',')}`;
 }
 
 // ==== Reading a song file ====
@@ -343,7 +420,17 @@ export function parseTakeNotes(raw: unknown): Record<string, TakeNotes> | null {
       const end = num(e.end);
       if (start === null || end === null || end <= start || start < 0) continue;
       const to = num(e.to);
-      edits.push({ start, end, to: to === null ? null : Math.round(to), drift: stepOf(num(e.drift) ?? 0), vibrato: stepOf(num(e.vibrato) ?? VIBRATO_AS_SUNG) });
+      const move = num(e.move);
+      const lengthen = num(e.lengthen);
+      edits.push({
+        start,
+        end,
+        to: to === null ? null : Math.round(to),
+        drift: stepOf(num(e.drift) ?? 0),
+        vibrato: stepOf(num(e.vibrato) ?? VIBRATO_AS_SUNG),
+        ...(move ? { move } : {}),
+        ...(lengthen ? { lengthen: Math.max(lengthen, SHORTEST_HEARD - (end - start)) } : {}),
+      });
     }
     const splits = (Array.isArray(r.splits) ? r.splits : []).map(num).filter((s): s is number => s !== null && s > 0);
     if (edits.length > 0 || splits.length > 0) out[id] = tidy({ edits, splits });

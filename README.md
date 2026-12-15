@@ -132,7 +132,8 @@ synth.
   tuned version of one take, as a new take, from the Takes tab. A stereo recording stays stereo.
 - **Editing notes**: Edit notes, under a track's pitch correction, shows each take on it as notes on
   rows of pitches, with the line each note will be heard at. Tap one to move it up or down the key,
-  take out its drift, change its vibrato, split it in two or join it back, or reset it. Show notes
+  take out its drift, change its vibrato, start it earlier or later, make it longer or shorter, split
+  it in two or join it back, or reset it; Undo in the editor takes back the last change. Show notes
   on the Tracks tab puts a row of the track's notes under it, in time with the others; tap it to
   edit the note there.
 - **Plugins**: put a track through effect plugins from other apps (Audio Units, the kind GarageBand
