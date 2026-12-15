@@ -116,7 +116,7 @@ describe('crowding', () => {
     );
     expect(r).toMatchObject({ flagged: false, text: 'No two tracks are strongest at the same pitches.', fix: null });
   });
-  it('opens the track instead when its EQ has no room for another band', () => {
+  it('passes when the track to cut has no room for another band', () => {
     const full = { ...DEFAULT_EFFECTS, eq: { ...DEFAULT_EFFECTS.eq, bands: Array.from({ length: 6 }, () => ({ kind: 'bell' as const, at: 5000, db: 0, width: 1 })) } };
     const r = result(
       input({
@@ -127,7 +127,7 @@ describe('crowding', () => {
       }),
       'crowding',
     );
-    expect(r.fix).toEqual({ kind: 'track', trackId: 'g', label: 'Open Guitar' });
+    expect(r).toMatchObject({ flagged: false, fix: null });
   });
 });
 
