@@ -16,7 +16,7 @@ import type { Change } from '../../state/useSong';
  * lines (src/state/transcribe.ts), shown to be corrected, then added to the end of the lyrics. A draft
  * is kept while the row is closed, and shows again when it opens.
  */
-export function WriteDown({ song, take, storage, change }: { song: Song; take: Take; storage: Storage | null; change: Change }) {
+export function WriteDown({ song, take, storage, change, tab }: { song: Song; take: Take; storage: Storage | null; change: Change; /** The tab the take is open on, which the activity bar goes back to for this work. */ tab: 'takes' | 'layers' }) {
   const c = useColors();
   // Held outside this view (src/state/transcribe.ts), which goes when the take's row closes.
   const [state, setState] = useWriteDown(song.id, take.id);
@@ -27,7 +27,7 @@ export function WriteDown({ song, take, storage, change }: { song: Song; take: T
     const takeId = take.id;
     setState({ kind: 'busy' });
     // On the jobs list too, so the bar and Activity say it's working and report how it went.
-    const job = beginJob({ kind: 'writeDown', songId, songTitle: song.title, takeId, target: take.name, tab: 'takes', stoppable: false });
+    const job = beginJob({ kind: 'writeDown', songId, songTitle: song.title, takeId, target: take.name, tab, stoppable: false });
     const result = await writeDownTake(song, take, storage);
     if (result.ok) job.finish();
     else job.fail(result.reason);

@@ -68,6 +68,7 @@ export function SynthVersion({
   storage,
   change,
   disabled,
+  tab,
 }: {
   song: Song;
   take: Take;
@@ -75,6 +76,8 @@ export function SynthVersion({
   storage: Storage | null;
   change: Change;
   disabled: boolean;
+  /** The tab the take is open on, which the activity bar goes back to for this work. */
+  tab: 'takes' | 'layers';
 }) {
   const c = useColors();
   const [state, setState] = useState<State>({ kind: 'idle' });
@@ -95,7 +98,7 @@ export function SynthVersion({
 
   async function run(what: What, work: (progress: { onProgress(d: number): void; cancelled(): boolean }) => Promise<MakeResult>) {
     if (!storage) return;
-    const job = beginJob({ kind: what, songId: song.id, songTitle: song.title, takeId: take.id, target: take.name, tab: 'takes', stoppable: true });
+    const job = beginJob({ kind: what, songId: song.id, songTitle: song.title, takeId: take.id, target: take.name, tab, stoppable: true });
     setState({ kind: 'idle' });
     const result = await work({ onProgress: job.progress, cancelled: job.stopped });
     if (result.ok) {

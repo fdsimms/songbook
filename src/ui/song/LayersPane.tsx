@@ -33,6 +33,7 @@ import { DuckLane } from './Duck';
 import { GroupLane } from './Groups';
 import { groupOf, layerRows } from '../../core/groups';
 import { TightenClip } from './Tighten';
+import { ClipMakes } from './ClipMakes';
 import { ClipStrip, deleteClip, duplicateOpenClip, splitAtPlayhead } from './ClipStrip';
 import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
 import { useDuckLevels } from '../../state/levels';
@@ -1162,6 +1163,7 @@ function ClipPanel({ song, storage, clip, change, position, onDone, disabled }: 
         <Button title="Move to playhead" icon="arrow.right.to.line" small disabled={disabled} onPress={() => set({ ...clip, start: Math.max(0, position) })} style={{ flex: 1 }} />
       </View>
       <TightenClip song={song} clip={clip} storage={storage} change={change} disabled={disabled} />
+      <ClipMakes song={song} take={take} storage={storage} change={change} disabled={disabled} />
       <Body soft style={{ fontSize: size.small, lineHeight: size.small * 1.4 }}>
         Drag the clip to move it, an edge to trim it, or a dot in its top corners to set a fade. Split, Copy and Delete are above the timeline. Close this to scroll the timeline again. Deleting a clip keeps its take in the Takes tab.
       </Body>
