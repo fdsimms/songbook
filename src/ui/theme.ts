@@ -39,6 +39,8 @@ const light = {
   scrim: 'rgba(20, 16, 10, 0.4)',
   /** A switch that's on. */
   switchOn: '#C9501D',
+  /** A switch that's off: its track, darker than `fill` so it shows on a card. */
+  switchOff: '#CFC8BE',
   /** Someone else's recording being heard: the A/B button and its note while the reference plays, and its spectrum. Only that. */
   reference: '#3E7CB1',
   onReference: '#FFFFFF',
@@ -71,6 +73,7 @@ const dark: typeof light = {
   playhead: '#FF5A4C',
   scrim: 'rgba(0, 0, 0, 0.6)',
   switchOn: '#C9501D',
+  switchOff: '#4F4855',
   reference: '#6FA3D2',
   onReference: '#0E1A24',
   song: '#C9501D',

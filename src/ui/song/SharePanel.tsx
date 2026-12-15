@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { failureText } from '../../core/failure';
 import { dbLabel } from '../../core/loudness';
-import { CEILING_DB, LOUDNESS_TARGET, stemChoices, type MixLoudness, type MixReport, type StemSound } from '../../core/mixdown';
+import { CEILING_DB, LOUDNESS_TARGET, stemChoices, type MixReport } from '../../core/mixdown';
 import { sectionLabels } from '../../core/sectionClip';
 import type { Settings, Song } from '../../core/types';
 import { shareMix, shareSection, shareStems, type MixShareResult } from '../../state/share';
@@ -11,25 +11,15 @@ import { Body, Button, Card, Icon, Label, PanelHeader, Segmented } from '../kit'
 import type { TermId } from '../../core/termHelp';
 import { HelpLabel } from './EffectParts';
 import { useTermHelp } from '../TermHelp';
+import { FORMAT_OPTIONS, LOUDNESS_HINT, LOUDNESS_OPTIONS, SOUND_HINT, STEM_SOUND_OPTIONS } from './ShareChoices';
 import { size, space, tabular, trackColors, useColors, weight } from '../theme';
 
 /**
  * Sharing from Layers: the whole mix at the loudness picked (src/core/mixdown.ts `masterPlan`), each
  * track as a file of its own (`stemsPlan`), or one section as an alarm sound (src/core/sectionClip.ts),
- * at the same loudness as the mix. The choices are remembered in Settings. Reference tracks (a cover's
+ * at the same loudness as the mix. The choices are kept per device and offered in Settings too (ShareChoices.tsx). Reference tracks (a cover's
  * original recording) are never offered.
  */
-
-const LOUDNESS_HINT: Record<MixLoudness, string> = {
-  asis: 'The tracks as they play, turned down only if they would distort.',
-  streaming: 'About as loud as songs on Spotify and Apple Music. The loudest moments are turned down so nothing distorts.',
-  loud: 'Louder, for playing next to finished records. The loudest moments are turned down more, so drums lose some punch.',
-};
-
-const SOUND_HINT: Record<StemSound, string> = {
-  mix: "With each track's volume, left and right, and effects.",
-  dry: 'Without volume, left and right, or effects, for mixing somewhere else.',
-};
 
 export function SharePanel({
   song,
@@ -88,11 +78,7 @@ export function SharePanel({
   const loudness = (
     <Choice label="Loudness" help={LOUDNESS_HINT[settings.mixLoudness]}>
       <Segmented
-        options={[
-          { value: 'asis', label: 'As mixed' },
-          { value: 'streaming', label: 'Streaming' },
-          { value: 'loud', label: 'Loud' },
-        ]}
+        options={LOUDNESS_OPTIONS}
         value={settings.mixLoudness}
         onChange={(mixLoudness) => {
           setReport(null);
@@ -124,11 +110,7 @@ export function SharePanel({
           {loudness}
           <Choice label="File">
             <Segmented
-              options={[
-                { value: 'aac', label: 'Smaller (AAC)' },
-                { value: 'lossless', label: 'Lossless' },
-                { value: 'wav', label: 'WAV' },
-              ]}
+              options={FORMAT_OPTIONS}
               value={settings.mixFormat}
               onChange={(mixFormat) => void updateSettings({ mixFormat })}
             />
@@ -160,10 +142,7 @@ export function SharePanel({
           <Body soft>Each track or group as its own WAV file, all starting at the beginning of the song, so they line up when you drop them into Logic or another app.</Body>
           <Choice label="Sound" help={SOUND_HINT[settings.stemSound]}>
             <Segmented
-              options={[
-                { value: 'mix', label: 'As in the mix' },
-                { value: 'dry', label: 'As recorded' },
-              ]}
+              options={STEM_SOUND_OPTIONS}
               value={settings.stemSound}
               onChange={(stemSound) => void updateSettings({ stemSound })}
             />

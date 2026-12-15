@@ -9,8 +9,10 @@ import {
   groupLabel,
   groupsRecorded,
   inputCount,
+  inputChoiceOf,
   inputGainOf,
   inputInUse,
+  inputKindLine,
   inputMeters,
   inputTakeName,
   isArmed,
@@ -19,11 +21,12 @@ import {
   multiOffered,
   nativeInputOptions,
   neededChannels,
-  pairsOf,
+  pairOf,
   parseArmedInputs,
   recordedInputs,
   recordingPlan,
   setArmed,
+  setInputChoice,
   stereoOffered,
   trackForInput,
   type InputInfo,
@@ -106,10 +109,7 @@ describe('which interfaces offer several inputs', () => {
     expect(multiOffered(null)).toBe(false);
   });
 
-  it('offers the aligned pairs, never a pair that shares an input', () => {
-    expect(pairsOf(4)).toEqual([[0, 1], [2, 3]]);
-    expect(pairsOf(5)).toEqual([[0, 1], [2, 3]]);
-    expect(pairsOf(1)).toEqual([]);
+  it('offers at most MOST_INPUTS inputs', () => {
     expect(inputCount({ ...usb, channels: 99 })).toBe(MOST_INPUTS);
     expect(inputCount(phone)).toBe(0);
   });
@@ -259,5 +259,53 @@ describe('the meters while recording', () => {
     ]);
     expect(inputMeters(['Input 1'], [0.5])).toEqual([]);
     expect(inputMeters([], [])).toEqual([]);
+  });
+});
+
+describe('the line under a microphone', () => {
+  it('says what kind it is', () => {
+    expect(inputKindLine(phone)).toBe('Built in');
+    expect(inputKindLine(headset)).toBe('In wired headphones');
+    expect(inputKindLine({ ...usb, channels: 1 })).toBe('USB audio');
+  });
+
+  it('counts an interface\'s inputs', () => {
+    expect(inputKindLine(usb)).toBe('2 inputs');
+    expect(inputKindLine({ ...usb, channels: 4 })).toBe('4 inputs');
+  });
+});
+
+describe('each input as Off, Mono or a pair', () => {
+  it('finds the pair an input is in', () => {
+    expect(pairOf(0, 4)).toEqual([0, 1]);
+    expect(pairOf(3, 4)).toEqual([2, 3]);
+    expect(pairOf(2, 3)).toBeNull();
+  });
+
+  it('reads what an input records as', () => {
+    const groups = [[0], [2, 3]];
+    expect(inputChoiceOf(groups, 0, 4)).toBe('mono');
+    expect(inputChoiceOf(groups, 1, 4)).toBe('off');
+    expect(inputChoiceOf(groups, 2, 4)).toBe('pair');
+    expect(inputChoiceOf(groups, 3, 4)).toBe('pair');
+  });
+
+  it('pairs both inputs, taking them off any other group', () => {
+    expect(setInputChoice([[0], [1]], 1, 4, 'pair')).toEqual([[0, 1]]);
+  });
+
+  it('takes a pair apart when one of its inputs goes mono or off', () => {
+    expect(setInputChoice([[0, 1]], 0, 4, 'mono')).toEqual([[0]]);
+    expect(setInputChoice([[0, 1], [2]], 1, 4, 'off')).toEqual([[2]]);
+  });
+
+  it('leaves the other inputs alone', () => {
+    expect(setInputChoice([[2, 3]], 0, 4, 'mono')).toEqual([[0], [2, 3]]);
+    expect(setInputChoice([[0], [2, 3]], 0, 4, 'off')).toEqual([[2, 3]]);
+  });
+
+  it('offers no pair for a last odd input', () => {
+    expect(setInputChoice([], 2, 3, 'pair')).toEqual([]);
+    expect(inputChoiceOf([[2]], 2, 3)).toBe('mono');
   });
 });

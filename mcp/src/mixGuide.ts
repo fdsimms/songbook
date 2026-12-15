@@ -327,7 +327,7 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     name: 'Share mix',
     where: 'On the Tracks tab, tap Share, pick The mix, then a Loudness (As mixed, Streaming or Loud).',
     does: 'Puts every track into one file. Streaming and Loud bring it to a set loudness, with a limiter so it does not go over.',
-    shown: [S('Share mix', 'ui/song/SharePanel.tsx'), S('Streaming', 'ui/song/SharePanel.tsx')],
+    shown: [S('Share mix', 'ui/song/SharePanel.tsx'), S('Streaming', 'ui/song/ShareChoices.tsx')],
   },
 ];
 
