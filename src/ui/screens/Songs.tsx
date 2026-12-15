@@ -387,14 +387,15 @@ export function Songs() {
 const RowLayout = createContext<(id: string) => (e: { nativeEvent: { layout: { y: number; height: number } } }) => void>(() => () => undefined);
 
 /** A list cell that reports its place in the list's content to `RowLayout`. Defined once: a new component type per render would remount every row. */
-function SongCell({ item, onLayout, style, children }: ViewProps & { item: { song: SongSummary } }) {
+function SongCell({ item, onLayout, style, children }: ViewProps & { item: { song: SongSummary } | { song: SongSummary }[] }) {
   const rowLayout = useContext(RowLayout);
   return (
     <View
       style={style}
       onLayout={(e) => {
         onLayout?.(e);
-        rowLayout(item.song.id)(e);
+        // With two columns (roomy windows) the list hands a cell the row's array of songs, not one song. Painting a run only works in the single column, so there is nothing to report.
+        if (!Array.isArray(item)) rowLayout(item.song.id)(e);
       }}
     >
       {children}
