@@ -4,7 +4,7 @@ import { pcmFromBase64, splitChannels } from '../core/pcm';
 import { OUTPUT_RATE } from '../core/synth';
 import type { Song, Take } from '../core/types';
 import type { Storage } from './storage';
-import { failed, saveAsTake, type MakeResult, type Progress } from './synth';
+import { failed, saveAsTake, writeAudio, type MakeResult, type Progress } from './synth';
 
 /**
  * A louder version of a take (src/core/boost.ts decides the gain): the engine reads the samples, a
@@ -36,5 +36,25 @@ export async function makeLouderVersion(song: Song, take: Take, storage: Storage
     return { ok: true, take: await saveAsTake(song, out, boostedTakeName(take), boostedTakeNote(take, plan.gainDb), storage) };
   } catch (e) {
     return failed(e);
+  }
+}
+
+/**
+ * A finished recording's file, turned up so its loudest sample is just under full scale, which is where
+ * the microphone's own level leaves it well short (iOS offers no level control for the iPhone's own
+ * microphone). Returns the path to use: a new file at the same length, or `path` itself when the
+ * recording is silent, already loud, too long, or anything fails, so a recording is never lost here.
+ */
+export async function louderRecording(path: string, duration: number): Promise<string> {
+  const engine = SongAudio;
+  if (!engine || boostRefusal({ name: 'Recording', duration })) return path;
+  try {
+    const full = await engine.readChannels(path, OUTPUT_RATE, 0, 0);
+    const channels = splitChannels(pcmFromBase64(full.samples), full.channels);
+    const plan = boostPlan(peakOf(channels), 'Recording');
+    if (!plan.ok) return path;
+    return await writeAudio(boostSamples(channels, plan.gain));
+  } catch {
+    return path;
   }
 }
