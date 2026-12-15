@@ -1,4 +1,5 @@
 import { sortSongs } from './search';
+import { songColorOf } from './songColor';
 import type { SongStatus, SongSummary } from './types';
 
 /**
@@ -27,4 +28,25 @@ export function widgetSongs(songs: readonly SongSummary[]): WidgetSong[] {
 /** The file's text: the same songs give the same text, so the app can skip writing (and the widget reloading) when nothing changed. */
 export function widgetJson(songs: readonly SongSummary[]): string {
   return JSON.stringify({ version: 1, songs: widgetSongs(songs) });
+}
+
+/** The most the share extension's "Add to a song" list shows. */
+export const SHARE_SONGS = 8;
+
+/**
+ * The songs the share extension (targets/share) offers under "Add to a song": the ones changed last,
+ * with their colors for the dot beside each. A separate file from the widget's, so a longer list
+ * doesn't redraw the widget. The extension only reads it and writes the chosen id into the recording's
+ * details (`InboxPlan`, src/core/inbox.ts).
+ */
+export function shareSongsJson(songs: readonly SongSummary[]): string {
+  return JSON.stringify({
+    version: 1,
+    songs: sortSongs(songs, 'edited')
+      .slice(0, SHARE_SONGS)
+      .map((s) => {
+        const color = songColorOf(s);
+        return { id: s.id, title: s.title, light: color.light, dark: color.dark };
+      }),
+  });
 }

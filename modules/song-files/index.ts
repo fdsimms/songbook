@@ -19,6 +19,8 @@ export interface SongFilesNative {
   takeRecordRequest(): Promise<string | null>;
   /** Writes what the Recent songs widget shows (src/core/widget.ts `widgetJson`) and has it redrawn. */
   updateRecentSongs(json: string): Promise<void>;
+  /** Writes the songs the share extension offers under "Add to a song" (src/core/widget.ts `shareSongsJson`). */
+  updateShareSongs(json: string): Promise<void>;
   /** Opens the share sheet with all these files at once (stems); resolves when it's closed. */
   shareFiles(paths: string[]): Promise<void>;
   /** Fires when "Record an idea" leaves a request while the app is running (already open, say). */

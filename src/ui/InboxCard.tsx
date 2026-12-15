@@ -1,5 +1,5 @@
 import { useIsFocused, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { shortDateTime } from '../core/dates';
 import { failureText } from '../core/failure';
@@ -15,7 +15,7 @@ import { size, space, useColors, weight } from './theme';
 export function InboxCard({ reloadKey = 0 }: { /** Changes when the song list has put a file in the inbox itself, so it's read again. */ reloadKey?: number }) {
   const c = useColors();
   const router = useRouter();
-  const { items, toNewSong, discard, reload } = useInbox();
+  const { items, toNewSong, toSong, discard, reload } = useInbox();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Read again on coming back to the list: a recording added to a song from the picker is gone by then.
@@ -23,6 +23,32 @@ export function InboxCard({ reloadKey = 0 }: { /** Changes when the song list ha
   useEffect(() => {
     if (focused) void reload();
   }, [focused, reload, reloadKey]);
+  // A recording whose card in the share sheet already chose what to do with it (src/core/inbox.ts
+  // `InboxPlan`) is put there now. Each is tried once while this list is open, so one that can't be
+  // (its song was deleted) stays below with the reason instead of failing again on every read.
+  const tried = useRef(new Set<string>());
+  const carrying = useRef(false);
+  const [again, setAgain] = useState(0);
+  useEffect(() => {
+    if (carrying.current) return;
+    const next = items.find((i) => i.plan && !tried.current.has(i.id));
+    if (!next?.plan) return;
+    const { plan } = next;
+    tried.current.add(next.id);
+    carrying.current = true;
+    setError(null);
+    void (async () => {
+      try {
+        if (plan.kind === 'new') await toNewSong(next);
+        else await toSong(next, plan.songId);
+      } catch (e) {
+        setError(failureText(`Couldn't add ${next.name} to the song you picked.`, e));
+      } finally {
+        carrying.current = false;
+        setAgain((n) => n + 1); // The next one, if several were shared.
+      }
+    })();
+  }, [items, again, toNewSong, toSong]);
   if (items.length === 0) return null;
 
   async function run(item: InboxItem, failed: string, what: () => Promise<void>) {

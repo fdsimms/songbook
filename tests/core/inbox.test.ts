@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { inboxItems, takeName } from '../../src/core/inbox';
+import { inboxItems, planOf, takeName } from '../../src/core/inbox';
 import { AUDIO_FILE } from '../../src/core/library';
 
 describe('inboxItems', () => {
@@ -11,8 +11,8 @@ describe('inboxItems', () => {
       'b.json': JSON.stringify({ name: 'Bridge', sharedAt: '2026-12-11T10:00:00.000Z' }),
     });
     expect(items).toEqual([
-      { id: 'b', file: 'b.mp3', name: 'Bridge', sharedAt: '2026-12-11T10:00:00.000Z' },
-      { id: 'a', file: 'a.m4a', name: 'Kitchen idea', sharedAt: '2026-12-10T10:00:00.000Z' },
+      { id: 'b', file: 'b.mp3', name: 'Bridge', sharedAt: '2026-12-11T10:00:00.000Z', plan: null },
+      { id: 'a', file: 'a.m4a', name: 'Kitchen idea', sharedAt: '2026-12-10T10:00:00.000Z', plan: null },
     ]);
   });
 
@@ -21,6 +21,34 @@ describe('inboxItems', () => {
       ['c', 'Shared recording'],
       ['d', 'Shared recording'],
     ]);
+  });
+});
+
+describe('the plan chosen on the share card', () => {
+  it('is read from the details', () => {
+    const items = inboxItems(['a.m4a', 'b.m4a', 'c.m4a'], {
+      'a.json': JSON.stringify({ name: 'A', then: { kind: 'new' } }),
+      'b.json': JSON.stringify({ name: 'B', then: { kind: 'add', songId: 's1' } }),
+      'c.json': JSON.stringify({ name: 'C', then: { kind: 'add' } }),
+    });
+    expect(Object.fromEntries(items.map((i) => [i.id, i.plan]))).toEqual({ a: { kind: 'new' }, b: { kind: 'add', songId: 's1' }, c: null });
+  });
+
+  it('ignores anything that is not one of the two', () => {
+    for (const raw of [null, 'new', 3, {}, { kind: 'delete' }, { kind: 'add', songId: '' }, { kind: 'add', songId: 4 }]) expect(planOf(raw)).toBeNull();
+  });
+
+  it('uses the same words as the extension writes', () => {
+    const swift = readFileSync(new URL('../../targets/share/ShareViewController.swift', import.meta.url), 'utf8');
+    expect(swift).toContain('["kind": "new"]');
+    expect(swift).toContain('["kind": "add", "songId": song.id]');
+    expect(swift).toContain('details["then"]');
+  });
+
+  it('is offered songs from the file the app writes', () => {
+    const swift = readFileSync(new URL('../../targets/share/ShareViewController.swift', import.meta.url), 'utf8');
+    const module = readFileSync(new URL('../../modules/song-files/ios/SongFilesModule.swift', import.meta.url), 'utf8');
+    for (const text of [swift, module]) expect(text).toContain('"share-songs.json"');
   });
 });
 
