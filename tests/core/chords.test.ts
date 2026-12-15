@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { insertSection, capoOf, chordNumber, chordViews, firstLyricLine, isChord, isMinorKey, keyTonic, letteredSections, lyricsHaveChords, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, typedKey, keySpelling, usableView } from '../../src/core/chords';
+import { CHORD_KINDS, chordRoots, insertChord, keyChords, offeredChords, usedChords, insertSection, capoOf, chordNumber, chordViews, firstLyricLine, isChord, isMinorKey, keyTonic, letteredSections, lyricsHaveChords, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, typedKey, keySpelling, usableView } from '../../src/core/chords';
 
 describe('isChord', () => {
   it('knows chords from words', () => {
@@ -256,5 +256,43 @@ describe('insertSection', () => {
   it('is read back as a section heading', () => {
     const r = insertSection('abc', 3, 'Pre-chorus');
     expect(parseLine(r.lyrics.split('\n')[1], false)).toEqual({ kind: 'section', name: 'Pre-chorus' });
+  });
+});
+
+describe('chord buttons', () => {
+  it('lists the chords of a key, spelled the way the key is', () => {
+    expect(keyChords('G')).toEqual(['G', 'Am', 'Bm', 'C', 'D', 'Em', 'F#dim']);
+    expect(keyChords('C')).toEqual(['C', 'Dm', 'Em', 'F', 'G', 'Am', 'Bdim']);
+    expect(keyChords('Bb')).toEqual(['Bb', 'Cm', 'Dm', 'Eb', 'F', 'Gm', 'Adim']);
+    expect(keyChords('Am')).toEqual(['Am', 'Bdim', 'C', 'Dm', 'Em', 'F', 'G']);
+    expect(keyChords('F#m')).toEqual(['F#m', 'G#dim', 'A', 'Bm', 'C#m', 'D', 'E']);
+    expect(keyChords('')).toEqual([]);
+    expect(keyChords('nonsense')).toEqual([]);
+  });
+  it('every chord it offers is a chord', () => {
+    for (const key of ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B', 'Am', 'Ebm', 'F#m'])
+      for (const chord of keyChords(key)) expect(isChord(chord)).toBe(true);
+    for (const root of chordRoots('G')) for (const kind of CHORD_KINDS) expect(isChord(root + kind)).toBe(true);
+  });
+  it('reads the chords used in the lyrics, most used first, leaving headings out', () => {
+    expect(usedChords('[Verse]\n[G]a [C]b\n[C]c [Am]d [C]e\n[Chorus]')).toEqual(['C', 'G', 'Am']);
+    expect(usedChords('')).toEqual([]);
+  });
+  it('offers the key, then other chords the song uses', () => {
+    expect(offeredChords('G', '[G]a [Bb]b [C]c [Bb]d')).toEqual({ inKey: keyChords('G'), others: ['Bb'] });
+  });
+  it('without a key, offers what the song uses, or a few common chords', () => {
+    expect(offeredChords('', '[Dm]a [F]b').inKey).toEqual(['Dm', 'F']);
+    expect(offeredChords('', 'no chords yet').inKey).toEqual(['C', 'G', 'Am', 'F', 'D', 'Em']);
+  });
+  it('spells the roots with flats unless the key has sharps', () => {
+    expect(chordRoots('C')).toContain('Bb');
+    expect(chordRoots('G')).toContain('F#');
+    expect(chordRoots('G')).not.toContain('Gb');
+  });
+  it('inserts a chord at the cursor with no line break', () => {
+    expect(insertChord('Hello there', 6, 'G')).toEqual({ lyrics: 'Hello [G]there', cursor: 9 });
+    expect(insertChord('', 0, 'F#m7')).toEqual({ lyrics: '[F#m7]', cursor: 6 });
+    expect(insertChord('ab', 99, 'C')).toEqual({ lyrics: 'ab[C]', cursor: 5 });
   });
 });
