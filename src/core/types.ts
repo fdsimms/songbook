@@ -253,7 +253,14 @@ export type DrumSteps = Partial<Record<DrumSound, number[]>>;
 
 /** The beat a stretch of the song plays. */
 export interface DrumBeat {
+  /** The beat's first bar. */
   steps: DrumSteps;
+  /**
+   * The bars after the first, for a beat longer than a bar (up to `MAX_BEAT_BARS` in all): the stretch
+   * plays them in turn and starts over (`barsOf`). Kept apart from `steps` so a song saved here still
+   * plays its first bar on a device running an older Tinpan.
+   */
+  moreBars?: DrumSteps[];
   /** What the stretch's last bar plays instead, leading into what comes next. Absent is the beat there too. */
   fill?: DrumSteps;
   /** How late every second 16th plays, as a share of a 16th, 0 to `MOST_SWING`. */
