@@ -151,7 +151,7 @@ export function withSound(effects: TrackEffects, sound: StartingSound | null): T
   };
 }
 
-const sameBands = (a: readonly EqBand[], b: readonly EqBand[]) => a.length === b.length && a.every((x, i) => x.kind === b[i].kind && x.at === b[i].at && x.db === b[i].db && x.width === b[i].width);
+const sameBands = (a: readonly EqBand[], b: readonly EqBand[]) => a.length === b.length && a.every((x, i) => x.kind === b[i].kind && x.on === b[i].on && x.at === b[i].at && x.db === b[i].db && x.width === b[i].width);
 
 /** Whether the effects are set as `sound` sets them: every one it uses as it has it, and the rest off. */
 function isSound(effects: TrackEffects, sound: StartingSound): boolean {

@@ -16,7 +16,7 @@ import { size, space, trackColors, useColors, weight } from '../theme';
 const NEW = '+new';
 
 /** A track's group, in its panel: None, each group, or a new one with this track in it. */
-export function TrackGroupPicker({ song, track, change, disabled }: { song: Song; track: Track; change: Change; disabled: boolean }) {
+export function TrackGroupPicker({ song, track, change, running }: { song: Song; track: Track; change: Change; running: boolean }) {
   const c = useColors();
   if (!canJoinGroup(track)) return null;
   const group = groupOf(song.tracks, track);
@@ -29,12 +29,11 @@ export function TrackGroupPicker({ song, track, change, disabled }: { song: Song
     <View style={{ gap: space.xs + 2 }}>
       <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Group</Text>
       <Chips
-        options={[{ value: '', title: 'None' }, ...groupsOf(song.tracks).map((g) => ({ value: g.id, title: g.name })), { value: NEW, title: 'New group' }]}
+        // Moving into a group that exists is heard while playing; a new group is only wired in at the next Play, so it isn't offered then.
+        options={[{ value: '', title: 'None' }, ...groupsOf(song.tracks).map((g) => ({ value: g.id, title: g.name })), ...(running ? [] : [{ value: NEW, title: 'New group' }])]}
         value={group?.id ?? ''}
         onPick={pick}
         label={(name) => (name === 'None' ? 'In no group' : name === 'New group' ? 'Put in a new group' : `Put in ${name}`)}
-        // Not while playing: a new group is only wired in at the next Play.
-        disabled={disabled}
       />
       <Body soft>{group ? `Plays through ${group.name}: its volume and effects act on this track too.` : 'Plays straight into the mix.'}</Body>
     </View>
@@ -42,7 +41,7 @@ export function TrackGroupPicker({ song, track, change, disabled }: { song: Song
 }
 
 /** The tracks in a group, in the group's panel: a box for each track that can be in one. */
-export function GroupTracks({ song, group, change, disabled }: { song: Song; group: Track; change: Change; disabled: boolean }) {
+export function GroupTracks({ song, group, change }: { song: Song; group: Track; change: Change }) {
   const c = useColors();
   const choices = song.tracks.filter(canJoinGroup);
   return (
@@ -57,11 +56,10 @@ export function GroupTracks({ song, group, change, disabled }: { song: Song; gro
           <Pressable
             key={t.id}
             accessibilityRole="checkbox"
-            accessibilityState={{ checked: on, disabled }}
+            accessibilityState={{ checked: on }}
             accessibilityLabel={t.name}
-            disabled={disabled}
             onPress={() => change((s) => setGroup(s, t.id, on ? null : group.id, new Date()), { now: true })}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, opacity: disabled ? 0.4 : pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, opacity: pressed ? 0.6 : 1 })}
           >
             <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={22} fallback={on ? '☑' : '☐'} />
             <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: trackColors[song.tracks.indexOf(t) % trackColors.length] }} />

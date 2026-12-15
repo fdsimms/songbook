@@ -9,7 +9,6 @@ import {
   EQ_RANGE,
   EQ_WIDEST,
   STARTING_BANDS,
-  bandName,
   boostLabel,
   pitchLabel,
   pitchToSlider,
@@ -22,9 +21,10 @@ import {
 import { CUT_DEEPEST, cutFallsShort, cutFor, cutOffered } from '../../core/spectrum';
 import type { Eq, EqBand, EqBandKind } from '../../core/types';
 import { useSpectrum, type SpectrumSource } from '../../state/spectrum';
-import { Button, Chips, Segmented } from '../kit';
+import { Button, Segmented } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { HelpLabel, Level, SubLabel, Toggle } from './EffectParts';
+import { EqBandChips } from './EqBandChips';
 import { EqGraph } from './EqGraph';
 
 /**
@@ -98,7 +98,7 @@ export function EqControls({ eq, onChange, spectrum }: { eq: Eq; onChange: (eq: 
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
         <View style={{ flex: 1 }}>
-          <Chips options={eq.bands.map((b, i) => ({ value: i, title: bandName(b) }))} value={band ? index : null} onPick={setSelected} label={(t) => `Band ${t}`} />
+          <EqBandChips bands={eq.bands} selected={band ? index : -1} onPick={setSelected} onToggle={(i, on) => onChange(withBandChanged(eq, i, { on }))} />
         </View>
         {full ? null : (
           <Button
@@ -115,6 +115,7 @@ export function EqControls({ eq, onChange, spectrum }: { eq: Eq; onChange: (eq: 
 
       {band ? (
         <View style={{ gap: space.md }}>
+          {band.on ? null : <Text style={{ color: c.inkSoft, fontSize: size.small }}>This band is off. Tap its dot to turn it on. Its settings are kept.</Text>}
           <HelpLabel name="Band type" text={EQ_KIND_HINT[band.kind]}>
             <SubLabel>Band type</SubLabel>
           </HelpLabel>

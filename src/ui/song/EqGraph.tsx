@@ -136,7 +136,18 @@ export function EqGraph({
             {ringing ? <Line x1={x(ringing.at)} x2={x(ringing.at)} y1={8} y2={H - 18} stroke={c.accent} strokeWidth={1} strokeDasharray="3 3" /> : null}
             <Path d={curve} fill="none" stroke={c.accent} strokeWidth={2.2} />
             {eq.bands.map((b, i) => (
-              <Circle key={i} cx={x(b.at)} cy={yOfDb(dotDb(b))} r={i === selected ? 9 : 7} fill={i === selected ? c.accent : c.bg} stroke={c.accent} strokeWidth={2} />
+              <Circle
+                key={i}
+                cx={x(b.at)}
+                cy={yOfDb(dotDb(b))}
+                r={i === selected ? 9 : 7}
+                fill={i === selected && b.on ? c.accent : c.bg}
+                stroke={c.accent}
+                strokeWidth={2}
+                // An off band stays where it is, to drag or to turn back on, but is dimmed and dashed: it isn't in the curve.
+                strokeDasharray={b.on ? undefined : '3 3'}
+                opacity={b.on ? 1 : 0.45}
+              />
             ))}
           </Svg>
           {GRID.map((g) => (

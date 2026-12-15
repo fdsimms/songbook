@@ -48,9 +48,9 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 function eqOf(eq: Eq) {
   return {
     lowCut: eq.lowCut ? 'On' : 'Off',
-    // A bell is named by its pitch; a shelf is Bass or Treble, so its pitch is given beside it. Flat bands do nothing, so they are only counted.
+    // A bell is named by its pitch; a shelf is Bass or Treble, so its pitch is given beside it. Flat bands do nothing, so they are only counted. A band with state Off keeps its settings but isn't heard (the dot on its chip), so don't count its boost or cut as part of the sound.
     flatBands: eq.bands.filter((b) => Math.round(b.db) === 0).length,
-    bands: eq.bands.filter((b) => Math.round(b.db) !== 0).map((b) => ({ band: bandName(b), boost: boostLabel(b.db), ...(b.kind === 'bell' ? { width: widthLabel(b.width) } : { from: pitchLabel(b.at) }) })),
+    bands: eq.bands.filter((b) => Math.round(b.db) !== 0).map((b) => ({ band: bandName(b), boost: boostLabel(b.db), ...(b.on ? {} : { state: 'Off' }), ...(b.kind === 'bell' ? { width: widthLabel(b.width) } : { from: pitchLabel(b.at) }) })),
   };
 }
 

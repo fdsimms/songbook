@@ -57,6 +57,8 @@ async function memoryFiles(): Promise<MemoryFiles> {
     const cover = demoCover(now);
     const instrumental = demoInstrumental(now);
     for (const s of [song, idea, cover, instrumental]) await webFiles.writeText(join('/songs', s.id, 'song.json'), JSON.stringify(s));
+    // Something in place of each recording, which the preview has none of, so copying one (pasting clips into another song) works here.
+    for (const s of [song, idea, cover, instrumental]) for (const t of s.takes) await webFiles.writeText(join('/songs', s.id, t.file), '');
     const version = demoLyricsVersion(now, song);
     await webFiles.writeText(join('/songs', song.id, lyricsVersionFile(version.id)), serializeVersion(version));
     await webFiles.writeText('/activity.json', serializeJobs(demoActivity(now, song)));

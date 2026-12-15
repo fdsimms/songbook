@@ -8,6 +8,7 @@ import {
   bandName,
   boostLabel,
   eqResponse,
+  heardBands,
   nativeEq,
   parseEq,
   pitchLabel,
@@ -28,9 +29,9 @@ describe('parseEq', () => {
       on: true,
       lowCut: false,
       bands: [
-        { kind: 'low', at: 200, db: -3, width: 1 },
-        { kind: 'bell', at: 3000, db: 5, width: 1 },
-        { kind: 'high', at: 5000, db: 4, width: 1 },
+        { kind: 'low', on: true, at: 200, db: -3, width: 1 },
+        { kind: 'bell', on: true, at: 3000, db: 5, width: 1 },
+        { kind: 'high', on: true, at: 5000, db: 4, width: 1 },
       ],
     });
   });
@@ -44,37 +45,69 @@ describe('parseEq', () => {
   it('brings bands into range, drops what is not a band, and keeps at most six', () => {
     const many = Array.from({ length: 9 }, () => ({ kind: 'bell', at: 500, db: 1, width: 1 }));
     expect(parseEq({ bands: many }).bands).toHaveLength(EQ_MOST_BANDS);
-    expect(parseEq({ bands: [{ kind: 'notch', at: 500 }, 'loud', { kind: 'high', at: 90000, db: 30, width: 0 }] }).bands).toEqual([{ kind: 'high', at: 20000, db: 18, width: 0.1 }]);
+    expect(parseEq({ bands: [{ kind: 'notch', at: 500 }, 'loud', { kind: 'high', at: 90000, db: 30, width: 0 }] }).bands).toEqual([{ kind: 'high', on: true, at: 20000, db: 18, width: 0.1 }]);
     expect(parseEq({ bands: [] }).bands).toEqual([]);
+  });
+});
+
+describe('a band that is switched off', () => {
+  const cut = { kind: 'bell' as const, on: true, at: 1000, db: -9, width: 0.25 };
+  it('is read as on when a song saved before the field has none', () => {
+    const saved = JSON.parse('{"on":true,"lowCut":true,"bands":[{"kind":"bell","at":420,"db":-6,"width":0.25}]}');
+    expect(parseEq(saved).bands).toEqual([{ kind: 'bell', on: true, at: 420, db: -6, width: 0.25 }]);
+    // An EQ from before bands too: the three it had are on.
+    expect(parseEq({ on: true, bass: 2 }).bands.every((b) => b.on)).toBe(true);
+  });
+  it('keeps being off, with its settings, through parse and a save', () => {
+    const off = { ...cut, on: false };
+    expect(parseEq(JSON.parse(JSON.stringify(on([off])))).bands).toEqual([off]);
+    expect(parseEq({ bands: [{ ...off, on: 'no' }] }).bands[0].on).toBe(true);
+  });
+  it('leaves the curve and the engine alone, as if it were not there', () => {
+    const with_ = on([cut, { ...cut, on: false, at: 3000 }]);
+    const without = on([cut]);
+    for (const hz of [200, 1000, 3000, 9000]) expect(eqResponse(with_, hz)).toBe(eqResponse(without, hz));
+    expect(eqResponse(with_, 3000)).toBeCloseTo(eqResponse(without, 3000), 9);
+    expect(nativeEq(with_)).toEqual(nativeEq(without));
+    expect(heardBands(with_)).toEqual([cut]);
+  });
+  it('is back in the curve and the engine when turned on again', () => {
+    const eq = withBandChanged(on([{ ...cut, on: false }]), 0, { on: true });
+    expect(eqResponse(eq, 1000)).toBeCloseTo(-9, 1);
+    expect(nativeEq(eq).eqBands).toHaveLength(1);
+  });
+  it('does not use up a slot in what the engine is given', () => {
+    const many = Array.from({ length: EQ_MOST_BANDS }, (_, i) => ({ ...cut, at: 100 * (i + 1), on: i % 2 === 0 }));
+    expect(nativeEq(on(many)).eqBands).toHaveLength(EQ_MOST_BANDS / 2);
   });
 });
 
 describe('eqResponse', () => {
   it('is flat while off or with every band flat', () => {
-    expect(eqResponse({ ...on([{ kind: 'bell', at: 1000, db: 6, width: 1 }]), on: false }, 1000)).toBe(0);
+    expect(eqResponse({ ...on([{ kind: 'bell', on: true, at: 1000, db: 6, width: 1 }]), on: false }, 1000)).toBe(0);
     for (const hz of [30, 300, 3000, 15000]) expect(eqResponse(on([...STARTING_BANDS]), hz)).toBeCloseTo(0, 6);
   });
 
   it('turns a bell up at its pitch and leaves pitches far from it alone', () => {
-    const eq = on([{ kind: 'bell', at: 1000, db: 6, width: 1 }]);
+    const eq = on([{ kind: 'bell', on: true, at: 1000, db: 6, width: 1 }]);
     expect(eqResponse(eq, 1000)).toBeCloseTo(6, 1);
     expect(Math.abs(eqResponse(eq, 100))).toBeLessThan(0.3);
     expect(Math.abs(eqResponse(eq, 10000))).toBeLessThan(0.3);
   });
 
   it('reaches less far from a narrow bell than a wide one', () => {
-    const narrow = on([{ kind: 'bell', at: 1000, db: -9, width: 0.25 }]);
-    const wide = on([{ kind: 'bell', at: 1000, db: -9, width: 2 }]);
+    const narrow = on([{ kind: 'bell', on: true, at: 1000, db: -9, width: 0.25 }]);
+    const wide = on([{ kind: 'bell', on: true, at: 1000, db: -9, width: 2 }]);
     expect(eqResponse(narrow, 1000)).toBeCloseTo(-9, 1);
     expect(eqResponse(narrow, 1500)).toBeGreaterThan(eqResponse(wide, 1500) + 3);
   });
 
   it('lifts everything below a low shelf and everything above a high shelf', () => {
-    const low = on([{ kind: 'low', at: 200, db: 6, width: 1 }]);
+    const low = on([{ kind: 'low', on: true, at: 200, db: 6, width: 1 }]);
     expect(eqResponse(low, 30)).toBeCloseTo(6, 0);
     expect(eqResponse(low, 200)).toBeCloseTo(3, 0);
     expect(Math.abs(eqResponse(low, 5000))).toBeLessThan(0.2);
-    const high = on([{ kind: 'high', at: 5000, db: -6, width: 1 }]);
+    const high = on([{ kind: 'high', on: true, at: 5000, db: -6, width: 1 }]);
     expect(eqResponse(high, 18000)).toBeCloseTo(-6, 0);
     expect(Math.abs(eqResponse(high, 200))).toBeLessThan(0.2);
   });
@@ -91,7 +124,7 @@ describe('editing bands', () => {
   it('adds a flat bell, up to the most', () => {
     const added = withBandAdded(DEFAULT_EQ);
     expect(added.bands).toHaveLength(4);
-    expect(added.bands[3]).toEqual({ kind: 'bell', at: 1000, db: 0, width: 1 });
+    expect(added.bands[3]).toEqual({ kind: 'bell', on: true, at: 1000, db: 0, width: 1 });
     let full = DEFAULT_EQ;
     for (let i = 0; i < 10; i++) full = withBandAdded(full);
     expect(full.bands).toHaveLength(EQ_MOST_BANDS);
@@ -99,7 +132,7 @@ describe('editing bands', () => {
 
   it('changes and removes one band', () => {
     const changed = withBandChanged(DEFAULT_EQ, 1, { at: 420, db: -6 });
-    expect(changed.bands[1]).toEqual({ kind: 'bell', at: 420, db: -6, width: 1 });
+    expect(changed.bands[1]).toEqual({ kind: 'bell', on: true, at: 420, db: -6, width: 1 });
     expect(changed.bands[0]).toBe(DEFAULT_EQ.bands[0]);
     expect(withBandRemoved(changed, 1).bands.map((b) => b.kind)).toEqual(['low', 'high']);
   });
@@ -137,7 +170,7 @@ describe('labels', () => {
 
 describe('nativeEq', () => {
   it('gives the engine each band in Hz, dB and octaves', () => {
-    expect(nativeEq(on([{ kind: 'bell', at: 420, db: -6, width: 0.25 }], true))).toEqual({
+    expect(nativeEq(on([{ kind: 'bell', on: true, at: 420, db: -6, width: 0.25 }], true))).toEqual({
       eqOn: true,
       eqLowCut: true,
       eqBands: [{ kind: 'bell', frequency: 420, gain: -6, bandwidth: 0.25 }],

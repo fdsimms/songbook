@@ -251,7 +251,7 @@ struct EqBandRecord: Record {
 /// The EQ a track has and the whole mix has (src/core/eq.ts): a low cut and up to `mostBands` bands,
 /// each a bell, a low shelf or a high shelf, placed where TypeScript says. Bands it isn't given are left out.
 enum ToneEq {
-  static let mostBands = 6
+  static let mostBands = 8
   /// Apple's EQ with room for the low cut and every band.
   static func make() -> AVAudioUnitEQ {
     AVAudioUnitEQ(numberOfBands: mostBands + 1)

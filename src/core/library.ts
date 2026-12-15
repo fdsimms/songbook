@@ -429,6 +429,21 @@ export class Library {
   }
 
   /**
+   * Copies recordings from one song into another before clips pasted there name them (src/core/clipboard.ts
+   * `takesToBring`). A take keeps its id and file name, so a file already there is the same recording, pasted
+   * before, and isn't copied again.
+   */
+  async copyTakes(fromSongId: string, toSongId: string, takes: readonly Take[]): Promise<void> {
+    if (!(await this.files.exists(this.folder(toSongId)))) throw new SongGoneError();
+    for (const t of takes) {
+      const to = this.path(toSongId, t.file);
+      if (await this.files.exists(to)) continue;
+      await this.files.makeDir(join(this.folder(toSongId), t.file.split('/').slice(0, -1).join('/') || '.'));
+      await this.files.copy(this.path(fromSongId, t.file), to);
+    }
+  }
+
+  /**
    * Where drums made from `key` already are (`drumFile`, either extension `writeSamples` writes), or
    * null when they haven't been made on this device or the other: the same beats make the same file.
    */
