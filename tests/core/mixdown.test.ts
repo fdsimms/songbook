@@ -5,6 +5,9 @@ import {
   addMerge,
   CEILING_DB,
   correctedPlan,
+  liveMaster,
+  MATCHED_LOUDNESS,
+  NO_MASTER,
   masterPlan,
   mergedName,
   mergeGain,
@@ -41,6 +44,35 @@ function song(tracks: Track[], takes: Take[]): Song {
 function measure(lufs: number, peakDb: number, truePeakDb = peakDb): MixMeasure {
   return { peak: fromDb(peakDb), truePeak: fromDb(truePeakDb), blocks: Array.from({ length: 100 }, () => Math.pow(10, (lufs + 0.691) / 10)) };
 }
+
+describe('liveMaster', () => {
+  it('keeps the same net gain whether or not the plan needed the limiter', () => {
+    // A quiet take: turned up 10 dB with its true peak still under the ceiling, so no limiter in the plan.
+    const quiet = masterPlan(MATCHED_LOUDNESS, measure(-24, -20));
+    expect(quiet.limiter).toBe(false);
+    const live = liveMaster(quiet);
+    expect(live.limiter).toBe(true);
+    expect(live.gain).toBeLessThanOrEqual(1);
+    expect(planGainDb(live)).toBeCloseTo(planGainDb(quiet));
+  });
+
+  it('leaves a plan that already uses the limiter as it is', () => {
+    const peaky = masterPlan(MATCHED_LOUDNESS, measure(-24, -8));
+    expect(peaky.limiter).toBe(true);
+    expect(liveMaster(peaky)).toEqual(peaky);
+  });
+
+  it('turns a loud mix down, never past what the mixer can do', () => {
+    const loud = liveMaster(masterPlan(MATCHED_LOUDNESS, measure(-8, -0.5)));
+    expect(planGainDb(loud)).toBeLessThan(0);
+    expect(loud.gain).toBeLessThanOrEqual(1);
+  });
+
+  it('has a no-gain plan for when loudness is not matched', () => {
+    expect(NO_MASTER.limiter).toBe(false);
+    expect(planGainDb(NO_MASTER)).toBeCloseTo(0);
+  });
+});
 
 describe('masterPlan', () => {
   it('as mixed, leaves a mix alone unless it would clip', () => {

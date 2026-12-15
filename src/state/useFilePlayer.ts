@@ -122,7 +122,8 @@ export function useFilePlayer(
             if (gone()) return;
             mixSong.current = song;
             // The metronome is for the song screen's own Play: a mix played from a list is heard without it.
-            at = await startSong(engine, owner, { song, storage: st, settings: { ...latest.current.settings, metronome: false }, practice: AS_RECORDED, mono: false, comparing: null }, from, null);
+            // And at streaming loudness, whatever the Tracks tab is set to: a list is for listening, next to other music.
+            at = await startSong(engine, owner, { song, storage: st, settings: { ...latest.current.settings, metronome: false, matchLoudness: true }, practice: AS_RECORDED, mono: false, comparing: null }, from, null);
           } else {
             await st.ensureDownloaded(file.path);
             // The screen went under another while the file was fetched: what plays there is left alone.

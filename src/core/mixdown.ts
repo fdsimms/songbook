@@ -113,6 +113,27 @@ function planAt(gainDb: number, truePeak: number, ceiling: number): MasterPlan {
   return { limiter: true, preGain: gainDb - ceiling, gain: fromDb(ceiling), ceiling };
 }
 
+/**
+ * What playback aims for when it matches loudness (`Settings.matchLoudness`, and a mix played from the
+ * song list): what streaming services play at, so a song sits next to others at the same volume setting.
+ * Not `Settings.mixLoudness`, which is for the file Share mix writes.
+ */
+export const MATCHED_LOUDNESS: MixLoudness = 'streaming';
+
+/** The plan with no gain at all: how the engine plays when it isn't matching loudness. */
+export const NO_MASTER: MasterPlan = { ...PLAIN_MASTER };
+
+/**
+ * `plan` in the one form the live engine takes (`setMaster`): the limiter always on, the gain going in
+ * before it, and the ceiling taken off after it. The engine's mixer can only turn a mix down, so a plan
+ * that turns it up without needing the limiter (`gain` over 1) is put in the limiter's form instead, where
+ * the limiter never acts because the mix stays under the ceiling. Same loudness either way.
+ */
+export function liveMaster(plan: MasterPlan): MasterPlan {
+  if (plan.limiter) return plan;
+  return { limiter: true, preGain: planGainDb(plan) - plan.ceiling, gain: fromDb(plan.ceiling), ceiling: plan.ceiling };
+}
+
 /** The gain in dB a plan puts on the mix before anything is held down. */
 export function planGainDb(plan: MasterPlan): number {
   return plan.limiter ? plan.preGain + plan.ceiling : toDb(plan.gain);

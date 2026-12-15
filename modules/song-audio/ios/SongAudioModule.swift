@@ -1475,6 +1475,22 @@ public class SongAudioModule: Module {
       if on { WidthUnit.set(self.monoCheck, on: true, sides: 0) }
     }.runOnQueue(.main)
 
+    /// Matches the song's loudness for listening (src/core/mixdown.ts `liveMaster`): while `master.limiter`
+    /// is on, the music goes through Apple's peak limiter with `preGain` dB going in, and the main mixer
+    /// takes `gain` (at most 1) off what comes out. A plan with the limiter off turns it all off. Kept until
+    /// the next `load`, which puts it back to none, and the click goes through it too. The meters listen before it, so they still read the
+    /// mix as mixed. Unconfirmed without a device: that the limiter can be wired in while the engine runs
+    /// (the speed and mono nodes are, the same way).
+    AsyncFunction("setMaster") { (master: MasterRecord) in
+      self.attachMusic()
+      if master.limiter != self.masterOn {
+        self.masterOn = master.limiter
+        self.wireOutput(format: self.engine.mainMixerNode.outputFormat(forBus: 0))
+      }
+      if master.limiter { Self.setLimiter(self.masterLimiter, master) }
+      self.engine.mainMixerNode.outputVolume = master.limiter ? Float(max(0, min(1, master.gain))) : 1
+    }.runOnQueue(.main)
+
     /// The spectrum behind an EQ (src/core/spectrum.ts): while the transport runs, what the meters' tap
     /// hears from `target` (a track's id, or "mix" for the whole mix) is sent as `onSpectrum`. Null stops.
     Function("setSpectrum") { (target: String?) in
@@ -1740,6 +1756,9 @@ public class SongAudioModule: Module {
     self.wholeMix?.detach(from: engine)
     self.clips = []
     chains = [:]
+    // Every load starts with loudness not matched: only a song played for listening asks for it (`setMaster`, after this).
+    masterOn = false
+    engine.mainMixerNode.outputVolume = 1
     let mainFormat = engine.mainMixerNode.outputFormat(forBus: 0)
     connectMusic(format: mainFormat)
     let whole = WholeMixBus(engine: engine, format: mainFormat, destination: musicMixer)
@@ -1831,6 +1850,26 @@ public class SongAudioModule: Module {
     }
   }
 
+  /// Apple's peak limiter, which stops samples at full scale (Share mix's, and playback's when it matches loudness).
+  static func peakLimiter() -> AVAudioUnitEffect {
+    AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+      componentType: kAudioUnitType_Effect,
+      componentSubType: kAudioUnitSubType_PeakLimiter,
+      componentManufacturer: kAudioUnitManufacturer_Apple,
+      componentFlags: 0,
+      componentFlagsMask: 0
+    ))
+  }
+
+  /// Sets `limiter` for `master`: bypassed unless the plan turns it on, `preGain` dB going in. Its
+  /// parameters (AudioUnitParameters.h): 0 attack and 1 decay (seconds), 2 pre-gain (dB).
+  static func setLimiter(_ limiter: AVAudioUnitEffect, _ master: MasterRecord) {
+    limiter.bypass = !master.limiter
+    AudioUnitSetParameter(limiter.audioUnit, AudioUnitParameterID(kLimiterParam_AttackTime), kAudioUnitScope_Global, 0, 0.005, 0)
+    AudioUnitSetParameter(limiter.audioUnit, AudioUnitParameterID(kLimiterParam_DecayTime), kAudioUnitScope_Global, 0, 0.06, 0)
+    AudioUnitSetParameter(limiter.audioUnit, AudioUnitParameterID(kLimiterParam_PreGain), kAudioUnitScope_Global, 0, AudioUnitParameterValue(max(-40, min(40, master.preGain))), 0)
+  }
+
   /// The music mixer, attached once.
   private func attachMusic() {
     guard musicMixer.engine == nil else { return }
@@ -1851,10 +1890,13 @@ public class SongAudioModule: Module {
   /// meters moved while nothing was heard, unconfirmed why.
   private var monoOn = false
   private var speedOn = false
+  /// Whether playback matches loudness (`setMaster`): the peak limiter is in the path only while it does.
+  private var masterOn = false
+  private lazy var masterLimiter = Self.peakLimiter()
 
-  /// Music mixer -> [time-pitch] -> [mono check] -> main mixer.
+  /// Music mixer -> [time-pitch] -> [mono check] -> [peak limiter] -> main mixer.
   private func wireOutput(format: AVAudioFormat) {
-    let optional: [(AVAudioNode, Bool)] = [(timePitch, speedOn), (monoCheck, monoOn)]
+    let optional: [(AVAudioNode, Bool)] = [(timePitch, speedOn), (monoCheck, monoOn), (masterLimiter, masterOn)]
     for (node, used) in optional where !used && node.engine != nil {
       engine.disconnectNodeInput(node)
       engine.disconnectNodeOutput(node)
@@ -2856,21 +2898,12 @@ public class SongAudioModule: Module {
     // The whole mix goes through Apple's peak limiter, bypassed unless the plan turns it on. Its
     // parameters (AudioUnitParameters.h): 0 attack and 1 decay (seconds), 2 pre-gain (dB).
     let bus = AVAudioMixerNode()
-    let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
-      componentType: kAudioUnitType_Effect,
-      componentSubType: kAudioUnitSubType_PeakLimiter,
-      componentManufacturer: kAudioUnitManufacturer_Apple,
-      componentFlags: 0,
-      componentFlagsMask: 0
-    ))
+    let limiter = Self.peakLimiter()
     engine.attach(bus)
     engine.attach(limiter)
     engine.connect(bus, to: limiter, format: format)
     engine.connect(limiter, to: engine.mainMixerNode, format: format)
-    limiter.bypass = !master.limiter
-    AudioUnitSetParameter(limiter.audioUnit, AudioUnitParameterID(kLimiterParam_AttackTime), kAudioUnitScope_Global, 0, 0.005, 0)
-    AudioUnitSetParameter(limiter.audioUnit, AudioUnitParameterID(kLimiterParam_DecayTime), kAudioUnitScope_Global, 0, 0.06, 0)
-    AudioUnitSetParameter(limiter.audioUnit, AudioUnitParameterID(kLimiterParam_PreGain), kAudioUnitScope_Global, 0, AudioUnitParameterValue(max(-40, min(40, master.preGain))), 0)
+    Self.setLimiter(limiter, master)
     let scale = Float(master.gain)
 
     // The same chain per track as playback, so a mix sounds like what was heard. Its plugins are opened

@@ -88,7 +88,10 @@ synth.
 - **Whole mix**: an EQ (the same as a track's, its spectrum the whole mix while the song plays), saturation, Glue (a gentle compressor) and stereo width on every track at once, after the
   song reverb and song echo, and before Share mix sets the loudness. Its row is under Song echo on the Tracks tab. Hear in mono
   there plays the song in mono while it's on, to check nothing disappears on one speaker; it isn't saved
-  and Share mix stays stereo.
+  and Share mix stays stereo. Match loudness, under it, plays the song at about streaming loudness: the mix is
+  measured once the way Share mix measures it, then played through that gain and a limiter, so a quiet phone
+  recording isn't much quieter than other music. It is a setting of this device, off by default, and it only
+  changes what you hear. A song played from the song list always plays this way.
 - **Comping**: make one part from the best bits of several recordings of it. Tap the number by a
   track's name to see its recordings as lanes under it (every pass of a loop recording, and anything
   recorded over since), then drag across one to use it for that stretch, or tap for the whole bar.

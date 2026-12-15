@@ -62,6 +62,8 @@ export function WholeMixPanel({
   change,
   mono,
   onMono,
+  matched,
+  onMatched,
   playing,
   onDone,
 }: {
@@ -70,6 +72,9 @@ export function WholeMixPanel({
   /** Hear in mono, the transport's (not saved with the song). */
   mono: boolean;
   onMono: (on: boolean) => void;
+  /** Match loudness, a setting of this device (not saved with the song). */
+  matched: boolean;
+  onMatched: (on: boolean) => void;
   /** Whether the song is playing, for the EQ's spectrum. */
   playing: boolean;
   onDone: () => void;
@@ -100,6 +105,7 @@ export function WholeMixPanel({
         onChange={(changes) => set('width', changes)}
       />
       <HearInMono on={mono} onToggle={onMono} />
+      <MatchLoudness on={matched} onToggle={onMatched} />
     </Card>
   );
 }
@@ -110,6 +116,16 @@ function HearInMono({ on, onToggle }: { on: boolean; onToggle: (on: boolean) => 
   return (
     <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
       <Toggle title="Hear in mono" help="hearInMono" on={on} onToggle={onToggle} strong />
+    </View>
+  );
+}
+
+/** Match loudness: for listening only, so it's this device's (`Settings.matchLoudness`), not the song's. */
+function MatchLoudness({ on, onToggle }: { on: boolean; onToggle: (on: boolean) => void }) {
+  const c = useColors();
+  return (
+    <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
+      <Toggle title="Match loudness" help="matchLoudness" on={on} onToggle={onToggle} strong />
     </View>
   );
 }

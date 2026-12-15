@@ -239,6 +239,12 @@ describe('parseSettings', () => {
     expect(parseSettings('{}').armedInputs).toEqual({});
   });
 
+  it('keeps whether playback matches loudness, off unless it was turned on', () => {
+    expect(parseSettings('{}').matchLoudness).toBe(false);
+    expect(parseSettings(JSON.stringify({ matchLoudness: true })).matchLoudness).toBe(true);
+    expect(parseSettings(JSON.stringify({ matchLoudness: 'yes' })).matchLoudness).toBe(false);
+  });
+
   it('keeps how Share mix and stems come out', () => {
     expect(parseSettings(JSON.stringify({ mixLoudness: 'loud', mixFormat: 'wav', stemSound: 'dry' }))).toMatchObject({ mixLoudness: 'loud', mixFormat: 'wav', stemSound: 'dry' });
     // Saved before WAV was a choice, with the old Lossless switch.

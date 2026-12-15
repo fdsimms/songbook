@@ -702,6 +702,8 @@ export interface Settings {
   chordView: ChordView;
   /** How loud Share mix comes out (src/core/mixdown.ts `masterPlan`). */
   mixLoudness: MixLoudness;
+  /** Plays the song matched to streaming loudness on the Tracks tab (src/core/mixdown.ts `MATCHED_LOUDNESS`). The song list always does. */
+  matchLoudness: boolean;
   /** The file Share mix writes: smaller AAC, lossless ALAC or 24-bit WAV (src/core/mixdown.ts `MixFormat`). */
   mixFormat: MixFormat;
   /** How shared stems sound (src/core/mixdown.ts `stemsPlan`). */

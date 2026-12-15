@@ -30,6 +30,7 @@ export type TermId =
   | 'drums'
   | 'glue'
   | 'hearInMono'
+  | 'matchLoudness'
   | 'cleanUp'
   | 'pitchCorrection'
   | 'showNotes'
@@ -149,6 +150,10 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   hearInMono: {
     name: 'Hear in mono',
     text: 'Plays left and right as one, the way a phone speaker or a small radio does. It only changes what you hear, and Share mix stays stereo. Use it to check that nothing goes quiet, disappears or gets thin when the song is not in stereo.',
+  },
+  matchLoudness: {
+    name: 'Match loudness',
+    text: 'Plays the song at about the volume streaming services play at, so it is not much quieter than other music on your phone. It only changes what you hear on this device, and Share mix has its own Loudness setting. Turn it off to hear the levels you mixed. The song list always plays this way.',
   },
   loudness: {
     name: 'Loudness',
