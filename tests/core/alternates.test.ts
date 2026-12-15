@@ -28,6 +28,15 @@ describe('other versions of a line', () => {
     expect(chooseAlternate(s, 2, 0, NOW)).toBe(s);
   });
 
+  it('retitles a song named from its first line when that line is swapped', () => {
+    let s = addAlternate(song(), '[G]Leave the porch light on', '[G]Keep the kitchen light on', NOW);
+    expect(s.title).toBe('A');
+    s = editSong(newSong('', NOW), { lyrics: '[G]Leave the porch light on\nI am coming home' }, NOW);
+    s = addAlternate(s, '[G]Leave the porch light on', '[G]Keep the kitchen light on', NOW);
+    expect(s.title).toBe('Leave the porch light on');
+    expect(chooseAlternate(s, 0, 0, NOW).title).toBe('Keep the kitchen light on');
+  });
+
   it('rewrites a version in place, dropping one that comes out the same as another', () => {
     let s = addAlternate(song(), 'I am coming home', 'I will be hom', NOW);
     s = addAlternate(s, 'I am coming home', 'Coming home', NOW);

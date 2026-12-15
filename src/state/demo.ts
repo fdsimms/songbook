@@ -43,6 +43,8 @@ export function demoSong(now: Date): Song {
     status: 'writing',
     // A color picked in Song details; Late Train keeps the one its id gives.
     color: 'ember',
+    // A font picked in Song details; other songs follow the lyrics font in Settings.
+    lyricsFont: 'caveat',
     key: 'G',
     bpm: 92,
     capo: 2,
@@ -56,7 +58,7 @@ export function demoSong(now: Date): Song {
       "[C]I'll be late but [D]I'll be home",
       '',
       '[Chorus]',
-      '[C]All the roads I [G]know by heart',
+      '[C]All the roads I [G]know so far',
       '[Am]Lead me back to [D]where you are',
     ].join('\n'),
     notes: 'Try the chorus a step higher.',
