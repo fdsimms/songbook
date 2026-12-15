@@ -21,7 +21,8 @@ import { shareTake } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButton, Label } from '../kit';
-import { radius, size, space, tabular, useColors, weight } from '../theme';
+import { radius, size, space, tabular, useColors, useContentMax, useSongLayout, weight } from '../theme';
+import { COLUMN } from '../../core/layout';
 import { Waveform } from '../Waveform';
 import { InputMeters } from './InputMeters';
 import { TakeMarks } from './TakeMarks';
@@ -62,6 +63,9 @@ export function TakesPane({
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  // In a roomy window the list keeps a reading width in the middle of the pane, not stretched across it.
+  const { split } = useSongLayout();
+  const columnMax = useContentMax(COLUMN.form);
   const [open, setOpen] = useState<string | null>(startOpen ?? null);
   const [strays, setStrays] = useState<string[]>([]);
   const [recovering, setRecovering] = useState(false);
@@ -271,7 +275,7 @@ export function TakesPane({
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md }}>
+      <ScrollView onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} contentContainerStyle={{ padding: space.lg, paddingTop: split ? space.lg : space.sm, gap: space.md, maxWidth: columnMax, width: '100%', alignSelf: 'center' }}>
         {strays.length > 0 ? (
           <Card style={{ padding: space.md, gap: space.sm }}>
             <Body>{strayOffer(strays).text}</Body>
@@ -344,7 +348,8 @@ export function TakesPane({
           onCancel={stopSelecting}
           onDelete={deletePicked}
         />
-      ) : (
+      ) : split ? null : (
+        // A roomy window records a take from the toolbar, and shows the meter in its status bar (`DeskToolbar`).
         <RecordBar transport={transport} bottom={insets.bottom} />
       )}
     </View>

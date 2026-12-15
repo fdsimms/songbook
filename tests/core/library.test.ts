@@ -191,6 +191,13 @@ describe('parseSettings', () => {
     });
   });
 
+  it('shows the lyrics sidebar and the inspector in a roomy window until turned off', () => {
+    expect(DEFAULT_SETTINGS.deskLyrics).toBe(true);
+    expect(DEFAULT_SETTINGS.deskInspector).toBe(true);
+    expect(parseSettings(JSON.stringify({ deskLyrics: false, deskInspector: false }))).toMatchObject({ deskLyrics: false, deskInspector: false });
+    expect(parseSettings(JSON.stringify({ deskLyrics: 'no', deskInspector: 0 }))).toMatchObject({ deskLyrics: true, deskInspector: true });
+  });
+
   it("keeps the track panel's view, and starts on Simple", () => {
     expect(parseSettings(JSON.stringify({})).trackPanel).toBe('simple');
     expect(parseSettings(JSON.stringify({ trackPanel: 'everything' })).trackPanel).toBe('everything');

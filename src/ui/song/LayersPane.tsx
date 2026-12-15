@@ -29,7 +29,7 @@ import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { Body, Button, Card, Icon, NudgeRow, PanelHeader, pressPosition, Slider, Stepper, tap } from '../kit';
 import type { SFSymbol } from 'expo-symbols';
-import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
+import { radius, size, space, tabular, trackColors, useColors, useSongLayout, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TrackPanel } from './TrackPanel';
 import { Disclosure, PanelDock } from './PanelDock';
@@ -59,6 +59,9 @@ import type { Change } from '../../state/useSong';
  */
 let dragEndedAt = 0;
 const justDragged = () => Date.now() - dragEndedAt < 300;
+/** What the song screen's toolbar does on Tracks in a roomy window: the same Record and Back to the start as `LayerTransport`. */
+export type LayerControls = { record: () => void; toStart: () => void };
+
 type Selection =
   | { kind: 'clip'; id: string }
   | { kind: 'track'; id: string }
@@ -100,6 +103,9 @@ export function LayersPane({
   armed,
   setArmed,
   recordFrom,
+  loopId,
+  setLoopId,
+  controls,
   onScroll,
 }: {
   song: Song;
@@ -113,6 +119,11 @@ export function LayersPane({
   setArmed: (armed: string | 'new') => void;
   /** Where the recording now under way began, for drawing it as it grows. Set by whichever tab started it. */
   recordFrom: { current: number };
+  /** The section Play and Record go round, or null. Kept by the song screen, whose toolbar plays it in a roomy window. */
+  loopId: string | null;
+  setLoopId: (id: string | null) => void;
+  /** Filled in with this pane's Record and Back to the start, for the song screen's toolbar in a roomy window (`DeskToolbar`). */
+  controls: { current: LayerControls | null };
   /** The page's scroll, for the song's band to fold by (`useBandFold`). */
   onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
 }) {
@@ -123,12 +134,14 @@ export function LayersPane({
   // The recordings' levels a track turned down under another draws its dips from (src/core/duck.ts).
   const levels = useDuckLevels(song, storage);
   const [selection, setSelection] = useState<Selection>(null);
-  const [loopId, setLoopId] = useState<string | null>(null);
   const [viewW, setViewW] = useState(300);
   // The pane's own size and the window's decide where a panel sits (`sheetPlacement`); the track controls' width follows the window until chosen.
   const [pane, setPane] = useState({ width: 0, height: 0 });
   const win = useWindowDimensions();
-  const dock = sheetPlacement(win, pane);
+  const dock = sheetPlacement(win, pane, settings.deskInspector);
+  // A roomy window: the transport is in the song screen's toolbar, and the inspector, while shown, stays at the right with or without a panel in it.
+  const { split } = useSongLayout();
+  const inspector = split && dock.edge === 'right';
   const narrow = narrowTracks(settings.trackWidth, win.width, win.height);
   const chrome = tracksChrome(win.width, win.height);
   const page = useRef<ScrollViewInstance>(null);
@@ -285,6 +298,11 @@ export function LayersPane({
     setSelection(null);
     void transport.recordLayer(armedTrack ? armedTrack.id : null, loopSection);
   }
+  // The toolbar's Record and Back to the start act through these, current on every render; gone once the pane is.
+  useEffect(() => {
+    controls.current = { record: startRecording, toStart: scrollToStart };
+  });
+  useEffect(() => () => void (controls.current = null), [controls]);
 
   // A tap or drag on the ruler or a lane puts the playhead on the nearest beat while Snap is on.
   const seek = (t: number) => {
@@ -453,7 +471,7 @@ export function LayersPane({
   return (
     <ScrollHoldContext.Provider value={holds}>
     <View style={{ flex: 1 }} onLayout={(e) => setPane(e.nativeEvent.layout)}>
-      <View style={{ flex: 1, flexDirection: dock.edge === 'right' && hasPanel ? 'row' : 'column' }}>
+      <View style={{ flex: 1, flexDirection: dock.edge === 'right' && (hasPanel || inspector) ? 'row' : 'column' }}>
       <ScrollView ref={page} style={{ flex: 1 }} onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!pageHeld} contentContainerStyle={{ paddingBottom: space.lg }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm }}>
           {selectedClip ? (
@@ -710,7 +728,7 @@ export function LayersPane({
           </View>
         ) : null}
 
-        {!hasPanel && song.tracks.length > 0 ? (
+        {!hasPanel && !inspector && song.tracks.length > 0 ? (
           <View style={{ padding: space.lg }}>
             <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center', justifyContent: 'center', paddingVertical: space.md }}>
               <Icon name="hand.tap" color={c.inkFaint} size={14} fallback="i" />
@@ -724,13 +742,15 @@ export function LayersPane({
         ) : null}
       </ScrollView>
       {hasPanel ? (
-        <PanelDock key={selectedKey} edge={dock.edge} extent={dock.size} onClose={() => setSelection(null)}>
+        <PanelDock key={selectedKey} edge={dock.edge} extent={dock.size} fixed={inspector} onClose={() => setSelection(null)}>
           {panel}
         </PanelDock>
+      ) : inspector ? (
+        <EmptyInspector width={dock.size} text={song.tracks.length === 0 ? 'Record a track, and its settings show here when you tap its name.' : lanesOpen ? 'Drag across a recording to use it for that stretch. A tap takes the whole bar.' : "Tap a track's name for its effects, or a clip to trim, fade, split or copy it. Its settings show here."} />
       ) : null}
       </View>
 
-      <LayerTransport
+      {split ? null : <LayerTransport
         song={song}
         transport={transport}
         bottom={insets.bottom}
@@ -741,9 +761,20 @@ export function LayersPane({
         metronome={settings.metronome}
         onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
         onRecord={startRecording}
-      />
+      />}
     </View>
     </ScrollHoldContext.Provider>
+  );
+}
+
+/** The inspector in a roomy window with nothing selected: what to tap to fill it. */
+function EmptyInspector({ width, text }: { width: number; text: string }) {
+  const c = useColors();
+  return (
+    <View style={{ width, borderLeftWidth: 1, borderLeftColor: c.border, padding: space.xl, alignItems: 'center', justifyContent: 'center', gap: space.sm }}>
+      <Icon name="slider.horizontal.3" color={c.inkFaint} size={22} fallback="≡" />
+      <Text style={{ color: c.inkSoft, fontSize: size.small, textAlign: 'center' }}>{text}</Text>
+    </View>
   );
 }
 

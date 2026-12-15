@@ -1,11 +1,12 @@
 import type { SFSymbol } from 'expo-symbols';
-import { usePathname, useRouter } from 'expo-router';
+import { useNavigation, usePathname, useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconButton, Icon, tap } from './kit';
 import { OriginalArt } from './OriginalArt';
+import { useSidebarShown } from './Sidebar';
 import { MoreMenu, type MenuItem } from './MoreMenu';
 import { COLUMN } from '../core/layout';
 import { radius, size, space, useColors, useContentMax, useWideScale, weight } from './theme';
@@ -102,9 +103,15 @@ function BackButton({ onBand, hidden }: { onBand?: boolean; hidden?: boolean }) 
   const router = useRouter();
   const pathname = usePathname();
   const canGoBack = router.canGoBack();
+  const sidebar = useSidebarShown();
+  const state = useNavigation().getState();
   // Nothing under this screen (it was opened from outside the app): Back goes to the song list, so
   // no screen but the list itself is ever one there's no way out of.
   if (!canGoBack && pathname === '/') return null;
+  // A section beside the sidebar, with only the song list under it: the sidebar is the way back. Opened over a
+  // song (Activity from a job's bar), Back still returns to the song.
+  const below = state && state.index > 0 ? state.routes[state.index - 1] : null;
+  if (sidebar && (!below || below.name === 'index')) return null;
   // Kept in place while hidden, so the title doesn't jump when it comes back.
   return (
     <View style={{ opacity: hidden ? 0 : 1 }} pointerEvents={hidden ? 'none' : 'auto'}>

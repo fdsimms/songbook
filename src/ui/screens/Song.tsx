@@ -17,7 +17,10 @@ import { usePluginFiles } from '../../state/plugins';
 import { useTransport } from '../../state/useTransport';
 import { Empty, Notice } from '../kit';
 import { useBandFold } from '../../state/useBandFold';
-import { LayersPane } from '../song/LayersPane';
+import { LayersPane, type LayerControls } from '../song/LayersPane';
+import { DeskStatus, DeskToolbar } from '../song/DeskTransport';
+import { LYRICS_SIDEBAR_W } from '../../core/layout';
+import type { MenuItem } from '../MoreMenu';
 import { LayerTransport } from '../song/LayerTransport';
 import { LyricsPane } from '../song/LyricsPane';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
@@ -35,8 +38,9 @@ type Tab = 'lyrics' | 'takes' | 'layers';
 
 /**
  * One song: its lyrics, its takes and its layers. On a phone, upright or sideways, they're three tabs;
- * in a roomy window (the Mac, an iPad; `songLayout`, src/core/layout.ts) the lyrics sit on the left
- * beside the other two, so the words are in view while recording.
+ * in a roomy window (the Mac, an iPad; `songLayout`, src/core/layout.ts) it is laid out like a desktop
+ * DAW: a toolbar with the transport, the lyrics in a sidebar on the left so the words are in view while
+ * recording, Takes or Tracks beside them with Tracks' inspector at the right, and a status bar.
  */
 export function SongScreen({ id, startTab, startTake }: { id: string; startTab?: 'takes' | 'layers'; /** The take whose row opens on the Takes tab (a job's bar or Activity entry opens it). */ startTake?: string }) {
   const c = useColors();
@@ -78,6 +82,10 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   // Where a recording goes (a track, or a new one) and where it began: set on Layers, used by the record button on Lyrics too.
   const [armed, setArmed] = useState<string | 'new'>('new');
   const recordFrom = useRef(0);
+  // The section Play and Record go round on Tracks (src/core/loop.ts): kept here, so a roomy window's toolbar plays it too.
+  const [loopId, setLoopId] = useState<string | null>(null);
+  // Tracks' own Record and Back to the start, for the toolbar of a roomy window (`LayerControls`).
+  const layerControls = useRef<LayerControls | null>(null);
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [tunerOpen, setTunerOpen] = useState(false);
   const lyricsScroll = useRef<ScrollViewInstance>(null);
@@ -145,23 +153,22 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   // leave a song that looks untouched; stop first. Playing goes on after leaving (src/state/carried.ts).
   const locked = transport.busy && transport.mode !== 'playing';
   const lock = <Stack.Screen options={{ gestureEnabled: !locked }} />;
+  const moreItems: MenuItem[] = song
+    ? [
+        { title: 'Speed and key', onPress: () => setPracticeOpen((o) => !o) },
+        { title: 'Tuner', onPress: () => setTunerOpen(true) },
+        // Saves first: the performance view reads the song from its file.
+        { title: 'Perform', onPress: () => void flush().then(() => router.push({ pathname: '/perform/[id]', params: { id: song.id } })) },
+        // The web preview's print would print the page itself.
+        ...(Platform.OS === 'web' ? [] : [{ title: 'Print or save as PDF', onPress: () => void print() }]),
+        { title: 'Delete song', destructive: true, disabled: busy, onPress: confirmDelete },
+      ]
+    : [];
   const actions = song ? (
     <>
       <HeaderButton icon="arrow.uturn.backward" label="Undo" onBand disabled={busy || !canUndo} onPress={undo} fallback="↶" />
       <HeaderButton icon="arrow.uturn.forward" label="Redo" onBand disabled={busy || !canRedo} onPress={redo} fallback="↷" />
-      <HeaderMenu
-        label="More"
-        onBand
-        items={[
-          { title: 'Speed and key', onPress: () => setPracticeOpen((o) => !o) },
-          { title: 'Tuner', onPress: () => setTunerOpen(true) },
-          // Saves first: the performance view reads the song from its file.
-          { title: 'Perform', onPress: () => void flush().then(() => router.push({ pathname: '/perform/[id]', params: { id: song.id } })) },
-          // The web preview's print would print the page itself.
-          ...(Platform.OS === 'web' ? [] : [{ title: 'Print or save as PDF', onPress: () => void print() }]),
-          { title: 'Delete song', destructive: true, disabled: busy, onPress: confirmDelete },
-        ]}
-      />
+      <HeaderMenu label="More" onBand items={moreItems} />
     </>
   ) : null;
   // The Tracks tab on a phone keeps the band folded, giving the timeline the height of the big title (src/core/layout.ts).
@@ -182,6 +189,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   if (!song) return <View style={{ flex: 1 }}>{band()}</View>;
 
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
+  const loopSection = song.sections.find((s) => s.id === loopId) ?? null;
 
   // A recording's message first; a save that keeps failing stays up until a save succeeds.
   const notice = transport.message ?? saveError;
@@ -220,33 +228,57 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
       <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={startTake} onScroll={bandFold.onScroll} />
     ) : (
       <SongUndoContext.Provider value={busy || !canUndo ? null : undo}>
-        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} onScroll={bandFold.onScroll} />
+        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} loopId={loopId} setLoopId={setLoopId} controls={layerControls} onScroll={bandFold.onScroll} />
       </SongUndoContext.Provider>
     );
 
+  // A roomy window is laid out like a desktop DAW: the toolbar with the transport, the lyrics in a sidebar, Takes or
+  // Tracks (with its inspector) beside them, and the status bar (src/ui/song/DeskTransport.tsx).
   if (split) {
     const side: 'takes' | 'layers' = tab === 'layers' ? 'layers' : 'takes';
+    const loop = side === 'layers' ? loopSection : null;
     return (
       <SongColorContext.Provider value={songColorOf(song)}>
       <SongLyricsFont font={song.lyricsFont}>
         <View style={{ flex: 1 }}>
           {lock}
-          {band(
-            <BandTabs
-              options={[
-                { value: 'takes', label: 'Takes' },
-                { value: 'layers', label: 'Tracks' },
-              ]}
-              value={side}
-              disabled={busy}
-              onChange={(v) => !busy && setTab(v)}
-            />,
-          )}
+          <View style={{ paddingTop: insets.top, backgroundColor: c.surface }}>
+            <DeskToolbar
+              song={song}
+              transport={transport}
+              view={side}
+              onView={setTab}
+              viewLocked={busy}
+              lyricsShown={settings.deskLyrics}
+              onLyrics={() => void updateSettings({ deskLyrics: !settings.deskLyrics })}
+              inspectorShown={settings.deskInspector}
+              onInspector={() => void updateSettings({ deskInspector: !settings.deskInspector })}
+              canUndo={!busy && canUndo}
+              onUndo={undo}
+              canRedo={!busy && canRedo}
+              onRedo={redo}
+              more={moreItems}
+              lockBack={locked}
+              loop={loop}
+              metronome={settings.metronome}
+              onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
+              onRecord={() => {
+                if (side === 'takes') return void transport.recordTake();
+                if (layerControls.current) return layerControls.current.record();
+                recordFrom.current = transport.position;
+                void transport.recordLayer(armedTrack ? armedTrack.id : null, loop);
+              }}
+              onBackToStart={() => layerControls.current?.toStart()}
+            />
+          </View>
           {message}
           {practice}
           <View style={{ flex: 1, flexDirection: 'row' }}>
-            <View style={{ flex: 4, borderRightWidth: 1, borderRightColor: c.border }}>{lyrics}</View>
-            <View style={{ flex: 5, paddingTop: space.sm }}>{recordingSide(side)}</View>
+            {settings.deskLyrics ? <View style={{ width: LYRICS_SIDEBAR_W, borderRightWidth: 1, borderRightColor: c.border }}>{lyrics}</View> : null}
+            <View style={{ flex: 1, minWidth: 0 }}>{recordingSide(side)}</View>
+          </View>
+          <View style={{ paddingBottom: insets.bottom, backgroundColor: c.surface }}>
+            <DeskStatus song={song} transport={transport} view={side} armedName={armedTrack ? armedTrack.name : 'a new track'} loop={loop} onEndLoop={() => setLoopId(null)} />
           </View>
         </View>
       </SongLyricsFont>

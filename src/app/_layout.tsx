@@ -8,6 +8,8 @@ import { AppProvider } from '../state/AppState';
 import { useActivityFile } from '../state/useActivityFile';
 import { useRecordRequests } from '../state/useRecordRequests';
 import { NowPlayingDock } from '../ui/NowPlayingBar';
+import { Sidebar, useSidebarShown } from '../ui/Sidebar';
+import { View } from 'react-native';
 import { useColors, useIsDark } from '../ui/theme';
 
 /**
@@ -41,11 +43,16 @@ function Screens() {
   // Turned sideways, the notch and the rounded corners sit inside the window: every screen keeps clear of them.
   // A song's color band reaches back out to the edges itself (`ColorBand`).
   const insets = useSafeAreaInsets();
+  const sidebar = useSidebarShown();
   return (
     <>
       <StatusBar style={dark ? 'light' : 'dark'} />
       <RecordRequests />
       <ActivityFile />
+      {/* A roomy window lists the sections in a sidebar beside the song list, Scraps, Settings and the rest (src/ui/Sidebar.tsx). */}
+      <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.bg }}>
+      {sidebar ? <Sidebar /> : null}
+      <View style={{ flex: 1, minWidth: 0 }}>
       <NowPlayingDock>
         <Stack
           screenOptions={{
@@ -58,7 +65,7 @@ function Screens() {
             headerTitleStyle: { color: c.ink },
             headerStyle: { backgroundColor: c.bg },
             headerShadowVisible: false,
-            contentStyle: { backgroundColor: c.bg, paddingLeft: insets.left, paddingRight: insets.right },
+            contentStyle: { backgroundColor: c.bg, paddingLeft: sidebar ? 0 : insets.left, paddingRight: insets.right },
           }}
         >
           <Stack.Screen name="index" />
@@ -77,6 +84,8 @@ function Screens() {
           <Stack.Screen name="walkthrough" options={{ presentation: 'modal' }} />
         </Stack>
       </NowPlayingDock>
+      </View>
+      </View>
     </>
   );
 }
