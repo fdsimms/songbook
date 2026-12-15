@@ -41,15 +41,15 @@ export async function importToInbox(storage: Storage, picked: PickedFile[], now:
 }
 
 /**
- * Moves each file into the song's folder and returns a take for it, named after the file, in the
- * order they were picked. The caller adds the takes to the song as it is then (`addTake`).
+ * Moves each file into the song's folder and returns a take for it, named after the file (or by
+ * `nameOf`), in the order they were picked. The caller adds the takes to the song as it is then (`addTake`).
  */
-export async function importAsTakes(storage: Storage, songId: string, picked: PickedFile[], now: Date): Promise<Take[]> {
+export async function importAsTakes(storage: Storage, songId: string, picked: PickedFile[], now: Date, nameOf: (file: PickedFile) => string = (file) => takeName(file.name) || 'Imported audio'): Promise<Take[]> {
   if (!SongAudio) throw new Error('Importing works in the iPhone and Mac app.');
   const takes: Take[] = [];
   for (const file of splitPicked(picked).usable) {
     const duration = await SongAudio.duration(file.path);
-    takes.push(await storage.library.importRecording(songId, file.path, duration, takeName(file.name) || 'Imported audio', now));
+    takes.push(await storage.library.importRecording(songId, file.path, duration, nameOf(file), now));
   }
   return takes;
 }

@@ -18,6 +18,8 @@ import {
   MOST_GAIN_DB,
   planGainDb,
   stemName,
+  stemFileName,
+  stemRenders,
   stemsPlan,
   type MixMeasure,
 } from '../../src/core/mixdown';
@@ -160,6 +162,16 @@ describe('mixReport', () => {
     const silent = { peak: 0, truePeak: 0, blocks: [] };
     const report = mixReport({ limiter: false, preGain: 0, gain: 1, ceiling: CEILING_DB }, silent, silent);
     expect(report).toEqual({ loudness: null, truePeakDb: null, limited: null });
+  });
+});
+
+describe('stems in both sounds', () => {
+  it('renders the mix, then as recorded, and marks the recorded file only when both are made', () => {
+    expect(stemRenders('both')).toEqual(['mix', 'dry']);
+    expect(stemRenders('dry')).toEqual(['dry']);
+    expect(stemFileName('Porch Light - 01 gtr', 'dry', 'both')).toBe('Porch Light - 01 gtr (as recorded)');
+    expect(stemFileName('Porch Light - 01 gtr', 'mix', 'both')).toBe('Porch Light - 01 gtr');
+    expect(stemFileName('Porch Light - 01 gtr', 'dry', 'dry')).toBe('Porch Light - 01 gtr');
   });
 });
 

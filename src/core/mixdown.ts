@@ -178,8 +178,24 @@ export function mixReport(plan: MasterPlan, first: MixMeasure, written: MixMeasu
 
 // ==== Each track as a file of its own ====
 
-/** How stems sound: as each track plays in the mix (volume, pan, effects), or as recorded. */
-export type StemSound = 'mix' | 'dry';
+/** How stems sound: as each track plays in the mix (volume, pan, effects), as recorded, or both, a file of each. */
+export type StemSound = 'mix' | 'dry' | 'both';
+
+/** One way of rendering a stem: what `stemsPlan` makes. */
+export type StemRender = Exclude<StemSound, 'both'>;
+
+/** The renders a choice makes, the mix first. */
+export function stemRenders(sound: StemSound): StemRender[] {
+  return sound === 'both' ? ['mix', 'dry'] : [sound];
+}
+
+/**
+ * A stem's file name for a render: as `stemsPlan` names it, and with both sounds picked, the recorded
+ * one marked, so the two files of a track sort together and can't overwrite each other.
+ */
+export function stemFileName(name: string, render: StemRender, sound: StemSound): string {
+  return sound === 'both' && render === 'dry' ? `${name} (as recorded)` : name;
+}
 
 export interface StemPlan {
   trackId: string;
@@ -199,7 +215,7 @@ export interface StemPlan {
  * the group's volume and effects, as in the mix. As recorded, each is without volume, pan, effects,
  * plugins, groups, clean up or pitch correction.
  */
-export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemSound, levels: Levels): { stems: StemPlan[]; length: number; songReverb: NativeSongReverb; wholeMix: NativeWholeMix } | null {
+export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemRender, levels: Levels): { stems: StemPlan[]; length: number; songReverb: NativeSongReverb; wholeMix: NativeWholeMix } | null {
   const chosen = stemChoices(song).filter((t) => trackIds.includes(t.id));
   if (chosen.length === 0) return null;
   // As recorded is without clean up and pitch correction too: each track plays its takes' own files.

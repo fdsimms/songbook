@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
-import { detectPitch, noteOf, steadyPitch, type Note } from '../core/tuner';
+import { MIN_CLARITY, detectPitch, noteOf, steadyPitch, type Note } from '../core/tuner';
 import { NO_MICROPHONE } from './useTransport';
 import { failureText } from '../core/failure';
 
@@ -47,7 +47,7 @@ export function useTuner(on: boolean, busy: boolean): TunerState {
     const sub = engine.addListener('onSamples', ({ samples, rate }) => {
       if (stopped) return;
       const pitch = detectPitch(samples, rate);
-      recent.current = [...recent.current, pitch && pitch.clarity > 0.8 ? pitch.frequency : null].slice(-RECENT);
+      recent.current = [...recent.current, pitch && pitch.clarity > MIN_CLARITY ? pitch.frequency : null].slice(-RECENT);
       const frequency = steadyPitch(recent.current);
       setState({ kind: 'listening', note: frequency ? noteOf(frequency) : null, frequency });
     });

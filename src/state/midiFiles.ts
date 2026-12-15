@@ -1,6 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import { Share } from 'react-native';
+import { pathOfUri } from '../core/pickedAudio';
 import { exportFileName } from '../core/song';
 
 /**
@@ -32,11 +33,21 @@ export async function pickMidiFile(): Promise<PickedMidi | null> {
   }
 }
 
-/** Writes `bytes` as "<name>.mid" and opens the share sheet with it. */
-export async function shareMidiFile(bytes: Uint8Array, name: string): Promise<void> {
+async function writtenMidi(bytes: Uint8Array, name: string): Promise<File> {
   const file = new File(Paths.cache, `${exportFileName(name)}.mid`);
   if (file.exists) file.delete();
   file.create();
   await file.write(bytes);
+  return file;
+}
+
+/** Writes `bytes` as "<name>.mid" and opens the share sheet with it. */
+export async function shareMidiFile(bytes: Uint8Array, name: string): Promise<void> {
+  const file = await writtenMidi(bytes, name);
   await Share.share({ url: file.uri, title: name });
+}
+
+/** Writes `bytes` as "<name>.mid" in the cache, for sharing with other files, and returns its path. */
+export async function saveMidiFile(bytes: Uint8Array, name: string): Promise<string> {
+  return pathOfUri((await writtenMidi(bytes, name)).uri);
 }

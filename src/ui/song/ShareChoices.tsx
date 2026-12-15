@@ -28,9 +28,11 @@ export const FORMAT_OPTIONS: { value: MixFormat; label: string }[] = [
 export const STEM_SOUND_OPTIONS: { value: StemSound; label: string }[] = [
   { value: 'mix', label: 'As in the mix' },
   { value: 'dry', label: 'As recorded' },
+  { value: 'both', label: 'Both' },
 ];
 
 export const SOUND_HINT: Record<StemSound, string> = {
   mix: "With each track's volume, left and right, and effects.",
   dry: 'Without volume, left and right, or effects, for mixing somewhere else.',
+  both: 'Two files for each track: as in the mix, and as recorded, so whoever opens them can keep your sound or start from the recording.',
 };
