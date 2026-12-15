@@ -299,7 +299,7 @@ export function LayersPane({
     <ScrollHoldContext.Provider value={holds}>
     <View style={{ flex: 1 }}>
       <ScrollView keyboardShouldPersistTaps="handled" scrollEnabled={!pageHeld} contentContainerStyle={{ paddingBottom: space.lg }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingBottom: space.sm }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm }}>
           {selectedClip ? (
             <ClipStrip
               clip={selectedClip}
