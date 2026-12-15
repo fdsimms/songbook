@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+import { MidiFileError, TICKS_PER_QUARTER, broughtInLines, notesFromMidi, quarterSeconds, readMidiFile, writeMidiFile } from '../../src/core/midiFile';
+import type { Note } from '../../src/core/types';
+
+const NOW = new Date(2026, 11, 15, 12);
+const note = (pitch: number, start: number, length: number, velocity = 100): Note => ({ id: `n${pitch}-${start}`, pitch, start, length, velocity });
+const shape = (ns: readonly { pitch: number; start: number; length: number; velocity: number }[]) =>
+  ns.map((n) => [n.pitch, +n.start.toFixed(4), +n.length.toFixed(4), n.velocity]);
+
+/** A file built by hand: a header, then each track's bytes (delta times included). */
+function file(tracks: number[][], division = TICKS_PER_QUARTER, format = 1): Uint8Array {
+  const u32 = (n: number) => [(n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff];
+  const tag = (s: string) => Array.from(s, (c) => c.charCodeAt(0));
+  const out = [...tag('MThd'), ...u32(6), 0, format, 0, tracks.length, (division >> 8) & 0xff, division & 0xff];
+  for (const t of tracks) out.push(...tag('MTrk'), ...u32(t.length + 4), ...t, 0, 0xff, 0x2f, 0);
+  return new Uint8Array(out);
+}
+
+describe('sharing notes as a MIDI file', () => {
+  it("comes back as the same notes, on the song's beats", () => {
+    const song = { bpm: 90, beatsPerBar: 4 };
+    const notes = [note(60, 0, 0.5), note(64, 0.6667, 0.3333, 70), note(67, 2, 1.25, 127)];
+    const read = readMidiFile(writeMidiFile(notes, song, 'Keys'));
+    expect(read.drums).toBe(0);
+    expect(shape(notesFromMidi(read, song, NOW))).toEqual(shape(notes));
+    // At the file's own tempo too, since it was written at the song's.
+    expect(shape(read.notes)).toEqual(shape(notes));
+  });
+
+  it("counts the beat note of the time signature", () => {
+    expect(quarterSeconds({ bpm: 120, beatsPerBar: 4 })).toBeCloseTo(0.5);
+    expect(quarterSeconds({ bpm: 120, beatsPerBar: 6, beatUnit: 8 })).toBeCloseTo(1);
+    expect(quarterSeconds({ bpm: null, beatsPerBar: 4 })).toBeNull();
+    const song = { bpm: 120, beatsPerBar: 6, beatUnit: 8 };
+    // A note on the second bar of 6/8 at 120 eighths a minute: three seconds in, three quarter notes.
+    const read = readMidiFile(writeMidiFile([note(60, 3, 0.5)], song, 'Keys'));
+    expect(read.notes[0].quarter).toBeCloseTo(3);
+  });
+
+  it("keeps the times in seconds for a song without a tempo", () => {
+    const song = { bpm: null, beatsPerBar: 4 };
+    const notes = [note(62, 1.2, 0.4)];
+    const read = readMidiFile(writeMidiFile(notes, song, 'Keys'));
+    expect(shape(notesFromMidi(read, song, NOW))).toEqual(shape(notes));
+  });
+
+  it("lets a repeated note go before striking it again", () => {
+    const read = readMidiFile(writeMidiFile([note(60, 0, 0.5), note(60, 0.5, 0.5)], { bpm: 120, beatsPerBar: 4 }, 'Keys'));
+    expect(read.notes.map((n) => [n.quarter, n.quarters])).toEqual([
+      [0, 1],
+      [1, 1],
+    ]);
+  });
+
+  it("names the track and stays a valid file with no notes", () => {
+    const bytes = writeMidiFile([], { bpm: 100, beatsPerBar: 3 }, 'Piano idea');
+    expect(new TextDecoder().decode(bytes.slice(0, 4))).toBe('MThd');
+    expect(new TextDecoder().decode(bytes)).toContain('Piano idea');
+    expect(readMidiFile(bytes).notes).toEqual([]);
+  });
+});
+
+describe('bringing in a MIDI file', () => {
+  it("puts the file's bars on the song's bars, whatever the file's tempo", () => {
+    // A tempo of 60 quarter notes a minute, then a note on the second beat lasting a beat.
+    const bytes = file([[0, 0xff, 0x51, 3, 0x0f, 0x42, 0x40, 0x83, 0x60, 0x90, 60, 100, 0x83, 0x60, 0x80, 60, 0]]);
+    const read = readMidiFile(bytes);
+    expect(shape(read.notes)).toEqual([[60, 1, 1, 100]]);
+    expect(shape(notesFromMidi(read, { bpm: 120, beatsPerBar: 4 }, NOW))).toEqual([[60, 0.5, 0.5, 100]]);
+    expect(shape(notesFromMidi(read, { bpm: null, beatsPerBar: 4 }, NOW))).toEqual([[60, 1, 1, 100]]);
+  });
+
+  it("follows a tempo change part way through", () => {
+    // 120 a minute, a change to 60 at the second beat, then a note on the third beat.
+    const bytes = file([[0x83, 0x60, 0xff, 0x51, 3, 0x0f, 0x42, 0x40, 0x83, 0x60, 0x90, 64, 90, 0x83, 0x60, 0x80, 64, 0]]);
+    const read = readMidiFile(bytes);
+    expect(read.notes[0].quarter).toBe(2);
+    expect(read.notes[0].start).toBeCloseTo(1.5);
+    expect(read.notes[0].length).toBeCloseTo(1);
+  });
+
+  it("reads running status, a note on at no velocity as a note off, and every track of a format 1 file", () => {
+    const bytes = file([
+      [0, 0xff, 0x03, 4, ...Array.from('Lead', (c) => c.charCodeAt(0))],
+      [0, 0x91, 60, 80, 0x83, 0x60, 62, 80, 0, 60, 0, 0x83, 0x60, 62, 0],
+      [0, 0xc2, 5, 0, 0xb2, 7, 100, 0, 0xe2, 0, 64, 0, 0x92, 48, 70, 0x87, 0x40, 0x82, 48, 0],
+    ]);
+    const read = readMidiFile(bytes);
+    expect(read.notes.map((n) => [n.pitch, n.quarter, n.quarters, n.velocity])).toEqual([
+      [48, 0, 2, 70],
+      [60, 0, 1, 80],
+      [62, 1, 1, 80],
+    ]);
+  });
+
+  it("leaves out drum notes on channel 10 and counts them", () => {
+    const bytes = file([[0, 0x99, 36, 100, 0x60, 0x89, 36, 0, 0, 0x90, 60, 100, 0x60, 0x80, 60, 0, 0, 0x99, 38, 100, 0x60, 0x89, 38, 0]]);
+    const read = readMidiFile(bytes);
+    expect(read.notes.map((n) => n.pitch)).toEqual([60]);
+    expect(read.drums).toBe(2);
+  });
+
+  it("ends a note never let go with its track, and skips system messages", () => {
+    const bytes = file([[0, 0xf0, 3, 0x7e, 0x7f, 0xf7, 0, 0x90, 60, 100, 0x87, 0x40, 0xff, 0x01, 2, 0x68, 0x69]]);
+    const read = readMidiFile(bytes);
+    expect(read.notes.map((n) => [n.pitch, n.quarters])).toEqual([[60, 2]]);
+  });
+
+  it("reads a file counted in frames a second", () => {
+    // 25 frames a second, 40 ticks a frame: 1000 ticks a second.
+    const bytes = file([[0x87, 0x68, 0x90, 60, 100, 0x83, 0x74, 0x80, 60, 0]], ((256 - 25) << 8) | 40);
+    const read = readMidiFile(bytes);
+    expect(read.notes[0].start).toBeCloseTo(1);
+    expect(read.notes[0].length).toBeCloseTo(0.5);
+  });
+
+  it("refuses a file that isn't MIDI, or stops part way", () => {
+    expect(() => readMidiFile(new TextEncoder().encode('not a midi file at all'))).toThrow(MidiFileError);
+    const whole = writeMidiFile([note(60, 0, 1)], { bpm: 120, beatsPerBar: 4 }, 'Keys');
+    expect(() => readMidiFile(whole.slice(0, whole.length - 6))).toThrow("The file ends part way through.");
+  });
+
+  it("gives each note its own id", () => {
+    const read = readMidiFile(writeMidiFile([note(60, 0, 1), note(64, 0, 1)], { bpm: 120, beatsPerBar: 4 }, 'Keys'));
+    const ids = notesFromMidi(read, { bpm: 120, beatsPerBar: 4 }, NOW).map((n) => n.id);
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  it("says what was added, a line each", () => {
+    expect(broughtInLines(214, 0, 'verse-idea.mid')).toEqual(['Added 214 notes from verse-idea.mid.']);
+    expect(broughtInLines(1, 1, 'a.mid')).toEqual(['Added 1 note from a.mid.', "1 drum note wasn't added (MIDI channel 10)."]);
+    expect(broughtInLines(0, 36, 'beat.mid')).toEqual(['beat.mid has no notes to add.', "36 drum notes weren't added (MIDI channel 10)."]);
+  });
+});

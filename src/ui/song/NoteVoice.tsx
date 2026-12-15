@@ -8,6 +8,7 @@ import { notesUnavailable, useNotesStatus } from '../../state/useNoteSound';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Card, Label, Segmented } from '../kit';
 import { HelpLabel } from './EffectParts';
+import { MidiFileButtons } from './MidiFileButtons';
 import { VOICE_HINT } from './SynthVersion';
 import { size, space, useColors } from '../theme';
 
@@ -15,9 +16,11 @@ import { size, space, useColors } from '../theme';
  * A note track's sound (src/core/noteSound.ts): the synth voice its notes play on, and whether the sound is
  * up to date with them, and the button that opens where the notes are entered (NoteEntry.tsx). Shown above the
  * track's own panel, as a Drums track's beats are (DrumBeats.tsx), and the button that opens the keyboard to
- * play it on (PlayKeys.tsx). Nothing is recorded onto a note track.
+ * play it on (PlayKeys.tsx), and its notes brought in from a MIDI file or shared as one (MidiFileButtons.tsx).
+ * Nothing is recorded onto a note track.
  */
 export function NoteVoice({
+  song,
   track,
   change,
   disabled,
@@ -44,6 +47,7 @@ export function NoteVoice({
         <Button title="Edit notes" icon="pianokeys" onPress={onEdit} />
         <Button title="Play the keys" icon="pianokeys" onPress={onPlay} />
       </View>
+      <MidiFileButtons song={song} track={track} change={change} disabled={disabled} />
       <HelpLabel name="Sound" text={VOICE_HINT[voice]}>
         <Label>Sound</Label>
       </HelpLabel>
