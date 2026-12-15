@@ -81,12 +81,13 @@ export const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
 ];
 
 /**
- * Whether the app opens the walkthrough by itself. Only for a first launch: not seen yet, the song
- * list has been read, and it has no songs (someone who already has songs knows the app). Never in the
- * web preview, whose sample song would be hidden behind it; Settings still opens it there.
+ * Whether the app opens the walkthrough by itself. Only once per device: not seen yet and the song
+ * list has been read, however many songs it holds (it can be skipped, and someone who imports songs
+ * first still gets the tour). Never in the web preview, whose sample song would be hidden behind it;
+ * Settings still opens it there.
  */
-export function shouldShowWalkthrough({ seen, listed, songCount, web }: { seen: boolean; listed: boolean; songCount: number; web: boolean }): boolean {
-  return !seen && listed && songCount === 0 && !web;
+export function shouldShowWalkthrough({ seen, listed, web }: { seen: boolean; listed: boolean; web: boolean }): boolean {
+  return !seen && listed && !web;
 }
 
 /** The step at `index`, kept inside the list. */
