@@ -1,10 +1,12 @@
 import AVFoundation
+import CoreMIDI
 
 // Runs the app's own Audio Units (DeEsser.swift, Width.swift, Saturation.swift, Modulation.swift) in a
 // real AVAudioEngine on a Mac and fails when one turned on, wired in and off, or wired in while the
 // engine runs, passes no sound; then renders fitted versions through Apple's time-pitch (Stretch.swift)
 // and checks them; then plays the live synth (Synth.swift) a note in each voice and fails when it's
-// silent while held or still sounding once let go (at the end).
+// silent while held or still sounding once let go (at the end), and that the sustain pedal holds a note;
+// then reads MIDI (MidiInput.swift) from a source made here, as a keyboard plugged in would send it.
 // Nothing else runs the Swift, so this is the one check that the units play at all.
 // Built and run by run.sh, on the iOS workflow's Mac.
 
@@ -364,6 +366,83 @@ for rate in [48000.0, 44100.0] {
       print("FAIL \(label): \(error)")
       failed = true
     }
+  }
+}
+
+// The sustain pedal: a note let go while it's down keeps sounding until it comes up.
+for rate in [48000.0, 44100.0] {
+  let label = "\(Int(rate)) synth pedal"
+  let engine = AVAudioEngine()
+  let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+  do {
+    try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+    let keys = LiveKeys()
+    keys.arm(trackId: "t", voice: 0, engine: engine, destination: engine.mainMixerNode)
+    try engine.start()
+    _ = try renderFor(engine, 0.05, rate: rate)
+    keys.note(0xB0, 64, 127)
+    keys.note(0x90, 60, 100)
+    _ = try renderFor(engine, 0.2, rate: rate)
+    keys.note(0x80, 60, 0)
+    let held = try renderFor(engine, 1.0, rate: rate)
+    keys.note(0xB0, 64, 0)
+    let after = try renderFor(engine, 1.0, rate: rate)
+    let heard = held.last.isFinite && held.last > 0.01
+    let quiet = after.last.isFinite && after.last < 0.0005
+    print("\(heard && quiet ? "ok  " : "FAIL") \(label): held by the pedal \(String(format: "%.4f", held.last)), after pedal up \(String(format: "%.5f", after.last))")
+    if !(heard && quiet) { failed = true }
+    engine.stop()
+    keys.disarm(engine: engine)
+  } catch {
+    print("FAIL \(label): \(error)")
+    failed = true
+  }
+}
+
+// MIDI keyboards (MidiInput.swift): reading a packet's words, and a note sent from a source arriving.
+do {
+  let found = MidiInput.messages([0x10F8_0000, 0x4090_3C00, 0xFFFF_0000, 0x2080_3C00, 0x20B0_4040])
+  let want: [(UInt8, UInt8, UInt8)] = [(0x80, 0x3C, 0x00), (0xB0, 0x40, 0x40)]
+  let read = found.count == want.count && zip(found, want).allSatisfy { $0.0 == $0.1 }
+  let kept = MidiInput.forwards(0x93, 60, 1) && MidiInput.forwards(0xB0, 64, 0) && !MidiInput.forwards(0xC0, 1, 0) && !MidiInput.forwards(0xB0, 1, 9)
+  print("\(read && kept ? "ok  " : "FAIL") midi: reads a packet's channel messages and forwards only notes and the pedal")
+  if !(read && kept) { failed = true }
+
+  let input = MidiInput()
+  let lock = NSLock()
+  var got: [(UInt8, UInt8, UInt8)] = []
+  var played: [(UInt8, UInt8, UInt8)] = []
+  input.forward = { s, a, b in lock.lock(); played.append((s, a, b)); lock.unlock() }
+  input.onMessage = { s, a, b, _ in lock.lock(); got.append((s, a, b)); lock.unlock() }
+  if input.start() {
+    var client = MIDIClientRef()
+    var source = MIDIEndpointRef()
+    MIDIClientCreateWithBlock("Tinpan check" as CFString, &client, nil)
+    MIDISourceCreateWithProtocol(client, "Tinpan check keyboard" as CFString, ._1_0, &source)
+    // The new source is picked up from CoreMIDI's notification, on the main queue.
+    RunLoop.main.run(until: Date().addingTimeInterval(1))
+    var list = MIDIEventList()
+    let packet = MIDIEventListInit(&list, ._1_0)
+    var words: [UInt32] = [0x2090_3C64, 0x20C0_0500]
+    MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, 2, &words)
+    MIDIReceivedEventList(source, &list)
+    let until = Date().addingTimeInterval(2)
+    while Date() < until {
+      RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+      lock.lock(); let n = got.count; lock.unlock()
+      if n > 0 { break }
+    }
+    lock.lock()
+    let heard = got.count == 1 && got[0] == (0x90, 0x3C, 0x64) && played.count == 1
+    lock.unlock()
+    let named = MidiInput.sourceNames().contains { $0.contains("Tinpan check keyboard") }
+    print("\(heard && named ? "ok  " : "FAIL") midi: a note from a source plugged in after starting is heard and played, a program change isn't (\(got.count) heard)")
+    if !(heard && named) { failed = true }
+    input.stop()
+    MIDIEndpointDispose(source)
+    MIDIClientDispose(client)
+  } else {
+    print("skip midi: no MIDI server here")
   }
 }
 

@@ -109,4 +109,70 @@ describe('LiveSynth', () => {
     synth.render(new Float32Array(Math.round(voiceShape('hollow').release * RATE) + 10));
     expect(synth.sounding).toBe(0);
   });
+
+  it('holds a note let go while the pedal is down until the pedal comes up', () => {
+    const synth = new LiveSynth('bright', RATE);
+    const release = Math.round(voiceShape('bright').release * RATE) + 10;
+    synth.pedal(true);
+    synth.noteOn(60, 100);
+    synth.render(new Float32Array(500));
+    synth.noteOff(60);
+    synth.render(new Float32Array(release));
+    expect(synth.sounding).toBe(1);
+    synth.pedal(false);
+    synth.render(new Float32Array(release));
+    expect(synth.sounding).toBe(0);
+  });
+
+  it('sounds the same under the pedal as a note held down for as long', () => {
+    const held = played('soft', 64, 90, 4000, 20000);
+    const synth = new LiveSynth('soft', RATE);
+    const out = new Float32Array(20000);
+    synth.pedal(true);
+    synth.noteOn(64, 90);
+    synth.render(out, 0, 1000);
+    synth.noteOff(64);
+    synth.render(out, 1000, 3000);
+    synth.pedal(false);
+    synth.render(out, 4000, 16000);
+    for (let i = 0; i < out.length; i++) expect(out[i]).toBeCloseTo(held[i], 6);
+  });
+
+  it('lets go only the notes the pedal held, leaving keys still down sounding', () => {
+    const synth = new LiveSynth('hollow', RATE);
+    const release = Math.round(voiceShape('hollow').release * RATE) + 10;
+    synth.noteOn(60, 100);
+    synth.pedal(true);
+    synth.noteOn(64, 100);
+    synth.noteOff(64);
+    synth.pedal(false);
+    synth.render(new Float32Array(release));
+    expect(synth.sounding).toBe(1);
+  });
+
+  it('starts a key struck again under the pedal afresh', () => {
+    const synth = new LiveSynth('warm', RATE);
+    const release = Math.round(voiceShape('warm').release * RATE) + 10;
+    synth.pedal(true);
+    synth.noteOn(60, 100);
+    synth.noteOff(60);
+    synth.noteOn(60, 100);
+    synth.render(new Float32Array(release));
+    // The first fell away when struck again; the second is held by the pedal after its key comes up.
+    expect(synth.sounding).toBe(1);
+    synth.noteOff(60);
+    synth.render(new Float32Array(release));
+    expect(synth.sounding).toBe(1);
+  });
+
+  it('lets the pedal go with every note', () => {
+    const synth = new LiveSynth('bright', RATE);
+    const release = Math.round(voiceShape('bright').release * RATE) + 10;
+    synth.pedal(true);
+    synth.allOff();
+    synth.noteOn(60, 100);
+    synth.noteOff(60);
+    synth.render(new Float32Array(release));
+    expect(synth.sounding).toBe(0);
+  });
 });

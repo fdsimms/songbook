@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { followLetters, letterLabels, NOTE_LETTERS } from '../../core/keysInput';
 import { setNoteVoice, voiceOf } from '../../core/noteTrack';
 import { LANDSCAPE_BELOW } from '../../core/layout';
 import { BLACK_DEPTH, DEFAULT_LOW, SCREEN_VELOCITY, canShift, keyAt, keyboardLayout, moveFingers, shiftOctave, whiteKeysFor } from '../../core/playKeys';
@@ -7,6 +8,7 @@ import { SYNTH_VOICES, SYNTH_VOICE_LABEL } from '../../core/synth';
 import type { Song, Track } from '../../core/types';
 import { keyDown, keyUp, keysHeard } from '../../state/keysSound';
 import type { Storage } from '../../state/storage';
+import { useKeysInput } from '../../state/useKeysInput';
 import { usePlayKeys } from '../../state/usePlayKeys';
 import { useRecordKeys, type KeysPlayback } from '../../state/useRecordKeys';
 import type { Change } from '../../state/useSong';
@@ -19,7 +21,9 @@ import { size, space, useColors, weight } from '../theme';
  * slide along the keys. As many keys as fit the width, so a phone turned sideways, an iPad or the Mac gets
  * more of them. Shown in the note editor's Play view (NoteEntry.tsx) and under the Tracks tab
  * (LayersPane.tsx). Record plays the song and writes down what's played as the track's notes
- * (src/state/useRecordKeys.ts).
+ * (src/state/useRecordKeys.ts). A computer's letters and a MIDI keyboard play it too, while it's the one on
+ * top (src/state/useKeysInput.ts): the letters are printed on the keys they play, under a line in the song's
+ * color, and the keys follow them when Z and X move them out of view.
  */
 export function PlayKeys({
   song,
@@ -52,13 +56,19 @@ export function PlayKeys({
   // A phone turned sideways: the buttons go beside the keys, so the keys keep the height.
   const short = shortWindow(win);
   const voice = voiceOf(track);
-  usePlayKeys(song, storage, track.id, voice);
+  const active = usePlayKeys(song, storage, track.id, voice);
   const rec = useRecordKeys(playback, track.id, change);
+  const input = useKeysInput(active, rec);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [low, setLow] = useState(DEFAULT_LOW);
   const whites = whiteKeysFor(box.w);
   const layout = keyboardLayout(box.w, low);
-  const [held, setHeld] = useState<ReadonlySet<number>>(new Set());
+  const [touched, setHeld] = useState<ReadonlySet<number>>(new Set());
+  const held = new Set([...touched, ...input.held]);
+  const letters = active && input.typing ? letterLabels(input.base) : null;
+  // The letters' line over the white keys they reach, as far as they're in view.
+  const lettered = letters ? layout.keys.filter((k) => !k.black && k.pitch >= input.base && k.pitch < input.base + NOTE_LETTERS.length) : [];
+  const reach = lettered.length > 0 ? { x: lettered[0].x, w: lettered[lettered.length - 1].x + lettered[lettered.length - 1].w - lettered[0].x } : null;
   const fingers = useRef<ReadonlyMap<string, number>>(new Map());
   // Where the keyboard's top left is on the page, taken from the first finger down: a touch's own
   // `locationX` is measured from whatever it's over, which drifts as it slides, so every finger is read
@@ -67,6 +77,11 @@ export function PlayKeys({
   // The layout and size a touch is read against, as they are when it lands, without waiting for a render.
   const now = useRef({ layout, h: box.h });
   now.current = { layout, h: box.h };
+
+  // Z and X moving the letters out of view take the keys with them.
+  useEffect(() => {
+    if (letters && box.w > 0) setLow((l) => followLetters(l, whites, input.base));
+  }, [input.base, whites, !!letters]);
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height: h } = e.nativeEvent.layout;
@@ -90,11 +105,11 @@ export function PlayKeys({
     );
     for (const p of next.off) {
       keyUp(p);
-      rec.up(p);
+      rec.up(p, null);
     }
     for (const p of next.on) {
       keyDown(p, SCREEN_VELOCITY);
-      rec.down(p, SCREEN_VELOCITY);
+      rec.down(p, SCREEN_VELOCITY, null);
     }
     fingers.current = next.fingers;
     if (next.fingers.size === 0) origin.current = null;
@@ -103,7 +118,7 @@ export function PlayKeys({
   const lift = () => {
     for (const p of new Set(fingers.current.values())) {
       keyUp(p);
-      rec.up(p);
+      rec.up(p, null);
     }
     fingers.current = new Map();
     origin.current = null;
@@ -113,6 +128,8 @@ export function PlayKeys({
   const move = (by: -1 | 1) => {
     lift();
     setLow(shiftOctave(layout.low, by, whites));
+    // The letters go with the keys, so they stay on the same ones.
+    input.shift(by);
   };
   const nextVoice = () => change((s) => setNoteVoice(s, track.id, SYNTH_VOICES[(SYNTH_VOICES.indexOf(voice) + 1) % SYNTH_VOICES.length], new Date()));
 
@@ -161,6 +178,13 @@ export function PlayKeys({
       {rec.told && !rec.recording ? <Body soft style={{ fontSize: size.small }}>{rec.told}</Body> : null}
     </>
   );
+  // Over the keys: the MIDI keyboard playing them, and how the letters play them where there's room.
+  const playedFrom = (
+    <>
+      {input.midi ? <Body style={{ fontSize: size.small, fontWeight: weight.semibold }}>{input.midi}</Body> : null}
+      {letters && !short ? <Body soft style={{ fontSize: size.small }}>Your keyboard's letters play the keys. Z and X change the octave.</Body> : null}
+    </>
+  );
 
   return (
     <View style={{ gap: space.sm, flex: height === undefined ? 1 : undefined }}>
@@ -168,6 +192,8 @@ export function PlayKeys({
       {notes}
       <View style={{ flexDirection: 'row', gap: space.sm, flex: height === undefined ? 1 : undefined }}>
       {short ? controls : null}
+      <View style={{ flex: 1, gap: space.xs }}>
+      {playedFrom}
       <View
         onLayout={onLayout}
         accessibilityLabel="Keyboard"
@@ -180,11 +206,12 @@ export function PlayKeys({
         onResponderEnd={(e) => touch(e, true)}
         onResponderRelease={lift}
         onResponderTerminate={lift}
-        style={{ height, flex: 1, minHeight: 100, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: c.border, backgroundColor: c.keyWhite }}
+        style={{ height, flex: height === undefined ? 1 : undefined, minHeight: 100, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: c.border, backgroundColor: c.keyWhite }}
       >
         {box.w > 0
           ? layout.keys.map((k) => {
               const down = held.has(k.pitch);
+              const letter = letters?.get(k.pitch);
               return (
                 <View
                   key={k.pitch}
@@ -206,11 +233,20 @@ export function PlayKeys({
                     paddingBottom: space.sm,
                   }}
                 >
+                  {letter ? (
+                    <Text selectable={false} style={{ color: down ? c.onAccent : k.black ? c.keyWhite : c.ink, opacity: down ? 1 : 0.8, fontSize: size.tiny, fontWeight: weight.bold, marginBottom: k.label ? 2 : 0 }}>
+                      {letter}
+                    </Text>
+                  ) : null}
                   {k.label ? <Text selectable={false} style={{ color: down ? c.onAccent : c.keyLabel, fontSize: size.tiny, fontWeight: weight.semibold }}>{k.label}</Text> : null}
+                  {/* The C labels' row kept on every lettered white key, so the letters line up. */}
+                  {letter && !k.black && !k.label ? <Text selectable={false} style={{ fontSize: size.tiny, opacity: 0 }}>C</Text> : null}
                 </View>
               );
             })
           : null}
+        {reach ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: reach.x, width: reach.w, height: 3, backgroundColor: c.accent, zIndex: 2 }} /> : null}
+      </View>
       </View>
       </View>
       {hint && !short ? <Body soft style={{ fontSize: size.small }}>Touch a key to hear it. Hold it to hold the note.</Body> : null}
