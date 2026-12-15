@@ -7,6 +7,7 @@ import type { Clip, Section, Song } from '../../core/types';
 import { Body, Button, Card, Chips, Field, Icon, Label, NudgeRow, PanelHeader } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 import type { Change } from '../../state/useSong';
+import { SectionArrange } from './SectionArrange';
 
 export const SECTION_H = 30;
 
@@ -159,13 +160,14 @@ export function SectionPanel({
           { title: 'Playhead', label: 'End at the playhead', onPress: () => toPlayhead('end') },
         ]}
       />
+      <SectionArrange song={song} section={section} change={change} disabled={disabled} />
       <NudgeRow
         disabled={disabled}
-        label="Move the whole section"
+        label="Move the marker only"
         value={`${formatTenths(section.end - section.start)} long`}
         buttons={[
-          { title: song.bpm ? '−1 bar' : '−2 s', label: song.bpm ? 'Move a bar earlier' : 'Move two seconds earlier', onPress: () => set(moveSection(section, -bar)) },
-          { title: song.bpm ? '+1 bar' : '+2 s', label: song.bpm ? 'Move a bar later' : 'Move two seconds later', onPress: () => set(moveSection(section, bar)) },
+          { title: song.bpm ? '−1 bar' : '−2 s', label: song.bpm ? 'Move the marker a bar earlier' : 'Move the marker two seconds earlier', onPress: () => set(moveSection(section, -bar)) },
+          { title: song.bpm ? '+1 bar' : '+2 s', label: song.bpm ? 'Move the marker a bar later' : 'Move the marker two seconds later', onPress: () => set(moveSection(section, bar)) },
         ]}
       />
       <Body soft style={{ fontSize: size.small, lineHeight: size.small * 1.4 }}>

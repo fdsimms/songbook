@@ -1,15 +1,16 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { errorDetail } from '../core/failure';
-import { transcriptLines } from '../core/transcript';
+import { transcriptLines, type HeardWord } from '../core/transcript';
 import type { Song, Take } from '../core/types';
 import type { Storage } from './storage';
 
-export type WriteDownResult = { ok: true; text: string } | { ok: false; reason: string };
+export type WriteDownResult = { ok: true; text: string; words: HeardWord[] } | { ok: false; reason: string };
 
 /**
- * The words sung in a take, as lyric lines (src/core/transcript.ts), from speech recognition run on
- * this device only (modules/song-audio `transcribe`). Nothing is sent anywhere.
+ * The words sung in a take, as lyric lines (src/core/transcript.ts) and each word with its time in the
+ * take, from speech recognition run on this device only (modules/song-audio `transcribe`). Nothing is
+ * sent anywhere.
  */
 export async function writeDownTake(song: Song, take: Take, storage: Storage): Promise<WriteDownResult> {
   const engine = SongAudio;
@@ -20,9 +21,10 @@ export async function writeDownTake(song: Song, take: Take, storage: Storage): P
   const path = storage.library.path(song.id, take.file);
   try {
     await storage.ensureDownloaded(path);
-    const lines = transcriptLines(await engine.transcribe(path));
+    const words = await engine.transcribe(path);
+    const lines = transcriptLines(words);
     if (lines.length === 0) return { ok: false, reason: `No words were heard in ${take.name}.` };
-    return { ok: true, text: lines.join('\n') };
+    return { ok: true, text: lines.join('\n'), words };
   } catch (e) {
     return { ok: false, reason: errorDetail(e) };
   }

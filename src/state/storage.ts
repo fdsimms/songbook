@@ -2,7 +2,7 @@ import { SongFiles } from '../../modules/song-files';
 import { lyricsVersionFile, serializeVersion } from '../core/lyricsHistory';
 import { DEFAULT_SETTINGS, Library, MemoryFiles, join, moveSongs, parseSettings, type Files } from '../core/library';
 import { SETLISTS } from '../core/setlist';
-import { demoActivity, demoAlbum, demoCover, demoIdea, demoInstrumental, demoLyricsVersion, demoScraps, demoSetlist, demoSong } from './demo';
+import { demoActivity, demoAlbum, demoCover, demoIdea, demoInstrumental, demoLyricsVersion, demoSavedSound, demoScraps, demoSetlist, demoSong } from './demo';
 import { serializeJobs } from '../core/jobs';
 import type { Settings } from '../core/types';
 
@@ -39,6 +39,7 @@ const nativeFiles: Files | null = native
       writeText: (path, text) => native.writeText(path, text),
       makeDir: (path) => native.makeDir(path),
       move: (from, to) => native.move(from, to),
+      copy: (from, to) => native.copy(from, to),
       remove: (path) => native.remove(path),
       exists: (path) => native.exists(path),
       conflicts: (path) => native.conflicts(path),
@@ -64,6 +65,8 @@ async function memoryFiles(): Promise<MemoryFiles> {
     const library = new Library(webFiles, '/songs');
     for (const scrap of demoScraps(now, song.id)) await library.saveScrap(scrap);
     await library.saveAlbum(demoAlbum(now, [song.id, idea.id]), null);
+    const sound = demoSavedSound(song, now);
+    if (sound) await library.saveSound(sound, song.id, []);
   }
   return webFiles;
 }

@@ -9,6 +9,7 @@ import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './so
 import { inputFileSuffix, inputsOfFile, leftRecordings, parseNote, recoveredFile, whereLeft, type RecordingTarget } from './recovery';
 import { parseScrap, scrapAudioFile, serializeScrap, type Scrap } from './scraps';
 import { mergeSetlist, parseSetlist, serializeSetlist, SETLISTS } from './setlist';
+import { parseSavedSound, serializeSavedSound, SOUNDS, type FileCopy, type SavedSound } from './savedSounds';
 import { cleanedFile } from './clean';
 import { versionTrackMixes } from './mixVersions';
 import { drumFile } from './drums';
@@ -35,6 +36,7 @@ import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types'
  *     <songs>/Recently Deleted/<id>/  a deleted song, until it is emptied
  *     <songs>/Setlists/<id>.json   a setlist (src/core/setlist.ts)
  *     <songs>/Albums/<id>.json     an album or EP (src/core/album.ts)
+ *     <songs>/Sounds/<id>.json     a track's effects saved as a sound, its plugins' settings in Sounds/<id>/ (src/core/savedSounds.ts)
  *     <songs>/Albums/<id>-cover-<time>.jpg  its cover art, when it has some
  *     <songs>/Scraps/<id>.json     a scrap in the rummage bin (src/core/scraps.ts)
  *     <songs>/Scraps/<id>.m4a      its recording, when it has one
@@ -57,6 +59,8 @@ export interface Files {
   makeDir(path: string): Promise<void>;
   /** Moves a file or folder, replacing nothing: it fails if `to` exists. */
   move(from: string, to: string): Promise<void>;
+  /** Copies a file, replacing nothing: it fails if `to` exists. The file can be one that isn't text (a plugin's settings). */
+  copy(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
   exists(path: string): Promise<boolean>;
   /**
@@ -90,7 +94,7 @@ export const SCRAPS = 'Scraps';
 export const AUDIO_FILE = /\.(m4a|caf|wav|aif|aiff|mp3|aac|flac)$/i;
 const SONG_FILE = 'song.json';
 /** The folders beside the songs that aren't songs: the song list skips them, and `moveSongs` moves what's in each. */
-const OWN_FOLDERS = new Set([DELETED, SETLISTS, ALBUMS, SCRAPS, EAR_FOLDER]);
+const OWN_FOLDERS = new Set([DELETED, SETLISTS, ALBUMS, SCRAPS, EAR_FOLDER, SOUNDS]);
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
@@ -787,6 +791,61 @@ export class Library {
     await this.files.remove(this.setlistPath(id));
   }
 
+  // ==== Saved sounds ====
+
+  private soundPath(id: string, file = ''): string {
+    return file ? join(this.root, SOUNDS, id, file) : join(this.root, SOUNDS, `${id}.json`);
+  }
+
+  /** Every readable saved sound, in no order (`sortedSounds`). One that can't be read is left out. */
+  async listSounds(): Promise<SavedSound[]> {
+    const out: SavedSound[] = [];
+    for (const name of await this.files.list(join(this.root, SOUNDS))) {
+      if (!name.endsWith('.json') || name.startsWith('.')) continue;
+      try {
+        const text = await this.files.readText(join(this.root, SOUNDS, name));
+        const sound = text === null ? null : parseSavedSound(text);
+        if (sound) out.push(sound);
+      } catch {
+        // Still downloading, or damaged: listed once it can be read.
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Saves a sound made from a track of `songId` (`soundFromTrack`): its plugins' settings are copied
+   * from the song first, so a sound is never written that names a file it hasn't got.
+   */
+  async saveSound(sound: SavedSound, songId: string, copies: readonly FileCopy[]): Promise<void> {
+    await this.files.makeDir(join(this.root, SOUNDS));
+    for (const c of copies) {
+      const to = this.soundPath(sound.id, c.to);
+      if (await this.files.exists(to)) await this.files.remove(to);
+      await this.files.copy(this.path(songId, c.from), to);
+    }
+    await this.files.writeText(this.soundPath(sound.id), serializeSavedSound(sound));
+  }
+
+  /** Writes the sound as it is now (a new name). Its plugins' settings stay where they are. */
+  async renameSound(sound: SavedSound): Promise<void> {
+    await this.files.writeText(this.soundPath(sound.id), serializeSavedSound(sound));
+  }
+
+  /** Removes the sound and its plugins' settings. Tracks it was picked on keep their effects. */
+  async deleteSound(id: string): Promise<void> {
+    await this.files.remove(this.soundPath(id));
+    await this.files.remove(join(this.root, SOUNDS, id));
+  }
+
+  /** Copies a saved sound's plugin settings into a song (`withSavedSound`'s copies), before the song names them. */
+  async copySoundFiles(soundId: string, songId: string, copies: readonly FileCopy[]): Promise<void> {
+    for (const c of copies) {
+      await this.files.makeDir(join(this.folder(songId), c.to.split('/')[0]));
+      await this.files.copy(this.soundPath(soundId, c.from), this.path(songId, c.to));
+    }
+  }
+
   // ==== Albums ====
 
   private albumPath(id: string): string {
@@ -935,6 +994,12 @@ export class MemoryFiles implements Files {
         this.dirs.add(n);
       }
     }
+  }
+  async copy(from: string, to: string): Promise<void> {
+    if (await this.exists(to)) throw new Error(`${to} already exists`);
+    const text = this.data.get(from);
+    if (text === undefined) throw new Error(`${from} doesn't exist`);
+    this.data.set(to, text);
   }
   async conflicts(path: string): Promise<string[]> {
     return this.conflictData.get(path) ?? [];

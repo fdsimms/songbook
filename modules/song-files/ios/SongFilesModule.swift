@@ -175,6 +175,37 @@ public class SongFilesModule: Module {
       if let error = coordinationError ?? moveError { throw FileException("move \(from)", error) }
     }
 
+    /// Copies a file, leaving the original where it is (a plugin's settings into a saved sound, and from
+    /// it into another song). Fails when something is already at `to`. A file iCloud hasn't downloaded
+    /// is downloaded in full first, since copying a placeholder copies nothing.
+    ///
+    /// Unconfirmed without a device: that `coordinate(readingItemAt:writingItemAt:)` with `.forReplacing`
+    /// is the right pair for a copy inside iCloud Drive; it is the pairing Apple's docs show for one.
+    AsyncFunction("copy") { (from: String, to: String) throws in
+      let source = URL(fileURLWithPath: from)
+      let target = URL(fileURLWithPath: to)
+      guard !Self.exists(to) else { throw FileException("copy \(from)", CocoaError(.fileWriteFileExists)) }
+      try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+      if Self.inICloud(source) {
+        do {
+          try Self.downloadAll(source)
+        } catch {
+          throw FileException("download \(from)", error)
+        }
+      }
+      let coordinator = NSFileCoordinator(filePresenter: nil)
+      var coordinationError: NSError?
+      var copyError: Error?
+      coordinator.coordinate(readingItemAt: source, options: [], writingItemAt: target, options: .forReplacing, error: &coordinationError) { a, b in
+        do {
+          try FileManager.default.copyItem(at: a, to: b)
+        } catch {
+          copyError = error
+        }
+      }
+      if let error = coordinationError ?? copyError { throw FileException("copy \(from)", error) }
+    }
+
     /// Deletes a file or folder; nothing there is fine.
     AsyncFunction("remove") { (path: String) throws in
       guard Self.exists(path) else { return }
