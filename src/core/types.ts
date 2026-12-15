@@ -620,6 +620,8 @@ export interface Settings {
   trackPanel: TrackPanelView;
   /** Look up and play a cover's original on Apple Music. Off sends nothing to Apple (src/core/original.ts). */
   appleMusic: boolean;
+  /** The first-run walkthrough has been shown on this device (src/core/walkthrough.ts). Settings opens it again without changing this. */
+  walkthroughSeen: boolean;
 }
 
 /** A track's panel: the few controls most tracks need, or all of them. */
