@@ -66,10 +66,26 @@ export function LayerTransport({
   // A take playing on its own (from the Takes tab) has its own clock.
   const position = transport.playingTakeId ? transport.takePosition : transport.position;
   const bb = transport.playingTakeId ? null : barBeat(position, song.bpm, song.beatsPerBar);
-  // Buttons to move the playhead a beat or a bar along the grid: on Layers, with a tempo, while stopped.
+  // Buttons to move the playhead a beat or a bar along the grid: on Layers, with a tempo, while stopped or
+  // while the song plays (not round a loop, which a jump would let go), where it goes on from there.
   const steps = !compact && !!song.bpm;
-  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') =>
-    transport.setPosition(stepPlayhead(transport.position, song.bpm, song.beatsPerBar, direction, unit));
+  const jumps = songIsPlaying(transport) && !transport.looping;
+  const stepper = steps && (!running || jumps) ? (
+    <Stepper
+      compact
+      buttons={[
+        { title: '«', label: 'Playhead back a bar', onPress: () => stepBy(-1, 'bar') },
+        { title: '‹', label: 'Playhead back a beat', onPress: () => stepBy(-1, 'beat') },
+        { title: '›', label: 'Playhead forward a beat', onPress: () => stepBy(1, 'beat') },
+        { title: '»', label: 'Playhead forward a bar', onPress: () => stepBy(1, 'bar') },
+      ]}
+    />
+  ) : null;
+  function stepBy(direction: 1 | -1, unit: 'beat' | 'bar') {
+    const to = stepPlayhead(transport.position, song.bpm, song.beatsPerBar, direction, unit);
+    if (jumps) void transport.playSong(to);
+    else if (!running) transport.setPosition(to);
+  }
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(bottom, space.sm), gap: space.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
@@ -138,7 +154,16 @@ export function LayerTransport({
       {/* The meter while it plays and the "Records on" line while it's stopped take the same height, so the bar
           doesn't jump when playback starts or stops. */}
       <View style={{ minHeight: steps ? BAR_STATUS_STEPS : BAR_STATUS, justifyContent: 'center' }}>
-        {recording ? <Meter level={transport.level} tooLoud={transport.tooLoud} inputs={transport.inputMeters} /> : running ? <MixMeter /> : null}
+        {recording ? (
+          <Meter level={transport.level} tooLoud={transport.tooLoud} inputs={transport.inputMeters} />
+        ) : running ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            <View style={{ flex: 1 }}>
+              <MixMeter />
+            </View>
+            {stepper}
+          </View>
+        ) : null}
         <HearingReference song={song} transport={transport} />
         {!running ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
@@ -156,17 +181,7 @@ export function LayerTransport({
                 <Icon name="xmark" color={c.inkFaint} size={10} fallback="×" />
               </Pressable>
             ) : null}
-            {steps ? (
-              <Stepper
-                compact
-                buttons={[
-                  { title: '«', label: 'Playhead back a bar', onPress: () => stepBy(-1, 'bar') },
-                  { title: '‹', label: 'Playhead back a beat', onPress: () => stepBy(-1, 'beat') },
-                  { title: '›', label: 'Playhead forward a beat', onPress: () => stepBy(1, 'beat') },
-                  { title: '»', label: 'Playhead forward a bar', onPress: () => stepBy(1, 'bar') },
-                ]}
-              />
-            ) : null}
+            {stepper}
           </View>
         ) : null}
       </View>
