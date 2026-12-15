@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { SongAudio, type MetersEvent } from '../../modules/song-audio';
 import { tooLoud } from '../core/levels';
 import { nextMeter, SILENT_METER, squeezeOf, type MeterState } from '../core/meters';
+import { loudestOver, tallyOver, type OverTally } from '../core/overMix';
 
 /**
  * The Layers tab's meters, fed by the engine's `onMeters` while the transport runs. Held outside React
@@ -12,12 +13,14 @@ interface Meters {
   mix: MeterState;
   /** The mix hit full volume since playback started (latched until it stops). */
   mixWentOver: boolean;
+  /** How loud each track was in the reports where the mix was at the top, since playback started (src/core/overMix.ts). */
+  over: OverTally;
   /** dB each track's compressor is turning down, by track id, for tracks with compression on. */
   squeeze: Map<string, number>;
   running: boolean;
 }
 
-const BLANK: Meters = { tracks: new Map(), mix: SILENT_METER, mixWentOver: false, squeeze: new Map(), running: false };
+const BLANK: Meters = { tracks: new Map(), mix: SILENT_METER, mixWentOver: false, over: {}, squeeze: new Map(), running: false };
 let meters: Meters = BLANK;
 const listeners = new Set<() => void>();
 let subscription: { remove(): void } | null = null;
@@ -31,7 +34,8 @@ function receive(e: MetersEvent) {
     for (const [id, level] of Object.entries(e.levels)) tracks.set(id, nextMeter(tracks.get(id) ?? SILENT_METER, level, now));
     const mix = nextMeter(meters.mix, e.mix, now);
     const squeeze = new Map(Object.entries(e.squeeze ?? {}).map(([id, db]) => [id, squeezeOf(db)] as const));
-    meters = { tracks, mix, mixWentOver: meters.mixWentOver || tooLoud(e.mix), squeeze, running: true };
+    const over = tooLoud(e.mix) ? tallyOver(meters.over, e.levels) : meters.over;
+    meters = { tracks, mix, mixWentOver: meters.mixWentOver || tooLoud(e.mix), over, squeeze, running: true };
   }
   for (const l of listeners) l();
 }
@@ -59,14 +63,19 @@ export function useCompressionMeter(trackId: string): number | null {
   return useSyncExternalStore(subscribe, () => (meters.running ? (meters.squeeze.get(trackId) ?? 0) : null));
 }
 
-/** The mix's meter and whether it went over full volume, or null while nothing plays. */
-export function useMixMeter(): { meter: MeterState; wentOver: boolean } | null {
+/** The mix's meter, whether it went over full volume and which track was loudest when it did, or null while nothing plays. */
+export function useMixMeter(): MixMeterState | null {
   return useSyncExternalStore(subscribe, () => (meters.running ? mixSnapshot() : null));
 }
 
 // One object per state of `meters`, so useSyncExternalStore sees it unchanged between reports.
-let lastMix: { source: Meters; value: { meter: MeterState; wentOver: boolean } } | null = null;
+export interface MixMeterState {
+  meter: MeterState;
+  wentOver: boolean;
+  loudestId: string | null;
+}
+let lastMix: { source: Meters; value: MixMeterState } | null = null;
 function mixSnapshot() {
-  if (lastMix?.source !== meters) lastMix = { source: meters, value: { meter: meters.mix, wentOver: meters.mixWentOver } };
+  if (lastMix?.source !== meters) lastMix = { source: meters, value: { meter: meters.mix, wentOver: meters.mixWentOver, loudestId: loudestOver(meters.over) } };
   return lastMix.value;
 }

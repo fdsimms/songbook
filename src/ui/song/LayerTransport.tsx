@@ -7,7 +7,8 @@ import { Icon, IconButton, Stepper } from '../kit';
 import { radius, size, space, tabular, useColors, useSongLayout, weight } from '../theme';
 import { ABButton } from './ComparePanel';
 import { useMixMeter } from '../../state/meters';
-import { MeterBar } from './LayerMeters';
+import type { Change } from '../../state/useSong';
+import { MeterBar, OverNotice } from './LayerMeters';
 import { Scrubber } from './Scrubber';
 import { Meter } from './TakesPane';
 
@@ -111,6 +112,7 @@ export function LayerTransport({
   onMetronome,
   onRecord,
   compact,
+  change,
 }: {
   song: Song;
   transport: Transport;
@@ -124,6 +126,8 @@ export function LayerTransport({
   onRecord: () => void;
   /** Leaves out the scrubber, for the Lyrics tab. */
   compact?: boolean;
+  /** What the notice under the buttons changes in the song when the mix goes over full volume. */
+  change: Change;
 }) {
   const c = useColors();
   const running = transport.mode !== 'stopped';
@@ -218,11 +222,7 @@ export function LayerTransport({
         />
       </View>
       {oneRow ? null : scrubLine}
-      {mixLevel?.wentOver ? (
-        <Text accessibilityLiveRegion="polite" style={{ color: c.record, fontSize: size.small, fontWeight: weight.medium }}>
-          The mix went over full volume. Turn some tracks down.
-        </Text>
-      ) : null}
+      {mixLevel?.wentOver ? <OverNotice song={song} change={change} loudestId={mixLevel.loudestId} /> : null}
     </View>
   );
 }

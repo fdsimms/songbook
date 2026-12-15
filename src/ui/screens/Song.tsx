@@ -347,7 +347,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
             <View style={{ flex: 1, minWidth: 0 }}>{recordingSide(side)}</View>
           </View>
           <View style={{ paddingBottom: insets.bottom, backgroundColor: c.surface }}>
-            <DeskStatus song={song} transport={transport} view={side} armedName={armedTrack ? armedTrack.name : 'a new track'} loop={loop}
+            <DeskStatus song={song} change={change} transport={transport} view={side} armedName={armedTrack ? armedTrack.name : 'a new track'} loop={loop}
               onEndLoop={() => {
                 setLoopId(null);
                 setLoopingMix(false);
@@ -400,6 +400,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
           <LayerTransport
             compact
             song={song}
+            change={change}
             transport={transport}
             bottom={insets.bottom}
             armedName={armedTrack ? armedTrack.name : 'a new track'}
