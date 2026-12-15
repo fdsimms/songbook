@@ -1736,7 +1736,7 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
       {scopeSwitch}
       {track ? <Body soft>{`${take.name}, selected on this track. Changes here affect only this clip.`}</Body> : null}
       <PassPicker song={song} clip={clip} change={change} disabled={disabled} />
-      <ClipVolume clip={clip} set={set} disabled={disabled} />
+      <ClipVolume clip={clip} set={set} />
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         <Button title="Move to playhead" icon="arrow.right.to.line" small disabled={disabled} onPress={() => set({ ...clip, start: Math.max(0, position) })} style={{ flex: 1 }} />
       </View>
