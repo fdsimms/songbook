@@ -323,12 +323,14 @@ export function demoAlbum(now: Date, songIds: string[]): Album {
   };
 }
 
-/** The microphones Settings lists in the web preview, which has none of its own: one whose level can be set. */
+/** The microphones Settings lists in the web preview, which has none of its own: one whose level can be set, and interfaces with two and four inputs. */
 export function demoInputs(): InputInfo[] {
   return [
-    { uid: 'Built-In Microphone', name: 'iPhone Microphone', kind: 'builtIn', stereo: true, current: true, gainSettable: false, gain: null },
-    { uid: 'Wired Microphone', name: 'Headset Microphone', kind: 'headset', stereo: false, current: false, gainSettable: false, gain: null },
-    { uid: 'USB-Scarlett', name: 'Scarlett Solo USB', kind: 'usb', stereo: false, current: false, gainSettable: true, gain: 0.6 },
+    { uid: 'Built-In Microphone', name: 'iPhone Microphone', kind: 'builtIn', stereo: true, current: true, gainSettable: false, gain: null, channels: 0 },
+    { uid: 'Wired Microphone', name: 'Headset Microphone', kind: 'headset', stereo: false, current: false, gainSettable: false, gain: null, channels: 0 },
+    { uid: 'USB-Scarlett', name: 'Scarlett Solo USB', kind: 'usb', stereo: false, current: false, gainSettable: true, gain: 0.6, channels: 2 },
+    // An interface with four inputs, so the setup for several inputs at once shows in the web preview.
+    { uid: 'USB-Interface-4', name: 'USB Audio Interface', kind: 'usb', stereo: false, current: false, gainSettable: false, gain: null, channels: 4 },
   ];
 }
 

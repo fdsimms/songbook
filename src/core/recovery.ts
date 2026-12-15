@@ -6,7 +6,14 @@
  * small note beside it (`take-<id>.json`) saying where the recording was headed. On the next launch
  * `Library.rescueRecordings` reads what is left with the functions here and puts each recording in
  * that song's folder, where `Library.strayRecordings` offers it back, or in the rummage bin.
+ *
+ * A recording of several inputs of an interface is one file per input, `take-<id>-ch3.caf` for input 3
+ * and `take-<id>-ch1-2.caf` for a stereo pair (`inputFileSuffix`), with the one note beside them named
+ * `take-<id>.json`. They are one recording that went one place: every file goes where the note says,
+ * and each comes back as a take of its own, named for its input (`recoveredTakeName`).
  */
+
+import { groupLabel } from './recordingInput';
 
 /** A recording the engine was writing, as it is named in the temporary folder (the .caf, or the .m4a it was converted to). */
 const LEFT_RECORDING = /^(take-[\w-]+)\.(m4a|caf)$/i;
@@ -21,9 +28,26 @@ export interface RecordingNote {
   startedAt: string;
 }
 
-/** The note kept beside the temporary file at `audioPath` (any directory), named after it. */
+/** What an input's file's name ends with before its extension: `-ch3`, or `-ch1-2` for a stereo pair (inputs counted from 1). */
+const INPUT_SUFFIX = /-ch(\d+)(?:-(\d+))?$/i;
+
+/** The ending the engine gives the file of the inputs `channels` (counted from 0), e.g. `-ch3`; nothing for a recording of the one input the phone gave. */
+export function inputFileSuffix(channels: readonly number[]): string {
+  return channels.length === 0 ? '' : `-ch${channels.map((c) => c + 1).join('-')}`;
+}
+
+/** The inputs (counted from 0) a recording's file name says it holds, none for a plain one. */
+export function inputsOfFile(name: string): number[] {
+  const m = INPUT_SUFFIX.exec(name.replace(/\.\w+$/, ''));
+  return m ? [Number(m[1]) - 1, ...(m[2] ? [Number(m[2]) - 1] : [])] : [];
+}
+
+/** The recording a file belongs to, as `take-<id>`: the same for all the files of several inputs. */
+const recordingOf = (stem: string) => stem.replace(INPUT_SUFFIX, '');
+
+/** The note kept beside the temporary file at `audioPath` (any directory), named after the recording, not the input. */
 export function noteFileOf(audioPath: string): string {
-  return audioPath.replace(/\.\w+$/, '.json');
+  return audioPath.replace(/\.\w+$/, '').replace(INPUT_SUFFIX, '') + '.json';
 }
 
 export function serializeNote(target: RecordingTarget, now: Date): string {
@@ -51,15 +75,18 @@ export interface LeftRecording {
   audio: string;
   /** Files of the same recording to delete: an .m4a the conversion was still writing when the .caf is there to start again from. */
   superseded: string[];
-  /** The note's file name when there is one. */
+  /** The note's file name when there is one: the same for every file of one recording of several inputs. */
   note: string | null;
+  /** The recording it is a file of, `take-<id>`: files with the same one are put in the same place. */
+  recording: string;
 }
 
 /**
  * The recordings in a temporary folder worth keeping, one per `take-<id>`, and the notes with no
  * recording beside them. Only the engine's own recordings count, never a cut, a mix or a synth file.
  * With both a .caf and an .m4a of one recording the .caf is kept: it is the whole of what was heard,
- * and the .m4a is a conversion that may have been cut off.
+ * and the .m4a is a conversion that may have been cut off. A recording of several inputs is one entry
+ * per file, each with its recording's note, and that note is a stray only when none of its files is there.
  */
 export function leftRecordings(names: readonly string[]): { recordings: LeftRecording[]; strayNotes: string[] } {
   const byStem = new Map<string, { caf?: string; m4a?: string }>();
@@ -75,9 +102,10 @@ export function leftRecordings(names: readonly string[]): { recordings: LeftReco
   const recordings: LeftRecording[] = [];
   for (const [stem, e] of byStem) {
     const audio = e.caf ?? e.m4a!;
-    const note = notes.has(`${stem}.json`) ? `${stem}.json` : null;
-    recordings.push({ audio, superseded: e.caf && e.m4a ? [e.m4a] : [], note });
-    notes.delete(`${stem}.json`);
+    const recording = recordingOf(stem);
+    const note = names.includes(`${recording}.json`) ? `${recording}.json` : null;
+    recordings.push({ audio, superseded: e.caf && e.m4a ? [e.m4a] : [], note, recording });
+    notes.delete(`${recording}.json`);
   }
   return { recordings, strayNotes: [...notes] };
 }
@@ -88,8 +116,14 @@ export function whereLeft(note: RecordingNote | null, songExists: boolean): Reco
 }
 
 /** The file a recovered recording gets in a song's audio folder, so `strayOffer` can say where it came from. */
-export function recoveredFile(id: string, extension: string): string {
-  return `audio/recovered-${id}.${extension.replace(/^\./, '') || 'm4a'}`;
+export function recoveredFile(id: string, extension: string, channels: readonly number[] = []): string {
+  return `audio/recovered-${id}${inputFileSuffix(channels)}.${extension.replace(/^\./, '') || 'm4a'}`;
+}
+
+/** The name a recovered file's take is given: "Recovered take", and the input it was when the recording had several. */
+export function recoveredTakeName(file: string): string {
+  const channels = inputsOfFile(file);
+  return channels.length === 0 ? 'Recovered take' : `Recovered take, ${groupLabel(channels)}`;
 }
 
 const isRecovered = (file: string) => /^audio\/recovered-/.test(file);

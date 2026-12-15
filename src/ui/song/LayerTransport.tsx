@@ -138,7 +138,7 @@ export function LayerTransport({
       {/* The meter while it plays and the "Records on" line while it's stopped take the same height, so the bar
           doesn't jump when playback starts or stops. */}
       <View style={{ minHeight: steps ? BAR_STATUS_STEPS : BAR_STATUS, justifyContent: 'center' }}>
-        {recording ? <Meter level={transport.level} tooLoud={transport.tooLoud} /> : running ? <MixMeter /> : null}
+        {recording ? <Meter level={transport.level} tooLoud={transport.tooLoud} inputs={transport.inputMeters} /> : running ? <MixMeter /> : null}
         <HearingReference song={song} transport={transport} />
         {!running ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>

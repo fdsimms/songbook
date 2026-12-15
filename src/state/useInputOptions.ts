@@ -8,8 +8,8 @@ import type { Settings } from '../core/types';
  * loaded). It applies them the next time the transport or the tuner starts.
  */
 export function useInputOptions(settings: Settings) {
-  const { input, stereo, rawInput, inputGains } = settings;
+  const { input, stereo, rawInput, inputGains, armedInputs } = settings;
   useEffect(() => {
-    void SongAudio?.setInputOptions(nativeInputOptions({ input, stereo, rawInput, inputGains })).catch(() => {});
-  }, [input, stereo, rawInput, inputGains]);
+    void SongAudio?.setInputOptions(nativeInputOptions({ input, stereo, rawInput, inputGains, armedInputs })).catch(() => {});
+  }, [input, stereo, rawInput, inputGains, armedInputs]);
 }
