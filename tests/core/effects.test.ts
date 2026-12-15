@@ -5,6 +5,8 @@ import {
   autoMakeup,
   compressionReadout,
   repeatsReadout,
+  strengthReadout,
+  toneReadout,
   compressionMakeup,
   compressionSummary,
   compressionThreshold,
@@ -109,6 +111,8 @@ describe('reverb', () => {
     expect(reverbLengthLabel(2.4)).toBe('2.4 s');
     expect(reverbWaitLabel(0.02)).toBe('20 ms');
     expect([0, 0.5, 1].map(reverbToneLabel)).toEqual(['Darker', 'Natural', 'Brighter']);
+    expect([0, 0.5, 1].map(toneReadout)).toEqual(['Darker, 0%', 'Natural, 50%', 'Brighter, 100%']);
+    expect([0.1, 0.5, 0.9].map(strengthReadout)).toEqual(['Gentle, 10%', 'Medium, 50%', 'Strong, 90%']);
   });
 });
 

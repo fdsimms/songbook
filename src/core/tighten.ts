@@ -42,6 +42,11 @@ export function strengthName(strength: number): 'Light' | 'Medium' | 'Full' {
   return strength < 0.45 ? 'Light' : strength < STRENGTH_MOST ? 'Medium' : 'Full';
 }
 
+/** What the Strength slider says beside it: the name, then the share of the way to the grid. */
+export function strengthReadout(strength: number): string {
+  return `${strengthName(strength)}, ${Math.round(strength * 100)}%`;
+}
+
 /** Whether a grid can swing: eighth and sixteenth notes can, a beat and a triplet can't. */
 export function swingApplies(beats: number): boolean {
   return beats === 0.5 || beats === 0.25;

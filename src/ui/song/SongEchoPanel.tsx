@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { editSong, editTrack } from '../../core/song';
 import { beatUnitOf } from '../../core/timeSignature';
-import { ECHO_BEATS, echoTimeLabel, reverbToneLabel } from '../../core/effects';
+import { ECHO_BEATS, echoTimeLabel, repeatsReadout, toneReadout } from '../../core/effects';
 import { DEFAULT_SONG_ECHO, echoSendOf, songEchoOf, songEchoSummary } from '../../core/songEcho';
 import { lineIsOn, sendLabel } from '../../core/lines';
 import type { Song, SongEcho } from '../../core/types';
@@ -76,8 +76,8 @@ export function SongEchoPanel({ song, change, onDone }: { song: Song; change: Ch
           onChange={(v) => set({ beats: Number(v) })}
         />
       </View>
-      <Level label="Repeats" value={echo.repeats} shown={(v) => (v < 0.15 ? 'One' : v < 0.5 ? 'A few' : 'Many')} resetTo={DEFAULT_SONG_ECHO.repeats} onDone={(repeats) => set({ repeats })} />
-      <Level label="Tone" value={echo.tone} shown={reverbToneLabel} resetTo={DEFAULT_SONG_ECHO.tone} onDone={(tone) => set({ tone })} />
+      <Level label="Repeats" value={echo.repeats} shown={repeatsReadout} resetTo={DEFAULT_SONG_ECHO.repeats} onDone={(repeats) => set({ repeats })} />
+      <Level label="Tone" value={echo.tone} shown={toneReadout} resetTo={DEFAULT_SONG_ECHO.tone} onDone={(tone) => set({ tone })} />
       <View style={{ gap: space.md }}>
         <Label>How much of each track</Label>
         {tracks.map((t) => (
