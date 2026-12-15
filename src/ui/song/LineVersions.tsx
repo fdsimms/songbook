@@ -85,6 +85,7 @@ export function LineVersions({ song, lineIndex, change, onDone }: { song: Song; 
   const [rhymeWith, setRhymeWith] = useState(() => rhymeTarget(song.lyrics, lineIndex));
   const rhymes = useMemo(() => (rhymeWith.trim() ? rhymesFor(rhymeWith.trim()) : null), [rhymeWith]);
   const words = rhymes ? rhymes.perfect.slice(0, 24) : [];
+  const nearWords = rhymes ? rhymes.near.slice(0, 24) : [];
   const add = () => {
     change((s) => addAlternate(s, raw, draft, new Date()), { now: true });
     setDraft('');
@@ -113,28 +114,38 @@ export function LineVersions({ song, lineIndex, change, onDone }: { song: Song; 
       )}
       <View style={{ gap: space.sm }}>
         <Field label="Try a rhyme for" value={rhymeWith} onChangeText={setRhymeWith} autoCapitalize="none" autoCorrect={false} placeholder="e.g. tonight" />
-        {words.length > 0 ? (
+        {words.length > 0 || nearWords.length > 0 ? (
           <>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
-              {words.map((w) => {
-                const added = hasEndingVersion(song, raw, w);
-                return (
-                  <Pressable
-                    key={w}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: added }}
-                    accessibilityLabel={added ? `${w}. Remove the version ending in ${w}.` : `${w}. Add a version ending in ${w}.`}
-                    onPress={() => {
-                      tap();
-                      change((s) => toggleEndingVersion(s, raw, w, new Date()), { now: true });
-                    }}
-                    style={{ paddingHorizontal: space.sm + 2, paddingVertical: space.xs, borderRadius: radius.pill, backgroundColor: added ? c.accentSoft : c.fill }}
-                  >
-                    <Text style={{ color: added ? c.accent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{added ? `${w} ✓` : w}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            {[
+              { title: 'Rhymes', list: words },
+              { title: 'Near rhymes', list: nearWords },
+            ].map(({ title, list }) =>
+              list.length === 0 ? null : (
+                <View key={title} style={{ gap: space.xs }}>
+                  <Label>{title}</Label>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+                    {list.map((w) => {
+                      const added = hasEndingVersion(song, raw, w);
+                      return (
+                        <Pressable
+                          key={w}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: added }}
+                          accessibilityLabel={added ? `${w}. Remove the version ending in ${w}.` : `${w}. Add a version ending in ${w}.`}
+                          onPress={() => {
+                            tap();
+                            change((s) => toggleEndingVersion(s, raw, w, new Date()), { now: true });
+                          }}
+                          style={{ paddingHorizontal: space.sm + 2, paddingVertical: space.xs, borderRadius: radius.pill, backgroundColor: added ? c.accentSoft : c.fill }}
+                        >
+                          <Text style={{ color: added ? c.accent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{added ? `${w} ✓` : w}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ),
+            )}
             <Body soft>Tap a word to add a version of this line that ends with it.</Body>
           </>
         ) : rhymeWith.trim() ? (
