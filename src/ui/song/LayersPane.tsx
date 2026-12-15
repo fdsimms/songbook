@@ -90,7 +90,7 @@ type Selection =
 const HEADER_W = 168;
 /** The same column in narrow mode (`Settings.trackWidth`): the color bar, a short name, mute, solo and record. */
 const NARROW_HEADER_W = 88;
-const ROW_H = 72;
+const ROW_H = 80;
 const RULER_H = 28;
 const MIN_PPS = 4;
 const MAX_PPS = 200;
@@ -738,7 +738,7 @@ export function LayersPane({
                   onEdit={(changes) => change((s) => editTrack(s, track.id, changes, new Date()))}
                 />
                 {lanesOpen === track.id && lanesOf(song, track).length > 1 ? <LaneHeaders song={song} track={track} color={colorOf(track, index)} transport={transport} /> : null}
-                {showsNotes(track) ? <NotesLaneHeader /> : null}
+                {showsNotes(track) ? <NotesLaneHeader color={colorOf(track, index)} /> : null}
                 </React.Fragment>
               ) : (
                 <NewTrackHeader key="new" armed={armed === 'new'} disabled={recording} onArm={() => setArmed('new')} />
@@ -1097,7 +1097,9 @@ function TrackHeader({
             />
           )}
         </View>
-        <TrackPan track={track} selected={selected} edit={onEdit} />
+        <View style={{ marginTop: 4, marginBottom: 2 }}>
+          <TrackPan track={track} selected={selected} edit={onEdit} />
+        </View>
       </View>
       {/* The track's volume, with how loud it plays filling the groove. */}
       <View style={{ justifyContent: 'center', paddingRight: space.sm }}>
