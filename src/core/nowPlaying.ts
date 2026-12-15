@@ -12,7 +12,8 @@ import type { Section } from './types';
  * What the transport is playing: the whole arrangement (round and round a section, with `loop`), one
  * take, or the metronome on its own (`until` is when its clicks run out).
  */
-export type Playing = { kind: 'song'; loop: Section | null } | { kind: 'take'; takeId: string; until: number } | { kind: 'click'; until: number };
+/** A song's `alone` is the one track heard while it plays (the Notes editor's note loop, `aloneTracks`). */
+export type Playing = { kind: 'song'; loop: Section | null; alone?: string | null } | { kind: 'take'; takeId: string; until: number } | { kind: 'click'; until: number };
 
 /** How far Back 15 and Forward 15 jump, in seconds. */
 export const SKIP_SECONDS = 15;
@@ -32,6 +33,14 @@ export function playbackOver(what: Playing, runTime: number, songLength: number)
 export function placeOf(what: Playing, runTime: number): number {
   if (what.kind === 'song' && what.loop) return loopTime(runTime, what.loop).time;
   return Math.max(0, runTime);
+}
+
+/**
+ * Where the lock screen's Play starts from once `what` has played to its end: the top of the song or
+ * take, or the start of the section a loop was playing.
+ */
+export function restartAt(what: Playing): number {
+  return what.kind === 'song' && what.loop ? what.loop.start : 0;
 }
 
 /**

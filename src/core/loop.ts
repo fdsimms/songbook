@@ -92,6 +92,15 @@ export function mixLoop(song: Song): Section | null {
   return end > 0 ? { id: MIX_LOOP_ID, name: 'the mix', start: 0, end } : null;
 }
 
+/**
+ * What Play and Record go round on the Tracks tab: the whole mix while Loop is on, otherwise the section
+ * chosen to loop (null once it's deleted). The pane and a roomy window's toolbar and status bar both ask here.
+ */
+export function chosenLoop(song: Song, sectionId: string | null, wholeMix: boolean): Section | null {
+  if (wholeMix) return mixLoop(song);
+  return song.sections.find((s) => s.id === sectionId) ?? null;
+}
+
 // ==== The unrolled loop ====
 
 export interface Loop {
@@ -111,6 +120,13 @@ export function loopPasses(loop: Loop): number {
   const length = loopLength(loop);
   if (length <= 0) return 0;
   return Math.max(2, Math.min(200, Math.ceil(LOOP_RUN_LIMIT / length)));
+}
+
+/** The run time of the first pass to start at or after run time `t`: the loop's start before it begins. */
+export function nextPassStart(t: number, loop: Loop): number {
+  const length = loopLength(loop);
+  if (t <= loop.start || length <= 0) return loop.start;
+  return loop.start + Math.ceil((t - loop.start) / length - 1e-9) * length;
 }
 
 /** Where run time `t` is on the song's timeline, and which pass it's in (from 1; 0 before the loop). */

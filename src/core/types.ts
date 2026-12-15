@@ -538,6 +538,8 @@ export interface Song {
   rhymeOverrides?: RhymeOverride[];
   /** The font this song's lyrics are in, picked in Song details (src/core/appearance.ts). Absent follows the lyrics font in Settings. */
   lyricsFont?: FontId;
+  /** Seconds of the song a note's loop in the Notes editor plays on each side of the note (src/core/notes.ts `NOTE_LOOP_SIDES`). Absent is just the note. */
+  noteLoop?: number;
   /** The color picked in Song details (src/core/songColor.ts). Absent is the one the song's id gives. */
   color?: SongColorKey;
   /** Takes deleted in the last 30 days, newest last (src/core/trash.ts). Absent is none. */
@@ -657,6 +659,10 @@ export interface Settings {
   snapToGrid: boolean;
   /** Layers' track controls: narrow (the name, mute and solo) gives the timeline more room. null until chosen, then the window's default applies (`narrowTracks`, src/core/layout.ts). */
   trackWidth: 'narrow' | 'wide' | null;
+  /** In a roomy window (an iPad, a Mac window), the lyrics shown in a sidebar beside Takes and Tracks (src/core/layout.ts). */
+  deskLyrics: boolean;
+  /** In a roomy window, the inspector shown at the right of Tracks and Takes, holding the selected track's, clip's or section's panel, or the open take's details. */
+  deskInspector: boolean;
   /** How loud the metronome and count-in click, 0 to 1. */
   clickVolume: number;
   /** Hear the microphone in headphones while recording (wired ones only, `shouldMonitor`). */

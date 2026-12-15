@@ -9,6 +9,9 @@ import {
   loopPasses,
   loopSegments,
   loopTime,
+  nextPassStart,
+  chosenLoop,
+  MIX_LOOP_ID,
   mixLoop,
   moveSection,
   moveSectionEdge,
@@ -291,6 +294,22 @@ describe('withFades', () => {
 });
 
 
+describe('nextPassStart', () => {
+  const loop = { start: 10, end: 12 };
+  it('is the loop start before the loop begins', () => {
+    expect(nextPassStart(4, loop)).toBe(10);
+    expect(nextPassStart(10, loop)).toBe(10);
+  });
+  it('is the start of the next pass on the unrolled run, or this one exactly on it', () => {
+    expect(nextPassStart(10.5, loop)).toBe(12);
+    expect(nextPassStart(12, loop)).toBe(12);
+    expect(nextPassStart(13.9, loop)).toBe(14);
+  });
+  it('is the loop start for a loop with no length', () => {
+    expect(nextPassStart(20, { start: 5, end: 5 })).toBe(5);
+  });
+});
+
 describe('mixLoop', () => {
   it('goes round from the start to where the last clip ends', () => {
     const s = newSong('T', NOW);
@@ -301,6 +320,26 @@ describe('mixLoop', () => {
 
   it('is nothing while the song has no clips', () => {
     expect(mixLoop(newSong('T', NOW))).toBeNull();
+  });
+});
+
+describe('chosenLoop', () => {
+  const s = newSong('T', NOW);
+  const clip: Clip = { id: 'c', takeId: 't', start: 0, offset: 0, length: 12 };
+  const section = { id: 'v', name: 'Verse', start: 2, end: 6 };
+  const song = { ...s, sections: [section], tracks: [{ ...newTrackFor(s), clips: [clip] }] };
+
+  it('is the whole mix while Loop is on, whatever section was chosen', () => {
+    expect(chosenLoop(song, 'v', true)).toMatchObject({ id: MIX_LOOP_ID, start: 0, end: 12 });
+  });
+
+  it('is the chosen section otherwise', () => {
+    expect(chosenLoop(song, 'v', false)).toEqual(section);
+  });
+
+  it('is nothing with no section chosen, or one since deleted', () => {
+    expect(chosenLoop(song, null, false)).toBeNull();
+    expect(chosenLoop(song, 'gone', false)).toBeNull();
   });
 });
 

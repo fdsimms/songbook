@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carriesOn, nowPlayingInfo, nowPlayingStatus, placeOf, playbackOver, seekTarget, SKIP_SECONDS, type Playing } from '../../src/core/nowPlaying';
+import { carriesOn, nowPlayingInfo, nowPlayingStatus, placeOf, playbackOver, restartAt, seekTarget, SKIP_SECONDS, type Playing } from '../../src/core/nowPlaying';
 import { loopLength, loopPasses } from '../../src/core/loop';
 import type { Section } from '../../src/core/types';
 
@@ -91,5 +91,13 @@ describe('nowPlayingStatus', () => {
   it('says how far in it is, playing or paused', () => {
     expect(nowPlayingStatus(true, 83.4)).toBe('Playing 1:23');
     expect(nowPlayingStatus(false, 83.4)).toBe('Paused at 1:23');
+  });
+});
+
+describe('restartAt', () => {
+  it('starts a song or a take over from the top, and a loop from the start of its section', () => {
+    expect(restartAt(song)).toBe(0);
+    expect(restartAt(take)).toBe(0);
+    expect(restartAt(looping)).toBe(10);
   });
 });

@@ -51,6 +51,8 @@ export function demoSong(now: Date): Song {
     color: 'ember',
     // A font picked in Song details; other songs follow the lyrics font in Settings.
     lyricsFont: 'caveat',
+    // A note's loop in the Notes editor plays half a second of the song on each side of it.
+    noteLoop: 0.5,
     key: 'G',
     bpm: 92,
     capo: 2,

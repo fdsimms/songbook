@@ -1,0 +1,143 @@
+import { HISS_LABELS, cleanActive } from '../../src/core/clean';
+import { duckOf } from '../../src/core/duck';
+import { heardOrder } from '../../src/core/effectOrder';
+import {
+  ATTACK_LABEL,
+  DISTORTION_LABEL,
+  REVERB_LABEL,
+  RELEASE_LABEL,
+  echoTimeLabel,
+  effectsOf,
+  filterFrequency,
+  frequencyLabel,
+  gateLabel,
+  reverbLengthLabel,
+  reverbToneLabel,
+  reverbWaitLabel,
+  sweepLabel,
+} from '../../src/core/effects';
+import { bandName, boostLabel, pitchLabel, widthLabel } from '../../src/core/eq';
+import { groupOf, layerRows, membersOf } from '../../src/core/groups';
+import { LINE_NAME, lineIsOn, lineKindsOf, panLabel, sendLabel } from '../../src/core/lines';
+import { currentMixVersion, mixChanged, mixVersionsOf } from '../../src/core/mixVersions';
+import { pluginsOf } from '../../src/core/plugins';
+import { songEchoOf, songEchoUsed } from '../../src/core/songEcho';
+import { songReverbOf, songReverbUsed } from '../../src/core/songReverb';
+import { beatUnitOf, signatureLabel } from '../../src/core/timeSignature';
+import { AMOUNT_LABELS, SPEED_LABELS, STRENGTH_LABELS, scaleName } from '../../src/core/tune';
+import type { Eq, Song, Track, TrackEffects } from '../../src/core/types';
+import { dbChangeLabel, trackGain, volumeLabel } from '../../src/core/volume';
+import { widthName } from '../../src/core/width';
+
+/**
+ * A song's mix described the way its screens show it ("−3.0 dB", "30% left", "Hall"), for an agent
+ * teaching someone to mix: it reads what is set and explains it, and the person makes every change on
+ * the phone. Read only, and built from the same label functions the screens call, so the words match
+ * what the person sees. Effects that are off are left out (they keep their settings, which the app
+ * brings back when one is turned on again).
+ */
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+function eqOf(eq: Eq) {
+  return {
+    lowCut: eq.lowCut ? 'On' : 'Off',
+    // A bell is named by its pitch; a shelf is Bass or Treble, so its pitch is given beside it. Flat bands do nothing and are left out.
+    bands: eq.bands.filter((b) => Math.round(b.db) !== 0).map((b) => ({ band: bandName(b), boost: boostLabel(b.db), ...(b.kind === 'bell' ? { width: widthLabel(b.width) } : { from: pitchLabel(b.at) }) })),
+  };
+}
+
+/** One effect's settings in the screens' words. */
+function effectSettings(song: Song, e: TrackEffects, effect: keyof TrackEffects): Record<string, unknown> {
+  switch (effect) {
+    case 'reverb':
+      return { amount: pct(e.reverb.amount), space: REVERB_LABEL[e.reverb.kind], length: reverbLengthLabel(e.reverb.length), wait: reverbWaitLabel(e.reverb.wait), tone: reverbToneLabel(e.reverb.tone) };
+    case 'echo':
+      return { amount: pct(e.echo.amount), time: echoTimeLabel(e.echo.beats, song.bpm, beatUnitOf(song)), repeats: pct(e.echo.repeats) };
+    case 'eq':
+      return eqOf(e.eq);
+    case 'compression':
+      return { amount: pct(e.compression.amount), attack: ATTACK_LABEL[e.compression.attack], release: RELEASE_LABEL[e.compression.release] };
+    case 'deEsser':
+      return { amount: pct(e.deEsser.amount), listensAt: pitchLabel(e.deEsser.at) };
+    case 'gate':
+      return { closesBelow: gateLabel(e.gate.below) };
+    case 'distortion':
+      return { kind: DISTORTION_LABEL[e.distortion.kind], amount: pct(e.distortion.amount) };
+    case 'saturation':
+      return { amount: pct(e.saturation.amount) };
+    case 'filter':
+      return {
+        brightness: frequencyLabel(filterFrequency(e.filter.brightness)),
+        resonance: pct(e.filter.resonance),
+        sweep: e.filter.sweep > 0 ? sweepLabel(e.filter.sweep, song.bpm, song.beatsPerBar) : 'Off',
+      };
+    case 'width':
+      return { width: widthName(e.width.amount) };
+  }
+}
+
+function kindOf(t: Track): string {
+  if (t.isGroup) return 'group';
+  if (t.reference) return 'reference';
+  if (t.drums) return 'drums';
+  if (t.notes) return 'notes';
+  return 'recordings';
+}
+
+function trackOf(song: Song, t: Track) {
+  const tracks = song.tracks;
+  const effects = effectsOf(t);
+  const group = groupOf(tracks, t);
+  const duck = duckOf(t, tracks);
+  const lines = lineKindsOf(t).filter((k) => lineIsOn(t, k));
+  return {
+    id: t.id,
+    name: t.name,
+    kind: kindOf(t),
+    ...(t.isGroup ? { tracksInGroup: membersOf(tracks, t.id).map((m) => m.name) } : { clips: t.clips.length }),
+    ...(group ? { playsThroughGroup: group.name } : {}),
+    volume: volumeLabel(t.volume),
+    leftAndRight: panLabel(t.pan),
+    ...(t.muted ? { muted: true } : {}),
+    ...(t.solo ? { solo: true } : {}),
+    // Silent because it, its group or another track's solo says so, though its own volume is up.
+    ...(t.volume > 0 && trackGain(t, tracks) === 0 ? { heard: false } : {}),
+    ...(t.reference ? {} : { reverbSend: sendLabel(t.songReverbSend ?? 0), echoSend: sendLabel(t.songEchoSend ?? 0) }),
+    // On, in the order they play, as the Order list shows them.
+    effects: heardOrder(t).map((s) => (s.kind === 'plugin' ? { name: s.name, plugin: pluginsOf(t).find((p) => p.id === s.pluginId)?.maker ?? '' } : { name: s.name, ...effectSettings(song, effects, s.effect) })),
+    ...(lines.length > 0 ? { linesOverTheSong: lines.map((k) => LINE_NAME[k]) } : {}),
+    ...(duck ? { turnedDownUnder: { track: tracks.find((x) => x.id === duck.under)?.name ?? '', by: dbChangeLabel(-duck.db) } } : {}),
+    ...(cleanActive(t) && t.clean ? { cleanUp: { hiss: HISS_LABELS[t.clean.hiss] ?? 'Off', hum: t.clean.hum ? `${t.clean.hum} Hz` : 'Off' } } : {}),
+    ...(t.tune?.on ? { pitchCorrection: { scale: scaleName(t.tune.tonic, t.tune.scale), ...(t.tune.detailed ? { speed: SPEED_LABELS[t.tune.speed], amount: AMOUNT_LABELS[t.tune.amount] } : { strength: STRENGTH_LABELS[t.tune.strength] }) } } : {}),
+  };
+}
+
+export function describeMix(song: Song) {
+  const reverb = songReverbOf(song);
+  const echo = songEchoOf(song);
+  const whole = song.wholeMix;
+  const versions = mixVersionsOf(song);
+  const current = currentMixVersion(song);
+  return {
+    id: song.id,
+    title: song.title,
+    tempo: song.bpm ?? undefined,
+    timeSignature: signatureLabel(song),
+    // In the order the Tracks tab lists them: a group with its tracks right under it.
+    tracks: layerRows(song.tracks).map((t) => trackOf(song, t)),
+    songReverb: songReverbUsed(song)
+      ? { space: REVERB_LABEL[reverb.kind], length: reverbLengthLabel(reverb.length), wait: reverbWaitLabel(reverb.wait), tone: reverbToneLabel(reverb.tone) }
+      : 'No tracks sent to it',
+    songEcho: songEchoUsed(song) ? { time: echoTimeLabel(echo.beats, song.bpm, beatUnitOf(song)), repeats: pct(echo.repeats), tone: reverbToneLabel(echo.tone) } : 'No tracks sent to it',
+    wholeMix: {
+      ...(whole?.eq.on ? { eq: eqOf(whole.eq) } : {}),
+      ...(whole?.saturation.on ? { saturation: { amount: pct(whole.saturation.amount) } } : {}),
+      ...(whole?.glue.on ? { glue: { amount: pct(whole.glue.amount) } } : {}),
+      ...(whole?.width.on ? { width: widthName(whole.width.amount) } : {}),
+    },
+    ...(versions.length > 0
+      ? { mixVersions: { names: versions.map((v) => v.name), current: current?.name ?? null, ...(current ? { changedSinceSaved: mixChanged(song, current) } : {}) } }
+      : {}),
+  };
+}
