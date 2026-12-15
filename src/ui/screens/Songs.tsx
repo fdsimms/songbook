@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { failureText } from '../../core/failure';
+import { lyricPreview } from '../../core/song';
 import { filterByKind, searchSongs, sortSongs, type KindFilter } from '../../core/search';
 import type { SongSort, SongStatus, SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
@@ -39,6 +40,7 @@ const KIND_FILTERS: { value: KindFilter; label: string }[] = [
   { value: 'all', label: 'All songs' },
   { value: 'original', label: 'Originals' },
   { value: 'cover', label: 'Covers' },
+  { value: 'instrumental', label: 'Instrumentals' },
 ];
 
 const SORT_LABEL: Record<SongSort, string> = { edited: 'Sort by last edited', title: 'Sort by title', status: 'Sort by status' };
@@ -47,10 +49,16 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+/** What a song's latest take plays as (`useFilePlayer`'s source key); null when it has no take. */
+function latestKeyOf(song: SongSummary): string | null {
+  return song.latestTake ? `latest:${song.id}:${song.latestTake.file}` : null;
+}
+
 /**
  * Every song, in the order chosen (newest change first unless set otherwise), with the two ways to
  * start: a new song, or recording an idea. Ideas left alone for a month are offered again at the top.
- * The first song shown, when it has a take, is a large card in its color that plays that take.
+ * The first song shown, when it has a take, is a large card in its color that plays that take; every other
+ * song with a take has a play button in its row.
  */
 export function Songs() {
   const c = useColors();
@@ -73,9 +81,13 @@ export function Songs() {
   const listWidth = useContentMax(roomy ? 880 : COLUMN.list);
   const barWidth = useContentMax(COLUMN.list);
 
-  // The Originals and Covers choice is offered once there's a cover; with none, it would only ever show everything.
+  // The choice is offered once there's a cover or an instrumental; with neither, it would only ever show everything.
+  // Covers and Instrumentals are listed only while there's one, and a choice with none left falls back to All songs.
   const anyCover = songs.some((s) => s.kind === 'cover');
-  const kindShown = anyCover ? kind : 'all';
+  const anyInstrumental = songs.some((s) => s.instrumental);
+  const kindOptions = KIND_FILTERS.filter((o) => (o.value === 'cover' ? anyCover : o.value === 'instrumental' ? anyInstrumental : true));
+  const kindOffered = anyCover || anyInstrumental;
+  const kindShown = kindOffered && kindOptions.some((o) => o.value === kind) ? kind : 'all';
   const shown = useMemo(
     () =>
       searchSongs(
@@ -84,10 +96,11 @@ export function Songs() {
       ),
     [songs, settings.songSort, filter, kindShown, query],
   );
-  // The newest song's latest take, played from its card; the card takes it back when shown again.
+  // A song's latest take, played from its card (the newest song) or its row's play button; the one that was
+  // playing is taken back when this screen is shown again.
   const first = shown[0]?.song;
-  const latestKey = first?.latestTake ? `latest:${first.id}:${first.latestTake.file}` : null;
-  const player = useFilePlayer(focused, (key) => key === latestKey);
+  const latestKey = first ? latestKeyOf(first) : null;
+  const player = useFilePlayer(focused, (key) => songs.some((s) => latestKeyOf(s) === key));
   // Roomy, the newest song's card sits above the grid, so the grid's first row isn't a half-width gap.
   const featured = roomy && !!first?.latestTake;
   const rest = featured ? shown.slice(1) : shown;
@@ -185,7 +198,7 @@ export function Songs() {
             <BigTitle large>Songs</BigTitle>
             <SearchField value={query} onChangeText={setQuery} placeholder="Search titles and lyrics" label="Search songs" />
             {songs.length > 0 ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
-            {anyCover ? <Pills options={KIND_FILTERS} value={kind} onChange={setKind} /> : null}
+            {kindOffered ? <Pills options={kindOptions} value={kindShown} onChange={setKind} /> : null}
             {error || failed || player.message ? <Body style={{ color: c.danger }}>{error ?? failed ?? player.message}</Body> : null}
             <InboxCard reloadKey={inboxKey} />
             {unreadable > 0 ? (
@@ -206,7 +219,21 @@ export function Songs() {
           !roomy && index === 0 && item.song.latestTake ? (
             latestCard(item)
           ) : (
-            <SongRow song={item.song} line={item.line} first={index === 0} card={roomy} onPress={() => open(item.song.id)} />
+            <SongRow
+              song={item.song}
+              line={item.line}
+              first={index === 0}
+              card={roomy}
+              playable={!!storage && player.available}
+              playing={player.playingKey !== null && player.playingKey === latestKeyOf(item.song)}
+              onPlay={() => {
+                const take = item.song.latestTake;
+                const key = latestKeyOf(item.song);
+                if (storage && take && key) void player.play({ source: { ...songSource(item.song), key }, path: storage.library.path(item.song.id, take.file), duration: take.duration, label: 'Latest take' });
+              }}
+              onStop={() => void player.stop()}
+              onPress={() => open(item.song.id)}
+            />
           )
         }
       />
@@ -229,7 +256,7 @@ export function Songs() {
             {carried ? <NowPlayingBar /> : null}
           </View>
         ) : null}
-        <View style={{ flexDirection: 'row', gap: space.md, maxWidth: barWidth, width: '100%', alignSelf: 'center' }}>
+        <View style={{ flexDirection: 'row', gap: space.sm, maxWidth: barWidth, width: '100%', alignSelf: 'center' }}>
           <BarButton title="New song" icon="square.and.pencil" fallback="✎" onPress={() => void start()} disabled={!storage || busy} style={{ flex: 1 }} />
           {canPickAudioFiles && storage?.inboxRoot ? <BarButton title="Import audio" onPress={() => void importAudio()} disabled={busy} style={{ flex: 1 }} /> : null}
           <BarButton title="Record an idea" record onPress={recordIdea} disabled={!storage} style={{ flex: 1.3 }} />
@@ -258,11 +285,13 @@ function BarButton({ title, icon, fallback, record, onPress, disabled, style }: 
       style={({ pressed }) => [
         {
           minHeight: Math.round(52 * wide),
-          borderRadius: radius.pill,
+          borderRadius: radius.lg,
+          paddingHorizontal: space.md,
+          paddingVertical: space.md,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: space.sm,
+          gap: space.sm - 2,
           backgroundColor: record ? c.ink : c.bg,
           borderWidth: record ? 0 : 2,
           borderColor: c.ink,
@@ -272,16 +301,38 @@ function BarButton({ title, icon, fallback, record, onPress, disabled, style }: 
         style,
       ]}
     >
-      {record ? <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={18} fallback={fallback} /> : null}
-      <Text style={{ color: record ? c.bg : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{title}</Text>
+      {record ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={16} fallback={fallback} /> : null}
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, color: record ? c.bg : c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{title}</Text>
     </Pressable>
   );
 }
 
-/** One song: its tile in its color, its title, the first lyric line (or the line that matched the search), and where it's at. */
-function SongRow({ song, line, first, card, onPress }: { song: SongSummary; line: string | null; first: boolean; /** A card in a grid, rather than a row with a rule above it. */ card?: boolean; onPress: () => void }) {
+/** One song: its tile in its color, its title, the start of its lyrics (or the line that matched the search), and where it's at. */
+function SongRow({
+  song,
+  line,
+  first,
+  card,
+  playable,
+  playing,
+  onPlay,
+  onStop,
+  onPress,
+}: {
+  song: SongSummary;
+  line: string | null;
+  first: boolean;
+  /** A card in a grid, rather than a row with a rule above it. */
+  card?: boolean;
+  /** Whether a take can be played from here (a take to play, and somewhere to play it). */
+  playable: boolean;
+  playing: boolean;
+  onPlay: () => void;
+  onStop: () => void;
+  onPress: () => void;
+}) {
   const c = useColors();
-  const shown = line ?? song.firstLine;
+  const shown = line ?? lyricPreview(song.lyricLines);
   return (
     <Pressable
       onPress={onPress}
@@ -312,13 +363,33 @@ function SongRow({ song, line, first, card, onPress }: { song: SongSummary; line
             {song.artist}
           </Text>
         ) : null}
+        {song.instrumental ? (
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small + 1, fontWeight: weight.medium }}>
+            Instrumental
+          </Text>
+        ) : null}
         {shown ? (
-          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small + 1 }}>
+          <Text numberOfLines={2} style={{ color: c.inkSoft, fontSize: size.small + 1 }}>
             {shown}
           </Text>
         ) : null}
       </View>
       <StatusBadge status={song.status} />
+      {song.latestTake && playable ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={playing ? `Stop ${song.title}` : `Play ${song.title}`}
+          hitSlop={6}
+          onPress={() => {
+            tap();
+            if (playing) onStop();
+            else onPlay();
+          }}
+          style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, backgroundColor: playing ? c.ink : c.fill, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+        >
+          <Icon name={playing ? 'stop.fill' : 'play.fill'} color={playing ? c.bg : c.ink} size={14} fallback={playing ? '■' : '▶'} />
+        </Pressable>
+      ) : null}
     </Pressable>
   );
 }

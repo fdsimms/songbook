@@ -54,12 +54,13 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'kind' | 'artist' | 'originalKey' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
   // An original and a blank detail are an absent field, so a song that isn't a cover reads back the same.
   if ('kind' in changes && changes.kind !== 'cover') delete next.kind;
+  if ('instrumental' in changes && !changes.instrumental) delete next.instrumental;
   if ('artist' in changes && !changes.artist?.trim()) delete next.artist;
   if ('originalKey' in changes && !changes.originalKey?.trim()) delete next.originalKey;
   // No capo is no key at all, so a song without one reads back the same.
@@ -239,11 +240,25 @@ export function summarize(song: Song): SongSummary {
     color: songColorOf(song).key,
     kind: isCover(song) ? 'cover' : 'original',
     artist: isCover(song) ? (song.artist?.trim() ?? '') : '',
+    instrumental: !!song.instrumental,
     latestTake: latestTake(song),
     firstLine: lyricLines[0] ?? '',
     lyricLines,
     tags: song.tags,
   };
+}
+
+/** How many sung lines the song list quotes under a title. */
+export const PREVIEW_LINES = 3;
+
+/**
+ * The start of the lyrics as the song list quotes it: `"I walked outside / I saw the night / there was..."`,
+ * the first few sung lines joined with slashes and ended with dots when the song goes on. Empty with no lyrics.
+ */
+export function lyricPreview(lines: readonly string[]): string {
+  if (lines.length === 0) return '';
+  const more = lines.length > PREVIEW_LINES ? '...' : '';
+  return `"${lines.slice(0, PREVIEW_LINES).join(' / ')}${more}"`;
 }
 
 /** The take recorded last, for playing from the song list; null when the song has none. */
@@ -441,6 +456,7 @@ export function parseSong(text: string): Song {
     bpm: typeof raw.bpm === 'number' && raw.bpm > 0 ? raw.bpm : null,
     ...(capoOf(typeof raw.capo === 'number' ? raw.capo : 0) > 0 ? { capo: capoOf(raw.capo as number) } : {}),
     ...(raw.kind === 'cover' ? { kind: 'cover' as const } : {}),
+    ...(raw.instrumental === true ? { instrumental: true as const } : {}),
     ...(str(raw.artist).trim() ? { artist: str(raw.artist).trim() } : {}),
     ...(str(raw.originalKey).trim() ? { originalKey: str(raw.originalKey).trim() } : {}),
     beatsPerBar: Math.max(1, Math.round(num(raw.beatsPerBar, 4))),

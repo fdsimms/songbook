@@ -2,11 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { capoOf, typedKey } from '../../core/chords';
 import { isCover } from '../../core/cover';
-import { editSong, UNTITLED } from '../../core/song';
+import { editSong, isUntouched, UNTITLED } from '../../core/song';
 import { TAP_RESET, tapTempo } from '../../core/timeline';
 import { FASTEST_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
-import { Button, Field, Icon, NudgeRow, Segmented } from '../kit';
+import { Button, Field, Icon, NudgeRow, Segmented, Switch } from '../kit';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
 import { radius, size, space, useColors, useIsDark, weight } from '../theme';
@@ -17,8 +17,8 @@ const METER: Record<number, string> = { 2: '2/4', 3: '3/4', 4: '4/4', 6: '6/8' }
 
 /**
  * The song's title, status, key, tempo and beats in a bar, at the top of the Lyrics tab. Once a song
- * has lyrics they fold into one row of badges, so the words are what the tab opens on; the row opens
- * them again. A new song starts with them open.
+ * has been touched at all (lyrics, a take, a title) they fold into one row of badges, so the words are
+ * what the tab opens on; the row opens them again. Only a song New song just made starts with them open.
  */
 /** The tempo typed in the field, or null when it's blank or outside what the metronome takes. */
 function bpmOf(text: string): number | null {
@@ -28,7 +28,7 @@ function bpmOf(text: string): number | null {
 
 export function SongDetails({ song, change, transport }: { song: Song; change: Change; transport: Transport }) {
   const c = useColors();
-  const [open, setOpen] = useState(!song.lyrics.trim());
+  const [open, setOpen] = useState(isUntouched(song));
   const [bpmText, setBpmText] = useState(song.bpm ? String(song.bpm) : '');
   const bpmRefused = bpmText.trim() !== '' && bpmOf(bpmText) === null;
   // A tempo changed elsewhere (merged in from the Mac, Tap tempo) shows in the field, unless what's typed already says it.
@@ -61,6 +61,7 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
   if (!open) {
     const badges = [
       isCover(song) ? 'Cover' : null,
+      song.instrumental ? 'Instrumental' : null,
       STATUS_LABEL[song.status],
       isCover(song) && song.originalKey?.trim() ? `Original in ${song.originalKey.trim()}` : null,
       song.key.trim() ? `Key of ${song.key.trim()}` : null,
@@ -97,8 +98,8 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
         label="Title"
         value={song.title}
         onChangeText={(title) => edit({ title })}
-        // A new song's "Untitled song" is selected, so typing replaces it; a title left blank gets it back.
-        selectTextOnFocus={song.title === UNTITLED}
+        // A new song's made-up name is selected, so typing replaces it; a title left blank becomes "Untitled song".
+        selectTextOnFocus={isUntouched(song) || song.title === UNTITLED}
         onBlur={() => {
           if (!song.title.trim()) edit({ title: UNTITLED });
         }}
@@ -114,6 +115,13 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
           value={isCover(song) ? 'cover' : 'original'}
           onChange={(v) => edit({ kind: v === 'cover' ? 'cover' : undefined })}
         />
+      </View>
+      <View style={{ gap: space.xs }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+          <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>Instrumental</Text>
+          <Switch accessibilityLabel="Instrumental" value={!!song.instrumental} onValueChange={(instrumental) => edit({ instrumental: instrumental || undefined })} />
+        </View>
+        <Text style={{ color: c.inkFaint, fontSize: size.small }}>For a song with no singing. The Lyrics tab keeps its chords and sections.</Text>
       </View>
       {isCover(song) ? (
         <>

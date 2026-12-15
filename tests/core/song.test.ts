@@ -1,3 +1,4 @@
+import { filterByKind } from '../../src/core/search';
 import { describe, expect, it } from 'vitest';
 import { MOST_VOLUME } from '../../src/core/volume';
 import { reverbSpaceOf } from '../../src/core/effects';
@@ -17,7 +18,7 @@ import {
   summarize,
   takeToNewTrack,
 } from '../../src/core/song';
-import { addClip, addTrack, newTrack } from '../../src/core/song';
+import { addClip, addTrack, lyricPreview, newTrack } from '../../src/core/song';
 import type { Take } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 11, 12);
@@ -52,6 +53,26 @@ describe('changes', () => {
     s = addTake(s, take('b', 'Chorus idea'), NOW);
     expect(nextTakeName(s)).toBe('Take 5');
     expect(nextTrackName(s)).toBe('Track 1');
+  });
+});
+
+describe('instrumental', () => {
+  it('is a flag that reads back as absent when turned off', () => {
+    const on = editSong(newSong('A', NOW), { instrumental: true }, NOW);
+    expect(on.instrumental).toBe(true);
+    expect(summarize(on).instrumental).toBe(true);
+    expect(parseSong(JSON.stringify(on)).instrumental).toBe(true);
+    const off = editSong(on, { instrumental: undefined }, NOW);
+    expect('instrumental' in off).toBe(false);
+    expect(summarize(off).instrumental).toBe(false);
+    expect('instrumental' in parseSong(JSON.stringify(off))).toBe(false);
+  });
+
+  it('is a filter on the song list', () => {
+    const a = summarize(editSong(newSong('Waltz', NOW), { instrumental: true }, NOW));
+    const b = summarize(newSong('Porch Light', NOW));
+    expect(filterByKind([a, b], 'instrumental').map((s) => s.title)).toEqual(['Waltz']);
+    expect(filterByKind([a, b], 'original')).toHaveLength(2);
   });
 });
 
@@ -223,6 +244,21 @@ describe('parseSong', () => {
   it('refuses a file with no id', () => {
     expect(() => parseSong('{}')).toThrow();
     expect(() => parseSong('not json')).toThrow();
+  });
+});
+
+describe('lyricPreview', () => {
+  it('quotes the first three lines with slashes', () => {
+    expect(lyricPreview(['I walked outside', 'I saw the night', 'there was'])).toBe('"I walked outside / I saw the night / there was"');
+  });
+
+  it('ends with dots when the song goes on, and quotes a short song whole', () => {
+    expect(lyricPreview(['a', 'b', 'c', 'd'])).toBe('"a / b / c..."');
+    expect(lyricPreview(['a'])).toBe('"a"');
+  });
+
+  it('is empty with no lyrics', () => {
+    expect(lyricPreview([])).toBe('');
   });
 });
 
