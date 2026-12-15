@@ -34,6 +34,7 @@ import { Body, Button, Card, Icon, NudgeRow, PanelHeader, pressPosition, Slider,
 import type { SFSymbol } from 'expo-symbols';
 import { radius, size, space, tabular, trackColors, useColors, useSongLayout, weight } from '../theme';
 import { Waveform } from '../Waveform';
+import { ScopeSwitch, type PanelScope } from './ClipTrackScope';
 import { TrackPanel } from './TrackPanel';
 import type { PluginPlayback } from './Plugins';
 import { Disclosure, EmptyInspector, PanelDock } from './PanelDock';
@@ -259,6 +260,11 @@ export function LayersPane({
 
   const selectedClip = selection?.kind === 'clip' ? song.tracks.flatMap((t) => t.clips).find((cl) => cl.id === selection.id) ?? null : null;
   const selectedTrack = selection?.kind === 'track' ? song.tracks.find((t) => t.id === selection.id) ?? null : null;
+  // A selected clip's panel has two levels, the clip's own controls and its track's (ClipTrackScope.tsx).
+  const clipTrack = selectedClip ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selectedClip.id)) ?? null : null;
+  const [scope, setScope] = useState<PanelScope>('clip');
+  const showTrack = selectedClip && clipTrack && scope === 'track' ? clipTrack : selectedClip ? null : selectedTrack;
+  const scopeSwitch = selectedClip && clipTrack ? <ScopeSwitch scope={scope} onChange={setScope} /> : null;
   const selectedSection = selection?.kind === 'section' ? song.sections.find((s) => s.id === selection.id) ?? null : null;
   useEffect(() => setPoint(null), [selectedTrack?.id]);
   // Spotlight: what it picked opens here, and a picked track's commands are offered there.
@@ -480,36 +486,38 @@ export function LayersPane({
     if (lane < 0) return;
     page.current?.scrollTo({ y: Math.max(0, rowsTop.current + RULER_H + SECTION_H + lane * ROW_H - ROW_H / 2), animated: true });
   }, [selectedKey]);
+  // A newly selected clip opens on its own controls.
+  useEffect(() => setScope('clip'), [selectedKey]);
 
   // The panel for what's selected, kept under the timeline in `PanelDock` so the timeline stays in view.
   const panel = (
     <>
-          {selectedClip ? (
-            <ClipPanel song={song} storage={storage} clip={selectedClip} change={change} position={transport.position} onDone={() => setSelection(null)} disabled={running} />
-          ) : selectedTrack ? (
+          {selectedClip && !showTrack ? (
+            <ClipPanel song={song} track={clipTrack} scopeSwitch={scopeSwitch} storage={storage} clip={selectedClip} change={change} position={transport.position} onDone={() => setSelection(null)} disabled={running} />
+          ) : showTrack ? (
             <View style={{ gap: space.md }}>
-            {selectedTrack.drums ? (
+            {showTrack.drums ? (
               <DrumBeats
                 song={song}
-                track={selectedTrack}
-                color={trackColors[song.tracks.indexOf(selectedTrack) % trackColors.length]}
+                track={showTrack}
+                color={trackColors[song.tracks.indexOf(showTrack) % trackColors.length]}
                 change={change}
                 transport={transport}
                 disabled={running}
               />
             ) : null}
-            {selectedTrack.notes ? <NoteVoice song={song} track={selectedTrack} change={change} disabled={running} onEdit={() => setNoteEntry(selectedTrack.id)} /> : null}
+            {showTrack.notes ? <NoteVoice song={song} track={showTrack} change={change} disabled={running} onEdit={() => setNoteEntry(showTrack.id)} /> : null}
             <TrackPanel
-              key={selectedTrack.id}
+              key={showTrack.id}
               song={song}
               storage={storage}
-              track={selectedTrack}
+              track={showTrack}
               songKey={song.key}
               bpm={song.bpm}
               beatsPerBar={song.beatsPerBar}
               change={change}
               onDone={() => setSelection(null)}
-              onMerge={song.tracks.length > 1 ? () => setSelection({ kind: 'merge', id: selectedTrack.id }) : undefined}
+              onMerge={song.tracks.length > 1 ? () => setSelection({ kind: 'merge', id: showTrack.id }) : undefined}
               disabled={running}
               playing={songPlaying}
               position={transport.position}
@@ -521,6 +529,7 @@ export function LayersPane({
               onHear={(take) => void transport.playTake(take)}
               view={settings.trackPanel}
               onView={(trackPanel) => void updateSettings({ trackPanel })}
+              scopeSwitch={scopeSwitch}
             />
             </View>
           ) : selection?.kind === 'songReverb' ? (
@@ -1498,7 +1507,7 @@ function fadeLabel(seconds: number): string {
 }
 
 /** A clip's volume, and moving, trimming, fading and splitting it, in small steps so a layer can be lined up by ear. */
-function ClipPanel({ song, storage, clip, change, position, onDone, disabled }: { song: Song; storage: Storage | null; clip: Clip; change: Change; position: number; onDone: () => void; disabled: boolean }) {
+function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, onDone, disabled }: { song: Song; storage: Storage | null; clip: Clip; track: Track | null; scopeSwitch: React.ReactNode; change: Change; position: number; onDone: () => void; disabled: boolean }) {
   const take = song.takes.find((t) => t.id === clip.takeId);
   // Its recording has gone from the song (deleted on the other device). The clip is still selected, and
   // holds the timeline still, so it gets a panel with the one thing left to do with it.
@@ -1524,7 +1533,9 @@ function ClipPanel({ song, storage, clip, change, position, onDone, disabled }: 
   const set = (next: Clip) => change((s) => replaceClip(s, next, new Date()));
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
-      <PanelHeader kind="Clip" title={take.name} onClose={onDone} />
+      <PanelHeader kind={track ? 'Track' : 'Clip'} title={track ? track.name : take.name} onClose={onDone} />
+      {scopeSwitch}
+      {track ? <Body soft>{`${take.name}, selected on this track. Changes here affect only this clip.`}</Body> : null}
       <PassPicker song={song} clip={clip} change={change} disabled={disabled} />
       <ClipVolume clip={clip} set={set} disabled={disabled} />
       <View style={{ flexDirection: 'row', gap: space.sm }}>
