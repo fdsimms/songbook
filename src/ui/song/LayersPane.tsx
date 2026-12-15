@@ -49,6 +49,8 @@ import { ClipStrip, deleteClip, duplicateOpenClip, splitAtPlayhead } from './Cli
 import { ClipVolume, ClipVolumeBadge } from './ClipVolume';
 import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
+import { moveSectionTo } from '../../core/arrange';
+import { newId } from '../../core/id';
 import { BarsPanel } from './BarsPanel';
 import { ClipWords } from './ClipWords';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
@@ -168,6 +170,7 @@ export function LayersPane({
   const [timelineHeld, setTimelineHeld] = useState(false);
   // A selected section shows handles and a small bar on the timeline; its full panel opens from the bar's More.
   const [sectionPanel, setSectionPanel] = useState(false);
+  const [sectionDragging, setSectionDragging] = useState(false);
   useEffect(() => setSectionPanel(false), [selection?.kind === 'section' ? selection.id : null]);
   const holds = useMemo<ScrollHolds>(() => ({ down: setPageHeld, across: setTimelineHeld }), []);
   const scrollX = useRef(0);
@@ -785,6 +788,8 @@ export function LayersPane({
                 locked={running}
                 onSelect={(id) => setSelection(id ? { kind: 'section', id } : null)}
                 onEdit={(id, changes) => change((s) => editSection(s, id, changes, new Date()))}
+                onMove={(id, at) => change((s) => moveSectionTo(s, id, at, newId, new Date()), { now: true })}
+                onDragging={setSectionDragging}
               />
               {lanes.map(({ track, index }) => (
                 <React.Fragment key={track?.id ?? 'new'}>
@@ -867,7 +872,7 @@ export function LayersPane({
                 pointerEvents="none"
                 style={{ position: 'absolute', top: 0, bottom: 0, left: (scrubbing ?? transport.position) * pps - 1, width: 2, backgroundColor: c.playhead }}
               />
-              {selectedSection && !sectionPanel ? (
+              {selectedSection && !sectionPanel && !sectionDragging ? (
                 <SectionBar
                   section={selectedSection}
                   top={RULER_H + SECTION_H + 4}
