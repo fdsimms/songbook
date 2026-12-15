@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { Alert, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, Text, View } from 'react-native';
 import { shortDateTime } from '../../core/dates';
 import { currentMixVersion, deleteMixVersion, mixChanged, mixVersionsOf, nextMixName, renameMixVersion, saveMixVersion, switchMixVersion, updateMixVersion } from '../../core/mixVersions';
-import type { MixVersion, Song } from '../../core/types';
+import { tracksTuning } from '../../core/tune';
+import type { MixVersion, Song, Track } from '../../core/types';
 import type { Change } from '../../state/useSong';
+import { useTuneStatus } from '../../state/useTune';
 import { Body, Button, Card, Field, Icon, IconButton, PanelHeader } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 import { SONG_REVERB_H } from './SongReverbPanel';
@@ -13,6 +15,8 @@ import { MixLaneCell } from './MixLaneCell';
  * Mix versions (src/core/mixVersions.ts): the mix kept under names, a row on the Layers tab beside
  * Whole mix and Compare. Its panel lists them; a tap switches to one, so switching while the song
  * plays is how two are compared. Save changes keeps the mix playing now in the current version, and Revert to saved puts the saved one back.
+ * A track whose pitch correction a switch changed is tuned again in the background (src/state/useTune.ts),
+ * and the panel says so until it's done, so two versions aren't compared before one sounds as it should.
  */
 
 /** Its row beside the track headers. */
@@ -67,8 +71,9 @@ export function MixVersionsPanel({ song, change, disabled, onDone }: { song: Son
     <Card style={{ padding: space.lg, gap: space.md }}>
       <PanelHeader kind="Mix versions" onClose={onDone} />
       <Body soft>
-        A version keeps every track's volume, left and right, mute, changes over the song, effects, plugins and group, with the song reverb, the song echo and the whole mix. It doesn't keep the
-        recordings or where they sit. Tap a version to switch to it, while the song plays to compare them. Undo goes back to the mix you had.
+        A version keeps every track's volume, left and right, mute, changes over the song, effects, plugins, group and pitch correction, with the song reverb, the song echo and the whole mix. It
+        doesn't keep the recordings, where they sit, Clean up or the notes you changed with Edit notes. Tap a version to switch to it, while the song plays to compare them. Undo goes back to the
+        mix you had.
       </Body>
       {versions.map((v) => (
         <VersionRow
@@ -81,6 +86,9 @@ export function MixVersionsPanel({ song, change, disabled, onDone }: { song: Son
           onOpen={() => setOpen(open === v.id ? null : v.id)}
           change={change}
         />
+      ))}
+      {tracksTuning(song).map((t) => (
+        <TrackTuning key={t.id} track={t} />
       ))}
       {naming !== null ? (
         <View style={{ gap: space.sm }}>
@@ -101,6 +109,19 @@ export function MixVersionsPanel({ song, change, disabled, onDone }: { song: Son
         <Button title="Save this mix as a version" icon="plus" kind="primary" disabled={disabled} onPress={() => setNaming('')} />
       )}
     </Card>
+  );
+}
+
+/** A track that doesn't sound as its pitch correction is set yet: being tuned, or why it couldn't be (src/state/useTune.ts). */
+function TrackTuning({ track }: { track: Track }) {
+  const c = useColors();
+  const status = useTuneStatus(track.id);
+  if (status && !status.making) return <Body soft>{`Couldn't tune ${track.name}. ${status.failed}`}</Body>;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+      <ActivityIndicator size="small" color={c.inkSoft} />
+      <Body soft style={{ flex: 1 }}>{`Tuning ${track.name}. Wait for it to finish before comparing.`}</Body>
+    </View>
   );
 }
 
@@ -125,6 +146,8 @@ function VersionRow({
   const [name, setName] = useState<string | null>(null);
   const changed = playing && mixChanged(song, v);
   const saved = shortDateTime(v.savedAt);
+  // Saved before versions kept pitch correction: switching to it leaves pitch correction as it is.
+  const noTune = !v.keepsTune && song.tracks.some((t) => t.tune);
 
   function confirmDelete() {
     const remove = () => change((s) => deleteMixVersion(s, v.id, new Date()), { now: true });
@@ -147,6 +170,7 @@ function VersionRow({
         >
           <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{v.name}</Text>
           {saved ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{`Saved ${saved}`}</Text> : null}
+          {noTune ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>Doesn't keep pitch correction</Text> : null}
           {playing ? <Text style={{ color: c.song, fontSize: size.small, fontWeight: weight.semibold }}>Playing now</Text> : null}
           {changed ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>Changed since saved</Text> : null}
         </Pressable>

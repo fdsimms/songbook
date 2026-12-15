@@ -551,11 +551,17 @@ export function placeTuned(song: Song, trackId: string, takeId: string, key: str
  * A take too long to tune never will be, so it doesn't hold anything up.
  */
 export function stillTuning(song: Pick<Song, 'takes' | 'tracks'>, trackIds?: readonly string[]): string | null {
-  for (const t of song.tracks) {
-    if (trackIds && !trackIds.includes(t.id)) continue;
-    if (tuneWork(song, t).some(({ take, key }) => t.tuned?.[take.id]?.key !== key && !tuneRefusal(take))) return `${t.name} is still being tuned. Try again when it's done.`;
-  }
-  return null;
+  const first = tracksTuning(song).find((t) => !trackIds || trackIds.includes(t.id));
+  return first ? `${first.name} is still being tuned. Try again when it's done.` : null;
+}
+
+/**
+ * The tracks with pitch correction on that don't play as they're set yet: a take they play isn't tuned
+ * that way yet, so it plays its older tuned copy or as sung meanwhile. A take too long to tune never
+ * will be, so it doesn't count.
+ */
+export function tracksTuning(song: Pick<Song, 'takes' | 'tracks'>): Track[] {
+  return song.tracks.filter((t) => tuneWork(song, t).some(({ take, key }) => t.tuned?.[take.id]?.key !== key && !tuneRefusal(take)));
 }
 
 // ==== A tuned version of a take ====
