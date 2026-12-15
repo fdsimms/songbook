@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { moveTargets } from '../../core/arrange';
 import { editSection, moveSection, moveSectionEdge, passesOf, passLengthOf, removeSection, SECTION_NAMES, sectionStep, snapToBeat, switchPass } from '../../core/loop';
 import { replaceClip } from '../../core/song';
-import { formatTenths } from '../../core/timeline';
+import { formatTenths, songLength } from '../../core/timeline';
 import type { Clip, Section, Song } from '../../core/types';
 import { Body, Button, Card, Chips, Field, Icon, Label, NudgeRow, PanelHeader } from '../kit';
 import { size, space, useColors } from '../theme';
@@ -12,9 +13,11 @@ import { SectionBlock } from './SectionHandles';
 
 export const SECTION_H = 30;
 
+const NO_TARGETS: { at: number; title: string }[] = [];
+
 /**
  * The strip of sections above the tracks: one block per section, where it sits on the timeline.
- * Tapping one selects it: it gets handles to drag its ends and a bar to loop it (`SectionBlock`,
+ * Tapping one selects it: it gets handles to drag its ends, can be dragged to move it, and gets a bar to loop it (`SectionBlock`,
  * `SectionBar`), and the bar's More opens its panel (`SectionPanel`). The one going round has the loop mark.
  */
 export function SectionLane({
@@ -27,6 +30,8 @@ export function SectionLane({
   locked,
   onSelect,
   onEdit,
+  onMove,
+  onDragging,
 }: {
   song: Song;
   pps: number;
@@ -39,8 +44,12 @@ export function SectionLane({
   locked: boolean;
   onSelect: (id: string | null) => void;
   onEdit: (id: string, changes: Pick<Section, 'start' | 'end'>) => void;
+  /** A section dragged to start before `at` (a start of another section, or the song's end). */
+  onMove: (id: string, at: number) => void;
+  onDragging: (on: boolean) => void;
 }) {
   const c = useColors();
+  const targets = useMemo(() => (selectedId ? moveTargets(song, selectedId, songLength(song)) : []), [song, selectedId]);
   return (
     <Pressable
       accessibilityLabel="Sections"
@@ -57,8 +66,11 @@ export function SectionLane({
           snapBpm={snapBpm}
           locked={locked}
           bpm={song.bpm}
+          targets={s.id === selectedId ? targets : NO_TARGETS}
           onSelect={() => onSelect(s.id === selectedId ? null : s.id)}
           onEdit={(changes) => onEdit(s.id, changes)}
+          onMove={(at) => onMove(s.id, at)}
+          onDragging={onDragging}
         />
       ))}
     </Pressable>

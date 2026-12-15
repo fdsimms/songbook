@@ -120,7 +120,7 @@ modules/     song-audio (AVAudioEngine: playback, recording, monitoring, mixdown
              Now Playing and its buttons;
              speech recognition held to the device, Transcriber.swift),
              song-files (iCloud Drive, the share inbox, the "Record an idea" intent and App Shortcut) and
-             key-commands (keyboard shortcuts), Swift
+             key-commands (keyboard shortcuts) and hover (a trackpad or mouse pointer over a control, for `useHover` in src/ui), Swift
 targets/     share: the share extension; widget: the Recent songs widget and the "Record an idea" control. Added at prebuild by
              plugins/withShareExtension.js and plugins/withWidgetExtension.js
 tests/       vitest, mirroring src/core (src/core/timeline.ts -> tests/core/timeline.test.ts), plus

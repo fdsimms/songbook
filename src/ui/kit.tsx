@@ -20,6 +20,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { radius, size, space, tabular, useColors, useWideScale, weight } from './theme';
+import { useHover } from './useHover';
 
 /** The shared pieces every screen is built from. */
 
@@ -93,8 +94,12 @@ export function Button({
   const c = useColors();
   const bg = { primary: c.accent, secondary: c.fill, ghost: 'transparent', danger: c.fill, record: c.record }[kind];
   const fg = { primary: c.onAccent, secondary: c.ink, ghost: c.accent, danger: c.danger, record: c.onRecord }[kind];
+  const hover = useHover();
+  const lit = hover.hovered && !disabled && !busy;
+  const solid = kind === 'primary' || kind === 'record';
   return (
     <Pressable
+      {...hover.props}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
       disabled={disabled || busy}
@@ -107,12 +112,13 @@ export function Button({
           minHeight: small ? 34 : 44,
           paddingHorizontal: title ? (small ? space.md : space.lg) : space.md,
           borderRadius: radius.pill,
-          backgroundColor: bg,
+          backgroundColor: lit && !solid ? (kind === 'ghost' ? c.hoverWash : c.hover) : bg,
+          cursor: 'pointer',
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
           gap: small ? space.xs + 2 : space.sm,
-          opacity: disabled ? 0.4 : pressed ? 0.75 : 1,
+          opacity: disabled ? 0.4 : pressed ? 0.75 : lit && solid ? 0.88 : 1,
           transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
         },
         style,
@@ -146,8 +152,10 @@ export function IconButton({
 }) {
   const c = useColors();
   const diameter = Math.round(phoneDiameter * useWideScale());
+  const hover = useHover();
   return (
     <Pressable
+      {...hover.props}
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
@@ -160,7 +168,8 @@ export function IconButton({
         width: diameter,
         height: diameter,
         borderRadius: diameter / 2,
-        backgroundColor: background ?? 'transparent',
+        backgroundColor: background ?? (hover.hovered && !disabled ? c.hoverWash : 'transparent'),
+        cursor: 'pointer',
         alignItems: 'center',
         justifyContent: 'center',
         opacity: disabled ? 0.35 : pressed ? 0.6 : 1,
@@ -197,31 +206,40 @@ export function Stepper({ buttons, compact, disabled }: { buttons: { title: stri
   return (
     <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, overflow: 'hidden', opacity: disabled ? 0.4 : 1 }}>
       {buttons.map((b, i) => (
-        <Pressable
-          key={b.title}
-          accessibilityRole="button"
-          accessibilityLabel={b.label}
-          accessibilityState={{ disabled: !!disabled }}
-          disabled={disabled}
-          onPress={() => {
-            tap();
-            b.onPress();
-          }}
-          style={({ pressed }) => ({
-            flex: compact ? undefined : 1,
-            minWidth: compact ? 48 : undefined,
-            minHeight: compact ? 34 : 38,
-            alignItems: 'center',
-            justifyContent: 'center',
-            borderLeftWidth: i > 0 ? 1 : 0,
-            borderLeftColor: c.border,
-            backgroundColor: pressed ? c.border : 'transparent',
-          })}
-        >
-          <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{b.title}</Text>
-        </Pressable>
+        <StepperButton key={b.title} button={b} first={i === 0} compact={compact} disabled={disabled} />
       ))}
     </View>
+  );
+}
+
+function StepperButton({ button: b, first, compact, disabled }: { button: { title: string; onPress: () => void; label: string }; first: boolean; compact?: boolean; disabled?: boolean }) {
+  const c = useColors();
+  const hover = useHover();
+  return (
+    <Pressable
+      {...hover.props}
+      accessibilityRole="button"
+      accessibilityLabel={b.label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={() => {
+        tap();
+        b.onPress();
+      }}
+      style={({ pressed }) => ({
+        flex: compact ? undefined : 1,
+        minWidth: compact ? 48 : undefined,
+        minHeight: compact ? 34 : 38,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderLeftWidth: first ? 0 : 1,
+        borderLeftColor: c.border,
+        backgroundColor: pressed ? c.border : hover.hovered && !disabled ? c.hover : 'transparent',
+        cursor: 'pointer',
+      })}
+    >
+      <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{b.title}</Text>
+    </Pressable>
   );
 }
 
@@ -581,8 +599,10 @@ export function Empty({ title, body, icon, fallback, children }: { title: string
 export function Chip({ title, icon, fallback, on, onPress, disabled }: { title: string; icon?: SFSymbol; fallback?: string; on: boolean; onPress: () => void; disabled?: boolean }) {
   const c = useColors();
   const fg = on ? c.accent : c.inkSoft;
+  const hover = useHover();
   return (
     <Pressable
+      {...hover.props}
       accessibilityRole="switch"
       accessibilityLabel={title}
       accessibilityState={{ checked: on, disabled }}
@@ -599,7 +619,8 @@ export function Chip({ title, icon, fallback, on, onPress, disabled }: { title: 
         minHeight: 32,
         paddingHorizontal: space.sm + 3,
         borderRadius: radius.pill,
-        backgroundColor: on ? c.accentSoft : c.fill,
+        backgroundColor: hover.hovered && !disabled ? c.hover : on ? c.accentSoft : c.fill,
+        cursor: 'pointer',
         opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
         transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
       })}
@@ -640,8 +661,9 @@ export function Group({ title, footer, children, onLayout }: { title?: string; f
 /** One row of a Group: what it is (and a line under it), with a control or a value at its right. Tappable with `onPress`. */
 export function Row({ title, subtitle, children, onPress, icon, fallback }: { title: string; subtitle?: string; children?: React.ReactNode; onPress?: () => void; icon?: SFSymbol; fallback?: string }) {
   const c = useColors();
+  const hover = useHover();
   const body = (pressed: boolean) => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 52, backgroundColor: pressed ? c.fill : undefined }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 52, backgroundColor: pressed ? c.fill : onPress && hover.hovered ? c.hoverWash : undefined }}>
       {icon ? <Icon name={icon} color={c.inkSoft} size={18} fallback={fallback} /> : null}
       <View style={{ flex: 1, gap: 2 }}>
         <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.body }}>
@@ -656,11 +678,13 @@ export function Row({ title, subtitle, children, onPress, icon, fallback }: { ti
   if (!onPress) return body(false);
   return (
     <Pressable
+      {...hover.props}
       accessibilityRole="button"
       onPress={() => {
         tap();
         onPress();
       }}
+      style={{ cursor: 'pointer' }}
     >
       {({ pressed }) => body(pressed)}
     </Pressable>
