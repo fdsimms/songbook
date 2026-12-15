@@ -1,4 +1,4 @@
-import { useIsFocused, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { COLUMN } from '../../core/layout';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Keyboard, Platform, Pressable, Text, TextInput, View, type ViewProps } from 'react-native';
@@ -12,10 +12,11 @@ import { useKeyCommands } from '../../state/keyCommands';
 import { useFirstRunWalkthrough } from '../../state/useWalkthrough';
 import { stopCarried } from '../../state/carried';
 import { createSong } from '../../state/startSong';
+import { recordIdeaHref } from '../../state/appCommands';
 import { useFilePlayer, type FileToPlay } from '../../state/useFilePlayer';
 import type { Storage } from '../../state/storage';
 import { Body, Button, Empty, Icon, Label, Pills, SearchField, tap } from '../kit';
-import { SpotlightHits, useSpotlightHits } from '../Spotlight';
+import { SpotlightHits, useSpotlightHits, type Act } from '../Spotlight';
 import { INLINE_LIMIT } from '../../core/spotlight';
 import { useRememberSearch } from '../../state/spotlight';
 import { InboxCard } from '../InboxCard';
@@ -91,7 +92,7 @@ export function Songs() {
   }, [q]);
   const searchField = useRef<React.ComponentRef<typeof TextInput>>(null);
   // The field is Spotlight: settings, screens, scraps, setlists and albums that match sit above the songs.
-  const hits = useSpotlightHits(query, INLINE_LIMIT);
+  const spot = useSpotlightHits(query, INLINE_LIMIT);
   const remember = useRememberSearch();
   const [filter, setFilter] = useState<Filter>('all');
   const [kind, setKind] = useState<KindFilter>('all');
@@ -194,7 +195,7 @@ export function Songs() {
   }
 
   function recordIdea() {
-    router.push({ pathname: '/scraps', params: { record: String(Date.now()) } });
+    router.push(recordIdeaHref());
   }
 
   async function removeAll(list: SongSummary[]) {
@@ -237,10 +238,11 @@ export function Songs() {
     if (query.trim()) remember(query);
     router.push({ pathname: '/song/[id]', params: { id } });
   };
-  const openHit = (href: Href) => {
+  const openHit = (a: Act) => {
     remember(query);
     Keyboard.dismiss();
-    router.push(href);
+    if ('href' in a) router.push(a.href);
+    else a.run();
   };
 
   function latestCard(item: (typeof shown)[number]) {
@@ -307,9 +309,9 @@ export function Songs() {
                   <SearchField inputRef={searchField} value={query} onChangeText={setQuery} placeholder="Search songs, scraps and settings" label="Search" />
                   {songs.length > 0 ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
                   {kindOffered ? <Pills options={kindOptions} value={kindShown} onChange={setKind} /> : null}
-                  {hits.length > 0 ? (
+                  {spot.hits.length > 0 ? (
                     <View style={{ gap: space.md, marginHorizontal: -space.sm }}>
-                      <SpotlightHits hits={hits} query={query} onOpen={openHit} />
+                      <SpotlightHits hits={spot.hits} act={spot.act} onGo={openHit} />
                       {shown.length > 0 ? <Label style={{ fontSize: size.tiny, paddingHorizontal: space.sm }}>Songs</Label> : null}
                     </View>
                   ) : null}

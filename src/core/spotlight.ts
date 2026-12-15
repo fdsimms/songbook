@@ -1,4 +1,5 @@
 import { UNTITLED_ALBUM } from './album';
+import type { CommandOffer, CommandSpec } from './commands';
 import { findScraps, type Scrap } from './scraps';
 import { plain, searchSongs, type SongMatch } from './search';
 import { SETTINGS_INDEX, type SettingsEntry } from './settingsIndex';
@@ -6,8 +7,9 @@ import type { Album, Setlist, SongSummary } from './types';
 
 /**
  * Spotlight: one search field for everything that isn't inside a song. Songs are found the way the song
- * list finds them (`searchSongs`), and scraps the way Scraps does (`findScraps`); screens, settings,
- * setlists and albums by their names and the other words someone might use for them.
+ * list finds them (`searchSongs`), and scraps the way Scraps does (`findScraps`); commands, screens,
+ * settings, setlists and albums by their names and the other words someone might use for them. A change
+ * typed with its value inside a song ("tempo 92", src/core/commands.ts) comes before everything.
  *
  * The song list's own field is Spotlight, so everything other than songs is capped to a few rows
  * above them (`INLINE_LIMIT`): typing moves the songs down by at most that much. The sheet opened
@@ -41,6 +43,8 @@ export const SCREENS = [
 export type Screen = (typeof SCREENS)[number];
 
 export type SpotlightHit =
+  | { kind: 'offer'; offer: CommandOffer }
+  | { kind: 'command'; command: CommandSpec }
   | { kind: 'screen'; screen: Screen }
   | { kind: 'setting'; entry: SettingsEntry }
   | { kind: 'setlist'; setlist: Setlist }
@@ -48,13 +52,17 @@ export type SpotlightHit =
   | { kind: 'scrap'; scrap: Scrap };
 
 export interface SpotlightSources {
+  /** What the screens showing can do now (src/state/commands.ts). */
+  commands: readonly CommandSpec[];
+  /** The change the search asks for in the open song (`songOffers`), if any. */
+  offers: readonly CommandOffer[];
   scraps: readonly Scrap[];
   setlists: readonly Setlist[];
   albums: readonly Album[];
 }
 
 /** The order kinds come in when they match equally well. */
-const KIND_ORDER: Record<SpotlightHit['kind'], number> = { screen: 0, setting: 1, setlist: 2, album: 3, scrap: 4 };
+const KIND_ORDER: Record<SpotlightHit['kind'], number> = { offer: 0, command: 1, screen: 2, setting: 3, setlist: 4, album: 5, scrap: 6 };
 
 /**
  * How well a name matches every word of the search, or 0 when one is missing: 3 when each word starts
@@ -85,6 +93,9 @@ export function spotlightHits(query: string, sources: SpotlightSources, limit: n
   const add = (hit: SpotlightHit, tier: number) => {
     if (tier > 0) scored.push({ hit, tier, at: scored.length });
   };
+  // An offer is the search read as a change, so nothing found by its words goes above it.
+  for (const offer of sources.offers) add({ kind: 'offer', offer }, 4);
+  for (const command of sources.commands) add({ kind: 'command', command }, nameTier(command.title, words, command.keywords));
   for (const screen of SCREENS) add({ kind: 'screen', screen }, nameTier(screen.title, words, screen.keywords));
   for (const entry of SETTINGS_INDEX) add({ kind: 'setting', entry }, nameTier(entry.title, words, [...(entry.group ? [entry.group] : []), ...entry.keywords]));
   for (const setlist of sources.setlists) add({ kind: 'setlist', setlist }, nameTier(setlist.name || 'Setlist', words));

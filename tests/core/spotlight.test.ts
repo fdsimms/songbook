@@ -12,11 +12,15 @@ function summary(id: string, title: string, lyricLines: string[] = []): SongSumm
   return { id, title, status: 'writing', color: 'ember', kind: 'original', artist: '', instrumental: false, latestTake: null, mix: null, takeCount: 0, trackCount: 0, updatedAt: '', firstLine: lyricLines[0] ?? '', lyricLines, tags: [] };
 }
 
-const none: SpotlightSources = { scraps: [], setlists: [], albums: [] };
+const none: SpotlightSources = { commands: [], offers: [], scraps: [], setlists: [], albums: [] };
 
 /** A hit as a short label, to compare lists by. */
 function label(h: SpotlightHit): string {
   switch (h.kind) {
+    case 'offer':
+      return `offer:${h.offer.id}`;
+    case 'command':
+      return `command:${h.command.id}`;
     case 'screen':
       return `screen:${h.screen.id}`;
     case 'setting':
@@ -86,6 +90,30 @@ describe('spotlightHits', () => {
     const { hits, total } = spotlightHits('delay', none, INLINE_LIMIT);
     expect(hits).toHaveLength(INLINE_LIMIT);
     expect(total).toBeGreaterThan(INLINE_LIMIT);
+  });
+});
+
+describe('commands in spotlightHits', () => {
+  const commands = [
+    { id: 'new-song', title: 'New song', keywords: ['start', 'write'] },
+    { id: 'record-idea', title: 'Record an idea', subtitle: 'Saves it to Scraps', keywords: ['voice memo'] },
+  ];
+  const withCommands = { ...none, commands };
+
+  it('finds a command by its name or its other words', () => {
+    expect(labels('new song', withCommands)).toEqual(['command:new-song']);
+    expect(labels('voice memo', withCommands)).toEqual(['command:record-idea']);
+  });
+
+  it('puts a command before a screen or setting that matches as well', () => {
+    expect(labels('rec', withCommands)[0]).toBe('command:record-idea');
+    expect(labels('rec', withCommands)).toContain('setting:deleted');
+  });
+
+  it('puts an offer before everything, and counts it in the limit', () => {
+    const offer = { id: 'tempo' as const, title: 'Set the tempo to 92 BPM', subtitle: 'Now 84 BPM', changes: { bpm: 92 } };
+    const hits = spotlightHits('tempo 92', { ...withCommands, offers: [offer] }, 1);
+    expect(hits.hits.map(label)).toEqual(['offer:tempo']);
   });
 });
 

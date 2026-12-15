@@ -7,6 +7,7 @@ import { useKeyCommands } from '../../state/keyCommands';
 import { printSong } from '../../state/print';
 import { useDiscardUntouched } from '../../state/useDiscardUntouched';
 import { useSong } from '../../state/useSong';
+import { useSongCommands } from '../../state/songCommands';
 import { isCover } from '../../core/cover';
 import { UNTITLED } from '../../core/song';
 import { useDrums } from '../../state/useDrums';
@@ -93,11 +94,13 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   const busy = transport.busy;
   const running = transport.mode !== 'stopped';
 
+  const playOrStop = () => void (transport.mode === 'stopped' ? transport.playSong() : transport.stop());
+  const recordTake = () => void (transport.mode === 'stopped' ? transport.recordTake() : transport.stop());
   // The Layers pane registers its own Space and ⌘R (looping, the armed track), which win while it shows.
   useKeyCommands(
     [
-      { input: ' ', title: 'Play or stop', unlessTyping: true, run: () => void (transport.mode === 'stopped' ? transport.playSong() : transport.stop()) },
-      { input: 'r', modifiers: ['command'], title: 'Record a take', run: () => void (transport.mode === 'stopped' ? transport.recordTake() : transport.stop()) },
+      { input: ' ', title: 'Play or stop', unlessTyping: true, run: playOrStop },
+      { input: 'r', modifiers: ['command'], title: 'Record a take', run: recordTake },
       { input: 'escape', title: 'Stop', unlessTyping: true, run: () => void transport.stop() },
       { input: 'm', title: 'Mark this moment', unlessTyping: true, run: transport.mark },
       // While typing, the text field's own undo answers instead.
@@ -147,6 +150,9 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   // leave a song that looks untouched; stop first. Playing goes on after leaving (src/state/carried.ts).
   const locked = transport.busy && transport.mode !== 'playing';
   const lock = <Stack.Screen options={{ gestureEnabled: !locked }} />;
+  // Saves first: the performance view reads the song from its file.
+  const perform = () => song && void flush().then(() => router.push({ pathname: '/perform/[id]', params: { id: song.id } }));
+  useSongCommands({ song, change, active: focused && !locked, playing: running, playOrStop, recordTake, openPractice: () => setPracticeOpen(true), openTuner: () => setTunerOpen(true), perform, print: () => void print() });
   const actions = song ? (
     <>
       {/* Not while recording: a result would leave the screen, as Back would, which is hidden then too. */}
@@ -159,8 +165,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
         items={[
           { title: 'Speed and key', onPress: () => setPracticeOpen((o) => !o) },
           { title: 'Tuner', onPress: () => setTunerOpen(true) },
-          // Saves first: the performance view reads the song from its file.
-          { title: 'Perform', onPress: () => void flush().then(() => router.push({ pathname: '/perform/[id]', params: { id: song.id } })) },
+          { title: 'Perform', onPress: perform },
           // The web preview's print would print the page itself.
           ...(Platform.OS === 'web' ? [] : [{ title: 'Print or save as PDF', onPress: () => void print() }]),
           { title: 'Delete song', destructive: true, disabled: busy, onPress: confirmDelete },

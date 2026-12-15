@@ -2,16 +2,19 @@ import { useCallback, useEffect, useState } from 'react';
 import { rememberSearch, type SpotlightSources } from '../core/spotlight';
 import { useApp } from './AppState';
 
-const EMPTY: SpotlightSources = { scraps: [], setlists: [], albums: [] };
+/** What's read from the songs folder; the commands come from the screens showing (src/state/commands.ts). */
+type Stored = Pick<SpotlightSources, 'scraps' | 'setlists' | 'albums'>;
+
+const EMPTY: Stored = { scraps: [], setlists: [], albums: [] };
 
 /**
  * What Spotlight searches besides songs and settings: the scraps, setlists and albums, read once
  * `active` turns on (something is typed) and again each time it turns on after that. Only read: unlike
  * `useScraps`, nothing found here is saved, so a search never writes to the songs folder.
  */
-export function useSpotlightSources(active: boolean): SpotlightSources {
+export function useSpotlightSources(active: boolean): Stored {
   const { storage } = useApp();
-  const [sources, setSources] = useState<SpotlightSources>(EMPTY);
+  const [sources, setSources] = useState<Stored>(EMPTY);
   useEffect(() => {
     if (!active || !storage) return;
     let current = true;

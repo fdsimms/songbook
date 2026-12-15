@@ -5,6 +5,7 @@ import { SongAudio } from '../../modules/song-audio';
 import { SongFiles } from '../../modules/song-files';
 import { isFreshRequest } from '../core/requests';
 import { useApp } from './AppState';
+import { recordIdeaHref } from './appCommands';
 import { stopCarried } from './carried';
 
 /**
@@ -52,7 +53,7 @@ export function useRecordRequests(): void {
           Alert.alert("Couldn't record an idea", 'Tinpan is already playing or recording. Stop it first, then record an idea.');
           return;
         }
-        latest.current.router.push({ pathname: '/scraps', params: { record: madeAt ?? String(Date.now()) } });
+        latest.current.router.push(recordIdeaHref(madeAt ?? undefined));
       } catch {
         // The request couldn't be read: the app is open on the song list, where Record an idea is one tap.
       } finally {
