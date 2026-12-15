@@ -13,7 +13,7 @@ import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../cor
 import { carriesOn, placeOf, playbackOver, type Playing } from '../core/nowPlaying';
 import { startGate } from '../core/starting';
 import { groupsOf } from '../core/timeSignature';
-import { aloneTracks } from '../core/volume';
+import { heardAlone } from '../core/volume';
 import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
 import { drumsRunOn } from '../core/drums';
 import { gridOf, nextBeatboxName, type BeatboxRecording } from '../core/beatbox';
@@ -212,7 +212,7 @@ export function useTransport(args: {
   const alone = useRef<string | null>(null);
   const [playingAlone, setPlayingAlone] = useState<string | null>(null);
   /** The song as it's heard: with only `alone`'s track when one plays on its own. */
-  const heard = (s: Song): Song => (alone.current ? { ...s, tracks: aloneTracks(s.tracks, alone.current) } : s);
+  const heard = (s: Song): Song => heardAlone(s, alone.current);
   const mixWithPaths = (s: Song): NativeMix[] => soundOf(s).mix;
   /** Waits for the levels the song's dips need, so a Play straight after turning one down under another isn't without them. */
   const readLevels = async (s: Song) => {
@@ -576,7 +576,7 @@ export function useTransport(args: {
         paused.current = null;
         alone.current = only && s.tracks.some((t) => t.id === only) ? only : null;
         setPlayingAlone(alone.current);
-        const what: Extract<Playing, { kind: 'song' }> = { kind: 'song', loop: loop && loopLength(loop) > 0 ? loop : null };
+        const what: Extract<Playing, { kind: 'song' }> = { kind: 'song', loop: loop && loopLength(loop) > 0 ? loop : null, alone: alone.current };
         playing.current = what;
         const at = await startSong(engine, owner, { song: heard(s), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, from ?? positionNow.current, what.loop);
         if (gone()) return void (await halt());
@@ -966,11 +966,11 @@ export function useTransport(args: {
       const p = paused.current;
       if (!p || latest.current.mode !== 'stopped') return;
       if (p.what.kind === 'take' && p.one) await api.current.playOne(p.one, p.at);
-      else if (p.what.kind === 'song') await api.current.playSong(p.at, p.what.loop);
+      else if (p.what.kind === 'song') await api.current.playSong(p.at, p.what.loop, undefined, p.what.alone);
     },
     seek: async (to: number) => {
       const what = playing.current;
-      if (latest.current.mode === 'playing' && what?.kind === 'song') return api.current.playSong(to);
+      if (latest.current.mode === 'playing' && what?.kind === 'song') return api.current.playSong(to, null, undefined, what.alone);
       if (latest.current.mode === 'playing' && what?.kind === 'take' && playingOne.current) return api.current.playOne(playingOne.current, to);
       const p = paused.current;
       if (!p || latest.current.mode !== 'stopped') return;
@@ -1020,6 +1020,9 @@ export function useTransport(args: {
       setTakePosition(h.at);
     } else {
       setPosition(h.at);
+      // Still with only the track it was playing alone, as the engine's mix already has it.
+      alone.current = h.what.alone ?? null;
+      setPlayingAlone(alone.current);
       if (h.what.loop) {
         setLooping(h.what.loop);
         setPass(Math.max(1, loopTime(engine.position(), h.what.loop).pass));

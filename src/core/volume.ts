@@ -162,6 +162,11 @@ export function aloneTracks(tracks: readonly Track[], trackId: string): Track[] 
   return tracks.map((t) => ({ ...t, solo: t.id === trackId, muted: t.id === trackId || t.id === group?.id ? false : t.muted }));
 }
 
+/** The song as it's heard with only `trackId` playing (`aloneTracks`), or as it is when no track plays alone. */
+export function heardAlone<S extends { tracks: Track[] }>(song: S, trackId: string | null | undefined): S {
+  return trackId ? { ...song, tracks: aloneTracks(song.tracks, trackId) } : song;
+}
+
 function soloed(track: Track, group: Track | null, tracks: readonly Track[]): boolean {
   if (track.solo || group?.solo) return true;
   return !!track.isGroup && tracks.some((t) => t.solo && groupOf(tracks, t)?.id === track.id);

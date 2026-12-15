@@ -12,7 +12,8 @@ import type { Section } from './types';
  * What the transport is playing: the whole arrangement (round and round a section, with `loop`), one
  * take, or the metronome on its own (`until` is when its clicks run out).
  */
-export type Playing = { kind: 'song'; loop: Section | null } | { kind: 'take'; takeId: string; until: number } | { kind: 'click'; until: number };
+/** A song's `alone` is the one track heard while it plays (the Notes editor's note loop, `aloneTracks`). */
+export type Playing = { kind: 'song'; loop: Section | null; alone?: string | null } | { kind: 'take'; takeId: string; until: number } | { kind: 'click'; until: number };
 
 /** How far Back 15 and Forward 15 jump, in seconds. */
 export const SKIP_SECONDS = 15;

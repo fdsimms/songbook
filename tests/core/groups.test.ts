@@ -7,7 +7,7 @@ import { newSong, parseSong, removeTrack, serializeSong, summarize } from '../..
 import { mixLength, mixOf } from '../../src/core/timeline';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
 import type { Clip, Song, Take, Track } from '../../src/core/types';
-import { aloneTracks, trackGain } from '../../src/core/volume';
+import { aloneTracks, heardAlone, trackGain } from '../../src/core/volume';
 
 const NOW = new Date(2026, 11, 13, 12);
 const LATER = new Date(2026, 11, 13, 12, 5);
@@ -110,6 +110,12 @@ describe('mute and solo through a group', () => {
     // The song itself is left as it was.
     expect(byId(s, 'har').muted).toBe(true);
     expect(byId(s, 'gtr').solo).toBe(true);
+  });
+
+  it('hears the song as it is when no track plays alone, and with only that track when one does', () => {
+    const s = song();
+    expect(heardAlone(s, null)).toBe(s);
+    expect(heardAlone(s, 'gtr').tracks.map((t) => t.solo)).toEqual([true, false, false, false]);
   });
 
   it('silences a muted group’s tracks', () => {
