@@ -30,6 +30,13 @@ describe('starting sounds', () => {
     expect(withSound(lofi, 'radio').distortion.kind).toBe('radio');
   });
 
+  it('take back compression set by hand, and no longer match once it is', () => {
+    const voice = withSound(DEFAULT_EFFECTS, 'voice');
+    const byHand = { ...voice, compression: { ...voice.compression, threshold: -30 } };
+    expect(soundOf(byHand)).not.toBe('voice');
+    expect(withSound(byHand, 'voice').compression).not.toHaveProperty('threshold');
+  });
+
   it('turn a reverb set by hand off when the sound has none', () => {
     expect(withSound(reverbOn, 'voice').reverb).toEqual({ ...reverbOn.reverb, on: false });
   });

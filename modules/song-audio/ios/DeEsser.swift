@@ -131,7 +131,9 @@ enum OwnUnits {
   private static let queue = DispatchQueue(label: "tinpan.own-units")
 
   /// Which units each track needs, and how many the whole mix and Hear in mono need beyond that.
+  /// Chorus, Doubler, Tremolo and Phaser are four of the same unit (Modulation.swift), so it's listed four times.
   private static let perTrack: [AudioComponentDescription] = [DeEsserUnit.componentDescription, WidthUnit.componentDescription, SaturationUnit.componentDescription]
+    + Array(repeating: ModulationUnit.componentDescription, count: 4)
   private static let spare: [(AudioComponentDescription, Int)] = [(WidthUnit.componentDescription, 2), (SaturationUnit.componentDescription, 1)]
 
   private static func label(_ d: AudioComponentDescription) -> String {
@@ -182,12 +184,13 @@ enum OwnUnits {
     _ = DeEsserUnit.registered
     _ = WidthUnit.registered
     _ = SaturationUnit.registered
+    _ = ModulationUnit.registered
     var needed: [(AudioComponentDescription, Int)] = []
     for d in perTrack { needed.append((d, tracks)) }
     for (d, extra) in spare { needed.append((d, extra)) }
     var missing: [(AudioComponentDescription, Int)] = []
     for (d, _) in needed {
-      // Width and saturation are listed twice (a track's, and the spares): ask for each once, summed.
+      // A unit listed more than once (a track's width and the spares, the four modulation units): ask for each once, summed.
       if missing.contains(where: { $0.0.componentSubType == d.componentSubType }) { continue }
       let total = needed.filter { $0.0.componentSubType == d.componentSubType }.reduce(0) { $0 + $1.1 }
       let short = total - count(d)

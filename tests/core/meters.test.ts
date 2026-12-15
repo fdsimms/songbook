@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { meterFill, meterOver, nextMeter, OVER_HOLD, PEAK_HOLD, SILENT_METER } from '../../src/core/meters';
+import { meterFill, meterOver, nextMeter, OVER_HOLD, PEAK_HOLD, SILENT_METER, squeezeFill, squeezeLabel, squeezeOf } from '../../src/core/meters';
 
 describe('meterFill', () => {
   it('is the square root of the level, held to the bar', () => {
@@ -32,5 +32,20 @@ describe('nextMeter', () => {
     expect(meterOver(later, 5 + OVER_HOLD - 0.1)).toBe(true);
     expect(meterOver(later, 5 + OVER_HOLD + 0.1)).toBe(false);
     expect(meterOver(nextMeter(SILENT_METER, 0.9, 5), 5)).toBe(false);
+  });
+});
+
+describe('the compression meter', () => {
+  it('reads dB turned down whichever sign the engine gives', () => {
+    expect(squeezeOf(-4.2)).toBe(4.2);
+    expect(squeezeOf(4.2)).toBe(4.2);
+    expect(squeezeOf(Number.NaN)).toBe(0);
+  });
+
+  it('fills its bar at 12 dB and says how much', () => {
+    expect(squeezeFill(6)).toBe(0.5);
+    expect(squeezeFill(30)).toBe(1);
+    expect(squeezeLabel(4.24)).toBe('4.2 dB');
+    expect(squeezeLabel(0)).toBe('0.0 dB');
   });
 });

@@ -18,6 +18,10 @@ export type TermId =
   | 'distortion'
   | 'filter'
   | 'width'
+  | 'chorus'
+  | 'doubler'
+  | 'tremolo'
+  | 'phaser'
   | 'reverbSend'
   | 'echoSend'
   | 'songReverb'
@@ -81,6 +85,22 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   width: {
     name: 'Stereo width',
     text: 'Spreads the left and right sides of a sound apart, or draws them together. A wider sound feels bigger, and a narrower one feels closer to the middle. Use it on a part that sounds cramped in the center, and go gently, since a very wide sound gets thin in mono.',
+  },
+  chorus: {
+    name: 'Chorus',
+    text: 'Mixes in copies of the sound that are slightly out of tune and drift around it. It sounds thicker and shimmery, like a twelve-string guitar. Use it on clean guitar, keys or backing vocals, and keep it low on a lead voice.',
+  },
+  doubler: {
+    name: 'Doubler',
+    text: 'Mixes in copies a few milliseconds late that wander a little, the way a second take never lines up exactly. It sounds like the part was sung or played twice. Use it to make a voice or guitar bigger; spread left and right sounds widest.',
+  },
+  tremolo: {
+    name: 'Tremolo',
+    text: 'Turns the track down and up again over and over, in time with the song. Smooth sounds like the pulse on an old guitar amp, and Choppy cuts the sound in and out. Use it on a held chord or a pad to give it movement.',
+  },
+  phaser: {
+    name: 'Phaser',
+    text: 'Sweeps a set of notches up and down through the sound, slowly, in time with the song. It sounds swirling and a little hollow, like a jet passing. Use it on keys, a guitar part or a drum loop for a section that should feel different.',
   },
   reverbSend: {
     name: 'Reverb send',

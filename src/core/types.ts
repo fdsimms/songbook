@@ -343,7 +343,7 @@ export interface ValueLine {
  * The effects whose setting a line can change over the song (src/core/lines.ts): the amount of the
  * track's reverb, echo, distortion and saturation, and the filter's brightness. Each value is 0 to 1.
  */
-export type EffectLineKind = 'reverb' | 'echo' | 'distortion' | 'saturation' | 'filter';
+export type EffectLineKind = 'reverb' | 'echo' | 'distortion' | 'saturation' | 'chorus' | 'doubler' | 'tremolo' | 'phaser' | 'filter';
 
 /** The echo every track can send to (`Track.songEchoSend`), as the song reverb is a reverb (src/core/songEcho.ts). */
 export interface SongEcho {
@@ -402,8 +402,12 @@ export interface TrackEffects {
   /** `beats` between echoes (worked out at the song's tempo), `repeats` 0 to 1 (how long they go on), `amount` 0 to 1. */
   echo: { on: boolean; beats: number; repeats: number; amount: number };
   eq: Eq;
-  /** `amount` 0 (gentle) to 1 (strong); `attack` how quickly it turns a loud note down, `release` how quickly it lets go. */
-  compression: { on: boolean; amount: number; attack: CompressionAttack; release: CompressionRelease };
+  /**
+   * `amount` 0 (gentle) to 1 (strong); `attack` how quickly it turns a loud note down, `release` how quickly it lets go.
+   * `threshold` (dB) and `makeup` (dB) are set by hand under More controls; left out, Amount sets them
+   * (src/core/effects.ts `compressionThreshold`, `compressionMakeup`). Moving Amount takes both out again.
+   */
+  compression: { on: boolean; amount: number; attack: CompressionAttack; release: CompressionRelease; threshold?: number; makeup?: number };
   /** Turns down sharp "s" and "t" sounds around `at` Hz, by `amount` 0 (gentle) to 1 (strong) (src/core/deess.ts). */
   deEsser: { on: boolean; amount: number; at: DeEssAt };
   /** Turns the track down to silence while it's quieter than `below` dB (between phrases). */
@@ -419,7 +423,18 @@ export interface TrackEffects {
   filter: { on: boolean; brightness: number; resonance: number; sweep: number };
   /** How far apart left and right are, `amount` 0 (mono) to 2, with 1 as recorded (src/core/width.ts). */
   width: { on: boolean; amount: number };
+  /** Detuned copies drifting around the sound, once a `speed` (src/core/modulation.ts), `amount` 0 to 1. */
+  chorus: { on: boolean; amount: number; speed: ChorusSpeed };
+  /** The part as if played twice: the second take one on each side when `spread`, else in the middle. */
+  doubler: { on: boolean; amount: number; spread: boolean };
+  /** Turned down and up once every `beats`, smoothly or `choppy`. */
+  tremolo: { on: boolean; amount: number; beats: number; choppy: boolean };
+  /** A sweep through the sound once every `bars`. */
+  phaser: { on: boolean; amount: number; bars: number };
 }
+
+/** How long one chorus cycle takes: a beat, two, a bar or two (src/core/modulation.ts). */
+export type ChorusSpeed = 'beat' | 'twoBeats' | 'bar' | 'twoBars';
 
 /**
  * A take that was deleted, kept for `TRASH_DAYS` (src/core/trash.ts) so it can be put back: the take

@@ -32,8 +32,27 @@ describe('describeMix', () => {
     const mix = describeMix(song([track('Vocal', { effects })]));
     expect(mix.tracks[0].effects).toEqual([
       { name: 'EQ', lowCut: 'On', bands: [{ band: '300 Hz', boost: '−4 dB', width: 'Medium' }, { band: 'Bass', boost: '+3 dB', from: '120 Hz' }] },
-      { name: 'Compression', amount: '50%', attack: 'Fast', release: 'Medium' },
+      { name: 'Compression', amount: '50%', startsTurningDownAt: '−18 dB, set by Amount', turnItBackUp: 'By what it took off (+7.2 dB)', attack: 'Fast', release: 'Medium' },
       { name: 'Reverb', amount: '40%', space: 'Room', length: expect.stringMatching(/ s$/), wait: expect.stringMatching(/ ms$/), tone: expect.any(String) },
+    ]);
+  });
+
+  it('describes compression set by hand and the moving effects as their cards do', () => {
+    const effects = {
+      ...DEFAULT_EFFECTS,
+      compression: { ...DEFAULT_EFFECTS.compression, on: true, threshold: -24, makeup: 3 },
+      chorus: { ...DEFAULT_EFFECTS.chorus, on: true, speed: 'twoBeats' as const },
+      doubler: { ...DEFAULT_EFFECTS.doubler, on: true },
+      tremolo: { ...DEFAULT_EFFECTS.tremolo, on: true, beats: 0.25, choppy: true },
+      phaser: { ...DEFAULT_EFFECTS.phaser, on: true, bars: 4 },
+    };
+    const mix = describeMix(song([track('Keys', { effects })]));
+    expect(mix.tracks[0].effects).toEqual([
+      { name: 'Compression', amount: '50%', startsTurningDownAt: '−24 dB, set by hand', turnItBackUp: 'By hand (+3.0 dB)', attack: 'Medium', release: 'Medium' },
+      { name: 'Chorus', amount: '50%', speed: '2 beats' },
+      { name: 'Doubler', amount: '50%', secondTake: 'Spread left and right' },
+      { name: 'Tremolo', amount: '50%', speed: '1/16 note', shape: 'Choppy' },
+      { name: 'Phaser', amount: '50%', speed: '4 bars' },
     ]);
   });
 

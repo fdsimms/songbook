@@ -2,6 +2,13 @@ import { DEFAULT_SONG_ECHO } from '../../src/core/songEcho';
 import { describe, expect, it } from 'vitest';
 import { tuneStart } from '../../src/core/tune';
 import {
+  autoMakeup,
+  compressionMakeup,
+  compressionSummary,
+  compressionThreshold,
+  makeupLabel,
+  thresholdLabel,
+  withCompressionAmount,
   DEFAULT_EFFECTS,
   FILTER_HIGHEST,
   FILTER_LOWEST,
@@ -42,8 +49,14 @@ describe('parseEffects', () => {
       saturation: { on: true, amount: 0.6 },
       filter: { on: true, brightness: 0.2, resonance: 0.9, sweep: 2 },
       width: { on: true, amount: 0.6 },
+      chorus: { on: true, amount: 0.4, speed: 'twoBars' },
+      doubler: { on: true, amount: 0.7, spread: false },
+      tremolo: { on: true, amount: 0.9, beats: 0.25, choppy: true },
+      phaser: { on: true, amount: 0.3, bars: 8 },
     };
     expect(parseEffects(JSON.parse(JSON.stringify(fx)))).toEqual(fx);
+    const byHand = { ...fx, compression: { ...fx.compression, threshold: -24, makeup: 6 } };
+    expect(parseEffects(JSON.parse(JSON.stringify(byHand)))).toEqual(byHand);
   });
 
   it('fills in what is missing or out of range with the defaults', () => {
@@ -149,10 +162,16 @@ describe('nativeEffects', () => {
         saturation: { on: true, amount: 0.5 },
         filter: { on: true, brightness: 0, resonance: 1, sweep: 0 },
         width: { on: true, amount: 1.5 },
+        chorus: { on: true, amount: 0.4, speed: 'bar' },
+        doubler: { on: true, amount: 0.7, spread: false },
+        tremolo: { on: true, amount: 0.9, beats: 0.5, choppy: true },
+        phaser: { on: true, amount: 0.3, bars: 4 },
       },
       120,
       4,
     );
+    expect(n).toMatchObject({ chorusOn: true, chorusAmount: 0.4, chorusPeriod: 2, doublerOn: true, doublerAmount: 0.7, doublerSpread: false });
+    expect(n).toMatchObject({ tremoloOn: true, tremoloAmount: 0.9, tremoloPeriod: 0.25, tremoloChoppy: true, phaserOn: true, phaserAmount: 0.3, phaserPeriod: 8 });
     expect(n).toMatchObject({ reverbMix: 30, reverbDecay: 5, reverbDecayHigh: 3, reverbFirstReflection: 0.025, reverbLastReflection: 0.125 });
     expect(n).toMatchObject({ echoTime: 0.25, echoFeedback: 40, echoMix: 50, eqOn: true, eqLowCut: true });
     expect(n.eqBands).toEqual([{ kind: 'high', frequency: 6000, gain: -1, bandwidth: 1 }]);
@@ -264,5 +283,67 @@ describe('effects on a track', () => {
     expect(effectsTail({ ...track(), songEchoSend: 0.3 }, 1, 120, hall, echo)).toBe(2);
     expect(effectsTail({ ...track(), songEchoSend: 0.3 }, 0, 120, hall, echo)).toBe(0);
     expect(effectsTail(track(), 1, 120, hall, echo)).toBe(0);
+  });
+});
+
+describe('compression set by hand', () => {
+  const c = DEFAULT_EFFECTS.compression;
+
+  it('starts and turns back up where Amount puts it, until a hand sets either', () => {
+    expect(compressionThreshold(c)).toBe(-18);
+    expect(compressionMakeup(c)).toBe(autoMakeup(-18));
+    expect(compressionThreshold({ ...c, threshold: -30 })).toBe(-30);
+    // Turned back up by what it took off, from where a hand set it to start.
+    expect(compressionMakeup({ ...c, threshold: -30 })).toBe(12);
+    expect(compressionMakeup({ ...c, threshold: -30, makeup: 3 })).toBe(3);
+  });
+
+  it('gives the engine what was set by hand', () => {
+    const n = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...c, on: true, threshold: -24, makeup: 2.5 } }, 120, 4);
+    expect(n).toMatchObject({ compOn: true, compThreshold: -24, compGain: 2.5, compHeadroom: 8 });
+  });
+
+  it('moving Amount takes out what a hand set', () => {
+    const moved = withCompressionAmount({ ...c, threshold: -24, makeup: 2.5 }, 0.8);
+    expect(moved).toEqual({ ...c, amount: 0.8 });
+    expect('threshold' in moved || 'makeup' in moved).toBe(false);
+  });
+
+  it('reads a hand setting back only when the file has one, within range', () => {
+    expect(parseEffects({ compression: { on: true } }).compression).not.toHaveProperty('threshold');
+    expect(parseEffects({ compression: { threshold: -90, makeup: 50 } }).compression).toMatchObject({ threshold: -40, makeup: 20 });
+  });
+
+  it('says what each setting is and who set it', () => {
+    expect(thresholdLabel(-24)).toBe('−24 dB');
+    expect(makeupLabel(5.06)).toBe('+5.1 dB');
+    expect(makeupLabel(0)).toBe('0 dB');
+    expect(compressionSummary(c)).toBe('Starts at −18 dB, set by Amount. Turned back up by what it took off. Attack: Medium. Release: Medium.');
+    expect(compressionSummary({ ...c, threshold: -24, makeup: 3 })).toBe('Starts at −24 dB, set by hand. Turned back up by +3.0 dB, set by hand. Attack: Medium. Release: Medium.');
+  });
+});
+
+describe('the moving effects', () => {
+  it('are off and count as effects once on', () => {
+    for (const k of ['chorus', 'doubler', 'tremolo', 'phaser'] as const) {
+      expect(DEFAULT_EFFECTS[k].on).toBe(false);
+      expect(hasEffects(track({ ...DEFAULT_EFFECTS, [k]: { ...DEFAULT_EFFECTS[k], on: true } }))).toBe(true);
+    }
+    expect(hasEffects(track(DEFAULT_EFFECTS))).toBe(false);
+  });
+
+  it('keep their pace at 120 BPM without a tempo, and follow the bar', () => {
+    const n = nativeEffects(DEFAULT_EFFECTS, null, 3);
+    expect(n.chorusPeriod).toBe(1.5);
+    expect(n.tremoloPeriod).toBe(0.25);
+    expect(n.phaserPeriod).toBe(3);
+  });
+
+  it('read back what is out of range as the defaults', () => {
+    const fx = parseEffects({ chorus: { on: true, speed: 'fast', amount: 3 }, tremolo: { beats: 3, choppy: 'yes' }, phaser: { bars: 5 }, doubler: { spread: 1 } });
+    expect(fx.chorus).toEqual({ on: true, amount: 1, speed: DEFAULT_EFFECTS.chorus.speed });
+    expect(fx.tremolo).toEqual({ ...DEFAULT_EFFECTS.tremolo });
+    expect(fx.phaser.bars).toBe(DEFAULT_EFFECTS.phaser.bars);
+    expect(fx.doubler.spread).toBe(DEFAULT_EFFECTS.doubler.spread);
   });
 });

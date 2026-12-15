@@ -110,13 +110,32 @@ struct MixRecord: Record {
   /// Stereo width (src/core/width.ts `nativeWidth`, run by Width.swift): how loud the sides are, 1 as recorded.
   @Field var widthOn: Bool = false
   @Field var widthSides: Double = 1
+  /// Chorus, Doubler, Tremolo and Phaser (src/core/modulation.ts, through `nativeEffects`, run by
+  /// Modulation.swift): each on or off, its amount 0 to 1, and seconds per cycle at the song's tempo.
+  @Field var chorusOn: Bool = false
+  @Field var chorusAmount: Double = 0.5
+  @Field var chorusPeriod: Double = 2
+  @Field var doublerOn: Bool = false
+  @Field var doublerAmount: Double = 0.5
+  @Field var doublerSpread: Bool = true
+  @Field var tremoloOn: Bool = false
+  @Field var tremoloAmount: Double = 0.5
+  @Field var tremoloPeriod: Double = 0.25
+  @Field var tremoloChoppy: Bool = false
+  @Field var phaserOn: Bool = false
+  @Field var phaserAmount: Double = 0.5
+  @Field var phaserPeriod: Double = 4
   /// The effect lines (src/core/effects.ts `nativeEffectLines`): time and value, point after point, in
   /// song time, each in place of its setting while it has points. The reverb's, echo's and distortion's
-  /// mix in percent, saturation's drive in dB, and the filter's cutoff as log2 of Hz.
+  /// mix in percent, saturation's drive in dB, the moving effects' amount 0 to 1, and the filter's cutoff as log2 of Hz.
   @Field var reverbLine: [Double] = []
   @Field var echoLine: [Double] = []
   @Field var distortionLine: [Double] = []
   @Field var saturationLine: [Double] = []
+  @Field var chorusLine: [Double] = []
+  @Field var doublerLine: [Double] = []
+  @Field var tremoloLine: [Double] = []
+  @Field var phaserLine: [Double] = []
   @Field var filterLine: [Double] = []
   /// While the filter follows its line and sweeps: the sweep's bottom is this many octaves under the line, no lower than `filterLowest` Hz.
   @Field var filterSweepOctaves: Double = 3
@@ -431,6 +450,11 @@ final class TrackChain {
   let width = WidthUnit.make()
   /// Rounds off the loudest moments and adds warmth (Saturation.swift).
   let saturation = SaturationUnit.make()
+  /// The effects that move (Modulation.swift).
+  let chorus = ModulationUnit.make(.chorus)
+  let doubler = ModulationUnit.make(.doubler)
+  let tremolo = ModulationUnit.make(.tremolo)
+  let phaser = ModulationUnit.make(.phaser)
   let distortion = AVAudioUnitDistortion()
   /// A synth's resonant low-pass, as one band of its own (the EQ above is bypassed as a whole).
   let filter = AVAudioUnitEQ(numberOfBands: 1)
@@ -458,6 +482,10 @@ final class TrackChain {
   private var echoLine: [Double] = []
   private var distortionLine: [Double] = []
   private var saturationLine: [Double] = []
+  private var chorusLine: [Double] = []
+  private var doublerLine: [Double] = []
+  private var tremoloLine: [Double] = []
+  private var phaserLine: [Double] = []
   private var filterLine: [Double] = []
   private var filterSweepOctaves: Double = 3
   private var filterLowest: Double = 150
@@ -474,19 +502,21 @@ final class TrackChain {
   /// Whether its pan or a send follows a line.
   var hasPanOrSendLine: Bool { panLine.count >= 2 || sendLine.count >= 2 || echoSendLine.count >= 2 }
   /// Whether an effect's setting follows a line.
-  var hasEffectLine: Bool { [reverbLine, echoLine, distortionLine, saturationLine, filterLine].contains { $0.count >= 2 } }
+  var hasEffectLine: Bool { [reverbLine, echoLine, distortionLine, saturationLine, chorusLine, doublerLine, tremoloLine, phaserLine, filterLine].contains { $0.count >= 2 } }
+  /// Whether a moving effect that keeps time with the song is on, so it has to be told where the timeline is.
+  private var keepingTime: Bool { active.contains("chorus") || active.contains("tremolo") || active.contains("phaser") }
   /// Whether anything on the track changes with the timeline (`follow(at:)`).
-  var moving: Bool { sweeping || hasLine || hasPanOrSendLine || hasEffectLine }
+  var moving: Bool { sweeping || hasLine || hasPanOrSendLine || hasEffectLine || keepingTime }
 
-  var nodes: [AVAudioNode] { [input, eq, gate, compressor, deEsser, saturation, distortion, filter, echo, reverb, width, trim, output, send, echoSend] }
+  var nodes: [AVAudioNode] { [input, eq, gate, compressor, deEsser, saturation, distortion, chorus, doubler, tremolo, phaser, filter, echo, reverb, width, trim, output, send, echoSend] }
 
   /// The effects by the names `order` uses.
   private var effects: [String: AVAudioNode] {
-    ["eq": eq, "gate": gate, "compression": compressor, "deEsser": deEsser, "saturation": saturation, "distortion": distortion, "filter": filter, "echo": echo, "reverb": reverb, "width": width]
+    ["eq": eq, "gate": gate, "compression": compressor, "deEsser": deEsser, "saturation": saturation, "distortion": distortion, "chorus": chorus, "doubler": doubler, "tremolo": tremolo, "phaser": phaser, "filter": filter, "echo": echo, "reverb": reverb, "width": width]
   }
 
   /// The usual order of the effects, after the plugins: src/core/effectOrder.ts `EFFECT_STEPS`. Change one, change the other.
-  static let usualSteps = ["eq", "gate", "compression", "deEsser", "saturation", "distortion", "filter", "echo", "reverb", "width"]
+  static let usualSteps = ["eq", "gate", "compression", "deEsser", "saturation", "distortion", "chorus", "doubler", "tremolo", "phaser", "filter", "echo", "reverb", "width"]
 
   /// The order the chain plays in, as `apply` last set it (empty is the usual order).
   private var order: [String] = []
@@ -723,7 +753,7 @@ final class TrackChain {
   private var active: Set<String> = []
   /// The app's own units, wired in only while on. Apple's effects stay wired in and are bypassed, so
   /// turning one on or off while playing never changes the graph; wiring one of these in or out does.
-  private static let switched: Set<String> = ["deEsser", "saturation", "width"]
+  private static let switched: Set<String> = ["deEsser", "saturation", "chorus", "doubler", "tremolo", "phaser", "width"]
   private func wiredIn(_ step: String) -> Bool { !Self.switched.contains(step) || active.contains(step) }
   /// Called when a unit in `switched` is wired in or out while the engine runs: a change of the graph
   /// left the sound silent on a device, so playback stops instead (`stoppedMessage`).
@@ -732,7 +762,7 @@ final class TrackChain {
   func apply(_ m: MixRecord) {
     order = m.order
     var on: Set<String> = []
-    for (name, isOn) in [("eq", m.eqOn), ("gate", m.gateOn), ("compression", m.compOn), ("deEsser", m.deEssOn), ("saturation", m.saturationOn), ("distortion", m.distortionOn), ("filter", m.filterOn), ("echo", m.echoOn), ("reverb", m.reverbOn), ("width", m.widthOn)] where isOn { on.insert(name) }
+    for (name, isOn) in [("eq", m.eqOn), ("gate", m.gateOn), ("compression", m.compOn), ("deEsser", m.deEssOn), ("saturation", m.saturationOn), ("distortion", m.distortionOn), ("chorus", m.chorusOn), ("doubler", m.doublerOn), ("tremolo", m.tremoloOn), ("phaser", m.phaserOn), ("filter", m.filterOn), ("echo", m.echoOn), ("reverb", m.reverbOn), ("width", m.widthOn)] where isOn { on.insert(name) }
     active = on
     rewire()
     gain = max(0, m.gain)
@@ -750,6 +780,10 @@ final class TrackChain {
     echoLine = pairs(m.echoLine)
     distortionLine = pairs(m.distortionLine)
     saturationLine = pairs(m.saturationLine)
+    chorusLine = pairs(m.chorusLine)
+    doublerLine = pairs(m.doublerLine)
+    tremoloLine = pairs(m.tremoloLine)
+    phaserLine = pairs(m.phaserLine)
     filterLine = pairs(m.filterLine)
     filterSweepOctaves = max(0, m.filterSweepOctaves)
     filterLowest = max(20, m.filterLowest)
@@ -796,6 +830,10 @@ final class TrackChain {
     }
     WidthUnit.set(width, on: m.widthOn, sides: m.widthSides)
     SaturationUnit.set(saturation, on: m.saturationOn, drive: m.saturationDrive)
+    ModulationUnit.set(chorus, on: m.chorusOn, amount: m.chorusAmount, period: m.chorusPeriod, option: false)
+    ModulationUnit.set(doubler, on: m.doublerOn, amount: m.doublerAmount, period: 0, option: m.doublerSpread)
+    ModulationUnit.set(tremolo, on: m.tremoloOn, amount: m.tremoloAmount, period: m.tremoloPeriod, option: m.tremoloChoppy)
+    ModulationUnit.set(phaser, on: m.phaserOn, amount: m.phaserAmount, period: m.phaserPeriod, option: false)
 
     distortion.bypass = !m.distortionOn
     // Loading a preset sets its own mix, so only when the kind changes, and the mix after it.
@@ -828,6 +866,18 @@ final class TrackChain {
     effectLines(at: levelAt)
   }
 
+  /// How many dB the compressor is turning down now, or nil while it's off. Read from the dynamics
+  /// processor's CompressionAmount, which AudioUnitParameters.h lists as a read-only parameter in dB
+  /// (`kDynamicsProcessorParam_CompressionAmount`, 1000). Unconfirmed without a build: that it's still
+  /// read at that id and which sign it carries (src/core/meters.ts `squeezeOf` takes either). If the
+  /// meter stays at 0 while the track is squeezed, this is why.
+  var squeeze: Double? {
+    guard !compressor.bypass else { return nil }
+    var value = AudioUnitParameterValue(0)
+    let status = AudioUnitGetParameter(compressor.audioUnit, AudioUnitParameterID(1000), kAudioUnitScope_Global, 0, &value)
+    return status == noErr ? Double(value) : nil
+  }
+
   /// Sets each effect setting that follows a line for timeline time `t` (src/core/effects.ts
   /// `nativeEffectLines`, read as `lineDb` reads the volume line). The filter's line moves the top of
   /// its sweep, the bottom `filterSweepOctaves` under it, as src/core/effects.ts `nativeEffects` places it.
@@ -838,6 +888,10 @@ final class TrackChain {
     if echoLine.count >= 2 { echo.wetDryMix = Float(max(0, min(100, Self.lineDb(echoLine, at: t)))) }
     if distortionLine.count >= 2 { distortion.wetDryMix = Float(max(0, min(100, Self.lineDb(distortionLine, at: t)))) }
     if saturationLine.count >= 2 { SaturationUnit.setDrive(saturation, Self.lineDb(saturationLine, at: t)) }
+    if chorusLine.count >= 2 { ModulationUnit.setAmount(chorus, Self.lineDb(chorusLine, at: t)) }
+    if doublerLine.count >= 2 { ModulationUnit.setAmount(doubler, Self.lineDb(doublerLine, at: t)) }
+    if tremoloLine.count >= 2 { ModulationUnit.setAmount(tremolo, Self.lineDb(tremoloLine, at: t)) }
+    if phaserLine.count >= 2 { ModulationUnit.setAmount(phaser, Self.lineDb(phaserLine, at: t)) }
     if filterLine.count >= 2 {
       sweepHigh = max(20, min(20000, pow(2, Self.lineDb(filterLine, at: t))))
       sweepLow = max(filterLowest, sweepHigh / pow(2, filterSweepOctaves))
@@ -854,9 +908,11 @@ final class TrackChain {
     filter.bands[0].frequency = Float(sweepLow * pow(sweepHigh / sweepLow, position))
   }
 
-  /// Moves whatever follows the timeline (a sweeping filter, the volume line, the other lines) to timeline time `t`.
+  /// Moves whatever follows the timeline (a sweeping filter, the volume line, the other lines, the
+  /// moving effects that keep time with the song) to timeline time `t`.
   func follow(at t: Double) {
     levelAt = t
+    if keepingTime { for unit in [chorus, tremolo, phaser] { ModulationUnit.setTime(unit, t) } }
     if hasEffectLine { effectLines(at: t) }
     sweep(at: t)
     if hasLine { level(at: t) }
@@ -2164,7 +2220,10 @@ public class SongAudioModule: Module {
     sentSpectrumLast = spectrum != nil
     let rate = spectrumRate
     meterLock.unlock()
-    sendEvent("onMeters", ["levels": levels, "mix": mix])
+    // How far each compressor is turning down, for the compression meter (src/core/meters.ts `squeezeOf`).
+    var squeeze: [String: Double] = [:]
+    for (id, chain) in chains { if let db = chain.squeeze { squeeze[id] = db } }
+    sendEvent("onMeters", ["levels": levels, "mix": mix, "squeeze": squeeze])
     if let samples = spectrum { sendEvent("onSpectrum", ["samples": samples.map { Double($0) }, "rate": rate]) }
   }
 

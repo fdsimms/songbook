@@ -120,7 +120,8 @@ export function demoSong(now: Date): Song {
         ],
         // Some saturation for warmth (src/core/saturation.ts).
         // Started from the Acoustic guitar sound in its panel's Simple view (src/core/sounds.ts), with a little saturation added.
-        effects: { ...withSound(DEFAULT_EFFECTS, 'acoustic'), saturation: { on: true, amount: 0.3 } },
+        // And a tremolo in eighth notes, in time with the song (src/core/modulation.ts).
+        effects: { ...withSound(DEFAULT_EFFECTS, 'acoustic'), saturation: { on: true, amount: 0.3 }, tremolo: { on: true, amount: 0.35, beats: 0.5, choppy: false } },
         // Compressed before the amp rather than after it (src/core/effectOrder.ts); the rest follow in their usual places.
         effectOrder: ['compression', 'plugin:p1', 'plugin:p2'],
         // Turned down under the Vocal while it sings (src/core/duck.ts); the web preview has no levels to read, so it draws no dips.
@@ -139,7 +140,8 @@ export function demoSong(now: Date): Song {
           reverb: { on: true, amount: 0.3, ...reverbSpaceOf('plate') },
           // A lift at 3 kHz, and a narrow cut where it rings (src/core/eq.ts).
           eq: { ...DEFAULT_EQ, on: true, bands: [...withDb(STARTING_BANDS, [0, 3, 0]).map((b) => (b.kind === 'bell' ? { ...b, at: 3000 } : b)), { kind: 'bell', at: 420, db: -5, width: 0.25 }] },
-          compression: { on: true, amount: 0.5, attack: 'medium', release: 'medium' },
+          // Where it starts turning down set by hand, under More controls (src/core/effects.ts `compressionThreshold`).
+          compression: { on: true, amount: 0.5, attack: 'medium', release: 'medium', threshold: -22 },
           deEsser: { on: true, amount: 0.5, at: 6000 },
           gate: { on: true, below: -50 },
         },
@@ -183,12 +185,20 @@ export function demoSong(now: Date): Song {
         muted: true,
         solo: false,
         // Spread wider than it was made (src/core/width.ts).
-        effects: { ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0.35, resonance: 0.6, sweep: 2 }, width: { on: true, amount: 1.5 } },
+        // A chorus and a phaser moving with the bars (src/core/modulation.ts).
+        effects: {
+          ...DEFAULT_EFFECTS,
+          filter: { on: true, brightness: 0.35, resonance: 0.6, sweep: 2 },
+          width: { on: true, amount: 1.5 },
+          chorus: { on: true, amount: 0.4, speed: 'bar' },
+          phaser: { on: true, amount: 0.3, bars: 4 },
+        },
         // Its filter opens up into the chorus (src/core/lines.ts, an effect's line).
         effectLines: { filter: { on: true, points: [{ at: CHORUS.start - 4, value: 0.35 }, { at: CHORUS.start, value: 0.85 }] } },
         clips: [{ id: 'c4', takeId: 'synth', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeOut: 4 }],
       },
-      { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, effects: { ...DEFAULT_EFFECTS, distortion: { on: true, kind: 'radio', amount: 0.4 } }, clips: [
+      // Doubled, a second take spread left and right (src/core/modulation.ts).
+      { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, effects: { ...DEFAULT_EFFECTS, distortion: { on: true, kind: 'radio', amount: 0.4 }, doubler: { on: true, amount: 0.5, spread: true } }, clips: [
           // Comped (src/core/comp.ts): pass 2 for the first half of the chorus, pass 3 for the second.
           { id: 'c3', takeId: 'harm2', start: CHORUS.start, offset: 0, length: 4 * BAR, fadeOut: PUNCH_FADE },
           // Pass 3 came out quieter than pass 2, so its clip is turned up to match (Volume in the clip's panel).

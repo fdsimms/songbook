@@ -29,7 +29,7 @@ export interface PluginInfo {
 
 /** Apple's maker code. Apple's own effects are already the track's EQ, compression, echo and reverb, so they aren't offered. */
 const APPLE = 'appl';
-/** Tinpan's own de-esser, saturation and width units (DeEsser.swift and its siblings), which iOS may list with the rest. They're in Effects already. */
+/** Tinpan's own de-esser, saturation, width and modulation units (DeEsser.swift and its siblings), which iOS may list with the rest. They're in Effects already. */
 const TINPAN = 'Tinp';
 
 /** Effects that take sound in and give sound out: plain effects and the ones that also take MIDI. */

@@ -329,6 +329,10 @@ const NUDGES: Record<LineKind, { title: string; label: string; by: number }[]> =
   echo: AMOUNT_NUDGES,
   distortion: AMOUNT_NUDGES,
   saturation: AMOUNT_NUDGES,
+  chorus: AMOUNT_NUDGES,
+  doubler: AMOUNT_NUDGES,
+  tremolo: AMOUNT_NUDGES,
+  phaser: AMOUNT_NUDGES,
   filter: [
     { title: 'Darker', label: 'Make the filter 5% darker at the point', by: -0.05 },
     { title: 'Brighter', label: 'Make the filter 5% brighter at the point', by: 0.05 },
