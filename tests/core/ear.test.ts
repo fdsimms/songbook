@@ -190,7 +190,7 @@ describe('sounds', () => {
     const q: Question = { mode: 'notes', step: 2, tonic: 2, scale: 'major', answer: ['6'], midis: [tonicMidi(2) + 9], context: -1 };
     const samples = run(renderSound(askedSound(q), ANALYSIS_RATE));
     expect(samples).not.toBeNull();
-    const heard = run(hearTake(samples!, ANALYSIS_RATE));
+    const heard = run(hearTake(samples!, ANALYSIS_RATE, 'chords'));
     const loudest = heard.map((f) => f.indexOf(Math.max(...f))).filter((k, j) => heard[j][k] > 0);
     const counts = new Map<number, number>();
     for (const k of loudest) counts.set(k, (counts.get(k) ?? 0) + 1);

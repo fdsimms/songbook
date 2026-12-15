@@ -23,6 +23,15 @@ export const SYNTH_VOICES: readonly SynthVoice[] = ['bright', 'hollow', 'soft', 
 
 export const SYNTH_VOICE_LABEL: Record<SynthVoice, string> = { bright: 'Bright', hollow: 'Hollow', soft: 'Soft', warm: 'Warm' };
 
+/**
+ * What a synth version listens for: `chords` hears every note sounding at once (a guitar, a piano),
+ * `melody` hears one note at a time and holds a slide or vibrato on a single note (a voice, a whistle,
+ * a lead line), because a voice's overtones and slides otherwise come out as extra notes.
+ */
+export type SynthMode = 'chords' | 'melody';
+export const SYNTH_MODES: readonly SynthMode[] = ['melody', 'chords'];
+export const SYNTH_MODE_LABEL: Record<SynthMode, string> = { melody: 'One note at a time', chords: 'Chords' };
+
 /** The rate a take is listened to at: plenty for finding notes, and a quarter of the work of 44.1 kHz. */
 export const ANALYSIS_RATE = 22050;
 /** The rate a synth version and a pad are written at. */
@@ -61,6 +70,8 @@ const EXPLAINED = 0.25;
 const QUIET_FRAME = 0.02;
 /** A note weaker than this, next to the strongest note anywhere in the take, is left out. */
 const FAINT_NOTE = 0.04;
+/** In melody mode, a pitch held for fewer frames than this (92 ms) is a slide passing through or a wobble, not a note. */
+const MIN_NOTE_FRAMES = 4;
 
 export function noteFrequency(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
@@ -245,9 +256,10 @@ export function hearNotes(peaks: Peak[]): { midi: number; strength: number }[] {
  * The notes heard in a take (mono, at `rate`, normally `ANALYSIS_RATE`), one row per frame (`HOP`
  * samples apart, each centered half a `FRAME` in): how loud each note from `LOWEST_NOTE` up is, from 0
  * to 1 (the strongest note anywhere). A note starts once it's heard in two frames running, and
- * fades out over three frames missing before it stops.
+ * fades out over three frames missing before it stops. In `melody` mode only the strongest note of
+ * each frame is kept, and brief pitches are folded into the notes around them (`melodyFrames`).
  */
-export function* hearTake(samples: Float32Array, rate: number): Generator<number, Float32Array[]> {
+export function* hearTake(samples: Float32Array, rate: number, mode: SynthMode): Generator<number, Float32Array[]> {
   const count = samples.length <= FRAME ? 1 : Math.floor((samples.length - FRAME) / HOP) + 1;
   const re = new Float64Array(FRAME);
   const im = new Float64Array(FRAME);
@@ -283,8 +295,54 @@ export function* hearTake(samples: Float32Array, rate: number): Generator<number
     }
   }
 
-  const out = trackNotes(raw);
+  const out = trackNotes(mode === 'melody' ? melodyFrames(raw) : raw);
   yield 1;
+  return out;
+}
+
+/**
+ * `raw` (each note's level in each frame, as `hearTake` has it before tracking) reduced to one note at
+ * a time. Each frame keeps only its strongest note. A pitch held for fewer than `MIN_NOTE_FRAMES`
+ * frames is then folded into the longer of the held pitches touching it, so a slide from one note to
+ * another becomes the two notes with no steps between, and a wobble stays on one note. A short pitch
+ * with silence on both sides is dropped. Each kept frame keeps the level it was heard at.
+ */
+export function melodyFrames(raw: Float32Array[]): Float32Array[] {
+  // Runs of one pitch (-1 is silence): [pitch, first frame, frames].
+  const runs: { k: number; from: number; length: number }[] = [];
+  const level = new Float32Array(raw.length);
+  raw.forEach((row, j) => {
+    let best = -1;
+    for (let k = 0; k < NOTE_COUNT; k++) if (row[k] > 0 && (best < 0 || row[k] > row[best])) best = k;
+    if (best >= 0) level[j] = row[best];
+    const last = runs[runs.length - 1];
+    if (last && last.k === best) last.length++;
+    else runs.push({ k: best, from: j, length: 1 });
+  });
+  for (;;) {
+    let short = -1;
+    for (let i = 0; i < runs.length; i++) {
+      if (runs[i].k >= 0 && runs[i].length < MIN_NOTE_FRAMES && (short < 0 || runs[i].length < runs[short].length)) short = i;
+    }
+    if (short < 0) break;
+    const before = short > 0 && runs[short - 1].k >= 0 ? runs[short - 1] : null;
+    const after = short + 1 < runs.length && runs[short + 1].k >= 0 ? runs[short + 1] : null;
+    const into = before && after ? (after.length >= before.length ? after : before) : (before ?? after);
+    runs[short].k = into ? into.k : -1;
+    // Neighbors with the same pitch now join into one run.
+    for (let i = Math.max(1, short - 1); i < runs.length && i <= short + 1; i++) {
+      if (runs[i].k === runs[i - 1].k) {
+        runs[i - 1].length += runs[i].length;
+        runs.splice(i, 1);
+        i--;
+      }
+    }
+  }
+  const out = raw.map(() => new Float32Array(NOTE_COUNT));
+  for (const run of runs) {
+    if (run.k < 0) continue;
+    for (let j = run.from; j < run.from + run.length; j++) out[j][run.k] = level[j];
+  }
   return out;
 }
 
@@ -589,8 +647,9 @@ export function padLengths(bpm: number | null, beatsPerBar: number): { label: st
 export function synthTakeName(source: Take): string {
   return `Synth of ${source.name}`;
 }
-export function synthTakeNote(source: Take, voice: SynthVoice): string {
-  return `Made from ${source.name} with the ${SYNTH_VOICE_LABEL[voice]} sound.`;
+export function synthTakeNote(source: Take, voice: SynthVoice, mode: SynthMode): string {
+  const made = `Made from ${source.name} with the ${SYNTH_VOICE_LABEL[voice]} sound`;
+  return mode === 'melody' ? `${made}, one note at a time.` : `${made}.`;
 }
 export function padTakeName(source: Take): string {
   return `Pad from ${source.name}`;

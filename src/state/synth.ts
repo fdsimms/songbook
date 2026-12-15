@@ -13,6 +13,7 @@ import {
   playNotes,
   synthTakeName,
   synthTakeNote,
+  type SynthMode,
   type SynthVoice,
 } from '../core/synth';
 import { formatTime } from '../core/timeline';
@@ -58,7 +59,7 @@ export function synthRefusal(take: Take): string | null {
 }
 
 /** The notes heard in the take, played on a synth `voice`, as a new take as long as the take. */
-export async function makeSynthVersion(song: Song, take: Take, voice: SynthVoice, storage: Storage, progress: Progress): Promise<MakeResult> {
+export async function makeSynthVersion(song: Song, take: Take, voice: SynthVoice, mode: SynthMode, storage: Storage, progress: Progress): Promise<MakeResult> {
   const engine = SongAudio;
   const refusal = synthRefusal(take);
   if (!engine || refusal) return { ok: false, reason: refusal ?? 'Synth versions work in the iPhone and Mac app.' };
@@ -66,10 +67,10 @@ export async function makeSynthVersion(song: Song, take: Take, voice: SynthVoice
   try {
     await storage.ensureDownloaded(path);
     const samples = pcmFromBase64(await engine.readSamples(path, ANALYSIS_RATE, 0, 0));
-    const notes = await drive(hearTake(samples, ANALYSIS_RATE), progress, 0.05, 0.55);
+    const notes = await drive(hearTake(samples, ANALYSIS_RATE, mode), progress, 0.05, 0.55);
     const out = await drive(playNotes(notes, voice, samples.length / ANALYSIS_RATE), progress, 0.55, 0.95);
     if (!out) return { ok: false, reason: `No notes were heard in ${take.name}.` };
-    return { ok: true, take: await saveAsTake(song, out, synthTakeName(take), synthTakeNote(take, voice), storage) };
+    return { ok: true, take: await saveAsTake(song, out, synthTakeName(take), synthTakeNote(take, voice, mode), storage) };
   } catch (e) {
     return failed(e);
   }
