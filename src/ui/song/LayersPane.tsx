@@ -970,7 +970,8 @@ export function LayersPane({
                         />
                       ))
                     : null}
-                  {track ? <DuckLane song={song} track={track} levels={levels} pps={pps} width={width} height={ROW_H} color={colorOf(track, index)} /> : null}
+                  {/* An empty track has nothing for the dips to turn down, so its lane stays clear. */}
+                  {track && track.clips.length > 0 ? <DuckLane song={song} track={track} levels={levels} pps={pps} width={width} height={ROW_H} color={colorOf(track, index)} /> : null}
                   {track ? (
                     <LineLanes
                       track={track}
