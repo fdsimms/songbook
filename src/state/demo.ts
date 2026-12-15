@@ -228,6 +228,8 @@ export function demoCover(now: Date): Song {
     kind: 'cover',
     artist: 'Old Crow Medicine Show',
     originalKey: 'A',
+    // Linked to the song on Apple Music (src/core/original.ts); no art or page, so the web preview shows the plain tile.
+    original: { id: '1', title: 'Wagon Wheel', artist: 'Old Crow Medicine Show', album: 'O.C.M.S.' },
     status: 'demo',
     key: 'G',
     bpm: 148,

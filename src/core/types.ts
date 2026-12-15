@@ -396,6 +396,19 @@ export interface Section {
 export const SLOWEST_BPM = 20;
 export const FASTEST_BPM = 300;
 
+/** A song on Apple Music, linked from a cover (src/core/original.ts). Only what's needed to show and play it; the audio is never kept. */
+export interface OriginalRecording {
+  /** Apple's id for the song, which Apple Music plays it by. */
+  id: string;
+  title: string;
+  artist: string;
+  album?: string;
+  /** The album art's address at Apple. */
+  artwork?: string;
+  /** The song's page on Apple Music, for a device that can't play it here. */
+  url?: string;
+}
+
 export interface Song {
   /** The version of this shape, so an older file can be read forward (`parseSong`). */
   version: 1;
@@ -416,6 +429,8 @@ export interface Song {
   artist?: string;
   /** The key the original recording is in, e.g. "F#m", for a cover played in another key (`key` is the one played). Absent is not set. */
   originalKey?: string;
+  /** The original recording on Apple Music, to play while practicing a cover (src/core/original.ts). Absent is not linked. */
+  original?: OriginalRecording;
   beatsPerBar: number;
   /** Plain text, with chords written in brackets before the syllable they fall on: "[G]Hello [C]there". */
   lyrics: string;
@@ -579,6 +594,8 @@ export interface Settings {
   appearance: AppearanceSettings;
   /** How much of a track's panel on Layers is shown, as it was last left (src/core/trackPanel.ts). */
   trackPanel: TrackPanelView;
+  /** Look up and play a cover's original on Apple Music. Off sends nothing to Apple (src/core/original.ts). */
+  appleMusic: boolean;
 }
 
 /** A track's panel: the few controls most tracks need, or all of them. */

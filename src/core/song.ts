@@ -2,6 +2,7 @@ import { newId } from './id';
 import { isRandomSongName } from './songNames';
 import { capoOf, firstLyricLine, lyricTextLines } from './chords';
 import { isCover, ownTakes } from './cover';
+import { parseOriginal } from './original';
 import { parseDrums, withoutUnusedDrums } from './drums';
 import { parsePlugins } from './plugins';
 import { parseEffectOrder } from './effectOrder';
@@ -71,7 +72,7 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
@@ -86,6 +87,7 @@ export function editSong(
   if ('instrumental' in changes && !changes.instrumental) delete next.instrumental;
   if ('artist' in changes && !changes.artist?.trim()) delete next.artist;
   if ('originalKey' in changes && !changes.originalKey?.trim()) delete next.originalKey;
+  if ('original' in changes && !changes.original) delete next.original;
   // Following Settings is an absent field, so a song that never picked one reads back the same.
   if ('lyricsFont' in changes && !changes.lyricsFont) delete next.lyricsFont;
   // No capo is no key at all, so a song without one reads back the same.
@@ -484,6 +486,7 @@ export function parseSong(text: string): Song {
     ...(raw.instrumental === true ? { instrumental: true as const } : {}),
     ...(str(raw.artist).trim() ? { artist: str(raw.artist).trim() } : {}),
     ...(str(raw.originalKey).trim() ? { originalKey: str(raw.originalKey).trim() } : {}),
+    ...(parseOriginal(raw.original) ? { original: parseOriginal(raw.original)! } : {}),
     beatsPerBar: Math.max(1, Math.round(num(raw.beatsPerBar, 4))),
     lyrics: str(raw.lyrics),
     notes: str(raw.notes),
