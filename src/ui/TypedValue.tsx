@@ -17,6 +17,7 @@ export function TypedValue({
   unit,
   label,
   disabled,
+  hint,
   onCommit,
 }: {
   shown: string;
@@ -25,6 +26,8 @@ export function TypedValue({
   /** Names the value for VoiceOver ("Volume"). */
   label: string;
   disabled?: boolean;
+  /** A line under the field saying what the number means, when the unit alone doesn't ("Minus is left."). */
+  hint?: string;
   onCommit: (value: number) => void;
 }) {
   const c = useColors();
@@ -81,6 +84,7 @@ export function TypedValue({
           <Icon name="xmark" size={14} color={c.inkFaint} fallback="×" />
         </Pressable>
       </View>
+      {hint ? <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{hint}</Text> : null}
       {refused ? <Text style={{ color: c.danger, fontSize: size.tiny }}>Enter a number, like {unit === '%' ? '30' : '-4.5'}.</Text> : null}
     </View>
   );

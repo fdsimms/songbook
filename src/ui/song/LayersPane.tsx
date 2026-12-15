@@ -1078,10 +1078,10 @@ function TrackHeader({
           onPress={onSelect}
           accessibilityRole="button"
           accessibilityLabel={`${track.name}${track.reference ? ', reference' : ''}${track.isGroup ? ', group' : ''}, ${track.isGroup ? 'group' : 'track'} settings${hasEffects(track) ? ', effects on' : ''}`}
-          style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
+          style={({ pressed }) => ({ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
         >
           {track.isGroup ? <Icon name="square.stack.3d.up" size={12} color={c.inkSoft} fallback="▤" /> : null}
-          <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
+          <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.small, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
             {track.name}
           </Text>
           {track.reference ? <Icon name="book" size={12} color={c.inkSoft} fallback="R" /> : null}
