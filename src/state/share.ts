@@ -6,7 +6,9 @@ import { fileUrlOf } from '../core/library';
 import { exportFileName } from '../core/song';
 import { kWeightingList, truePeakFilter } from '../core/loudness';
 import { songSegments, withFades } from '../core/loop';
-import { correctedPlan, masterPlan, mixExportFormat, mixReport, PLAIN_MASTER, stemsPlan, type MixFormat, type MixReport, type StemSound } from '../core/mixdown';
+import { correctedPlan, masterPlan, mixExportFormat, mixReport, PLAIN_MASTER, stemFileName, stemRenders, stemsPlan, type MixFormat, type MixReport, type StemSound } from '../core/mixdown';
+import { tempoFile, tempoFileName, tempoMidi } from '../core/roundTrip';
+import { saveMidiFile } from './midiFiles';
 import { sectionClipLength, sectionClipName, sectionClipSegments } from '../core/sectionClip';
 import { nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { nativeWholeMix, type NativeWholeMix } from '../core/wholeMix';
@@ -132,35 +134,42 @@ async function clipForSharing(full: Song, section: Section, label: string, stora
 
 /**
  * Each track or group in `trackIds` as a file of its own (src/core/mixdown.ts `stemsPlan`), all from the song's
- * start, opened together in one share sheet.
+ * start, once for each sound picked (`stemRenders`), with the tempo and sections as a MIDI file when
+ * `withTempo` (src/core/roundTrip.ts), opened together in one share sheet.
  */
-export function shareStems(full: Song, storage: Storage, trackIds: readonly string[], sound: StemSound): Promise<ShareResult> {
-  return withJob({ kind: 'shareTracks', songId: full.id, songTitle: full.title, takeId: null, target: '', tab: 'layers' }, () => stemsForSharing(full, storage, trackIds, sound));
+export function shareStems(full: Song, storage: Storage, trackIds: readonly string[], sound: StemSound, withTempo: boolean): Promise<ShareResult> {
+  return withJob({ kind: 'shareTracks', songId: full.id, songTitle: full.title, takeId: null, target: '', tab: 'layers' }, () => stemsForSharing(full, storage, trackIds, sound, withTempo));
 }
 
-async function stemsForSharing(full: Song, storage: Storage, trackIds: readonly string[], sound: StemSound): Promise<ShareResult> {
+async function stemsForSharing(full: Song, storage: Storage, trackIds: readonly string[], sound: StemSound, withTempo: boolean): Promise<ShareResult> {
   const song = withoutReference(full);
   const engine = SongAudio;
   const files = SongFiles;
   if (!engine || !files) return { ok: false, reason: 'Sharing tracks works in the iPhone and Mac app.' };
-  const plan = stemsPlan(song, trackIds, sound, sound === 'mix' ? await duckLevels(song, storage) : {});
-  if (!plan) return { ok: false, reason: 'Those tracks have nothing on them to share.' };
+  const renders = stemRenders(sound);
+  const levels = renders.includes('mix') ? await duckLevels(song, storage) : {};
+  const plans = renders.map((render) => ({ render, plan: stemsPlan(song, trackIds, render, render === 'mix' ? levels : {}) }));
+  if (plans.some((p) => !p.plan)) return { ok: false, reason: 'Those tracks have nothing on them to share.' };
   // As recorded leaves clean up and pitch correction out, so it needn't wait for them.
   // Every track that plays, a group's included.
-  const playing = [...new Set(plan.stems.flatMap((stem) => stem.schedule.map((c) => c.trackId)))];
-  const tuning = sound === 'mix' ? (stillCleaning(song, playing) ?? stillTuning(song, playing)) : null;
+  const mixed = plans.find((p) => p.render === 'mix')?.plan;
+  const playing = mixed ? [...new Set(mixed.stems.flatMap((stem) => stem.schedule.map((c) => c.trackId)))] : [];
+  const tuning = mixed ? (stillCleaning(song, playing) ?? stillTuning(song, playing)) : null;
   if (tuning) return { ok: false, reason: tuning };
   const k = kWeightingList(EXPORT_RATE);
   const paths: string[] = [];
-  for (const stem of plan.stems) {
-    const clips = stem.schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
-    for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
-    const mix = engineMix(song, stem.mix, storage);
-    await ensurePluginStates(mix, storage);
-    const segments = await lateFor(mix, withFades(songSegments(stem.schedule), stem.schedule), clips);
-    // Stems aren't leveled, so their true peak isn't worth the time it takes to find.
-    const written = await engine.export(clips, mix, segments, PLAIN_MASTER, plan.songReverb, plan.wholeMix, { length: plan.length, from: 0, kWeights: k, truePeak: [], name: stem.name, format: 'wav' });
-    paths.push(written.path);
+  if (withTempo && tempoFile(song)) paths.push(await saveMidiFile(tempoMidi(song), tempoFileName(song.title)));
+  for (const { render, plan } of plans) {
+    for (const stem of plan!.stems) {
+      const clips = stem.schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
+      for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
+      const mix = engineMix(song, stem.mix, storage);
+      await ensurePluginStates(mix, storage);
+      const segments = await lateFor(mix, withFades(songSegments(stem.schedule), stem.schedule), clips);
+      // Stems aren't leveled, so their true peak isn't worth the time it takes to find.
+      const written = await engine.export(clips, mix, segments, PLAIN_MASTER, plan!.songReverb, plan!.wholeMix, { length: plan!.length, from: 0, kWeights: k, truePeak: [], name: stemFileName(stem.name, render, sound), format: 'wav' });
+      paths.push(written.path);
+    }
   }
   await files.shareFiles(paths);
   return { ok: true };

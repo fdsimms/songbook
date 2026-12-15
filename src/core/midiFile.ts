@@ -46,11 +46,18 @@ function text(s: string): number[] {
   return Array.from(new TextEncoder().encode(s));
 }
 
+/** A marker in a MIDI file: a name at a time in seconds, as Logic and other apps show on their marker row. */
+export interface MidiMarker {
+  name: string;
+  at: number;
+}
+
 /**
  * A format 0 MIDI file of `notes` on channel 1, named `name`, at the song's tempo and time signature (120
- * quarter notes a minute and 4/4 for a song without a tempo, so each note keeps its time in seconds).
+ * quarter notes a minute and 4/4 for a song without a tempo, so each note keeps its time in seconds), with
+ * `markers` at their times.
  */
-export function writeMidiFile(notes: readonly Note[], song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, name: string): Uint8Array {
+export function writeMidiFile(notes: readonly Note[], song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, name: string, markers: readonly MidiMarker[] = []): Uint8Array {
   const quarter = quarterSeconds(song) ?? DEFAULT_QUARTER_SECONDS;
   const tickOf = (seconds: number) => Math.round((Math.max(0, seconds) / quarter) * TICKS_PER_QUARTER);
   const unit = song.bpm ? beatUnitOf(song) : 4;
@@ -65,6 +72,8 @@ export function writeMidiFile(notes: readonly Note[], song: Pick<Song, 'bpm' | '
     events.push({ tick: off, order: 0, bytes: [0x80, pitch, 64] });
     events.push({ tick: on, order: 1, bytes: [0x90, pitch, Math.max(1, Math.min(127, Math.round(n.velocity)))] });
   }
+  // A marker before any note at its tick, so the section it starts holds that note.
+  for (const m of markers) events.push({ tick: tickOf(m.at), order: -1, bytes: [0xff, 0x06, ...varLength(text(m.name).length), ...text(m.name)] });
   events.sort((a, b) => a.tick - b.tick || a.order - b.order);
 
   const micros = Math.round(quarter * 1e6);

@@ -221,13 +221,19 @@ synth.
   The mix can be left as mixed or brought to a streaming loudness (about -14 LUFS) or louder (about -9),
   with a limiter holding the true peak (between samples too) at -1 dBTP, and says how loud it came out.
 - **Stems**: each track as its own 32-bit float WAV, all starting at the song's start, as they sound in
-  the mix or as recorded, sent together in one share sheet for finishing in another app.
+  the mix, as recorded, or both (two files a track), sent together in one share sheet for finishing in
+  another app. With them goes a MIDI file of the song's tempo, time signature and sections (as markers),
+  so Logic's bars line up with the song's when it's imported first with its tempo.
+- **Tracks back from Logic**: the Tracks tab's Add tracks from files puts each picked audio file on a
+  new track of its own from the song's start, the way Logic exports a project's tracks. Files named like
+  the song's own stems start unpicked, since Logic exports those back too. A file shared to Tinpan can
+  go on a new track the same way (Add to a song, On a new track).
 - **Alarm sound**: one section as a clip of up to 29 seconds that fades out at its end, at the mix's
   loudness, to share to dundundun as an alarm sound.
 - **Tuner**: a chromatic tuner for a guitar or a voice, in the song screen's More menu.
 - **Hear yourself** in wired headphones while recording, when that's on in Settings.
 - **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start
-  a song with or add to one as a take. The share card also lets you rename it, start a song or add it
+  a song with or add to one as a take, as a take on a new track of its own, or as a reference. The share card also lets you rename it, start a song or add it
   to a recent song right there (done when you next open Tinpan), and open Tinpan.
 - **Import audio**: the song list's Import audio button picks one or more audio files from Files (a
   GarageBand song exported with Share, then Song to Files, or its tracks one by one) and lists them

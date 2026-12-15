@@ -283,6 +283,7 @@ describe('parseSettings', () => {
     expect(parseSettings(JSON.stringify({ mixLossless: false })).mixFormat).toBe('aac');
     expect(parseSettings(JSON.stringify({ mixFormat: 'flac' })).mixFormat).toBe('aac');
     expect(parseSettings(JSON.stringify({ mixLoudness: 'deafening', stemSound: 'wet' }))).toMatchObject({ mixLoudness: 'streaming', stemSound: 'mix' });
+    expect(parseSettings(JSON.stringify({ stemSound: 'both' })).stemSound).toBe('both');
   });
 
   it('carries the old "Make the mix a usual loudness" switch over to the loudness', () => {

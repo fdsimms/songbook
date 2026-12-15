@@ -10,6 +10,7 @@ import { keysName } from '../../core/noteEntry';
 import { newNoteTrack } from '../../core/noteTrack';
 import { DrumBeats } from './DrumBeats';
 import { NoteEntry } from './NoteEntry';
+import { useTracksFromFiles } from './AddTracksFromFiles';
 import { KeysPanel } from './PlayKeys';
 import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
@@ -203,6 +204,7 @@ export function LayersPane({
   // The track whose recordings to comp from are shown under it (src/ui/song/TakeLanes.tsx).
   const [lanesOpen, setLanesOpen] = useState<string | null>(null);
 
+  const fromFiles = useTracksFromFiles({ song, storage, change });
   function addPlainTrack() {
     change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true });
   }
@@ -769,14 +771,15 @@ export function LayersPane({
             {chrome.oneRowToolbar ? (
               // A phone has room for one add button, so it offers every kind of track.
               <MoreMenu
-                label="Add a track, drums or keys"
+                label="Add a track, drums, keys or files"
                 title="Add"
                 items={[
                   { title: 'Add track', disabled: running, onPress: addPlainTrack },
                   ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
                   { title: 'Add keys', disabled: running, onPress: addKeys },
+                  ...(fromFiles.offered ? [{ title: 'Add tracks from files', disabled: running || fromFiles.busy, onPress: fromFiles.pick }] : []),
                 ]}
-                trigger={(open) => <Button icon="plus" small accessibilityLabel="Add a track, drums or keys" disabled={running} onPress={open} />}
+                trigger={(open) => <Button icon="plus" small accessibilityLabel="Add a track, drums, keys or files" disabled={running} onPress={open} />}
               />
             ) : (
               <Button title="Add track" icon="plus" small disabled={running} onPress={addPlainTrack} />
@@ -792,6 +795,7 @@ export function LayersPane({
               />
             )}
             {chrome.oneRowToolbar ? null : <Button title="Add keys" icon="pianokeys" small disabled={running} onPress={addKeys} />}
+            {chrome.oneRowToolbar || !fromFiles.offered ? null : <Button title="Add from files" icon="square.and.arrow.down" small busy={fromFiles.busy} disabled={running} onPress={fromFiles.pick} />}
             {song.bpm && !mixing ? (
               <Button
                 title={words ? 'Snap' : undefined}
@@ -1124,6 +1128,7 @@ export function LayersPane({
         onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
         onRecord={startRecording}
       />}
+      {fromFiles.sheet}
       {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} keysPlayback={keysPlayback} storage={storage} /> : null}
     </View>
     </TimelineScrollContext.Provider>

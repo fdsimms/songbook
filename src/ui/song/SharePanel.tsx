@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { failureText } from '../../core/failure';
 import { dbLabel } from '../../core/loudness';
 import { CEILING_DB, LOUDNESS_TARGET, stemChoices, type MixReport } from '../../core/mixdown';
+import { stemFileCount, tempoFile } from '../../core/roundTrip';
 import { sectionLabels } from '../../core/sectionClip';
 import type { Settings, Song } from '../../core/types';
 import { shareMix, shareSection, shareStems, type MixShareResult } from '../../state/share';
@@ -10,6 +11,7 @@ import type { Storage } from '../../state/storage';
 import { Body, Button, Card, Icon, Label, PanelHeader, Segmented } from '../kit';
 import type { TermId } from '../../core/termHelp';
 import { HelpLabel } from './EffectParts';
+import { TempoFileRow } from './TempoFileRow';
 import { useTermHelp } from '../TermHelp';
 import { FORMAT_OPTIONS, LOUDNESS_HINT, LOUDNESS_OPTIONS, SOUND_HINT, STEM_SOUND_OPTIONS } from './ShareChoices';
 import { size, space, tabular, trackColors, useColors, weight } from '../theme';
@@ -42,11 +44,13 @@ export function SharePanel({
   // their tracks a second time.
   const [picked, setPicked] = useState<string[]>(() => stemChoices(song).filter((t) => !t.muted && !t.isGroup).map((t) => t.id));
   const [busy, setBusy] = useState(false);
+  const [withTempo, setWithTempo] = useState(true);
   const [note, setNote] = useState<string | null>(null);
   const [report, setReport] = useState<MixReport | null>(null);
   const withClips = stemChoices(song);
   const labels = sectionLabels(song.sections);
   const chosen = withClips.filter((t) => picked.includes(t.id));
+  const fileCount = stemFileCount(chosen.length, settings.stemSound === 'both', withTempo && !!tempoFile(song));
 
   async function run(work: () => Promise<void>, failure: string) {
     if (!storage) return;
@@ -71,7 +75,7 @@ export function SharePanel({
 
   const shareTracks = () =>
     run(async () => {
-      const result = await shareStems(song, storage!, picked, settings.stemSound);
+      const result = await shareStems(song, storage!, picked, settings.stemSound, withTempo && !!tempoFile(song));
       if (!result.ok) setNote(result.reason);
     }, "Couldn't make the track files.");
 
@@ -172,9 +176,10 @@ export function SharePanel({
               );
             })}
           </View>
+          <TempoFileRow song={song} on={withTempo} onChange={setWithTempo} />
           {note ? <Body>{note}</Body> : null}
           <Button
-            title={chosen.length === 0 ? 'Pick a track' : chosen.length === 1 ? 'Share 1 file' : `Share ${chosen.length} files`}
+            title={fileCount === 0 ? 'Pick a track' : fileCount === 1 ? 'Share 1 file' : `Share ${fileCount} files`}
             icon="square.and.arrow.up"
             kind="primary"
             busy={busy}
