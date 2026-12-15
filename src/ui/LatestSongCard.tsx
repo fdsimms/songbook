@@ -75,7 +75,7 @@ export function LatestSongCard({
       accessibilityLabel={`${song.title}, ${STATUS_LABEL[song.status]}`}
       accessibilityActions={!selecting && onStartSelecting ? [{ name: 'select', label: 'Select to delete' }] : undefined}
       onAccessibilityAction={(e) => e.nativeEvent.actionName === 'select' && onStartSelecting?.()}
-      style={({ pressed }) => ({ backgroundColor: songTileColor(song.color), borderRadius: LATEST_RADIUS, paddingHorizontal: space.lg + 2, paddingVertical: space.lg, gap: space.xs, transform: [{ scale: pressed ? 0.99 : 1 }] })}
+      style={({ pressed }) => ({ backgroundColor: songTileColor(song.color), borderRadius: LATEST_RADIUS, paddingHorizontal: space.lg + 2, paddingVertical: space.lg, gap: space.xs, transform: [{ scale: pressed ? 0.99 : 1 }], cursor: 'pointer' })}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         <View style={{ backgroundColor: 'rgba(255, 255, 255, 0.22)', borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 3 }}>
@@ -110,7 +110,7 @@ export function LatestSongCard({
           disabled={!storage || selecting}
           hitSlop={6}
           onPress={() => (playing ? onStop() : onPlay())}
-          style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: white, alignItems: 'center', justifyContent: 'center', opacity: !storage || selecting ? 0.5 : pressed ? 0.7 : 1 })}
+          style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: white, alignItems: 'center', justifyContent: 'center', cursor: 'pointer', opacity: !storage || selecting ? 0.5 : pressed ? 0.7 : 1 })}
         >
           <Icon name={playing ? 'stop.fill' : 'play.fill'} color={songTileColor(song.color)} size={15} fallback={playing ? '■' : '▶'} />
         </Pressable>
