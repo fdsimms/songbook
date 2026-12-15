@@ -25,6 +25,7 @@ import {
   rowOf,
   starterOf,
   stepGroups,
+  untilNextStep,
   stepsPerBar,
   withFill,
   withoutUnusedDrums,
@@ -204,6 +205,15 @@ describe('playingStep', () => {
     // The second step is due at 0.125 s, swung to 0.175 s.
     expect(playingStep(s, drums, OTHER_BARS, 0.15)).toEqual({ step: 0, fill: false });
     expect(playingStep(s, drums, OTHER_BARS, 0.18)).toEqual({ step: 1, fill: false });
+  });
+});
+
+describe('untilNextStep', () => {
+  it('counts to the next 16th, and none when on one', () => {
+    expect(untilNextStep(song(), 0)).toBe(0);
+    expect(untilNextStep(song(), 0.125)).toBe(0);
+    expect(untilNextStep(song(), 0.13)).toBeCloseTo(0.12, 9);
+    expect(untilNextStep(song(), BAR - 0.01)).toBeCloseTo(0.01, 9);
   });
 });
 

@@ -25,7 +25,7 @@ import { duckLevels, useDuckLevels } from './levels';
 import { carryOn, takeBack } from './carried';
 import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, songSource, updateNowPlaying, type PlaybackControls } from './nowPlaying';
-import { keepInScraps, loadClips, setSpeedFor, soundOf as engineSound, startOne, startSong, type OneRecording } from './playback';
+import { keepInScraps, loadClips, setSpeedFor, soundOf as engineSound, startOne, startSong, swapDrums, type OneRecording } from './playback';
 import { lateFor } from './plugins';
 import type { Storage } from './storage';
 import type { Change } from './useSong';
@@ -760,14 +760,25 @@ export function useTransport(args: {
   // the loop it is going round.
   const drumsNow = song ? song.tracks.map((t) => (t.drums ? (t.clips[0]?.takeId ?? '-') : '')).join(',') : '';
   const drumsWas = useRef(drumsNow);
+  // The song as the last render had it: what the engine was playing when the drums changed.
+  const songWas = useRef(song);
   useEffect(() => {
     const was = drumsWas.current;
     drumsWas.current = drumsNow;
     const what = playing.current;
     if (!engine || was === drumsNow || mode !== 'playing' || what?.kind !== 'song') return;
-    void api.current.playSong(placeOf(what, engine.position()), what.loop);
+    const { song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp } = latest.current;
+    const before = songWas.current;
+    // Swapped in at the next step with no gap; when the engine can't, it plays on from here instead.
+    void (async () => {
+      if (s && before && (await swapDrums(engine, { song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, before, what.loop))) return;
+      if (playing.current === what && latest.current.mode === 'playing') await api.current.playSong(placeOf(what, engine.position()), what.loop);
+    })();
     // Only the drums matter here, not the rest of the song.
   }, [engine, drumsNow, mode]);
+  useEffect(() => {
+    songWas.current = song;
+  });
 
   useEffect(() => {
     if (!engine) return;

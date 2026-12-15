@@ -214,6 +214,13 @@ export function playingStep(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' 
   return { step: s, fill: at.last && !!beatFor(drums, key).fill };
 }
 
+/** How many seconds from song time `songTime` to the next step of the grid (0 when it is on one). */
+export function untilNextStep(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, songTime: number): number {
+  const step = barSeconds(song) / stepsPerBar(song);
+  if (!(step > 0)) return 0;
+  return Math.max(0, Math.ceil(songTime / step - 1e-9) * step - songTime);
+}
+
 /** A drum hit: `at` seconds into the song, `level` 1 or 2 (louder). */
 export interface DrumHit {
   at: number;
