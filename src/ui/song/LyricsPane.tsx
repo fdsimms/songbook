@@ -23,6 +23,7 @@ import { RhymePanel } from './RhymePanel';
 import { ScrapsPanel } from './ScrapsPanel';
 import { SongAlbums } from './SongAlbums';
 import { SongSummary } from './SongDetails';
+import { FocusWriting } from './FocusWriting';
 import { LyricsFontPicker } from './LyricsFontPicker';
 import { StressDots } from './StressDots';
 import { WorkOnList } from './WorkOn';
@@ -69,6 +70,7 @@ export function LyricsPane({
   const [cursor, setCursor] = useState(song.lyrics.length);
   const [rhymeWord, setRhymeWord] = useState<string | null>(null);
   const [scrapsOpen, setScrapsOpen] = useState(false);
+  const [focusOpen, setFocusOpen] = useState(false);
   // Set after a section heading goes in, so the caret moves below it; cleared by the next selection change.
   const [forcedSelection, setForcedSelection] = useState<{ start: number; end: number } | undefined>(undefined);
   const lineStart = song.lyrics.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1;
@@ -145,6 +147,7 @@ export function LyricsPane({
               onPress={() => setRhymeWord(rhymeWord === null ? (mode === 'edit' ? lastWord(currentLine) : '') : null)}
             />
             <Chip title="Scraps" icon="tray.full" fallback="▤" on={scrapsOpen} onPress={() => setScrapsOpen(!scrapsOpen)} />
+            {mode === 'edit' ? <Chip title="Focus" icon="square.and.pencil" fallback="✎" on={focusOpen} onPress={() => setFocusOpen(true)} /> : null}
           </View>
         ) : null}
         {mode === 'edit' ? (
@@ -180,6 +183,24 @@ export function LyricsPane({
               />
             </LyricsFont>
             {barOnKeyboard ? <InputAccessoryView nativeID={EDIT_BAR_ID}>{editBar}</InputAccessoryView> : editBar}
+            <FocusWriting
+              open={focusOpen}
+              onClose={() => setFocusOpen(false)}
+              lyrics={song.lyrics}
+              onChange={(lyrics) => edit({ lyrics })}
+              onSelectionChange={(start) => {
+                setCursor(start);
+                setForcedSelection(undefined);
+              }}
+              selection={forcedSelection}
+              cursor={cursor}
+              spotlight={settings.focusSpotlight}
+              onSpotlight={(on) => void updateSettings({ focusSpotlight: on })}
+              syllables={currentCount}
+              editBar={editBar}
+              barOnKeyboard={barOnKeyboard}
+              placeholder="e.g.\n[Verse]\n[G]Leave the porch light [Em]on for me"
+            />
             {currentKind === 'lyric' ? (
               <View>
                 <Text style={{ color: c.inkSoft, fontSize: size.small }}>
