@@ -98,8 +98,8 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
         label="Title"
         value={song.title}
         onChangeText={(title) => edit({ title })}
-        // A new song's "Untitled song" is selected, so typing replaces it; a title left blank gets it back.
-        selectTextOnFocus={song.title === UNTITLED}
+        // A new song's made-up name is selected, so typing replaces it; a title left blank becomes "Untitled song".
+        selectTextOnFocus={isUntouched(song) || song.title === UNTITLED}
         onBlur={() => {
           if (!song.title.trim()) edit({ title: UNTITLED });
         }}
