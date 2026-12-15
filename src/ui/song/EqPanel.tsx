@@ -75,7 +75,7 @@ export function EqControls({ eq, onChange, spectrum }: { eq: Eq; onChange: (eq: 
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Rings out at {pitchLabel(ring.at)}</Text>
             <Text style={{ color: c.inkSoft, fontSize: size.small }}>
-              {full ? 'The EQ has six bands already. Remove one to cut this.' : 'Louder than the pitches around it all through the song.'}
+              {full ? 'The EQ has all eight bands already. Remove one to cut this.' : 'Louder than the pitches around it all through the song.'}
             </Text>
           </View>
           {full ? null : (

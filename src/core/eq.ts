@@ -12,7 +12,7 @@ import type { Eq, EqBand, EqBandKind } from './types';
  */
 
 /** The most bands an EQ can have, besides the low cut. */
-export const EQ_MOST_BANDS = 6;
+export const EQ_MOST_BANDS = 8;
 /** How far a band turns up or down, in dB. */
 export const EQ_RANGE = 18;
 /** Where a band can go, in Hz. */
