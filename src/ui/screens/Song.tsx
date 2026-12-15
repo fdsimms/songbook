@@ -28,7 +28,7 @@ import { songColorOf } from '../../core/songColor';
 import { artworkAt } from '../../core/original';
 import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { SongLyricsFont } from '../AppFont';
-import { space, SongColorContext, useColors, useSongLayout } from '../theme';
+import { space, SongColorContext, useColors, useSongLayout, useTracksChrome } from '../theme';
 import { SongUndoContext } from '../song/SongUndo';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
@@ -43,6 +43,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { split, slimBand } = useSongLayout();
+  const chrome = useTracksChrome();
   const { storage, settings, updateSettings, refresh } = useApp();
   const { song, missing, saveError, change, undo, redo, canUndo, canRedo, flush, reload } = useSong(id);
   const focused = useIsFocused();
@@ -163,8 +164,9 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
       />
     </>
   ) : null;
+  // The Tracks tab on a phone keeps the band folded, giving the timeline the height of the big title (src/core/layout.ts).
   const band = (tabs?: React.ReactNode) => (
-    <ColorBand slim={slimBand} folded={!split && bandFold.folded} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) ? artworkAt(song.original?.artwork, 228) : undefined} actions={actions} lockBack={locked}>
+    <ColorBand slim={slimBand} folded={!split && (bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) ? artworkAt(song.original?.artwork, 228) : undefined} actions={actions} lockBack={locked}>
       {tabs}
     </ColorBand>
   );

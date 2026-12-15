@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import { useColorScheme, useWindowDimensions } from 'react-native';
-import { contentMax, isRoomy, songLayout, wideScale, type SongLayout } from '../core/layout';
+import { contentMax, isRoomy, songLayout, tracksChrome, wideScale, type SongLayout, type TracksChrome } from '../core/layout';
 import { mix, type SongColor } from '../core/songColor';
 
 /**
@@ -136,6 +136,12 @@ export const tabular = { fontVariant: ['tabular-nums' as const] };
 export function useSongLayout(): SongLayout {
   const { width, height } = useWindowDimensions();
   return songLayout(width, height);
+}
+
+/** What the Tracks tab spends on its own controls in this window (src/core/layout.ts). */
+export function useTracksChrome(): TracksChrome {
+  const { width, height } = useWindowDimensions();
+  return tracksChrome(width, height);
 }
 
 /** Whether this window is roomy (an iPad, a Mac window): larger text, wider columns, grids (src/core/layout.ts). */

@@ -55,3 +55,54 @@ export const COLUMN = {
   /** Ear training's drill. */
   drill: 560,
 } as const;
+
+/** A window whose shorter side is under this is a phone, upright or sideways. An iPad's is 744 or more. */
+export const PHONE_BELOW = 600;
+
+export type TracksChrome = {
+  /**
+   * The band's big title is folded away on the Tracks tab: the title sits in the button row and the tabs under it. One row
+   * (`slimBand`) would leave a phone's width no room for the title beside three tabs and the undo, redo and more buttons.
+   */
+  foldedBand: boolean;
+  /** The track controls start narrow: the name, mute, solo and record, with volume and pan in the track's panel. */
+  narrowByDefault: boolean;
+  /** The toolbar is one row: Add track, Snap and Share, with the rest under More. */
+  oneRowToolbar: boolean;
+};
+
+/** What the Tracks tab spends on its own controls in this window: a phone gives the timeline as much room as it can. */
+export function tracksChrome(width: number, height: number): TracksChrome {
+  const phone = Math.min(width, height) < PHONE_BELOW;
+  return { foldedBand: phone, narrowByDefault: phone, oneRowToolbar: phone };
+}
+
+/** The person's choice of track controls (`Settings.trackWidth`), or this window's default until they've chosen. */
+export function narrowTracks(choice: 'narrow' | 'wide' | null, width: number, height: number): boolean {
+  return choice ? choice === 'narrow' : tracksChrome(width, height).narrowByDefault;
+}
+
+export type SheetEdge = 'bottom' | 'right';
+
+export type SheetPlacement = {
+  /** Under the timeline, or beside it. */
+  edge: SheetEdge;
+  /** Its height at the bottom, or its width at the right, in points. */
+  size: number;
+};
+
+/** The share of the Tracks pane a panel at the bottom takes. */
+export const SHEET_SHARE = 0.45;
+/** The least the timeline keeps above a panel at the bottom, so the ruler and a track stay in view. */
+export const TIMELINE_MIN = 200;
+
+/**
+ * Where a track's, clip's or mix row's panel goes: under the timeline, which stays in view above it. On a
+ * phone turned sideways it sits at the right instead, so the timeline keeps its whole height. A roomy
+ * window and an upright phone both take the bottom. `pane` is the Tracks pane's own size, transport included.
+ */
+export function sheetPlacement(window: { width: number; height: number }, pane: { width: number; height: number }): SheetPlacement {
+  if (songLayout(window.width, window.height).slimBand) return { edge: 'right', size: Math.round(pane.width / 2) };
+  const most = Math.max(0, pane.height - TIMELINE_MIN);
+  return { edge: 'bottom', size: Math.round(Math.min(pane.height * SHEET_SHARE, most)) };
+}

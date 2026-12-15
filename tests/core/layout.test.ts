@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contentMax, isRoomy, songLayout, WIDE_SCALE, wideScale } from '../../src/core/layout';
+import { contentMax, isRoomy, narrowTracks, sheetPlacement, songLayout, tracksChrome, WIDE_SCALE, wideScale } from '../../src/core/layout';
 
 describe('songLayout', () => {
   it('keeps three tabs on a phone held upright', () => {
@@ -39,5 +39,45 @@ describe('the roomy window', () => {
     expect(contentMax(760, 390, 844)).toBe(760);
     expect(contentMax(760, 1180, 820)).toBe(912);
     expect(contentMax(560, 1180, 820)).toBe(672);
+  });
+});
+
+describe('the Tracks tab chrome', () => {
+  it('folds the band and narrows the controls on a phone, upright or sideways', () => {
+    const phone = { foldedBand: true, narrowByDefault: true, oneRowToolbar: true };
+    expect(tracksChrome(393, 852)).toEqual(phone);
+    expect(tracksChrome(852, 393)).toEqual(phone);
+  });
+
+  it('leaves an iPad or a Mac window as it was', () => {
+    const roomy = { foldedBand: false, narrowByDefault: false, oneRowToolbar: false };
+    expect(tracksChrome(820, 1180)).toEqual(roomy);
+    expect(tracksChrome(1180, 820)).toEqual(roomy);
+  });
+
+  it('lets the person\'s own choice win over the default', () => {
+    expect(narrowTracks(null, 393, 852)).toBe(true);
+    expect(narrowTracks(null, 1180, 820)).toBe(false);
+    expect(narrowTracks('wide', 393, 852)).toBe(false);
+    expect(narrowTracks('narrow', 1180, 820)).toBe(true);
+  });
+});
+
+describe('sheetPlacement', () => {
+  it('puts the panel under the timeline on an upright phone, at 45% of the pane', () => {
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 600 })).toEqual({ edge: 'bottom', size: 270 });
+  });
+
+  it('puts it at the right, half the width, on a phone turned sideways', () => {
+    expect(sheetPlacement({ width: 852, height: 393 }, { width: 800, height: 280 })).toEqual({ edge: 'right', size: 400 });
+  });
+
+  it('puts it under the timeline in a roomy window', () => {
+    expect(sheetPlacement({ width: 1180, height: 820 }, { width: 700, height: 700 })).toEqual({ edge: 'bottom', size: 315 });
+  });
+
+  it('leaves the timeline its minimum in a short pane', () => {
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 380 })).toEqual({ edge: 'bottom', size: 171 });
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 150 }).size).toBe(0);
   });
 });
