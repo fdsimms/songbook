@@ -117,7 +117,7 @@ describe('crowding', () => {
     expect(r).toMatchObject({ flagged: false, text: 'No two tracks are strongest at the same pitches.', fix: null });
   });
   it('passes when the track to cut has no room for another band', () => {
-    const full = { ...DEFAULT_EFFECTS, eq: { ...DEFAULT_EFFECTS.eq, bands: Array.from({ length: 6 }, () => ({ kind: 'bell' as const, at: 5000, db: 0, width: 1 })) } };
+    const full = { ...DEFAULT_EFFECTS, eq: { ...DEFAULT_EFFECTS.eq, bands: Array.from({ length: EQ_MOST_BANDS }, () => ({ kind: 'bell' as const, at: 5000, db: 0, width: 1 })) } };
     const r = result(
       input({
         tracks: [
