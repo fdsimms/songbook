@@ -16,7 +16,7 @@ import {
   cleanedTakeNote,
   cleanedVersionStart,
   findHum,
-  foundHumText,
+  humDetailText,
   hissGain,
   hissLeftText,
   humNotches,
@@ -149,9 +149,12 @@ describe('hum', () => {
     expect(findHum(new Float32Array(n), HUM_READ_RATE)).toBeNull();
   });
 
-  it('says what it found', () => {
-    expect(foundHumText(60)).toBe('Found a 60 Hz hum in the quiet parts.');
-    expect(foundHumText(null)).toBe('No hum found in the quiet parts.');
+  it('says what it found, or what is set', () => {
+    expect(humDetailText(60, 60)).toBe('60 Hz, found in the quiet parts');
+    expect(humDetailText(50, 60)).toBe('50 Hz');
+    expect(humDetailText(null, null)).toBe('No hum found in the quiet parts');
+    expect(humDetailText(null, 50)).toBe('Off');
+    expect(humDetailText(null, undefined)).toBe('Off');
   });
 });
 

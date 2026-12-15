@@ -15,6 +15,7 @@ import { useTune } from '../../state/useTune';
 import { usePluginFiles } from '../../state/plugins';
 import { useTransport } from '../../state/useTransport';
 import { Empty, Notice } from '../kit';
+import { useBandFold } from '../../state/useBandFold';
 import { LayersPane } from '../song/LayersPane';
 import { LayerTransport } from '../song/LayerTransport';
 import { LyricsPane } from '../song/LyricsPane';
@@ -25,6 +26,7 @@ import { errorDetail } from '../../core/failure';
 import { songColorOf } from '../../core/songColor';
 import { artworkAt } from '../../core/original';
 import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
+import { SongLyricsFont } from '../AppFont';
 import { space, SongColorContext, useColors, useSongLayout } from '../theme';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
@@ -62,7 +64,13 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   useClean(song, change, storage, transport.mode !== 'stopped');
   useTune(song, change, storage, transport.mode !== 'stopped');
   usePluginFiles(song, storage);
-  const [tab, setTab] = useState<Tab>(startTab ?? 'lyrics');
+  const [tab, setTabNow] = useState<Tab>(startTab ?? 'lyrics');
+  // Scrolling a pane down folds the band's title into its button row; a pane just opened starts at its top.
+  const bandFold = useBandFold();
+  const setTab = (t: Tab) => {
+    bandFold.reset();
+    setTabNow(t);
+  };
   // Where a recording goes (a track, or a new one) and where it began: set on Layers, used by the record button on Lyrics too.
   const [armed, setArmed] = useState<string | 'new'>('new');
   const recordFrom = useRef(0);
@@ -153,7 +161,11 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     </>
   ) : null;
   const band = (tabs?: React.ReactNode) => (
+<<<<<<< HEAD
     <ColorBand slim={slimBand} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) ? artworkAt(song.original?.artwork, 228) : undefined} actions={actions} lockBack={locked}>
+=======
+    <ColorBand slim={slimBand} folded={!split && bandFold.folded} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} actions={actions} lockBack={locked}>
+>>>>>>> origin/main
       {tabs}
     </ColorBand>
   );
@@ -190,6 +202,8 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
       ref={lyricsScroll}
       contentInsetAdjustmentBehavior="automatic"
       automaticallyAdjustKeyboardInsets
+      onScroll={bandFold.onScroll}
+      scrollEventThrottle={32}
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom }}
@@ -202,15 +216,16 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
 
   const recordingSide = (which: 'takes' | 'layers') =>
     which === 'takes' ? (
-      <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={startTake} />
+      <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={startTake} onScroll={bandFold.onScroll} />
     ) : (
-      <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} />
+      <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} onScroll={bandFold.onScroll} />
     );
 
   if (split) {
     const side: 'takes' | 'layers' = tab === 'layers' ? 'layers' : 'takes';
     return (
       <SongColorContext.Provider value={songColorOf(song)}>
+      <SongLyricsFont font={song.lyricsFont}>
         <View style={{ flex: 1 }}>
           {lock}
           {band(
@@ -231,12 +246,14 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
             <View style={{ flex: 5, paddingTop: space.sm }}>{recordingSide(side)}</View>
           </View>
         </View>
+      </SongLyricsFont>
       </SongColorContext.Provider>
     );
   }
 
   return (
     <SongColorContext.Provider value={songColorOf(song)}>
+      <SongLyricsFont font={song.lyricsFont}>
       <View style={{ flex: 1 }}>
         {lock}
         {band(
@@ -272,6 +289,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
           />
         ) : null}
       </View>
-    </SongColorContext.Provider>
+    </SongLyricsFont>
+      </SongColorContext.Provider>
   );
 }

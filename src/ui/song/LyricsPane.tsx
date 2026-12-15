@@ -7,7 +7,7 @@ import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
 import { editSong } from '../../core/song';
 import { type Settings, type Song } from '../../core/types';
-import { lastWord, lineStresses, lineSyllables, stressMarks } from '../../core/words';
+import { lastWord, lineStresses, lineSyllables } from '../../core/words';
 import type { Transport } from '../../state/useTransport';
 import { Body, Chip, Field, NudgeRow, Segmented, TapToFocusInput } from '../kit';
 import { ChordSheet } from './ChordSheet';
@@ -17,6 +17,7 @@ import { RhymePanel } from './RhymePanel';
 import { ScrapsPanel } from './ScrapsPanel';
 import { SongAlbums } from './SongAlbums';
 import { SongDetails } from './SongDetails';
+import { StressDots } from './StressDots';
 import { WorkOnList } from './WorkOn';
 import { lyricSize, radius, size, space, useColors } from '../theme';
 
@@ -86,6 +87,7 @@ export function LyricsPane({
             {mode === 'read' && song.lyrics.trim() ? (
               <>
                 <Chip title="Syllables" icon="textformat.123" fallback="#" on={settings.syllables} onPress={() => void updateSettings({ syllables: !settings.syllables })} />
+                <Chip title="Rhyme scheme" icon="textformat.abc" fallback="A" on={settings.rhymeScheme} onPress={() => void updateSettings({ rhymeScheme: !settings.rhymeScheme })} />
                 <Chip title="Stresses" icon="waveform.path" fallback="ˈ" on={settings.stresses} onPress={() => void updateSettings({ stresses: !settings.stresses })} />
               </>
             ) : null}
@@ -127,10 +129,18 @@ export function LyricsPane({
               />
             </LyricsFont>
             {currentKind === 'lyric' ? (
-              <Text style={{ color: c.inkSoft, fontSize: size.small }}>
-                This line: {currentCount} {currentCount === 1 ? 'syllable' : 'syllables'}
-                {currentCount > 0 ? `   ${stressMarks(lineStresses(currentLine))}` : ''}
-              </Text>
+              <View>
+                <Text style={{ color: c.inkSoft, fontSize: size.small }}>
+                  This line: {currentCount} {currentCount === 1 ? 'syllable' : 'syllables'}
+                </Text>
+                {currentCount > 0 ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.xs }}>
+                    <Text style={{ color: c.inkSoft, fontSize: size.small }}>Stress:</Text>
+                    <StressDots stresses={lineStresses(currentLine)} />
+                  </View>
+                ) : null}
+                {currentCount > 0 ? <Text style={{ color: c.inkFaint, fontSize: size.small }}>Filled is stressed, empty is unstressed.</Text> : null}
+              </View>
             ) : null}
             {rhymeWord !== null ? <RhymePanel word={rhymeWord} onClose={() => setRhymeWord(null)} /> : null}
             {scrapsOpen ? (
@@ -175,6 +185,7 @@ export function LyricsPane({
               lyrics={song.lyrics}
               syllables={settings.syllables}
               stresses={settings.stresses}
+              scheme={settings.rhymeScheme}
               chordText={(chord) => showChord(chord, view, song)}
               onLine={(i) => setVersionsOf(versionsOf === i ? null : i)}
               lineNote={(raw) => {

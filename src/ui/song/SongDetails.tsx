@@ -6,7 +6,11 @@ import { editSong, isUntouched, UNTITLED } from '../../core/song';
 import { TAP_RESET, tapTempo } from '../../core/timeline';
 import { FASTEST_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
+<<<<<<< HEAD
 import { OriginalRecordingRow } from './OriginalRecording';
+=======
+import { LyricsFontPicker } from './LyricsFontPicker';
+>>>>>>> origin/main
 import { Button, Field, Icon, NudgeRow, Segmented, Switch } from '../kit';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
@@ -74,7 +78,8 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
       <View style={{ gap: space.sm }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Song details: ${badges.join(', ')}. Shows them to change.`}
+          accessibilityLabel={`Song details: ${badges.join(', ')}`}
+          accessibilityHint="Opens the details so you can change them"
           onPress={() => setOpen(true)}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, opacity: pressed ? 0.6 : 1 })}
         >
@@ -168,6 +173,7 @@ export function SongDetails({ song, change, transport }: { song: Song; change: C
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text>
         ) : null}
       </View>
+      <LyricsFontPicker value={song.lyricsFont} onChange={(lyricsFont) => edit({ lyricsFont })} />
       <ColorPicker value={songColorOf(song).key} onChange={(color) => edit({ color })} />
       <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', alignItems: 'center' }}>
         <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />

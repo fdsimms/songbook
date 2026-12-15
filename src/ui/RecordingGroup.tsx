@@ -42,8 +42,8 @@ export function RecordingGroup() {
           <Text style={footerText}>Only microphones plugged in now are listed. Bluetooth ones, like AirPods, aren't: using one turns what you hear down to phone-call quality.</Text>
           <Text style={footerText}>
             {gainShown
-              ? 'Set Input level so the meter stays out of the red on your loudest part. New recordings are saved as 24-bit lossless audio.'
-              : "This microphone's level can't be set from the phone: sing softer or move back if the meter goes red. New recordings are saved as 24-bit lossless audio."}
+              ? 'Set Input level so the meter stays out of the red on your loudest part.'
+              : "This microphone's level can't be set from the phone: sing softer or move back if the meter goes red."}
           </Text>
         </>
       }

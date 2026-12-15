@@ -299,8 +299,3 @@ export function wordStresses(word: string): Stress[] {
 export function lineStresses(line: string): Stress[] {
   return lyricWords(line).flatMap(wordStresses);
 }
-
-/** A line's stresses written out to show beside it: ● stressed, ○ unstressed, · not known. */
-export function stressMarks(stresses: readonly Stress[]): string {
-  return stresses.map((s) => (s === 'strong' ? '●' : s === 'weak' ? '○' : '·')).join('');
-}

@@ -283,7 +283,7 @@ export function SendSlider({ track, edit, to, room }: { track: Track; edit: Edit
       />
       <Body soft style={{ fontSize: size.small }}>
         {room
-          ? `How far back the track sits, from close up to the back of the room. Under Everything it's called ${LINE_NAME.send}.`
+          ? 'How much room sound this track has. A higher setting sounds farther away.'
           : to === 'reverb'
             ? 'How much of this track goes to Song reverb, the one room the tracks share.'
             : 'How much of this track goes to Song echo, the one echo the tracks share.'}

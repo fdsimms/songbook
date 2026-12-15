@@ -1,5 +1,6 @@
 import { newId } from './id';
-import { capoOf, lyricTextLines } from './chords';
+import { isRandomSongName } from './songNames';
+import { capoOf, firstLyricLine, lyricTextLines } from './chords';
 import { isCover, ownTakes } from './cover';
 import { parseOriginal } from './original';
 import { parseDrums, withoutUnusedDrums } from './drums';
@@ -18,6 +19,7 @@ import { parseMixVersions } from './mixVersions';
 import { MIN_CLIP, setClipDb } from './timeline';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { parseLines } from './lines';
+import { isFontId } from './appearance';
 import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
 
 /**
@@ -27,6 +29,21 @@ import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, typ
 
 /** A song's title when it has none: a new song's, and one whose title was cleared. */
 export const UNTITLED = 'Untitled song';
+
+/** The longest title taken from a first line; a longer line is cut at a word and ends in an ellipsis. */
+const AUTO_TITLE_MAX = 50;
+
+/**
+ * The title a song gets from its lyrics: the first sung line (chords and section headings out),
+ * without the comma or dash it ends on. Empty when there are no lyrics yet.
+ */
+export function titleFromLyrics(lyrics: string): string {
+  const line = firstLyricLine(lyrics).replace(/[\s,;:\u2013\u2014-]+$/, '');
+  if (line.length <= AUTO_TITLE_MAX) return line;
+  const cut = line.slice(0, AUTO_TITLE_MAX + 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > AUTO_TITLE_MAX / 2 ? cut.slice(0, space) : cut.slice(0, AUTO_TITLE_MAX)).replace(/[\s,;:\u2013\u2014-]+$/, '')}\u2026`;
+}
 
 export function newSong(title: string, now: Date): Song {
   const at = now.toISOString();
@@ -55,16 +72,31 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
+<<<<<<< HEAD
   changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
+=======
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
+>>>>>>> origin/main
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
+  // A title the person never wrote (a new song's made-up name, "Untitled song", or the first line as it was a moment ago)
+  // follows the first line of the lyrics. One they typed or changed stays as it is.
+  if ('lyrics' in changes && !('title' in changes)) {
+    const title = song.title.trim();
+    if (!title || title === UNTITLED || isRandomSongName(title) || title === titleFromLyrics(song.lyrics)) next.title = titleFromLyrics(next.lyrics) || UNTITLED;
+  }
   // An original and a blank detail are an absent field, so a song that isn't a cover reads back the same.
   if ('kind' in changes && changes.kind !== 'cover') delete next.kind;
   if ('instrumental' in changes && !changes.instrumental) delete next.instrumental;
   if ('artist' in changes && !changes.artist?.trim()) delete next.artist;
   if ('originalKey' in changes && !changes.originalKey?.trim()) delete next.originalKey;
+<<<<<<< HEAD
   if ('original' in changes && !changes.original) delete next.original;
+=======
+  // Following Settings is an absent field, so a song that never picked one reads back the same.
+  if ('lyricsFont' in changes && !changes.lyricsFont) delete next.lyricsFont;
+>>>>>>> origin/main
   // No capo is no key at all, so a song without one reads back the same.
   if ('capo' in changes && !capoOf(changes.capo)) delete next.capo;
   else if ('capo' in changes) next.capo = capoOf(changes.capo);
@@ -477,6 +509,7 @@ export function parseSong(text: string): Song {
     ...recallOf(raw.recall),
     ...alternatesOf(raw.alternates),
     ...(isSongColorKey(raw.color) ? { color: raw.color } : {}),
+    ...(isFontId(raw.lyricsFont) ? { lyricsFont: raw.lyricsFont } : {}),
     ...deletedOf(raw.deletedTakes, created, takeIds),
     ...workOnOf(raw.workOn, created),
     ...(parseSongReverb(raw.songReverb) ? { songReverb: parseSongReverb(raw.songReverb) } : {}),

@@ -80,6 +80,15 @@ public class SongFilesModule: Module {
       WidgetCenter.shared.reloadTimelines(ofKind: "com.fdsimms.tinpan.recent-songs")
     }
 
+    /// Writes the songs the share extension offers under "Add to a song" (src/core/widget.ts
+    /// `shareSongsJson`), where ShareViewController.swift reads them. No widget redraw: it isn't shown there.
+    AsyncFunction("updateShareSongs") { (json: String) throws in
+      guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroup) else { return }
+      let folder = group.appendingPathComponent("Widget", isDirectory: true)
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try json.write(to: folder.appendingPathComponent("share-songs.json"), atomically: true, encoding: .utf8)
+    }
+
     AsyncFunction("takeRecordRequest") { () -> String? in
       RecordIdeaRequest.take()
     }
