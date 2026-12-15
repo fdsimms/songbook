@@ -708,6 +708,10 @@ export function LayersPane({
                   armed={armed === track.id}
                   disabled={recording}
                   onSelect={() => setSelection(selection?.kind === 'track' && selection.id === track.id ? null : { kind: 'track', id: track.id })}
+                  onEffects={() => {
+                    setSelection({ kind: 'track', id: track.id });
+                    void updateSettings({ trackPanel: 'everything' });
+                  }}
                   onArm={() => setArmed(armed === track.id ? 'new' : track.id)}
                   onMute={() => change((s) => editTrack(s, track.id, { muted: !track.muted }, new Date()))}
                   onSolo={() => change((s) => editTrack(s, track.id, { solo: !track.solo }, new Date()))}
@@ -926,6 +930,7 @@ function TrackHeader({
   armed,
   disabled,
   onSelect,
+  onEffects,
   onArm,
   onMute,
   onSolo,
@@ -944,6 +949,8 @@ function TrackHeader({
   armed: boolean;
   disabled: boolean;
   onSelect: () => void;
+  /** Selects the track with its effects showing (the FX mark, beside the name). */
+  onEffects: () => void;
   onArm: () => void;
   onMute: () => void;
   onSolo: () => void;
@@ -1024,8 +1031,19 @@ function TrackHeader({
             {track.name}
           </Text>
           {track.reference ? <Icon name="book" size={12} color={c.inkSoft} fallback="R" /> : null}
-          {hasEffects(track) ? <Icon name="wand.and.stars" size={12} color={c.inkSoft} fallback="fx" /> : null}
         </Pressable>
+        {/* Effects are on. A tap opens them in the track's panel. */}
+        {hasEffects(track) ? (
+          <Pressable
+            onPress={onEffects}
+            accessibilityRole="button"
+            accessibilityLabel={`Effects on ${track.name}, show them`}
+            hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
+            style={({ pressed }) => ({ borderWidth: 1, borderColor: c.inkFaint, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 2, opacity: pressed ? 0.6 : 1 })}
+          >
+            <Text style={{ color: c.inkSoft, fontSize: 10, fontWeight: weight.bold, letterSpacing: 0.4 }}>FX</Text>
+          </Pressable>
+        ) : null}
         {lanes > 1 ? <LanesToggle count={lanes} open={lanesOpen} name={track.name} onPress={onLanes} /> : null}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
