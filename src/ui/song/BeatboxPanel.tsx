@@ -7,14 +7,17 @@ import {
   beatboxLoop,
   chosenBeatboxPass,
   gridOf,
+  type BeatboxPass,
   heardBars,
   soundsIn,
   type BeatboxUse,
 } from '../../core/beatbox';
-import { DRUM_SOUND_LABEL, DRUM_SOUNDS, barsOf, beatFor, editBeat, rowOf, stepGroups } from '../../core/drums';
+import { DRUM_SOUND_LABEL, DRUM_SOUNDS, barsOf, beatFor, drumBars, drumPlan, editBeat, placeDrums, rowOf, stepGroups } from '../../core/drums';
+import { failureText } from '../../core/failure';
 import type { DrumSound, Song, Track } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { listenToBeatbox, type Beatboxed } from '../../state/beatbox';
+import { makeDrumsFile } from '../../state/useDrums';
 import type { Change } from '../../state/useSong';
 import { NO_ENGINE, type Transport } from '../../state/useTransport';
 import { Body, Button, Chip, Chips, Label, Segmented } from '../kit';
@@ -170,7 +173,12 @@ export function BeatboxPanel({
   );
 }
 
-/** What was heard: which pass, add or replace, which sounds, and the beat it makes, bar by bar. */
+/**
+ * What was heard: which pass, add or replace, which sounds, and the beat it makes, bar by bar. Listen
+ * plays the part with the beat it makes, as a version of the song that isn't saved
+ * (`Transport.playSong`'s `as`); its drums are made as `useDrums` makes them, so keeping the beat
+ * then finds them already made. A change to the choices while it plays is heard from where it is.
+ */
 function Heard({
   song,
   track,
@@ -194,13 +202,9 @@ function Heard({
 }) {
   const c = useColors();
   const passes = heard.result.ok ? heard.result.passes : [];
-  const [chosen, setChosen] = useState<number | null>(() => (heard.result.ok ? chosenBeatboxPass(heard.result.passes) : null));
-  const [use, setUse] = useState<BeatboxUse>('add');
-  const [off, setOff] = useState<DrumSound[]>([]);
-  const [shownBar, setShownBar] = useState(0);
-  const [width, setWidth] = useState(0);
+  const first = chosenBeatboxPass(passes);
 
-  if (!heard.result.ok || chosen === null || !passes[chosen]) {
+  if (!heard.result.ok || first === null) {
     return (
       <View style={{ gap: space.md }}>
         <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>Didn't hear any hits</Text>
@@ -213,6 +217,51 @@ function Heard({
       </View>
     );
   }
+  return <HeardPasses song={song} track={track} heard={heard} passes={passes} first={first} color={color} change={change} transport={transport} disabled={disabled} onClose={onClose} />;
+}
+
+function HeardPasses({
+  song,
+  track,
+  heard,
+  passes,
+  first,
+  color,
+  change,
+  transport,
+  disabled,
+  onClose,
+}: {
+  song: Song;
+  track: Track;
+  heard: { key: string; takeId: string };
+  passes: BeatboxPass[];
+  /** The pass shown to start with (`chosenBeatboxPass`). */
+  first: number;
+  color: string;
+  change: Change;
+  transport: Transport;
+  disabled: boolean;
+  onClose: () => void;
+}) {
+  const c = useColors();
+  const { storage } = useApp();
+  const [chosen, setChosen] = useState(first);
+  const [use, setUse] = useState<BeatboxUse>('add');
+  const [off, setOff] = useState<DrumSound[]>([]);
+  const [shownBar, setShownBar] = useState(0);
+  const [width, setWidth] = useState(0);
+  const [making, setMaking] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Counts each Listen, so drums still being made for an earlier one are let go of.
+  const listenFor = useRef(0);
+  const proposalWas = useRef('');
+  const listening = previewing && transport.mode === 'playing';
+
+  useEffect(() => {
+    if (transport.mode === 'stopped' && !making) setPreviewing(false);
+  }, [transport.mode, making]);
 
   const pass = passes[chosen];
   const drums = song.tracks.find((t) => t.id === track.id)?.drums;
@@ -231,14 +280,53 @@ function Heard({
   const barsText = (k: number) => (k === 1 ? '1 bar' : `${k} bars`);
   const hint =
     use === 'add'
-      ? `Your hits go into ${theBeat}, and the hits already there stay.${made.length !== had.length ? ` The beat was ${barsText(had.length)}, so it becomes ${made.length}.` : ''}`
+      ? `Your hits go into ${theBeat}, and the hits already there stay.${made.length !== had.length ? ` The beat was ${barsText(had.length)}, so it becomes ${barsText(made.length)}.` : ''}`
       : `${theBeat[0].toUpperCase()}${theBeat.slice(1)} becomes what you beatboxed, ${barsText(heardSteps.length)} long.`;
   const rows = DRUM_SOUNDS.filter((s) => (use === 'add' && had.some((b) => rowOf(b, s, n).some((v) => v > 0))) || (kept.includes(s) && pass.bars.some((b) => rowOf(b, s, n).some((v) => v > 0))));
   const labelW = 62;
   const cellW = width > 0 ? Math.max(4, (width - labelW - (groups.length - 1) * 6 - (n - groups.length) * 2) / n) : 0;
-  const passSeconds = gridOf(song).bar * pass.bars.length;
-  const playingIt = transport.playingTakeId === heard.takeId;
   const take = song.takes.find((t) => t.id === heard.takeId) ?? null;
+  const proposal = JSON.stringify([use, made]);
+  const playFrom = section ? section.start : (drumBars(song).find((b) => b.beat === heard.key)?.start ?? 0);
+
+  const listen = async (from: number) => {
+    if (!storage) return;
+    const ticket = ++listenFor.current;
+    setMaking(true);
+    setFailed(null);
+    try {
+      const now = new Date();
+      const proposed = editBeat(song, track.id, heard.key, (b) => beatWithHeard(b, heardBars(pass, kept, n), use, n), now);
+      const t = proposed.tracks.find((x) => x.id === track.id);
+      const plan = t ? drumPlan(proposed, t) : null;
+      if (!plan) return;
+      const file = (await storage.library.findDrums(song.id, plan.key)) ?? (await makeDrumsFile(storage, song.id, plan, () => listenFor.current !== ticket));
+      if (!file || listenFor.current !== ticket) return;
+      proposalWas.current = proposal;
+      setPreviewing(true);
+      await transport.playSong(from, section, placeDrums(proposed, track.id, plan, file, now));
+    } catch (e) {
+      setFailed(failureText("Couldn't make the drums.", e));
+    } finally {
+      if (listenFor.current === ticket) setMaking(false);
+    }
+  };
+  const stopListening = () => {
+    listenFor.current++;
+    setMaking(false);
+    setPreviewing(false);
+    if (transport.mode === 'playing') void transport.stop();
+  };
+  // Changed while it plays: heard from where it is, with the new beat.
+  const listenAgain = useRef(listen);
+  listenAgain.current = listen;
+  useEffect(() => {
+    if (!listening || making || proposalWas.current === proposal) return;
+    proposalWas.current = proposal;
+    void listenAgain.current(transport.position);
+    // Only a new beat starts it again, not the playhead moving.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [proposal, listening, making]);
 
   const apply = () => {
     const key = heard.key;
@@ -314,17 +402,28 @@ function Heard({
       </View>
       <Body soft style={{ fontSize: size.small }}>You can change any step afterward on the grid.</Body>
 
+      {failed ? <Body soft style={{ fontSize: size.small }}>{failed}</Body> : null}
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         <Button
-          title={playingIt ? 'Stop' : 'Play recording'}
-          icon={playingIt ? 'stop.fill' : 'play.fill'}
-          disabled={!take || transport.mode === 'recording'}
-          onPress={() => void (playingIt ? transport.stop() : take && transport.playTake(take, Math.max(0, heard.origin + chosen * passSeconds)))}
+          title={listening || making ? 'Stop' : 'Listen'}
+          icon={listening || making ? 'stop.fill' : 'play.fill'}
+          busy={making && !listening}
+          disabled={!storage || kept.length === 0 || transport.mode === 'recording'}
+          accessibilityLabel={listening ? 'Stop listening' : making ? 'Making the drums to listen to' : `Listen to ${theBeat} with your beatbox`}
+          onPress={() => (listening || making ? stopListening() : void listen(playFrom))}
           style={{ flex: 1 }}
         />
-        <Button title={use === 'add' ? `Add to ${theBeat}` : `Use as ${theBeat}`} kind="primary" disabled={disabled || kept.length === 0} onPress={apply} style={{ flex: 1 }} />
+        <Button title={use === 'add' ? `Add to ${theBeat}` : `Use as ${theBeat}`} kind="primary" disabled={disabled || kept.length === 0} onPress={apply} style={{ flex: 2 }} />
       </View>
-      <Button title="Discard" kind="ghost" small onPress={onClose} />
+      <Button
+        title="Discard"
+        kind="ghost"
+        small
+        onPress={() => {
+          if (previewing || making) stopListening();
+          onClose();
+        }}
+      />
       <Body soft style={{ fontSize: size.small }}>The recording stays in Takes{take ? ` as ${take.name}` : ''}.</Body>
     </View>
   );

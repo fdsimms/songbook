@@ -117,8 +117,11 @@ export interface Transport {
   message: string | null;
   clearMessage(): void;
   available: boolean;
-  /** Plays from `from` (the playhead by default), or round and round `loop`. */
-  playSong(from?: number, loop?: Section | null): Promise<void>;
+  /**
+   * Plays from `from` (the playhead by default), or round and round `loop`. `as` plays that version of
+   * the song instead, unsaved: a beatboxed beat heard before it's kept.
+   */
+  playSong(from?: number, loop?: Section | null, as?: Song): Promise<void>;
   /** Plays a take on its own, from `from` seconds in (the start by default). */
   playTake(take: Take, from?: number): Promise<void>;
   /** Plays a recorded scrap from the rummage bin (src/core/scraps.ts). */
@@ -478,13 +481,14 @@ export function useTransport(args: {
   }, [engine]);
 
   const playSong = useCallback(
-    (from?: number, loop?: Section | null) => begin(async (gone) => {
+    (from?: number, loop?: Section | null, as?: Song) => begin(async (gone) => {
       const { storage: st, settings: set, practice: pr, mono: mo, comparing: cmp } = latest.current;
       if (!engine || !latest.current.song) return setMessage(NO_ENGINE);
       try {
         await halt();
         // Read after the stop: a recording it saved is in the song now, and the playhead is back where it started.
-        const s = songNow();
+        const saved = songNow();
+        const s = as && saved ? as : saved;
         if (!s || gone()) return;
         paused.current = null;
         const what: Extract<Playing, { kind: 'song' }> = { kind: 'song', loop: loop && loopLength(loop) > 0 ? loop : null };
