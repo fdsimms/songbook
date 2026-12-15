@@ -176,9 +176,13 @@ export function LayerTransport({
         ) : null}
         <HearingReference song={song} transport={transport} />
         {!running ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-            <Icon name="record.circle" color={c.record} size={12} fallback="●" />
-            <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.tiny }}>Records on {armedName}</Text>
+          // Wraps, so a long line, the Looping chip and the stepper never squeeze "Records on a new track" into a narrow
+          // column: the chip and stepper drop to a second line instead.
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.xs, rowGap: space.xs }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexGrow: 1, flexShrink: 0 }}>
+              <Icon name="record.circle" color={c.record} size={12} fallback="●" />
+              <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>Records on {armedName}</Text>
+            </View>
             {loop ? (
               <Pressable
                 accessibilityRole="button"
