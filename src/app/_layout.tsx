@@ -9,6 +9,7 @@ import { useActivityFile } from '../state/useActivityFile';
 import { useRecordRequests } from '../state/useRecordRequests';
 import { NowPlayingDock } from '../ui/NowPlayingBar';
 import { Sidebar, useSidebarShown } from '../ui/Sidebar';
+import { SpotlightHost } from '../ui/Spotlight';
 import { View } from 'react-native';
 import { useColors, useIsDark, useRoomy } from '../ui/theme';
 
@@ -35,7 +36,8 @@ function ActivityFile() {
  * The screens, in a native stack: the song list, a song, the rummage bin, settings, albums and
  * setlists, an album, a setlist, the performance view and ear training. Each draws its own top (src/ui/ScreenHeader.tsx), so the stack's
  * bar is hidden, except over Add to a song, which opens as a sheet. A song still playing from a closed
- * screen shows in a bar under them (src/ui/NowPlayingBar.tsx).
+ * screen shows in a bar under them (src/ui/NowPlayingBar.tsx). Search opens over any of them as a sheet
+ * (src/ui/Spotlight.tsx), from a screen's search button or Command-K.
  */
 function Screens() {
   const c = useColors();
@@ -50,6 +52,7 @@ function Screens() {
       <StatusBar style={dark ? 'light' : 'dark'} />
       <RecordRequests />
       <ActivityFile />
+      <SpotlightHost />
       {/* A roomy window lists the sections in a sidebar beside the song list, Scraps, Settings and the rest (src/ui/Sidebar.tsx). */}
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.bg }}>
       {sidebar ? <Sidebar /> : null}

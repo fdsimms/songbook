@@ -1,7 +1,7 @@
-import { useIsFocused, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { COLUMN } from '../../core/layout';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Keyboard, Platform, Pressable, StyleSheet, Text, View, type ViewProps } from 'react-native';
+import { Alert, FlatList, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, type ViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { relativeDay } from '../../core/dates';
 import { failureText } from '../../core/failure';
@@ -13,9 +13,13 @@ import { useKeyCommands } from '../../state/keyCommands';
 import { useFirstRunWalkthrough } from '../../state/useWalkthrough';
 import { stopCarried } from '../../state/carried';
 import { createSong } from '../../state/startSong';
+import { recordIdeaHref } from '../../state/appCommands';
 import { useFilePlayer, type FileToPlay } from '../../state/useFilePlayer';
 import type { Storage } from '../../state/storage';
-import { Body, Button, Empty, Icon, Pills, SearchField, tap } from '../kit';
+import { Body, Button, Empty, Icon, Label, Pills, SearchField, tap } from '../kit';
+import { SpotlightHits, useSpotlightHits, type Act } from '../Spotlight';
+import { INLINE_LIMIT } from '../../core/spotlight';
+import { useRememberSearch } from '../../state/spotlight';
 import { InboxCard } from '../InboxCard';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { skippedMessage, splitPicked } from '../../core/pickedAudio';
@@ -82,6 +86,15 @@ export function Songs() {
   const insets = useSafeAreaInsets();
   const { storage, songs, listed, unreadable, error, refresh, settings, updateSettings } = useApp();
   const [query, setQuery] = useState('');
+  // "Show all" in the search sheet brings its search here (src/ui/Spotlight.tsx).
+  const { q } = useLocalSearchParams<{ q?: string }>();
+  useEffect(() => {
+    if (q !== undefined) setQuery(q);
+  }, [q]);
+  const searchField = useRef<React.ComponentRef<typeof TextInput>>(null);
+  // The field is Spotlight: settings, screens, scraps, setlists and albums that match sit above the songs.
+  const spot = useSpotlightHits(query, INLINE_LIMIT);
+  const remember = useRememberSearch();
   const [filter, setFilter] = useState<Filter>('all');
   const [kind, setKind] = useState<KindFilter>('all');
   const [busy, setBusy] = useState(false);
@@ -147,6 +160,8 @@ export function Songs() {
     ],
     { active: focused && !!storage && !busy },
   );
+  // Command-K opens the search sheet everywhere else; here, the list's own field is the search.
+  useKeyCommands([{ input: 'k', modifiers: ['command'], title: 'Search', run: () => searchField.current?.focus() }], { active: focused });
 
   async function start() {
     if (!storage) return;
@@ -183,7 +198,7 @@ export function Songs() {
   }
 
   function recordIdea() {
-    router.push({ pathname: '/scraps', params: { record: String(Date.now()) } });
+    router.push(recordIdeaHref());
   }
 
   async function removeAll(list: SongSummary[]) {
@@ -222,7 +237,16 @@ export function Songs() {
     );
   }
 
-  const open = (id: string) => router.push({ pathname: '/song/[id]', params: { id } });
+  const open = (id: string) => {
+    if (query.trim()) remember(query);
+    router.push({ pathname: '/song/[id]', params: { id } });
+  };
+  const openHit = (a: Act) => {
+    remember(query);
+    Keyboard.dismiss();
+    if ('href' in a) router.push(a.href);
+    else a.run();
+  };
 
   function latestCard(item: (typeof shown)[number]) {
     return (
@@ -301,9 +325,15 @@ export function Songs() {
               ListHeaderComponent={
                 <View style={{ gap: space.md, paddingTop: space.xs, paddingBottom: roomy ? 0 : space.sm }}>
                   {roomy ? null : <BigTitle large>Songs</BigTitle>}
-                  <SearchField value={query} onChangeText={setQuery} placeholder="Search titles and lyrics" label="Search songs" />
+                  <SearchField inputRef={searchField} value={query} onChangeText={setQuery} placeholder="Search songs, scraps and settings" label="Search" />
                   {songs.length > 0 ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
                   {kindOffered ? <Pills options={kindOptions} value={kindShown} onChange={setKind} /> : null}
+                  {spot.hits.length > 0 ? (
+                    <View style={{ gap: space.md, marginHorizontal: -space.sm }}>
+                      <SpotlightHits hits={spot.hits} act={spot.act} onGo={openHit} />
+                      {shown.length > 0 ? <Label style={{ fontSize: size.tiny, paddingHorizontal: space.sm }}>Songs</Label> : null}
+                    </View>
+                  ) : null}
                   {error || failed || player.message ? <Body style={{ color: c.danger }}>{error ?? failed ?? player.message}</Body> : null}
                   <InboxCard reloadKey={inboxKey} />
                   {unreadable > 0 ? (

@@ -12,7 +12,8 @@ export interface SongMatch {
   line: string | null;
 }
 
-function plain(text: string): string {
+/** Text as search compares it: lowercase, straight quotes, single spaces. */
+export function plain(text: string): string {
   return text.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
 }
 

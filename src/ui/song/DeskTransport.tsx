@@ -11,6 +11,7 @@ import type { Section, Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { Icon, Stepper, tap } from '../kit';
 import { MoreMenu, type MenuItem } from '../MoreMenu';
+import { openSpotlight } from '../Spotlight';
 import { songTileColor } from '../SongTile';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { ABButton, HearingReference } from './ComparePanel';
@@ -257,6 +258,8 @@ export function DeskToolbar({
         <View style={{ width: space.sm }} />
         <ToolButton icon="sidebar.left" fallback="◧" label={lyricsShown ? 'Hide the lyrics' : 'Show the lyrics'} on={lyricsShown} onPress={onLyrics} />
         <ToolButton icon="sidebar.right" fallback="◨" label={inspectorShown ? 'Hide the inspector' : 'Show the inspector'} on={inspectorShown} onPress={onInspector} />
+        {/* Not while recording: a result would leave the screen, as Back would, which is hidden then too. */}
+        <ToolButton icon="magnifyingglass" fallback="⌕" label="Search" disabled={lockBack} onPress={openSpotlight} />
         <ToolButton icon="arrow.uturn.backward" fallback="↶" label="Undo" disabled={!canUndo} onPress={onUndo} />
         <ToolButton icon="arrow.uturn.forward" fallback="↷" label="Redo" disabled={!canRedo} onPress={onRedo} />
         <MoreMenu items={more} label="More" icon="ellipsis" fallback="⋯" diameter={BUTTON} color={c.inkSoft} />

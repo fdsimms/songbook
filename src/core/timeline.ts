@@ -347,6 +347,15 @@ export function tapTempo(times: readonly number[], keep = 8): number | null {
   return bpm >= SLOWEST_BPM && bpm <= FASTEST_BPM ? bpm : null;
 }
 
+/** What a tempo outside what the metronome takes is refused with, in Song details and Spotlight's "tempo 92". */
+export const TEMPO_RANGE = `The tempo has to be from ${SLOWEST_BPM} to ${FASTEST_BPM} BPM.`;
+
+/** A tempo as typed ("92", "92.4"), rounded; null when it's blank, not a number or outside what the metronome takes. */
+export function typedBpm(text: string): number | null {
+  const n = Number(text.trim().replace(',', '.'));
+  return text.trim() && Number.isFinite(n) && n >= SLOWEST_BPM && n <= FASTEST_BPM ? Math.round(n) : null;
+}
+
 /** Seconds between taps after which `tapTempo` starts counting again. */
 export const TAP_RESET = 2;
 

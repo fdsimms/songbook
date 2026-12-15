@@ -10,6 +10,7 @@ import { useSidebarShown } from './Sidebar';
 import { MoreMenu, type MenuItem } from './MoreMenu';
 import { COLUMN } from '../core/layout';
 import { radius, size, space, useColors, useContentMax, useWideScale, weight } from './theme';
+import { openSpotlight } from './Spotlight';
 
 /**
  * The top of every screen, drawn by the app rather than the navigation bar: a round back button, the
@@ -131,7 +132,7 @@ export function BigTitle({ children, large }: { children: string; large?: boolea
   );
 }
 
-/** The back button and the screen's buttons, then its title when it has one. */
+/** The back button, search (src/ui/Spotlight.tsx) and the screen's buttons, then its title when it has one. */
 export function ScreenHeader({ title, actions, column = COLUMN.list }: { title?: string; actions?: React.ReactNode; /** The screen's column (`COLUMN`), so the back button and title line up with its content in a roomy window. */ column?: number }) {
   const insets = useSafeAreaInsets();
   const maxWidth = useContentMax(column);
@@ -140,6 +141,7 @@ export function ScreenHeader({ title, actions, column = COLUMN.list }: { title?:
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs + 2, minHeight: 44 }}>
         <BackButton />
         <View style={{ flex: 1 }} />
+        <HeaderButton icon="magnifyingglass" label="Search" onPress={openSpotlight} fallback="⌕" />
         {actions}
       </View>
       {title ? <BigTitle>{title}</BigTitle> : null}

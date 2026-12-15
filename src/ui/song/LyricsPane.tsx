@@ -43,6 +43,7 @@ export function LyricsPane({
   updateSettings,
   transport,
   reveal,
+  openDetails,
 }: {
   song: Song;
   change: Change;
@@ -51,6 +52,8 @@ export function LyricsPane({
   transport: Transport;
   /** Scrolls the lyrics so this view is in sight. */
   reveal?: (node: HostInstance) => void;
+  /** Changes each time Song details is picked in Spotlight, which opens them. */
+  openDetails?: number;
 }) {
   const c = useColors();
   const [mode, setMode] = useState<'edit' | 'read' | 'learn'>(song.lyrics.trim() ? 'read' : 'edit');
@@ -97,7 +100,7 @@ export function LyricsPane({
     <View style={{ gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
       <View style={{ gap: space.sm }}>
         <SongAlbums songId={song.id} disabled={transport.busy} />
-        <SongDetails song={song} change={change} transport={transport} />
+        <SongDetails song={song} change={change} transport={transport} openAt={openDetails} />
       </View>
 
       <View style={{ gap: space.md }}>
