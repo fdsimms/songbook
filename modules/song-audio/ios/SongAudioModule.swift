@@ -1075,7 +1075,8 @@ public class SongAudioModule: Module {
   private let musicMixer = AVAudioMixerNode()
   private let timePitch = AVAudioUnitTimePitch()
   /// Hear in mono (`setMono`): the music summed to mono on its way out, for listening only. Share mix never has it.
-  private let monoCheck = WidthUnit.make()
+  /// Made on first use, from the stock `OwnUnits.prepare` keeps (the module warms it when it starts).
+  private lazy var monoCheck = WidthUnit.make()
   /// How fast the timeline goes (1 is real time), as `setSpeed` last set it.
   private var rate: Double = 1
   private let transcriber = Transcriber()
@@ -1176,6 +1177,8 @@ public class SongAudioModule: Module {
     Events("onLevel", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote")
 
     OnCreate {
+      // Hear in mono needs one of the app's own units before any song is loaded.
+      OwnUnits.prepare(tracks: 0) {}
       let center = NotificationCenter.default
       self.observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
         guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -1219,18 +1222,22 @@ public class SongAudioModule: Module {
     /// (SongFiles `ensureDownloaded`). Resolves once every track's plugins are open or have failed to
     /// (or after 8 seconds, leaving the rest to join when they open), so `pluginLatency` can be read.
     AsyncFunction("load") { (clips: [ClipRecord], mix: [MixRecord], songReverb: SongReverbRecord, wholeMix: WholeMixRecord, promise: Promise) in
-      do {
-        let opening = try self.load(clips: clips, mix: mix, songReverb: songReverb, wholeMix: wholeMix)
-        var settled = false
-        let settle = {
-          if settled { return }
-          settled = true
-          promise.resolve(nil)
+      // The app's own Audio Units are made first, off the main queue (`OwnUnits`); the arrangement is
+      // built when they are ready, back on it.
+      OwnUnits.prepare(tracks: mix.count) {
+        do {
+          let opening = try self.load(clips: clips, mix: mix, songReverb: songReverb, wholeMix: wholeMix)
+          var settled = false
+          let settle = {
+            if settled { return }
+            settled = true
+            promise.resolve(nil)
+          }
+          opening.notify(queue: .main, execute: settle)
+          DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: settle)
+        } catch {
+          promise.reject(error)
         }
-        opening.notify(queue: .main, execute: settle)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: settle)
-      } catch {
-        promise.reject(error)
       }
     }.runOnQueue(.main)
 
