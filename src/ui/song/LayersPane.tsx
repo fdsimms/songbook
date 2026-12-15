@@ -89,8 +89,8 @@ const MAX_PPS = 200;
 /**
  * The layered arrangement: one row per track, each clip drawn where it plays, a playhead, and the
  * transport. Recording goes onto the track whose record button is on (or a new track), from the
- * playhead, after the count-in. Tap the ruler or an empty spot to move the playhead; tap a clip, a
- * track's name or a section for its controls below. With a section looping, Play and Record go round
+ * playhead, after the count-in. Tap the ruler or an empty spot to move the playhead (while the song plays,
+ * it goes on from there); tap a clip, a track's name or a section for its controls below. With a section looping, Play and Record go round
  * it (src/core/loop.ts).
  */
 export function LayersPane({
@@ -185,18 +185,27 @@ export function LayersPane({
     if (loopId && !song.sections.some((s) => s.id === loopId)) setLoopId(null);
   }, [loopId, song.sections]);
 
+  // Where the playhead is shown while a finger drags it along the ruler during playback (`seek` below).
+  const [scrubbing, setScrubbingState] = useState<number | null>(null);
+  const scrubbed = useRef<number | null>(null);
+  const setScrubbing = (t: number | null) => {
+    scrubbed.current = t;
+    setScrubbingState(t);
+  };
+
   // Keep the playhead in view while it runs, until the timeline is dragged. Following starts again with the next play, or from the Follow button.
+  // Not while the ruler is being dragged, which would scroll the timeline out from under the finger.
   const [following, setFollowing] = useState(true);
   useEffect(() => {
     if (!running) setFollowing(true);
   }, [running]);
   useEffect(() => {
-    if (!running || !following) return;
+    if (!running || !following || scrubbing !== null) return;
     const x = transport.position * pps;
     if (x > scrollX.current + viewW * 0.85 || x < scrollX.current) {
       scroll.current?.scrollTo({ x: Math.max(0, x - viewW * 0.2), animated: false });
     }
-  }, [running, following, transport.position, pps, viewW]);
+  }, [running, following, scrubbing, transport.position, pps, viewW]);
   // Back to the start also brings the timeline's scroll back to the beginning, and follows the playhead again.
   function scrollToStart() {
     setFollowing(true);
@@ -299,13 +308,32 @@ export function LayersPane({
     void transport.recordLayer(armedTrack ? armedTrack.id : null, loopSection);
   }
 
-  // A tap or drag on the ruler or a lane puts the playhead on the nearest beat while Snap is on.
-  const seek = (t: number) => {
-    if (!running && Number.isFinite(t)) transport.setPosition(playheadAt(t, song.bpm, settings.snapToGrid));
+  // A tap or drag on the ruler or a lane puts the playhead on the nearest beat while Snap is on. While the
+  // song plays (not a loop, which would be let go), the playhead follows the finger and playback goes on from
+  // where it's let go, like the scrubber, so a drag doesn't restart playback at every point it passes.
+  const jumps = songIsPlaying(transport) && !transport.looping;
+  const seek = (t: number, done = true) => {
+    if (!Number.isFinite(t)) return;
+    const at = playheadAt(t, song.bpm, settings.snapToGrid);
+    if (!running) return transport.setPosition(at);
+    if (!jumps) return;
+    if (!done) return setScrubbing(at);
+    setScrubbing(null);
+    void transport.playSong(at);
   };
-  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => {
-    if (!running) transport.setPosition(stepPlayhead(transport.position, song.bpm, song.beatsPerBar, direction, unit));
+  // The finger is let go of the ruler: playback goes on from there.
+  const seekDone = () => {
+    const at = scrubbed.current;
+    if (at === null) return;
+    setScrubbing(null);
+    if (jumps) void transport.playSong(at);
   };
+  // Playback stopped mid-drag: the rest of the drag moves the playhead itself, as while stopped.
+  useEffect(() => {
+    if (!jumps) setScrubbing(null);
+  }, [jumps]);
+  // A beat or a bar along the grid; while the song plays, it goes on from there.
+  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => seek(stepPlayhead(transport.position, song.bpm, song.beatsPerBar, direction, unit));
 
   useKeyCommands(
     [
@@ -632,7 +660,7 @@ export function LayersPane({
             style={{ flex: 1 }}
           >
             <View style={{ width }}>
-              <Ruler width={width} pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} onSeek={seek} />
+              <Ruler width={width} pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} onSeek={(t) => seek(t, false)} onSeekDone={seekDone} />
               <SectionLane
                 song={song}
                 pps={pps}
@@ -726,7 +754,7 @@ export function LayersPane({
               <BeatGrid pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} width={width} bottom={song.tracks.length > 0 ? MIX_ROWS * SONG_REVERB_H : 0} />
               <View
                 pointerEvents="none"
-                style={{ position: 'absolute', top: 0, bottom: song.tracks.length > 0 ? MIX_ROWS * SONG_REVERB_H : 0, left: transport.position * pps - 1, width: 2, backgroundColor: c.playhead }}
+                style={{ position: 'absolute', top: 0, bottom: song.tracks.length > 0 ? MIX_ROWS * SONG_REVERB_H : 0, left: (scrubbing ?? transport.position) * pps - 1, width: 2, backgroundColor: c.playhead }}
               />
             </View>
           </ScrollView>
@@ -1024,7 +1052,22 @@ function BeatGrid({ pps, bpm, beatsPerBar, width, bottom }: { pps: number; bpm: 
   );
 }
 
-function Ruler({ width, pps, bpm, beatsPerBar, onSeek }: { width: number; pps: number; bpm: number | null; beatsPerBar: number; onSeek: (t: number) => void }) {
+function Ruler({
+  width,
+  pps,
+  bpm,
+  beatsPerBar,
+  onSeek,
+  onSeekDone,
+}: {
+  width: number;
+  pps: number;
+  bpm: number | null;
+  beatsPerBar: number;
+  onSeek: (t: number) => void;
+  /** The finger is let go: while the song plays, it goes on from there. */
+  onSeekDone: () => void;
+}) {
   const c = useColors();
   const step = rulerStep(pps);
   // With a tempo the ruler counts bars, the way the song is written; without one, seconds.
@@ -1039,8 +1082,8 @@ function Ruler({ width, pps, bpm, beatsPerBar, onSeek }: { width: number; pps: n
   // A touch on the ruler puts the playhead there and a drag along it carries the playhead with the finger
   // (onSeek snaps it to the beats while Snap is on). Scrolling the timeline is done on the lanes below.
   const holdTimeline = useScrollHold('across');
-  const latest = useRef({ pps, onSeek });
-  latest.current = { pps, onSeek };
+  const latest = useRef({ pps, onSeek, onSeekDone });
+  latest.current = { pps, onSeek, onSeekDone };
   const startX = useRef(0);
   const responder = useMemo(
     () =>
@@ -1054,8 +1097,14 @@ function Ruler({ width, pps, bpm, beatsPerBar, onSeek }: { width: number; pps: n
           latest.current.onSeek(startX.current / latest.current.pps);
         },
         onPanResponderMove: (_e, g) => latest.current.onSeek((startX.current + g.dx) / latest.current.pps),
-        onPanResponderRelease: () => holdTimeline(false),
-        onPanResponderTerminate: () => holdTimeline(false),
+        onPanResponderRelease: () => {
+          holdTimeline(false);
+          latest.current.onSeekDone();
+        },
+        onPanResponderTerminate: () => {
+          holdTimeline(false);
+          latest.current.onSeekDone();
+        },
       }),
     [holdTimeline],
   );
