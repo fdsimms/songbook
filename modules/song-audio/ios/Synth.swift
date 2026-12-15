@@ -54,7 +54,7 @@ final class SynthUnit: AUAudioUnit {
   }
 
   override func deallocateRenderResources() {
-    kernel.release()
+    kernel.freeBuffers()
     super.deallocateRenderResources()
   }
 
@@ -117,7 +117,7 @@ final class SynthKernel {
   private var spare: [UnsafeMutablePointer<Float>] = []
 
   func prepare(rate: Double, frames: Int, channels: Int) {
-    release()
+    freeBuffers()
     self.rate = rate
     self.frames = frames
     mono = UnsafeMutablePointer<Float>.allocate(capacity: frames)
@@ -127,7 +127,7 @@ final class SynthKernel {
     setVoice(voice)
   }
 
-  func release() {
+  func freeBuffers() {
     mono?.deallocate()
     mono = nil
     for p in spare { p.deallocate() }
