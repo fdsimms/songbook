@@ -11,7 +11,7 @@ import { carryOn, takeBack } from './carried';
 import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, updateNowPlaying, type NowPlayingSource, type PlaybackControls } from './nowPlaying';
 import { playsOnAfter } from './output';
-import { startOne, startSong, type OneRecording } from './playback';
+import { seekOne, seekSong, startOne, startSong, type OneRecording, type PlaybackSetup } from './playback';
 
 /** One recording, or one song's mix, to play outside a song screen. */
 export interface FileToPlay {
@@ -69,6 +69,18 @@ export function useFilePlayer(
   const mixSong = useRef<Song | null>(null);
   const whatOf = (file: FileToPlay): Extract<Playing, { kind: 'take' | 'song' }> =>
     file.mixOf ? { kind: 'song', loop: null } : { kind: 'take', takeId: file.source.key, until: file.duration };
+  /**
+   * A mix as a list plays it. The metronome is for the song screen's own Play: a mix played from a list is heard without it.
+   * And at streaming loudness, whatever the Tracks tab is set to: a list is for listening, next to other music.
+   */
+  const mixSetup = (song: Song, st: NonNullable<PlaybackSetup['storage']>): PlaybackSetup => ({
+    song,
+    storage: st,
+    settings: { ...latest.current.settings, metronome: false, matchLoudness: true },
+    practice: AS_RECORDED,
+    mono: false,
+    comparing: null,
+  });
   const oneOf = (file: FileToPlay): OneRecording => ({ id: file.source.key, name: file.label, duration: file.duration, file: file.path, path: file.path, label: file.label });
 
   const show = useCallback(
@@ -121,9 +133,7 @@ export function useFilePlayer(
             if (!song) throw new Error('The song is gone.');
             if (gone()) return;
             mixSong.current = song;
-            // The metronome is for the song screen's own Play: a mix played from a list is heard without it.
-            // And at streaming loudness, whatever the Tracks tab is set to: a list is for listening, next to other music.
-            at = await startSong(engine, owner, { song, storage: st, settings: { ...latest.current.settings, metronome: false, matchLoudness: true }, practice: AS_RECORDED, mono: false, comparing: null }, from, null);
+            at = await startSong(engine, owner, mixSetup(song, st), from, null);
           } else {
             await st.ensureDownloaded(file.path);
             // The screen went under another while the file was fetched: what plays there is left alone.
@@ -181,7 +191,18 @@ export function useFilePlayer(
       if (held && !playing.current) await api.current.start(held.file, held.at);
     },
     seek: async (to: number) => {
-      if (playing.current) return api.current.start(playing.current, to);
+      const file = playing.current;
+      if (file && engine) {
+        // On from there without a stop when the engine still holds it (`seekSong`), else played again from there.
+        const st = latest.current.storage;
+        const song = mixSong.current;
+        const at = !st ? null : file.mixOf ? (song ? await seekSong(engine, owner, mixSetup(song, st), to) : null) : await seekOne(engine, owner, { song: null, storage: st }, oneOf(file), to);
+        if (playing.current !== file) return;
+        if (at == null) return api.current.start(file, to);
+        setPosition(at);
+        updateNowPlaying(owner, { at }, true);
+        return;
+      }
       const held = paused.current;
       if (!held) return;
       paused.current = { ...held, at: to };

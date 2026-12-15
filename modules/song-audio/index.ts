@@ -169,6 +169,12 @@ export interface SongAudioNative {
    */
   replaceClip(index: number, clip: NativeClip, segments: NativeSegment[], at: number): Promise<void>;
   /**
+   * While playing (not recording, not round a loop): moves the playhead to `startAt` with no stop. The
+   * music fades out, the loaded clips are queued again from `startAt` with these `segments` and `clicks`
+   * (as `play` takes them), and play on a moment later. Rejects when it can't: play again from there then.
+   */
+  seek(startAt: number, clicks: NativeClick[], segments: NativeSegment[]): Promise<void>;
+  /**
    * With `monitor`, the microphone is heard through `monitorTrack`'s effects (the track being recorded
    * onto), or as it is when that's empty or not loaded. Resolves with the path of the temporary file
    * being written (a .caf until the recording stops, when it becomes an .m4a at the same name: see

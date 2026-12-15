@@ -1534,6 +1534,15 @@ public class SongAudioModule: Module {
       try self.replaceClip(index, clip, segments, at: at)
     }.runOnQueue(.main)
 
+    /// While playing (not recording, not going round a loop): moves the playhead to timeline time `startAt`
+    /// without stopping the engine. The music fades out, every player's queue is dropped, `segments` and
+    /// `clicks` (as `play` takes them) are queued from `startAt`, and everything starts together a moment
+    /// later, with the chains, meters and plugins left running. Rejects when it can't; JS then plays again
+    /// from `startAt` instead. A seek made while another is fading out takes its place.
+    AsyncFunction("seek") { (startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord], promise: Promise) in
+      self.seek(to: startAt, clicks: clicks, segments: segments, promise: promise)
+    }.runOnQueue(.main)
+
     /// Plays from `startAt` and records the microphone to a new temporary file at the same time. With
     /// `monitor`, the microphone is also heard in the output (JS only asks for wired headphones),
     /// through `monitorTrack`'s effects when that track is loaded. The recording itself is always dry.
@@ -2183,6 +2192,92 @@ public class SongAudioModule: Module {
     }
   }
 
+  /// How a seek fades the music out (`seekFadeSteps` steps of `seekFadeStep` seconds) and back in, and
+  /// how far ahead of now it starts the players once their queues are made. The new audio's own first
+  /// moment rises from silence too (`fadeInAt`, src/core/loop.ts), so landing mid-note doesn't click.
+  private static let seekFadeSteps = 6
+  private static let seekFadeStep = 0.002
+  private static let seekLead = 0.05
+  /// Counts seeks, so one still fading out when another (or a stop) comes in does nothing more.
+  private var seekGeneration = 0
+
+  /// `seek`. Unconfirmed without a device: that stepping `musicMixer.outputVolume` every 2 ms is heard as
+  /// a fade rather than as small steps, and that `seekLead` is enough for every player to start on the
+  /// same render cycle. If a seek is heard to click, or the tracks to flam just after one, that's why.
+  private func seek(to startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord], promise: Promise) {
+    recordLock.lock()
+    let recording = !recordOutputs.isEmpty
+    recordLock.unlock()
+    guard running, !recording, sweepLoopLength <= 0 else {
+      promise.reject(SeekFailedException())
+      return
+    }
+    seekGeneration += 1
+    let mine = seekGeneration
+    // From wherever an earlier seek's fade had got to.
+    let from = musicMixer.outputVolume
+    let steps = Self.seekFadeSteps
+    for k in 1...steps {
+      DispatchQueue.main.asyncAfter(deadline: .now() + Self.seekFadeStep * Double(k)) { [weak self] in
+        guard let self = self, self.seekGeneration == mine, self.running else { return }
+        self.musicMixer.outputVolume = from * Float(steps - k) / Float(steps)
+      }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.seekFadeStep * Double(steps + 1)) { [weak self] in
+      // A newer seek has it now, or a stop or a new start came in between (`stopTransport` puts the volume back).
+      guard let self = self, self.seekGeneration == mine, self.running else {
+        promise.resolve(nil)
+        return
+      }
+      do {
+        try self.restartTransport(at: startAt, clicks: clicks, segments: segments)
+        promise.resolve(nil)
+      } catch {
+        self.musicMixer.outputVolume = 1
+        promise.reject(error)
+      }
+    }
+  }
+
+  /// The second half of a seek: the players stopped and started again from `startAt` with what JS gave,
+  /// and the volume brought back up over the lead (an effect's tail is still ringing behind it).
+  private func restartTransport(at startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord]) throws {
+    for (player, _, _, _) in clips { player.stop() }
+    for r in retiring { r.player.stop() }
+    clickPlayer.stop()
+
+    let faded = FadedPieces()
+    for segment in segments.sorted(by: { $0.clip == $1.clip ? $0.at < $1.at : $0.clip < $1.clip }) {
+      guard segment.clip >= 0, segment.clip < clips.count else { continue }
+      let (player, _, file, _) = clips[segment.clip]
+      try Self.schedule(segment, on: player, from: file, startAt: startAt, faded: faded)
+    }
+    if let accent = accentClick, let medium = mediumClick, let beat = beatClick {
+      for click in clicks where click.time >= startAt {
+        let t = AVAudioFramePosition((click.time - startAt) * clickRate)
+        clickPlayer.scheduleBuffer(click.accent ? accent : (click.medium ? medium : beat), at: AVAudioTime(sampleTime: t, atRate: clickRate))
+      }
+    }
+
+    // Unlike `startTransport`, the lead is counted from after the queues are made, so it only has to
+    // cover starting the players.
+    let host = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: Self.seekLead)
+    let when = AVAudioTime(hostTime: host)
+    startHost = host
+    self.startAt = startAt
+    for (player, _, _, _) in clips { player.play(at: when) }
+    clickPlayer.play(at: when)
+
+    let mine = seekGeneration
+    let steps = Self.seekFadeSteps
+    for k in 1...steps {
+      DispatchQueue.main.asyncAfter(deadline: .now() + Self.seekLead * Double(k) / Double(steps)) { [weak self] in
+        guard let self = self, self.seekGeneration == mine, self.running else { return }
+        self.musicMixer.outputVolume = Float(k) / Float(steps)
+      }
+    }
+  }
+
   // MARK: - Filter sweeps
 
   /// Sets every sweeping filter and volume line for where the timeline is now: in song time, so in a
@@ -2320,6 +2415,9 @@ public class SongAudioModule: Module {
   @discardableResult
   private func stopTransport() -> [String: Any]? {
     let stoppedAt = position()
+    // A seek fading the music out or back in stops there, and leaves it at full volume.
+    seekGeneration += 1
+    musicMixer.outputVolume = 1
     stopSweeps()
     stopMeters(report: true)
     for (player, _, _, _) in clips { player.stop() }
@@ -3127,6 +3225,10 @@ public class SongAudioModule: Module {
 
 internal final class SwapFailedException: Exception {
   override var reason: String { "The clip couldn't be swapped while playing." }
+}
+
+internal final class SeekFailedException: Exception {
+  override var reason: String { "The playhead couldn't be moved while playing." }
 }
 
 internal final class NothingToExportException: Exception {

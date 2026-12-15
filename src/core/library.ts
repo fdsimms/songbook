@@ -22,6 +22,7 @@ import { DEFAULT_APPEARANCE, parseAppearance } from './appearance';
 import { RECENT_LIMIT } from './spotlight';
 import { parsePanels } from './floatingPanel';
 import { parseTakeGroups } from './takeGroups';
+import { parsePanelSize } from './layout';
 import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types';
 
 /**
@@ -128,7 +129,7 @@ export const DEFAULT_SETTINGS: Settings = {
   performSize: DEFAULT_PERFORM_SIZE,
   appearance: DEFAULT_APPEARANCE,
   trackPanel: 'simple',
-  tallPanel: false,
+  panelSize: { bottom: null, right: null },
   appleMusic: false,
   shakeToUndo: true,
   walkthroughSeen: false,
@@ -183,7 +184,7 @@ export function parseSettings(text: string | null): Settings {
       performSize: typeof raw.performSize === 'number' && raw.performSize > 0 ? Math.max(PERFORM_SIZES[0], Math.min(PERFORM_SIZES[PERFORM_SIZES.length - 1], raw.performSize)) : DEFAULT_SETTINGS.performSize,
       appearance: parseAppearance(raw.appearance && typeof raw.appearance === 'object' ? (raw.appearance as unknown as Record<string, unknown>) : {}),
       trackPanel: raw.trackPanel === 'everything' ? 'everything' : DEFAULT_SETTINGS.trackPanel,
-      tallPanel: typeof raw.tallPanel === 'boolean' ? raw.tallPanel : DEFAULT_SETTINGS.tallPanel,
+      panelSize: parsePanelSize(raw),
       appleMusic: typeof raw.appleMusic === 'boolean' ? raw.appleMusic : DEFAULT_SETTINGS.appleMusic,
       shakeToUndo: typeof raw.shakeToUndo === 'boolean' ? raw.shakeToUndo : DEFAULT_SETTINGS.shakeToUndo,
       walkthroughSeen: typeof raw.walkthroughSeen === 'boolean' ? raw.walkthroughSeen : DEFAULT_SETTINGS.walkthroughSeen,

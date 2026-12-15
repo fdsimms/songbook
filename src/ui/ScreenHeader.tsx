@@ -211,7 +211,8 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
       </View>
       {small ? null : (
         <Animated.View style={[{ overflow: 'hidden' }, bigStyle]} pointerEvents={folded ? 'none' : 'auto'} accessibilityElementsHidden={!!folded} importantForAccessibility={folded ? 'no-hide-descendants' : 'auto'}>
-          <View onLayout={(e) => { if (!folded) fullHeight.value = e.nativeEvent.layout.height; }} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
+          {/* Measured folded or not: a title that arrives while the band is folded (the Tracks tab) would otherwise leave the height at what the empty title measured, and Lyrics and Takes would open with no title. The minimum keeps an empty title from measuring 0. */}
+          <View onLayout={(e) => { fullHeight.value = e.nativeEvent.layout.height; }} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md, minHeight: 38 * 1.1 }}>
             <View style={{ flex: 1, gap: space.md }}>
               <Text accessibilityRole="header" numberOfLines={1} style={[titleStyle(38), { paddingHorizontal: space.xs }]}>
                 {title}

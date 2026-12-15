@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contentMax, deskShowsSongReadout, dockDrop, INSPECTOR_W, isRoomy, narrowTracks, sheetPlacement, songLayout, tracksChrome, WIDE_SCALE, wideScale } from '../../src/core/layout';
+import { clampDock, contentMax, deskShowsSongReadout, dockDrag, dockDrop, INSPECTOR_W, isRoomy, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN, TIMELINE_MIN_W, tracksChrome, WIDE_SCALE, wideScale, type PanelSize } from '../../src/core/layout';
 
 describe('songLayout', () => {
   it('keeps three tabs on a phone held upright', () => {
@@ -64,34 +64,74 @@ describe('the Tracks tab chrome', () => {
 });
 
 describe('sheetPlacement', () => {
+  const usual = { bottom: null, right: null };
+  const place = (window: { width: number; height: number }, pane: { width: number; height: number }, inspector: boolean, chosen: PanelSize = usual) => {
+    const { edge, size } = sheetPlacement(window, pane, inspector, chosen);
+    return { edge, size };
+  };
+
   it('puts the panel under the timeline on an upright phone, at 45% of the pane', () => {
-    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 600 }, true, false)).toEqual({ edge: 'bottom', size: 270 });
+    expect(place({ width: 393, height: 852 }, { width: 393, height: 600 }, true)).toEqual({ edge: 'bottom', size: 270 });
   });
 
   it('puts it at the right, half the width, on a phone turned sideways', () => {
-    expect(sheetPlacement({ width: 852, height: 393 }, { width: 800, height: 280 }, true, false)).toEqual({ edge: 'right', size: 400 });
+    expect(place({ width: 852, height: 393 }, { width: 800, height: 280 }, true)).toEqual({ edge: 'right', size: 400 });
   });
 
   it('puts it in the inspector at the right in a roomy window, and under the timeline with the inspector hidden', () => {
-    expect(sheetPlacement({ width: 1180, height: 820 }, { width: 700, height: 700 }, true, false)).toEqual({ edge: 'right', size: INSPECTOR_W });
-    expect(sheetPlacement({ width: 1180, height: 820 }, { width: 700, height: 700 }, false, false)).toEqual({ edge: 'bottom', size: 315 });
+    expect(place({ width: 1180, height: 820 }, { width: 700, height: 700 }, true)).toEqual({ edge: 'right', size: INSPECTOR_W });
+    expect(place({ width: 1180, height: 820 }, { width: 700, height: 700 }, false)).toEqual({ edge: 'bottom', size: 315 });
   });
 
   it('never puts it in an inspector on a phone, whatever the setting', () => {
-    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 600 }, false, false)).toEqual({ edge: 'bottom', size: 270 });
-    expect(sheetPlacement({ width: 852, height: 393 }, { width: 800, height: 280 }, false, false)).toEqual({ edge: 'right', size: 400 });
+    expect(place({ width: 393, height: 852 }, { width: 393, height: 600 }, false)).toEqual({ edge: 'bottom', size: 270 });
+    expect(place({ width: 852, height: 393 }, { width: 800, height: 280 }, false)).toEqual({ edge: 'right', size: 400 });
   });
 
-  it("takes all but the timeline's least height when dragged up tall, and leaves the right edge as it was", () => {
-    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 600 }, true, true)).toEqual({ edge: 'bottom', size: 400 });
-    expect(sheetPlacement({ width: 1180, height: 820 }, { width: 700, height: 700 }, false, true)).toEqual({ edge: 'bottom', size: 500 });
-    expect(sheetPlacement({ width: 852, height: 393 }, { width: 800, height: 280 }, true, true)).toEqual({ edge: 'right', size: 400 });
-    expect(sheetPlacement({ width: 1180, height: 820 }, { width: 700, height: 700 }, true, true)).toEqual({ edge: 'right', size: INSPECTOR_W });
+  it('keeps the size the handle left it at, as a share of the pane', () => {
+    expect(place({ width: 393, height: 852 }, { width: 393, height: 600 }, true, { bottom: 0.6, right: null })).toEqual({ edge: 'bottom', size: 360 });
+    expect(place({ width: 393, height: 852 }, { width: 393, height: 500 }, true, { bottom: 0.6, right: null })).toEqual({ edge: 'bottom', size: 300 });
+    expect(place({ width: 852, height: 393 }, { width: 800, height: 280 }, true, { bottom: 0.6, right: 0.4 })).toEqual({ edge: 'right', size: 320 });
+  });
+
+  it("keeps a kept size between the panel's least and the timeline's least", () => {
+    expect(place({ width: 393, height: 852 }, { width: 393, height: 600 }, true, { bottom: 1, right: null })).toEqual({ edge: 'bottom', size: 600 - TIMELINE_MIN });
+    expect(place({ width: 393, height: 852 }, { width: 393, height: 600 }, true, { bottom: 0.05, right: null })).toEqual({ edge: 'bottom', size: PANEL_MIN });
+    expect(place({ width: 852, height: 393 }, { width: 800, height: 280 }, true, { bottom: null, right: 1 })).toEqual({ edge: 'right', size: 800 - TIMELINE_MIN_W });
+    expect(place({ width: 852, height: 393 }, { width: 800, height: 280 }, true, { bottom: null, right: 0.1 })).toEqual({ edge: 'right', size: PANEL_MIN_W });
+  });
+
+  it('leaves the inspector its width whatever the handle was left at', () => {
+    expect(place({ width: 1180, height: 820 }, { width: 700, height: 700 }, true, { bottom: 0.9, right: 0.9 })).toEqual({ edge: 'right', size: INSPECTOR_W });
   });
 
   it('leaves the timeline its minimum in a short pane', () => {
-    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 380 }, true, false)).toEqual({ edge: 'bottom', size: 171 });
-    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 150 }, true, false).size).toBe(0);
+    expect(place({ width: 393, height: 852 }, { width: 393, height: 380 }, true)).toEqual({ edge: 'bottom', size: 171 });
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 150 }, true, usual).size).toBe(0);
+  });
+
+  it('gives the handle its range', () => {
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 600 }, true, usual).range).toEqual({ least: PANEL_MIN, usual: 270, most: 400 });
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 300 }, true, usual).range).toEqual({ least: 100, usual: 100, most: 100 });
+  });
+});
+
+describe('panelShare and parsePanelSize', () => {
+  it('keeps a size as a share of the pane across the edge it is on', () => {
+    expect(panelShare(300, { width: 393, height: 600 }, 'bottom')).toBe(0.5);
+    expect(panelShare(200, { width: 800, height: 280 }, 'right')).toBe(0.25);
+    expect(panelShare(200, { width: 0, height: 0 }, 'bottom')).toBeNull();
+  });
+
+  it('starts at the usual size, and keeps a panel that was dragged up tall as tall as it goes', () => {
+    expect(parsePanelSize({})).toEqual({ bottom: null, right: null });
+    expect(parsePanelSize({ tallPanel: true })).toEqual({ bottom: 1, right: null });
+    expect(parsePanelSize({ tallPanel: false })).toEqual({ bottom: null, right: null });
+  });
+
+  it('reads a saved size and drops one that is not a share', () => {
+    expect(parsePanelSize({ panelSize: { bottom: 0.6, right: 0.4 } })).toEqual({ bottom: 0.6, right: 0.4 });
+    expect(parsePanelSize({ panelSize: { bottom: 'big', right: 3 }, tallPanel: true })).toEqual({ bottom: null, right: null });
   });
 });
 
@@ -112,26 +152,44 @@ describe('deskShowsSongReadout', () => {
 });
 
 describe('dockDrop', () => {
-  it('toggles tall and usual on a tap', () => {
-    expect(dockDrop('bottom', false, 2, -3)).toBe('tall');
-    expect(dockDrop('bottom', true, 0, 0)).toBe('usual');
+  const range = { least: 160, usual: 270, most: 400 };
+  it('keeps the panel where the handle lets go', () => {
+    expect(dockDrop('bottom', 270, 0, -50, range)).toEqual({ kind: 'size', size: 320 });
+    expect(dockDrop('bottom', 270, 0, 40, range)).toEqual({ kind: 'size', size: 230 });
+    expect(dockDrop('right', 400, -50, 0, range)).toEqual({ kind: 'size', size: 400 });
+    expect(dockDrop('right', 300, 30, 0, range)).toEqual({ kind: 'size', size: 270 });
   });
-  it('makes a usual panel tall when dragged up, and puts it away when dragged down', () => {
-    expect(dockDrop('bottom', false, 0, -80)).toBe('tall');
-    expect(dockDrop('bottom', false, 0, 80)).toBe('close');
+  it('stops at its least and most', () => {
+    expect(dockDrop('bottom', 270, 0, -300, range)).toEqual({ kind: 'size', size: 400 });
+    expect(dockDrop('bottom', 270, 0, 150, range)).toEqual({ kind: 'size', size: 160 });
   });
-  it('makes a tall panel usual, not away, when dragged down', () => {
-    expect(dockDrop('bottom', true, 0, 80)).toBe('usual');
-    expect(dockDrop('bottom', true, 0, -80)).toBe('back');
+  it('puts it away only when let go well past its least', () => {
+    expect(dockDrop('bottom', 270, 0, 171, range)).toEqual({ kind: 'close' });
+    expect(dockDrop('bottom', 270, 0, 170, range)).toEqual({ kind: 'size', size: 160 });
+    expect(dockDrop('right', 270, 171, 0, range)).toEqual({ kind: 'close' });
   });
-  it('returns the panel when the drag falls short', () => {
-    expect(dockDrop('bottom', false, 0, 40)).toBe('back');
-    expect(dockDrop('bottom', false, 0, -40)).toBe('back');
+  it('makes a panel at the bottom as tall as it goes on a tap, and back when it already is', () => {
+    expect(dockDrop('bottom', 270, 2, -3, range)).toEqual({ kind: 'size', size: 400 });
+    expect(dockDrop('bottom', 400, 0, 0, range)).toEqual({ kind: 'size', size: 270 });
+    expect(dockDrop('right', 300, 0, 0, range)).toEqual({ kind: 'size', size: 300 });
   });
-  it('puts a panel at the right away only when dragged to the right', () => {
-    expect(dockDrop('right', false, 80, 0)).toBe('close');
-    expect(dockDrop('right', false, 30, 0)).toBe('back');
-    expect(dockDrop('right', false, -80, 0)).toBe('back');
-    expect(dockDrop('right', false, 0, 0)).toBe('back');
+});
+
+describe('dockDrag', () => {
+  const range = { least: 160, usual: 270, most: 400 };
+  it('follows the finger up to its most, and below its least toward away', () => {
+    expect(dockDrag('bottom', 270, 0, -50, range)).toBe(320);
+    expect(dockDrag('bottom', 270, 0, -500, range)).toBe(400);
+    expect(dockDrag('bottom', 270, 0, 200, range)).toBe(70);
+    expect(dockDrag('bottom', 270, 0, 500, range)).toBe(0);
+    expect(dockDrag('right', 300, 40, 0, range)).toBe(260);
+  });
+});
+
+describe('clampDock', () => {
+  it('keeps a size between least and most, in whole points', () => {
+    expect(clampDock(300.4, { least: 160, usual: 270, most: 400 })).toBe(300);
+    expect(clampDock(80, { least: 160, usual: 270, most: 400 })).toBe(160);
+    expect(clampDock(480, { least: 160, usual: 270, most: 400 })).toBe(400);
   });
 });
