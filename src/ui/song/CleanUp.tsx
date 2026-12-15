@@ -8,7 +8,7 @@ import { useCleanStatus } from '../../state/useClean';
 import { Body, Button, Chips, Switch } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 import { CleanPreview } from './CleanPreview';
-import { Effect } from './EffectParts';
+import { Effect, HelpLabel } from './EffectParts';
 
 /**
  * Clean up's settings (src/core/clean.ts): how much hiss to take out, and the hum's note, with what
@@ -32,15 +32,18 @@ export function CleanControls({
   return (
     <View style={{ gap: space.md }}>
       <View style={{ gap: space.xs }}>
-        <SubLabel>Hiss</SubLabel>
+        <HelpLabel name="Hiss" text={hissHint || undefined}>
+          <SubLabel>Hiss</SubLabel>
+        </HelpLabel>
         <Chips options={HISS_LABELS.map((title, value) => ({ value, title }))} value={s.hiss} onPick={(hiss) => onChange({ ...s, hiss })} label={(l) => `Hiss: ${l}`} />
         {s.hiss > 0 && hissLeft ? <Body>{hissLeft}</Body> : null}
-        {hissHint ? <Body soft>{hissHint}</Body> : null}
       </View>
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
           <View style={{ flex: 1, gap: 2 }}>
-            <SubLabel>Hum</SubLabel>
+            <HelpLabel name="Hum" text={HUM_NOTE}>
+              <SubLabel>Hum</SubLabel>
+            </HelpLabel>
             <Body>{humDetailText(s.hum, found)}</Body>
           </View>
           {s.hum ? <Button title={changing ? 'Done' : 'Change'} kind="ghost" onPress={() => setChanging(!changing)} /> : null}
@@ -56,7 +59,6 @@ export function CleanControls({
         {changing && s.hum ? (
           <>
             <Chips options={HUM_CHOICES.map((hz) => ({ value: hz, title: `${hz} Hz` }))} value={s.hum} onPick={(hum) => onChange({ ...s, hum })} label={(l) => `Hum: ${l}`} />
-            <Body soft>{HUM_NOTE}</Body>
           </>
         ) : null}
       </View>

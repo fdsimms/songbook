@@ -26,11 +26,11 @@ import {
 import { DE_ESS_AT, DE_ESS_HINT } from '../../core/deess';
 import { WIDTH_MOST, widthName } from '../../core/width';
 import { lineIsOn } from '../../core/lines';
-import type { DistortionKind, EffectLineKind, ReverbSpace, Track, TrackEffects } from '../../core/types';
-import { Body, Segmented } from '../kit';
+import type { EffectLineKind, ReverbSpace, Track, TrackEffects } from '../../core/types';
+import { Segmented } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 import { WidthPicture } from './WidthPicture';
-import { Effect, Level, SubLabel, percent, strength } from './EffectParts';
+import { Effect, Level, SubLabel, percent, strength, HelpLabel } from './EffectParts';
 import { EqControls } from './EqPanel';
 import { CompressionControls } from './Compression';
 import { ModulationEffects } from './Modulation';
@@ -105,9 +105,10 @@ export function TrackEffectsEditor({
       <Effect title="De-esser" help="deEsser" on={e.deEsser.on} onToggle={(on) => set('deEsser', { on })}>
         <Level label="Amount" value={e.deEsser.amount} shown={strength} onDone={(amount) => set('deEsser', { amount })} />
         <View style={{ gap: space.xs }}>
-          <SubLabel>Sounds at</SubLabel>
+          <HelpLabel name="Sounds at" text={DE_ESS_HINT[e.deEsser.at]}>
+            <SubLabel>Sounds at</SubLabel>
+          </HelpLabel>
           <Segmented options={DE_ESS_AT.map((hz) => ({ value: String(hz), label: frequencyLabel(hz) }))} value={String(e.deEsser.at)} onChange={(v) => set('deEsser', { at: Number(v) as typeof e.deEsser.at })} />
-          <Body soft>{DE_ESS_HINT[e.deEsser.at]}</Body>
         </View>
       </Effect>
 
@@ -122,7 +123,6 @@ export function TrackEffectsEditor({
       <Effect title="Distortion" help="distortion" on={e.distortion.on} onToggle={(on) => set('distortion', { on })}>
         <Segmented options={DISTORTION_KINDS.map((k) => ({ value: k, label: DISTORTION_LABEL[k] }))} value={e.distortion.kind} onChange={(kind) => set('distortion', { kind })} />
         <Level label="Amount" value={e.distortion.amount} shown={shownOr('distortion', percent)} disabled={follows('distortion')} onDone={(amount) => set('distortion', { amount })} />
-        <Body soft>{DISTORTION_HINT[e.distortion.kind]}</Body>
       </Effect>
 
       <ModulationEffects effects={e} bpm={bpm} beatsPerBar={beatsPerBar} beatUnit={beatUnit} set={set} follows={follows} />
@@ -155,13 +155,6 @@ export function TrackEffectsEditor({
     </View>
   );
 }
-
-const DISTORTION_HINT: Record<DistortionKind, string> = {
-  fuzz: 'Clips the sound into a thick, buzzing fuzz.',
-  lofi: 'Crunchy and grainy, like an old sampler or a video game.',
-  radio: 'Squeezes the sound into a thin, crackly radio.',
-  robot: 'Makes the sound metallic and robotic.',
-};
 
 /**
  * A reverb's kind, length, wait and tone, with its amount first when it has one: the track's own Reverb

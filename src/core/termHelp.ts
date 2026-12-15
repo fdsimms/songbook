@@ -31,6 +31,7 @@ export type TermId =
   | 'hearInMono'
   | 'cleanUp'
   | 'pitchCorrection'
+  | 'showNotes'
   | 'loudness'
   | 'loudestPeak'
   | 'limiter'
@@ -78,7 +79,7 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   },
   distortion: {
     name: 'Distortion',
-    text: 'Breaks the sound up on purpose, from a light crunch to fuzz, lo-fi, radio or robot. It sounds rough and aggressive. Use it as a special effect on one part, not on everything.',
+    text: 'Breaks the sound up on purpose. Fuzz is thick and buzzing, Lo-fi is crunchy and grainy, Radio is thin and crackly, and Robot is metallic. Use it as a special effect on one part, not on everything.',
   },
   filter: {
     name: 'Filter',
@@ -135,6 +136,10 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   pitchCorrection: {
     name: 'Pitch correction',
     text: 'Moves notes that are a little off onto the right pitch, so it sounds more in tune. Edit notes changes one note at a time: its pitch, drift or vibrato. Everything on the track is tuned, new recordings too, and made again in the background when you change settings.',
+  },
+  showNotes: {
+    name: 'Show notes on the Tracks tab',
+    text: 'Puts a row of notes under the track on the Tracks tab. Tap a note there to edit it, the same as in Edit notes.',
   },
   hearInMono: {
     name: 'Hear in mono',

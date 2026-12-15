@@ -100,7 +100,7 @@ export function TrackPitchCorrection({
       <View style={{ gap: space.sm }}>
         <Button title="Edit notes" icon="pianokeys" onPress={() => setEditing(true)} style={{ alignSelf: 'flex-start' }} />
       </View>
-      <Toggle title="Show notes on the Tracks tab" about="A row of notes under the track. Tap a note to edit it." on={tune.showNotes === true} onToggle={(showNotes) => onChange({ ...tune, showNotes })} />
+      <Toggle title="Show notes on the Tracks tab" help="showNotes" on={tune.showNotes === true} onToggle={(showNotes) => onChange({ ...tune, showNotes })} />
       {unavailable ? (
         <Body soft>{unavailable}</Body>
       ) : status?.making ? (
