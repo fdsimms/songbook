@@ -349,7 +349,7 @@ function loudnessCheck(loudness: MixLoudness, limitedDb: number | null): Omit<Mi
   if (by > SQUASHED_DB) {
     return {
       flagged: true,
-      text: `The limiter will work hard. ${target} takes off up to ${Math.round(by)} dB at the loudest moments, which can sound squashed. Glue in Whole mix evens the mix out first.`,
+      text: `${target} has to turn the loudest moments down by up to ${Math.round(by)} dB, which can sound squashed. Turning on Glue in Whole mix evens the mix out first.`,
       fix: { kind: 'wholeMix', label: 'Open Whole mix' },
     };
   }

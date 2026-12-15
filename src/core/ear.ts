@@ -41,7 +41,7 @@ export const NOTE_STEPS: readonly EarStep[] = [
   { title: 'Three notes in a row', detail: 'A short tune to name', scale: 'major', choices: MAJOR_STEPS, length: 3, context: 'cadence' },
   { title: 'Minor keys', detail: 'b3, b6 and b7 in place of 3, 6 and 7', scale: 'minor', choices: MINOR_STEPS, length: 1, context: 'cadence' },
   { title: 'Notes outside the key', detail: 'All twelve', scale: 'major', choices: DEGREES, length: 1, context: 'cadence' },
-  { title: 'Find 1 yourself', detail: 'Chords like a song’s set the key, not the usual pattern', scale: 'major', choices: MAJOR_STEPS, length: 1, context: 'song' },
+  { title: 'Find 1 yourself', detail: 'The chords are like a song’s, so you work out the key yourself', scale: 'major', choices: MAJOR_STEPS, length: 1, context: 'song' },
 ];
 
 const MAJOR_CHORDS = ['1', '2m', '3m', '4', '5', '6m'];
@@ -54,7 +54,7 @@ export const CHORD_STEPS: readonly EarStep[] = [
   { title: 'Four chords in a row', detail: 'Name each one', scale: 'major', choices: MAJOR_CHORDS, length: 4, context: 'cadence' },
   { title: 'Chords outside the key', detail: 'Adds b3, 4m, b6 and b7', scale: 'major', choices: [...MAJOR_CHORDS, 'b3', '4m', 'b6', 'b7'], length: 1, context: 'cadence' },
   { title: 'Minor keys', detail: 'Counted from the minor chord', scale: 'minor', choices: MINOR_CHORDS, length: 1, context: 'cadence' },
-  { title: 'Find the key yourself', detail: 'Chords like a song’s set the key, then four to name', scale: 'major', choices: MAJOR_CHORDS, length: 4, context: 'song' },
+  { title: 'Find the key yourself', detail: 'The chords are like a song’s. Find the key, then name four', scale: 'major', choices: MAJOR_CHORDS, length: 4, context: 'song' },
 ];
 
 export function stepsOf(mode: EarMode): readonly EarStep[] {

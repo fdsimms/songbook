@@ -18,9 +18,9 @@ import { size, space, tabular, trackColors, useColors, weight } from '../theme';
  */
 
 const LOUDNESS_HINT: Record<MixLoudness, string> = {
-  asis: 'The layers as they play, turned down only if they would distort.',
-  streaming: 'About as loud as songs on Spotify and Apple Music. A limiter holds down the loudest moments so nothing distorts.',
-  loud: 'Louder, for playing next to finished records. The limiter works harder, so drums lose some punch.',
+  asis: 'The tracks as they play, turned down only if they would distort.',
+  streaming: 'About as loud as songs on Spotify and Apple Music. The loudest moments are turned down so nothing distorts.',
+  loud: 'Louder, for playing next to finished records. The loudest moments are turned down more, so drums lose some punch.',
 };
 
 const SOUND_HINT: Record<StemSound, string> = {

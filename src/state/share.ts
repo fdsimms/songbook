@@ -84,7 +84,7 @@ async function mixForSharing(full: Song, storage: Storage, settings: Pick<Settin
   if (!SongAudio) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
   const tuning = stillCleaning(song) ?? stillTuning(song);
   if (tuning) return { ok: false, reason: tuning };
-  if (songLength(song) <= 0) return { ok: false, reason: 'There are no layers to mix yet. Record one, or add a take to Layers.' };
+  if (songLength(song) <= 0) return { ok: false, reason: 'There are no tracks to mix yet. Record one, or add a take to Layers.' };
   const schedule = scheduleOf(song);
   const clips = schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
   for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
@@ -117,7 +117,7 @@ async function clipForSharing(full: Song, section: Section, label: string, stora
   if (tuning) return { ok: false, reason: tuning };
   const schedule = scheduleOf(song);
   const segments = sectionClipSegments(schedule, section);
-  if (segments.length === 0) return { ok: false, reason: `Nothing plays in ${label} yet. Record a layer there, or move the section.` };
+  if (segments.length === 0) return { ok: false, reason: `Nothing plays in ${label} yet. Record on a track there, or move the section.` };
   const clips = schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
   for (const path of new Set(segments.map((s) => clips[s.clip].path))) await storage.ensureDownloaded(path);
   const name = sectionClipName(song.title, label);

@@ -51,7 +51,8 @@ export function PracticeBadge({ transport, onPress }: { transport: Transport; on
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${parts.join(', ')}. Shows speed and key.`}
+      accessibilityLabel={parts.join(', ')}
+      accessibilityHint="Shows speed and key"
       onPress={onPress}
       style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginHorizontal: space.lg, marginBottom: space.sm }}
     >
