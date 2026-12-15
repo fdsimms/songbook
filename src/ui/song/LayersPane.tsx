@@ -1420,8 +1420,9 @@ function ClipBlock({
         style={{
           flex: 1,
           borderRadius: 6,
-          borderWidth: selected ? 2 : 1,
-          borderColor: selected ? c.ink : color,
+          // The outline is drawn over the clip (below), not as a border, so selecting a clip
+          // can't change the room its contents have. The padding is the selected outline's width.
+          padding: 2,
           backgroundColor: color + '33',
           overflow: 'hidden',
           opacity: dim ? 0.4 : drag ? 0.8 : 1,
@@ -1451,6 +1452,10 @@ function ClipBlock({
             <Text style={{ color: c.onAccent, fontSize: size.tiny, fontWeight: weight.semibold, ...tabular }}>{movedTo(song, Math.max(0, clip.start + snapBy(clip.start, drag / pps, snapBpm)))}</Text>
           </View>
         ) : null}
+        <View
+          pointerEvents="none"
+          style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 6, borderWidth: selected ? 2 : 1, borderColor: selected ? c.ink : color }}
+        />
       </Pressable>
       {selected ? (
         <>
