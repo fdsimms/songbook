@@ -176,11 +176,20 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   // over it since `base` has it (so undoing an Update puts the earlier mix back, though it's the older
   // save), and when both did, the later save.
   const mixVersions = mergeList(base.mixVersions ?? [], ours.mixVersions ?? [], theirs.mixVersions ?? [], (b, o, t) => {
-    const named = mergeFields(b, o, t, ['tracks', 'songReverb', 'songEcho', 'wholeMix', 'savedAt']);
-    const mixOf = (v: typeof b) => [v.savedAt, v.tracks, v.songReverb, v.songEcho, v.wholeMix];
+    // Whether it keeps pitch correction goes with the mix it describes.
+    const named = mergeFields(b, o, t, ['tracks', 'keepsTune', 'songReverb', 'songEcho', 'wholeMix', 'savedAt']);
+    const mixOf = (v: typeof b) => [v.savedAt, v.tracks, v.keepsTune, v.songReverb, v.songEcho, v.wholeMix];
     const mix = same(mixOf(o), mixOf(b)) ? t : same(mixOf(t), mixOf(b)) ? o : o.savedAt >= t.savedAt ? o : t;
-    const { tracks: _t, songReverb: _r, songEcho: _e, wholeMix: _w, ...rest } = named;
-    return { ...rest, savedAt: mix.savedAt, tracks: mix.tracks, ...(mix.songReverb ? { songReverb: mix.songReverb } : {}), ...(mix.songEcho ? { songEcho: mix.songEcho } : {}), ...(mix.wholeMix ? { wholeMix: mix.wholeMix } : {}) };
+    const { tracks: _t, keepsTune: _k, songReverb: _r, songEcho: _e, wholeMix: _w, ...rest } = named;
+    return {
+      ...rest,
+      savedAt: mix.savedAt,
+      tracks: mix.tracks,
+      ...(mix.keepsTune ? { keepsTune: true as const } : {}),
+      ...(mix.songReverb ? { songReverb: mix.songReverb } : {}),
+      ...(mix.songEcho ? { songEcho: mix.songEcho } : {}),
+      ...(mix.wholeMix ? { wholeMix: mix.wholeMix } : {}),
+    };
   });
   if (mixVersions.length > 0) merged.mixVersions = mixVersions;
   else delete merged.mixVersions;

@@ -147,9 +147,13 @@ synth.
   refused with the reason.
 - **Mix versions**: keep the mix under a name ("Louder vocal"), try another, and switch between them
   while the song plays to hear which is better. A version keeps every track's volume, pan, mute,
-  lines, effects, plugins and group, with the song reverb, the song echo and the whole mix, but not the clips or Clean
-  up and pitch correction. After a change, Save changes keeps it in the version and Revert to saved
-  puts the saved mix back; undo goes back after either. On the Tracks tab, beside Whole mix and Compare.
+  lines, effects, plugins, group and pitch correction (on or off, its key and Strength, or Speed and
+  Amount), with the song reverb, the song echo and the whole mix, but not the clips, Clean up or the
+  notes changed with Edit notes, which stay with the track whichever version plays. A track whose pitch
+  correction a switch changed is tuned again in the background, and the panel says "Tuning" until it's
+  done. A version saved before versions kept pitch correction leaves it as it is, and says so. After a
+  change, Save changes keeps it in the version and Revert to saved puts the saved mix back; undo goes
+  back after either. On the Tracks tab, beside Whole mix and Compare.
 - **Check the mix**: plays each track and the whole mix through once without sound, then goes through
   six checks, each passed or flagged: tracks crowding each other (strongest at the same pitches), a
   track ringing at one pitch, a track or the mix thinning out in mono, recordings that clipped, the
