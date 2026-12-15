@@ -1,3 +1,4 @@
+import { filterByKind } from '../../src/core/search';
 import { describe, expect, it } from 'vitest';
 import { MOST_VOLUME } from '../../src/core/volume';
 import { reverbSpaceOf } from '../../src/core/effects';
@@ -65,6 +66,13 @@ describe('instrumental', () => {
     expect('instrumental' in off).toBe(false);
     expect(summarize(off).instrumental).toBe(false);
     expect('instrumental' in parseSong(JSON.stringify(off))).toBe(false);
+  });
+
+  it('is a filter on the song list', () => {
+    const a = summarize(editSong(newSong('Waltz', NOW), { instrumental: true }, NOW));
+    const b = summarize(newSong('Porch Light', NOW));
+    expect(filterByKind([a, b], 'instrumental').map((s) => s.title)).toEqual(['Waltz']);
+    expect(filterByKind([a, b], 'original')).toHaveLength(2);
   });
 });
 
