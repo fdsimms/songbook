@@ -1,17 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
-import { inPaintGutter, rowAtY, rowsBetween, swipeSelects, toggled, withSelected, type RowBand } from '../../core/selection';
-import { Button, Icon, tap } from '../kit';
-import { size, space, useColors, weight } from '../theme';
+import { inPaintGutter, rowAtY, rowsBetween, swipeSelects, toggled, withSelected, type RowBand } from '../core/selection';
+import { Button, Icon, tap } from './kit';
+import { size, space, useColors, weight } from './theme';
 
 /**
- * Picking several takes to delete at once. Swipe a take left to start, with that take picked (the same
- * gesture as dundundun's lists); tap takes to pick or drop them, or drag down the column of dots at the
- * right edge to paint a run of them. The bar at the bottom says how many and deletes them.
+ * Picking several rows to delete at once, for a list of takes or of scraps. Swipe a row left to start,
+ * with that row picked (the same gesture as dundundun's lists); tap rows to pick or drop them, or drag
+ * down the column of dots at the right edge to paint a run of them. The bar at the bottom says how many
+ * and deletes them.
  */
 
 /** The state of a selection: whether it is on, and which ids are picked. */
-export function useTakeSelection() {
+export function useRowSelection() {
   const [selecting, setSelecting] = useState(false);
   const [ids, setIds] = useState<ReadonlySet<string>>(new Set());
   // True while a finger is painting, so the list under it doesn't scroll.
@@ -111,7 +112,7 @@ export function SelectionDot({ picked }: { picked: boolean }) {
 }
 
 /**
- * Wraps the card of takes so that, while selecting, a drag down the dots paints a run of rows. The
+ * Wraps the card of rows so that, while selecting, a drag down the dots paints a run of rows. The
  * first row the finger lands on decides whether the run picks or drops, and every row after it is set to
  * match. A touch in the dot column is claimed on touch-down: a native scroll can't be taken back once it
  * starts, so deciding later would let the list scroll out from under the paint. That also makes a tap on
@@ -240,8 +241,9 @@ export function PaintList({
   );
 }
 
-/** Replaces the record bar while selecting: how many are picked, Select all, Cancel and Delete. */
+/** The bar under the list while selecting: how many are picked, Select all, Cancel and Delete. */
 export function SelectBar({
+  noun,
   count,
   total,
   bottom,
@@ -250,6 +252,8 @@ export function SelectBar({
   onCancel,
   onDelete,
 }: {
+  /** What is picked, plural: "takes". */
+  noun: string;
   count: number;
   total: number;
   bottom: number;
@@ -272,7 +276,7 @@ export function SelectBar({
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{count === 0 ? 'Pick takes' : `${count} selected`}</Text>
+        <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{count === 0 ? `Pick ${noun}` : `${count} selected`}</Text>
         {count === total ? <Button title="Select none" kind="ghost" small onPress={onNone} /> : <Button title="Select all" kind="ghost" small onPress={onAll} />}
       </View>
       <View style={{ flexDirection: 'row', gap: space.sm }}>

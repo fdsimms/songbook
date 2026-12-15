@@ -24,7 +24,7 @@ import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { Waveform } from '../Waveform';
 import { TakeMarks } from './TakeMarks';
 import { SynthVersion } from './SynthVersion';
-import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useTakeSelection } from './TakeSelection';
+import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { jobTitle, runningOnTake } from '../../core/jobs';
 import { useJobs } from '../../state/jobs';
 import { WriteDown } from './WriteDown';
@@ -75,12 +75,14 @@ export function TakesPane({
   const recording = transport.mode === 'recording';
   // Picking takes to delete together. Only takes in the list count, so one a filter or a delete elsewhere
   // took out of it is never deleted unseen.
-  const selection = useTakeSelection();
-  const picked = takes.filter((t) => selection.ids.has(t.id));
+  const selection = useRowSelection();
+  // References are picked the same way, in their own card, and deleted together with the takes.
+  const rows = [...references, ...takes];
+  const picked = rows.filter((t) => selection.ids.has(t.id));
   const { selecting, stop: stopSelecting } = selection;
   useEffect(() => {
-    if (selecting && takes.length === 0) stopSelecting();
-  }, [selecting, takes.length, stopSelecting]);
+    if (selecting && rows.length === 0) stopSelecting();
+  }, [selecting, rows.length, stopSelecting]);
 
   // Recordings in the folder that the song doesn't list (see `Library.strayRecordings`).
   useEffect(() => {
@@ -250,7 +252,7 @@ export function TakesPane({
     if (!selectable) return row;
     // Stays mounted while selecting (the gesture is only switched off), so starting it doesn't remount the row.
     return (
-      <SwipeToSelect enabled={!selecting && !recording} onSelect={() => startSelecting(take)}>
+      <SwipeToSelect enabled={!selecting && !recording && open !== take.id} onSelect={() => startSelecting(take)}>
         {row}
       </SwipeToSelect>
     );
@@ -286,14 +288,18 @@ export function TakesPane({
         {references.length > 0 ? (
           <View style={{ gap: space.sm }}>
             <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Reference</Text>
-            <Card>
-              {references.map((take, i) => (
-                <View key={take.id}>
-                  {i > 0 ? <Divider inset={space.lg} /> : null}
-                  {renderTake(take)}
-                </View>
-              ))}
-            </Card>
+            <PaintList enabled={selecting} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting}>
+              {(rowLayout) => (
+                <Card>
+                  {references.map((take, i) => (
+                    <View key={take.id} onLayout={rowLayout(take.id)}>
+                      {i > 0 ? <Divider inset={space.lg} /> : null}
+                      {renderTake(take, true)}
+                    </View>
+                  ))}
+                </Card>
+              )}
+            </PaintList>
             <Body soft>Speed and key work on a reference, like a take. Add it to Layers to loop a section with it, or to compare your mix with it. It stays out of Share mix.</Body>
           </View>
         ) : null}
@@ -325,10 +331,11 @@ export function TakesPane({
       </ScrollView>
       {selecting ? (
         <SelectBar
+          noun="takes"
           count={picked.length}
-          total={takes.length}
+          total={rows.length}
           bottom={insets.bottom}
-          onAll={() => selection.all(takes.map((t) => t.id))}
+          onAll={() => selection.all(rows.map((t) => t.id))}
           onNone={selection.none}
           onCancel={stopSelecting}
           onDelete={deletePicked}
