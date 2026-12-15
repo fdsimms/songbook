@@ -208,7 +208,7 @@ export function SettingsScreen() {
           </View>
         </Group>
 
-        <Group footer="If a new recording still sounds late, add a little; if it sounds early, take some away. A single clip can also be moved on the Layers tab.">
+        <Group footer="If a new recording still sounds late, add a little; if it sounds early, take some away. A single clip can also be moved on the Tracks tab.">
           {(Object.keys(OUTPUT_LABEL) as OutputKind[]).map((kind) => (
             <Row key={kind} title={OUTPUT_LABEL[kind]} subtitle={`${ms(settings.extraDelay[kind])} on top of what the phone reports`}>
               <Stepper

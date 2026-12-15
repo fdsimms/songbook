@@ -244,7 +244,7 @@ export function SynthVersion({
       {inLayers && state.kind === 'made' && !state.layered ? (
         state.what === 'clean' || state.what === 'louder' ? (
           <Button
-            title={`Use in Layers in place of ${take.name}`}
+            title={`Use in place of ${take.name} on its track`}
             icon="square.stack.3d.up"
             onPress={() => {
               change((s) => layerInPlaceOf(s, take.id, state.take.id, new Date()), { now: true });
@@ -253,7 +253,7 @@ export function SynthVersion({
           />
         ) : (
           <Button
-            title={`Add to Layers alongside ${take.name}`}
+            title={`Add on a new track next to ${take.name}`}
             icon="square.stack.3d.up"
             onPress={() => {
               change((s) => layerAlongside(s, take.id, state.take.id, new Date()), { now: true });
@@ -263,7 +263,7 @@ export function SynthVersion({
         )
       ) : null}
       {state.kind === 'made' && state.layered ? (
-        <Body soft>{state.what === 'clean' || state.what === 'louder' ? `${state.take.name} now plays in Layers in place of ${take.name}.` : `Added to Layers on a new track, in time with ${take.name}.`}</Body>
+        <Body soft>{state.what === 'clean' || state.what === 'louder' ? `${state.take.name} now plays on the track in place of ${take.name}.` : `Added on a new track, in time with ${take.name}.`}</Body>
       ) : null}
     </View>
   );

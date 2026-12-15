@@ -1,18 +1,18 @@
 # Tinpan
 
-A personal songwriting app for iPhone and Mac: record ideas, layer takes over each other, and keep
+A personal songwriting app for iPhone and Mac: record ideas, stack takes on tracks, and keep
 the lyrics (with chords) beside the recordings. No instruments and only a few effects: the
-microphone, the songs, and a timeline to line layers up on, plus a way to turn a recording into a
+microphone, the songs, and a timeline to line tracks up on, plus a way to turn a recording into a
 synth.
 
 ## What it does
 
 - **Songs** hold lyrics, chords, key, tempo, notes and a status (idea, writing, demo, done). Search
   finds a song by its title, tags or any line of its lyrics.
-- **Covers**: mark a song as a cover in Song details and give it an artist and the key the original is in. The song list can show just originals or just covers, and a cover's artist is searchable and printed on its chord sheet. A recording of the original can be added as a **reference** (any song can have one, see Compare with a reference), from the music library (songs you own, not ones Apple Music protects) or by sharing it to Tinpan and choosing As a reference. It plays with speed and key like a take. In Layers it sits on a reference track that you can loop a section of and record along with, and it's left out of Share mix and Merge tracks. A cover can also **link to the original on Apple Music** (Song details, Original recording): Tinpan searches Apple Music for the title and artist, you pick the song, and Play streams it with your subscription, with a bar under every screen to pause or move to a part. That is only a link: the audio stays with Apple, so it can't be looped, sped up or recorded along with, which is what a reference take is for. It's off until Settings, Apple Music is turned on, since searching sends the title and artist to Apple.
+- **Covers**: mark a song as a cover in Song details and give it an artist and the key the original is in. The song list can show just originals or just covers, and a cover's artist is searchable and printed on its chord sheet. A recording of the original can be added as a **reference** (any song can have one, see Compare with a reference), from the music library (songs you own, not ones Apple Music protects) or by sharing it to Tinpan and choosing As a reference. It plays with speed and key like a take. On the Tracks tab it sits on a reference track that you can loop a section of and record along with, and it's left out of Share mix and Merge tracks. A cover can also **link to the original on Apple Music** (Song details, Original recording): Tinpan searches Apple Music for the title and artist, you pick the song, and Play streams it with your subscription, with a bar under every screen to pause or move to a part. That is only a link: the audio stays with Apple, so it can't be looped, sped up or recorded along with, which is what a reference take is for. It's off until Settings, Apple Music is turned on, since searching sends the title and artist to Apple.
 - **Takes** are every recording made for a song, like a voice memo list. Star the good ones, add a
   note, and show only the starred ones. Mark a moment ("great line") while a take records or plays:
-  marks show on the take and on its clips in Layers, and tapping one plays from there. Compare two
+  marks show on the take and on its clips on the Tracks tab, and tapping one plays from there. Compare two
   takes by switching between them a few seconds before the same moment. Swipe a take left to pick several (tap more, or drag down the dots to paint a run) and delete them together.
   A deleted take waits in Recently Deleted, under the takes, for 30 days.
 - **Keeps playing**: the song or a take goes on playing when you go back from the song (and so does
@@ -31,7 +31,7 @@ synth.
 - **Write down the words** of a sung idea: speech recognition turns a take into lines to check and
   add to the lyrics. It runs on the device only; where the device can't do that, Tinpan says so
   rather than send the recording to Apple.
-- **Layers** put takes on tracks along a timeline. Record a new layer while the others play, with a
+- **Tracks** put takes on a timeline. Record a new track while the others play, with a
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
   volume (drag the fader in the track's header, double tap for 0 dB) and left/right (the short slider under its buttons), and move (hold a clip, then drag), trim (drag an edge), fade in and out (drag a dot in its top corners), split or copy a clip (the buttons above the timeline). Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
   song plays, each track's volume fader, in its header, fills with how loud the track is, and a meter under the clock shows
@@ -71,10 +71,10 @@ synth.
   follows how loud the other track's recordings are, and the dips show on the track's lane. It's heard
   in playback, Share mix, stems "As in the mix" and Merge tracks.
 - **Song reverb**: one reverb every track can send some of itself to, so the parts sound like they
-  were played in one room. Its row is under the tracks in Layers, with how much of each track goes to it.
+  were played in one room. Its row is under the tracks on the Tracks tab, with how much of each track goes to it.
 - **Song echo**: one echo every track can send some of itself to, timed to the song's tempo, so the
   parts repeat in time together. Set the time between echoes, how many repeats and how bright they
-  are. Its row is under Song reverb in Layers; an Echo send line pushes it up on one phrase.
+  are. Its row is under Song reverb on the Tracks tab; an Echo send line pushes it up on one phrase.
 - **Compare with a reference**: add a finished song you'd like yours to sound like (from the music
   library, or shared to Tinpan As a reference), and switch between it and your mix while the song plays,
   with the A/B button by Play or in Compare under the whole mix. The reference plays as it is, without
@@ -82,7 +82,7 @@ synth.
   measured the way Share mix measures. Compare shows how loud each pitch is in both and says where they
   differ most ("More around 300 Hz"). The bar says when you're hearing the reference.
 - **Whole mix**: an EQ (the same as a track's, its spectrum the whole mix while the song plays), saturation, Glue (a gentle compressor) and stereo width on every track at once, after the
-  song reverb and song echo, and before Share mix sets the loudness. Its row is under Song echo in Layers. Hear in mono
+  song reverb and song echo, and before Share mix sets the loudness. Its row is under Song echo on the Tracks tab. Hear in mono
   there plays the song in mono while it's on, to check nothing disappears on one speaker; it isn't saved
   and Share mix stays stereo.
 - **Comping**: make one part from the best bits of several recordings of it. Tap the number by a
@@ -90,34 +90,34 @@ synth.
   recorded over since), then drag across one to use it for that stretch, or tap for the whole bar.
   Recording again over part of a track plays the new recording there and keeps the old one as a lane,
   so nothing is lost. The joins fade over a moment so they don't click.
-- **Drums**: a drum machine track. Add drums in Layers and give each section its own beat (and one
+- **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one
   for the bars outside them) on a grid of steps: kick, snare, clap, hat, open hat and tom, a tap for
   a hit and another for a louder one. Replace a beat with a ready-made one (Rock, Pop, Four on the
   floor, Hip-hop, Shuffle), add swing, and add a fill for a section's last bar on the fill tab. The sounds are made on the
   phone, and the track is made again in the background whenever a beat, the tempo or the song's
-  length changes, so it mixes, shares and merges like any recording. While you record a layer, the
+  length changes, so it mixes, shares and merges like any recording. While you record a track, the
   beat goes on for a minute past the end of the song, so you can play on. It needs a tempo.
 - **Clean up**: take out a recording's steady background hiss and a 50 or 60 Hz mains hum (from a
   cable, an amp or lights). Hiss goes from Light to Strong; the noise is learned from the quietest parts
   of the recording, and the hum found there is shown. Turn it on first in a track's effects, before
   pitch correction, and everything on it is cleaned in the background and played cleaned, in Share mix
   and Merge tracks as well (stems "As recorded" leave it out). Or make a cleaned version of one take, as
-  a new take, from the Takes tab, and put it in Layers in place of the original. A stereo recording
+  a new take, from the Takes tab, and put it on its track in place of the original. A stereo recording
   stays stereo.
 - **Louder version**: a recording that came in quiet can be turned up. Open the take on the Takes tab and
   tap Make a louder version: it makes a new take with its loudest moment just under full volume, and
-  you can put it in Layers in place of the original. A silent take, or one already that loud, is
+  you can put it on its track in place of the original. A silent take, or one already that loud, is
   refused with the reason.
 - **Mix versions**: keep the mix under a name ("Louder vocal"), try another, and switch between them
   while the song plays to hear which is better. A version keeps every track's volume, pan, mute,
   lines, effects, plugins and group, with the song reverb, the song echo and the whole mix, but not the clips or Clean
   up and pitch correction. Update keeps a change in the version playing; undo goes back after a
-  switch. In Layers, beside Whole mix and Compare.
+  switch. On the Tracks tab, beside Whole mix and Compare.
 - **Check the mix**: plays each track and the whole mix through once without sound, then goes through
   six checks, each passed or flagged: tracks crowding each other (strongest at the same pitches), a
   track ringing at one pitch, a track or the mix thinning out in mono, recordings that clipped, the
   mix leaning to one side, and how hard Share mix's limiter will work. A flagged check's button goes
-  to the fix: an EQ cut added to the track (undo takes it back), the track, or Whole mix. In Layers,
+  to the fix: an EQ cut added to the track (undo takes it back), the track, or Whole mix. On the Tracks tab,
   beside Mix versions.
 - **Group tracks**: put several tracks in a group (the backing vocals, the drums and a shaker) and
   they play through it together, so its volume, effects, plugins and song reverb send act on all of
@@ -142,7 +142,7 @@ synth.
 - **Merge tracks** into one take on a new track (effects, volume and left/right included), and the
   merged ones are muted, not deleted.
 - **Synth versions and pads**: Tinpan listens for the notes in a take and plays them on a synth
-  (bright, hollow, soft or warm), as a new take that lines up with the first and can go in Layers
+  (bright, hollow, soft or warm), as a new take that lines up with the first and can go on a track
   beside it. Or it holds the sound at one moment of a take (a chord ringing) as a pad, for a few bars
   or seconds. Both are worked out on the device, and the take they came from is never changed.
 - **Metronome**: set the tempo by typing it or with Tap tempo, play the click on its own to practice
@@ -175,7 +175,7 @@ synth.
   GarageBand song exported with Share, then Song to Files, or its tracks one by one) and lists them
   under "From other apps". A song's Takes tab has Add audio files, which adds each file to that song as
   a take. GarageBand projects themselves can't be opened.
-- **Play and record from the words**: the Lyrics tab has the same transport bar as Layers (back to the start, the clock, the metronome, Play and Record). Record goes onto the track Layers has armed, or a new track, and the bar says which.
+- **Play and record from the words**: the Lyrics tab has the same transport bar as the Tracks tab (back to the start, the clock, the metronome, Play and Record). Record goes onto the track the Tracks tab has armed, or a new track, and the bar says which.
 - **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read with the chords over
   the words, and transposed a half step at a time. With a capo, chords can show as the shapes played;
   they can also show as numbers in the key. The line being written shows its syllable count and

@@ -135,7 +135,7 @@ export function ComparePanel({
   // References in Takes that aren't in Layers yet.
   const unplaced = referenceTakes(song).filter((t) => !song.tracks.some((tr) => tr.clips.some((cl) => cl.takeId === t.id)));
   const placeButtons = unplaced.map((t) => (
-    <Button key={t.id} title={`Put ${t.name} in Layers`} icon="square.stack.3d.up" kind="ghost" disabled={disabled} onPress={() => change((s) => takeToNewTrack(s, t.id, new Date()), { now: true })} />
+    <Button key={t.id} title={`Put ${t.name} on a track`} icon="square.stack.3d.up" kind="ghost" disabled={disabled} onPress={() => change((s) => takeToNewTrack(s, t.id, new Date()), { now: true })} />
   ));
 
   function stop() {

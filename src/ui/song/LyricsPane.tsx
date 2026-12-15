@@ -206,7 +206,7 @@ export function LyricsPane({
             {song.lyrics.trim() ? <Body soft>Tap a line to keep other versions of it.</Body> : null}
             {lyricBlocks(song.lyrics).length > 0 && blockSections(song, lyricBlocks(song.lyrics)).every((x) => !x) ? (
               <Text style={{ color: c.inkFaint, fontSize: size.small }}>
-                Name sections on the Layers timeline like the headings here, e.g. Chorus, and the lyrics will follow along as the song plays.
+                Name sections on the Tracks timeline like the headings here, e.g. Chorus, and the lyrics will follow along as the song plays.
               </Text>
             ) : null}
             {hasChords ? (
