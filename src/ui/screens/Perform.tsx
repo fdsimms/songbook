@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { showChord, usableView } from '../../core/chords';
 import { fitScroll, nudgeScroll, nudgeSize, PERFORM_SIZES, scrollLabel } from '../../core/perform';
 import { setlistStep } from '../../core/setlist';
+import { UNTITLED } from '../../core/song';
 import { formatTime, songLength } from '../../core/timeline';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
@@ -98,7 +99,7 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
   const length = song ? songLength(song) : 0;
   const header = (
     <ColorBand
-      title={song?.title ?? ''}
+      title={song ? song.title.trim() || UNTITLED : ''}
       compact
       actions={song ? <HeaderButton icon="square.and.pencil" label="To work on" onBand onPress={() => (setRunning(false), setNotesOpen(true))} fallback="✎" /> : null}
     />

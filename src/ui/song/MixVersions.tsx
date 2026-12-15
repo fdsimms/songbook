@@ -36,7 +36,7 @@ export function MixVersionsHeader({ selected, onPress }: { selected: boolean; on
       }}
     >
       <Icon name="square.on.square" size={14} color={c.accent} fallback="◧" />
-      <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+      <Text numberOfLines={2} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
         Mix versions
       </Text>
     </Pressable>

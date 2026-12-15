@@ -23,7 +23,7 @@ import {
   toggleCell,
   type RollGeometry,
 } from '../../core/noteEntry';
-import { deleteNotes, duplicateNotes, editNotes, notesOf, quantizeNotes, setNoteVoice, setVelocity, transposeNotes, voiceOf } from '../../core/noteTrack';
+import { DEFAULT_VELOCITY, deleteNotes, duplicateNotes, editNotes, notesOf, quantizeNotes, setNoteVoice, setVelocity, transposeNotes, voiceOf } from '../../core/noteTrack';
 import { newId } from '../../core/id';
 import { SYNTH_VOICES, SYNTH_VOICE_LABEL } from '../../core/synth';
 import { songLength } from '../../core/timeline';
@@ -243,7 +243,7 @@ function PickedNote({ name, velocity, onVelocity, onOctave, onCopy, onDelete }: 
     <Card style={{ padding: space.lg, gap: space.md }}>
       <Label>{`Note ${name}`}</Label>
       <Body soft style={{ fontSize: size.small }}>{`Loudness ${Math.round(level)}`}</Body>
-      <Slider value={level} min={1} max={127} label="Loudness" onChange={setLevel} onDone={(v) => onVelocity(Math.round(v))} />
+      <Slider value={level} min={1} max={127} label="Loudness" resetTo={DEFAULT_VELOCITY} onChange={setLevel} onDone={(v) => onVelocity(Math.round(v))} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         <Button title="Octave up" small onPress={() => onOctave(1)} />
         <Button title="Octave down" small onPress={() => onOctave(-1)} />
