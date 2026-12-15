@@ -68,7 +68,7 @@ synth.
   and its recordings over the whole song when it's stopped. A pitch that stands out all through the
   recordings shows as "Rings out at 420 Hz", with Cut it to add a narrow cut there.
   A track's panel lists its effects, plugins included, in the order they play, each one line saying
-  what it's set to until it's opened, and any of them can be moved earlier or later (compression
+  what it's set to until it's opened, and any of them can be dragged earlier or later (compression
   before an amp plugin, say, or EQ after distortion). Each one hears what the one above it made. The
   ones that are off wait under Add an effect. Drag the panel's handle up to make it taller.
 - **Turn down under another track**: a track can go down a few dB while another one sounds and come

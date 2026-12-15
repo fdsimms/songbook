@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useContext, useMemo, useState } from 'react';
 import { PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
 import { Icon } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import type { SheetEdge } from '../../core/layout';
+import { ScrollHoldContext, type ScrollHolds } from './ScrollHold';
 
 /** How far the handle is dragged before the panel grows, shrinks or is put away. */
 const DRAG_BY = 60;
@@ -38,6 +39,11 @@ export function PanelDock({
   children: React.ReactNode;
 }) {
   const c = useColors();
+  // Something dragged up and down inside the panel (an EQ dot, an effect's row) holds the panel's own
+  // scroll still, not the page behind it.
+  const outer = useContext(ScrollHoldContext);
+  const [held, setHeld] = useState(false);
+  const holds = useMemo<ScrollHolds>(() => ({ down: setHeld, across: outer.across }), [outer]);
   const drag = useMemo(
     () =>
       PanResponder.create({
@@ -75,9 +81,11 @@ export function PanelDock({
       >
         <View style={edge === 'bottom' ? { width: 40, height: 4, borderRadius: radius.pill, backgroundColor: c.border } : { width: 4, height: 40, borderRadius: radius.pill, backgroundColor: c.border }} />
       </View>}
-      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingTop: edge === 'bottom' ? space.xs : space.lg, paddingLeft: edge === 'right' && !fixed ? space.lg + 12 : space.lg, paddingBottom: space.xl }}>
+      <ScrollHoldContext.Provider value={holds}>
+      <ScrollView scrollEnabled={!held} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingTop: edge === 'bottom' ? space.xs : space.lg, paddingLeft: edge === 'right' && !fixed ? space.lg + 12 : space.lg, paddingBottom: space.xl }}>
         {children}
       </ScrollView>
+      </ScrollHoldContext.Provider>
     </View>
   );
 }

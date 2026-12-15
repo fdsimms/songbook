@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
-import { EFFECT_STEPS, effectOrderOf, heardOrder, isUsualOrder, parseEffectOrder, pluginStep, withStepMoved } from '../../src/core/effectOrder';
+import { EFFECT_STEPS, effectOrderOf, heardOrder, isUsualOrder, parseEffectOrder, pluginStep, withStepMoved, withStepMovedTo } from '../../src/core/effectOrder';
 import type { Track, TrackEffects, TrackPlugin } from '../../src/core/types';
 
 const plugin = (id: string, name: string, on = true): TrackPlugin => ({ id, type: 'aufx', subtype: id, manufacturer: 'Test', name, maker: 'Test', on });
@@ -51,6 +51,16 @@ describe('the order a track plays its plugins and effects in', () => {
     const shown = ['plugin:amp', 'eq', 'gate', 'compression', 'echo', 'reverb'];
     const order = withStepMoved(guitar(), 'compression', -1, shown)!;
     expect(order.slice(0, 4)).toEqual(['plugin:amp', 'eq', 'compression', 'gate']);
+  });
+
+  it('moves a step dragged several places, the steps that are not shown keeping theirs', () => {
+    const shown = heardOrder(guitar()).map((s) => s.step);
+    // Reverb dragged to the top: it plays first, ahead of the amp, and the gate (off) keeps its place in the order.
+    const order = withStepMovedTo(guitar(), 'reverb', 0, shown)!;
+    expect(names(guitar(order))).toEqual(['Reverb', 'Tube Amp', 'EQ', 'Compression', 'Echo']);
+    expect(order.indexOf('gate')).toBe(effectOrderOf(guitar()).indexOf('gate'));
+    // Dragged back where it was is the usual order again.
+    expect(withStepMovedTo(guitar(order), 'reverb', 4, heardOrder(guitar(order)).map((s) => s.step))).toBeUndefined();
   });
 
   it('stays put at either end, and saves nothing once it is back to the usual order', () => {

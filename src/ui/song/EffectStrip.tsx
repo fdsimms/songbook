@@ -1,6 +1,7 @@
-import React, { useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { isUsualOrder, pluginStep, withStepMoved } from '../../core/effectOrder';
+import React, { useMemo, useRef, useState } from 'react';
+import { PanResponder, Pressable, Text, View } from 'react-native';
+import { isUsualOrder, pluginStep, withStepMoved, withStepMovedTo } from '../../core/effectOrder';
+import { dropIndex } from '../../core/order';
 import { effectsOf } from '../../core/effects';
 import { pluginsOf } from '../../core/plugins';
 import { EFFECT_NAME, addableEffects, effectSummary, effectsNote, hasSoundRow, stripSteps, type StripStep } from '../../core/trackPanel';
@@ -9,11 +10,12 @@ import type { Song, Track, TrackEffects } from '../../core/types';
 import { useInstalledPlugins } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Icon, IconButton, Label } from '../kit';
+import { Body, Button, Icon, Label, tap } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { InEffectList, SubLabel } from './EffectParts';
 import { TrackEffect } from './Effects';
 import { PluginChoices, PluginRow, addPlugin, usePluginEdit, type PluginPlayback } from './Plugins';
+import { useScrollHold } from './ScrollHold';
 import { SoundRow } from './SoundRow';
 
 type Edit = (changes: { effects?: TrackEffects; effectOrder?: string[] | undefined }) => void;
@@ -21,7 +23,7 @@ type Edit = (changes: { effects?: TrackEffects; effectOrder?: string[] | undefin
 /**
  * A track's effects in its panel's Everything view, read like a channel strip: its Sound, then the
  * plugins and effects in the order they play, numbered, each one line saying what it's set to until
- * it's opened (one at a time, with `open`), where it can be moved earlier or later. Add an effect lists
+ * it's opened (one at a time, with `open`), and dragged by its handle to play earlier or later. Add an effect lists
  * the rest, plugins included. Which rows there are and what they say is src/core/trackPanel.ts.
  */
 export function EffectStrip({
@@ -66,14 +68,35 @@ export function EffectStrip({
   const times = { bpm, beatsPerBar, beatUnit: beatUnitOf(song) };
   let heard = 0;
 
-  const move = (s: StripStep, by: -1 | 1) => edit({ effectOrder: withStepMoved(track, s.step, by, shown) });
-  const footer = (s: StripStep, i: number) => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-      <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>Its place in the order</Text>
-      <IconButton icon="chevron.up" label={`Move ${s.name} earlier`} background={c.fill} diameter={36} disabled={i === 0} onPress={() => move(s, -1)} fallback="▴" />
-      <IconButton icon="chevron.down" label={`Move ${s.name} later`} background={c.fill} diameter={36} disabled={i === steps.length - 1} onPress={() => move(s, 1)} fallback="▾" />
-    </View>
-  );
+  // The row being dragged by its handle, and how far: the others move aside to show where it lands.
+  const [drag, setDrag] = useState<{ step: string; dy: number } | null>(null);
+  const heights = useRef(new Map<string, number>());
+  const heightList = () => shown.map((step) => heights.current.get(step) ?? 0);
+  const from = drag ? shown.indexOf(drag.step) : -1;
+  const to = drag ? dropIndex(heightList(), from, drag.dy) : -1;
+  const offset = (i: number): number => {
+    if (!drag || from < 0) return 0;
+    if (i === from) return drag.dy;
+    const h = heights.current.get(drag.step) ?? 0;
+    if (from < to && i > from && i <= to) return -h;
+    if (to < from && i >= to && i < from) return h;
+    return 0;
+  };
+  const drop = (s: StripStep, dy: number | null) => {
+    setDrag(null);
+    if (dy === null) return;
+    const at = dropIndex(heightList(), shown.indexOf(s.step), dy);
+    if (at !== shown.indexOf(s.step)) edit({ effectOrder: withStepMovedTo(track, s.step, at, shown) });
+  };
+  const grip = (s: StripStep) =>
+    steps.length > 1 ? (
+      <DragGrip
+        name={s.name}
+        onMove={(dy) => setDrag({ step: s.step, dy })}
+        onDrop={(dy) => drop(s, dy)}
+        onStep={(by) => edit({ effectOrder: withStepMoved(track, s.step, by, shown) })}
+      />
+    ) : null;
 
   function addEffect(key: keyof TrackEffects) {
     const e = effectsOf(track);
@@ -91,33 +114,51 @@ export function EffectStrip({
       </View>
       {hasSoundRow(track) ? <SoundRow song={song} track={track} storage={storage} change={change} disabled={disabled} view="everything" /> : null}
 
-      {steps.map((s, i) => {
-        const plugin = s.kind === 'plugin' ? pluginsOf(track).find((p) => p.id === s.pluginId) : undefined;
-        const row = {
-          summary: s.kind === 'effect' ? effectSummary(track, s.effect, times) : !s.on ? 'Off' : plugin?.preset ? `${plugin.preset} preset` : 'Its own settings',
-          open: open === s.step,
-          onOpen: (o: boolean) => onOpen(o ? s.step : null),
-          ordered: true,
-          number: s.on ? ++heard : undefined,
-          footer: steps.length > 1 ? footer(s, i) : null,
-        };
-        if (s.kind === 'plugin') {
-          return plugin ? <PluginRow key={s.step} song={song} track={track} plugin={plugin} installed={installed} storage={storage} row={row} change={change} playback={playback} /> : null;
-        }
-        return (
-          <InEffectList key={s.step} row={row}>
-            <TrackEffect
-              track={track}
-              effect={s.effect}
-              bpm={bpm}
-              beatsPerBar={beatsPerBar}
-              beatUnit={times.beatUnit}
-              onChange={(effects) => edit({ effects })}
-              spectrum={{ kind: 'track', song, track, storage, live: playing }}
-            />
-          </InEffectList>
-        );
-      })}
+      {steps.length > 0 ? (
+      <View style={{ marginBottom: -space.md }}>
+        {steps.map((s, i) => {
+          const plugin = s.kind === 'plugin' ? pluginsOf(track).find((p) => p.id === s.pluginId) : undefined;
+          const row = {
+            summary: s.kind === 'effect' ? effectSummary(track, s.effect, times) : !s.on ? 'Off' : plugin?.preset ? `${plugin.preset} preset` : 'Its own settings',
+            open: open === s.step,
+            onOpen: (o: boolean) => onOpen(o ? s.step : null),
+            ordered: true,
+            number: s.on ? ++heard : undefined,
+            grip: grip(s),
+          };
+          const lifted = drag?.step === s.step;
+          return (
+            <View
+              key={s.step}
+              onLayout={(e) => heights.current.set(s.step, e.nativeEvent.layout.height)}
+              style={{
+                paddingBottom: space.md,
+                transform: [{ translateY: offset(i) }],
+                zIndex: lifted ? 1 : 0,
+                backgroundColor: lifted ? c.surface : undefined,
+                opacity: lifted ? 0.92 : 1,
+              }}
+            >
+              {s.kind === 'plugin' ? (
+                plugin ? <PluginRow song={song} track={track} plugin={plugin} installed={installed} storage={storage} row={row} change={change} playback={playback} /> : null
+              ) : (
+                <InEffectList row={row}>
+                  <TrackEffect
+                    track={track}
+                    effect={s.effect}
+                    bpm={bpm}
+                    beatsPerBar={beatsPerBar}
+                    beatUnit={times.beatUnit}
+                    onChange={(effects) => edit({ effects })}
+                    spectrum={{ kind: 'track', song, track, storage, live: playing }}
+                  />
+                </InEffectList>
+              )}
+            </View>
+          );
+        })}
+      </View>
+      ) : null}
 
       {adding ? (
         <View style={{ gap: space.sm, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
@@ -162,6 +203,56 @@ export function EffectStrip({
         </View>
       )}
       <Body soft>{effectsNote(track)}</Body>
+    </View>
+  );
+}
+
+/**
+ * The handle an effect's row is dragged by, up or down the list, to change where it plays. The panel's
+ * scroll holds still while it's held. VoiceOver moves it a place at a time instead.
+ */
+function DragGrip({ name, onMove, onDrop, onStep }: { name: string; onMove: (dy: number) => void; /** Where it was let go, or null when the drag was taken away. */ onDrop: (dy: number | null) => void; onStep: (by: -1 | 1) => void }) {
+  const c = useColors();
+  const hold = useScrollHold('down');
+  const latest = useRef({ onMove, onDrop });
+  latest.current = { onMove, onDrop };
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => {
+          hold(true);
+          tap();
+          latest.current.onMove(0);
+        },
+        onPanResponderMove: (_e, g) => latest.current.onMove(g.dy),
+        onPanResponderRelease: (_e, g) => {
+          hold(false);
+          latest.current.onDrop(g.dy);
+        },
+        onPanResponderTerminate: () => {
+          hold(false);
+          latest.current.onDrop(null);
+        },
+      }),
+    [hold],
+  );
+  return (
+    <View
+      {...responder.panHandlers}
+      accessible
+      accessibilityLabel={`Move ${name}`}
+      accessibilityHint="Drag up or down to change where it plays in the order."
+      accessibilityActions={[
+        { name: 'earlier', label: 'Move earlier' },
+        { name: 'later', label: 'Move later' },
+      ]}
+      onAccessibilityAction={(e) => onStep(e.nativeEvent.actionName === 'earlier' ? -1 : 1)}
+      style={{ width: 36, height: 44, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Icon name="line.3.horizontal" color={c.inkFaint} size={16} fallback="≡" />
     </View>
   );
 }

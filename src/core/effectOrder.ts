@@ -1,4 +1,5 @@
 import { effectsOf } from './effects';
+import { moveItem } from './order';
 import { pluginsOf } from './plugins';
 import type { Track } from './types';
 
@@ -90,20 +91,25 @@ export function isUsualOrder(track: Ordered): boolean {
 }
 
 /**
- * The track's saved order after moving `step` past the step next to it in the list a person sees
- * (`shown`, in play order: the track panel's strip, `stripSteps`; `by` -1 is earlier). Steps that
- * aren't shown keep their places. Undefined when that's the usual order, so a track moved back reads
- * the same as one never moved.
+ * The track's saved order after moving `step` to place `to` in the list a person sees (`shown`, in
+ * play order: the track panel's strip, `stripSteps`). The shown steps take each other's places, and the
+ * steps that aren't shown keep theirs. Undefined when that's the usual order, so a track moved back
+ * reads the same as one never moved.
  */
-export function withStepMoved(track: Ordered, step: string, by: -1 | 1, shown: readonly string[]): string[] | undefined {
+export function withStepMovedTo(track: Ordered, step: string, to: number, shown: readonly string[]): string[] | undefined {
   const order = effectOrderOf(track);
-  const i = shown.indexOf(step);
-  const j = i + by;
-  if (i < 0 || j < 0 || j >= shown.length) return orderToSave(track, order);
-  const a = order.indexOf(step);
-  const b = order.indexOf(shown[j]);
-  [order[a], order[b]] = [order[b], order[a]];
+  const from = shown.indexOf(step);
+  const moved = moveItem(shown, from, to);
+  // The places the shown steps hold in the whole order, filled again in their new sequence.
+  const places = order.map((s, i) => (shown.includes(s) ? i : -1)).filter((i) => i >= 0);
+  const kept = moved.filter((s) => order.includes(s));
+  places.forEach((place, k) => (order[place] = kept[k]));
   return orderToSave(track, order);
+}
+
+/** `step` moved one place earlier (`by` -1) or later in `shown`: VoiceOver's Move earlier and Move later. */
+export function withStepMoved(track: Ordered, step: string, by: -1 | 1, shown: readonly string[]): string[] | undefined {
+  return withStepMovedTo(track, step, shown.indexOf(step) + by, shown);
 }
 
 function orderToSave(track: Ordered, order: string[]): string[] | undefined {

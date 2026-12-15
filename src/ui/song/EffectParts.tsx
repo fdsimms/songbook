@@ -38,7 +38,7 @@ export { strength } from '../../core/effects';
 
 /**
  * How an effect sits in a track's list of effects (EffectStrip.tsx): one line saying what it's set to
- * until it's opened, its place in the order, and what goes under its settings (moving it). Without
+ * until it's opened, its place in the order, and the handle it's dragged by to move it. Without
  * one, an effect is a switch with its settings under it while it's on (the whole mix, the song reverb).
  */
 export interface EffectRow {
@@ -49,7 +49,8 @@ export interface EffectRow {
   ordered?: boolean;
   /** Its place in the order the effects play in, while it's on. */
   number?: number;
-  footer?: React.ReactNode;
+  /** The handle the row is dragged by, beside its switch. */
+  grip?: React.ReactNode;
 }
 
 const EffectRowContext = createContext<EffectRow | null>(null);
@@ -68,7 +69,6 @@ export function Effect({ title, help, on, onToggle, children }: { title: string;
       <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
         <ListRow title={title} help={help} on={on} onToggle={onToggle} row={row} />
         {row.open && on ? children : null}
-        {row.open ? row.footer : null}
       </View>
     );
   return (
@@ -123,6 +123,7 @@ export function ListRow({ title, help, on, onToggle, row, detail }: { title: str
           <Icon name={row.open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={13} fallback={row.open ? '▴' : '▾'} />
         </Pressable>
         {row.open ? note.button : null}
+        {row.grip}
         <Switch value={on} onValueChange={onToggle} accessibilityLabel={title} />
       </View>
       {row.open ? note.panel : null}

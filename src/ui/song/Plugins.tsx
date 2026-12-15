@@ -246,7 +246,6 @@ export function PluginRow({
           </View>
           {usable && details && !details.hasControls ? <Body soft>{plugin.name} has no controls of its own. Pick one of its presets instead.</Body> : null}
           {message ? <Body soft>{message}</Body> : null}
-          {row.footer}
         </View>
       ) : null}
     </View>

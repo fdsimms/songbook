@@ -255,10 +255,10 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'order',
     name: 'Order of effects',
-    where: `${EVERYTHING}, under Effects, which lists them in the order they play. Open one to move it earlier or later.`,
+    where: `${EVERYTHING}, under Effects, which lists them in the order they play. Drag one by its handle to move it earlier or later.`,
     does: "The order the effects play in: each hears what the one above it made, so moving one changes what the next one reacts to. A Compression after the EQ reacts to the EQ'd sound, so a boost makes it work harder at that pitch; before the EQ, it evens the level first and the EQ shapes the result. A Gate belongs before Compression, since Compression would lift the noise it is meant to remove. Saturation before Reverb sends a warm sound into the room; after it, the reverb tail is warmed too. Reverb before Echo repeats the reverb tail; Echo before Reverb puts the repeats in the room. Only the track's own effects are in this list. The track's Volume, Left and right, and its sends to the Song reverb and Song echo come after all of them: a send carries the finished sound, and Volume does not change how hard Compression works.",
     values: `Plugins first, then ${EFFECT_STEPS.map((e) => STEP_LABEL[e]).join(', ')}. The effects that are on are numbered in the list, and moving one passes it by the one next to it.`,
-    shown: [S('In the order they play. Each one hears what the one above it made.', 'ui/song/EffectStrip.tsx'), S('Its place in the order', 'ui/song/EffectStrip.tsx')],
+    shown: [S('In the order they play. Each one hears what the one above it made.', 'ui/song/EffectStrip.tsx')],
   },
   {
     id: 'plugins',
