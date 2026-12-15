@@ -1,0 +1,142 @@
+import { isBlackKey } from './noteEntry';
+import { HIGHEST_PITCH, LOWEST_PITCH } from './noteTrack';
+
+/**
+ * The keyboard a Keys track is played on (src/ui/song/PlayKeyboard.tsx): which keys fit the width it's
+ * given, where each one is, which key a finger is on, and which notes start and stop as fingers go down,
+ * slide and lift. The screen only measures itself and passes touches here, so a wide window (a phone
+ * turned sideways, an iPad, the Mac) gets as many keys as fit and every rule is tested.
+ */
+
+/** The narrowest a white key is drawn, in points: about a fingertip. A wider window gets more keys, never narrower ones. */
+export const MIN_WHITE_KEY = 34;
+/** The fewest white keys shown, an octave and a key, however narrow the window. */
+export const FEWEST_WHITE_KEYS = 8;
+/** How far down a black key reaches, as a share of the keyboard's height. */
+export const BLACK_DEPTH = 0.6;
+/** A black key's width as a share of a white key's. */
+export const BLACK_WIDTH = 0.6;
+/** The note a keyboard starts on before it's been moved: C3, so middle C is near the middle of two octaves. */
+export const DEFAULT_LOW = 48;
+/** The loudness of a note played on the screen, which can't tell how hard a key was struck. */
+export const SCREEN_VELOCITY = 96;
+
+export interface PlayKey {
+  pitch: number;
+  black: boolean;
+  /** Left edge and width, in points from the keyboard's left. */
+  x: number;
+  w: number;
+  /** "C3" on each C, so the octave can be read off the keys; null on the rest. */
+  label: string | null;
+}
+
+export interface KeyboardLayout {
+  /** The lowest and highest keys shown, both white. */
+  low: number;
+  high: number;
+  whiteW: number;
+  /** White keys first, then black, so black keys are drawn over the white. */
+  keys: PlayKey[];
+}
+
+/** The octave a C belongs to, by the convention where middle C (60) is C4. */
+export function octaveLabel(pitch: number): string {
+  return `C${Math.floor(pitch / 12) - 1}`;
+}
+
+/** Every white key from MIDI note 0 (a C) to 127 (a G). */
+const ALL_WHITE_KEYS = 75;
+
+/** How many white keys fit `width` points: at least `FEWEST_WHITE_KEYS`, and never more than MIDI has. */
+export function whiteKeysFor(width: number): number {
+  return Math.min(ALL_WHITE_KEYS, Math.max(FEWEST_WHITE_KEYS, Math.floor(width / MIN_WHITE_KEY)));
+}
+
+/** The white key `n` white keys above C `low` (a C), counting `low` as 0. */
+function whiteAbove(low: number, n: number): number {
+  const steps = [0, 2, 4, 5, 7, 9, 11];
+  return low + 12 * Math.floor(n / 7) + steps[n % 7];
+}
+
+/** The lowest C a keyboard of `whites` white keys can start on and still end at or below the top MIDI note. */
+function highestLow(whites: number): number {
+  let low = Math.floor(HIGHEST_PITCH / 12) * 12;
+  while (low > LOWEST_PITCH && whiteAbove(low, whites - 1) > HIGHEST_PITCH) low -= 12;
+  return low;
+}
+
+/** `low` moved to a C, and down if the keys would run past the top MIDI note, and never below the lowest. */
+export function clampLow(low: number, whites: number): number {
+  const c = Math.round(low / 12) * 12;
+  return Math.max(LOWEST_PITCH, Math.min(highestLow(whites), c));
+}
+
+/** The keys for a keyboard `width` points wide that starts on C `low`. */
+export function keyboardLayout(width: number, low: number): KeyboardLayout {
+  const whites = whiteKeysFor(width);
+  const start = clampLow(low, whites);
+  const whiteW = width / whites;
+  const keys: PlayKey[] = [];
+  for (let n = 0; n < whites; n++) {
+    const pitch = whiteAbove(start, n);
+    keys.push({ pitch, black: false, x: n * whiteW, w: whiteW, label: pitch % 12 === 0 ? octaveLabel(pitch) : null });
+  }
+  const blackW = whiteW * BLACK_WIDTH;
+  for (let n = 0; n < whites - 1; n++) {
+    const pitch = whiteAbove(start, n) + 1;
+    if (!isBlackKey(pitch) || pitch > HIGHEST_PITCH) continue;
+    keys.push({ pitch, black: true, x: (n + 1) * whiteW - blackW / 2, w: blackW, label: null });
+  }
+  return { low: start, high: whiteAbove(start, whites - 1), whiteW, keys };
+}
+
+/** The C to start on after moving a keyboard of `whites` white keys an octave down (-1) or up (1). */
+export function shiftOctave(low: number, by: -1 | 1, whites: number): number {
+  return clampLow(low + 12 * by, whites);
+}
+
+/** Whether a keyboard can move an octave that way. */
+export function canShift(low: number, by: -1 | 1, whites: number): boolean {
+  return shiftOctave(low, by, whites) !== clampLow(low, whites);
+}
+
+/** The key under a point `x`, `y` on a keyboard `height` points tall, or null off its ends. Black keys are on top. */
+export function keyAt(layout: KeyboardLayout, x: number, y: number, height: number): number | null {
+  if (y < height * BLACK_DEPTH) {
+    for (const k of layout.keys) if (k.black && x >= k.x && x < k.x + k.w) return k.pitch;
+  }
+  if (x < 0) return null;
+  const n = Math.floor(x / layout.whiteW);
+  const white = layout.keys.filter((k) => !k.black);
+  return n < white.length ? white[n].pitch : null;
+}
+
+/** Fingers on the keyboard: each touch's id and the key it's on. */
+export type Fingers = ReadonlyMap<string, number>;
+
+/** What a change of fingers starts and stops. */
+export interface FingerChange {
+  fingers: Map<string, number>;
+  on: number[];
+  off: number[];
+}
+
+/**
+ * Fingers after `touches` (each touch now down, by id, and the key it's on, or null off the keys):
+ * a finger that lands starts its key, one that lifts stops it, and one that slides onto another key stops
+ * the old one and starts the new, so a run up the keys plays every note. A key two fingers are on starts
+ * once and stops only when the last of them lifts.
+ */
+export function moveFingers(before: Fingers, touches: readonly { id: string; pitch: number | null }[]): FingerChange {
+  const fingers = new Map<string, number>();
+  for (const t of touches) if (t.pitch !== null) fingers.set(t.id, t.pitch);
+  const held = (m: Fingers) => new Set(m.values());
+  const was = held(before);
+  const now = held(fingers);
+  return {
+    fingers,
+    on: [...now].filter((p) => !was.has(p)).sort((a, b) => a - b),
+    off: [...was].filter((p) => !now.has(p)).sort((a, b) => a - b),
+  };
+}
