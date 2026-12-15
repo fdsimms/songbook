@@ -2,15 +2,16 @@ import { echoSendHeard, effectLineHeard, nativeLine, sendHeard } from './lines';
 import { DE_ESS_AT, deEssSettings } from './deess';
 import { hasPluginsOn, PLUGIN_TAIL } from './plugins';
 import { DEFAULT_EQ, nativeEq, parseEq, type NativeEq } from './eq';
-import type { CompressionAttack, CompressionRelease, DeEssAt, DistortionKind, EffectLineKind, ReverbKind, ReverbSpace, SongEcho, Track, TrackEffects } from './types';
+import type { ChorusSpeed, CompressionAttack, CompressionRelease, DeEssAt, DistortionKind, EffectLineKind, ReverbKind, ReverbSpace, SongEcho, Track, TrackEffects } from './types';
 import { nativeWidth, parseWidth, WIDTH_START } from './width';
 import { nativeSaturation, parseSaturation, saturationDrive, SATURATION_START, type NativeSaturation } from './saturation';
 import { FILTER_LOWEST, filterFrequency } from './frequency';
+import { CHORUS_SPEEDS, chorusPeriod, MODULATION_START, PHASER_BARS, phaserPeriod, TREMOLO_BEATS, tremoloPeriod } from './modulation';
 
 export { FILTER_HIGHEST, FILTER_LOWEST, filterFrequency, frequencyLabel } from './frequency';
 
 /**
- * A track's effects: reverb, echo, EQ, compression, a de-esser, a gate, distortion, saturation and a filter, applied to everything on the track as it plays
+ * A track's effects: reverb, echo, EQ, compression, a de-esser, a gate, distortion, saturation, chorus, a doubler, tremolo, a phaser and a filter, applied to everything on the track as it plays
  * (and in Share mix, and in the headphones while recording onto it). They change nothing in the
  * recordings, so they can be turned off or changed at any time.
  *
@@ -122,6 +123,61 @@ export const RELEASE_LABEL: Record<CompressionRelease, string> = { short: 'Short
 const ATTACK_TIME: Record<CompressionAttack, number> = { fast: 0.001, medium: 0.005, slow: 0.03 };
 const RELEASE_TIME: Record<CompressionRelease, number> = { short: 0.06, medium: 0.15, long: 0.5 };
 
+/** Where "Starts turning down at" can be set by hand, in dB under full scale (what Apple's compressor takes, up to 0). */
+export const COMPRESSION_LOWEST = -40;
+export const COMPRESSION_HIGHEST = 0;
+/** The most "Turn it back up" can be set to by hand, in dB. */
+export const MAKEUP_MOST = 20;
+
+type Compression = TrackEffects['compression'];
+
+/**
+ * Where the compressor starts turning down, in dB: set by hand, or by Amount. A gentle amount squeezes
+ * only the loudest moments (from −6 dB), a strong one much more of the track (from −30 dB).
+ */
+export function compressionThreshold(c: Pick<Compression, 'amount' | 'threshold'>): number {
+  if (c.threshold !== undefined) return c.threshold;
+  return -6 - 24 * Math.min(1, Math.max(0, c.amount));
+}
+
+/**
+ * How far the track is turned back up for a compressor starting at `threshold` dB: about as much as it
+ * takes off the loud parts, so turning Amount up doesn't leave the track quieter.
+ */
+export function autoMakeup(threshold: number): number {
+  return Math.round(-threshold * 0.4 * 10) / 10;
+}
+
+/** How far the track is turned back up, in dB: set by hand, or by what it took off (`autoMakeup`). */
+export function compressionMakeup(c: Pick<Compression, 'amount' | 'threshold' | 'makeup'>): number {
+  return c.makeup ?? autoMakeup(compressionThreshold(c));
+}
+
+/** Compression at a new Amount, which sets where it starts and how far it turns back up again: anything set by hand is taken out. */
+export function withCompressionAmount(c: Compression, amount: number): Compression {
+  const { threshold: _threshold, makeup: _makeup, ...rest } = c;
+  return { ...rest, amount };
+}
+
+/** "−24 dB", for where it starts turning down. */
+export function thresholdLabel(db: number): string {
+  const r = Math.round(db);
+  return r < 0 ? `−${-r} dB` : `${r} dB`;
+}
+
+/** "+5.1 dB", for how far it turns back up. */
+export function makeupLabel(db: number): string {
+  const r = Math.round(db * 10) / 10;
+  return r > 0 ? `+${r.toFixed(1)} dB` : '0 dB';
+}
+
+/** What the compression's folded More controls say: each setting, and whether Amount or a hand set it. */
+export function compressionSummary(c: Compression): string {
+  const start = `Starts at ${thresholdLabel(compressionThreshold(c))}, set by ${c.threshold === undefined ? 'Amount' : 'hand'}.`;
+  const up = c.makeup === undefined ? 'Turned back up by what it took off.' : `Turned back up by ${makeupLabel(c.makeup)}, set by hand.`;
+  return `${start} ${up} Attack: ${ATTACK_LABEL[c.attack]}. Release: ${RELEASE_LABEL[c.release]}.`;
+}
+
 /** The gate's level can be set between these, in dB under full scale. */
 export const GATE_LOWEST = -70;
 export const GATE_HIGHEST = -20;
@@ -159,6 +215,10 @@ export const DEFAULT_EFFECTS: TrackEffects = {
   saturation: { on: false, amount: SATURATION_START },
   filter: { on: false, brightness: 0.5, resonance: 0.4, sweep: 0 },
   width: { on: false, amount: WIDTH_START },
+  chorus: { on: false, amount: MODULATION_START.chorus, speed: 'bar' },
+  doubler: { on: false, amount: MODULATION_START.doubler, spread: true },
+  tremolo: { on: false, amount: MODULATION_START.tremolo, beats: 0.5, choppy: false },
+  phaser: { on: false, amount: MODULATION_START.phaser, bars: 2 },
 };
 
 const unit = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback);
@@ -178,6 +238,10 @@ export function parseEffects(raw: unknown): TrackEffects {
   const dist = obj(r.distortion);
   const filter = obj(r.filter);
   const width = obj(r.width);
+  const chorus = obj(r.chorus);
+  const doubler = obj(r.doubler);
+  const tremolo = obj(r.tremolo);
+  const phaser = obj(r.phaser);
   const d = DEFAULT_EFFECTS;
   return {
     // A reverb from before length, wait and tone could be set starts where its kind does.
@@ -194,6 +258,9 @@ export function parseEffects(raw: unknown): TrackEffects {
       amount: unit(comp.amount, d.compression.amount),
       attack: oneOf(comp.attack, COMPRESSION_ATTACKS, d.compression.attack),
       release: oneOf(comp.release, COMPRESSION_RELEASES, d.compression.release),
+      // Set by hand only when the file says so: left out, Amount sets them.
+      ...(typeof comp.threshold === 'number' && Number.isFinite(comp.threshold) ? { threshold: within(comp.threshold, COMPRESSION_LOWEST, COMPRESSION_HIGHEST, 0) } : {}),
+      ...(typeof comp.makeup === 'number' && Number.isFinite(comp.makeup) ? { makeup: within(comp.makeup, 0, MAKEUP_MOST, 0) } : {}),
     },
     deEsser: { on: flag(deEsser.on, false), amount: unit(deEsser.amount, d.deEsser.amount), at: oneOf<DeEssAt>(deEsser.at, DE_ESS_AT, d.deEsser.at) },
     gate: { on: flag(gate.on, false), below: within(gate.below, GATE_LOWEST, GATE_HIGHEST, d.gate.below) },
@@ -210,6 +277,15 @@ export function parseEffects(raw: unknown): TrackEffects {
       sweep: SWEEP_BARS.includes(filter.sweep as number) ? (filter.sweep as number) : d.filter.sweep,
     },
     width: { on: flag(width.on, false), amount: parseWidth(width.amount, d.width.amount) },
+    chorus: { on: flag(chorus.on, false), amount: unit(chorus.amount, d.chorus.amount), speed: oneOf<ChorusSpeed>(chorus.speed, CHORUS_SPEEDS, d.chorus.speed) },
+    doubler: { on: flag(doubler.on, false), amount: unit(doubler.amount, d.doubler.amount), spread: flag(doubler.spread, d.doubler.spread) },
+    tremolo: {
+      on: flag(tremolo.on, false),
+      amount: unit(tremolo.amount, d.tremolo.amount),
+      beats: oneOf(tremolo.beats, TREMOLO_BEATS, d.tremolo.beats),
+      choppy: flag(tremolo.choppy, d.tremolo.choppy),
+    },
+    phaser: { on: flag(phaser.on, false), amount: unit(phaser.amount, d.phaser.amount), bars: oneOf(phaser.bars, PHASER_BARS, d.phaser.bars) },
   };
 }
 
@@ -221,7 +297,7 @@ export function effectsOf(track: Pick<Track, 'effects'>): TrackEffects {
 /** Whether any effect is on for the track, pitch correction and plugins included. */
 export function hasEffects(track: Track): boolean {
   const e = effectsOf(track);
-  return !!track.tune?.on || hasPluginsOn(track) || e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.deEsser.on || e.gate.on || e.distortion.on || e.saturation.on || e.filter.on || e.width.on;
+  return !!track.tune?.on || hasPluginsOn(track) || e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.deEsser.on || e.gate.on || e.distortion.on || e.saturation.on || e.filter.on || e.width.on || e.chorus.on || e.doubler.on || e.tremolo.on || e.phaser.on;
 }
 
 /** Seconds between echoes: `beats` at the song's tempo (or 120 BPM without one), at most 2 seconds. */
@@ -297,6 +373,24 @@ export interface NativeEffects extends NativeEq, NativeSaturation {
   widthOn: boolean;
   widthSides: number;
   /**
+   * The moving effects (src/core/modulation.ts): each on or off, its amount 0 to 1, and seconds per
+   * cycle at the song's tempo. The doubler's `doublerSpread` puts a copy on each side; the tremolo's
+   * `tremoloChoppy` turns it down in steps.
+   */
+  chorusOn: boolean;
+  chorusAmount: number;
+  chorusPeriod: number;
+  doublerOn: boolean;
+  doublerAmount: number;
+  doublerSpread: boolean;
+  tremoloOn: boolean;
+  tremoloAmount: number;
+  tremoloPeriod: number;
+  tremoloChoppy: boolean;
+  phaserOn: boolean;
+  phaserAmount: number;
+  phaserPeriod: number;
+  /**
    * Seconds for one sweep of the filter, down and back up; 0 holds it at `filterFrequency`. While
    * sweeping, the cutoff at each moment is `sweepFrequency`, which the engine works out the same way.
    */
@@ -362,9 +456,9 @@ const ECHO_MAX_FEEDBACK = 80;
 export function nativeEffects(effects: TrackEffects | undefined, bpm: number | null, beatsPerBar: number): NativeEffects {
   const e = effects ?? DEFAULT_EFFECTS;
   // Compression: a gentle amount squeezes only the loudest moments a little; a strong one evens out
-  // much more and lifts the result back up so it doesn't come out quieter.
+  // much more and lifts the result back up so it doesn't come out quieter. Where it starts and how far
+  // it turns back up can each be set by hand instead (`compressionThreshold`, `compressionMakeup`).
   const squeeze = e.compression.amount;
-  const threshold = -6 - 24 * squeeze;
   const shape = reverbShape(e.reverb);
   const deEss = deEssSettings(e.deEsser.amount, e.deEsser.at);
   return {
@@ -381,9 +475,9 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
     echoLowPass: 6000,
     ...nativeEq(e.eq),
     compOn: e.compression.on,
-    compThreshold: threshold,
+    compThreshold: compressionThreshold(e.compression),
     compHeadroom: 12 - 8 * squeeze,
-    compGain: Math.round(-threshold * 0.4 * 10) / 10,
+    compGain: compressionMakeup(e.compression),
     compAttack: ATTACK_TIME[e.compression.attack],
     compRelease: RELEASE_TIME[e.compression.release],
     deEssOn: e.deEsser.on,
@@ -406,13 +500,27 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
     filterSweepLow: Math.round(Math.max(FILTER_LOWEST, filterFrequency(e.filter.brightness) / Math.pow(2, SWEEP_DEPTH))),
     filterBandwidth: Math.round(FILTER_WIDEST * Math.pow(FILTER_NARROWEST / FILTER_WIDEST, e.filter.resonance) * 1000) / 1000,
     ...nativeWidth(e.width),
+    chorusOn: e.chorus.on,
+    chorusAmount: e.chorus.amount,
+    chorusPeriod: Math.round(chorusPeriod(e.chorus.speed, bpm, beatsPerBar) * 1000) / 1000,
+    doublerOn: e.doubler.on,
+    doublerAmount: e.doubler.amount,
+    doublerSpread: e.doubler.spread,
+    tremoloOn: e.tremolo.on,
+    tremoloAmount: e.tremolo.amount,
+    tremoloPeriod: Math.round(tremoloPeriod(e.tremolo.beats, bpm) * 1000) / 1000,
+    tremoloChoppy: e.tremolo.choppy,
+    phaserOn: e.phaser.on,
+    phaserAmount: e.phaser.amount,
+    phaserPeriod: Math.round(phaserPeriod(e.phaser.bars, bpm, beatsPerBar) * 1000) / 1000,
   };
 }
 
 /**
  * A track's effect lines (src/core/lines.ts) as the engine follows them, each as time and value point
  * after point, in the unit the effect's setting takes, so the engine only goes straight between points:
- * the reverb's, echo's and distortion's mix in percent, saturation's drive in dB, and the filter's
+ * the reverb's, echo's and distortion's mix in percent, saturation's drive in dB, the moving effects'
+ * amount 0 to 1, and the filter's
  * cutoff as octaves above 1 Hz (log2 of Hz), so going straight between two is a steady sweep as heard.
  * Empty while a line is off or its effect is.
  */
@@ -421,6 +529,10 @@ export interface NativeEffectLines {
   echoLine: number[];
   distortionLine: number[];
   saturationLine: number[];
+  chorusLine: number[];
+  doublerLine: number[];
+  tremoloLine: number[];
+  phaserLine: number[];
   filterLine: number[];
   /** While the filter follows its line and sweeps, the sweep's bottom is this many octaves under the line, and no lower than `filterLowest` Hz. */
   filterSweepOctaves: number;
@@ -433,6 +545,10 @@ const LINE_SCALE: Record<EffectLineKind, (value: number) => number> = {
   echo: (v) => Math.round(v * ECHO_MAX_MIX * 10) / 10,
   distortion: (v) => Math.round(v * 1000) / 10,
   saturation: (v) => saturationDrive(v),
+  chorus: (v) => v,
+  doubler: (v) => v,
+  tremolo: (v) => v,
+  phaser: (v) => v,
   filter: (v) => Math.round(Math.log2(filterFrequency(v)) * 1000) / 1000,
 };
 
@@ -443,6 +559,10 @@ export function nativeEffectLines(track: Pick<Track, 'effects' | 'effectLines'>)
     echoLine: line('echo'),
     distortionLine: line('distortion'),
     saturationLine: line('saturation'),
+    chorusLine: line('chorus'),
+    doublerLine: line('doubler'),
+    tremoloLine: line('tremolo'),
+    phaserLine: line('phaser'),
     filterLine: line('filter'),
     filterSweepOctaves: SWEEP_DEPTH,
     filterLowest: FILTER_LOWEST,

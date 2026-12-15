@@ -316,6 +316,8 @@ export type RemoteCommand = { command: 'play' | 'pause' | 'toggle' } | { command
 export interface MetersEvent {
   levels: Record<string, number>;
   mix: number;
+  /** How many dB each track's compressor is turning down now (by track id), for tracks with compression on (src/core/meters.ts `squeezeOf`). */
+  squeeze?: Record<string, number>;
   done?: boolean;
 }
 

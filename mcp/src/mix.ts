@@ -4,6 +4,10 @@ import { heardOrder } from '../../src/core/effectOrder';
 import {
   ATTACK_LABEL,
   DISTORTION_LABEL,
+  compressionMakeup,
+  compressionThreshold,
+  makeupLabel,
+  thresholdLabel,
   REVERB_LABEL,
   RELEASE_LABEL,
   echoTimeLabel,
@@ -16,6 +20,7 @@ import {
   reverbWaitLabel,
   sweepLabel,
 } from '../../src/core/effects';
+import { DOUBLER_PLACE_LABEL, TREMOLO_SHAPE_LABEL, chorusSpeedLabel, phaserSpeedLabel, tremoloSpeedLabel } from '../../src/core/modulation';
 import { bandName, boostLabel, pitchLabel, widthLabel } from '../../src/core/eq';
 import { groupOf, layerRows, membersOf } from '../../src/core/groups';
 import { LINE_NAME, lineIsOn, lineKindsOf, panLabel, sendLabel } from '../../src/core/lines';
@@ -56,8 +61,16 @@ function effectSettings(song: Song, e: TrackEffects, effect: keyof TrackEffects)
       return { amount: pct(e.echo.amount), time: echoTimeLabel(e.echo.beats, song.bpm, beatUnitOf(song)), repeats: pct(e.echo.repeats) };
     case 'eq':
       return eqOf(e.eq);
-    case 'compression':
-      return { amount: pct(e.compression.amount), attack: ATTACK_LABEL[e.compression.attack], release: RELEASE_LABEL[e.compression.release] };
+    case 'compression': {
+      const c = e.compression;
+      return {
+        amount: pct(c.amount),
+        startsTurningDownAt: `${thresholdLabel(compressionThreshold(c))}, set by ${c.threshold === undefined ? 'Amount' : 'hand'}`,
+        turnItBackUp: c.makeup === undefined ? `By what it took off (${makeupLabel(compressionMakeup(c))})` : `By hand (${makeupLabel(c.makeup)})`,
+        attack: ATTACK_LABEL[c.attack],
+        release: RELEASE_LABEL[c.release],
+      };
+    }
     case 'deEsser':
       return { amount: pct(e.deEsser.amount), listensAt: pitchLabel(e.deEsser.at) };
     case 'gate':
@@ -74,6 +87,14 @@ function effectSettings(song: Song, e: TrackEffects, effect: keyof TrackEffects)
       };
     case 'width':
       return { width: widthName(e.width.amount) };
+    case 'chorus':
+      return { amount: pct(e.chorus.amount), speed: chorusSpeedLabel(e.chorus.speed, song.bpm, song.beatsPerBar) };
+    case 'doubler':
+      return { amount: pct(e.doubler.amount), secondTake: DOUBLER_PLACE_LABEL[e.doubler.spread ? 'spread' : 'middle'] };
+    case 'tremolo':
+      return { amount: pct(e.tremolo.amount), speed: tremoloSpeedLabel(e.tremolo.beats, song.bpm, beatUnitOf(song)), shape: TREMOLO_SHAPE_LABEL[e.tremolo.choppy ? 'choppy' : 'smooth'] };
+    case 'phaser':
+      return { amount: pct(e.phaser.amount), speed: phaserSpeedLabel(e.phaser.bars, song.bpm, song.beatsPerBar) };
   }
 }
 

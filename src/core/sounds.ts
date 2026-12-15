@@ -166,6 +166,8 @@ function isSound(effects: TrackEffects, sound: StartingSound): boolean {
     c.amount === s.compression.amount &&
     c.attack === s.compression.attack &&
     c.release === s.compression.release &&
+    c.threshold === undefined &&
+    c.makeup === undefined &&
     (s.saturation === undefined ? !saturation.on : saturation.on && saturation.amount === s.saturation) &&
     (!s.distortion ? !distortion.on : distortion.on && distortion.kind === s.distortion.kind && distortion.amount === s.distortion.amount) &&
     (!s.reverb || !space

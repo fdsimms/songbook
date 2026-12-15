@@ -1,15 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import {
-  ATTACK_LABEL,
-  COMPRESSION_ATTACKS,
-  COMPRESSION_RELEASES,
   DISTORTION_KINDS,
   DISTORTION_LABEL,
   ECHO_BEATS,
   GATE_HIGHEST,
   GATE_LOWEST,
-  RELEASE_LABEL,
   REVERB_KINDS,
   REVERB_LABEL,
   REVERB_LONGEST,
@@ -34,14 +30,16 @@ import type { DistortionKind, EffectLineKind, ReverbSpace, Track, TrackEffects }
 import { Body, Segmented } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 import { WidthPicture } from './WidthPicture';
-import { Effect, Fold, Level, SubLabel, percent, strength } from './EffectParts';
+import { Effect, Level, SubLabel, percent, strength } from './EffectParts';
 import { EFFECT_ABOUT } from '../../core/trackPanel';
 import { EqControls } from './EqPanel';
+import { CompressionControls } from './Compression';
+import { ModulationEffects } from './Modulation';
 import type { SpectrumSource } from '../../state/spectrum';
 
 /**
  * A track's effects, in its panel on Layers (TrackPanel.tsx): `part` "main" is reverb, echo, EQ and compression, and "more" is the de-esser,
- * gate, saturation, distortion, filter and stereo width, which the panel keeps folded. Each has a switch, a line on what it does while it's
+ * gate, saturation, distortion, chorus, doubler, tremolo, phaser (Modulation.tsx), filter and stereo width, which the panel keeps folded. Each has a switch, a line on what it does while it's
  * off (src/core/trackPanel.ts) and, while on, its settings. What each setting does to the sound is decided in src/core/effects.ts. A setting
  * a line changes over the song (src/core/lines.ts) says "Follows the line" and waits until the line is off.
  */
@@ -68,7 +66,6 @@ export function TrackEffectsEditor({
   const set = <K extends keyof TrackEffects>(key: K, changes: Partial<TrackEffects[K]>) => onChange({ ...e, [key]: { ...e[key], ...changes } });
   const follows = (kind: EffectLineKind) => lineIsOn(track, kind);
   const shownOr = (kind: EffectLineKind, shown: (v: number) => string) => (v: number) => (follows(kind) ? 'Follows the line' : shown(v));
-  const [fine, setFine] = useState(false);
   if (part === 'main')
     return (
       <View style={{ gap: space.md }}>
@@ -101,20 +98,7 @@ export function TrackEffectsEditor({
       </Effect>
 
       <Effect title="Compression" about={EFFECT_ABOUT.compression} help="compression" on={e.compression.on} onToggle={(on) => set('compression', { on })}>
-        <Level label="Amount" value={e.compression.amount} shown={strength} onDone={(amount) => set('compression', { amount })} />
-        <Body soft>Evens out the loud and quiet parts, so a voice sits steadily in the mix.</Body>
-        <Fold plain title="More controls" summary={`Attack: ${ATTACK_LABEL[e.compression.attack]}. Release: ${RELEASE_LABEL[e.compression.release]}.`} open={fine} onOpen={setFine}>
-          <View style={{ gap: space.xs }}>
-            <SubLabel>Attack</SubLabel>
-            <Segmented options={COMPRESSION_ATTACKS.map((a) => ({ value: a, label: ATTACK_LABEL[a] }))} value={e.compression.attack} onChange={(attack) => set('compression', { attack })} />
-            <Body soft>How quickly it turns a loud note down. Slow lets the start of each note through, so strums and drums keep their punch.</Body>
-          </View>
-          <View style={{ gap: space.xs }}>
-            <SubLabel>Release</SubLabel>
-            <Segmented options={COMPRESSION_RELEASES.map((r) => ({ value: r, label: RELEASE_LABEL[r] }))} value={e.compression.release} onChange={(release) => set('compression', { release })} />
-            <Body soft>How quickly it lets go after. Long sounds smoother. Short sounds livelier.</Body>
-          </View>
-        </Fold>
+        <CompressionControls trackId={track.id} compression={e.compression} onChange={(compression) => onChange({ ...e, compression })} />
       </Effect>
       </View>
     );
@@ -145,6 +129,8 @@ export function TrackEffectsEditor({
         <Level label="Amount" value={e.distortion.amount} shown={shownOr('distortion', percent)} disabled={follows('distortion')} onDone={(amount) => set('distortion', { amount })} />
         <Body soft>{DISTORTION_HINT[e.distortion.kind]}</Body>
       </Effect>
+
+      <ModulationEffects effects={e} bpm={bpm} beatsPerBar={beatsPerBar} beatUnit={beatUnit} set={set} follows={follows} />
 
       <Effect title="Filter" about={EFFECT_ABOUT.filter} help="filter" on={e.filter.on} onToggle={(on) => set('filter', { on })}>
         <Level

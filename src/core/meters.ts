@@ -48,3 +48,25 @@ export function nextMeter(prev: MeterState, level: number, now: number): MeterSt
 export function meterOver(m: MeterState, now: number): boolean {
   return m.overAt !== null && now - m.overAt <= OVER_HOLD;
 }
+
+/**
+ * The compression meter: how many dB a track's compressor is turning down, as the engine reads it from
+ * Apple's compressor (`squeeze` in `onMeters`), whichever sign it comes with. Shown as a bar that's full
+ * at `SQUEEZE_FULL` dB, past which a compressor is doing a great deal.
+ */
+export const SQUEEZE_FULL = 12;
+
+/** dB turned down, from the engine's reading: never negative, never more than the compressor could. */
+export function squeezeOf(reading: number): number {
+  return Number.isFinite(reading) ? Math.min(60, Math.abs(reading)) : 0;
+}
+
+/** How much of the compression meter's bar is filled, 0 to 1. */
+export function squeezeFill(db: number): number {
+  return Math.min(1, Math.max(0, db / SQUEEZE_FULL));
+}
+
+/** "4.2 dB". */
+export function squeezeLabel(db: number): string {
+  return `${(Math.round(db * 10) / 10).toFixed(1)} dB`;
+}

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
 import { EFFECT_STEPS, effectOrderOf, heardOrder, isUsualOrder, parseEffectOrder, pluginStep, withStepMoved } from '../../src/core/effectOrder';
@@ -36,7 +38,7 @@ describe('the order a track plays its plugins and effects in', () => {
   it('moves a step past the next one that is on, leaving those that are off in place', () => {
     // Compression earlier: past EQ, with the gate (off) between them staying where it was.
     const once = withStepMoved(guitar(), 'compression', -1);
-    expect(once).toEqual(['plugin:amp', 'compression', 'gate', 'eq', 'deEsser', 'saturation', 'distortion', 'filter', 'echo', 'reverb', 'width']);
+    expect(once).toEqual(['plugin:amp', 'compression', 'gate', 'eq', 'deEsser', 'saturation', 'distortion', 'chorus', 'doubler', 'tremolo', 'phaser', 'filter', 'echo', 'reverb', 'width']);
     const twice = withStepMoved(guitar(once), 'compression', -1);
     expect(names(guitar(twice))).toEqual(['Compression', 'Tube Amp', 'EQ', 'Echo', 'Reverb']);
     expect(isUsualOrder(guitar(twice))).toBe(false);
@@ -55,10 +57,10 @@ describe('the order a track plays its plugins and effects in', () => {
     const t: Ordered = {
       plugins: [plugin('amp', 'Tube Amp'), plugin('cab', 'Cabinet')],
       effects: on('compression', 'eq'),
-      effectOrder: ['compression', 'plugin:gone', 'plugin:amp', 'eq', 'gate', 'distortion', 'filter', 'echo', 'reverb', 'compression', 'wobble'],
+      effectOrder: ['compression', 'plugin:gone', 'plugin:amp', 'eq', 'gate', 'distortion', 'chorus', 'doubler', 'tremolo', 'phaser', 'filter', 'echo', 'reverb', 'compression', 'wobble'],
     };
     // The de-esser follows compression, wherever that was moved to; the new plugin follows the other.
-    expect(effectOrderOf(t)).toEqual(['compression', 'deEsser', 'saturation', 'plugin:amp', 'plugin:cab', 'eq', 'gate', 'distortion', 'filter', 'echo', 'reverb', 'width']);
+    expect(effectOrderOf(t)).toEqual(['compression', 'deEsser', 'saturation', 'plugin:amp', 'plugin:cab', 'eq', 'gate', 'distortion', 'chorus', 'doubler', 'tremolo', 'phaser', 'filter', 'echo', 'reverb', 'width']);
     expect(names(t)).toEqual(['Compression', 'Tube Amp', 'Cabinet', 'EQ']);
   });
 
@@ -67,5 +69,13 @@ describe('the order a track plays its plugins and effects in', () => {
     expect(parseEffectOrder([])).toBeNull();
     expect(parseEffectOrder('eq')).toBeNull();
     expect(parseEffectOrder(undefined)).toBeNull();
+  });
+});
+
+describe('the engine', () => {
+  it("plays the effects in the usual order the same as here (SongAudioModule.swift's `TrackChain.usualSteps`)", () => {
+    const swift = readFileSync(join(__dirname, '../../modules/song-audio/ios/SongAudioModule.swift'), 'utf8');
+    const steps = /static let usualSteps = \[([^\]]*)\]/.exec(swift)?.[1] ?? '';
+    expect(steps.split(',').map((s) => s.trim().replace(/"/g, ''))).toEqual([...EFFECT_STEPS]);
   });
 });

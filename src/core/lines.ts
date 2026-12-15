@@ -16,7 +16,7 @@ import { filterFrequency, frequencyLabel } from './frequency';
  * The lines a track can draw over the song: its volume (src/core/volume.ts), where it sits between
  * left and right, how much it sends to the song reverb (src/core/songReverb.ts) and to the song echo
  * (src/core/songEcho.ts), and the settings of its effects that a line can move: the amount of its
- * reverb, echo, distortion and saturation, and its filter's brightness (`EffectLineKind`).
+ * reverb, echo, distortion, saturation, chorus, doubler, tremolo and phaser, and its filter's brightness (`EffectLineKind`).
  *
  * The volume line is dB on top of the track's volume. Every other line is the value itself: while it's
  * on, the track's `pan`, send or effect setting waits until it's off. An effect's line is heard only
@@ -34,7 +34,7 @@ export type LineKind = 'volume' | 'pan' | 'send' | 'echoSend' | EffectLineKind;
 const MIX_KINDS: readonly LineKind[] = ['volume', 'pan', 'send', 'echoSend'];
 
 /** The effects a line can move, in the order their panels come (src/ui/song/Effects.tsx). */
-export const EFFECT_LINE_KINDS: readonly EffectLineKind[] = ['reverb', 'echo', 'distortion', 'saturation', 'filter'];
+export const EFFECT_LINE_KINDS: readonly EffectLineKind[] = ['reverb', 'echo', 'distortion', 'saturation', 'chorus', 'doubler', 'tremolo', 'phaser', 'filter'];
 
 /** What the screens call each line. */
 export const LINE_NAME: Record<LineKind, string> = {
@@ -46,6 +46,10 @@ export const LINE_NAME: Record<LineKind, string> = {
   echo: 'Echo amount',
   distortion: 'Distortion amount',
   saturation: 'Saturation amount',
+  chorus: 'Chorus amount',
+  doubler: 'Doubler amount',
+  tremolo: 'Tremolo amount',
+  phaser: 'Phaser amount',
   filter: 'Filter brightness',
 };
 
