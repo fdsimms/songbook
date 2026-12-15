@@ -76,6 +76,20 @@ describe('Library', () => {
     expect(await lib.strayRecordings(addTake(song, take, NOW))).toEqual([]);
   });
 
+  it('copies recordings into another song for pasted clips, once', async () => {
+    const { lib, files } = setup();
+    const from = await lib.saveSong(newSong('From', NOW), null);
+    const to = await lib.saveSong(newSong('To', NOW), null);
+    await files.writeText('/tmp/rec.m4a', 'audio');
+    const take = await lib.importRecording(from.id, '/tmp/rec.m4a', 4.5, 'Take 1', NOW);
+    await lib.copyTakes(from.id, to.id, [take]);
+    expect(await files.readText(lib.path(to.id, take.file))).toBe('audio');
+    expect(await files.readText(lib.path(from.id, take.file))).toBe('audio');
+    // Pasted again: the file is the same recording, so it isn't copied (or refused) a second time.
+    await expect(lib.copyTakes(from.id, to.id, [take])).resolves.toBeUndefined();
+    await expect(lib.copyTakes(from.id, 'gone', [take])).rejects.toBeInstanceOf(SongGoneError);
+  });
+
   it('keeps the file type the engine recorded', async () => {
     const { lib, files } = setup();
     const song = await lib.saveSong(newSong('Song', NOW), null);

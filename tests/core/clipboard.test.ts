@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardOf, pasteBoard, pasteCount, pasteTrack, pasteTracks, takesPaste } from '../../src/core/clipboard';
+import { boardOf, pasteBoard, pasteCount, pasteTargets, pasteTrack, takesPaste, takesToBring } from '../../src/core/clipboard';
 import { newSong } from '../../src/core/song';
 import type { Clip, Song, Take, Track } from '../../src/core/types';
 
@@ -10,17 +10,19 @@ const newId = () => `n${++n}`;
 
 const clip = (id: string, start: number, length: number, takeId = 'a'): Clip => ({ id, takeId, start, offset: 0, length });
 const track = (id: string, clips: Clip[], extra: Partial<Track> = {}): Track => ({ id, name: id, volume: 1, pan: 0, muted: false, solo: false, clips, ...extra });
-const take = (id: string) => ({ id, file: `${id}.m4a` }) as Take;
+const take = (id: string) => ({ id, file: `audio/${id}.m4a` }) as Take;
 const song = (tracks: Track[], takes = ['a', 'b']): Song => ({ ...newSong('Song', NOW), takes: takes.map(take), tracks });
 
+const tracksOf = (m: Map<string, { id: string }>) => [...m].map(([clip, t]) => [clip, t.id]);
 const starts = (s: Song, trackIndex: number) => s.tracks[trackIndex].clips.map((c) => [c.start, c.length]);
 
 describe('boardOf', () => {
-  it('copies the picked clips with the track each came from, in song order', () => {
-    const s = song([track('t1', [clip('x', 0, 2), clip('y', 4, 2)]), track('t2', [clip('z', 1, 1)])]);
+  it('copies the picked clips with the track each came from, in song order, and the recordings they play', () => {
+    const s = song([track('t1', [clip('x', 0, 2), clip('y', 4, 2)]), track('t2', [clip('z', 1, 1, 'b')])], ['a', 'b', 'c']);
     const board = boardOf(s, ['z', 'x']);
     expect(board?.songId).toBe(s.id);
-    expect(board?.clips.map((c) => [c.trackId, c.clip.id])).toEqual([['t1', 'x'], ['t2', 'z']]);
+    expect(board?.clips.map((c) => [c.trackId, c.trackName, c.clip.id])).toEqual([['t1', 't1', 'x'], ['t2', 't2', 'z']]);
+    expect(board?.takes.map((t) => t.id)).toEqual(['a', 'b']);
   });
 
   it('is null when none of the picked clips is still there', () => {
@@ -38,12 +40,12 @@ describe('takesPaste', () => {
   });
 });
 
-describe('pasteTracks', () => {
+describe('pasteTargets', () => {
   const s = song([track('t1', [clip('x', 0, 2), clip('y', 4, 2)]), track('t2', [clip('z', 1, 1)]), track('d', [], { drums: {} as Track['drums'] })]);
 
   it('puts clips from one track onto the tapped track', () => {
     const board = boardOf(s, ['x', 'y'])!;
-    expect([...pasteTracks(s, board, 't2')]).toEqual([['x', 't2'], ['y', 't2']]);
+    expect(tracksOf(pasteTargets(s, board, 't2'))).toEqual([['x', 't2'], ['y', 't2']]);
     expect(pasteTrack(s, board, 't2')?.id).toBe('t2');
   });
 
@@ -56,23 +58,17 @@ describe('pasteTracks', () => {
 
   it('keeps clips from several tracks on their own tracks, whatever track is tapped', () => {
     const board = boardOf(s, ['x', 'z'])!;
-    expect([...pasteTracks(s, board, 't2')]).toEqual([['x', 't1'], ['z', 't2']]);
+    expect(tracksOf(pasteTargets(s, board, 't2'))).toEqual([['x', 't1'], ['z', 't2']]);
     expect(pasteTrack(s, board, 't2')).toBeNull();
   });
 
   it('leaves out a clip whose recording or track is gone', () => {
     const board = boardOf(song([track('t1', [clip('x', 0, 2), clip('y', 4, 2, 'b')]), track('t2', [clip('z', 1, 1)])]), ['x', 'y', 'z'])!;
     const after = { ...song([track('t1', [])], ['a']), id: board.songId };
-    expect([...pasteTracks(after, board, null)]).toEqual([['x', 't1']]);
+    expect(tracksOf(pasteTargets(after, board, null))).toEqual([['x', 't1']]);
     expect(pasteCount(after, board, null)).toBe(1);
   });
 
-  it('pastes nothing into another song', () => {
-    const board = boardOf(s, ['x'])!;
-    const other = song([track('t1', [])]);
-    expect(pasteCount(other, board, 't1')).toBe(0);
-    expect(pasteBoard(other, board, 0, 't1', newId, LATER)).toEqual({ song: other, ids: [] });
-  });
 });
 
 describe('pasteBoard', () => {
@@ -99,5 +95,49 @@ describe('pasteBoard', () => {
     const s = song([track('t1', [{ ...clip('x', 3, 2), offset: 0.5, fadeIn: 0.2, db: -3 }])]);
     const out = pasteBoard(s, boardOf(s, ['x'])!, -1, null, newId, LATER);
     expect(out.song.tracks[0].clips[1]).toMatchObject({ start: 0, offset: 0.5, length: 2, fadeIn: 0.2, db: -3 });
+  });
+});
+
+describe('pasting into another song', () => {
+  const from = song([track('v1', [clip('x', 1, 2), clip('y', 4, 2, 'b')], { name: 'Vocals' }), track('g1', [clip('z', 2, 1, 'c')], { name: 'Guitar' })], ['a', 'b', 'c']);
+  const to = () => song([track('k', [], { name: 'Vocals' })], []);
+
+  it('puts clips from one track onto the tapped track, bringing their recordings', () => {
+    const board = boardOf(from, ['x', 'y'])!;
+    const s = to();
+    expect(pasteTrack(s, board, 'k')).toEqual({ id: 'k', name: 'Vocals', isNew: false });
+    expect(takesToBring(s, board, 'k').map((t) => t.id)).toEqual(['a', 'b']);
+    const out = pasteBoard(s, board, 8, 'k', newId, LATER);
+    expect(out.song.takes.map((t) => t.id)).toEqual(['a', 'b']);
+    expect(starts(out.song, 0)).toEqual([[8, 2], [11, 2]]);
+  });
+
+  it('makes each track the clips came from, named as it was unless the song has the name', () => {
+    const board = boardOf(from, ['x', 'z'])!;
+    const s = to();
+    expect(pasteTrack(s, board, 'k')).toBeNull();
+    const out = pasteBoard(s, board, 0, 'k', newId, LATER);
+    expect(out.song.tracks.map((t) => [t.id, t.name])).toEqual([['k', 'Vocals'], ['v1', 'Vocals 2'], ['g1', 'Guitar']]);
+    expect(out.song.tracks[1].clips.map((c) => c.start)).toEqual([0]);
+    expect(out.song.tracks[2].clips.map((c) => c.start)).toEqual([1]);
+    // Pasted again: onto the same tracks, and the recordings are already there.
+    expect(takesToBring(out.song, board, null)).toEqual([]);
+    const again = pasteBoard(out.song, board, 10, null, newId, LATER);
+    expect(again.song.tracks).toHaveLength(3);
+    expect(again.song.takes).toHaveLength(2);
+    expect(again.song.tracks[1].clips).toHaveLength(2);
+  });
+
+  it('puts clips from one track on a new one when nothing that can take them is tapped', () => {
+    const board = boardOf(from, ['x'])!;
+    const s = song([track('d', [], { drums: {} as Track['drums'] })], []);
+    expect(pasteTrack(s, board, 'd')).toEqual({ id: 'v1', name: 'Vocals', isNew: true });
+  });
+
+  it('leaves out a reference recording, which belongs to its own song', () => {
+    const withRef = { ...from, takes: [...from.takes, { ...take('r'), reference: true as const }], tracks: [...from.tracks, track('r1', [clip('ref', 0, 30, 'r')], { reference: true })] };
+    const board = boardOf(withRef, ['x', 'ref'])!;
+    expect(pasteCount(to(), board, null)).toBe(1);
+    expect(takesToBring(to(), board, null).map((t) => t.id)).toEqual(['a']);
   });
 });

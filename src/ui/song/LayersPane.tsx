@@ -537,7 +537,7 @@ export function LayersPane({
         modifiers: ['command'],
         title: 'Paste the copied clips at the playhead',
         unlessTyping: true,
-        run: () => void (!running && board && pasteFromBoard(change, board, transport.position, pasteOnto, setPicked)),
+        run: () => void (!running && board && pasteFromBoard(change, storage, song, board, transport.position, pasteOnto, setPicked)),
       },
       {
         input: 'delete',
@@ -726,7 +726,7 @@ export function LayersPane({
             </ClipStrip>
           ) : picking ? (
             <ClipsStrip ids={picking} change={change} onPicked={setPicked} onDone={() => setSelection(null)} onCopy={() => void copy(picking)} disabled={running} iconsOnly={!words}>
-              <PasteButton song={song} board={board} onto={pasteOnto} at={transport.position} change={change} onPicked={setPicked} disabled={running} />
+              <PasteButton song={song} storage={storage} board={board} onto={pasteOnto} at={transport.position} change={change} onPicked={setPicked} disabled={running} />
             </ClipsStrip>
           ) : (
           <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
@@ -745,7 +745,7 @@ export function LayersPane({
             ) : (
               <Button title="Add track" icon="plus" small disabled={running} onPress={addPlainTrack} />
             )}
-            <PasteButton song={song} board={board} onto={pasteOnto} at={transport.position} change={change} onPicked={setPicked} disabled={running} />
+            <PasteButton song={song} storage={storage} board={board} onto={pasteOnto} at={transport.position} change={change} onPicked={setPicked} disabled={running} />
             {song.tracks.some((t) => t.drums) || chrome.oneRowToolbar ? null : (
               <Button
                 title="Add drums"
