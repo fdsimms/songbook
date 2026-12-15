@@ -113,7 +113,8 @@ export function TrackFader({ track, color, height, selected, edit }: { track: Tr
       />
       {/* Beside the cap, on the header's side, where the finger isn't. Kept inside the row at the fader's ends. */}
       {dragging ? (
-        <View pointerEvents="none" style={{ position: 'absolute', right: 38, bottom: Math.min(h - READOUT_HEIGHT + 8, Math.max(-8, fader * h - READOUT_HEIGHT / 2)) }}>
+        // A width of its own: the fader is 30 wide, so a bubble sized by its parent would have no room and truncate its text.
+        <View pointerEvents="none" style={{ position: 'absolute', right: 38, width: 2 * READOUT_HALF_WIDTH, alignItems: 'flex-end', bottom: Math.min(h - READOUT_HEIGHT + 8, Math.max(-8, fader * h - READOUT_HEIGHT / 2)) }}>
           <Readout text={volumeLabel(volumeOfFader(fader))} />
         </View>
       ) : null}
