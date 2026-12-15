@@ -21,7 +21,7 @@ const AS_RECORDED = 'none';
  * (src/core/sounds.ts), the owner's own under Yours (src/core/savedSounds.ts), and saving this track's
  * effects as one, renaming it or deleting it. Picking either kind is one edit, so Undo takes it back.
  */
-export function SoundRow({ song, track, storage, change, disabled, view }: { song: Song; track: Track; storage: Storage | null; change: Change; disabled: boolean; /** Which view of the track's panel it's in, for where its hint says the effects are. */ view: TrackPanelView }) {
+export function SoundRow({ song, track, storage, change, view }: { song: Song; track: Track; storage: Storage | null; change: Change; /** Which view of the track's panel it's in, for where its hint says the effects are. */ view: TrackPanelView }) {
   const c = useColors();
   const { sounds, replace, drop } = useSavedSounds(storage);
   const [mode, setMode] = useState<'idle' | 'saving' | 'renaming'>('idle');
@@ -105,12 +105,12 @@ export function SoundRow({ song, track, storage, change, disabled, view }: { son
         value={saved || sound === undefined ? null : (sound ?? AS_RECORDED)}
         onPick={(s) => edit({ effects: withSound(effects, s === AS_RECORDED ? null : s) })}
         label={(title) => (title === 'As recorded' ? 'Sound as recorded: its effects off' : `Start from the ${title.toLowerCase()} sound`)}
-        disabled={disabled || busy}
+        disabled={busy}
       />
       {sounds.length > 0 ? (
         <>
           <SubLabel>Yours</SubLabel>
-          <Chips options={sounds.map((s) => ({ value: s.id, title: s.name }))} value={saved?.id ?? null} onPick={(id) => void pickSaved(id)} label={(title) => `Start from ${title}`} disabled={disabled || busy || !storage} />
+          <Chips options={sounds.map((s) => ({ value: s.id, title: s.name }))} value={saved?.id ?? null} onPick={(id) => void pickSaved(id)} label={(title) => `Start from ${title}`} disabled={busy || !storage} />
         </>
       ) : null}
       <Body soft>{saved ? savedSoundHint(saved, view) : soundHint(sound, view)}</Body>
@@ -119,11 +119,11 @@ export function SoundRow({ song, track, storage, change, disabled, view }: { son
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
           {saved ? (
             <>
-              <Button title="Rename" small disabled={disabled || !storage} onPress={() => open('renaming')} />
-              <Button title={`Delete ${saved.name}`} kind="danger" small disabled={disabled || !storage} onPress={remove} />
+              <Button title="Rename" small disabled={!storage} onPress={() => open('renaming')} />
+              <Button title={`Delete ${saved.name}`} kind="danger" small disabled={!storage} onPress={remove} />
             </>
           ) : (
-            <Button title="Save this track's sound" icon="square.and.arrow.down" small disabled={disabled || !storage} onPress={() => open('saving')} />
+            <Button title="Save this track's sound" icon="square.and.arrow.down" small disabled={!storage} onPress={() => open('saving')} />
           )}
         </View>
       ) : (

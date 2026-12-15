@@ -30,8 +30,13 @@ export interface RecordKeys {
   start(): void;
   /** Ends the recording, keeping what was played, and stops the song. */
   stop(): void;
-  down(pitch: number, velocity: number): void;
-  up(pitch: number): void;
+  /**
+   * A key going down, coming up, or the sustain pedal, at song time `at` where the engine stamped it (a MIDI
+   * keyboard's, src/state/midiKeys.ts) and at the clock read now where it's null (a touch or a typed letter).
+   */
+  down(pitch: number, velocity: number, at: number | null): void;
+  up(pitch: number, at: number | null): void;
+  pedal(down: boolean, at: number | null): void;
 }
 
 export function useRecordKeys(playback: KeysPlayback | null, trackId: string, change: Change): RecordKeys {
@@ -41,6 +46,8 @@ export function useRecordKeys(playback: KeysPlayback | null, trackId: string, ch
   // The clock as last read, for the end of a recording the song stopped by itself (the engine reads none then).
   const last = useRef<SongClock | null>(null);
   const heardPlaying = useRef(false);
+  // The sustain pedal as last heard, recording or not, so a recording started with it down holds notes.
+  const pedalDown = useRef(false);
   const latest = useRef({ playback, trackId, change });
   latest.current = { playback, trackId, change };
 
@@ -48,6 +55,14 @@ export function useRecordKeys(playback: KeysPlayback | null, trackId: string, ch
     const c = latest.current.playback?.clock() ?? null;
     if (c) last.current = c;
     return c;
+  };
+
+  /** The clock for a key: the time it was stamped with, in the stretch going round now. */
+  const clockFor = (at: number | null): SongClock | null => {
+    if (!take.current) return null;
+    const now = read();
+    if (at === null) return now;
+    return { at, loop: now?.loop ?? last.current?.loop ?? null };
   };
 
   const finish = () => {
@@ -91,7 +106,7 @@ export function useRecordKeys(playback: KeysPlayback | null, trackId: string, ch
     start: () => {
       const p = latest.current.playback;
       if (!p?.available || take.current) return;
-      take.current = new KeysRecording();
+      take.current = new KeysRecording(pedalDown.current);
       last.current = null;
       heardPlaying.current = p.playing;
       setTold(null);
@@ -102,13 +117,18 @@ export function useRecordKeys(playback: KeysPlayback | null, trackId: string, ch
       finish();
       latest.current.playback?.stop();
     },
-    down: (pitch, velocity) => {
-      const c = take.current && read();
+    down: (pitch, velocity, at) => {
+      const c = clockFor(at);
       if (c) take.current?.down(pitch, velocity, c);
     },
-    up: (pitch) => {
-      const c = take.current && read();
+    up: (pitch, at) => {
+      const c = clockFor(at);
       if (c) take.current?.up(pitch, c);
+    },
+    pedal: (down, at) => {
+      pedalDown.current = down;
+      const c = clockFor(at);
+      if (c) take.current?.pedal(down, c);
     },
   };
 }

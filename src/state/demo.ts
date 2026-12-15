@@ -142,8 +142,8 @@ export function demoSong(now: Date): Song {
         effects: {
           ...DEFAULT_EFFECTS,
           reverb: { on: true, amount: 0.3, ...reverbSpaceOf('plate') },
-          // A lift at 3 kHz, and a narrow cut where it rings (src/core/eq.ts).
-          eq: { ...DEFAULT_EQ, on: true, bands: [...withDb(STARTING_BANDS, [0, 3, 0]).map((b) => (b.kind === 'bell' ? { ...b, at: 3000 } : b)), { kind: 'bell', at: 420, db: -5, width: 0.25 }] },
+          // A lift at 3 kHz, a narrow cut where it rings, and a second cut switched off to hear it by turning it on (src/core/eq.ts).
+          eq: { ...DEFAULT_EQ, on: true, bands: [...withDb(STARTING_BANDS, [0, 3, 0]).map((b) => (b.kind === 'bell' ? { ...b, at: 3000 } : b)), { kind: 'bell', on: true, at: 420, db: -5, width: 0.25 }, { kind: 'bell', on: false, at: 1600, db: -6, width: 0.25 }] },
           // Where it starts turning down set by hand, under More controls (src/core/effects.ts `compressionThreshold`).
           compression: { on: true, amount: 0.5, attack: 'medium', release: 'medium', threshold: -22 },
           deEsser: { on: true, amount: 0.5, at: 6000 },
@@ -414,7 +414,7 @@ export function demoMixCheck(song: Song): MixCheckResult[] {
         ? {
             flagged: true,
             text: `${a.name} and ${b.name} crowd each other. Both are strongest from 250 Hz to 500 Hz, so each is harder to hear.`,
-            fix: { kind: 'cut', trackId: a.id, band: { kind: 'bell', at: 350, db: -3, width: 1 }, label: `Cut ${a.name} at 350 Hz` },
+            fix: { kind: 'cut', trackId: a.id, band: { kind: 'bell', on: true, at: 350, db: -3, width: 1 }, label: `Cut ${a.name} at 350 Hz` },
           }
         : { flagged: false, text: 'No two tracks are strongest at the same pitches.', fix: null },
     ringing:
@@ -423,14 +423,14 @@ export function demoMixCheck(song: Song): MixCheckResult[] {
             flagged: true,
             text: '2 tracks ring at one pitch.',
             items: [
-              { text: `${b.name} rings at 2.5 kHz. One pitch stands 8 dB above the ones around it.`, fix: { kind: 'cut', trackId: b.id, band: { kind: 'bell', at: 2500, db: -8, width: 0.25 }, label: `Cut ${b.name} at 2.5 kHz` } },
-              { text: `${a.name} rings at 1.6 kHz. One pitch stands 6 dB above the ones around it.`, fix: { kind: 'cut', trackId: a.id, band: { kind: 'bell', at: 1600, db: -6, width: 0.25 }, label: `Cut ${a.name} at 1.6 kHz` } },
+              { text: `${b.name} rings at 2.5 kHz. One pitch stands 8 dB above the ones around it.`, fix: { kind: 'cut', trackId: b.id, band: { kind: 'bell', on: true, at: 2500, db: -8, width: 0.25 }, label: `Cut ${b.name} at 2.5 kHz` } },
+              { text: `${a.name} rings at 1.6 kHz. One pitch stands 6 dB above the ones around it.`, fix: { kind: 'cut', trackId: a.id, band: { kind: 'bell', on: true, at: 1600, db: -6, width: 0.25 }, label: `Cut ${a.name} at 1.6 kHz` } },
             ],
             fix: {
               kind: 'cuts',
               cuts: [
-                { trackId: b.id, band: { kind: 'bell', at: 2500, db: -8, width: 0.25 } },
-                { trackId: a.id, band: { kind: 'bell', at: 1600, db: -6, width: 0.25 } },
+                { trackId: b.id, band: { kind: 'bell', on: true, at: 2500, db: -8, width: 0.25 } },
+                { trackId: a.id, band: { kind: 'bell', on: true, at: 1600, db: -6, width: 0.25 } },
               ],
               label: 'Cut all 2 tracks',
             },

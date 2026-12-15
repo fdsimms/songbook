@@ -9,6 +9,7 @@ import { songColorOf } from '../../core/songColor';
 import { barBeat, formatTenths } from '../../core/timeline';
 import { signatureLabel } from '../../core/timeSignature';
 import type { Section, Song } from '../../core/types';
+import type { Change } from '../../state/useSong';
 import type { Transport } from '../../state/useTransport';
 import { Icon, tap } from '../kit';
 import { MoreMenu, type MenuItem } from '../MoreMenu';
@@ -324,7 +325,7 @@ export function DeskToolbar({
  * The status bar along the bottom: what a recording goes onto and the loop, with the steps that move the
  * playhead a beat or a bar (`canStepPlayhead`); the level meter while recording, the mix's while playing.
  */
-export function DeskStatus({ song, transport, view, armedName, loop, onEndLoop }: { song: Song; transport: Transport; view: 'takes' | 'layers'; armedName: string; loop: Section | null; onEndLoop: () => void }) {
+export function DeskStatus({ song, change, transport, view, armedName, loop, onEndLoop }: { song: Song; change: Change; transport: Transport; view: 'takes' | 'layers'; armedName: string; loop: Section | null; onEndLoop: () => void }) {
   const c = useColors();
   const wide = useWideScale();
   const running = transport.mode !== 'stopped';
@@ -338,7 +339,7 @@ export function DeskStatus({ song, transport, view, armedName, loop, onEndLoop }
           </View>
         ) : running && view === 'layers' ? (
           <View style={{ maxWidth: 420 }}>
-            <MixMeter />
+            <MixMeter song={song} change={change} />
           </View>
         ) : null}
         <HearingReference song={song} transport={transport} />

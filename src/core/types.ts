@@ -363,9 +363,14 @@ export type DistortionKind = 'fuzz' | 'lofi' | 'radio' | 'robot';
 /** What an EQ band turns up or down: one spot (`bell`), or everything below (`low`) or above (`high`) its pitch. */
 export type EqBandKind = 'bell' | 'low' | 'high';
 
-/** One band of an EQ (src/core/eq.ts): `at` Hz, `db` either way, and for a bell its `width` in octaves. */
+/**
+ * One band of an EQ (src/core/eq.ts): `at` Hz, `db` either way, and for a bell its `width` in octaves.
+ * `on` false leaves the band out of the sound and the curve while it keeps its settings; a band saved
+ * before the field existed is on.
+ */
 export interface EqBand {
   kind: EqBandKind;
+  on: boolean;
   at: number;
   db: number;
   width: number;

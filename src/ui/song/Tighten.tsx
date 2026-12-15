@@ -10,7 +10,7 @@ import {
   piecesIntact,
   STRENGTH_LEAST,
   STRENGTH_MOST,
-  strengthName,
+  strengthReadout,
   strengthOf,
   swingApplies,
   TIGHTEN_GRIDS,
@@ -161,7 +161,7 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Strength</Text>
-          <Text style={{ color: c.ink, fontSize: size.small }}>{strengthName(strength)}</Text>
+          <Text style={{ color: c.ink, fontSize: size.small }}>{strengthReadout(strength)}</Text>
         </View>
         <Slider
           label="Strength"

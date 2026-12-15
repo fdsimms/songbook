@@ -18,12 +18,13 @@ struct ClipRecord: Record {
 
 /// The gain stage a clip with its own volume (`ClipRecord.gain`) plays through, between its player and
 /// its track's chain, so the track's effects hear the clip at its new level. Nil at 1, when the player
-/// goes straight to the chain. It is an `AVAudioUnitEQ` with its one band bypassed, using its overall
+/// goes straight to the chain, unless `live`: playback makes one for every clip, so `setClipGains` can
+/// change a clip's volume while it plays (a stage can't be added to a running engine without a glitch). It is an `AVAudioUnitEQ` with its one band bypassed, using its overall
 /// gain, like `TrackChain.trim`, and carries the same open risk: unconfirmed from Apple's docs that
 /// `globalGain` applies while every band is bypassed. If a clip's volume is never heard, that's why.
 /// `globalGain` goes from -96 to +24 dB, so -36 to +12 fits.
-func clipGainStage(_ gain: Double, engine: AVAudioEngine) -> AVAudioUnitEQ? {
-  guard gain > 0, abs(gain - 1) > 1e-6 else { return nil }
+func clipGainStage(_ gain: Double, engine: AVAudioEngine, live: Bool = false) -> AVAudioUnitEQ? {
+  guard gain > 0, live || abs(gain - 1) > 1e-6 else { return nil }
   let stage = AVAudioUnitEQ(numberOfBands: 1)
   stage.bands[0].bypass = true
   stage.bypass = false
@@ -250,7 +251,7 @@ struct EqBandRecord: Record {
 /// The EQ a track has and the whole mix has (src/core/eq.ts): a low cut and up to `mostBands` bands,
 /// each a bell, a low shelf or a high shelf, placed where TypeScript says. Bands it isn't given are left out.
 enum ToneEq {
-  static let mostBands = 6
+  static let mostBands = 8
   /// Apple's EQ with room for the low cut and every band.
   static func make() -> AVAudioUnitEQ {
     AVAudioUnitEQ(numberOfBands: mostBands + 1)
@@ -1152,6 +1153,8 @@ public class SongAudioModule: Module {
   /// The synth a Keys track is played on live while a keyboard is open (Synth.swift, `armKeys`). While it's
   /// armed the engine runs with nothing playing, so a key sounds at once.
   private let keys = LiveKeys()
+  /// MIDI keyboards playing the synth while it's armed (MidiInput.swift).
+  private let midi = MidiInput()
   /// Carries the microphone to the output while recording, when monitoring is on (`shouldMonitor`).
   private let monitorMixer = AVAudioMixerNode()
   private var monitoring = false
@@ -1256,7 +1259,7 @@ public class SongAudioModule: Module {
     /// `onRemote` { command: "play" | "pause" | "toggle" } or { command: "skip", by } or { command: "seek", to }
     /// when a lock screen, Control Center or headphone button is pressed (`setNowPlaying`). JS decides what it does.
     /// `onRoute` { airplay, name } whenever the output changes (`airPlayReport`), for the AirPlay button's look.
-    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote")
+    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote", "onMidi", "onMidiSources")
 
     OnCreate {
       let center = NotificationCenter.default
@@ -1351,6 +1354,19 @@ public class SongAudioModule: Module {
       self.songReverb?.apply(songReverb)
       self.wholeMix?.apply(wholeMix)
       self.moveSweeps()
+    }.runOnQueue(.main)
+
+    /// Changes clips' own volumes while playing or stopped (the Clip volume buttons). A clip is found among
+    /// the loaded ones by track, file, start and offset; one that isn't there (moved since the load) is
+    /// left, since the next load brings it in. Unconfirmed without a device: that `globalGain` set on a
+    /// stage in a running engine is heard at once, with no click.
+    AsyncFunction("setClipGains") { (clips: [ClipRecord]) in
+      for c in clips where c.gain > 0 {
+        for loaded in self.clips where loaded.clip.trackId == c.trackId && loaded.clip.path == c.path
+          && abs(loaded.clip.start - c.start) < 1e-6 && abs(loaded.clip.offset - c.offset) < 1e-6 {
+          loaded.stage?.globalGain = Float(20 * log10(c.gain))
+        }
+      }
     }.runOnQueue(.main)
 
     /// Whether this is the app running on a Mac, for "on this Mac" rather than "on this iPad".
@@ -1712,11 +1728,13 @@ public class SongAudioModule: Module {
     AsyncFunction("armKeys") { (trackId: String, voice: Int) in
       self.keys.arm(trackId: trackId, voice: voice, engine: self.engine, destination: self.chains[trackId]?.input ?? self.engine.mainMixerNode)
       self.resumeKeys()
+      self.listenToMidi()
     }.runOnQueue(.main)
 
     /// Closes the live synth, letting every note go, and stops the engine if nothing else needs it.
     AsyncFunction("disarmKeys") { () in
       guard self.keys.armed else { return }
+      self.midi.stop()
       self.keys.disarm(engine: self.engine)
       if !self.running && !self.tuning && self.engine.isRunning { self.engine.stop() }
     }.runOnQueue(.main)
@@ -1725,6 +1743,11 @@ public class SongAudioModule: Module {
     /// key isn't held up behind other work on the main queue. Nothing happens while no keyboard is open.
     Function("keysMidi") { (status: Int, data1: Int, data2: Int) in
       self.keys.note(UInt8(status & 0xFF), UInt8(data1 & 0x7F), UInt8(data2 & 0x7F))
+    }
+
+    /// The names of the MIDI keyboards plugged in now; `onMidiSources` says when they change while the synth is armed.
+    Function("midiSources") { () -> [String] in
+      MidiInput.sourceNames()
     }
 
     /// The file's length in seconds.
@@ -1852,7 +1875,7 @@ public class SongAudioModule: Module {
       let file = try AVAudioFile(forReading: URL(fileURLWithPath: c.path))
       let player = AVAudioPlayerNode()
       engine.attach(player)
-      let stage = clipGainStage(c.gain, engine: engine)
+      let stage = clipGainStage(c.gain, engine: engine, live: true)
       connectClip(player, through: stage, to: mixer, format: file.processingFormat, engine: engine)
       self.clips.append((player, stage, file, c))
     }
@@ -2198,7 +2221,7 @@ public class SongAudioModule: Module {
     let file = try AVAudioFile(forReading: URL(fileURLWithPath: record.path))
     let player = AVAudioPlayerNode()
     engine.attach(player)
-    let stage = clipGainStage(record.gain, engine: engine)
+    let stage = clipGainStage(record.gain, engine: engine, live: true)
     connectClip(player, through: stage, to: mixer, format: file.processingFormat, engine: engine)
     let faded = FadedPieces()
     do {
@@ -2579,6 +2602,21 @@ public class SongAudioModule: Module {
   // MARK: - Playing a Keys track live
 
   /// Wires the synth into the played track's chain, or the main mixer when the loaded arrangement has none.
+  /// Starts MIDI keyboards playing the synth (MidiInput.swift), and tells JavaScript what each played and
+  /// where in the song: `at` is the song time it arrived at while the song plays, and null while it doesn't.
+  private func listenToMidi() {
+    guard !midi.open else { return }
+    midi.forward = { [weak self] status, d1, d2 in self?.keys.note(status, d1, d2) }
+    midi.onMessage = { [weak self] status, d1, d2, host in
+      guard let self = self else { return }
+      // Read on CoreMIDI's thread, as `position` is read on JavaScript's.
+      let at: Any = self.running ? self.position(at: host) : NSNull()
+      self.sendEvent("onMidi", ["status": Int(status), "data1": Int(d1), "data2": Int(d2), "at": at])
+    }
+    midi.onSources = { [weak self] in self?.sendEvent("onMidiSources", ["names": MidiInput.sourceNames()]) }
+    if midi.start() { sendEvent("onMidiSources", ["names": MidiInput.sourceNames()]) }
+  }
+
   private func plugKeys() {
     guard keys.armed, let id = keys.trackId else { return }
     keys.connect(engine: engine, to: chains[id]?.input ?? engine.mainMixerNode)

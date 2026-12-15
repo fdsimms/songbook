@@ -37,7 +37,7 @@ synth.
 - **Tracks** put takes on a timeline. A track's panel lists its takes under "Plays on this track": tap one to play it
   instead (the one it replaces stays in the list to go back to). Record a new track while the others play, with a
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
-  volume (drag the fader in the track's header, double tap for 0 dB) and left/right (the short slider under its buttons, double tap for the center), each showing its value beside your finger while you drag, and move (hold a clip, then drag), trim (drag an edge), fade in and out (drag a dot in its top corners), cut an open clip by drawing a line down through it (on the nearest grid line while Snap is on), split or duplicate a clip, or open its settings (the buttons above the timeline). Select there picks several clips, on any track, to duplicate, move or delete together. Copy puts a clip, or the picked clips, on the clipboard, and Paste puts them at the playhead, on the track whose name you tapped (clips copied from several tracks keep their tracks); on the Mac, Command-C, Command-X, Command-V and Command-D copy, cut, paste and duplicate. Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
+  volume (drag the fader in the track's header, double tap for 0 dB) and left/right (the short slider under its buttons, double tap for the center), each showing its value beside your finger while you drag, and move (hold a clip, then drag), trim (drag an edge), fade in and out (drag a dot in its top corners), cut an open clip by drawing a line down through it (on the nearest grid line while Snap is on), split or duplicate a clip, or open its settings (the buttons above the timeline). Select there picks several clips, on any track, to duplicate, move or delete together. Copy puts a clip, or the picked clips, on the clipboard, and Paste puts them at the playhead, on the track whose name you tapped (clips copied from several tracks keep their tracks), in the same song or another one, which gets a copy of their recordings; on the Mac, Command-C, Command-X, Command-V and Command-D copy, cut, paste and duplicate. Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
   song plays, each track's volume fader, in its header, fills with how loud the track is, and a meter under the clock shows
   the whole mix and says when it went over full volume.
 - **Clip volume**: in a clip's panel, turn one clip up or down in 1 and 3 dB steps, before the
@@ -114,7 +114,16 @@ synth.
   sideways), takes chords and a finger slid along the keys, and the track is heard while it's open,
   even muted or with another track soloed. Record on the keyboard plays the song from the playhead after
   the count-in (or records at once while it plays), and Stop adds what you played to the track's notes,
-  exactly where you played them; one Undo takes them back off.
+  exactly where you played them; one Undo takes them back off. While a keyboard is open, a MIDI keyboard
+  plugged in (or paired over Bluetooth) plays it too, its sustain pedal included, and the screen names it.
+  On the Mac, or with a keyboard attached, the letters play it the way a piano is laid out: A to ' are the
+  white keys and W E T Y U O P the black ones, printed on the keys they play under a line in the song's
+  color, with Z and X moving them an octave and C and V playing softer or louder. Notes played either way
+  light up and are recorded like a touch. Bring in a MIDI file, in a Keys track's Notes card, adds a MIDI
+  file's notes to the track, on the song's beats when it has a tempo (so the file's bar 3 is the song's bar
+  3) and at the file's own times when it hasn't; drum notes on MIDI channel 10 are left out, and the card
+  says how many. Share as a MIDI file writes the track's notes at the song's tempo and time signature, so
+  they land on the same bars in another app.
 - **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one
   for the bars outside them) on a grid of steps: kick, snare, clap, hat, open hat and tom, a tap for
   a hit and another for a louder one. Tap a sound's name to hear it on its own. Replace a beat with a ready-made one (Rock, Pop, Four on the
@@ -253,7 +262,7 @@ synth.
   on the Tracks tab, the sheet opens on that track's commands: mute, solo, record on it, Clean up,
   merge and delete, and "volume -6" sets its volume.
 - **Keyboard shortcuts** on the Mac (or with a keyboard): Space plays or stops, ⌘R records, Escape
-  stops, M marks a moment, ⌘K searches, and on the song list ⌘N starts a song and ⌘R records an idea (⌘R again on Scraps stops it). Hold ⌘ on an iPad to see them.
+  stops, M marks a moment (S, M and the other plain letters play notes instead while a Keys track's keyboard is open), ⌘K searches, and on the song list ⌘N starts a song and ⌘R records an idea (⌘R again on Scraps stops it). Hold ⌘ on an iPad to see them.
 - **iCloud Drive** keeps songs on the iPhone and the Mac in step. Each song is a folder of plain files
   (`song.json` and an `audio/` folder of lossless .m4a recordings) in the Tinpan folder in Files and
   Finder, so a recording can be dragged straight into another app. Scraps are files too, one each,
@@ -297,7 +306,8 @@ record or play, and nothing it does is saved.
 - `modules/song-audio`: the recording and playback engine (Swift, `AVAudioEngine`).
 - `modules/song-files`: coordinated file access to the songs folder in iCloud Drive, and the
   "Record an idea" intent and App Shortcut (Swift).
-- `modules/key-commands`: keyboard shortcuts (Swift, adapted from dundundun's).
+- `modules/key-commands`: keyboard shortcuts, and the letters going down and up while they play a Keys
+  track's keyboard (Swift, adapted from dundundun's).
 - `targets/share`: the share extension (Swift), added to the Xcode project at prebuild by
   `plugins/withShareExtension.js`. It and the app share the App Group `group.com.fdsimms.tinpan`.
 - `targets/widget`: the widget extension holding the Recent songs widget and the "Record an idea"

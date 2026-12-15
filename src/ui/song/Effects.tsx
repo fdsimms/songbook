@@ -20,7 +20,7 @@ import {
   gateLabel,
   reverbLengthLabel,
   reverbSpaceOf,
-  reverbToneLabel,
+  toneReadout,
   reverbWaitLabel,
   repeatsReadout,
   sweepLabel,
@@ -34,7 +34,7 @@ import type { EffectLineKind, ReverbSpace, Track, TrackEffects } from '../../cor
 import { Segmented } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 import { WidthPicture } from './WidthPicture';
-import { Effect, Level, SubLabel, percent, strength, HelpLabel } from './EffectParts';
+import { Effect, Level, SubLabel, percent, strengthReadout, HelpLabel } from './EffectParts';
 import { EqControls } from './EqPanel';
 import { CompressionControls } from './Compression';
 import { ModulationEffects } from './Modulation';
@@ -112,7 +112,7 @@ export function TrackEffect({
     case 'deEsser':
       return (
         <Effect title="De-esser" help="deEsser" on={e.deEsser.on} onToggle={(on) => set('deEsser', { on })}>
-          <Level label="Amount" value={e.deEsser.amount} shown={strength} resetTo={DEFAULT_EFFECTS.deEsser.amount} onDone={(amount) => set('deEsser', { amount })} />
+          <Level label="Amount" value={e.deEsser.amount} shown={strengthReadout} resetTo={DEFAULT_EFFECTS.deEsser.amount} onDone={(amount) => set('deEsser', { amount })} />
           <View style={{ gap: space.xs }}>
             <HelpLabel name="Sounds at" text={DE_ESS_HINT[e.deEsser.at]}>
               <SubLabel>Sounds at</SubLabel>
@@ -205,7 +205,7 @@ export function ReverbSpaceControls({
       ) : null}
       <Level label="Length" value={r.length} min={REVERB_SHORTEST} max={REVERB_LONGEST} shown={reverbLengthLabel} resetTo={reverbSpaceOf(r.kind).length} onDone={(length) => pick({ ...r, length: Math.round(length * 10) / 10 })} />
       <Level label="Wait before it starts" value={r.wait} min={0} max={REVERB_MOST_WAIT} shown={reverbWaitLabel} resetTo={reverbSpaceOf(r.kind).wait} onDone={(wait) => pick({ ...r, wait: Math.round(wait * 1000) / 1000 })} />
-      <Level label="Tone" value={r.tone} shown={reverbToneLabel} resetTo={reverbSpaceOf(r.kind).tone} onDone={(tone) => pick({ ...r, tone })} />
+      <Level label="Tone" value={r.tone} shown={toneReadout} resetTo={reverbSpaceOf(r.kind).tone} onDone={(tone) => pick({ ...r, tone })} />
     </>
   );
 }

@@ -61,7 +61,8 @@ describe("a track's panel", () => {
     }
     expect(effectSummary(all, 'gate', times)).toBe('Silent below −50 dB');
     const e = all.effects!;
-    expect(effectSummary(track({ effects: { ...e, eq: { on: true, lowCut: true, bands: [{ kind: 'bell', at: 3000, db: 3, width: 1 }, { kind: 'low', at: 100, db: 0, width: 1 }] } } }), 'eq', times)).toBe('Low cut, 3 kHz +3 dB');
+    expect(effectSummary(track({ effects: { ...e, eq: { on: true, lowCut: true, bands: [{ kind: 'bell', on: true, at: 3000, db: 3, width: 1 }, { kind: 'low', on: true, at: 100, db: 0, width: 1 }] } } }), 'eq', times)).toBe('Low cut, 3 kHz +3 dB');
+    expect(effectSummary(track({ effects: { ...e, eq: { on: true, lowCut: false, bands: [{ kind: 'bell', on: true, at: 3000, db: 3, width: 1 }, { kind: 'bell', on: false, at: 400, db: -9, width: 0.25 }] } } }), 'eq', times)).toBe('3 kHz +3 dB');
     expect(effectSummary(track({ effects: { ...e, eq: { on: true, lowCut: false, bands: [] } } }), 'eq', times)).toBe('Flat');
     expect(effectSummary(track({ effects: { ...e, reverb: { ...e.reverb, kind: 'plate', amount: 0.3 } } }), 'reverb', times)).toBe('Plate on this track only, 30%');
     expect(effectSummary(track({ effects: { ...e, echo: { on: true, beats: 0.75, repeats: 0.3, amount: 0.25 } } }), 'echo', times)).toBe('Dotted 1/8, a few repeats, 25%');

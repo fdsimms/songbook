@@ -99,6 +99,8 @@ final class SynthKernel {
     var k = 0
     /// The level when let go, or -1 while held (`LiveSynth`'s null).
     var from = -1.0
+    /// Let go while the pedal was down, so still held until it comes up.
+    var sustained = false
     var r = 0
     var order = 0
   }
@@ -111,6 +113,7 @@ final class SynthKernel {
   private var lowPassA = 0.0
   private var y = 0.0
   private var started = 0
+  private var pedalDown = false
   private var mono: UnsafeMutablePointer<Float>?
   private var frames = 0
   /// Where a channel the host left without memory is rendered.
@@ -146,18 +149,37 @@ final class SynthKernel {
     v.k < attack ? Double(v.k) / Double(attack) : 1
   }
 
-  private func noteOff(_ pitch: Int) {
-    for i in voices.indices where voices[i].active && voices[i].pitch == pitch && voices[i].from < 0 {
+  /// `LiveSynth.letGo`: starts the release of every held voice `which` picks.
+  private func letGo(_ which: (Voice) -> Bool) {
+    for i in voices.indices where voices[i].active && voices[i].from < 0 && which(voices[i]) {
       voices[i].from = level(voices[i])
+      voices[i].sustained = false
     }
   }
 
+  private func noteOff(_ pitch: Int) {
+    if pedalDown {
+      for i in voices.indices where voices[i].active && voices[i].pitch == pitch && voices[i].from < 0 {
+        voices[i].sustained = true
+      }
+    } else {
+      letGo { $0.pitch == pitch }
+    }
+  }
+
+  private func pedal(_ down: Bool) {
+    pedalDown = down
+    if !down { letGo { $0.sustained } }
+  }
+
   private func allOff() {
-    for i in voices.indices where voices[i].active && voices[i].from < 0 { voices[i].from = level(voices[i]) }
+    pedalDown = false
+    letGo { _ in true }
   }
 
   private func noteOn(_ pitch: Int, _ velocity: Int) {
-    noteOff(pitch)
+    // A key struck again starts afresh, pedal or not.
+    letGo { $0.pitch == pitch }
     var slot = voices.firstIndex { !$0.active }
     if slot == nil {
       // The one let go longest ago, or else the oldest.
@@ -178,7 +200,7 @@ final class SynthKernel {
       active: true, pitch: pitch, gain: Self.perNote * pow(v / 127, 0.75),
       dt: dt, dtLow: dt * pow(2, -Self.warmDetune / 1200), dtHigh: dt * pow(2, Self.warmDetune / 1200),
       p0: Self.warmPhases[0], p1: Self.warmPhases[1], p2: Self.warmPhases[2],
-      k: 0, from: -1, r: 0, order: started
+      k: 0, from: -1, sustained: false, r: 0, order: started
     )
     started += 1
   }
@@ -188,8 +210,9 @@ final class SynthKernel {
     case 0x90: if d2 > 0 { noteOn(Int(d1), Int(d2)) } else { noteOff(Int(d1)) }
     case 0x80: noteOff(Int(d1))
     case 0xC0: setVoice(Int(d1))
-    // All notes off, and all sound off.
-    case 0xB0: if d1 == 123 || d1 == 120 { allOff() }
+    case 0xB0:
+      // The sustain pedal (down from 64), all notes off, and all sound off.
+      if d1 == 64 { pedal(d2 >= 64) } else if d1 == 123 || d1 == 120 { allOff() }
     default: break
     }
   }

@@ -38,12 +38,15 @@ interface Voice {
   r: number;
   /** Which note started first, for taking a voice's place. */
   order: number;
+  /** Let go while the sustain pedal was down: it sounds on until the pedal comes up. */
+  sustained: boolean;
 }
 
 export class LiveSynth {
   private voices: Voice[] = [];
   private started = 0;
   private y = 0;
+  private pedalDown = false;
   private attack: number;
   private release: number;
   private lowPassA: number;
@@ -73,9 +76,12 @@ export class LiveSynth {
     return this.voices.length;
   }
 
-  /** Starts `pitch` (a MIDI number) at `velocity` (1 to 127). The same pitch already held is let go first, as a piano's key struck again. */
+  /**
+   * Starts `pitch` (a MIDI number) at `velocity` (1 to 127). The same pitch already sounding is let go
+   * first, pedal or not, as a piano's key struck again.
+   */
   noteOn(pitch: number, velocity: number): void {
-    this.noteOff(pitch);
+    this.letGo((v) => v.pitch === pitch);
     if (this.voices.length >= MAX_VOICES) {
       const released = this.voices.filter((v) => v.from !== null);
       const pool = released.length > 0 ? released : this.voices;
@@ -97,17 +103,36 @@ export class LiveSynth {
       from: null,
       r: 0,
       order: this.started++,
+      sustained: false,
     });
   }
 
-  /** Lets `pitch` go: it falls away over the voice's release. */
+  /** Lets `pitch` go: it falls away over the voice's release, or once the sustain pedal comes up while it's down. */
   noteOff(pitch: number): void {
-    for (const v of this.voices) if (v.pitch === pitch && v.from === null) v.from = this.level(v);
+    if (this.pedalDown) {
+      for (const v of this.voices) if (v.pitch === pitch && v.from === null) v.sustained = true;
+    } else this.letGo((v) => v.pitch === pitch);
   }
 
-  /** Lets every note go, as when the keyboard is closed or the app goes to the background. */
+  /** The sustain pedal (MIDI controller 64): down holds every note let go until it comes up. */
+  pedal(down: boolean): void {
+    this.pedalDown = down;
+    if (!down) this.letGo((v) => v.sustained);
+  }
+
+  /** Lets every note go and the pedal up, as when the keyboard is closed or the app goes to the background. */
   allOff(): void {
-    for (const v of this.voices) if (v.from === null) v.from = this.level(v);
+    this.pedalDown = false;
+    this.letGo(() => true);
+  }
+
+  private letGo(which: (v: Voice) => boolean): void {
+    for (const v of this.voices) {
+      if (v.from === null && which(v)) {
+        v.from = this.level(v);
+        v.sustained = false;
+      }
+    }
   }
 
   /** A held note's level now: up the attack, then full. */

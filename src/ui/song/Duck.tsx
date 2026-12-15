@@ -15,7 +15,7 @@ import { lineY } from './OverTheSong';
  * Turning a track down under another, in its panel on Layers under Sends and routing (src/core/duck.ts): the
  * switch, which track it goes under, and by how much. Not shown in a song with no other track.
  */
-export function DuckControls({ song, track, edit, disabled }: { song: Song; track: Track; edit: (changes: { duck: TrackDuck }) => void; disabled: boolean }) {
+export function DuckControls({ song, track, edit }: { song: Song; track: Track; edit: (changes: { duck: TrackDuck }) => void }) {
   const c = useColors();
   const others = duckChoices(song.tracks, track);
   const d = track.duck;
@@ -35,7 +35,7 @@ export function DuckControls({ song, track, edit, disabled }: { song: Song; trac
     <View style={{ gap: space.sm, borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
         <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>Turn down under another track</Text>
-        <Switch accessibilityLabel="Turn down under another track" value={on} disabled={disabled} onValueChange={(v) => set({ on: v })} />
+        <Switch accessibilityLabel="Turn down under another track" value={on} onValueChange={(v) => set({ on: v })} />
       </View>
       {on ? (
         <View style={{ gap: space.md }}>
@@ -46,7 +46,6 @@ export function DuckControls({ song, track, edit, disabled }: { song: Song; trac
               value={under?.id ?? null}
               onPick={(id) => set({ under: id })}
               label={(name) => `Under ${name}`}
-              disabled={disabled}
             />
           </View>
           <View style={{ gap: space.xs }}>

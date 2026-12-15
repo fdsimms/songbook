@@ -30,14 +30,18 @@ interface Opened {
 const open: { current: Opened }[] = [];
 
 let heardTrack: string | null = null;
+/** The keyboard on top, while its screen is in view: the one a computer keyboard and a MIDI keyboard play. */
+let playedRef: { current: Opened } | null = null;
 const listeners = new Set<() => void>();
 
 /** Tells `useKeysTrack` when the keyboard on top plays another track, or none is left. */
 function changed(): void {
   const top = open[open.length - 1]?.current;
   const id = top?.shown ? top.trackId : null;
-  if (id === heardTrack) return;
+  const played = top?.shown ? open[open.length - 1] : null;
+  if (id === heardTrack && played === playedRef) return;
   heardTrack = id;
+  playedRef = played;
   for (const l of listeners) l();
 }
 
@@ -69,7 +73,8 @@ function follow(): Promise<void> {
   return queue;
 }
 
-export function usePlayKeys(song: Song, storage: Storage | null, trackId: string, voice: SynthVoice): void {
+/** Opens the synth while this keyboard is on screen, and says whether it's the one played from other keys (on top, and in view). */
+export function usePlayKeys(song: Song, storage: Storage | null, trackId: string, voice: SynthVoice): boolean {
   const shown = useIsFocused();
   const mine = useRef<Opened>({ song, storage, trackId, voice, shown });
   mine.current = { song, storage, trackId, voice, shown };
@@ -94,4 +99,6 @@ export function usePlayKeys(song: Song, storage: Storage | null, trackId: string
     });
     return () => sub.remove();
   }, [trackId, voice, shown]);
+
+  return useSyncExternalStore(subscribe, () => playedRef === mine, () => playedRef === mine);
 }

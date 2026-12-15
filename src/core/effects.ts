@@ -70,6 +70,11 @@ export function reverbToneLabel(tone: number): string {
   return tone < 0.34 ? 'Darker' : tone < 0.67 ? 'Natural' : 'Brighter';
 }
 
+/** What a Tone slider says beside it: the word, then where the slider is, as a percent. */
+export function toneReadout(tone: number): string {
+  return `${reverbToneLabel(tone)}, ${Math.round(tone * 100)}%`;
+}
+
 /** A reverb's space as read from a song file: anything missing or out of range is what `fallback` (or its kind) has. */
 export function parseReverbSpace(raw: unknown, fallback: ReverbSpace): ReverbSpace {
   const r = obj(raw);
@@ -181,6 +186,11 @@ export function compressionSummary(c: Compression): string {
 /** How strong an amount from 0 to 1 is, for compression, the de-esser and Glue. */
 export function strength(v: number): string {
   return v < 0.34 ? 'Gentle' : v < 0.67 ? 'Medium' : 'Strong';
+}
+
+/** What an Amount slider says beside it when the word alone is vague: the word, then where the slider is, as a percent. */
+export function strengthReadout(v: number): string {
+  return `${strength(v)}, ${Math.round(v * 100)}%`;
 }
 
 /** How long an echo goes on, from its `repeats` 0 to 1. */

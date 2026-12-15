@@ -161,6 +161,11 @@ export interface SongAudioNative {
    */
   load(clips: NativeClip[], mix: NativeMix[], songReverb: NativeSongReverb, wholeMix: NativeWholeMix): Promise<void>;
   setMix(mix: NativeMix[], songReverb: NativeSongReverb, wholeMix: NativeWholeMix): Promise<void>;
+  /**
+   * Sets the clips' own volumes (`gain` of each, src/core/timeline.ts `clipGain`) on the loaded clips while
+   * they play. A clip is found by its track, `path`, `start` and `offset`; one not loaded is left alone.
+   */
+  setClipGains(clips: NativeClip[]): Promise<void>;
   play(startAt: number, clicks: NativeClick[], segments: NativeSegment[]): Promise<void>;
   /**
    * While playing: puts `clip` in place of loaded clip `index` from timeline time `at` on, with no gap.
@@ -315,6 +320,8 @@ export interface SongAudioNative {
   disarmKeys(): Promise<void>;
   /** One MIDI message to the live synth: 0x90 pitch velocity starts a note, 0x80 pitch 0 stops it. Synchronous, so a key sounds without waiting a turn. */
   keysMidi(status: number, data1: number, data2: number): void;
+  /** The names of the MIDI keyboards plugged in now (MidiInput.swift). */
+  midiSources(): string[];
   duration(path: string): Promise<number>;
   peaks(path: string, bucket: number): Promise<number[]>;
   route(): RouteReport;
@@ -338,12 +345,28 @@ export interface SongAudioNative {
   addListener(event: 'onPluginSheet', listener: (e: { action: 'play' | 'stop' }) => void): { remove(): void };
   /** A button on the lock screen, in Control Center or on headphones was pressed (`setNowPlaying`). */
   addListener(event: 'onRemote', listener: (e: RemoteCommand) => void): { remove(): void };
+  /**
+   * A MIDI keyboard played the synth while it's armed: a note on or off, the sustain pedal, or all notes
+   * off (src/core/keysInput.ts `midiMessage`), already sent to the synth. `at` is the song time it arrived
+   * at while the song plays, and null while it doesn't.
+   */
+  addListener(event: 'onMidi', listener: (e: MidiEvent) => void): { remove(): void };
+  /** The MIDI keyboards plugged in changed while the synth is armed. */
+  addListener(event: 'onMidiSources', listener: (e: { names: string[] }) => void): { remove(): void };
 }
 
 /**
  * A lock screen press: Play, Pause, the play/pause toggle (headphones), Back or Forward by `by`
  * seconds (negative is back), or the bar dragged to `to` seconds.
  */
+/** A MIDI message a keyboard played (`onMidi`). */
+export interface MidiEvent {
+  status: number;
+  data1: number;
+  data2: number;
+  at: number | null;
+}
+
 export type RemoteCommand = { command: 'play' | 'pause' | 'toggle' } | { command: 'skip'; by: number } | { command: 'seek'; to: number };
 
 /**

@@ -34,7 +34,7 @@ export function HelpLabel({ name, text, children }: { name: string; text?: strin
   );
 }
 
-export { strength } from '../../core/effects';
+export { strengthReadout } from '../../core/effects';
 
 /**
  * How an effect sits in a track's list of effects (EffectStrip.tsx): one line saying what it's set to

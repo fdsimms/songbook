@@ -8,7 +8,7 @@ import { Card, Icon, PanelHeader } from '../kit';
 import { useTermHelp } from '../TermHelp';
 import { size, space, useColors, weight } from '../theme';
 import { StereoWidthEffect } from './Effects';
-import { Effect, Level, percent, strength, Toggle } from './EffectParts';
+import { Effect, Level, percent, strengthReadout, Toggle } from './EffectParts';
 import { EqControls } from './EqPanel';
 import { SONG_REVERB_H } from './SongReverbPanel';
 import { MixLaneCell } from './MixLaneCell';
@@ -97,7 +97,7 @@ export function WholeMixPanel({
         <Level label="Amount" value={m.saturation.amount} shown={percent} resetTo={DEFAULT_WHOLE_MIX.saturation.amount} onDone={(amount) => set('saturation', { amount })} />
       </Effect>
       <Effect title="Glue" help="glue" on={m.glue.on} onToggle={(on) => set('glue', { on })}>
-        <Level label="Amount" value={m.glue.amount} shown={strength} resetTo={DEFAULT_WHOLE_MIX.glue.amount} onDone={(amount) => set('glue', { amount })} />
+        <Level label="Amount" value={m.glue.amount} shown={strengthReadout} resetTo={DEFAULT_WHOLE_MIX.glue.amount} onDone={(amount) => set('glue', { amount })} />
       </Effect>
       <StereoWidthEffect
         width={m.width}
