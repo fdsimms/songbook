@@ -80,6 +80,7 @@ let cases: [Case] = [
 ]
 
 var lastInfo = ""
+final class Counts { var calls = 0; var errors = 0; var frames = 0 }
 
 /// tone -> mixer -> unit -> main mixer, rendered offline for a second. Returns the output's RMS, or a failure.
 func render(_ unit: AVAudioUnit, rate: Double, setUp: (AVAudioUnit) -> Void) -> Result<Double, Error> {
@@ -96,8 +97,15 @@ func render(_ unit: AVAudioUnit, rate: Double, setUp: (AVAudioUnit) -> Void) -> 
     engine.connect(input, to: unit, format: format)
     engine.connect(unit, to: engine.mainMixerNode, format: format)
     setUp(unit)
-    try engine.start()
     let au = unit.auAudioUnit
+    let counts = Counts()
+    let token = au.token(byAddingRenderObserver: { flags, _, frames, _ in
+      if flags.contains(.unitRenderAction_PostRender) { counts.calls += 1; counts.frames = Int(frames) }
+      if flags.contains(.unitRenderAction_PostRenderError) { counts.errors += 1 }
+    })
+    defer { au.removeRenderObserver(token) }
+    try engine.start()
+    defer { lastInfo += ", renders \(counts.calls), errors \(counts.errors), last frames \(counts.frames)" }
     lastInfo = "allocated \(au.renderResourcesAllocated), max frames \(au.maximumFramesToRender), in \(au.inputBusses[0].format.sampleRate)/\(au.inputBusses[0].format.channelCount), out \(au.outputBusses[0].format.sampleRate)/\(au.outputBusses[0].format.channelCount)"
     let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: engine.manualRenderingMaximumFrameCount)!
     var total = 0.0
@@ -121,7 +129,7 @@ func render(_ unit: AVAudioUnit, rate: Double, setUp: (AVAudioUnit) -> Void) -> 
 }
 
 /// Calls a unit's render block the way a host does, outside any engine, and says what came back.
-func direct(_ au: AUAudioUnit, rate: Double) -> String {
+func direct(_ au: AUAudioUnit, rate: Double, inPlace: Bool = false) -> String {
   let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
   do {
     try au.inputBusses[0].setFormat(format)
@@ -133,6 +141,8 @@ func direct(_ au: AUAudioUnit, rate: Double) -> String {
   }
   let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 512)!
   out.frameLength = 512
+  let list = UnsafeMutableAudioBufferListPointer(out.mutableAudioBufferList)
+  if inPlace { for i in 0..<list.count { list[i].mData = nil } }
   var ts = AudioTimeStamp()
   ts.mFlags = .sampleTimeValid
   var flags = AudioUnitRenderActionFlags()
@@ -145,9 +155,17 @@ func direct(_ au: AUAudioUnit, rate: Double) -> String {
     }
     return noErr
   }
-  out.frameLength = 256
+  var level = 0.0
+  if inPlace {
+    var sum = 0.0
+    for b in list { if let d = b.mData?.assumingMemoryBound(to: Float.self) { for n in 0..<256 { sum += Double(d[n] * d[n]) } } }
+    level = (sum / 512).squareRoot()
+  } else {
+    out.frameLength = 256
+    level = rms(out)
+  }
   au.deallocateRenderResources()
-  return "status \(status), pulls \(pulls), level \(String(format: "%.4f", rms(out)))"
+  return "status \(status), pulls \(pulls), level \(String(format: "%.4f", level))"
 }
 
 var failed = false
@@ -164,6 +182,7 @@ for c in cases {
   print("direct \(c.name) off: \(direct(unit.auAudioUnit, rate: 48000))")
   c.set(unit, true)
   print("direct \(c.name) on:  \(direct(unit.auAudioUnit, rate: 48000))")
+  print("direct \(c.name) on, in place:  \(direct(unit.auAudioUnit, rate: 48000, inPlace: true))")
 }
 
 let made = prepared(tracks: 2)
