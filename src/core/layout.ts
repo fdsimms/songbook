@@ -113,32 +113,56 @@ export type SheetPlacement = {
   edge: SheetEdge;
   /** Its height at the bottom, or its width at the right, in points. */
   size: number;
+  /** The sizes its handle moves it between. */
+  range: DockRange;
 };
 
 /** The share of the Tracks pane a panel at the bottom takes. */
 export const SHEET_SHARE = 0.45;
 /** The least the timeline keeps above a panel at the bottom, so the ruler and a track stay in view. */
 export const TIMELINE_MIN = 200;
+/** The least the timeline keeps beside a panel at the right, so a track's name and some of its clips stay in view. */
+export const TIMELINE_MIN_W = 240;
+/** The least height a panel at the bottom is dragged down to, so its header and a row stay in view. */
+export const PANEL_MIN = 160;
+/** The least width a panel at the right is dragged in to, so its sliders stay usable. */
+export const PANEL_MIN_W = 280;
 
-/** How far a panel's handle is dragged before the panel grows, shrinks or is put away. */
+/** How far past its least size a panel's handle is dragged before the panel is put away. */
 export const DOCK_DRAG_BY = 60;
 /** Less than this, in both directions, and a drag on the handle is a tap. */
 export const DOCK_TAP_WITHIN = 8;
+/** How much a panel grows or shrinks per VoiceOver swipe on its handle. */
+export const DOCK_STEP = 80;
 
-/** Where a panel's handle lets go: the panel's tall height, its usual height, away, or back where it was. */
-export type DockDrop = 'tall' | 'usual' | 'close' | 'back';
+/** The sizes a panel's handle moves it between: its least, the one it opens at, and its most. */
+export type DockRange = { least: number; usual: number; most: number };
+
+/** Where a panel's handle lets go: the size the panel stays at, or away. */
+export type DockDrop = { kind: 'size'; size: number } | { kind: 'close' };
+
+/** A size kept between a panel's least and most. */
+export function clampDock(size: number, range: DockRange): number {
+  return Math.round(Math.min(range.most, Math.max(range.least, size)));
+}
 
 /**
- * What a drag of a panel's handle ends in. Under the timeline a tap toggles tall and usual, up makes the
- * panel tall, and down makes a tall panel usual or puts a usual one away; beside the timeline, right puts
- * it away. A drag that falls short of `DOCK_DRAG_BY` is `back`: the panel returns to where it was.
+ * What a drag of a panel's handle ends in. The panel stays where the handle lets go, between its least
+ * and its most: under the timeline, up makes it taller and down shorter; beside it, left makes it wider
+ * and right narrower. Let go more than `DOCK_DRAG_BY` past its least and it is put away. A tap on the
+ * handle under the timeline makes it as tall as it goes, or back to its usual height when it already is.
  */
-export function dockDrop(edge: SheetEdge, tall: boolean, dx: number, dy: number): DockDrop {
-  if (edge === 'right') return dx > DOCK_DRAG_BY ? 'close' : 'back';
-  if (Math.abs(dy) < DOCK_TAP_WITHIN && Math.abs(dx) < DOCK_TAP_WITHIN) return tall ? 'usual' : 'tall';
-  if (dy < -DOCK_DRAG_BY) return tall ? 'back' : 'tall';
-  if (dy > DOCK_DRAG_BY) return tall ? 'usual' : 'close';
-  return 'back';
+export function dockDrop(edge: SheetEdge, from: number, dx: number, dy: number, range: DockRange): DockDrop {
+  const tap = Math.abs(dy) < DOCK_TAP_WITHIN && Math.abs(dx) < DOCK_TAP_WITHIN;
+  if (tap) return { kind: 'size', size: edge === 'right' ? from : from >= range.most - 1 ? range.usual : range.most };
+  const to = from - (edge === 'right' ? dx : dy);
+  if (to < range.least - DOCK_DRAG_BY) return { kind: 'close' };
+  return { kind: 'size', size: clampDock(to, range) };
+}
+
+/** Where a panel follows the finger while its handle is held: anywhere up to its most, below its least toward away. */
+export function dockDrag(edge: SheetEdge, from: number, dx: number, dy: number, range: DockRange): number {
+  return Math.min(range.most, Math.max(0, from - (edge === 'right' ? dx : dy)));
 }
 
 /** The inspector's width at the right of Tracks and Takes in a roomy window, where its text draws at `WIDE_SCALE`. */
@@ -147,17 +171,46 @@ export const INSPECTOR_W = 380;
 export const LYRICS_SIDEBAR_W = 340;
 
 /**
+ * The size a panel's handle left it at, as a share of the Tracks pane's height (at the bottom) or width
+ * (at the right), so it keeps its proportion when the window or the phone turns. Null is the usual size.
+ */
+export type PanelSize = { bottom: number | null; right: number | null };
+
+/**
  * Where a track's, clip's or mix row's panel goes: under the timeline, which stays in view above it. In a
  * roomy window with the inspector shown (`Settings.deskInspector`) it is the inspector at the right, as
  * in a desktop DAW; with the inspector hidden it takes the bottom. On a phone turned sideways it sits at
  * the right, so the timeline keeps its whole height. `pane` is the Tracks pane's own size, transport included.
- * `tall` (`Settings.tallPanel`, the panel's handle dragged up) gives a panel at the bottom all but the
- * timeline's least height.
+ * `chosen` (`Settings.panelSize`) is where the panel's handle left it, kept between `range`'s least and
+ * most; the inspector has no handle and keeps its width.
  */
-export function sheetPlacement(window: { width: number; height: number }, pane: { width: number; height: number }, inspector: boolean, tall: boolean): SheetPlacement {
+export function sheetPlacement(window: { width: number; height: number }, pane: { width: number; height: number }, inspector: boolean, chosen: PanelSize): SheetPlacement {
   const layout = songLayout(window.width, window.height);
-  if (layout.slimBand) return { edge: 'right', size: Math.round(pane.width / 2) };
-  if (layout.split && inspector) return { edge: 'right', size: INSPECTOR_W };
-  const most = Math.max(0, pane.height - TIMELINE_MIN);
-  return { edge: 'bottom', size: Math.round(tall ? most : Math.min(pane.height * SHEET_SHARE, most)) };
+  if (layout.split && inspector) return fixedPlacement('right', INSPECTOR_W);
+  const edge: SheetEdge = layout.slimBand ? 'right' : 'bottom';
+  const across = edge === 'right' ? pane.width : pane.height;
+  const most = Math.max(0, across - (edge === 'right' ? TIMELINE_MIN_W : TIMELINE_MIN));
+  const least = Math.min(edge === 'right' ? PANEL_MIN_W : PANEL_MIN, most);
+  const usual = Math.round(Math.max(least, Math.min(across * (edge === 'right' ? 0.5 : SHEET_SHARE), most)));
+  const range = { least, usual, most };
+  const share = chosen[edge];
+  return { edge, size: share === null ? usual : clampDock(share * across, range), range };
+}
+
+function fixedPlacement(edge: SheetEdge, size: number): SheetPlacement {
+  return { edge, size, range: { least: size, usual: size, most: size } };
+}
+
+/** `Settings.panelSize` as saved. A panel dragged up tall before it could be dragged to any height (`tallPanel`) stays as tall as it goes. */
+export function parsePanelSize(raw: Record<string, unknown>): PanelSize {
+  const share = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 1 ? v : null);
+  const saved = raw.panelSize && typeof raw.panelSize === 'object' ? (raw.panelSize as Record<string, unknown>) : null;
+  if (!saved) return { bottom: raw.tallPanel === true ? 1 : null, right: null };
+  return { bottom: share(saved.bottom), right: share(saved.right) };
+}
+
+/** The share of the pane a panel's handle left it at, for `Settings.panelSize`. */
+export function panelShare(size: number, pane: { width: number; height: number }, edge: SheetEdge): number | null {
+  const across = edge === 'right' ? pane.width : pane.height;
+  return across > 0 ? size / across : null;
 }
