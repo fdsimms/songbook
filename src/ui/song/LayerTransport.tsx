@@ -42,12 +42,13 @@ export function stepPlayheadBy(transport: Transport, song: Song, direction: 1 | 
  * The buttons that move the playhead a bar or a beat (`stepPlayheadBy`), for the toolbar above the timeline on
  * Layers and a roomy window's status bar. Nothing without a tempo or while `canStepPlayhead` is false.
  */
-export function PlayheadSteps({ song, transport }: { song: Song; transport: Transport }) {
+export function PlayheadSteps({ song, transport, tight }: { song: Song; transport: Transport; /** Narrower buttons, for the phone's one-row toolbar. */ tight?: boolean }) {
   if (!song.bpm || !canStepPlayhead(transport)) return null;
   const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => stepPlayheadBy(transport, song, direction, unit);
   return (
     <Stepper
       compact
+      tight={tight}
       buttons={[
         { title: '«', label: 'Playhead back a bar', onPress: () => stepBy(-1, 'bar') },
         { title: '‹', label: 'Playhead back a beat', onPress: () => stepBy(-1, 'beat') },
@@ -132,7 +133,8 @@ export function LayerTransport({
   const mixLevel = running && !recording ? mix : null;
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(bottom, space.sm), gap: space.xs }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+      {/* `space.sm` between the buttons, and a clock that shrinks to fit, so the time stays on one line on a 375-point phone with A/B beside it. */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         {recording ? (
           <IconButton
             icon={transport.marksMade > 0 ? 'flag.fill' : 'flag'}
@@ -152,7 +154,7 @@ export function LayerTransport({
           />
         )}
         <View style={{ flex: 1 }}>
-          <Text style={{ color: recording ? c.record : c.ink, fontSize: 22, fontWeight: weight.semibold, ...tabular }}>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: recording ? c.record : c.ink, fontSize: 22, fontWeight: weight.semibold, ...tabular }}>
             {counting ? 'Count-in' : formatTenths(Math.max(0, position))}
           </Text>
           {/* A fixed height, so the bar doesn't change size when this line comes and goes with play and stop. */}
