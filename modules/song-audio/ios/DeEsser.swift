@@ -209,48 +209,42 @@ enum OwnUnits {
   }
 }
 
-/// Where a unit of the app's own pulls its input. AVAudioEngine refuses a pull into buffers the unit
-/// supplies (every render failed with -50, paramErr, so a track with one of these units was silent), and
-/// accepts one whose data pointers are left empty for it to fill: modules/song-audio/check runs each unit
-/// in an engine and fails on silence. The unit's own buffer is only tried when that pull fails, for a
-/// host that wants the memory given. Everything is made when the unit is allocated, so the render thread
-/// never allocates.
+/// The buffer a unit of the app's own pulls its input into, made when the unit is allocated so the render
+/// thread never allocates.
+///
+/// Each render sets the buffer's `frameLength` and reads `mutableAudioBufferList` once. Reading that
+/// property resets the list to the buffer's own data and to its `frameLength`, which was 0: a second read
+/// after the sizes were set handed AVAudioEngine a list of empty buffers, it refused every pull with -50
+/// (paramErr), and a track with one of these units, or the song with Hear in mono, was silent.
+/// modules/song-audio/check runs each unit in an engine and fails on silence.
 final class PulledInput {
   private var buffer: AVAudioPCMBuffer?
-  private var own: [UnsafeMutableRawPointer?] = []
   private var capacity: AUAudioFrameCount = 0
 
   func allocate(format: AVAudioFormat, frames: AUAudioFrameCount) {
     buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)
     capacity = frames
-    own = buffer.map { b in UnsafeMutableAudioBufferListPointer(b.mutableAudioBufferList).map { $0.mData } } ?? []
   }
 
   func release() {
     buffer = nil
-    own = []
     capacity = 0
   }
 
   /// Why the last render failed, for modules/song-audio/check: 1 no input connected, 2 not allocated or
   /// too many frames, else the status pulling the input gave. 0 once one succeeds.
   private(set) var failure: Int32 = 0
-  /// What the first pull of the last render gave (the one the engine fills), for the same check.
-  private(set) var firstPull: Int32 = 0
 
-  /// One render of a unit of the app's own: pulls the input, points the output at it when the host gives
-  /// no buffers of its own, and calls `process` with both.
+  /// One render of a unit of the app's own: pulls the input into this buffer, points the output at it
+  /// when the host gives no buffers of its own, and calls `process` with both.
   func render(frames: AUAudioFrameCount, timestamp: UnsafePointer<AudioTimeStamp>, output: UnsafeMutablePointer<AudioBufferList>, pullInput: AURenderPullInputBlock?, process: (UnsafeMutableAudioBufferListPointer, UnsafeMutableAudioBufferListPointer) -> Void) -> AUAudioUnitStatus {
     guard let pull = pullInput else { failure = 1; return kAudioUnitErr_NoConnection }
-    guard let input = prepare(frames: frames, own: false) else { failure = 2; return kAudioUnitErr_TooManyFramesToProcess }
+    guard let buffer = buffer, frames <= capacity else { failure = 2; return kAudioUnitErr_TooManyFramesToProcess }
+    buffer.frameLength = frames
+    // Read once: each read resets the list (see above), and the host may point it at other data.
+    let input = buffer.mutableAudioBufferList
     var flags = AudioUnitRenderActionFlags()
-    var status = pull(&flags, timestamp, frames, 0, input)
-    firstPull = status
-    if status != noErr {
-      flags = AudioUnitRenderActionFlags()
-      _ = prepare(frames: frames, own: true)
-      status = pull(&flags, timestamp, frames, 0, input)
-    }
+    let status = pull(&flags, timestamp, frames, 0, input)
     if status != noErr { failure = status; return status }
     let from = UnsafeMutableAudioBufferListPointer(input)
     let to = UnsafeMutableAudioBufferListPointer(output)
@@ -262,17 +256,6 @@ final class PulledInput {
     process(from, to)
     failure = 0
     return noErr
-  }
-
-  /// The buffer list to pull into, its data pointers empty for the host to fill, or this buffer's own.
-  private func prepare(frames: AUAudioFrameCount, own useOwn: Bool) -> UnsafeMutablePointer<AudioBufferList>? {
-    guard let buffer = buffer, frames <= capacity else { return nil }
-    let list = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
-    for i in 0..<list.count {
-      list[i].mData = useOwn && i < own.count ? own[i] : nil
-      list[i].mDataByteSize = frames * UInt32(MemoryLayout<Float>.size)
-    }
-    return buffer.mutableAudioBufferList
   }
 }
 
