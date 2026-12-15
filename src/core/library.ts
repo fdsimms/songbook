@@ -26,7 +26,9 @@ import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types'
  *     <songs>/<id>/audio/<take>.m4a  one file per take
  *     <songs>/<id>/lyrics/<day>.json  the lyrics as they were before that day's first edit (src/core/lyricsHistory.ts)
  *     <songs>/<id>/deleted/<take>.m4a  a deleted take's file, until it's put back or 30 days pass
- *     <songs>/<id>/drums/<key>.m4a  what a Drums track made from its beats (src/core/drums.ts)
+ *     <songs>/<id>/drums/<key>.m4a  what a Drums track made from its beats (src/core/drums.ts),
+ *                                   and a note track from its notes. Still named for the first: files
+ *                                   already here and on the other device are in it, and renaming it would orphan them
  *     <songs>/<id>/tuned/<key>.m4a  a take tuned by a track's pitch correction (src/core/tune.ts)
  *     <songs>/<id>/plugins/<id>-<time>.aupreset  a track's plugin's settings (src/core/plugins.ts)
  *     <songs>/Recently Deleted/<id>/  a deleted song, until it is emptied
@@ -405,12 +407,12 @@ export class Library {
    * Where drums made from `key` already are (`drumFile`, either extension `writeSamples` writes), or
    * null when they haven't been made on this device or the other: the same beats make the same file.
    */
-  async findDrums(songId: string, key: string): Promise<string | null> {
+  async findMadeTake(songId: string, key: string): Promise<string | null> {
     return this.findMade(songId, (ext) => drumFile(key, ext));
   }
 
   /** Moves drums the engine wrote to `tempPath` into the song as `drumFile(key)`, over any copy already there; returns that file. */
-  async importDrums(songId: string, tempPath: string, key: string): Promise<string> {
+  async importMadeTake(songId: string, tempPath: string, key: string): Promise<string> {
     return this.importMade(songId, tempPath, (ext) => drumFile(key, ext));
   }
 
@@ -418,7 +420,7 @@ export class Library {
    * Removes drums no take lists: made from beats since changed. Only when a song is opened, so undo,
    * which can bring an older beat back while it's open, finds its file still there.
    */
-  async cleanDrums(song: Song): Promise<void> {
+  async cleanMadeTakes(song: Song): Promise<void> {
     const known = new Set([...song.takes, ...(song.deletedTakes ?? []).map((d) => d.take)].map((t) => t.file));
     await this.cleanMade(song.id, 'drums', known);
   }
@@ -433,7 +435,7 @@ export class Library {
     return this.importMade(songId, tempPath, (ext) => tunedFile(key, ext));
   }
 
-  /** Removes tuned takes no track lists: made with settings since changed. Only when a song is opened, as `cleanDrums`. */
+  /** Removes tuned takes no track lists: made with settings since changed. Only when a song is opened, as `cleanMadeTakes`. */
   async cleanTuned(song: Song): Promise<void> {
     await this.cleanMade(song.id, 'tuned', new Set(song.tracks.flatMap((t) => Object.values(t.tuned ?? {}).map((x) => x.file))));
   }
@@ -448,7 +450,7 @@ export class Library {
     return this.importMade(songId, tempPath, (ext) => cleanedFile(key, ext));
   }
 
-  /** Removes cleaned takes no track lists: made with settings since changed. Only when a song is opened, as `cleanDrums`. */
+  /** Removes cleaned takes no track lists: made with settings since changed. Only when a song is opened, as `cleanMadeTakes`. */
   async clearOldCleaned(song: Song): Promise<void> {
     await this.cleanMade(song.id, 'cleaned', new Set(song.tracks.flatMap((t) => Object.values(t.cleaned ?? {}).map((x) => x.file))));
   }
@@ -460,7 +462,7 @@ export class Library {
     return file;
   }
 
-  /** Removes plugin settings no track uses: since changed, or the plugin removed. Only when a song is opened, as `cleanDrums`. */
+  /** Removes plugin settings no track uses: since changed, or the plugin removed. Only when a song is opened, as `cleanMadeTakes`. */
   async cleanPluginStates(song: Song): Promise<void> {
     // Settings a mix version still holds are kept too, for switching back to it.
     await this.cleanMade(song.id, 'plugins', pluginStateFiles([...song.tracks, ...versionTrackMixes(song)]));

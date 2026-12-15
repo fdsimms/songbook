@@ -619,7 +619,7 @@ export function cleanWork(song: Pick<Song, 'takes'>, track: Track): { take: Take
   const ids = [...new Set(track.clips.map((c) => c.takeId))];
   return ids.flatMap((id) => {
     const take = song.takes.find((t) => t.id === id);
-    return take && !take.drums ? [{ take, key: cleanKey(take, track.clean!) }] : [];
+    return take && !take.made ? [{ take, key: cleanKey(take, track.clean!) }] : [];
   });
 }
 
