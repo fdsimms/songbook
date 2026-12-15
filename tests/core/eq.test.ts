@@ -86,7 +86,7 @@ describe('eqResponse', () => {
 });
 
 describe('editing bands', () => {
-  it('adds a flat bell, up to six', () => {
+  it('adds a flat bell, up to the most', () => {
     const added = withBandAdded(DEFAULT_EQ);
     expect(added.bands).toHaveLength(4);
     expect(added.bands[3]).toEqual({ kind: 'bell', at: 1000, db: 0, width: 1 });

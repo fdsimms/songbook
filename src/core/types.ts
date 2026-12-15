@@ -297,7 +297,7 @@ export interface EqBand {
   width: number;
 }
 
-/** A track's or the whole mix's EQ: up to six bands, and `lowCut`, which takes out rumble and handling noise. */
+/** A track's or the whole mix's EQ: up to eight bands, and `lowCut`, which takes out rumble and handling noise. */
 export interface Eq {
   on: boolean;
   lowCut: boolean;
