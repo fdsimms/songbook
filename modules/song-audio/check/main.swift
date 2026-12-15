@@ -1,0 +1,163 @@
+import AVFoundation
+
+// Runs the app's own Audio Units (DeEsser.swift, Width.swift, Saturation.swift, Modulation.swift) in a
+// real AVAudioEngine on a Mac and fails when one turned on, or wired in and off, passes no sound.
+// Nothing else runs the Swift, so this is the one check that the units play at all.
+// Built and run by run.sh, on the iOS workflow's Mac.
+
+/// The one part of Plugins.swift the units use (that file needs ExpoModulesCore).
+enum PluginHost {
+  static func code(_ text: String) -> OSType {
+    var value: OSType = 0
+    for byte in Array(text.utf8).prefix(4) { value = (value << 8) | OSType(byte) }
+    return value
+  }
+}
+
+func rms(_ buffer: AVAudioPCMBuffer) -> Double {
+  guard let data = buffer.floatChannelData, buffer.frameLength > 0 else { return 0 }
+  var sum = 0.0
+  var count = 0
+  for ch in 0..<Int(buffer.format.channelCount) {
+    for n in 0..<Int(buffer.frameLength) {
+      let x = Double(data[ch][n])
+      if x.isNaN { return .nan }
+      sum += x * x
+      count += 1
+    }
+  }
+  return (sum / Double(max(1, count))).squareRoot()
+}
+
+/// A 440 Hz tone, a little wider on the left so width has sides to work on.
+func tone(_ format: AVAudioFormat) -> AVAudioSourceNode {
+  var phase = 0.0
+  let step = 2 * Double.pi * 440 / format.sampleRate
+  return AVAudioSourceNode(format: format) { _, _, frames, list in
+    let buffers = UnsafeMutableAudioBufferListPointer(list)
+    for n in 0..<Int(frames) {
+      let s = sin(phase)
+      phase += step
+      for (ch, b) in buffers.enumerated() {
+        b.mData?.assumingMemoryBound(to: Float.self)[n] = Float(s * (ch == 0 ? 0.3 : 0.2))
+      }
+    }
+    return noErr
+  }
+}
+
+/// Makes the units the way the app does: `OwnUnits.prepare` off the main queue, then `make` on it.
+func prepared(tracks: Int) -> Double {
+  var done = false
+  let start = Date()
+  OwnUnits.prepare(tracks: tracks) { done = true }
+  while !done && Date().timeIntervalSince(start) < 60 {
+    RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
+  }
+  return Date().timeIntervalSince(start)
+}
+
+struct Case {
+  let name: String
+  let make: () -> AVAudioUnit
+  let set: (AVAudioUnit, Bool) -> Void
+}
+
+let cases: [Case] = [
+  Case(name: "de-esser", make: { DeEsserUnit.make() }, set: { node, on in
+    let tree = node.auAudioUnit.parameterTree
+    func put(_ p: DeEsserUnit.Param, _ v: AUValue) { tree?.parameter(withAddress: p.rawValue)?.value = v }
+    put(.frequency, 6000); put(.threshold, -10.5); put(.range, 6.5); put(.ratio, 4); put(.attack, 0.001); put(.release, 0.06)
+    put(.on, on ? 1 : 0)
+  }),
+  Case(name: "width", make: { WidthUnit.make() }, set: { WidthUnit.set($0, on: $1, sides: 1.5) }),
+  Case(name: "mono", make: { WidthUnit.make() }, set: { WidthUnit.set($0, on: $1, sides: 0) }),
+  Case(name: "saturation", make: { SaturationUnit.make() }, set: { SaturationUnit.set($0, on: $1, drive: 3.6) }),
+  Case(name: "chorus", make: { ModulationUnit.make(.chorus) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 2, option: false) }),
+  Case(name: "doubler", make: { ModulationUnit.make(.doubler) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 0, option: true) }),
+  Case(name: "tremolo", make: { ModulationUnit.make(.tremolo) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 0.5, option: false) }),
+  Case(name: "phaser", make: { ModulationUnit.make(.phaser) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 2, option: false) }),
+]
+
+/// tone -> mixer -> unit -> main mixer, rendered offline for a second. Returns the output's RMS, or a failure.
+func render(_ unit: AVAudioUnit, rate: Double, setUp: (AVAudioUnit) -> Void) -> Result<Double, Error> {
+  let engine = AVAudioEngine()
+  let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+  do {
+    try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+    let source = tone(format)
+    let input = AVAudioMixerNode()
+    engine.attach(source)
+    engine.attach(input)
+    engine.attach(unit)
+    engine.connect(source, to: input, format: format)
+    engine.connect(input, to: unit, format: format)
+    engine.connect(unit, to: engine.mainMixerNode, format: format)
+    setUp(unit)
+    try engine.start()
+    let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: engine.manualRenderingMaximumFrameCount)!
+    var total = 0.0
+    var blocks = 0
+    var rendered = 0
+    while rendered < Int(rate) {
+      let status = try engine.renderOffline(AVAudioFrameCount(min(4096, Int(rate) - rendered)), to: buffer)
+      guard status == .success else { throw NSError(domain: "render", code: status.rawValue) }
+      rendered += Int(buffer.frameLength)
+      let r = rms(buffer)
+      if r.isNaN { return .success(.nan) }
+      total += r
+      blocks += 1
+    }
+    engine.stop()
+    engine.detach(unit)
+    return .success(total / Double(max(1, blocks)))
+  } catch {
+    return .failure(error)
+  }
+}
+
+var failed = false
+let made = prepared(tracks: 2)
+print(String(format: "OwnUnits.prepare for two tracks took %.2f s", made))
+
+for rate in [48000.0, 44100.0] {
+  for c in cases {
+    for on in [true, false] {
+      for how in ["app", "sync"] {
+        let unit: AVAudioUnit
+        if how == "app" {
+          _ = prepared(tracks: 1)
+          unit = c.make()
+        } else {
+          _ = DeEsserUnit.registered; _ = WidthUnit.registered; _ = SaturationUnit.registered; _ = ModulationUnit.registered
+          let d: AudioComponentDescription
+          switch c.name {
+          case "de-esser": d = DeEsserUnit.componentDescription
+          case "width", "mono": d = WidthUnit.componentDescription
+          case "saturation": d = SaturationUnit.componentDescription
+          default: d = ModulationUnit.componentDescription
+          }
+          unit = AVAudioUnitEffect(audioComponentDescription: d)
+          if d.componentSubType == ModulationUnit.componentDescription.componentSubType {
+            let kind: ModulationUnit.Kind = ["chorus": .chorus, "doubler": .doubler, "tremolo": .tremolo, "phaser": .phaser][c.name]!
+            unit.auAudioUnit.parameterTree?.parameter(withAddress: ModulationUnit.Param.kind.rawValue)?.value = AUValue(kind.rawValue)
+          }
+        }
+        let own = unit.auAudioUnit is DeEsserUnit || unit.auAudioUnit is WidthUnit || unit.auAudioUnit is SaturationUnit || unit.auAudioUnit is ModulationUnit
+        let result = render(unit, rate: rate) { c.set($0, on) }
+        let label = "\(Int(rate)) \(c.name) \(on ? "on " : "off") made \(how) (\(own ? "own class" : String(describing: type(of: unit.auAudioUnit))))"
+        switch result {
+        case .success(let level):
+          let heard = level.isFinite && level > 0.01
+          print("\(heard ? "ok  " : "FAIL") \(label): level \(String(format: "%.4f", level))")
+          if !heard && how == "app" { failed = true }
+        case .failure(let error):
+          print("FAIL \(label): \(error)")
+          if how == "app" { failed = true }
+        }
+      }
+    }
+  }
+}
+
+exit(failed ? 1 : 0)
