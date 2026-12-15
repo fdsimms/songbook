@@ -23,6 +23,7 @@ import {
   renderDrums,
   rowOf,
   starterOf,
+  stepGroups,
   stepsPerBar,
   withFill,
   withoutUnusedDrums,
@@ -55,10 +56,32 @@ function withRecording(s: Song, length: number): Song {
   return addTrack(addTake(s, t, NOW), track, NOW);
 }
 
+describe('stepGroups', () => {
+  it('is a group a beat in 4/4 and 3/4', () => {
+    expect(stepGroups({ beatsPerBar: 4 })).toEqual([4, 4, 4, 4]);
+    expect(stepGroups({ beatsPerBar: 3 })).toEqual([4, 4, 4]);
+  });
+  it('follows the song groups in eighths', () => {
+    expect(stepGroups({ beatsPerBar: 6 })).toEqual([6, 6]);
+    expect(stepGroups({ beatsPerBar: 7, beatUnit: 8 })).toEqual([4, 4, 6]);
+    expect(stepGroups({ beatsPerBar: 7, beatUnit: 8, grouping: [3, 2, 2] })).toEqual([6, 4, 4]);
+  });
+  it('adds up to the steps in a bar', () => {
+    for (const song of [{ beatsPerBar: 5, beatUnit: 4 }, { beatsPerBar: 12, beatUnit: 8 }, { beatsPerBar: 5, beatUnit: 16 }, { beatsPerBar: 2, beatUnit: 2 }]) {
+      expect(stepGroups(song).reduce((a, b) => a + b, 0)).toBe(stepsPerBar(song));
+    }
+  });
+});
+
 describe('steps', () => {
-  it('has four steps a beat', () => {
-    expect(stepsPerBar(4)).toBe(16);
-    expect(stepsPerBar(3)).toBe(12);
+  it('has a step for each sixteenth note in a bar', () => {
+    expect(stepsPerBar({ beatsPerBar: 4 })).toBe(16);
+    expect(stepsPerBar({ beatsPerBar: 3 })).toBe(12);
+    // A song from before the bottom number was 6/8 at 6 beats: twelve sixteenths, not twenty-four.
+    expect(stepsPerBar({ beatsPerBar: 6 })).toBe(12);
+    expect(stepsPerBar({ beatsPerBar: 7, beatUnit: 8 })).toBe(14);
+    expect(stepsPerBar({ beatsPerBar: 2, beatUnit: 2 })).toBe(16);
+    expect(stepsPerBar({ beatsPerBar: 5, beatUnit: 16 })).toBe(5);
   });
 
   it('cycles a step through a hit, a louder hit and off', () => {

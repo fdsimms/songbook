@@ -10,6 +10,7 @@ import { chosenPass, loopClicks, loopLength, loopSegments, loopTime, passName, s
 import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
 import { carriesOn, placeOf, playbackOver, type Playing } from '../core/nowPlaying';
 import { startGate } from '../core/starting';
+import { groupsOf } from '../core/timeSignature';
 import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
 import { drumsRunOn } from '../core/drums';
 import { PUNCH_TAIL, prerollStart, punchSegments, punchedClip, type PunchRange } from '../core/punch';
@@ -538,7 +539,7 @@ export function useTransport(args: {
       playing.current = { kind: 'click', until: PRACTICE_MINUTES * 60 };
       await engine.setClickVolume(set.clickVolume);
       await speedFor('click');
-      await engine.play(0, practiceClicks(bpm, s.beatsPerBar, PRACTICE_MINUTES), []);
+      await engine.play(0, practiceClicks(bpm, s.beatsPerBar, groupsOf(s), PRACTICE_MINUTES), []);
       if (gone()) return void (await halt());
       setClicking(true);
       setMode('playing');
@@ -588,7 +589,7 @@ export function useTransport(args: {
         await load(schedule, sound.mix, sound.songReverb, sound.wholeMix);
         if (gone()) return;
         if (loop && loopLength(loop) > 0) {
-          const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: set.countInBars, metronome: set.metronome });
+          const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), loop, countInBars: set.countInBars, metronome: set.metronome });
           target.current = { kind: 'loop', trackId, section: loop };
           playing.current = { kind: 'song', loop };
           pendingMarks.current = [];
@@ -610,6 +611,7 @@ export function useTransport(args: {
         const { startAt, clicks } = clicksFor({
           bpm: s.bpm,
           beatsPerBar: s.beatsPerBar,
+          groups: groupsOf(s),
           from,
           // Clicks for up to ten minutes past the end; a take longer than that goes on without them.
           until: Math.max(songLength(s), from) + 600,
@@ -654,7 +656,7 @@ export function useTransport(args: {
         if (gone()) return;
         const from = prerollStart(range, s.bpm, s.beatsPerBar);
         // The run-up before the stretch stands in for a count-in.
-        const { startAt, clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, from, until: range.end + PUNCH_TAIL + 1, countInBars: 0, metronome: set.metronome });
+        const { startAt, clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), from, until: range.end + PUNCH_TAIL + 1, countInBars: 0, metronome: set.metronome });
         target.current = { kind: 'punch', trackId, range };
         playing.current = { kind: 'song', loop: null };
         pendingMarks.current = [];

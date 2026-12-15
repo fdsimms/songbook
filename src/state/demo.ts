@@ -213,7 +213,8 @@ function withDemoDrums(song: Song, now: Date): Song {
 /** An older idea, so the song list has an Idea in it. */
 export function demoIdea(now: Date): Song {
   const then = new Date(now.getTime() - 42 * 24 * 60 * 60 * 1000);
-  return { ...newSong('Late Train', then), status: 'idea', lyrics: 'The [Am]late train knows my name' };
+  // In 7/8 grouped 2+3+2, so the web preview shows the time signature and its grouping.
+  return { ...newSong('Late Train', then), status: 'idea', bpm: 168, beatsPerBar: 7, beatUnit: 8, grouping: [2, 3, 2], lyrics: 'The [Am]late train knows my name' };
 }
 
 /**

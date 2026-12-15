@@ -1,11 +1,12 @@
 import { newId } from './id';
+import { beatUnitOf, groupsOf } from './timeSignature';
 import { PUNCH_FADE } from './punch';
 import { OUTPUT_RATE, seeded } from './synth';
 import type { DrumBeat, Drums, DrumSound, DrumSteps, Song, Take, Track } from './types';
 
 /**
  * Drum beats. A Drums track holds a beat for each section of the song (and one for the bars outside
- * every section), each a grid of steps, four to a beat. Its sound is made here, in TypeScript, as a
+ * every section), each a grid of steps, one to a sixteenth note. Its sound is made here, in TypeScript, as a
  * drum machine does it: a kick from a falling sine, a snare and claps from noise, and so on. The whole
  * track is made into one take (`renderDrums`), which the engine writes as it writes a synth version
  * (`writeSamples`) and plays like any other clip, so it mixes, shares and merges like a recording.
@@ -70,9 +71,20 @@ export const STARTER_BEATS: readonly { name: string; steps: DrumSteps; swing: nu
 /** The fill a section's last bar starts with when one is turned on: the toms and snare rolling into the next bar. */
 export const STARTER_FILL: DrumSteps = stepsOf({ kick: [-0, 8], snare: [4, 10, 11, -12, 13, -14, -15], tom: [6, 7, 8, 9], hat: [0, 2] });
 
-/** Steps in a bar: four to a beat. */
-export function stepsPerBar(beatsPerBar: number): number {
-  return Math.max(1, beatsPerBar) * 4;
+/** Steps in a bar. A step is a sixteenth note, so a bar of 4/4 is 16 and a bar of 6/8 is 12 (a beat is as many steps as sixteenths fit in its note). */
+export function stepsPerBar(song: Pick<Song, 'beatsPerBar' | 'beatUnit'>): number {
+  return Math.max(1, Math.round((Math.max(1, song.beatsPerBar) * 16) / beatUnitOf(song)));
+}
+
+/**
+ * How the steps of a bar group for the grid: a group is a beat, or a run of beats when the song
+ * groups them (the two threes of 6/8, the 2+2+3 of 7/8). With a quarter or longer note for a beat
+ * every beat is a group, as in 4/4. The sizes add up to `stepsPerBar`.
+ */
+export function stepGroups(song: Pick<Song, 'beatsPerBar' | 'beatUnit' | 'grouping'>): number[] {
+  const perBeat = 16 / beatUnitOf(song);
+  const beats = beatUnitOf(song) >= 8 ? groupsOf(song) : Array(Math.max(1, song.beatsPerBar)).fill(1);
+  return beats.map((b) => Math.max(1, Math.round(b * perBeat)));
 }
 
 /** A sound's row `n` steps long: cut short, or filled out with rests, for a bar of another length. */
@@ -121,18 +133,18 @@ export function swingLabel(swing: number): string {
 }
 
 /** The beat a new Drums track starts with, for every bar. */
-export function firstBeat(beatsPerBar: number): DrumBeat {
+export function firstBeat(song: Pick<Song, 'beatsPerBar' | 'beatUnit'>): DrumBeat {
   const rock = STARTER_BEATS[0];
-  return { steps: tidySteps(rock.steps, stepsPerBar(beatsPerBar)), swing: rock.swing };
+  return { steps: tidySteps(rock.steps, stepsPerBar(song)), swing: rock.swing };
 }
 
 /** A new Drums track, playing the first starter beat everywhere. Made into sound once it's added. */
-export function newDrumTrack(song: Pick<Song, 'beatsPerBar'>, now: Date): Track {
-  return { id: newId(now), name: 'Drums', volume: 0.8, pan: 0, muted: false, solo: false, clips: [], drums: { beats: { [OTHER_BARS]: firstBeat(song.beatsPerBar) } } };
+export function newDrumTrack(song: Pick<Song, 'beatsPerBar' | 'beatUnit'>, now: Date): Track {
+  return { id: newId(now), name: 'Drums', volume: 0.8, pan: 0, muted: false, solo: false, clips: [], drums: { beats: { [OTHER_BARS]: firstBeat(song) } } };
 }
 
 /** Why drums can't be made for the song, or null when they can. */
-export function drumsRefusal(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'tracks' | 'sections'>): string | null {
+export function drumsRefusal(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections'>): string | null {
   if (!song.bpm) return 'Drums need a tempo. Set one in Song details.';
   if (drumBars(song).length * barSeconds(song) > MAX_DRUM_SECONDS) return `Drums go up to ${MAX_DRUM_SECONDS / 60} minutes. This song is longer.`;
   return null;
@@ -161,7 +173,7 @@ export interface DrumBar {
  * count, or they would keep themselves long. A bar plays the beat of the section it starts in; where
  * sections overlap, the one that started later.
  */
-export function drumBars(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'tracks' | 'sections'>): DrumBar[] {
+export function drumBars(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections'>): DrumBar[] {
   const bar = barSeconds(song);
   if (bar <= 0) return [];
   let end = 0;
@@ -190,8 +202,8 @@ export interface DrumHit {
 }
 
 /** Every hit a Drums track plays, in time order. */
-export function drumHits(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'tracks' | 'sections'>, drums: Drums): DrumHit[] {
-  const n = stepsPerBar(song.beatsPerBar);
+export function drumHits(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections'>, drums: Drums): DrumHit[] {
+  const n = stepsPerBar(song);
   const step = barSeconds(song) / n;
   const hits: DrumHit[] = [];
   for (const bar of drumBars(song)) {
@@ -224,7 +236,7 @@ export interface DrumPlan {
 }
 
 /** The plan for `track`'s drums, or null when the track has none or they can't be made (`drumsRefusal`). */
-export function drumPlan(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'tracks' | 'sections'>, track: Track): DrumPlan | null {
+export function drumPlan(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections'>, track: Track): DrumPlan | null {
   if (!track.drums || drumsRefusal(song)) return null;
   const bar = barSeconds(song);
   const end = drumBars(song).length * bar;
@@ -237,8 +249,8 @@ export function drumPlan(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'tracks' | 'se
 }
 
 /** The run-on's hits: `bars` bars of the other bars' beat, no fill, from `at` seconds into the file. */
-function runOnHits(song: Pick<Song, 'bpm' | 'beatsPerBar'>, drums: Drums, bars: number, at: number): DrumHit[] {
-  const n = stepsPerBar(song.beatsPerBar);
+function runOnHits(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, drums: Drums, bars: number, at: number): DrumHit[] {
+  const n = stepsPerBar(song);
   const bar = barSeconds(song);
   const step = bar / n;
   const beat = beatFor(drums, OTHER_BARS);
@@ -345,7 +357,7 @@ export function withoutUnusedDrums(song: Song): Song {
 
 /** Changes one beat of a Drums track: `fn` is given the beat the stretch plays now (its own or the other bars'), and its answer becomes the stretch's own. */
 export function editBeat(song: Song, trackId: string, key: string, fn: (beat: DrumBeat) => DrumBeat, now: Date): Song {
-  const n = stepsPerBar(song.beatsPerBar);
+  const n = stepsPerBar(song);
   let changed = false;
   const tracks = song.tracks.map((t) => {
     if (t.id !== trackId || !t.drums) return t;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { defaultGrouping } from '../../src/core/timeSignature';
 import {
   pinchedPps,
   scrollToKeep,
@@ -216,7 +217,7 @@ describe('a clip\'s own volume', () => {
 
 describe('clicksFor', () => {
   it('counts in back from where recording starts, accenting each bar', () => {
-    const { startAt, clicks } = clicksFor({ bpm: 120, beatsPerBar: 4, from: 4, until: 5, countInBars: 1, metronome: false });
+    const { startAt, clicks } = clicksFor({ bpm: 120, beatsPerBar: 4, groups: defaultGrouping(4, 4), from: 4, until: 5, countInBars: 1, metronome: false });
     expect(startAt).toBe(2);
     expect(clicks).toEqual([
       { time: 2, accent: true },
@@ -227,7 +228,7 @@ describe('clicksFor', () => {
   });
 
   it('follows the song bar grid once playing', () => {
-    const { clicks } = clicksFor({ bpm: 60, beatsPerBar: 3, from: 2.5, until: 6, countInBars: 0, metronome: true });
+    const { clicks } = clicksFor({ bpm: 60, beatsPerBar: 3, groups: defaultGrouping(3, 4), from: 2.5, until: 6, countInBars: 0, metronome: true });
     expect(clicks).toEqual([
       { time: 3, accent: true },
       { time: 4, accent: false },
@@ -237,13 +238,13 @@ describe('clicksFor', () => {
   });
 
   it('clicks on from when it is a beat', () => {
-    const { clicks } = clicksFor({ bpm: 90, beatsPerBar: 4, from: 4 * (60 / 90), until: 3, countInBars: 0, metronome: true });
+    const { clicks } = clicksFor({ bpm: 90, beatsPerBar: 4, groups: defaultGrouping(4, 4), from: 4 * (60 / 90), until: 3, countInBars: 0, metronome: true });
     expect(clicks[0].time).toBeCloseTo(4 * (60 / 90));
     expect(clicks[0].accent).toBe(true);
   });
 
   it('is silent without a tempo', () => {
-    expect(clicksFor({ bpm: null, beatsPerBar: 4, from: 3, until: 10, countInBars: 2, metronome: true })).toEqual({ startAt: 3, clicks: [] });
+    expect(clicksFor({ bpm: null, beatsPerBar: 4, groups: defaultGrouping(4, 4), from: 3, until: 10, countInBars: 2, metronome: true })).toEqual({ startAt: 3, clicks: [] });
   });
 });
 
@@ -333,7 +334,7 @@ describe('tapTempo', () => {
 
 describe('practiceClicks', () => {
   it('clicks every beat from the top, the first of each bar accented', () => {
-    const clicks = practiceClicks(120, 3, 0.05);
+    const clicks = practiceClicks(120, 3, defaultGrouping(3, 4), 0.05);
     expect(clicks.slice(0, 4)).toEqual([
       { time: 0, accent: true },
       { time: 0.5, accent: false },
@@ -341,7 +342,7 @@ describe('practiceClicks', () => {
       { time: 1.5, accent: true },
     ]);
     expect(clicks).toHaveLength(7);
-    expect(practiceClicks(null, 4)).toEqual([]);
+    expect(practiceClicks(null, 4, defaultGrouping(4, 4))).toEqual([]);
   });
 });
 
@@ -349,7 +350,7 @@ describe('practiceClicks', () => {
 describe('the count-in on the beat grid', () => {
   // 120 BPM: a beat is 0.5 s.
   it('counts in to the next beat when recording starts between beats', () => {
-    const { startAt, clicks } = clicksFor({ bpm: 120, beatsPerBar: 4, from: 10.2, until: 11, countInBars: 1, metronome: true });
+    const { startAt, clicks } = clicksFor({ bpm: 120, beatsPerBar: 4, groups: defaultGrouping(4, 4), from: 10.2, until: 11, countInBars: 1, metronome: true });
     expect(clicks.slice(0, 4).map((c) => c.time)).toEqual([8.5, 9, 9.5, 10]);
     // The next click is the metronome's, one beat after the last count-in click.
     expect(clicks[4].time).toBeCloseTo(10.5);
@@ -358,7 +359,7 @@ describe('the count-in on the beat grid', () => {
 
   it('accents where the song has its bars', () => {
     // From the 2nd beat of bar 6 (10.5 s): of the four clicks before it, only 10 s starts a bar.
-    const { clicks } = clicksFor({ bpm: 120, beatsPerBar: 4, from: 10.5, until: 10.5, countInBars: 1, metronome: false });
+    const { clicks } = clicksFor({ bpm: 120, beatsPerBar: 4, groups: defaultGrouping(4, 4), from: 10.5, until: 10.5, countInBars: 1, metronome: false });
     expect(clicks).toEqual([
       { time: 8.5, accent: false },
       { time: 9, accent: false },
@@ -368,13 +369,13 @@ describe('the count-in on the beat grid', () => {
   });
 
   it('is unchanged from the start of a bar, and starts at `from` with no count-in', () => {
-    expect(clicksFor({ bpm: 120, beatsPerBar: 4, from: 0, until: 0, countInBars: 1, metronome: false }).clicks).toEqual([
+    expect(clicksFor({ bpm: 120, beatsPerBar: 4, groups: defaultGrouping(4, 4), from: 0, until: 0, countInBars: 1, metronome: false }).clicks).toEqual([
       { time: -2, accent: true },
       { time: -1.5, accent: false },
       { time: -1, accent: false },
       { time: -0.5, accent: false },
     ]);
-    expect(clicksFor({ bpm: 120, beatsPerBar: 4, from: 10.2, until: 11, countInBars: 0, metronome: false }).startAt).toBe(10.2);
+    expect(clicksFor({ bpm: 120, beatsPerBar: 4, groups: defaultGrouping(4, 4), from: 10.2, until: 11, countInBars: 0, metronome: false }).startAt).toBe(10.2);
   });
 });
 

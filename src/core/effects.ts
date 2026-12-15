@@ -230,14 +230,14 @@ export function echoTime(beats: number, bpm: number | null): number {
 }
 
 /**
- * What an echo time is called: the note with a tempo ("Dotted 1/8"), else its seconds ("0.38 s"). In 6
- * beats a bar the beat the metronome clicks is an eighth note (6/8), so every note is half as long.
+ * What an echo time is called: the note with a tempo ("Dotted 1/8"), else its seconds ("0.38 s"). A
+ * beat is the song's `unit` note (the bottom of the time signature: an eighth in 6/8), so in 6/8 every
+ * note is half as long as it is in 4/4.
  */
-export function echoTimeLabel(beats: number, bpm: number | null, beatsPerBar: number): string {
+export function echoTimeLabel(beats: number, bpm: number | null, unit: number): string {
   if (bpm && bpm > 0) {
     // Short, to fit four across a phone.
-    const names: Record<number, string> =
-      beatsPerBar === 6 ? { 0.5: '1/16', 0.75: 'Dotted 1/16', 1: '1/8', 2: '1/4' } : { 0.5: '1/8', 0.75: 'Dotted 1/8', 1: '1/4', 2: '1/2' };
+    const names: Record<number, string> = { 0.5: `1/${unit * 2}`, 0.75: `Dotted 1/${unit * 2}`, 1: `1/${unit}`, 2: unit === 2 ? 'Whole' : `1/${unit / 2}` };
     return names[beats] ?? `${beats} beats`;
   }
   return `${echoTime(beats, null).toFixed(2).replace(/0$/, '')} s`;

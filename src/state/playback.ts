@@ -4,6 +4,7 @@ import { loopClicks, loopLength, loopSegments, songSegments, withFades } from '.
 import { comparedSound, type Comparing } from '../core/reference';
 import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { playbackSpeed, type Practice } from '../core/speed';
+import { groupsOf } from '../core/timeSignature';
 import { clicksFor, mixOf, scheduleOf, songLength, type ScheduledClip } from '../core/timeline';
 import { newScrap } from '../core/scraps';
 import type { Section, Settings, Song } from '../core/types';
@@ -131,13 +132,13 @@ export async function startSong(engine: Engine, owner: object, setup: PlaybackSe
   await engine.setClickVolume(set.clickVolume);
   await setSpeedFor(engine, setup.practice, setup.mono, 'song');
   if (loop && loopLength(loop) > 0) {
-    const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, loop, countInBars: 0, metronome: set.metronome });
+    const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), loop, countInBars: 0, metronome: set.metronome });
     await engine.setSweepLoop(loop.start, loopLength(loop));
     await engine.play(startAt, clicks, await lateFor(sound.mix, withFades(loopSegments(schedule, loop), schedule), schedule));
     return loop.start;
   }
   const at = from >= songLength(s) - 0.05 ? 0 : Math.max(0, from);
-  const { clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, from: at, until: songLength(s), countInBars: 0, metronome: set.metronome });
+  const { clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), from: at, until: songLength(s), countInBars: 0, metronome: set.metronome });
   await engine.play(at, clicks, await lateFor(sound.mix, withFades(songSegments(schedule), schedule), schedule));
   return at;
 }

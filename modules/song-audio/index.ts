@@ -105,6 +105,8 @@ export const EXPORT_RATE = 48000;
 export interface NativeClick {
   time: number;
   accent: boolean;
+  /** The first beat of a group inside a bar: a click between the accent and a plain beat. */
+  medium?: boolean;
 }
 
 /** A word speech recognition heard (src/core/transcript.ts `HeardWord`). */

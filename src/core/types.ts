@@ -431,7 +431,12 @@ export interface Song {
   originalKey?: string;
   /** The original recording on Apple Music, to play while practicing a cover (src/core/original.ts). Absent is not linked. */
   original?: OriginalRecording;
+  /** Beats in a bar: the top of the time signature. The tempo counts the `beatUnit` note, so a bar is this many beats of 60 / bpm seconds. */
   beatsPerBar: number;
+  /** The bottom of the time signature: 2, 4, 8 or 16 (src/core/timeSignature.ts). Absent is 8 with 6 beats a bar and 4 otherwise, which is how songs from before it were played. */
+  beatUnit?: number;
+  /** How the beats of a bar group, e.g. [2, 2, 3] in 7/8, for the metronome's medium clicks. Absent, or not adding up to `beatsPerBar`, is the default for the signature (`groupsOf`). */
+  grouping?: number[];
   /** Plain text, with chords written in brackets before the syllable they fall on: "[G]Hello [C]there". */
   lyrics: string;
   notes: string;

@@ -15,6 +15,7 @@ import {
   editBeat,
   rowOf,
   starterOf,
+  stepGroups,
   stepsPerBar,
   tidySteps,
   withFill,
@@ -64,19 +65,24 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   const showing = part;
   const noFill = showing === 'fill' && !beat.fill;
   const steps = showing === 'fill' ? (beat.fill ?? beat.steps) : beat.steps;
-  const n = stepsPerBar(song.beatsPerBar);
-  const beats = n / 4;
+  const n = stepsPerBar(song);
+  // The grid groups its steps by beat, or by the song's groups of beats (the two threes of 6/8).
+  const groups = stepGroups(song);
+  const starts = groups.reduce((a, g) => [...a, a[a.length - 1] + g], [0]);
+  const beats = groups.length;
 
   // The whole bar where every step can be at least MIN_STEP wide; otherwise two beats at a time.
   const room = width - labelW;
   const fitsWhole = width > 0 && (room - (beats - 1) * BEAT_GAP - (n - beats) * GAP) / n >= MIN_STEP;
-  const perPage = fitsWhole ? n : PAGE_BEATS * 4;
-  const pages = Math.ceil(n / perPage);
+  const pageGroups = fitsWhole ? beats : PAGE_BEATS;
+  const pages = Math.ceil(beats / pageGroups);
   const shownPage = Math.min(page, pages - 1);
-  const from = shownPage * perPage;
-  const shown = Math.min(perPage, n - from);
-  const shownBeats = shown / 4;
-  const cellW = width > 0 ? Math.max(12, (room - (Math.ceil(shownBeats) - 1) * BEAT_GAP - (shown - Math.ceil(shownBeats)) * GAP) / shown) : 0;
+  const firstGroup = shownPage * pageGroups;
+  const lastGroup = Math.min(beats, firstGroup + pageGroups);
+  const from = starts[firstGroup];
+  const shown = starts[lastGroup] - from;
+  const shownBeats = lastGroup - firstGroup;
+  const cellW = width > 0 ? Math.max(12, (room - (shownBeats - 1) * BEAT_GAP - (shown - shownBeats) * GAP) / shown) : 0;
 
   const edit = (fn: (b: DrumBeat) => DrumBeat) => change((s) => editBeat(s, track.id, key, fn, new Date()), { now: true });
   const editSteps = (fn: (steps: typeof beat.steps) => typeof beat.steps) =>
@@ -146,13 +152,13 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
       {pages > 1 ? (
         <View style={{ flexDirection: 'row', gap: space.xs }}>
           {Array.from({ length: pages }, (_, p) => (
-            <PageButton key={p} page={p} perPage={perPage} n={n} steps={steps} on={p === shownPage} color={color} onPress={() => setPage(p)} />
+            <PageButton key={p} first={p * pageGroups} last={Math.min(beats, p * pageGroups + pageGroups)} starts={starts} steps={steps} on={p === shownPage} color={color} onPress={() => setPage(p)} />
           ))}
         </View>
       ) : null}
 
       <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: pages > 1 ? 6 : 4 }}>
-        {width > 0 ? <BeatNumbers labelW={labelW} from={from} shown={shown} cellW={cellW} /> : null}
+        {width > 0 ? <BeatNumbers labelW={labelW} sizes={groups.slice(firstGroup, lastGroup)} first={firstGroup + 1} cellW={cellW} /> : null}
         {width > 0
           ? DRUM_SOUNDS.map((sound) => (
               <StepRow
@@ -162,6 +168,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
                 row={rowOf(steps, sound, n)}
                 from={from}
                 shown={shown}
+                starts={starts}
                 cellW={cellW}
                 cellH={pages > 1 ? 34 : 28}
                 color={color}
@@ -247,26 +254,25 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
 }
 
 /** The beat numbers over the grid's columns, lined up with the steps below (the grid's own gaps). */
-function BeatNumbers({ labelW, from, shown, cellW }: { labelW: number; from: number; shown: number; cellW: number }) {
+function BeatNumbers({ labelW, sizes, first, cellW }: { labelW: number; sizes: number[]; first: number; cellW: number }) {
   const c = useColors();
-  const count = Math.ceil(shown / 4);
   return (
     <View style={{ flexDirection: 'row', paddingLeft: labelW }} accessible={false} importantForAccessibility="no-hide-descendants">
-      {Array.from({ length: count }, (_, b) => {
-        const k = Math.min(4, shown - b * 4);
-        return (
-          <Text key={b} style={{ width: k * cellW + (k - 1) * GAP, marginLeft: b === 0 ? 0 : BEAT_GAP, color: c.inkSoft, fontSize: size.small }}>
-            {from / 4 + b + 1}
-          </Text>
-        );
-      })}
+      {sizes.map((k, b) => (
+        <Text key={b} style={{ width: k * cellW + (k - 1) * GAP, marginLeft: b === 0 ? 0 : BEAT_GAP, color: c.inkSoft, fontSize: size.small }}>
+          {first + b}
+        </Text>
+      ))}
     </View>
   );
 }
 
-function beatName(step: number): string {
-  const beat = Math.floor(step / 4) + 1;
-  return step % 4 === 0 ? `beat ${beat}` : `beat ${beat}, ${['', 'e', 'and', 'a'][step % 4]}`;
+/** "beat 2, and": where a step falls, by the grid's groups, with the usual counting inside a group of four steps. */
+function beatName(step: number, starts: number[]): string {
+  const g = starts.findIndex((s, i) => step >= s && step < starts[i + 1]);
+  const at = step - starts[g];
+  const size = starts[g + 1] - starts[g];
+  return at === 0 ? `beat ${g + 1}` : size === 4 ? `beat ${g + 1}, ${['', 'e', 'and', 'a'][at]}` : `beat ${g + 1}, step ${at + 1}`;
 }
 
 function StepRow({
@@ -275,6 +281,7 @@ function StepRow({
   row,
   from,
   shown,
+  starts,
   cellW,
   cellH,
   color,
@@ -286,6 +293,8 @@ function StepRow({
   row: number[];
   from: number;
   shown: number;
+  /** Where each group of steps starts, then the bar's length (`stepGroups`). */
+  starts: number[];
   cellW: number;
   cellH: number;
   color: string;
@@ -306,7 +315,7 @@ function StepRow({
           <Pressable
             key={s}
             accessibilityRole="button"
-            accessibilityLabel={`${label}, ${beatName(s)}`}
+            accessibilityLabel={`${label}, ${beatName(s, starts)}`}
             accessibilityValue={{ text: v === 2 ? 'Louder hit' : v === 1 ? 'Hit' : 'Off' }}
             disabled={disabled}
             onPress={() => {
@@ -316,10 +325,10 @@ function StepRow({
             style={{
               width: cellW,
               height: cellH,
-              marginLeft: i === 0 ? 0 : s % 4 === 0 ? BEAT_GAP : GAP,
+              marginLeft: i === 0 ? 0 : starts.includes(s) ? BEAT_GAP : GAP,
               borderRadius: cellW > 20 ? radius.sm - 2 : 4,
               backgroundColor: v === 2 ? color : v === 1 ? `${color}80` : c.fill,
-              borderWidth: v === 0 && s % 4 === 0 ? 1 : 0,
+              borderWidth: v === 0 && starts.includes(s) ? 1 : 0,
               borderColor: c.border,
             }}
           />
@@ -330,13 +339,14 @@ function StepRow({
 }
 
 /** Switches the grid to one page (two beats): its beats, and a dot for each step with a hit, so the other half's beat shows too. */
-function PageButton({ page, perPage, n, steps, on, color, onPress }: { page: number; perPage: number; n: number; steps: DrumBeat['steps']; on: boolean; color: string; onPress: () => void }) {
+function PageButton({ first, last, starts, steps, on, color, onPress }: { first: number; last: number; starts: number[]; steps: DrumBeat['steps']; on: boolean; color: string; onPress: () => void }) {
   const c = useColors();
-  const from = page * perPage;
-  const to = Math.min(n, from + perPage);
-  const first = from / 4 + 1;
-  const last = Math.ceil(to / 4);
-  const title = first === last ? `Beat ${first}` : last === first + 1 ? `Beats ${first} and ${last}` : `Beats ${first} to ${last}`;
+  const from = starts[first];
+  const to = starts[last];
+  // `first` and `last` count groups from 0, `last` past the end; the person counts from 1.
+  const a = first + 1;
+  const b = last;
+  const title = a === b ? `Beat ${a}` : b === a + 1 ? `Beats ${a} and ${b}` : `Beats ${a} to ${b}`;
   return (
     <Pressable
       accessibilityRole="tab"
@@ -363,7 +373,7 @@ function PageButton({ page, perPage, n, steps, on, color, onPress }: { page: num
         {Array.from({ length: to - from }, (_, i) => {
           const s = from + i;
           const hit = DRUM_SOUNDS.some((sound) => (steps[sound]?.[s] ?? 0) > 0);
-          return <View key={s} style={{ width: 6, height: 6, borderRadius: 2, marginLeft: i > 0 && s % 4 === 0 ? 3 : 0, backgroundColor: hit ? color : c.border }} />;
+          return <View key={s} style={{ width: 6, height: 6, borderRadius: 2, marginLeft: i > 0 && starts.includes(s) ? 3 : 0, backgroundColor: hit ? color : c.border }} />;
         })}
       </View>
     </Pressable>

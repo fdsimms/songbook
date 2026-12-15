@@ -1,4 +1,5 @@
 import { newId } from './id';
+import { clickFor } from './timeSignature';
 import { countIn, MIN_CLIP, type Click, type ScheduledClip } from './timeline';
 import type { Clip, Section, Song, Take } from './types';
 
@@ -227,22 +228,23 @@ export function loopSegments(schedule: readonly ScheduledClip[], loop: Loop, pas
 export function loopClicks(args: {
   bpm: number | null;
   beatsPerBar: number;
+  groups: readonly number[];
   loop: Loop;
   countInBars: number;
   metronome: boolean;
   passes?: number;
 }): { startAt: number; clicks: Click[] } {
-  const { bpm, beatsPerBar, loop } = args;
+  const { bpm, beatsPerBar, groups, loop } = args;
   if (!bpm || bpm <= 0) return { startAt: loop.start, clicks: [] };
   const beat = 60 / bpm;
   // On the song's beat grid, like the clicks inside the loop, even when the section's start isn't.
-  const { startAt, clicks } = countIn(bpm, beatsPerBar, loop.start, args.countInBars);
+  const { startAt, clicks } = countIn(bpm, beatsPerBar, groups, loop.start, args.countInBars);
   if (!args.metronome) return { startAt, clicks };
   const inLoop: Click[] = [];
-  for (let n = Math.ceil(loop.start / beat - 1e-6); n * beat < loop.end - 1e-6; n++) inLoop.push({ time: n * beat, accent: n % beatsPerBar === 0 });
+  for (let n = Math.ceil(loop.start / beat - 1e-6); n * beat < loop.end - 1e-6; n++) inLoop.push({ time: n * beat, ...clickFor(n, beatsPerBar, groups) });
   const length = loopLength(loop);
   const passes = args.passes ?? loopPasses(loop);
-  for (let p = 0; p < passes; p++) for (const c of inLoop) clicks.push({ time: c.time + p * length, accent: c.accent });
+  for (let p = 0; p < passes; p++) for (const c of inLoop) clicks.push({ ...c, time: c.time + p * length });
   return { startAt, clicks };
 }
 

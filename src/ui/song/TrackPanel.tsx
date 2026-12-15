@@ -3,6 +3,7 @@ import { Alert, Platform, View } from 'react-native';
 import { canClean } from '../../core/clean';
 import { heardOrder } from '../../core/effectOrder';
 import { effectsOf } from '../../core/effects';
+import { beatUnitOf } from '../../core/timeSignature';
 import type { LineKind } from '../../core/lines';
 import { editTrack, removeTrack } from '../../core/song';
 import { SOUND_NAME, STARTING_SOUNDS, soundHint, soundOf, withSound, type StartingSound } from '../../core/sounds';
@@ -102,7 +103,7 @@ export function TrackPanel({
     </>
   );
   const effectsEditor = (part: 'main' | 'more') => (
-    <TrackEffectsEditor track={track} part={part} bpm={bpm} beatsPerBar={beatsPerBar} onChange={(effects) => edit({ effects })} spectrum={{ kind: 'track', song, track, storage, live: playing }} />
+    <TrackEffectsEditor track={track} part={part} bpm={bpm} beatsPerBar={beatsPerBar} beatUnit={beatUnitOf(song)} onChange={(effects) => edit({ effects })} spectrum={{ kind: 'track', song, track, storage, live: playing }} />
   );
   const sound = soundOf(effectsOf(track));
   const elsewhere = onOutsideSimple(track);

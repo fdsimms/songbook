@@ -125,8 +125,8 @@ describe('echo time', () => {
     expect(echoTimeLabel(0.75, null, 4)).toBe('0.38 s');
     expect(echoTimeLabel(1, null, 4)).toBe('0.5 s');
     // In 6/8 the beat is an eighth note.
-    expect(echoTimeLabel(1, 92, 6)).toBe('1/8');
-    expect(echoTimeLabel(0.75, 92, 6)).toBe('Dotted 1/16');
+    expect(echoTimeLabel(1, 92, 8)).toBe('1/8');
+    expect(echoTimeLabel(0.75, 92, 8)).toBe('Dotted 1/16');
   });
 });
 
