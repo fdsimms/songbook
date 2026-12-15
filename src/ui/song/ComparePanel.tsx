@@ -13,6 +13,7 @@ import type { Change } from '../../state/useSong';
 import { Body, Button, Card, Chips, Icon, Label, PanelHeader, Segmented } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { CompareGraph } from './CompareGraph';
+import { CompareMatch, matchKey } from './CompareMatch';
 import { Toggle } from './EffectParts';
 import { SONG_REVERB_H } from './SongReverbPanel';
 import { MixLaneCell } from './MixLaneCell';
@@ -96,7 +97,7 @@ export function ComparePanel({
   }, [!!ref]);
 
   const hearing = comparing?.hearing ?? 'mix';
-  const mix = useMixAverage(playing && hearing === 'mix' && !!ref);
+  const { spectrum: mix, seconds: mixSeconds } = useMixAverage(playing && hearing === 'mix' && !!ref, matchKey(song));
   const refView = useSpectrum(ref ? { kind: 'track', song, track: ref, storage, live: false } : { kind: 'mix', live: false });
   const refSpectrum = ref ? refView.spectrum : null;
 
@@ -200,6 +201,7 @@ export function ComparePanel({
         />
         {mix ? <Body soft>Your mix over the last few seconds it played. The reference over the whole song.</Body> : null}
       </View>
+      {transport.available ? <CompareMatch song={song} change={change} mix={mix} mixSeconds={mixSeconds} reference={refSpectrum} referenceName={ref.name} disabled={disabled} /> : null}
       <Body soft>The reference plays as it is, without your effects or the whole mix's EQ. It stays out of Share mix.</Body>
       {addButton}
       {placeButtons}
