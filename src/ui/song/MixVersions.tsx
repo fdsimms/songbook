@@ -12,7 +12,7 @@ import { MixLaneCell } from './MixLaneCell';
 /**
  * Mix versions (src/core/mixVersions.ts): the mix kept under names, a row on the Layers tab beside
  * Whole mix and Compare. Its panel lists them; a tap switches to one, so switching while the song
- * plays is how two are compared. Update keeps the mix playing now in the current version.
+ * plays is how two are compared. Save changes keeps the mix playing now in the current version, and Revert to saved puts the saved one back.
  */
 
 /** Its row beside the track headers. */
@@ -36,7 +36,7 @@ export function MixVersionsHeader({ selected, onPress }: { selected: boolean; on
       }}
     >
       <Icon name="square.on.square" size={14} color={c.accent} fallback="◧" />
-      <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+      <Text numberOfLines={2} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
         Mix versions
       </Text>
     </Pressable>
@@ -140,8 +140,8 @@ function VersionRow({
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={changed ? `Go back to ${v.name} as saved` : playing ? `${v.name}, playing now` : `Switch to ${v.name}`}
-          disabled={disabled || (playing && !changed)}
+          accessibilityLabel={playing ? `${v.name}, playing now` : `Switch to ${v.name}`}
+          disabled={disabled || playing}
           onPress={() => change((s) => switchMixVersion(s, v.id, new Date()), { now: true })}
           style={{ flex: 1, gap: 2 }}
         >
@@ -150,13 +150,17 @@ function VersionRow({
           {playing ? <Text style={{ color: c.song, fontSize: size.small, fontWeight: weight.semibold }}>Playing now</Text> : null}
           {changed ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>Changed since saved</Text> : null}
         </Pressable>
-        {changed ? (
-          <Button title="Update" small disabled={disabled} onPress={() => change((s) => updateMixVersion(s, v.id, new Date()), { now: true })} />
-        ) : !playing ? (
+        {!playing ? (
           <Button title="Switch" small disabled={disabled} onPress={() => change((s) => switchMixVersion(s, v.id, new Date()), { now: true })} />
         ) : null}
         <IconButton icon="ellipsis" label={`More for ${v.name}`} color={c.inkSoft} diameter={32} onPress={onOpen} fallback="⋯" />
       </View>
+      {changed ? (
+        <View style={{ flexDirection: 'row', gap: space.sm }}>
+          <Button title="Revert to saved" disabled={disabled} style={{ flex: 1 }} onPress={() => change((s) => switchMixVersion(s, v.id, new Date()), { now: true })} />
+          <Button title="Save changes" kind="primary" disabled={disabled} style={{ flex: 1 }} onPress={() => change((s) => updateMixVersion(s, v.id, new Date()), { now: true })} />
+        </View>
+      ) : null}
       {open && name === null ? (
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
           <Button title="Rename" icon="pencil" small onPress={() => setName(v.name)} />

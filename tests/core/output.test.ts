@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLAYS_ON_TIMES, PLAYS_ON_WINDOW_MS, playsOn } from '../../src/core/output';
+import { AIRPLAY_NAME_MAX, PLAYS_ON_TIMES, PLAYS_ON_WINDOW_MS, airPlayLabel, playsOn } from '../../src/core/output';
 
 const now = 100_000;
 
@@ -43,5 +43,26 @@ describe('playsOn', () => {
   it('counts only the times within the window', () => {
     const old = Array.from({ length: PLAYS_ON_TIMES }, () => now - PLAYS_ON_WINDOW_MS);
     expect(playsOn({ from: 'speaker', to: 'airplay' }, old, now)).toBe(true);
+  });
+});
+
+describe('airPlayLabel', () => {
+  it('says AirPlay when the sound is not on an AirPlay speaker', () => {
+    expect(airPlayLabel({ airplay: false, name: '' })).toBe('AirPlay');
+    expect(airPlayLabel({ airplay: false, name: 'Kitchen' })).toBe('AirPlay');
+  });
+
+  it('says AirPlay when iOS gives no name', () => {
+    expect(airPlayLabel({ airplay: true, name: '  ' })).toBe('AirPlay');
+  });
+
+  it('names the speaker', () => {
+    expect(airPlayLabel({ airplay: true, name: ' Kitchen HomePod ' })).toBe('Kitchen HomePod');
+  });
+
+  it('cuts a long name to fit', () => {
+    const label = airPlayLabel({ airplay: true, name: "Frankie's Bedroom HomePod mini" });
+    expect(label.length).toBe(AIRPLAY_NAME_MAX);
+    expect(label.endsWith('…')).toBe(true);
   });
 });

@@ -2,12 +2,12 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { editSong, editTrack } from '../../core/song';
 import { beatUnitOf } from '../../core/timeSignature';
-import { ECHO_BEATS, echoTimeLabel, reverbToneLabel } from '../../core/effects';
-import { echoSendOf, songEchoOf, songEchoSummary } from '../../core/songEcho';
+import { ECHO_BEATS, echoTimeLabel, repeatsReadout, toneReadout } from '../../core/effects';
+import { DEFAULT_SONG_ECHO, echoSendOf, songEchoOf, songEchoSummary } from '../../core/songEcho';
 import { lineIsOn, sendLabel } from '../../core/lines';
 import type { Song, SongEcho } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { Body, Card, Icon, Label, PanelHeader, Segmented } from '../kit';
+import { Card, Icon, Label, PanelHeader, Segmented } from '../kit';
 import { useTermHelp } from '../TermHelp';
 import { size, space, useColors, weight } from '../theme';
 import { Level, SubLabel } from './EffectParts';
@@ -41,7 +41,7 @@ export function SongEchoHeader({ selected, onPress }: { selected: boolean; onPre
       }}
     >
       <Icon name="repeat" size={14} color={c.accent} fallback="↻" />
-      <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+      <Text numberOfLines={2} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
         Song echo
       </Text>
     </Pressable>
@@ -68,7 +68,6 @@ export function SongEchoPanel({ song, change, onDone }: { song: Song; change: Ch
     <Card style={{ padding: space.lg, gap: space.lg }}>
       <PanelHeader kind="Song echo" mark={help.button} onClose={onDone} />
       {help.panel}
-      <Body soft>One echo the tracks share, so their echoes repeat in time with each other.</Body>
       <View style={{ gap: space.xs }}>
         <SubLabel>Time between echoes</SubLabel>
         <Segmented
@@ -77,8 +76,8 @@ export function SongEchoPanel({ song, change, onDone }: { song: Song; change: Ch
           onChange={(v) => set({ beats: Number(v) })}
         />
       </View>
-      <Level label="Repeats" value={echo.repeats} shown={(v) => (v < 0.15 ? 'One' : v < 0.5 ? 'A few' : 'Many')} onDone={(repeats) => set({ repeats })} />
-      <Level label="Tone" value={echo.tone} shown={reverbToneLabel} onDone={(tone) => set({ tone })} />
+      <Level label="Repeats" value={echo.repeats} shown={repeatsReadout} resetTo={DEFAULT_SONG_ECHO.repeats} onDone={(repeats) => set({ repeats })} />
+      <Level label="Tone" value={echo.tone} shown={toneReadout} resetTo={DEFAULT_SONG_ECHO.tone} onDone={(tone) => set({ tone })} />
       <View style={{ gap: space.md }}>
         <Label>How much of each track</Label>
         {tracks.map((t) => (
@@ -89,11 +88,11 @@ export function SongEchoPanel({ song, change, onDone }: { song: Song; change: Ch
             // While its echo send line is on, the line sets it (src/core/lines.ts).
             shown={(v) => (lineIsOn(t, 'echoSend') ? 'Follows the line' : sendLabel(v))}
             disabled={lineIsOn(t, 'echoSend')}
+            resetTo={0}
             onDone={(v) => change((s) => editTrack(s, t.id, { songEchoSend: v < 0.005 ? 0 : Math.round(v * 100) / 100 }, new Date()))}
           />
         ))}
       </View>
-      <Body soft>A track's own Echo still works as well. To push the echo up on one phrase, draw an Echo send line in the track's panel.</Body>
     </Card>
   );
 }

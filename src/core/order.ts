@@ -14,6 +14,22 @@ export function moveItem(ids: readonly string[], from: number, to: number): read
   return out;
 }
 
+/**
+ * Where a row lifted from `from` and dragged `dy` points lands in a list whose rows are `heights` tall,
+ * top to bottom: past every other row whose middle its own middle has crossed.
+ */
+export function dropIndex(heights: readonly number[], from: number, dy: number): number {
+  if (from < 0 || from >= heights.length) return from;
+  let top = 0;
+  const middles = heights.map((h) => {
+    const m = top + h / 2;
+    top += h;
+    return m;
+  });
+  const at = middles[from] + dy;
+  return middles.filter((m, i) => i !== from && m < at).length;
+}
+
 /** The songs still there, in order, each with its position in `ids`. A song deleted since is skipped. */
 export function liveSongs(ids: readonly string[], songs: readonly SongSummary[]): { index: number; song: SongSummary }[] {
   const byId = new Map(songs.map((s) => [s.id, s]));

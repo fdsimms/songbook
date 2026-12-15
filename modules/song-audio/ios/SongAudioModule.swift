@@ -18,12 +18,13 @@ struct ClipRecord: Record {
 
 /// The gain stage a clip with its own volume (`ClipRecord.gain`) plays through, between its player and
 /// its track's chain, so the track's effects hear the clip at its new level. Nil at 1, when the player
-/// goes straight to the chain. It is an `AVAudioUnitEQ` with its one band bypassed, using its overall
+/// goes straight to the chain, unless `live`: playback makes one for every clip, so `setClipGains` can
+/// change a clip's volume while it plays (a stage can't be added to a running engine without a glitch). It is an `AVAudioUnitEQ` with its one band bypassed, using its overall
 /// gain, like `TrackChain.trim`, and carries the same open risk: unconfirmed from Apple's docs that
 /// `globalGain` applies while every band is bypassed. If a clip's volume is never heard, that's why.
 /// `globalGain` goes from -96 to +24 dB, so -36 to +12 fits.
-func clipGainStage(_ gain: Double, engine: AVAudioEngine) -> AVAudioUnitEQ? {
-  guard gain > 0, abs(gain - 1) > 1e-6 else { return nil }
+func clipGainStage(_ gain: Double, engine: AVAudioEngine, live: Bool = false) -> AVAudioUnitEQ? {
+  guard gain > 0, live || abs(gain - 1) > 1e-6 else { return nil }
   let stage = AVAudioUnitEQ(numberOfBands: 1)
   stage.bands[0].bypass = true
   stage.bypass = false
@@ -250,7 +251,7 @@ struct EqBandRecord: Record {
 /// The EQ a track has and the whole mix has (src/core/eq.ts): a low cut and up to `mostBands` bands,
 /// each a bell, a low shelf or a high shelf, placed where TypeScript says. Bands it isn't given are left out.
 enum ToneEq {
-  static let mostBands = 6
+  static let mostBands = 8
   /// Apple's EQ with room for the low cut and every band.
   static func make() -> AVAudioUnitEQ {
     AVAudioUnitEQ(numberOfBands: mostBands + 1)
@@ -316,16 +317,10 @@ final class WholeMixBus {
   let output = AVAudioMixerNode()
   private let engine: AVAudioEngine
   private let format: AVAudioFormat
-  /// Which of eq, saturation, glue and width are wired in now: only the ones turned on are. A unit that
-  /// is off but wired in still sat in the path, and the app's own Audio Units there left every song
-  /// silent on a device (the sound was heard from the music mixer on, and from nowhere before it).
+  /// Which of eq, saturation, glue and width are wired in now. Apple's EQ and Glue always are, bypassed
+  /// while off; the app's own saturation and width only while on, so off they cost nothing. Wiring one
+  /// in or out while the song plays is a change of the graph, made as `TrackChain.rewire` makes one.
   private var wired: [String] = ["none"]
-  /// The app's own units, which are wired in only while on. Apple's EQ and Glue stay wired in and are
-  /// bypassed instead, so turning them on or off while playing never changes the graph.
-  private static let switched: Set<String> = ["saturation", "width"]
-  /// Called when a unit in `switched` is wired in or out while the engine runs: that is a change of the
-  /// graph, which on a device left the sound silent, so playback stops instead (`stoppedMessage`).
-  var needsRestart: (() -> Void)?
 
   init(engine: AVAudioEngine, format: AVAudioFormat, destination: AVAudioMixerNode) {
     self.engine = engine
@@ -341,8 +336,6 @@ final class WholeMixBus {
   private func rewire(_ used: [(String, AVAudioNode)]) {
     let names = used.map { $0.0 }
     if names == wired { return }
-    let changedUnits = names.filter { Self.switched.contains($0) } != wired.filter { Self.switched.contains($0) }
-    let first = wired == ["none"]
     wired = names
     let optional: [AVAudioNode] = [eq, saturation, glue, width]
     engine.disconnectNodeOutput(input)
@@ -358,7 +351,6 @@ final class WholeMixBus {
       last = node
     }
     engine.connect(last, to: output, format: format)
-    if changedUnits && !first && engine.isRunning { needsRestart?() }
   }
 
   func apply(_ r: WholeMixRecord) {
@@ -436,8 +428,8 @@ final class SongReverbBus {
 /// `trim` and `output` for its level and pan, into `destination` (the transport's music mixer, or an
 /// export's main mixer), and from `output` through `send` into the song reverb and through `echoSend`
 /// into the song echo as well.
-/// Every effect is always in place and bypassed while off, so turning one on while playing needs no
-/// change to the graph. `apply` only sets what it's given.
+/// Apple's effects are always in place and bypassed while off; the app's own are wired in only while on
+/// (`switched`). `apply` only sets what it's given.
 final class TrackChain {
   let input = AVAudioMixerNode()
   let eq = ToneEq.make()
@@ -720,8 +712,6 @@ final class TrackChain {
     }
     // Only when what's wired changes: `setMix` calls this on every volume drag.
     if heard == wired { return }
-    let changedUnits = heard.filter { Self.switched.contains($0) } != wired.filter { Self.switched.contains($0) }
-    let first = wired == ["none"]
     wired = heard
     engine.disconnectNodeOutput(input)
     for node in effects.values { engine.disconnectNodeOutput(node) }
@@ -744,20 +734,14 @@ final class TrackChain {
       last = slot.after
     }
     engine.connect(last, to: trim, format: format)
-    if changedUnits && !first && engine.isRunning { needsRestart?() }
   }
 
-  /// The effects that are turned on, by the names `order` uses. Only these are wired in (`rewire`): one
-    /// that is off but wired in still sat in the path, and with every effect there a tone entering at the
-    /// track's input was silent on a device while one entering after them was heard.
+  /// The effects that are turned on, by the names `order` uses.
   private var active: Set<String> = []
-  /// The app's own units, wired in only while on. Apple's effects stay wired in and are bypassed, so
-  /// turning one on or off while playing never changes the graph; wiring one of these in or out does.
+  /// The app's own units, wired in only while on, so off they cost nothing. Apple's effects stay wired in
+  /// and are bypassed instead; turning one of these on or off while playing rewires the chain (`rewire`).
   private static let switched: Set<String> = ["deEsser", "saturation", "chorus", "doubler", "tremolo", "phaser", "width"]
   private func wiredIn(_ step: String) -> Bool { !Self.switched.contains(step) || active.contains(step) }
-  /// Called when a unit in `switched` is wired in or out while the engine runs: a change of the graph
-  /// left the sound silent on a device, so playback stops instead (`stoppedMessage`).
-  var needsRestart: (() -> Void)?
 
   func apply(_ m: MixRecord) {
     order = m.order
@@ -1136,11 +1120,16 @@ public class SongAudioModule: Module {
   private let musicMixer = AVAudioMixerNode()
   private let timePitch = AVAudioUnitTimePitch()
   /// Hear in mono (`setMono`): the music summed to mono on its way out, for listening only. Share mix never has it.
-  /// Made on first use, from the stock `OwnUnits.prepare` keeps (the module warms it when it starts).
+  /// Made on first use.
   private lazy var monoCheck = WidthUnit.make()
   /// How fast the timeline goes (1 is real time), as `setSpeed` last set it.
   private var rate: Double = 1
   private let transcriber = Transcriber()
+  /// The synth a Keys track is played on live while a keyboard is open (Synth.swift, `armKeys`). While it's
+  /// armed the engine runs with nothing playing, so a key sounds at once.
+  private let keys = LiveKeys()
+  /// MIDI keyboards playing the synth while it's armed (MidiInput.swift).
+  private let midi = MidiInput()
   /// Carries the microphone to the output while recording, when monitoring is on (`shouldMonitor`).
   private let monitorMixer = AVAudioMixerNode()
   private var monitoring = false
@@ -1231,7 +1220,7 @@ public class SongAudioModule: Module {
     /// `onLevel` { level: 0...1 } about 20 times a second while recording, for the meter.
     /// `onMeters` { levels: { trackId: 0...1 }, mix: 0...1, done? } about 20 times a second while the
     /// transport runs: each track's and the whole mix's loudest sample lately. `done` once when it stops.
-    /// `onStopped` { reason: "interrupted" | "route" | "storage" | "effects" } when iOS stopped the transport itself,
+    /// `onStopped` { reason: "interrupted" | "route" | "storage" } when iOS stopped the transport itself,
     /// or a recording ran out of space; call `stop()` to collect any recording it ended. A "route" one also
     /// carries `from` and `to`, the kind of output before and after (`outputKind`), for src/core/output.ts.
     /// `onSamples` { samples, rate } about 12 times a second while the tuner is on: the latest
@@ -1244,15 +1233,16 @@ public class SongAudioModule: Module {
     /// names a target: the latest `spectrumWindow` samples it played, mixed to mono, after its effects.
     /// `onRemote` { command: "play" | "pause" | "toggle" } or { command: "skip", by } or { command: "seek", to }
     /// when a lock screen, Control Center or headphone button is pressed (`setNowPlaying`). JS decides what it does.
-    Events("onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote")
+    /// `onRoute` { airplay, name } whenever the output changes (`airPlayReport`), for the AirPlay button's look.
+    Events("onRoute", "onLevel", "onInputLevels", "onMeters", "onStopped", "onSamples", "onPlugin", "onPluginSheet", "onSpectrum", "onRemote", "onMidi", "onMidiSources")
 
     OnCreate {
-      // Hear in mono needs one of the app's own units before any song is loaded.
-      OwnUnits.prepare(tracks: 0) {}
       let center = NotificationCenter.default
       self.observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
         guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-              AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+              let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+        // A call or an alarm over: an open keyboard sounds again.
+        if type == .ended { self?.resumeKeys(); return }
         self?.endByItself("interrupted")
       })
       // A route change (an AirPlay or Bluetooth speaker connecting, headphones in or out) reconfigures
@@ -1271,6 +1261,14 @@ public class SongAudioModule: Module {
         var change: [String: Any] = ["to": to]
         if let from = from { change["from"] = from }
         self.endByItself("route", change)
+        // With nothing playing, an open keyboard goes on sounding on the new output.
+        self.resumeKeys()
+      })
+      // The AirPlay button shows the speaker the sound is on, so it hears every route change, not only
+      // the ones that stop the engine.
+      self.observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+        guard let self = self else { return }
+        self.sendEvent("onRoute", Self.airPlayReport())
       })
       DispatchQueue.main.async { self.addRemoteCommands() }
     }
@@ -1300,22 +1298,20 @@ public class SongAudioModule: Module {
     /// (SongFiles `ensureDownloaded`). Resolves once every track's plugins are open or have failed to
     /// (or after 8 seconds, leaving the rest to join when they open), so `pluginLatency` can be read.
     AsyncFunction("load") { (clips: [ClipRecord], mix: [MixRecord], songReverb: SongReverbRecord, wholeMix: WholeMixRecord, promise: Promise) in
-      // The app's own Audio Units are made first, off the main queue (`OwnUnits`); the arrangement is
-      // built when they are ready, back on it.
-      OwnUnits.prepare(tracks: mix.count) {
-        do {
-          let opening = try self.load(clips: clips, mix: mix, songReverb: songReverb, wholeMix: wholeMix)
-          var settled = false
-          let settle = {
-            if settled { return }
-            settled = true
-            promise.resolve(nil)
-          }
-          opening.notify(queue: .main, execute: settle)
-          DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: settle)
-        } catch {
-          promise.reject(error)
+      do {
+        let opening = try self.load(clips: clips, mix: mix, songReverb: songReverb, wholeMix: wholeMix)
+        self.plugKeys()
+        self.resumeKeys()
+        var settled = false
+        let settle = {
+          if settled { return }
+          settled = true
+          promise.resolve(nil)
         }
+        opening.notify(queue: .main, execute: settle)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: settle)
+      } catch {
+        promise.reject(error)
       }
     }.runOnQueue(.main)
 
@@ -1333,6 +1329,19 @@ public class SongAudioModule: Module {
       self.songReverb?.apply(songReverb)
       self.wholeMix?.apply(wholeMix)
       self.moveSweeps()
+    }.runOnQueue(.main)
+
+    /// Changes clips' own volumes while playing or stopped (the Clip volume buttons). A clip is found among
+    /// the loaded ones by track, file, start and offset; one that isn't there (moved since the load) is
+    /// left, since the next load brings it in. Unconfirmed without a device: that `globalGain` set on a
+    /// stage in a running engine is heard at once, with no click.
+    AsyncFunction("setClipGains") { (clips: [ClipRecord]) in
+      for c in clips where c.gain > 0 {
+        for loaded in self.clips where loaded.clip.trackId == c.trackId && loaded.clip.path == c.path
+          && abs(loaded.clip.start - c.start) < 1e-6 && abs(loaded.clip.offset - c.offset) < 1e-6 {
+          loaded.stage?.globalGain = Float(20 * log10(c.gain))
+        }
+      }
     }.runOnQueue(.main)
 
     /// Whether this is the app running on a Mac, for "on this Mac" rather than "on this iPad".
@@ -1491,6 +1500,22 @@ public class SongAudioModule: Module {
       if on { WidthUnit.set(self.monoCheck, on: true, sides: 0) }
     }.runOnQueue(.main)
 
+    /// Matches the song's loudness for listening (src/core/mixdown.ts `liveMaster`): while `master.limiter`
+    /// is on, the music goes through Apple's peak limiter with `preGain` dB going in, and the main mixer
+    /// takes `gain` (at most 1) off what comes out. A plan with the limiter off turns it all off. Kept until
+    /// the next `load`, which puts it back to none, and the click goes through it too. The meters listen before it, so they still read the
+    /// mix as mixed. Unconfirmed without a device: that the limiter can be wired in while the engine runs
+    /// (the speed and mono nodes are, the same way).
+    AsyncFunction("setMaster") { (master: MasterRecord) in
+      self.attachMusic()
+      if master.limiter != self.masterOn {
+        self.masterOn = master.limiter
+        self.wireOutput(format: self.engine.mainMixerNode.outputFormat(forBus: 0))
+      }
+      if master.limiter { Self.setLimiter(self.masterLimiter, master) }
+      self.engine.mainMixerNode.outputVolume = master.limiter ? Float(max(0, min(1, master.gain))) : 1
+    }.runOnQueue(.main)
+
     /// The spectrum behind an EQ (src/core/spectrum.ts): while the transport runs, what the meters' tap
     /// hears from `target` (a track's id, or "mix" for the whole mix) is sent as `onSpectrum`. Null stops.
     Function("setSpectrum") { (target: String?) in
@@ -1523,6 +1548,15 @@ public class SongAudioModule: Module {
     /// loaded, or `at` is too close to make; JS then plays again from the top instead.
     AsyncFunction("replaceClip") { (index: Int, clip: ClipRecord, segments: [SegmentRecord], at: Double) throws in
       try self.replaceClip(index, clip, segments, at: at)
+    }.runOnQueue(.main)
+
+    /// While playing (not recording, not going round a loop): moves the playhead to timeline time `startAt`
+    /// without stopping the engine. The music fades out, every player's queue is dropped, `segments` and
+    /// `clicks` (as `play` takes them) are queued from `startAt`, and everything starts together a moment
+    /// later, with the chains, meters and plugins left running. Rejects when it can't; JS then plays again
+    /// from `startAt` instead. A seek made while another is fading out takes its place.
+    AsyncFunction("seek") { (startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord], promise: Promise) in
+      self.seek(to: startAt, clicks: clicks, segments: segments, promise: promise)
     }.runOnQueue(.main)
 
     /// Plays from `startAt` and records the microphone to a new temporary file at the same time. With
@@ -1590,6 +1624,18 @@ public class SongAudioModule: Module {
       try Self.writeSamples(samples, rate: rate, channels: channels)
     }
 
+    /// A fitted version of a clip (src/core/fit.ts `fitPlan`): `length` seconds of the audio file at `path`
+    /// from `from`, through Apple's time-pitch at `rate` (2 is twice as fast) and `cents`, rendered offline
+    /// to a new temporary file `outLength` seconds long, written as a recording is, and its path returned
+    /// to be moved into the song like one. Uses an engine of its own (Stretch.swift), so playback isn't disturbed.
+    AsyncFunction("stretch") { (path: String, from: Double, length: Double, rate: Double, cents: Double, outLength: Double) throws -> String in
+      do {
+        return try Stretch.write(path: path, from: from, length: length, rate: rate, cents: cents, outLength: outLength)
+      } catch let error as StretchError {
+        throw StretchFailedException(error.errorDescription ?? "The fitted version couldn't be rendered.")
+      }
+    }
+
     /// Mixes the segments of the clips (with their fades, as `play` takes them) down to one stereo file
     /// named `name` in the temporary folder, faster than real time, and returns its path with what was
     /// written measured (`LoudnessMeter`). Uses an engine of its own, so playback isn't disturbed.
@@ -1624,10 +1670,11 @@ public class SongAudioModule: Module {
       let live = self.stopTransport()
       let result = live ?? self.finished
       if live == nil { self.finished = nil }
-      // The tuner still needs the session (Escape calls this even with nothing playing).
-      if !self.tuning {
+      // The tuner still needs the session (Escape calls this even with nothing playing), and so does an open keyboard.
+      if !self.tuning && !self.keys.armed {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
       }
+      self.resumeKeys()
       return result
     }.runOnQueue(.main)
 
@@ -1648,6 +1695,34 @@ public class SongAudioModule: Module {
 
     Function("isRunning") { () -> Bool in
       self.running
+    }
+
+    /// Opens the live synth on `trackId` with `voice` (0 to 3, src/core/synth.ts `SYNTH_VOICES` order),
+    /// wired into the track's chain when the loaded arrangement has it, and starts the engine if nothing
+    /// else has. Again with the same track changes the voice, and restarts an engine an interruption stopped.
+    AsyncFunction("armKeys") { (trackId: String, voice: Int) in
+      self.keys.arm(trackId: trackId, voice: voice, engine: self.engine, destination: self.chains[trackId]?.input ?? self.engine.mainMixerNode)
+      self.resumeKeys()
+      self.listenToMidi()
+    }.runOnQueue(.main)
+
+    /// Closes the live synth, letting every note go, and stops the engine if nothing else needs it.
+    AsyncFunction("disarmKeys") { () in
+      guard self.keys.armed else { return }
+      self.midi.stop()
+      self.keys.disarm(engine: self.engine)
+      if !self.running && !self.tuning && self.engine.isRunning { self.engine.stop() }
+    }.runOnQueue(.main)
+
+    /// One MIDI message to the live synth (note on 0x90, note off 0x80), straight from JavaScript's thread so a
+    /// key isn't held up behind other work on the main queue. Nothing happens while no keyboard is open.
+    Function("keysMidi") { (status: Int, data1: Int, data2: Int) in
+      self.keys.note(UInt8(status & 0xFF), UInt8(data1 & 0x7F), UInt8(data2 & 0x7F))
+    }
+
+    /// The names of the MIDI keyboards plugged in now; `onMidiSources` says when they change while the synth is armed.
+    Function("midiSources") { () -> [String] in
+      MidiInput.sourceNames()
     }
 
     /// The file's length in seconds.
@@ -1699,6 +1774,11 @@ public class SongAudioModule: Module {
     }
 
     /// Where sound is going now, and the delays iOS reports for it.
+    /// Whether the sound goes to an AirPlay speaker now, and its name (`airPlayReport`).
+    Function("airPlay") { () -> [String: Any] in
+      Self.airPlayReport()
+    }
+
     Function("route") { () -> [String: Any] in
       Self.routeReport()
     }
@@ -1720,6 +1800,8 @@ public class SongAudioModule: Module {
   private func load(clips: [ClipRecord], mix: [MixRecord], songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> DispatchGroup {
     // A recording still going when something else takes the engine is kept for the next `stop`, never dropped.
     if let result = stopTransport() { finished = result }
+    // The chains the synth plays into are about to go; `plugKeys` wires it into the new ones.
+    keys.unplug(engine: engine)
     for c in self.clips {
       engine.detach(c.player)
       if let stage = c.stage { engine.detach(stage) }
@@ -1739,10 +1821,12 @@ public class SongAudioModule: Module {
     self.wholeMix?.detach(from: engine)
     self.clips = []
     chains = [:]
+    // Every load starts with loudness not matched: only a song played for listening asks for it (`setMaster`, after this).
+    masterOn = false
+    engine.mainMixerNode.outputVolume = 1
     let mainFormat = engine.mainMixerNode.outputFormat(forBus: 0)
     connectMusic(format: mainFormat)
     let whole = WholeMixBus(engine: engine, format: mainFormat, destination: musicMixer)
-    whole.needsRestart = { [weak self] in DispatchQueue.main.async { self?.endByItself("effects") } }
     whole.apply(wholeMix)
     self.wholeMix = whole
     let room = SongReverbBus(engine: engine, format: mainFormat, destination: whole.input)
@@ -1752,7 +1836,6 @@ public class SongAudioModule: Module {
     for m in wiringOrder(mix) {
       // Into its group's chain, built first (`wiringOrder`), or the whole mix.
       let chain = TrackChain(engine: engine, format: mainFormat, destination: chains[m.into]?.input ?? whole.input, songReverb: room)
-      chain.needsRestart = { [weak self] in DispatchQueue.main.async { self?.endByItself("effects") } }
       chain.apply(m)
       let trackId = m.trackId
       chain.reported = { [weak self] pluginId, reason in
@@ -1767,7 +1850,7 @@ public class SongAudioModule: Module {
       let file = try AVAudioFile(forReading: URL(fileURLWithPath: c.path))
       let player = AVAudioPlayerNode()
       engine.attach(player)
-      let stage = clipGainStage(c.gain, engine: engine)
+      let stage = clipGainStage(c.gain, engine: engine, live: true)
       connectClip(player, through: stage, to: mixer, format: file.processingFormat, engine: engine)
       self.clips.append((player, stage, file, c))
     }
@@ -1832,6 +1915,26 @@ public class SongAudioModule: Module {
     }
   }
 
+  /// Apple's peak limiter, which stops samples at full scale (Share mix's, and playback's when it matches loudness).
+  static func peakLimiter() -> AVAudioUnitEffect {
+    AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+      componentType: kAudioUnitType_Effect,
+      componentSubType: kAudioUnitSubType_PeakLimiter,
+      componentManufacturer: kAudioUnitManufacturer_Apple,
+      componentFlags: 0,
+      componentFlagsMask: 0
+    ))
+  }
+
+  /// Sets `limiter` for `master`: bypassed unless the plan turns it on, `preGain` dB going in. Its
+  /// parameters (AudioUnitParameters.h): 0 attack and 1 decay (seconds), 2 pre-gain (dB).
+  static func setLimiter(_ limiter: AVAudioUnitEffect, _ master: MasterRecord) {
+    limiter.bypass = !master.limiter
+    AudioUnitSetParameter(limiter.audioUnit, AudioUnitParameterID(kLimiterParam_AttackTime), kAudioUnitScope_Global, 0, 0.005, 0)
+    AudioUnitSetParameter(limiter.audioUnit, AudioUnitParameterID(kLimiterParam_DecayTime), kAudioUnitScope_Global, 0, 0.06, 0)
+    AudioUnitSetParameter(limiter.audioUnit, AudioUnitParameterID(kLimiterParam_PreGain), kAudioUnitScope_Global, 0, AudioUnitParameterValue(max(-40, min(40, master.preGain))), 0)
+  }
+
   /// The music mixer, attached once.
   private func attachMusic() {
     guard musicMixer.engine == nil else { return }
@@ -1852,10 +1955,13 @@ public class SongAudioModule: Module {
   /// meters moved while nothing was heard, unconfirmed why.
   private var monoOn = false
   private var speedOn = false
+  /// Whether playback matches loudness (`setMaster`): the peak limiter is in the path only while it does.
+  private var masterOn = false
+  private lazy var masterLimiter = Self.peakLimiter()
 
-  /// Music mixer -> [time-pitch] -> [mono check] -> main mixer.
+  /// Music mixer -> [time-pitch] -> [mono check] -> [peak limiter] -> main mixer.
   private func wireOutput(format: AVAudioFormat) {
-    let optional: [(AVAudioNode, Bool)] = [(timePitch, speedOn), (monoCheck, monoOn)]
+    let optional: [(AVAudioNode, Bool)] = [(timePitch, speedOn), (monoCheck, monoOn), (masterLimiter, masterOn)]
     for (node, used) in optional where !used && node.engine != nil {
       engine.disconnectNodeInput(node)
       engine.disconnectNodeOutput(node)
@@ -2080,7 +2186,7 @@ public class SongAudioModule: Module {
     let file = try AVAudioFile(forReading: URL(fileURLWithPath: record.path))
     let player = AVAudioPlayerNode()
     engine.attach(player)
-    let stage = clipGainStage(record.gain, engine: engine)
+    let stage = clipGainStage(record.gain, engine: engine, live: true)
     connectClip(player, through: stage, to: mixer, format: file.processingFormat, engine: engine)
     let faded = FadedPieces()
     do {
@@ -2106,6 +2212,92 @@ public class SongAudioModule: Module {
       old.player.stop()
       if old.player.engine != nil { self.engine.detach(old.player) }
       if let stage = old.stage, stage.engine != nil { self.engine.detach(stage) }
+    }
+  }
+
+  /// How a seek fades the music out (`seekFadeSteps` steps of `seekFadeStep` seconds) and back in, and
+  /// how far ahead of now it starts the players once their queues are made. The new audio's own first
+  /// moment rises from silence too (`fadeInAt`, src/core/loop.ts), so landing mid-note doesn't click.
+  private static let seekFadeSteps = 6
+  private static let seekFadeStep = 0.002
+  private static let seekLead = 0.05
+  /// Counts seeks, so one still fading out when another (or a stop) comes in does nothing more.
+  private var seekGeneration = 0
+
+  /// `seek`. Unconfirmed without a device: that stepping `musicMixer.outputVolume` every 2 ms is heard as
+  /// a fade rather than as small steps, and that `seekLead` is enough for every player to start on the
+  /// same render cycle. If a seek is heard to click, or the tracks to flam just after one, that's why.
+  private func seek(to startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord], promise: Promise) {
+    recordLock.lock()
+    let recording = !recordOutputs.isEmpty
+    recordLock.unlock()
+    guard running, !recording, sweepLoopLength <= 0 else {
+      promise.reject(SeekFailedException())
+      return
+    }
+    seekGeneration += 1
+    let mine = seekGeneration
+    // From wherever an earlier seek's fade had got to.
+    let from = musicMixer.outputVolume
+    let steps = Self.seekFadeSteps
+    for k in 1...steps {
+      DispatchQueue.main.asyncAfter(deadline: .now() + Self.seekFadeStep * Double(k)) { [weak self] in
+        guard let self = self, self.seekGeneration == mine, self.running else { return }
+        self.musicMixer.outputVolume = from * Float(steps - k) / Float(steps)
+      }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.seekFadeStep * Double(steps + 1)) { [weak self] in
+      // A newer seek has it now, or a stop or a new start came in between (`stopTransport` puts the volume back).
+      guard let self = self, self.seekGeneration == mine, self.running else {
+        promise.resolve(nil)
+        return
+      }
+      do {
+        try self.restartTransport(at: startAt, clicks: clicks, segments: segments)
+        promise.resolve(nil)
+      } catch {
+        self.musicMixer.outputVolume = 1
+        promise.reject(error)
+      }
+    }
+  }
+
+  /// The second half of a seek: the players stopped and started again from `startAt` with what JS gave,
+  /// and the volume brought back up over the lead (an effect's tail is still ringing behind it).
+  private func restartTransport(at startAt: Double, clicks: [ClickRecord], segments: [SegmentRecord]) throws {
+    for (player, _, _, _) in clips { player.stop() }
+    for r in retiring { r.player.stop() }
+    clickPlayer.stop()
+
+    let faded = FadedPieces()
+    for segment in segments.sorted(by: { $0.clip == $1.clip ? $0.at < $1.at : $0.clip < $1.clip }) {
+      guard segment.clip >= 0, segment.clip < clips.count else { continue }
+      let (player, _, file, _) = clips[segment.clip]
+      try Self.schedule(segment, on: player, from: file, startAt: startAt, faded: faded)
+    }
+    if let accent = accentClick, let medium = mediumClick, let beat = beatClick {
+      for click in clicks where click.time >= startAt {
+        let t = AVAudioFramePosition((click.time - startAt) * clickRate)
+        clickPlayer.scheduleBuffer(click.accent ? accent : (click.medium ? medium : beat), at: AVAudioTime(sampleTime: t, atRate: clickRate))
+      }
+    }
+
+    // Unlike `startTransport`, the lead is counted from after the queues are made, so it only has to
+    // cover starting the players.
+    let host = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: Self.seekLead)
+    let when = AVAudioTime(hostTime: host)
+    startHost = host
+    self.startAt = startAt
+    for (player, _, _, _) in clips { player.play(at: when) }
+    clickPlayer.play(at: when)
+
+    let mine = seekGeneration
+    let steps = Self.seekFadeSteps
+    for k in 1...steps {
+      DispatchQueue.main.asyncAfter(deadline: .now() + Self.seekLead * Double(k) / Double(steps)) { [weak self] in
+        guard let self = self, self.seekGeneration == mine, self.running else { return }
+        self.musicMixer.outputVolume = Float(k) / Float(steps)
+      }
     }
   }
 
@@ -2246,6 +2438,9 @@ public class SongAudioModule: Module {
   @discardableResult
   private func stopTransport() -> [String: Any]? {
     let stoppedAt = position()
+    // A seek fading the music out or back in stops there, and leaves it at full volume.
+    seekGeneration += 1
+    musicMixer.outputVolume = 1
     stopSweeps()
     stopMeters(report: true)
     for (player, _, _, _) in clips { player.stop() }
@@ -2366,6 +2561,41 @@ public class SongAudioModule: Module {
     guard running else { return }
     if let result = stopTransport() { finished = result }
     sendEvent("onStopped", details.merging(["reason": reason]) { _, given in given })
+    resumeKeys()
+  }
+
+  // MARK: - Playing a Keys track live
+
+  /// Wires the synth into the played track's chain, or the main mixer when the loaded arrangement has none.
+  /// Starts MIDI keyboards playing the synth (MidiInput.swift), and tells JavaScript what each played and
+  /// where in the song: `at` is the song time it arrived at while the song plays, and null while it doesn't.
+  private func listenToMidi() {
+    guard !midi.open else { return }
+    midi.forward = { [weak self] status, d1, d2 in self?.keys.note(status, d1, d2) }
+    midi.onMessage = { [weak self] status, d1, d2, host in
+      guard let self = self else { return }
+      // Read on CoreMIDI's thread, as `position` is read on JavaScript's.
+      let at: Any = self.running ? self.position(at: host) : NSNull()
+      self.sendEvent("onMidi", ["status": Int(status), "data1": Int(d1), "data2": Int(d2), "at": at])
+    }
+    midi.onSources = { [weak self] in self?.sendEvent("onMidiSources", ["names": MidiInput.sourceNames()]) }
+    if midi.start() { sendEvent("onMidiSources", ["names": MidiInput.sourceNames()]) }
+  }
+
+  private func plugKeys() {
+    guard keys.armed, let id = keys.trackId else { return }
+    keys.connect(engine: engine, to: chains[id]?.input ?? engine.mainMixerNode)
+  }
+
+  /// Starts the engine for an open keyboard when nothing else has it running. Best effort: a key that
+  /// can't sound now sounds once the next play, stop or `armKeys` starts the engine again.
+  private func resumeKeys() {
+    guard keys.armed, !running, !engine.isRunning else { return }
+    do {
+      try activateSession()
+      engine.prepare()
+      try engine.start()
+    } catch {}
   }
 
   // MARK: - The tuner
@@ -2395,7 +2625,7 @@ public class SongAudioModule: Module {
     guard tuning else { return }
     tuning = false
     engine.inputNode.removeTap(onBus: 0)
-    if !running && engine.isRunning { engine.stop() }
+    if !running && engine.isRunning && !keys.armed { engine.stop() }
   }
 
   /// Averages every `tunerStep` samples of the first channel into one (which also takes off what's too
@@ -2815,29 +3045,7 @@ public class SongAudioModule: Module {
           let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: AVAudioChannelCount(count), interleaved: false) else {
       throw SamplesFailedException()
     }
-    let base = (NSTemporaryDirectory() as NSString).appendingPathComponent("synth-\(UUID().uuidString)")
-    let lossless: [String: Any] = [
-      AVFormatIDKey: kAudioFormatAppleLossless,
-      AVSampleRateKey: rate,
-      AVNumberOfChannelsKey: count,
-      AVEncoderBitDepthHintKey: 16,
-    ]
-    let pcm: [String: Any] = [
-      AVFormatIDKey: kAudioFormatLinearPCM,
-      AVSampleRateKey: rate,
-      AVNumberOfChannelsKey: count,
-      AVLinearPCMBitDepthKey: 16,
-      AVLinearPCMIsFloatKey: false,
-      AVLinearPCMIsBigEndianKey: false,
-    ]
-    var path = base + ".m4a"
-    let file: AVAudioFile
-    do {
-      file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: lossless, commonFormat: .pcmFormatFloat32, interleaved: false)
-    } catch {
-      path = base + ".caf"
-      file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: pcm, commonFormat: .pcmFormatFloat32, interleaved: false)
-    }
+    let made = try TakeFile.create(prefix: "synth", rate: rate, channels: count)
     // Frames, each `count` samples interleaved; the file's buffer keeps each channel apart.
     let total = data.count / (2 * count)
     let chunk = 65536
@@ -2856,12 +3064,12 @@ public class SongAudioModule: Module {
           }
         }
         buffer.frameLength = AVAudioFrameCount(frames)
-        try file.write(from: buffer)
+        try made.file.write(from: buffer)
         at += frames
       }
     }
     // Releasing the file closes it, writing its header, before JS moves it.
-    return path
+    return made.path
   }
 
   // MARK: - Export
@@ -2879,21 +3087,12 @@ public class SongAudioModule: Module {
     // The whole mix goes through Apple's peak limiter, bypassed unless the plan turns it on. Its
     // parameters (AudioUnitParameters.h): 0 attack and 1 decay (seconds), 2 pre-gain (dB).
     let bus = AVAudioMixerNode()
-    let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
-      componentType: kAudioUnitType_Effect,
-      componentSubType: kAudioUnitSubType_PeakLimiter,
-      componentManufacturer: kAudioUnitManufacturer_Apple,
-      componentFlags: 0,
-      componentFlagsMask: 0
-    ))
+    let limiter = Self.peakLimiter()
     engine.attach(bus)
     engine.attach(limiter)
     engine.connect(bus, to: limiter, format: format)
     engine.connect(limiter, to: engine.mainMixerNode, format: format)
-    limiter.bypass = !master.limiter
-    AudioUnitSetParameter(limiter.audioUnit, AudioUnitParameterID(kLimiterParam_AttackTime), kAudioUnitScope_Global, 0, 0.005, 0)
-    AudioUnitSetParameter(limiter.audioUnit, AudioUnitParameterID(kLimiterParam_DecayTime), kAudioUnitScope_Global, 0, 0.06, 0)
-    AudioUnitSetParameter(limiter.audioUnit, AudioUnitParameterID(kLimiterParam_PreGain), kAudioUnitScope_Global, 0, AudioUnitParameterValue(max(-40, min(40, master.preGain))), 0)
+    Self.setLimiter(limiter, master)
     let scale = Float(master.gain)
 
     // The same chain per track as playback, so a mix sounds like what was heard. Its plugins are opened
@@ -3035,6 +3234,14 @@ public class SongAudioModule: Module {
     return result
   }
 
+  /// `{ airplay, name }`: whether the current output is an AirPlay speaker, and the name iOS gives it.
+  static func airPlayReport() -> [String: Any] {
+    guard let out = AVAudioSession.sharedInstance().currentRoute.outputs.first(where: { $0.portType == .airPlay }) else {
+      return ["airplay": false, "name": ""]
+    }
+    return ["airplay": true, "name": out.portName]
+  }
+
   static func routeReport() -> [String: Any] {
     let session = AVAudioSession.sharedInstance()
     var output = "other"
@@ -3058,6 +3265,10 @@ internal final class SwapFailedException: Exception {
   override var reason: String { "The clip couldn't be swapped while playing." }
 }
 
+internal final class SeekFailedException: Exception {
+  override var reason: String { "The playhead couldn't be moved while playing." }
+}
+
 internal final class NothingToExportException: Exception {
   override var reason: String { "The mix couldn't be made." }
 }
@@ -3068,6 +3279,10 @@ internal final class CutFailedException: Exception {
 
 internal final class SamplesFailedException: Exception {
   override var reason: String { "The recording couldn't be read or written." }
+}
+
+internal final class StretchFailedException: GenericException<String> {
+  override var reason: String { param }
 }
 
 internal final class NoMicrophoneException: Exception {

@@ -18,6 +18,7 @@ import type { SongColorKey } from './songColor';
 import type { ChordView } from './chords';
 import type { MixFormat, MixLoudness, StemSound } from './mixdown';
 import type { SynthVoice } from './synth';
+import type { PanelSize } from './layout';
 
 export type SongStatus = 'idea' | 'writing' | 'demo' | 'done';
 
@@ -362,9 +363,14 @@ export type DistortionKind = 'fuzz' | 'lofi' | 'radio' | 'robot';
 /** What an EQ band turns up or down: one spot (`bell`), or everything below (`low`) or above (`high`) its pitch. */
 export type EqBandKind = 'bell' | 'low' | 'high';
 
-/** One band of an EQ (src/core/eq.ts): `at` Hz, `db` either way, and for a bell its `width` in octaves. */
+/**
+ * One band of an EQ (src/core/eq.ts): `at` Hz, `db` either way, and for a bell its `width` in octaves.
+ * `on` false leaves the band out of the sound and the curve while it keeps its settings; a band saved
+ * before the field existed is on.
+ */
 export interface EqBand {
   kind: EqBandKind;
+  on: boolean;
   at: number;
   db: number;
   width: number;
@@ -702,6 +708,8 @@ export interface Settings {
   chordView: ChordView;
   /** How loud Share mix comes out (src/core/mixdown.ts `masterPlan`). */
   mixLoudness: MixLoudness;
+  /** Plays the song matched to streaming loudness on the Tracks tab (src/core/mixdown.ts `MATCHED_LOUDNESS`). The song list always does. */
+  matchLoudness: boolean;
   /** The file Share mix writes: smaller AAC, lossless ALAC or 24-bit WAV (src/core/mixdown.ts `MixFormat`). */
   mixFormat: MixFormat;
   /** How shared stems sound (src/core/mixdown.ts `stemsPlan`). */
@@ -714,14 +722,20 @@ export interface Settings {
   appearance: AppearanceSettings;
   /** How much of a track's panel on Layers is shown, as it was last left (src/core/trackPanel.ts). */
   trackPanel: TrackPanelView;
+  /** Where the handle of a panel on Tracks (a track's, a clip's) left it, under the timeline and beside it (src/core/layout.ts `sheetPlacement`). */
+  panelSize: PanelSize;
   /** Look up and play a cover's original on Apple Music. Off sends nothing to Apple (src/core/original.ts). */
   appleMusic: boolean;
+  /** Shaking the phone on a song offers to undo or redo its last change (src/core/shake.ts, src/state/useShakeToUndo.ts). */
+  shakeToUndo: boolean;
   /** The first-run walkthrough has been shown on this device (src/core/walkthrough.ts). Settings opens it again without changing this. */
   walkthroughSeen: boolean;
   /** Spotlight's latest searches, newest first, offered while its field is empty (src/core/spotlight.ts `rememberSearch`). */
   recentSearches: string[];
   /** Which of a song's groups on the Takes tab the person opened or closed, by song id then group id (src/core/takeGroups.ts). One not listed follows `isGroupOpen`. */
   takeGroups: Record<string, Record<string, boolean>>;
+  /** Where each floating panel was left in a roomy window, by the panel's id (src/core/floatingPanel.ts). One not listed opens at its starting place. */
+  panels: Record<string, { x: number; y: number; width: number; height: number }>;
 }
 
 /** A track's panel: the few controls most tracks need, or all of them. */

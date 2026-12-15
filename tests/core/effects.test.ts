@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { tuneStart } from '../../src/core/tune';
 import {
   autoMakeup,
+  compressionReadout,
+  repeatsReadout,
+  strengthReadout,
+  toneReadout,
   compressionMakeup,
   compressionSummary,
   compressionThreshold,
@@ -37,11 +41,19 @@ function track(effects?: TrackEffects): Track {
 }
 
 describe('parseEffects', () => {
+  it('reads a song saved before EQ bands could be switched off with every band on', () => {
+    const saved = JSON.parse('{"eq":{"on":true,"lowCut":false,"bands":[{"kind":"bell","at":420,"db":-6,"width":0.25}]}}');
+    expect(parseEffects(saved).eq.bands).toEqual([{ kind: 'bell', on: true, at: 420, db: -6, width: 0.25 }]);
+  });
+  it('plays, shares and merges only the bands that are on, since all of them use nativeEffects', () => {
+    const eq = { on: true, lowCut: false, bands: [{ kind: 'bell' as const, on: false, at: 420, db: -6, width: 0.25 }, { kind: 'bell' as const, on: true, at: 900, db: -3, width: 1 }] };
+    expect(nativeEffects({ ...DEFAULT_EFFECTS, eq }, null, 4).eqBands).toEqual([{ kind: 'bell', frequency: 900, gain: -3, bandwidth: 1 }]);
+  });
   it('reads back what was written', () => {
     const fx: TrackEffects = {
       reverb: { on: true, kind: 'plate', amount: 0.4, length: 3.2, wait: 0.05, tone: 0.9 },
       echo: { on: true, beats: 1, repeats: 0.5, amount: 0.2 },
-      eq: { on: true, lowCut: false, bands: [{ kind: 'low', at: 150, db: -3, width: 1 }, { kind: 'bell', at: 420, db: -6, width: 0.25 }] },
+      eq: { on: true, lowCut: false, bands: [{ kind: 'low', on: true, at: 150, db: -3, width: 1 }, { kind: 'bell', on: true, at: 420, db: -6, width: 0.25 }] },
       compression: { on: true, amount: 0.8, attack: 'slow', release: 'long' },
       deEsser: { on: true, amount: 0.3, at: 8000 },
       gate: { on: true, below: -42 },
@@ -60,10 +72,10 @@ describe('parseEffects', () => {
   });
 
   it('fills in what is missing or out of range with the defaults', () => {
-    const fx = parseEffects({ reverb: { on: true, kind: 'spring', amount: 4 }, echo: { beats: 3 }, eq: { bands: [{ kind: 'bell', at: 9, db: -40, width: 9 }] } });
+    const fx = parseEffects({ reverb: { on: true, kind: 'spring', amount: 4 }, echo: { beats: 3 }, eq: { bands: [{ kind: 'bell', on: true, at: 9, db: -40, width: 9 }] } });
     expect(fx.reverb).toEqual({ on: true, amount: 1, ...reverbSpaceOf('room') });
     expect(fx.echo.beats).toBe(DEFAULT_EFFECTS.echo.beats);
-    expect(fx.eq.bands).toEqual([{ kind: 'bell', at: 20, db: -18, width: 3 }]);
+    expect(fx.eq.bands).toEqual([{ kind: 'bell', on: true, at: 20, db: -18, width: 3 }]);
     expect(fx.compression).toEqual(DEFAULT_EFFECTS.compression);
     expect(parseEffects('nonsense')).toEqual(DEFAULT_EFFECTS);
     expect(parseEffects({ compression: { attack: 'instant', release: 9 }, gate: { on: true, below: -200 } })).toMatchObject({
@@ -107,6 +119,8 @@ describe('reverb', () => {
     expect(reverbLengthLabel(2.4)).toBe('2.4 s');
     expect(reverbWaitLabel(0.02)).toBe('20 ms');
     expect([0, 0.5, 1].map(reverbToneLabel)).toEqual(['Darker', 'Natural', 'Brighter']);
+    expect([0, 0.5, 1].map(toneReadout)).toEqual(['Darker, 0%', 'Natural, 50%', 'Brighter, 100%']);
+    expect([0.1, 0.5, 0.9].map(strengthReadout)).toEqual(['Gentle, 10%', 'Medium, 50%', 'Strong, 90%']);
   });
 });
 
@@ -154,7 +168,7 @@ describe('nativeEffects', () => {
       {
         reverb: { on: true, kind: 'cathedral', amount: 0.5, length: 5, wait: 0.02, tone: 0.5 },
         echo: { on: true, beats: 0.5, repeats: 0.5, amount: 1 },
-        eq: { on: true, lowCut: true, bands: [{ kind: 'high', at: 6000, db: -1, width: 1 }] },
+        eq: { on: true, lowCut: true, bands: [{ kind: 'high', on: true, at: 6000, db: -1, width: 1 }] },
         compression: { on: true, amount: 1, attack: 'slow', release: 'short' },
         deEsser: { on: true, amount: 1, at: 4000 },
         gate: { on: true, below: -45 },
@@ -286,8 +300,22 @@ describe('effects on a track', () => {
   });
 });
 
+describe('echo repeats', () => {
+  it('says the feedback beside the word', () => {
+    expect(repeatsReadout(0)).toBe('One, 0% feedback');
+    expect(repeatsReadout(0.3)).toBe('A few, 24% feedback');
+    expect(repeatsReadout(1)).toBe('Many, 80% feedback');
+  });
+});
+
 describe('compression set by hand', () => {
   const c = DEFAULT_EFFECTS.compression;
+
+  it("says how strong Amount is and where it starts, a hand's start until Amount moves", () => {
+    expect(compressionReadout(c, c.amount)).toBe('Medium, starts at −18 dB');
+    expect(compressionReadout({ ...c, threshold: -30 }, c.amount)).toBe('Medium, starts at −30 dB');
+    expect(compressionReadout({ ...c, threshold: -30 }, 0.9)).toBe(`Strong, starts at ${thresholdLabel(compressionThreshold({ amount: 0.9 }))}`);
+  });
 
   it('starts and turns back up where Amount puts it, until a hand sets either', () => {
     expect(compressionThreshold(c)).toBe(-18);

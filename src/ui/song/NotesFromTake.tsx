@@ -10,6 +10,7 @@ import { beginJob, stopJob, useJobs } from '../../state/jobs';
 import { findNotes, synthRefusal } from '../../state/synth';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Segmented } from '../kit';
+import { HelpLabel } from './EffectParts';
 import { SubLabel } from './SynthVersion';
 import { jobTitle } from '../../core/jobs';
 import { space } from '../theme';
@@ -61,9 +62,10 @@ export function NotesFromTake({ song, take, storage, change, disabled, tab }: { 
     return (
       <View style={{ gap: space.sm }}>
         <Body soft>Listens for the notes in {take.name} and keeps them as notes on a new {KEYS_TRACK_NAME} track. Works best on one instrument played cleanly.</Body>
-        <SubLabel>Notes</SubLabel>
+        <HelpLabel name="Notes" text={MODE_HINT[state.mode]}>
+          <SubLabel>Notes</SubLabel>
+        </HelpLabel>
         <Segmented options={SYNTH_MODES.map((m) => ({ value: m, label: SYNTH_MODE_LABEL[m] }))} value={state.mode} onChange={(mode) => setState({ ...state, mode })} />
-        <Body soft>{MODE_HINT[state.mode]}</Body>
         <SubLabel>Sound</SubLabel>
         <Segmented options={SYNTH_VOICES.map((v) => ({ value: v, label: SYNTH_VOICE_LABEL[v] }))} value={state.voice} onChange={(voice) => setState({ ...state, voice })} />
         {refusal ? <Body soft>{refusal}</Body> : null}

@@ -1,11 +1,11 @@
 /**
  * Background work the person started and may have left the screen of: making a synth, tuned or
- * cleaned version of a take, a pad, writing down the words. Pure bookkeeping (src/state/jobs.ts holds
+ * cleaned version of a take, a harmony, a pad, writing down the words. Pure bookkeeping (src/state/jobs.ts holds
  * the list and runs the work): what is running, how far along, and what finished or failed, for the
  * bar under the screens, the take's own row and the Activity screen.
  */
 
-export type JobKind = 'synth' | 'pad' | 'tune' | 'clean' | 'louder' | 'reverse' | 'writeDown' | 'shareMix' | 'shareClip' | 'shareTracks' | 'merge' | 'mixCheck' | 'cleanTrack' | 'tuneTrack' | 'drums' | 'notes' | 'findNotes';
+export type JobKind = 'synth' | 'pad' | 'tune' | 'harmony' | 'suggestComp' | 'clean' | 'louder' | 'reverse' | 'fit' | 'writeDown' | 'shareMix' | 'shareClip' | 'shareTracks' | 'merge' | 'mixCheck' | 'cleanTrack' | 'tuneTrack' | 'drums' | 'notes' | 'findNotes';
 
 export interface Job {
   id: string;
@@ -38,9 +38,12 @@ const MAKING: Record<JobKind, string> = {
   synth: 'Making the synth version',
   pad: 'Making the pad',
   tune: 'Making the tuned version',
+  harmony: 'Making the harmony',
+  suggestComp: 'Listening to the takes',
   clean: 'Making the cleaned version',
   louder: 'Making the louder version',
   reverse: 'Making the reversed version',
+  fit: 'Making the fitted version',
   writeDown: 'Writing down the words',
   shareMix: 'Making the mix',
   shareClip: 'Making the section clip',
@@ -58,9 +61,12 @@ const READY: Record<JobKind, string> = {
   synth: 'Synth version is ready',
   pad: 'Pad is ready',
   tune: 'Tuned version is ready',
+  harmony: 'Harmony is ready',
+  suggestComp: 'Comp is suggested',
   clean: 'Cleaned version is ready',
   louder: 'Louder version is ready',
   reverse: 'Reversed version is ready',
+  fit: 'Fitted version is ready',
   writeDown: 'Words are written down',
   shareMix: 'Mix is ready',
   shareClip: 'Section clip is ready',
@@ -78,9 +84,12 @@ const COULDNT: Record<JobKind, string> = {
   synth: "Couldn't make the synth version",
   pad: "Couldn't make the pad",
   tune: "Couldn't make the tuned version",
+  harmony: "Couldn't make the harmony",
+  suggestComp: "Couldn't suggest a comp",
   clean: "Couldn't make the cleaned version",
   louder: "Couldn't make the louder version",
   reverse: "Couldn't make the reversed version",
+  fit: "Couldn't make the fitted version",
   writeDown: "Couldn't write down the words",
   shareMix: "Couldn't make the mix",
   shareClip: "Couldn't make the section clip",
@@ -166,7 +175,7 @@ export function agoText(at: number, now: number): string {
   return days === 1 ? '1 day ago' : `${days} days ago`;
 }
 
-const KINDS: readonly JobKind[] = ['synth', 'pad', 'tune', 'clean', 'louder', 'reverse', 'writeDown', 'shareMix', 'shareClip', 'shareTracks', 'merge', 'mixCheck', 'cleanTrack', 'tuneTrack', 'drums', 'notes', 'findNotes'];
+const KINDS: readonly JobKind[] = ['synth', 'pad', 'tune', 'harmony', 'suggestComp', 'clean', 'louder', 'reverse', 'fit', 'writeDown', 'shareMix', 'shareClip', 'shareTracks', 'merge', 'mixCheck', 'cleanTrack', 'tuneTrack', 'drums', 'notes', 'findNotes'];
 
 /** What is kept on the phone: only what finished or failed. Work that was running when the app closed is gone. */
 export function serializeJobs(jobs: readonly Job[]): string {

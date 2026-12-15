@@ -76,6 +76,20 @@ describe('Library', () => {
     expect(await lib.strayRecordings(addTake(song, take, NOW))).toEqual([]);
   });
 
+  it('copies recordings into another song for pasted clips, once', async () => {
+    const { lib, files } = setup();
+    const from = await lib.saveSong(newSong('From', NOW), null);
+    const to = await lib.saveSong(newSong('To', NOW), null);
+    await files.writeText('/tmp/rec.m4a', 'audio');
+    const take = await lib.importRecording(from.id, '/tmp/rec.m4a', 4.5, 'Take 1', NOW);
+    await lib.copyTakes(from.id, to.id, [take]);
+    expect(await files.readText(lib.path(to.id, take.file))).toBe('audio');
+    expect(await files.readText(lib.path(from.id, take.file))).toBe('audio');
+    // Pasted again: the file is the same recording, so it isn't copied (or refused) a second time.
+    await expect(lib.copyTakes(from.id, to.id, [take])).resolves.toBeUndefined();
+    await expect(lib.copyTakes(from.id, 'gone', [take])).rejects.toBeInstanceOf(SongGoneError);
+  });
+
   it('keeps the file type the engine recorded', async () => {
     const { lib, files } = setup();
     const song = await lib.saveSong(newSong('Song', NOW), null);
@@ -179,6 +193,12 @@ describe('Library', () => {
 });
 
 describe('parseSettings', () => {
+  it('has shake to undo on, and keeps it off once turned off', () => {
+    expect(parseSettings(null).shakeToUndo).toBe(true);
+    expect(parseSettings(JSON.stringify({ shakeToUndo: false })).shakeToUndo).toBe(false);
+    expect(parseSettings(JSON.stringify({ shakeToUndo: 'no' })).shakeToUndo).toBe(true);
+  });
+
   it('falls back to defaults', () => {
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings('nope')).toEqual(DEFAULT_SETTINGS);
@@ -198,10 +218,24 @@ describe('parseSettings', () => {
     expect(parseSettings(JSON.stringify({ deskLyrics: 'no', deskInspector: 0 }))).toMatchObject({ deskLyrics: true, deskInspector: true });
   });
 
+  it('keeps where floating panels were left, and drops what is not a panel', () => {
+    expect(DEFAULT_SETTINGS.panels).toEqual({});
+    const notes = { x: 10, y: 20, width: 500, height: 600 };
+    expect(parseSettings(JSON.stringify({ panels: { notes, bad: 'x' } })).panels).toEqual({ notes });
+    expect(parseSettings(JSON.stringify({ panels: 7 })).panels).toEqual({});
+  });
+
   it("keeps the track panel's view, and starts on Simple", () => {
     expect(parseSettings(JSON.stringify({})).trackPanel).toBe('simple');
     expect(parseSettings(JSON.stringify({ trackPanel: 'everything' })).trackPanel).toBe('everything');
     expect(parseSettings(JSON.stringify({ trackPanel: 'all' })).trackPanel).toBe('simple');
+  });
+
+  it("keeps the size a panel's handle left it at, and starts at its usual size", () => {
+    expect(parseSettings(JSON.stringify({})).panelSize).toEqual({ bottom: null, right: null });
+    expect(parseSettings(JSON.stringify({ panelSize: { bottom: 0.6, right: null } })).panelSize).toEqual({ bottom: 0.6, right: null });
+    expect(parseSettings(JSON.stringify({ tallPanel: true })).panelSize).toEqual({ bottom: 1, right: null });
+    expect(parseSettings(JSON.stringify({ tallPanel: 'yes' })).panelSize).toEqual({ bottom: null, right: null });
   });
 
   it('snaps to the grid unless turned off', () => {
@@ -230,6 +264,12 @@ describe('parseSettings', () => {
     expect(parseSettings(JSON.stringify({ input: '', inputGains: [1] }))).toMatchObject({ input: null, inputGains: {} });
     expect(parseSettings(JSON.stringify({ armedInputs: { 'USB-1': [[0], [2, 3], [1, 2], [0]], bad: 'x' } })).armedInputs).toEqual({ 'USB-1': [[0], [2, 3]] });
     expect(parseSettings('{}').armedInputs).toEqual({});
+  });
+
+  it('keeps whether playback matches loudness, off unless it was turned on', () => {
+    expect(parseSettings('{}').matchLoudness).toBe(false);
+    expect(parseSettings(JSON.stringify({ matchLoudness: true })).matchLoudness).toBe(true);
+    expect(parseSettings(JSON.stringify({ matchLoudness: 'yes' })).matchLoudness).toBe(false);
   });
 
   it('keeps how Share mix and stems come out', () => {

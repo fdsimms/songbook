@@ -9,6 +9,19 @@
  * points: it describes how to get to a sound the person asked for, never what the song should be.
  */
 
+import { DUCK_LEAST, DUCK_MOST } from '../../src/core/duck';
+import { EFFECT_STEPS, STEP_LABEL } from '../../src/core/effectOrder';
+import { DE_ESS_AT } from '../../src/core/deess';
+import { COMPRESSION_HIGHEST, COMPRESSION_LOWEST, DEFAULT_EFFECTS, FILTER_HIGHEST, MAKEUP_MOST, FILTER_LOWEST, GATE_HIGHEST, GATE_LOWEST, REVERB_LABEL, REVERB_LONGEST, REVERB_MOST_WAIT, REVERB_SHORTEST, REVERB_START, SWEEP_BARS, compressionMakeup, compressionThreshold, filterFrequency, frequencyLabel, nativeEffects, reverbSpaceOf, REVERB_KINDS } from '../../src/core/effects';
+import { EQ_HIGHEST, EQ_LOWEST, EQ_MOST_BANDS, EQ_NARROWEST, EQ_RANGE, EQ_WIDEST, LOW_CUT_AT } from '../../src/core/eq';
+import { DEFAULT_SONG_ECHO } from '../../src/core/songEcho';
+import { DEFAULT_WHOLE_MIX, nativeWholeMix } from '../../src/core/wholeMix';
+import { CEILING_DB, LOUDNESS_TARGET } from '../../src/core/mixdown';
+import { CROWD_HIGHEST, CROWD_LOWEST, CROWD_WITHIN, LEAN_DB, MONO_MIX_DB, MONO_TRACK_DB, SQUASHED_DB, STRONG_WITHIN } from '../../src/core/mixCheck';
+import { MOST_VOLUME_DB } from '../../src/core/volume';
+import { WIDTH_MOST, WIDTH_START } from '../../src/core/width';
+import { SATURATION_START } from '../../src/core/saturation';
+
 export interface GuideControl {
   id: string;
   /** What the control is called on screen. */
@@ -17,6 +30,8 @@ export interface GuideControl {
   where: string;
   /** What it does to the sound, in plain words. */
   does: string;
+  /** What it can be set to, and where it starts when turned on. Absent where a control has no numbers. */
+  values?: string;
   /** Labels this entry quotes, each with the file under src/ that writes it, for the test. */
   shown: { text: string; file: string }[];
 }
@@ -39,13 +54,14 @@ export interface GuideGoal {
 
 const TRACK = "On the Tracks tab, tap the track's name to open its panel";
 const EVERYTHING = `${TRACK}, then pick Everything at the top of the panel`;
-const MORE = `${EVERYTHING}, and open More effects under Shape the sound`;
-const ADVANCED = `${EVERYTHING}, under Advanced`;
+/** An effect's row: listed under Effects while it's on, and under Add an effect while it's off. */
+const EFFECT = `${EVERYTHING}, under Effects: tap its row, or pick it under Add an effect if it's off`;
+const ROUTING = `${EVERYTHING}, under Sends and routing`;
 const MIX_ROW = (name: string) => `On the Tracks tab, tap ${name} in the rows under the tracks`;
 
 const S = (text: string, file: string) => ({ text, file });
 
-export const CONTROLS: readonly GuideControl[] = [
+const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'volume',
     name: 'Volume',
@@ -70,7 +86,7 @@ export const CONTROLS: readonly GuideControl[] = [
   {
     id: 'eq',
     name: 'EQ',
-    where: `${EVERYTHING}, under Shape the sound. Pick a band (Bass, Treble or a pitch), or Add a band, then set its Pitch and Boost or cut.`,
+    where: `${EFFECT}. Pick a band (Bass, Treble or a pitch), or Add a band, then set its Pitch and Boost or cut.`,
     does: 'Turns a range of pitches up or down. Bass and Treble are shelves that move everything below or above a pitch; a bell moves one spot, and its Width says how wide. Cutting what is in the way usually works better than boosting.',
     shown: [S('EQ', 'ui/song/Effects.tsx'), S('Add a band', 'ui/song/EqPanel.tsx'), S('Boost or cut', 'ui/song/EqPanel.tsx'), S('Pitch', 'ui/song/EqPanel.tsx')],
   },
@@ -84,7 +100,7 @@ export const CONTROLS: readonly GuideControl[] = [
   {
     id: 'compression',
     name: 'Compression',
-    where: `${EVERYTHING}, under Shape the sound. Starts turning down at, Turn it back up, Attack and Release are under More controls.`,
+    where: `${EFFECT}. Starts turning down at, Turn it back up, Attack and Release are under More controls.`,
     does: "Turns the loudest moments down so the track's level is more even and quiet parts stay heard. Turning down shows how many dB it takes off while the song plays. Amount sets where it starts and how far it turns the track back up; either can be set by hand under More controls, until Amount is moved again. Attack is how quickly it reacts: Slow lets the start of each note or hit through, which keeps punch. Release is how quickly it lets go.",
     shown: [
       S('Compression', 'ui/song/Effects.tsx'),
@@ -99,105 +115,105 @@ export const CONTROLS: readonly GuideControl[] = [
   {
     id: 'deEsser',
     name: 'De-esser',
-    where: `${MORE}.`,
+    where: `${EFFECT}.`,
     does: 'Turns down sharp "s" and "t" sounds only when they happen. Sounds at says where it listens; around 6 kHz suits most voices.',
     shown: [S('De-esser', 'ui/song/Effects.tsx'), S('Sounds at', 'ui/song/Effects.tsx')],
   },
   {
     id: 'gate',
     name: 'Gate',
-    where: `${MORE}.`,
+    where: `${EFFECT}.`,
     does: 'Silences the track while it is quieter than a level you set ("Quieter than this goes silent"), so noise and bleed between phrases or hits go away.',
     shown: [S('Gate', 'ui/song/Effects.tsx'), S('Quieter than this goes silent', 'ui/song/Effects.tsx')],
   },
   {
     id: 'saturation',
     name: 'Saturation',
-    where: `${MORE}. The whole mix has one too, in Whole mix.`,
+    where: `${EFFECT}. The whole mix has one too, in Whole mix.`,
     does: 'Rounds off the loudest moments and adds warmth and thickness, like tape or a warm amp. A little goes a long way.',
     shown: [S('Saturation', 'ui/song/Effects.tsx')],
   },
   {
     id: 'distortion',
     name: 'Distortion',
-    where: `${MORE}. Kinds: Fuzz, Lo-fi, Radio, Robot.`,
+    where: `${EFFECT}. Kinds: Fuzz, Lo-fi, Radio, Robot.`,
     does: 'Changes the character of a sound on purpose: gritty, small and old, or like a telephone or radio.',
     shown: [S('Distortion', 'ui/song/Effects.tsx')],
   },
   {
     id: 'chorus',
     name: 'Chorus',
-    where: `${MORE}.`,
+    where: `${EFFECT}.`,
     does: 'Mixes in slightly detuned copies that drift around the sound, once every Speed (a beat to two bars, in time with the song). Thickens clean guitar, keys and backing vocals.',
     shown: [S('Chorus', 'ui/song/Modulation.tsx'), S('Speed', 'ui/song/Modulation.tsx')],
   },
   {
     id: 'doubler',
     name: 'Doubler',
-    where: `${MORE}.`,
+    where: `${EFFECT}.`,
     does: 'Makes a part sound sung or played twice. The second take sits In the middle or Spread left and right, which also makes it wider.',
     shown: [S('Doubler', 'ui/song/Modulation.tsx'), S('The second take', 'ui/song/Modulation.tsx')],
   },
   {
     id: 'tremolo',
     name: 'Tremolo',
-    where: `${MORE}.`,
+    where: `${EFFECT}.`,
     does: 'Turns the track down and up again in time with the song, at a Speed from a sixteenth to a half note. Shape is Smooth, like an old amp, or Choppy, cutting in and out.',
     shown: [S('Tremolo', 'ui/song/Modulation.tsx'), S('Shape', 'ui/song/Modulation.tsx')],
   },
   {
     id: 'phaser',
     name: 'Phaser',
-    where: `${MORE}.`,
+    where: `${EFFECT}.`,
     does: 'Sweeps a hollow, swirling notch up and down through the sound over one to eight bars.',
     shown: [S('Phaser', 'ui/song/Modulation.tsx')],
   },
   {
     id: 'filter',
     name: 'Filter',
-    where: `${MORE}.`,
+    where: `${EFFECT}.`,
     does: 'Darkens the track by taking off the high end above Brightness. Resonance makes it ring at that point, and Sweep moves it down and back over a few bars.',
     shown: [S('Filter', 'ui/song/Effects.tsx'), S('Brightness', 'ui/song/Effects.tsx'), S('Resonance', 'ui/song/Effects.tsx'), S('Sweep', 'ui/song/Effects.tsx')],
   },
   {
     id: 'width',
     name: 'Stereo width',
-    where: `${MORE}. The whole mix has one too, in Whole mix.`,
+    where: `${EFFECT}. The whole mix has one too, in Whole mix.`,
     does: 'Makes a stereo recording wider or narrower, down to mono. It does nothing to a mono recording; for that, use Left and right.',
     shown: [S('Stereo width', 'ui/song/Effects.tsx'), S('Width', 'ui/song/Effects.tsx')],
   },
   {
     id: 'reverb',
     name: 'Reverb',
-    where: `${EVERYTHING}, under Shape the sound.`,
+    where: `${EFFECT}.`,
     does: "The track's own space: Room, Hall, Plate or Cathedral, with Amount, Length, Wait before it starts and Tone. For several tracks in one space, the Song reverb is usually better.",
     shown: [S('Reverb', 'ui/song/Effects.tsx'), S('Wait before it starts', 'ui/song/Effects.tsx'), S('Length', 'ui/song/Effects.tsx'), S('Tone', 'ui/song/Effects.tsx')],
   },
   {
     id: 'echo',
     name: 'Echo',
-    where: `${EVERYTHING}, under Shape the sound.`,
+    where: `${EFFECT}.`,
     does: 'Repeats of the track in time with the song: Time between echoes, Repeats and Amount.',
     shown: [S('Echo', 'ui/song/Effects.tsx'), S('Time between echoes', 'ui/song/Effects.tsx'), S('Repeats', 'ui/song/Effects.tsx')],
   },
   {
     id: 'songReverb',
     name: 'Song reverb',
-    where: `${MIX_ROW('Song reverb')}. How much of each track goes to it is set there under How much of each track, or in each track's panel (Room in Simple, Reverb send in Everything).`,
+    where: `${MIX_ROW('Song reverb')}. How much of each track goes to it is set there under How much of each track, or with Song reverb send in each track's panel.`,
     does: 'One reverb that every track can send some of itself to, so they sound like they were played in the same room.',
-    shown: [S('Song reverb', 'ui/song/SongReverbPanel.tsx'), S('How much of each track', 'ui/song/SongReverbPanel.tsx'), S('Room', 'ui/song/OverTheSong.tsx'), S('Reverb send', 'core/lines.ts')],
+    shown: [S('Song reverb', 'ui/song/SongReverbPanel.tsx'), S('How much of each track', 'ui/song/SongReverbPanel.tsx'), S('Song reverb send', 'core/lines.ts')],
   },
   {
     id: 'songEcho',
     name: 'Song echo',
-    where: `${MIX_ROW('Song echo')}. Each track's share is set there, or with Echo send in the track's panel under Everything.`,
+    where: `${MIX_ROW('Song echo')}. Each track's share is set there, or with Song echo send in the track's panel under Everything.`,
     does: 'One echo every track can send to, in time with the song.',
-    shown: [S('Song echo', 'ui/song/SongEchoPanel.tsx'), S('Echo send', 'core/lines.ts')],
+    shown: [S('Song echo', 'ui/song/SongEchoPanel.tsx'), S('Song echo send', 'core/lines.ts')],
   },
   {
     id: 'lines',
     name: 'Change over the song',
-    where: `${ADVANCED}. Pick what changes (Volume, Left and right, a send or an effect's amount), turn on its switch, then tap the track's lane on the timeline to add points.`,
+    where: `${EVERYTHING}, near the bottom. Pick what changes (Volume, Left and right, a send or an effect's amount), turn on its switch, then tap the track's lane on the timeline to add points.`,
     does: 'Lets a setting change through the song: the vocal up a little in the chorus, more reverb on the last line, a filter opening into a section.',
     shown: [S('Change over the song', 'ui/song/TrackPanel.tsx')],
   },
@@ -225,30 +241,31 @@ export const CONTROLS: readonly GuideControl[] = [
   {
     id: 'groups',
     name: 'Group',
-    where: `${ADVANCED}: pick New group, or a group's name to put the track in it. Tap the group's own name on the Tracks tab for its panel.`,
+    where: `${ROUTING}: pick New group, or a group's name to put the track in it. Tap the group's own name on the Tracks tab for its panel.`,
     does: "Several tracks played through one volume and one set of effects, so backing vocals or a drum kit can be turned up, compressed or sent to reverb together.",
     shown: [S('New group', 'ui/song/Groups.tsx')],
   },
   {
     id: 'duck',
     name: 'Turn down under another track',
-    where: `${ADVANCED}. Pick the track it goes Under, and By how much.`,
+    where: `${ROUTING}. Pick the track it goes Under, and By how much.`,
     does: 'Turns this track down only while another one sounds: a guitar that steps back each time the vocal comes in.',
     shown: [S('Turn down under another track', 'ui/song/Duck.tsx')],
   },
   {
     id: 'order',
     name: 'Order of effects',
-    where: `${ADVANCED}. Shown once two or more effects are on.`,
-    does: 'The order the effects play in: each hears what the one above it made. Saturation before reverb sounds different from after it.',
-    shown: [S('Order of effects', 'ui/song/TrackPanel.tsx')],
+    where: `${EVERYTHING}, under Effects, which lists them in the order they play. Drag one by its handle to move it earlier or later.`,
+    does: "The order the effects play in: each hears what the one above it made, so moving one changes what the next one reacts to. A Compression after the EQ reacts to the EQ'd sound, so a boost makes it work harder at that pitch; before the EQ, it evens the level first and the EQ shapes the result. A Gate belongs before Compression, since Compression would lift the noise it is meant to remove. Saturation before Reverb sends a warm sound into the room; after it, the reverb tail is warmed too. Reverb before Echo repeats the reverb tail; Echo before Reverb puts the repeats in the room. Only the track's own effects are in this list. The track's Volume, Left and right, and its sends to the Song reverb and Song echo come after all of them: a send carries the finished sound, and Volume does not change how hard Compression works.",
+    values: `Plugins first, then ${EFFECT_STEPS.map((e) => STEP_LABEL[e]).join(', ')}. The effects that are on are numbered in the list, and moving one passes it by the one next to it.`,
+    shown: [S('In the order they play. Each one hears what the one above it made.', 'ui/song/EffectStrip.tsx')],
   },
   {
     id: 'plugins',
     name: 'Plugins',
-    where: `${MORE}: Add a plugin.`,
+    where: `${EVERYTHING}: Add an effect, under Effects, lists the installed plugins after the effects. An added plugin has its own row in the list.`,
     does: 'Effects from other apps installed on the device, such as an amp or a different reverb.',
-    shown: [S('Add a plugin', 'ui/song/Plugins.tsx')],
+    shown: [S('Add an effect', 'ui/song/EffectStrip.tsx'), S('Plugins', 'ui/song/EffectStrip.tsx')],
   },
   {
     id: 'mixVersions',
@@ -274,9 +291,9 @@ export const CONTROLS: readonly GuideControl[] = [
   {
     id: 'clipVolume',
     name: 'Clip volume',
-    where: "On the Tracks tab, tap a clip: Volume in its panel. To change one line, split at the playhead first.",
+    where: "On the Tracks tab, tap a clip: Clip volume under This clip. The track's own Volume is under Whole track. To change one line, split at the playhead first.",
     does: 'Turns one clip up or down before the track\'s effects: a phrase sung too loud, or a quiet word.',
-    shown: [S('Volume', 'ui/song/ClipVolume.tsx')],
+    shown: [S('Clip volume', 'ui/song/ClipVolume.tsx')],
   },
   {
     id: 'fades',
@@ -295,14 +312,14 @@ export const CONTROLS: readonly GuideControl[] = [
   {
     id: 'cleanUp',
     name: 'Clean up',
-    where: `${TRACK} (in Simple, or under Fix the recording in Everything).`,
+    where: `${TRACK} (in Simple, or under Before the effects in Everything).`,
     does: 'Takes hiss and hum out of a recording. Hear it plays Before and After.',
     shown: [S('Clean up', 'ui/song/CleanUp.tsx')],
   },
   {
     id: 'pitchCorrection',
     name: 'Pitch correction',
-    where: `${EVERYTHING}, under Fix the recording.`,
+    where: `${EVERYTHING}, under Before the effects.`,
     does: 'Pulls sung notes toward the notes of a key. Natural or Light keeps it unnoticed; Robot is the obvious effect.',
     shown: [S('Pitch correction', 'ui/song/PitchCorrection.tsx')],
   },
@@ -311,7 +328,108 @@ export const CONTROLS: readonly GuideControl[] = [
     name: 'Share mix',
     where: 'On the Tracks tab, tap Share, pick The mix, then a Loudness (As mixed, Streaming or Loud).',
     does: 'Puts every track into one file. Streaming and Loud bring it to a set loudness, with a limiter so it does not go over.',
-    shown: [S('Share mix', 'ui/song/SharePanel.tsx'), S('Streaming', 'ui/song/SharePanel.tsx')],
+    shown: [S('Share mix', 'ui/song/SharePanel.tsx'), S('Streaming', 'ui/song/ShareChoices.tsx')],
+  },
+];
+
+// ==== Numbers ====
+
+const dB = (x: number) => `${x < 0 ? '−' : x > 0 ? '+' : ''}${Math.abs(Math.round(x * 10) / 10)} dB`;
+const ms = (seconds: number) => `${Math.round(seconds * 1000)} ms`;
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+const kHz = (hz: number) => (hz >= 1000 ? `${hz / 1000} kHz` : `${hz} Hz`);
+
+const FAST = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true, attack: 'fast', release: 'short' } }, null, 4);
+const SLOW = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true, attack: 'slow', release: 'long' } }, null, 4);
+const MEDIUM = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true } }, null, 4);
+const GLUE_MIDDLE = nativeWholeMix({ wholeMix: { ...DEFAULT_WHOLE_MIX, glue: { on: true, amount: DEFAULT_WHOLE_MIX.glue.amount } } }, 'mix');
+
+/**
+ * Compression lifts the track back up after it turns the loud moments down (make-up gain), by an amount
+ * that grows with Amount (`nativeEffects` `compGain`). Said here so nobody has to guess at it.
+ */
+export const MAKE_UP = `After it turns the loud moments down, Compression turns the whole track back up (make-up gain), by default about as much as it took off: ${dB(compressionMakeup({ amount: 0 }))} at Amount 0%, ${dB(compressionMakeup({ amount: 0.5 }))} at 50% and ${dB(compressionMakeup({ amount: 1 }))} at 100%. "Turn it back up", under More controls, shows it and can be set by hand from 0 to +${MAKEUP_MOST} dB until Amount is moved again. The lift is fixed, so it does not follow how much was actually turned down: a recording that was already near full volume, or a track with little to turn down, can come out louder than it went in and clip. If a track gets louder or clips when Compression is switched on, turn "Turn it back up" down, or the track's Volume. Turning down, in the same panel, shows how many dB it takes off while the song plays. The track's Volume comes after the effects, so it does not change how hard the compressor works; a clip's own volume does.`;
+
+const VALUES: Record<string, string> = {
+  volume: `Silent up to ${dB(MOST_VOLUME_DB)}. Starts at 0 dB, as recorded. A Volume line goes from −36 dB to ${dB(MOST_VOLUME_DB)}.`,
+  pan: 'From 100% left to 100% right. Starts at Center.',
+  eq: `Boost or cut up to ${EQ_RANGE} dB either way, starting flat. Pitch from ${EQ_LOWEST} Hz to ${kHz(EQ_HIGHEST)}. A bell's Width is ${EQ_NARROWEST} to ${EQ_WIDEST} octaves. Up to ${EQ_MOST_BANDS} bands, each with a dot on its chip that turns it off and on without losing its settings. The EQ starts with a Bass shelf at 200 Hz, a bell at 1 kHz and a Treble shelf at 5 kHz.`,
+  lowCut: `Cuts below ${LOW_CUT_AT} Hz. Starts on.`,
+  compression: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.compression.amount)}. Starts turning down at ${dB(compressionThreshold({ amount: 0 }))} at 0%, ${dB(compressionThreshold({ amount: 0.5 }))} at 50% and ${dB(compressionThreshold({ amount: 1 }))} at 100%, or by hand from ${dB(COMPRESSION_LOWEST)} to ${dB(COMPRESSION_HIGHEST)}. Attack: Fast ${ms(FAST.compAttack)}, Medium ${ms(MEDIUM.compAttack)}, Slow ${ms(SLOW.compAttack)}. Release: Short ${ms(FAST.compRelease)}, Medium ${ms(MEDIUM.compRelease)}, Long ${ms(SLOW.compRelease)}. Attack and Release start at Medium. ${MAKE_UP}`,
+  deEsser: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.deEsser.amount)}. Sounds at ${DE_ESS_AT.map(kHz).join(', ')}, starting at ${kHz(DEFAULT_EFFECTS.deEsser.at)}.`,
+  gate: `Quieter than this goes silent: from ${dB(GATE_LOWEST)} to ${dB(GATE_HIGHEST)}, starting at ${dB(DEFAULT_EFFECTS.gate.below)}. Set it just above the noise you want gone, and below the quietest part you want kept.`,
+  saturation: `Amount from 0% to 100%, starting at ${pct(SATURATION_START)}.`,
+  distortion: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.distortion.amount)}, as Fuzz.`,
+  filter: `Brightness from ${frequencyLabel(FILTER_LOWEST)} to ${frequencyLabel(FILTER_HIGHEST)}, starting at ${frequencyLabel(filterFrequency(DEFAULT_EFFECTS.filter.brightness))}. Resonance from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.filter.resonance)}. Sweep: ${SWEEP_BARS.map((b) => (b === 0 ? 'Off' : b === 1 ? '1 bar' : `${b} bars`)).join(', ')}, starting Off.`,
+  width: `From Mono (0%) to ${pct(WIDTH_MOST)}, with 100% as recorded. Starts at ${pct(WIDTH_START)}.`,
+  reverb: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.reverb.amount)}. Length from ${REVERB_SHORTEST} s to ${REVERB_LONGEST} s; each kind starts at ${REVERB_KINDS.map((k) => `${REVERB_LABEL[k]} ${REVERB_START[k].length} s`).join(', ')}. Wait before it starts from 0 to ${ms(REVERB_MOST_WAIT)}, starting at ${ms(reverbSpaceOf('room').wait)}. Tone is Darker, Natural or Brighter. A track's own reverb starts as a Room.`,
+  echo: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.echo.amount)}. Repeats from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.echo.repeats)}. Time between echoes is a note length at the song's tempo: an eighth, a dotted eighth, a quarter or a half, starting at a dotted eighth.`,
+  songReverb: `Starts as a Hall. Each track's share goes from 0% to 100% and starts Off. Length ${REVERB_SHORTEST} s to ${REVERB_LONGEST} s, a Hall starting at ${REVERB_START.hall.length} s.`,
+  songEcho: `Each track's share goes from 0% to 100% and starts Off. Repeats start at ${pct(DEFAULT_SONG_ECHO.repeats)}, at a dotted eighth.`,
+  glue: `Amount from 0% to 100%, starting at ${pct(DEFAULT_WHOLE_MIX.glue.amount)}. At 50% it turns down from ${dB(GLUE_MIDDLE.glueThreshold)}, slowly (${ms(GLUE_MIDDLE.glueAttack)} attack, ${ms(GLUE_MIDDLE.glueRelease)} release), and lifts the mix back up by ${dB(GLUE_MIDDLE.glueGain)} so turning it on does not make the song quieter.`,
+  duck: `By from ${DUCK_LEAST} dB to ${DUCK_MOST} dB.`,
+  clipVolume: `From −36 dB to ${dB(MOST_VOLUME_DB)}, in tenths of a dB, starting at 0 dB, as recorded. It comes before the track's effects.`,
+  share: `Streaming brings the mix to ${LOUDNESS_TARGET.streaming} LUFS and Loud to ${LOUDNESS_TARGET.loud} LUFS (LUFS is the loudness measure over the whole song; a higher number is louder). Both are held at ${CEILING_DB} dB or lower at the loudest moment. As mixed keeps the level and only turns it down if it would clip.`,
+};
+
+export const CONTROLS: readonly GuideControl[] = RAW_CONTROLS.map((c) => (VALUES[c.id] ? { ...c, values: VALUES[c.id] } : c));
+
+// ==== What Check the mix reports ====
+
+export interface GuideCheck {
+  /** What the panel calls it. */
+  name: string;
+  /** What it looks at. */
+  measures: string;
+  /** Whether it is one figure for the whole song, one per track, or one per recording. */
+  figure: string;
+  /** When it is flagged. */
+  flaggedWhen: string;
+}
+
+const LUFS = `${LOUDNESS_TARGET.streaming} or ${LOUDNESS_TARGET.loud}`;
+
+/**
+ * The six checks, as `mixCheck.ts` makes them. The check plays each track through its effects and its
+ * group, and then the whole mix, without sound, and reads pieces spread through each. Nothing in it is
+ * per section: every result covers the whole song.
+ */
+export const CHECKS: readonly GuideCheck[] = [
+  {
+    name: 'Tracks crowding each other',
+    measures: `Each track's level at each pitch from ${kHz(CROWD_LOWEST)} to ${kHz(CROWD_HIGHEST)}, in steps of a third of an octave, after its effects. Where two tracks are both within ${STRONG_WITHIN} dB of their own strongest pitch and within ${CROWD_WITHIN} dB of each other, they are crowding.`,
+    figure: "One finding for the whole song: the worst pair, with the pitches they share. It averages the whole song's sound for each track.",
+    flaggedWhen: 'Two tracks are strongest at the same pitches. The fix it offers is a 3 dB cut on one of them there.',
+  },
+  {
+    name: 'Ringing',
+    measures: "Whether one pitch stands well above the pitches around it in a track's sound, as a resonance or a held note would.",
+    figure: 'One result per track, over the whole song.',
+    flaggedWhen: "A track has a pitch standing out, and its EQ has no cut there already. The fix it offers is a narrow cut at that pitch.",
+  },
+  {
+    name: 'Mono',
+    measures: 'How much quieter a track, and then the whole mix, is when left and right play as one speaker would.',
+    figure: 'One figure per track and one for the whole mix, over the whole song.',
+    flaggedWhen: `A track is more than ${MONO_TRACK_DB} dB quieter in mono, or else the whole mix is more than ${MONO_MIX_DB} dB quieter. A part panned all the way to one side loses 3 dB.`,
+  },
+  {
+    name: 'Clipping',
+    measures: "How many places in each track's recordings went over full scale, in the parts its clips play.",
+    figure: 'A count per track, over the whole song. It reads the recordings as they were made, so it does not see a track pushed over full scale later by its effects (Compression make-up gain, for one) or by the mix; the meters show that.',
+    flaggedWhen: 'Any recording clipped in a part that plays. Turning it down does not fix a recording that clipped: it has to be recorded again.',
+  },
+  {
+    name: 'Left and right',
+    measures: 'How much louder the left side is than the right.',
+    figure: 'One figure for the whole mix over the whole song, and the track that puts the most on the louder side.',
+    flaggedWhen: `The mix leans more than ${LEAN_DB} dB to one side.`,
+  },
+  {
+    name: 'Loudness',
+    measures: `How hard Share mix's limiter has to turn down the loudest moments to reach the loudness chosen under Share (${LUFS} LUFS for Streaming and Loud).`,
+    figure: 'One figure for the whole song. It is not measured per section, so it cannot say that the chorus is louder than the verse.',
+    flaggedWhen: `Share mix has to turn the loudest moments down by more than ${SQUASHED_DB} dB. With Share set to As mixed, nothing is held down and it passes.`,
   },
 ];
 
@@ -473,7 +591,7 @@ export const GOALS: readonly GuideGoal[] = [
     words: ['chorus', 'lift', 'build', 'bigger chorus', 'section', 'flat', 'boring', 'same all the way', 'movement', 'change', 'automation', 'swell', 'drop', 'bridge'],
     why: 'A mix that is the same all the way through sounds flat. Small changes from section to section (a little louder, wider, more reverb) make a section arrive.',
     try: [
-      { control: 'lines', how: 'Draw Volume up a couple of dB for the chorus on a few tracks, or more Reverb send on the last line.' },
+      { control: 'lines', how: 'Draw Volume up a couple of dB for the chorus on a few tracks, or more Song reverb send on the last line.' },
       { control: 'pan', how: 'With a Left and right line, parts can spread out for the chorus.' },
       { control: 'filter', how: 'A Filter brightness line opening into the chorus is a common build.' },
       { control: 'phaser', how: 'A Phaser amount line brought up for one section makes it sound different from the rest.' },
@@ -555,14 +673,14 @@ function score(goal: GuideGoal, ask: string): number {
 
 const controlOf = (id: string) => CONTROLS.find((c) => c.id === id)!;
 
-const brief = (c: GuideControl) => ({ name: c.name, where: c.where, does: c.does });
+const brief = (c: GuideControl) => ({ name: c.name, where: c.where, does: c.does, ...(c.values ? { values: c.values } : {}) });
 
 /**
  * What `mixing_guide` returns: for an ask, the goals that fit it with each control to try spelled out,
  * and any control named outright; with nothing asked, or nothing found, the list to pick from.
  */
 export function lookUp(ask: string | undefined) {
-  const index = { goals: GOALS.map((g) => g.goal), controls: CONTROLS.map((c) => c.name) };
+  const index = { goals: GOALS.map((g) => g.goal), controls: CONTROLS.map((c) => c.name), checkTheMix: CHECKS.map((c) => c.name) };
   if (!ask?.trim()) return index;
   const said = ` ${ask.toLowerCase()} `;
   const goals = GOALS.map((g) => ({ g, n: score(g, ask) }))
@@ -577,6 +695,8 @@ export function lookUp(ask: string | undefined) {
       ...(g.checks ? { checkTheMix: g.checks } : {}),
     }));
   const named = CONTROLS.filter((c) => said.includes(` ${c.name.toLowerCase()} `) || said.includes(` ${c.id.toLowerCase()} `)).map(brief);
-  if (goals.length === 0 && named.length === 0) return { found: 'Nothing matched. Ask again in other words, or pick one of these.', ...index };
-  return { goals, ...(named.length > 0 ? { controls: named } : {}) };
+  // What each of Check the mix's checks measures, when the ask is about the checks, or one of them by name.
+  const checks = CHECKS.filter((c) => named.some((n) => n.name === 'Check the mix') || said.includes(` ${c.name.toLowerCase()} `));
+  if (goals.length === 0 && named.length === 0 && checks.length === 0) return { found: 'Nothing matched. Ask again in other words, or pick one of these.', ...index };
+  return { goals, ...(named.length > 0 ? { controls: named } : {}), ...(checks.length > 0 ? { checks: named.some((n) => n.name === 'Check the mix') ? CHECKS : checks } : {}) };
 }

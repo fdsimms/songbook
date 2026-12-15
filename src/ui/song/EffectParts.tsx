@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { TermId } from '../../core/termHelp';
 import { Icon, Slider, Switch } from '../kit';
-import { useTermHelp } from '../TermHelp';
-import { size, space, tabular, useColors, weight } from '../theme';
+import { useNoteHelp, useTermHelp } from '../TermHelp';
+import { radius, size, space, tabular, useColors, weight } from '../theme';
 
 /**
  * The pieces every effect's settings are built from, on a track (Effects.tsx), its EQ (EqPanel.tsx), the
@@ -17,18 +17,116 @@ export function SubLabel({ children }: { children: string }) {
   return <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{children}</Text>;
 }
 
-/** How strong an amount from 0 to 1 is, for compression, the de-esser and Glue. */
-export function strength(v: number): string {
-  return v < 0.34 ? 'Gentle' : v < 0.67 ? 'Medium' : 'Strong';
+/**
+ * A label with a mark that opens what the option picked below it does (`text`, which follows the pick).
+ * Wraps the label a screen already uses, so a row keeps its own look.
+ */
+export function HelpLabel({ name, text, children }: { name: string; text?: string; children: React.ReactNode }) {
+  const note = useNoteHelp(name, text);
+  return (
+    <View style={{ gap: space.xs }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        {children}
+        {note.button}
+      </View>
+      {note.panel}
+    </View>
+  );
 }
 
-/** One effect: its switch, and its settings below while it's on. */
-export function Effect({ title, about, help, on, onToggle, children }: { title: string; about?: string; /** Marks the title as having an explanation (src/core/termHelp.ts). */ help?: TermId; on: boolean; onToggle: (on: boolean) => void; children: React.ReactNode }) {
+export { strengthReadout } from '../../core/effects';
+
+/**
+ * How an effect sits in a track's list of effects (EffectStrip.tsx): one line saying what it's set to
+ * until it's opened, its place in the order, and the handle it's dragged by to move it. Without
+ * one, an effect is a switch with its settings under it while it's on (the whole mix, the song reverb).
+ */
+export interface EffectRow {
+  summary: string;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  /** In the numbered list of effects: a badge with its place in the order while it's on, an empty one while it's off. */
+  ordered?: boolean;
+  /** Its place in the order the effects play in, while it's on. */
+  number?: number;
+  /** The handle the row is dragged by, beside its switch. */
+  grip?: React.ReactNode;
+}
+
+const EffectRowContext = createContext<EffectRow | null>(null);
+
+/** Puts the effect rendered inside it in a list, as `row` says. */
+export function InEffectList({ row, children }: { row: EffectRow; children: React.ReactNode }) {
+  return <EffectRowContext.Provider value={row}>{children}</EffectRowContext.Provider>;
+}
+
+/** One effect: its switch, and its settings below while it's on; in a track's list, one line that opens to them. */
+export function Effect({ title, help, on, onToggle, children }: { title: string; /** Marks the title as having an explanation (src/core/termHelp.ts). */ help?: TermId; on: boolean; onToggle: (on: boolean) => void; children: React.ReactNode }) {
   const c = useColors();
+  const row = useContext(EffectRowContext);
+  if (row)
+    return (
+      <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
+        <ListRow title={title} help={help} on={on} onToggle={onToggle} row={row} />
+        {row.open && on ? children : null}
+      </View>
+    );
   return (
     <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
-      <Toggle title={title} about={on ? undefined : about} help={help} on={on} onToggle={onToggle} strong />
+      <Toggle title={title} help={help} on={on} onToggle={onToggle} strong />
       {on ? children : null}
+    </View>
+  );
+}
+
+/**
+ * An effect's line in a track's list: its number in the order, its name and what it's set to, which
+ * opens it, and its switch. A plugin's card (Plugins.tsx) uses the same line.
+ */
+export function ListRow({ title, help, on, onToggle, row, detail }: { title: string; help?: TermId; on: boolean; onToggle: (on: boolean) => void; row: EffectRow; /** A second line under the name that stays while it's open (a plugin's maker). */ detail?: string }) {
+  const c = useColors();
+  const note = useTermHelp(help);
+  return (
+    <View style={{ gap: space.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm + 2 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={row.number ? `${title}, number ${row.number}` : title}
+          accessibilityHint={row.open ? undefined : row.summary}
+          accessibilityState={{ expanded: row.open }}
+          onPress={() => row.onOpen(!row.open)}
+          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm + 2, minHeight: 44 }}
+        >
+          {row.ordered ? <View
+            style={{
+              width: 24,
+              height: 24,
+              borderRadius: radius.pill,
+              backgroundColor: row.number ? c.fill : 'transparent',
+              borderWidth: row.number ? 0 : 1,
+              borderColor: c.border,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {row.number ? <Text style={{ color: c.inkSoft, fontSize: size.tiny + 1, fontWeight: weight.semibold, ...tabular }}>{row.number}</Text> : null}
+          </View> : null}
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.body, fontWeight: weight.semibold }}>{title}</Text>
+            {detail ? <Text style={{ color: c.inkSoft, fontSize: size.tiny + 1 }}>{detail}</Text> : null}
+            {row.open ? null : (
+              <Text style={{ color: c.inkSoft, fontSize: size.small }} numberOfLines={2}>
+                {row.summary}
+              </Text>
+            )}
+          </View>
+          <Icon name={row.open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={13} fallback={row.open ? '▴' : '▾'} />
+        </Pressable>
+        {row.open ? note.button : null}
+        {row.grip}
+        <Switch value={on} onValueChange={onToggle} accessibilityLabel={title} />
+      </View>
+      {row.open ? note.panel : null}
     </View>
   );
 }
@@ -60,7 +158,7 @@ export function Fold({ title, summary, open, onOpen, plain, children }: { title:
   );
 }
 
-export function Toggle({ title, about, help, on, onToggle, strong }: { title: string; about?: string; /** Marks the title as having an explanation (src/core/termHelp.ts). */ help?: TermId; on: boolean; onToggle: (on: boolean) => void; strong?: boolean }) {
+export function Toggle({ title, help, on, onToggle, strong }: { title: string; /** Marks the title as having an explanation (src/core/termHelp.ts). */ help?: TermId; on: boolean; onToggle: (on: boolean) => void; strong?: boolean }) {
   const c = useColors();
   const note = useTermHelp(help);
   return (
@@ -71,7 +169,6 @@ export function Toggle({ title, about, help, on, onToggle, strong }: { title: st
             <Text style={{ color: c.ink, fontSize: size.body, fontWeight: strong ? weight.semibold : weight.regular }}>{title}</Text>
             {note.button}
           </View>
-          {about ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{about}</Text> : null}
         </View>
         <Switch value={on} onValueChange={onToggle} accessibilityLabel={title} />
       </View>
@@ -90,11 +187,14 @@ export function Level({
   onMove,
   onDone,
   disabled,
+  resetTo,
 }: {
   label: string;
   value: number;
   /** Faded and not moved, for a value something else sets for now. */
   disabled?: boolean;
+  /** Where two quick taps put it back to: what the effect starts at. */
+  resetTo?: number;
   min?: number;
   max?: number;
   shown: (v: number) => string;
@@ -128,13 +228,14 @@ export function Level({
           setSlides((n) => n + 1);
         }}
         disabled={disabled}
+        resetTo={resetTo}
       />
     </View>
   );
 }
 
 /** A slider with a stop for each of `names`, that moves smoothly and settles on the nearest stop when let go: pitch correction's Strength, Speed and Amount, and a note's Drift and Vibrato. */
-export function StepLevel({ label, names, value, low, high, onPick }: { label: string; names: string[]; value: number; low: string; high: string; onPick: (v: number) => void }) {
+export function StepLevel({ label, names, value, low, high, resetTo, onPick }: { label: string; names: string[]; value: number; low: string; high: string; /** The stop two quick taps go back to. */ resetTo: number; onPick: (v: number) => void }) {
   const c = useColors();
   const [v, setV] = useState(value);
   useEffect(() => setV(value), [value]);
@@ -151,6 +252,7 @@ export function StepLevel({ label, names, value, low, high, onPick }: { label: s
         value={v}
         min={0}
         max={top}
+        resetTo={resetTo}
         onChange={setV}
         onDone={(x) => {
           const stop = Math.round(x);

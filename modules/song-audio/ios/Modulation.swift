@@ -10,7 +10,7 @@ import AVFoundation
 /// its own clock between, so the cycle runs smoothly, and only sets it from the song time when playback
 /// starts again or the timeline jumps (a loop going round, a seek).
 ///
-/// Built like `WidthUnit`, and made with `OwnUnits.make` (`AVAudioUnit.instantiate`) for the same reason.
+/// Built like `WidthUnit`, and made with `OwnUnits.make`.
 final class ModulationUnit: AUAudioUnit {
   static let componentDescription = AudioComponentDescription(
     componentType: kAudioUnitType_Effect,
@@ -20,7 +20,7 @@ final class ModulationUnit: AUAudioUnit {
     componentFlagsMask: 0
   )
 
-  static let registered: Void = {
+  private static let registered: Void = {
     AUAudioUnit.registerSubclass(ModulationUnit.self, as: componentDescription, name: "Tinpan: Modulation", version: 1)
   }()
 
@@ -63,7 +63,8 @@ final class ModulationUnit: AUAudioUnit {
   }
 
   private let kernel = ModulationKernel()
-  private let pulled = PulledInput()
+  /// The input pulled for each render, and why the last one failed (`PulledInput.failure`).
+  let pulled = PulledInput()
   private var inputBus: AUAudioUnitBus
   private var outputBus: AUAudioUnitBus
   private var inputs: AUAudioUnitBusArray!
@@ -127,19 +128,9 @@ final class ModulationUnit: AUAudioUnit {
     let kernel = self.kernel
     let pulled = self.pulled
     return { _, timestamp, frames, _, outputData, _, pullInput in
-      guard let pull = pullInput, let input = pulled.prepare(frames: frames) else { return kAudioUnitErr_NoConnection }
-      var flags = AudioUnitRenderActionFlags()
-      let status = pull(&flags, timestamp, frames, 0, input)
-      if status != noErr { return status }
-      let from = UnsafeMutableAudioBufferListPointer(input)
-      let to = UnsafeMutableAudioBufferListPointer(outputData)
-      // In place when the host gives no buffers of its own.
-      for i in 0..<min(from.count, to.count) where to[i].mData == nil {
-        to[i].mData = from[i].mData
-        to[i].mDataByteSize = from[i].mDataByteSize
+      pulled.render(frames: frames, timestamp: timestamp, output: outputData, pullInput: pullInput) { from, to in
+        kernel.process(from, to, frames: Int(frames), sampleTime: timestamp.pointee.mSampleTime)
       }
-      kernel.process(from, to, frames: Int(frames), sampleTime: timestamp.pointee.mSampleTime)
-      return noErr
     }
   }
 }

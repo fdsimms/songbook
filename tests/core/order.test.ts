@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { liveSongs, mergeOrder, moveItem } from '../../src/core/order';
+import { dropIndex, liveSongs, mergeOrder, moveItem } from '../../src/core/order';
 import type { SongSummary } from '../../src/core/types';
 
 describe('moveItem', () => {
@@ -8,6 +8,24 @@ describe('moveItem', () => {
     const ids = ['a', 'b'];
     expect(moveItem(ids, 0, 2)).toBe(ids);
     expect(moveItem(ids, 1, 1)).toBe(ids);
+  });
+});
+
+describe('dropIndex', () => {
+  const rows = [60, 60, 200, 60];
+  it('lands a dragged row past each row whose middle it crosses', () => {
+    expect(dropIndex(rows, 1, 0)).toBe(1);
+    expect(dropIndex(rows, 1, 20)).toBe(1);
+    // Down past the tall row's middle (at 220, the dragged row's middle starts at 90).
+    expect(dropIndex(rows, 1, 129)).toBe(1);
+    expect(dropIndex(rows, 1, 131)).toBe(2);
+    expect(dropIndex(rows, 1, 1000)).toBe(3);
+    expect(dropIndex(rows, 3, -1000)).toBe(0);
+    expect(dropIndex(rows, 0, -50)).toBe(0);
+  });
+
+  it('leaves a row that is not in the list where it is', () => {
+    expect(dropIndex(rows, 7, 100)).toBe(7);
   });
 });
 

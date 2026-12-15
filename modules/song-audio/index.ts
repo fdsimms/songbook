@@ -119,6 +119,11 @@ export interface NativeWord {
   length: number;
 }
 
+export interface AirPlayReport {
+  airplay: boolean;
+  name: string;
+}
+
 export interface RouteReport {
   output: 'speaker' | 'wired' | 'bluetooth' | 'other';
   inputLatency: number;
@@ -156,6 +161,11 @@ export interface SongAudioNative {
    */
   load(clips: NativeClip[], mix: NativeMix[], songReverb: NativeSongReverb, wholeMix: NativeWholeMix): Promise<void>;
   setMix(mix: NativeMix[], songReverb: NativeSongReverb, wholeMix: NativeWholeMix): Promise<void>;
+  /**
+   * Sets the clips' own volumes (`gain` of each, src/core/timeline.ts `clipGain`) on the loaded clips while
+   * they play. A clip is found by its track, `path`, `start` and `offset`; one not loaded is left alone.
+   */
+  setClipGains(clips: NativeClip[]): Promise<void>;
   play(startAt: number, clicks: NativeClick[], segments: NativeSegment[]): Promise<void>;
   /**
    * While playing: puts `clip` in place of loaded clip `index` from timeline time `at` on, with no gap.
@@ -163,6 +173,12 @@ export interface SongAudioNative {
    * used). Rejects when it can't (nothing playing, `at` too soon): play again from the top then.
    */
   replaceClip(index: number, clip: NativeClip, segments: NativeSegment[], at: number): Promise<void>;
+  /**
+   * While playing (not recording, not round a loop): moves the playhead to `startAt` with no stop. The
+   * music fades out, the loaded clips are queued again from `startAt` with these `segments` and `clicks`
+   * (as `play` takes them), and play on a moment later. Rejects when it can't: play again from there then.
+   */
+  seek(startAt: number, clicks: NativeClick[], segments: NativeSegment[]): Promise<void>;
   /**
    * With `monitor`, the microphone is heard through `monitorTrack`'s effects (the track being recorded
    * onto), or as it is when that's empty or not loaded. Resolves with the path of the temporary file
@@ -196,6 +212,12 @@ export interface SongAudioNative {
   readChannels(path: string, rate: number, from: number, length: number): Promise<{ channels: number; samples: string }>;
   /** `writeSamples` for `channels` (1 or 2) interleaved channels, as `readChannels` gives them. */
   writeChannels(samples: string, rate: number, channels: number): Promise<string>;
+  /**
+   * A fitted version of a clip (src/core/fit.ts `fitPlan`): `length` seconds of an audio file from `from`,
+   * through Apple's time-pitch at `rate` (2 is twice as fast) and `cents`, rendered to a new temporary file
+   * `outLength` seconds long, written as a recording is; returns its path. One or two channels, as the file has.
+   */
+  stretch(path: string, from: number, length: number, rate: number, cents: number, outLength: number): Promise<string>;
   /**
    * Mixes the segments of the clips into `<temp>/Exports/<name>` and returns its path, with what was
    * written measured (`measure`). `master` is the gain and limiter on the whole mix (src/core/mixdown.ts
@@ -264,6 +286,12 @@ export interface SongAudioNative {
   /** Hear in mono: the song summed to mono on its way out while on, for listening only (never in Share mix). Kept until set again. */
   setMono(on: boolean): Promise<void>;
   /**
+   * Matches the song's loudness for listening: `master` is `liveMaster(plan)` (src/core/mixdown.ts), the music
+   * going through the peak limiter and the main mixer's gain, or `NO_MASTER` for none. Set after `load`, which
+   * puts it back to none, so whatever else loads (a take, a drum hit, the click) is heard as it is.
+   */
+  setMaster(master: MasterPlan): Promise<void>;
+  /**
    * The spectrum behind an EQ: while the transport runs, `onSpectrum` sends what `target` plays (a track's
    * id, or 'mix' for the whole mix, without the click), after its effects. Null stops it.
    */
@@ -282,9 +310,25 @@ export interface SongAudioNative {
   clearNowPlaying(): Promise<void>;
   position(): number;
   isRunning(): boolean;
+  /**
+   * Opens the live synth a Keys track is played on (Synth.swift), on `trackId`'s chain when the loaded
+   * arrangement has it, with `voice` 0 to 3 in src/core/synth.ts `SYNTH_VOICES` order, and keeps the engine
+   * running while nothing plays. Again on the same track changes the voice.
+   */
+  armKeys(trackId: string, voice: number): Promise<void>;
+  /** Closes the live synth, letting every note go. */
+  disarmKeys(): Promise<void>;
+  /** One MIDI message to the live synth: 0x90 pitch velocity starts a note, 0x80 pitch 0 stops it. Synchronous, so a key sounds without waiting a turn. */
+  keysMidi(status: number, data1: number, data2: number): void;
+  /** The names of the MIDI keyboards plugged in now (MidiInput.swift). */
+  midiSources(): string[];
   duration(path: string): Promise<number>;
   peaks(path: string, bucket: number): Promise<number[]>;
   route(): RouteReport;
+  /** Whether the sound goes to an AirPlay speaker now, and the name iOS gives it (src/core/output.ts `airPlayLabel`). */
+  airPlay(): AirPlayReport;
+  /** The output changed (an AirPlay speaker connecting or going away, headphones in or out). */
+  addListener(event: 'onRoute', listener: (e: AirPlayReport) => void): { remove(): void };
   addListener(event: 'onLevel', listener: (e: { level: number }) => void): { remove(): void };
   /** While recording several inputs: each input's loudest sample since the last report, 0 to 1, in the order of `StartedRecording.inputs`. */
   addListener(event: 'onInputLevels', listener: (e: { levels: number[] }) => void): { remove(): void };
@@ -301,12 +345,28 @@ export interface SongAudioNative {
   addListener(event: 'onPluginSheet', listener: (e: { action: 'play' | 'stop' }) => void): { remove(): void };
   /** A button on the lock screen, in Control Center or on headphones was pressed (`setNowPlaying`). */
   addListener(event: 'onRemote', listener: (e: RemoteCommand) => void): { remove(): void };
+  /**
+   * A MIDI keyboard played the synth while it's armed: a note on or off, the sustain pedal, or all notes
+   * off (src/core/keysInput.ts `midiMessage`), already sent to the synth. `at` is the song time it arrived
+   * at while the song plays, and null while it doesn't.
+   */
+  addListener(event: 'onMidi', listener: (e: MidiEvent) => void): { remove(): void };
+  /** The MIDI keyboards plugged in changed while the synth is armed. */
+  addListener(event: 'onMidiSources', listener: (e: { names: string[] }) => void): { remove(): void };
 }
 
 /**
  * A lock screen press: Play, Pause, the play/pause toggle (headphones), Back or Forward by `by`
  * seconds (negative is back), or the bar dragged to `to` seconds.
  */
+/** A MIDI message a keyboard played (`onMidi`). */
+export interface MidiEvent {
+  status: number;
+  data1: number;
+  data2: number;
+  at: number | null;
+}
+
 export type RemoteCommand = { command: 'play' | 'pause' | 'toggle' } | { command: 'skip'; by: number } | { command: 'seek'; to: number };
 
 /**
@@ -324,9 +384,9 @@ export interface MetersEvent {
 /**
  * Why the engine stopped by itself: a call or another app took the sound, the output changed (an AirPlay
  * or Bluetooth speaker, headphones in or out), the device ran out of space while recording (what was
- * written is kept), or an effect that needs a restart was turned on or off.
+ * written is kept).
  */
-export type StopReason = 'interrupted' | 'route' | 'storage' | 'effects';
+export type StopReason = 'interrupted' | 'route' | 'storage';
 
 /** `onStopped`: why, and for 'route', the output before and after (src/core/output.ts decides what follows). */
 export type StoppedEvent = { reason: StopReason } & OutputChange;

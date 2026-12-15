@@ -1,7 +1,7 @@
 import { effectsOf } from './effects';
 import { EQ_MOST_BANDS, pitchLabel, roundPitch, withBandAdded } from './eq';
 import { LOUDNESS_TARGET, type MixLoudness } from './mixdown';
-import { addToSpectrum, alreadyCut, cutFor, emptySpectrumSum, ringingPitch, SPECTRUM_FREQS, spectrumDb, spectrumReads, type Spectrum, type SpectrumSum } from './spectrum';
+import { addToSpectrum, alreadyCut, cutFallsShort, cutFor, cutOffered, CUT_DEEPEST, emptySpectrumSum, ringingPitch, SPECTRUM_FREQS, spectrumDb, spectrumReads, type Spectrum, type SpectrumSum } from './spectrum';
 import { loudPlaces } from './levels';
 import type { Clip, EqBand, Song, Track, TrackEffects } from './types';
 import { songMixOf } from './mixVersions';
@@ -142,17 +142,17 @@ const passed = (text: string) => ({ flagged: false, text, fix: null });
 // ==== Crowding ====
 
 /** Where tracks are compared, a third of an octave apart: below is the bass's, above the air's. */
-const CROWD_LOWEST = 125;
-const CROWD_HIGHEST = 5000;
+export const CROWD_LOWEST = 125;
+export const CROWD_HIGHEST = 5000;
 const CROWD_CENTERS: number[] = (() => {
   const out: number[] = [];
   for (let f = CROWD_LOWEST; f <= CROWD_HIGHEST * 1.01; f *= Math.pow(2, 1 / 3)) out.push(f);
   return out;
 })();
 /** Within this of its own strongest, a stretch of pitches is one a track is strongest at. */
-const STRONG_WITHIN = 4;
+export const STRONG_WITHIN = 4;
 /** Two tracks this close in level at a stretch they're both strongest at crowd each other. */
-const CROWD_WITHIN = 6;
+export const CROWD_WITHIN = 6;
 
 /**
  * A track's level in each third of an octave from `CROWD_LOWEST` to `CROWD_HIGHEST` (power averaged
@@ -209,7 +209,7 @@ function crowdingCheck(tracks: readonly TrackHeard[]): Omit<MixCheckResult, 'kin
   const elsewhere = (t: { strong: boolean[] }) => t.strong.filter((on, k) => on && (k < from || k > to)).length;
   const loudness = (t: { lv: (number | null)[] }) => Math.max(...t.lv.slice(from, to + 1).map((v) => v ?? -Infinity));
   const cut = elsewhere(a) !== elsewhere(b) ? (elsewhere(a) > elsewhere(b) ? a : b) : loudness(a) <= loudness(b) ? a : b;
-  const band: EqBand = { kind: 'bell', at: roundPitch(center), db: -3, width: Math.min(2, Math.max(0.5, Math.round(Math.log2(high / low) * 4) / 4)) };
+  const band: EqBand = { kind: 'bell', on: true, at: roundPitch(center), db: -3, width: Math.min(2, Math.max(0.5, Math.round(Math.log2(high / low) * 4) / 4)) };
   const span = `${pitchLabel(low)} to ${pitchLabel(high)}`;
   const text = `${a.track.name} and ${b.track.name} crowd each other. Both are strongest from ${span}, so each is harder to hear.`;
   // Nothing more to offer once that track's EQ cuts there or has no band left; flagging it again is a check that can never pass.
@@ -242,12 +242,12 @@ function ringingCheck(tracks: readonly TrackHeard[]): Omit<MixCheckResult, 'kind
     const ring = ringingPitch(t.heard.spectrum);
     // A track whose EQ is full has no band left for a cut, so there is nothing to offer for it.
     const eq = effectsOf(t.track).eq;
-    if (!ring || alreadyCut(eq, ring) || eq.bands.length >= EQ_MOST_BANDS) continue;
+    if (!ring || !cutOffered(eq, ring) || eq.bands.length >= EQ_MOST_BANDS) continue;
     found.push({ track: t.track, ...ring });
   }
   if (found.length === 0) return passed('No track rings at one pitch.');
   found.sort((a, b) => b.by - a.by);
-  const describe = (f: (typeof found)[number]) => `${f.track.name} rings at ${pitchLabel(f.at)}. One pitch stands ${Math.round(f.by)} dB above the ones around it.`;
+  const describe = (f: (typeof found)[number]) => `${f.track.name} rings at ${pitchLabel(f.at)}. One pitch stands ${Math.round(f.by)} dB above the ones around it.${cutFallsShort(f) ? ` The cut takes off ${CUT_DEEPEST} dB, so it may still stand out.` : ''}`;
   const cutOf = (f: (typeof found)[number]) => cutFix(f.track, cutFor(f));
   if (found.length === 1) return { flagged: true, text: describe(found[0]), fix: cutOf(found[0]) };
   const cuts = found.map((f) => ({ trackId: f.track.id, band: cutFor(f) }));
@@ -262,12 +262,12 @@ function ringingCheck(tracks: readonly TrackHeard[]): Omit<MixCheckResult, 'kind
 // ==== Mono ====
 
 /** A track losing more than this in mono thins out; a part panned all the way to one side loses 3 dB. */
-const MONO_TRACK_DB = 6;
+export const MONO_TRACK_DB = 6;
 /**
  * The whole mix losing more than this in mono thins out. A mix whose sides share nothing at all loses
  * 3 dB, which is ordinary for a wide one; past that, something is cancelling.
  */
-const MONO_MIX_DB = 4.5;
+export const MONO_MIX_DB = 4.5;
 
 function monoCheck(tracks: readonly TrackHeard[], mix: Heard): Omit<MixCheckResult, 'kind' | 'name'> {
   let worst: { track: Track; loss: number } | null = null;
@@ -330,7 +330,7 @@ export function checkReads(length: number): { from: number; length: number }[] {
 // ==== Left and right ====
 
 /** The mix leaning more than this to one side is worth a listen. */
-const LEAN_DB = 2;
+export const LEAN_DB = 2;
 
 function balanceCheck(tracks: readonly TrackHeard[], mix: Heard): Omit<MixCheckResult, 'kind' | 'name'> {
   const lean = leanDb(mix);
@@ -352,7 +352,7 @@ function balanceCheck(tracks: readonly TrackHeard[], mix: Heard): Omit<MixCheckR
 // ==== Loudness ====
 
 /** Share mix's limiter pulling the loudest moment down more than this can sound squashed. */
-const SQUASHED_DB = 4;
+export const SQUASHED_DB = 4;
 
 function loudnessCheck(loudness: MixLoudness, limitedDb: number | null): Omit<MixCheckResult, 'kind' | 'name'> {
   if (loudness === 'asis') return passed('Share mix is set to keep the mix as loud as it is, so nothing is held down.');
@@ -376,4 +376,42 @@ function loudnessCheck(loudness: MixLoudness, limitedDb: number | null): Omit<Mi
  */
 export function mixCheckKey(song: Song): string {
   return JSON.stringify({ mix: songMixOf(song), clips: song.tracks.map((t) => [t.id, t.clips]) });
+}
+
+// ==== Kept for the MCP ====
+
+/** The file in a song's folder the last check is kept in, so an agent reading the song can see it (mcp/src/tools.ts `get_mix_check`). */
+export const MIX_CHECK_FILE = 'mixcheck.json';
+
+/** The last check as kept: what each check found, in words, and what the mix was made of (`mixCheckKey`) when it ran. */
+export interface SavedMixCheck {
+  /** When it ran, as an ISO time. */
+  at: string;
+  /** `mixCheckKey` of the song when it ran: the check is out of date once the song's key differs. */
+  key: string;
+  /** Share mix's loudness setting it was checked against (Loudness depends on it). */
+  shareLoudness: MixLoudness;
+  results: { kind: MixCheckKind; name: string; flagged: boolean; text: string; items?: string[]; fix?: string }[];
+}
+
+/** A check's results as kept: the words only, since the buttons that open a fix mean nothing off the phone. */
+export function savedMixCheck(results: readonly MixCheckResult[], key: string, shareLoudness: MixLoudness, at: Date): SavedMixCheck {
+  return {
+    at: at.toISOString(),
+    key,
+    shareLoudness,
+    results: results.map((r) => ({ kind: r.kind, name: r.name, flagged: r.flagged, text: r.text, ...(r.items ? { items: r.items.map((i) => i.text) } : {}), ...(r.fix ? { fix: r.fix.label } : {}) })),
+  };
+}
+
+/** A kept check as read from its file, or null when it isn't one. */
+export function parseSavedMixCheck(text: string | null): SavedMixCheck | null {
+  if (text === null) return null;
+  try {
+    const raw = JSON.parse(text) as Partial<SavedMixCheck>;
+    if (typeof raw.at !== 'string' || typeof raw.key !== 'string' || !Array.isArray(raw.results)) return null;
+    return { at: raw.at, key: raw.key, shareLoudness: raw.shareLoudness === 'streaming' || raw.shareLoudness === 'loud' ? raw.shareLoudness : 'asis', results: raw.results };
+  } catch {
+    return null;
+  }
 }

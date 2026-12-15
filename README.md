@@ -37,7 +37,7 @@ synth.
 - **Tracks** put takes on a timeline. A track's panel lists its takes under "Plays on this track": tap one to play it
   instead (the one it replaces stays in the list to go back to). Record a new track while the others play, with a
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
-  volume (drag the fader in the track's header, double tap for 0 dB) and left/right (the short slider under its buttons, double tap for the center), each showing its value beside your finger while you drag, and move (hold a clip, then drag), trim (drag an edge), fade in and out (drag a dot in its top corners), split or copy a clip (the buttons above the timeline). Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
+  volume (drag the fader in the track's header, double tap for 0 dB) and left/right (the short slider under its buttons, double tap for the center), each showing its value beside your finger while you drag, and move (hold a clip, then drag), trim (drag an edge), fade in and out (drag a dot in its top corners), cut an open clip by drawing a line down through it (on the nearest grid line while Snap is on), split or duplicate a clip, or open its settings (the buttons above the timeline). Select there picks several clips, on any track, to duplicate, move or delete together. Copy puts a clip, or the picked clips, on the clipboard, and Paste puts them at the playhead, on the track whose name you tapped (clips copied from several tracks keep their tracks), in the same song or another one, which gets a copy of their recordings; on the Mac, Command-C, Command-X, Command-V and Command-D copy, cut, paste and duplicate. Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
   song plays, each track's volume fader, in its header, fills with how loud the track is, and a meter under the clock shows
   the whole mix and says when it went over full volume.
 - **Clip volume**: in a clip's panel, turn one clip up or down in 1 and 3 dB steps, before the
@@ -50,7 +50,7 @@ synth.
   did. It needs the song's tempo, and it works best on clear notes played to the click: drums, bass,
   strumming. Undo puts the clip back.
 - **Volume** in dB, from silent up to +12 dB, so a quiet take can be brought up past how it was
-  recorded. Tap the number beside a volume, send, input level, click volume, duck or swing slider to type it (e.g. -4.5), and double tap the slider to put it back to 0 dB or none. Under **Over the song**, pick Volume, Left and right, Reverb send, Echo send or the amount
+  recorded. Tap the number beside a volume, send, input level, click volume, duck or swing slider to type it (e.g. -4.5), and double tap the slider to put it back to 0 dB or none. Under **Over the song**, pick Volume, Left and right, Song reverb send, Song echo send or the amount
   of an effect that's on (reverb, echo, distortion, saturation, or the filter's brightness) and turn on
   its line to draw it on the track's lane: tap to add a point, tap one to move it or change it. A
   volume line goes up and down from the track's volume; every other line sets its value, and the
@@ -67,9 +67,10 @@ synth.
   Behind the EQ's curve is how loud each pitch is: what you hear from the track while the song plays,
   and its recordings over the whole song when it's stopped. A pitch that stands out all through the
   recordings shows as "Rings out at 420 Hz", with Cut it to add a narrow cut there.
-  The Order list at the top of a track's effects shows what's on, plugins included, in the order
-  it plays, and moves any of them earlier or later (compression before an amp plugin, say, or EQ
-  after distortion). Each one hears what the one above it made.
+  A track's panel lists its effects, plugins included, in the order they play, each one line saying
+  what it's set to until it's opened, and any of them can be dragged earlier or later (compression
+  before an amp plugin, say, or EQ after distortion). Each one hears what the one above it made. The
+  ones that are off wait under Add an effect. Drag the panel's handle up to make it taller.
 - **Turn down under another track**: a track can go down a few dB while another one sounds and come
   back up in the gaps, so a guitar makes room for the vocal without being turned down all song. It
   follows how loud the other track's recordings are, and the dips show on the track's lane. It's heard
@@ -78,7 +79,7 @@ synth.
   were played in one room. Its row is under the tracks on the Tracks tab, with how much of each track goes to it.
 - **Song echo**: one echo every track can send some of itself to, timed to the song's tempo, so the
   parts repeat in time together. Set the time between echoes, how many repeats and how bright they
-  are. Its row is under Song reverb on the Tracks tab; an Echo send line pushes it up on one phrase.
+  are. Its row is under Song reverb on the Tracks tab; a Song echo send line pushes it up on one phrase.
 - **Compare with a reference**: add a finished song you'd like yours to sound like (from the music
   library, or shared to Tinpan As a reference), and switch between it and your mix while the song plays,
   with the A/B button by Play or in Compare under the whole mix. The reference plays as it is, without
@@ -88,7 +89,10 @@ synth.
 - **Whole mix**: an EQ (the same as a track's, its spectrum the whole mix while the song plays), saturation, Glue (a gentle compressor) and stereo width on every track at once, after the
   song reverb and song echo, and before Share mix sets the loudness. Its row is under Song echo on the Tracks tab. Hear in mono
   there plays the song in mono while it's on, to check nothing disappears on one speaker; it isn't saved
-  and Share mix stays stereo.
+  and Share mix stays stereo. Match loudness, under it, plays the song at about streaming loudness: the mix is
+  measured once the way Share mix measures it, then played through that gain and a limiter, so a quiet phone
+  recording isn't much quieter than other music. It is a setting of this device, off by default, and it only
+  changes what you hear. A song played from the song list always plays this way.
 - **Comping**: make one part from the best bits of several recordings of it. Tap the number by a
   track's name to see its recordings as lanes under it (every pass of a loop recording, and anything
   recorded over since), then drag across one to use it for that stretch, or tap for the whole bar.
@@ -98,15 +102,27 @@ synth.
   take and tap Make notes from this take: it listens for the notes (one at a time, or chords) and makes a
   Keys track from them, lined up with where the take plays. The track is made into sound on the phone
   whenever its notes or its sound change, so it mixes, shares and merges like any recording, up to 10 minutes.
-  Nothing is recorded onto it. Add keys (in More on a phone) makes an empty Keys track and opens where notes
+  Nothing is recorded onto it. Add keys (under + on a phone, with Add track and Add drums) makes an empty Keys track and opens where notes
   are entered by hand, and Edit notes on the track opens it again. A phone opens a step grid: a row for each
   note of the song's key and a square for each sixteenth note, tapped on and off, with Lower and Higher for the
   octave and Longer notes for how long a new note is. A roomy window opens a piano roll: tap to add a note, drag
   to move it, drag its right end to change its length, with a snap to the beat, a loudness for the note picked,
   and copy, octave and delete. A switch at the top changes between the two. A tapped note is heard at once.
+  Play, the switch's third choice, is a keyboard to play the track live, in its sound and through its
+  effects, while the song plays or not; Play the keys on the track opens the same keyboard under the
+  timeline. It fits as many keys as the window is wide (three octaves or more on a phone turned
+  sideways), takes chords and a finger slid along the keys, and the track is heard while it's open,
+  even muted or with another track soloed. Record on the keyboard plays the song from the playhead after
+  the count-in (or records at once while it plays), and Stop adds what you played to the track's notes,
+  exactly where you played them; one Undo takes them back off. While a keyboard is open, a MIDI keyboard
+  plugged in (or paired over Bluetooth) plays it too, its sustain pedal included, and the screen names it.
+  On the Mac, or with a keyboard attached, the letters play it the way a piano is laid out: A to ' are the
+  white keys and W E T Y U O P the black ones, printed on the keys they play under a line in the song's
+  color, with Z and X moving them an octave and C and V playing softer or louder. Notes played either way
+  light up and are recorded like a touch.
 - **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one
   for the bars outside them) on a grid of steps: kick, snare, clap, hat, open hat and tom, a tap for
-  a hit and another for a louder one. Replace a beat with a ready-made one (Rock, Pop, Four on the
+  a hit and another for a louder one. Tap a sound's name to hear it on its own. Replace a beat with a ready-made one (Rock, Pop, Four on the
   floor, Hip-hop, Shuffle), add swing, and add a fill for a section's last bar on the fill tab. The sounds are made on the
   phone, and the track is made again in the background whenever a beat, the tempo or the song's
   length changes, so it mixes, shares and merges like any recording. While you record a track, the
@@ -125,8 +141,8 @@ synth.
 - **Mix versions**: keep the mix under a name ("Louder vocal"), try another, and switch between them
   while the song plays to hear which is better. A version keeps every track's volume, pan, mute,
   lines, effects, plugins and group, with the song reverb, the song echo and the whole mix, but not the clips or Clean
-  up and pitch correction. Update keeps a change in the version playing; undo goes back after a
-  switch. On the Tracks tab, beside Whole mix and Compare.
+  up and pitch correction. After a change, Save changes keeps it in the version and Revert to saved
+  puts the saved mix back; undo goes back after either. On the Tracks tab, beside Whole mix and Compare.
 - **Check the mix**: plays each track and the whole mix through once without sound, then goes through
   six checks, each passed or flagged: tracks crowding each other (strongest at the same pitches), a
   track ringing at one pitch, a track or the mix thinning out in mono, recordings that clipped, the
@@ -168,12 +184,13 @@ synth.
   (bright, hollow, soft or warm), as a new take that lines up with the first and can go on a track
   beside it. Or it holds the sound at one moment of a take (a chord ringing) as a pad, for a few bars
   or seconds. Both are worked out on the device, and the take they came from is never changed.
-- **Work out the tempo and key**: in Song details, Work out from a take listens to a take (the newest, or one of the latest four) and offers a tempo and a key, each with a Use button. It says how sure it is and, for the key, the relative major or minor it could also be. It is a guess, best on steady strumming or a clear melody, and nothing changes until you tap Use.
+- **Work out the tempo and key**: in Song details, Work out key (under Key) and Work out tempo (under Tempo) listen to a take (the newest, or any take you pick from a list showing each one's date, length and note) and offer a key or a tempo with a Use button. Asking for the second one for the same take reuses what the first heard. It says how sure it is and, for the key, the relative major or minor it could also be. It is a guess, best on steady strumming or a clear melody, and nothing changes until you tap Use.
 - **Metronome**: set the tempo by typing it or with Tap tempo, play the click on its own to practice
   to, and set how loud it is. The count-in plays even with the metronome off.
 - **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record pass
   after pass: each pass is kept as its own take, the last full one goes on the track, and the clip
-  can switch to any other pass.
+  can switch to any other pass. With a clip open on the Tracks tab, Loop above the timeline makes a
+  section as long as the clip and loops it; tap Stop loop to end it. The section stays on the timeline.
 - **Lyrics follow playback**: a heading in the lyrics like `[Chorus]` goes with the section of the
   same name on the timeline, so the part playing is marked and kept in view, and tapping a heading
   plays from there.
@@ -236,12 +253,12 @@ synth.
   Record an idea anywhere, and in a song Play, Record a take, Speed and key, the tuner, Perform and
   Print. In a song you can type a change with its value, "tempo 92", "key Am" or "capo 3": it only
   happens when you tap it, and the row then says what it was, with Undo. In a song it also finds the
-  song's own sections, takes, tracks, things to work on and panels (Song details, Song reverb, Whole
-  mix), and opens each where it is, with Loop and Play from for every section. With a track picked
+  song's own sections, takes, tracks, things to work on and panels (Song details, the lyrics font,
+  Song reverb, Whole mix), and opens each where it is, with Loop and Play from for every section. With a track picked
   on the Tracks tab, the sheet opens on that track's commands: mute, solo, record on it, Clean up,
   merge and delete, and "volume -6" sets its volume.
 - **Keyboard shortcuts** on the Mac (or with a keyboard): Space plays or stops, ⌘R records, Escape
-  stops, M marks a moment, ⌘K searches, and on the song list ⌘N starts a song and ⌘R records an idea (⌘R again on Scraps stops it). Hold ⌘ on an iPad to see them.
+  stops, M marks a moment (S, M and the other plain letters play notes instead while a Keys track's keyboard is open), ⌘K searches, and on the song list ⌘N starts a song and ⌘R records an idea (⌘R again on Scraps stops it). Hold ⌘ on an iPad to see them.
 - **iCloud Drive** keeps songs on the iPhone and the Mac in step. Each song is a folder of plain files
   (`song.json` and an `audio/` folder of lossless .m4a recordings) in the Tinpan folder in Files and
   Finder, so a recording can be dragged straight into another app. Scraps are files too, one each,
@@ -285,7 +302,8 @@ record or play, and nothing it does is saved.
 - `modules/song-audio`: the recording and playback engine (Swift, `AVAudioEngine`).
 - `modules/song-files`: coordinated file access to the songs folder in iCloud Drive, and the
   "Record an idea" intent and App Shortcut (Swift).
-- `modules/key-commands`: keyboard shortcuts (Swift, adapted from dundundun's).
+- `modules/key-commands`: keyboard shortcuts, and the letters going down and up while they play a Keys
+  track's keyboard (Swift, adapted from dundundun's).
 - `targets/share`: the share extension (Swift), added to the Xcode project at prebuild by
   `plugins/withShareExtension.js`. It and the app share the App Group `group.com.fdsimms.tinpan`.
 - `targets/widget`: the widget extension holding the Recent songs widget and the "Record an idea"
@@ -313,8 +331,12 @@ It can also help you learn to mix. Tell Claude how you want a song to sound ("th
 "I want it wider") and it reads how the song is mixed now (`get_mix`) and looks the goal up in a
 guide to Tinpan's own controls (`mixing_guide`). Then it explains what's going on and which controls
 get you there, by the names they have in the app and where to find them. You make the changes on the
-phone: no tool can change the mix. It can't hear the audio either, only see what's set, so Check the
-mix on the Tracks tab is still the way to measure it.
+phone: no tool can change the mix. `get_mix` includes each clip (where it plays and which take),
+every line drawn over the song, the effects that are off, and which tracks play in each section.
+It can't hear the audio, but `get_levels` measures how loud each track and the mix are in each
+section from the recordings (before effects, so it compares sections rather than giving Share mix's
+loudness; it uses the Mac's `afconvert` to read them), and `get_mix_check` reads the last Check the
+mix you ran on the phone (the phone keeps it in `mixcheck.json` in the song's folder).
 
 ```bash
 npm install --prefix mcp

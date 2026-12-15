@@ -11,9 +11,9 @@ import type { Settings } from './types';
 /** What kind of microphone an input is, from iOS's port type (modules/song-audio `inputs`). */
 export type InputKind = 'builtIn' | 'headset' | 'usb' | 'other';
 
-export const INPUT_KIND_LABEL: Record<InputKind, string> = {
+const INPUT_KIND_LABEL: Record<InputKind, string> = {
   builtIn: 'Built in',
-  headset: 'Wired headphones',
+  headset: 'In wired headphones',
   usb: 'USB audio',
   other: 'Plugged in',
 };
@@ -106,7 +106,7 @@ export function parseInputGains(raw: unknown): Record<string, number> {
  * Why a stereo pair is offered as well as separate inputs: a pair is the one way to keep two
  * microphones that belong together (overheads, a stereo piano) as one track with its image intact, and
  * separate mono inputs are the way to mix a guitar and a voice apart. They are different choices for
- * the same two inputs, so both are offered, as two rows of switches; arming one takes the other off.
+ * the same two inputs, so both are offered, as a choice on each input (`setInputChoice`); arming one takes the other off.
  * Only the aligned pairs of an interface are offered (1 and 2, 3 and 4), the way an interface wires
  * its own stereo inputs, which keeps every channel in at most one pair.
  */
@@ -127,11 +127,36 @@ export function inputCount(input: InputInfo | null): number {
   return multiOffered(input) ? Math.min(MOST_INPUTS, input!.channels) : 0;
 }
 
-/** The aligned pairs of an interface with `count` inputs: [0, 1], [2, 3]... (a last odd input has no pair). */
-export function pairsOf(count: number): InputGroup[] {
-  const out: InputGroup[] = [];
-  for (let i = 0; i + 1 < count; i += 2) out.push([i, i + 1]);
-  return out;
+/** The line under a microphone in Settings: how many inputs an interface sends, otherwise what kind it is. */
+export function inputKindLine(input: InputInfo): string {
+  return multiOffered(input) ? `${inputCount(input)} inputs` : INPUT_KIND_LABEL[input.kind];
+}
+
+/** How one input of an interface records: not at all, on its own track, or with its pair as one stereo track. */
+export type InputChoice = 'off' | 'mono' | 'pair';
+
+/** The aligned pair an input belongs to (1 and 2, 3 and 4), or null for a last odd input of `count`. */
+export function pairOf(input: number, count: number): InputGroup | null {
+  const first = input - (input % 2);
+  return first + 1 < count ? [first, first + 1] : null;
+}
+
+/** What `input` records as now. */
+export function inputChoiceOf(groups: readonly InputGroup[], input: number, count: number): InputChoice {
+  if (isArmed(groups, [input])) return 'mono';
+  const pair = pairOf(input, count);
+  return pair && isArmed(groups, pair) ? 'pair' : 'off';
+}
+
+/**
+ * Sets how `input` records. Mono or Off takes apart a pair it was in, so its partner goes off; a pair
+ * takes both inputs off any other group.
+ */
+export function setInputChoice(groups: readonly InputGroup[], input: number, count: number, choice: InputChoice): InputGroup[] {
+  const pair = pairOf(input, count);
+  if (choice === 'pair') return pair ? setArmed(groups, pair, true) : [...groups];
+  const apart = pair && isArmed(groups, pair) ? setArmed(groups, pair, false) : [...groups];
+  return setArmed(apart, [input], choice === 'mono');
 }
 
 /** "Input 3" for one, "Inputs 1 and 2" for a pair: also the name of the track and the take. */

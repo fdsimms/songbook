@@ -7,8 +7,8 @@ import { SONG_REVERB_H } from './SongReverbPanel';
 /**
  * A lane of one of the rows under the tracks (Song reverb, Song echo, Whole mix, Compare, Mix versions,
  * Check the mix): the value and a chevron after it, so it reads as a row that opens a
- * panel. The chevron sits right after the value, not at the lane's far edge: the lane is as wide as the
- * whole timeline, so an edge chevron would be off screen. The open row fills and its chevron points down
+ * panel. The lane is as wide as the visible timeline and doesn't scroll with it, so the value and chevron
+ * stay beside the row's name. The chevron sits right after the value. The open row fills and its chevron points down
  * in the accent. Every one of the six is built on this, so the cue can't differ between them.
  */
 export function MixLaneCell({

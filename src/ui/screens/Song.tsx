@@ -3,13 +3,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Platform, ScrollView, View, type HostInstance, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../state/AppState';
+import { useShakeToUndo } from '../../state/useShakeToUndo';
 import { useKeyCommands } from '../../state/keyCommands';
 import { printSong } from '../../state/print';
 import { useDiscardUntouched } from '../../state/useDiscardUntouched';
 import { useSong } from '../../state/useSong';
 import { useSongCommands } from '../../state/songCommands';
 import { isCover } from '../../core/cover';
-import { UNTITLED } from '../../core/song';
+import { isUntouched, UNTITLED } from '../../core/song';
 import { useDrums } from '../../state/useDrums';
 import { useNoteSound } from '../../state/useNoteSound';
 import { useClean } from '../../state/useClean';
@@ -19,11 +20,11 @@ import { useTransport } from '../../state/useTransport';
 import { Empty, Notice } from '../kit';
 import { useBandFold } from '../../state/useBandFold';
 import { LayersPane, type LayerControls } from '../song/LayersPane';
-import { DeskStatus, DeskToolbar } from '../song/DeskTransport';
+import { DeskFrame, DeskStatus, DeskToolbar } from '../song/DeskTransport';
 import { LYRICS_SIDEBAR_W } from '../../core/layout';
 import { chosenLoop } from '../../core/loop';
 import type { MenuItem } from '../MoreMenu';
-import { LayerTransport } from '../song/LayerTransport';
+import { carryOnWithLoop, LayerTransport } from '../song/LayerTransport';
 import { LyricsPane } from '../song/LyricsPane';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
 import { TunerPanel } from '../song/Tuner';
@@ -34,9 +35,12 @@ import { artworkAt } from '../../core/original';
 import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { SongLyricsFont } from '../AppFont';
 import { space, SongColorContext, useColors, useSongLayout, useTracksChrome } from '../theme';
+import { PanelLayer, PanelsProvider } from '../FloatingPanel';
 import { SongUndoContext } from '../song/SongUndo';
+import { UndoToast } from '../song/UndoToast';
 import { openSpotlight } from '../Spotlight';
-import type { SongTarget } from '../../core/songSearch';
+import type { SheetTarget, SongTarget } from '../../core/songSearch';
+import { SongDetailsContext, SongDetailsSheet, type DetailsAt } from '../song/SongDetails';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
 
@@ -54,7 +58,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   const { split, slimBand, lyricsBeside } = useSongLayout();
   const chrome = useTracksChrome();
   const { storage, settings, updateSettings, refresh } = useApp();
-  const { song, missing, saveError, change, undo, redo, canUndo, canRedo, flush, reload } = useSong(id);
+  const { song, missing, saveError, saves, change, undo, redo, canUndo, canRedo, next, lastStep, flush, reload } = useSong(id);
   const focused = useIsFocused();
   // Coming back from the performance view shows what was added to To work on there.
   const wasFocused = useRef(focused);
@@ -86,8 +90,22 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   };
   // A part of the song picked in Spotlight (src/core/songSearch.ts): its tab, and what opens on it. `n`
   // counts the picks, so picking the same part again opens it again.
-  const [focus, setFocus] = useState<{ target: SongTarget; n: number } | null>(null);
+  const [focus, setFocus] = useState<{ target: Exclude<SongTarget, SheetTarget>; n: number } | null>(null);
+  // Song details, a sheet over whichever tab shows (src/ui/song/SongDetails.tsx), and where it opened.
+  const [details, setDetails] = useState<{ open: boolean; at: DetailsAt | null }>({ open: false, at: null });
+  const openDetails = useCallback((at?: DetailsAt) => setDetails({ open: true, at: at ?? null }), []);
+  // A song New song just made opens on its details with the made-up name selected, ready to be typed over.
+  const offeredDetails = useRef(false);
+  useEffect(() => {
+    if (!song || offeredDetails.current) return;
+    offeredDetails.current = true;
+    if (isUntouched(song)) openDetails('title');
+  }, [song, openDetails]);
   const openPart = (target: SongTarget) => {
+    if ('sheet' in target) {
+      openDetails();
+      return;
+    }
     // A roomy window shows the lyrics in their sidebar beside Takes or Tracks, so a part of them leaves the
     // other side as it is, and shows the sidebar if it was hidden.
     if (split && target.tab === 'lyrics') {
@@ -97,7 +115,8 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   };
   // The to-work-on list is at the end of the Lyrics tab, once it has drawn.
   useEffect(() => {
-    if (focus?.target.tab !== 'lyrics') return;
+    // The lyrics font row brings itself into view (`fontAt`).
+    if (focus?.target.tab !== 'lyrics' || focus.target.at === 'font') return;
     const end = focus.target.at === 'workOn';
     const t = setTimeout(() => (end ? lyricsScroll.current?.scrollToEnd({ animated: true }) : lyricsScroll.current?.scrollTo({ y: 0, animated: true })), 100);
     return () => clearTimeout(t);
@@ -124,6 +143,8 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   // Running, or still saving a recording that just stopped: neither is a moment to leave or undo in.
   const busy = transport.busy;
   const running = transport.mode !== 'stopped';
+  // A shake offers undo and redo only while this song is showing and nothing is playing or recording.
+  useShakeToUndo(settings.shakeToUndo && focused && !!song && !busy && (canUndo || canRedo), { undo: next.undo, redo: next.redo, onUndo: undo, onRedo: redo });
 
   const playOrStop = () => void (transport.mode === 'stopped' ? transport.playSong() : transport.stop());
   const recordTake = () => void (transport.mode === 'stopped' ? transport.recordTake() : transport.stop());
@@ -187,6 +208,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   // The More menu, on the band on a phone and in the toolbar in a roomy window.
   const moreItems: MenuItem[] = song
     ? [
+        { title: 'Song details', onPress: () => openDetails() },
         { title: 'Speed and key', onPress: () => setPracticeOpen((o) => !o) },
         { title: 'Tuner', onPress: () => setTunerOpen(true) },
         { title: 'Perform', onPress: perform },
@@ -206,26 +228,31 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   ) : null;
   // The Tracks tab on a phone keeps the band folded, giving the timeline the height of the big title (src/core/layout.ts).
   const band = (tabs?: React.ReactNode) => (
-    <ColorBand slim={slimBand} folded={!split && (bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) ? artworkAt(song.original?.artwork, 228) : undefined} actions={actions} lockBack={locked}>
+    <ColorBand slim={slimBand} folded={!split && (bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={song ? song.title.trim() || UNTITLED : ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) ? artworkAt(song.original?.artwork, 228) : undefined} actions={actions} lockBack={locked}>
       {tabs}
     </ColorBand>
   );
 
+  // A roomy window holds the desk layout's frame while loading, so the toolbar and panes don't jump when the song arrives.
+  const gone = <Empty icon="questionmark.folder" fallback="?" title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings." />;
   if (missing) {
+    if (split) return <DeskFrame top={insets.top} bottom={insets.bottom}>{gone}</DeskFrame>;
     return (
       <View style={{ flex: 1 }}>
         {band()}
-        <Empty icon="questionmark.folder" fallback="?" title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings." />
+        {gone}
       </View>
     );
   }
-  if (!song) return <View style={{ flex: 1 }}>{band()}</View>;
+  if (!song) return split ? <DeskFrame top={insets.top} bottom={insets.bottom} /> : <View style={{ flex: 1 }}>{band()}</View>;
 
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
   const loopSection = chosenLoop(song, loopId, loopingMix);
 
   // A recording's message first; a save that keeps failing stays up until a save succeeds.
   const notice = transport.message ?? saveError;
+  // Above the transport: the bar under the tabs on a phone, the status bar in a roomy window.
+  const undoToast = <UndoToast step={lastStep} bottom={insets.bottom + (split ? 56 : 176)} disabled={busy} onUndo={undo} onRedo={redo} />;
   const message = notice ? <Notice text={notice} onDismiss={transport.message ? transport.clearMessage : undefined} style={{ marginHorizontal: space.lg, marginTop: space.sm }} /> : null;
 
   const practice = (
@@ -239,6 +266,8 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     </>
   );
 
+  const detailsSheet = <SongDetailsSheet open={details.open} at={details.at} onClose={() => setDetails((d) => ({ ...d, open: false }))} song={song} change={change} transport={transport} />;
+
   const lyrics = (
     <ScrollView
       ref={lyricsScroll}
@@ -251,7 +280,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom }}
     >
       <View ref={lyricsContent} collapsable={false}>
-        <LyricsPane song={song} change={change} settings={settings} updateSettings={updateSettings} transport={transport} reveal={reveal} openDetails={focus?.target.tab === 'lyrics' && focus.target.at === 'details' ? focus.n : undefined}
+        <LyricsPane song={song} change={change} saves={saves} settings={settings} updateSettings={updateSettings} transport={transport} reveal={reveal} fontAt={focus?.target.tab === 'lyrics' && focus.target.at === 'font' ? focus.n : undefined}
           showClip={(clip, at) => {
             transport.setPosition(at);
             openPart({ tab: 'layers', open: { kind: 'clip', id: clip, at } });
@@ -277,6 +306,8 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     const loop = side === 'layers' ? loopSection : null;
     return (
       <SongColorContext.Provider value={songColorOf(song)}>
+      <SongDetailsContext.Provider value={openDetails}>
+      <PanelsProvider>
       <SongLyricsFont font={song.lyricsFont}>
         <View style={{ flex: 1 }}>
           {lock}
@@ -316,21 +347,28 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
             <View style={{ flex: 1, minWidth: 0 }}>{recordingSide(side)}</View>
           </View>
           <View style={{ paddingBottom: insets.bottom, backgroundColor: c.surface }}>
-            <DeskStatus song={song} transport={transport} view={side} armedName={armedTrack ? armedTrack.name : 'a new track'} loop={loop}
+            <DeskStatus song={song} change={change} transport={transport} view={side} armedName={armedTrack ? armedTrack.name : 'a new track'} loop={loop}
               onEndLoop={() => {
                 setLoopId(null);
                 setLoopingMix(false);
+                carryOnWithLoop(transport, null);
               }}
             />
           </View>
+          {undoToast}
+          {detailsSheet}
+          <PanelLayer />
         </View>
       </SongLyricsFont>
+      </PanelsProvider>
+      </SongDetailsContext.Provider>
       </SongColorContext.Provider>
     );
   }
 
   return (
     <SongColorContext.Provider value={songColorOf(song)}>
+      <SongDetailsContext.Provider value={openDetails}>
       <SongLyricsFont font={song.lyricsFont}>
       <View style={{ flex: 1 }}>
         {lock}
@@ -362,11 +400,11 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
           <LayerTransport
             compact
             song={song}
+            change={change}
             transport={transport}
             bottom={insets.bottom}
             armedName={armedTrack ? armedTrack.name : 'a new track'}
             loop={null}
-            onEndLoop={() => undefined}
             onBackToStart={() => undefined}
             metronome={settings.metronome}
             onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
@@ -376,8 +414,11 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
             }}
           />
         ) : null}
+        {undoToast}
+        {detailsSheet}
       </View>
     </SongLyricsFont>
+      </SongDetailsContext.Provider>
       </SongColorContext.Provider>
   );
 }

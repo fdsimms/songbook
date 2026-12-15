@@ -3,9 +3,11 @@ import { defaultGrouping } from '../../src/core/timeSignature';
 import {
   addSection,
   chosenPass,
+  dragSectionEdge,
   FADE_STEPS,
   fadeGain,
   loopClicks,
+  loopEntry,
   loopPasses,
   loopSegments,
   loopTime,
@@ -16,10 +18,13 @@ import {
   moveSection,
   moveSectionEdge,
   withFades,
+  fadeInAt,
+  SEEK_FADE,
   newSection,
   nextSectionName,
   passesOf,
   passName,
+  sectionForClip,
   snapToBeat,
   songSegments,
   splitPasses,
@@ -39,6 +44,21 @@ function section(id: string, name: string, start: number, end: number): Section 
 function passTake(id: string, pass: number, at: number, duration: number): Take {
   return { id, file: `audio/${id}.m4a`, name: id, duration, recordedAt: NOW.toISOString(), starred: false, note: '', loop: { id: 'L', pass, at } };
 }
+
+describe('loopEntry', () => {
+  const loop = { start: 10, end: 20 };
+  it('starts at the loop start unless resuming', () => {
+    expect(loopEntry(loop, 14, false)).toBe(10);
+  });
+  it('resumes from the playhead when it is inside the loop', () => {
+    expect(loopEntry(loop, 14, true)).toBe(14);
+    expect(loopEntry(loop, 10, true)).toBe(10);
+  });
+  it('starts at the loop start when the playhead is outside it', () => {
+    expect(loopEntry(loop, 4, true)).toBe(10);
+    expect(loopEntry(loop, 20, true)).toBe(10);
+  });
+});
 
 describe('sections', () => {
   it('names new sections Verse, Chorus, Bridge, then by number', () => {
@@ -79,6 +99,16 @@ describe('sections', () => {
     expect(moveSectionEdge(sec, 'start', 10, 120).start).toBe(2.5);
     expect(moveSectionEdge(sec, 'end', -10, 120).end).toBe(1.5);
     expect(moveSection(sec, -4)).toEqual({ ...sec, start: 0, end: 2 });
+  });
+
+  it('drags an edge onto the nearest beat, or freely with Snap off, within the section limits', () => {
+    const sec = section('a', 'Verse', 2, 6);
+    // 120 bpm: a beat is half a second.
+    expect(dragSectionEdge(sec, 'end', 0.6, 120, 120).end).toBe(6.5);
+    expect(dragSectionEdge(sec, 'end', 0.6, 120, null).end).toBeCloseTo(6.6);
+    expect(dragSectionEdge(sec, 'start', -9, 120, 120).start).toBe(0);
+    // Dragged past the other edge, it stops one beat short.
+    expect(dragSectionEdge(sec, 'end', -9, 120, 120).end).toBe(2.5);
   });
 
   it('round-trips through the file and drops a section with no length', () => {
@@ -294,6 +324,38 @@ describe('withFades', () => {
 });
 
 
+describe('fadeInAt', () => {
+  it('leaves out what is over and keeps what starts later as it is', () => {
+    const later = { clip: 1, at: 20, offset: 0, length: 5 };
+    expect(fadeInAt([{ clip: 0, at: 0, offset: 0, length: 5 }, later], 10)).toEqual([later]);
+  });
+
+  it('starts a segment the seek lands in from silence, then plays the rest straight', () => {
+    const out = fadeInAt([{ clip: 0, at: 4, offset: 1, length: 10 }], 6);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({ clip: 0, at: 6, offset: 3, gainFrom: 0, gainTo: 1 });
+    expect(out[0].length).toBeCloseTo(SEEK_FADE);
+    expect(out[1]).toMatchObject({ clip: 0, offset: 3 + SEEK_FADE });
+    expect(out[1].at).toBeCloseTo(6 + SEEK_FADE);
+    expect(out[1].length).toBeCloseTo(8 - SEEK_FADE);
+    expect(out[1].gainFrom).toBeUndefined();
+  });
+
+  it('rises to the level a fading segment has there, and goes on fading after', () => {
+    const [rise, rest] = fadeInAt([{ clip: 0, at: 0, offset: 0, length: 1, gainFrom: 1, gainTo: 0 }], 0.5, 0.1);
+    expect(rise).toMatchObject({ at: 0.5, gainFrom: 0 });
+    expect(rise.gainTo).toBeCloseTo(0.4);
+    expect(rest.gainFrom).toBeCloseTo(0.4);
+    expect(rest.gainTo).toBe(0);
+  });
+
+  it('is only the rise when the seek lands in the last moment of a segment', () => {
+    const out = fadeInAt([{ clip: 0, at: 0, offset: 0, length: 1 }], 0.995);
+    expect(out).toHaveLength(1);
+    expect(out[0].length).toBeCloseTo(0.005);
+  });
+});
+
 describe('nextPassStart', () => {
   const loop = { start: 10, end: 12 };
   it('is the loop start before the loop begins', () => {
@@ -346,3 +408,32 @@ describe('chosenLoop', () => {
 function newTrackFor(song: ReturnType<typeof newSong>) {
   return { ...newTrack('Track', NOW), id: 'a' + song.tracks.length };
 }
+
+describe('sectionForClip', () => {
+  const clip = { id: 'c1', takeId: 't1', start: 2, offset: 0, length: 3 };
+  const base = () => {
+    const song = newSong('x', new Date(2026, 0, 1));
+    return { ...song, takes: [{ id: 't1', name: 'Take 1' } as never] };
+  };
+
+  it('adds a section as long as the clip, named after its take', () => {
+    const made = sectionForClip(base(), clip, new Date(2026, 0, 1));
+    expect(made.added).toBe(true);
+    expect(made.section).toMatchObject({ name: 'Take 1', start: 2, end: 5 });
+    expect(made.song.sections).toHaveLength(1);
+  });
+
+  it('reuses the section a clip already has, so looping it twice makes one', () => {
+    const first = sectionForClip(base(), clip, new Date(2026, 0, 1));
+    const again = sectionForClip(first.song, clip, new Date(2026, 0, 2));
+    expect(again.added).toBe(false);
+    expect(again.section.id).toBe(first.section.id);
+    expect(again.song.sections).toHaveLength(1);
+  });
+
+  it('falls back to the usual name when the take name is taken by a section', () => {
+    const first = sectionForClip(base(), clip, new Date(2026, 0, 1));
+    const other = sectionForClip(first.song, { ...clip, id: 'c2', start: 10 }, new Date(2026, 0, 2));
+    expect(other.section.name).toBe('Verse');
+  });
+});

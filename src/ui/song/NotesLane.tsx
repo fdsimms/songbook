@@ -28,13 +28,12 @@ export function showsNotes(track: Track): boolean {
   return canTune(track) && track.tune?.on === true && track.tune.showNotes === true;
 }
 
-export function NotesLaneHeader() {
+/** The notes row's side of the header: empty, with the track's color down its edge like the track above it. */
+export function NotesLaneHeader({ color }: { color: string }) {
   const c = useColors();
   return (
-    <View style={{ height: NOTES_H, borderBottomWidth: 1, borderBottomColor: c.border, justifyContent: 'center', paddingLeft: space.md }}>
-      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small }}>
-        Notes
-      </Text>
+    <View style={{ height: NOTES_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row' }}>
+      <View style={{ width: 4, backgroundColor: color }} />
     </View>
   );
 }

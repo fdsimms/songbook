@@ -168,12 +168,37 @@
                       "group.com.fdsimms.tinpan"
                     ]
                   }
+                },
+                {
+                  "targetName": "TinpanShare",
+                  "bundleIdentifier": "com.fdsimms.tinpan.TinpanShare",
+                  "entitlements": {
+                    "com.apple.security.application-groups": [
+                      "group.com.fdsimms.tinpan"
+                    ]
+                  }
+                },
+                {
+                  "targetName": "TinpanWidget",
+                  "bundleIdentifier": "com.fdsimms.tinpan.TinpanWidget",
+                  "entitlements": {
+                    "com.apple.security.application-groups": [
+                      "group.com.fdsimms.tinpan"
+                    ]
+                  }
                 }
               ]
             }
           }
+        },
+        "projectId": "7f8549a4-87e0-400a-a64c-9868496826c6"
+      },
+      "router": {
+        "asyncRoutes": {
+          "web": true
         }
       }
-    }
+    },
+    "owner": "wallminter"
   }
 }

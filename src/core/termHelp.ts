@@ -27,8 +27,13 @@ export type TermId =
   | 'songReverb'
   | 'songEcho'
   | 'wholeMix'
+  | 'drums'
   | 'glue'
   | 'hearInMono'
+  | 'matchLoudness'
+  | 'cleanUp'
+  | 'pitchCorrection'
+  | 'showNotes'
   | 'loudness'
   | 'loudestPeak'
   | 'limiter'
@@ -48,7 +53,7 @@ export interface TermExplanation {
 export const TERM_HELP: Record<TermId, TermExplanation> = {
   reverb: {
     name: 'Reverb',
-    text: 'Puts the track in a room or a hall. It sounds like the track is farther away, with a tail that rings out after each sound. Use it to make a dry recording sound less flat, and a short, quiet one to blend a voice into the band.',
+    text: 'Puts the track in a room or a hall. It sounds farther away, with a tail that rings out after each sound. Picking a kind sets Length and Tone to suit it, and a short wait before it starts keeps words clear. Use a short, quiet one to blend a voice into the band.',
   },
   echo: {
     name: 'Echo',
@@ -64,7 +69,7 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   },
   deEsser: {
     name: 'De-esser',
-    text: 'Turns down sharp "s" and "t" sounds in a voice, and only while they happen. It sounds like a smoother, less hissy voice. Use it when the singing is clear but the "s" sounds hurt to hear, especially in headphones.',
+    text: 'Turns down sharp "s" and "t" sounds in a voice, and only while they happen. It sounds like a smoother, less hissy voice. Use it when the "s" sounds hurt to hear, and raise Amount until they stop jumping out.',
   },
   gate: {
     name: 'Gate',
@@ -72,19 +77,19 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   },
   saturation: {
     name: 'Saturation',
-    text: 'Adds a gentle warm edge, the way a tape recorder or a tube amp does. It sounds fuller and a little louder without getting harsh. Use it on a track that sounds thin or too clean.',
+    text: 'Adds a gentle warm edge, the way a tape recorder or a tube amp does. It sounds fuller without getting harsh, and the level stays the same, so more Amount changes the tone, not the volume. A little is usually enough, on a track or the whole mix.',
   },
   distortion: {
     name: 'Distortion',
-    text: 'Breaks the sound up on purpose, from a light crunch to fuzz, lo-fi, radio or robot. It sounds rough and aggressive. Use it as a special effect on one part, not on everything.',
+    text: 'Breaks the sound up on purpose. Fuzz is thick and buzzing, Lo-fi is crunchy and grainy, Radio is thin and crackly, and Robot is metallic. Use it as a special effect on one part, not on everything.',
   },
   filter: {
     name: 'Filter',
-    text: 'Cuts the high end, like the knob on a synth. It sounds muffled, as if the track were behind a door, and Resonance adds a whistling edge at the cutoff. Use it to push a part into the background or to open up a section by turning it brighter.',
+    text: 'Cuts the high end, like the knob on a synth. It sounds muffled, as if the track were behind a door, and Resonance adds a whistling edge at the cutoff. Sweep moves the cutoff down and back in time with the song. Use it to push a part into the background.',
   },
   width: {
     name: 'Stereo width',
-    text: 'Spreads the left and right sides of a sound apart, or draws them together. A wider sound feels bigger, and a narrower one feels closer to the middle. Use it on a part that sounds cramped in the center, and go gently, since a very wide sound gets thin in mono.',
+    text: 'Spreads the left and right sides of a sound apart, or draws them together. Wider feels bigger and narrower feels closer to the middle. Go gently: much past 130% gets thin in mono, so check it with Hear in mono. A recording from one microphone has no left and right, so on a track only its reverb and echo change.',
   },
   chorus: {
     name: 'Chorus',
@@ -92,7 +97,7 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   },
   doubler: {
     name: 'Doubler',
-    text: 'Mixes in copies a few milliseconds late that wander a little, the way a second take never lines up exactly. It sounds like the part was sung or played twice. Use it to make a voice or guitar bigger; spread left and right sounds widest.',
+    text: 'Mixes in copies a few milliseconds late that wander a little, the way a second take never lines up exactly. It sounds like the part was sung or played twice. Recording the part twice sounds more real, and this is the quick way.',
   },
   tremolo: {
     name: 'Tremolo',
@@ -103,32 +108,52 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
     text: 'Sweeps a set of notches up and down through the sound, slowly, in time with the song. It sounds swirling and a little hollow, like a jet passing. Use it on keys, a guitar part or a drum loop for a section that should feel different.',
   },
   reverbSend: {
-    name: 'Reverb send',
+    name: 'Song reverb send',
     text: 'Sets how much of this track goes to Song reverb, the one room all the tracks share. A higher setting sounds farther away, and 0 leaves the track dry. Use it to put several tracks in the same room instead of giving each its own reverb.',
   },
   echoSend: {
-    name: 'Echo send',
+    name: 'Song echo send',
     text: 'Sets how much of this track goes to Song echo, the one echo all the tracks share. A higher setting gives more repeats of this track. Use it to add echo to one part while the rest stays clean, and draw a line over the song to push it up on a single phrase.',
   },
   songReverb: {
     name: 'Song reverb',
-    text: 'One room that every track can send some of its sound to. It sounds like the whole band playing in the same space. Set the room here, then use each track\'s Reverb send to choose how much of it goes in.',
+    text: 'One room that every track can send some of its sound to. It sounds like the whole band playing in the same space. Set the room here, then use each track\'s Song reverb send to choose how much goes in. A track\'s own Reverb still works too.',
+  },
+  drums: {
+    name: 'Drums',
+    text: 'Tap a sound\'s name to hear it on its own. Tap steps to build a beat: once for a hit, twice for a louder hit, three times to clear. Each part of the song has its own beat, so pick a part first. The strip shows every bar, an outlined bar plays the fill, and tapping a bar opens it.',
   },
   songEcho: {
     name: 'Song echo',
-    text: 'One echo that every track can send some of its sound to. It sounds like the same repeats following several parts. Set the echo here, then use each track\'s Echo send to choose how much of it goes in.',
+    text: 'One echo that every track can send some of its sound to. It sounds like the same repeats following several parts. Set the echo here, then use each track\'s Song echo send to choose how much goes in. A track\'s own Echo still works too.',
   },
   wholeMix: {
     name: 'Whole mix',
-    text: 'Effects that work on all the tracks together after they are mixed, instead of on one track. They change how the finished song sounds. Use it for the last small touches: a gentle EQ, some warmth, and a little glue.',
+    text: 'Effects that work on all the tracks together, after the song reverb and song echo. They change how the finished song sounds, and Share mix sets its loudness after them. Use it for the last small touches: a gentle EQ, some warmth, and a little glue.',
   },
   glue: {
     name: 'Glue',
-    text: 'A gentle compressor on the whole mix. It sounds like the tracks belong together and move as one. Use it a little at the end, and turn it down if the song starts to sound flat.',
+    text: 'A gentle compressor on the whole mix. It sounds like the tracks belong together and move as one. It acts slowly, so drums keep their punch. Use it a little at the end, and turn it down if the song starts to sound flat.',
+  },
+  cleanUp: {
+    name: 'Clean up',
+    text: 'Takes out hiss and hum from a recording. It sounds quieter between phrases, and too much can make quiet parts sound watery. Everything on the track is cleaned, new recordings too, and made again in the background when you change settings.',
+  },
+  pitchCorrection: {
+    name: 'Pitch correction',
+    text: 'Moves notes that are a little off onto the right pitch, so it sounds more in tune. Edit notes changes one note at a time: its pitch, drift or vibrato. Everything on the track is tuned, new recordings too, and made again in the background when you change settings.',
+  },
+  showNotes: {
+    name: 'Show notes on the Tracks tab',
+    text: 'Puts a row of notes under the track on the Tracks tab. Tap a note there to edit it, the same as in Edit notes.',
   },
   hearInMono: {
     name: 'Hear in mono',
-    text: 'Plays left and right as one, the way a phone speaker or a small radio does. It only changes what you hear, not the song. Use it to check that nothing disappears or gets thin when the song is not in stereo.',
+    text: 'Plays left and right as one, the way a phone speaker or a small radio does. It only changes what you hear, and Share mix stays stereo. Use it to check that nothing goes quiet, disappears or gets thin when the song is not in stereo.',
+  },
+  matchLoudness: {
+    name: 'Match loudness',
+    text: 'Plays the song at about the volume streaming services play at, so it is not much quieter than other music on your phone. It only changes what you hear on this device, and Share mix has its own Loudness setting. Turn it off to hear the levels you mixed. The song list always plays this way.',
   },
   loudness: {
     name: 'Loudness',

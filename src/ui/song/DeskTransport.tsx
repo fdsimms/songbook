@@ -1,21 +1,23 @@
 import type { SFSymbol } from 'expo-symbols';
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { deskShowsSongReadout } from '../../core/layout';
 import { isCover } from '../../core/cover';
 import { UNTITLED } from '../../core/song';
 import { songColorOf } from '../../core/songColor';
 import { barBeat, formatTenths } from '../../core/timeline';
 import { signatureLabel } from '../../core/timeSignature';
 import type { Section, Song } from '../../core/types';
+import type { Change } from '../../state/useSong';
 import type { Transport } from '../../state/useTransport';
-import { Icon, Stepper, tap } from '../kit';
+import { Icon, tap } from '../kit';
 import { MoreMenu, type MenuItem } from '../MoreMenu';
 import { openSpotlight } from '../Spotlight';
 import { songTileColor } from '../SongTile';
-import { radius, size, space, tabular, useColors, weight } from '../theme';
+import { radius, size, space, tabular, useColors, useWideScale, weight } from '../theme';
 import { ABButton, HearingReference } from './ComparePanel';
-import { backToStart, canStepPlayhead, songIsPlaying, stepPlayheadBy } from './LayerTransport';
+import { backToStart, LoopChip, PlayheadSteps, songIsPlaying } from './LayerTransport';
 import { MixMeter } from './LayerMeters';
 import { Meter } from './TakesPane';
 
@@ -27,13 +29,20 @@ import { Meter } from './TakesPane';
  * the band (`ColorBand`) and the bar under the pane (`LayerTransport`, the Takes tab's record button).
  */
 
-/** The toolbar's height, so the panes under it start in the same place on every song. */
+/**
+ * The toolbar's height, so the panes under it start in the same place on every song. This and the sizes below are at
+ * phone scale: a roomy window draws its text `WIDE_SCALE` larger (src/core/layout.ts), so each is multiplied by
+ * `useWideScale()` where it's used, or the larger text fills boxes drawn for the smaller.
+ */
 export const DESK_TOOLBAR_H = 52;
+/** The status bar's least height, which `DeskFrame` holds while the song loads. */
+const DESK_STATUS_MIN_H = 34;
 const BUTTON = 32;
 
 /** A square button in the toolbar: an icon, tinted and washed when it's on. */
 function ToolButton({ icon, fallback, label, onPress, disabled, on, color, background }: { icon: SFSymbol; fallback: string; label: string; onPress: () => void; disabled?: boolean; /** A toggle that's on: the accent on its pale wash. */ on?: boolean; color?: string; background?: string }) {
   const c = useColors();
+  const wide = useWideScale();
   return (
     <Pressable
       accessibilityRole="button"
@@ -46,8 +55,8 @@ function ToolButton({ icon, fallback, label, onPress, disabled, on, color, backg
         onPress();
       }}
       style={({ pressed }) => ({
-        width: BUTTON,
-        height: BUTTON,
+        width: Math.round(BUTTON * wide),
+        height: Math.round(BUTTON * wide),
         borderRadius: radius.sm - 1,
         alignItems: 'center',
         justifyContent: 'center',
@@ -55,7 +64,7 @@ function ToolButton({ icon, fallback, label, onPress, disabled, on, color, backg
         opacity: disabled ? 0.35 : pressed ? 0.7 : 1,
       })}
     >
-      <Icon name={icon} size={17} color={color ?? (on ? c.accent : c.inkSoft)} fallback={fallback} />
+      <Icon name={icon} size={Math.round(17 * wide)} color={color ?? (on ? c.accent : c.inkSoft)} fallback={fallback} />
     </Pressable>
   );
 }
@@ -63,6 +72,7 @@ function ToolButton({ icon, fallback, label, onPress, disabled, on, color, backg
 /** Two choices side by side in the toolbar: Takes and Tracks. */
 function ToolTabs<T extends string>({ options, value, onChange, disabled }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; disabled?: boolean }) {
   const c = useColors();
+  const wide = useWideScale();
   return (
     <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: 2, borderRadius: radius.sm, backgroundColor: c.fill }}>
       {options.map((o) => {
@@ -77,7 +87,7 @@ function ToolTabs<T extends string>({ options, value, onChange, disabled }: { op
               if (!on) tap();
               onChange(o.value);
             }}
-            style={{ paddingHorizontal: space.md, height: BUTTON - 4, justifyContent: 'center', borderRadius: radius.sm - 2, backgroundColor: on ? c.raised : 'transparent', opacity: disabled && !on ? 0.5 : 1 }}
+            style={{ paddingHorizontal: space.md, height: Math.round((BUTTON - 4) * wide), justifyContent: 'center', borderRadius: radius.sm - 2, backgroundColor: on ? c.raised : 'transparent', opacity: disabled && !on ? 0.5 : 1 }}
           >
             <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>{o.label}</Text>
           </Pressable>
@@ -90,14 +100,38 @@ function ToolTabs<T extends string>({ options, value, onChange, disabled }: { op
 /** One cell of the readout: a value over what it is. */
 function Readout({ value, caption, wide, color }: { value: string; caption: string; wide?: boolean; color?: string }) {
   const c = useColors();
+  const scale = useWideScale();
   return (
-    <View style={{ paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center', minWidth: wide ? 104 : undefined }}>
+    <View style={{ paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center', minWidth: wide ? Math.round(104 * scale) : undefined }}>
       <Text numberOfLines={1} style={{ color: color ?? c.ink, fontSize: wide ? size.body + 1 : size.small, fontWeight: weight.semibold, ...tabular }}>
         {value}
       </Text>
       <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: 10, ...tabular }}>
         {caption}
       </Text>
+    </View>
+  );
+}
+
+/**
+ * What a roomy window shows while the song is still loading, or isn't there: the toolbar's and status bar's
+ * frame with only Back in it, so the real toolbar fills in without the panes moving. `children` is the body.
+ */
+export function DeskFrame({ top, bottom, children }: { top: number; bottom: number; children?: React.ReactNode }) {
+  const c = useColors();
+  const router = useRouter();
+  const wide = useWideScale();
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ paddingTop: top, backgroundColor: c.surface }}>
+        <View style={{ height: Math.round(DESK_TOOLBAR_H * wide), flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.border }}>
+          <ToolButton icon="chevron.left" fallback="‹" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        </View>
+      </View>
+      <View style={{ flex: 1 }}>{children}</View>
+      <View style={{ paddingBottom: bottom, backgroundColor: c.surface }}>
+        <View style={{ minHeight: Math.round(DESK_STATUS_MIN_H * wide), borderTopWidth: 1, borderTopColor: c.border }} />
+      </View>
     </View>
   );
 }
@@ -152,6 +186,19 @@ export function DeskToolbar({
 }) {
   const c = useColors();
   const router = useRouter();
+  const wide = useWideScale();
+  // Widths as drawn, for what the toolbar has room for (`deskShowsSongReadout`).
+  const [toolbarW, setToolbarW] = useState(0);
+  const [centerW, setCenterW] = useState(0);
+  const [actionsW, setActionsW] = useState(0);
+  const [songReadoutW, setSongReadoutW] = useState(0);
+  const [songReadout, setSongReadout] = useState(true);
+  // Back and the song's color stay while the readout is whole; the name gives up its room first. Once the readout is
+  // cut down, the color goes too, which leaves room for the A/B button in the narrowest window.
+  const songMin = Math.round(BUTTON * wide) + space.sm + 12;
+  const room = toolbarW - 2 * space.md - 2 * space.md - songMin;
+  const fits = deskShowsSongReadout({ room, center: centerW, actions: actionsW, songReadout: songReadoutW, showing: songReadout });
+  if (toolbarW > 0 && actionsW > 0 && centerW > 0 && fits !== songReadout) setSongReadout(fits);
   const running = transport.mode !== 'stopped';
   const recording = transport.mode === 'recording';
   const counting = transport.countingIn;
@@ -162,13 +209,13 @@ export function DeskToolbar({
   const title = song.title.trim() || UNTITLED;
   const artist = isCover(song) ? song.artist?.trim() : '';
   return (
-    <View style={{ height: DESK_TOOLBAR_H, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.border }}>
-      {/* The song: back, its color and its name. Takes the room the right-hand side doesn't, so the transport stays centered. */}
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, minWidth: 0 }}>
+    <View onLayout={(e) => setToolbarW(e.nativeEvent.layout.width)} style={{ height: Math.round(DESK_TOOLBAR_H * wide), flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.border }}>
+      {/* The song: back, its color and its name. Takes the room the right-hand side doesn't, so the transport stays centered while it can. */}
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, minWidth: songReadout ? songMin : Math.round(BUTTON * wide) }}>
         <View style={{ opacity: lockBack ? 0 : 1 }} pointerEvents={lockBack ? 'none' : 'auto'}>
           <ToolButton icon="chevron.left" fallback="‹" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>
-        <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: songTileColor(songColorOf(song).key) }} />
+        {songReadout ? <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: songTileColor(songColorOf(song).key) }} /> : null}
         <View style={{ flexShrink: 1, minWidth: 0 }}>
           <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
             {title}
@@ -182,8 +229,8 @@ export function DeskToolbar({
       </View>
 
       {/* The transport, and the readout beside it. */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, padding: 2, borderRadius: radius.sm, backgroundColor: c.fill }}>
+      <View onLayout={(e) => setCenterW(Math.ceil(e.nativeEvent.layout.width))} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, padding: 3, borderRadius: radius.sm + 1, backgroundColor: c.fill }}>
           {recording ? (
             <ToolButton
               icon={transport.marksMade > 0 ? 'flag.fill' : 'flag'}
@@ -230,22 +277,27 @@ export function DeskToolbar({
             onPress={onMetronome}
           />
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'stretch', height: BUTTON + 4, borderRadius: radius.sm, borderWidth: 1, borderColor: c.border, backgroundColor: c.bg }}>
+        <View style={{ flexDirection: 'row', alignItems: 'stretch', height: Math.round(BUTTON * wide) + 6, borderRadius: radius.sm, borderWidth: 1, borderColor: c.border, backgroundColor: c.bg }}>
           <Readout wide value={counting ? 'Count-in' : formatTenths(Math.max(0, position))} caption={counting ? ' ' : sub} color={recording ? c.record : undefined} />
-          {song.bpm ? (
-            <>
-              <View style={{ width: 1, backgroundColor: c.border }} />
-              <Readout value={String(song.bpm)} caption="BPM" />
-              <Readout value={signatureLabel(song)} caption="Time" />
-            </>
+          {songReadout ? (
+            <View onLayout={(e) => setSongReadoutW(Math.ceil(e.nativeEvent.layout.width))} style={{ flexDirection: 'row', alignItems: 'stretch' }}>
+              {song.bpm ? (
+                <>
+                  <View style={{ width: 1, backgroundColor: c.border }} />
+                  <Readout value={String(song.bpm)} caption="BPM" />
+                  <Readout value={signatureLabel(song)} caption="Time" />
+                </>
+              ) : null}
+              {song.key.trim() ? <Readout value={song.key.trim()} caption="Key" /> : null}
+            </View>
           ) : null}
-          {song.key.trim() ? <Readout value={song.key.trim()} caption="Key" /> : null}
         </View>
         <ABButton song={song} transport={transport} />
       </View>
 
       {/* What's shown, and what to do to the song. */}
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.xs }}>
+      <View style={{ flex: 1, minWidth: actionsW, flexDirection: 'row', justifyContent: 'flex-end' }}>
+      <View onLayout={(e) => setActionsW(Math.ceil(e.nativeEvent.layout.width))} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
         <ToolTabs
           options={[
             { value: 'takes', label: 'Takes' },
@@ -264,6 +316,7 @@ export function DeskToolbar({
         <ToolButton icon="arrow.uturn.forward" fallback="↷" label="Redo" disabled={!canRedo} onPress={onRedo} />
         <MoreMenu items={more} label="More" icon="ellipsis" fallback="⋯" diameter={BUTTON} color={c.inkSoft} />
       </View>
+      </View>
     </View>
   );
 }
@@ -272,14 +325,13 @@ export function DeskToolbar({
  * The status bar along the bottom: what a recording goes onto and the loop, with the steps that move the
  * playhead a beat or a bar (`canStepPlayhead`); the level meter while recording, the mix's while playing.
  */
-export function DeskStatus({ song, transport, view, armedName, loop, onEndLoop }: { song: Song; transport: Transport; view: 'takes' | 'layers'; armedName: string; loop: Section | null; onEndLoop: () => void }) {
+export function DeskStatus({ song, change, transport, view, armedName, loop, onEndLoop }: { song: Song; change: Change; transport: Transport; view: 'takes' | 'layers'; armedName: string; loop: Section | null; onEndLoop: () => void }) {
   const c = useColors();
+  const wide = useWideScale();
   const running = transport.mode !== 'stopped';
   const recording = transport.mode === 'recording';
-  const steps = view === 'layers' && !!song.bpm && canStepPlayhead(transport);
-  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => stepPlayheadBy(transport, song, direction, unit);
   return (
-    <View style={{ minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border }}>
+    <View style={{ minHeight: Math.round(DESK_STATUS_MIN_H * wide), flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border }}>
       <View style={{ flex: 1, gap: space.xs, justifyContent: 'center' }}>
         {recording ? (
           <View style={{ alignItems: 'flex-start' }}>
@@ -287,7 +339,7 @@ export function DeskStatus({ song, transport, view, armedName, loop, onEndLoop }
           </View>
         ) : running && view === 'layers' ? (
           <View style={{ maxWidth: 420 }}>
-            <MixMeter />
+            <MixMeter song={song} change={change} />
           </View>
         ) : null}
         <HearingReference song={song} transport={transport} />
@@ -303,29 +355,8 @@ export function DeskStatus({ song, transport, view, armedName, loop, onEndLoop }
           </View>
         ) : null}
       </View>
-      {loop && view === 'layers' ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Looping ${loop.name}. Tap to stop looping.`}
-          onPress={onEndLoop}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accentSoft }}
-        >
-          <Icon name="repeat" color={c.accent} size={12} fallback="↻" />
-          <Text style={{ color: c.accent, fontSize: size.tiny, fontWeight: weight.medium }}>Looping {loop.name}</Text>
-          <Icon name="xmark" color={c.inkFaint} size={10} fallback="×" />
-        </Pressable>
-      ) : null}
-      {steps ? (
-        <Stepper
-          compact
-          buttons={[
-            { title: '«', label: 'Playhead back a bar', onPress: () => stepBy(-1, 'bar') },
-            { title: '‹', label: 'Playhead back a beat', onPress: () => stepBy(-1, 'beat') },
-            { title: '›', label: 'Playhead forward a beat', onPress: () => stepBy(1, 'beat') },
-            { title: '»', label: 'Playhead forward a bar', onPress: () => stepBy(1, 'bar') },
-          ]}
-        />
-      ) : null}
+      {loop && view === 'layers' ? <LoopChip loop={loop} onEnd={onEndLoop} /> : null}
+      {view === 'layers' ? <PlayheadSteps song={song} transport={transport} /> : null}
     </View>
   );
 }

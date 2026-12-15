@@ -5,6 +5,8 @@ import {
   scrollToKeep,
   duplicateClip,
   gridLines,
+  gridEvery,
+  barBeatLabel,
   snapBy,
   playheadAt,
   stepPlayhead,
@@ -462,6 +464,22 @@ describe('gridLines', () => {
     const sparse = gridLines(2, 120, 4, 400); // a bar is 4px
     expect(sparse[1].number).toBeGreaterThan(2);
     for (let i = 1; i < sparse.length; i++) expect((sparse[i].at - sparse[i - 1].at) * 2).toBeGreaterThanOrEqual(28);
+  });
+});
+
+describe('gridEvery', () => {
+  it('is a beat while beats have room, and the bars gridLines draws once they do not', () => {
+    expect(gridEvery(48, 120, 4)).toBe(1);
+    expect(gridEvery(10, 120, 4)).toBe(8); // a bar is 20px, so every second bar
+    const lines = gridLines(10, 120, 4, 400);
+    expect(lines[1].at - lines[0].at).toBe((gridEvery(10, 120, 4) * 60) / 120);
+  });
+});
+
+describe('barBeatLabel', () => {
+  it('names the bar and beat with a tempo, and the time without one', () => {
+    expect(barBeatLabel(2.5, 120, 4)).toBe('Bar 2, beat 2');
+    expect(barBeatLabel(7.3, null, 4)).toBe(formatTenths(7.3));
   });
 });
 

@@ -1,33 +1,66 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { capoOf, typedKey } from '../../core/chords';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { capoOf } from '../../core/chords';
 import { isCover } from '../../core/cover';
+import { COLUMN } from '../../core/layout';
 import { editSong, isUntouched, UNTITLED } from '../../core/song';
 import { signatureLabel } from '../../core/timeSignature';
 import { TAP_RESET, tapTempo, TEMPO_RANGE, typedBpm } from '../../core/timeline';
 import { STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { OriginalRecordingRow } from './OriginalRecording';
-import { LyricsFontPicker } from './LyricsFontPicker';
-import { Button, Field, Icon, NudgeRow, Segmented, Switch } from '../kit';
+import { Button, Field, Icon, Label, Segmented } from '../kit';
+import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { TimeSignature } from './TimeSignature';
-import { DetectPanel } from './DetectPanel';
+import { ArtistField, CapoRow, CoverKeyHint, InstrumentalRow, OriginalKeyField, SongKeyField, WhoseSongField } from './SongFields';
+import { DetectKey, DetectTakes, DetectTempo, useDetect } from './DetectPanel';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
-import { radius, size, space, useColors, useIsDark, weight } from '../theme';
+import { radius, size, space, useColors, useContentMax, useIsDark, weight } from '../theme';
 import type { Change } from '../../state/useSong';
 
 /**
- * The song's title, status, key, tempo and beats in a bar, at the top of the Lyrics tab. Once a song
- * has been touched at all (lyrics, a take, a title) they fold into one row of badges, so the words are
- * what the tab opens on; the row opens them again. Only a song New song just made starts with them open.
+ * Where the Song details sheet opens: `title` with the name selected (a new song), or one of the
+ * settings the Lyrics tab's row shows, with the Music part first. Absent opens it at the top.
  */
-export function SongDetails({ song, change, transport, openAt }: { song: Song; change: Change; transport: Transport; /** Changes each time Song details is picked in Spotlight, which opens them. */ openAt?: number }) {
+export type DetailsAt = 'title' | 'key' | 'tempo' | 'capo' | 'signature';
+
+/** Opens the Song details sheet, from anywhere on the song screen (the song screen provides it). */
+export const SongDetailsContext = createContext<((at?: DetailsAt) => void) | null>(null);
+
+/**
+ * The song's details in one sheet, opened from the song screen's More menu, Search, the Lyrics tab's
+ * row, or a message that needs one of them: what the song is (title, original or cover, status,
+ * color) and what it's played in (key, tempo, capo, time signature). Nothing else edits them. The
+ * lyrics font is the Lyrics tab's own (`LyricsFontPicker`).
+ */
+export function SongDetailsSheet({ open, at, onClose, song, change, transport }: { open: boolean; at: DetailsAt | null; onClose: () => void; song: Song; change: Change; transport: Transport }) {
   const c = useColors();
-  const [open, setOpen] = useState(isUntouched(song));
-  useEffect(() => {
-    if (openAt) setOpen(true);
-  }, [openAt]);
+  const contentWidth = useContentMax(COLUMN.list);
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={open} presentationStyle="pageSheet" animationType="slide" onRequestClose={onClose}>
+      <ScrollView
+        style={{ flex: 1, backgroundColor: c.bg }}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <View style={{ flex: 1 }}>
+            <BigTitle>Song details</BigTitle>
+          </View>
+          <HeaderButton icon="xmark" label="Done" onPress={onClose} fallback="×" />
+        </View>
+        <DetailsForm song={song} change={change} transport={transport} at={at} />
+      </ScrollView>
+    </Modal>
+  );
+}
+
+function DetailsForm({ song, change, transport, at }: { song: Song; change: Change; transport: Transport; at: DetailsAt | null }) {
+  const c = useColors();
   const [bpmText, setBpmText] = useState(song.bpm ? String(song.bpm) : '');
   const bpmRefused = bpmText.trim() !== '' && typedBpm(bpmText) === null;
   // A tempo changed elsewhere (merged in from the Mac, Tap tempo) shows in the field, unless what's typed already says it.
@@ -35,6 +68,7 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
     setBpmText((t) => (typedBpm(t) === song.bpm ? t : song.bpm ? String(song.bpm) : ''));
   }, [song.bpm]);
   const edit = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
+  const detect = useDetect(song, change, transport.mode === 'recording');
   // When each Tap tempo tap landed, in seconds; `tapTempo` works the tempo out from the latest.
   const taps = useRef<number[]>([]);
   function tapAlong() {
@@ -47,57 +81,14 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
     edit({ bpm });
   }
 
-  const clickButton = (
-    <Button
-      title={transport.clicking ? 'Stop click' : 'Play click'}
-      icon={transport.clicking ? 'stop.fill' : 'metronome'}
-      // Stop stays available while clicking, even with the tempo cleared to type a new one.
-      disabled={!transport.clicking && (!song.bpm || transport.mode === 'recording')}
-      onPress={() => void (transport.clicking ? transport.stop() : transport.playClick())}
-    />
-  );
-
-  if (!open) {
-    const badges = [
-      isCover(song) ? 'Cover' : null,
-      song.instrumental ? 'Instrumental' : null,
-      STATUS_LABEL[song.status],
-      isCover(song) && song.originalKey?.trim() ? `Original in ${song.originalKey.trim()}` : null,
-      song.key.trim() ? `Key of ${song.key.trim()}` : null,
-      song.bpm ? `${song.bpm} BPM` : null,
-      capoOf(song.capo) > 0 ? `Capo ${capoOf(song.capo)}` : null,
-      `${signatureLabel(song)} time`,
-    ].filter((b): b is string => !!b);
-    return (
-      <View style={{ gap: space.sm }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Song details: ${badges.join(', ')}`}
-          accessibilityHint="Opens the details so you can change them"
-          onPress={() => setOpen(true)}
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, opacity: pressed ? 0.6 : 1 })}
-        >
-          <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 }}>
-            {badges.map((b) => (
-              <View key={b} style={{ backgroundColor: c.fill, borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 4 }}>
-                <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{b}</Text>
-              </View>
-            ))}
-          </View>
-          <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>Details</Text>
-          <Icon name="chevron.down" color={c.accent} size={12} fallback="⌄" />
-        </Pressable>
-        {transport.clicking ? <View style={{ flexDirection: 'row' }}>{clickButton}</View> : null}
-      </View>
-    );
-  }
-
-  return (
+  const what = (
     <View style={{ gap: space.md }}>
+      <Label>Song</Label>
       <Field
         label="Title"
         value={song.title}
         onChangeText={(title) => edit({ title })}
+        autoFocus={at === 'title'}
         // A new song's made-up name is selected, so typing replaces it; a title left blank becomes "Untitled song".
         selectTextOnFocus={isUntouched(song) || song.title === UNTITLED}
         onBlur={() => {
@@ -105,38 +96,33 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
         }}
         returnKeyType="done"
       />
-      <View style={{ gap: space.xs }}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Whose song</Text>
-        <Segmented
-          options={[
-            { value: 'original', label: 'Original' },
-            { value: 'cover', label: 'Cover' },
-          ]}
-          value={isCover(song) ? 'cover' : 'original'}
-          onChange={(v) => edit({ kind: v === 'cover' ? 'cover' : undefined })}
-        />
-      </View>
-      <View style={{ gap: space.xs }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-          <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>Instrumental</Text>
-          <Switch accessibilityLabel="Instrumental" value={!!song.instrumental} onValueChange={(instrumental) => edit({ instrumental: instrumental || undefined })} />
-        </View>
-        <Text style={{ color: c.inkFaint, fontSize: size.small }}>For a song with no singing. The Lyrics tab keeps its chords and sections.</Text>
-      </View>
+      <WhoseSongField song={song} edit={edit} />
+      <InstrumentalRow song={song} edit={edit} />
       {isCover(song) ? (
         <>
-          <Field label="Artist" optional value={song.artist ?? ''} onChangeText={(artist) => edit({ artist })} placeholder="e.g. Oasis" autoCorrect={false} returnKeyType="done" />
+          <ArtistField song={song} edit={edit} />
           <OriginalRecordingRow song={song} change={change} />
-          <Field label="Original key" optional value={song.originalKey ?? ''} onChangeText={(originalKey) => edit({ originalKey: typedKey(originalKey) })} placeholder="e.g. F#m" autoCapitalize="none" autoCorrect={false} returnKeyType="done" />
-          <Text style={{ color: c.inkFaint, fontSize: size.small }}>Key below is the key you play it in. Original key is the key the recording is in.</Text>
+          <OriginalKeyField song={song} edit={edit} />
+          <CoverKeyHint />
         </>
       ) : null}
       <View style={{ gap: space.xs }}>
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Status</Text>
         <Segmented options={STATUSES.map((v) => ({ value: v, label: STATUS_LABEL[v] }))} value={song.status} onChange={(status) => edit({ status })} />
       </View>
-      <View style={{ flexDirection: 'row', gap: space.md }}>
-        <Field label="Key" optional value={song.key} onChangeText={(key) => edit({ key: typedKey(key) })} placeholder="e.g. G, Am or Bb" autoCapitalize="none" autoCorrect={false} style={{ flex: 1 }} />
+      <ColorPicker value={songColorOf(song).key} onChange={(color) => edit({ color })} />
+    </View>
+  );
+
+  const played = (
+    <View style={{ gap: space.md }}>
+      <Label>Music</Label>
+      <DetectTakes detect={detect} />
+      <View style={{ gap: space.sm }}>
+        <SongKeyField song={song} edit={edit} />
+        <DetectKey detect={detect} />
+      </View>
+      <View style={{ gap: space.sm }}>
         <Field
           label="Tempo (BPM)"
           optional
@@ -145,36 +131,80 @@ export function SongDetails({ song, change, transport, openAt }: { song: Song; c
             setBpmText(t);
             edit({ bpm: typedBpm(t) });
           }}
+          autoFocus={at === 'tempo'}
           placeholder="e.g. 92"
           keyboardType="number-pad"
-          style={{ flex: 1 }}
         />
-      </View>
-      <NudgeRow
-        label="Capo"
-        value={capoOf(song.capo) > 0 ? `Fret ${capoOf(song.capo)}` : 'None'}
-        buttons={[
-          { title: 'Lower', label: 'Move the capo down a fret', onPress: () => edit({ capo: capoOf(song.capo) - 1 }) },
-          { title: 'Higher', label: 'Move the capo up a fret', onPress: () => edit({ capo: capoOf(song.capo) + 1 }) },
-        ]}
-      />
-      <View style={{ gap: space.xs }}>
-        <TimeSignature song={song} change={change} />
         {bpmRefused ? (
           <Text style={{ color: c.danger, fontSize: size.small }}>{TEMPO_RANGE}</Text>
         ) : !song.bpm ? (
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text>
         ) : null}
+        <DetectTempo detect={detect} />
+        <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
+          <Button
+            title={transport.clicking ? 'Stop click' : 'Play click'}
+            icon={transport.clicking ? 'stop.fill' : 'metronome'}
+            // Stop stays available while clicking, even with the tempo cleared to type a new one.
+            disabled={!transport.clicking && (!song.bpm || transport.mode === 'recording')}
+            onPress={() => void (transport.clicking ? transport.stop() : transport.playClick())}
+          />
+        </View>
       </View>
-      <LyricsFontPicker value={song.lyricsFont} onChange={(lyricsFont) => edit({ lyricsFont })} />
-      <ColorPicker value={songColorOf(song).key} onChange={(color) => edit({ color })} />
-      <DetectPanel song={song} change={change} disabled={transport.mode === 'recording'} />
-      <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', alignItems: 'center' }}>
-        <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
-        {clickButton}
-        <View style={{ flex: 1 }} />
-        <Button title="Done" kind="ghost" accessibilityLabel="Fold the song details away" onPress={() => setOpen(false)} />
-      </View>
+      <CapoRow song={song} edit={edit} />
+      <TimeSignature song={song} change={change} />
+    </View>
+  );
+
+  // Opened at something it plays in, that part comes first, so it's in view without scrolling.
+  const playedFirst = at !== null && at !== 'title';
+  return (
+    <View style={{ gap: space.xl }}>
+      {playedFirst ? played : what}
+      {playedFirst ? what : played}
+    </View>
+  );
+}
+
+/**
+ * What the song is played in, at the top of the Lyrics tab: the key, the capo when there is one, the
+ * tempo and the time signature, as a row of badges. Each opens the Song details sheet at itself.
+ */
+export function SongSummary({ song }: { song: Song }) {
+  const c = useColors();
+  const open = useContext(SongDetailsContext);
+  const key = song.key.trim();
+  const badges: { label: string; at: DetailsAt }[] = [];
+  if (key) badges.push({ label: `Key of ${key}`, at: 'key' });
+  if (capoOf(song.capo) > 0) badges.push({ label: `Capo ${capoOf(song.capo)}`, at: 'capo' });
+  if (song.bpm) badges.push({ label: `${song.bpm} BPM`, at: 'tempo' });
+  badges.push({ label: `${signatureLabel(song)} time`, at: 'signature' });
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 }}>
+      {badges.map((b) => (
+        <Pressable
+          key={b.at}
+          accessibilityRole="button"
+          accessibilityHint="Opens Song details"
+          disabled={!open}
+          onPress={() => open?.(b.at)}
+          style={({ pressed }) => ({ backgroundColor: c.fill, borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 4, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{b.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** The button under a message that a part of the song needs its tempo: opens Song details at the tempo. */
+export function OpenSongDetails({ at = 'tempo' }: { at?: DetailsAt }) {
+  const open = useContext(SongDetailsContext);
+  if (!open) return null;
+  return (
+    <View style={{ flexDirection: 'row' }}>
+      <Button title="Open Song details" onPress={() => open(at)} />
     </View>
   );
 }

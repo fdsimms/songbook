@@ -10,7 +10,7 @@ import {
   piecesIntact,
   STRENGTH_LEAST,
   STRENGTH_MOST,
-  strengthName,
+  strengthReadout,
   strengthOf,
   swingApplies,
   TIGHTEN_GRIDS,
@@ -31,6 +31,7 @@ import { clampTyped } from '../../core/typedValue';
 import { Body, Button, Segmented, Slider } from '../kit';
 import { TypedValue } from '../TypedValue';
 import { size, space, useColors, weight } from '../theme';
+import { OpenSongDetails } from './SongDetails';
 
 /**
  * Tightening a clip, or every clip on its track, to the beat, in the clip's panel on Layers
@@ -147,6 +148,7 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
           <Slider
             label="Swing"
             value={swing}
+            resetTo={0}
             min={0}
             max={MOST_SWING}
             onChange={(v) => {
@@ -159,11 +161,12 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Strength</Text>
-          <Text style={{ color: c.ink, fontSize: size.small }}>{strengthName(strength)}</Text>
+          <Text style={{ color: c.ink, fontSize: size.small }}>{strengthReadout(strength)}</Text>
         </View>
         <Slider
           label="Strength"
           value={strength}
+          resetTo={DEFAULT_STRENGTH}
           min={STRENGTH_LEAST}
           max={STRENGTH_MOST}
           onChange={(v) => {
@@ -173,6 +176,7 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
         />
       </View>
       <Body soft>{hint}</Body>
+      {!bpm && !shown ? <OpenSongDetails /> : null}
       <View style={{ flexDirection: 'row' }}>
         <Button title="Tighten" icon="metronome" small busy={busy} disabled={disabled || busy || !bpm || !storage} onPress={() => void tighten()} />
       </View>

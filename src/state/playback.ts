@@ -3,7 +3,7 @@ import { louderRecording } from './boost';
 import { boostable, recordedInputs, type RecordedInput } from '../core/recordingInput';
 import type { Levels } from '../core/duck';
 import { untilNextStep } from '../core/drums';
-import { loopClicks, loopLength, loopSegments, loopTime, nextPassStart, songSegments, type Segment, withFades } from '../core/loop';
+import { fadeInAt, loopClicks, loopEntry, loopLength, loopSegments, loopTime, nextPassStart, songSegments, type Segment, withFades } from '../core/loop';
 import { comparedSound, type Comparing } from '../core/reference';
 import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { playbackSpeed, type Practice } from '../core/speed';
@@ -13,8 +13,9 @@ import { newScrap } from '../core/scraps';
 import type { Section, Settings, Song } from '../core/types';
 import { NO_WHOLE_MIX, nativeWholeMix, type NativeWholeMix } from '../core/wholeMix';
 import { engineHolds, engineLoaded } from './engineLoad';
-import { takeEngine } from './engineOwner';
+import { ownsEngine, takeEngine } from './engineOwner';
 import { duckLevels } from './levels';
+import { applyMaster } from './matchLoudness';
 import { engineMix, ensurePluginStates, lateFor } from './plugins';
 import type { Storage } from './storage';
 
@@ -93,6 +94,21 @@ export function soundOf(
   return { mix: storage ? engineMix(s, mix, storage) : mix, songReverb, wholeMix };
 }
 
+/** The clips with their files' paths: in the song's folder unless a clip gives its own absolute `path` (a scrap's recording). */
+function nativeClips(s: Song | null, st: Storage, clips: readonly (ScheduledClip & { path?: string })[]): NativeClip[] {
+  return clips.map((c) => ({ ...c, path: c.path ?? (s ? st.library.path(s.id, c.file) : c.file) }));
+}
+
+/**
+ * What `engineHolds` knows a load by. The tracks too, not only the clips: the engine makes a track's
+ * effects when it loads it, so a new track with no clips yet (armed to record onto, its reverb on)
+ * needs a load of its own.
+ */
+function loadKey(native: readonly NativeClip[], mix: readonly NativeMix[]): string {
+  // Not a clip's volume: `setClipGains` changes that on what is loaded, so it needs no new load.
+  return JSON.stringify({ native: native.map(({ gain: _gain, ...clip }) => clip), tracks: mix.map((m) => m.trackId) });
+}
+
 /** Loads clips into the engine unless they're what it already holds. */
 export async function loadClips(
   engine: Engine,
@@ -106,11 +122,10 @@ export async function loadClips(
   // A clip's file is in the song's folder unless it gives its own absolute `path` (a scrap's recording),
   // which needs no song.
   if (!st || (!s && clips.some((c) => !c.path))) return;
-  const native: NativeClip[] = clips.map((c) => ({ ...c, path: c.path ?? (s ? st.library.path(s.id, c.file) : c.file) }));
-  // The tracks too, not only the clips: the engine makes a track's effects when it loads it, so a
-  // new track with no clips yet (armed to record onto, its reverb on) needs a load of its own.
-  const key = JSON.stringify({ native, tracks: mix.map((m) => m.trackId) });
+  const native = nativeClips(s, st, clips);
+  const key = loadKey(native, mix);
   if (engineHolds(key)) {
+    await engine.setClipGains(native);
     await engine.setMix(mix, songReverb, wholeMix);
     return;
   }
@@ -119,6 +134,12 @@ export async function loadClips(
   engineLoaded(null);
   await engine.load(native, mix, songReverb, wholeMix);
   engineLoaded(key);
+}
+
+/** A clip's own volume changed while the song plays: the engine's loaded clips take the new levels, with no reload. */
+export async function setClipGains(engine: Engine, s: Song | null, st: Storage | null, clips: readonly (ScheduledClip & { path?: string })[]): Promise<void> {
+  if (!st || (!s && clips.some((c) => !c.path))) return;
+  await engine.setClipGains(nativeClips(s, st, clips));
 }
 
 /**
@@ -134,8 +155,9 @@ export async function setSpeedFor(engine: Engine, practice: Practice, mono: bool
 /**
  * Plays the song from `from`, or round and round `loop`, for `owner` (src/state/engineOwner.ts).
  * Resolves to where it started: `from`, the start when `from` is at the end, or the loop's start.
+ * `countInBars` of the click play first (recording the keys, src/ui/song/PlayKeys.tsx); Play has none.
  */
-export async function startSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null): Promise<number> {
+export async function startSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null, resume = false, countInBars = 0): Promise<number> {
   const { song: s, storage, settings: set } = setup;
   await takeEngineClean(engine, owner, storage);
   const schedule = scheduleOf(s);
@@ -144,15 +166,17 @@ export async function startSong(engine: Engine, owner: object, setup: PlaybackSe
   await loadClips(engine, s, storage, schedule, sound.mix, sound.songReverb, sound.wholeMix);
   await engine.setClickVolume(set.clickVolume);
   await setSpeedFor(engine, setup.practice, setup.mono, 'song');
+  await applyMaster(engine, { song: s, storage, comparing: setup.comparing, sound }, set.matchLoudness);
   if (loop && loopLength(loop) > 0) {
-    const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), loop, countInBars: 0, metronome: set.metronome });
+    const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), loop, countInBars, metronome: set.metronome });
     await engine.setSweepLoop(loop.start, loopLength(loop));
-    await engine.play(startAt, clicks, await lateFor(sound.mix, withFades(loopSegments(schedule, loop), schedule), schedule));
-    return loop.start;
+    const at = loopEntry(loop, from, resume);
+    await engine.play(at === loop.start ? startAt : at, clicks, await lateFor(sound.mix, withFades(loopSegments(schedule, loop), schedule), schedule));
+    return at;
   }
-  const at = from >= songLength(s) - 0.05 ? 0 : Math.max(0, from);
-  const { clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), from: at, until: songLength(s), countInBars: 0, metronome: set.metronome });
-  await engine.play(at, clicks, await lateFor(sound.mix, withFades(songSegments(schedule), schedule), schedule));
+  const at = songStart(s, from);
+  const { startAt, clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), from: at, until: songLength(s), countInBars, metronome: set.metronome });
+  await engine.play(startAt, clicks, await lateFor(sound.mix, withFades(songSegments(schedule), schedule), schedule));
   return at;
 }
 
@@ -167,19 +191,65 @@ export async function startOne(
   segments?: Segment[],
 ): Promise<number> {
   await takeEngineClean(engine, owner, setup.storage);
-  await loadClips(
-    engine,
-    setup.song,
-    setup.storage,
-    [{ trackId: 'take', file: what.file, path: what.path, start: 0, offset: 0, length: what.duration, fadeIn: 0, fadeOut: 0 }],
-    [{ trackId: 'take', gain: 1, pan: 0 }],
-    NO_SONG_REVERB,
-    NO_WHOLE_MIX,
-  );
-  const at = Math.min(Math.max(0, from), Math.max(0, what.duration - 0.05));
+  await loadClips(engine, setup.song, setup.storage, oneClip(what), ONE_MIX, NO_SONG_REVERB, NO_WHOLE_MIX);
+  const at = oneStart(what, from);
   await setSpeedFor(engine, setup.practice, false, 'take');
   await engine.play(at, [], segments ?? [{ clip: 0, at: 0, offset: 0, length: what.duration }]);
   return at;
+}
+
+/** One recording as the engine loads it to play on its own (`startOne`). */
+function oneClip(what: OneRecording): (ScheduledClip & { path?: string })[] {
+  return [{ trackId: 'take', file: what.file, path: what.path, start: 0, offset: 0, length: what.duration, fadeIn: 0, fadeOut: 0 }];
+}
+const ONE_MIX: NativeMix[] = [{ trackId: 'take', gain: 1, pan: 0 }];
+
+/** Where one recording starts playing for `from`: never past its last moment. */
+function oneStart(what: OneRecording, from: number): number {
+  return Math.min(Math.max(0, from), Math.max(0, what.duration - 0.05));
+}
+
+/** Where the song starts playing straight through for `from`: from the top when `from` is at the end. */
+function songStart(s: Song, from: number): number {
+  return from >= songLength(s) - 0.05 ? 0 : Math.max(0, from);
+}
+
+/**
+ * While the song plays straight through for `owner` (no loop, nothing recording): moves the playhead to
+ * `from` without stopping (`engine.seek`), so it isn't heard to stop and start again and nothing on screen
+ * goes to stopped and back. Only when the engine still holds the song as it is now. Resolves to where it
+ * moved, or null when it can't, and the caller plays again from there. Match loudness stays as the last
+ * Play set it, like any other change made while playing.
+ */
+export async function seekSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number): Promise<number | null> {
+  const { song: s, storage, settings: set } = setup;
+  if (!storage || !ownsEngine(owner) || !engine.isRunning()) return null;
+  const schedule = scheduleOf(s);
+  const sound = soundOf(s, await duckLevels(s, storage), storage, setup.comparing);
+  if (!engineHolds(loadKey(nativeClips(s, storage, schedule), sound.mix))) return null;
+  const at = songStart(s, from);
+  const { clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), from: at, until: songLength(s), countInBars: 0, metronome: set.metronome });
+  const segments = await lateFor(sound.mix, withFades(songSegments(schedule), schedule), schedule);
+  try {
+    await engine.seek(at, clicks, fadeInAt(segments, at));
+    return at;
+  } catch {
+    return null;
+  }
+}
+
+/** `seekSong` for one recording playing on its own, as `startOne` started it with no `segments` of its own. */
+export async function seekOne(engine: Engine, owner: object, setup: { song: Song | null; storage: Storage | null }, what: OneRecording, from: number): Promise<number | null> {
+  const { song: s, storage } = setup;
+  if (!storage || !ownsEngine(owner) || !engine.isRunning() || (!s && !what.path)) return null;
+  if (!engineHolds(loadKey(nativeClips(s, storage, oneClip(what)), ONE_MIX))) return null;
+  const at = oneStart(what, from);
+  try {
+    await engine.seek(at, [], fadeInAt([{ clip: 0, at: 0, offset: 0, length: what.duration }], at));
+    return at;
+  } catch {
+    return null;
+  }
 }
 
 /** How far ahead of the playhead, in timeline seconds, a new clip starts: time to connect it and queue it. */

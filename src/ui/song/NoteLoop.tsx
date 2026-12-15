@@ -4,6 +4,7 @@ import { failureText } from '../../core/failure';
 import { NOTE_LOOP_SIDES, noteTone } from '../../core/notes';
 import type { Section } from '../../core/types';
 import { playSound } from '../../state/earAudio';
+import { trace, useTrace } from '../../state/stopTrace';
 import { Body, Button, Chips, Segmented } from '../kit';
 import { size, space, useColors } from '../theme';
 import type { PluginPlayback } from './Plugins';
@@ -33,9 +34,15 @@ export function useNoteLoop({ open, playback, wanted, alone, tuning }: { open: b
 
   useEffect(() => {
     if (!running) return;
-    if (!open || !wanted) return now.current.stop();
+    if (!open || !wanted) {
+      trace(`editor stops the loop: open=${open} wanted=${!!wanted}`);
+      return now.current.stop();
+    }
     const same = Math.abs(running.section.start - wanted.start) < 1e-3 && Math.abs(running.section.end - wanted.end) < 1e-3 && running.alone === alone;
-    if (!same) now.current.loop(wanted, alone);
+    if (!same) {
+      trace(`editor restarts the loop: ${running.section.start}-${running.section.end} vs ${wanted.start}-${wanted.end}, ${running.alone} vs ${alone}`);
+      now.current.loop(wanted, alone);
+    }
     // Only where the loop is and who's heard, not every render of the editor.
   }, [open, looping, wanted?.start, wanted?.end, alone]);
 
@@ -90,6 +97,7 @@ export function NoteLoopControls({
   change: LoopChange;
 }) {
   const c = useColors();
+  const stops = useTrace();
   // The note being heard, as it was named when tapped: a move while it plays doesn't change what plays.
   const [hearing, setHearing] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -130,6 +138,9 @@ export function NoteLoopControls({
         />
       </View>
       {failed ? <Body soft>{failed}</Body> : null}
+      {stops.map((t, i) => (
+        <Body key={i} soft style={{ fontSize: size.tiny }}>{t}</Body>
+      ))}
       {looping && change === 'tuning' ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <ActivityIndicator size="small" color={c.inkSoft} />

@@ -1,6 +1,6 @@
 import { HISS_LABELS, cleanActive } from '../../src/core/clean';
 import { duckOf } from '../../src/core/duck';
-import { heardOrder } from '../../src/core/effectOrder';
+import { effectOrderOf, heardOrder, STEP_LABEL, type EffectStep } from '../../src/core/effectOrder';
 import {
   ATTACK_LABEL,
   DISTORTION_LABEL,
@@ -23,14 +23,15 @@ import {
 import { DOUBLER_PLACE_LABEL, TREMOLO_SHAPE_LABEL, chorusSpeedLabel, phaserSpeedLabel, tremoloSpeedLabel } from '../../src/core/modulation';
 import { bandName, boostLabel, pitchLabel, widthLabel } from '../../src/core/eq';
 import { groupOf, layerRows, membersOf } from '../../src/core/groups';
-import { LINE_NAME, lineIsOn, lineKindsOf, panLabel, sendLabel } from '../../src/core/lines';
+import { EFFECT_LINE_KINDS, LINE_NAME, effectLineHeard, lineIsOn, lineOf, lineValueLabel, panLabel, sendLabel, type LineKind } from '../../src/core/lines';
 import { currentMixVersion, mixChanged, mixVersionsOf } from '../../src/core/mixVersions';
 import { pluginsOf } from '../../src/core/plugins';
 import { songEchoOf, songEchoUsed } from '../../src/core/songEcho';
 import { songReverbOf, songReverbUsed } from '../../src/core/songReverb';
 import { beatUnitOf, signatureLabel } from '../../src/core/timeSignature';
 import { AMOUNT_LABELS, SPEED_LABELS, STRENGTH_LABELS, scaleName } from '../../src/core/tune';
-import type { Eq, Song, Track, TrackEffects } from '../../src/core/types';
+import { songLength } from '../../src/core/timeline';
+import type { Clip, Eq, Song, Track, TrackEffects } from '../../src/core/types';
 import { dbChangeLabel, trackGain, volumeLabel } from '../../src/core/volume';
 import { widthName } from '../../src/core/width';
 
@@ -38,8 +39,8 @@ import { widthName } from '../../src/core/width';
  * A song's mix described the way its screens show it ("−3.0 dB", "30% left", "Hall"), for an agent
  * teaching someone to mix: it reads what is set and explains it, and the person makes every change on
  * the phone. Read only, and built from the same label functions the screens call, so the words match
- * what the person sees. Effects that are off are left out (they keep their settings, which the app
- * brings back when one is turned on again).
+ * what the person sees. Effects that are off are listed by name under `effectsOff` without settings
+ * (they keep their settings, which the app brings back when one is turned on again).
  */
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -47,8 +48,9 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 function eqOf(eq: Eq) {
   return {
     lowCut: eq.lowCut ? 'On' : 'Off',
-    // A bell is named by its pitch; a shelf is Bass or Treble, so its pitch is given beside it. Flat bands do nothing and are left out.
-    bands: eq.bands.filter((b) => Math.round(b.db) !== 0).map((b) => ({ band: bandName(b), boost: boostLabel(b.db), ...(b.kind === 'bell' ? { width: widthLabel(b.width) } : { from: pitchLabel(b.at) }) })),
+    // A bell is named by its pitch; a shelf is Bass or Treble, so its pitch is given beside it. Flat bands do nothing, so they are only counted. A band with state Off keeps its settings but isn't heard (the dot on its chip), so don't count its boost or cut as part of the sound.
+    flatBands: eq.bands.filter((b) => Math.round(b.db) === 0).length,
+    bands: eq.bands.filter((b) => Math.round(b.db) !== 0).map((b) => ({ band: bandName(b), boost: boostLabel(b.db), ...(b.on ? {} : { state: 'Off' }), ...(b.kind === 'bell' ? { width: widthLabel(b.width) } : { from: pitchLabel(b.at) }) })),
   };
 }
 
@@ -106,17 +108,53 @@ function kindOf(t: Track): string {
   return 'recordings';
 }
 
+const seconds = (x: number) => Math.round(x * 100) / 100;
+
+/** A clip as the timeline shows it: where it plays, which take, and its own volume before the track's effects. */
+function clipOf(song: Song, c: Clip) {
+  return {
+    start: seconds(c.start),
+    end: seconds(c.start + c.length),
+    take: song.takes.find((x) => x.id === c.takeId)?.name ?? '',
+    // How far into the take it begins, when the front of the take is trimmed off.
+    ...(c.offset > 0.005 ? { startsIntoTake: seconds(c.offset) } : {}),
+    volume: dbChangeLabel(c.db ?? 0),
+    ...(c.fadeIn ? { fadeIn: seconds(c.fadeIn) } : {}),
+    ...(c.fadeOut ? { fadeOut: seconds(c.fadeOut) } : {}),
+  };
+}
+
+const LINES: readonly LineKind[] = ['volume', 'pan', 'send', 'echoSend', ...EFFECT_LINE_KINDS];
+
+/** The lines drawn over the song on a track, on or off, with their points. A line that is off keeps its points. */
+function linesOf(t: Track) {
+  return LINES.filter((k) => (lineOf(t, k)?.points.length ?? 0) > 0).map((k) => {
+    const line = lineOf(t, k)!;
+    return {
+      line: LINE_NAME[k],
+      on: line.on,
+      // An effect's line is only heard while the effect is on; the others while the line is.
+      ...(line.on && k !== 'volume' && k !== 'pan' && k !== 'send' && k !== 'echoSend' && !effectLineHeard(t, k) ? { heard: false } : {}),
+      points: line.points.map((p) => ({ at: seconds(p.at), value: lineValueLabel(k, p.value) })),
+    };
+  });
+}
+
 function trackOf(song: Song, t: Track) {
   const tracks = song.tracks;
   const effects = effectsOf(t);
   const group = groupOf(tracks, t);
   const duck = duckOf(t, tracks);
-  const lines = lineKindsOf(t).filter((k) => lineIsOn(t, k));
+  const lines = linesOf(t);
+  // Every effect and plugin that is not on, in the order they would play: there, and unused.
+  const off = effectOrderOf(t)
+    .filter((s) => !heardOrder(t).some((h) => h.step === s))
+    .map((s) => (s.startsWith('plugin:') ? `${pluginsOf(t).find((p) => `plugin:${p.id}` === s)?.name ?? 'Plugin'} (plugin)` : STEP_LABEL[s as EffectStep]));
   return {
     id: t.id,
     name: t.name,
     kind: kindOf(t),
-    ...(t.isGroup ? { tracksInGroup: membersOf(tracks, t.id).map((m) => m.name) } : { clips: t.clips.length }),
+    ...(t.isGroup ? { tracksInGroup: membersOf(tracks, t.id).map((m) => m.name) } : { clips: t.clips.map((c) => clipOf(song, c)) }),
     ...(group ? { playsThroughGroup: group.name } : {}),
     volume: volumeLabel(t.volume),
     leftAndRight: panLabel(t.pan),
@@ -127,7 +165,8 @@ function trackOf(song: Song, t: Track) {
     ...(t.reference ? {} : { reverbSend: sendLabel(t.songReverbSend ?? 0), echoSend: sendLabel(t.songEchoSend ?? 0) }),
     // On, in the order they play, as the Order list shows them.
     effects: heardOrder(t).map((s) => (s.kind === 'plugin' ? { name: s.name, plugin: pluginsOf(t).find((p) => p.id === s.pluginId)?.maker ?? '' } : { name: s.name, ...effectSettings(song, effects, s.effect) })),
-    ...(lines.length > 0 ? { linesOverTheSong: lines.map((k) => LINE_NAME[k]) } : {}),
+    ...(off.length > 0 ? { effectsOff: off } : {}),
+    ...(lines.length > 0 ? { linesOverTheSong: lines } : {}),
     ...(duck ? { turnedDownUnder: { track: tracks.find((x) => x.id === duck.under)?.name ?? '', by: dbChangeLabel(-duck.db) } } : {}),
     ...(cleanActive(t) && t.clean ? { cleanUp: { hiss: HISS_LABELS[t.clean.hiss] ?? 'Off', hum: t.clean.hum ? `${t.clean.hum} Hz` : 'Off' } } : {}),
     ...(t.tune?.on ? { pitchCorrection: { scale: scaleName(t.tune.tonic, t.tune.scale), ...(t.tune.detailed ? { speed: SPEED_LABELS[t.tune.speed], amount: AMOUNT_LABELS[t.tune.amount] } : { strength: STRENGTH_LABELS[t.tune.strength] }) } } : {}),
@@ -147,6 +186,14 @@ export function describeMix(song: Song) {
     timeSignature: signatureLabel(song),
     // In the order the Tracks tab lists them: a group with its tracks right under it.
     tracks: layerRows(song.tracks).map((t) => trackOf(song, t)),
+    songSeconds: seconds(songLength(song)),
+    // Which tracks have a clip playing in each marked section, so "where the drums are" can be read from here.
+    sections: song.sections.map((x) => ({
+      name: x.name,
+      start: seconds(x.start),
+      end: seconds(x.end),
+      tracksPlaying: song.tracks.filter((t) => !t.isGroup && t.clips.some((c) => c.start < x.end && c.start + c.length > x.start)).map((t) => t.name),
+    })),
     songReverb: songReverbUsed(song)
       ? { space: REVERB_LABEL[reverb.kind], length: reverbLengthLabel(reverb.length), wait: reverbWaitLabel(reverb.wait), tone: reverbToneLabel(reverb.tone) }
       : 'No tracks sent to it',

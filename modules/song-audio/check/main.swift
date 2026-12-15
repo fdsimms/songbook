@@ -1,0 +1,449 @@
+import AVFoundation
+import CoreMIDI
+
+// Runs the app's own Audio Units (DeEsser.swift, Width.swift, Saturation.swift, Modulation.swift) in a
+// real AVAudioEngine on a Mac and fails when one turned on, wired in and off, or wired in while the
+// engine runs, passes no sound; then renders fitted versions through Apple's time-pitch (Stretch.swift)
+// and checks them; then plays the live synth (Synth.swift) a note in each voice and fails when it's
+// silent while held or still sounding once let go (at the end), and that the sustain pedal holds a note;
+// then reads MIDI (MidiInput.swift) from a source made here, as a keyboard plugged in would send it.
+// Nothing else runs the Swift, so this is the one check that the units play at all.
+// Built and run by run.sh, on the iOS workflow's Mac.
+
+/// The one part of Plugins.swift the units use (that file needs ExpoModulesCore).
+enum PluginHost {
+  static func code(_ text: String) -> OSType {
+    var value: OSType = 0
+    for byte in Array(text.utf8).prefix(4) { value = (value << 8) | OSType(byte) }
+    return value
+  }
+}
+
+func rms(_ buffer: AVAudioPCMBuffer) -> Double {
+  guard let data = buffer.floatChannelData, buffer.frameLength > 0 else { return 0 }
+  var sum = 0.0
+  var count = 0
+  for ch in 0..<Int(buffer.format.channelCount) {
+    for n in 0..<Int(buffer.frameLength) {
+      let x = Double(data[ch][n])
+      if x.isNaN { return .nan }
+      sum += x * x
+      count += 1
+    }
+  }
+  return (sum / Double(max(1, count))).squareRoot()
+}
+
+/// A 440 Hz tone, a little wider on the left so width has sides to work on.
+func tone(_ format: AVAudioFormat) -> AVAudioSourceNode {
+  var phase = 0.0
+  let step = 2 * Double.pi * 440 / format.sampleRate
+  return AVAudioSourceNode(format: format) { _, _, frames, list in
+    let buffers = UnsafeMutableAudioBufferListPointer(list)
+    for n in 0..<Int(frames) {
+      let s = sin(phase)
+      phase += step
+      for (ch, b) in buffers.enumerated() {
+        b.mData?.assumingMemoryBound(to: Float.self)[n] = Float(s * (ch == 0 ? 0.3 : 0.2))
+      }
+    }
+    return noErr
+  }
+}
+
+struct Case {
+  let name: String
+  let make: () -> AVAudioUnit
+  let set: (AVAudioUnit, Bool) -> Void
+}
+
+let cases: [Case] = [
+  Case(name: "de-esser", make: { DeEsserUnit.make() }, set: { node, on in
+    let tree = node.auAudioUnit.parameterTree
+    func put(_ p: DeEsserUnit.Param, _ v: AUValue) { tree?.parameter(withAddress: p.rawValue)?.value = v }
+    put(.frequency, 6000); put(.threshold, -10.5); put(.range, 6.5); put(.ratio, 4); put(.attack, 0.001); put(.release, 0.06)
+    put(.on, on ? 1 : 0)
+  }),
+  Case(name: "width", make: { WidthUnit.make() }, set: { WidthUnit.set($0, on: $1, sides: 1.5) }),
+  Case(name: "mono", make: { WidthUnit.make() }, set: { WidthUnit.set($0, on: $1, sides: 0) }),
+  Case(name: "saturation", make: { SaturationUnit.make() }, set: { SaturationUnit.set($0, on: $1, drive: 3.6) }),
+  Case(name: "chorus", make: { ModulationUnit.make(.chorus) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 2, option: false) }),
+  Case(name: "doubler", make: { ModulationUnit.make(.doubler) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 0, option: true) }),
+  Case(name: "tremolo", make: { ModulationUnit.make(.tremolo) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 0.5, option: false) }),
+  Case(name: "phaser", make: { ModulationUnit.make(.phaser) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 2, option: false) }),
+]
+
+var lastInfo = ""
+final class Counts { var calls = 0; var errors = 0; var frames = 0 }
+
+/// tone -> mixer -> unit -> main mixer, rendered offline for a second. Returns the output's RMS, or a failure.
+func render(_ unit: AVAudioUnit, rate: Double, setUp: (AVAudioUnit) -> Void) -> Result<Double, Error> {
+  let engine = AVAudioEngine()
+  let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+  do {
+    try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+    let source = tone(format)
+    let input = AVAudioMixerNode()
+    engine.attach(source)
+    engine.attach(input)
+    engine.attach(unit)
+    engine.connect(source, to: input, format: format)
+    engine.connect(input, to: unit, format: format)
+    engine.connect(unit, to: engine.mainMixerNode, format: format)
+    setUp(unit)
+    let au = unit.auAudioUnit
+    let counts = Counts()
+    let token = au.token(byAddingRenderObserver: { flags, _, frames, _ in
+      if flags.contains(.unitRenderAction_PostRender) { counts.calls += 1; counts.frames = Int(frames) }
+      if flags.contains(.unitRenderAction_PostRenderError) { counts.errors += 1 }
+    })
+    defer { au.removeRenderObserver(token) }
+    try engine.start()
+    defer {
+      let failure = (au as? DeEsserUnit)?.pulled.failure ?? (au as? WidthUnit)?.pulled.failure ?? (au as? SaturationUnit)?.pulled.failure ?? (au as? ModulationUnit)?.pulled.failure ?? 0
+      lastInfo += ", renders \(counts.calls), errors \(counts.errors), last frames \(counts.frames), failure \(failure)"
+    }
+    lastInfo = "allocated \(au.renderResourcesAllocated), max frames \(au.maximumFramesToRender), in \(au.inputBusses[0].format.sampleRate)/\(au.inputBusses[0].format.channelCount), out \(au.outputBusses[0].format.sampleRate)/\(au.outputBusses[0].format.channelCount)"
+    let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: engine.manualRenderingMaximumFrameCount)!
+    var total = 0.0
+    var blocks = 0
+    var rendered = 0
+    while rendered < Int(rate) {
+      let status = try engine.renderOffline(AVAudioFrameCount(min(4096, Int(rate) - rendered)), to: buffer)
+      guard status == .success else { throw NSError(domain: "render", code: status.rawValue) }
+      rendered += Int(buffer.frameLength)
+      let r = rms(buffer)
+      if r.isNaN { return .success(.nan) }
+      total += r
+      blocks += 1
+    }
+    engine.stop()
+    engine.detach(unit)
+    return .success(total / Double(max(1, blocks)))
+  } catch {
+    return .failure(error)
+  }
+}
+
+/// Calls a unit's render block the way a host does, outside any engine, and says what came back.
+func direct(_ au: AUAudioUnit, rate: Double, inPlace: Bool = false) -> String {
+  let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+  do {
+    try au.inputBusses[0].setFormat(format)
+    try au.outputBusses[0].setFormat(format)
+    au.maximumFramesToRender = 512
+    try au.allocateRenderResources()
+  } catch {
+    return "allocate failed: \(error)"
+  }
+  let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 512)!
+  out.frameLength = 512
+  let list = UnsafeMutableAudioBufferListPointer(out.mutableAudioBufferList)
+  if inPlace { for i in 0..<list.count { list[i].mData = nil } }
+  var ts = AudioTimeStamp()
+  ts.mFlags = .sampleTimeValid
+  var flags = AudioUnitRenderActionFlags()
+  var pulls = 0
+  let status = au.renderBlock(&flags, &ts, 256, 0, out.mutableAudioBufferList) { _, _, frames, _, list in
+    pulls += 1
+    for b in UnsafeMutableAudioBufferListPointer(list) {
+      // As AVAudioEngine does: a buffer too small for the frames asked for is refused.
+      guard b.mDataByteSize >= frames * 4, let d = b.mData?.assumingMemoryBound(to: Float.self) else { return kAudio_ParamError }
+      for n in 0..<Int(frames) { d[n] = 0.25 }
+    }
+    return noErr
+  }
+  var level = 0.0
+  if inPlace {
+    var sum = 0.0
+    for b in list { if let d = b.mData?.assumingMemoryBound(to: Float.self) { for n in 0..<256 { sum += Double(d[n] * d[n]) } } }
+    level = (sum / 512).squareRoot()
+  } else {
+    out.frameLength = 256
+    level = rms(out)
+  }
+  au.deallocateRenderResources()
+  return "status \(status), pulls \(pulls), level \(String(format: "%.4f", level))"
+}
+
+/// Starts with nothing between the mixer and the main mixer, then wires `unit` in while the engine runs,
+/// as `TrackChain.rewire` does when an effect is turned on mid-song. Returns the level after the change.
+func switchedOn(_ unit: AVAudioUnit, setUp: (AVAudioUnit) -> Void) -> Result<Double, Error> {
+  let engine = AVAudioEngine()
+  let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
+  do {
+    try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+    let source = tone(format)
+    let input = AVAudioMixerNode()
+    engine.attach(source)
+    engine.attach(input)
+    engine.attach(unit)
+    engine.connect(source, to: input, format: format)
+    engine.connect(input, to: engine.mainMixerNode, format: format)
+    try engine.start()
+    let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 4096)!
+    for _ in 0..<4 { _ = try engine.renderOffline(4096, to: buffer) }
+    setUp(unit)
+    engine.disconnectNodeOutput(input)
+    engine.connect(input, to: unit, format: format)
+    engine.connect(unit, to: engine.mainMixerNode, format: format)
+    var total = 0.0
+    for _ in 0..<8 {
+      guard try engine.renderOffline(4096, to: buffer) == .success else { throw NSError(domain: "render", code: 0) }
+      total += rms(buffer)
+    }
+    engine.stop()
+    return .success(total / 8)
+  } catch {
+    return .failure(error)
+  }
+}
+
+var failed = false
+
+// Control: the same graph with Apple's delay (bypassed) where a unit goes, so a failure below is the unit's.
+switch render(AVAudioUnitDelay(), rate: 48000, setUp: { ($0 as! AVAudioUnitDelay).bypass = true }) {
+case .success(let level): print("control (Apple's delay, bypassed): level \(String(format: "%.4f", level))")
+case .failure(let error): print("control failed: \(error)")
+}
+for c in cases {
+  let unit = c.make()
+  c.set(unit, false)
+  print("direct \(c.name) off: \(direct(unit.auAudioUnit, rate: 48000))")
+  c.set(unit, true)
+  print("direct \(c.name) on:  \(direct(unit.auAudioUnit, rate: 48000))")
+  print("direct \(c.name) on, in place:  \(direct(unit.auAudioUnit, rate: 48000, inPlace: true))")
+}
+
+for rate in [48000.0, 44100.0] {
+  for c in cases {
+    for on in [true, false] {
+      let unit = c.make()
+      let au = unit.auAudioUnit
+      let own = au is DeEsserUnit || au is WidthUnit || au is SaturationUnit || au is ModulationUnit
+      let label = "\(Int(rate)) \(c.name) \(on ? "on " : "off")"
+      guard own else {
+        print("FAIL \(label): made as \(type(of: au)), not the app's own class")
+        failed = true
+        continue
+      }
+      switch render(unit, rate: rate, setUp: { c.set($0, on) }) {
+      case .success(let level):
+        let heard = level.isFinite && level > 0.01
+        print("\(heard ? "ok  " : "FAIL") \(label): level \(String(format: "%.4f", level)); \(lastInfo)")
+        if !heard { failed = true }
+      case .failure(let error):
+        print("FAIL \(label): \(error)")
+        failed = true
+      }
+    }
+  }
+}
+
+for c in cases {
+  switch switchedOn(c.make(), setUp: { c.set($0, true) }) {
+  case .success(let level):
+    let heard = level.isFinite && level > 0.01
+    print("\(heard ? "ok  " : "FAIL") \(c.name) turned on while playing: level \(String(format: "%.4f", level))")
+    if !heard { failed = true }
+  case .failure(let error):
+    print("FAIL \(c.name) turned on while playing: \(error)")
+    failed = true
+  }
+}
+
+// A fitted version (Stretch.swift): a 440 Hz tone that starts 0.25 s into a recording written as the app
+// writes one (TakeFile), rendered through the time-pitch. Fails when the result isn't as long as asked,
+// when the tone doesn't start where it should (the time-pitch's delay not cut off), or when it isn't at
+// the pitch asked for.
+
+/// A recording of `seconds`, silent for its first `silence`, then a 440 Hz tone, in `channels` channels.
+func toneFile(channels: Int, rate: Double, seconds: Double, silence: Double) throws -> String {
+  let made = try TakeFile.create(prefix: "check", rate: rate, channels: channels)
+  let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: AVAudioChannelCount(channels))!
+  let frames = Int(seconds * rate)
+  let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames))!
+  buffer.frameLength = AVAudioFrameCount(frames)
+  for ch in 0..<channels {
+    for n in 0..<frames {
+      let t = Double(n) / rate
+      buffer.floatChannelData![ch][n] = t < silence ? 0 : Float(0.4 * sin(2 * Double.pi * 440 * (t - silence)))
+    }
+  }
+  try made.file.write(from: buffer)
+  return made.path
+}
+
+for (channels, rate, cents) in [(1, 0.8, 0.0), (1, 1.25, 0.0), (1, 1.0, 200.0), (2, 0.92, -300.0), (2, 1.04, 100.0)] {
+  let fileRate = 44100.0
+  let label = "stretch \(channels == 2 ? "stereo" : "mono") rate \(rate) cents \(Int(cents))"
+  do {
+    let silence = 0.25
+    let path = try toneFile(channels: channels, rate: fileRate, seconds: 2, silence: silence)
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    // The clip is 1.75 s from 0.05 s in, so the tone starts 0.2 s into the clip.
+    let from = 0.05, length = 1.75
+    let outLength = length / rate
+    var samples: [Float] = []
+    var outChannels = 0
+    try Stretch.render(path: path, from: from, length: length, rate: rate, cents: cents, outLength: outLength) { buffer in
+      outChannels = Int(buffer.format.channelCount)
+      let d = buffer.floatChannelData![0]
+      samples.append(contentsOf: UnsafeBufferPointer(start: d, count: Int(buffer.frameLength)))
+    }
+    let wantFrames = Int((outLength * fileRate).rounded())
+    let onset = samples.firstIndex(where: { abs($0) > 0.05 }).map { Double($0) / fileRate } ?? -1
+    let wantOnset = (silence - from) / rate
+    // Rising zero crossings over the steady middle of the tone.
+    let a = Int((wantOnset + 0.2) * fileRate), b = samples.count - Int(0.2 * fileRate)
+    var rises = 0
+    if a < b { for n in (a + 1)..<b where samples[n - 1] < 0 && samples[n] >= 0 { rises += 1 } }
+    let pitch = a < b ? Double(rises) / (Double(b - a) / fileRate) : 0
+    let wantPitch = 440 * pow(2, cents / 1200)
+    let lengthOk = abs(samples.count - wantFrames) <= 1
+    // A time-pitch fades each sound in over its window, so the start is placed to within 30 ms.
+    let onsetOk = abs(onset - wantOnset) < 0.03
+    let pitchOk = abs(pitch - wantPitch) / wantPitch < 0.02
+    let channelsOk = outChannels == channels
+    let ok = lengthOk && onsetOk && pitchOk && channelsOk
+    print("\(ok ? "ok  " : "FAIL") \(label): frames \(samples.count) of \(wantFrames), channels \(outChannels), tone starts at \(String(format: "%.4f", onset)) s (want \(String(format: "%.4f", wantOnset))), pitch \(String(format: "%.1f", pitch)) Hz (want \(String(format: "%.1f", wantPitch)))")
+    if !ok { failed = true }
+  } catch {
+    print("FAIL \(label): \(error)")
+    failed = true
+  }
+}
+
+// The live synth (Synth.swift): wired in through `LiveKeys` as the app does, sent a note by MIDI, rendered
+// offline. Each voice must sound while the note is held and fall silent after its release.
+
+/// RMS of `seconds` rendered offline.
+func renderFor(_ engine: AVAudioEngine, _ seconds: Double, rate: Double) throws -> (mean: Double, last: Double) {
+  let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: engine.manualRenderingMaximumFrameCount)!
+  var rendered = 0
+  var total = 0.0
+  var blocks = 0
+  var last = 0.0
+  let want = Int(seconds * rate)
+  while rendered < want {
+    let status = try engine.renderOffline(AVAudioFrameCount(min(1024, want - rendered)), to: buffer)
+    guard status == .success else { throw NSError(domain: "render", code: status.rawValue) }
+    rendered += Int(buffer.frameLength)
+    last = rms(buffer)
+    total += last
+    blocks += 1
+  }
+  return (total / Double(max(1, blocks)), last)
+}
+
+for rate in [48000.0, 44100.0] {
+  for (program, name) in ["bright", "hollow", "soft", "warm"].enumerated() {
+    let label = "\(Int(rate)) synth \(name)"
+    let engine = AVAudioEngine()
+    let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+    do {
+      try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+      let keys = LiveKeys()
+      keys.arm(trackId: "t", voice: program, engine: engine, destination: engine.mainMixerNode)
+      guard keys.unit?.auAudioUnit is SynthUnit else {
+        print("FAIL \(label): made as \(type(of: keys.unit?.auAudioUnit)), not the app's own class")
+        failed = true
+        continue
+      }
+      try engine.start()
+      _ = try renderFor(engine, 0.05, rate: rate)
+      keys.note(0x90, 60, 100)
+      let held = try renderFor(engine, 0.5, rate: rate)
+      keys.note(0x80, 60, 0)
+      let after = try renderFor(engine, 1.0, rate: rate)
+      let heard = held.mean.isFinite && held.mean > 0.01
+      let quiet = after.last.isFinite && after.last < 0.0005
+      print("\(heard && quiet ? "ok  " : "FAIL") \(label): held \(String(format: "%.4f", held.mean)), after release \(String(format: "%.5f", after.last))")
+      if !(heard && quiet) { failed = true }
+      engine.stop()
+      keys.disarm(engine: engine)
+    } catch {
+      print("FAIL \(label): \(error)")
+      failed = true
+    }
+  }
+}
+
+// The sustain pedal: a note let go while it's down keeps sounding until it comes up.
+for rate in [48000.0, 44100.0] {
+  let label = "\(Int(rate)) synth pedal"
+  let engine = AVAudioEngine()
+  let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+  do {
+    try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+    let keys = LiveKeys()
+    keys.arm(trackId: "t", voice: 0, engine: engine, destination: engine.mainMixerNode)
+    try engine.start()
+    _ = try renderFor(engine, 0.05, rate: rate)
+    keys.note(0xB0, 64, 127)
+    keys.note(0x90, 60, 100)
+    _ = try renderFor(engine, 0.2, rate: rate)
+    keys.note(0x80, 60, 0)
+    let held = try renderFor(engine, 1.0, rate: rate)
+    keys.note(0xB0, 64, 0)
+    let after = try renderFor(engine, 1.0, rate: rate)
+    let heard = held.last.isFinite && held.last > 0.01
+    let quiet = after.last.isFinite && after.last < 0.0005
+    print("\(heard && quiet ? "ok  " : "FAIL") \(label): held by the pedal \(String(format: "%.4f", held.last)), after pedal up \(String(format: "%.5f", after.last))")
+    if !(heard && quiet) { failed = true }
+    engine.stop()
+    keys.disarm(engine: engine)
+  } catch {
+    print("FAIL \(label): \(error)")
+    failed = true
+  }
+}
+
+// MIDI keyboards (MidiInput.swift): reading a packet's words, and a note sent from a source arriving.
+do {
+  let found = MidiInput.messages([0x10F8_0000, 0x4090_3C00, 0xFFFF_0000, 0x2080_3C00, 0x20B0_4040])
+  let want: [(UInt8, UInt8, UInt8)] = [(0x80, 0x3C, 0x00), (0xB0, 0x40, 0x40)]
+  let read = found.count == want.count && zip(found, want).allSatisfy { $0.0 == $0.1 }
+  let kept = MidiInput.forwards(0x93, 60, 1) && MidiInput.forwards(0xB0, 64, 0) && !MidiInput.forwards(0xC0, 1, 0) && !MidiInput.forwards(0xB0, 1, 9)
+  print("\(read && kept ? "ok  " : "FAIL") midi: reads a packet's channel messages and forwards only notes and the pedal")
+  if !(read && kept) { failed = true }
+
+  let input = MidiInput()
+  let lock = NSLock()
+  var got: [(UInt8, UInt8, UInt8)] = []
+  var played: [(UInt8, UInt8, UInt8)] = []
+  input.forward = { s, a, b in lock.lock(); played.append((s, a, b)); lock.unlock() }
+  input.onMessage = { s, a, b, _ in lock.lock(); got.append((s, a, b)); lock.unlock() }
+  if input.start() {
+    var client = MIDIClientRef()
+    var source = MIDIEndpointRef()
+    MIDIClientCreateWithBlock("Tinpan check" as CFString, &client, nil)
+    MIDISourceCreateWithProtocol(client, "Tinpan check keyboard" as CFString, ._1_0, &source)
+    // The new source is picked up from CoreMIDI's notification, on the main queue.
+    RunLoop.main.run(until: Date().addingTimeInterval(1))
+    var list = MIDIEventList()
+    let packet = MIDIEventListInit(&list, ._1_0)
+    var words: [UInt32] = [0x2090_3C64, 0x20C0_0500]
+    MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, 2, &words)
+    MIDIReceivedEventList(source, &list)
+    let until = Date().addingTimeInterval(2)
+    while Date() < until {
+      RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+      lock.lock(); let n = got.count; lock.unlock()
+      if n > 0 { break }
+    }
+    lock.lock()
+    let heard = got.count == 1 && got[0] == (0x90, 0x3C, 0x64) && played.count == 1
+    lock.unlock()
+    let named = MidiInput.sourceNames().contains { $0.contains("Tinpan check keyboard") }
+    print("\(heard && named ? "ok  " : "FAIL") midi: a note from a source plugged in after starting is heard and played, a program change isn't (\(got.count) heard)")
+    if !(heard && named) { failed = true }
+    input.stop()
+    MIDIEndpointDispose(source)
+    MIDIClientDispose(client)
+  } else {
+    print("skip midi: no MIDI server here")
+  }
+}
+
+exit(failed ? 1 : 0)

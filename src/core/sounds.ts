@@ -1,7 +1,7 @@
 import { reverbSpaceOf } from './effects';
 import { STARTING_BANDS } from './eq';
 import { EFFECT_NAME, listed, SOUND_ROW_EFFECTS } from './trackPanel';
-import type { CompressionAttack, CompressionRelease, DistortionKind, EqBand, ReverbKind, TrackEffects } from './types';
+import type { CompressionAttack, CompressionRelease, DistortionKind, EqBand, ReverbKind, TrackEffects, TrackPanelView } from './types';
 
 /**
  * Starting sounds: the effects that suit a kind of track, for someone who doesn't know where to set
@@ -151,7 +151,7 @@ export function withSound(effects: TrackEffects, sound: StartingSound | null): T
   };
 }
 
-const sameBands = (a: readonly EqBand[], b: readonly EqBand[]) => a.length === b.length && a.every((x, i) => x.kind === b[i].kind && x.at === b[i].at && x.db === b[i].db && x.width === b[i].width);
+const sameBands = (a: readonly EqBand[], b: readonly EqBand[]) => a.length === b.length && a.every((x, i) => x.kind === b[i].kind && x.on === b[i].on && x.at === b[i].at && x.db === b[i].db && x.width === b[i].width);
 
 /** Whether the effects are set as `sound` sets them: every one it uses as it has it, and the rest off. */
 function isSound(effects: TrackEffects, sound: StartingSound): boolean {
@@ -194,10 +194,13 @@ export function soundEffectNames(sound: StartingSound): string {
   return listed(on.map((key) => EFFECT_NAME[key]));
 }
 
-/** What the Sound row says under its choices. */
-export function soundHint(sound: StartingSound | null | undefined): string {
+/** Where a track's effects are changed, from the Sound row in each view of its panel. */
+export const CHANGE_THEM: Record<TrackPanelView, string> = { simple: 'Change them under Everything.', everything: 'Change them below.' };
+
+/** What the Sound row says under its choices, in `view` of the track's panel. */
+export function soundHint(sound: StartingSound | null | undefined, view: TrackPanelView): string {
   const all = listed(SOUND_ROW_EFFECTS.map((key) => EFFECT_NAME[key]));
   if (sound === undefined) return `These effects have settings of your own. Picking a sound here sets ${all} again.`;
   if (sound === null) return 'A starting point for this kind of track. Picking one switches on EQ and Compression, and for some sounds Saturation, Distortion or Reverb, with settings that suit it.';
-  return `${soundEffectNames(sound)} are set for the ${SOUND_NAME[sound].toLowerCase()} sound. Change them under Everything.`;
+  return `${soundEffectNames(sound)} are set for the ${SOUND_NAME[sound].toLowerCase()} sound. ${CHANGE_THEM[view]}`;
 }

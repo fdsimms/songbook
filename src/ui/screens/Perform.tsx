@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { showChord, usableView } from '../../core/chords';
 import { fitScroll, nudgeScroll, nudgeSize, PERFORM_SIZES, scrollLabel } from '../../core/perform';
 import { setlistStep } from '../../core/setlist';
+import { UNTITLED } from '../../core/song';
 import { formatTime, songLength } from '../../core/timeline';
 import { useApp } from '../../state/AppState';
 import { useKeyCommands } from '../../state/keyCommands';
@@ -16,6 +17,7 @@ import { ChordSheet } from '../song/ChordSheet';
 import { songColorOf } from '../../core/songColor';
 import { NoTextScale, SongLyricsFont } from '../AppFont';
 import { ColorBand, HeaderButton } from '../ScreenHeader';
+import { TextSizeButton } from '../TextSizeButton';
 import { WorkOnCard, WorkOnSheet } from '../song/WorkOn';
 import { size, space, SongColorContext, songPalette, tabular, useColors, useIsDark, weight } from '../theme';
 
@@ -98,7 +100,7 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
   const length = song ? songLength(song) : 0;
   const header = (
     <ColorBand
-      title={song?.title ?? ''}
+      title={song ? song.title.trim() || UNTITLED : ''}
       compact
       actions={song ? <HeaderButton icon="square.and.pencil" label="To work on" onBand onPress={() => (setRunning(false), setNotesOpen(true))} fallback="✎" /> : null}
     />
@@ -120,8 +122,8 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
       <View style={{ flex: 1 }}>
         {header}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.sm, borderBottomWidth: 1, borderBottomColor: c.border }}>
-          <IconButton icon="textformat.size.smaller" label="Smaller text" color={c.accent} disabled={scale <= PERFORM_SIZES[0]} onPress={() => void updateSettings({ performSize: nudgeSize(scale, -1) })} fallback="A−" />
-          <IconButton icon="textformat.size.larger" label="Larger text" color={c.accent} disabled={scale >= PERFORM_SIZES[PERFORM_SIZES.length - 1]} onPress={() => void updateSettings({ performSize: nudgeSize(scale, 1) })} fallback="A+" />
+          <TextSizeButton bigger={false} color={c.accent} disabled={scale <= PERFORM_SIZES[0]} onPress={() => void updateSettings({ performSize: nudgeSize(scale, -1) })} />
+          <TextSizeButton bigger color={c.accent} disabled={scale >= PERFORM_SIZES[PERFORM_SIZES.length - 1]} onPress={() => void updateSettings({ performSize: nudgeSize(scale, 1) })} />
           <View style={{ flex: 1 }} />
           <IconButton icon="tortoise" label="Scroll slower" color={c.accent} disabled={speed <= 0} onPress={() => setSpeed((s) => nudgeScroll(s, -1))} fallback="−" />
           <View style={{ minWidth: 64, alignItems: 'center' }}>

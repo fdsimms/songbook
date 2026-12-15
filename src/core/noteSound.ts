@@ -30,7 +30,7 @@ const TAIL = 1;
 const SOUND_VERSION = 1;
 
 /** How loud one note at full velocity is, leaving room for chords and low-passing. */
-const PER_NOTE = 0.3;
+export const PER_NOTE = 0.3;
 
 /** The loudest the sum of the notes gets: past it the whole track is turned down, so a dense chord never clips. */
 const CEILING = 0.95;

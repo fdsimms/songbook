@@ -24,7 +24,7 @@ import { InboxCard } from '../InboxCard';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { skippedMessage, splitPicked } from '../../core/pickedAudio';
 import { canPickAudioFiles, importToInbox, pickAudioFiles } from '../../state/pickAudio';
-import { LatestSongCard } from '../LatestSongCard';
+import { LATEST_RADIUS, LatestSongCard } from '../LatestSongCard';
 import { ActivityBar } from '../ActivityBar';
 import { NowPlayingBar } from '../NowPlayingBar';
 import { runningJobs, unreadCount } from '../../core/jobs';
@@ -34,6 +34,7 @@ import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { initialOf, SongTile } from '../SongTile';
 import { CoverBadge, STATUS_PLURAL, StatusBadge } from '../StatusBadge';
 import { radius, size, space, useColors, useContentMax, useRoomy, useWideScale, weight } from '../theme';
+import { useHover } from '../useHover';
 
 type Filter = 'all' | SongStatus;
 
@@ -291,7 +292,7 @@ export function Songs() {
           <BarButton compact title="Record an idea" record onPress={recordIdea} disabled={!storage} />
         </View>
       ) : (
-      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.sm, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-start', gap: space.xs + 2, minHeight: 44 }}>
+      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.sm, paddingBottom: space.sm, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-start', gap: space.xs + 2, minHeight: 44 }}>
         <HeaderMenu
           label="Sort songs"
           caption="Sort"
@@ -379,7 +380,7 @@ export function Songs() {
                 );
                 // Stays mounted while selecting (the gesture is only switched off), so starting it doesn't remount the row.
                 return (
-                  <SwipeToSelect enabled={!selecting} background={c.bg} onSelect={() => startSelecting(song)}>
+                  <SwipeToSelect enabled={!selecting} background={c.bg} radius={latest ? LATEST_RADIUS : undefined} onSelect={() => startSelecting(song)}>
                     {body}
                   </SwipeToSelect>
                 );
@@ -461,8 +462,10 @@ function SongCell({ item, onLayout, style, children }: ViewProps & { item: { son
 function BarButton({ title, icon, fallback, record, compact, onPress, disabled, style }: { title: string; icon?: 'square.and.pencil'; fallback?: string; record?: boolean; compact?: boolean; onPress: () => void; disabled?: boolean; style?: { flex: number } }) {
   const c = useColors();
   const wide = useWideScale();
+  const hover = useHover();
   return (
     <Pressable
+      {...hover.props}
       accessibilityRole="button"
       accessibilityLabel={title}
       disabled={disabled}
@@ -481,10 +484,11 @@ function BarButton({ title, icon, fallback, record, compact, onPress, disabled, 
           alignItems: 'center',
           justifyContent: 'center',
           gap: space.sm - 2,
-          backgroundColor: record ? c.ink : c.bg,
+          backgroundColor: record ? c.ink : hover.hovered && !disabled ? c.hoverWash : c.bg,
+          cursor: 'pointer',
           borderWidth: record ? 0 : compact ? 1 : 2,
           borderColor: c.ink,
-          opacity: disabled ? 0.4 : pressed ? 0.75 : 1,
+          opacity: disabled ? 0.4 : pressed ? 0.75 : hover.hovered && record ? 0.88 : 1,
           transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
         },
         style,
@@ -535,8 +539,10 @@ function SongRow({
 }) {
   const c = useColors();
   const shown = line ?? lyricPreview(song.lyricLines);
+  const hover = useHover();
   return (
     <Pressable
+      {...hover.props}
       onPress={selecting ? onPick : onPress}
       // A Mac has no swipe to start picking, so the table starts it with a long press too.
       onLongPress={table && !selecting ? onStartSelecting : undefined}
@@ -553,8 +559,9 @@ function SongRow({
         paddingHorizontal: table ? space.sm : space.xs,
         borderTopWidth: first ? 0 : table ? StyleSheet.hairlineWidth : 1,
         borderTopColor: c.border,
-        borderRadius: pressed ? radius.md : 0,
-        backgroundColor: pressed || (table && picked) ? c.fill : 'transparent',
+        borderRadius: pressed || hover.hovered ? radius.md : 0,
+        backgroundColor: pressed || (table && picked) ? c.fill : hover.hovered ? c.hoverWash : 'transparent',
+        cursor: 'pointer',
       })}
     >
       <SongTile color={song.color} text={initialOf(song.title)} side={table ? 36 : 48} />

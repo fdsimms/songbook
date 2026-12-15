@@ -19,14 +19,14 @@ export function detectUnavailable(): string | null {
   return SongAudio ? null : 'Working out the tempo and key works in the iPhone and Mac app.';
 }
 
-/** The first minute of `take`, listened to for its tempo and its key. */
-export async function listenToTake(song: Song, take: Take, storage: Storage): Promise<Heard> {
+/** The first minute of `take` (or of the stretch from `from`, `length` long, that a clip plays), listened to for its tempo and its key. */
+export async function listenToTake(song: Song, take: Take, storage: Storage, from = 0, length = DETECT_SECONDS): Promise<Heard> {
   const engine = SongAudio;
   if (!engine) return { ok: false, reason: detectUnavailable()! };
   try {
     const path = storage.library.path(song.id, take.file);
     await storage.ensureDownloaded(path);
-    const samples = pcmFromBase64(await engine.readSamples(path, DETECT_RATE, 0, DETECT_SECONDS));
+    const samples = pcmFromBase64(await engine.readSamples(path, DETECT_RATE, from, Math.min(length, DETECT_SECONDS)));
     return { ok: true, take, tempo: detectTempo(samples, DETECT_RATE), key: detectKey(samples, DETECT_RATE) };
   } catch (e) {
     return { ok: false, reason: `Couldn't listen to ${take.name}. ${errorDetail(e)}`.trim() };

@@ -8,7 +8,7 @@ import { letGoOfEngine, onEngineTaken, takeEngine } from './engineOwner';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, updateNowPlaying, type NowPlayingSource, type PlaybackControls } from './nowPlaying';
 import { playsOnAfter } from './output';
 import { heardAlone } from '../core/volume';
-import { startOne, startSong, type OneRecording } from './playback';
+import { seekOne, seekSong, startOne, startSong, type OneRecording } from './playback';
 import type { Storage } from './storage';
 
 /**
@@ -136,7 +136,20 @@ export function carryOn(handoff: Handoff): void {
     },
     seek: async (to: number) => {
       if (done) return;
-      if (h.playing) return start(to);
+      if (h.playing) {
+        // On from there without a stop when the engine still holds it (`seekSong`), else played again from there.
+        const at =
+          h.what.kind === 'take' && h.one
+            ? await seekOne(engine, owner, h, h.one, to)
+            : h.what.kind === 'song' && h.song && !h.what.loop
+              ? await seekSong(engine, owner, { ...h, song: heardAlone(h.song, h.what.alone) }, to)
+              : null;
+        if (done) return;
+        if (at == null) return start(to);
+        h = { ...h, at };
+        updateNowPlaying(owner, { at }, true);
+        return;
+      }
       h = { ...h, at: to };
       show();
     },

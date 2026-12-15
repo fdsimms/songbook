@@ -47,7 +47,7 @@ export function CompareHeader({ selected, onPress }: { selected: boolean; onPres
       }}
     >
       <Icon name="arrow.left.arrow.right" size={14} color={c.accent} fallback="⇄" />
-      <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+      <Text numberOfLines={2} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
         Compare
       </Text>
     </Pressable>
@@ -251,7 +251,7 @@ export function ABButton({ song, transport }: { song: Song; transport: Transport
       accessibilityLabel={onRef ? 'Hear your mix' : `Hear ${ref.name}, the reference`}
       accessibilityState={{ selected: onRef }}
       onPress={() => setComparing((cur) => (cur ? { ...cur, hearing: cur.hearing === 'reference' ? 'mix' : 'reference' } : startComparing('reference')))}
-      style={{ height: 44, paddingHorizontal: space.md, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: onRef ? c.reference : c.fill }}
+      style={{ width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: onRef ? c.reference : c.fill }}
     >
       <Text style={{ color: onRef ? c.onReference : c.ink, fontSize: size.small, fontWeight: weight.bold }}>A/B</Text>
     </Pressable>

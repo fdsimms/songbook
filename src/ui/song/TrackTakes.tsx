@@ -5,9 +5,11 @@ import { newId } from '../../core/id';
 import { playTakeOnTrack, shownTakes, takesOnTrack, type TrackTake } from '../../core/takeGroups';
 import { formatTime } from '../../core/timeline';
 import type { Song, Take, Track } from '../../core/types';
+import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Body, IconButton, Label, tap } from '../kit';
 import { size, space, useColors, weight } from '../theme';
+import { SuggestComp } from './SuggestComp';
 import { ShowMore } from './TakeGroups';
 
 /**
@@ -15,9 +17,9 @@ import { ShowMore } from './TakeGroups';
  * newest few and the one that plays, with the rest behind "Show more". Tapping one plays it over the stretch
  * the track plays now, and the take it replaces stays in the list to go back to. Comping a stretch from a
  * take is on the track's lanes in the timeline; a track comped from several takes shows each one that plays.
- * Left out for a track with fewer than two takes, where there's nothing to choose.
+ * Under them, Suggest a comp (SuggestComp.tsx). Left out for a track with fewer than two takes, where there's nothing to choose.
  */
-export function TrackTakes({ song, track, change, disabled, onHear }: { song: Song; track: Track; change: Change; disabled: boolean; onHear?: (take: Take) => void }) {
+export function TrackTakes({ song, track, change, disabled, onHear, storage }: { song: Song; track: Track; change: Change; disabled: boolean; onHear?: (take: Take) => void; storage: Storage | null }) {
   const c = useColors();
   const [all, setAll] = useState(false);
   const rows = takesOnTrack(song, track);
@@ -78,6 +80,7 @@ export function TrackTakes({ song, track, change, disabled, onHear }: { song: So
         {hidden > 0 ? <ShowMore hidden={hidden} onPress={() => setAll(true)} /> : null}
       </View>
       {playingCount > 1 ? <Body soft>{`Plays ${playingCount} takes. Pick one to play it for the whole track.`}</Body> : null}
+      <SuggestComp song={song} track={track} change={change} disabled={disabled} storage={storage} />
     </View>
   );
 }

@@ -7,9 +7,12 @@ import {
   alreadyCut,
   blendSpectra,
   blockSpectrum,
+  cutFallsShort,
   cutFor,
+  cutOffered,
   emptySpectrumSum,
   fadedSpectrum,
+  narrowCuts,
   ringingPitch,
   spectrumDb,
   spectrumReads,
@@ -128,17 +131,49 @@ describe('ringingPitch', () => {
   });
 
   it('offers a narrow cut by what it stands out, within 3 to 9 dB', () => {
-    expect(cutFor({ at: 423, by: 7.4 })).toEqual({ kind: 'bell', at: 420, db: -7, width: 0.25 });
-    expect(cutFor({ at: 3162, by: 20 })).toEqual({ kind: 'bell', at: 3160, db: -9, width: 0.25 });
+    expect(cutFor({ at: 423, by: 7.4 })).toEqual({ kind: 'bell', on: true, at: 420, db: -7, width: 0.25 });
+    expect(cutFor({ at: 3162, by: 20 })).toEqual({ kind: 'bell', on: true, at: 3160, db: -9, width: 0.25 });
     expect(cutFor({ at: 200, by: 1 }).db).toBe(-3);
   });
 
   it('knows when the EQ already cuts there', () => {
     const ring = { at: 420, by: 8 };
-    const cut = { ...DEFAULT_EQ, on: true, bands: [...DEFAULT_EQ.bands, { kind: 'bell' as const, at: 430, db: -5, width: 0.25 }] };
+    const cut = { ...DEFAULT_EQ, on: true, bands: [...DEFAULT_EQ.bands, { kind: 'bell' as const, on: true, at: 430, db: -5, width: 0.25 }] };
     expect(alreadyCut(cut, ring)).toBe(true);
     expect(alreadyCut({ ...cut, on: false }, ring)).toBe(false);
     expect(alreadyCut({ ...DEFAULT_EQ, on: true }, ring)).toBe(false);
+  });
+});
+
+describe('cutFallsShort', () => {
+  it('is true only when the pitch stands out by more than the deepest cut', () => {
+    expect(cutFallsShort({ at: 3162, by: 20 })).toBe(true);
+    expect(cutFallsShort({ at: 3162, by: 9.4 })).toBe(false);
+    expect(cutFallsShort({ at: 3162, by: 7 })).toBe(false);
+  });
+});
+
+describe('cutOffered', () => {
+  const narrow = (at: number) => ({ kind: 'bell' as const, on: true, at, db: -9, width: 0.25 });
+  const eqWith = (...bands: ReturnType<typeof narrow>[]) => ({ ...DEFAULT_EQ, on: true, bands: [...DEFAULT_EQ.bands, ...bands] });
+  const ring = { at: 1500, by: 12 };
+  it('counts only narrow cuts, and only while the EQ is on', () => {
+    const wide = { kind: 'bell' as const, on: true, at: 900, db: -3, width: 1 };
+    const boost = { kind: 'bell' as const, on: true, at: 2000, db: 4, width: 0.25 };
+    expect(narrowCuts(eqWith(narrow(240), narrow(600), wide, boost))).toBe(2);
+    expect(narrowCuts({ ...eqWith(narrow(240)), on: false })).toBe(0);
+  });
+  it('stops offering once the EQ holds three narrow cuts', () => {
+    expect(cutOffered(eqWith(narrow(240), narrow(600)), ring)).toBe(true);
+    expect(cutOffered(eqWith(narrow(240), narrow(600), narrow(4000)), ring)).toBe(false);
+  });
+  it('ignores a cut that is switched off', () => {
+    const off = { ...narrow(1500), on: false };
+    expect(narrowCuts(eqWith(narrow(240), narrow(600), off))).toBe(2);
+    expect(cutOffered(eqWith(off), ring)).toBe(true);
+  });
+  it('still refuses a pitch the EQ already cuts', () => {
+    expect(cutOffered(eqWith(narrow(1500)), ring)).toBe(false);
   });
 });
 

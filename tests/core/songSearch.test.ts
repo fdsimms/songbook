@@ -52,6 +52,8 @@ describe('songParts', () => {
   it('finds the song\'s panels by their other words', () => {
     expect(ids('mastering')).toEqual(['panel:wholeMix']);
     expect(ids('bpm')).toEqual(['panel:details']);
+    // The lyrics font is on the Lyrics tab, not in Song details.
+    expect(ids('font')).toEqual(['panel:lyricsFont']);
     expect(songParts('reverb', porchLight())[0].target).toEqual({ tab: 'layers', open: { kind: 'songReverb' } });
   });
 

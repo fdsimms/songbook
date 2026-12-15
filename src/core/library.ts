@@ -4,6 +4,7 @@ import { LYRICS_FOLDER, dueVersion, keepBeforeRestore, lyricsVersionFile, parseV
 import { mergeConflict, mergeSong } from './merge';
 import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
+import { MIX_CHECK_FILE, parseSavedMixCheck, type SavedMixCheck } from './mixCheck';
 import { MIX_LOUDNESS, parseMixFormat, type MixLoudness } from './mixdown';
 import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './song';
 import { inputFileSuffix, inputsOfFile, leftRecordings, parseNote, recoveredFile, whereLeft, type RecordingTarget } from './recovery';
@@ -19,7 +20,9 @@ import { trashedFile } from './trash';
 import { parseArmedInputs, parseInputGains } from './recordingInput';
 import { DEFAULT_APPEARANCE, parseAppearance } from './appearance';
 import { RECENT_LIMIT } from './spotlight';
+import { parsePanels } from './floatingPanel';
 import { parseTakeGroups } from './takeGroups';
+import { parsePanelSize } from './layout';
 import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types';
 
 /**
@@ -119,16 +122,20 @@ export const DEFAULT_SETTINGS: Settings = {
   rhymeScheme: false,
   chordView: 'chords',
   mixLoudness: 'streaming',
+  matchLoudness: false,
   mixFormat: 'aac',
   stemSound: 'mix',
   songSort: 'edited',
   performSize: DEFAULT_PERFORM_SIZE,
   appearance: DEFAULT_APPEARANCE,
   trackPanel: 'simple',
+  panelSize: { bottom: null, right: null },
   appleMusic: false,
+  shakeToUndo: true,
   walkthroughSeen: false,
   recentSearches: [],
   takeGroups: {},
+  panels: {},
 };
 
 /** The mix loudness, or what the old "Make the mix a usual loudness" switch (`levelMix`) comes to. */
@@ -170,15 +177,19 @@ export function parseSettings(text: string | null): Settings {
       rhymeScheme: typeof raw.rhymeScheme === 'boolean' ? raw.rhymeScheme : DEFAULT_SETTINGS.rhymeScheme,
       chordView: raw.chordView === 'shapes' || raw.chordView === 'numbers' ? raw.chordView : DEFAULT_SETTINGS.chordView,
       mixLoudness: parseMixLoudness(raw),
+      matchLoudness: typeof raw.matchLoudness === 'boolean' ? raw.matchLoudness : DEFAULT_SETTINGS.matchLoudness,
       mixFormat: parseMixFormat(raw),
       stemSound: raw.stemSound === 'dry' || raw.stemSound === 'mix' ? raw.stemSound : DEFAULT_SETTINGS.stemSound,
       songSort: raw.songSort === 'title' || raw.songSort === 'status' ? raw.songSort : DEFAULT_SETTINGS.songSort,
       performSize: typeof raw.performSize === 'number' && raw.performSize > 0 ? Math.max(PERFORM_SIZES[0], Math.min(PERFORM_SIZES[PERFORM_SIZES.length - 1], raw.performSize)) : DEFAULT_SETTINGS.performSize,
       appearance: parseAppearance(raw.appearance && typeof raw.appearance === 'object' ? (raw.appearance as unknown as Record<string, unknown>) : {}),
       trackPanel: raw.trackPanel === 'everything' ? 'everything' : DEFAULT_SETTINGS.trackPanel,
+      panelSize: parsePanelSize(raw),
       appleMusic: typeof raw.appleMusic === 'boolean' ? raw.appleMusic : DEFAULT_SETTINGS.appleMusic,
+      shakeToUndo: typeof raw.shakeToUndo === 'boolean' ? raw.shakeToUndo : DEFAULT_SETTINGS.shakeToUndo,
       walkthroughSeen: typeof raw.walkthroughSeen === 'boolean' ? raw.walkthroughSeen : DEFAULT_SETTINGS.walkthroughSeen,
       takeGroups: parseTakeGroups(raw.takeGroups),
+      panels: parsePanels(raw.panels),
       recentSearches: Array.isArray(raw.recentSearches) ? raw.recentSearches.filter((r): r is string => typeof r === 'string' && r.trim() !== '').slice(0, RECENT_LIMIT) : DEFAULT_SETTINGS.recentSearches,
     };
   } catch {
@@ -415,6 +426,21 @@ export class Library {
     await this.files.makeDir(join(this.folder(songId), 'audio'));
     await this.files.move(tempPath, this.path(songId, file));
     return { id, file, name, duration, recordedAt: now.toISOString(), starred: false, note: '' };
+  }
+
+  /**
+   * Copies recordings from one song into another before clips pasted there name them (src/core/clipboard.ts
+   * `takesToBring`). A take keeps its id and file name, so a file already there is the same recording, pasted
+   * before, and isn't copied again.
+   */
+  async copyTakes(fromSongId: string, toSongId: string, takes: readonly Take[]): Promise<void> {
+    if (!(await this.files.exists(this.folder(toSongId)))) throw new SongGoneError();
+    for (const t of takes) {
+      const to = this.path(toSongId, t.file);
+      if (await this.files.exists(to)) continue;
+      await this.files.makeDir(join(this.folder(toSongId), t.file.split('/').slice(0, -1).join('/') || '.'));
+      await this.files.copy(this.path(fromSongId, t.file), to);
+    }
   }
 
   /**
@@ -921,6 +947,21 @@ export class Library {
 
   private earPath(): string {
     return join(this.root, EAR_FOLDER, EAR_FILE);
+  }
+
+  /** The last Check the mix of a song, kept for the MCP (src/core/mixCheck.ts `SavedMixCheck`); null when there is none or it can't be read. */
+  async loadMixCheck(songId: string): Promise<SavedMixCheck | null> {
+    try {
+      return parseSavedMixCheck(await this.files.readText(this.path(songId, MIX_CHECK_FILE)));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Keeps a song's last check beside it. A song deleted meanwhile is not brought back by it. */
+  async saveMixCheck(songId: string, check: SavedMixCheck): Promise<void> {
+    if (!(await this.files.exists(this.path(songId, SONG_FILE)))) return;
+    await this.files.writeText(this.path(songId, MIX_CHECK_FILE), JSON.stringify(check, null, 2));
   }
 
   /** Ear training's progress (src/core/ear.ts), or the start when there's none or it can't be read. */

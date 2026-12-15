@@ -7,7 +7,8 @@ import { createContext, useContext, useEffect, useRef } from 'react';
  * works with the scroll view switched off for as long as the finger is down.
  *
  * The Layers tab provides it: `down` is the page (the track panels scroll up and down), `across` the
- * timeline. A selected clip holds the timeline its own way, for as long as it's selected.
+ * timeline. A touch on a selected clip holds the timeline for as long as the finger is down. A panel
+ * under or beside the timeline (PanelDock.tsx) scrolls on its own, so it provides its own `down`.
  */
 export interface ScrollHolds {
   down(held: boolean): void;
@@ -32,4 +33,20 @@ export function useScrollHold(which: keyof ScrollHolds): (held: boolean) => void
   }).current;
   useEffect(() => () => hold(false), [hold]);
   return hold;
+}
+
+/**
+ * The timeline's horizontal scroll, for something dragged that has to carry it along: a section lifted
+ * to be moved scrolls the timeline when it nears an edge. `get` is where it is now (`x`), how wide the
+ * view is and how far it can go (`max`); `to` scrolls there at once.
+ */
+export interface TimelineScroll {
+  get(): { x: number; viewW: number; max: number };
+  to(x: number): void;
+}
+
+export const TimelineScrollContext = createContext<TimelineScroll>({ get: () => ({ x: 0, viewW: 0, max: 0 }), to: () => undefined });
+
+export function useTimelineScroll(): TimelineScroll {
+  return useContext(TimelineScrollContext);
 }

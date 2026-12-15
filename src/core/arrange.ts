@@ -443,3 +443,16 @@ export function moveTargets(song: Pick<Song, 'sections' | 'tracks'>, sectionId: 
   if (last > section.end) out.push({ at: last, title: 'At the end' });
   return out;
 }
+
+/**
+ * Where a section dragged to start at `start` would land: the move target (`moveTargets`) nearest the
+ * middle of the dragged section, or null while its middle is still over its own place, so letting go
+ * there leaves the song alone.
+ */
+export function dropTarget(targets: { at: number; title: string }[], section: Pick<Section, 'start' | 'end'>, start: number): { at: number; title: string } | null {
+  const middle = start + (section.end - section.start) / 2;
+  if (middle > section.start && middle < section.end) return null;
+  let best: { at: number; title: string } | null = null;
+  for (const t of targets) if (!best || Math.abs(t.at - middle) < Math.abs(best.at - middle)) best = t;
+  return best;
+}

@@ -20,6 +20,10 @@ const light = {
   inkSoft: '#6B645C',
   inkFaint: '#8F877E',
   border: '#E8E3DB',
+  /** `fill` and `border` one step darker: a control with a trackpad or mouse pointer over it (`useHover`). */
+  hover: '#E4DFD7',
+  /** A faint wash over something with no fill of its own (a ghost button, a row) under the pointer. */
+  hoverWash: 'rgba(22, 19, 15, 0.07)',
   /** What can be done: ink outside a song, the song's color inside one. */
   accent: '#16130F',
   onAccent: '#FFFFFF',
@@ -35,6 +39,12 @@ const light = {
   scrim: 'rgba(20, 16, 10, 0.4)',
   /** A switch that's on. */
   switchOn: '#C9501D',
+  /** A switch that's off: its track, darker than `fill` so it shows on a card. */
+  switchOff: '#CFC8BE',
+  /** Piano keys (PlayKeys.tsx, the piano roll's keyboard): white keys, black keys and the C labels. Lighter white keys than black in dark too, as a piano's. */
+  keyWhite: '#F7F5F1',
+  keyBlack: '#16130F',
+  keyLabel: '#6B645C',
   /** Someone else's recording being heard: the A/B button and its note while the reference plays, and its spectrum. Only that. */
   reference: '#3E7CB1',
   onReference: '#FFFFFF',
@@ -54,6 +64,8 @@ const dark: typeof light = {
   inkSoft: '#B4ACA5',
   inkFaint: '#8A828B',
   border: '#2E2A32',
+  hover: '#38333D',
+  hoverWash: 'rgba(243, 239, 234, 0.09)',
   accent: '#F3EFEA',
   onAccent: '#141216',
   accentSoft: '#2A262D',
@@ -65,6 +77,10 @@ const dark: typeof light = {
   playhead: '#FF5A4C',
   scrim: 'rgba(0, 0, 0, 0.6)',
   switchOn: '#C9501D',
+  switchOff: '#4F4855',
+  keyWhite: '#D9D3CB',
+  keyBlack: '#141216',
+  keyLabel: '#4A4450',
   reference: '#6FA3D2',
   onReference: '#0E1A24',
   song: '#C9501D',

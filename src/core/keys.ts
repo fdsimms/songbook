@@ -33,12 +33,15 @@ export function keyOf(s: Pick<Shortcut, 'input' | 'modifiers'>): string {
 
 /**
  * One shortcut per key: the highest priority's, and among equals the one registered last (the part of
- * the screen that appeared most recently).
+ * the screen that appeared most recently). A key in `playing` plays a note instead while a keyboard is open
+ * (src/core/keysInput.ts `PLAYING_KEYS`), with or without Shift, so its shortcuts are left out then; one
+ * held with ⌘, ⌥ or ⌃ is still a shortcut.
  */
-export function liveShortcuts(registrations: readonly Registration[]): Map<string, Shortcut> {
+export function liveShortcuts(registrations: readonly Registration[], playing: readonly string[]): Map<string, Shortcut> {
   const out = new Map<string, { shortcut: Shortcut; priority: number }>();
   for (const r of registrations) {
     for (const s of r.shortcuts) {
+      if (playing.includes(s.input.toLowerCase()) && (s.modifiers ?? []).every((m) => m === 'shift')) continue;
       const key = keyOf(s);
       const had = out.get(key);
       if (!had || r.priority >= had.priority) out.set(key, { shortcut: s, priority: r.priority });

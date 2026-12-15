@@ -1,12 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { tooLoud } from '../../core/levels';
 import { meterFill, meterOver, type MeterState } from '../../core/meters';
-import { useMixMeter } from '../../state/meters';
+import { applyOverAdvice, overAdvice } from '../../core/overMix';
+import type { Song } from '../../core/types';
+import { useMixMeter, type MixMeterState } from '../../state/meters';
+import type { Change } from '../../state/useSong';
+import { Button } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 
-/** A meter's bar and its peak mark, filling its parent. */
-function Bar({ meter, color }: { meter: MeterState; color: string }) {
+/** A meter's bar and its peak mark, filling its parent (also drawn thin over the transport's scrubber). */
+export function MeterBar({ meter, color }: { meter: MeterState; color: string }) {
   const c = useColors();
   const over = meterOver(meter, Date.now() / 1000);
   const fill = meterFill(meter.level);
@@ -20,7 +24,7 @@ function Bar({ meter, color }: { meter: MeterState; color: string }) {
 }
 
 /** How loud the whole mix is while the song plays, and a line once it has gone over full volume. */
-export function MixMeter() {
+export function MixMeter({ song, change }: { song: Song; change: Change }) {
   const c = useColors();
   const mix = useMixMeter();
   if (!mix) return null;
@@ -29,14 +33,48 @@ export function MixMeter() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }} accessibilityLabel="Mix level">
         <Text style={{ width: 28, color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold }}>Mix</Text>
         <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: 'hidden' }}>
-          <Bar meter={mix.meter} color={c.accent} />
+          <MeterBar meter={mix.meter} color={c.accent} />
         </View>
       </View>
-      {mix.wentOver ? (
-        <Text accessibilityLiveRegion="polite" style={{ color: c.record, fontSize: size.small, fontWeight: weight.medium }}>
-          The mix went over full volume. Turn some tracks down.
-        </Text>
-      ) : null}
+      {mix.wentOver ? <OverNotice song={song} change={change} loudestId={mix.loudestId} /> : null}
+    </View>
+  );
+}
+
+/**
+ * What shows once the mix has gone over full volume: which track was loudest when it did and one button
+ * for what to do about it (src/core/overMix.ts), or just the warning when no track can be named. Once the
+ * button is pressed it says what changed instead, until playback stops and the meter starts again.
+ */
+export function OverNotice({ song, change, loudestId }: { song: Song; change: Change; loudestId: MixMeterState['loudestId'] }) {
+  const c = useColors();
+  const [done, setDone] = useState<string | null>(null);
+  const advice = loudestId ? overAdvice(song, loudestId) : null;
+  return (
+    <View accessibilityLiveRegion="polite" style={{ gap: space.xs, alignItems: 'flex-start' }}>
+      {done ? (
+        <Text style={{ color: c.ink, fontSize: size.small }}>{done}</Text>
+      ) : (
+        <>
+          <Text style={{ color: c.record, fontSize: size.small, fontWeight: weight.medium }}>The mix went over full volume.</Text>
+          {advice ? (
+            <>
+              <Text style={{ color: c.ink, fontSize: size.small }}>{advice.text}</Text>
+              <Button
+                title={advice.label}
+                kind="primary"
+                small
+                onPress={() => {
+                  change((s) => applyOverAdvice(s, advice, new Date()), { now: true });
+                  setDone(advice.done);
+                }}
+              />
+            </>
+          ) : (
+            <Text style={{ color: c.ink, fontSize: size.small }}>Turn some tracks down.</Text>
+          )}
+        </>
+      )}
     </View>
   );
 }

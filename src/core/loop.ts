@@ -1,6 +1,6 @@
 import { newId } from './id';
 import { clickFor } from './timeSignature';
-import { countIn, MIN_CLIP, songLength, type Click, type ScheduledClip } from './timeline';
+import { countIn, MIN_CLIP, snapBy, songLength, type Click, type ScheduledClip } from './timeline';
 import type { Clip, Section, Song, Take } from './types';
 
 /**
@@ -55,6 +55,22 @@ export function addSection(song: Song, section: Section, now: Date): Song {
   return touched({ ...song, sections }, now);
 }
 
+/**
+ * The section that covers exactly `clip`, for looping one clip: the one already there when a section
+ * has the clip's start and end (so looping the same clip twice makes one section, not two), otherwise a
+ * new one named after the clip's take. `added` says whether the song gained it.
+ */
+export function sectionForClip(song: Song, clip: Clip, now: Date): { song: Song; section: Section; added: boolean } {
+  const start = clip.start;
+  const end = clip.start + clip.length;
+  const same = song.sections.find((s) => Math.abs(s.start - start) < 1e-6 && Math.abs(s.end - end) < 1e-6);
+  if (same) return { song, section: same, added: false };
+  const takeName = song.takes.find((t) => t.id === clip.takeId)?.name.trim();
+  const taken = song.sections.some((s) => s.name === takeName);
+  const section: Section = { id: newId(now), name: takeName && !taken ? takeName : nextSectionName(song), start, end };
+  return { song: addSection(song, section, now), section, added: true };
+}
+
 export function editSection(song: Song, id: string, changes: Partial<Omit<Section, 'id'>>, now: Date): Song {
   const sections = song.sections.map((s) => (s.id === id ? { ...s, ...changes } : s)).sort((a, b) => a.start - b.start);
   return touched({ ...song, sections }, now);
@@ -72,6 +88,14 @@ export function moveSectionEdge(section: Section, edge: 'start' | 'end', by: num
   const least = sectionStep(bpm);
   if (edge === 'start') return { ...section, start: Math.min(section.end - least, Math.max(0, section.start + by)) };
   return { ...section, end: Math.max(section.start + least, section.end + by) };
+}
+
+/**
+ * One edge of a section dragged by `by` seconds: moved on to the nearest beat when `snapBpm` is given
+ * (Snap is on), then kept inside `moveSectionEdge`'s limits. `bpm` is the song's tempo, for the shortest length.
+ */
+export function dragSectionEdge(section: Section, edge: 'start' | 'end', by: number, bpm: number | null, snapBpm: number | null): Section {
+  return moveSectionEdge(section, edge, snapBy(edge === 'start' ? section.start : section.end, by, snapBpm), bpm);
 }
 
 /** Moves the whole section, keeping its length; it can't start before the song does. */
@@ -217,6 +241,41 @@ export function withFades(segments: readonly Segment[], schedule: readonly Sched
   return out;
 }
 
+/** How long the sound rises from silence where a seek lands (`fadeInAt`): short enough not to be heard as a fade. */
+export const SEEK_FADE = 0.012;
+
+/**
+ * The segments as a seek to `at` plays them, while the song goes on playing: those already over are left
+ * out, and one that `at` falls inside starts at `at` and rises from silence over `ramp` seconds to its own
+ * level there, so landing mid-note doesn't click. A segment starting at or after `at` is as it was.
+ */
+export function fadeInAt(segments: readonly Segment[], at: number, ramp = SEEK_FADE): Segment[] {
+  const out: Segment[] = [];
+  for (const s of segments) {
+    const end = s.at + s.length;
+    if (end <= at + 1e-9) continue;
+    if (s.at >= at) {
+      out.push(s);
+      continue;
+    }
+    const from = s.gainFrom ?? 1;
+    const to = s.gainTo ?? 1;
+    const levelAt = (t: number) => from + ((to - from) * (t - s.at)) / s.length;
+    const into = at - s.at;
+    const r = Math.min(ramp, end - at);
+    const risen = levelAt(at + r);
+    out.push({ clip: s.clip, at, offset: s.offset + into, length: r, gainFrom: 0, gainTo: risen });
+    if (end - (at + r) < 1e-6) continue;
+    const rest: Segment = { clip: s.clip, at: at + r, offset: s.offset + into + r, length: end - at - r };
+    if (Math.abs(risen - 1) > 1e-9 || Math.abs(to - 1) > 1e-9) {
+      rest.gainFrom = risen;
+      rest.gainTo = to;
+    }
+    out.push(rest);
+  }
+  return out;
+}
+
 /** The segments for playing the song straight through: each clip once, where it sits. */
 export function songSegments(schedule: readonly ScheduledClip[]): Segment[] {
   return schedule.map((c, i) => ({ clip: i, at: c.start, offset: c.offset, length: c.length }));
@@ -228,6 +287,15 @@ export function within(c: ScheduledClip, from: number, to: number): { start: num
   const end = Math.min(c.start + c.length, to);
   if (end - start < MIN_CLIP / 5) return null;
   return { start, offset: c.offset + (start - c.start), length: end - start };
+}
+
+/**
+ * Where a run over `loop` starts in the song: the loop's start, or with `resume` (Loop switched on while the song
+ * plays) the playhead `from`, when it is inside the loop. Run time inside the first pass is song time, so the
+ * unrolled run (`loopSegments`) can be entered anywhere in it.
+ */
+export function loopEntry(loop: Loop, from: number, resume: boolean): number {
+  return resume && from >= loop.start && from < loop.end ? from : loop.start;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DETECT_RATE, NO_KEY, NO_TEMPO, TOO_QUIET, TOO_SHORT, detectKey, detectTempo, guessed, rankKeys } from '../../src/core/detect';
+import { DETECT_RATE, NO_KEY, NO_TEMPO, TOO_QUIET, TOO_SHORT, detectKey, detectTempo, detectableTakes, guessed, rankKeys } from '../../src/core/detect';
 
 const RATE = DETECT_RATE;
 
@@ -106,5 +106,19 @@ describe('rankKeys', () => {
   it('puts the best fit first', () => {
     const cMajorScale = [1, 0, 0.6, 0, 0.8, 0.7, 0, 0.9, 0, 0.7, 0, 0.5];
     expect(rankKeys(cMajorScale)[0].key).toBe('C');
+  });
+});
+
+describe('detectableTakes', () => {
+  const take = (id: string, recordedAt: string, extra: object = {}) => ({ id, file: `${id}.m4a`, name: id, duration: 5, recordedAt, starred: false, note: '', ...extra });
+
+  it('lists every recording, newest first, with no cap', () => {
+    const takes = Array.from({ length: 9 }, (_, i) => take(`t${i}`, `2026-12-0${i + 1}T10:00`));
+    expect(detectableTakes({ takes }).map((t) => t.id)).toEqual(['t8', 't7', 't6', 't5', 't4', 't3', 't2', 't1', 't0']);
+  });
+
+  it('leaves out references, made takes and empty ones', () => {
+    const takes = [take('a', '2026-12-01T10:00'), take('ref', '2026-12-02T10:00', { reference: true }), take('made', '2026-12-03T10:00', { made: true }), take('empty', '2026-12-04T10:00', { duration: 0 })];
+    expect(detectableTakes({ takes }).map((t) => t.id)).toEqual(['a']);
   });
 });
