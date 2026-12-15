@@ -32,10 +32,10 @@ const halfDb = (db: number) => Math.round(db * 2) / 2;
 /** The band that undoes one difference: a shelf where it runs off the low or high end, otherwise a bell over it. */
 function bandFor(d: Difference, scale: number): EqBand {
   const db = halfDb((d.more ? -1 : 1) * Math.min(d.by, MATCH_MOST_DB) * scale);
-  if (d.low && !d.high) return { kind: 'low', at: roundPitch(d.to), db, width: 1 };
-  if (d.high && !d.low) return { kind: 'high', at: roundPitch(d.from), db, width: 1 };
+  if (d.low && !d.high) return { kind: 'low', on: true, at: roundPitch(d.to), db, width: 1 };
+  if (d.high && !d.low) return { kind: 'high', on: true, at: roundPitch(d.from), db, width: 1 };
   const octaves = Math.log2(d.to / d.from);
-  return { kind: 'bell', at: roundPitch(d.at), db, width: Math.min(EQ_WIDEST, Math.max(MATCH_NARROWEST, EQ_NARROWEST, Math.round(octaves * 10) / 10)) };
+  return { kind: 'bell', on: true, at: roundPitch(d.at), db, width: Math.min(EQ_WIDEST, Math.max(MATCH_NARROWEST, EQ_NARROWEST, Math.round(octaves * 10) / 10)) };
 }
 
 /**
