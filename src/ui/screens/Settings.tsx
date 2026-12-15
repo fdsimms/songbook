@@ -71,7 +71,7 @@ export function SettingsScreen() {
       }
       // The settings as they are now: another output's delay may have been nudged while this measured.
       await updateSettings((now) => ({ extraDelay: { ...now.extraDelay, [result.output]: result.extra } }));
-      setMeasureNote(`${OUTPUT_LABEL[result.output]}: new layers are moved back by ${Math.round(result.measured * 1000)} ms.`);
+      setMeasureNote(`${OUTPUT_LABEL[result.output]}: new recordings are moved back by ${Math.round(result.measured * 1000)} ms.`);
     } catch (e) {
       setMeasureNote(failureText("Couldn't measure.", e));
     } finally {
@@ -138,11 +138,11 @@ export function SettingsScreen() {
         </Group>
 
         <Group title="Metronome" footer="The count-in plays even with the metronome off. Both need the song's tempo. Set one in Song details.">
-          <Row title="Click while playing and recording layers">
+          <Row title="Click while playing and recording">
             <Switch value={settings.metronome} onValueChange={(metronome) => void updateSettings({ metronome })} accessibilityLabel="Metronome" />
           </Row>
           <View style={inset}>
-            <Text style={{ color: c.ink, fontSize: size.body }}>Count-in before recording a layer</Text>
+            <Text style={{ color: c.ink, fontSize: size.body }}>Count-in before recording</Text>
             <Segmented
               options={[
                 { value: '0', label: 'None' },
@@ -184,11 +184,11 @@ export function SettingsScreen() {
         </Group>
 
         <Group
-          title="Lining up new layers"
+          title="Lining up new recordings"
           footer={
             <>
               <Text style={footerText}>
-                Sound takes a moment to reach your ears and come back through the microphone, so a new layer is moved back to line up with the others.
+                Sound takes a moment to reach your ears and come back through the microphone, so a new recording is moved back to line up with the others.
                 Bluetooth headphones add the most. Measure it once for each kind of headphones you use.
               </Text>
               <Text style={footerText}>
@@ -208,7 +208,7 @@ export function SettingsScreen() {
           </View>
         </Group>
 
-        <Group footer="If a new layer still sounds late, add a little; if it sounds early, take some away. A single clip can also be moved on the Layers tab.">
+        <Group footer="If a new recording still sounds late, add a little; if it sounds early, take some away. A single clip can also be moved on the Layers tab.">
           {(Object.keys(OUTPUT_LABEL) as OutputKind[]).map((kind) => (
             <Row key={kind} title={OUTPUT_LABEL[kind]} subtitle={`${ms(settings.extraDelay[kind])} on top of what the phone reports`}>
               <Stepper

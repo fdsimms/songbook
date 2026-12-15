@@ -90,7 +90,7 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
       setSaid(
         done
           ? { clipId: clip.id, pieces: pieces.length > 0 ? pieces : undefined, text: tightenedText(done, name, isWhole) }
-          : { clipId: clip.id, text: 'The clip was removed while its recording was being read.' },
+          : { clipId: clip.id, text: 'The clip was removed before it could be tightened, so nothing changed.' },
       );
     } catch (e) {
       setSaid({ clipId: clip.id, text: failureText("Couldn't read the recording.", e) });
