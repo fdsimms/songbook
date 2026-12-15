@@ -274,7 +274,7 @@ const webThumb = (color: string) => (Platform.OS === 'web' ? ({ activeThumbColor
 
 export function Switch(props: SwitchProps) {
   const c = useColors();
-  return <NativeSwitch trackColor={{ false: c.fill, true: c.switchOn }} ios_backgroundColor={c.fill} thumbColor={Platform.OS === 'ios' ? undefined : c.surface} {...webThumb(c.surface)} {...props} />;
+  return <NativeSwitch trackColor={{ false: c.switchOff, true: c.switchOn }} ios_backgroundColor={c.switchOff} thumbColor={Platform.OS === 'ios' ? undefined : c.surface} {...webThumb(c.surface)} {...props} />;
 }
 
 export function Card({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {

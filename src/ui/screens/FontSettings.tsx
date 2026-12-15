@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import React from 'react';
 import { COLUMN } from '../../core/layout';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -10,7 +11,7 @@ import { size, space, useColors, useContentMax, weight } from '../theme';
 
 /**
  * Settings, Font and text size: how large the text is, the app's font (or a different one of several
- * each time it opens), and the lyrics' own font. This device only.
+ * each time it opens), and the lyrics' own font, picked on a screen of its own (`LyricsFontScreen`). This device only.
  */
 export function FontSettingsScreen() {
   const contentWidth = useContentMax(COLUMN.form);
@@ -20,6 +21,7 @@ export function FontSettingsScreen() {
   const showing = useAppFont();
   const save = (changes: Partial<AppearanceSettings>) => void updateSettings((now) => ({ appearance: { ...now.appearance, ...changes } }));
   const inset = { paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.sm };
+  const router = useRouter();
 
   return (
     <View style={{ flex: 1 }}>
@@ -31,16 +33,6 @@ export function FontSettingsScreen() {
           </View>
         </Group>
 
-        <Group>
-          <Row title="Random font" subtitle={a.randomFont ? 'Opens the app in one of the checked fonts each time.' : 'Pick one font, or turn this on to choose several.'}>
-            <Switch
-              value={a.randomFont}
-              accessibilityLabel="Random font"
-              onValueChange={(randomFont) => save(randomFont ? { randomFont, fontPool: a.fontPool.length ? a.fontPool : [a.font] } : { randomFont })}
-            />
-          </Row>
-        </Group>
-
         <Group
           title="App font"
           footer={[
@@ -50,6 +42,13 @@ export function FontSettingsScreen() {
             .filter(Boolean)
             .join(' ')}
         >
+          <Row title="Random font" subtitle={a.randomFont ? 'Opens the app in one of the checked fonts each time.' : 'Pick one font, or turn this on to choose several.'}>
+            <Switch
+              value={a.randomFont}
+              accessibilityLabel="Random font"
+              onValueChange={(randomFont) => save(randomFont ? { randomFont, fontPool: a.fontPool.length ? a.fontPool : [a.font] } : { randomFont })}
+            />
+          </Row>
           {APP_FONTS.map((f) => {
             const inPool = a.fontPool.includes(f.id);
             return (
@@ -65,10 +64,32 @@ export function FontSettingsScreen() {
           })}
         </Group>
 
-        <Group title="Lyrics" footer="Lyrics, the chord sheet and the performance view use this font. The rest of the app uses the app font.">
-          <FontRow font={{ id: showing, label: 'Same as the app', hint: fontOption(showing).label, weights: [] }} kind="radio" on={a.lyricsFont === 'app'} onPress={() => save({ lyricsFont: 'app' })} />
+        <Group footer="Lyrics, the chord sheet and the performance view use this font. The rest of the app uses the app font.">
+          <Row title="Lyrics font" onPress={() => router.push('/lyrics-font')}>
+            <Text style={{ color: c.inkSoft, fontSize: size.body }}>{a.lyricsFont === 'app' ? 'Same as the app' : fontOption(a.lyricsFont).label}</Text>
+          </Row>
+        </Group>
+      </ScrollView>
+    </View>
+  );
+}
+
+/** Settings, Font and text size, Lyrics font: the font lyrics, the chord sheet and the performance view use. */
+export function LyricsFontScreen() {
+  const contentWidth = useContentMax(COLUMN.form);
+  const { settings, updateSettings } = useApp();
+  const a = settings.appearance;
+  const showing = useAppFont();
+  const save = (lyricsFont: AppearanceSettings['lyricsFont']) => void updateSettings((now) => ({ appearance: { ...now.appearance, lyricsFont } }));
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScreenHeader title="Lyrics font" column={COLUMN.form} />
+      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
+        <Group footer="A song can have its own lyrics font, picked under its lyrics.">
+          <FontRow font={{ id: showing, label: 'Same as the app', hint: fontOption(showing).label, weights: [] }} kind="radio" on={a.lyricsFont === 'app'} onPress={() => save('app')} />
           {FONTS.map((f) => (
-            <FontRow key={f.id} font={f} kind="radio" on={a.lyricsFont === f.id} onPress={() => save({ lyricsFont: f.id })} />
+            <FontRow key={f.id} font={f} kind="radio" on={a.lyricsFont === f.id} onPress={() => save(f.id)} />
           ))}
         </Group>
       </ScrollView>

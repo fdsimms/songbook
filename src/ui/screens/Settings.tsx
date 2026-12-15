@@ -3,33 +3,24 @@ import { COLUMN } from '../../core/layout';
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
+import { recordingDelay } from '../../core/timeline';
 import { failureText } from '../../core/failure';
 import { DEFAULT_SETTINGS } from '../../core/library';
 import { fontOption, THEME_CHOICES } from '../../core/appearance';
-import type { OutputKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { measureRecordingDelay } from '../../state/measure';
 import { clampTyped } from '../../core/typedValue';
-import { Body, Button, Group, Row, Segmented, Slider, Stepper, Switch } from '../kit';
+import { Body, Button, Group, Row, Segmented, Slider, Switch } from '../kit';
 import { TypedValue } from '../TypedValue';
 import { RecordingGroup } from '../RecordingGroup';
+import { SharingGroup } from '../SharingGroup';
+import { OUTPUT_LABEL, useRoute } from './DelaySettings';
 import { ScreenHeader } from '../ScreenHeader';
 import { size, space, useColors, useContentMax } from '../theme';
 
-const OUTPUT_LABEL: Record<OutputKind, string> = {
-  speaker: 'Speaker',
-  wired: 'Wired headphones',
-  bluetooth: 'Bluetooth headphones',
-  other: 'Other outputs',
-};
-
-function ms(seconds: number): string {
-  const n = Math.round(seconds * 1000);
-  return `${n > 0 ? '+' : ''}${n} ms`;
-}
-
 /**
- * How the app looks, where songs are kept, the metronome and count-in, the microphone, and lining up new layers (this device only).
+ * Recording, the recording delay, the metronome, sharing, where songs are kept, Apple Music and how the app looks (this device only).
+ * Audio comes first: it's what someone setting up to record comes here for.
  * `at` is a group's title to scroll to, from a search result (src/core/settingsIndex.ts).
  */
 export function SettingsScreen({ at }: { at?: string } = {}) {
@@ -45,7 +36,7 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
   // The slider moves smoothly and saves once it's let go.
   const [clickVolume, setClickVolume] = useState(settings.clickVolume);
   useEffect(() => setClickVolume(settings.clickVolume), [settings.clickVolume]);
-  const route = SongAudio?.route() ?? null;
+  const route = useRoute();
   // Scrolled to `at` once, when that group is laid out.
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const scrolledTo = useRef<string | null>(null);
@@ -93,9 +84,6 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
     }
   }
 
-  const nudge = (kind: OutputKind, by: number) =>
-    void updateSettings((now) => ({ extraDelay: { ...now.extraDelay, [kind]: Math.round((now.extraDelay[kind] + by) * 1000) / 1000 } }));
-
   // A control laid out inside a Group's card rather than as a Row.
   const inset = { paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.sm };
 
@@ -103,19 +91,66 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
     <View style={{ flex: 1 }}>
       <ScreenHeader title="Settings" column={COLUMN.form} />
       <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
-        <Group title="Appearance" {...anchor('Appearance')} footer="Automatic follows the phone's light or dark setting.">
-          <View style={inset}>
-            <Text style={{ color: c.ink, fontSize: size.body }}>Light or dark</Text>
-            <Segmented options={THEME_CHOICES} value={settings.appearance.theme} onChange={(theme) => void updateSettings((now) => ({ appearance: { ...now.appearance, theme } }))} />
-          </View>
-          <Row title="Font and text size" onPress={() => router.push('/font')}>
-            <Text style={{ color: c.inkSoft, fontSize: size.body }}>{settings.appearance.randomFont ? 'Random' : fontOption(settings.appearance.font).label}</Text>
-          </Row>
-        </Group>
+        <View {...anchor('Recording')}>
+          <RecordingGroup />
+        </View>
 
         <Group
-          {...anchor('Where songs are kept')}
-          title="Where songs are kept"
+          {...anchor('Recording delay')}
+          title="Recording delay"
+          footer="New recordings are moved back to line up with what you heard. Measure once for each kind of headphones you use. Measuring plays eight clicks and listens for them: use a quiet spot with the volume up, and hold headphones right next to the bottom of the phone."
+        >
+          <Row title={route ? OUTPUT_LABEL[route.output] : 'Measure the delay'} subtitle={route ? `Moved back by ${Math.round(recordingDelay(route, settings) * 1000)} ms` : undefined}>
+            <Button title="Measure" small busy={measuring} disabled={!SongAudio} accessibilityLabel="Measure the recording delay" onPress={() => void measure()} />
+          </Row>
+          {measureNote ? (
+            <View style={inset}>
+              <Body>{measureNote}</Body>
+            </View>
+          ) : null}
+          <Row title="Adjust by hand" onPress={() => router.push('/delay')} />
+        </Group>
+
+        <Group title="Metronome" {...anchor('Metronome')} footer="The count-in plays even with the metronome off. Both need the song's tempo. Set one in Song details.">
+          <Row title="Click while playing and recording">
+            <Switch value={settings.metronome} onValueChange={(metronome) => void updateSettings({ metronome })} accessibilityLabel="Metronome" />
+          </Row>
+          <View style={inset}>
+            <Text style={{ color: c.ink, fontSize: size.body }}>Count-in</Text>
+            <Segmented
+              options={[
+                { value: '0', label: 'None' },
+                { value: '1', label: '1 bar' },
+                { value: '2', label: '2 bars' },
+              ]}
+              value={String(Math.min(2, settings.countInBars))}
+              onChange={(v) => void updateSettings({ countInBars: Number(v) })}
+            />
+          </View>
+          <View style={[inset, { gap: space.xs }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <Text style={{ color: c.ink, fontSize: size.body }}>Click volume</Text>
+              <TypedValue
+                label="Click volume"
+                unit="%"
+                shown={`${Math.round(clickVolume * 100)}%`}
+                initial={String(Math.round(clickVolume * 100))}
+                onCommit={(percent) => {
+                  const v = Math.round(clampTyped(percent, 0, 100)) / 100;
+                  setClickVolume(v);
+                  void updateSettings({ clickVolume: v });
+                }}
+              />
+            </View>
+            <Slider label="Click volume" value={clickVolume} resetTo={DEFAULT_SETTINGS.clickVolume} onChange={setClickVolume} onDone={(v) => void updateSettings({ clickVolume: v })} />
+          </View>
+        </Group>
+
+        <SharingGroup {...anchor('Sharing')} />
+
+        <Group
+          {...anchor('Songs')}
+          title="Songs"
           footer={
             <>
               <Text style={footerText}>
@@ -150,106 +185,27 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
               accessibilityLabel="Keep songs in iCloud Drive"
             />
           </Row>
+          <Row title="Recently Deleted" onPress={() => router.push('/deleted')} />
         </Group>
 
-        <Group title="Metronome" {...anchor('Metronome')} footer="The count-in plays even with the metronome off. Both need the song's tempo. Set one in Song details.">
-          <Row title="Click while playing and recording">
-            <Switch value={settings.metronome} onValueChange={(metronome) => void updateSettings({ metronome })} accessibilityLabel="Metronome" />
-          </Row>
-          <View style={inset}>
-            <Text style={{ color: c.ink, fontSize: size.body }}>Count-in before recording</Text>
-            <Segmented
-              options={[
-                { value: '0', label: 'None' },
-                { value: '1', label: '1 bar' },
-                { value: '2', label: '2 bars' },
-              ]}
-              value={String(Math.min(2, settings.countInBars))}
-              onChange={(v) => void updateSettings({ countInBars: Number(v) })}
-            />
-          </View>
-          <View style={[inset, { gap: space.xs }]}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <Text style={{ color: c.ink, fontSize: size.body }}>Click volume</Text>
-              <TypedValue
-                label="Click volume"
-                unit="%"
-                shown={`${Math.round(clickVolume * 100)}%`}
-                initial={String(Math.round(clickVolume * 100))}
-                onCommit={(percent) => {
-                  const v = Math.round(clampTyped(percent, 0, 100)) / 100;
-                  setClickVolume(v);
-                  void updateSettings({ clickVolume: v });
-                }}
-              />
-            </View>
-            <Slider label="Click volume" value={clickVolume} resetTo={DEFAULT_SETTINGS.clickVolume} onChange={setClickVolume} onDone={(v) => void updateSettings({ clickVolume: v })} />
-          </View>
-        </Group>
-
-        <View {...anchor('Recording')}>
-          <RecordingGroup />
-        </View>
-
-        <Group
-          {...anchor('Hearing yourself')}
-          title="Hearing yourself"
-          footer="Only with wired headphones. Bluetooth headphones play it back too late to sing along to, and on the speaker the microphone would hear itself."
-        >
-          <Row title="Hear the microphone in headphones while recording">
-            <Switch value={settings.monitor} onValueChange={(monitor) => void updateSettings({ monitor })} accessibilityLabel="Hear the microphone while recording" />
-          </Row>
-        </Group>
-
-        <Group
-          {...anchor('Lining up new recordings')}
-          title="Lining up new recordings"
-          footer={
-            <>
-              <Text style={footerText}>
-                Sound takes a moment to reach your ears and come back through the microphone, so a new recording is moved back to line up with the others.
-                Bluetooth headphones add the most. Measure it once for each kind of headphones you use.
-              </Text>
-              <Text style={footerText}>
-                Measuring plays eight clicks and listens for them. Use a quiet spot with the volume up. With headphones, hold one right next to the bottom of the phone.
-              </Text>
-            </>
-          }
-        >
-          {route ? (
-            <Row title="Sound is going to" subtitle={`The phone reports ${Math.round((route.inputLatency + route.outputLatency) * 1000)} ms.`}>
-              <Text style={{ color: c.inkSoft, fontSize: size.body }}>{OUTPUT_LABEL[route.output]}</Text>
-            </Row>
-          ) : null}
-          <View style={[inset, { paddingVertical: space.md }]}>
-            <Button title="Measure" icon="waveform" kind="primary" busy={measuring} disabled={!SongAudio} onPress={() => void measure()} />
-            {measureNote ? <Body>{measureNote}</Body> : null}
-          </View>
-        </Group>
-
-        <Group footer="If a new recording still sounds late, add a little; if it sounds early, take some away. A single clip can also be moved on the Tracks tab.">
-          {(Object.keys(OUTPUT_LABEL) as OutputKind[]).map((kind) => (
-            <Row key={kind} title={OUTPUT_LABEL[kind]} subtitle={`${ms(settings.extraDelay[kind])} on top of what the phone reports`}>
-              <Stepper
-                compact
-                buttons={[
-                  { title: '−5', label: `${OUTPUT_LABEL[kind]}: 5 milliseconds less`, onPress: () => nudge(kind, -0.005) },
-                  { title: '+5', label: `${OUTPUT_LABEL[kind]}: 5 milliseconds more`, onPress: () => nudge(kind, 0.005) },
-                ]}
-              />
-            </Row>
-          ))}
-        </Group>
-
-        <Group title="Apple Music" {...anchor('Apple Music')} footer="Finding a cover's original sends the song's title and artist to Apple. Playing it needs an Apple Music subscription. Nothing is sent while this is off.">
-          <Row title="Find and play originals on Apple Music">
+        <Group title="Apple Music" {...anchor('Apple Music')} footer="Sends the song's title and artist to Apple. Playing an original needs an Apple Music subscription. Nothing is sent while this is off.">
+          <Row title="Find and play originals">
             <Switch value={settings.appleMusic} onValueChange={(appleMusic) => void updateSettings({ appleMusic })} accessibilityLabel="Find and play originals on Apple Music" />
+          </Row>
+        </Group>
+
+        <Group title="Appearance" {...anchor('Appearance')}>
+          <View style={inset}>
+            <Text style={{ color: c.ink, fontSize: size.body }}>Light or dark</Text>
+            <Segmented options={THEME_CHOICES} value={settings.appearance.theme} onChange={(theme) => void updateSettings((now) => ({ appearance: { ...now.appearance, theme } }))} />
+          </View>
+          <Row title="Font and text size" onPress={() => router.push('/font')}>
+            <Text style={{ color: c.inkSoft, fontSize: size.body }}>{settings.appearance.randomFont ? 'Random' : fontOption(settings.appearance.font).label}</Text>
           </Row>
         </Group>
 
         <Group>
           <Row title="How Tinpan works" subtitle="From an idea to a shared mix" icon="questionmark.circle" fallback="?" onPress={() => router.push('/walkthrough')} />
-          <Row title="Recently Deleted" icon="trash" fallback="🗑" onPress={() => router.push('/deleted')} />
         </Group>
       </ScrollView>
     </View>
