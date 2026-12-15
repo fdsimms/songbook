@@ -276,6 +276,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
             armedName={armedTrack ? armedTrack.name : 'a new track'}
             loop={null}
             onEndLoop={() => undefined}
+            onBackToStart={() => undefined}
             metronome={settings.metronome}
             onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
             onRecord={() => {
