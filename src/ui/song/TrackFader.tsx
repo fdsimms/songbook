@@ -104,7 +104,7 @@ export function TrackFader({ track, color, height, edit }: { track: Track; color
       style={{ width: 30, height, borderRadius: radius.sm - 2, backgroundColor: c.fill, opacity: follows ? 0.4 : 1 }}
       {...responder.panHandlers}
     >
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${level * 100}%`, borderRadius: radius.sm - 2, backgroundColor: color, opacity: 0.55 }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${level * 100}%`, backgroundColor: color, opacity: 0.55 }} />
       {/* 0 dB. */}
       <View pointerEvents="none" style={{ position: 'absolute', left: 4, right: 4, bottom: `${faderOf(1) * 100}%`, height: 1, backgroundColor: c.inkFaint }} />
       <View
