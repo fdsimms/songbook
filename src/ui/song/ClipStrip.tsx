@@ -37,6 +37,7 @@ export function ClipStrip({
   looping,
   onLoop,
   loopDisabled,
+  children,
 }: {
   clip: Clip;
   position: number;
@@ -49,10 +50,12 @@ export function ClipStrip({
   onLoop: (on: boolean) => void;
   /** Looping can't be switched while a recording or a take plays; unlike the rest, it can while the song plays. */
   loopDisabled: boolean;
+  /** Goes after Delete, wrapping to the next line when the width runs out (the playhead steps). */
+  children?: React.ReactNode;
 }) {
   const canSplit = !!splitClip(clip, position, 'x');
   return (
-    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+    <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
       <Button title="Split" icon="scissors" small disabled={disabled || !canSplit} onPress={() => splitAtPlayhead(change, clip, position)} />
       <Button title="Copy" icon="plus.square.on.square" small disabled={disabled} onPress={() => onOpen(duplicateOpenClip(change, clip))} />
       <Button
@@ -75,6 +78,7 @@ export function ClipStrip({
           onOpen(null);
         }}
       />
+      {children}
     </View>
   );
 }

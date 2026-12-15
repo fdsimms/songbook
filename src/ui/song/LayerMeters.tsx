@@ -5,8 +5,8 @@ import { meterFill, meterOver, type MeterState } from '../../core/meters';
 import { useMixMeter } from '../../state/meters';
 import { size, space, useColors, weight } from '../theme';
 
-/** A meter's bar and its peak mark, filling its parent. */
-function Bar({ meter, color }: { meter: MeterState; color: string }) {
+/** A meter's bar and its peak mark, filling its parent (also drawn thin over the transport's scrubber). */
+export function MeterBar({ meter, color }: { meter: MeterState; color: string }) {
   const c = useColors();
   const over = meterOver(meter, Date.now() / 1000);
   const fill = meterFill(meter.level);
@@ -29,7 +29,7 @@ export function MixMeter() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }} accessibilityLabel="Mix level">
         <Text style={{ width: 28, color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold }}>Mix</Text>
         <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: 'hidden' }}>
-          <Bar meter={mix.meter} color={c.accent} />
+          <MeterBar meter={mix.meter} color={c.accent} />
         </View>
       </View>
       {mix.wentOver ? (

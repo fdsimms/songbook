@@ -1,6 +1,6 @@
 import { SongAudio } from '../../../modules/song-audio';
 import { LyricsFont } from '../AppFont';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { InputAccessoryView, Platform, Text, View, type HostInstance } from 'react-native';
 import { alternatesFor, orphanAlternates } from '../../core/alternates';
 import { capoOf, chordViews, insertChord, insertSection, letteredSections, lyricsHaveChords, parseLine, prettyAccidentals, showChord, usableView, type ChordView } from '../../core/chords';
@@ -22,7 +22,8 @@ import { RhymeOverride } from './RhymeOverride';
 import { RhymePanel } from './RhymePanel';
 import { ScrapsPanel } from './ScrapsPanel';
 import { SongAlbums } from './SongAlbums';
-import { SongDetails } from './SongDetails';
+import { SongSummary } from './SongDetails';
+import { LyricsFontPicker } from './LyricsFontPicker';
 import { StressDots } from './StressDots';
 import { WorkOnList } from './WorkOn';
 import { lyricSize, radius, size, space, useColors } from '../theme';
@@ -32,7 +33,7 @@ const VIEW_LABEL: Record<ChordView, string> = { chords: 'Chords', shapes: 'Capo 
 import type { Change } from '../../state/useSong';
 
 /**
- * The song's details, its lyrics (typed, or read with chords over the words) and notes. While writing,
+ * What the song is played in (`SongSummary`), its lyrics (typed, or read with chords over the words) and notes. While writing,
  * the line being typed shows its syllable count, and Rhymes looks up its last word (src/core/words.ts).
  * While reading, the part of the lyrics that's playing is marked and kept in view (src/core/follow.ts
  * links a [Chorus] heading to the Chorus section on Layers), and a linked heading plays from its section, also while the song is playing.
@@ -45,7 +46,7 @@ export function LyricsPane({
   updateSettings,
   transport,
   reveal,
-  openDetails,
+  fontAt,
   showClip,
 }: {
   song: Song;
@@ -57,8 +58,8 @@ export function LyricsPane({
   transport: Transport;
   /** Scrolls the lyrics so this view is in sight. */
   reveal?: (node: HostInstance) => void;
-  /** Changes each time Song details is picked in Spotlight, which opens them. */
-  openDetails?: number;
+  /** Changes each time Lyrics font is picked in Spotlight, which scrolls to it. */
+  fontAt?: number;
   /** Opens the Tracks tab on a clip, with the playhead at `at` (a tapped line's Show on Tracks). */
   showClip?: (clipId: string, at: number) => void;
 }) {
@@ -102,12 +103,19 @@ export function LyricsPane({
   const views = chordViews(song);
   const view = usableView(settings.chordView, song);
   const hasChords = lyricsHaveChords(song.lyrics);
+  const fontRow = useRef<HostInstance>(null);
+  useEffect(() => {
+    if (!fontAt) return;
+    // After the tab has drawn, as Song does for the to-work-on list.
+    const t = setTimeout(() => fontRow.current && reveal?.(fontRow.current), 100);
+    return () => clearTimeout(t);
+  }, [fontAt]);
 
   return (
     <View style={{ gap: space.xl, maxWidth: 720, width: '100%', alignSelf: 'center' }}>
       <View style={{ gap: space.sm }}>
         <SongAlbums songId={song.id} disabled={transport.busy} />
-        <SongDetails song={song} change={change} transport={transport} openAt={openDetails} />
+        <SongSummary song={song} />
       </View>
 
       <View style={{ gap: space.md }}>
@@ -281,6 +289,9 @@ export function LyricsPane({
           </>
         )}
         <LyricsHistory song={song} change={change} saves={saves} />
+        <View ref={fontRow} collapsable={false}>
+          <LyricsFontPicker value={song.lyricsFont} onChange={(lyricsFont) => edit({ lyricsFont })} />
+        </View>
       </View>
 
       <Field
