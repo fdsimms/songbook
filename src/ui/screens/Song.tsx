@@ -9,7 +9,7 @@ import { useDiscardUntouched } from '../../state/useDiscardUntouched';
 import { useSong } from '../../state/useSong';
 import { useSongCommands } from '../../state/songCommands';
 import { isCover } from '../../core/cover';
-import { UNTITLED } from '../../core/song';
+import { isUntouched, UNTITLED } from '../../core/song';
 import { useDrums } from '../../state/useDrums';
 import { useNoteSound } from '../../state/useNoteSound';
 import { useClean } from '../../state/useClean';
@@ -37,7 +37,8 @@ import { space, SongColorContext, useColors, useSongLayout, useTracksChrome } fr
 import { SongUndoContext } from '../song/SongUndo';
 import { UndoToast } from '../song/UndoToast';
 import { openSpotlight } from '../Spotlight';
-import type { SongTarget } from '../../core/songSearch';
+import type { SheetTarget, SongTarget } from '../../core/songSearch';
+import { SongDetailsContext, SongDetailsSheet, type DetailsAt } from '../song/SongDetails';
 
 type Tab = 'lyrics' | 'takes' | 'layers';
 
@@ -87,8 +88,22 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   };
   // A part of the song picked in Spotlight (src/core/songSearch.ts): its tab, and what opens on it. `n`
   // counts the picks, so picking the same part again opens it again.
-  const [focus, setFocus] = useState<{ target: SongTarget; n: number } | null>(null);
+  const [focus, setFocus] = useState<{ target: Exclude<SongTarget, SheetTarget>; n: number } | null>(null);
+  // Song details, a sheet over whichever tab shows (src/ui/song/SongDetails.tsx), and where it opened.
+  const [details, setDetails] = useState<{ open: boolean; at: DetailsAt | null }>({ open: false, at: null });
+  const openDetails = useCallback((at?: DetailsAt) => setDetails({ open: true, at: at ?? null }), []);
+  // A song New song just made opens on its details with the made-up name selected, ready to be typed over.
+  const offeredDetails = useRef(false);
+  useEffect(() => {
+    if (!song || offeredDetails.current) return;
+    offeredDetails.current = true;
+    if (isUntouched(song)) openDetails('title');
+  }, [song, openDetails]);
   const openPart = (target: SongTarget) => {
+    if ('sheet' in target) {
+      openDetails();
+      return;
+    }
     // A roomy window shows the lyrics in their sidebar beside Takes or Tracks, so a part of them leaves the
     // other side as it is, and shows the sidebar if it was hidden.
     if (split && target.tab === 'lyrics') {
@@ -98,7 +113,8 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   };
   // The to-work-on list is at the end of the Lyrics tab, once it has drawn.
   useEffect(() => {
-    if (focus?.target.tab !== 'lyrics') return;
+    // The lyrics font row brings itself into view (`fontAt`).
+    if (focus?.target.tab !== 'lyrics' || focus.target.at === 'font') return;
     const end = focus.target.at === 'workOn';
     const t = setTimeout(() => (end ? lyricsScroll.current?.scrollToEnd({ animated: true }) : lyricsScroll.current?.scrollTo({ y: 0, animated: true })), 100);
     return () => clearTimeout(t);
@@ -188,6 +204,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   // The More menu, on the band on a phone and in the toolbar in a roomy window.
   const moreItems: MenuItem[] = song
     ? [
+        { title: 'Song details', onPress: () => openDetails() },
         { title: 'Speed and key', onPress: () => setPracticeOpen((o) => !o) },
         { title: 'Tuner', onPress: () => setTunerOpen(true) },
         { title: 'Perform', onPress: perform },
@@ -242,6 +259,8 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     </>
   );
 
+  const detailsSheet = <SongDetailsSheet open={details.open} at={details.at} onClose={() => setDetails((d) => ({ ...d, open: false }))} song={song} change={change} transport={transport} />;
+
   const lyrics = (
     <ScrollView
       ref={lyricsScroll}
@@ -254,7 +273,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom }}
     >
       <View ref={lyricsContent} collapsable={false}>
-        <LyricsPane song={song} change={change} saves={saves} settings={settings} updateSettings={updateSettings} transport={transport} reveal={reveal} openDetails={focus?.target.tab === 'lyrics' && focus.target.at === 'details' ? focus.n : undefined}
+        <LyricsPane song={song} change={change} saves={saves} settings={settings} updateSettings={updateSettings} transport={transport} reveal={reveal} fontAt={focus?.target.tab === 'lyrics' && focus.target.at === 'font' ? focus.n : undefined}
           showClip={(clip, at) => {
             transport.setPosition(at);
             openPart({ tab: 'layers', open: { kind: 'clip', id: clip, at } });
@@ -280,6 +299,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     const loop = side === 'layers' ? loopSection : null;
     return (
       <SongColorContext.Provider value={songColorOf(song)}>
+      <SongDetailsContext.Provider value={openDetails}>
       <SongLyricsFont font={song.lyricsFont}>
         <View style={{ flex: 1 }}>
           {lock}
@@ -328,14 +348,17 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
             />
           </View>
           {undoToast}
+          {detailsSheet}
         </View>
       </SongLyricsFont>
+      </SongDetailsContext.Provider>
       </SongColorContext.Provider>
     );
   }
 
   return (
     <SongColorContext.Provider value={songColorOf(song)}>
+      <SongDetailsContext.Provider value={openDetails}>
       <SongLyricsFont font={song.lyricsFont}>
       <View style={{ flex: 1 }}>
         {lock}
@@ -381,8 +404,10 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
           />
         ) : null}
         {undoToast}
+        {detailsSheet}
       </View>
     </SongLyricsFont>
+      </SongDetailsContext.Provider>
       </SongColorContext.Provider>
   );
 }

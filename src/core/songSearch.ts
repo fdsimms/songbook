@@ -23,7 +23,10 @@ export type LayersTarget =
   | { kind: 'mixCheck' };
 
 /** Where in the song a result goes. */
-export type SongTarget = { tab: 'lyrics'; at: 'details' | 'workOn' } | { tab: 'takes'; take: string } | { tab: 'layers'; open: LayersTarget };
+export type SongTarget = { tab: 'lyrics'; at: 'workOn' | 'font' } | { tab: 'takes'; take: string } | { tab: 'layers'; open: LayersTarget } | SheetTarget;
+
+/** A result that opens a sheet over whichever tab is showing, rather than going to a tab: Song details. */
+export type SheetTarget = { sheet: 'details' };
 
 export interface SongPart {
   /** Unique among the song's results. */
@@ -36,7 +39,8 @@ export interface SongPart {
 
 /** The song's panels Spotlight opens, by the names they show and other words someone might use. */
 export const SONG_PANELS: readonly { id: string; title: string; subtitle?: string; keywords: readonly string[]; target: SongTarget }[] = [
-  { id: 'details', title: 'Song details', subtitle: 'Title, key, tempo and capo', keywords: ['tempo', 'bpm', 'key', 'capo', 'status', 'time signature', 'color', 'font', 'cover', 'artist', 'tap tempo'], target: { tab: 'lyrics', at: 'details' } },
+  { id: 'details', title: 'Song details', subtitle: 'Title, key, tempo and capo', keywords: ['tempo', 'bpm', 'key', 'capo', 'status', 'time signature', 'color', 'cover', 'artist', 'tap tempo'], target: { sheet: 'details' } },
+  { id: 'lyricsFont', title: 'Lyrics font', subtitle: 'This song only', keywords: ['font', 'typeface', 'lettering'], target: { tab: 'lyrics', at: 'font' } },
   { id: 'workOn', title: 'To work on', keywords: ['notes', 'to do', 'todo', 'fix', 'practice'], target: { tab: 'lyrics', at: 'workOn' } },
   { id: 'songReverb', title: 'Song reverb', keywords: ['reverb', 'room', 'space', 'hall'], target: { tab: 'layers', open: { kind: 'songReverb' } } },
   { id: 'songEcho', title: 'Song echo', keywords: ['echo', 'delay'], target: { tab: 'layers', open: { kind: 'songEcho' } } },

@@ -7,7 +7,7 @@ import { Icon, tap } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /**
- * This song's lyrics font, in Song details: one of the fonts Settings offers for lyrics, or the
+ * This song's lyrics font, under its lyrics on the Lyrics tab: one of the fonts Settings offers for lyrics, or the
  * one chosen in Settings (the default). A song's own pick covers its lyrics, chord sheet and
  * performance view (`SongLyricsFont`, src/ui/AppFont.tsx).
  */

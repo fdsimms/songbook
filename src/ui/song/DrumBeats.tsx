@@ -42,6 +42,7 @@ import { BeatboxPanel } from './BeatboxPanel';
 import { DrumBars } from './DrumBars';
 import { DrumStrip } from './DrumStrip';
 import { radius, size, space, useColors, weight } from '../theme';
+import { OpenSongDetails } from './SongDetails';
 
 /**
  * A Drums track's beats (src/core/drums.ts): one for each section and one for the bars outside them,
@@ -390,7 +391,10 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
           plain text, and a height that changes under a scrolled panel moves the grid with it. */}
       <View style={{ minHeight: STATUS_H, justifyContent: 'center' }}>
         {refusal ? (
-          <Body soft style={{ fontSize: size.small }}>{refusal}</Body>
+          <View style={{ gap: space.sm }}>
+            <Body soft style={{ fontSize: size.small }}>{refusal}</Body>
+            {!song.bpm ? <OpenSongDetails /> : null}
+          </View>
         ) : status?.making ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             <ActivityIndicator size="small" color={c.inkSoft} style={{ height: STATUS_H }} />
