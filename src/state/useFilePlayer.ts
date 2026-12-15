@@ -4,27 +4,33 @@ import { failureText } from '../core/failure';
 import { placeOf, type Playing } from '../core/nowPlaying';
 import { AS_RECORDED } from '../core/speed';
 import { startGate } from '../core/starting';
+import { songLength } from '../core/timeline';
+import type { Song } from '../core/types';
 import { useApp } from './AppState';
 import { carryOn, takeBack } from './carried';
 import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, updateNowPlaying, type NowPlayingSource, type PlaybackControls } from './nowPlaying';
-import { startOne, type OneRecording } from './playback';
+import { startOne, startSong, type OneRecording } from './playback';
 
-/** One recording to play outside a song screen. */
+/** One recording, or one song's mix, to play outside a song screen. */
 export interface FileToPlay {
-  /** What the lock screen and the bar call it and open; its `key` ("latest:<song id>", "scrap:<id>") says what plays. */
+  /** What the lock screen and the bar call it and open; its `key` ("latest:<song id>", "mix:<song id>", "scrap:<id>") says what plays. */
   source: NowPlayingSource;
+  /** The recording's file; unused for a mix, which plays what the song's file says when Play is tapped. */
   path: string;
+  /** Seconds the recording or the mix runs. */
   duration: number;
   /** The second line on the lock screen: the take's name, or "A recording from Scraps". */
   label: string;
+  /** Set to play the whole song (the id of the song to load) instead of one recording. */
+  mixOf?: string;
 }
 
 type Held = { file: FileToPlay; at: number };
 
 /**
- * Playing one recording on its own, from a screen where no song is open: the song list's newest song
- * plays its latest take, and Scraps plays a scrap. It shows on the lock screen like a song does
+ * Playing one recording on its own, or a song's mix, from a screen where no song is open: the song list
+ * plays a song's mix (its latest take while it has no tracks), and Scraps plays a scrap. It shows on the lock screen like a song does
  * (src/state/nowPlaying.ts), and when `active` turns false (another screen opened over this one) or the
  * screen closes, it goes on playing (src/state/carried.ts) until it ends or something else plays. When
  * the screen is active again, it takes back what `claims` says is its own. Stops at the end of the file
@@ -58,7 +64,10 @@ export function useFilePlayer(
   const latest = useRef({ storage, settings, active, claims });
   latest.current = { storage, settings, active, claims };
 
-  const whatOf = (file: FileToPlay): Extract<Playing, { kind: 'take' }> => ({ kind: 'take', takeId: file.source.key, until: file.duration });
+  /** The song a mix is playing, loaded when Play was tapped; handed on with it (src/state/carried.ts). */
+  const mixSong = useRef<Song | null>(null);
+  const whatOf = (file: FileToPlay): Extract<Playing, { kind: 'take' | 'song' }> =>
+    file.mixOf ? { kind: 'song', loop: null } : { kind: 'take', takeId: file.source.key, until: file.duration };
   const oneOf = (file: FileToPlay): OneRecording => ({ id: file.source.key, name: file.label, duration: file.duration, file: file.path, path: file.path, label: file.label });
 
   const show = useCallback(
@@ -90,10 +99,19 @@ export function useFilePlayer(
         const st = latest.current.storage;
         if (!engine || !st) return;
         try {
-          await st.ensureDownloaded(file.path);
-          // The screen went under another while the file was fetched: what plays there is left alone.
-          if (gone()) return;
-          const at = await startOne(engine, owner, { song: null, storage: st, practice: AS_RECORDED }, oneOf(file), from);
+          let at: number;
+          if (file.mixOf) {
+            const song = await st.library.loadSong(file.mixOf);
+            if (!song) throw new Error('The song is gone.');
+            if (gone()) return;
+            mixSong.current = song;
+            at = await startSong(engine, owner, { song, storage: st, settings: latest.current.settings, practice: AS_RECORDED, mono: false, comparing: null }, from, null);
+          } else {
+            await st.ensureDownloaded(file.path);
+            // The screen went under another while the file was fetched: what plays there is left alone.
+            if (gone()) return;
+            at = await startOne(engine, owner, { song: null, storage: st, practice: AS_RECORDED }, oneOf(file), from);
+          }
           if (gone()) return void (await engine.stop().catch(() => null));
           paused.current = null;
           playing.current = file;
@@ -198,7 +216,8 @@ export function useFilePlayer(
     setPlayingKey(null);
     setPosition(0);
     clearNowPlaying(owner);
-    carryOn({ source: what.source, song: null, storage: st, settings: set, practice: AS_RECORDED, mono: false, comparing: null, what: whatOf(what), one: oneOf(what), playing: !!file, at });
+    const song = what.mixOf ? mixSong.current : null;
+    carryOn({ source: what.source, song, storage: st, settings: set, practice: AS_RECORDED, mono: false, comparing: null, what: whatOf(what), one: what.mixOf ? null : oneOf(what), playing: !!file, at });
     letGoOfEngine(owner);
   }, [engine, gate, owner]);
 
@@ -212,8 +231,14 @@ export function useFilePlayer(
   useEffect(() => {
     if (!engine || !latest.current.active || playing.current || paused.current) return;
     const h = takeBack(latest.current.claims);
-    if (!h || !h.one?.path) return;
-    const file: FileToPlay = { source: h.source, path: h.one.path, duration: h.one.duration, label: h.one.label };
+    if (!h) return;
+    let file: FileToPlay;
+    if (h.what.kind === 'song' && h.song) {
+      mixSong.current = h.song;
+      file = { source: h.source, path: '', duration: songLength(h.song), label: '', mixOf: h.song.id };
+    } else if (h.one?.path) {
+      file = { source: h.source, path: h.one.path, duration: h.one.duration, label: h.one.label };
+    } else return;
     takeEngine(owner);
     if (!h.playing) {
       paused.current = { file, at: h.at };

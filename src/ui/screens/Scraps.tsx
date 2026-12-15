@@ -7,6 +7,9 @@ import { failureText } from '../../core/failure';
 import { allTags, editScrap, findScraps, newScrap, parseTags, type Scrap } from '../../core/scraps';
 import { formatTime } from '../../core/timeline';
 import { useKeyCommands } from '../../state/keyCommands';
+import { skippedMessage, splitPicked } from '../../core/pickedAudio';
+import { useApp } from '../../state/AppState';
+import { canPickAudioFiles, importAsScraps, pickAudioFiles } from '../../state/pickAudio';
 import { useScrapAudio, useScraps } from '../../state/useScraps';
 import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, SearchField, TagFilter } from '../kit';
 import { Meter } from '../song/TakesPane';
@@ -25,7 +28,9 @@ import { size, space, tabular, useColors, useContentMax, weight } from '../theme
 export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
   const contentWidth = useContentMax(COLUMN.form);
   const c = useColors();
-  const { scraps, unreadable, loaded, save, remove } = useScraps();
+  const { storage } = useApp();
+  const { scraps, unreadable, loaded, save, remove, reload } = useScraps();
+  const [importing, setImporting] = useState(false);
   const [text, setText] = useState('');
   const [tagsText, setTagsText] = useState('');
   const [query, setQuery] = useState('');
@@ -111,6 +116,26 @@ export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
     );
   }
 
+  // Audio files from Files: each becomes a scrap with its recording, named after the file.
+  async function addFromFiles() {
+    if (!storage || importing) return;
+    setImporting(true);
+    try {
+      const picked = await pickAudioFiles();
+      if (picked.length === 0) return;
+      await importAsScraps(storage, picked, new Date());
+      await reload();
+      setError(null);
+      const skipped = skippedMessage(splitPicked(picked).skipped);
+      if (skipped) Alert.alert("Couldn't add every file", skipped);
+    } catch (e) {
+      setError(failureText("Couldn't add the audio.", e));
+      await reload();
+    } finally {
+      setImporting(false);
+    }
+  }
+
   async function add() {
     if (!text.trim()) return;
     try {
@@ -154,6 +179,9 @@ export function ScrapsScreen({ recordRequest }: { recordRequest?: string }) {
               />
             </View>
           )}
+          {canPickAudioFiles && !recording ? (
+            <Button title="Add audio files" icon="plus" busy={importing} disabled={!storage} onPress={() => void addFromFiles()} />
+          ) : null}
           {!audio.available ? (
             <View style={{ flexDirection: 'row', gap: space.xs, alignItems: 'center' }}>
               <Icon name="info.circle" color={c.inkFaint} size={14} fallback="i" />

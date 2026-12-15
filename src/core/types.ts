@@ -527,6 +527,8 @@ export interface SongSummary {
   instrumental: boolean;
   /** The newest take, for playing it from the song list; null when there's none. */
   latestTake: { file: string; duration: number } | null;
+  /** How long the song's mix runs (src/core/timeline.ts `songLength`), for playing it from the song list; null when no track has a clip to play. */
+  mix: { length: number } | null;
   /** The first line of the lyrics with chords taken out, for the row. */
   firstLine: string;
   /** Every line of the lyrics with chords taken out, blank lines and section names left out, for search. */

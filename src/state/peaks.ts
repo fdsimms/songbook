@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { LEVEL_BUCKET } from '../core/duck';
+import { mixPeaks } from '../core/mixPeaks';
+import { scheduleOf } from '../core/timeline';
+import type { SongSummary } from '../core/types';
+import type { Storage } from './storage';
 
 /** Seconds of audio per waveform value: the same as the levels ducking reads, so one read serves both. */
 export const PEAK_BUCKET = LEVEL_BUCKET;
@@ -45,5 +49,39 @@ export function usePeaks(path: string | null, ensureDownloaded: (path: string) =
       live = false;
     };
   }, [path, ensureDownloaded]);
+  return peaks;
+}
+
+/**
+ * The song list's picture of a song's mix (src/core/mixPeaks.ts): loads the song, reads the levels of
+ * every recording it plays through the same cache as the waveforms, and mixes them. Null until read, for
+ * a song with no mix, and on the web preview. A recording that can't be read yet is left out.
+ */
+export function useMixPeaks(song: Pick<SongSummary, 'id' | 'updatedAt' | 'mix'>, storage: Storage | null): number[] | null {
+  const [peaks, setPeaks] = useState<number[] | null>(null);
+  const has = !!song.mix;
+  useEffect(() => {
+    setPeaks(null);
+    if (!SongAudio || !storage || !has) return;
+    let live = true;
+    void (async () => {
+      const loaded = await storage.library.loadSong(song.id);
+      if (!loaded) return;
+      const files = [...new Set(scheduleOf(loaded).map((c) => c.file))];
+      const read = await Promise.all(
+        files.map((file) =>
+          readPeaks(storage.library.path(song.id, file), storage.ensureDownloaded).then(
+            (levels) => [file, levels] as const,
+            () => null,
+          ),
+        ),
+      );
+      if (live) setPeaks(mixPeaks(loaded, Object.fromEntries(read.filter((r): r is readonly [string, number[]] => r !== null))));
+    })().catch(() => undefined);
+    return () => {
+      live = false;
+    };
+    // Read again when the song was changed (its clips or levels), not on every render.
+  }, [song.id, song.updatedAt, has, storage]);
   return peaks;
 }
