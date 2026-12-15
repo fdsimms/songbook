@@ -206,7 +206,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   ) : null;
   // The Tracks tab on a phone keeps the band folded, giving the timeline the height of the big title (src/core/layout.ts).
   const band = (tabs?: React.ReactNode) => (
-    <ColorBand slim={slimBand} folded={!split && (bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={song?.title ?? ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) ? artworkAt(song.original?.artwork, 228) : undefined} actions={actions} lockBack={locked}>
+    <ColorBand slim={slimBand} folded={!split && (bandFold.folded || (tab === 'layers' && chrome.foldedBand))} title={song ? song.title.trim() || UNTITLED : ''} subtitle={(song && isCover(song) && song.artist?.trim()) || undefined} art={song && isCover(song) ? artworkAt(song.original?.artwork, 228) : undefined} actions={actions} lockBack={locked}>
       {tabs}
     </ColorBand>
   );
