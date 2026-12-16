@@ -549,6 +549,8 @@ export interface Song {
   bpm: number | null;
   /** The fret a capo goes on, 1 to 11, for showing chords as played (src/core/chords.ts). Absent is none. */
   capo?: number;
+  /** The six open strings as pitch classes, lowest first, for the chord diagrams (src/core/tuning.ts). Absent is standard tuning. */
+  tuning?: number[];
   /** Whose song it is: `cover` is someone else's, kept for practice. Absent is the person's own (src/core/cover.ts). */
   kind?: 'cover';
   /** True for a song with no singing. Lyrics still hold its chords and sections; only the labels and hints change. Absent is a song with words. */

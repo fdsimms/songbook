@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { capoOf } from '../../core/chords';
+import { isStandardTuning, tuningLabel } from '../../core/tuning';
 import { isCover } from '../../core/cover';
 import { COLUMN } from '../../core/layout';
 import { editSong, isUntouched, UNTITLED } from '../../core/song';
@@ -13,7 +14,7 @@ import { OriginalRecordingRow } from './OriginalRecording';
 import { Button, Field, Icon, Label, Segmented } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { TimeSignature } from './TimeSignature';
-import { ArtistField, CapoRow, CoverKeyHint, InstrumentalRow, OriginalKeyField, SongKeyField, WhoseSongField } from './SongFields';
+import { ArtistField, CapoRow, CoverKeyHint, InstrumentalRow, OriginalKeyField, SongKeyField, TuningRow, WhoseSongField } from './SongFields';
 import { DetectKey, DetectTakes, DetectTempo, useDetect } from './DetectPanel';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
@@ -24,7 +25,7 @@ import type { Change } from '../../state/useSong';
  * Where the Song details sheet opens: `title` with the name selected (a new song), or one of the
  * settings the Lyrics tab's row shows, with the Music part first. Absent opens it at the top.
  */
-export type DetailsAt = 'title' | 'key' | 'tempo' | 'capo' | 'signature';
+export type DetailsAt = 'title' | 'key' | 'tempo' | 'capo' | 'tuning' | 'signature';
 
 /** Opens the Song details sheet, from anywhere on the song screen (the song screen provides it). */
 export const SongDetailsContext = createContext<((at?: DetailsAt) => void) | null>(null);
@@ -153,6 +154,7 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
         </View>
       </View>
       <CapoRow song={song} edit={edit} />
+      <TuningRow song={song} edit={edit} />
       <TimeSignature song={song} change={change} />
     </View>
   );
@@ -168,7 +170,7 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
 }
 
 /**
- * What the song is played in, at the top of the Lyrics tab: the key, the capo when there is one, the
+ * What the song is played in, at the top of the Lyrics tab: the key, the capo and the tuning when they're set, the
  * tempo and the time signature, as a row of badges. Each opens the Song details sheet at itself.
  */
 export function SongSummary({ song }: { song: Song }) {
@@ -178,6 +180,7 @@ export function SongSummary({ song }: { song: Song }) {
   const badges: { label: string; at: DetailsAt }[] = [];
   if (key) badges.push({ label: `Key of ${key}`, at: 'key' });
   if (capoOf(song.capo) > 0) badges.push({ label: `Capo ${capoOf(song.capo)}`, at: 'capo' });
+  if (!isStandardTuning(song.tuning)) badges.push({ label: tuningLabel(song.tuning), at: 'tuning' });
   if (song.bpm) badges.push({ label: `${song.bpm} BPM`, at: 'tempo' });
   badges.push({ label: `${signatureLabel(song)} time`, at: 'signature' });
   return (

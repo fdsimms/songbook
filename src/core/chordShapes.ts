@@ -1,14 +1,14 @@
 import { isChord, plainAccidentals, transposeChord } from './chords';
+import { uniformShift, type Tuning } from './tuning';
 
 /**
- * How to finger a chord on a guitar in standard tuning, as data: a handful of open shapes, and the
- * E and A barre shapes moved up the neck for every other root. Only the kinds of chord below have
- * a diagram; for anything else `chordDiagram` says so and why, and never draws a guess. Every diagram
- * is checked against the chord's own notes (tests/core/chordShapes.test.ts).
+ * How to finger a chord on a guitar, as data. In standard tuning: a handful of open shapes, and the
+ * E and A barre shapes moved up the neck for every other root. A tuning that moves every string the same
+ * amount (a half step down) plays those same shapes for the chord moved by that much. Any other tuning
+ * (Drop D, DADGAD, one set string by string) has its fingerings found by `searchedDiagram`. Only the
+ * kinds of chord below have a diagram; for anything else `chordDiagram` says so and why, and never
+ * draws a guess. Every diagram is checked against the chord's own notes (tests/core/chordShapes.test.ts).
  */
-
-/** The strings' open notes as pitch classes (C is 0), lowest first: E A D G B E. */
-export const OPEN_STRINGS = [4, 9, 2, 7, 11, 4];
 
 export interface ChordDiagram {
   /** The fret held on each string, lowest string first: 0 is open, null is not played. */
@@ -160,11 +160,8 @@ function shapeAt(template: (number | null)[], fret: number): ChordDiagram {
   return { frets: template.map((f) => (f === null ? null : f + fret)), baseFret: fret, barre: fret };
 }
 
-/**
- * The diagram for a chord: an open shape when there is one, otherwise the E or A barre shape that sits
- * lowest on the neck. A chord the app has no diagram for comes back as `{ chord, reason }`.
- */
-export function chordDiagram(chord: string): ChordDiagram | NoDiagram {
+/** The standard-tuning diagram: an open shape when there is one, otherwise the E or A barre shape that sits lowest on the neck. */
+function standardDiagram(chord: string): ChordDiagram | NoDiagram {
   const name = chordName(chord);
   if ('reason' in name) return name;
   if (name.bass !== null) {
@@ -184,13 +181,98 @@ export function chordDiagram(chord: string): ChordDiagram | NoDiagram {
   return candidates[0].diagram;
 }
 
+const searched = new Map<string, ChordDiagram | null>();
+
+/**
+ * A fingering for a chord in a tuning the shapes above don't fit, found by looking at every way to
+ * hold the strings within four frets: each string sounds a note of the chord or is left out, every note
+ * of the chord but its fifth is there, the lowest string sounded plays the root (or the slash chord's
+ * bass), four strings at least ring, and four fingers are enough (a barre is one). The easiest wins:
+ * fewest fingers and muted strings, lowest on the neck. Strings are read lowest first, as they are in
+ * every tuning the app offers. Null when no fingering fits.
+ */
+function searchedDiagram(name: ChordName, tuning: Tuning): ChordDiagram | null {
+  const key = `${tuning.join(',')}|${name.root}|${name.quality}|${name.bass}`;
+  const cached = searched.get(key);
+  if (cached !== undefined) return cached;
+  const tones = QUALITY_TONES[name.quality].map((t) => (name.root + t) % 12);
+  const bassNote = name.bass ?? name.root;
+  const allowed = new Set([...tones, bassNote]);
+  // A fifth may be left out, which is what keeps a big shape playable; every other note of the chord is needed.
+  const required = new Set([...tones.filter((_, i) => QUALITY_TONES[name.quality][i] !== 7), bassNote]);
+  const best: { diagram: ChordDiagram | null; score: number } = { diagram: null, score: Infinity };
+
+  for (let base = 1; base <= 9; base++) {
+    // The first window reaches the nut, so it has open strings; a higher one is played with fretted strings only.
+    const low = base === 1 ? 0 : base;
+    const options = tuning.map((open) => {
+      const frets: (number | null)[] = [null];
+      for (let f = low; f <= base + 3 && f <= 12; f++) if (allowed.has((open + f) % 12)) frets.push(f);
+      return frets;
+    });
+    const frets: (number | null)[] = [];
+    const visit = (i: number): void => {
+      if (i < tuning.length) {
+        for (const f of options[i]) {
+          frets[i] = f;
+          visit(i + 1);
+        }
+        return;
+      }
+      const played = frets.flatMap((f, s) => (f === null ? [] : [s]));
+      if (played.length < 4) return;
+      const notes = played.map((s) => (tuning[s] + frets[s]!) % 12);
+      if (notes[0] !== bassNote || ![...required].every((n) => notes.includes(n))) return;
+      const fretted = played.filter((s) => frets[s]! > 0);
+      const lowest = Math.min(...fretted.map((s) => frets[s]!));
+      // A higher window starts at its lowest held fret, so each shape is found once.
+      if (base > 1 && lowest !== base) return;
+      const atLowest = fretted.filter((s) => frets[s] === lowest);
+      // The bar is drawn from the lowest string played to the highest, so it needs no open string under it and the top string held.
+      const canBar = atLowest.length >= 2 && played.every((s) => frets[s]! >= lowest) && frets[tuning.length - 1] !== null;
+      const barre = canBar ? lowest : null;
+      const fingers = barre !== null ? 1 + fretted.filter((s) => frets[s]! > lowest).length : fretted.length;
+      if (fingers > 4) return;
+      const interiorMutes = played[played.length - 1] - played[0] + 1 - played.length;
+      const opens = played.length - fretted.length;
+      const score = fingers * 2 + interiorMutes * 6 + (tuning.length - played.length) * 1.5 + (base - 1) * 1.2 + Math.max(...fretted.map((s) => frets[s]!), 0) * 0.4 - opens * 0.5;
+      if (score < best.score) {
+        best.score = score;
+        best.diagram = { frets: [...frets], baseFret: base, barre };
+      }
+    };
+    visit(0);
+  }
+  searched.set(key, best.diagram);
+  return best.diagram;
+}
+
+/**
+ * The diagram for a chord in a tuning. Standard tuning has its own shapes, a tuning with every string
+ * moved the same amount uses them for the chord moved the other way (when they have it), and any other is searched.
+ * A chord the app has no diagram for comes back as `{ chord, reason }`.
+ */
+export function chordDiagram(chord: string, tuning: Tuning): ChordDiagram | NoDiagram {
+  const shift = uniformShift(tuning);
+  if (shift === 0) return standardDiagram(chord);
+  if (shift !== null) {
+    // Strings a half step lower sound a half step lower for the same frets, so the chord a half step higher is held.
+    const moved = standardDiagram(transposeChord(chord, -shift));
+    if (hasDiagram(moved)) return moved;
+  }
+  const name = chordName(chord);
+  if ('reason' in name) return name;
+  const found = searchedDiagram(name, tuning);
+  return found ?? { chord, reason: 'no fingering of it fits this tuning' };
+}
+
 export function hasDiagram(result: ChordDiagram | NoDiagram): result is ChordDiagram {
   return 'frets' in result;
 }
 
-/** The pitch classes a diagram sounds, lowest string first. */
-export function soundedNotes(diagram: ChordDiagram): number[] {
-  return diagram.frets.flatMap((f, i) => (f === null ? [] : [(OPEN_STRINGS[i] + f) % 12]));
+/** The pitch classes a diagram sounds in a tuning, lowest string first. */
+export function soundedNotes(diagram: ChordDiagram, tuning: Tuning): number[] {
+  return diagram.frets.flatMap((f, i) => (f === null ? [] : [(tuning[i] + f) % 12]));
 }
 
 /**
@@ -198,11 +280,11 @@ export function soundedNotes(diagram: ChordDiagram): number[] {
  * has a capo, for the shape the fingers make with the capo on (`transposeChord` down by the capo's fret,
  * the same as the Capo shapes view). Frets in that diagram count from the capo.
  */
-export function songChordDiagrams(chord: string, capo: number): { chord: string; diagram: ChordDiagram | NoDiagram; capo: { fret: number; shape: string; diagram: ChordDiagram | NoDiagram } | null } {
+export function songChordDiagrams(chord: string, capo: number, tuning: Tuning): { chord: string; diagram: ChordDiagram | NoDiagram; capo: { fret: number; shape: string; diagram: ChordDiagram | NoDiagram } | null } {
   const shape = capo > 0 ? transposeChord(chord, -capo) : null;
   return {
     chord,
-    diagram: chordDiagram(chord),
-    capo: shape !== null ? { fret: capo, shape, diagram: chordDiagram(shape) } : null,
+    diagram: chordDiagram(chord, tuning),
+    capo: shape !== null ? { fret: capo, shape, diagram: chordDiagram(shape, tuning) } : null,
   };
 }

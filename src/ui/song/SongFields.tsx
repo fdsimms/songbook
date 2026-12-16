@@ -7,6 +7,7 @@ import { editSong } from '../../core/song';
 import { Field, NudgeRow, Segmented, Switch } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 import { KeyField } from './KeyPicker';
+import { TuningField } from './TuningPicker';
 
 /** The Song details sheet's fields (`SongDetailsSheet`), kept apart so the sheet's own file stays its layout. */
 type Edit = (changes: Parameters<typeof editSong>[1]) => void;
@@ -69,4 +70,8 @@ export function CapoRow({ song, edit }: { song: Song; edit: Edit }) {
       ]}
     />
   );
+}
+
+export function TuningRow({ song, edit }: { song: Song; edit: Edit }) {
+  return <TuningField value={song.tuning} onChange={(tuning) => edit({ tuning })} />;
 }

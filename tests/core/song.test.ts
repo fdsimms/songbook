@@ -87,6 +87,21 @@ describe('capo', () => {
   });
 });
 
+describe('tuning', () => {
+  it('keeps a tuning other than standard, and standard leaves no key', () => {
+    const s = newSong('A', NOW);
+    const dropD = editSong(s, { tuning: [2, 9, 2, 7, 11, 4] }, LATER);
+    expect(parseSong(serializeSong(dropD)).tuning).toEqual([2, 9, 2, 7, 11, 4]);
+    expect('tuning' in editSong(dropD, { tuning: [4, 9, 2, 7, 11, 4] }, LATER)).toBe(false);
+    expect('tuning' in editSong(dropD, { tuning: undefined }, LATER)).toBe(false);
+  });
+
+  it('reads a tuning that is not six notes as standard', () => {
+    const raw = JSON.parse(serializeSong(newSong('A', NOW)));
+    expect('tuning' in parseSong(JSON.stringify({ ...raw, tuning: [2, 9, 2] }))).toBe(false);
+  });
+});
+
 describe('layerAlongside', () => {
   it('puts the new take on a track of its own, wherever the first one plays', () => {
     let s = addTake(addTake(newSong('A', NOW), take('a'), NOW), { ...take('b', 'Synth of Take 1'), duration: 8 }, NOW);
