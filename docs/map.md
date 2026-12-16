@@ -103,6 +103,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - dates as the screens show them (dates.ts)
 - chords, capo shapes and numbers (chords.ts)
 - a chord dropped onto a word of a line (chordDrop.ts) and how fast to scroll when something is dragged near a list's edge (edgeScroll.ts)
+- a lyric line or a whole section lifted and moved to another place in the lyrics (lineMove.ts)
 - a guitar's tuning (tuning.ts) and a chord's fingering in it (chordShapes.ts)
 - other versions of a line (alternates.ts)
 - versions of the lyrics: the copies kept each day (lyricsHistory.ts), those saved under a name (savedLyrics.ts), drafts to try ideas in (drafts.ts), and what changed between two, line by line (lineDiff.ts)
@@ -134,7 +135,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the light or dark, font and text size settings (appearance.ts)
 - which layout the song screen takes for a window (layout.ts)
 - the sections a roomy window's sidebar lists (sidebar.ts)
-- the Takes tab grouped by track, its open and closed groups and its search, and choosing which of a track's takes plays (takeGroups.ts)
+- the Takes tab grouped by track, its open and closed groups and its search, and choosing which of a track's takes plays (takeGroups.ts), and the take the main Play plays when no track has a clip
 - where a floating panel sits and how it moves and resizes (floatingPanel.ts)
 
 Pure TypeScript, tested.
@@ -211,6 +212,7 @@ Pure TypeScript, tested.
   - ChordSheet
   - KeySwipe (the Key pill above the lyrics: swipe along it to transpose, the chords preview as the finger moves)
   - ChordDrag (the chord strip under the lyrics and the dragging of a chord onto a word)
+  - LineReorder (touch and hold a lyric line or a section heading to lift it and move it)
   - LineVersions
   - LyricsDrafts (the drafts menu at the top of the Lyrics tab, and a draft's card), LyricsHistory (saving the lyrics under a name, and the saved and daily copies) and useLyricsVersions (what both share, and the Compare lyrics sheet)
   - Sureness (the dot for how sure the writer is of a line, shown in the edit bar)
@@ -285,6 +287,7 @@ Pure TypeScript, tested.
 - ScreenHeader.tsx (the back button, big title and a song's colored band)
 - Sidebar.tsx (the sections in a roomy window)
 - SongTile.tsx and LatestSongCard.tsx
+- PickSongRow.tsx (a song in an "Add songs" list, the whole row adds it: an album's and a setlist's)
 - NowPlayingBar.tsx (a song playing on from a closed screen, under every screen)
 - SwipeDismiss.tsx (swiping a floating card, the undo toast, sideways or down to dismiss it; the thresholds are src/core/swipeDismiss.ts)
 - ActivityBar.tsx (ActivityToast: background work still running, as a toast floating over the bottom of every screen)

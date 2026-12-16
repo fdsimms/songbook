@@ -35,7 +35,7 @@ const EDGE = 72;
 const MAX_STEP = 14;
 
 /** What the words and the strip share: where each word is, the chord being dragged and the word it is over. */
-class DragStore {
+export class DragStore {
   private nodes = new Map<string, { line: number; offset: number; node: HostInstance }>();
   private rects = new Map<string, Rect>();
   private listeners = new Set<() => void>();
@@ -77,6 +77,7 @@ class DragStore {
     this.scrollY = y;
     this.scrollMax = max;
     this.scrollMin = Math.min(this.scrollMin, y);
+    if (moved !== 0) this.watchers.forEach((fn) => fn(moved));
     if (!this.drag || moved === 0) return;
     this.rects.forEach((r, key) => this.rects.set(key, { ...r, y: r.y - moved }));
     this.hover = this.under(this.drag.x, this.drag.y);
@@ -93,19 +94,39 @@ class DragStore {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
   }
-  begin(chord: string, x: number, y: number) {
-    this.rects.clear();
+  /** Scrolls the lyrics while `fingerY()` (a place in the window) is near the top or bottom of them; the other drags here (a line lifted to move it) use it too. */
+  startEdgeScroll(fingerY: () => number | null) {
     this.scroller?.measureInWindow?.((sx, sy, width, height) => (this.scrollerRect = { x: sx, y: sy, width, height }));
     this.stopTimer();
     this.timer = setInterval(() => {
-      const d = this.drag;
+      const y = fingerY();
       const r = this.scrollerRect;
-      if (!d || !r || !this.scroller) return;
-      const step = edgeScrollStep(d.y, r.y, r.y + r.height, EDGE, MAX_STEP);
+      if (y === null || !r || !this.scroller) return;
+      const step = edgeScrollStep(y, r.y, r.y + r.height, EDGE, MAX_STEP);
       if (step === 0) return;
       const to = Math.max(this.scrollMin, Math.min(this.scrollMax, this.scrollY + step));
       if (to !== this.scrollY) this.scroller.scrollTo({ y: to, animated: false });
     }, 16);
+  }
+  stopEdgeScroll() {
+    this.stopTimer();
+  }
+  /** Told how far the lyrics scrolled (in points, down is positive) each time they do. */
+  private watchers = new Set<(by: number) => void>();
+  watchScroll(fn: (by: number) => void) {
+    this.watchers.add(fn);
+    return () => void this.watchers.delete(fn);
+  }
+  /** Holds the lyrics still by touch while a drag that began on them goes on (a line lifted), so the finger can't scroll them. */
+  held = false;
+  hold(held: boolean) {
+    if (this.held === held) return;
+    this.held = held;
+    this.emit();
+  }
+  begin(chord: string, x: number, y: number) {
+    this.rects.clear();
+    this.startEdgeScroll(() => this.drag?.y ?? null);
     this.root?.measureInWindow((ox, oy) => (this.origin = { x: ox, y: oy }));
     this.nodes.forEach(({ node }, key) => node.measureInWindow((rx, ry, width, height) => this.rects.set(key, { x: rx, y: ry, width, height })));
     this.drag = { chord, x, y };
@@ -136,6 +157,11 @@ class DragStore {
 }
 
 const StoreContext = createContext<DragStore | null>(null);
+
+/** The drag store of the lyrics screen: what a line lifted to move it uses to scroll the lyrics at their edge and hold them still. Null outside a `ChordDragProvider`. */
+export function useLyricsDrag(): DragStore | null {
+  return useContext(StoreContext);
+}
 
 /** Wraps the lyrics and its strip: draws the chord under the finger over both, and writes a dropped chord into the song. */
 export function ChordDragProvider({ change, children }: { change: Change; children: ReactNode }) {
@@ -187,7 +213,8 @@ export function DragScrollView({ ref, onScroll, ...props }: ScrollViewProps & { 
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
     store?.scrolled(contentOffset.y, Math.max(0, contentSize.height - layoutMeasurement.height));
   };
-  return <ScrollView ref={set} {...props} onScroll={report} scrollEventThrottle={16} />;
+  const held = useSyncExternalStore(store ? store.subscribe : noSubscribe, () => store?.held ?? false);
+  return <ScrollView ref={set} {...props} scrollEnabled={!held} onScroll={report} scrollEventThrottle={16} />;
 }
 
 /** One word on the sheet, which a chord can be dropped on. `offset` is where it starts in the line's words (chords left out). Outside a `ChordDragProvider` it is a plain view. */

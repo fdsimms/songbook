@@ -9,7 +9,8 @@ import { useApp } from '../../state/AppState';
 import { useSetlist } from '../../state/useSetlists';
 import { Body, Button, Card, Divider, Empty, Field, IconButton, Label, Notice } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
-import { initialOf, SongTile } from '../SongTile';
+import { PickSongRow } from '../PickSongRow';
+import { SongTile } from '../SongTile';
 import { size, space, useColors, useContentMax, weight } from '../theme';
 import { errorDetail } from '../../core/failure';
 
@@ -109,16 +110,7 @@ export function SetlistScreen({ id }: { id: string }) {
               <Field label="Search" value={query} onChangeText={setQuery} placeholder="e.g. porch" />
               {searchSongs(songs, query).map(({ song }) => {
                 const times = setlist.songIds.filter((x) => x === song.id).length;
-                return (
-                  <View key={song.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 }}>
-                    <SongTile color={song.color} text={initialOf(song.title)} side={32} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ color: c.ink, fontSize: size.body }}>{song.title}</Text>
-                      {times > 0 ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{times === 1 ? 'In the setlist' : `In the setlist ${times} times`}</Text> : null}
-                    </View>
-                    <IconButton icon="plus.circle.fill" label={`Add ${song.title}`} color={c.accent} onPress={() => change((s) => addToSetlist(s, song.id, now()))} fallback="+" />
-                  </View>
-                );
+                return <PickSongRow key={song.id} title={song.title} color={song.color} note={times === 0 ? undefined : times === 1 ? 'In the setlist' : `In the setlist ${times} times`} onAdd={() => change((s) => addToSetlist(s, song.id, now()))} />;
               })}
             </Card>
           ) : (
