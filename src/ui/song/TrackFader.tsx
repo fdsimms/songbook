@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, Text, View } from 'react-native';
+import { PanResponder, Pressable, Text, View, type Insets } from 'react-native';
 import { lineIsOn, panLabel, snapPan } from '../../core/lines';
 import { meterFill } from '../../core/meters';
 import type { Track } from '../../core/types';
@@ -10,6 +10,12 @@ import { useScrollHold } from './ScrollHold';
 
 /** Two taps this close together put the volume back to 0 dB, or the pan back to the center. */
 const DOUBLE_TAP_MS = 300;
+
+/**
+ * How far past its 30 points a fader still takes a touch, sideways, so a thumb that lands beside the groove or the
+ * cap still holds it. A fader with room above and below it asks for more through `hitSlop`.
+ */
+const FADER_SLOP: Insets = { left: 8, right: 8 };
 
 /** Half the widest a readout bubble gets ("100% right"), so one over the pan slider's ends stays on the header. */
 const READOUT_HALF_WIDTH = 44;
@@ -39,7 +45,7 @@ function ReadoutBubble({ text }: { text: string }) {
  * A drag sets it, with its dB beside the finger, and a double tap puts it back to 0 dB. While a volume line
  * is on, the line sets it and the fader waits.
  */
-export function TrackFader({ track, color, height, selected, edit, readout }: { track: Track; color: string; height: number; selected: boolean; edit: (changes: { volume: number }) => void; readout?: Readout }) {
+export function TrackFader({ track, color, height, selected, edit, readout, hitSlop }: { track: Track; color: string; height: number; selected: boolean; edit: (changes: { volume: number }) => void; readout?: Readout; hitSlop?: Insets }) {
   const meter = useTrackMeter(track.id);
   return (
     <LevelFader
@@ -54,6 +60,7 @@ export function TrackFader({ track, color, height, selected, edit, readout }: { 
       height={height}
       selected={selected}
       readout={readout}
+      hitSlop={hitSlop}
     />
   );
 }
@@ -77,6 +84,7 @@ export function LevelFader({
   height,
   selected,
   readout = 'beside',
+  hitSlop = FADER_SLOP,
 }: {
   label: string;
   position: number;
@@ -90,6 +98,8 @@ export function LevelFader({
   height: number;
   selected: boolean;
   readout?: Readout;
+  /** Extra touch area past the fader's edges. */
+  hitSlop?: Insets;
 }) {
   const c = useColors();
   const holdDown = useScrollHold('down');
@@ -160,6 +170,7 @@ export function LevelFader({
         onDone(v);
       }}
       onLayout={(e) => setH(Math.max(1, e.nativeEvent.layout.height))}
+      hitSlop={hitSlop}
       style={{ width: 30, height, borderRadius: radius.sm - 2, backgroundColor: selected ? c.bg : c.fill, opacity: follows ? 0.4 : 1 }}
       {...responder.panHandlers}
     >
