@@ -53,7 +53,7 @@ type Tab = 'lyrics' | 'takes' | 'layers';
  * recording, Takes or Tracks beside them with an inspector at the right, and a status bar. A phone turned
  * sideways keeps the tabs, but its Lyrics tab shows Takes beside the words when it is wide enough (`lyricsBeside`).
  */
-export function SongScreen({ id, startTab, startTake }: { id: string; startTab?: 'takes' | 'layers'; /** The take whose row opens on the Takes tab (a job's bar or Activity entry opens it). */ startTake?: string }) {
+export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string; startTab?: 'takes' | 'layers'; /** The take whose row opens on the Takes tab (a job's bar or Activity entry opens it). */ startTake?: string; /** The title of a song just merged into this one (MergePicker), said at the top until dismissed. */ mergedFrom?: string }) {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -85,6 +85,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   useTune(song, change, storage, transport.mode === 'recording');
   usePluginFiles(song, storage);
   const [tab, setTabNow] = useState<Tab>(startTab ?? 'lyrics');
+  const [merged, setMerged] = useState(mergedFrom ?? null);
   // Scrolling a pane down folds the band's title into its button row; a pane just opened starts at its top.
   const bandFold = useBandFold();
   const setTab = (t: Tab) => {
@@ -208,10 +209,18 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     ]);
   }
 
+  // Saved and stopped first: the merge reads this song from its file, then moves it to Recently Deleted.
+  async function openMerge() {
+    if (!song) return;
+    await transport.stop();
+    if (!(await flush())) return;
+    router.push({ pathname: '/merge', params: { id: song.id } });
+  }
+
   const lock = <Stack.Screen options={{ gestureEnabled: !locked }} />;
   // Saves first: the performance view reads the song from its file.
   const perform = () => song && void flush().then(() => router.push({ pathname: '/perform/[id]', params: { id: song.id } }));
-  useSongCommands({ song, change, active: focused && !locked, playing: running, playOrStop, recordTake, openPractice: () => setPracticeOpen(true), openTuner: () => setTunerOpen(true), perform, print: () => void print(), playFrom: (at) => void transport.playSong(at, null), open: openPart });
+  useSongCommands({ song, change, active: focused && !locked, playing: running, playOrStop, recordTake, openPractice: () => setPracticeOpen(true), openTuner: () => setTunerOpen(true), perform, print: () => void print(), merge: () => void openMerge(), playFrom: (at) => void transport.playSong(at, null), open: openPart });
   // The More menu, on the band on a phone and in the toolbar in a roomy window.
   const moreItems: MenuItem[] = song
     ? [
@@ -221,6 +230,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
         { title: 'Perform', onPress: perform },
         // The web preview's print would print the page itself.
         ...(Platform.OS === 'web' ? [] : [{ title: 'Print or save as PDF', onPress: () => void print() }]),
+        { title: 'Merge into another song', disabled: busy, onPress: () => void openMerge() },
         { title: 'Delete song', destructive: true, disabled: busy, onPress: confirmDelete },
       ]
     : [];
@@ -261,10 +271,10 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   const loopSection = rangeLoop(loopRange);
 
   // A recording's message first; a save that keeps failing stays up until a save succeeds.
-  const notice = transport.message ?? saveError;
+  const notice = transport.message ?? saveError ?? (merged ? `"${merged}" is merged into this song.` : null);
   // Above the transport: the bar under the tabs on a phone, the status bar in a roomy window.
   const undoToast = <UndoToast step={lastStep} bottom={insets.bottom + (split ? 56 : 176)} disabled={locked} onUndo={undo} onRedo={redo} />;
-  const message = notice ? <Notice text={notice} onDismiss={transport.message ? transport.clearMessage : undefined} style={{ marginHorizontal: space.lg, marginTop: space.sm }} /> : null;
+  const message = notice ? <Notice text={notice} done={!transport.message && !saveError} onDismiss={transport.message ? transport.clearMessage : !saveError && merged ? () => setMerged(null) : undefined} style={{ marginHorizontal: space.lg, marginTop: space.sm }} /> : null;
 
   const practice = (
     <>

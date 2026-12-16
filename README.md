@@ -277,6 +277,12 @@ synth.
   Photos, and say how many of their songs are done. A song on one shows its track number at the top
   of its Lyrics tab. Albums and setlists share a screen (the list button on the song list).
 - **Print or save as PDF** a song's chord sheet.
+- **Merge into another song** (a song's More menu), for lyrics started in a new song when the music
+  was already in another one. Its lyrics go after the other song's lyrics, its takes and tracks are
+  added there, along with its sections, notes, tags and things to work on, and the other song keeps
+  its own details, taking from it only those it hasn't set (no key, no tempo). Setlists, albums and
+  scraps that had it point to the other song, and it moves to Recently Deleted, where it can be
+  brought back. The other song's lyrics from before the merge can be restored from History, under its lyrics.
 - **Ear training** (the ear on the song list): name the step of the scale a note is, or which chord
   plays, after a short chord pattern sets the key, in steps from 1, 3 and 5 up to notes outside the
   key and finding 1 yourself. You move on after 18 of the last 20 right, and can hear the right

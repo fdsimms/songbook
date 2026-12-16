@@ -630,13 +630,14 @@ export function Slider({
 
 /**
  * Something that went wrong, said above the content until it's put right: a save that keeps failing, a
- * recording that couldn't start. With `onDismiss`, a tap takes it away.
+ * recording that couldn't start. `done` is instead something that just worked, said once (a song merged
+ * in). With `onDismiss`, a tap takes it away.
  */
-export function Notice({ text, onDismiss, style }: { text: string; onDismiss?: () => void; style?: StyleProp<ViewStyle> }) {
+export function Notice({ text, done, onDismiss, style }: { text: string; done?: boolean; onDismiss?: () => void; style?: StyleProp<ViewStyle> }) {
   const c = useColors();
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: c.fill }, style]}>
-      <Icon name="exclamationmark.circle" color={c.danger} size={18} fallback="!" />
+      {done ? <Icon name="checkmark.circle" color={c.inkSoft} size={18} fallback="✓" /> : <Icon name="exclamationmark.circle" color={c.danger} size={18} fallback="!" />}
       <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>{text}</Text>
       {onDismiss ? <IconButton icon="xmark" label="Dismiss" color={c.inkSoft} diameter={32} onPress={onDismiss} fallback="×" /> : null}
     </View>

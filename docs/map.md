@@ -108,6 +108,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - measuring the recording delay (delay.ts)
 - where the playhead is drawn while playing, behind the engine by the output latency (heard.ts)
 - merging two devices' saves (merge.ts)
+- merging one song into another, and pointing setlists, albums and scraps at the song it went into (mergeSongs.ts)
 - the song folders (library.ts)
 - setlists (setlist.ts)
 - albums and EPs (album.ts)
@@ -181,7 +182,7 @@ Pure TypeScript, tested.
 
 ## src/ui
 
-- screens/ (Songs, Song, Scraps, Settings with MicrophoneSettings, DelaySettings and FontSettings (the screens its rows open), Deleted, AlbumsAndSetlists with Albums and Setlists as its tabs, Album, Setlist, Perform, EarTraining)
+- screens/ (Songs, Song, Scraps, Settings with MicrophoneSettings, DelaySettings and FontSettings (the screens its rows open), Deleted, AlbumsAndSetlists with Albums and Setlists as its tabs, Album, Setlist, Perform, EarTraining, MergePicker (the song another is merged into))
 - album/ (cover art, release date)
 - ear/ (its drills)
 - song/:

@@ -1,0 +1,175 @@
+import { freeName } from './clipboard';
+import type { Library } from './library';
+import { trashedFile } from './trash';
+import type { Album, Setlist, Song } from './types';
+import type { Scrap } from './scraps';
+import { pluginStateFiles } from './plugins';
+import { UNTITLED } from './song';
+
+/**
+ * Merging one song into another (the song screen's More, Merge into another song): for a song started
+ * by mistake when the idea already had a song. `into` is the song that stays; `from` moves to Recently
+ * Deleted once everything it had is in `into`, so a merge picked by mistake can be taken back from there.
+ *
+ * What `from` brings, added to what `into` has: its lyrics (after `into`'s, a blank line between), its
+ * takes, tracks (with every setting, names made unique), sections, notes, tags, things to work on, line
+ * versions, rhyme corrections and Learn progress, and its deleted takes. `into` keeps its own song
+ * details, and only those it hasn't set (no key, no tempo...) are filled in from `from`; its title,
+ * status, color, font, song reverb, song echo, whole-mix effects and mix versions stay as they were.
+ */
+export function mergeSongs(into: Song, from: Song, now: Date): Song {
+  const takeIds = new Set(into.takes.map((t) => t.id));
+  const trackIds = new Set(into.tracks.map((t) => t.id));
+  const names = new Set(into.tracks.map((t) => t.name));
+  const tracks = from.tracks
+    .filter((t) => !trackIds.has(t.id))
+    .map((t) => {
+      const name = freeName(t.name, names);
+      names.add(name);
+      // A track soloed in the other song would silence every track already here.
+      return { ...t, name, solo: false };
+    });
+  const merged: Song = {
+    ...into,
+    lyrics: joinText(into.lyrics, from.lyrics),
+    notes: joinText(into.notes, from.notes),
+    tags: [...into.tags, ...from.tags.filter((t) => !into.tags.includes(t))],
+    takes: [...into.takes, ...from.takes.filter((t) => !takeIds.has(t.id))],
+    tracks: [...into.tracks, ...tracks],
+    sections: byId(into.sections, from.sections),
+    updatedAt: now.toISOString(),
+  };
+  const lists = { recall: byId(into.recall, from.recall), alternates: byId(into.alternates, from.alternates), rhymeOverrides: byId(into.rhymeOverrides, from.rhymeOverrides), workOn: byId(into.workOn, from.workOn) };
+  for (const [k, v] of Object.entries(lists)) if (v.length > 0) Object.assign(merged, { [k]: v });
+  const deleted = byId(into.deletedTakes, from.deletedTakes).filter((d) => !takeIds.has(d.take.id));
+  if (deleted.length > 0) merged.deletedTakes = deleted;
+  return fillDetails(merged, from);
+}
+
+/** `into`'s song details, with those it hasn't set taken from `from`. A cover's artist and original key only go onto a cover. */
+function fillDetails(into: Song, from: Song): Song {
+  const out = { ...into };
+  if (!out.key.trim() && from.key.trim()) out.key = from.key;
+  if (out.bpm === null && from.bpm !== null) {
+    // A tempo counts beats of the signature it was set in, so the signature comes with it.
+    out.bpm = from.bpm;
+    out.beatsPerBar = from.beatsPerBar;
+    if (from.beatUnit !== undefined) out.beatUnit = from.beatUnit;
+    else delete out.beatUnit;
+    if (from.grouping !== undefined) out.grouping = from.grouping;
+    else delete out.grouping;
+  }
+  if (out.countInBars === undefined && from.countInBars !== undefined) out.countInBars = from.countInBars;
+  if (out.capo === undefined && from.capo !== undefined) out.capo = from.capo;
+  if (out.tuning === undefined && from.tuning !== undefined) out.tuning = from.tuning;
+  if (out.streamReference === undefined && from.streamReference !== undefined) out.streamReference = from.streamReference;
+  if (out.kind === 'cover') {
+    if (!out.artist?.trim() && from.artist?.trim()) out.artist = from.artist;
+    if (!out.originalKey?.trim() && from.originalKey?.trim()) out.originalKey = from.originalKey;
+    if (out.original === undefined && from.original !== undefined) out.original = from.original;
+  }
+  return out;
+}
+
+/** Two texts one after the other with a blank line between, or whichever isn't blank. */
+function joinText(first: string, second: string): string {
+  if (!second.trim()) return first;
+  if (!first.trim()) return second;
+  return `${first.replace(/\s+$/, '')}\n\n${second.replace(/^\s*\n/, '')}`;
+}
+
+/** `first`, then those of `second` whose id it hasn't got. */
+function byId<T extends { id: string }>(first: readonly T[] | undefined, second: readonly T[] | undefined): T[] {
+  const have = new Set((first ?? []).map((x) => x.id));
+  return [...(first ?? []), ...(second ?? []).filter((x) => !have.has(x.id))];
+}
+
+/**
+ * The files of `from`'s folder the merged song names, each relative to a song's folder: every take's
+ * recording, the cleaned and tuned copies its tracks play and its plugins' settings (`needed`), and a
+ * deleted take's file, wherever it waits (`trashed`: in `deleted/`, or still in `audio/` when moving it
+ * there failed; one that's in neither is left out, as it is when the take is restored).
+ */
+export function mergeFiles(from: Song): { needed: string[]; trashed: string[][] } {
+  const needed = new Set<string>(from.takes.map((t) => t.file));
+  for (const t of from.tracks) for (const made of [...Object.values(t.cleaned ?? {}), ...Object.values(t.tuned ?? {})]) needed.add(made.file);
+  for (const f of pluginStateFiles(from.tracks)) needed.add(f);
+  return { needed: [...needed], trashed: (from.deletedTakes ?? []).map((d) => [trashedFile(d.take.file), d.take.file]) };
+}
+
+/** The setlist with `from` swapped for `into`: in its place, or left out where `into` is already on it. Null when `from` isn't on it. */
+export function swapInSetlist(setlist: Setlist, fromId: string, intoId: string, now: Date): Setlist | null {
+  const songIds = swapped(setlist.songIds, fromId, intoId);
+  return songIds ? { ...setlist, songIds, updatedAt: now.toISOString() } : null;
+}
+
+/** The album with `from` swapped for `into`, as `swapInSetlist` does. Null when `from` isn't on it. */
+export function swapInAlbum(album: Album, fromId: string, intoId: string, now: Date): Album | null {
+  const songIds = swapped(album.songIds, fromId, intoId);
+  return songIds ? { ...album, songIds, updatedAt: now.toISOString() } : null;
+}
+
+function swapped(ids: readonly string[], fromId: string, intoId: string): string[] | null {
+  if (!ids.includes(fromId)) return null;
+  const had = ids.includes(intoId);
+  return ids.flatMap((id) => (id === fromId ? (had ? [] : [intoId]) : [id]));
+}
+
+/** The scrap saying it went into `into` where it said `from`, so "Used in" opens a song that's there. Null when it never went into `from`. */
+export function swapInScrap(scrap: Scrap, from: Song, into: Song, now: Date): Scrap | null {
+  if (!scrap.usedIn.some((u) => u.songId === from.id)) return null;
+  const title = into.title.trim() || UNTITLED;
+  const usedIn = scrap.usedIn.flatMap((u) => {
+    if (u.songId !== from.id) return [u];
+    return scrap.usedIn.some((o) => o.songId === into.id) ? [] : [{ songId: into.id, title, at: u.at }];
+  });
+  return { ...scrap, usedIn, updatedAt: now.toISOString() };
+}
+
+/**
+ * Merges the song `fromId` into `intoId` on disk: copies `from`'s files into `into`'s folder, keeps a copy
+ * of `into`'s lyrics in the lyrics History when they're about to change (`keepBeforeRestore`), saves the
+ * merged song, points setlists, albums and scraps at it, and moves `from` to Recently Deleted. Until the
+ * merged song is saved nothing of either song has changed: a failure before then takes back the files it
+ * copied, so none is offered back as a stray recording. Returns the merged song.
+ */
+export async function mergeSongInto(library: Library, fromId: string, intoId: string, now: Date): Promise<Song> {
+  const [from, into] = await Promise.all([library.loadSong(fromId), library.loadSong(intoId)]);
+  if (!from || !into) throw new MergeGoneError();
+  const { needed, trashed } = mergeFiles(from);
+  const copied: string[] = [];
+  let merged: Song;
+  try {
+    // One at a time, so a copy failing partway still leaves the list of what was copied before it.
+    for (const file of needed) copied.push(...(await library.copyFiles(fromId, intoId, [file])));
+    for (const places of trashed) copied.push(...(await library.copyFiles(fromId, intoId, places, { first: true })));
+    merged = mergeSongs(into, from, now);
+    if (merged.lyrics !== into.lyrics) await library.keepBeforeRestore(into);
+    merged = await library.saveSong(merged, into);
+  } catch (e) {
+    for (const f of copied) await library.removeFile(intoId, f).catch(() => undefined);
+    throw e;
+  }
+  for (const s of await library.listSetlists()) {
+    const next = swapInSetlist(s, fromId, intoId, now);
+    if (next) await library.saveSetlist(next, s);
+  }
+  for (const a of await library.listAlbums()) {
+    const next = swapInAlbum(a, fromId, intoId, now);
+    if (next) await library.saveAlbum(next, a);
+  }
+  for (const s of (await library.listScraps()).scraps) {
+    const next = swapInScrap(s, from, merged, now);
+    if (next) await library.saveScrap(next);
+  }
+  await library.deleteSong(fromId);
+  return merged;
+}
+
+/** One of the two songs isn't there anymore (deleted on the other device while the merge was being picked). */
+export class MergeGoneError extends Error {
+  constructor() {
+    super("One of the songs isn't there anymore. It may have been deleted on another device.");
+    this.name = 'MergeGoneError';
+  }
+}
