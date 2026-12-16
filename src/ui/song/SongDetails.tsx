@@ -55,7 +55,7 @@ export function SongDetailsSheet({ open, at, onClose, song, change, transport }:
           <View style={{ flex: 1 }}>
             <BigTitle>Song details</BigTitle>
           </View>
-          <HeaderButton icon="xmark" label="Done" onPress={onClose} fallback="×" />
+          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
         </View>
         <DetailsForm song={song} change={change} transport={transport} at={at} />
       </ScrollView>
@@ -72,6 +72,18 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
     setBpmText((t) => (typedBpm(t) === song.bpm ? t : song.bpm ? String(song.bpm) : ''));
   }, [song.bpm]);
   const edit = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
+  // iOS drops selectTextOnFocus when the field takes focus as the sheet mounts, so a new song's made-up
+  // name is also selected by hand once the field is up (the sheet mounts fresh on every open). The
+  // selection is let go as soon as the person types or moves the cursor.
+  const [titleSelection, setTitleSelection] = useState<{ start: number; end: number } | undefined>(undefined);
+  const selectTitle = useRef(at === 'title' && (isUntouched(song) || song.title === UNTITLED));
+  useEffect(() => {
+    if (!selectTitle.current) return;
+    const id = setTimeout(() => setTitleSelection({ start: 0, end: song.title.length }), 150);
+    return () => clearTimeout(id);
+    // Only the title as the sheet opened: later typing must not be selected again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const detect = useDetect(song, change, transport.mode === 'recording');
   // The click is the sheet's own: closing the sheet (Done or swiping it down) stops it, since nothing outside shows it's running.
   const latestTransport = useRef(transport);
@@ -100,7 +112,15 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
       <Field
         label="Title"
         value={song.title}
-        onChangeText={(title) => edit({ title })}
+        onChangeText={(title) => {
+          setTitleSelection(undefined);
+          edit({ title });
+        }}
+        selection={titleSelection}
+        onSelectionChange={(e) => {
+          const { start, end } = e.nativeEvent.selection;
+          if (titleSelection && (start !== titleSelection.start || end !== titleSelection.end)) setTitleSelection(undefined);
+        }}
         autoFocus={at === 'title'}
         // A new song's made-up name is selected, so typing replaces it; a title left blank becomes "Untitled song".
         selectTextOnFocus={isUntouched(song) || song.title === UNTITLED}

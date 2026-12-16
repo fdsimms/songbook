@@ -4,6 +4,7 @@ import { Pressable, Text, View, type HostInstance } from 'react-native';
 import { letteredSections, parseLine } from '../../core/chords';
 import { blockSections, lyricBlocks, lyricsAt } from '../../core/follow';
 import type { RhymeOverride, Section } from '../../core/types';
+import { repeatsIn, sheetLines } from '../../core/repeats';
 import { rhymeScheme } from '../../core/rhymeScheme';
 import { lineStresses, lineSyllables } from '../../core/words';
 import { Icon } from '../kit';
@@ -32,6 +33,10 @@ export interface Follow {
  * rather than the whole width, so the sheet is as wide as its longest line and can be centered as a block
  * (the performance view). `onLine` makes each sung line tappable, and `lineNote` and `after` put something
  * at a line's end and under it (other versions of the line).
+ *
+ * A heading with no lines under it that repeats a section (src/core/repeats.ts) is marked Repeat, and the
+ * section's lines are written out under it a shade softer. Those copies are only read: tapping a line, a
+ * chord or a rhyme letter is done where the section is written, so what opens under it opens once.
  */
 export function ChordSheet({
   lyrics,
@@ -84,6 +89,8 @@ export function ChordSheet({
   }
 
   const lines = lyrics.split('\n');
+  const sheet = sheetLines(lyrics);
+  const repeats = repeatsIn(lyrics);
   const lettered = letteredSections(lyrics);
   const letters = scheme ? rhymeScheme(lyrics, overrides) : null;
   // The lines in groups: what comes before the first heading, then each heading with its lines.
@@ -112,13 +119,15 @@ export function ChordSheet({
               paddingRight: space.xs,
             }}
           >
-            {lines.slice(g.from, g.to).map((raw, k) => (
-              <React.Fragment key={g.from + k}>
-                {/* The lines in the lyrics' font; what opens under a line (its other versions) stays in the app's. */}
-                <LyricsFont>{sheetLine(raw, g.from + k, g.block !== null ? linked[g.block] : null)}</LyricsFont>
-                {after?.(g.from + k)}
-              </React.Fragment>
-            ))}
+            {sheet
+              .filter((l) => (l.under ?? l.index) >= g.from && (l.under ?? l.index) < g.to)
+              .map((l) => (
+                <React.Fragment key={l.under === null ? l.index : `${l.under}:${l.index}`}>
+                  {/* The lines in the lyrics' font; what opens under a line (its other versions) stays in the app's. */}
+                  <LyricsFont>{sheetLine(l.raw, l.index, g.block !== null ? linked[g.block] : null, l.under !== null)}</LyricsFont>
+                  {l.under === null ? after?.(l.index) : null}
+                </React.Fragment>
+              ))}
           </View>
         );
       })}
@@ -126,15 +135,15 @@ export function ChordSheet({
   );
 
   /** A line's letter in the scheme in its group's color, or a faint dash when it rhymes with nothing in its section. */
-  function schemeMark(letter: string | null, i: number) {
+  function schemeMark(letter: string | null, i: number, copy: boolean) {
     const hue = letter ? rhymeColors[dark ? 'dark' : 'light'][(letter.charCodeAt(0) - 65) % 5] : null;
-    const Mark = onScheme ? Pressable : View;
+    const Mark = onScheme && !copy ? Pressable : View;
     return (
       <Mark
         // Inside a tappable line it's tapped, not a button of its own: the line has it as an action (`lineActions`).
         accessible={!onLine}
         accessibilityLabel={letter ? `Rhyme ${letter}` : 'No rhyme'}
-        {...(onScheme ? { ...(onLine ? {} : { accessibilityRole: 'button' as const, accessibilityHint: RHYME_HINT }), onPress: () => onScheme(i) } : {})}
+        {...(onScheme && !copy ? { ...(onLine ? {} : { accessibilityRole: 'button' as const, accessibilityHint: RHYME_HINT }), onPress: () => onScheme(i) } : {})}
         style={{ width: 22 * scale, height: wordSize * 1.4, alignItems: 'center', justifyContent: 'center' }}
       >
         {hue ? (
@@ -148,7 +157,8 @@ export function ChordSheet({
     );
   }
 
-  function sheetLine(raw: string, i: number, section: Section | null) {
+  /** `copy`: a repeated section's line written out under its bare heading, shown softer and only read. */
+  function sheetLine(raw: string, i: number, section: Section | null, copy = false) {
     const line = parseLine(raw, lettered);
     if (line.kind === 'blank') return <View style={{ height: space.md * scale }} />;
     if (line.kind === 'section') {
@@ -158,8 +168,15 @@ export function ChordSheet({
       const pad = 0.75 * size.small;
       const pill = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: space.xs, alignSelf: 'flex-start' as const, borderWidth: 1.5, borderColor: c.accent, borderRadius: radius.pill, paddingHorizontal: pad - 1.5, paddingVertical: 2.5 * scale, marginTop: space.sm };
       const heading = <Text style={{ color: c.accent, fontSize: (size.small - 1) * scale, fontWeight: weight.bold }}>{line.name}</Text>;
-      if (!section || !follow) return <View style={pill}>{heading}</View>;
-      return (
+      const repeat = repeats.has(i) ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 * scale, marginTop: space.sm }}>
+          <Icon name="repeat" size={11 * scale} color={c.inkSoft} fallback="↻" />
+          <Text style={{ color: c.inkSoft, fontSize: size.tiny * scale, fontWeight: weight.semibold }}>Repeat</Text>
+        </View>
+      ) : null;
+      const withRepeat = (pillView: React.ReactNode) => (repeat ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>{pillView}{repeat}</View> : pillView);
+      if (!section || !follow) return withRepeat(<View style={pill}>{heading}</View>);
+      return withRepeat(
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Play from ${section.name}`}
@@ -187,24 +204,24 @@ export function ChordSheet({
           <View key={n}>
             {hasChords ? (
               <Text
-                {...(onChord && p.chord ? { ...(onLine ? {} : { accessibilityRole: 'button' as const, accessibilityHint: 'Shows how to play this chord' }), onPress: () => onChord(p.chord!, i), suppressHighlighting: true } : {})}
+                {...(onChord && p.chord && !copy ? { ...(onLine ? {} : { accessibilityRole: 'button' as const, accessibilityHint: 'Shows how to play this chord' }), onPress: () => onChord(p.chord!, i), suppressHighlighting: true } : {})}
                 style={{ color: c.chord, fontSize: chordSize, fontWeight: weight.bold, minHeight: chordSize * 1.4, paddingRight: p.chord ? space.xs : 0 }}
               >
                 {p.chord ? chordText(p.chord) : ' '}
               </Text>
             ) : null}
-            <Text style={{ color: c.ink, fontSize: wordSize, lineHeight: wordSize * 1.4 }}>{p.text.replace(/ /g, '\u00A0')}</Text>
+            <Text style={{ color: copy ? c.inkSoft : c.ink, fontSize: wordSize, lineHeight: wordSize * 1.4 }}>{p.text.replace(/ /g, '\u00A0')}</Text>
           </View>
         ))}
       </View>
     );
     const count = syllables ? lineSyllables(raw) : 0;
     const marks = stresses ? lineStresses(raw) : [];
-    const note = lineNote?.(raw, i) ?? null;
+    const note = copy ? null : lineNote?.(raw, i) ?? null;
     const row = (
       <View style={{ gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
-          {letters ? schemeMark(letters[i], i) : null}
+          {letters ? schemeMark(letters[i], i, copy) : null}
           {words}
           {note ? <Text style={{ color: c.accent, fontSize: size.small, lineHeight: wordSize * 1.4 }}>{note}</Text> : null}
           {syllables && count > 0 ? (
@@ -214,7 +231,7 @@ export function ChordSheet({
         {marks.length > 0 ? <StressDots stresses={marks} dot={7} /> : null}
       </View>
     );
-    if (!onLine) return row;
+    if (!onLine || copy) return row;
     const actions = lineActions(onChord ? pieces.flatMap((p) => (p.chord ? [p.chord] : [])) : [], chordText, !!(onScheme && letters));
     return (
       <Pressable

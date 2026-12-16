@@ -116,7 +116,7 @@ export function WorkOnSheet({ open, onClose, song, change }: { open: boolean; on
           <View style={{ flex: 1 }}>
             <BigTitle>To work on</BigTitle>
           </View>
-          <HeaderButton icon="xmark" label="Done" onPress={onClose} fallback="×" />
+          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
         </View>
         <WorkOnList song={song} change={change} heading={false} autoFocus />
       </ScrollView>
