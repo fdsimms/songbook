@@ -5,9 +5,11 @@ import { lineIsOn } from '../../core/lines';
 import { PAD_EFFECT_NAME, PAD_PAIRS, amountOf, padBase, padNeeds, padValue, thinned, withAmount, writeSpan } from '../../core/padLines';
 import type { editTrack } from '../../core/song';
 import type { LinePoint, Track } from '../../core/types';
+import { PanelSheet } from '../FloatingPanel';
 import { Body, Button, Segmented } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { radius, size, space, useColors, useRoomy } from '../theme';
 import { Fold, SubLabel } from './EffectParts';
+import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { useScrollHold } from './ScrollHold';
 
 type Edit = (changes: Parameters<typeof editTrack>[2]) => void;
@@ -41,12 +43,40 @@ interface Touch {
  * heard, seen in Change over the song and undone like any other edit.
  */
 export function PerformFold({ track, playing, position, edit, disabled }: { track: Track; playing: boolean; position: number; edit: Edit; disabled: boolean }) {
+  const roomy = useRoomy();
   const [open, setOpen] = useState(false);
+  const [floating, setFloating] = useState(false);
   const [pairId, setPairId] = useState(PAD_PAIRS[0].id);
   const pair = PAD_PAIRS.find((p) => p.id === pairId) ?? PAD_PAIRS[0];
+  const pad = <PerformPad track={track} playing={playing} position={position} edit={edit} disabled={disabled} pairId={pairId} onPair={setPairId} />;
+  // A roomy window plays the pad in a panel beside the timeline, so the lanes can be watched while it is played.
+  if (roomy) {
+    return (
+      <Fold title="Perform" summary={pair.name} open={open} onOpen={setOpen}>
+        <Button title={floating ? 'Close pad' : 'Open pad'} kind="secondary" onPress={() => setFloating(!floating)} />
+        <PanelSheet
+          id="performPad"
+          open={floating}
+          onClose={() => setFloating(false)}
+          size={{ width: 360, height: 560 }}
+          header={
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+              <View style={{ flex: 1, gap: space.xs }}>
+                <BigTitle>Perform</BigTitle>
+                <Body soft>{track.name}</Body>
+              </View>
+              <HeaderButton icon="checkmark" label="Done" onPress={() => setFloating(false)} fallback="✓" />
+            </View>
+          }
+        >
+          {pad}
+        </PanelSheet>
+      </Fold>
+    );
+  }
   return (
     <Fold title="Perform" summary={pair.name} open={open} onOpen={setOpen}>
-      <PerformPad track={track} playing={playing} position={position} edit={edit} disabled={disabled} pairId={pairId} onPair={setPairId} />
+      {pad}
     </Fold>
   );
 }

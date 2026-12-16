@@ -208,7 +208,7 @@ Pure TypeScript, tested.
   - Practice for speed and key
   - LayerMeters
   - MarkPad (the wide Mark this moment pad above the transport while recording)
-  - PerformPad (the XY pad in a track panel that sets two effects at once and writes their lines)
+  - PerformPad (the XY pad in a track panel that sets two effects at once and writes their lines; in a roomy window it opens in a floating panel)
   - TakeLanes (comping)
   - SuggestComp (Suggest a comp under a track's takes)
   - DrumBeats (with DrumBars and BeatboxPanel)
