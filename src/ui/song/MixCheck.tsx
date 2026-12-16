@@ -44,12 +44,26 @@ export function MixCheckPanel({
   const state = useMixCheck(song.id);
   const start = () => storage && void startMixCheck(song, storage, settings);
   const checking = state.kind === 'checking';
+  const changed = state.kind === 'done' && state.key !== mixCheckKey(song);
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
       <PanelHeader kind="Check the mix" onClose={onDone} />
       {state.kind === 'idle' ? (
         <Body soft>Plays each track and the whole mix through once without sound, then goes through six checks.</Body>
       ) : null}
+      {checking ? null : disabled ? (
+        <Body soft style={{ fontSize: size.small }}>Stop playback to check the mix.</Body>
+      ) : (
+        <View style={{ flexDirection: 'row' }}>
+          <Button
+            title={state.kind === 'idle' ? 'Check the mix' : 'Check again'}
+            kind={state.kind === 'idle' || changed ? 'primary' : 'secondary'}
+            small
+            disabled={!storage}
+            onPress={start}
+          />
+        </View>
+      )}
       {checking ? (
         <View style={{ gap: space.sm }}>
           <Body soft>{state.step}</Body>
@@ -62,26 +76,14 @@ export function MixCheckPanel({
         </View>
       ) : null}
       {state.kind === 'failed' ? <Body soft>{state.reason}</Body> : null}
-      {state.kind === 'done' ? <Results song={song} state={state} onFix={onFix} disabled={disabled} /> : null}
-      {checking ? null : (
-        <View style={{ flexDirection: 'row' }}>
-          <Button
-            title={state.kind === 'idle' ? 'Check the mix' : 'Check again'}
-            kind={state.kind === 'idle' ? 'primary' : 'secondary'}
-            small
-            disabled={disabled || !storage}
-            onPress={start}
-          />
-        </View>
-      )}
-      {disabled && !checking ? <Body soft style={{ fontSize: size.small }}>Stop playback to check the mix.</Body> : null}
+      {state.kind === 'done' ? <Results state={state} onFix={onFix} canFix={!disabled && !changed} changed={changed} /> : null}
     </Card>
   );
 }
 
-function Results({ song, state, onFix, disabled }: { song: Song; state: Extract<MixCheckState, { kind: 'done' }>; onFix: (fix: MixFix) => void; disabled: boolean }) {
+/** `canFix` is false while the song plays or the mix has changed since the check: a fix is only offered when it matches the mix as it is. */
+function Results({ state, onFix, canFix, changed }: { state: Extract<MixCheckState, { kind: 'done' }>; onFix: (fix: MixFix) => void; canFix: boolean; changed: boolean }) {
   const c = useColors();
-  const changed = state.key !== mixCheckKey(song);
   const flagged = state.results.filter((r) => r.flagged).length;
   return (
     <View style={{ gap: space.md }}>
@@ -92,14 +94,14 @@ function Results({ song, state, onFix, disabled }: { song: Song; state: Extract<
       </View>
       <View>
         {state.results.map((r, i) => (
-          <Row key={r.kind} result={r} first={i === 0} onFix={onFix} disabled={disabled || changed} />
+          <Row key={r.kind} result={r} first={i === 0} onFix={onFix} canFix={canFix} />
         ))}
       </View>
     </View>
   );
 }
 
-function Row({ result, first, onFix, disabled }: { result: MixCheckResult; first: boolean; onFix: (fix: MixFix) => void; disabled: boolean }) {
+function Row({ result, first, onFix, canFix }: { result: MixCheckResult; first: boolean; onFix: (fix: MixFix) => void; canFix: boolean }) {
   const c = useColors();
   const note = useTermHelp(checkTerm(result.kind));
   return (
@@ -125,24 +127,24 @@ function Row({ result, first, onFix, disabled }: { result: MixCheckResult; first
         </View>
         {note.panel}
         <Body soft style={{ fontSize: size.small }}>{result.text}</Body>
-        {result.fix && result.items ? (
+        {canFix && result.fix && result.items ? (
           <View style={{ flexDirection: 'row', marginTop: space.xs }}>
-            <Button title={result.fix.label} kind="primary" small disabled={disabled} onPress={() => onFix(result.fix!)} />
+            <Button title={result.fix.label} kind="primary" small onPress={() => onFix(result.fix!)} />
           </View>
         ) : null}
         {result.items?.map((item, i) => (
           <View key={i} style={{ gap: space.xs, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
             <Body style={{ fontSize: size.small }}>{item.text}</Body>
-            {item.fix ? (
+            {canFix && item.fix ? (
               <View style={{ flexDirection: 'row' }}>
-                <Button title={item.fix.label} small disabled={disabled} onPress={() => onFix(item.fix!)} />
+                <Button title={item.fix.label} small onPress={() => onFix(item.fix!)} />
               </View>
             ) : null}
           </View>
         ))}
-        {result.fix && !result.items ? (
+        {canFix && result.fix && !result.items ? (
           <View style={{ flexDirection: 'row', marginTop: space.xs }}>
-            <Button title={result.fix.label} small disabled={disabled} onPress={() => onFix(result.fix!)} />
+            <Button title={result.fix.label} small onPress={() => onFix(result.fix!)} />
           </View>
         ) : null}
       </View>

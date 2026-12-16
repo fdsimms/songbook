@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { artworkAt } from '../../core/original';
@@ -49,6 +50,7 @@ export function useFindStreamReference(change: Change) {
 /** Comparing with a reference on Apple Music: the switch between the two, and where they line up. */
 export function StreamReferencePanel({ reference, change, transport, disabled, onDone }: { reference: StreamReference; change: Change; transport: Transport; disabled: boolean; onDone: () => void }) {
   const c = useColors();
+  const router = useRouter();
   const { settings } = useApp();
   const { stream } = transport;
   const { find, sheet } = useFindStreamReference(change);
@@ -89,7 +91,14 @@ export function StreamReferencePanel({ reference, change, transport, disabled, o
           {stream.playing ? <Button title="Pause the reference" icon="pause.fill" kind="secondary" onPress={stream.pause} /> : null}
         </>
       ) : (
-        <Body soft>{stream.available ? 'Turn on Apple Music in Settings to play this.' : 'Playing from Apple Music works in the iPhone and Mac app.'}</Body>
+        <>
+          <Body soft>{stream.available ? 'Turn on Apple Music in Settings to play this.' : 'Playing from Apple Music works in the iPhone and Mac app.'}</Body>
+          {stream.available ? (
+            <View style={{ flexDirection: 'row' }}>
+              <Button title="Open Settings" onPress={() => router.push({ pathname: '/settings', params: { at: 'Apple Music' } })} />
+            </View>
+          ) : null}
+        </>
       )}
       <View style={{ gap: space.sm }}>
         <Label>Line them up</Label>

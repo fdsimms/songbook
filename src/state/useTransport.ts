@@ -13,6 +13,7 @@ import { chosenPass, loopClicks, loopLength, loopTime, passName, splitPasses, wi
 import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
 import { carriesOn, placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
 import { startGate } from '../core/starting';
+import { heardPosition, outputLag } from '../core/heard';
 import { groupsOf } from '../core/timeSignature';
 import { cleanActive } from '../core/clean';
 import { heardRaw } from '../core/hearRaw';
@@ -197,6 +198,17 @@ export function useTransport(args: {
   const setPosition = useCallback((t: number) => {
     positionNow.current = t;
     setPositionState(t);
+  }, []);
+  // How far what's heard trails the engine while playing, and where that playing started (src/core/heard.ts).
+  // Read as playback starts: a change of output stops the engine, and the old output's lag is the one that applied.
+  const lag = useRef({ seconds: 0, from: 0 });
+  const listenFrom = useCallback((from: number) => {
+    lag.current = { seconds: engine ? outputLag(engine.route(), latest.current.settings) : 0, from };
+  }, [engine]);
+  const heardNow = useCallback((p: number) => {
+    const what = playing.current;
+    if (target.current || (what?.kind !== 'song' && what?.kind !== 'take')) return p;
+    return heardPosition(p, lag.current.from, lag.current.seconds, playbackSpeed(latest.current.practice, what.kind).rate);
   }, []);
   const [saving, setSaving] = useState(false);
   const [level, setLevel] = useState(0);
@@ -520,7 +532,7 @@ export function useTransport(args: {
         const one = playingOne.current;
         const atEnd = ended.current;
         const ran = !!(t || playing.current);
-        const p = engine.position();
+        const p = atEnd ? engine.position() : heardNow(engine.position());
         const marked = pendingMarks.current;
         pendingMarks.current = [];
         target.current = null;
@@ -566,7 +578,7 @@ export function useTransport(args: {
     });
     stopOp.current = op;
     return op;
-  }, [engine, owner, settle, setPosition]);
+  }, [engine, heardNow, owner, settle, setPosition]);
 
   /**
    * Stop, as the screen asks for it. A Play or Record still starting (waiting on a file from iCloud,
@@ -617,6 +629,7 @@ export function useTransport(args: {
           const at = s && (await seekSong(engine, owner, { song: heard(s), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, from));
           if (gone()) return;
           if (at != null && playing.current === now) {
+            listenFrom(at);
             setPosition(at);
             updateNowPlaying(owner, { at }, true);
             return;
@@ -634,6 +647,7 @@ export function useTransport(args: {
         playing.current = what;
         const at = await startSong(engine, owner, { song: heard(s), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, from ?? positionNow.current, what.loop, resume, countIn ? set.countInBars : 0);
         if (gone()) return void (await halt());
+        listenFrom(at);
         setPosition(at);
         if (what.loop) {
           setLooping(what.loop);
@@ -646,7 +660,7 @@ export function useTransport(args: {
         setMessage(failureText("Couldn't play the song.", e));
       }
     }),
-    [begin, engine, halt, owner, setPosition],
+    [begin, engine, halt, listenFrom, owner, setPosition],
   );
 
   // The latest place the playhead was moved to while an earlier move was still going (see `playSong`).
@@ -686,6 +700,7 @@ export function useTransport(args: {
           const at = await seekOne(engine, owner, { song: latest.current.song, storage: st }, what, from);
           if (gone()) return;
           if (at != null && playing.current === now) {
+            listenFrom(at);
             setTakePosition(at);
             updateNowPlaying(owner, { at }, true);
             return;
@@ -699,6 +714,7 @@ export function useTransport(args: {
         playingOne.current = what;
         const at = await startOne(engine, owner, { song: latest.current.song, storage: st, practice: pr }, what, from);
         if (gone()) return void (await halt());
+        listenFrom(at);
         setPlayingTakeId(what.id);
         setTakePosition(at);
         setMode('playing');
@@ -709,7 +725,7 @@ export function useTransport(args: {
         setMessage(failureText(`Couldn't play ${what.name}.`, e));
       }
     }),
-    [begin, engine, halt, owner],
+    [begin, engine, halt, listenFrom, owner],
   );
 
   const playTake = useCallback((take: Take, from = 0) => playOne({ ...take, label: take.name }, from), [playOne]);
@@ -897,7 +913,7 @@ export function useTransport(args: {
     }
     if (latest.current.mode === 'playing' && what?.kind === 'take') {
       const now = new Date();
-      const at = engine.position();
+      const at = heardNow(engine.position());
       latest.current.change((s) => addMark(s, what.takeId, newMark(at, now), now), { now: true });
     }
   }, [engine]);
@@ -910,7 +926,7 @@ export function useTransport(args: {
       const what = playing.current;
       const loop = what?.kind === 'song' ? what.loop : null;
       if (loop) {
-        const at = loopTime(p, loop);
+        const at = loopTime(heardNow(p), loop);
         setPosition(at.time);
         setPass(at.pass);
         // The engine was handed `loopPasses` passes; stop once they've all played.
@@ -922,10 +938,10 @@ export function useTransport(args: {
       }
       // While a take records on its own this is the take's clock (the Takes tab shows it, and the lyrics
       // follow it); the stop puts the song's playhead back where it was.
-      if (mode === 'recording' || what?.kind === 'song') setPosition(p);
+      if (mode === 'recording' || what?.kind === 'song') setPosition(mode === 'recording' ? p : heardNow(p));
       const t = target.current;
       if (mode === 'recording' && t?.kind === 'punch' && p > t.range.end + PUNCH_TAIL) void halt();
-      if (what?.kind === 'take') setTakePosition(p);
+      if (what?.kind === 'take') setTakePosition(heardNow(p));
       const { song: s } = latest.current;
       if (mode === 'playing' && what && (what.kind !== 'song' || s) && playbackOver(what, p, s ? songLength(s) : 0)) {
         ended.current = true;
@@ -1042,7 +1058,7 @@ export function useTransport(args: {
       // the engine stopped (as the lock screen's pause and play would, with the loop kept).
       const what = playing.current;
       if (engine && what && carriesOn(latest.current.mode, what) && playsOnAfter(e)) {
-        const at = placeOf(what, engine.position());
+        const at = placeOf(what, heardNow(engine.position()));
         if (what.kind === 'take' && playingOne.current) void api.current.playOne(playingOne.current, at);
         else if (what.kind === 'song') void api.current.playSong(at, what.loop);
         return;
@@ -1075,7 +1091,7 @@ export function useTransport(args: {
       const what = playing.current;
       if (!engine || latest.current.mode !== 'playing' || !what || what.kind === 'click') return;
       const one = playingOne.current;
-      const at = placeOf(what, engine.position());
+      const at = placeOf(what, heardNow(engine.position()));
       pausing.current = true;
       try {
         await api.current.stop();
@@ -1164,6 +1180,7 @@ export function useTransport(args: {
     }
     playing.current = h.what;
     playingOne.current = h.one;
+    listenFrom(h.what.kind === 'song' && h.what.loop ? h.what.loop.start : 0);
     if (h.what.kind === 'take') {
       setPlayingTakeId(h.what.takeId);
       setTakePosition(h.at);

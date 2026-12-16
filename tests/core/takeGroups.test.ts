@@ -4,6 +4,7 @@ import {
   groupNote,
   groupTakes,
   isGroupOpen,
+  latestTakeId,
   LOOSE_GROUP,
   parseTakeGroups,
   RECENT_SHOWN,
@@ -232,5 +233,19 @@ describe('playTakeOnTrack', () => {
     expect(next.tracks[0].clips.map((c) => c.takeId)).toEqual(['p3']);
     expect(takesOnTrack(next, next.tracks[0]).map((x) => x.take.id)).toEqual(['p3', 'p2', 'p1']);
     expect(next.tracks[0].lanes).toBeUndefined();
+  });
+});
+
+describe('latestTakeId', () => {
+  it('is the take recorded last, whatever its place in the list', () => {
+    const takes = [take('a', { recordedAt: '2026-12-15T18:03:00Z' }), take('b', { recordedAt: '2026-12-15T18:01:00Z' }), take('c', { recordedAt: '2026-12-15T18:02:00Z' })];
+    expect(latestTakeId(takes)).toBe('a');
+  });
+  it('is none with fewer than two takes, since nothing is older', () => {
+    expect(latestTakeId([])).toBeNull();
+    expect(latestTakeId([take('a')])).toBeNull();
+  });
+  it('takes the later one in the list when two were recorded at the same moment', () => {
+    expect(latestTakeId([take('a'), take('b')])).toBe('b');
   });
 });
