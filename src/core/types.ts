@@ -511,6 +511,11 @@ export interface LineAlternates {
   id: string;
   line: string;
   options: string[];
+  /**
+   * Where `line` sits among all the versions as they're listed (0 or absent: first), so choosing another
+   * version moves the filled radio and leaves the rows where they are.
+   */
+  at?: number;
 }
 
 /**

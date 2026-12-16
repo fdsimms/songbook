@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addAlternate, alternatesFor, chooseAlternate, editAlternate, endWith, hasEndingVersion, moveAlternates, orphanAlternates, removeAlternate, rhymeTarget, toggleEndingVersion, withAlternateLines } from '../../src/core/alternates';
+import { addAlternate, alternatesFor, chooseAlternate, editAlternate, endWith, hasEndingVersion, moveAlternates, orphanAlternates, removeAlternate, rhymeTarget, toggleEndingVersion, versionRows, withAlternateLines } from '../../src/core/alternates';
 import { mergeSong } from '../../src/core/merge';
 import { editSong, newSong, parseSong, serializeSong } from '../../src/core/song';
 
@@ -26,6 +26,29 @@ describe('other versions of a line', () => {
     expect(s.lyrics.split('\n')[1]).toBe('[G]Keep the kitchen light on');
     expect(alternatesFor(s, '[G]Keep the kitchen light on')?.options).toEqual(['[G]Leave the porch light on']);
     expect(chooseAlternate(s, 2, 0, NOW)).toBe(s);
+  });
+
+  it('lists the versions in the same order whichever one is in the lyrics', () => {
+    const line = 'Golden amber river';
+    let s = editSong(newSong('A', NOW), { lyrics: line }, NOW);
+    for (const v of ['Golden amber shimmer', 'Golden amber glow']) s = addAlternate(s, line, v, NOW);
+    const order = (x: typeof s) => versionRows(alternatesFor(x, x.lyrics)!).map((r) => r.text);
+    expect(order(s)).toEqual([line, 'Golden amber shimmer', 'Golden amber glow']);
+    s = chooseAlternate(s, 0, 1, NOW);
+    expect(s.lyrics).toBe('Golden amber glow');
+    expect(order(s)).toEqual([line, 'Golden amber shimmer', 'Golden amber glow']);
+    s = chooseAlternate(s, 0, 0, NOW);
+    expect(s.lyrics).toBe(line);
+    expect(order(s)).toEqual([line, 'Golden amber shimmer', 'Golden amber glow']);
+    s = chooseAlternate(s, 0, 0, NOW);
+    expect(s.lyrics).toBe('Golden amber shimmer');
+    expect(order(s)).toEqual([line, 'Golden amber shimmer', 'Golden amber glow']);
+    // Removing a version above the line keeps the line in its row; a new one goes last.
+    s = removeAlternate(s, alternatesFor(s, s.lyrics)!.id, 0, NOW);
+    expect(order(s)).toEqual(['Golden amber shimmer', 'Golden amber glow']);
+    s = addAlternate(s, s.lyrics, 'Golden amber stream', NOW);
+    expect(order(s)).toEqual(['Golden amber shimmer', 'Golden amber glow', 'Golden amber stream']);
+    expect(parseSong(serializeSong(s))).toEqual(s);
   });
 
   it('retitles a song named from its first line when that line is swapped', () => {
