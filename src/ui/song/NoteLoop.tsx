@@ -32,8 +32,13 @@ export function useNoteLoop({ open, playback, wanted, alone, tuning }: { open: b
   const running = playback.looping?.section.id === NOTE_LOOP_ID ? playback.looping : null;
   const looping = running !== null;
 
+  // Every track mounts its own closed editor, and they all share NOTE_LOOP_ID: a closed one that never
+  // opened must not stop a loop another editor started.
+  const wasOpen = useRef(false);
   useEffect(() => {
     if (!running) return;
+    if (!open && !wasOpen.current) return;
+    wasOpen.current = open;
     if (!open || !wanted) {
       trace(`editor stops the loop: open=${open} wanted=${!!wanted}`);
       return now.current.stop();
