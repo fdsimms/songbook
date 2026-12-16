@@ -1,11 +1,13 @@
 import { capoOf, letteredSections, parseLine } from './chords';
+import { sheetLines } from './repeats';
 import { isStandardTuning, tuningLabel } from './tuning';
 import type { Song } from './types';
 
 /**
  * A song's chord sheet as a printable page (HTML for the system's print dialog, which also saves a
  * PDF): the title, the key, capo and tempo each on a line of their own, then the lyrics with each
- * chord over the word it falls on. A section isn't split across two pages when it can be helped.
+ * chord over the word it falls on. A section isn't split across two pages when it can be helped. A repeated
+ * section (a bare "[Chorus]", src/core/repeats.ts) is printed out in full.
  */
 
 function escape(text: string): string {
@@ -40,7 +42,7 @@ export function chordSheetHtml(song: Pick<Song, 'title' | 'key' | 'bpm' | 'capo'
 
   const blocks: string[][] = [[]];
   const lettered = letteredSections(song.lyrics);
-  for (const raw of song.lyrics.split('\n')) {
+  for (const { raw } of sheetLines(song.lyrics)) {
     const line = parseLine(raw, lettered);
     if (line.kind === 'section') {
       blocks.push([`<h2>${escape(line.name)}</h2>`]);

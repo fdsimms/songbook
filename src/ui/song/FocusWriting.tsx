@@ -147,7 +147,7 @@ export function FocusWriting({
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingVertical: space.sm }}>
           <Chip title="Spotlight" icon="scope" fallback="◎" on={spotlight} onPress={() => onSpotlight(!spotlight)} />
-          <HeaderButton icon="xmark" label="Done" onPress={onClose} fallback="×" />
+          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
         </View>
         <LyricsFont>
           <View style={{ flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center', overflow: 'hidden' }}>

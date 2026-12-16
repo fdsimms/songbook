@@ -1,17 +1,19 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type TextInputProps, type TextStyle } from 'react-native';
 import { focusSpans } from '../../core/focus';
+import { repeatHint, repeatsIn } from '../../core/repeats';
 import { endOf, pieces, startOf, type Range } from '../../core/textEdit';
 import { useTextEditing } from '../../state/textEditing';
 import { TapToFocusInput } from '../kit';
-import { radius, selectionWash, useColors } from '../theme';
+import { radius, selectionWash, size, space, useColors } from '../theme';
 
 /** Around a heading's name in the copy, so its pill has room. Non-breaking, so the name stays on one line with them. */
 const PAD = '  ';
 const PILL_LINE = new RegExp(`^${PAD}.*${PAD}\\n?$`);
 const PILL_INSET = 2;
 
-type Pill = { x: number; y: number; width: number; height: number };
+/** A heading's pill where it's drawn, and `line`, the line of the lyrics it's on. */
+type Pill = { x: number; y: number; width: number; height: number; line: number };
 
 /**
  * The lyrics drawn over their own input, with each section heading ("[Verse]") as a pill holding just its name.
@@ -19,6 +21,7 @@ type Pill = { x: number; y: number; width: number; height: number };
  * two wrap alike (the way Focus writing's Spotlight does). The heading the caret is on is left as written, brackets
  * and all, so it can be edited; `caret` null (the input isn't focused) makes every heading a pill. The file still
  * holds plain "[Verse]". `dim` fades every line but the caret's (Spotlight). `scrollY` is the input's own scroll.
+ * A heading that repeats a section (src/core/repeats.ts) says so beside its pill ("Repeats the Chorus above").
  * `marks` are the selections the input doesn't show (⌘D's other matches, src/state/textEditing.ts), drawn here: a line
  * with one is shown as written and not faded, like the caret's.
  */
@@ -43,10 +46,24 @@ export function LyricsTokens({
 }) {
   const c = useColors();
   const [pills, setPills] = useState<Pill[]>([]);
+  const spans = focusSpans(lyrics, caret);
+  const repeats = repeatsIn(lyrics);
   return (
     <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
       <View style={{ paddingLeft: pad.left, paddingRight: pad.right, paddingTop: pad.top, transform: [{ translateY: -scrollY }] }}>
         <View>
+          {pills.map((p, i) => {
+            const repeat = repeats.get(p.line);
+            return repeat ? (
+              <Text
+                key={`hint${i}`}
+                numberOfLines={1}
+                style={{ position: 'absolute', left: p.x + p.width + space.sm, top: p.y, right: 0, height: p.height, lineHeight: p.height, color: c.inkFaint, fontSize: size.small }}
+              >
+                {repeatHint(repeat)}
+              </Text>
+            ) : null;
+          })}
           {pills.map((p, i) => (
             <View
               key={i}
@@ -63,14 +80,20 @@ export function LyricsTokens({
           ))}
           <Text
             onTextLayout={(e) => {
-              const next = e.nativeEvent.lines.filter((l) => PILL_LINE.test(l.text)).map(({ x, y, width, height }) => ({ x, y, width, height }));
-              setPills((was) => (was.length === next.length && was.every((p, i) => p.x === next[i].x && p.y === next[i].y && p.width === next[i].width && p.height === next[i].height) ? was : next));
+              // A drawn line ending in a line break ends a line of the lyrics, so counting them says which line a pill is on.
+              let line = 0;
+              const next: Pill[] = [];
+              for (const l of e.nativeEvent.lines) {
+                if (PILL_LINE.test(l.text)) next.push({ x: l.x, y: l.y, width: l.width, height: l.height, line });
+                if (l.text.endsWith('\n')) line++;
+              }
+              setPills((was) => (was.length === next.length && was.every((p, i) => p.x === next[i].x && p.y === next[i].y && p.width === next[i].width && p.height === next[i].height && p.line === next[i].line) ? was : next));
             }}
             style={[text, { color: c.ink }]}
           >
             {(() => {
               let offset = 0;
-              return focusSpans(lyrics, caret).map((s, i) => {
+              return spans.map((s, i) => {
                 const from = offset;
                 offset += s.text.length;
                 // The line break belongs to the next line for a caret, so one at the start of a line is drawn there.

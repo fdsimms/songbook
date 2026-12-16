@@ -78,6 +78,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - what plays on after its song screen is closed and what the lock screen shows (nowPlaying.ts)
 - whether playing goes on when the output changes to an AirPlay speaker or headphones (output.ts)
 - lyrics following playback (follow.ts)
+- a section heading on its own repeating the section of that name (repeats.ts)
 - each line's letter in the rhyme scheme (rhymeScheme.ts)
 - speed and key (speed.ts)
 - the tuner (tuner.ts)

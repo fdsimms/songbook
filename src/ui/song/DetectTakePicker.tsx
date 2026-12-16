@@ -87,7 +87,7 @@ function TakeSheet({ open, onClose, takes, value, onPick }: { open: boolean; onC
           <View style={{ flex: 1 }}>
             <BigTitle>Choose a take</BigTitle>
           </View>
-          <HeaderButton icon="xmark" label="Done" onPress={onClose} fallback="×" />
+          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
         </View>
         <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, overflow: 'hidden' }}>
           {takes.map((t, i) => (
