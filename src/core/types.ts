@@ -814,6 +814,8 @@ export interface Settings {
   shakeToUndo: boolean;
   /** The first-run walkthrough has been shown on this device (src/core/walkthrough.ts). Settings opens it again without changing this. */
   walkthroughSeen: boolean;
+  /** The hint above the mixer's strips, about dragging a track's name onto the song reverb or song echo, has been dismissed or followed (src/ui/song/SendDrag.tsx). */
+  sendDragHintSeen: boolean;
   /** Spotlight's latest searches, newest first, offered while its field is empty (src/core/spotlight.ts `rememberSearch`). */
   recentSearches: string[];
   /** Effects opened from Spotlight, newest first, the picked track's offered while its field is empty (src/core/effectSearch.ts `rememberControl`). */

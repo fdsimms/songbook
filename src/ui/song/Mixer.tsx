@@ -1,7 +1,7 @@
-import React, { useContext, useEffect, useMemo, useState } from 'react';
+import React, { useContext, useMemo, useState } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import type { EffectStep } from '../../core/effectOrder';
-import { lineIsOn, panLabel, sendLabel } from '../../core/lines';
+import { lineIsOn, panLabel } from '../../core/lines';
 import { meterFill } from '../../core/meters';
 import { mixVersionsSummary } from '../../core/mixVersions';
 import { mixerStrips, type ReturnStrip, type TrackStrip, type WholeMixStrip } from '../../core/mixer';
@@ -9,9 +9,10 @@ import { compareSummary, type Comparing } from '../../core/reference';
 import { rawSummary } from '../../core/hearRaw';
 import { editSong, editTrack } from '../../core/song';
 import { echoSendOf, songEchoLevelOf, songEchoOf, songEchoWithLevel } from '../../core/songEcho';
+import { dropLabel, sendDropOf, type SendBus } from '../../core/sendDrop';
 import { sendOf, songReverbLevelOf, songReverbOf, songReverbWithLevel } from '../../core/songReverb';
 import type { Song } from '../../core/types';
-import { panFromTypedPercent, sendFromTypedPercent, typedDbOfVolume, volumeFromTypedDb } from '../../core/typedValue';
+import { panFromTypedPercent, typedDbOfVolume, volumeFromTypedDb } from '../../core/typedValue';
 import { returnFaderOf, returnOfFader, volumeLabel } from '../../core/volume';
 import { useMixMeter } from '../../state/meters';
 import { useMixCheck } from '../../state/mixCheck';
@@ -23,7 +24,9 @@ import { typedReturnDb } from './ReturnVolume';
 import { radius, size, space, tabular, trackColors, useColors, useRoomy, weight } from '../theme';
 import { LaneToggle } from './LaneToggle';
 import { mixCheckSummary } from './MixCheck';
-import { SendSlider } from './SendSlider';
+import { DropOutline, LiftName, SendDragHint, useSendDrag, useSendDragHint, type LiftAction, type SendDrag } from './SendDrag';
+import { SendBar } from './SendBar';
+import { SentFrom } from './SentFrom';
 import { LevelFader, TrackFader, TrackPan } from './TrackFader';
 
 /**
@@ -110,6 +113,9 @@ export function Mixer({
   const isOpen = (kind: string) => selected?.kind === kind;
   const lit = (kind: string) => (kind === 'raw' ? raw : isOpen(kind));
   const busesOn = { reverb: songReverbOf(song).on, echo: songEchoOf(song).on };
+  // A track's name lifts and drags onto the song reverb or song echo (SendDrag.tsx).
+  const hint = useSendDragHint(strips.some((s) => s.kind === 'track' && !s.track.reference));
+  const sendDrag = useSendDrag({ song, change, kinds: strips.map((s) => s.kind), width, onSent: hint.dismiss });
   const wholeButtons = (
     [
       { kind: 'compare', title: 'Compare', icon: 'arrow.left.arrow.right', fallback: '⇄', detail: compareSummary(song, comparing) },
@@ -153,18 +159,22 @@ export function Mixer({
   return (
     <View style={{ gap: space.sm }}>
       <View style={{ flexDirection: 'row', gap: space.xs + 2, paddingHorizontal: space.lg }}>{wholeButtons}</View>
+      {hint.show ? <SendDragHint onDismiss={hint.dismiss} /> : null}
       <ScrollHoldContext.Provider value={holds}>
-        <HeldScrollView flag={held} horizontal showsHorizontalScrollIndicator onLayout={(e) => setRowW(e.nativeEvent.layout.width)} style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
+        <View ref={sendDrag.frameRef} collapsable={false}>
+        <HeldScrollView ref={sendDrag.scrollRef} onScroll={sendDrag.onScroll} scrollEventThrottle={16} flag={held} horizontal showsHorizontalScrollIndicator onLayout={(e) => setRowW(e.nativeEvent.layout.width)} style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
           {strips.map((strip) =>
             strip.kind === 'track' ? (
-              <TrackColumn key={strip.track.id} strip={strip} change={change} selected={selected} onOpen={onOpen} width={width} fxH={fxH} faderH={faderH} chips={chips} busesOn={busesOn} />
+              <TrackColumn key={strip.track.id} strip={strip} change={change} selected={selected} onOpen={onOpen} width={width} fxH={fxH} faderH={faderH} chips={chips} busesOn={busesOn} sendDrag={sendDrag} />
             ) : strip.kind === 'wholeMix' ? (
               <WholeMixColumn key="wholeMix" strip={strip} selected={isOpen('wholeMix')} onOpen={() => onOpen({ kind: 'wholeMix' })} width={width} fxH={fxH} faderH={faderH} mono={mono} onMono={onMono} />
             ) : (
-              <ReturnColumn key={strip.kind} strip={strip} song={song} change={change} selected={isOpen(strip.kind)} onOpen={() => onOpen({ kind: strip.kind })} width={width} fxH={fxH} faderH={faderH} />
+              <ReturnColumn key={strip.kind} strip={strip} song={song} change={change} selected={isOpen(strip.kind)} onOpen={() => onOpen({ kind: strip.kind })} width={width} fxH={fxH} faderH={faderH} sendDrag={sendDrag} />
             ),
           )}
         </HeldScrollView>
+        {sendDrag.ghost}
+        </View>
       </ScrollHoldContext.Provider>
     </View>
   );
@@ -182,6 +192,7 @@ function Column({
   last,
   width,
   onName,
+  lift,
   children,
 }: {
   color: string;
@@ -194,9 +205,23 @@ function Column({
   last?: boolean;
   width: number;
   onName: () => void;
+  /** Set on a track's strip: its name lifts the track to drag onto the song reverb or song echo (SendDrag.tsx). */
+  lift?: { drag: SendDrag['api']; id: string; lifted: boolean; actions: LiftAction[] };
   children: React.ReactNode;
 }) {
   const c = useColors();
+  const nameText = (
+    <>
+      <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.tiny, lineHeight: 15, fontWeight: bold ? weight.bold : weight.semibold }}>
+        {name}
+      </Text>
+      {detail ? (
+        <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: 10, lineHeight: 12 }}>
+          {detail}
+        </Text>
+      ) : null}
+    </>
+  );
   return (
     <View
       style={{
@@ -211,22 +236,21 @@ function Column({
       }}
     >
       <View style={{ height: 4, borderRadius: 2, backgroundColor: color }} />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityState={{ selected }}
-        onPress={onName}
-        style={({ pressed }) => ({ height: NAME_H, opacity: pressed ? 0.6 : dimmed ? 0.55 : 1 })}
-      >
-        <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.tiny, lineHeight: 15, fontWeight: bold ? weight.bold : weight.semibold }}>
-          {name}
-        </Text>
-        {detail ? (
-          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: 10, lineHeight: 12 }}>
-            {detail}
-          </Text>
-        ) : null}
-      </Pressable>
+      {lift ? (
+        <LiftName drag={lift.drag} id={lift.id} label={label} selected={selected} dimmed={dimmed} lifted={lift.lifted} height={NAME_H} actions={lift.actions} onTap={onName}>
+          {nameText}
+        </LiftName>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={{ selected }}
+          onPress={onName}
+          style={({ pressed }) => ({ height: NAME_H, opacity: pressed ? 0.6 : dimmed ? 0.55 : 1 })}
+        >
+          {nameText}
+        </Pressable>
+      )}
       {children}
     </View>
   );
@@ -259,42 +283,6 @@ function EffectChip({ name, open, label, onPress }: { name: string; open: boolea
   );
 }
 
-/** A send's amount as a short bar under its name, in the track's color: a tap or a drag on the bar sets it, and so does typing in its readout. */
-function SendBar({ name, amount, color, heard, follows, onSet }: { name: string; amount: number; color: string; /** A line sets it, so it can't be set here. */ follows: boolean; onSet: (value: number) => void; /** False while the song reverb or echo it goes to is off: kept, and not heard. */ heard: boolean }) {
-  const c = useColors();
-  // What the finger has it at while it is down, so the readout follows the bar.
-  const [live, setLive] = useState(amount);
-  useEffect(() => setLive(amount), [amount]);
-  const value = follows ? 'Line' : sendLabel(live);
-  return (
-    <View style={{ opacity: heard ? 1 : 0.4 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text accessible={false} style={{ color: c.inkSoft, fontSize: 10, lineHeight: 12 }}>
-          {name}
-        </Text>
-        <TypedReadout
-          label={`${name} send`}
-          unit="%"
-          shown={value}
-          initial={String(Math.round(live * 100))}
-          disabled={follows}
-          onCommit={(p) => onSet(sendFromTypedPercent(p))}
-          textStyle={{ color: live > 0 ? c.ink : c.inkFaint, fontSize: 10, lineHeight: 12, ...tabular }}
-        />
-      </View>
-      <SendSlider
-        label={`${name} send`}
-        amount={live}
-        color={color}
-        follows={follows}
-        accessibilityValue={`${value}${heard ? '' : `, not heard while the song ${name.toLowerCase()} is off`}`}
-        onLive={setLive}
-        onDone={onSet}
-      />
-    </View>
-  );
-}
-
 function TrackColumn({
   strip,
   change,
@@ -305,6 +293,7 @@ function TrackColumn({
   faderH,
   chips,
   busesOn,
+  sendDrag,
 }: {
   strip: TrackStrip;
   change: Change;
@@ -316,6 +305,7 @@ function TrackColumn({
   chips: number;
   /** Whether the song reverb and song echo are on, so a send to one that's off reads as not heard. */
   busesOn: { reverb: boolean; echo: boolean };
+  sendDrag: SendDrag;
 }) {
   const c = useColors();
   const { track, group, effects } = strip;
@@ -326,6 +316,15 @@ function TrackColumn({
   const detail = track.reference ? 'Reference' : track.isGroup ? 'Group' : group ? `Into ${group.name}` : '';
   const reverb = sendOf(track);
   const echo = echoSendOf(track);
+  // A screen reader sends the track without dragging it: only to a strip it would send to.
+  const sendActions: LiftAction[] = track.reference
+    ? []
+    : ([
+        { bus: 'songReverb', name: 'sendReverb', label: 'Send to Song reverb' },
+        { bus: 'songEcho', name: 'sendEcho', label: 'Send to Song echo' },
+      ] as const)
+        .filter((a) => sendDropOf(track, a.bus).kind === 'send')
+        .map((a) => ({ name: a.name, label: a.label, run: () => sendDrag.api.sendTo(track.id, a.bus satisfies SendBus) }));
   return (
     <Column
       color={color}
@@ -337,6 +336,7 @@ function TrackColumn({
       dimmed={track.muted}
       width={width}
       onName={() => onOpen({ kind: 'track', id: track.id })}
+      lift={track.reference ? undefined : { drag: sendDrag.api, id: track.id, lifted: sendDrag.lifted === track.id, actions: sendActions }}
     >
       <View style={{ height: fxH, gap: 4, overflow: 'hidden' }}>
         {shown.map((e) => (
@@ -419,14 +419,16 @@ function TrackColumn({
 }
 
 /** The song reverb or song echo: what it's set to, its volume, and the tracks sending to it. */
-function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH, faderH }: { strip: ReturnStrip; song: Song; change: Change; selected: boolean; onOpen: () => void; width: number; fxH: number; faderH: number }) {
+function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH, faderH, sendDrag }: { strip: ReturnStrip; song: Song; change: Change; selected: boolean; onOpen: () => void; width: number; fxH: number; faderH: number; sendDrag: SendDrag }) {
   const c = useColors();
   const reverb = strip.kind === 'songReverb';
   const name = reverb ? 'Song reverb' : 'Song echo';
   const level = reverb ? songReverbLevelOf(song) : songEchoLevelOf(song);
   const { settings } = strip;
+  const dragged = sendDrag.lifted ? song.tracks.find((t) => t.id === sendDrag.lifted) : undefined;
+  // What dropping the lifted track here does, said on the strip while it's over it.
+  const veil = dragged ? dropLabel(sendDropOf(dragged, strip.kind)) : null;
   const setLevel = (p: number) => change((s) => editSong(s, reverb ? { songReverb: songReverbWithLevel(s, returnOfFader(p)) } : { songEcho: songEchoWithLevel(s, returnOfFader(p)) }, new Date()));
-  const shown = strip.from.slice(0, 4);
   return (
     <Column color={c.accent} name={name} detail="" label={name} selected={selected} dimmed={!strip.on} width={width} onName={onOpen}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${settings.join(', ')}`} onPress={onOpen} style={{ height: fxH, gap: 4 }}>
@@ -436,19 +438,7 @@ function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH, fader
           </Text>
         ))}
       </Pressable>
-      {/* Off, the sends are kept and not heard. */}
-      <View style={{ height: MIDDLE_H, gap: 3, opacity: strip.on ? 1 : 0.4 }}>
-        <Text style={{ color: c.inkFaint, fontSize: 10, lineHeight: 12 }}>{strip.from.length > 0 ? 'Sent from' : 'No tracks sent to it'}</Text>
-        {shown.map((f) => (
-          <View key={f.id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 2 }}>
-            <Text numberOfLines={1} style={{ flexShrink: 1, color: c.inkSoft, fontSize: 10, lineHeight: 12 }}>
-              {f.name}
-            </Text>
-            <Text style={{ color: c.inkSoft, fontSize: 10, lineHeight: 12, ...tabular }}>{f.amount === 'Follows the line' ? 'Line' : f.amount}</Text>
-          </View>
-        ))}
-        {strip.from.length > shown.length ? <Text style={{ color: c.inkFaint, fontSize: 10, lineHeight: 12 }}>and {strip.from.length - shown.length} more</Text> : null}
-      </View>
+      <SentFrom strip={strip} song={song} change={change} height={MIDDLE_H} veil={sendDrag.over === strip.kind ? veil : null} />
       <View style={{ alignItems: 'center' }}>
         <LevelFader
           label={`${name} volume`}
@@ -474,6 +464,7 @@ function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH, fader
         textStyle={{ color: c.inkSoft, fontSize: 11, lineHeight: 13, textAlign: 'center', ...tabular }}
       />
       <View style={{ height: BUTTONS_H }} />
+      <DropOutline dragging={sendDrag.lifted !== null} over={sendDrag.over === strip.kind} />
     </Column>
   );
 }

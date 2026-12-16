@@ -58,3 +58,11 @@ describe('walkthroughSeen setting', () => {
     expect(parseSettings(JSON.stringify({ countInBars: 2 })).walkthroughSeen).toBe(false);
   });
 });
+
+describe('sendDragHintSeen setting', () => {
+  it('starts false, and reads back only a true or false', () => {
+    expect(DEFAULT_SETTINGS.sendDragHintSeen).toBe(false);
+    expect(parseSettings(JSON.stringify({ sendDragHintSeen: true })).sendDragHintSeen).toBe(true);
+    expect(parseSettings(JSON.stringify({ sendDragHintSeen: 'yes' })).sendDragHintSeen).toBe(false);
+  });
+});
