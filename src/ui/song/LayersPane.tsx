@@ -1211,7 +1211,7 @@ function TrackHeader({
   const c = useColors();
   if (narrow) {
     return (
-      <View style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
+      <Pressable accessible={false} onPress={onSelect} style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
         <View style={{ width: 4, backgroundColor: color }} />
         <View style={{ flex: 1, paddingLeft: member ? space.sm : 6, paddingRight: 2, justifyContent: 'center', gap: 6 }}>
           <Pressable
@@ -1257,11 +1257,12 @@ function TrackHeader({
             )}
           </View>
         </View>
-      </View>
+      </Pressable>
     );
   }
+  // A tap anywhere on the header that isn't a control selects the track, the same as its name.
   return (
-    <View style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
+    <Pressable accessible={false} onPress={onSelect} style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
       {/* The track's color, the same as its clips'. */}
       <View style={{ width: 4, backgroundColor: color }} />
       <View style={{ flex: 1, paddingLeft: member ? space.lg : space.sm, paddingRight: space.xs, justifyContent: 'center', gap: 4 }}>
@@ -1331,7 +1332,7 @@ function TrackHeader({
       <View style={{ justifyContent: 'center', paddingRight: space.sm }}>
         <TrackFader track={track} color={color} height={ROW_H - 16} selected={selected} edit={onEdit} />
       </View>
-    </View>
+    </Pressable>
   );
 }
 
