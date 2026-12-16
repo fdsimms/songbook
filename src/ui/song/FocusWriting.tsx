@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { InputAccessoryView, KeyboardAvoidingView, Modal, Platform, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { focusSpans, writtenLines } from '../../core/focus';
+import { writtenLines } from '../../core/focus';
 import { LyricsFont } from '../AppFont';
 import { Chip } from '../kit';
+import { LyricsTokens } from './SectionTokens';
 import { HeaderButton } from '../ScreenHeader';
 import { lyricSize, size, space, useColors } from '../theme';
 
@@ -15,9 +16,9 @@ const FONT = lyricSize + 2;
  * section bar over the keyboard and the line being written's syllable count (opened from the Focus chip in Edit,
  * src/ui/song/LyricsPane.tsx, which keeps the lyrics, the caret and the bar).
  *
- * With Spotlight on, the input draws its own text transparent over a copy of the lyrics in which every line but
- * the caret's is faded (`focusSpans`). The copy has the input's font, size and padding so the two wrap alike, and
- * it moves with the input's own scrolling.
+ * The input draws its own text transparent under a copy of the lyrics (`LyricsTokens`) that shows each section
+ * heading as a pill and, with Spotlight on, fades every line but the caret's. The copy has the input's font, size
+ * and padding so the two wrap alike, and it moves with the input's own scrolling.
  */
 export function FocusWriting({
   open,
@@ -65,15 +66,6 @@ export function FocusWriting({
         </View>
         <LyricsFont>
           <View style={{ flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center', overflow: 'hidden' }}>
-            {spotlight ? (
-              <Text pointerEvents="none" accessible={false} style={[page, { position: 'absolute', top: 0, left: 0, right: 0, color: c.inkFaint, transform: [{ translateY: -scrollY }] }]}>
-                {focusSpans(lyrics, cursor).map((s, i) => (
-                  <Text key={i} style={{ color: s.current ? c.ink : c.inkFaint }}>
-                    {s.text}
-                  </Text>
-                ))}
-              </Text>
-            ) : null}
             <TextInput
               value={lyrics}
               onChangeText={onChange}
@@ -88,8 +80,9 @@ export function FocusWriting({
               selectionColor={c.accent}
               accessibilityLabel="Lyrics"
               autoCapitalize="sentences"
-              style={[page, { flex: 1, color: spotlight ? 'transparent' : c.ink, backgroundColor: 'transparent', textAlignVertical: 'top' }]}
+              style={[page, { flex: 1, color: 'transparent', backgroundColor: 'transparent', textAlignVertical: 'top' }]}
             />
+            <LyricsTokens lyrics={lyrics} caret={cursor} dim={spotlight} scrollY={scrollY} pad={{ left: space.xl, right: space.xl, top: space.md }} text={{ fontSize: FONT, lineHeight: FONT * 1.6 }} />
           </View>
         </LyricsFont>
         <View style={{ paddingHorizontal: space.xl, paddingVertical: space.sm, paddingBottom: barOnKeyboard ? space.sm + insets.bottom : space.sm }}>
