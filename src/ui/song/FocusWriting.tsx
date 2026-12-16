@@ -2,10 +2,13 @@ import React, { useState } from 'react';
 import { InputAccessoryView, KeyboardAvoidingView, Modal, Platform, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { focusSpans, writtenLines } from '../../core/focus';
+import { commandWord, gutters, insertWord, lineAbove, slashAt, slashSubmitted, withoutSlash, type Slash, type SlashName } from '../../core/slash';
+import type { RhymeOverride, SongSummary } from '../../core/types';
 import { LyricsFont } from '../AppFont';
 import { Chip } from '../kit';
 import { HeaderButton } from '../ScreenHeader';
-import { lyricSize, size, space, useColors } from '../theme';
+import { SlashMenu, SlashResult, type SlashRun } from './SlashBar';
+import { lyricSize, size, space, useColors, weight } from '../theme';
 
 const FOCUS_BAR_ID = 'focus-edit-bar';
 const FONT = lyricSize + 2;
@@ -17,13 +20,18 @@ const FONT = lyricSize + 2;
  *
  * With Spotlight on, the input draws its own text transparent over a copy of the lyrics in which every line but
  * the caret's is faded (`focusSpans`). The copy has the input's font, size and padding so the two wrap alike, and
- * it moves with the input's own scrolling.
+ * it moves with the input's own scrolling. It is one view per line, so that /count and /scheme (src/core/slash.ts)
+ * can put a number or a letter in the margin at the line's own height, wrapped or not.
+ *
+ * A "/" at the start of an empty line opens the slash commands (`SlashMenu`); the one that runs is taken back out
+ * of the lyrics, and its result (`SlashResult`) takes the place of the chord bar until it's closed.
  */
 export function FocusWriting({
   open,
   onClose,
   lyrics,
   onChange,
+  place,
   onSelectionChange,
   selection,
   cursor,
@@ -33,11 +41,16 @@ export function FocusWriting({
   editBar,
   barOnKeyboard,
   placeholder,
+  songs,
+  songId,
+  overrides,
 }: {
   open: boolean;
   onClose: () => void;
   lyrics: string;
   onChange: (lyrics: string) => void;
+  /** Changes the lyrics where the caret is, as `LyricsPane`'s `place` does, and moves the caret to where it says. */
+  place: (insert: (lyrics: string, at: number) => { lyrics: string; cursor: number }) => void;
   onSelectionChange: (start: number) => void;
   /** Set after a chord or section goes in, so the caret moves past it. */
   selection?: { start: number; end: number };
@@ -51,11 +64,48 @@ export function FocusWriting({
   /** The bar goes over the on-screen keyboard; a Mac has none, so it sits under the page there. */
   barOnKeyboard: boolean;
   placeholder: string;
+  /** Every song, for /used. */
+  songs: readonly SongSummary[];
+  songId: string;
+  /** The song's corrected rhyme letters, which /scheme shows. */
+  overrides: readonly RhymeOverride[];
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [scrollY, setScrollY] = useState(0);
+  const [ran, setRan] = useState<SlashRun | null>(null);
+  const slash = slashAt(lyrics, cursor);
   const page = { fontSize: FONT, lineHeight: FONT * 1.6, paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.xxl };
+  const margin = gutters(lyrics, overrides, { count: ran?.name === 'count', scheme: ran?.name === 'scheme' });
+  const showMargin = ran?.name === 'count' || ran?.name === 'scheme';
+
+  // The word and line it works on are read now, from the lyrics with the command still in them.
+  const runSlash = (found: Slash, name: SlashName) => {
+    setRan({ name, word: commandWord(lyrics, found), above: lineAbove(lyrics, found.start) });
+    place((l, at) => {
+      const now = slashAt(l, at);
+      return now ? withoutSlash(l, now) : { lyrics: l, cursor: at };
+    });
+  };
+  // Return in a multiline input arrives as a line break typed at the caret: at the end of a command it runs the first match instead.
+  const typed = (next: string) => {
+    const submitted = slashSubmitted(lyrics, next, cursor);
+    if (submitted) runSlash(submitted, submitted.matches[0].name);
+    else onChange(next);
+  };
+  const result = ran ? (
+    <SlashResult
+      run={ran}
+      songs={songs}
+      songId={songId}
+      onWord={(word) => {
+        place((l, at) => insertWord(l, at, word));
+        setRan(null);
+      }}
+      onClose={() => setRan(null)}
+    />
+  ) : null;
+  const bar = result ?? editBar;
   return (
     <Modal visible={open} presentationStyle="fullScreen" animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
@@ -65,18 +115,33 @@ export function FocusWriting({
         </View>
         <LyricsFont>
           <View style={{ flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center', overflow: 'hidden' }}>
-            {spotlight ? (
-              <Text pointerEvents="none" accessible={false} style={[page, { position: 'absolute', top: 0, left: 0, right: 0, color: c.inkFaint, transform: [{ translateY: -scrollY }] }]}>
+            {spotlight || showMargin ? (
+              <View
+                pointerEvents="none"
+                accessible={false}
+                style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: page.paddingTop, transform: [{ translateY: -scrollY }] }}
+              >
                 {focusSpans(lyrics, cursor).map((s, i) => (
-                  <Text key={i} style={{ color: s.current ? c.ink : c.inkFaint }}>
-                    {s.text}
-                  </Text>
+                  <View key={i}>
+                    <Text
+                      style={{
+                        fontSize: page.fontSize,
+                        lineHeight: page.lineHeight,
+                        paddingHorizontal: page.paddingHorizontal,
+                        color: spotlight ? (s.current ? c.ink : c.inkFaint) : 'transparent',
+                      }}
+                    >
+                      {s.text.replace(/\n$/, '') || ' '}
+                    </Text>
+                    {margin[i]?.letter ? <Text style={[marginText(c.accent), { left: 0 }]}>{margin[i].letter}</Text> : null}
+                    {margin[i]?.count ? <Text style={[marginText(c.inkSoft), { right: 0 }]}>{margin[i].count}</Text> : null}
+                  </View>
                 ))}
-              </Text>
+              </View>
             ) : null}
             <TextInput
               value={lyrics}
-              onChangeText={onChange}
+              onChangeText={typed}
               onSelectionChange={(e) => onSelectionChange(e.nativeEvent.selection.start)}
               selection={selection}
               onScroll={(e) => setScrollY(e.nativeEvent.contentOffset.y)}
@@ -90,6 +155,7 @@ export function FocusWriting({
               autoCapitalize="sentences"
               style={[page, { flex: 1, color: spotlight ? 'transparent' : c.ink, backgroundColor: 'transparent', textAlignVertical: 'top' }]}
             />
+            {slash ? <SlashMenu slash={slash} onPick={(name) => runSlash(slash, name)} /> : null}
           </View>
         </LyricsFont>
         <View style={{ paddingHorizontal: space.xl, paddingVertical: space.sm, paddingBottom: barOnKeyboard ? space.sm + insets.bottom : space.sm }}>
@@ -98,8 +164,13 @@ export function FocusWriting({
             {writtenLines(lyrics)} {writtenLines(lyrics) === 1 ? 'line' : 'lines'}
           </Text>
         </View>
-        {barOnKeyboard ? <InputAccessoryView nativeID={FOCUS_BAR_ID}>{editBar}</InputAccessoryView> : editBar}
+        {barOnKeyboard ? <InputAccessoryView nativeID={FOCUS_BAR_ID}>{bar}</InputAccessoryView> : bar}
       </KeyboardAvoidingView>
     </Modal>
   );
+}
+
+/** A number or letter in the margin of a line: as high as the line's first row, in the page's own padding. */
+function marginText(color: string) {
+  return { position: 'absolute', top: 0, width: space.xl, textAlign: 'center', color, fontSize: size.small, fontWeight: weight.semibold, lineHeight: FONT * 1.6 } as const;
 }
