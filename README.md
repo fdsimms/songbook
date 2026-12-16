@@ -192,7 +192,9 @@ synth.
   Each has its own switch, its presets and its own controls (saved with the song). They're heard on playback,
   in Share mix and Merge tracks, and in wired headphones while recording onto the track; stems "As
   recorded" leave them out. A plugin that isn't installed on a device is skipped there, with a note
-  saying so, and its settings are kept.
+  saying so, and its settings are kept. Add an effect also has Find plugins: a short list of effect apps
+  (amp sims, reverbs) that each open their App Store page, since Tinpan can't install a plugin itself.
+  It's off until the first View is allowed, or Settings, Find plugins.
 - **Punch in**: record over just one section of a track, with a run-up before it; the new part
   fades in and out over the old one.
 - **Merge tracks** into one take on a new track (effects, volume and left/right included), and the
