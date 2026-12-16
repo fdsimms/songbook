@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
-import { InputAccessoryView, KeyboardAvoidingView, Modal, Platform, Text, TextInput, View } from 'react-native';
+import { InputAccessoryView, KeyboardAvoidingView, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { writtenLines } from '../../core/focus';
-import { commandWord, gutters, insertWord, lineAbove, slashAt, slashSubmitted, withoutSlash, type Slash, type SlashName } from '../../core/slash';
+import { chipMenu, commandWord, gutters, lineAbove, replaceWord, slashAt, slashSubmitted, withoutSlash, type Slash, type SlashName } from '../../core/slash';
 import type { RhymeOverride, SongSummary } from '../../core/types';
 import { LyricsFont } from '../AppFont';
-import { Chip } from '../kit';
+import { Chip, tap } from '../kit';
 import { LyricsTokens } from './SectionTokens';
 import { HeaderButton } from '../ScreenHeader';
 import { SlashMenu, SlashResult, type SlashRun } from './SlashBar';
-import { lyricSize, size, space, useColors, weight } from '../theme';
+import { lyricSize, radius, size, space, useColors, weight } from '../theme';
 
 const FOCUS_BAR_ID = 'focus-edit-bar';
 const FONT = lyricSize + 2;
@@ -78,13 +78,19 @@ export function FocusWriting({
   const insets = useSafeAreaInsets();
   const [scrollY, setScrollY] = useState(0);
   const [ran, setRan] = useState<SlashRun | null>(null);
-  const slash = slashAt(lyrics, cursor);
+  // The list the "/" chip opened, and the rhyme last put in the lyrics (so the next one replaces it).
+  const [chipOpen, setChipOpen] = useState(false);
+  const [inserted, setInserted] = useState('');
+  const typedSlash = slashAt(lyrics, cursor);
+  const slash = typedSlash ?? (chipOpen ? chipMenu(lyrics, cursor) : null);
   const page = { fontSize: FONT, lineHeight: FONT * 1.6, paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.xxl };
   const margin = gutters(lyrics, overrides, { count: ran?.name === 'count', scheme: ran?.name === 'scheme' });
   const showMargin = ran?.name === 'count' || ran?.name === 'scheme';
 
   // The word and line it works on are read now, from the lyrics with the command still in them.
   const runSlash = (found: Slash, name: SlashName) => {
+    setChipOpen(false);
+    setInserted('');
     const note = name === 'note' ? found.arg : '';
     if (note) onNote(note);
     setRan({ name, word: commandWord(lyrics, found), above: lineAbove(lyrics, found.start), note });
@@ -95,6 +101,7 @@ export function FocusWriting({
   };
   // Return in a multiline input arrives as a line break typed at the caret: at the end of a command it runs the first match instead.
   const typed = (next: string) => {
+    setChipOpen(false);
     const submitted = slashSubmitted(lyrics, next, cursor);
     if (submitted) runSlash(submitted, submitted.matches[0].name);
     else onChange(next);
@@ -105,13 +112,33 @@ export function FocusWriting({
       songs={songs}
       songId={songId}
       onWord={(word) => {
-        place((l, at) => insertWord(l, at, word));
-        setRan(null);
+        place((l, at) => replaceWord(l, at, inserted, word));
+        setInserted(word);
       }}
-      onClose={() => setRan(null)}
+      onPickWord={(word) => setRan({ ...ran, word })}
+      onClose={() => {
+        setRan(null);
+        setInserted('');
+      }}
     />
   ) : null;
-  const bar = result ?? editBar;
+  const bar = result ?? (
+    <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.surface, borderTopColor: c.border, borderTopWidth: 1, paddingLeft: space.md }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: chipOpen }}
+        accessibilityLabel="Commands"
+        onPress={() => {
+          tap();
+          setChipOpen(!chipOpen);
+        }}
+        style={{ minHeight: 40, minWidth: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: chipOpen ? c.accent : c.fill }}
+      >
+        <Text style={{ color: chipOpen ? c.onAccent : c.ink, fontSize: size.body, fontWeight: weight.bold }}>/</Text>
+      </Pressable>
+      <View style={{ flex: 1 }}>{editBar}</View>
+    </View>
+  );
   return (
     <Modal visible={open} presentationStyle="fullScreen" animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
@@ -154,7 +181,7 @@ export function FocusWriting({
                 ))}
               </View>
             ) : null}
-            {slash ? <SlashMenu slash={slash} onPick={(name) => runSlash(slash, name)} /> : null}
+            {slash ? <SlashMenu slash={slash} typed={typedSlash !== null} onPick={(name) => runSlash(slash, name)} /> : null}
           </View>
         </LyricsFont>
         <View style={{ paddingHorizontal: space.xl, paddingVertical: space.sm, paddingBottom: barOnKeyboard ? space.sm + insets.bottom : space.sm }}>

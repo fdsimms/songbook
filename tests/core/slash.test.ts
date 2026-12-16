@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commandWord, gutters, insertWord, lineAbove, slashAt, slashSubmitted, usedIn, withNote, withoutSlash } from '../../src/core/slash';
+import { chipMenu, commandWord, gutters, insertWord, lineAbove, slashAt, replaceWord, slashSubmitted, usedIn, wordChoices, withNote, withoutSlash } from '../../src/core/slash';
 import type { SongSummary } from '../../src/core/types';
 
 const verse = '[Verse]\nI have tumbled down\nEvery hill in town\n';
@@ -149,5 +149,42 @@ describe('/note', () => {
 
   it('leaves the notes alone when there is nothing to add', () => {
     expect(withNote('first', '   ')).toBe('first');
+  });
+});
+
+describe('chipMenu', () => {
+  it('offers every command on the caret line, with nothing typed to take out', () => {
+    const lyrics = `${verse}`;
+    const m = chipMenu(lyrics, lyrics.length);
+    expect(m.matches).toHaveLength(6);
+    expect(m.start).toBe(lyrics.length);
+    expect(m.arg).toBe('');
+    expect(commandWord(lyrics, m)).toBe('town');
+  });
+  it('reads the line above the caret line, not the caret line itself', () => {
+    const lyrics = 'first line\nsecond line';
+    expect(commandWord(lyrics, chipMenu(lyrics, 15))).toBe('line');
+    expect(lineAbove(lyrics, chipMenu(lyrics, 15).start)).toBe('first line');
+  });
+});
+
+describe('wordChoices', () => {
+  it('gives the last words once each, in order', () => {
+    expect(wordChoices('I stay on the ground')).toEqual(['stay', 'on', 'the', 'ground']);
+    expect(wordChoices('la la la love')).toEqual(['la', 'love']);
+    expect(wordChoices('[G]Leave the porch [Em]light')).toEqual(['leave', 'the', 'porch', 'light']);
+  });
+  it('is empty for no words', () => {
+    expect(wordChoices('')).toEqual([]);
+  });
+});
+
+describe('replaceWord', () => {
+  it('replaces the word that was just put in', () => {
+    expect(replaceWord('I stay on the found', 19, 'found', 'sound')).toEqual({ lyrics: 'I stay on the sound', cursor: 19 });
+  });
+  it('puts the word in as usual when the last one is no longer there', () => {
+    expect(replaceWord('I stay on the', 13, 'found', 'sound').lyrics).toBe('I stay on the sound');
+    expect(replaceWord('I stay on the', 13, '', 'sound').lyrics).toBe('I stay on the sound');
   });
 });

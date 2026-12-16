@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { rhymesFor, lineStresses, lineSyllables } from '../../core/words';
-import { usedIn, type Slash, type SlashName } from '../../core/slash';
+import { usedIn, wordChoices, type Slash, type SlashName } from '../../core/slash';
 import type { SongSummary } from '../../core/types';
 import { tap } from '../kit';
 import { StressDots } from './StressDots';
@@ -23,7 +23,7 @@ export interface SlashRun {
   note: string;
 }
 
-export function SlashMenu({ slash, onPick }: { slash: Slash; onPick: (name: SlashName) => void }) {
+export function SlashMenu({ slash, typed, onPick }: { slash: Slash; /** Opened by typing a "/", where Return runs the first one; the chip's list is tapped. */ typed: boolean; onPick: (name: SlashName) => void }) {
   const c = useColors();
   return (
     <View
@@ -40,13 +40,13 @@ export function SlashMenu({ slash, onPick }: { slash: Slash; onPick: (name: Slas
             tap();
             onPick(m.name);
           }}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm + 2, paddingHorizontal: space.md, borderRadius: radius.sm, backgroundColor: i === 0 ? c.accentSoft : 'transparent' }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.sm, backgroundColor: i === 0 ? c.accentSoft : 'transparent' }}
         >
           <Text style={{ width: 68, color: i === 0 ? c.accent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>/{m.name}</Text>
           <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>{m.hint}</Text>
         </Pressable>
       ))}
-      <Text style={{ color: c.inkFaint, fontSize: size.small, paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.xs }}>Return runs the first one.</Text>
+      {typed ? <Text style={{ color: c.inkFaint, fontSize: size.small, paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.xs }}>Return runs the first one.</Text> : null}
     </View>
   );
 }
@@ -56,6 +56,7 @@ export function SlashResult({
   songs,
   songId,
   onWord,
+  onPickWord,
   onClose,
 }: {
   run: SlashRun;
@@ -63,6 +64,8 @@ export function SlashResult({
   songId: string;
   /** A rhyme was tapped: it goes in the lyrics. */
   onWord: (word: string) => void;
+  /** A word of the line above was tapped: the command works on that one instead. */
+  onPickWord: (word: string) => void;
   onClose: () => void;
 }) {
   const c = useColors();
@@ -88,6 +91,32 @@ export function SlashResult({
     </Pressable>
   );
 
+  // Which word /rhymes and /used work on: the last of the line above to begin with, and one tap picks another.
+  const choices = run.name === 'rhymes' || run.name === 'used' ? wordChoices(run.above) : [];
+  const wordRow =
+    choices.length > 0 ? (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        <Text style={{ color: c.inkFaint, fontSize: size.small, fontWeight: weight.semibold, paddingRight: space.xs }}>Word</Text>
+        {choices.map((w) => {
+          const on = w === run.word;
+          return (
+            <Pressable
+              key={w}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={`Use ${w}`}
+              onPress={() => {
+                tap();
+                onPickWord(w);
+              }}
+              style={{ minHeight: 40, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? c.accentSoft : c.fill, borderWidth: 1.5, borderColor: on ? c.accent : 'transparent' }}
+            >
+              <Text style={{ color: on ? c.accent : c.ink, fontSize: size.body }}>{w}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    ) : null;
   let heading: React.ReactNode;
   let body: React.ReactNode;
   let closeLabel = 'Close';
@@ -152,10 +181,11 @@ export function SlashResult({
     <View style={{ backgroundColor: c.surface, borderTopColor: c.border, borderTopWidth: 1, paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
         {heading}
-        <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} hitSlop={8} onPress={onClose} style={{ paddingHorizontal: space.sm, paddingVertical: space.xs }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.semibold }}>{closeLabel}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose} style={{ minHeight: 40, paddingHorizontal: space.lg, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: c.fill }}>
+          <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{closeLabel}</Text>
         </Pressable>
       </View>
+      {wordRow}
       {body}
     </View>
   );
