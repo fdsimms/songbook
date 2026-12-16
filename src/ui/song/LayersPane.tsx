@@ -738,6 +738,7 @@ export function LayersPane({
               onSettings={inspector ? undefined : () => setClipPanel(!clipPanel)}
               onCopy={canPickClip(song, selectedClip.id) ? () => void copy([selectedClip.id]) : undefined}
               onPickSeveral={canPickClip(song, selectedClip.id) ? () => setPicked([selectedClip.id]) : undefined}
+              onDone={() => setSelection(null)}
               iconsOnly={!words}
             >
               {trailing}
@@ -1017,6 +1018,8 @@ export function LayersPane({
                           onPress={() => {
                             if (recording) return;
                             if (picking) return void (canPickClip(song, clip.id) && setPicked(togglePicked(picking, clip.id)));
+                            // Tapping the open clip again puts it away.
+                            if (selection?.kind === 'clip' && selection.id === clip.id) return void setSelection(null);
                             setSelection(track.drums || track.notes ? { kind: 'track', id: track.id } : { kind: 'clip', id: clip.id });
                           }}
                           // A double tap opens the clip's panel, as the Settings button does. A Drums or note track's clip has no panel of its own.
