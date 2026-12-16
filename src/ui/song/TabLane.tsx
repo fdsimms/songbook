@@ -20,7 +20,7 @@ export { showsTab };
 export const TAB_H = 78;
 const GAP = 12;
 const TOP = 9;
-/** A note's width: wide enough to cover the line behind its number. */
+/** A note's widest: wide enough to cover the line behind its number, narrower when the slots are close. */
 const NOTE_W = 18;
 
 const lineY = (row: number): number => TOP + row * GAP;
@@ -53,7 +53,8 @@ export function TabLaneRow({ song, track, color, pps, width, storage, change }: 
   const slot = slotSeconds(song);
   const bars = bar > 0 ? Math.ceil(width / (bar * pps)) : 0;
   // Close together, a fret number would cover its neighbors: a dot says there's a note.
-  const dense = slot * pps < 9;
+  const dense = slot * pps < 6;
+  const noteW = Math.max(8, Math.min(NOTE_W, slot * pps));
   return (
     <Pressable
       accessibilityRole="button"
@@ -66,10 +67,10 @@ export function TabLaneRow({ song, track, color, pps, width, storage, change }: 
       style={{ width, height: TAB_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.surface }}
     >
       {Array.from({ length: STRINGS }, (_, row) => (
-        <View key={row} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: lineY(row), height: 1, backgroundColor: c.border }} />
+        <View key={row} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: lineY(row), height: 1, backgroundColor: c.switchOff }} />
       ))}
       {Array.from({ length: bars }, (_, i) => (
-        <View key={i} pointerEvents="none" style={{ position: 'absolute', left: i * bar * pps, top: TOP - 3, height: (STRINGS - 1) * GAP + 7, width: 1, backgroundColor: c.border }} />
+        <View key={i} pointerEvents="none" style={{ position: 'absolute', left: i * bar * pps, top: TOP - 3, height: (STRINGS - 1) * GAP + 7, width: 1, backgroundColor: c.switchOff }} />
       ))}
       {(tab?.notes ?? []).map((n) => {
         const y = lineY(stringAtRow(n.string));
@@ -82,7 +83,7 @@ export function TabLaneRow({ song, track, color, pps, width, storage, change }: 
             pointerEvents="none"
             accessible
             accessibilityLabel={noteLabel(tuning, n)}
-            style={{ position: 'absolute', left: left - NOTE_W / 2, top: y - GAP / 2, width: NOTE_W, height: GAP, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface }}
+            style={{ position: 'absolute', left: left - noteW / 2, top: y - GAP / 2, width: noteW, height: GAP, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface }}
           >
             <Text numberOfLines={1} style={{ color: c.ink, fontSize: 10, lineHeight: GAP, fontWeight: weight.bold }}>
               {noteText(n)}

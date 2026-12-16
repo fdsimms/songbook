@@ -250,25 +250,38 @@ function Frets({ high, picked, disabled, onFret, onClear, onMove, onMore }: { hi
     { t: 'Next', label: 'Next beat', press: () => onMove(1) },
     { t: high ? '0 to 12' : '12 to 24', label: high ? 'Frets 0 to 12' : `Frets 12 to ${MOST_FRET}`, press: onMore },
   ];
+  const homeKey = high ? '0 to 12' : '12 to 24';
+  const rows = Array.from({ length: Math.ceil(keys.length / 6) }, (_, i) => keys.slice(i * 6, i * 6 + 6));
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 }}>
-      {keys.map((k) => (
-        <Pressable
-          key={k.t}
-          accessibilityRole="button"
-          accessibilityLabel={k.label}
-          accessibilityState={{ selected: !!k.on, disabled: disabled && k.t !== (high ? '0 to 12' : '12 to 24') }}
-          disabled={disabled && k.t !== (high ? '0 to 12' : '12 to 24')}
-          onPress={() => {
-            tap();
-            k.press();
-          }}
-          style={{ width: '15.6%', minHeight: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: k.on ? c.accent : c.fill, opacity: disabled ? 0.4 : 1 }}
-        >
-          <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: k.on ? c.onAccent : k.danger ? c.danger : c.ink, fontSize: size.small, fontWeight: weight.bold }}>
-            {k.t}
-          </Text>
-        </Pressable>
+    <View style={{ gap: space.xs + 2 }}>
+      {rows.map((row, i) => (
+        <View key={i} style={{ flexDirection: 'row', gap: space.xs + 2 }}>
+          {row.map((k) => {
+            const off = disabled && k.t !== homeKey;
+            return (
+              <Pressable
+                key={k.t}
+                accessibilityRole="button"
+                accessibilityLabel={k.label}
+                accessibilityState={{ selected: !!k.on, disabled: off }}
+                disabled={off}
+                onPress={() => {
+                  tap();
+                  k.press();
+                }}
+                style={{ flex: 1, minHeight: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: k.on ? c.accent : c.fill, opacity: off ? 0.4 : 1 }}
+              >
+                <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: k.on ? c.onAccent : k.danger ? c.danger : c.ink, fontSize: size.small, fontWeight: weight.bold }}>
+                  {k.t}
+                </Text>
+              </Pressable>
+            );
+          })}
+          {/* The last row is shorter: the empty space keeps its keys as wide as the others. */}
+          {Array.from({ length: 6 - row.length }, (_, n) => (
+            <View key={`gap${n}`} style={{ flex: 1 }} />
+          ))}
+        </View>
       ))}
     </View>
   );
