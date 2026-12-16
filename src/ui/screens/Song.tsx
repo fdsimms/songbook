@@ -17,7 +17,7 @@ import { useClean } from '../../state/useClean';
 import { useTune } from '../../state/useTune';
 import { usePluginFiles } from '../../state/plugins';
 import { useTransport } from '../../state/useTransport';
-import { Empty, Notice } from '../kit';
+import { Button, Empty, Notice } from '../kit';
 import { useBandFold } from '../../state/useBandFold';
 import { LayersPane, type LayerControls } from '../song/LayersPane';
 import { DeskFrame, DeskStatus, DeskToolbar } from '../song/DeskTransport';
@@ -233,7 +233,11 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   );
 
   // A roomy window holds the desk layout's frame while loading, so the toolbar and panes don't jump when the song arrives.
-  const gone = <Empty icon="questionmark.folder" fallback="?" title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings." />;
+  const gone = (
+    <Empty icon="questionmark.folder" fallback="?" title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings.">
+      <Button title="Open Recently Deleted" onPress={() => router.push('/deleted')} />
+    </Empty>
+  );
   if (missing) {
     if (split) return <DeskFrame top={insets.top} bottom={insets.bottom}>{gone}</DeskFrame>;
     return (
