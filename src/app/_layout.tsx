@@ -8,7 +8,8 @@ import { AppProvider } from '../state/AppState';
 import { useActivityFile } from '../state/useActivityFile';
 import { useRecordRequests } from '../state/useRecordRequests';
 import { NowPlayingDock } from '../ui/NowPlayingBar';
-import { Sidebar, useSidebarShown } from '../ui/Sidebar';
+import { isSidebarRoute } from '../core/sidebar';
+import { Sidebar, SIDEBAR_W, useSidebarVisible } from '../ui/Sidebar';
 import { SpotlightHost } from '../ui/Spotlight';
 import { View } from 'react-native';
 import { useColors, useIsDark, useRoomy } from '../ui/theme';
@@ -45,7 +46,7 @@ function Screens() {
   // Turned sideways, the notch and the rounded corners sit inside the window: every screen keeps clear of them.
   // A song's color band reaches back out to the edges itself (`ColorBand`).
   const insets = useSafeAreaInsets();
-  const sidebar = useSidebarShown();
+  const sidebar = useSidebarVisible();
   const roomy = useRoomy();
   return (
     <>
@@ -54,12 +55,11 @@ function Screens() {
       <ActivityFile />
       <SpotlightHost />
       {/* A roomy window lists the sections in a sidebar beside the song list, Scraps, Settings and the rest (src/ui/Sidebar.tsx). */}
-      <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.bg }}>
-      {sidebar ? <Sidebar /> : null}
+      <View style={{ flex: 1, backgroundColor: c.bg }}>
       <View style={{ flex: 1, minWidth: 0 }}>
       <NowPlayingDock>
         <Stack
-          screenOptions={{
+          screenOptions={({ route }) => ({
             headerShown: false,
             // iOS 26 makes the swipe back work from anywhere on the screen by default, which takes every
             // sideways drag (the sliders, a clip's handles, the EQ graph) from what is under the finger.
@@ -69,11 +69,11 @@ function Screens() {
             headerTitleStyle: { color: c.ink },
             headerStyle: { backgroundColor: c.bg },
             headerShadowVisible: false,
-            // A roomy window switches screens in place, as a desktop app does. A slide there also showed the
-            // sidebar leaving (a song takes the whole window), the screen jumping sideways by its width mid-slide.
+            // A roomy window switches screens in place, as a desktop app does.
             animation: roomy ? 'none' : 'default',
-            contentStyle: { backgroundColor: c.bg, paddingLeft: sidebar ? 0 : insets.left, paddingRight: insets.right },
-          }}
+            // The sidebar is drawn over the stack (src/core/sidebar.ts), so the sections leave its width clear themselves.
+            contentStyle: { backgroundColor: c.bg, paddingLeft: roomy && isSidebarRoute(route.name) ? SIDEBAR_W : insets.left, paddingRight: insets.right },
+          })}
         >
           <Stack.Screen name="index" />
           <Stack.Screen name="song/[id]" />
@@ -97,6 +97,7 @@ function Screens() {
         </Stack>
       </NowPlayingDock>
       </View>
+      {sidebar ? <Sidebar /> : null}
       </View>
     </>
   );

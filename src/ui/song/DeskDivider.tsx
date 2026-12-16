@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, Platform, View } from 'react-native';
+import { Animated, findNodeHandle, PanResponder, Platform, View } from 'react-native';
+import { Hover } from '../../../modules/hover';
 import { clampDock, DOCK_STEP, DOCK_TAP_WITHIN, deskDrag, type DockRange } from '../../core/layout';
 import { useColors } from '../theme';
 import { useHover } from '../useHover';
@@ -8,13 +9,15 @@ import { useHover } from '../useHover';
 const DOUBLE_TAP_MS = 350;
 /** The strip of the window the divider takes touches in, centered on the pane's edge. */
 const GRIP_W = 14;
+/** The height of the short grip drawn on the edge at rest. */
+const GRIP_MARK = 40;
 
 /**
  * The divider between the lyrics sidebar or the inspector and the middle of a roomy song window (src/core/layout.ts,
  * `deskPanes`). Drag it to change the pane's width: a line follows the finger and the pane takes the width where it lets
  * go, between the range's least and most (`deskDrag`), kept in `Settings.deskWidths` for next time. Two quick taps put
  * the pane back to its usual width. Place it in a row that holds the panes, `position: 'relative'`; it sits over
- * the pane's inner edge. A pointer over it shows the line: the web through mouse events, the Mac and an iPad through `useHover`, which watches the line's own view and needs no Pressable, so the drag stays with this view.
+ * the pane's inner edge. At rest it shows a short grip; a pointer over it shows the line: the web through mouse events, the Mac and an iPad through `useHover`, which watches the line's own view and needs no Pressable, so the drag stays with this view.
  */
 export function DeskDivider({
   pane,
@@ -44,6 +47,14 @@ export function DeskDivider({
   const lastTap = useRef(0);
 
   useEffect(() => shift.setValue(0), [width, shift]);
+
+  // The Mac's and an iPad's pointer becomes the resize pointer over the strip (React Native's `cursor` only reaches the web).
+  useEffect(() => {
+    const tag = hover.props.ref.current ? findNodeHandle(hover.props.ref.current) : null;
+    if (tag == null || !Hover?.resizeCursor) return;
+    Hover.resizeCursor(tag);
+    return () => Hover?.removeResizeCursor?.(tag);
+  }, [hover.props.ref]);
 
   const drag = useMemo(() => {
     const moved = (dx: number) => {
@@ -99,7 +110,12 @@ export function DeskDivider({
       onAccessibilityAction={(e) => onAction(e.nativeEvent.actionName)}
       style={[{ position: 'absolute', top: 0, bottom: 0, width: GRIP_W, alignItems: 'center', zIndex: 2, cursor: 'col-resize' } as object, edge, { transform: [{ translateX: pane === 'lyrics' ? shift : Animated.multiply(shift, -1) }] }]}
     >
-      <View ref={hover.props.ref} collapsable={false} style={{ width: 3, flex: 1, backgroundColor: dragging || hovered ? c.accent : 'transparent' }} />
+      {/* The whole strip is watched for the pointer, not only the 3 point line, which a pointer rarely lands on. */}
+      <View ref={hover.props.ref} collapsable={false} style={{ alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ position: 'absolute', top: 0, bottom: 0, width: 3, backgroundColor: dragging || hovered ? c.accent : 'transparent' }} />
+        {/* At rest a short grip says the edge moves; the line takes its place under a pointer and while dragging. */}
+        {dragging || hovered ? null : <View style={{ width: 3, height: GRIP_MARK, borderRadius: 1.5, backgroundColor: c.hover }} />}
+      </View>
     </Animated.View>
   );
 }
