@@ -40,3 +40,11 @@ describe('chordSheetHtml', () => {
     expect(chordSheetHtml(base)).not.toContain('Oasis');
   });
 });
+
+describe('chordSheetHtml repeats', () => {
+  it('prints a bare heading with the lines of the section it repeats', () => {
+    const html = chordSheetHtml({ ...song, lyrics: '[Chorus]\n[G]All the roads\n\n[Verse]\nla\n\n[Chorus]' });
+    const chorus = '<section><h2>Chorus</h2><div class="line"><span class="w"><span class="c">G </span><span class="t">All </span></span>';
+    expect(html.split(chorus)).toHaveLength(3);
+  });
+});
