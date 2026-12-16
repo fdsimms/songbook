@@ -22,6 +22,7 @@ import { MOST_VOLUME_DB } from '../../src/core/volume';
 import { WIDTH_MOST, WIDTH_START } from '../../src/core/width';
 import { bitDepth, holdSamples } from '../../src/core/bitcrusher';
 import { MAX_GAIN_DB, shapeLabel } from '../../src/core/transientShaper';
+import { HIGHEST, LOWEST, WAH_DIRECTION_LABEL } from '../../src/core/autoWah';
 import { SATURATION_START } from '../../src/core/saturation';
 import { GOALS, goalScore, type GuideGoal } from '../../src/core/soundGoals';
 import { STARTING_SOUNDS, SOUND_NAME } from '../../src/core/sounds';
@@ -125,6 +126,13 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     where: `${EFFECT}. The whole mix has one too, in Whole mix.`,
     does: 'Rounds off the loudest moments and adds warmth and thickness, like tape or a warm amp. A little goes a long way.',
     shown: [S('Saturation', 'ui/song/Effects.tsx')],
+  },
+  {
+    id: 'autoWah',
+    name: 'Auto-wah',
+    where: `${EFFECT}.`,
+    does: 'A wah pedal that moves by itself with how hard each note is played, for a funky, vocal sound on guitar, bass or keys. Sensitivity sets how far the playing moves it, Resonance how sharp it rings, and As you play harder whether louder notes get brighter (Opens up) or darker (Closes down).',
+    shown: [S('Auto-wah', 'ui/song/Effects.tsx'), S('Sensitivity', 'ui/song/Effects.tsx'), S('As you play harder', 'ui/song/Effects.tsx')],
   },
   {
     id: 'transientShaper',
@@ -408,6 +416,7 @@ const VALUES: Record<string, string> = {
   deEsser: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.deEsser.amount)}. Sounds at ${DE_ESS_AT.map(kHz).join(', ')}, starting at ${kHz(DEFAULT_EFFECTS.deEsser.at)}.`,
   gate: `Quieter than this goes silent: from ${dB(GATE_LOWEST)} to ${dB(GATE_HIGHEST)}, starting at ${dB(DEFAULT_EFFECTS.gate.below)}. Set it just above the noise you want gone, and below the quietest part you want kept.`,
   saturation: `Amount from 0% to 100%, starting at ${pct(SATURATION_START)}.`,
+  autoWah: `Moves between ${LOWEST} Hz and ${HIGHEST} Hz. Sensitivity, Resonance and Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.autoWah.sensitivity)}, ${pct(DEFAULT_EFFECTS.autoWah.resonance)} and ${pct(DEFAULT_EFFECTS.autoWah.amount)}, as ${WAH_DIRECTION_LABEL[DEFAULT_EFFECTS.autoWah.direction]}.`,
   transientShaper: `Attack and Sustain each from ${shapeLabel(-1)} to ${shapeLabel(1)}, starting at ${shapeLabel(DEFAULT_EFFECTS.transientShaper.attack)} and ${shapeLabel(DEFAULT_EFFECTS.transientShaper.sustain)}. Up to ${MAX_GAIN_DB} dB either way.`,
   bitcrusher: `Crush from ${bitDepth(0)} bits down to ${bitDepth(1)}, starting at ${bitDepth(DEFAULT_EFFECTS.bitcrusher.crush)}. Sample rate from as recorded down to 1/${holdSamples(1)}, starting at 1/${holdSamples(DEFAULT_EFFECTS.bitcrusher.rate)}. Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.bitcrusher.amount)}.`,
   distortion: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.distortion.amount)}, as Fuzz.`,

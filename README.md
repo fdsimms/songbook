@@ -67,7 +67,7 @@ synth.
   (each a bell, a low shelf or a high shelf, dragged on a graph or set with sliders) and a low cut for
   rumble, compression with a fast, medium or slow
   attack and release, a de-esser that turns down sharp "s" sounds, a gate that silences the gaps between phrases, saturation (rounds off the loudest
-  moments and adds warmth, like tape or a tube amp), distortion (fuzz, lo-fi, radio or robot), a transient shaper (turns the start of each note and its tail up or down), a bitcrusher (fewer bits and a lower sample rate, for a grainy, old-sampler sound), a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song, and stereo width, which
+  moments and adds warmth, like tape or a tube amp), distortion (fuzz, lo-fi, radio or robot), an auto-wah (a wah pedal that moves with how hard each note is played), a transient shaper (turns the start of each note and its tail up or down), a bitcrusher (fewer bits and a lower sample rate, for a grainy, old-sampler sound), a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song, and stereo width, which
   spreads left and right further apart or draws them together (a stereo recording, or the reverb and echo on one from a single microphone). They never change the recordings, and
   they're heard in playback, Share mix and wired headphones while recording onto the track.
   Behind the EQ's curve is how loud each pitch is: what you hear from the track while the song plays,

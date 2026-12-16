@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import type { EffectStep } from '../../core/effectOrder';
 import { lineIsOn, panLabel, sendLabel } from '../../core/lines';
 import { meterFill } from '../../core/meters';
@@ -50,8 +50,17 @@ export interface MixerSelected {
   effect?: EffectStep;
 }
 
-/** The fader's height: the same on every strip, so their 0 dB lines up. */
+/** The fader's height on a phone: the same on every strip, so their 0 dB lines up. A roomy window grows it (`faderHeightFor`). */
 const FADER_H = 170;
+/** What the rest of the mixer and the screen above it take, so the faders can use the height left. */
+const CHROME_H = 600;
+const FADER_MAX = 420;
+/** The fader's height for a window this tall: the phone's, or what a roomy window has left. */
+function faderHeightFor(windowHeight: number, roomy: boolean): number {
+  return roomy ? Math.max(FADER_H, Math.min(FADER_MAX, Math.round(windowHeight - CHROME_H))) : FADER_H;
+}
+/** The widest a strip grows when the row has room, so a two-track song isn't two slabs. */
+const STRIP_MAX = 150;
 /** The sends and pan, between the effects and the fader. */
 const MIDDLE_H = 92;
 const NAME_H = 50;
@@ -89,7 +98,12 @@ export function Mixer({
   const outer = useContext(ScrollHoldContext);
   const held = useHoldFlag();
   const holds = useMemo(() => ({ down: outer.down, across: held.set }), [outer, held]);
-  const width = roomy ? 96 : 82;
+  const windowHeight = useWindowDimensions().height;
+  const faderH = faderHeightFor(windowHeight, roomy);
+  // A roomy window spreads the strips across the row instead of leaving it empty on the right.
+  const [rowW, setRowW] = useState(0);
+  const minWidth = roomy ? 96 : 82;
+  const width = roomy && rowW > 0 ? Math.max(minWidth, Math.min(STRIP_MAX, Math.floor(rowW / strips.length))) : minWidth;
   // As many effect chips as fit, the last of them "N more" when there are more.
   const chips = roomy ? 4 : 3;
   const fxH = chips * CHIP_H + (chips - 1) * 4;
@@ -140,14 +154,14 @@ export function Mixer({
     <View style={{ gap: space.sm }}>
       <View style={{ flexDirection: 'row', gap: space.xs + 2, paddingHorizontal: space.lg }}>{wholeButtons}</View>
       <ScrollHoldContext.Provider value={holds}>
-        <HeldScrollView flag={held} horizontal showsHorizontalScrollIndicator style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
+        <HeldScrollView flag={held} horizontal showsHorizontalScrollIndicator onLayout={(e) => setRowW(e.nativeEvent.layout.width)} style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
           {strips.map((strip) =>
             strip.kind === 'track' ? (
-              <TrackColumn key={strip.track.id} strip={strip} change={change} selected={selected} onOpen={onOpen} width={width} fxH={fxH} chips={chips} busesOn={busesOn} />
+              <TrackColumn key={strip.track.id} strip={strip} change={change} selected={selected} onOpen={onOpen} width={width} fxH={fxH} faderH={faderH} chips={chips} busesOn={busesOn} />
             ) : strip.kind === 'wholeMix' ? (
-              <WholeMixColumn key="wholeMix" strip={strip} selected={isOpen('wholeMix')} onOpen={() => onOpen({ kind: 'wholeMix' })} width={width} fxH={fxH} mono={mono} onMono={onMono} />
+              <WholeMixColumn key="wholeMix" strip={strip} selected={isOpen('wholeMix')} onOpen={() => onOpen({ kind: 'wholeMix' })} width={width} fxH={fxH} faderH={faderH} mono={mono} onMono={onMono} />
             ) : (
-              <ReturnColumn key={strip.kind} strip={strip} song={song} change={change} selected={isOpen(strip.kind)} onOpen={() => onOpen({ kind: strip.kind })} width={width} fxH={fxH} />
+              <ReturnColumn key={strip.kind} strip={strip} song={song} change={change} selected={isOpen(strip.kind)} onOpen={() => onOpen({ kind: strip.kind })} width={width} fxH={fxH} faderH={faderH} />
             ),
           )}
         </HeldScrollView>
@@ -288,6 +302,7 @@ function TrackColumn({
   onOpen,
   width,
   fxH,
+  faderH,
   chips,
   busesOn,
 }: {
@@ -297,6 +312,7 @@ function TrackColumn({
   onOpen: (open: MixerOpen) => void;
   width: number;
   fxH: number;
+  faderH: number;
   chips: number;
   /** Whether the song reverb and song echo are on, so a send to one that's off reads as not heard. */
   busesOn: { reverb: boolean; echo: boolean };
@@ -368,7 +384,7 @@ function TrackColumn({
         />
       </View>
       <View style={{ alignItems: 'center' }}>
-        <TrackFader track={track} color={color} height={FADER_H} selected={open} edit={edit} readout="above" />
+        <TrackFader track={track} color={color} height={faderH} selected={open} edit={edit} readout="above" />
       </View>
       <TypedReadout
         label={`${track.name} volume`}
@@ -405,7 +421,7 @@ function TrackColumn({
 }
 
 /** The song reverb or song echo: what it's set to, its volume, and the tracks sending to it. */
-function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH }: { strip: ReturnStrip; song: Song; change: Change; selected: boolean; onOpen: () => void; width: number; fxH: number }) {
+function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH, faderH }: { strip: ReturnStrip; song: Song; change: Change; selected: boolean; onOpen: () => void; width: number; fxH: number; faderH: number }) {
   const c = useColors();
   const reverb = strip.kind === 'songReverb';
   const name = reverb ? 'Song reverb' : 'Song echo';
@@ -445,7 +461,7 @@ function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH }: { s
           follows={false}
           meter={0}
           color={c.accent}
-          height={FADER_H}
+          height={faderH}
           selected={selected}
           readout="above"
         />
@@ -465,7 +481,7 @@ function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH }: { s
 }
 
 /** The whole mix: what's on, how loud the mix plays, and Hear in mono. */
-function WholeMixColumn({ strip, selected, onOpen, width, fxH, mono, onMono }: { strip: WholeMixStrip; selected: boolean; onOpen: () => void; width: number; fxH: number; mono: boolean; onMono: (on: boolean) => void }) {
+function WholeMixColumn({ strip, selected, onOpen, width, fxH, faderH, mono, onMono }: { strip: WholeMixStrip; selected: boolean; onOpen: () => void; width: number; fxH: number; faderH: number; mono: boolean; onMono: (on: boolean) => void }) {
   const c = useColors();
   const mix = useMixMeter();
   return (
@@ -478,7 +494,7 @@ function WholeMixColumn({ strip, selected, onOpen, width, fxH, mono, onMono }: {
       </View>
       <View style={{ height: MIDDLE_H }} />
       <View style={{ alignItems: 'center' }}>
-        <View accessible accessibilityLabel={mix?.wentOver ? 'Mix level, went over full volume' : 'Mix level'} style={{ width: 30, height: FADER_H, borderRadius: radius.sm - 2, backgroundColor: c.fill, overflow: 'hidden' }}>
+        <View accessible accessibilityLabel={mix?.wentOver ? 'Mix level, went over full volume' : 'Mix level'} style={{ width: 30, height: faderH, borderRadius: radius.sm - 2, backgroundColor: c.fill, overflow: 'hidden' }}>
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${(mix ? meterFill(mix.meter.level) : 0) * 100}%`, backgroundColor: mix?.wentOver ? c.danger : c.accent, opacity: 0.7 }} />
         </View>
       </View>

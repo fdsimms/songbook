@@ -20,6 +20,7 @@ import type { ChordView } from './chords';
 import type { MixFormat, MixLoudness, StemSound } from './mixdown';
 import type { SynthVoice } from './synth';
 import type { PanelSize } from './layout';
+import type { WahDirection } from './autoWah';
 
 export type SongStatus = 'idea' | 'writing' | 'demo' | 'done';
 
@@ -468,6 +469,8 @@ export interface TrackEffects {
   bitcrusher: { on: boolean; crush: number; rate: number; amount: number };
   /** Turns the start of each note and its tail up or down without a threshold: `attack` and `sustain` -1 to 1 (src/core/transientShaper.ts). */
   transientShaper: { on: boolean; attack: number; sustain: number };
+  /** A resonant low-pass that moves with how hard the part is played: `sensitivity`, `resonance` and `amount` 0 to 1, opening `up` or closing `down` (src/core/autoWah.ts). */
+  autoWah: { on: boolean; sensitivity: number; resonance: number; direction: WahDirection; amount: number };
   /**
    * A synth's low-pass filter: `brightness` 0 (dark, muffled) to 1 (open), `resonance` 0 to 1 (how much it
    * rings at the cutoff), and `sweep` the bars it takes to sweep down from the brightness and back (0 holds still).
