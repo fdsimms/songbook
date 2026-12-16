@@ -133,7 +133,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the light or dark, font and text size settings (appearance.ts)
 - which layout the song screen takes for a window (layout.ts)
 - the sections a roomy window's sidebar lists (sidebar.ts)
-- the Takes tab grouped by track, its open and closed groups and its search, and choosing which of a track's takes plays (takeGroups.ts)
+- the Takes tab grouped by track, its open and closed groups and its search, and choosing which of a track's takes plays (takeGroups.ts), and the take the main Play plays when no track has a clip
 - where a floating panel sits and how it moves and resizes (floatingPanel.ts)
 
 Pure TypeScript, tested.
