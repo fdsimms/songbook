@@ -15,6 +15,7 @@ import { useTracksFromFiles } from './AddTracksFromFiles';
 import { KeysPanel } from './PlayKeys';
 import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
+import { steppedOn } from '../../core/detents';
 import { barBeatLabel, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
@@ -1645,10 +1646,12 @@ function ClipBlock({
   const shown = edge ? trimmed(edge.side, edge.dx) : fade ? setFade(clip, fade.side, fade.seconds) : clip;
   const w = Math.max(4, shown.length * pps);
   const lastTap = useRef(0);
+  // How far the snapped clip was moved at the last drag event, so a tick is given when it lands on another beat.
+  const lastStep = useRef(0);
   const clipStart = useRef(clip.start);
   clipStart.current = clip.start;
-  const latest = useRef({ selected: selected && !locked, pps, onDrag, onMove, onTrim, trimmed, seconds, clip });
-  latest.current = { selected: selected && !locked, pps, onDrag, onMove, onTrim, trimmed, seconds, clip };
+  const latest = useRef({ selected: selected && !locked, pps, onDrag, onMove, onTrim, trimmed, seconds, clip, snapping: !!snapBpm });
+  latest.current = { selected: selected && !locked, pps, onDrag, onMove, onTrim, trimmed, seconds, clip, snapping: !!snapBpm };
   // Set while an edge handle has the touch, so the clip's own drag doesn't take it over.
   const onEdge = useRef(false);
   // Only a selected clip drags, so a swipe over the timeline still scrolls it.
@@ -1657,9 +1660,15 @@ function ClipBlock({
       PanResponder.create({
         onMoveShouldSetPanResponderCapture: (_e, g) => !onEdge.current && latest.current.selected && Math.abs(g.dx) > 3 && Math.abs(g.dx) > Math.abs(g.dy),
         onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => {
+          lastStep.current = 0;
+        },
         onPanResponderMove: (_e, g) => {
           setDrag(g.dx);
-          latest.current.onDrag?.(latest.current.seconds(clipStart.current, g.dx));
+          const by = latest.current.seconds(clipStart.current, g.dx);
+          if (latest.current.snapping && steppedOn(lastStep.current, by)) tap();
+          lastStep.current = by;
+          latest.current.onDrag?.(by);
         },
         onPanResponderRelease: (_e, g) => {
           dragEndedAt = Date.now();
@@ -1681,10 +1690,17 @@ function ClipBlock({
       onMoveShouldSetPanResponder: () => latest.current.selected,
       onPanResponderGrant: () => {
         onEdge.current = true;
+        lastStep.current = 0;
         setEdge({ side, dx: 0 });
       },
       onPanResponderTerminationRequest: () => false,
-      onPanResponderMove: (_e, g) => setEdge({ side, dx: g.dx }),
+      onPanResponderMove: (_e, g) => {
+        const l = latest.current;
+        const by = l.seconds(side === 'start' ? l.clip.start : l.clip.start + l.clip.length, g.dx);
+        if (l.snapping && steppedOn(lastStep.current, by)) tap();
+        lastStep.current = by;
+        setEdge({ side, dx: g.dx });
+      },
       onPanResponderRelease: (_e, g) => {
         dragEndedAt = Date.now();
         onEdge.current = false;
