@@ -4,6 +4,7 @@ import { trashedFile } from './trash';
 import type { Album, Setlist, Song } from './types';
 import type { Scrap } from './scraps';
 import { pluginStateFiles } from './plugins';
+import { savedLyricsFile } from './savedLyrics';
 import { UNTITLED } from './song';
 
 /**
@@ -13,7 +14,8 @@ import { UNTITLED } from './song';
  *
  * What `from` brings, added to what `into` has: its lyrics (after `into`'s, a blank line between), its
  * takes, tracks (with every setting, names made unique), sections, notes, tags, things to work on, line
- * versions, rhyme corrections and Learn progress, and its deleted takes. `into` keeps its own song
+ * versions, drafts of the lyrics, rhyme corrections and Learn progress, its deleted takes, and the lyrics
+ * it saved under a name (src/core/savedLyrics.ts). `into` keeps its own song
  * details, and only those it hasn't set (no key, no tempo...) are filled in from `from`; its title,
  * status, color, font, song reverb, song echo, whole-mix effects and mix versions stay as they were.
  */
@@ -39,7 +41,7 @@ export function mergeSongs(into: Song, from: Song, now: Date): Song {
     sections: byId(into.sections, from.sections),
     updatedAt: now.toISOString(),
   };
-  const lists = { recall: byId(into.recall, from.recall), alternates: byId(into.alternates, from.alternates), rhymeOverrides: byId(into.rhymeOverrides, from.rhymeOverrides), workOn: byId(into.workOn, from.workOn) };
+  const lists = { recall: byId(into.recall, from.recall), alternates: byId(into.alternates, from.alternates), drafts: byId(into.drafts, from.drafts), rhymeOverrides: byId(into.rhymeOverrides, from.rhymeOverrides), workOn: byId(into.workOn, from.workOn) };
   for (const [k, v] of Object.entries(lists)) if (v.length > 0) Object.assign(merged, { [k]: v });
   const deleted = byId(into.deletedTakes, from.deletedTakes).filter((d) => !takeIds.has(d.take.id));
   if (deleted.length > 0) merged.deletedTakes = deleted;
@@ -143,6 +145,8 @@ export async function mergeSongInto(library: Library, fromId: string, intoId: st
     // One at a time, so a copy failing partway still leaves the list of what was copied before it.
     for (const file of needed) copied.push(...(await library.copyFiles(fromId, intoId, [file])));
     for (const places of trashed) copied.push(...(await library.copyFiles(fromId, intoId, places, { first: true })));
+    // Lyrics saved under a name are kept until the person deletes them, so they come along; the copies kept each day don't.
+    for (const saved of await library.savedLyrics(fromId)) copied.push(...(await library.copyFiles(fromId, intoId, [savedLyricsFile(saved.id)])));
     merged = mergeSongs(into, from, now);
     if (merged.lyrics !== into.lyrics) await library.keepBeforeRestore(into);
     merged = await library.saveSong(merged, into);
