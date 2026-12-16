@@ -43,20 +43,21 @@ export function stepPlayheadBy(transport: Transport, song: Song, direction: 1 | 
 
 /**
  * The buttons that move the playhead a bar or a beat (`stepPlayheadBy`), for the toolbar above the timeline on
- * Layers and a roomy window's status bar. Nothing without a tempo or while `canStepPlayhead` is false.
+ * Layers (a phone's is in the ruler's corner) and a roomy window's status bar. Nothing without a tempo or while `canStepPlayhead` is false.
  */
-export function PlayheadSteps({ song, transport, tight }: { song: Song; transport: Transport; /** Narrower buttons, for the phone's one-row toolbar. */ tight?: boolean }) {
+export function PlayheadSteps({ song, transport, ruler, beatsOnly }: { song: Song; transport: Transport; /** Short buttons that fit the ruler's corner on a phone, where the toolbar has no room for them. */ ruler?: boolean; /** Leaves out the bar steps, for the corner of Narrow track controls. */ beatsOnly?: boolean }) {
   if (!song.bpm || !canStepPlayhead(transport)) return null;
   const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => stepPlayheadBy(transport, song, direction, unit);
   return (
     <Stepper
       compact
-      tight={tight}
+      tight={ruler}
+      short={ruler}
       buttons={[
-        { title: '«', label: 'Playhead back a bar', onPress: () => stepBy(-1, 'bar') },
+        ...(beatsOnly ? [] : [{ title: '«', label: 'Playhead back a bar', onPress: () => stepBy(-1, 'bar') }]),
         { title: '‹', label: 'Playhead back a beat', onPress: () => stepBy(-1, 'beat') },
         { title: '›', label: 'Playhead forward a beat', onPress: () => stepBy(1, 'beat') },
-        { title: '»', label: 'Playhead forward a bar', onPress: () => stepBy(1, 'bar') },
+        ...(beatsOnly ? [] : [{ title: '»', label: 'Playhead forward a bar', onPress: () => stepBy(1, 'bar') }]),
       ]}
     />
   );

@@ -703,10 +703,10 @@ export function LayersPane({
     </>
   );
 
-  // Next to the timeline they act on, last in the toolbar's buttons. A roomy window's status bar has its own (`DeskStatus`).
+  // Next to the timeline they act on, last in the toolbar's buttons. A phone's steps are in the ruler's corner instead, since its toolbar row is full; a roomy window's status bar has its own (`DeskStatus`).
   const trailing = split ? null : (
     <>
-      <PlayheadSteps song={song} transport={transport} tight={chrome.oneRowToolbar} />
+      {chrome.oneRowToolbar ? null : <PlayheadSteps song={song} transport={transport} />}
     </>
   );
   // A phone's toolbar is one row of round icons (`TracksChrome.oneRowToolbar`), the open clip's too: Share and zoom are in More.
@@ -890,7 +890,9 @@ export function LayersPane({
         <View onLayout={(e) => (rowsTop.current = e.nativeEvent.layout.y)} style={{ flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
           {/* Track names and their buttons, beside the scrolling timeline. */}
           <View style={{ width: Math.round((narrow ? NARROW_HEADER_W : HEADER_W) * textScale), borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
-            <View style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border }} />
+            <View style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border, alignItems: 'center', justifyContent: 'center' }}>
+              {chrome.oneRowToolbar ? <PlayheadSteps song={song} transport={transport} ruler beatsOnly={narrow} /> : null}
+            </View>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Add a section at the playhead"
