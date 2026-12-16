@@ -44,7 +44,8 @@ import { PlayKeys } from './PlayKeys';
 import type { PluginPlayback } from './Plugins';
 import type { KeysPlayback } from '../../state/useRecordKeys';
 import { useSongUndo } from './SongUndo';
-import { OpenSongDetails } from './SongDetails';
+import { OpenSongDetails, SongDetailsContext, SongDetailsSheet, type DetailsAt } from './SongDetails';
+import type { Transport } from '../../state/useTransport';
 
 /**
  * Entering a note track's notes by hand (src/core/noteEntry.ts): a step grid for a phone, where a tap turns
@@ -71,6 +72,7 @@ export function NoteEntry({
   playback,
   keysPlayback,
   storage,
+  transport,
 }: {
   open: boolean;
   onClose: () => void;
@@ -86,16 +88,18 @@ export function NoteEntry({
   keysPlayback: KeysPlayback | null;
   /** For the Play view's keys, which load the song to sound through the track's effects. */
   storage: Storage | null;
+  /** For Song details, which this screen shows itself: a sheet on the song screen would open behind it. */
+  transport: Transport;
 }) {
   const track = song.tracks.find((t) => t.id === trackId && t.notes) ?? null;
   return (
     <Modal visible={open && !!track} presentationStyle="fullScreen" animationType="slide" onRequestClose={onClose}>
-      {open && track ? <NoteEntryScreen onClose={onClose} song={song} trackId={trackId} change={change} position={position} running={running} playback={playback} keysPlayback={keysPlayback} storage={storage} /> : null}
+      {open && track ? <NoteEntryScreen onClose={onClose} song={song} trackId={trackId} change={change} position={position} running={running} playback={playback} keysPlayback={keysPlayback} storage={storage} transport={transport} /> : null}
     </Modal>
   );
 }
 
-function NoteEntryScreen({ onClose, song, trackId, change, position, running, playback, keysPlayback, storage }: Omit<React.ComponentProps<typeof NoteEntry>, 'open'>) {
+function NoteEntryScreen({ onClose, song, trackId, change, position, running, playback, keysPlayback, storage, transport }: Omit<React.ComponentProps<typeof NoteEntry>, 'open'>) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const win = useWindowDimensions();
@@ -106,6 +110,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   const key = entryKey(song.key);
   // A song with no tempo still gets a grid, at a default one (notes are stored in seconds, so the song is untouched).
   const defaulted = !song.bpm;
+  const [details, setDetails] = useState<{ open: boolean; at: DetailsAt | null }>({ open: false, at: null });
   const gridSong = entrySong(song);
   const voice = voiceOf(track);
   const roomy = isRoomy(win.width, win.height);
@@ -167,6 +172,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   );
 
   return (
+    <SongDetailsContext.Provider value={(at) => setDetails({ open: true, at: at ?? null })}>
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <View style={{ backgroundColor: c.song, paddingTop: insets.top + space.sm, paddingBottom: space.md + 2, paddingHorizontal: space.md, borderBottomLeftRadius: 26, borderBottomRightRadius: 26, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         <HeaderButton icon="xmark" label="Done" text="Done" onBand onPress={onClose} fallback="×" />
@@ -272,6 +278,8 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
         <Button title={running ? 'Stop' : 'Play'} icon={running ? 'stop.fill' : 'play.fill'} kind="primary" onPress={play} accessibilityLabel={running ? 'Stop' : view === 'play' ? 'Play from the playhead' : view === 'grid' ? `Play from bar ${shownBar + 1}` : 'Play from the bar at the left'} style={{ minWidth: 140 }} />
       </View>
     </View>
+    <SongDetailsSheet open={details.open} at={details.at} onClose={() => setDetails((d) => ({ ...d, open: false }))} song={song} change={change} transport={transport} />
+    </SongDetailsContext.Provider>
   );
 }
 
