@@ -157,7 +157,7 @@ export function LayerTransport({
     </View>
   );
   return (
-    <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface, paddingHorizontal: space.lg, paddingTop: oneRow ? space.xs : space.sm, paddingBottom: Math.max(bottom, oneRow ? space.xs : space.sm), gap: space.xs }}>
+    <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.player, paddingHorizontal: space.lg, paddingTop: oneRow ? space.xs : space.sm, paddingBottom: Math.max(bottom, oneRow ? space.xs : space.sm), gap: space.xs }}>
       {/* `space.sm` between the buttons, and a clock that shrinks to fit, so the time stays on one line on a 375-point phone with A/B beside it. */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         {recording ? (
