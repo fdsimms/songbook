@@ -49,7 +49,7 @@ function TuningSheet({ open, onClose, value, onChange }: { open: boolean; onClos
           <View style={{ flex: 1 }}>
             <BigTitle>Tuning</BigTitle>
           </View>
-          <HeaderButton icon="xmark" label="Done" onPress={onClose} fallback="×" />
+          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
         </View>
         <View style={{ backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: radius.md, overflow: 'hidden' }}>
           {TUNING_PRESETS.map((p, i) => {

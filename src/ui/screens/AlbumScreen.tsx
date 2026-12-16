@@ -10,6 +10,7 @@ import type { AlbumKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { useAlbum } from '../../state/useAlbums';
 import { CoverEditor } from '../album/CoverEditor';
+import { MasteringRow } from '../album/MasteringRow';
 import { ReleaseDate } from '../album/ReleaseDate';
 import { Body, Button, Card, Divider, Empty, Field, IconButton, Label, Notice, Segmented } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
@@ -61,6 +62,11 @@ export function AlbumScreen({ id }: { id: string }) {
     ]);
   }
 
+  async function openMastering() {
+    await flush();
+    router.push({ pathname: '/mastering/[id]', params: { id } });
+  }
+
   async function open(songId: string) {
     await flush();
     router.push({ pathname: '/song/[id]', params: { id: songId } });
@@ -110,12 +116,15 @@ export function AlbumScreen({ id }: { id: string }) {
                     <View style={{ marginRight: space.sm }}>
                       <SongTile color={song.color} text={String(n + 1)} side={36} />
                     </View>
-                    <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontWeight: weight.medium }} numberOfLines={2} onPress={() => void open(song.id)}>
-                      {song.title}
-                    </Text>
-                    <View style={{ alignItems: 'flex-end', gap: space.xs }}>
-                      <StatusBadge status={song.status} />
-                      {song.kind === 'cover' ? <CoverBadge /> : null}
+                    {/* The badges sit under the title, so the three buttons still fit on the narrowest phone. */}
+                    <View style={{ flex: 1, minWidth: 0, gap: space.xs, paddingVertical: space.sm }}>
+                      <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }} numberOfLines={2} onPress={() => void open(song.id)}>
+                        {song.title}
+                      </Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+                        <StatusBadge status={song.status} />
+                        {song.kind === 'cover' ? <CoverBadge /> : null}
+                      </View>
                     </View>
                     <IconButton icon="arrow.up" label={`Move ${song.title} up`} disabled={n === 0} onPress={() => change((a) => moveInAlbum(a, index, live[n - 1].index, now()))} fallback="↑" />
                     <IconButton icon="arrow.down" label={`Move ${song.title} down`} disabled={n === live.length - 1} onPress={() => change((a) => moveInAlbum(a, index, live[n + 1].index, now()))} fallback="↓" />
@@ -127,6 +136,8 @@ export function AlbumScreen({ id }: { id: string }) {
           ) : null}
           {live.length > 0 ? <Body soft>Tap a song to open it.</Body> : null}
         </View>
+
+        {live.length > 0 ? <MasteringRow album={album} onOpen={() => void openMastering()} /> : null}
 
         <View style={{ gap: space.sm }}>
           {adding ? (

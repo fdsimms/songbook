@@ -226,6 +226,10 @@ synth.
 - **Lyrics follow playback**: a heading in the lyrics like `[Chorus]` goes with the section of the
   same name on the timeline, so the part playing is marked and kept in view, and tapping a heading
   plays from there.
+- **Repeat a section**: a heading with no lines under it, like a second `[Chorus]`, repeats the chorus
+  written out above it, so it's written once and a change to it shows everywhere. The Sections bar's
+  Repeat Chorus puts one in. The Edit tab says what a heading repeats; Read, Learn, Perform and the
+  printed sheet write its lines out.
 - **Speed and key**: play the song and its takes slower (down to half speed) without changing the
   pitch, or up to six half steps higher or lower, to learn a part or find a key. Recording, the click
   on its own and Share mix stay at the real speed and key.

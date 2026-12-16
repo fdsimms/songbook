@@ -7,6 +7,7 @@ import type { RhymeOverride, SongSummary } from '../../core/types';
 import { LyricsFont } from '../AppFont';
 import { Chip, tap } from '../kit';
 import { LyricsTokens } from './SectionTokens';
+import { useTextEditing } from '../../state/textEditing';
 import { HeaderButton } from '../ScreenHeader';
 import { SlashMenu, SlashResult, type SlashRun } from './SlashBar';
 import { lyricSize, radius, size, space, useColors, weight } from '../theme';
@@ -106,6 +107,8 @@ export function FocusWriting({
     if (submitted) runSlash(submitted, submitted.matches[0].name);
     else onChange(next);
   };
+  // Several selections at once (⌘D), the others drawn by `LyricsTokens`.
+  const editing = useTextEditing({ value: lyrics, onChangeText: typed, onSelectionChange: (e) => onSelectionChange(e.nativeEvent.selection.start), selection, multi: true });
   const result = ran ? (
     <SlashResult
       run={ran}
@@ -144,15 +147,13 @@ export function FocusWriting({
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingVertical: space.sm }}>
           <Chip title="Spotlight" icon="scope" fallback="◎" on={spotlight} onPress={() => onSpotlight(!spotlight)} />
-          <HeaderButton icon="xmark" label="Done" onPress={onClose} fallback="×" />
+          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
         </View>
         <LyricsFont>
           <View style={{ flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center', overflow: 'hidden' }}>
             <TextInput
               value={lyrics}
-              onChangeText={typed}
-              onSelectionChange={(e) => onSelectionChange(e.nativeEvent.selection.start)}
-              selection={selection}
+              {...editing.input}
               onScroll={(e) => setScrollY(e.nativeEvent.contentOffset.y)}
               inputAccessoryViewID={barOnKeyboard ? FOCUS_BAR_ID : undefined}
               multiline
@@ -164,7 +165,7 @@ export function FocusWriting({
               autoCapitalize="sentences"
               style={[page, { flex: 1, color: 'transparent', backgroundColor: 'transparent', textAlignVertical: 'top' }]}
             />
-            <LyricsTokens lyrics={lyrics} caret={cursor} dim={spotlight} scrollY={scrollY} pad={{ left: space.xl, right: space.xl, top: space.md }} text={{ fontSize: FONT, lineHeight: FONT * 1.6 }} />
+            <LyricsTokens lyrics={lyrics} caret={cursor} marks={editing.marks} dim={spotlight} scrollY={scrollY} pad={{ left: space.xl, right: space.xl, top: space.md }} text={{ fontSize: FONT, lineHeight: FONT * 1.6 }} />
             {showMargin ? (
               <View
                 pointerEvents="none"

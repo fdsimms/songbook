@@ -169,7 +169,11 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
             {song.lyrics.trim() ? (
               // The performance view has its own text size (`scale`), so the app's text size leaves it alone.
               <NoTextScale>
-                <ChordSheet lyrics={song.lyrics} scale={scale} chordText={(chord) => showChord(chord, view, song)} />
+                {/* The lyrics as one block in the middle, each line still starting at its left edge so chords read as
+                    on the song screen; the whole width stays the place to tap. */}
+                <View style={{ alignSelf: 'center', maxWidth: '100%' }}>
+                  <ChordSheet lyrics={song.lyrics} scale={scale} fit chordText={(chord) => showChord(chord, view, song)} />
+                </View>
               </NoTextScale>
             ) : (
               <Body soft>This song has no lyrics yet.</Body>

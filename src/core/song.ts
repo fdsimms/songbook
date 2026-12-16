@@ -28,7 +28,8 @@ import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { parseLines } from './lines';
 import { parseWords } from './transcript';
 import { isFontId } from './appearance';
-import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type Take, type TakeMark, type Track } from './types';
+import { SURENESS_LEVELS } from './sureness';
+import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type SurenessLevel, type Take, type TakeMark, type Track } from './types';
 
 /**
  * Pure changes to a song. Each returns a new song (never edits the one given) with `updatedAt` set
@@ -434,6 +435,18 @@ function rhymeOverridesOf(v: unknown): Pick<Song, 'rhymeOverrides'> {
   return rhymeOverrides.length > 0 ? { rhymeOverrides } : {};
 }
 
+/** How sure the writer is of each marked line (src/core/sureness.ts), when any is marked; nothing otherwise. */
+function surenessOf(v: unknown): Pick<Song, 'sureness'> {
+  const sureness = arr(v)
+    .map((x) => {
+      const r = obj(x);
+      const line = str(r.line).trim();
+      return { id: str(r.id) || line, line, level: r.level as SurenessLevel };
+    })
+    .filter((r) => r.line && (SURENESS_LEVELS as readonly string[]).includes(r.level));
+  return sureness.length > 0 ? { sureness } : {};
+}
+
 /** What's to work on (src/core/workOn.ts), when there's anything; nothing otherwise. */
 function workOnOf(v: unknown, created: string): Pick<Song, 'workOn'> {
   const workOn = arr(v)
@@ -562,6 +575,7 @@ export function parseSong(text: string): Song {
     ...recallOf(raw.recall),
     ...alternatesOf(raw.alternates),
     ...rhymeOverridesOf(raw.rhymeOverrides),
+    ...surenessOf(raw.sureness),
     ...(isSongColorKey(raw.color) ? { color: raw.color } : {}),
     ...(isFontId(raw.lyricsFont) ? { lyricsFont: raw.lyricsFont } : {}),
     ...(typeof raw.noteLoop === 'number' && (NOTE_LOOP_SIDES as readonly number[]).includes(raw.noteLoop) && raw.noteLoop > 0 ? { noteLoop: raw.noteLoop } : {}),
