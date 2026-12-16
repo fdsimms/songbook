@@ -225,9 +225,51 @@ export function gateLabel(below: number): string {
   return `−${Math.abs(Math.round(below))} dB`;
 }
 
-export const DISTORTION_KINDS: readonly DistortionKind[] = ['fuzz', 'lofi', 'radio', 'robot'];
+/** The kinds Distortion's sounds are grouped in: one is picked on the card, then a sound in it. */
+export type DistortionGroup = 'drums' | 'broken' | 'lofi' | 'fuzz' | 'echo' | 'voice';
 
-export const DISTORTION_LABEL: Record<DistortionKind, string> = { fuzz: 'Fuzz', lofi: 'Lo-fi', radio: 'Radio', robot: 'Robot' };
+/** Every distortion sound, by kind, in the order the card shows them (Apple's order within a kind). */
+export const DISTORTION_GROUPS: readonly { group: DistortionGroup; title: string; kinds: readonly DistortionKind[] }[] = [
+  { group: 'drums', title: 'Drums', kinds: ['bitBrush', 'bufferBeats', 'lofiDrums'] },
+  { group: 'broken', title: 'Broken', kinds: ['brokenSpeaker', 'phoneSpeaker', 'everythingBroken'] },
+  { group: 'lofi', title: 'Lo-fi', kinds: ['lofi1', 'lofi', 'lofi3', 'lofi4'] },
+  { group: 'fuzz', title: 'Fuzz', kinds: ['fuzz', 'heavyFuzz', 'funk'] },
+  { group: 'echo', title: 'Echo', kinds: ['echo1', 'echo2', 'tightEcho1', 'tightEcho2'] },
+  { group: 'voice', title: 'Voice', kinds: ['radio', 'robot', 'interference', 'goldenPi', 'waves'] },
+];
+
+export const DISTORTION_KINDS: readonly DistortionKind[] = DISTORTION_GROUPS.flatMap((g) => g.kinds);
+
+/** Named from Apple's preset names (`DISTORTION_PRESET`), not by ear. */
+export const DISTORTION_LABEL: Record<DistortionKind, string> = {
+  bitBrush: 'Bit brush',
+  bufferBeats: 'Buffer beats',
+  lofiDrums: 'Lo-fi drums',
+  brokenSpeaker: 'Broken speaker',
+  phoneSpeaker: 'Phone speaker',
+  everythingBroken: 'Everything broken',
+  lofi1: 'Lo-fi 1',
+  lofi: 'Lo-fi 2',
+  lofi3: 'Lo-fi 3',
+  lofi4: 'Lo-fi 4',
+  fuzz: 'Fuzz',
+  heavyFuzz: 'Heavy fuzz',
+  funk: 'Funk',
+  echo1: 'Echo 1',
+  echo2: 'Echo 2',
+  tightEcho1: 'Tight echo 1',
+  tightEcho2: 'Tight echo 2',
+  radio: 'Radio',
+  robot: 'Robot',
+  interference: 'Interference',
+  goldenPi: 'Golden Pi',
+  waves: 'Waves',
+};
+
+/** The kind a distortion sound is listed under. */
+export function distortionGroupOf(kind: DistortionKind): DistortionGroup {
+  return (DISTORTION_GROUPS.find((g) => g.kinds.includes(kind)) ?? DISTORTION_GROUPS[0]).group;
+}
 
 /** Sweep lengths offered, in bars; 0 holds the filter still. */
 export const SWEEP_BARS: readonly number[] = [0, 1, 2, 4];
@@ -406,7 +448,7 @@ export interface NativeEffects extends NativeEq, NativeSaturation, NativeBitcrus
   gateRatio: number;
   distortionOn: boolean;
   /** One of `AVAudioUnitDistortionPreset`'s names. */
-  distortionPreset: 'multiDistortedSquared' | 'multiDecimated2' | 'speechRadioTower' | 'speechAlienChatter';
+  distortionPreset: DistortionPreset;
   distortionMix: number;
   filterOn: boolean;
   /** Where the low-pass filter starts cutting, in Hz. */
@@ -444,14 +486,57 @@ export interface NativeEffects extends NativeEq, NativeSaturation, NativeBitcrus
 }
 
 /**
- * Apple's distortion presets for each kind: squared waveshaping for fuzz, a decimator (fewer samples
- * and bits) for lo-fi, a band-limited, crackly radio, and a ring modulator for the robot.
+ * `AVAudioUnitDistortionPreset`'s cases, by the names its Swift spells them with
+ * (SongAudioModule.swift `distortionPreset` maps each name to its case).
  */
-const DISTORTION_PRESET: Record<DistortionKind, NativeEffects['distortionPreset']> = {
-  fuzz: 'multiDistortedSquared',
+export type DistortionPreset =
+  | 'drumsBitBrush'
+  | 'drumsBufferBeats'
+  | 'drumsLoFi'
+  | 'multiBrokenSpeaker'
+  | 'multiCellphoneConcert'
+  | 'multiDecimated1'
+  | 'multiDecimated2'
+  | 'multiDecimated3'
+  | 'multiDecimated4'
+  | 'multiDistortedFunk'
+  | 'multiDistortedCubed'
+  | 'multiDistortedSquared'
+  | 'multiEcho1'
+  | 'multiEcho2'
+  | 'multiEchoTight1'
+  | 'multiEchoTight2'
+  | 'multiEverythingIsBroken'
+  | 'speechAlienChatter'
+  | 'speechCosmicInterference'
+  | 'speechGoldenPi'
+  | 'speechRadioTower'
+  | 'speechWaves';
+
+/** Apple's distortion preset for each sound, every one of them used once. */
+const DISTORTION_PRESET: Record<DistortionKind, DistortionPreset> = {
+  bitBrush: 'drumsBitBrush',
+  bufferBeats: 'drumsBufferBeats',
+  lofiDrums: 'drumsLoFi',
+  brokenSpeaker: 'multiBrokenSpeaker',
+  phoneSpeaker: 'multiCellphoneConcert',
+  everythingBroken: 'multiEverythingIsBroken',
+  lofi1: 'multiDecimated1',
   lofi: 'multiDecimated2',
+  lofi3: 'multiDecimated3',
+  lofi4: 'multiDecimated4',
+  fuzz: 'multiDistortedSquared',
+  heavyFuzz: 'multiDistortedCubed',
+  funk: 'multiDistortedFunk',
+  echo1: 'multiEcho1',
+  echo2: 'multiEcho2',
+  tightEcho1: 'multiEchoTight1',
+  tightEcho2: 'multiEchoTight2',
   radio: 'speechRadioTower',
   robot: 'speechAlienChatter',
+  interference: 'speechCosmicInterference',
+  goldenPi: 'speechGoldenPi',
+  waves: 'speechWaves',
 };
 
 /** The filter's bandwidth at no resonance (a gentle slope) and at full (a sharp, ringing peak), in octaves. */

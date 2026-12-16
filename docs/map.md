@@ -227,6 +227,7 @@ Pure TypeScript, tested.
   - EqPanel and EqGraph (the EQ's bands on a graph over the spectrum)
   - EffectParts (the rows every effect is built from)
   - EffectStrip (a track's effects in the order they play, each one line until opened, and Add an effect)
+  - DistortionSound (Distortion's kind, then its sound)
   - EffectPanel (one effect of a track docked under the timeline, as Spotlight opens it)
   - Compression (the compression card, its meter and More controls)
   - Modulation (the Chorus, Doubler, Tremolo and Phaser cards)

@@ -993,12 +993,31 @@ final class TrackChain {
     return line[2 * n - 1]
   }
 
-  /// Picked from Apple's preset names, not by ear (src/core/effects.ts `DISTORTION_PRESET` says which is which).
+  /// Every one of Apple's presets, by its case's name (src/core/effects.ts `DISTORTION_PRESET` says which sound is which).
   static func distortionPreset(_ name: String) -> AVAudioUnitDistortionPreset {
     switch name {
+    case "drumsBitBrush": return .drumsBitBrush
+    case "drumsBufferBeats": return .drumsBufferBeats
+    case "drumsLoFi": return .drumsLoFi
+    case "multiBrokenSpeaker": return .multiBrokenSpeaker
+    case "multiCellphoneConcert": return .multiCellphoneConcert
+    case "multiDecimated1": return .multiDecimated1
     case "multiDecimated2": return .multiDecimated2
-    case "speechRadioTower": return .speechRadioTower
+    case "multiDecimated3": return .multiDecimated3
+    case "multiDecimated4": return .multiDecimated4
+    case "multiDistortedFunk": return .multiDistortedFunk
+    case "multiDistortedCubed": return .multiDistortedCubed
+    case "multiDistortedSquared": return .multiDistortedSquared
+    case "multiEcho1": return .multiEcho1
+    case "multiEcho2": return .multiEcho2
+    case "multiEchoTight1": return .multiEchoTight1
+    case "multiEchoTight2": return .multiEchoTight2
+    case "multiEverythingIsBroken": return .multiEverythingIsBroken
     case "speechAlienChatter": return .speechAlienChatter
+    case "speechCosmicInterference": return .speechCosmicInterference
+    case "speechGoldenPi": return .speechGoldenPi
+    case "speechRadioTower": return .speechRadioTower
+    case "speechWaves": return .speechWaves
     default: return .multiDistortedSquared
     }
   }

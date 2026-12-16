@@ -2,8 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import {
   DEFAULT_EFFECTS,
-  DISTORTION_KINDS,
-  DISTORTION_LABEL,
   ECHO_BEATS,
   GATE_HIGHEST,
   GATE_LOWEST,
@@ -27,6 +25,7 @@ import {
   withReverbKind,
 } from '../../core/effects';
 import { bitsLabel, rateLabel } from '../../core/bitcrusher';
+import { DistortionSound } from './DistortionSound';
 import { shapeLabel } from '../../core/transientShaper';
 import { WAH_DIRECTIONS, WAH_DIRECTION_LABEL } from '../../core/autoWah';
 import { DE_ESS_AT, DE_ESS_HINT } from '../../core/deess';
@@ -166,7 +165,7 @@ export function TrackEffect({
     case 'distortion':
       return (
         <Effect title="Distortion" help="distortion" on={e.distortion.on} onToggle={(on) => set('distortion', { on })}>
-          <Segmented options={DISTORTION_KINDS.map((k) => ({ value: k, label: DISTORTION_LABEL[k] }))} value={e.distortion.kind} onChange={(kind) => set('distortion', { kind })} />
+          <DistortionSound kind={e.distortion.kind} onChange={(kind) => set('distortion', { kind })} />
           <Level typed={typedPercent} label="Amount" value={e.distortion.amount} shown={shownOr('distortion', percent)} resetTo={DEFAULT_EFFECTS.distortion.amount} disabled={follows('distortion')} onDone={(amount) => set('distortion', { amount })} />
         </Effect>
       );
