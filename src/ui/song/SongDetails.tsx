@@ -141,7 +141,7 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
         ) : !song.bpm ? (
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text>
         ) : null}
-        <DetectTempo detect={detect} />
+        <DetectTempo detect={detect} transport={transport} />
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', alignItems: 'center' }}>
           <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
           <Button
