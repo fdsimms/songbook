@@ -4,7 +4,6 @@ import { failureText } from '../../core/failure';
 import { NOTE_LOOP_SIDES, noteTone } from '../../core/notes';
 import type { Section } from '../../core/types';
 import { playSound } from '../../state/earAudio';
-import { trace, useTrace } from '../../state/stopTrace';
 import { Body, Button, Chips, Segmented } from '../kit';
 import { size, space, useColors } from '../theme';
 import type { PluginPlayback } from './Plugins';
@@ -32,15 +31,18 @@ export function useNoteLoop({ open, playback, wanted, alone, tuning }: { open: b
   const running = playback.looping?.section.id === NOTE_LOOP_ID ? playback.looping : null;
   const looping = running !== null;
 
+  // Every track mounts its own closed editor, and they all share NOTE_LOOP_ID: a closed one that never
+  // opened must not stop a loop another editor started.
+  const wasOpen = useRef(false);
   useEffect(() => {
     if (!running) return;
+    if (!open && !wasOpen.current) return;
+    wasOpen.current = open;
     if (!open || !wanted) {
-      trace(`editor stops the loop: open=${open} wanted=${!!wanted}`);
       return now.current.stop();
     }
     const same = Math.abs(running.section.start - wanted.start) < 1e-3 && Math.abs(running.section.end - wanted.end) < 1e-3 && running.alone === alone;
     if (!same) {
-      trace(`editor restarts the loop: ${running.section.start}-${running.section.end} vs ${wanted.start}-${wanted.end}, ${running.alone} vs ${alone}`);
       now.current.loop(wanted, alone);
     }
     // Only where the loop is and who's heard, not every render of the editor.
@@ -97,7 +99,6 @@ export function NoteLoopControls({
   change: LoopChange;
 }) {
   const c = useColors();
-  const stops = useTrace();
   // The note being heard, as it was named when tapped: a move while it plays doesn't change what plays.
   const [hearing, setHearing] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -138,9 +139,6 @@ export function NoteLoopControls({
         />
       </View>
       {failed ? <Body soft>{failed}</Body> : null}
-      {stops.map((t, i) => (
-        <Body key={i} soft style={{ fontSize: size.tiny }}>{t}</Body>
-      ))}
       {looping && change === 'tuning' ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <ActivityIndicator size="small" color={c.inkSoft} />
