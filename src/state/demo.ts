@@ -255,6 +255,13 @@ export function demoSong(now: Date): Song {
     ],
     // A slant rhyme the dictionary misses, set by hand under the rhyme letters (src/core/rhymeOverrides.ts).
     rhymeOverrides: [{ id: "I'll be late but I'll be home", line: "I'll be late but I'll be home", with: 'Leave the porch light on for me' }],
+    // How sure the writer is of each line (src/core/sureness.ts): one at every level, so the Read tab's dots, its progress bar and the Not sure yet filter all show something.
+    sureness: [
+      { id: 'Leave the porch light on for me', line: 'Leave the porch light on for me', level: 'done' },
+      { id: "I'll be late but I'll be home", line: "I'll be late but I'll be home", level: 'mostly' },
+      { id: 'All the roads I know so far', line: 'All the roads I know so far', level: 'unsure' },
+      { id: 'Lead me back to where you are', line: 'Lead me back to where you are', level: 'placeholder' },
+    ],
     // What to work on next time (src/core/workOn.ts): two still open, one fixed.
     workOn: [
       { id: 'w1', text: 'Forgot the words in verse 2.', addedAt: daysAgo(now, 17) },

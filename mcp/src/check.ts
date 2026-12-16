@@ -1,15 +1,17 @@
 import { orphanAlternates } from '../../src/core/alternates';
 import { chordNumber, isMinorKey, keyTonic, letteredSections, parseLine } from '../../src/core/chords';
+import { surenessFor } from '../../src/core/sureness';
 import type { Song } from '../../src/core/types';
 
 /**
  * `check_song`: what looks inconsistent in a song's lyrics sheet. A finding names the kind and the
- * lines it is about and says what is off in terms of chords, counts and line numbers. It never
+ * lines it is about and says what is off in terms of chords, counts and line numbers. It also lists the
+ * lines the songwriter marked placeholder or unsure (src/core/sureness.ts), by line number. It never
  * carries replacement words: what to do about it is the songwriter's call.
  */
 
 export interface Finding {
-  kind: 'chord-spelling' | 'section-name' | 'near-repeat' | 'missing-chords' | 'outside-key' | 'stale-versions';
+  kind: 'chord-spelling' | 'section-name' | 'near-repeat' | 'missing-chords' | 'outside-key' | 'stale-versions' | 'not-sure-yet';
   /** 1-based lines of the lyrics. Empty when it isn't about a line. */
   lines: number[];
   detail: string;
@@ -116,6 +118,12 @@ export function checkSong(song: Song): Finding[] {
     for (const [chord, { degree, line }] of outside) {
       out.push({ kind: 'outside-key', lines: [line], detail: `${chord} is the ${degree} of ${song.key}, which isn't in its scale.` });
     }
+  }
+
+  // Lines the songwriter marked as still being worked on: where the work is, not what to write.
+  for (const level of ['placeholder', 'unsure'] as const) {
+    const lines = raw.flatMap((text, i) => (parsed[i].kind === 'lyric' && surenessFor(song, text) === level ? [i + 1] : []));
+    if (lines.length > 0) out.push({ kind: 'not-sure-yet', lines, detail: `${lines.length === 1 ? '1 line is' : `${lines.length} lines are`} marked ${level}.` });
   }
 
   const stale = orphanAlternates(song).length;

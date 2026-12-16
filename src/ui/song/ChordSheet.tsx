@@ -1,15 +1,16 @@
 import { LyricsFont } from '../AppFont';
 import React, { useEffect, useRef } from 'react';
 import { Pressable, Text, View, type HostInstance } from 'react-native';
-import { letteredSections, parseLine } from '../../core/chords';
+import { letteredSections, parseLine, stripChords } from '../../core/chords';
 import { blockSections, lyricBlocks, lyricsAt } from '../../core/follow';
-import type { RhymeOverride, Section } from '../../core/types';
+import type { RhymeOverride, Section, SurenessLevel } from '../../core/types';
 import { repeatsIn, sheetLines } from '../../core/repeats';
 import { rhymeScheme } from '../../core/rhymeScheme';
 import { lineStresses, lineSyllables } from '../../core/words';
 import { Icon } from '../kit';
 import { lyricSize, radius, rhymeColors, size, space, useColors, useIsDark, weight } from '../theme';
 import { StressDots } from './StressDots';
+import { SurenessDot, surenessSpoken } from './Sureness';
 
 /** What the chord sheet follows: the timeline time playing (null while stopped) and the song's sections. */
 export interface Follow {
@@ -32,7 +33,9 @@ export interface Follow {
  * `scale` makes everything larger (the performance view). With `fit`, a line is only as wide as its words
  * rather than the whole width, so the sheet is as wide as its longest line and can be centered as a block
  * (the performance view). `onLine` makes each sung line tappable, and `lineNote` and `after` put something
- * at a line's end and under it (other versions of the line).
+ * at a line's end and under it (other versions of the line). With `sureness`, each sung line starts with a
+ * dot for how sure its writer is of it (src/core/sureness.ts), tapped to change it; with `only`, just those
+ * line numbers show, under the headings of the sections that have any.
  *
  * A heading with no lines under it that repeats a section (src/core/repeats.ts) is marked Repeat, and the
  * section's lines are written out under it a shade softer. Those copies are only read: tapping a line, a
@@ -53,6 +56,8 @@ export function ChordSheet({
   onLine,
   lineNote,
   after,
+  sureness,
+  only,
 }: {
   lyrics: string;
   syllables?: boolean;
@@ -68,6 +73,8 @@ export function ChordSheet({
   onLine?: (index: number) => void;
   lineNote?: (raw: string, index: number) => string | null;
   after?: (index: number) => React.ReactNode;
+  sureness?: { level: (raw: string) => SurenessLevel | null; onPress: (index: number) => void };
+  only?: ReadonlySet<number>;
 }) {
   const c = useColors();
   const dark = useIsDark();
@@ -102,6 +109,7 @@ export function ChordSheet({
   return (
     <View style={{ gap: space.xs * scale }}>
       {groups.map((g) => {
+        if (only && ![...only].some((i) => i >= g.from && i < g.to)) return null;
         const isPlaying = g.block !== null && blocks[g.block].heading === playingHeading;
         return (
           <View
@@ -121,6 +129,7 @@ export function ChordSheet({
           >
             {sheet
               .filter((l) => (l.under ?? l.index) >= g.from && (l.under ?? l.index) < g.to)
+              .filter((l) => !only || (l.under === null && (only.has(l.index) || parseLine(l.raw, lettered).kind === 'section')))
               .map((l) => (
                 <React.Fragment key={l.under === null ? l.index : `${l.under}:${l.index}`}>
                   {/* The lines in the lyrics' font; what opens under a line (its other versions) stays in the app's. */}
@@ -154,6 +163,24 @@ export function ChordSheet({
           <Text style={{ color: c.inkFaint, fontSize: size.tiny * scale }}>–</Text>
         )}
       </Mark>
+    );
+  }
+
+  /** A line's dot for how sure its writer is of it. Space is kept for it on every sung line, marked or not. */
+  function sureMark(raw: string, i: number) {
+    const level = sureness!.level(raw);
+    return (
+      <Pressable
+        // Inside a tappable line it's tapped, not a button of its own: the line has it as an action (`lineActions`).
+        accessible={!onLine}
+        accessibilityLabel={surenessSpoken(level)}
+        {...(onLine ? {} : { accessibilityRole: 'button' as const, accessibilityHint: SURENESS_HINT })}
+        hitSlop={4}
+        onPress={() => sureness!.onPress(i)}
+        style={{ width: 22 * scale, height: wordSize * 1.4, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <SurenessDot level={level} scale={scale} />
+      </Pressable>
     );
   }
 
@@ -221,6 +248,8 @@ export function ChordSheet({
     const row = (
       <View style={{ gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
+          {/* A chord-only line has no words to mark, and a repeated section's copy isn't marked where it's read: both keep the dot's space so the lines stay lined up. */}
+          {sureness ? !copy && stripChords(raw).trim() ? sureMark(raw, i) : <View style={{ width: 22 * scale }} /> : null}
           {letters ? schemeMark(letters[i], i, copy) : null}
           {words}
           {note ? <Text style={{ color: c.accent, fontSize: size.small, lineHeight: wordSize * 1.4 }}>{note}</Text> : null}
@@ -232,7 +261,7 @@ export function ChordSheet({
       </View>
     );
     if (!onLine || copy) return row;
-    const actions = lineActions(onChord ? pieces.flatMap((p) => (p.chord ? [p.chord] : [])) : [], chordText, !!(onScheme && letters));
+    const actions = lineActions(onChord ? pieces.flatMap((p) => (p.chord ? [p.chord] : [])) : [], chordText, !!(onScheme && letters), !!sureness);
     return (
       <Pressable
         accessibilityRole="button"
@@ -242,6 +271,7 @@ export function ChordSheet({
           const action = actions.find((a) => a.name === e.nativeEvent.actionName);
           if (!action) return;
           if (action.chord) onChord?.(action.chord, i);
+          else if (action.name === 'sureness') sureness?.onPress(i);
           else onScheme?.(i);
         }}
         onPress={() => onLine(i)}
@@ -254,14 +284,16 @@ export function ChordSheet({
 }
 
 const RHYME_HINT = 'Choose which line this one rhymes with';
+const SURENESS_HINT = 'Choose how sure you are of this line';
 
 /**
  * A tappable line's chords and rhyme letter as VoiceOver actions on the line. The line is one element to
  * VoiceOver, which can't reach a button inside it, and on the web a button can't hold another; so inside
  * a line they're tapped as before but reached this way. Each chord once, in the order it's played.
  */
-function lineActions(chords: readonly string[], chordText: (chord: string) => string, rhyme: boolean): { name: string; label: string; chord: string | null }[] {
+function lineActions(chords: readonly string[], chordText: (chord: string) => string, rhyme: boolean, sure: boolean): { name: string; label: string; chord: string | null }[] {
   const out: { name: string; label: string; chord: string | null }[] = [...new Set(chords)].map((chord) => ({ name: `chord ${chord}`, label: `Show how to play ${chordText(chord)}`, chord }));
   if (rhyme) out.push({ name: 'rhyme', label: RHYME_HINT, chord: null });
+  if (sure) out.push({ name: 'sureness', label: SURENESS_HINT, chord: null });
   return out;
 }

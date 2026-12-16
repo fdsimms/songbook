@@ -221,7 +221,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'check_song',
-    description: "Points at what looks inconsistent in a song's lyrics sheet: a note spelled as both a sharp and a flat, a section heading written two ways, two lines a letter or two apart, a line with no chords between lines that have them, chords outside the key's scale, other versions of a line that no longer match. Reports line numbers and what is off, never new words. Some findings are on purpose.",
+    description: "Points at what looks inconsistent in a song's lyrics sheet: a note spelled as both a sharp and a flat, a section heading written two ways, two lines a letter or two apart, a line with no chords between lines that have them, chords outside the key's scale, other versions of a line that no longer match. It also lists the lines the songwriter marked placeholder or unsure in the app. Reports line numbers and what is off, never new words. Some findings are on purpose.",
     write: false,
     input: { id: { kind: 'id', description: 'The song id from list_songs.' } },
     async run({ library }, { id }) {
