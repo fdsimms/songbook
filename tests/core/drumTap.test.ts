@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hitStep, padTarget, tapOnBeat } from '../../src/core/drumTap';
+import { hitStep, padLevel, padTarget, tapOnBeat } from '../../src/core/drumTap';
 import { OTHER_BARS, barsOf, editBeat, newDrumTrack, rowOf } from '../../src/core/drums';
 import { addTake, addTrack, editSong, newSong, newTrack } from '../../src/core/song';
 import type { Song } from '../../src/core/types';
@@ -52,31 +52,48 @@ describe('padTarget', () => {
   });
 });
 
+describe('padLevel', () => {
+  it('is the louder hit on the top half of a pad', () => {
+    expect(padLevel(0, 64)).toBe(2);
+    expect(padLevel(31, 64)).toBe(2);
+    expect(padLevel(32, 64)).toBe(1);
+    expect(padLevel(63, 64)).toBe(1);
+  });
+  it('is a normal hit when the press has no place', () => {
+    expect(padLevel(NaN, 64)).toBe(1);
+  });
+});
+
 describe('hitStep', () => {
   it('puts a hit on a step and keeps a harder one', () => {
-    const once = hitStep({}, 'kick', 4, 16);
+    const once = hitStep({}, 'kick', 4, 16, 1);
     expect(rowOf(once, 'kick', 16)[4]).toBe(1);
     const loud = { kick: [0, 0, 0, 0, 2] };
-    expect(hitStep(loud, 'kick', 4, 16)).toBe(loud);
+    expect(hitStep(loud, 'kick', 4, 16, 1)).toBe(loud);
+  });
+  it('makes a normal hit louder, but never a loud one softer', () => {
+    const soft = { kick: [0, 0, 0, 0, 1] };
+    expect(rowOf(hitStep(soft, 'kick', 4, 16, 2), 'kick', 16)[4]).toBe(2);
+    expect(rowOf(hitStep({}, 'snare', 2, 16, 2), 'snare', 16)[2]).toBe(2);
   });
   it('leaves a step outside the bar alone', () => {
     const steps = { snare: [1] };
-    expect(hitStep(steps, 'snare', 16, 16)).toBe(steps);
+    expect(hitStep(steps, 'snare', 16, 16, 1)).toBe(steps);
   });
 });
 
 describe('tapOnBeat', () => {
   it('edits the bar of the beat that comes round for the tapped bar', () => {
     const beat = { steps: { kick: [1] }, moreBars: [{ snare: [1] }], swing: 0 };
-    const out = tapOnBeat(beat, { bar: { start: 4, beat: OTHER_BARS, index: 3, last: false }, step: 6 }, 'hat', 16);
+    const out = tapOnBeat(beat, { bar: { start: 4, beat: OTHER_BARS, index: 3, last: false }, step: 6 }, 'hat', 16, 1);
     // Bar index 3 of a two-bar beat is its second bar.
     expect(rowOf(barsOf(out)[1], 'hat', 16)[6]).toBe(1);
     expect(barsOf(out)[0]).toEqual(beat.steps);
   });
   it('edits the fill in the last bar when the beat has one', () => {
     const beat = { steps: { kick: [1] }, fill: { tom: [1] }, swing: 0 };
-    const out = tapOnBeat(beat, { bar: { start: 0, beat: OTHER_BARS, index: 0, last: true }, step: 2 }, 'snare', 16);
-    expect(rowOf(out.fill!, 'snare', 16)[2]).toBe(1);
+    const out = tapOnBeat(beat, { bar: { start: 0, beat: OTHER_BARS, index: 0, last: true }, step: 2 }, 'snare', 16, 2);
+    expect(rowOf(out.fill!, 'snare', 16)[2]).toBe(2);
     expect(out.steps).toEqual(beat.steps);
   });
 });
