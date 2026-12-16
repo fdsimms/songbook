@@ -18,6 +18,7 @@ export type TermId =
   | 'distortion'
   | 'bitcrusher'
   | 'transientShaper'
+  | 'autoWah'
   | 'filter'
   | 'width'
   | 'chorus'
@@ -81,6 +82,10 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   saturation: {
     name: 'Saturation',
     text: 'Adds a gentle warm edge, the way a tape recorder or a tube amp does. It sounds fuller without getting harsh, and the level stays the same, so more Amount changes the tone, not the volume. A little is usually enough, on a track or the whole mix.',
+  },
+  autoWah: {
+    name: 'Auto-wah',
+    text: 'A wah pedal that moves by itself: the harder a note is played, the further it moves. Sensitivity sets how far your playing moves it, and Resonance how sharp it rings. Opens up brightens the louder notes and Closes down darkens them. It suits funky guitar, bass and keys.',
   },
   transientShaper: {
     name: 'Transient shaper',

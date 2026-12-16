@@ -45,6 +45,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - saturation (saturation.ts)
 - the bitcrusher (bitcrusher.ts)
 - the transient shaper (transientShaper.ts)
+- the auto-wah (autoWah.ts)
 - chorus, the doubler, tremolo and the phaser (modulation.ts)
 - the filter's frequencies (frequency.ts)
 - the EQ, saturation, Glue and width on the whole mix (wholeMix.ts)
@@ -245,6 +246,7 @@ Pure TypeScript, tested.
 - Sidebar.tsx (the sections in a roomy window)
 - SongTile.tsx and LatestSongCard.tsx
 - NowPlayingBar.tsx (a song playing on from a closed screen, under every screen)
+- ActivityBar.tsx (ActivityToast: background work still running, as a toast floating over the bottom of every screen)
 - RecordingGroup.tsx and SharingGroup.tsx (Settings' Recording and Sharing groups; Sharing's choices are song/ShareChoices.tsx, which the Share panel uses too)
 - AppFont.tsx (the font, light or dark and text size, applied to every Text)
 
@@ -258,7 +260,7 @@ Pure TypeScript, tested.
 
 ## modules/
 
-- song-audio (AVAudioEngine: playback, recording, monitoring, mixdown, cutting a file, speed and key, the live synth (Synth.swift) and the MIDI keyboards playing it (MidiInput.swift), the de-esser (DeEsser.swift), stereo width and Hear in mono (Width.swift), saturation (Saturation.swift), chorus, doubler, tremolo and phaser (Modulation.swift), a take's samples handed to TypeScript and written back, a fitted version rendered through the time-pitch (Stretch.swift), effect plugins (Audio Units, Plugins.swift), the lock screen's Now Playing and its buttons; speech recognition held to the device, Transcriber.swift)
+- song-audio (AVAudioEngine: playback, recording, monitoring, mixdown, cutting a file, speed and key, the live synth (Synth.swift) and the MIDI keyboards playing it (MidiInput.swift), the de-esser (DeEsser.swift), stereo width and Hear in mono (Width.swift), saturation (Saturation.swift), the bitcrusher (Bitcrusher.swift), the transient shaper (TransientShaper.swift), the auto-wah (AutoWah.swift), chorus, doubler, tremolo and phaser (Modulation.swift), a take's samples handed to TypeScript and written back, a fitted version rendered through the time-pitch (Stretch.swift), effect plugins (Audio Units, Plugins.swift), the lock screen's Now Playing and its buttons; speech recognition held to the device, Transcriber.swift)
 - song-files (iCloud Drive, the share inbox, the "Record an idea" intent and App Shortcut)
 - key-commands (keyboard shortcuts, and the letters played as notes)
 - hover (a trackpad or mouse pointer over a control, for `useHover` in src/ui)

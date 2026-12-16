@@ -21,6 +21,7 @@ export const EFFECT_WORDS: Record<EffectStep, readonly string[]> = {
   deEsser: ['deesser', 'sibilance', 'sibilant', 'esses'],
   saturation: ['warmth', 'warm', 'tape', 'drive', 'grit'],
   distortion: ['distort', 'fuzz', 'overdrive', 'crunch', 'dirty'],
+  autoWah: ['wah', 'auto wah', 'autowah', 'envelope', 'envelope filter', 'touch wah', 'funk', 'funky', 'quack'],
   transientShaper: ['transient', 'transients', 'punch', 'punchy', 'snap', 'attack', 'sustain', 'percussive', 'tighten'],
   bitcrusher: ['bit crusher', 'crush', 'lo-fi', 'lofi', 'sampler', 'crunchy', '8-bit', 'retro', 'digital'],
   chorus: ['shimmer', 'detune'],

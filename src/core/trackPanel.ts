@@ -1,5 +1,6 @@
 import { bitsLabel, rateLabel } from './bitcrusher';
 import { shapeLabel } from './transientShaper';
+import { WAH_DIRECTION_LABEL } from './autoWah';
 import { HISS_LABELS, cleanOf } from './clean';
 import { EFFECT_STEPS, effectOrderOf, pluginStep, type EffectStep } from './effectOrder';
 import {
@@ -49,6 +50,7 @@ export const EFFECT_NAME: Record<EffectKey, string> = {
   saturation: 'Saturation',
   bitcrusher: 'Bitcrusher',
   transientShaper: 'Transient shaper',
+  autoWah: 'Auto-wah',
   distortion: 'Distortion',
   filter: 'Filter',
   width: 'Stereo width',
@@ -62,7 +64,7 @@ export const EFFECT_NAME: Record<EffectKey, string> = {
 export const CLEAN_ABOUT = 'Takes out hiss and hum.';
 
 /** Every effect, in the order Add an effect lists them: the ones most tracks use first. */
-export const ADD_EFFECTS: readonly EffectKey[] = ['eq', 'compression', 'transientShaper', 'reverb', 'echo', 'deEsser', 'gate', 'saturation', 'distortion', 'bitcrusher', 'chorus', 'doubler', 'tremolo', 'phaser', 'filter', 'width'];
+export const ADD_EFFECTS: readonly EffectKey[] = ['eq', 'compression', 'transientShaper', 'reverb', 'echo', 'deEsser', 'gate', 'saturation', 'distortion', 'bitcrusher', 'chorus', 'doubler', 'tremolo', 'phaser', 'autoWah', 'filter', 'width'];
 
 type Paneled = Pick<Track, 'effects' | 'plugins' | 'effectOrder'>;
 
@@ -140,6 +142,8 @@ export function effectSummary(track: Pick<Track, 'effects' | 'effectLines'>, eff
       return amount('saturation', e.saturation.amount);
     case 'distortion':
       return `${DISTORTION_LABEL[e.distortion.kind]}, ${amount('distortion', e.distortion.amount)}`;
+    case 'autoWah':
+      return `${WAH_DIRECTION_LABEL[e.autoWah.direction]} as you play harder, ${pct(e.autoWah.amount)}`;
     case 'transientShaper':
       return `Attack ${shapeLabel(e.transientShaper.attack).toLowerCase()}, sustain ${shapeLabel(e.transientShaper.sustain).toLowerCase()}`;
     case 'bitcrusher':
