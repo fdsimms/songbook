@@ -54,26 +54,3 @@ export function setSureness(song: Song, lineIndex: number, level: SurenessLevel 
   const { sureness: _old, ...rest } = song;
   return { ...rest, ...(next.length > 0 ? { sureness: next } : {}), updatedAt: now.toISOString() };
 }
-
-/** Whether a line is one the writer is still working on: a stand-in or unsure. Unmarked lines aren't. */
-export function isNotSureYet(level: SurenessLevel | null): boolean {
-  return level === 'placeholder' || level === 'unsure';
-}
-
-/** Every sung line's mark, in the order the lines come (null for one with none). */
-export function surenessLevels(song: Pick<Song, 'lyrics' | 'sureness'>): (SurenessLevel | null)[] {
-  const lines = song.lyrics.split('\n');
-  const lettered = letteredSections(song.lyrics);
-  return lines.flatMap((raw, i) => (isSung(lines, lettered, i) ? [surenessFor(song, raw)] : []));
-}
-
-/** The line numbers of the sung lines that are placeholder or unsure: what the "not sure yet" filter shows. */
-export function notSureYetLines(song: Pick<Song, 'lyrics' | 'sureness'>): Set<number> {
-  const lines = song.lyrics.split('\n');
-  const lettered = letteredSections(song.lyrics);
-  const out = new Set<number>();
-  lines.forEach((raw, i) => {
-    if (isSung(lines, lettered, i) && isNotSureYet(surenessFor(song, raw))) out.add(i);
-  });
-  return out;
-}
