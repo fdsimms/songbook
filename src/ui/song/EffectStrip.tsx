@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, Text, View } from 'react-native';
 import { isUsualOrder, pluginStep, withStepMoved, withStepMovedTo } from '../../core/effectOrder';
 import { dropIndex } from '../../core/order';
+import { copySources } from '../../core/copyEffects';
 import { effectsOf } from '../../core/effects';
 import { pluginsOf } from '../../core/plugins';
 import { EFFECT_NAME, addableEffects, effectSummary, effectsNote, hasSoundRow, stripSteps, type StripStep } from '../../core/trackPanel';
@@ -12,6 +13,7 @@ import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Icon, tap } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
+import { CopyEffects } from './CopyEffects';
 import { InEffectList, SubLabel } from './EffectParts';
 import { TrackEffect } from './Effects';
 import { PluginChoices, PluginRow, addPlugin, usePluginEdit, type PluginPlayback } from './Plugins';
@@ -57,6 +59,8 @@ export function EffectStrip({
   const installed = useInstalledPlugins();
   const editPlugins = usePluginEdit(track, change);
   const [adding, setAdding] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const sources = copySources(song.tracks, track);
   // Every row shown since the panel opened stays, so switching an effect off to hear the difference
   // doesn't take its row away; it's under Add an effect again the next time.
   const seen = useRef(new Set<string>());
@@ -155,7 +159,19 @@ export function EffectStrip({
       </View>
       ) : null}
 
-      {adding ? (
+      {copying && sources.length > 0 ? (
+        <CopyEffects
+          track={track}
+          sources={sources}
+          times={times}
+          onCopy={(effects, copied) => {
+            for (const k of copied) seen.current.add(k);
+            edit({ effects });
+            setCopying(false);
+          }}
+          onCancel={() => setCopying(false)}
+        />
+      ) : adding ? (
         <View style={{ gap: space.sm, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
           <SubLabel>Add an effect</SubLabel>
           <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: radius.md, overflow: 'hidden', backgroundColor: c.bg }}>
@@ -194,6 +210,7 @@ export function EffectStrip({
       ) : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
           <Button title="Add an effect" icon="plus" small onPress={() => setAdding(true)} />
+          {sources.length > 0 ? <Button title="Copy effects from..." icon="doc.on.doc" small onPress={() => setCopying(true)} /> : null}
           {isUsualOrder(track) ? null : <Button title="Back to the usual order" small onPress={() => edit({ effectOrder: undefined })} />}
         </View>
       )}
