@@ -51,6 +51,18 @@ export function pluginChoices(installed: readonly PluginInfo[]): PluginInfo[] {
   return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.maker.localeCompare(b.maker, undefined, { sensitivity: 'base' }));
 }
 
+/**
+ * What the picker says when no effect is offered: how many audio units iOS listed in all, so "iOS can't
+ * see the plugin" is told apart from "it's listed but isn't an effect we offer".
+ */
+export function noPluginsNotice(installed: readonly PluginInfo[]): string {
+  const base = 'No effect plugins are installed. Amp sims and other effects from the App Store that work in GarageBand show up here.';
+  if (installed.length === 0) return base;
+  const apple = installed.filter((p) => p.manufacturer === APPLE).length;
+  const others = installed.length - apple;
+  return `${base}\niOS lists ${installed.length} audio units on this device: ${apple} from Apple and ${others} from other makers. None of the others is an effect that can be added.`;
+}
+
 /** The track's plugins, or none. */
 export function pluginsOf(track: Pick<Track, 'plugins'>): TrackPlugin[] {
   return track.plugins ?? [];
