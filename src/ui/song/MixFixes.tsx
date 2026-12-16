@@ -40,7 +40,7 @@ export function FixSlot({
   id: string;
   song: Song;
   applied: AppliedFixes;
-  /** The fix can't be made: the song is recording, or the mix has changed since the check. */
+  /** The fix isn't offered, and a made one's controls are dimmed: the song is recording, or the mix has changed since the check. */
   disabled: boolean;
   primary?: boolean;
   onApply: (fix: MixFix, id: string) => void;
@@ -49,6 +49,8 @@ export function FixSlot({
   onOpen: (target: OpenFromCheck) => void;
 }) {
   const made = id in applied;
+  // A fix is only offered when it matches the mix as it is (not after the mix changed, or while recording).
+  if (!made && disabled) return null;
   if (!made) return <Button title={fix.label} kind={primary ? 'primary' : 'secondary'} small disabled={disabled} onPress={() => (fix.kind === 'track' ? onOpen({ kind: 'track', id: fix.trackId }) : onApply(fix, id))} />;
   const done = fixDone(fix, song);
   const open = openFrom(fix, song);

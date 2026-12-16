@@ -53,12 +53,26 @@ export function MixCheckPanel({
   const state = useMixCheck(song.id);
   const start = () => storage && void startMixCheck(song, storage, settings);
   const checking = state.kind === 'checking';
+  const changed = state.kind === 'done' && state.key !== mixCheckKey(song);
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
       <PanelHeader kind="Check the mix" onClose={onDone} />
       {state.kind === 'idle' ? (
         <Body soft>Plays each track and the whole mix through once without sound, then goes through six checks.</Body>
       ) : null}
+      {checking ? null : disabled ? (
+        <Body soft style={{ fontSize: size.small }}>Stop playback to check the mix.</Body>
+      ) : (
+        <View style={{ flexDirection: 'row' }}>
+          <Button
+            title={state.kind === 'idle' ? 'Check the mix' : 'Check again'}
+            kind={state.kind === 'idle' || changed ? 'primary' : 'secondary'}
+            small
+            disabled={!storage}
+            onPress={start}
+          />
+        </View>
+      )}
       {checking ? (
         <View style={{ gap: space.sm }}>
           <Body soft>{state.step}</Body>
@@ -72,18 +86,6 @@ export function MixCheckPanel({
       ) : null}
       {state.kind === 'failed' ? <Body soft>{state.reason}</Body> : null}
       {state.kind === 'done' ? <Results song={song} state={state} change={change} onOpen={onOpen} disabled={recording} /> : null}
-      {checking ? null : (
-        <View style={{ flexDirection: 'row' }}>
-          <Button
-            title={state.kind === 'idle' ? 'Check the mix' : 'Check again'}
-            kind={state.kind === 'idle' ? 'primary' : 'secondary'}
-            small
-            disabled={disabled || !storage}
-            onPress={start}
-          />
-        </View>
-      )}
-      {disabled && !checking ? <Body soft style={{ fontSize: size.small }}>Stop playback to check the mix.</Body> : null}
     </Card>
   );
 }
