@@ -14,6 +14,8 @@ import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../cor
 import { carriesOn, placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
 import { startGate } from '../core/starting';
 import { groupsOf } from '../core/timeSignature';
+import { cleanActive } from '../core/clean';
+import { heardRaw } from '../core/hearRaw';
 import { heardAlone, heardWithKeys } from '../core/volume';
 import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
 import { drumsRunOn } from '../core/drums';
@@ -112,6 +114,9 @@ export interface Transport {
   /** Hear in mono (the whole mix panel): the song plays summed to mono while it's on. Not saved, never in Share mix. */
   mono: boolean;
   setMono(on: boolean): void;
+  /** Hear raw (the mixer): the song plays with its processing off (src/core/hearRaw.ts). Not saved, never in Share mix. */
+  raw: boolean;
+  setRaw(on: boolean): void;
   /** Comparing the mix with a reference (src/core/reference.ts), null when not; not saved with the song. */
   comparing: Comparing | null;
   setComparing(fn: (c: Comparing | null) => Comparing | null): void;
@@ -213,6 +218,7 @@ export function useTransport(args: {
   const [takePosition, setTakePosition] = useState(0);
   const [practice, setPractice] = useState<Practice>(AS_RECORDED);
   const [mono, setMono] = useState(false);
+  const [raw, setRaw] = useState(false);
   const [comparing, setComparing] = useState<Comparing | null>(null);
   const [marksMade, setMarksMade] = useState(0);
   const [beatboxed, setBeatboxed] = useState<BeatboxRecording | null>(null);
@@ -223,8 +229,8 @@ export function useTransport(args: {
   // The levels a track turned down under another needs (src/core/duck.ts), read as the song changes.
   const levels = useDuckLevels(song, storage);
   const loudnessMatch = useLoudnessMatch(song, storage, levels, comparing, setComparing, mode === 'recording');
-  const latest = useRef({ song, storage, settings, change, mode, practice, levels, mono, comparing });
-  latest.current = { song, storage, settings, change, mode, practice, levels, mono, comparing };
+  const latest = useRef({ song, storage, settings, change, mode, practice, levels, mono, comparing, raw });
+  latest.current = { song, storage, settings, change, mode, practice, levels, mono, comparing, raw };
   const target = useRef<Target | null>(null);
   /** The song as the engine plays it (src/state/playback.ts `soundOf`). */
   const soundOf = (s: Song): { mix: NativeMix[]; songReverb: NativeSongReverb; wholeMix: NativeWholeMix } =>
@@ -236,8 +242,9 @@ export function useTransport(args: {
   const keysTrack = useKeysTrack();
   const keysOpen = useRef(keysTrack);
   keysOpen.current = keysTrack;
-  /** The song as it's heard: with only `alone`'s track when one plays on its own, and with an open keyboard's track. */
-  const heard = (s: Song): Song => heardAlone(heardWithKeys(s, keysOpen.current), alone.current);
+  /** The song as it's heard: with only `alone`'s track when one plays on its own, with an open keyboard's track, and without its processing while Hear raw is on. */
+  const heardWith = (s: Song, rawOn: boolean): Song => heardRaw(heardAlone(heardWithKeys(s, keysOpen.current), alone.current), rawOn);
+  const heard = (s: Song): Song => heardWith(s, latest.current.raw);
   const mixWithPaths = (s: Song): NativeMix[] => soundOf(s).mix;
   /** Waits for the levels the song's dips need, so a Play straight after turning one down under another isn't without them. */
   const readLevels = async (s: Song) => {
@@ -942,7 +949,7 @@ export function useTransport(args: {
 
   // Mute, solo and volume changes reach the engine while it plays, and so do switching between the
   // mix and a reference and a keyboard opened or closed.
-  const mixKey = song ? JSON.stringify([mixOf(song, levels), nativeSongReverb(song), nativeWholeMix(song, 'mix'), comparing, playingAlone, keysTrack]) : '';
+  const mixKey = song ? JSON.stringify([mixOf(song, levels), nativeSongReverb(song), nativeWholeMix(song, 'mix'), comparing, playingAlone, keysTrack, raw]) : '';
   useEffect(() => {
     if (!engine || !song || mode === 'stopped' || playing.current?.kind !== 'song') return;
     const sound = soundOf(heard(song));
@@ -963,13 +970,17 @@ export function useTransport(args: {
   // New drums on a Drums track, new sound on a note track (the beats or notes were edited, and `useDrums` or `useNoteSound` has made them)
   // or a take tuned again (`useTune`, after a note was changed in the Notes editor) are swapped in while
   // the song plays (`swapMadeTakes`), or else reach the engine by loading again, so a song that is playing
-  // goes on from where it is, or from the top of the loop it is going round.
+  // goes on from where it is, or from the top of the loop it is going round. Hear raw is one of these when a
+  // track plays a tuned or cleaned copy, which it turns off (`heardRaw`).
   const madeNow = song
-    ? song.tracks.map((t) => (t.drums || t.notes ? (t.clips[0]?.takeId ?? '-') : t.tune?.on ? Object.values(t.tuned ?? {}).map((m) => m.file).join('+') : '')).join(',')
+    ? song.tracks.map((t) => (t.drums || t.notes ? (t.clips[0]?.takeId ?? '-') : t.tune?.on ? Object.values(t.tuned ?? {}).map((m) => m.file).join('+') : '')).join(',') +
+      (raw && song.tracks.some((t) => t.tune?.on || cleanActive(t)) ? '|raw' : '')
     : '';
   const madeWas = useRef(madeNow);
   // The song as the last render had it: what the engine was playing when the drums changed.
   const songWas = useRef(song);
+  // Whether Hear raw was on for it, so the song as it was loaded is heard as it was.
+  const rawWas = useRef(raw);
   useEffect(() => {
     const was = madeWas.current;
     madeWas.current = madeNow;
@@ -979,13 +990,14 @@ export function useTransport(args: {
     const before = songWas.current;
     // Swapped in at the next step with no gap; when the engine can't, it plays on from here instead.
     void (async () => {
-      if (s && before && (await swapMadeTakes(engine, { song: heard(s), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, heard(before), what.loop))) return;
+      if (s && before && (await swapMadeTakes(engine, { song: heard(s), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, heardWith(before, rawWas.current), what.loop))) return;
       if (playing.current === what && latest.current.mode === 'playing') await api.current.playSong(placeOf(what, engine.position()), what.loop, undefined, alone.current);
     })();
     // Only the drums and tuned takes matter here, not the rest of the song.
   }, [engine, madeNow, mode]);
   useEffect(() => {
     songWas.current = song;
+    rawWas.current = raw;
   });
 
   useEffect(() => {
@@ -1156,19 +1168,19 @@ export function useTransport(args: {
   stopRef.current = stop;
   useEffect(
     () => () => {
-      const { song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, mode: m } = latest.current;
+      const { song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, mode: m, raw: rw } = latest.current;
       const what = playing.current;
       const held = paused.current;
       if (!ownsEngine(owner)) return clearNowPlaying(owner);
       if (s && what && what.kind !== 'click' && carriesOn(m, what)) {
         const at = placeOf(what, SongAudio?.position() ?? 0);
         clearNowPlaying(owner);
-        carryOn({ source: songSource(s), song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, what, one: playingOne.current, playing: true, at });
+        carryOn({ source: songSource(s), song: heardRaw(s, rw), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, what, one: playingOne.current, playing: true, at });
         return;
       }
       if (s && held && m === 'stopped') {
         clearNowPlaying(owner);
-        carryOn({ source: songSource(s), song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, what: held.what, one: held.one, playing: false, at: held.at });
+        carryOn({ source: songSource(s), song: heardRaw(s, rw), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp, what: held.what, one: held.one, playing: false, at: held.at });
         return;
       }
       void stopRef.current().then(() => letGoOfEngine(owner));
@@ -1193,6 +1205,8 @@ export function useTransport(args: {
     setPractice,
     mono,
     setMono,
+    raw,
+    setRaw,
     comparing,
     setComparing,
     loudnessMatch,

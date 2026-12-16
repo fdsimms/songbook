@@ -6,6 +6,7 @@ import { meterFill } from '../../core/meters';
 import { mixVersionsSummary } from '../../core/mixVersions';
 import { mixerStrips, type ReturnStrip, type TrackStrip, type WholeMixStrip } from '../../core/mixer';
 import { compareSummary, type Comparing } from '../../core/reference';
+import { rawSummary } from '../../core/hearRaw';
 import { editSong, editTrack } from '../../core/song';
 import { echoSendOf, songEchoLevelOf, songEchoOf, songEchoWithLevel } from '../../core/songEcho';
 import { sendOf, songReverbLevelOf, songReverbOf, songReverbWithLevel } from '../../core/songReverb';
@@ -65,6 +66,8 @@ export function Mixer({
   comparing,
   mono,
   onMono,
+  raw,
+  onRaw,
 }: {
   song: Song;
   change: Change;
@@ -74,6 +77,9 @@ export function Mixer({
   /** Hear in mono, the transport's (not saved with the song). */
   mono: boolean;
   onMono: (on: boolean) => void;
+  /** Hear raw (src/core/hearRaw.ts), the transport's (not saved with the song). */
+  raw: boolean;
+  onRaw: (on: boolean) => void;
 }) {
   const c = useColors();
   const roomy = useRoomy();
@@ -88,10 +94,12 @@ export function Mixer({
   const chips = roomy ? 4 : 3;
   const fxH = chips * CHIP_H + (chips - 1) * 4;
   const isOpen = (kind: string) => selected?.kind === kind;
+  const lit = (kind: string) => (kind === 'raw' ? raw : isOpen(kind));
   const busesOn = { reverb: songReverbOf(song).on, echo: songEchoOf(song).on };
   const wholeButtons = (
     [
       { kind: 'compare', title: 'Compare', icon: 'arrow.left.arrow.right', fallback: '⇄', detail: compareSummary(song, comparing) },
+      { kind: 'raw', title: 'Hear raw', icon: 'waveform', fallback: '≈', detail: rawSummary(raw) },
       { kind: 'mixVersions', title: 'Mix versions', icon: 'square.on.square', fallback: '◧', detail: mixVersionsSummary(song) },
       { kind: 'mixCheck', title: 'Check the mix', icon: 'checklist', fallback: '✓', detail: mixCheckSummary(check, song) },
     ] as const
@@ -100,17 +108,18 @@ export function Mixer({
       key={b.kind}
       accessibilityRole="button"
       accessibilityLabel={`${b.title}, ${b.detail}`}
-      accessibilityState={{ selected: isOpen(b.kind) }}
-      onPress={() => onOpen({ kind: b.kind })}
+      accessibilityState={b.kind === 'raw' ? { checked: raw } : { selected: isOpen(b.kind) }}
+      // Hear raw is a switch, not a panel: it changes how the song is heard and opens nothing.
+      onPress={() => (b.kind === 'raw' ? onRaw(!raw) : onOpen({ kind: b.kind }))}
       style={({ pressed }) => ({
         flex: 1,
         maxWidth: roomy ? 240 : undefined,
         paddingVertical: 6,
         paddingHorizontal: space.sm,
         borderRadius: radius.sm,
-        backgroundColor: isOpen(b.kind) ? c.accentSoft : c.fill,
+        backgroundColor: lit(b.kind) ? c.accentSoft : c.fill,
         borderWidth: 1,
-        borderColor: isOpen(b.kind) ? c.accent : 'transparent',
+        borderColor: lit(b.kind) ? c.accent : 'transparent',
         opacity: pressed ? 0.6 : 1,
         gap: 2,
       })}
