@@ -123,6 +123,8 @@ const HEADER_W = 168;
 /** The same column in narrow mode (`Settings.trackWidth`): the color bar, a short name, mute, solo and record. */
 const NARROW_HEADER_W = 88;
 const ROW_H = 80;
+/** The New track row, shorter than a track's: it holds only a name and R. */
+const NEW_ROW_H = 48;
 /** The loop strip along the top of the ruler, where the loop range is drawn and dragged, and the ruler's numbers below it. */
 const RANGE_STRIP_H = 12;
 const RULER_H = 28 + RANGE_STRIP_H;
@@ -969,7 +971,7 @@ export function LayersPane({
                 </View>
               ) : (
                 <View key="new" onLayout={trackDrag.onBox(NEW_ROW)}>
-                  <NewTrackHeader armed={armed === 'new'} disabled={recording} onArm={() => setArmed('new')} />
+                  <NewTrackHeader armed={armed === 'new'} disabled={recording} narrow={narrow} onArm={() => setArmed('new')} />
                 </View>
               ),
             )}
@@ -1024,8 +1026,9 @@ export function LayersPane({
                     // While picking, a tap off the clips only moves the playhead: Done ends it.
                     if (!picking) setSelection(null);
                   }}
-                  style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: index % 2 ? c.bg : c.surface }}
+                  style={{ height: track ? ROW_H : NEW_ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: index % 2 ? c.bg : c.surface }}
                 >
+                  {track ? null : <NewTrackHint armed={armed === 'new'} />}
                   {track?.isGroup ? <GroupLane song={song} group={track} pps={pps} /> : null}
                   {track
                     ? track.clips.map((clip) => (
@@ -1387,20 +1390,47 @@ function FoldButton({ name, folded, onPress }: { name: string; folded: boolean; 
   );
 }
 
-function NewTrackHeader({ armed, disabled, onArm }: { armed: boolean; disabled: boolean; onArm: () => void }) {
+/** The New track row's header: an empty slot in the track's place, red while recording goes on it. */
+function NewTrackHeader({ armed, disabled, narrow, onArm }: { armed: boolean; disabled: boolean; narrow: boolean; onArm: () => void }) {
   const c = useColors();
   return (
-    <View style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, paddingLeft: space.sm + 4, paddingRight: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-      <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>New track</Text>
-      <LaneToggle
-        letter="R"
-        label={armed ? 'Recording goes on a new track' : 'Record on a new track'}
-        on={armed}
-        onColor={c.record}
-        onBackground={c.recordSoft}
-        disabled={disabled}
-        onPress={onArm}
-      />
+    <View style={{ height: NEW_ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row' }}>
+      <View style={{ width: 4, backgroundColor: armed ? c.record : c.inkFaint, opacity: armed ? 1 : 0.5 }} />
+      <View style={{ flex: 1, margin: space.xs + 2, marginLeft: space.xs, borderRadius: radius.sm, backgroundColor: armed ? c.recordSoft : c.fill, paddingLeft: space.sm, paddingRight: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        <Icon name="plus" size={12} color={armed ? c.record : c.inkSoft} fallback="+" />
+        {/* The narrow column has room for the plus and R only: the name is left to the R's own label. */}
+        {narrow ? (
+          <View style={{ flex: 1 }} />
+        ) : (
+          <Text numberOfLines={1} style={{ flex: 1, color: armed ? c.record : c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+            New track
+          </Text>
+        )}
+        <LaneToggle
+          letter="R"
+          label={armed ? 'Recording goes on a new track' : 'Record on a new track'}
+          on={armed}
+          onColor={c.record}
+          onBackground={c.recordSoft}
+          disabled={disabled}
+          onPress={onArm}
+        />
+      </View>
+    </View>
+  );
+}
+
+/** The New track row's lane: a gray slot saying what recording there does. */
+function NewTrackHint({ armed }: { armed: boolean }) {
+  const c = useColors();
+  return (
+    <View
+      pointerEvents="none"
+      style={{ position: 'absolute', top: space.xs + 2, bottom: space.xs + 2, left: space.sm, right: space.sm, borderRadius: radius.sm, backgroundColor: armed ? c.recordSoft : c.fill, justifyContent: 'center', paddingHorizontal: space.md }}
+    >
+      <Text numberOfLines={1} style={{ color: armed ? c.record : c.inkFaint, fontSize: size.tiny }}>
+        {armed ? 'Recording goes on a new track' : 'Record on a new track'}
+      </Text>
     </View>
   );
 }
