@@ -197,6 +197,12 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
           </Row>
         </Group>
 
+        <Group title="Find plugins" {...anchor('Find plugins')} footer="Find plugins lists a few effect apps. Tapping View opens the app's page in the App Store, which connects to Apple. Nothing is opened while this is off.">
+          <Row title="Show App Store pages">
+            <Switch value={settings.findPlugins} onValueChange={(findPlugins) => void updateSettings({ findPlugins })} accessibilityLabel="Show App Store pages" />
+          </Row>
+        </Group>
+
         <HelpGroup title="Undo" {...anchor('Undo')} help={{ name: 'Shake to undo', text: 'Shake the phone on a song to undo or redo its last change. It asks first, and only while nothing is playing or recording.' }}>
           <Row title="Shake to undo">
             <Switch value={settings.shakeToUndo} onValueChange={(shakeToUndo) => void updateSettings({ shakeToUndo })} accessibilityLabel="Shake to undo" />

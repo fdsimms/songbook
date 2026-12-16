@@ -765,6 +765,8 @@ export interface Settings {
   panelSize: PanelSize;
   /** Look up and play a cover's original on Apple Music. Off sends nothing to Apple (src/core/original.ts). */
   appleMusic: boolean;
+  /** Find plugins may open an effect app's page in the App Store, which connects to Apple. Off opens nothing (src/core/findPlugins.ts). */
+  findPlugins: boolean;
   /** Shaking the phone on a song offers to undo or redo its last change (src/core/shake.ts, src/state/useShakeToUndo.ts). */
   shakeToUndo: boolean;
   /** The first-run walkthrough has been shown on this device (src/core/walkthrough.ts). Settings opens it again without changing this. */

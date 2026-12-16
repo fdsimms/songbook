@@ -16,6 +16,7 @@ import { radius, size, space, useColors, weight } from '../theme';
 import { CopyEffects } from './CopyEffects';
 import { InEffectList, SubLabel } from './EffectParts';
 import { TrackEffect } from './Effects';
+import { FindPlugins } from './FindPlugins';
 import { PluginChoices, PluginRow, addPlugin, usePluginEdit, type PluginPlayback } from './Plugins';
 import { useScrollHold } from './ScrollHold';
 import { SoundRow } from './SoundRow';
@@ -60,6 +61,7 @@ export function EffectStrip({
   const editPlugins = usePluginEdit(track, change);
   const [adding, setAdding] = useState(false);
   const [copying, setCopying] = useState(false);
+  const [finding, setFinding] = useState(false);
   const sources = copySources(song.tracks, track);
   // Every row shown since the panel opened stays, so switching an effect off to hear the difference
   // doesn't take its row away; it's under Add an effect again the next time.
@@ -171,6 +173,8 @@ export function EffectStrip({
           }}
           onCancel={() => setCopying(false)}
         />
+      ) : finding ? (
+        <FindPlugins installed={installed} onDone={() => setFinding(false)} />
       ) : adding ? (
         <View style={{ gap: space.sm, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
           <SubLabel>Add an effect</SubLabel>
@@ -199,6 +203,7 @@ export function EffectStrip({
           <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium, marginTop: space.sm }}>Plugins</Text>
           <PluginChoices
             installed={installed}
+            onFind={() => setFinding(true)}
             onPick={(info) => {
               const id = addPlugin(editPlugins, info);
               setAdding(false);

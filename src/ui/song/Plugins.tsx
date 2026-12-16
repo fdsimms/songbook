@@ -59,13 +59,13 @@ export function addPlugin(edit: ReturnType<typeof usePluginEdit>, info: PluginIn
  * The plugins installed on this device, to add one to a track, under Add an effect (EffectStrip.tsx). A
  * plugin this device can't use says why instead.
  */
-export function PluginChoices({ installed, onPick }: { installed: PluginInfo[] | null; onPick: (p: PluginInfo) => void }) {
+export function PluginChoices({ installed, onPick, onFind }: { installed: PluginInfo[] | null; onPick: (p: PluginInfo) => void; onFind: () => void }) {
   const unavailable = pluginsUnavailable();
   if (unavailable) return <Body soft>{unavailable}</Body>;
-  return <PluginPicker installed={installed} onPick={onPick} />;
+  return <PluginPicker installed={installed} onPick={onPick} onFind={onFind} />;
 }
 
-function PluginPicker({ installed, onPick }: { installed: PluginInfo[] | null; onPick: (p: PluginInfo) => void }) {
+function PluginPicker({ installed, onPick, onFind }: { installed: PluginInfo[] | null; onPick: (p: PluginInfo) => void; onFind: () => void }) {
   const c = useColors();
   const choices = installed ? pluginChoices(installed) : null;
   return (
@@ -111,6 +111,33 @@ function PluginPicker({ installed, onPick }: { installed: PluginInfo[] | null; o
           </View>
         </>
       )}
+      {choices ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Find plugins"
+          onPress={onFind}
+          style={({ pressed }) => ({
+            minHeight: 56,
+            paddingVertical: space.sm,
+            paddingHorizontal: space.md + 2,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.sm + 2,
+            borderWidth: 1,
+            borderColor: c.border,
+            borderRadius: radius.md,
+            backgroundColor: c.surface,
+            opacity: pressed ? 0.6 : 1,
+          })}
+        >
+          <Icon name="magnifyingglass" color={c.song} size={18} fallback="?" />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Find plugins</Text>
+            <Text style={{ color: c.inkSoft, fontSize: size.small }}>Browse effects in the App Store</Text>
+          </View>
+          <Icon name="chevron.right" color={c.inkSoft} size={16} fallback="›" />
+        </Pressable>
+      ) : null}
     </View>
   );
 }

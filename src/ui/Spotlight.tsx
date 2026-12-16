@@ -212,6 +212,8 @@ function SettingControl({ hit }: { hit: Extract<SpotlightHit, { kind: 'setting' 
       return <Switch value={settings.monitor} onValueChange={(monitor) => void updateSettings({ monitor })} accessibilityLabel="Hear the microphone while recording" />;
     case 'appleMusic':
       return <Switch value={settings.appleMusic} onValueChange={(appleMusic) => void updateSettings({ appleMusic })} accessibilityLabel="Find and play originals on Apple Music" />;
+    case 'findPlugins':
+      return <Switch value={settings.findPlugins} onValueChange={(findPlugins) => void updateSettings({ findPlugins })} accessibilityLabel="Show App Store pages" />;
     default:
       return null;
   }
