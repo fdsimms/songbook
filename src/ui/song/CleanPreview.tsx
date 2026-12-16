@@ -7,6 +7,7 @@ import { cleanUnavailable } from '../../state/clean';
 import type { Storage } from '../../state/storage';
 import { useCleanPreview, type Hearing } from '../../state/useCleanPreview';
 import { Body, Button, Segmented } from '../kit';
+import { HelpLabel, SubLabel } from './EffectParts';
 import { space } from '../theme';
 
 /**
@@ -21,6 +22,9 @@ export function CleanPreview({ path, within, name, settings, storage, disabled, 
   const nothing = !cleansAnything(settings);
   return (
     <View style={{ gap: space.sm }}>
+      <HelpLabel name="Preview" text={PREVIEW_ABOUT}>
+        <SubLabel>Preview</SubLabel>
+      </HelpLabel>
       {preview.hearing ? (
         <>
           <Segmented<Hearing> options={[{ value: 'before', label: 'Before' }, { value: 'after', label: 'After' }]} value={preview.hearing} onChange={(h) => void preview.pick(h)} />
@@ -33,7 +37,7 @@ export function CleanPreview({ path, within, name, settings, storage, disabled, 
           <Button title="Hear it" icon="play.fill" busy={preview.preparing} disabled={!!refusal || nothing || !path || !storage || disabled || preview.preparing} onPress={() => void preview.start('after')} />
         </View>
       )}
-      <Body soft>{preview.message ?? refusal ?? PREVIEW_ABOUT}</Body>
+      {preview.message ?? refusal ? <Body soft>{preview.message ?? refusal}</Body> : null}
     </View>
   );
 }

@@ -5,7 +5,8 @@ import { SongAudio } from '../../../modules/song-audio';
 import { COLUMN } from '../../core/layout';
 import type { OutputKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
-import { Group, Row, Stepper } from '../kit';
+import { Row, Stepper } from '../kit';
+import { HelpGroup } from '../TermHelp';
 import { ScreenHeader } from '../ScreenHeader';
 import { size, space, tabular, useColors, useContentMax } from '../theme';
 
@@ -46,7 +47,7 @@ export function DelaySettingsScreen() {
     <View style={{ flex: 1 }}>
       <ScreenHeader title="Adjust by hand" column={COLUMN.form} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
-        <Group footer="Added to what the phone reports for each output. If new recordings still sound late, add a little; if they sound early, take some away. A single clip can also be moved on the Tracks tab.">
+        <HelpGroup title="Extra delay" help={{ name: 'Extra delay', text: 'Added to what the phone reports for each output. If new recordings still sound late, add a little; if they sound early, take some away. A single clip can also be moved on the Tracks tab.' }}>
           {(Object.keys(OUTPUT_LABEL) as OutputKind[]).map((kind) => (
             <Row key={kind} title={OUTPUT_LABEL[kind]} subtitle={route?.output === kind ? 'In use now' : undefined}>
               <Text style={{ color: c.inkSoft, fontSize: size.body, ...tabular }}>{signedMs(settings.extraDelay[kind])}</Text>
@@ -59,7 +60,7 @@ export function DelaySettingsScreen() {
               />
             </Row>
           ))}
-        </Group>
+        </HelpGroup>
       </ScrollView>
     </View>
   );

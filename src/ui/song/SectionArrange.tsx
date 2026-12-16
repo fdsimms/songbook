@@ -7,7 +7,7 @@ import type { Section, Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Chips } from '../kit';
 import { space } from '../theme';
-import { SubLabel } from './EffectParts';
+import { HelpLabel, SubLabel } from './EffectParts';
 
 /**
  * In a section's panel: playing it twice, or moving it, with every track's clips and lines in it
@@ -18,7 +18,9 @@ export function SectionArrange({ song, section, change, disabled }: { song: Song
   const copy = copyName(section.name, song.sections.map((s) => s.name));
   return (
     <View style={{ gap: space.sm }}>
-      <SubLabel>With everything in it</SubLabel>
+      <HelpLabel name="With everything in it" text={`Play it twice puts a copy, ${copy}, right after it.${targets.length > 0 ? ' Moving it takes it out and puts it in where you pick.' : ''} Every track's clips and lines go with the section, and the rest of the song moves to make room.`}>
+        <SubLabel>With everything in it</SubLabel>
+      </HelpLabel>
       <View style={{ flexDirection: 'row' }}>
         <Button
           title="Play it twice"
@@ -41,7 +43,6 @@ export function SectionArrange({ song, section, change, disabled }: { song: Song
         />
         </View>
       ) : null}
-      <Body soft>{`Play it twice puts a copy, ${copy}, right after it.${targets.length > 0 ? ' Moving it takes it out and puts it in where you pick.' : ''} Every track's clips and lines go with the section, and the rest of the song moves to make room.`}</Body>
     </View>
   );
 }

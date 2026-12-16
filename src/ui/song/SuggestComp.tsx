@@ -10,6 +10,7 @@ import { stopJob, useJobs } from '../../state/jobs';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Body, Button } from '../kit';
+import { useNoteHelp } from '../TermHelp';
 import { space, useColors } from '../theme';
 
 /** `clips` is the track's clips once the comp was written: the lines stay only until they change (Undo, a drag). */
@@ -24,6 +25,7 @@ export function SuggestComp({ song, track, change, disabled, storage }: { song: 
   const c = useColors();
   const [shown, setShown] = useState<Shown>({ kind: 'idle' });
   const live = useRef(true);
+  const help = useNoteHelp('Suggest a comp', "Picks the take most in tune and in time for each phrase, and leaves out a take where it's too loud. Listen to it as a start, and drag across a lane to change any part.");
   useEffect(
     () => () => {
       // Closing the panel doesn't stop the work: the comp is still written when it's done, to the song as
@@ -74,7 +76,11 @@ export function SuggestComp({ song, track, change, disabled, storage }: { song: 
 
   return (
     <View style={{ gap: space.xs }}>
-      <Button title="Suggest a comp" icon="wand.and.stars" disabled={disabled} onPress={() => void suggest()} style={{ alignSelf: 'flex-start' }} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <Button title="Suggest a comp" icon="wand.and.stars" disabled={disabled} onPress={() => void suggest()} style={{ alignSelf: 'flex-start' }} />
+        {help.button}
+      </View>
+      {help.panel}
       {shown.kind === 'done' && shown.clips === track.clips ? (
         <>
           {shown.lines.map((line, i) => (
@@ -86,9 +92,7 @@ export function SuggestComp({ song, track, change, disabled, storage }: { song: 
         </>
       ) : shown.kind === 'failed' ? (
         <Body soft>{shown.reason}</Body>
-      ) : (
-        <Body soft>Picks the take most in tune and in time for each phrase, and leaves out a take where it's too loud. Listen to it as a start, and drag across a lane to change any part.</Body>
-      )}
+      ) : null}
     </View>
   );
 }

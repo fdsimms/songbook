@@ -21,6 +21,7 @@ import { canPickAudioFiles, importAsTakes, pickAudioFiles } from '../../state/pi
 import { shareTake } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
+import { HelpLabel } from './EffectParts';
 import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButton, Label, PanelHeader, SearchField } from '../kit';
 import { radius, size, space, tabular, trackColors, useColors, useContentMax, useSongLayout, weight } from '../theme';
 import { COLUMN, sheetPlacement } from '../../core/layout';
@@ -388,7 +389,9 @@ export function TakesPane({
         ) : null}
         {references.length > 0 ? (
           <View style={{ gap: space.sm }}>
-            <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Reference</Text>
+            <HelpLabel name="Reference" text="Speed and key work on a reference, like a take. Put it on a track to loop a section with it, or to compare your mix with it. It stays out of Share mix.">
+              <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Reference</Text>
+            </HelpLabel>
             <PaintList enabled={selecting} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting}>
               {(rowLayout) => (
                 <Card>
@@ -401,7 +404,6 @@ export function TakesPane({
                 </Card>
               )}
             </PaintList>
-            <Body soft>Speed and key work on a reference, like a take. Put it on a track to loop a section with it, or to compare your mix with it. It stays out of Share mix.</Body>
           </View>
         ) : null}
         {ownTakes(song).length >= SEARCH_FROM || searching ? <SearchField value={query} onChangeText={setQuery} placeholder="Search takes" label="Search takes" /> : null}

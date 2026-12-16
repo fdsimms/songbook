@@ -12,7 +12,7 @@ import { useSavedSounds } from '../../state/useSavedSounds';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Chips, Field } from '../kit';
 import { space, useColors } from '../theme';
-import { SubLabel } from './EffectParts';
+import { HelpLabel, SubLabel } from './EffectParts';
 
 const AS_RECORDED = 'none';
 
@@ -99,7 +99,12 @@ export function SoundRow({ song, track, storage, change }: { song: Song; track: 
 
   return (
     <View style={{ gap: space.sm, borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
-      <SubLabel>Sound</SubLabel>
+      <HelpLabel
+        name="Sound"
+        text={`${saved ? savedSoundHint(saved) : soundHint(sound)}${mode === 'saving' ? ` Saving keeps every effect on ${track.name}, the order they play in and its plugins, to start any track from, in any song, on your iPhone and Mac.` : ''}`}
+      >
+        <SubLabel>Sound</SubLabel>
+      </HelpLabel>
       <Chips<StartingSound | typeof AS_RECORDED>
         options={[{ value: AS_RECORDED, title: 'As recorded' }, ...STARTING_SOUNDS.map((s) => ({ value: s, title: SOUND_NAME[s] }))]}
         value={saved || sound === undefined ? null : (sound ?? AS_RECORDED)}
@@ -113,7 +118,6 @@ export function SoundRow({ song, track, storage, change }: { song: Song; track: 
           <Chips options={sounds.map((s) => ({ value: s.id, title: s.name }))} value={saved?.id ?? null} onPick={(id) => void pickSaved(id)} label={(title) => `Start from ${title}`} disabled={busy || !storage} />
         </>
       ) : null}
-      <Body soft>{saved ? savedSoundHint(saved) : soundHint(sound)}</Body>
 
       {mode === 'idle' ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
@@ -141,9 +145,6 @@ export function SoundRow({ song, track, storage, change }: { song: Song; track: 
             onSubmitEditing={() => void save()}
           />
           {problem ? <Body>{problem}</Body> : null}
-          {mode === 'saving' ? (
-            <Body soft>{`Saves every effect on ${track.name}, the order they play in and its plugins, to start any track from, in any song, on your iPhone and Mac.`}</Body>
-          ) : null}
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             <Button title={mode === 'saving' ? 'Save sound' : 'Rename'} kind="primary" busy={busy} disabled={!name.trim()} onPress={() => void save()} />
             <Button title="Cancel" kind="ghost" onPress={() => setMode('idle')} />
