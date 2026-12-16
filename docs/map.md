@@ -211,7 +211,7 @@ Pure TypeScript, tested.
   - CompareGraph and CompareMatch (comparing with a reference, the A/B button, and matching the EQ)
   - MixVersions (the mix kept under names)
   - MixCheck (Check the mix's six checks)
-  - Groups (a track's group, a group's tracks and its lane)
+  - Groups (a track's group, a group's tracks and its lane), GroupTracksSheet (Group tracks: checking several tracks into a new group)
   - WidthPicture (left and right over a Width slider)
   - Duck (turning a track down under another)
   - Tighten (a clip or its track to the beat)

@@ -50,6 +50,7 @@ import { NotesLaneHeader, NotesLaneRow, showsNotes } from './NotesLane';
 import { TabLaneHeader, TabLaneRow, showsTab } from './TabLane';
 import { DuckLane } from './Duck';
 import { GroupLane } from './Groups';
+import { useGroupTracks } from './GroupTracksSheet';
 import { groupOf, layerRows } from '../../core/groups';
 import { TightenClip } from './Tighten';
 import { ClipMakes } from './ClipMakes';
@@ -210,6 +211,7 @@ export function LayersPane({
   const [lanesOpen, setLanesOpen] = useState<string | null>(null);
 
   const fromFiles = useTracksFromFiles({ song, storage, change });
+  const grouping = useGroupTracks({ song, change });
   function addPlainTrack() {
     change((s) => addTrack(s, newTrack(nextTrackName(s), new Date()), new Date()), { now: true });
   }
@@ -781,12 +783,15 @@ export function LayersPane({
                   ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
                   { title: 'Add keys', disabled: running, onPress: addKeys },
                   ...(fromFiles.offered ? [{ title: 'Add tracks from files', disabled: running || fromFiles.busy, onPress: fromFiles.pick }] : []),
+                  ...(grouping.offered ? [{ title: 'Group tracks', disabled: running, onPress: grouping.open }] : []),
                 ]}
                 trigger={(open) => <Button icon="plus" small accessibilityLabel="Add a track, drums, keys or files" disabled={running} onPress={open} />}
               />
             ) : (
               <Button title="Add track" icon="plus" small disabled={running} onPress={addPlainTrack} />
             )}
+            {/* Not while playing: a new group is only wired in at the next Play. */}
+            {chrome.oneRowToolbar || !grouping.offered ? null : <Button title="Group tracks" icon="square.stack.3d.up" small disabled={running} onPress={grouping.open} />}
             {mixing ? null : <PasteButton song={song} storage={storage} board={board} onto={pasteOnto} at={transport.position} change={change} onPicked={setPicked} disabled={running} />}
             {song.tracks.some((t) => t.drums) || chrome.oneRowToolbar ? null : (
               <Button
@@ -1155,6 +1160,7 @@ export function LayersPane({
         onRecord={startRecording}
       />}
       {fromFiles.sheet}
+      {grouping.sheet}
       {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} keysPlayback={keysPlayback} storage={storage} /> : null}
     </View>
     </TimelineScrollContext.Provider>

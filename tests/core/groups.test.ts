@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { duckChoices, duckDips, duckFiles } from '../../src/core/duck';
-import { addGroup, canJoinGroup, groupLatency, groupOf, layerRows, membersOf, nextGroupName, setGroup } from '../../src/core/groups';
+import { addGroup, canGroupTracks, canJoinGroup, groupLatency, groupTracks, groupOf, layerRows, membersOf, nextGroupName, setGroup } from '../../src/core/groups';
 import { addMerge, mergePlan, stemsPlan } from '../../src/core/mixdown';
 import { saveMixVersion, switchMixVersion } from '../../src/core/mixVersions';
 import { newSong, parseSong, removeTrack, serializeSong, summarize } from '../../src/core/song';
@@ -237,5 +237,36 @@ describe('mix versions', () => {
     expect(byId(s, 'har').group).toBe('bv');
     s = switchMixVersion(removeTrack(s, 'bv', LATER), id, LATER);
     expect('group' in byId(s, 'har')).toBe(false);
+  });
+});
+
+describe('grouping several tracks at once', () => {
+  const t = (id: string, extra: Partial<Track> = {}): Track => ({ id, name: id, volume: 1, pan: 0, muted: false, solo: false, clips: [], ...extra });
+  const start: Song = { ...newSong('Sails', LATER), tracks: [t('a'), t('b'), t('c'), t('ref', { reference: true })] };
+
+  it('makes one group with the picked tracks in it', () => {
+    const s = groupTracks(start, ['a', 'c'], 'Harmonies', LATER);
+    const g = s.tracks.find((x) => x.isGroup)!;
+    expect(g.name).toBe('Harmonies');
+    expect(membersOf(s.tracks, g.id).map((x) => x.id)).toEqual(['a', 'c']);
+  });
+
+  it('names it Group 1 when the name is blank', () => {
+    expect(groupTracks(start, ['a', 'b'], '  ', LATER).tracks.find((x) => x.isGroup)?.name).toBe('Group 1');
+  });
+
+  it('moves a track out of the group it was in', () => {
+    const first = addGroup(start, 'a', LATER);
+    const s = groupTracks(first.song, ['a', 'b'], 'New', LATER);
+    expect(membersOf(s.tracks, first.group.id)).toEqual([]);
+  });
+
+  it('leaves no empty group when none of the tracks can be grouped', () => {
+    expect(groupTracks(start, ['ref', 'gone'], '', LATER)).toBe(start);
+  });
+
+  it('is offered from two tracks that can be in a group', () => {
+    expect(canGroupTracks([t('a'), t('ref', { reference: true }), t('g', { isGroup: true })])).toBe(false);
+    expect(canGroupTracks([t('a'), t('b')])).toBe(true);
   });
 });
