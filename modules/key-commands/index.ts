@@ -10,6 +10,8 @@ export interface KeyCommandSpec {
   modifiers: ('command' | 'shift' | 'option' | 'control')[];
   /** Shown in the list iPadOS gives while ⌘ is held. */
   title: string;
+  /** Taken before a focused text field acts on the key (`wantsPriorityOverSystemBehavior`). */
+  priority: boolean;
 }
 
 export interface KeyCommandsNative {

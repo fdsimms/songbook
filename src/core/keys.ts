@@ -15,6 +15,11 @@ export interface Shortcut {
   title: string;
   /** Ignored while a text field has focus: Space and Escape belong to the field then. */
   unlessTyping?: boolean;
+  /**
+   * Taken before a focused text field sees the key, which it otherwise does first: the text shortcuts
+   * (src/state/textEditing.ts), whose ⌘Z and arrows the field would act on itself.
+   */
+  beforeTyping?: boolean;
   run: () => void;
 }
 
