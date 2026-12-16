@@ -199,6 +199,12 @@ export function DeskToolbar({
   const room = toolbarW - 2 * space.md - 2 * space.md - songMin;
   const fits = deskShowsSongReadout({ room, center: centerW, actions: actionsW, songReadout: songReadoutW, showing: songReadout });
   if (toolbarW > 0 && actionsW > 0 && centerW > 0 && fits !== songReadout) setSongReadout(fits);
+  // The first frame is drawn before any of those widths are known, and lays the title and the right-hand buttons out
+  // wrongly (the transport lands over Takes and Tracks) until they are. Everything but Back stays invisible until the
+  // widths are in and the readout has settled, once: a later resize adjusts in place.
+  const [ready, setReady] = useState(false);
+  if (!ready && toolbarW > 0 && actionsW > 0 && centerW > 0 && fits === songReadout) setReady(true);
+  const hold = ready ? null : ({ opacity: 0 } as const);
   const running = transport.mode !== 'stopped';
   const recording = transport.mode === 'recording';
   const counting = transport.countingIn;
@@ -215,8 +221,8 @@ export function DeskToolbar({
         <View style={{ opacity: lockBack ? 0 : 1 }} pointerEvents={lockBack ? 'none' : 'auto'}>
           <ToolButton icon="chevron.left" fallback="‹" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>
-        {songReadout ? <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: songTileColor(songColorOf(song).key) }} /> : null}
-        <View style={{ flexShrink: 1, minWidth: 0 }}>
+        {songReadout ? <View style={[{ width: 12, height: 12, borderRadius: 3, backgroundColor: songTileColor(songColorOf(song).key) }, hold]} /> : null}
+        <View style={[{ flexShrink: 1, minWidth: 0 }, hold]}>
           <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
             {title}
           </Text>
@@ -229,7 +235,7 @@ export function DeskToolbar({
       </View>
 
       {/* The transport, and the readout beside it. */}
-      <View onLayout={(e) => setCenterW(Math.ceil(e.nativeEvent.layout.width))} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+      <View onLayout={(e) => setCenterW(Math.ceil(e.nativeEvent.layout.width))} pointerEvents={ready ? 'auto' : 'none'} style={[{ flexDirection: 'row', alignItems: 'center', gap: space.sm }, hold]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, padding: 3, borderRadius: radius.sm + 1, backgroundColor: c.fill }}>
           {recording ? (
             <ToolButton
@@ -296,7 +302,7 @@ export function DeskToolbar({
       </View>
 
       {/* What's shown, and what to do to the song. */}
-      <View style={{ flex: 1, minWidth: actionsW, flexDirection: 'row', justifyContent: 'flex-end' }}>
+      <View pointerEvents={ready ? 'auto' : 'none'} style={[{ flex: 1, minWidth: actionsW, flexDirection: 'row', justifyContent: 'flex-end' }, hold]}>
       <View onLayout={(e) => setActionsW(Math.ceil(e.nativeEvent.layout.width))} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
         <ToolTabs
           options={[
