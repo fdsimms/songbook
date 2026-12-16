@@ -53,6 +53,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the mix kept under names to switch between (mixVersions.ts)
 - the song heard with its processing off for a quick comparison (hearRaw.ts)
 - the mixer's strips and which view opens what (mixer.ts)
+- what dragging a track's name onto the song reverb or song echo does, and the strips scrolling under the finger (sendDrop.ts)
 - six checks on the mix and the fix for each, making it and putting it back (mixCheck.ts)
 - tracks playing through a group, where a track dragged onto a group lands and where a group has sound (groups.ts)
 - mixing down, stems and merging tracks (mixdown.ts)
@@ -234,6 +235,9 @@ Pure TypeScript, tested.
   - SongEchoPanel (the song echo's panel)
   - ReturnVolume (the song reverb's and song echo's volume)
   - Mixer (the Tracks tab's mixer: a strip per track, then the song reverb, song echo and whole mix)
+  - SendBar (a track's send to the song reverb or song echo as a short bar, on its strip and in the song reverb's and echo's list)
+  - SentFrom (the tracks sending to a song reverb or song echo strip: tap one to change or remove its send)
+  - SendDrag (holding a track's name in the mixer to drag it onto the song reverb or song echo, and the hint above the strips)
   - LaneToggle (mute, solo and record as M, S and R)
   - TakeMarks
   - WriteDown

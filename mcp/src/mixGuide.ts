@@ -214,14 +214,14 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'songReverb',
     name: 'Song reverb',
-    where: `${MIX_ROW('Song reverb')}. How much of each track goes to it is set there under How much of each track, or with Song reverb send in each track's panel. The Song reverb switch at the top of its panel turns it off and back on without losing its space or any track's share, to hear the mix without it.`,
+    where: `${MIX_ROW('Song reverb')}. How much of each track goes to it is set there under How much of each track, or with Song reverb send in each track's panel. In the mixer, holding a track's name and dragging it onto the Song reverb strip sends 25% of it there. The Song reverb switch at the top of its panel turns it off and back on without losing its space or any track's share, to hear the mix without it.`,
     does: 'One reverb that every track can send some of itself to, so they sound like they were played in the same room. Its Volume turns all of it down at once, up to 0 dB.',
     shown: [S('Song reverb', 'ui/song/Mixer.tsx'), S('How much of each track', 'ui/song/SongReverbPanel.tsx'), S('Volume', 'ui/song/ReturnVolume.tsx'), S('Song reverb send', 'core/lines.ts')],
   },
   {
     id: 'songEcho',
     name: 'Song echo',
-    where: `${MIX_ROW('Song echo')}. Each track's share is set there, or with Song echo send in the track's panel. The Song echo switch at the top of its panel turns it off and back on without losing its settings or any track's share.`,
+    where: `${MIX_ROW('Song echo')}. Each track's share is set there, or with Song echo send in the track's panel. In the mixer, holding a track's name and dragging it onto the Song echo strip sends 25% of it there. The Song echo switch at the top of its panel turns it off and back on without losing its settings or any track's share.`,
     does: 'One echo every track can send to, in time with the song. Its Volume turns all of it down at once, up to 0 dB.',
     shown: [S('Song echo', 'ui/song/Mixer.tsx'), S('Volume', 'ui/song/ReturnVolume.tsx'), S('Song echo send', 'core/lines.ts')],
   },
