@@ -1632,6 +1632,8 @@ function ClipBlock({
   // draggable clip (its body, edges and fade dots) holds the timeline still for as long as the finger is down.
   // A swipe anywhere else, selected clip or not, still scrolls.
   const holdTimeline = useScrollHold('across');
+  // The same for the page, for a cut drawn down through a clip a long press has just opened (DrawCut.tsx).
+  const holdPage = useScrollHold('down');
   // An edge being dragged, and by how far: the clip is drawn trimmed until it's let go.
   const [edge, setEdge] = useState<{ side: 'start' | 'end'; dx: number } | null>(null);
   // A fade dot being dragged, and the fade it's at: the clip is drawn with it until it's let go.
@@ -1730,8 +1732,8 @@ function ClipBlock({
     <View
       {...responder.panHandlers}
       onTouchStart={() => selected && !locked && holdTimeline(true)}
-      onTouchEnd={(e) => e.nativeEvent.touches.length === 0 && holdTimeline(false)}
-      onTouchCancel={() => holdTimeline(false)}
+      onTouchEnd={(e) => e.nativeEvent.touches.length === 0 && (holdTimeline(false), holdPage(false))}
+      onTouchCancel={() => (holdTimeline(false), holdPage(false))}
       style={{ position: 'absolute', top: 4, bottom: 4, left: Math.max(0, shown.start * pps + (drag ? snapBy(shown.start, drag / pps, snapBpm) * pps : shift * pps)), width: w }}
     >
       <CutSurface
@@ -1759,7 +1761,9 @@ function ClipBlock({
           onLongPress={() => {
             if (locked) return;
             holdTimeline(true);
-            if (picking && selected) return;
+            holdPage(true);
+            // Holding the open clip keeps it open (a tap is what puts it away), so the same touch can go on to draw a cut or drag.
+            if (selected) return;
             tap();
             onPress();
           }}
