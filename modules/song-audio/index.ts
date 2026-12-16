@@ -301,6 +301,10 @@ export interface SongAudioNative {
   /** The words heard in an audio file, recognized on the device only (it refuses where that can't be done). */
   transcribe(path: string): Promise<NativeWord[]>;
   stop(): Promise<FinishedRecording | null>;
+  /** Whether the audio hardware changed since the last `load`, so what's loaded should be loaded again. */
+  loadIsStale(): boolean;
+  /** Replaces the audio engine with a new one, with nothing loaded. Does nothing while playing, recording or tuning. */
+  rebuildEngine(): Promise<void>;
   /**
    * What the lock screen, Control Center and AirPods show (src/core/nowPlaying.ts `nowPlayingInfo`),
    * with their buttons turned on; their presses come back as `onRemote`.

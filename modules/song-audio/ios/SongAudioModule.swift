@@ -1133,7 +1133,11 @@ struct ClickRecord: Record {
 /// `stop` reports when the first sample arrived on the timeline and the latencies iOS reports, and
 /// `placeRecording` (timeline.ts) moves the take back by the delay.
 public class SongAudioModule: Module {
-  private let engine = AVAudioEngine()
+  /// Replaced only by `rebuildEngine`.
+  private var engine = AVAudioEngine()
+  /// Whether the audio hardware changed since the last `load`, whose nodes are wired in the format it had
+  /// then. JS reads it (`loadIsStale`) before playing what's already loaded.
+  private var loadStale = false
   private var chains: [String: TrackChain] = [:]
   /// The song reverb the chains send to, made fresh with them by `load`.
   private var songReverb: SongReverbBus?
@@ -1277,12 +1281,14 @@ public class SongAudioModule: Module {
       })
       // A route change (an AirPlay or Bluetooth speaker connecting, headphones in or out) reconfigures
       // the hardware and stops the engine. JS decides from `from` and `to` whether playing goes on.
-      self.observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: self.engine, queue: .main) { [weak self] _ in
-        guard let self = self else { return }
+      self.observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] note in
+        // Not tied to one engine when added, since `rebuildEngine` replaces it; and not the offline renderers'.
+        guard let self = self, (note.object as? AVAudioEngine) === self.engine else { return }
         // A change of microphone, stereo or mode that `activateSession` made just before starting is
         // reported after the engine has started. A real change stops the engine before it's reported;
         // that one has left it running, so it was the earlier, harmless one.
         if self.engine.isRunning && Self.now() < self.ownConfigUntil { return }
+        self.loadStale = true
         // Unconfirmed without a device: that the session's route already names the new output when the
         // engine reports the change (the route change is what reconfigures the engine).
         let from = self.lastOutput
@@ -1296,8 +1302,14 @@ public class SongAudioModule: Module {
       })
       // The AirPlay button shows the speaker the sound is on, so it hears every route change, not only
       // the ones that stop the engine.
-      self.observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+      self.observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
         guard let self = self else { return }
+        // Also while the engine is stopped, when it reports no configuration change of its own.
+        if let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+           let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
+           reason == .newDeviceAvailable || reason == .oldDeviceUnavailable {
+          self.loadStale = true
+        }
         self.sendEvent("onRoute", Self.airPlayReport())
       })
       DispatchQueue.main.async { self.addRemoteCommands() }
@@ -1727,6 +1739,17 @@ public class SongAudioModule: Module {
       self.running
     }
 
+    /// Whether the audio hardware changed since the last `load`, so what's loaded should be loaded again.
+    Function("loadIsStale") { () -> Bool in
+      self.loadStale
+    }
+
+    /// Replaces the audio engine with a new one, with nothing loaded. For after Play rejected because the
+    /// engine wouldn't start; JS loads again and plays. Does nothing while playing, recording or tuning.
+    AsyncFunction("rebuildEngine") { () in
+      self.rebuildEngine()
+    }.runOnQueue(.main)
+
     /// Opens the live synth on `trackId` with `voice` (0 to 3, src/core/synth.ts `SYNTH_VOICES` order),
     /// wired into the track's chain when the loaded arrangement has it, and starts the engine if nothing
     /// else has. Again with the same track changes the voice, and restarts an engine an interruption stopped.
@@ -1853,6 +1876,7 @@ public class SongAudioModule: Module {
     chains = [:]
     // Every load starts with loudness not matched: only a song played for listening asks for it (`setMaster`, after this).
     masterOn = false
+    loadStale = false
     engine.mainMixerNode.outputVolume = 1
     let mainFormat = engine.mainMixerNode.outputFormat(forBus: 0)
     connectMusic(format: mainFormat)
@@ -1885,6 +1909,31 @@ public class SongAudioModule: Module {
       self.clips.append((player, stage, file, c))
     }
     return opening
+  }
+
+  /// An engine that has recorded keeps its input node, and after the hardware changes (another sample
+  /// rate, headphones) it can refuse to start for as long as it lives. Every node kept from one load to
+  /// the next attaches itself again when it has no engine, so they only have to come off the old one.
+  private func rebuildEngine() {
+    guard !running, !tuning else { return }
+    if let result = stopTransport() { finished = result }
+    let old = engine
+    old.stop()
+    keys.unplug(engine: old)
+    for (_, chain) in chains { _ = chain.release(from: old) }
+    chains = [:]
+    songReverb = nil
+    wholeMix = nil
+    clips = []
+    retiring = []
+    let main = old.mainMixerNode
+    for node in old.attachedNodes where node !== main && !(node is AVAudioIONode) { old.detach(node) }
+    musicKeepFormat = nil
+    clickRate = 0
+    masterOn = false
+    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    engine = AVAudioEngine()
+    keys.move(to: engine)
   }
 
   // MARK: - Plugins
@@ -2173,7 +2222,15 @@ public class SongAudioModule: Module {
 
     if !engine.isRunning {
       engine.prepare()
-      try engine.start()
+      do {
+        try engine.start()
+      } catch {
+        // A recording reports its own failure; only Play is tried again on a new engine.
+        guard base == nil else { throw error }
+        let output = Int(engine.outputNode.outputFormat(forBus: 0).sampleRate)
+        let session = Int(AVAudioSession.sharedInstance().sampleRate)
+        throw EngineStartException("error \((error as NSError).code), output \(output) Hz, session \(session) Hz")
+      }
     }
 
     // Everything starts together a little ahead of now, so scheduling has time to finish.
@@ -3323,6 +3380,11 @@ internal final class SamplesFailedException: Exception {
 
 internal final class StretchFailedException: GenericException<String> {
   override var reason: String { param }
+}
+
+/// JS knows it by the first sentence (src/core/engineRetry.ts).
+internal final class EngineStartException: GenericException<String> {
+  override var reason: String { "The audio didn't start. Close Tinpan and open it again, then press Play. Details: \(param)." }
 }
 
 internal final class NoMicrophoneException: Exception {
