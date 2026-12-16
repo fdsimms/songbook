@@ -14,7 +14,8 @@ import { MasteringRow } from '../album/MasteringRow';
 import { ReleaseDate } from '../album/ReleaseDate';
 import { Body, Button, Card, Divider, Empty, Field, IconButton, Label, Notice, Segmented } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
-import { initialOf, SongTile } from '../SongTile';
+import { PickSongRow } from '../PickSongRow';
+import { SongTile } from '../SongTile';
 import { CoverBadge, StatusBadge } from '../StatusBadge';
 import { size, space, useColors, useContentMax, weight } from '../theme';
 
@@ -149,16 +150,7 @@ export function AlbumScreen({ id }: { id: string }) {
               <Field label="Search" value={query} onChangeText={setQuery} placeholder="e.g. porch" />
               {searchSongs(songs, query).map(({ song }) => {
                 const on = album.songIds.includes(song.id);
-                return (
-                  <View key={song.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 }}>
-                    <SongTile color={song.color} text={initialOf(song.title)} side={32} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ color: c.ink, fontSize: size.body }}>{song.title}</Text>
-                      {on ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>On this album</Text> : null}
-                    </View>
-                    <IconButton icon="plus.circle.fill" label={`Add ${song.title}`} color={c.accent} disabled={on} onPress={() => change((a) => addToAlbum(a, song.id, now()))} fallback="+" />
-                  </View>
-                );
+                return <PickSongRow key={song.id} title={song.title} color={song.color} note={on ? 'On this album' : undefined} disabled={on} onAdd={() => change((a) => addToAlbum(a, song.id, now()))} />;
               })}
             </Card>
           ) : (
