@@ -7,6 +7,7 @@ import { tuningOf } from '../../core/tuning';
 import { capoOf, chordViews, insertChord, insertSection, letteredSections, lyricsHaveChords, parseLine, showChord, usableView, type ChordView } from '../../core/chords';
 import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
+import { moveUnit, unitAt } from '../../core/lineMove';
 import { editSong } from '../../core/song';
 import { isSung, setSureness, surenessFor } from '../../core/sureness';
 import { type Settings, type Song } from '../../core/types';
@@ -15,7 +16,9 @@ import { lastWord, lineStresses, lineSyllables } from '../../core/words';
 import { useApp } from '../../state/AppState';
 import type { Transport } from '../../state/useTransport';
 import { Body, Chip, Field, NudgeRow, Segmented } from '../kit';
+import { useLyricsDrag } from './ChordDrag';
 import { ChordSheet } from './ChordSheet';
+import { useLineReorder } from './LineReorder';
 import { EditBar } from './EditBar';
 import { Learn } from './Learn';
 import { ChordDiagramCard } from './ChordDiagramCard';
@@ -133,6 +136,20 @@ export function LyricsPane({
   const view = usableView(settings.chordView, song);
   const hasChords = lyricsHaveChords(song.lyrics);
   const fontRow = useRef<HostInstance>(null);
+  // A line or a section lifted by touch and hold moves where it is dropped: one undo step, worked out on the lyrics as they are by then.
+  const reorder = useLineReorder({
+    lyrics: song.lyrics,
+    enabled: transport.mode !== 'recording',
+    drag: useLyricsDrag(),
+    onMove: (unit, slot) =>
+      change(
+        (s) => {
+          const now = unitAt(s.lyrics, unit.from);
+          return now && now.count === unit.count ? editSong(s, { lyrics: moveUnit(s.lyrics, now, slot) }, new Date()) : s;
+        },
+        { now: true },
+      ),
+  });
   useEffect(() => {
     if (!fontAt) return;
     // After the tab has drawn, as Song does for the to-work-on list.
@@ -302,15 +319,16 @@ export function LyricsPane({
             ) : null}
             <ChordSheet
               droppable
+              reorder={reorder}
               lyrics={song.lyrics}
               syllables={settings.syllables}
               stresses={settings.stresses}
               scheme={settings.rhymeScheme}
               overrides={song.rhymeOverrides}
-              onScheme={(i) => setRhymeOf(rhymeOf === i ? null : i)}
-              onChord={(chord, line) => setChordOf(chordOf?.line === line && chordOf.chord === chord ? null : { line, chord })}
+              onScheme={(i) => reorder.justDropped() || setRhymeOf(rhymeOf === i ? null : i)}
+              onChord={(chord, line) => reorder.justDropped() || setChordOf(chordOf?.line === line && chordOf.chord === chord ? null : { line, chord })}
               chordText={(chord) => showChord(chord, view, song)}
-              onLine={(i) => setVersionsOf(versionsOf === i ? null : i)}
+              onLine={(i) => reorder.justDropped() || setVersionsOf(versionsOf === i ? null : i)}
               lineNote={(raw) => {
                 const n = alternatesFor(song, raw)?.options.length ?? 0;
                 return n > 0 ? `+${n}` : null;
