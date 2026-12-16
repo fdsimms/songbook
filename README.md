@@ -42,7 +42,7 @@ synth.
   the whole mix and says when it went over full volume.
 - **Mixer**: Mixer at the top of the Tracks tab (on a phone, the sliders button) shows every track as a
   strip side by side, scrolling sideways: its fader and meter, left and right, mute and solo, how much
-  goes to the song reverb and song echo, and the effects that are on, in the order they play. Tap an
+  goes to the song reverb and song echo (tap or drag its bar to set it), and the effects that are on, in the order they play. Tap an
   effect to open it, or a strip's name for the track's panel. The song reverb, the song echo and the
   whole mix have strips at the end, and Compare, Mix versions and Check the mix are above the strips.
   Timeline switches back.

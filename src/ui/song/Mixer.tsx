@@ -1,4 +1,4 @@
-import React, { useContext, useMemo } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { EffectStep } from '../../core/effectOrder';
 import { lineIsOn, panLabel, sendLabel } from '../../core/lines';
@@ -22,6 +22,7 @@ import { typedReturnDb } from './ReturnVolume';
 import { radius, size, space, tabular, trackColors, useColors, useRoomy, weight } from '../theme';
 import { LaneToggle } from './LaneToggle';
 import { mixCheckSummary } from './MixCheck';
+import { SendSlider } from './SendSlider';
 import { LevelFader, TrackFader, TrackPan } from './TrackFader';
 
 /**
@@ -235,26 +236,38 @@ function EffectChip({ name, open, label, onPress }: { name: string; open: boolea
   );
 }
 
-/** A send's amount as a short bar under its name, in the track's color. */
-function SendBar({ name, amount, value, color, heard, follows, onType }: { name: string; amount: number; value: string; color: string; /** A line sets it, so it can't be typed. */ follows: boolean; onType: (value: number) => void; /** False while the song reverb or echo it goes to is off: kept, and not heard. */ heard: boolean }) {
+/** A send's amount as a short bar under its name, in the track's color: a tap or a drag on the bar sets it, and so does typing in its readout. */
+function SendBar({ name, amount, color, heard, follows, onSet }: { name: string; amount: number; color: string; /** A line sets it, so it can't be set here. */ follows: boolean; onSet: (value: number) => void; /** False while the song reverb or echo it goes to is off: kept, and not heard. */ heard: boolean }) {
   const c = useColors();
+  // What the finger has it at while it is down, so the readout follows the bar.
+  const [live, setLive] = useState(amount);
+  useEffect(() => setLive(amount), [amount]);
+  const value = follows ? 'Line' : sendLabel(live);
   return (
-    <View accessible accessibilityLabel={`${name} send, ${value}${heard ? '' : `, not heard while the song ${name.toLowerCase()} is off`}`} style={{ gap: 3, opacity: heard ? 1 : 0.4 }}>
+    <View style={{ opacity: heard ? 1 : 0.4 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={{ color: c.inkSoft, fontSize: 10, lineHeight: 12 }}>{name}</Text>
+        <Text accessible={false} style={{ color: c.inkSoft, fontSize: 10, lineHeight: 12 }}>
+          {name}
+        </Text>
         <TypedReadout
           label={`${name} send`}
           unit="%"
           shown={value}
-          initial={String(Math.round(amount * 100))}
+          initial={String(Math.round(live * 100))}
           disabled={follows}
-          onCommit={onType}
-          textStyle={{ color: amount > 0 ? c.ink : c.inkFaint, fontSize: 10, lineHeight: 12, ...tabular }}
+          onCommit={(p) => onSet(sendFromTypedPercent(p))}
+          textStyle={{ color: live > 0 ? c.ink : c.inkFaint, fontSize: 10, lineHeight: 12, ...tabular }}
         />
       </View>
-      <View style={{ height: 4, borderRadius: 2, backgroundColor: c.fill, overflow: 'hidden' }}>
-        <View style={{ height: 4, width: `${Math.round(amount * 100)}%`, backgroundColor: color }} />
-      </View>
+      <SendSlider
+        label={`${name} send`}
+        amount={live}
+        color={color}
+        follows={follows}
+        accessibilityValue={`${value}${heard ? '' : `, not heard while the song ${name.toLowerCase()} is off`}`}
+        onLive={setLive}
+        onDone={onSet}
+      />
     </View>
   );
 }
@@ -329,8 +342,8 @@ function TrackColumn({
           <Text style={{ color: c.inkFaint, fontSize: 10, lineHeight: 12, marginBottom: 'auto' }}>A reference: not in the mix</Text>
         ) : (
           <View style={{ gap: 6, marginBottom: 'auto' }}>
-            <SendBar name="Reverb" amount={reverb} value={lineIsOn(track, 'send') ? 'Line' : sendLabel(reverb)} color={color} heard={busesOn.reverb} follows={lineIsOn(track, 'send')} onType={(p) => edit({ songReverbSend: sendFromTypedPercent(p) })} />
-            <SendBar name="Echo" amount={echo} value={lineIsOn(track, 'echoSend') ? 'Line' : sendLabel(echo)} color={color} heard={busesOn.echo} follows={lineIsOn(track, 'echoSend')} onType={(p) => edit({ songEchoSend: sendFromTypedPercent(p) })} />
+            <SendBar name="Reverb" amount={reverb} color={color} heard={busesOn.reverb} follows={lineIsOn(track, 'send')} onSet={(v) => edit({ songReverbSend: v })} />
+            <SendBar name="Echo" amount={echo} color={color} heard={busesOn.echo} follows={lineIsOn(track, 'echoSend')} onSet={(v) => edit({ songEchoSend: v })} />
           </View>
         )}
         <TrackPan track={track} selected={open} edit={edit} />
