@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { failureText } from '../core/failure';
-import { passPosition, previewSegments, previewSilentText } from '../core/cleanPreview';
+import { passPosition, previewSegments, previewSilentText, type Stretch } from '../core/cleanPreview';
 import { AS_RECORDED } from '../core/speed';
 import { OUTPUT_RATE } from '../core/synth';
 import type { CleanSettings } from '../core/types';
@@ -31,9 +31,10 @@ interface Excerpt {
   channels: Float32Array[];
 }
 
-const keyOf = (path: string, s: CleanSettings) => `${path}:${s.hiss}:${s.hum ?? 0}`;
+const excerptKey = (path: string, within: readonly Stretch[] | null) => `${path}:${JSON.stringify(within)}`;
+const keyOf = (excerpt: string, s: CleanSettings) => `${excerpt}:${s.hiss}:${s.hum ?? 0}`;
 
-export function useCleanPreview(path: string | null, name: string, settings: CleanSettings, storage: Storage | null): {
+export function useCleanPreview(path: string | null, within: readonly Stretch[] | null, name: string, settings: CleanSettings, storage: Storage | null): {
   available: boolean;
   /** Which copy is playing, null when nothing is. */
   hearing: Hearing | null;
@@ -55,27 +56,28 @@ export function useCleanPreview(path: string | null, name: string, settings: Cle
   const run = useRef(0);
   /** How long the excerpt playing is. */
   const seconds = useRef(0);
-  const latest = useRef({ path, settings, storage, hearing, name });
-  latest.current = { path, settings, storage, hearing, name };
+  const latest = useRef({ path, within, settings, storage, hearing, name });
+  latest.current = { path, within, settings, storage, hearing, name };
 
-  const excerptOf = useCallback((p: string, st: Storage): Promise<Excerpt | null> => {
-    let made = excerpts.current.get(p);
+  const excerptOf = useCallback((p: string, w: readonly Stretch[] | null, st: Storage): Promise<Excerpt | null> => {
+    const key = excerptKey(p, w);
+    let made = excerpts.current.get(key);
     if (!made) {
       made = (async () => {
         await st.ensureDownloaded(p);
-        const read = await readPreview(p, st);
+        const read = await readPreview(p, w, st);
         if (!read) return null;
         return { seconds: read[0].length / OUTPUT_RATE, before: await writeAudio(read), channels: read };
       })();
-      excerpts.current.set(p, made);
-      made.catch(() => excerpts.current.delete(p));
+      excerpts.current.set(key, made);
+      made.catch(() => excerpts.current.delete(key));
     }
     return made;
   }, []);
 
   const afterOf = useCallback(
-    (p: string, s: CleanSettings, x: Excerpt, st: Storage): Promise<string> => {
-      const key = keyOf(p, s);
+    (p: string, w: readonly Stretch[] | null, s: CleanSettings, x: Excerpt, st: Storage): Promise<string> => {
+      const key = keyOf(excerptKey(p, w), s);
       let made = afters.current.get(key);
       if (!made) {
         made = (async () => {
@@ -100,13 +102,13 @@ export function useCleanPreview(path: string | null, name: string, settings: Cle
   /** Plays `which` from `from` seconds in, with what the settings are now. */
   const play = useCallback(
     async (which: Hearing, from: number) => {
-      const { path: p, settings: s, storage: st, name: n } = latest.current;
+      const { path: p, within: w, settings: s, storage: st, name: n } = latest.current;
       if (!engine || !p || !st) return;
       const mine = ++run.current;
       setMessage(null);
       setPreparing(true);
       try {
-        const x = await excerptOf(p, st);
+        const x = await excerptOf(p, w, st);
         if (mine !== run.current) return;
         if (!x) {
           setMessage(previewSilentText(n));
@@ -114,7 +116,7 @@ export function useCleanPreview(path: string | null, name: string, settings: Cle
           return;
         }
         seconds.current = x.seconds;
-        const file = which === 'before' ? x.before : await afterOf(p, s, x, st);
+        const file = which === 'before' ? x.before : await afterOf(p, w, s, x, st);
         if (mine !== run.current) return;
         await startOne(engine, owner, { song: null, storage: st, practice: AS_RECORDED }, { id: 'clean-preview', name: n, duration: x.seconds, file, path: file, label: n }, from, previewSegments(x.seconds));
         if (mine !== run.current) return void (await engine.stop().catch(() => undefined));
@@ -151,7 +153,7 @@ export function useCleanPreview(path: string | null, name: string, settings: Cle
   }, [engine, hearing, play]);
 
   // A change to the settings while it plays: the After is made again, from where it was.
-  const settingsKey = `${path}:${settings.hiss}:${settings.hum ?? 0}`;
+  const settingsKey = keyOf(excerptKey(path ?? '', within), settings);
   const first = useRef(settingsKey);
   useEffect(() => {
     if (first.current === settingsKey) return;

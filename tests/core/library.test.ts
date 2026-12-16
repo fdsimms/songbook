@@ -225,10 +225,12 @@ describe('parseSettings', () => {
     expect(parseSettings(JSON.stringify({ panels: 7 })).panels).toEqual({});
   });
 
-  it("keeps the track panel's view, and starts on Simple", () => {
-    expect(parseSettings(JSON.stringify({})).trackPanel).toBe('simple');
-    expect(parseSettings(JSON.stringify({ trackPanel: 'everything' })).trackPanel).toBe('everything');
-    expect(parseSettings(JSON.stringify({ trackPanel: 'all' })).trackPanel).toBe('simple');
+  it("keeps the track panel's open section, and starts with them all shut", () => {
+    expect(parseSettings(JSON.stringify({})).trackPanel).toBeNull();
+    expect(parseSettings(JSON.stringify({ trackPanel: 'effects' })).trackPanel).toBe('effects');
+    // The old Simple and Everything views are no longer a thing.
+    expect(parseSettings(JSON.stringify({ trackPanel: 'everything' })).trackPanel).toBeNull();
+    expect(parseSettings(JSON.stringify({ trackPanel: 'all' })).trackPanel).toBeNull();
     // The Tracks tab opens on the timeline until the mixer is picked, and stays on whichever was left.
     expect(parseSettings(JSON.stringify({})).tracksView).toBe('timeline');
     expect(parseSettings(JSON.stringify({ tracksView: 'mixer' })).tracksView).toBe('mixer');

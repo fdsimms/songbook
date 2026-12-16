@@ -79,8 +79,7 @@ describe('withSavedSound', () => {
   });
 
   it('says what it set', () => {
-    expect(savedSoundHint(sound, 'simple')).toBe('Every effect, the order they play in and the plugins are set from My lead vocal. Change them under Everything.');
-    expect(savedSoundHint(sound, 'everything')).toBe('Every effect, the order they play in and the plugins are set from My lead vocal. Change them below.');
+    expect(savedSoundHint(sound)).toBe('Every effect, the order they play in and the plugins are set from My lead vocal. Change them below.');
   });
 });
 

@@ -84,6 +84,8 @@ import { reopenSpotlight } from '../Spotlight';
  * panel; a timeline tap this soon after is that click, not a tap.
  */
 let dragEndedAt = 0;
+/** Two taps on a clip closer together than this open its panel. */
+const DOUBLE_TAP_MS = 300;
 const justDragged = () => Date.now() - dragEndedAt < 300;
 /** What the song screen's toolbar does on Tracks in a roomy window: the same Record and Back to the start as `LayerTransport`. */
 export type LayerControls = { record: () => void; toStart: () => void };
@@ -427,7 +429,7 @@ export function LayersPane({
   function openFromMixer(target: MixerOpen) {
     if (target.kind === 'trackEffects') {
       setSelection({ kind: 'track', id: target.id });
-      void updateSettings({ trackPanel: 'everything' });
+      void updateSettings({ trackPanel: 'effects' });
     } else if (target.kind === 'track') setSelection(pickTrack(selection, target.id));
     else if (target.kind === 'effect') setSelection(selection?.kind === 'effect' && selection.track === target.track && selection.effect === target.effect ? null : target);
     else setSelection(selection?.kind === target.kind ? null : target);
@@ -653,8 +655,8 @@ export function LayersPane({
               onPoint={setPoint}
               playback={playback}
               onHear={(take) => void transport.playTake(take)}
-              view={settings.trackPanel}
-              onView={(trackPanel) => void updateSettings({ trackPanel })}
+              section={settings.trackPanel}
+              onSection={(trackPanel) => void updateSettings({ trackPanel })}
               scopeSwitch={scopeSwitch}
             />
             </View>
@@ -913,7 +915,7 @@ export function LayersPane({
                   onSelect={() => setSelection(pickTrack(selection, track.id))}
                   onEffects={() => {
                     setSelection({ kind: 'track', id: track.id });
-                    void updateSettings({ trackPanel: 'everything' });
+                    void updateSettings({ trackPanel: 'effects' });
                   }}
                   onArm={() => setArmed(armed === track.id ? 'new' : track.id)}
                   onMute={() => change((s) => editTrack(s, track.id, { muted: !track.muted }, new Date()))}
@@ -999,6 +1001,8 @@ export function LayersPane({
                             if (picking) return void (canPickClip(song, clip.id) && setPicked(togglePicked(picking, clip.id)));
                             setSelection(track.drums || track.notes ? { kind: 'track', id: track.id } : { kind: 'clip', id: clip.id });
                           }}
+                          // A double tap opens the clip's panel, as the Settings button does. A Drums or note track's clip has no panel of its own.
+                          onSettings={track.drums || track.notes || recording ? undefined : () => setClipPanel(true)}
                           // Not moved or trimmed while playing: the engine only hears the change at the next Play.
                           locked={running}
                           snapBpm={settings.snapToGrid ? song.bpm : null}
@@ -1419,6 +1423,7 @@ function ClipBlock({
   shift,
   storage,
   onPress,
+  onSettings,
   onDrag,
   onMove,
   onTrim,
@@ -1439,6 +1444,8 @@ function ClipBlock({
   shift: number;
   storage: Storage | null;
   onPress: () => void;
+  /** A second tap on the clip within `DOUBLE_TAP_MS` of the first (not while picking). */
+  onSettings?: () => void;
   /** While picking: how far a drag has gone, in seconds, and null once it's let go of, so the other picked clips follow it. */
   onDrag?: (by: number | null) => void;
   /** A selected clip dragged sideways, by this many seconds. */
@@ -1470,6 +1477,7 @@ function ClipBlock({
     side === 'start' ? trimStart(clip, seconds(clip.start, dx)) : take ? trimEnd(clip, take, seconds(clip.start + clip.length, dx)) : clip;
   const shown = edge ? trimmed(edge.side, edge.dx) : fade ? setFade(clip, fade.side, fade.seconds) : clip;
   const w = Math.max(4, shown.length * pps);
+  const lastTap = useRef(0);
   const clipStart = useRef(clip.start);
   clipStart.current = clip.start;
   const latest = useRef({ selected: selected && !locked, pps, onDrag, onMove, onTrim, trimmed, seconds, clip });
@@ -1574,6 +1582,10 @@ function ClipBlock({
         <Pressable
           onPress={() => {
             tap();
+            const now = Date.now();
+            const double = now - lastTap.current < DOUBLE_TAP_MS;
+            lastTap.current = double ? 0 : now;
+            if (double && onSettings && !picking && !justDragged()) return onSettings();
             onPress();
           }}
           // Holding a clip opens it (or, while picking, adds it), so the same touch can go on to drag it without a tap first.
@@ -1593,7 +1605,7 @@ function ClipBlock({
           accessibilityHint={
             picking
               ? selected ? 'Tap to leave it out, or drag to move the picked clips' : 'Tap to pick it'
-              : selected ? 'Drag to move it, or drag an edge to trim it' : 'Selects it. Hold to pick it up and move it.'
+              : selected ? 'Drag to move it, or drag an edge to trim it. Double tap for its settings.' : 'Selects it. Hold to pick it up and move it.'
           }
           style={{
             flex: 1,
