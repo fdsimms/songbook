@@ -898,7 +898,7 @@ export function LayersPane({
           </View>
         ) : null}
         {mixing ? (
-          <Mixer song={song} change={change} selected={selection} onOpen={openFromMixer} comparing={transport.comparing} mono={transport.mono} onMono={transport.setMono} />
+          <Mixer song={song} change={change} selected={selection} onOpen={openFromMixer} comparing={transport.comparing} mono={transport.mono} onMono={transport.setMono} raw={transport.raw} onRaw={transport.setRaw} />
         ) : (
         <View onLayout={(e) => (rowsTop.current = e.nativeEvent.layout.y)} style={{ flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
           {/* Track names and their buttons, beside the scrolling timeline. */}
