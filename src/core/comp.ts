@@ -17,7 +17,7 @@ export interface Lane {
   /** The same for the same recording at the same place, whatever the clip ids. */
   key: string;
   takeId: string;
-  /** "Pass 2" for a pass of a loop recording, otherwise the take's name. */
+  /** "Loop 2" for a pass of a loop recording, otherwise the take's name. */
   name: string;
   start: number;
   offset: number;
@@ -52,7 +52,7 @@ export function lanesOf(song: Pick<Song, 'takes'>, track: Pick<Track, 'clips' | 
     if (length < MIN_CLIP) return;
     const key = laneKey(take.id, start - offset);
     if (out.has(key)) return;
-    const name = take.loop ? `Pass ${take.loop.pass}` : take.name;
+    const name = take.loop ? `Loop ${take.loop.pass}` : take.name;
     const order = `${take.recordedAt} ${String(take.loop?.pass ?? 0).padStart(4, '0')}`;
     out.set(key, { key, takeId: take.id, name, start, offset, length, order });
   };

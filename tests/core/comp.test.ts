@@ -28,9 +28,9 @@ describe('lanesOf', () => {
   it('lines every pass of a loop recording up where the clip on the track begins its pass', () => {
     const lanes = lanesOf({ takes: passes }, track([{ id: 'c', takeId: 'p2', start: 12, offset: 2, length: 4 }]));
     expect(lanes.map((l) => [l.name, l.start, l.offset, l.length])).toEqual([
-      ['Pass 1', 10, 2, 8],
-      ['Pass 2', 10, 0, 8],
-      ['Pass 3', 10, 0, 6],
+      ['Loop 1', 10, 2, 8],
+      ['Loop 2', 10, 0, 8],
+      ['Loop 3', 10, 0, 6],
     ]);
   });
 
@@ -154,7 +154,7 @@ describe('recordOver', () => {
     const all = [...takes, ...passes];
     const looped = recordOver({ takes: all }, t, { id: 'z', takeId: 'p1', start: 3, offset: 2, length: 8 }, { takeId: 'p1', start: 3, offset: 2, length: 8 }, newId);
     expect(looped.lanes).toHaveLength(2);
-    expect(lanesOf({ takes: all }, looped).filter((l) => l.name.startsWith('Pass'))).toHaveLength(3);
+    expect(lanesOf({ takes: all }, looped).filter((l) => l.name.startsWith('Loop'))).toHaveLength(3);
   });
 });
 
