@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { HUM_READ_RATE, cleanRefusal, cleanSamples, cleanedAs, learnNoise, cleanedTakeName, cleanedTakeNote, cleansAnything, findHum, nothingToCleanText, quietMoments, type QuietMoment } from '../core/clean';
-import { fadedExcerpt, loudestStretch, PREVIEW_SECONDS, type Stretch } from '../core/cleanPreview';
+import { energyOf, fadedExcerpt, loudestStretch, PREVIEW_SECONDS, type Energy, type Stretch } from '../core/cleanPreview';
 import { pcmFromBase64, splitChannels } from '../core/pcm';
 import { OUTPUT_RATE } from '../core/synth';
 import type { CleanSettings, HumAt, Song, Take } from '../core/types';
@@ -32,11 +32,11 @@ export async function renderCleaned(path: string, settings: CleanSettings, stora
   return drive(cleanSamples(splitChannels(pcmFromBase64(full.samples), full.channels), OUTPUT_RATE, settings, quiet), progress, 0.05, 0.95);
 }
 
-/** The loudest few seconds of the file at `path` at `OUTPUT_RATE`, one array per channel, faded at both ends; null when the file is silent. */
-export async function readPreview(path: string, storage: Storage): Promise<Float32Array[] | null> {
+/** The loudest few seconds of the file at `path` that lie in `within` (all of it when null), at `OUTPUT_RATE`, one array per channel, faded at both ends; null when the file is silent. */
+export async function readPreview(path: string, within: readonly Stretch[] | null, storage: Storage): Promise<Float32Array[] | null> {
   const engine = SongAudio;
   if (!engine) throw new Error(cleanUnavailable()!);
-  const { loud } = await listen(path, storage);
+  const loud = loudestStretch((await listen(path, storage)).energy, PREVIEW_SECONDS, within);
   if (!loud) return null;
   const got = await engine.readChannels(path, OUTPUT_RATE, loud.from, loud.to - loud.from);
   return fadedExcerpt(splitChannels(pcmFromBase64(got.samples), got.channels), OUTPUT_RATE);
@@ -89,8 +89,8 @@ export async function makeCleanedVersion(song: Song, take: Take, settings: Clean
 export interface Heard {
   hum: HumAt | null;
   quiet: QuietMoment[];
-  /** The loudest few seconds, for hearing Clean up before it's made (src/core/cleanPreview.ts); null for a silent file. */
-  loud: Stretch | null;
+  /** How loud it is along its length, for picking what Clean up's preview plays (src/core/cleanPreview.ts). */
+  energy: Energy;
 }
 
 /** What was heard in each file this session, by path: a recording doesn't change, so it's listened to once. */
@@ -105,7 +105,7 @@ export function listen(path: string, storage: Storage): Promise<Heard> {
       if (!engine) throw new Error(cleanUnavailable()!);
       await storage.ensureDownloaded(path);
       const samples = pcmFromBase64(await engine.readSamples(path, HUM_READ_RATE, 0, 0));
-      return { hum: findHum(samples, HUM_READ_RATE), quiet: quietMoments(samples, HUM_READ_RATE), loud: loudestStretch(samples, HUM_READ_RATE, PREVIEW_SECONDS) };
+      return { hum: findHum(samples, HUM_READ_RATE), quiet: quietMoments(samples, HUM_READ_RATE), energy: energyOf(samples, HUM_READ_RATE) };
     })();
     heard.set(path, listening);
     listening.catch(() => heard.delete(path));

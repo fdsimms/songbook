@@ -1,10 +1,12 @@
 import { loopPasses, loopSegments, type Loop, type Segment } from './loop';
 import type { ScheduledClip } from './timeline';
+import type { Clip } from './types';
 
 /**
  * Hearing Clean up before making it: a few seconds of a recording played as it is and with the
  * settings applied, so the Hiss and Hum chips can be judged by ear. The excerpt is the take's loudest
- * stretch, cleaned with the hiss learned from the whole take (`learnNoise`), so it sounds as the made
+ * stretch among the parts its clips play (`playedStretches`: audio trimmed or cut off the timeline,
+ * a dropped phone say, is still in the file), cleaned with the hiss learned from the whole take (`learnNoise`), so it sounds as the made
  * version will. It plays round and round with no gap: every pass is unrolled into segments up front, as
  * a section loop is (src/core/loop.ts), and the engine only plays them. Which stretch, how it's faded
  * and how it repeats is decided here; src/state/useCleanPreview.ts reads it, cleans it and plays the two.
@@ -24,31 +26,67 @@ export interface Stretch {
   to: number;
 }
 
-/** The loudest `seconds` of `samples` (the whole when it's shorter), or null when it's silent or empty. */
-export function loudestStretch(samples: Float32Array, rate: number, seconds: number): Stretch | null {
-  const frame = Math.max(1, Math.round(FRAME * rate));
-  const count = Math.floor(samples.length / frame);
-  if (count === 0) return null;
-  const energy = new Float64Array(count);
-  for (let f = 0; f < count; f++) {
-    let e = 0;
-    for (let i = f * frame; i < (f + 1) * frame; i++) e += samples[i] * samples[i];
-    energy[f] = e;
+/**
+ * The parts of take `takeId` that `clips` play, in order, with parts that touch or overlap joined (a
+ * split clip is still one stretch). Null when no clip plays it, for the whole recording.
+ */
+export function playedStretches(clips: readonly Pick<Clip, 'takeId' | 'offset' | 'length'>[], takeId: string): Stretch[] | null {
+  const parts = clips
+    .filter((c) => c.takeId === takeId && c.length > 0)
+    .map((c) => ({ from: c.offset, to: c.offset + c.length }))
+    .sort((a, b) => a.from - b.from);
+  if (parts.length === 0) return null;
+  const joined: Stretch[] = [parts[0]];
+  for (const p of parts.slice(1)) {
+    const last = joined[joined.length - 1];
+    if (p.from <= last.to + 0.001) last.to = Math.max(last.to, p.to);
+    else joined.push(p);
   }
-  const want = Math.min(count, Math.max(1, Math.round(seconds / FRAME)));
-  let sum = 0;
-  for (let f = 0; f < want; f++) sum += energy[f];
-  let best = sum;
-  let at = 0;
-  for (let f = want; f < count; f++) {
-    sum += energy[f] - energy[f - want];
-    if (sum > best) {
-      best = sum;
-      at = f - want + 1;
+  return joined;
+}
+
+/** How much sound is in each frame of a recording, for finding its loudest stretch without keeping its samples. */
+export interface Energy {
+  /** Seconds each frame is. */
+  frame: number;
+  frames: Float64Array;
+}
+
+export function energyOf(samples: Float32Array, rate: number): Energy {
+  const size = Math.max(1, Math.round(FRAME * rate));
+  const frames = new Float64Array(Math.floor(samples.length / size));
+  for (let f = 0; f < frames.length; f++) {
+    let e = 0;
+    for (let i = f * size; i < (f + 1) * size; i++) e += samples[i] * samples[i];
+    frames[f] = e;
+  }
+  return { frame: size / rate, frames };
+}
+
+/**
+ * The loudest `seconds` of a recording that lie inside one of the stretches in `within` (all of it
+ * when null). A stretch shorter than `seconds` is taken whole. Null when those parts are silent or empty.
+ */
+export function loudestStretch({ frame, frames }: Energy, seconds: number, within: readonly Stretch[] | null): Stretch | null {
+  let best = 0;
+  let found: Stretch | null = null;
+  for (const part of within ?? [{ from: 0, to: frames.length * frame }]) {
+    // Only frames wholly inside the part, so none of what's cut off next to it is heard.
+    const first = Math.max(0, Math.ceil(part.from / frame - 1e-6));
+    const end = Math.min(frames.length, Math.floor(part.to / frame + 1e-6));
+    const want = Math.min(end - first, Math.max(1, Math.round(seconds / frame)));
+    if (want <= 0) continue;
+    let sum = 0;
+    for (let f = first; f < end; f++) {
+      sum += frames[f];
+      if (f - first >= want) sum -= frames[f - want];
+      if (f - first >= want - 1 && sum > best) {
+        best = sum;
+        found = { from: (f - want + 1) * frame, to: (f + 1) * frame };
+      }
     }
   }
-  if (!(best > 0)) return null;
-  return { from: (at * frame) / rate, to: ((at + want) * frame) / rate };
+  return found;
 }
 
 /** `channels` with the first and last `fade` seconds ramped, as copies. */
