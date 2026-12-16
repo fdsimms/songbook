@@ -171,5 +171,5 @@ export function FocusWriting({
 
 /** A number or letter in the margin of a line: as high as the line's first row, in the page's own padding. */
 function marginText(color: string) {
-  return { position: 'absolute', top: 0, width: space.xl, textAlign: 'center', color, fontSize: size.small, fontWeight: weight.semibold, lineHeight: FONT * 1.6 } as const;
+  return { position: 'absolute', top: 0, width: space.xl, textAlign: 'center', color, fontSize: size.body, fontWeight: weight.semibold, lineHeight: FONT * 1.6 } as const;
 }
