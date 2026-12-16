@@ -10,12 +10,15 @@ import { editSong, editTrack } from '../../core/song';
 import { echoSendOf, songEchoLevelOf, songEchoOf, songEchoWithLevel } from '../../core/songEcho';
 import { sendOf, songReverbLevelOf, songReverbOf, songReverbWithLevel } from '../../core/songReverb';
 import type { Song } from '../../core/types';
+import { panFromTypedPercent, sendFromTypedPercent, typedDbOfVolume, volumeFromTypedDb } from '../../core/typedValue';
 import { returnFaderOf, returnOfFader, volumeLabel } from '../../core/volume';
 import { useMixMeter } from '../../state/meters';
 import { useMixCheck } from '../../state/mixCheck';
 import type { Change } from '../../state/useSong';
 import { useHoldFlag, HeldScrollView, ScrollHoldContext } from './ScrollHold';
 import { Icon } from '../kit';
+import { TypedReadout } from '../TypedValue';
+import { typedReturnDb } from './ReturnVolume';
 import { radius, size, space, tabular, trackColors, useColors, useRoomy, weight } from '../theme';
 import { LaneToggle } from './LaneToggle';
 import { mixCheckSummary } from './MixCheck';
@@ -233,13 +236,21 @@ function EffectChip({ name, open, label, onPress }: { name: string; open: boolea
 }
 
 /** A send's amount as a short bar under its name, in the track's color. */
-function SendBar({ name, amount, value, color, heard }: { name: string; amount: number; value: string; color: string; /** False while the song reverb or echo it goes to is off: kept, and not heard. */ heard: boolean }) {
+function SendBar({ name, amount, value, color, heard, follows, onType }: { name: string; amount: number; value: string; color: string; /** A line sets it, so it can't be typed. */ follows: boolean; onType: (value: number) => void; /** False while the song reverb or echo it goes to is off: kept, and not heard. */ heard: boolean }) {
   const c = useColors();
   return (
     <View accessible accessibilityLabel={`${name} send, ${value}${heard ? '' : `, not heard while the song ${name.toLowerCase()} is off`}`} style={{ gap: 3, opacity: heard ? 1 : 0.4 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Text style={{ color: c.inkSoft, fontSize: 10, lineHeight: 12 }}>{name}</Text>
-        <Text style={{ color: amount > 0 ? c.ink : c.inkFaint, fontSize: 10, lineHeight: 12, ...tabular }}>{value}</Text>
+        <TypedReadout
+          label={`${name} send`}
+          unit="%"
+          shown={value}
+          initial={String(Math.round(amount * 100))}
+          disabled={follows}
+          onCommit={onType}
+          textStyle={{ color: amount > 0 ? c.ink : c.inkFaint, fontSize: 10, lineHeight: 12, ...tabular }}
+        />
       </View>
       <View style={{ height: 4, borderRadius: 2, backgroundColor: c.fill, overflow: 'hidden' }}>
         <View style={{ height: 4, width: `${Math.round(amount * 100)}%`, backgroundColor: color }} />
@@ -273,7 +284,7 @@ function TrackColumn({
   const shown = effects.length > chips ? effects.slice(0, chips - 1) : effects;
   const color = track.isGroup ? c.inkSoft : trackColors[strip.index % trackColors.length];
   const open = (selected?.kind === 'track' && selected.id === track.id) || (selected?.kind === 'effect' && selected.track === track.id);
-  const edit = (changes: { volume?: number; pan?: number; muted?: boolean; solo?: boolean }) => change((s) => editTrack(s, track.id, changes, new Date()));
+  const edit = (changes: { volume?: number; pan?: number; muted?: boolean; solo?: boolean; songReverbSend?: number; songEchoSend?: number }) => change((s) => editTrack(s, track.id, changes, new Date()));
   const detail = track.reference ? 'Reference' : track.isGroup ? 'Group' : group ? `Into ${group.name}` : '';
   const reverb = sendOf(track);
   const echo = echoSendOf(track);
@@ -318,21 +329,35 @@ function TrackColumn({
           <Text style={{ color: c.inkFaint, fontSize: 10, lineHeight: 12, marginBottom: 'auto' }}>A reference: not in the mix</Text>
         ) : (
           <View style={{ gap: 6, marginBottom: 'auto' }}>
-            <SendBar name="Reverb" amount={reverb} value={lineIsOn(track, 'send') ? 'Line' : sendLabel(reverb)} color={color} heard={busesOn.reverb} />
-            <SendBar name="Echo" amount={echo} value={lineIsOn(track, 'echoSend') ? 'Line' : sendLabel(echo)} color={color} heard={busesOn.echo} />
+            <SendBar name="Reverb" amount={reverb} value={lineIsOn(track, 'send') ? 'Line' : sendLabel(reverb)} color={color} heard={busesOn.reverb} follows={lineIsOn(track, 'send')} onType={(p) => edit({ songReverbSend: sendFromTypedPercent(p) })} />
+            <SendBar name="Echo" amount={echo} value={lineIsOn(track, 'echoSend') ? 'Line' : sendLabel(echo)} color={color} heard={busesOn.echo} follows={lineIsOn(track, 'echoSend')} onType={(p) => edit({ songEchoSend: sendFromTypedPercent(p) })} />
           </View>
         )}
         <TrackPan track={track} selected={open} edit={edit} />
-        <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: 10, lineHeight: 12, textAlign: 'center' }}>
-          {lineIsOn(track, 'pan') ? 'Follows the line' : panLabel(track.pan)}
-        </Text>
+        <TypedReadout
+          label={`${track.name} left and right`}
+          unit="%"
+          shown={lineIsOn(track, 'pan') ? 'Follows the line' : panLabel(track.pan)}
+          initial={Math.abs(track.pan) < 0.05 ? '0' : String(Math.round(track.pan * 100))}
+          hint="Minus is left, plus is right. 0 is the center."
+          disabled={lineIsOn(track, 'pan')}
+          onCommit={(p) => edit({ pan: panFromTypedPercent(p) })}
+          textStyle={{ color: c.inkSoft, fontSize: 10, lineHeight: 12, textAlign: 'center' }}
+        />
       </View>
       <View style={{ alignItems: 'center' }}>
         <TrackFader track={track} color={color} height={FADER_H} selected={open} edit={edit} readout="above" />
       </View>
-      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: 11, lineHeight: 13, textAlign: 'center', ...tabular }}>
-        {lineIsOn(track, 'volume') ? 'Follows the line' : volumeLabel(track.volume)}
-      </Text>
+      <TypedReadout
+        label={`${track.name} volume`}
+        unit="dB"
+        shown={lineIsOn(track, 'volume') ? 'Follows the line' : volumeLabel(track.volume)}
+        initial={typedDbOfVolume(track.volume)}
+        hint="Silent to +12 dB."
+        disabled={lineIsOn(track, 'volume')}
+        onCommit={(db) => edit({ volume: volumeFromTypedDb(db) })}
+        textStyle={{ color: c.inkSoft, fontSize: 11, lineHeight: 13, textAlign: 'center', ...tabular }}
+      />
       <View style={{ height: BUTTONS_H, flexDirection: 'row', justifyContent: 'center', gap: 4 }}>
         <LaneToggle
           letter="M"
@@ -403,9 +428,15 @@ function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH }: { s
           readout="above"
         />
       </View>
-      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: 11, lineHeight: 13, textAlign: 'center', ...tabular }}>
-        {volumeLabel(level)}
-      </Text>
+      <TypedReadout
+        label={`${name} volume`}
+        unit="dB"
+        shown={volumeLabel(level)}
+        initial={typedReturnDb.initial(returnFaderOf(level))}
+        hint={typedReturnDb.hint}
+        onCommit={(db) => setLevel(typedReturnDb.toValue(db))}
+        textStyle={{ color: c.inkSoft, fontSize: 11, lineHeight: 13, textAlign: 'center', ...tabular }}
+      />
       <View style={{ height: BUTTONS_H }} />
     </Column>
   );

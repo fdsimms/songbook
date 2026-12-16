@@ -7,7 +7,7 @@ import type { Change } from '../../state/useSong';
 import { Card, Label, PanelHeader } from '../kit';
 import { useTermHelp } from '../TermHelp';
 import { space } from '../theme';
-import { Effect, Level } from './EffectParts';
+import { Effect, Level, typedPercent } from './EffectParts';
 import { ReturnVolume } from './ReturnVolume';
 import { lineIsOn, sendLabel } from '../../core/lines';
 import { ReverbSpaceControls } from './Effects';
@@ -34,6 +34,7 @@ export function SongReverbPanel({ song, change, onDone }: { song: Song; change: 
           <Label>How much of each track</Label>
           {tracks.map((t) => (
             <Level
+              typed={typedPercent}
               key={t.id}
               label={t.name}
               value={sendOf(t)}

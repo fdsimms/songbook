@@ -8,7 +8,7 @@ import { Card, PanelHeader } from '../kit';
 import { useTermHelp } from '../TermHelp';
 import { space, useColors } from '../theme';
 import { StereoWidthEffect } from './Effects';
-import { Effect, Level, percent, strengthReadout, Toggle } from './EffectParts';
+import { Effect, Level, percent, strengthReadout, Toggle, typedPercent } from './EffectParts';
 import { EqControls } from './EqPanel';
 
 /**
@@ -53,7 +53,7 @@ export function WholeMixPanel({
         <EqControls eq={m.eq} onChange={(eq) => set('eq', eq)} spectrum={{ kind: 'mix', live: playing }} />
       </Effect>
       <Effect title="Saturation" help="saturation" on={m.saturation.on} onToggle={(on) => set('saturation', { on })}>
-        <Level label="Amount" value={m.saturation.amount} shown={percent} resetTo={DEFAULT_WHOLE_MIX.saturation.amount} onDone={(amount) => set('saturation', { amount })} />
+        <Level typed={typedPercent} label="Amount" value={m.saturation.amount} shown={percent} resetTo={DEFAULT_WHOLE_MIX.saturation.amount} onDone={(amount) => set('saturation', { amount })} />
       </Effect>
       <Effect title="Glue" help="glue" on={m.glue.on} onToggle={(on) => set('glue', { on })}>
         <Level label="Amount" value={m.glue.amount} shown={strengthReadout} resetTo={DEFAULT_WHOLE_MIX.glue.amount} onDone={(amount) => set('glue', { amount })} />

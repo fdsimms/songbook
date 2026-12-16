@@ -10,7 +10,7 @@ import type { Change } from '../../state/useSong';
 import { Card, Label, PanelHeader, Segmented } from '../kit';
 import { useTermHelp } from '../TermHelp';
 import { space } from '../theme';
-import { Effect, Level, SubLabel } from './EffectParts';
+import { Effect, Level, SubLabel, typedPercent } from './EffectParts';
 import { ReturnVolume } from './ReturnVolume';
 
 /**
@@ -45,6 +45,7 @@ export function SongEchoPanel({ song, change, onDone }: { song: Song; change: Ch
           <Label>How much of each track</Label>
           {tracks.map((t) => (
             <Level
+              typed={typedPercent}
               key={t.id}
               label={t.name}
               value={echoSendOf(t)}

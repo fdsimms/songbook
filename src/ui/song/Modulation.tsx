@@ -14,7 +14,7 @@ import {
 import type { EffectLineKind, TrackEffects } from '../../core/types';
 import { Segmented } from '../kit';
 import { space } from '../theme';
-import { Effect, Level, SubLabel, percent } from './EffectParts';
+import { Effect, Level, SubLabel, percent, typedPercent } from './EffectParts';
 
 type Moving = 'chorus' | 'doubler' | 'tremolo' | 'phaser';
 
@@ -45,6 +45,7 @@ export function ModulationEffects({
 }) {
   const amount = (kind: Moving) => (
     <Level
+      typed={typedPercent}
       label="Amount"
       value={e[kind].amount}
       shown={(v) => (follows(kind) ? 'Follows the line' : percent(v))}

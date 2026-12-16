@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { parseTypedNumber } from '../core/typedValue';
 import { Button, Icon } from './kit';
 import { radius, size, space, tabular, useColors, weight } from './theme';
@@ -18,6 +18,7 @@ export function TypedValue({
   label,
   disabled,
   hint,
+  example,
   onCommit,
 }: {
   shown: string;
@@ -28,11 +29,12 @@ export function TypedValue({
   disabled?: boolean;
   /** A line under the field saying what the number means, when the unit alone doesn't ("Minus is left."). */
   hint?: string;
+  /** What the refusal line gives as an example, when "30" and "-4.5" don't fit the unit ("2.5" for seconds). */
+  example?: string;
   onCommit: (value: number) => void;
 }) {
   const c = useColors();
   const [text, setText] = useState<string | null>(null);
-  const [refused, setRefused] = useState(false);
   if (disabled) return <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{shown}</Text>;
   if (text === null) {
     return (
@@ -41,7 +43,6 @@ export function TypedValue({
         accessibilityLabel={`${label}, ${shown}. Type a number.`}
         hitSlop={8}
         onPress={() => {
-          setRefused(false);
           setText(initial);
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}
@@ -51,13 +52,36 @@ export function TypedValue({
       </Pressable>
     );
   }
+  return (
+    <TypedField
+      initial={text}
+      unit={unit}
+      label={label}
+      hint={hint}
+      example={example}
+      onCommit={(n) => {
+        setText(null);
+        onCommit(n);
+      }}
+      onCancel={() => setText(null)}
+    />
+  );
+}
+
+/**
+ * The field a typed number goes into, with its unit, Set and Cancel and the line that refuses text that
+ * isn't a number. It is what `TypedValue` opens in place, and what `TypedReadout` opens in a card.
+ */
+export function TypedField({ initial, unit, label, hint, example, onCommit, onCancel }: { initial: string; unit: string; label: string; hint?: string; example?: string; onCommit: (value: number) => void; onCancel: () => void }) {
+  const c = useColors();
+  const [text, setText] = useState(initial);
+  const [refused, setRefused] = useState(false);
   function set() {
-    const n = parseTypedNumber(text ?? '');
+    const n = parseTypedNumber(text);
     if (n === null) {
       setRefused(true);
       return;
     }
-    setText(null);
     onCommit(n);
   }
   return (
@@ -80,12 +104,54 @@ export function TypedValue({
         />
         <Text style={{ color: c.inkSoft, fontSize: size.small }}>{unit}</Text>
         <Button title="Set" small kind="primary" onPress={set} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Cancel" hitSlop={8} onPress={() => setText(null)}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Cancel" hitSlop={8} onPress={onCancel}>
           <Icon name="xmark" size={14} color={c.inkFaint} fallback="×" />
         </Pressable>
       </View>
       {hint ? <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{hint}</Text> : null}
-      {refused ? <Text style={{ color: c.danger, fontSize: size.tiny }}>Enter a number, like {unit === '%' ? '30' : '-4.5'}.</Text> : null}
+      {refused ? <Text style={{ color: c.danger, fontSize: size.tiny }}>Enter a number, like {example ?? (unit === '%' ? '30' : '-4.5')}.</Text> : null}
     </View>
+  );
+}
+
+/**
+ * A number shown as text on something too narrow for the field (a mixer strip): a dashed underline says it
+ * can be tapped, and the field opens in a card over the screen. `shown`, `initial`, `unit`, `label`, `hint`
+ * and `onCommit` are `TypedValue`'s. `disabled` leaves it as plain text. `textStyle` is the readout's own.
+ */
+export function TypedReadout({ shown, initial, unit, label, hint, example, disabled, onCommit, textStyle }: { shown: string; initial: string; unit: string; label: string; hint?: string; example?: string; disabled?: boolean; onCommit: (value: number) => void; textStyle: object }) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  if (disabled) return <Text numberOfLines={1} style={textStyle}>{shown}</Text>;
+  return (
+    <>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${shown}. Type a number.`} hitSlop={6} onPress={() => setOpen(true)}>
+        <Text numberOfLines={1} style={[textStyle, { textDecorationLine: 'underline', textDecorationStyle: 'dashed', textDecorationColor: c.inkFaint }]}>
+          {shown}
+        </Text>
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+          <Pressable accessibilityLabel="Cancel" onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: space.lg }}>
+            {/* A tap on the card itself isn't a tap on the backdrop. */}
+            <Pressable accessible={false} style={{ alignSelf: 'center', gap: space.sm, padding: space.lg, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border }}>
+              <Text style={{ color: c.inkSoft, fontSize: size.small }}>{label}</Text>
+              <TypedField
+                initial={initial}
+                unit={unit}
+                label={label}
+                hint={hint}
+                example={example}
+                onCancel={() => setOpen(false)}
+                onCommit={(n) => {
+                  setOpen(false);
+                  onCommit(n);
+                }}
+              />
+            </Pressable>
+          </Pressable>
+        </KeyboardAvoidingView>
+      </Modal>
+    </>
   );
 }
