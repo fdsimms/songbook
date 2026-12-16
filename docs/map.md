@@ -211,7 +211,7 @@ Pure TypeScript, tested.
   - ChordDrag (the chord strip under the lyrics and the dragging of a chord onto a word)
   - LineVersions
   - LyricsDrafts (the drafts menu at the top of the Lyrics tab, and a draft's card), LyricsHistory (saving the lyrics under a name, and the saved and daily copies) and useLyricsVersions (what both share, and the Compare lyrics sheet)
-  - Sureness (a line's dot for how sure its writer is of it, the card that picks it, and the progress bar over the lyrics)
+  - Sureness (the dot for how sure the writer is of a line, shown in the edit bar, and the progress bar over the lyrics)
   - Learn
   - Practice for speed and key
   - LayerMeters

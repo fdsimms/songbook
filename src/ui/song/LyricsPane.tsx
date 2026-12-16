@@ -27,7 +27,7 @@ import { LineSung } from './LineSung';
 import { LineVersions, OrphanVersions } from './LineVersions';
 import { RhymeOverride } from './RhymeOverride';
 import { RhymePanel } from './RhymePanel';
-import { SurenessPicker, SurenessSummary } from './Sureness';
+import { SurenessSummary } from './Sureness';
 import { ScrapsPanel } from './ScrapsPanel';
 import { SongAlbums } from './SongAlbums';
 import { SongSummary } from './SongDetails';
@@ -127,8 +127,7 @@ export function LyricsPane({
   const [versionsOf, setVersionsOf] = useState<number | null>(null);
   // The line whose rhyme letter is being corrected, by its line number.
   const [rhymeOf, setRhymeOf] = useState<number | null>(null);
-  // The line whose sureness is being picked, by its line number, and whether only the lines still being worked on show.
-  const [sureOf, setSureOf] = useState<number | null>(null);
+  // Whether only the lines still being worked on show.
   const [notSureOnly, setNotSureOnly] = useState(false);
   const notSure = notSureYetLines(song);
   // The chord whose fingering is open under its line, by line number.
@@ -316,7 +315,6 @@ export function LyricsPane({
               onScheme={(i) => setRhymeOf(rhymeOf === i ? null : i)}
               onChord={(chord, line) => setChordOf(chordOf?.line === line && chordOf.chord === chord ? null : { line, chord })}
               chordText={(chord) => showChord(chord, view, song)}
-              sureness={{ level: (raw) => surenessFor(song, raw), onPress: (i) => setSureOf(sureOf === i ? null : i) }}
               only={notSureOnly ? notSure : undefined}
               onLine={(i) => setVersionsOf(versionsOf === i ? null : i)}
               lineNote={(raw) => {
@@ -328,7 +326,6 @@ export function LyricsPane({
                   {i === versionsOf && showClip ? <LineSung song={song} lineIndex={i} transport={transport} onShow={showClip} /> : null}
                   {i === versionsOf ? <LineVersions song={song} lineIndex={i} change={change} onDone={() => setVersionsOf(null)} /> : null}
                   {chordOf?.line === i ? <ChordDiagramCard chord={chordOf.chord} capo={capoOf(song.capo)} tuning={tuningOf(song.tuning)} onDone={() => setChordOf(null)} /> : null}
-                  {i === sureOf ? <SurenessPicker song={song} lineIndex={i} change={change} onDone={() => setSureOf(null)} /> : null}
                   {i === rhymeOf ? <RhymeOverride song={song} lineIndex={i} change={change} onDone={() => setRhymeOf(null)} /> : null}
                 </>
               )}
@@ -343,7 +340,7 @@ export function LyricsPane({
               }}
             />
             {orphans.length > 0 ? <OrphanVersions orphans={orphans} song={song} change={change} attachTo={versionsOf} /> : null}
-            {song.lyrics.trim() ? <Body soft>Tap a line to keep other versions of it. Tap the dot before a line to mark how sure you are of it.{settings.rhymeScheme ? ' Tap a rhyme letter to change what it rhymes with.' : ''}{hasChords ? ' Tap a chord to see how to play it.' : ''}</Body> : null}
+            {song.lyrics.trim() ? <Body soft>Tap a line to keep other versions of it.{settings.rhymeScheme ? ' Tap a rhyme letter to change what it rhymes with.' : ''}{hasChords ? ' Tap a chord to see how to play it.' : ''}</Body> : null}
             {lyricBlocks(song.lyrics).length > 0 && blockSections(song, lyricBlocks(song.lyrics)).every((x) => !x) ? (
               <Text style={{ color: c.inkFaint, fontSize: size.small }}>
                 Name sections on the Tracks timeline like the headings here, e.g. Chorus, and the lyrics will follow along as the song plays.
