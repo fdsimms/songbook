@@ -271,7 +271,7 @@ export function PanSlider({ track, edit }: { track: Track; edit: Edit }) {
  * (src/core/songEcho.ts). While its line is on, the line sets it. While the song reverb or echo is
  * turned off, the send is kept and can still be set, and says it isn't heard.
  */
-export function SendSlider({ track, edit, to, room, busOn }: { track: Track; edit: Edit; to: 'reverb' | 'echo'; /** In the Simple panel the reverb send says what it does as room sound. */ room?: boolean; /** Whether the song reverb or echo it sends to is on (`SongReverb.on`, `SongEcho.on`). */ busOn: boolean }) {
+export function SendSlider({ track, edit, to, busOn }: { track: Track; edit: Edit; to: 'reverb' | 'echo'; /** Whether the song reverb or echo it sends to is on (`SongReverb.on`, `SongEcho.on`). */ busOn: boolean }) {
   const kind = to === 'reverb' ? 'send' : 'echoSend';
   const saved = (to === 'reverb' ? track.songReverbSend : track.songEchoSend) ?? 0;
   const [send, setSend] = useState(saved);
@@ -312,8 +312,6 @@ export function SendSlider({ track, edit, to, room, busOn }: { track: Track; edi
       <Body soft style={{ fontSize: size.small }}>
         {!busOn
           ? `${to === 'reverb' ? 'Song reverb' : 'Song echo'} is off, so this isn't heard. Its switch is in the ${to === 'reverb' ? 'Song reverb' : 'Song echo'} panel.`
-          : room
-          ? 'How much room sound this track has. A higher setting sounds farther away.'
           : to === 'reverb'
             ? 'How much of this track goes to Song reverb, the one room the tracks share.'
             : 'How much of this track goes to Song echo, the one echo the tracks share.'}

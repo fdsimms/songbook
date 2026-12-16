@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
-import { ADD_EFFECTS, EFFECT_NAME, addableEffects, cleanSummary, effectSummary, effectsNote, hasSoundRow, listed, onOutsideSimple, overTheSongSummary, stripSteps, tuneSummary } from '../../src/core/trackPanel';
+import { ADD_EFFECTS, EFFECT_NAME, addableEffects, cleanSummary, effectSummary, effectsNote, effectsSummary, fixSummary, hasSoundRow, listed, overTheSongSummary, routingSummary, stripSteps, tuneSummary } from '../../src/core/trackPanel';
 import type { Track, TrackEffects, TrackPlugin } from '../../src/core/types';
 
 const on = (...keys: (keyof TrackEffects)[]): TrackEffects => {
@@ -101,23 +101,31 @@ describe("a track's panel", () => {
     expect(hasSoundRow({ drums: {} as Track['drums'] })).toBe(false);
   });
 
-  it('tells Simple what else is switched on, and nothing when it shows it all', () => {
-    expect(onOutsideSimple(track())).toEqual([]);
-    // EQ, compression, saturation, distortion and reverb are the Sound row's; Clean up and the reverb send have rows of their own.
-    expect(onOutsideSimple(track({ effects: on('eq', 'compression'), clean: { on: true, hiss: 1, hum: null }, songReverbSend: 0.3 }))).toEqual([]);
-    expect(
-      onOutsideSimple(
-        track({
-          effects: on('eq', 'reverb', 'gate'),
-          tune: { on: true } as Track['tune'],
-          plugins: [plugin('amp', 'Tube Amp')],
-          songEchoSend: 0.2,
-          duck: { on: true, under: 'x', db: 6 },
-          volumeLine: { on: true, points: [{ at: 0, db: 0 }] },
-        }),
-      ),
-    ).toEqual(['Pitch correction', 'Gate', 'Tube Amp', 'Song echo send', 'Turn down under another track', 'Changes over the song']);
-    // A group has no Sound row, so its EQ and compression are named too.
-    expect(onOutsideSimple(track({ isGroup: true, effects: on('eq', 'compression') }))).toEqual(['EQ', 'Compression']);
+  it('says where a track plays, one fact a line', () => {
+    const group = track({ id: 'g', name: 'Drums bus', isGroup: true });
+    const lead = track({ id: 'l', name: 'Lead' });
+    expect(routingSummary({ tracks: [lead] }, lead)).toBe('Plays straight into the mix');
+    const inGroup = track({ id: 'k', name: 'Kick', group: 'g' });
+    expect(routingSummary({ tracks: [group, inGroup, lead] }, inGroup)).toBe('Plays through Drums bus');
+    const ducked = track({ id: 'b', name: 'Bass', group: 'g', duck: { on: true, under: 'l', db: 6 } });
+    expect(routingSummary({ tracks: [group, ducked, lead] }, ducked)).toBe('Plays through Drums bus\nTurns down under Lead');
+    // A duck that names a track that's gone isn't heard, so it isn't listed.
+    const orphan = track({ id: 'o', name: 'Pad', duck: { on: true, under: 'gone', db: 6 } });
+    expect(routingSummary({ tracks: [orphan] }, orphan)).toBe('Plays straight into the mix');
+  });
+
+  it('says what Fix the recording has switched on, and nothing when it has none', () => {
+    expect(fixSummary(track(), 'C')).toBe('Nothing switched on');
+    expect(fixSummary(track({ clean: { on: true, hiss: 1, hum: null } }), 'C')).toMatch(/^Clean up: Takes out hiss/);
+    const both = fixSummary(track({ clean: { on: true, hiss: 1, hum: null }, tune: { on: true, tonic: 0, scale: 'major', strength: 1, detailed: false } as Track['tune'] }), 'C');
+    expect(both.split('\n')).toHaveLength(2);
+    expect(both).toContain('Pitch correction: ');
+  });
+
+  it('lists the effects and plugins that are on, in the order they play', () => {
+    expect(effectsSummary(track())).toBe('Nothing switched on');
+    expect(effectsSummary(track({ effects: on('compression', 'eq') }))).toBe('EQ and Compression');
+    // An effect that's off isn't listed, and a plugin that's off isn't either.
+    expect(effectsSummary(track({ effects: on('reverb'), plugins: [plugin('amp', 'Tube Amp'), plugin('off', 'Idle', false)] }))).toBe('Tube Amp and Reverb');
   });
 });

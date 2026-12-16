@@ -6,7 +6,7 @@ import { newId } from '../../core/id';
 import { savedSoundHint, savedSoundOf, soundFromTrack, soundNameProblem, withSavedSound } from '../../core/savedSounds';
 import { editTrack } from '../../core/song';
 import { SOUND_NAME, STARTING_SOUNDS, soundHint, soundOf, withSound, type StartingSound } from '../../core/sounds';
-import type { Song, Track, TrackPanelView } from '../../core/types';
+import type { Song, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import { useSavedSounds } from '../../state/useSavedSounds';
 import type { Change } from '../../state/useSong';
@@ -17,11 +17,11 @@ import { SubLabel } from './EffectParts';
 const AS_RECORDED = 'none';
 
 /**
- * The Sound row in a track's panel, in both views (at the top of the effects in Everything): the starting sounds that come with Tinpan
+ * The Sound row in a track's panel (at the top of its Effects section): the starting sounds that come with Tinpan
  * (src/core/sounds.ts), the owner's own under Yours (src/core/savedSounds.ts), and saving this track's
  * effects as one, renaming it or deleting it. Picking either kind is one edit, so Undo takes it back.
  */
-export function SoundRow({ song, track, storage, change, view }: { song: Song; track: Track; storage: Storage | null; change: Change; /** Which view of the track's panel it's in, for where its hint says the effects are. */ view: TrackPanelView }) {
+export function SoundRow({ song, track, storage, change }: { song: Song; track: Track; storage: Storage | null; change: Change }) {
   const c = useColors();
   const { sounds, replace, drop } = useSavedSounds(storage);
   const [mode, setMode] = useState<'idle' | 'saving' | 'renaming'>('idle');
@@ -113,7 +113,7 @@ export function SoundRow({ song, track, storage, change, view }: { song: Song; t
           <Chips options={sounds.map((s) => ({ value: s.id, title: s.name }))} value={saved?.id ?? null} onPick={(id) => void pickSaved(id)} label={(title) => `Start from ${title}`} disabled={busy || !storage} />
         </>
       ) : null}
-      <Body soft>{saved ? savedSoundHint(saved, view) : soundHint(sound, view)}</Body>
+      <Body soft>{saved ? savedSoundHint(saved) : soundHint(sound)}</Body>
 
       {mode === 'idle' ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>

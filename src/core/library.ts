@@ -24,6 +24,7 @@ import { parsePanels } from './floatingPanel';
 import { parseRecentControls } from './effectSearch';
 import { parseTakeGroups } from './takeGroups';
 import { parsePanelSize } from './layout';
+import { TRACK_PANEL_SECTIONS } from './trackPanel';
 import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types';
 
 /**
@@ -132,7 +133,7 @@ export const DEFAULT_SETTINGS: Settings = {
   songSort: 'edited',
   performSize: DEFAULT_PERFORM_SIZE,
   appearance: DEFAULT_APPEARANCE,
-  trackPanel: 'simple',
+  trackPanel: null,
   tracksView: 'timeline',
   panelSize: { bottom: null, right: null },
   appleMusic: false,
@@ -190,7 +191,7 @@ export function parseSettings(text: string | null): Settings {
       songSort: raw.songSort === 'title' || raw.songSort === 'status' ? raw.songSort : DEFAULT_SETTINGS.songSort,
       performSize: typeof raw.performSize === 'number' && raw.performSize > 0 ? Math.max(PERFORM_SIZES[0], Math.min(PERFORM_SIZES[PERFORM_SIZES.length - 1], raw.performSize)) : DEFAULT_SETTINGS.performSize,
       appearance: parseAppearance(raw.appearance && typeof raw.appearance === 'object' ? (raw.appearance as unknown as Record<string, unknown>) : {}),
-      trackPanel: raw.trackPanel === 'everything' ? 'everything' : DEFAULT_SETTINGS.trackPanel,
+      trackPanel: TRACK_PANEL_SECTIONS.find((s) => s === raw.trackPanel) ?? DEFAULT_SETTINGS.trackPanel,
       tracksView: raw.tracksView === 'mixer' ? 'mixer' : DEFAULT_SETTINGS.tracksView,
       panelSize: parsePanelSize(raw),
       appleMusic: typeof raw.appleMusic === 'boolean' ? raw.appleMusic : DEFAULT_SETTINGS.appleMusic,
