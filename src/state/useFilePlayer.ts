@@ -44,16 +44,20 @@ export function useFilePlayer(
   available: boolean;
   /** The source key of what is playing, null when nothing is (or it is paused). */
   playingKey: string | null;
-  /** Seconds into what is playing. */
+  /** The source key of what is paused partway through, null when nothing is. Playing it again goes on from there. */
+  pausedKey: string | null;
+  /** Seconds into what is playing or paused. */
   position: number;
   message: string | null;
   clearMessage(): void;
   play(file: FileToPlay): Promise<void>;
+  pause(): Promise<void>;
   stop(): Promise<void>;
 } {
   const engine = SongAudio;
   const { storage, settings } = useApp();
   const [playingKey, setPlayingKey] = useState<string | null>(null);
+  const [pausedKey, setPausedKey] = useState<string | null>(null);
   const [position, setPosition] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const owner = useRef({}).current;
@@ -97,11 +101,12 @@ export function useFilePlayer(
   const stop = useCallback(async () => {
     await gate.cancel();
     paused.current = null;
+    setPausedKey(null);
+    setPosition(0);
     clearNowPlaying(owner);
     if (!playing.current) return;
     playing.current = null;
     setPlayingKey(null);
-    setPosition(0);
     // Not when something else has started since (src/state/engineOwner.ts).
     if (engine && ownsEngine(owner)) await engine.stop().catch(() => undefined);
   }, [engine, gate, owner]);
@@ -142,13 +147,17 @@ export function useFilePlayer(
           }
           if (gone()) return void (await engine.stop().catch(() => null));
           paused.current = null;
+          setPausedKey(null);
           playing.current = file;
           setPlayingKey(file.source.key);
           setPosition(at);
           show(file, at, true);
         } catch (e) {
           playing.current = null;
+          paused.current = null;
           setPlayingKey(null);
+          setPausedKey(null);
+          setPosition(0);
           clearNowPlaying(owner);
           setMessage(failureText("Couldn't play the recording.", e));
         }
@@ -180,11 +189,12 @@ export function useFilePlayer(
       if (!file || !engine) return;
       const at = placeOf(whatOf(file), engine.position());
       playing.current = null;
-      setPlayingKey(null);
-      setPosition(0);
-      if (ownsEngine(owner)) await engine.stop().catch(() => undefined);
       paused.current = { file, at };
+      setPlayingKey(null);
+      setPausedKey(file.source.key);
+      setPosition(at);
       show(file, at, false);
+      if (ownsEngine(owner)) await engine.stop().catch(() => undefined);
     },
     play: async () => {
       const held = paused.current;
@@ -206,6 +216,8 @@ export function useFilePlayer(
       const held = paused.current;
       if (!held) return;
       paused.current = { ...held, at: to };
+      setPausedKey(held.file.source.key);
+      setPosition(to);
       show(held.file, to, false);
     },
     stop: () => api.current.stop(),
@@ -257,6 +269,7 @@ export function useFilePlayer(
     playing.current = null;
     paused.current = null;
     setPlayingKey(null);
+    setPausedKey(null);
     setPosition(0);
     clearNowPlaying(owner);
     const song = what.mixOf ? mixSong.current : null;
@@ -285,6 +298,8 @@ export function useFilePlayer(
     takeEngine(owner);
     if (!h.playing) {
       paused.current = { file, at: h.at };
+      if (h.at > 0) setPausedKey(file.source.key);
+      setPosition(h.at);
       show(file, h.at, false);
       return;
     }
@@ -297,5 +312,7 @@ export function useFilePlayer(
   // Leaving the screen: what plays goes on.
   useEffect(() => () => handOff(), [handOff]);
 
-  return { available: !!engine, playingKey, position, message, clearMessage: () => setMessage(null), play, stop };
+  const pause = useCallback(() => controls.current.pause(), []);
+
+  return { available: !!engine, playingKey, pausedKey, position, message, clearMessage: () => setMessage(null), play, pause, stop };
 }

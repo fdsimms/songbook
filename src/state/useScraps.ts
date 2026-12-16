@@ -140,6 +140,7 @@ export function useScrapAudio(
   /** Starts recording; `details` is asked for when it stops, so words typed meanwhile go with it. */
   record(details: () => { text: string; tags: string[] }): Promise<void>;
   play(scrap: Scrap): Promise<void>;
+  pause(): Promise<void>;
   stop(): Promise<void>;
 } {
   const engine = SongAudio;
@@ -308,6 +309,7 @@ export function useScrapAudio(
     },
     record,
     play,
+    pause: player.pause,
     stop,
   };
 }

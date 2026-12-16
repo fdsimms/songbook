@@ -30,9 +30,10 @@ export function LatestSongCard({
   line,
   storage,
   playing,
+  paused,
   position,
   onPlay,
-  onStop,
+  onPause,
   onPress,
   selecting,
   picked,
@@ -43,9 +44,11 @@ export function LatestSongCard({
   line: string | null;
   storage: Storage | null;
   playing: boolean;
+  /** Paused partway through: the playhead stays where it was, and Play goes on from there. */
+  paused: boolean;
   position: number;
   onPlay: () => void;
-  onStop: () => void;
+  onPause: () => void;
   /** Opens the song, or while picking songs to delete (`selecting`) picks or drops it. */
   onPress: () => void;
   selecting?: boolean;
@@ -112,7 +115,7 @@ export function LatestSongCard({
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingTop: PLAY_ROW_GAP }} onLayout={(e) => setPlayTop(e.nativeEvent.layout.y + PLAY_ROW_GAP)}>
           <View style={{ width: PLAY_SIDE, height: PLAY_SIDE }} />
           <View style={{ flex: 1, height: 34 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-            <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={0} length={length} width={width} height={34} color="rgba(255, 255, 255, 0.75)" markColor={white} playhead={playing ? position : null} />
+            <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={0} length={length} width={width} height={34} color="rgba(255, 255, 255, 0.75)" markColor={white} playhead={playing || paused ? position : null} />
           </View>
         </View>
         {song.takeCount > 0 || song.trackCount > 0 ? (
@@ -125,13 +128,13 @@ export function LatestSongCard({
       {playTop !== null ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={playing ? `Stop ${song.title}` : `Play ${song.title}`}
+          accessibilityLabel={playing ? `Pause ${song.title}` : `Play ${song.title}`}
           disabled={!storage || selecting}
           hitSlop={6}
-          onPress={() => (playing ? onStop() : onPlay())}
+          onPress={() => (playing ? onPause() : onPlay())}
           style={({ pressed }) => ({ position: 'absolute', left: CARD_SIDE_PADDING, top: playTop, width: PLAY_SIDE, height: PLAY_SIDE, borderRadius: PLAY_SIDE / 2, backgroundColor: white, alignItems: 'center', justifyContent: 'center', cursor: 'pointer', opacity: !storage || selecting ? 0.5 : pressed ? 0.7 : 1 })}
         >
-          <Icon name={playing ? 'stop.fill' : 'play.fill'} color={songTileColor(song.color)} size={15} fallback={playing ? '■' : '▶'} />
+          <Icon name={playing ? 'pause.fill' : 'play.fill'} color={songTileColor(song.color)} size={15} fallback={playing ? '❚❚' : '▶'} />
         </Pressable>
       ) : null}
     </View>

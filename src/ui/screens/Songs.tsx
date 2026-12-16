@@ -216,7 +216,8 @@ export function Songs() {
     setFailed(null);
     // A song's take playing from here, or its screen playing on, would go on playing from a folder that has moved.
     const ids = new Set(list.map((s) => s.id));
-    if (player.playingKey && list.some((s) => player.playingKey!.startsWith(`latest:${s.id}:`))) await player.stop();
+    const held = player.playingKey ?? player.pausedKey;
+    if (held && list.some((s) => held === playKeyOf(s))) await player.stop();
     if (now?.carried && [...ids].some((id) => now.key === `song:${id}`)) await stopCarried();
     let failedCount = 0;
     let last: unknown = null;
@@ -265,12 +266,13 @@ export function Songs() {
         line={item.line}
         storage={storage}
         playing={player.playingKey !== null && player.playingKey === playKeyOf(item.song)}
+        paused={player.pausedKey !== null && player.pausedKey === playKeyOf(item.song)}
         position={player.position}
         onPlay={() => {
           const file = storage && playFileOf(item.song, storage);
           if (file) void player.play(file);
         }}
-        onStop={() => void player.stop()}
+        onPause={() => void player.pause()}
         onPress={() => (selecting ? selection.toggle(item.song.id) : open(item.song.id))}
         selecting={selecting}
         picked={selection.ids.has(item.song.id)}
@@ -386,7 +388,7 @@ export function Songs() {
                       const file = storage && playFileOf(song, storage);
                       if (file) void player.play(file);
                     }}
-                    onStop={() => void player.stop()}
+                    onPause={() => void player.pause()}
                     onPress={() => open(song.id)}
                     selecting={selecting}
                     picked={selection.ids.has(song.id)}
@@ -527,7 +529,7 @@ function SongRow({
   playable,
   playing,
   onPlay,
-  onStop,
+  onPause,
   onPress,
   selecting,
   picked,
@@ -545,7 +547,7 @@ function SongRow({
   playable: boolean;
   playing: boolean;
   onPlay: () => void;
-  onStop: () => void;
+  onPause: () => void;
   onPress: () => void;
   /** Picking songs to delete together: the dot replaces the badges and the play button, and a tap picks instead of opening. */
   selecting: boolean;
@@ -614,9 +616,9 @@ function SongRow({
       ) : null}
       {table ? (
         // The table keeps the play button's place, so its columns line up whether a song has something to play or not.
-        <View style={{ width: 36, alignItems: 'center' }}>{selecting ? <SelectionDot picked={picked} /> : playKeyOf(song) && playable ? <PlayButton song={song} playing={playing} onPlay={onPlay} onStop={onStop} /> : null}</View>
+        <View style={{ width: 36, alignItems: 'center' }}>{selecting ? <SelectionDot picked={picked} /> : playKeyOf(song) && playable ? <PlayButton song={song} playing={playing} onPlay={onPlay} onPause={onPause} /> : null}</View>
       ) : null}
-      {!table && !selecting && playKeyOf(song) && playable ? <PlayButton song={song} playing={playing} onPlay={onPlay} onStop={onStop} /> : null}
+      {!table && !selecting && playKeyOf(song) && playable ? <PlayButton song={song} playing={playing} onPlay={onPlay} onPause={onPause} /> : null}
       {table ? null : selecting ? (
         <View style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
           <SelectionDot picked={picked} />
@@ -632,21 +634,21 @@ function SongRow({
 }
 
 /** A song's play button on the song list: its mix, or its latest take while it has no mix. */
-function PlayButton({ song, playing, onPlay, onStop }: { song: SongSummary; playing: boolean; onPlay: () => void; onStop: () => void }) {
+function PlayButton({ song, playing, onPlay, onPause }: { song: SongSummary; playing: boolean; onPlay: () => void; onPause: () => void }) {
   const c = useColors();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={playing ? `Stop ${song.title}` : `Play ${song.title}`}
+      accessibilityLabel={playing ? `Pause ${song.title}` : `Play ${song.title}`}
       hitSlop={6}
       onPress={() => {
         tap();
-        if (playing) onStop();
+        if (playing) onPause();
         else onPlay();
       }}
       style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, backgroundColor: playing ? c.ink : c.fill, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
     >
-      <Icon name={playing ? 'stop.fill' : 'play.fill'} color={playing ? c.bg : c.ink} size={14} fallback={playing ? '■' : '▶'} />
+      <Icon name={playing ? 'pause.fill' : 'play.fill'} color={playing ? c.bg : c.ink} size={14} fallback={playing ? '❚❚' : '▶'} />
     </Pressable>
   );
 }

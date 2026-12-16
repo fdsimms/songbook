@@ -224,7 +224,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
                         open={open === s.id}
                         onToggle={() => setOpen(open === s.id ? null : s.id)}
                         playing={audio.playingId === s.id}
-                        onPlay={() => void (audio.playingId === s.id ? audio.stop() : audio.play(s))}
+                        onPlay={() => void (audio.playingId === s.id ? audio.pause() : audio.play(s))}
                         canPlay={audio.available && !recording}
                         onSave={(next) => save(next).catch((e: unknown) => setError(failureText("Couldn't save the scrap.", e)))}
                         onDelete={() => remove(s).catch((e: unknown) => setError(failureText("Couldn't delete the scrap.", e)))}
@@ -340,14 +340,14 @@ function ScrapRow({
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.md }}>
         {scrap.audio ? (
           <IconButton
-            icon={playing ? 'stop.fill' : 'play.fill'}
-            label={playing ? 'Stop the recording' : 'Play the recording'}
+            icon={playing ? 'pause.fill' : 'play.fill'}
+            label={playing ? 'Pause the recording' : 'Play the recording'}
             onPress={onPlay}
             disabled={!canPlay}
             color={c.onAccent}
             background={c.accent}
             diameter={36}
-            fallback={playing ? '■' : '▶'}
+            fallback={playing ? '❚❚' : '▶'}
           />
         ) : null}
         {selecting ? (
