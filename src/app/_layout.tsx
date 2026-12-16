@@ -88,6 +88,7 @@ function Screens() {
           <Stack.Screen name="merge" options={{ title: 'Merge into a song', presentation: 'modal', headerShown: true, animation: 'default' }} />
           <Stack.Screen name="setlists" />
           <Stack.Screen name="album/[id]" />
+          <Stack.Screen name="mastering/[id]" />
           <Stack.Screen name="setlist/[id]" />
           <Stack.Screen name="perform/[id]" />
           <Stack.Screen name="ear" />

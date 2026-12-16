@@ -2,28 +2,38 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { CHORD_KINDS, chordRoots, offeredChords } from '../../core/chords';
 import { SECTION_NAMES } from '../../core/loop';
+import { SURENESS_LABEL, SURENESS_LEVELS } from '../../core/sureness';
+import type { SurenessLevel } from '../../core/types';
+import { repeatableSections } from '../../core/repeats';
 import { tap } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
+import { SurenessDot } from './Sureness';
 
 /**
  * The bar of buttons for the lyrics editor: Sections (Intro, Verse, Chorus...) and Chords (the song's
  * key, then the chords it already uses, then any chord through More). It sits above the keyboard, or
  * under the editor where there is no on-screen keyboard. The buttons only report what was tapped; where
- * it goes in the lyrics is `insertSection` and `insertChord` (src/core/chords.ts).
+ * it goes in the lyrics is `insertSection` and `insertChord` (src/core/chords.ts). Sections starts with
+ * Repeat for each section already written out ("Repeat Chorus"), which puts in its heading alone: a heading
+ * with no lines under it repeats that section (src/core/repeats.ts). With `sure`, a third
+ * mode marks how sure the writer is of the line the cursor is on (src/core/sureness.ts); tapping the
+ * mark it already has takes it off.
  */
 export function EditBar({
   songKey,
   lyrics,
   onSection,
   onChord,
+  sure,
 }: {
   songKey: string;
   lyrics: string;
   onSection: (name: string) => void;
   onChord: (chord: string) => void;
+  sure?: { markable: boolean; level: SurenessLevel | null; onPick: (level: SurenessLevel | null) => void };
 }) {
   const c = useColors();
-  const [mode, setMode] = useState<'sections' | 'chords'>('sections');
+  const [mode, setMode] = useState<'sections' | 'chords' | 'sure'>('sections');
   // The "More" picker: null while closed, then the root once one is picked ('' before that).
   const [more, setMore] = useState<string | null>(null);
 
@@ -49,6 +59,7 @@ export function EditBar({
   );
 
   const offered = mode === 'chords' ? offeredChords(songKey, lyrics) : null;
+  const repeatable = mode === 'sections' ? repeatableSections(lyrics) : [];
   const roots = chordRoots(songKey);
 
   return (
@@ -64,8 +75,36 @@ export function EditBar({
             <>
               {pill('Sections', () => setMode('sections'), { on: mode === 'sections', role: 'switch' })}
               {pill('Chords', () => setMode('chords'), { on: mode === 'chords', role: 'switch' })}
+              {sure ? pill('How sure', () => setMode('sure'), { on: mode === 'sure', role: 'switch', a11y: 'How sure you are of this line' }) : null}
               <View style={{ width: 1, height: 20, backgroundColor: c.border, marginHorizontal: space.xs }} />
+              {repeatable.map((n) => pill(`Repeat ${n}`, () => onSection(n), { a11y: `Repeat the ${n} here` }))}
+              {repeatable.length > 0 ? <View style={{ width: 1, height: 20, backgroundColor: c.border, marginHorizontal: space.xs }} /> : null}
               {mode === 'sections' ? SECTION_NAMES.map((n) => pill(n, () => onSection(n), { a11y: `Add ${n} section` })) : null}
+              {sure && mode === 'sure' ? (
+                sure.markable ? (
+                  SURENESS_LEVELS.map((level) => {
+                    const on = sure.level === level;
+                    return (
+                      <Pressable
+                        key={level}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: on }}
+                        accessibilityLabel={SURENESS_LABEL[level]}
+                        onPress={() => {
+                          tap();
+                          sure.onPick(on ? null : level);
+                        }}
+                        style={{ minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: on ? c.accentSoft : c.fill }}
+                      >
+                        <SurenessDot level={level} />
+                        <Text style={{ color: on ? c.accent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{SURENESS_LABEL[level]}</Text>
+                      </Pressable>
+                    );
+                  })
+                ) : (
+                  <Text style={{ color: c.inkSoft, fontSize: size.small }}>Put the cursor on a line of lyrics to mark it.</Text>
+                )
+              ) : null}
               {offered ? offered.inKey.map((ch) => pill(ch, () => onChord(ch), { a11y: `Add ${ch} chord` })) : null}
               {offered && offered.others.length > 0 ? <View style={{ width: 1, height: 20, backgroundColor: c.border, marginHorizontal: space.xs }} /> : null}
               {offered ? offered.others.map((ch) => pill(ch, () => onChord(ch), { a11y: `Add ${ch} chord` })) : null}

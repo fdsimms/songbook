@@ -63,7 +63,7 @@ function KeySheet({ open, onClose, title, value, onChange }: { open: boolean; on
           <View style={{ flex: 1 }}>
             <BigTitle>{title}</BigTitle>
           </View>
-          <HeaderButton icon="xmark" label="Done" onPress={onClose} fallback="×" />
+          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
         </View>
         {value.trim() && !choice ? <Text style={{ color: c.inkSoft, fontSize: size.body }}>Now: {value.trim()}</Text> : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>

@@ -1,6 +1,7 @@
 import { soundFromTrack, type SavedSound } from '../core/savedSounds';
 import { withSound } from '../core/sounds';
 import { MIX_CHECKS, type MixCheckKind, type MixCheckResult } from '../core/mixCheck';
+import type { MixMeasure } from '../core/mixdown';
 import { newAlbum } from '../core/album';
 import { dayKeyOf } from '../core/dates';
 import { DEFAULT_EFFECTS, reverbSpaceOf } from '../core/effects';
@@ -97,6 +98,9 @@ export function demoSong(now: Date): Song {
       '[Chorus]',
       '[C]All the roads I [G]know so far',
       '[Am]Lead me back to [D]where you are',
+      '',
+      // A heading on its own repeats the chorus above it (src/core/repeats.ts).
+      '[Chorus]',
     ].join('\n'),
     notes: 'Try the chorus a step higher.',
     tags: ['folk'],
@@ -251,6 +255,13 @@ export function demoSong(now: Date): Song {
     ],
     // A slant rhyme the dictionary misses, set by hand under the rhyme letters (src/core/rhymeOverrides.ts).
     rhymeOverrides: [{ id: "I'll be late but I'll be home", line: "I'll be late but I'll be home", with: 'Leave the porch light on for me' }],
+    // How sure the writer is of each line (src/core/sureness.ts): one at every level, so the Read tab's dots, its progress bar and the Not sure yet filter all show something.
+    sureness: [
+      { id: 'Leave the porch light on for me', line: 'Leave the porch light on for me', level: 'done' },
+      { id: "I'll be late but I'll be home", line: "I'll be late but I'll be home", level: 'mostly' },
+      { id: 'All the roads I know so far', line: 'All the roads I know so far', level: 'unsure' },
+      { id: 'Lead me back to where you are', line: 'Lead me back to where you are', level: 'placeholder' },
+    ],
     // What to work on next time (src/core/workOn.ts): two still open, one fixed.
     workOn: [
       { id: 'w1', text: 'Forgot the words in verse 2.', addedAt: daysAgo(now, 17) },
@@ -422,6 +433,8 @@ export function demoAlbum(now: Date, songIds: string[]): Album {
     songIds,
     notes: 'Record at home over the winter.',
     releaseDate: dayKeyOf(new Date(now.getFullYear(), now.getMonth() + 3, 1)),
+    // Mastered at streaming loudness, the second song (the idea, a quiet one) a little under the first.
+    mastering: { loudness: 'streaming', trims: songIds[1] ? { [songIds[1]]: -2 } : {}, between: 'gap' },
   };
 }
 
@@ -501,4 +514,24 @@ export function demoActivity(now: Date, song: Song): Job[] {
     { ...base, id: 'demo-clean', kind: 'clean', state: 'done', done: 1, startedAt: at - 14 * 60000, endedAt: at - 12 * 60000, read: false },
     { ...base, id: 'demo-words', kind: 'writeDown', state: 'failed', reason: 'No words were heard in this take.', startedAt: at - 26 * 3600000, endedAt: at - 26 * 3600000 + 20000, read: true },
   ];
+}
+
+/** How loud a few songs might measure as mixed, and their loudest sample, in dB: from a quiet ballad to a loud one. */
+const SAMPLE_LEVELS: [number, number][] = [
+  [-16.4, -2.1],
+  [-21, -6.5],
+  [-11.2, -0.4],
+  [-18.7, -2.4],
+  [-13.5, -1.2],
+];
+
+/**
+ * What measuring a song for album mastering gives in the web preview, where nothing can be rendered: one
+ * of a few sample levels, picked by the song's id so it stays the same, three minutes long.
+ */
+export function demoAlbumMeasure(song: Pick<Song, 'id'>): { measure: MixMeasure; length: number } {
+  const n = [...song.id].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % SAMPLE_LEVELS.length;
+  const [lufs, peakDb] = SAMPLE_LEVELS[n];
+  const block = Math.pow(10, (lufs + 0.691) / 10);
+  return { measure: { peak: fromDb(peakDb), truePeak: fromDb(peakDb), blocks: Array.from({ length: 1800 }, () => block) }, length: 180 };
 }

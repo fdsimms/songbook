@@ -147,6 +147,12 @@ export function useColors(): Colors {
 
 /** Track colors in order, for clip blocks and waveforms. */
 /** One color per rhyme group in a song's scheme, repeating after five (src/core/rhymeScheme.ts): light and dark. */
+/**
+ * Behind the selections a text box can't show itself (the other matches ⌘D picked), drawn over it: the accent,
+ * see-through, the way the box draws its own selection in `selectionColor` accent. Every accent is a #RRGGBB.
+ */
+export const selectionWash = (c: Colors) => `${c.accent}47`;
+
 export const rhymeColors = {
   light: ['#B8650F', '#2D6296', '#3C8A37', '#A5388A', '#8C7A00'],
   dark: ['#E8A04A', '#6FA3D2', '#8FCB8A', '#D58BC0', '#E5D36B'],

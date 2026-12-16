@@ -82,6 +82,30 @@ export function shareMix(full: Song, storage: Storage, settings: Pick<Settings, 
 }
 
 async function mixForSharing(full: Song, storage: Storage, settings: Pick<Settings, 'mixLoudness' | 'mixFormat'>): Promise<MixShareResult> {
+  const ready = await songRender(full, storage);
+  if (!ready.ok) return ready;
+  const { song, render } = ready;
+  return shareRendered({ ...render, from: 0, name: exportFileName(song.title), title: song.title, format: settings.mixFormat }, settings);
+}
+
+/** A whole song as Share mix renders it: what the engine is given, and how long it runs. */
+export interface SongRender {
+  clips: NativeClip[];
+  mix: NativeMix[];
+  songReverb: NativeSongReverb;
+  wholeMix: NativeWholeMix;
+  /** As the timeline plays them, before each track is started early for its plugins' delay (`lateFor`, which rendering does). */
+  segments: NativeSegment[];
+  /** Past the last clip by as long as reverb and echo ring on. */
+  length: number;
+}
+
+/**
+ * Gets a song ready to render as it sounds now (mute and solo included, never its reference): its
+ * recordings downloaded, its plugins' settings in place. Refused, with the reason, while a track is
+ * still being cleaned up or tuned, when there are no tracks, or where there's no engine (the web).
+ */
+export async function songRender(full: Song, storage: Storage): Promise<{ ok: true; song: Song; render: SongRender } | { ok: false; reason: string }> {
   const song = withoutReference(full);
   if (!SongAudio) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
   const tuning = stillCleaning(song) ?? stillTuning(song);
@@ -90,16 +114,11 @@ async function mixForSharing(full: Song, storage: Storage, settings: Pick<Settin
   const schedule = scheduleOf(song);
   const clips = schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
   for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
-  // Past the last clip by as long as reverb and echo ring on.
   const length = mixLength(song);
-  const segments = withFades(songSegments(schedule), schedule);
   const levels = await duckLevels(song, storage);
   const mix = engineMix(song, mixOf(song, levels), storage);
   await ensurePluginStates(mix, storage);
-  return shareRendered(
-    { clips, mix, songReverb: nativeSongReverb(song), wholeMix: nativeWholeMix(song, 'mix'), length, segments, from: 0, name: exportFileName(song.title), title: song.title, format: settings.mixFormat },
-    settings,
-  );
+  return { ok: true, song, render: { clips, mix, songReverb: nativeSongReverb(song), wholeMix: nativeWholeMix(song, 'mix'), segments: withFades(songSegments(schedule), schedule), length } };
 }
 
 /**
