@@ -245,6 +245,7 @@ Pure TypeScript, tested.
 - Sidebar.tsx (the sections in a roomy window)
 - SongTile.tsx and LatestSongCard.tsx
 - NowPlayingBar.tsx (a song playing on from a closed screen, under every screen)
+- ActivityBar.tsx (ActivityToast: background work still running, as a toast floating over the bottom of every screen)
 - RecordingGroup.tsx and SharingGroup.tsx (Settings' Recording and Sharing groups; Sharing's choices are song/ShareChoices.tsx, which the Share panel uses too)
 - AppFont.tsx (the font, light or dark and text size, applied to every Text)
 
