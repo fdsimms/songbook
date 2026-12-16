@@ -283,6 +283,7 @@ Pure TypeScript, tested.
 - ScreenHeader.tsx (the back button, big title and a song's colored band)
 - Sidebar.tsx (the sections in a roomy window)
 - SongTile.tsx and LatestSongCard.tsx
+- PickSongRow.tsx (a song in an "Add songs" list, the whole row adds it: an album's and a setlist's)
 - NowPlayingBar.tsx (a song playing on from a closed screen, under every screen)
 - SwipeDismiss.tsx (swiping a floating card, the undo toast, sideways or down to dismiss it; the thresholds are src/core/swipeDismiss.ts)
 - ActivityBar.tsx (ActivityToast: background work still running, as a toast floating over the bottom of every screen)
