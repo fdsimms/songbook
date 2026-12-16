@@ -97,7 +97,7 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   },
   distortion: {
     name: 'Distortion',
-    text: 'Breaks the sound up on purpose. Fuzz is thick and buzzing, Lo-fi is crunchy and grainy, Radio is thin and crackly, and Robot is metallic. Use it as a special effect on one part, not on everything.',
+    text: 'Breaks the sound up on purpose. Pick a kind, then a sound in it: Drums, Broken (a speaker that is blown or tiny), Lo-fi (crunchy and grainy), Fuzz (thick and buzzing), Echo (distortion with repeats) or Voice (Radio is thin and crackly, Robot is metallic). Use it as a special effect on one part, not on everything.',
   },
   filter: {
     name: 'Filter',

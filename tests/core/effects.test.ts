@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { DEFAULT_SONG_ECHO } from '../../src/core/songEcho';
 import { describe, expect, it } from 'vitest';
 import { tuneStart } from '../../src/core/tune';
@@ -14,6 +16,10 @@ import {
   thresholdLabel,
   withCompressionAmount,
   DEFAULT_EFFECTS,
+  DISTORTION_GROUPS,
+  DISTORTION_KINDS,
+  DISTORTION_LABEL,
+  distortionGroupOf,
   FILTER_HIGHEST,
   FILTER_LOWEST,
   echoTime,
@@ -201,9 +207,29 @@ describe('nativeEffects', () => {
     expect(n).toMatchObject({ widthOn: true, widthSides: 1.5 });
   });
 
-  it('gives every distortion kind its own preset', () => {
-    const presets = (['fuzz', 'lofi', 'radio', 'robot'] as const).map((kind) => nativeEffects({ ...DEFAULT_EFFECTS, distortion: { on: true, kind, amount: 1 } }, null, 4).distortionPreset);
-    expect(new Set(presets).size).toBe(4);
+  it("gives every distortion sound its own of Apple's 22 presets", () => {
+    const presets = DISTORTION_KINDS.map((kind) => nativeEffects({ ...DEFAULT_EFFECTS, distortion: { on: true, kind, amount: 1 } }, null, 4).distortionPreset);
+    expect(new Set(presets).size).toBe(22);
+    // Songs saved with the first four sounds keep them.
+    const kept = (['fuzz', 'lofi', 'radio', 'robot'] as const).map((kind) => nativeEffects({ ...DEFAULT_EFFECTS, distortion: { on: true, kind, amount: 1 } }, null, 4).distortionPreset);
+    expect(kept).toEqual(['multiDistortedSquared', 'multiDecimated2', 'speechRadioTower', 'speechAlienChatter']);
+  });
+
+  it('lists every distortion sound under exactly one kind, with a label', () => {
+    expect(new Set(DISTORTION_KINDS).size).toBe(DISTORTION_KINDS.length);
+    expect(Object.keys(DISTORTION_LABEL).sort()).toEqual([...DISTORTION_KINDS].sort());
+    for (const g of DISTORTION_GROUPS) for (const k of g.kinds) expect(distortionGroupOf(k)).toBe(g.group);
+    expect(distortionGroupOf('radio')).toBe('voice');
+    expect(parseEffects({ distortion: { on: true, kind: 'goldenPi', amount: 0.5 } }).distortion.kind).toBe('goldenPi');
+  });
+
+  it('has a case in the Swift for every distortion preset it sends', () => {
+    // A name the Swift doesn't know plays as Fuzz, with no error.
+    const swift = readFileSync(join(__dirname, '../../modules/song-audio/ios/SongAudioModule.swift'), 'utf8');
+    for (const kind of DISTORTION_KINDS) {
+      const preset = nativeEffects({ ...DEFAULT_EFFECTS, distortion: { on: true, kind, amount: 1 } }, null, 4).distortionPreset;
+      expect(swift).toContain(`case "${preset}": return .${preset}`);
+    }
   });
 
   it('opens the filter on a log scale and rings more as resonance goes up', () => {

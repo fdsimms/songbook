@@ -400,7 +400,33 @@ export interface SongReverb extends ReverbSpace {
 
 export type ReverbKind = 'room' | 'hall' | 'plate' | 'cathedral';
 
-export type DistortionKind = 'fuzz' | 'lofi' | 'radio' | 'robot';
+/**
+ * A distortion sound, one of Apple's distortion presets (src/core/effects.ts `DISTORTION_PRESET`). The
+ * first four were the only ones once, so they keep their short names in saved songs.
+ */
+export type DistortionKind =
+  | 'fuzz'
+  | 'lofi'
+  | 'radio'
+  | 'robot'
+  | 'bitBrush'
+  | 'bufferBeats'
+  | 'lofiDrums'
+  | 'brokenSpeaker'
+  | 'phoneSpeaker'
+  | 'everythingBroken'
+  | 'lofi1'
+  | 'lofi3'
+  | 'lofi4'
+  | 'heavyFuzz'
+  | 'funk'
+  | 'echo1'
+  | 'echo2'
+  | 'tightEcho1'
+  | 'tightEcho2'
+  | 'interference'
+  | 'goldenPi'
+  | 'waves';
 
 /** What an EQ band turns up or down: one spot (`bell`), or everything below (`low`) or above (`high`) its pitch. */
 export type EqBandKind = 'bell' | 'low' | 'high';

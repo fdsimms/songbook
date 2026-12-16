@@ -398,7 +398,7 @@ export function Field({
 }
 
 /** A row of choices where one is picked. */
-export function Segmented<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ options, value, onChange, fit }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; /** Each label on one line, shrinking a little to fit, for many short choices in a narrow row (Distortion's six kinds). */ fit?: boolean }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, padding: 2 }}>
@@ -426,7 +426,9 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
               shadowOffset: { width: 0, height: 1 },
             }}
           >
-            <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>{o.label}</Text>
+            <Text numberOfLines={fit ? 1 : undefined} adjustsFontSizeToFit={fit} minimumFontScale={0.7} style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>
+              {o.label}
+            </Text>
           </Pressable>
         );
       })}

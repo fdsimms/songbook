@@ -12,7 +12,7 @@
 import { DUCK_LEAST, DUCK_MOST } from '../../src/core/duck';
 import { EFFECT_STEPS, STEP_LABEL } from '../../src/core/effectOrder';
 import { DE_ESS_AT } from '../../src/core/deess';
-import { COMPRESSION_HIGHEST, COMPRESSION_LOWEST, DEFAULT_EFFECTS, FILTER_HIGHEST, MAKEUP_MOST, FILTER_LOWEST, GATE_HIGHEST, GATE_LOWEST, REVERB_LABEL, REVERB_LONGEST, REVERB_MOST_WAIT, REVERB_SHORTEST, REVERB_START, SWEEP_BARS, compressionMakeup, compressionThreshold, filterFrequency, frequencyLabel, nativeEffects, reverbSpaceOf, REVERB_KINDS } from '../../src/core/effects';
+import { COMPRESSION_HIGHEST, COMPRESSION_LOWEST, DEFAULT_EFFECTS, DISTORTION_GROUPS, DISTORTION_LABEL, FILTER_HIGHEST, MAKEUP_MOST, FILTER_LOWEST, GATE_HIGHEST, GATE_LOWEST, REVERB_LABEL, REVERB_LONGEST, REVERB_MOST_WAIT, REVERB_SHORTEST, REVERB_START, SWEEP_BARS, compressionMakeup, compressionThreshold, filterFrequency, frequencyLabel, nativeEffects, reverbSpaceOf, REVERB_KINDS } from '../../src/core/effects';
 import { EQ_HIGHEST, EQ_LOWEST, EQ_MOST_BANDS, EQ_NARROWEST, EQ_RANGE, EQ_WIDEST, LOW_CUT_AT } from '../../src/core/eq';
 import { DEFAULT_SONG_ECHO } from '../../src/core/songEcho';
 import { DEFAULT_WHOLE_MIX, nativeWholeMix } from '../../src/core/wholeMix';
@@ -151,7 +151,7 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'distortion',
     name: 'Distortion',
-    where: `${EFFECT}. Kinds: Fuzz, Lo-fi, Radio, Robot.`,
+    where: `${EFFECT}. Pick a kind, then a sound: ${DISTORTION_GROUPS.map((g) => `${g.title} (${g.kinds.map((k) => DISTORTION_LABEL[k]).join(', ')})`).join('; ')}.`,
     does: 'Changes the character of a sound on purpose: gritty, small and old, or like a telephone or radio.',
     shown: [S('Distortion', 'ui/song/Effects.tsx')],
   },
@@ -419,7 +419,7 @@ const VALUES: Record<string, string> = {
   autoWah: `Moves between ${LOWEST} Hz and ${HIGHEST} Hz. Sensitivity, Resonance and Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.autoWah.sensitivity)}, ${pct(DEFAULT_EFFECTS.autoWah.resonance)} and ${pct(DEFAULT_EFFECTS.autoWah.amount)}, as ${WAH_DIRECTION_LABEL[DEFAULT_EFFECTS.autoWah.direction]}.`,
   transientShaper: `Attack and Sustain each from ${shapeLabel(-1)} to ${shapeLabel(1)}, starting at ${shapeLabel(DEFAULT_EFFECTS.transientShaper.attack)} and ${shapeLabel(DEFAULT_EFFECTS.transientShaper.sustain)}. Up to ${MAX_GAIN_DB} dB either way.`,
   bitcrusher: `Crush from ${bitDepth(0)} bits down to ${bitDepth(1)}, starting at ${bitDepth(DEFAULT_EFFECTS.bitcrusher.crush)}. Sample rate from as recorded down to 1/${holdSamples(1)}, starting at 1/${holdSamples(DEFAULT_EFFECTS.bitcrusher.rate)}. Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.bitcrusher.amount)}.`,
-  distortion: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.distortion.amount)}, as Fuzz.`,
+  distortion: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.distortion.amount)}, as ${DISTORTION_LABEL[DEFAULT_EFFECTS.distortion.kind]}.`,
   filter: `Brightness from ${frequencyLabel(FILTER_LOWEST)} to ${frequencyLabel(FILTER_HIGHEST)}, starting at ${frequencyLabel(filterFrequency(DEFAULT_EFFECTS.filter.brightness))}. Resonance from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.filter.resonance)}. Sweep: ${SWEEP_BARS.map((b) => (b === 0 ? 'Off' : b === 1 ? '1 bar' : `${b} bars`)).join(', ')}, starting Off.`,
   width: `From Mono (0%) to ${pct(WIDTH_MOST)}, with 100% as recorded. Starts at ${pct(WIDTH_START)}.`,
   reverb: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.reverb.amount)}. Length from ${REVERB_SHORTEST} s to ${REVERB_LONGEST} s; each kind starts at ${REVERB_KINDS.map((k) => `${REVERB_LABEL[k]} ${REVERB_START[k].length} s`).join(', ')}. Wait before it starts from 0 to ${ms(REVERB_MOST_WAIT)}, starting at ${ms(reverbSpaceOf('room').wait)}. Tone is Darker, Natural or Brighter. A track's own reverb starts as a Room.`,
