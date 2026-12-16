@@ -125,6 +125,26 @@ describe('ringingPitch', () => {
     expect(Math.abs(Math.log2(ringingPitch(sum)!.at / 1800))).toBeLessThan(1 / 12);
   });
 
+  /** Notes as a voice sings them, with their overtones, over a little room noise. */
+  const sung = (notes: [hz: number, seconds: number][]) => {
+    let sum = emptySpectrumSum(RATE);
+    for (const [hz, seconds] of notes) {
+      let x = noise(0.005, seconds, hz);
+      for (let h = 1; h <= 12; h++) x = mixed(x, sine(hz * h, 0.1 / h, seconds));
+      sum = addToSpectrum(sum, x);
+    }
+    return sum;
+  };
+
+  it("doesn't take a note that's held most of the time for a ringing one", () => {
+    expect(ringingPitch(sung([[196, 3], [220, 1], [247, 1]]))).toBeNull();
+    expect(ringingPitch(sung([[293.7, 2.75], [330, 1.25], [262, 1]]))).toBeNull();
+  });
+
+  it("doesn't take a part that only sings one note for a ringing one", () => {
+    expect(ringingPitch(sung([[196, 4]]))).toBeNull();
+  });
+
   it('keeps counting through a faded sum', () => {
     const sum = fadedSpectrum(heard(mixed(noise(0.1, 4), sine(420, 0.02, 4))), 0.5);
     expect(ringingPitch(sum)).not.toBeNull();

@@ -106,7 +106,8 @@ export function blendSpectra(last: Spectrum | null, next: Spectrum, keep = 0.6):
 
 /**
  * Power summed over many blocks, for an average, and at each pitch the number of those blocks it stood
- * out in (`standsOutBy`), which is what tells a pitch that rings from a note that's played a lot.
+ * out in on its own (`standsOutBy`, without being part of a note: `partOfANote`), which is what tells a
+ * pitch that rings from a note that's sung or held a lot.
  */
 export interface SpectrumSum {
   power: number[];
@@ -130,11 +131,16 @@ export function addToSpectrum(sum: SpectrumSum, samples: ArrayLike<number>): Spe
     const db = toDb(p, sum.rate);
     for (let i = 0; i < p.length; i++) {
       power[i] += p[i];
-      if ((standsOutBy(db, i) ?? 0) >= RINGS_BY) stood[i]++;
+      if ((standsOutBy(db, i) ?? 0) >= RINGS_BY && !partOfANote(db, i)) stood[i]++;
     }
     blocks++;
   }
   return { power, stood, blocks, rate: sum.rate };
+}
+
+/** Two sums as one: everything heard in either. */
+export function mergedSpectrum(a: SpectrumSum, b: SpectrumSum): SpectrumSum {
+  return { power: a.power.map((p, i) => p + b.power[i]), stood: a.stood.map((n, i) => n + b.stood[i]), blocks: a.blocks + b.blocks, rate: a.rate };
 }
 
 /**
@@ -201,6 +207,45 @@ const RINGING_HIGHEST = 8000;
  * there whatever is played.
  */
 const RINGS_IN_SHARE = 0.5;
+
+/** How far an overtone has to stand out to count as one: more than a ring does, so noise that bumps up there doesn't. */
+const OVERTONE_BY = 12;
+/** Steps of `SPECTRUM_FREQS` from a pitch to twice and three times it. */
+const OVERTONES = [12, 19];
+/** The highest multiple of a note still looked for, and how far one may stand above the note itself (a vowel lifts some). Louder than that is a ring. */
+const HIGHEST_OVERTONE = 16;
+const OVERTONE_LOUDER_BY = 6;
+
+/**
+ * Whether the peak at `i` is a note or one of its overtones in this block: another peak stands out at
+ * twice or three times its pitch, or at a half or a third of it. A voice or a string brings those with
+ * it, however long it holds the note; a room or a body ringing is one pitch by itself.
+ */
+function partOfANote(spectrum: Spectrum, i: number): boolean {
+  const peakNear = (at: number) => [at - 1, at, at + 1].find((j) => j >= 0 && j < spectrum.length && peakOver(spectrum, j) >= OVERTONE_BY);
+  if (OVERTONES.some((steps) => peakNear(i + steps) !== undefined || peakNear(i - steps) !== undefined)) return true;
+  // A higher overtone, which may have nothing at twice its pitch: a note below, with its own octave above it, that this is a multiple of.
+  for (let k = 4; k <= HIGHEST_OVERTONE; k++) {
+    const root = peakNear(i - Math.round(12 * Math.log2(k)));
+    if (root !== undefined && peakNear(root + 12) !== undefined && spectrum[i]! <= spectrum[root]! + OVERTONE_LOUDER_BY) return true;
+  }
+  return false;
+}
+
+/** How far a peak at `j` stands above the pitches around it, wherever in the range it is; 0 when it isn't one. */
+function peakOver(spectrum: Spectrum, j: number): number {
+  const v = spectrum[j];
+  if (v === null) return 0;
+  if ((spectrum[j - 1] ?? -Infinity)! > v || (spectrum[j + 1] ?? -Infinity)! > v) return 0;
+  const around: number[] = [];
+  for (let k = j - 12; k <= j + 12; k++) {
+    const w = spectrum[k];
+    if (Math.abs(k - j) > 2 && w !== null && w !== undefined) around.push(w);
+  }
+  if (around.length < 12) return 0;
+  around.sort((a, b) => a - b);
+  return v - around[Math.floor(around.length / 2)];
+}
 
 /**
  * How far the pitch at `i` stands above the ones around it (the middle of those within an octave either

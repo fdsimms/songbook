@@ -465,14 +465,7 @@ export function demoMixCheck(song: Song): MixCheckResult[] {
               { text: `${b.name} rings at 2.5 kHz. One pitch stands 8 dB above the ones around it.`, fix: { kind: 'cut', trackId: b.id, band: { kind: 'bell', on: true, at: 2500, db: -8, width: 0.25 }, label: `Cut ${b.name} at 2.5 kHz` } },
               { text: `${a.name} rings at 1.6 kHz. One pitch stands 6 dB above the ones around it.`, fix: { kind: 'cut', trackId: a.id, band: { kind: 'bell', on: true, at: 1600, db: -6, width: 0.25 }, label: `Cut ${a.name} at 1.6 kHz` } },
             ],
-            fix: {
-              kind: 'cuts',
-              cuts: [
-                { trackId: b.id, band: { kind: 'bell', on: true, at: 2500, db: -8, width: 0.25 } },
-                { trackId: a.id, band: { kind: 'bell', on: true, at: 1600, db: -6, width: 0.25 } },
-              ],
-              label: 'Cut all 2 tracks',
-            },
+            fix: null,
           }
         : { flagged: false, text: 'No track rings at one pitch.', fix: null },
     mono: { flagged: false, text: 'Every track holds up in mono.', fix: null },

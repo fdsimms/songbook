@@ -104,6 +104,32 @@ describe('crowding', () => {
     expect(at).toBeGreaterThan(280);
     expect(at).toBeLessThan(560);
   });
+  it('cuts the quieter backing part, even when the main one is strong elsewhere too', () => {
+    const r = result(
+      input({
+        tracks: [
+          { track: track('lead', 'Guitar and lead'), heard: heardMono(add(band(300, 500, 0.1, 1), band(1800, 2400, 0.1, 5))) },
+          { track: track('h', 'Harmony'), heard: heardMono(band(300, 500, 0.06, 2)) },
+        ],
+      }),
+      'crowding',
+    );
+    expect(r).toMatchObject({ flagged: true, fix: { kind: 'cut', trackId: 'h' } });
+  });
+  it('passes two tracks at the same pitches that never play at once', () => {
+    const silent = new Float32Array(N);
+    const inTurn = (...pieces: Float32Array[]) => pieces.reduce((h, x) => addHeard(h, x, 1), nothingHeard(RATE));
+    const r = result(
+      input({
+        tracks: [
+          { track: track('a', 'Verse'), heard: inTurn(band(300, 500, 0.05, 1), silent) },
+          { track: track('b', 'Chorus'), heard: inTurn(silent, band(300, 500, 0.05, 2)) },
+        ],
+      }),
+      'crowding',
+    );
+    expect(r.flagged).toBe(false);
+  });
   it('passes tracks strongest at different pitches', () => {
     const r = result(
       input({
@@ -165,13 +191,12 @@ describe('ringing deeper than the cut', () => {
 
 describe('several ringing tracks', () => {
   const heardOf = (hz: number) => heardMono(add(white(0.05), band(hz, hz, 0.3)));
-  it('lists each, worst first, and offers one fix that cuts them all', () => {
+  it('lists each with its own cut, and offers no button that cuts them all', () => {
     const r = result(input({ tracks: [{ track: track('v', 'Vocal'), heard: heardOf(2500) }, { track: track('g', 'Guitar'), heard: heardOf(1200) }] }), 'ringing');
     expect(r.text).toBe('2 tracks ring at one pitch.');
     expect(r.items).toHaveLength(2);
-    expect(r.fix).toMatchObject({ kind: 'cuts', label: 'Cut all 2 tracks' });
-    const cuts = (r.fix as { cuts: { trackId: string }[] }).cuts;
-    expect(cuts.map((c) => c.trackId).sort()).toEqual(['g', 'v']);
+    expect(r.fix).toBeNull();
+    expect(r.items!.map((i) => (i.fix as { trackId: string }).trackId).sort()).toEqual(['g', 'v']);
     expect(r.items!.every((i) => i.fix?.kind === 'cut')).toBe(true);
   });
   it('keeps the single form for one track', () => {

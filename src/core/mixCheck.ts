@@ -1,7 +1,7 @@
 import { effectsOf } from './effects';
 import { EQ_MOST_BANDS, pitchLabel, roundPitch, withBandAdded } from './eq';
 import { LOUDNESS_TARGET, type MixLoudness } from './mixdown';
-import { addToSpectrum, alreadyCut, cutFallsShort, cutFor, cutOffered, CUT_DEEPEST, emptySpectrumSum, ringingPitch, SPECTRUM_FREQS, spectrumDb, spectrumReads, type Spectrum, type SpectrumSum } from './spectrum';
+import { addToSpectrum, alreadyCut, mergedSpectrum, cutFallsShort, cutFor, cutOffered, CUT_DEEPEST, emptySpectrumSum, ringingPitch, SPECTRUM_FREQS, spectrumDb, spectrumReads, type Spectrum, type SpectrumSum } from './spectrum';
 import { loudPlaces } from './levels';
 import type { Clip, EqBand, Song, Track, TrackEffects } from './types';
 import { songMixOf } from './mixVersions';
@@ -20,6 +20,8 @@ import { songMixOf } from './mixVersions';
 /** A sound summed piece by piece: its spectrum (left and right together), and the energy of each side and of the two as one. */
 export interface Heard {
   spectrum: SpectrumSum;
+  /** The same, each piece by itself. Every track is read at the same moments, so these say what two tracks did at once. */
+  pieces: SpectrumSum[];
   left: number;
   right: number;
   /** Of (left + right) / 2: what's left when the two play as one, as on a phone speaker. */
@@ -28,7 +30,7 @@ export interface Heard {
 }
 
 export function nothingHeard(rate: number): Heard {
-  return { spectrum: emptySpectrumSum(rate), left: 0, right: 0, mono: 0, samples: 0 };
+  return { spectrum: emptySpectrumSum(rate), pieces: [], left: 0, right: 0, mono: 0, samples: 0 };
 }
 
 /** Adds a piece: `samples` interleaved when `channels` is 2 (src/core/pcm.ts `splitChannels`), else one channel heard on both sides. */
@@ -48,7 +50,8 @@ export function addHeard(heard: Heard, samples: Float32Array, channels: number):
     right += r * r;
     mono += m * m;
   }
-  return { spectrum: addToSpectrum(heard.spectrum, mid), left: heard.left + left, right: heard.right + right, mono: heard.mono + mono, samples: heard.samples + n };
+  const piece = addToSpectrum(emptySpectrumSum(heard.spectrum.rate), mid);
+  return { spectrum: mergedSpectrum(heard.spectrum, piece), pieces: [...heard.pieces, piece], left: heard.left + left, right: heard.right + right, mono: heard.mono + mono, samples: heard.samples + n };
 }
 
 const db = (x: number) => 10 * Math.log10(Math.max(x, 1e-20));
@@ -86,8 +89,6 @@ export const MIX_CHECKS: readonly { kind: MixCheckKind; name: string }[] = [
 /** What a flagged check's button does: add a cut to a track's EQ and open it, open a track, or open Whole mix. */
 export type MixFix =
   | { kind: 'cut'; trackId: string; band: EqBand; label: string }
-  /** Several cuts at once, each on its own track: one change, so one undo. */
-  | { kind: 'cuts'; cuts: { trackId: string; band: EqBand }[]; label: string }
   | { kind: 'track'; trackId: string; label: string }
   | { kind: 'wholeMix'; label: string };
 
@@ -97,7 +98,7 @@ export interface MixCheckResult {
   flagged: boolean;
   /** What was found, in a sentence or two. */
   text: string;
-  /** For a result that is several findings at once: each with its own fix; `fix` then applies them all. */
+  /** For a result that is several findings at once: each with its own fix, and `fix` is null. */
   items?: { text: string; fix: MixFix | null }[];
   fix: MixFix | null;
 }
@@ -173,20 +174,36 @@ export function crowdLevels(spectrum: Spectrum): (number | null)[] {
   });
 }
 
+/** What two tracks each sounded like in the moments they both played, or null when they never did. */
+function together(a: Heard, b: Heard): [SpectrumSum, SpectrumSum] | null {
+  let one = emptySpectrumSum(a.spectrum.rate);
+  let two = emptySpectrumSum(b.spectrum.rate);
+  a.pieces.forEach((p, k) => {
+    const q = b.pieces[k];
+    if (!q || p.blocks === 0 || q.blocks === 0) return;
+    one = mergedSpectrum(one, p);
+    two = mergedSpectrum(two, q);
+  });
+  return one.blocks > 0 ? [one, two] : null;
+}
+
+/** A track this much quieter than the one it crowds is the backing part, and the one to cut. */
+export const BACKING_BY = 3;
+
 function crowdingCheck(tracks: readonly TrackHeard[]): Omit<MixCheckResult, 'kind' | 'name'> {
-  const levels = tracks
-    .map((t) => ({ track: t.track, spectrum: spectrumDb(t.heard.spectrum) }))
-    .filter((t): t is { track: Track; spectrum: Spectrum } => t.spectrum !== null)
-    .map((t) => {
-      const lv = crowdLevels(t.spectrum);
-      const top = Math.max(...lv.map((v) => v ?? -Infinity));
-      return { track: t.track, lv, strong: lv.map((v) => v !== null && v >= top - STRONG_WITHIN), top };
-    });
-  let worst: { a: (typeof levels)[number]; b: (typeof levels)[number]; from: number; to: number; level: number } | null = null;
-  for (let i = 0; i < levels.length; i++) {
-    for (let j = i + 1; j < levels.length; j++) {
-      const a = levels[i];
-      const b = levels[j];
+  const side = (track: Track, sum: SpectrumSum) => {
+    const lv = crowdLevels(spectrumDb(sum)!);
+    const top = Math.max(...lv.map((v) => v ?? -Infinity));
+    return { track, lv, strong: lv.map((v) => v !== null && v >= top - STRONG_WITHIN), power: db(sum.power.reduce((s, p) => s + p, 0) / sum.blocks) };
+  };
+  type Side = ReturnType<typeof side>;
+  let worst: { a: Side; b: Side; from: number; to: number; level: number } | null = null;
+  for (let i = 0; i < tracks.length; i++) {
+    for (let j = i + 1; j < tracks.length; j++) {
+      const both = together(tracks[i].heard, tracks[j].heard);
+      if (!both) continue;
+      const a = side(tracks[i].track, both[0]);
+      const b = side(tracks[j].track, both[1]);
       const shared = CROWD_CENTERS.map((_, k) => a.strong[k] && b.strong[k] && Math.abs(a.lv[k]! - b.lv[k]!) <= CROWD_WITHIN);
       // The loudest stretch both are strongest at.
       for (let k = 0; k < shared.length; k++) {
@@ -204,11 +221,12 @@ function crowdingCheck(tracks: readonly TrackHeard[]): Omit<MixCheckResult, 'kin
   const low = CROWD_CENTERS[from] / Math.pow(2, 1 / 6);
   const high = CROWD_CENTERS[to] * Math.pow(2, 1 / 6);
   const center = Math.sqrt(low * high);
-  // Cut the one that's also strong somewhere else, so it has another place to be heard; between
+  // Cut the backing part, so the main one is never turned down to make room for it. Between two about
+  // as loud, the one that's also strong somewhere else, so it has another place to be heard; between
   // two that aren't, the quieter there.
   const elsewhere = (t: { strong: boolean[] }) => t.strong.filter((on, k) => on && (k < from || k > to)).length;
   const loudness = (t: { lv: (number | null)[] }) => Math.max(...t.lv.slice(from, to + 1).map((v) => v ?? -Infinity));
-  const cut = elsewhere(a) !== elsewhere(b) ? (elsewhere(a) > elsewhere(b) ? a : b) : loudness(a) <= loudness(b) ? a : b;
+  const cut = Math.abs(a.power - b.power) >= BACKING_BY ? (a.power < b.power ? a : b) : elsewhere(a) !== elsewhere(b) ? (elsewhere(a) > elsewhere(b) ? a : b) : loudness(a) <= loudness(b) ? a : b;
   const band: EqBand = { kind: 'bell', on: true, at: roundPitch(center), db: -3, width: Math.min(2, Math.max(0.5, Math.round(Math.log2(high / low) * 4) / 4)) };
   const span = `${pitchLabel(low)} to ${pitchLabel(high)}`;
   const text = `${a.track.name} and ${b.track.name} crowd each other. Both are strongest from ${span}, so each is harder to hear.`;
@@ -250,12 +268,12 @@ function ringingCheck(tracks: readonly TrackHeard[]): Omit<MixCheckResult, 'kind
   const describe = (f: (typeof found)[number]) => `${f.track.name} rings at ${pitchLabel(f.at)}. One pitch stands ${Math.round(f.by)} dB above the ones around it.${cutFallsShort(f) ? ` The cut takes off ${CUT_DEEPEST} dB, so it may still stand out.` : ''}`;
   const cutOf = (f: (typeof found)[number]) => cutFix(f.track, cutFor(f));
   if (found.length === 1) return { flagged: true, text: describe(found[0]), fix: cutOf(found[0]) };
-  const cuts = found.map((f) => ({ trackId: f.track.id, band: cutFor(f) }));
   return {
     flagged: true,
     text: `${found.length} tracks ring at one pitch.`,
     items: found.map((f) => ({ text: describe(f), fix: cutOf(f) })),
-    fix: { kind: 'cuts', cuts, label: `Cut all ${found.length} tracks` },
+    // One at a time, each heard first: there's no button that cuts them all.
+    fix: null,
   };
 }
 

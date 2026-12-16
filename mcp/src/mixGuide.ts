@@ -452,12 +452,12 @@ export const CHECKS: readonly GuideCheck[] = [
   {
     name: 'Tracks crowding each other',
     measures: `Each track's level at each pitch from ${kHz(CROWD_LOWEST)} to ${kHz(CROWD_HIGHEST)}, in steps of a third of an octave, after its effects. Where two tracks are both within ${STRONG_WITHIN} dB of their own strongest pitch and within ${CROWD_WITHIN} dB of each other, they are crowding.`,
-    figure: "One finding for the whole song: the worst pair, with the pitches they share. It averages the whole song's sound for each track.",
-    flaggedWhen: 'Two tracks are strongest at the same pitches. The fix it offers is a 3 dB cut on one of them there.',
+    figure: 'One finding for the whole song: the worst pair, with the pitches they share. Each pair is compared over the moments both tracks are playing.',
+    flaggedWhen: 'Two tracks are strongest at the same pitches. The fix it offers is a 3 dB cut there on one of them, the quieter when one is clearly the backing part.',
   },
   {
     name: 'Ringing',
-    measures: "Whether one pitch stands well above the pitches around it in a track's sound, as a resonance or a held note would.",
+    measures: "Whether one pitch stands well above the pitches around it in a track's sound, by itself, as a resonance does. A sung or played note comes with overtones, so holding one isn't ringing.",
     figure: 'One result per track, over the whole song.',
     flaggedWhen: "A track has a pitch standing out, and its EQ has no cut there already. The fix it offers is a narrow cut at that pitch.",
   },

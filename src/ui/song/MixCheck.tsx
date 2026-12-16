@@ -125,11 +125,6 @@ function Row({ result, first, onFix, disabled }: { result: MixCheckResult; first
         </View>
         {note.panel}
         <Body soft style={{ fontSize: size.small }}>{result.text}</Body>
-        {result.fix && result.items ? (
-          <View style={{ flexDirection: 'row', marginTop: space.xs }}>
-            <Button title={result.fix.label} kind="primary" small disabled={disabled} onPress={() => onFix(result.fix!)} />
-          </View>
-        ) : null}
         {result.items?.map((item, i) => (
           <View key={i} style={{ gap: space.xs, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
             <Body style={{ fontSize: size.small }}>{item.text}</Body>
@@ -140,7 +135,7 @@ function Row({ result, first, onFix, disabled }: { result: MixCheckResult; first
             ) : null}
           </View>
         ))}
-        {result.fix && !result.items ? (
+        {result.fix ? (
           <View style={{ flexDirection: 'row', marginTop: space.xs }}>
             <Button title={result.fix.label} small disabled={disabled} onPress={() => onFix(result.fix!)} />
           </View>
