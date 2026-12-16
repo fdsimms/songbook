@@ -23,11 +23,6 @@ export function LyricsDrafts({ song, change, draftId, onDraft, versions }: { son
   const drafts = song.drafts ?? [];
   if (!song.lyrics.trim() && drafts.length === 0) return null;
 
-  function started(iso: string): string {
-    const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? '' : `, started ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
-  }
-
   function confirmDelete() {
     if (!draft) return;
     const remove = () => {
@@ -63,7 +58,7 @@ export function LyricsDrafts({ song, change, draftId, onDraft, versions }: { son
         message="The main lyrics are the ones Perform, printing and Learn use."
         items={[
           { title: 'Main lyrics', onPress: () => onDraft(null), disabled: !draft },
-          ...drafts.map((d) => ({ title: `${d.name}${started(d.createdAt)}`, onPress: () => onDraft(d.id), disabled: d.id === draft?.id })),
+          ...drafts.map((d) => ({ title: d.name, onPress: () => onDraft(d.id), disabled: d.id === draft?.id })),
           { title: draft ? 'New draft from this draft' : 'New draft from these lyrics', onPress: () => setNaming({ kind: 'new', name: '' }) },
           ...(draft
             ? [
