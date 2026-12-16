@@ -50,7 +50,7 @@ export function TabPaste({ open, onClose, song, track, change }: { open: boolean
             <BigTitle>Paste tab</BigTitle>
             <Body soft>{track.name}</Body>
           </View>
-          <HeaderButton icon="xmark" label="Done" onPress={onClose} fallback="×" />
+          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
         </View>
       }
     >

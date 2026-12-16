@@ -86,7 +86,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'get_song',
-    description: 'One song in full: details (the tuning\'s strings, the time signature and how an odd meter\'s beats are grouped, a cover\'s original), the lyrics with chords as written, section marks, notes, every take with its note and marked moments, and the to-work-on list. Audio is not included.',
+    description: 'One song in full: details (the tuning\'s strings, the time signature and how an odd meter\'s beats are grouped, a cover\'s original), the lyrics with chords as written (a section heading with no lines under it repeats the section of that name written out above it, or else below it, as the phone shows it), section marks, notes, every take with its note and marked moments, and the to-work-on list. Audio is not included.',
     write: false,
     input: { id: { kind: 'id', description: 'The song id from list_songs.' } },
     async run({ library }, { id }) {

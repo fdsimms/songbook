@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { letteredSections, lyricsHaveChords, parseLine } from '../../core/chords';
 import { LyricsFont } from '../AppFont';
+import { sheetLines } from '../../core/repeats';
 import {
   answerDrill,
   drillLines,
@@ -54,7 +55,7 @@ const LEVELS: { value: HideLevel; label: string }[] = [
   { value: 'all', label: 'No words' },
 ];
 
-/** The whole song with words (and chords, if asked) hidden; tapping one shows it. */
+/** The whole song with words (and chords, if asked) hidden; tapping one shows it. A repeated section is written out in full (`sheetLines`), to be sung through like the rest. */
 function ReadThrough({ song, chordText }: { song: Song; chordText: (chord: string) => string }) {
   const lettered = letteredSections(song.lyrics);
   const c = useColors();
@@ -98,7 +99,9 @@ function ReadThrough({ song, chordText }: { song: Song; chordText: (chord: strin
       </View>
       <Body soft>Say or sing it through, and tap a word or chord you can't remember to see it.</Body>
       <View style={{ gap: space.xs }}>
-        {song.lyrics.split('\n').map((raw, i) => {
+        {sheetLines(song.lyrics).map(({ raw, index, under }) => {
+          // A repeated section's lines appear twice: each copy has its own key, so a word tapped in one shows only there.
+          const i = under === null ? String(index) : `${under}:${index}`;
           const line = parseLine(raw, lettered);
           if (line.kind === 'blank') return <View key={i} style={{ height: space.md }} />;
           if (line.kind === 'section') {
@@ -112,7 +115,7 @@ function ReadThrough({ song, chordText }: { song: Song; chordText: (chord: strin
             <LearnLine
               key={i}
               raw={raw}
-              keyBase={String(i)}
+              keyBase={i}
               level={level}
               seed={seed}
               hideChords={hideChords}
