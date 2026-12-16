@@ -27,18 +27,29 @@ the Swift or the native config, so it's the one place the Swift is compiled befo
 ## PR workflow
 
 Once a change is complete and `npm run verify` is green, open a PR against `main` without waiting
-to be asked, then **turn on auto-merge** (`gh api -X PUT repos/fdsimms/songbook/pulls/{n}/ccr/auto_merge
--f merge_method=merge`), unless the owner has an open question or asked to see it first. A change
-to the Swift modules is one to show first: only the iOS build job compiles them and nothing runs
-them, so say plainly whether that job passed and that it's untested on a device. Never merge by hand.
+to be asked. **The owner merges by hand, often within a minute of a PR opening**: auto-merge is off
+for this repo and `main` has no required checks, so don't try to turn auto-merge on, and never merge
+yourself. Open a PR only once the work is finished, and while a question is open, ask it before the
+PR rather than in its body.
 
+- **A change to Swift, `targets/`, `plugins/`, `app.json` or a native dependency opens as a draft**,
+  marked ready (`gh api -X POST repos/fdsimms/songbook/pulls/{n}/ccr/ready_for_review`) once
+  `ios.yml`'s `build` and `own-units` pass on its head commit. They are the only place the Swift
+  compiles and runs, and they finish long after `test`, so uncompiled Swift kept merging before them. Cancelled or "not acquired" is not a pass: re-run it.
+  The PR names the run that passed and says it's untested on a device.
+- **A native audio bug is reproduced in `modules/song-audio/check` before it's fixed**, and the PR
+  says it failed before and passes after. An Apple symbol is checked in the SDK's headers. A cause
+  reasoned from the code alone is written as a guess: two such fixes missed why effects were silent.
 - **Before every push to a branch whose PR you opened, check that it hasn't merged.** Commits pushed
   after it merged never reach `main`. `.githooks/pre-push` (set up by `npm install`) refuses that push.
 - **Never base a PR on another PR's branch.** Branch from it if you must, but open against `main`.
 - **Merge `origin/main` into your branch before you push**, then verify again. Run the merge on its
   own, never chained into `git add -A && git commit`, which commits conflict markers when the merge
   stops. After resolving a conflict, read the merged code, not just the markers: both sides often
-  change the same element, and the result must keep both.
+  change the same element, and the result must keep both. Then check what landed
+  (`git log --stat ORIG_HEAD..origin/main`) for a concept your branch also models (a tuning, a loop)
+  and use `main`'s, never a second type or preset list beside it.
+- **Before starting an issue, look for an open PR naming it** (`#N`), and ask if there is one.
 - **One session's work is one PR when the pieces would conflict.** Split only when they touch
   disjoint files and either can merge first.
 - **Don't widen a big file; give the feature its own.** Several sessions change the same few screens
@@ -53,7 +64,11 @@ them, so say plainly whether that job passed and that it's untested on a device.
   description. Anything that needs a design call: stop and ask (`AskUserQuestion` if the harness has
   it), with the options.
 - **When a fix applies to one component, look for its siblings yourself** (grep the literal, the
-  shape) and fix the same mechanical issue in them too.
+  shape) and fix the same mechanical issue in them too. A sibling includes the same value written in
+  another file (share it), and a limit the Swift mirrors, which gets a test reading the Swift source
+  (`tests/core/effectOrder.test.ts` is the shape): a mismatch drops sound with no error.
+- **Code marked `TEMPORARY` is a follow-up**: ask the owner (fix now, issue, or leave) before the PR
+  opens, or it stays on `main` after its question is forgotten.
 - **Remove what your own change orphaned** after grepping for callers. Code already dead before you
   arrived: ask first.
 - **Offer to write down a rule when a fix's cause isn't obvious from the code** and a future reader
@@ -63,7 +78,8 @@ them, so say plainly whether that job passed and that it's untested on a device.
   helper or a test that fails the build (`tests/noRawErrors.test.ts` is the shape). Write the rule
   and its reason, not the story of the PR that found it.
 - **Never file an issue without asking.** For each piece of adjacent work you decided not to do, ask:
-  fix it now, file an issue, or leave it. A "What's left" list in a PR body is a question not asked.
+  fix it now, file an issue, or leave it. A "What's left" list in a PR body is a question not asked,
+  and so is a "Not built" line. Grep for a capability before drafting an issue about it.
 - **Issue labels** (exactly four): type `bug`/`enhancement`/`chore`/`explore`; area `area:recording`
   (the engine, takes, layers, the timeline) / `area:lyrics` / `area:library` (songs, files, iCloud) /
   `area:app-wide`; `model:haiku`/`model:sonnet`/`model:opus`; `effort:low`/`medium`/`high`/`xhigh`.
@@ -83,49 +99,11 @@ PR descriptions included (code comments are exempt). One fact per line: no " · 
 
 ## Finding your way around
 
-```
-src/core     the model (types.ts), the share inbox (inbox.ts), the rummage bin of loose lines and recordings (scraps.ts), a new song's random name (songNames.ts), a recording left by a crash and where it goes back to (recovery.ts), changes to a
-             song (song.ts), the timeline (timeline.ts: clips, fades, a clip's volume, the metronome, tap tempo), several clips picked to duplicate, move or delete together (clipGroup.ts) and copied to paste elsewhere (clipboard.ts), the time signature, its beat note and grouping and which click each beat gets (timeSignature.ts), punching in (punch.ts), comping from a track's recordings (comp.ts) and suggesting a comp from them (compSuggest.ts), drum beats and their sounds (drums.ts), a beat beatboxed into one (beatbox.ts), taking out hiss and hum (clean.ts) and hearing it first (cleanPreview.ts), pitch correction (tune.ts), a harmony made from a sung take (harmony.ts), notes changed by hand on top of it (notes.ts), effect plugins on a track (plugins.ts) and the apps Find plugins lists (findPlugins.ts), the synth a Keys track is played on live (liveSynth.ts, mirrored by Synth.swift), the keyboard it's played on (playKeys.ts), played from a computer's letters and a MIDI keyboard (keysInput.ts), and what's played on it recorded as notes, sustain pedal included (keysRecording.ts), or kept afterward with Record off (keysCapture.ts), its notes brought in from a MIDI file and shared as one (midiFile.ts), a track's effects saved as a sound of your own (savedSounds.ts), effects copied from another track (copyEffects.ts), a track's
-             effects (effects.ts) and the order they play in (effectOrder.ts), the EQ's bands and the curve they draw (eq.ts), how loud each pitch is and where a track rings (spectrum.ts), comparing the mix with a reference (reference.ts) and matching its EQ toward it (matchEq.ts), the de-esser (deess.ts), stereo width (width.ts), the reverb every track can send to (songReverb.ts), the echo every track can send to (songEcho.ts), saturation (saturation.ts), the bitcrusher (bitcrusher.ts), the transient shaper (transientShaper.ts), chorus, the doubler, tremolo and the phaser (modulation.ts), the filter's frequencies (frequency.ts), the EQ, saturation, Glue and width on the whole mix (wholeMix.ts), the mix kept under names to switch between (mixVersions.ts), the song heard with its processing off for a quick comparison (hearRaw.ts), the mixer's strips and which view opens what (mixer.ts), six checks on the mix and the fix for each (mixCheck.ts), tracks playing through a group (groups.ts), mixing down, stems and merging tracks (mixdown.ts), sending a song to Logic with its tempo and sections as a MIDI file and bringing tracks back, each on a new track from the start (roundTrip.ts), how loud a mix is in LUFS (loudness.ts), the meters on the Layers tab and the compression meter (meters.ts), the song list's picture of a mix (mixPeaks.ts), which microphone records and how, and which inputs of an audio interface record at once, each onto its own track (recordingInput.ts), a track's volume in dB and its volume line (volume.ts), its pan, send and effect amount lines and the one way all of them are edited (lines.ts), turning a track down under another (duck.ts), tightening a clip or a track to the beat, swung or not (tighten.ts), cutting an open clip by a line drawn down through it (drawCut.ts), a clip played backward (reverse.ts) or fitted to the song's tempo and key (fit.ts), searching and sorting the song list (search.ts), Spotlight's search of everything else and its recent searches (spotlight.ts), its commands and "tempo 92" in a song (commands.ts), what Spotlight finds inside the open song (songSearch.ts), a track's effects found by name or by what they do ("compress", "warmth") and the ones opened lately (effectSearch.ts), a sound described ("muddy") and the controls to try for it, which the MCP's mixing guide serves too (soundGoals.ts), every Settings row and the words it's found by (settingsIndex.ts), what plays on after its song screen is closed and what the lock screen shows (nowPlaying.ts), whether playing goes on when the output changes to an AirPlay speaker or headphones (output.ts),
-             lyrics following playback (follow.ts), each line's letter in the rhyme scheme (rhymeScheme.ts), speed and key (speed.ts), the tuner (tuner.ts), the tempo and key worked out from a take (detect.ts), marks on a take (marks.ts),
-             synth versions and pads (synth.ts, its audio carried as base64 PCM by pcm.ts), deleted takes (trash.ts), picking several rows at once and painting a run (selection.ts), undo
-             (history.ts), comparing takes (compare.ts), clipping (levels.ts), a take written down as lyrics (transcript.ts) and where a lyric line was sung (sungLine.ts),
-             dates as the screens show them (dates.ts), chords, capo shapes and numbers (chords.ts), a guitar's tuning (tuning.ts) and a chord's fingering in it (chordShapes.ts), other versions of a line
-             (alternates.ts), learning by heart (memorize.ts), sections and looping (loop.ts), inserting and deleting bars and moving a section with everything in it (arrange.ts), syllables, stresses and rhymes
-             (words.ts; wordsData.ts is generated by scripts/build-words.mjs, never edited), which shortcut a key goes to
-             (keys.ts), "Record an idea" requests (requests.ts), measuring the recording delay (delay.ts), merging two devices'
-             saves (merge.ts), the song folders (library.ts), setlists (setlist.ts), albums and EPs (album.ts), the order
-             both keep their songs in (order.ts), the performance view (perform.ts), a section shared as an alarm clip (sectionClip.ts), the
-             printed chord sheet (printSheet.ts), the Recent songs widget (widget.ts), ear training (ear.ts), what a failure says (failure.ts), a song's color (songColor.ts), a cover's original on Apple Music (original.ts), the
-             light or dark, font and text size settings (appearance.ts), which layout the song screen takes for a window (layout.ts), the sections a roomy window's sidebar lists (sidebar.ts), the Takes tab grouped by track, its open and closed groups and its search, and choosing which of a track's takes plays (takeGroups.ts), and where a floating panel sits and how it moves and resizes (floatingPanel.ts). Pure
-             TypeScript, tested.
-src/state    storage and settings (storage.ts, AppState.tsx), a song bound to its file (useSong.ts), the clips copied on the Tracks tab (clipboard.ts),
-             the transport bound to the engine (useTransport.ts), starting a song or a take on it (playback.ts), who started what the engine plays (engineOwner.ts, with a Play tried again on a new engine in src/core/engineRetry.ts), the song playing on after its screen is closed (carried.ts), playing going on after the output changed (output.ts), the lock screen and the bar (nowPlaying.ts), the recordings' levels ducking reads (levels.ts), the Layers tab's meters (meters.ts), the spectrum behind the EQ, live or read from a track's recordings (spectrum.ts), Same loudness while comparing with a reference (loudnessMatch.ts), the microphone settings handed to the engine (useInputOptions.ts), the microphones plugged in now (useInputs.ts), making a Drums track's sound (useDrums.ts), playing a Keys track live (keysSound.ts, usePlayKeys.ts; keysSound.web.ts is the web preview's), from a computer's letters and a MIDI keyboard too (useKeysInput.ts, with typedKeys.ts and midiKeys.ts), a MIDI file picked and shared (midiFiles.ts; midiFiles.web.ts is the web preview's), and recording what's played, or keeping it afterward (useRecordKeys.ts), listening to a beatbox take (beatbox.ts), cleaning a track or a take and finding its hum (useClean.ts, clean.ts), tuning a track or a take (useTune.ts, tune.ts; statusStore.ts holds what they report), making a harmony (harmony.ts), suggesting a comp (compSuggest.ts), a recording's pitch followed once a session for tuning and the Notes editor (notePitch.ts, useNotePitch.ts; notePitch.web.ts is the web preview's made-up melody), plugins' list, settings files and delay (plugins.ts), the saved sounds (useSavedSounds.ts), writing down a take (transcribe.ts), making a synth
-             version or a pad (synth.ts), waveforms (peaks.ts), keyboard shortcuts (keyCommands.ts), the scraps, setlists and albums Spotlight searches, read only (spotlight.ts), the commands screens offer it (commands.ts; appCommands.ts on every screen, songCommands.ts in a song), "Record an idea" from
-             outside the app (useRecordRequests.ts), the rummage bin and recording into it (useScraps.ts), the tuner
-             (useTuner.ts), Share mix and stems (share.ts), checking the mix by rendering each track and the mix (mixCheck.ts), merging tracks (mergeTracks.ts), setlists and albums (useSetlists.ts, useAlbums.ts,
-             both saved by useDocument.ts), printing (print.ts),
-             ear training's progress and sounds (useEarProgress.ts, earAudio.ts; earAudio.web.ts is the web preview's), playing one
-             recording or a song's mix outside a song screen: the song list's play buttons, or a scrap (useFilePlayer.ts)
-src/ui       screens/ (Songs, Song, Scraps, Settings with MicrophoneSettings, DelaySettings and FontSettings (the screens its rows open), Deleted, AlbumsAndSetlists with Albums and Setlists as its
-             tabs, Album, Setlist, Perform, EarTraining), album/ (cover art, release date), ear/ (its drills), song/ (the Lyrics,
-             Takes (with TakeGroups, a track's header on it) and Layers panes (TrackTakes, a track's takes to choose from in its panel), DeskTransport (a roomy window's toolbar and status bar), SongDetails (the Song details sheet from More, and the Lyrics tab's row of key, capo, tempo and time) with SongFields, Sections, RhymePanel, ScrapsPanel, ChordSheet, LineVersions, Learn, Practice
-             for speed and key, LayerMeters, TakeLanes (comping), SuggestComp (Suggest a comp under a track's takes), DrumBeats (with DrumBars and BeatboxPanel), CleanUp (Clean up on a track and a cleaned version of a take), PitchCorrection, HarmonyForm (Make a harmony on a take), NotesEditor, NoteLoop and NotesLane (a track's notes one at a time, looping and hearing one, and their row under it), PlayKeys (the keyboard a Keys track is played on and recorded from, in the note editor's Play view and under the Tracks tab), MidiFileButtons (Bring in a MIDI file and Share as a MIDI file in a Keys track's Notes card), Plugins, Tuner, MergePanel, SharePanel (with TempoFileRow, the MIDI file sent with the stems), AddTracksFromFiles (Add tracks from files on the Tracks tab), WholeMixPanel (EQ, saturation, Glue and width on the whole mix, Hear in mono), EqPanel and EqGraph (the EQ's bands on a graph over the spectrum), EffectParts (the rows every effect is built from), EffectStrip (a track's effects in the order they play, each one line until opened, and Add an effect), EffectPanel (one effect of a track docked under the timeline, as Spotlight opens it), Compression (the compression card, its meter and More controls), Modulation (the Chorus, Doubler, Tremolo and Phaser cards), ComparePanel, CompareGraph and CompareMatch (comparing with a reference, the A/B button, and matching the EQ), MixVersions (the mix kept under names), MixCheck (Check the mix's six checks), Groups (a track's group, a group's tracks and its lane), WidthPicture (left and right over a Width slider), Duck (turning a track down under another), Tighten (a clip or its track to the beat), DrawCut (a line drawn down through an open clip to cut it), ReverseClip and FitClip (a clip played backward, or fitted to the song's tempo and key), ClipPicking (the bar above the timeline while several clips are picked, Paste, and the note that says what was copied), ClipVolume (a clip's own volume, and its badge on the timeline), ClipWords (a take's heard words along its clips), BarsPanel (inserting and deleting bars), SectionArrange (playing a section twice or moving it), SoundRow (the Sound row, saved sounds included), CopyEffects (Copy effects from another track), LineSung (which take sang a lyric line), OverTheSong (Volume, Left and right, the sends and the effects' amounts, and the lines that change them over the song), SongEchoPanel (the song echo's panel), ReturnVolume (the song reverb's and song echo's volume), Mixer (the Tracks tab's mixer: a strip per track, then the song reverb, song echo and whole mix), LaneToggle (mute, solo and record as M, S and R), TakeMarks, WriteDown, SynthVersion, SongAlbums, TrackCommands (a picked track's commands in Spotlight)), MoreMenu.tsx, Spotlight.tsx (search results above the song list, and the search sheet every other screen opens), RowSelection.tsx (swiping a take, a scrap or a song to pick several, tapping or painting a run, and deleting them together), FloatingPanel.tsx (PanelSheet: a sheet that floats over the song screen in a roomy window, dragged by its header and resized by its corner, and a page sheet elsewhere; the Notes editor uses it), kit.tsx (shared
-             pieces), theme.ts (every color and size), ScreenHeader.tsx (the back button, big title and a song's colored band),
-             Sidebar.tsx (the sections in a roomy window), SongTile.tsx and LatestSongCard.tsx, NowPlayingBar.tsx (a song playing on from a closed screen, under every screen), RecordingGroup.tsx and SharingGroup.tsx (Settings' Recording and Sharing groups; Sharing's choices are song/ShareChoices.tsx, which the Share panel uses too), AppFont.tsx (the font, light or dark and text size, applied to every Text)
-src/app      routes, each a thin wrapper around a screen
-mcp/         Tinpan's MCP for Claude, run on the Mac against the iCloud songs folder (see "The MCP" below)
-modules/     song-audio (AVAudioEngine: playback, recording, monitoring, mixdown, cutting a file, speed and key, the live synth (Synth.swift) and the MIDI keyboards playing it (MidiInput.swift), the de-esser (DeEsser.swift), stereo width and Hear in mono (Width.swift), saturation (Saturation.swift), chorus, doubler, tremolo and phaser (Modulation.swift),
-             a take's samples handed to TypeScript and written back, a fitted version rendered through the time-pitch (Stretch.swift), effect plugins (Audio Units, Plugins.swift), the lock screen's
-             Now Playing and its buttons;
-             speech recognition held to the device, Transcriber.swift),
-             song-files (iCloud Drive, the share inbox, the "Record an idea" intent and App Shortcut) and
-             key-commands (keyboard shortcuts, and the letters played as notes) and hover (a trackpad or mouse pointer over a control, for `useHover` in src/ui), Swift
-targets/     share: the share extension; widget: the Recent songs widget and the "Record an idea" control. Added at prebuild by
-             plugins/withShareExtension.js and plugins/withWidgetExtension.js
-tests/       vitest, mirroring src/core (src/core/timeline.ts -> tests/core/timeline.test.ts), plus
-             checks that scan the source and fail the build on a known mistake (noRawErrors.test.ts)
-```
+`docs/map.md` says what each file is for, one entry per line: start there instead of searching, and
+add a line for a new file in the same PR. In short: `src/core` is the model and every decision
+(pure TypeScript, tested), `src/state` binds it to storage and the engine, `src/ui` is the screens
+(`kit.tsx` shared pieces, `theme.ts` every color and size), `src/app` the routes, `mcp/` the MCP,
+`modules/` the Swift, `targets/` the extensions, `tests/` vitest mirroring `src/core`.
 
 Only `src/core` is tested: vitest runs in `node` with no React renderer and no Swift. Keep decisions
 out of screens and the Swift modules so they can be tested; verify a UI change in the web preview
@@ -146,9 +124,24 @@ description in prose isn't something to react to. For a new screen, a layout cha
 how a pane, row or control is presented, publish a small HTML mock (dark and light, at phone width,
 using the values in `src/ui/theme.ts` and the real strings from the code) and ask which direction to
 take; for a choice between layouts, show the options side by side. Build only after they've picked.
-Skip it for a change too small to need one (a label, a spacing value, a color token). It covers how
+Skip it for a change too small to need one (a label, a spacing value, a color token); a convention
+across many screens (how keys are spelled) isn't small, however small each instance. It covers how
 a screen moves and responds too: where a mock can't show the change, describe it in a line and ask
 first. The PR body says `Mock: <shown and picked>` or `Mock: skipped, <why>`.
+
+**Touch and layout rules no test catches**, each fixed in follow-up PRs several times over:
+
+- **A drag, slide or hold inside a scroll view takes the touch from it when the finger lands.** iOS
+  gives the touch to the ScrollView as soon as the finger moves its way. Use kit's `Slider` and
+  `Switch`; a new gesture calls `useScrollHold` (`src/ui/song/ScrollHold.tsx`) as the drag starts.
+- **Nothing moves when a control's state changes.** Selection is an outline over the contents, not a
+  thicker border; an element that comes and goes keeps its space (`MARK_SIZE`); loading draws the
+  final frame.
+- **A layout change is checked in every shape**: the narrowest phone, the two-column song list, a
+  roomy window's desk layout and larger text, and a Mac (a pointer, no on-screen keyboard, so no
+  `InputAccessoryView`). The PR says which were checked in the web preview; reading the code isn't one.
+- **A color token is used for its job.** `ink` and `surface` swap in dark mode, so a piano key that
+  stays black or white isn't one of them.
 
 ## Architecture and its rules
 
@@ -214,8 +207,21 @@ Share mix, stems and merging tracks only render with the gain and limiter they'r
 - **A screen that shows what another code path decides calls that path's function** (a monitoring
   indicator calls `shouldMonitor`), never a second copy of the rule. When a rule gains an input, make
   the parameter required, not defaulted, so every caller has to decide.
+- **What keeps a track's sound (mix versions, saved sounds, Copy effects) lists every field that
+  shapes it**, not only `effects`: pitch correction lives outside it and was lost once. A stored
+  field is never reused for something its name doesn't say.
 - **Never offer an input a code path can drop without saying so.** A field that's shown is honored,
   refused inline with the reason, or not shown.
+
+**One engine plays for everyone, and rewiring it mid-song can silence it.** The song screen,
+`carried.ts`, `useFilePlayer.ts` (song list, Scraps), the live keys, drum hits, Perform and ear
+training share it (`engineOwner.ts`): a change to how one loads or plays is checked against the
+others, and state one sets is reset on `load`. A new way to play a song plays the timeline's clips,
+not the raw file, with its own settings (no metronome unless asked). A control that changes what's
+heard works while the song plays, without stopping it or leaving a gap; disabling it instead is the
+owner's call. A player disconnected for an
+instant goes silent for good, so graph changes while the engine runs go through `LiveWiring.swift`
+and `check/main.swift`.
 
 **After an `await`, check the result still belongs where it's about to be written.** A song screen
 can close while a recording is being moved into place; `useTransport` reads the song through a ref
@@ -249,6 +255,9 @@ with what the phone saved meanwhile.
   `get_mix_check` reads `mixcheck.json`, which the phone writes when Check the mix finishes
   (`SavedMixCheck`, `Library.saveMixCheck`) and which is out of date once `mixCheckKey` differs.
   Every tool's inputs are strict: a parameter a tool doesn't have is refused by name.
+- **A new mixing control reaches the MCP in the same PR**: the test catches a renamed control, not a
+  missing one. It gets a `mixing_guide` entry, a place in any goal it serves (`src/core/soundGoals.ts`),
+  and, when it's saved with the song, a field in `get_mix`.
 
 ## Working style
 

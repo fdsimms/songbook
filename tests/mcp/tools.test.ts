@@ -44,7 +44,7 @@ describe('reading', () => {
   it('lists, gets and searches songs', async () => {
     const { ctx, id } = await setup();
     expect(await tool('list_songs').run(ctx, {})).toMatchObject({ songs: [{ id, title: 'Porch Light', firstLine: 'Hello there' }] });
-    expect(await tool('get_song').run(ctx, { id })).toMatchObject({ lyrics: '[G]Hello [C]there', takes: [{ id: 't1', name: 'Take 1' }] });
+    expect(await tool('get_song').run(ctx, { id })).toMatchObject({ lyrics: '[G]Hello [C]there', takes: [{ id: 't1', name: 'Take 1' }], tuning: 'Standard', tuningStrings: 'E A D G B E' });
     expect(await tool('search_songs').run(ctx, { query: 'hello' })).toEqual([expect.objectContaining({ id })]);
     expect(await tool('search_songs').run(ctx, { query: 'zebra' })).toEqual([]);
   });
@@ -112,6 +112,15 @@ describe('writing', () => {
     expect((await library.loadSong(id))?.bpm).toBe(300);
     await expect(run({ capo: 12 })).rejects.toThrow('0 to 11');
     await expect(run({ title: '  ' })).rejects.toThrow('needs a title');
+    await expect(run({ tuning: 'Drop Q' })).rejects.toThrow('Standard, Drop D');
+  });
+
+  it('sets a guitar tuning by its name, and Standard back to none', async () => {
+    const { ctx, id, library } = await setup();
+    expect(await tool('update_song_details').run(ctx, { id, tuning: 'drop d' })).toMatchObject({ tuning: 'Drop D' });
+    expect((await library.loadSong(id))?.tuning).toEqual([2, 9, 2, 7, 11, 4]);
+    await tool('update_song_details').run(ctx, { id, tuning: 'Standard' });
+    expect((await library.loadSong(id))?.tuning).toBeUndefined();
   });
 
   it('edits a take, and refuses one the song does not have', async () => {

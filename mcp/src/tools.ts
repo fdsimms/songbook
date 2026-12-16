@@ -3,7 +3,7 @@ import { describeMix } from './mix';
 import { describeLevels, takesPlayed, type Decode } from './levels';
 import { lookUp } from './mixGuide';
 import { keyTonic } from '../../src/core/chords';
-import { tuningName } from '../../src/core/tuning';
+import { TUNING_PRESETS, tuningName, tuningNotes } from '../../src/core/tuning';
 import { change, loadOrThrow, scrapId, str, UNREADABLE } from './access';
 import { FILING_TOOLS } from './filing';
 import type { Library } from '../../src/core/library';
@@ -12,7 +12,7 @@ import { editScrap } from '../../src/core/scraps';
 import { searchSongs } from '../../src/core/search';
 import { editSong, editTake } from '../../src/core/song';
 import { FASTEST_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../src/core/types';
-import { signatureLabel } from '../../src/core/timeSignature';
+import { groupingLabel, groupingOptions, groupsOf, signatureLabel } from '../../src/core/timeSignature';
 import { addWorkItem, setWorkItemFixed } from '../../src/core/workOn';
 
 /**
@@ -27,7 +27,8 @@ import { addWorkItem, setWorkItemFixed } from '../../src/core/workOn';
  * Kept free of the MCP SDK so the tests can import it: `server.ts` turns these into SDK tools.
  */
 
-export type InputKind = 'id' | 'query' | 'text' | 'number' | 'boolean' | 'status';
+/** `choice` is one of a fixed list of names the tool checks, so it carries no free words. */
+export type InputKind = 'id' | 'query' | 'text' | 'number' | 'boolean' | 'status' | 'choice';
 
 export interface Input {
   kind: InputKind;
@@ -81,7 +82,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'get_song',
-    description: 'One song in full: details, the lyrics with chords as written, section marks, notes, every take with its note and marked moments, and the to-work-on list. Audio is not included.',
+    description: 'One song in full: details (the tuning\'s strings, the time signature and how an odd meter\'s beats are grouped, a cover\'s original), the lyrics with chords as written, section marks, notes, every take with its note and marked moments, and the to-work-on list. Audio is not included.',
     write: false,
     input: { id: { kind: 'id', description: 'The song id from list_songs.' } },
     async run({ library }, { id }) {
@@ -93,6 +94,11 @@ export const TOOLS: Tool[] = [
         originalKey: s.originalKey,
         beatsPerBar: s.beatsPerBar,
         timeSignature: signatureLabel(s),
+        // How the beats of an odd meter are counted ("2+2+3"), only where the app offers a choice.
+        ...(groupingOptions(s).length > 0 ? { beatGrouping: groupingLabel(groupsOf(s)) } : {}),
+        tuningStrings: tuningNotes(s.tuning),
+        // A cover's linked original on Apple Music.
+        ...(s.original ? { original: { title: s.original.title, artist: s.original.artist } } : {}),
         notes: s.notes,
         lyrics: s.lyrics,
         sections: s.sections.map((x) => ({ id: x.id, name: x.name, start: x.start, end: x.end })),
@@ -108,11 +114,12 @@ export const TOOLS: Tool[] = [
   {
     name: 'get_mix',
     description:
-      "How a song is mixed, in the words its screens use: each track in the order the Tracks tab lists them, with its clips (start and end in seconds, the take each plays, the clip's own volume and fades), volume, left and right, sends to the song reverb and song echo, the effects that are on (in the order they play, with every setting), the effects that are off by name, every line drawn over the song with its points (on or off), ducking, clean up and pitch correction; then each marked section with the tracks playing in it, the song reverb and song echo (marked off while switched off, which silences it but keeps its settings and every track's send), the whole mix and the mix versions. For teaching: explain what is set and how the person could change it on the phone. It can't hear the audio, and nothing here changes the mix.",
+      "How a song is mixed, in the words its screens use: each track in the order the Tracks tab lists them, with its clips (start and end in seconds, the take each plays, the clip's own volume and fades), what its Sound row is set from (a starting sound, one of the owner's saved sounds, As recorded, or their own settings; a Keys track's synth sound), volume, left and right, sends to the song reverb and song echo, the effects that are on (in the order they play, with every setting), the effects that are off by name, every line drawn over the song with its points (on or off), ducking, clean up and pitch correction; then each marked section with the tracks playing in it, the song reverb and song echo (marked off while switched off, which silences it but keeps its settings and every track's send), the whole mix (with its effects switched off by name), what Compare plays beside the mix, and the mix versions. Hear raw, Hear in mono and Match loudness are how this device is listening, not part of the song, so they aren't here. For teaching: explain what is set and how the person could change it on the phone. It can't hear the audio, and nothing here changes the mix.",
     write: false,
     input: { id: { kind: 'id', description: 'The song id from list_songs.' } },
     async run({ library }, { id }) {
-      return describeMix(await loadOrThrow(library, id));
+      const song = await loadOrThrow(library, id);
+      return describeMix(song, await library.listSounds());
     },
   },
   {
@@ -201,7 +208,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'update_song_details',
-    description: 'Changes a song\'s title, status, key, tempo or capo. Only what is passed changes. The lyrics cannot be changed here.',
+    description: 'Changes a song\'s title, status, key, tempo, capo or guitar tuning. Only what is passed changes. The lyrics cannot be changed here.',
     write: true,
     input: {
       id: { kind: 'id', description: 'The song id from list_songs.' },
@@ -210,6 +217,7 @@ export const TOOLS: Tool[] = [
       key: { kind: 'text', description: 'The key, e.g. "G" or "F#m". Empty clears it.', optional: true },
       bpm: { kind: 'number', description: `Beats per minute, ${SLOWEST_BPM} to ${FASTEST_BPM}. 0 clears it.`, optional: true },
       capo: { kind: 'number', description: 'The fret the capo is on, 0 to 11. 0 is no capo.', optional: true },
+      tuning: { kind: 'choice', description: `The guitar tuning, one of ${TUNING_PRESETS.map((p) => p.name).join(', ')}. A tuning set by hand is changed on the phone, in Song details.`, optional: true },
     },
     async run({ library, now }, args) {
       const changes: Parameters<typeof editSong>[1] = {};
@@ -237,7 +245,12 @@ export const TOOLS: Tool[] = [
         if (!Number.isInteger(capo) || capo < 0 || capo > 11) throw new Error('The capo fret has to be a whole number from 0 to 11.');
         changes.capo = capo;
       }
-      if (Object.keys(changes).length === 0) throw new Error('Nothing to change. Pass at least one of title, status, key, bpm or capo.');
+      if (args.tuning !== undefined) {
+        const preset = TUNING_PRESETS.find((p) => p.name.toLowerCase() === String(args.tuning).trim().toLowerCase());
+        if (!preset) throw new Error(`The tuning has to be one of ${TUNING_PRESETS.map((p) => p.name).join(', ')}.`);
+        changes.tuning = preset.tuning;
+      }
+      if (Object.keys(changes).length === 0) throw new Error('Nothing to change. Pass at least one of title, status, key, bpm, capo or tuning.');
       return SCALAR_SONG(await change(library, args.id, (s) => editSong(s, changes, now)));
     },
   },
