@@ -20,6 +20,8 @@ import { EffectStrip } from './EffectStrip';
 import { GroupTracks, TrackGroupPicker } from './Groups';
 import { OverTheSong, PanSlider, SendSlider, VolumeSlider } from './OverTheSong';
 import { TrackPitchCorrection } from './PitchCorrection';
+import { TabSection } from './TabSection';
+import { canTab, tabSummary } from '../../core/tab';
 import type { PluginPlayback } from './Plugins';
 import { TrackTakes } from './TrackTakes';
 
@@ -146,6 +148,12 @@ export function TrackPanel({
             ) : null}
             <Body soft>These run on the recording before the effects. To make a separate cleaned or tuned version of a recording, tap its clip.</Body>
           </View>
+        </Fold>
+      ) : null}
+
+      {canTab(track) ? (
+        <Fold title="Tab" summary={tabSummary(track)} {...fold('tab')}>
+          <TabSection song={song} track={track} storage={storage} change={change} />
         </Fold>
       ) : null}
 

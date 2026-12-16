@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { TOOLS, type Context } from '../../mcp/src/tools';
 import { Library, MemoryFiles } from '../../src/core/library';
 import { newScrap } from '../../src/core/scraps';
-import { addTake, editSong, newSong } from '../../src/core/song';
+import { addTake, editSong, editTrack, newSong, takeToNewTrack } from '../../src/core/song';
+import { emptyTab, writeFret } from '../../src/core/tab';
 import type { Take } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 11, 12);
@@ -47,6 +48,22 @@ describe('reading', () => {
     expect(await tool('get_song').run(ctx, { id })).toMatchObject({ lyrics: '[G]Hello [C]there', takes: [{ id: 't1', name: 'Take 1' }] });
     expect(await tool('search_songs').run(ctx, { query: 'hello' })).toEqual([expect.objectContaining({ id })]);
     expect(await tool('search_songs').run(ctx, { query: 'zebra' })).toEqual([]);
+  });
+
+  it('reads the tab of a song as text, bar by bar, and leaves out a track with none', async () => {
+    const { library, ctx, id } = await setup();
+    let song = takeToNewTrack({ ...(await library.loadSong(id))!, bpm: 120, beatsPerBar: 4, capo: 2 }, 't1', NOW);
+    const trackId = song.tracks[0].id;
+    let tab = writeFret({ ...emptyTab(), on: true }, song, 0, 0, 5, 3, NOW);
+    tab = writeFret(tab, song, 1, 2, 0, 0, NOW);
+    song = editTrack(song, trackId, { tab }, NOW);
+    await library.saveSong(song, null);
+    const r = (await tool('get_tab').run(ctx, { id })) as { tuning: string; strings: string; capo: number; tracks: { id: string; shownOnTracksTab: boolean; bars: { bar: number; tab: string }[] }[] };
+    expect(r).toMatchObject({ tuning: 'Standard', strings: 'E A D G B e', capo: 2 });
+    expect(r.tracks).toHaveLength(1);
+    expect(r.tracks[0]).toMatchObject({ id: trackId, shownOnTracksTab: true });
+    expect(r.tracks[0].bars.map((b) => b.bar)).toEqual([1, 2]);
+    expect(r.tracks[0].bars[0].tab.split('\n')[0]).toBe('e|--3-----------------------------|');
   });
 
   it('says how to fix an unknown id', async () => {

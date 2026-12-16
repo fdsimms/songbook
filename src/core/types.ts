@@ -128,6 +128,8 @@ export interface Track {
   drums?: Drums;
   /** A note track's notes (src/core/noteTrack.ts), played by an instrument and made into a clip, as a Drums track's beats are. Absent is a track of recordings. */
   notes?: NoteTrack;
+  /** The track's guitar tab, written by hand (src/core/tab.ts). It makes no sound in a mix. Absent is none. */
+  tab?: TrackTab;
   /** Hiss and hum taken out of everything the track plays, before pitch correction (src/core/clean.ts). Absent is none. */
   clean?: TrackClean;
   /**
@@ -275,6 +277,31 @@ export interface Note {
   length: number;
   /** 1 (softest) to 127. */
   velocity: number;
+}
+
+/** How a note is played on a string, marked after its fret (src/core/tab.ts). */
+export type TabTechnique = 'hammer' | 'pull' | 'slide' | 'bend';
+
+/** One note of a track's tab (src/core/tab.ts). Its time is seconds from the song's start, like a clip's. */
+export interface TabNote {
+  /** From `newId`, so two devices that each add a note keep both when they merge. */
+  id: string;
+  /** Seconds from the song's start, on the grid of the bar and slot it was written at. */
+  start: number;
+  /** The string, 0 for the lowest and 5 for the highest. */
+  string: number;
+  /** The fret as played with the capo on, 0 (open) to `MOST_FRET`. */
+  fret: number;
+  /** Struck and deadened: written as an x, with no pitch. `fret` is then 0. */
+  muted?: true;
+  technique?: TabTechnique;
+}
+
+/** A track's tab: written by hand, shown as a row under the track (src/ui/song/TabLane.tsx). */
+export interface TrackTab {
+  /** Whether the row is shown on the Tracks tab. The notes stay when it's off. */
+  on: boolean;
+  notes: TabNote[];
 }
 
 /** What a note track holds. An object, not a bare list, so an instrument can be added beside the notes. */
@@ -788,6 +815,6 @@ export interface Settings {
 }
 
 /** The sections of a track's panel that fold shut, below the controls that are always shown. */
-export type TrackPanelSection = 'routing' | 'fix' | 'effects' | 'lines';
+export type TrackPanelSection = 'routing' | 'fix' | 'tab' | 'effects' | 'lines';
 
 export type SongSort = 'edited' | 'title' | 'status';
