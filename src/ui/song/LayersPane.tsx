@@ -74,7 +74,7 @@ import { ClipWords } from './ClipWords';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { SectionBar } from './SectionHandles';
 import { TrackFader, TrackPan } from './TrackFader';
-import { backToStart, carryOnWithLoop, LayerTransport, PlayheadSteps, songIsPlaying } from './LayerTransport';
+import { backToStart, backToStartDisabled, carryOnWithLoop, LayerTransport, PlayheadSteps, songIsPlaying } from './LayerTransport';
 import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
 import { HeldScrollView, ScrollHoldContext, TimelineScrollContext, useHoldFlag, useScrollHold, type ScrollHolds, type TimelineScroll } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
@@ -156,6 +156,7 @@ export function LayersPane({
   loopRange,
   setLoopRange,
   controls,
+  onAtStart,
   onScroll,
   focus,
 }: {
@@ -176,6 +177,8 @@ export function LayersPane({
   setLoopRange: (range: LoopRange | null) => void;
   /** Filled in with this pane's Record and Back to the start, for the song screen's toolbar in a roomy window (`DeskToolbar`). */
   controls: { current: LayerControls | null };
+  /** Told when the timeline's scroll reaches or leaves its start, so the desk toolbar's Back to the start can dim. Back at true when the pane goes. */
+  onAtStart: (atStart: boolean) => void;
   /** The page's scroll, for the song's band to fold by (`useBandFold`). */
   onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
   /** What Spotlight picked to open here (src/ui/song/TrackCommands.ts); `n` changes with each pick. */
@@ -212,6 +215,9 @@ export function LayersPane({
   useEffect(() => setSectionPanel(false), [selection?.kind === 'section' ? selection.id : null]);
   const holds = useMemo<ScrollHolds>(() => ({ down: pageHeld.set, across: timelineHeld.set }), [pageHeld, timelineHeld]);
   const scrollX = useRef(0);
+  const [atStart, setAtStart] = useState(true);
+  useEffect(() => onAtStart(atStart), [atStart, onAtStart]);
+  useEffect(() => () => onAtStart(true), [onAtStart]);
   const [sharing, setSharing] = useState(false);
   // The line picked under Over the song, and the point picked on it (src/ui/song/OverTheSong.tsx).
   const [lineKind, setLineKind] = useState<LineKind>('volume');
@@ -554,7 +560,7 @@ export function LayersPane({
   useKeyCommands(
     [
       { input: 'return', title: 'Back to the start', unlessTyping: true, run: () => {
-          if (running && !songIsPlaying(transport)) return;
+          if (backToStartDisabled(transport, atStart)) return;
           scrollToStart();
           backToStart(transport, loopSection);
         } },
@@ -1048,6 +1054,7 @@ export function LayersPane({
             onLayout={(e) => setViewW(e.nativeEvent.layout.width)}
             onScroll={(e) => {
               scrollX.current = e.nativeEvent.contentOffset.x;
+              setAtStart(scrollX.current <= 0);
             }}
             onScrollBeginDrag={() => running && setFollowing(false)}
             scrollEventThrottle={32}
@@ -1233,6 +1240,7 @@ export function LayersPane({
         armedName={armedTrack ? armedTrack.name : 'a new track'}
         loop={loopSection}
         onBackToStart={scrollToStart}
+        timelineAtStart={atStart}
         metronome={settings.metronome}
         onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
         onRecord={startRecording}

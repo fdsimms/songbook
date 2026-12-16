@@ -75,6 +75,16 @@ export function carryOnWithLoop(transport: Transport, loop: Section | null): voi
   if (songIsPlaying(transport)) void transport.playSong(transport.position, loop, undefined, transport.playingAlone, true);
 }
 
+/**
+ * Whether Back to the start has nothing left to do: stopped with the playhead at 0 and the timeline already scrolled
+ * to its start (`atStart`; it also scrolls the timeline back, so a scrolled-away timeline keeps it useful). Anything
+ * running that isn't the song locks it as well. The bars and the Return key all ask this, so they dim together.
+ */
+export function backToStartDisabled(transport: Transport, atStart: boolean): boolean {
+  if (transport.mode !== 'stopped') return !songIsPlaying(transport);
+  return transport.position <= 0 && atStart;
+}
+
 /** Puts the playhead at 0, and starts the song again from there if it is playing. Anything else running leaves it alone. */
 export function backToStart(transport: Transport, loop: Section | null): void {
   if (songIsPlaying(transport)) void transport.playSong(0, loop);
@@ -96,6 +106,7 @@ export function LayerTransport({
   armedName,
   loop,
   onBackToStart,
+  timelineAtStart,
   metronome,
   onMetronome,
   onRecord,
@@ -109,6 +120,8 @@ export function LayerTransport({
   loop: Section | null;
   /** Called when Back to the start is tapped, to bring the screen's own scroll back to the start too. */
   onBackToStart: () => void;
+  /** The timeline is scrolled to its start (always true where there is none), so Back to the start has nothing to do while the playhead is at 0. */
+  timelineAtStart: boolean;
   metronome: boolean;
   onMetronome: () => void;
   onRecord: () => void;
@@ -150,7 +163,7 @@ export function LayerTransport({
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         {recording ? null : (
           <IconButton icon="backward.end.fill" label="Back to the start"
-            disabled={running && !songIsPlaying(transport)}
+            disabled={backToStartDisabled(transport, timelineAtStart)}
             onPress={() => {
               onBackToStart();
               backToStart(transport, loop);
