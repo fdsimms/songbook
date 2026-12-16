@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { checkSong } from '../../mcp/src/check';
 import { addAlternate } from '../../src/core/alternates';
 import { editSong, newSong } from '../../src/core/song';
+import { setSureness } from '../../src/core/sureness';
 
 const NOW = new Date(2026, 11, 11, 12);
 const song = (lyrics: string, key = '') => editSong(newSong('Test', NOW), { lyrics, key }, NOW);
@@ -56,6 +57,18 @@ describe('checkSong', () => {
     expect(checkSong(withAlt)).toEqual([]);
     const edited = { ...withAlt, lyrics: 'the first line changed\nthe second line' };
     expect(checkSong(edited)).toEqual([expect.objectContaining({ kind: 'stale-versions', lines: [] })]);
+  });
+
+  it('lists the lines marked placeholder or unsure, by number, and nothing for the rest', () => {
+    let s = song('[Verse]\nfirst line of it\nsecond line of it\nthird line of it\nfourth line of it\n\n[D] [A]');
+    s = setSureness(s, 1, 'placeholder', NOW);
+    s = setSureness(s, 2, 'unsure', NOW);
+    s = setSureness(s, 3, 'done', NOW);
+    s = setSureness(s, 4, 'placeholder', NOW);
+    expect(checkSong(s).filter((f) => f.kind === 'not-sure-yet')).toEqual([
+      { kind: 'not-sure-yet', lines: [2, 5], detail: '2 lines are marked placeholder.' },
+      { kind: 'not-sure-yet', lines: [3], detail: '1 line is marked unsure.' },
+    ]);
   });
 
   it('never puts the lyrics in a finding', () => {

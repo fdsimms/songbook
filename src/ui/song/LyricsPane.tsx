@@ -8,7 +8,7 @@ import { capoOf, chordViews, insertChord, insertSection, letteredSections, lyric
 import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
 import { editSong } from '../../core/song';
-import { notSureYetLines, surenessFor } from '../../core/sureness';
+import { isSung, notSureYetLines, setSureness, surenessFor } from '../../core/sureness';
 import { type Settings, type Song } from '../../core/types';
 import { withNote } from '../../core/slash';
 import { lastWord, lineStresses, lineSyllables } from '../../core/words';
@@ -84,6 +84,7 @@ export function LyricsPane({
   const lineStart = song.lyrics.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1;
   const lineEnd = song.lyrics.indexOf('\n', lineStart);
   const currentLine = song.lyrics.slice(lineStart, lineEnd < 0 ? undefined : lineEnd);
+  const currentIndex = song.lyrics.slice(0, lineStart).split('\n').length - 1;
   const currentKind = parseLine(currentLine, letteredSections(song.lyrics)).kind;
   const currentCount = currentKind === 'lyric' ? lineSyllables(currentLine) : 0;
   const edit = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
@@ -101,7 +102,17 @@ export function LyricsPane({
   // The keyboard's bar only exists for the on-screen keyboard: a Mac has none, so the bar sits under the editor there.
   const barOnKeyboard = Platform.OS === 'ios' && !SongAudio?.onMac();
   const editBar = (
-    <EditBar songKey={song.key} lyrics={song.lyrics} onSection={(name) => place((l, at) => insertSection(l, at, name))} onChord={(chord) => place((l, at) => insertChord(l, at, chord))} />
+    <EditBar
+      songKey={song.key}
+      lyrics={song.lyrics}
+      onSection={(name) => place((l, at) => insertSection(l, at, name))}
+      onChord={(chord) => place((l, at) => insertChord(l, at, chord))}
+      sure={{
+        markable: isSung(song.lyrics.split('\n'), letteredSections(song.lyrics), currentIndex),
+        level: surenessFor(song, currentLine),
+        onPick: (level) => change((s) => setSureness(s, currentIndex, level, new Date()), { now: true }),
+      }}
+    />
   );
   // The line whose other versions are open under it, by its line number.
   const [versionsOf, setVersionsOf] = useState<number | null>(null);

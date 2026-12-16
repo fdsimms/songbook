@@ -34,7 +34,7 @@ export function surenessFor(song: Pick<Song, 'sureness'>, raw: string): Sureness
 }
 
 /** Whether the lyrics' line at this number is a sung line, the only kind that can be marked. */
-function isSung(lines: readonly string[], lettered: boolean, i: number): boolean {
+export function isSung(lines: readonly string[], lettered: boolean, i: number): boolean {
   return !!lines[i] && parseLine(lines[i], lettered).kind === 'lyric' && !!surenessKey(lines[i]);
 }
 
