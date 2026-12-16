@@ -110,14 +110,15 @@ export function ListRow({ title, help, on, onToggle, row, detail }: { title: str
   const note = useTermHelp(help);
   return (
     <View style={{ gap: space.sm }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm + 2 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        {/* The space up to the switch is part of the button: a thumb aimed at the chevron often lands just right of it. */}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={row.number ? `${title}, number ${row.number}` : title}
           accessibilityHint={row.open ? undefined : row.summary}
           accessibilityState={{ expanded: row.open }}
           onPress={() => row.onOpen(!row.open)}
-          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm + 2, minHeight: 44 }}
+          style={{ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.sm + 2, minHeight: 44 }}
         >
           {row.ordered ? <View
             style={{
@@ -142,11 +143,15 @@ export function ListRow({ title, help, on, onToggle, row, detail }: { title: str
               </Text>
             )}
           </View>
-          <Icon name={row.open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={13} fallback={row.open ? '▴' : '▾'} />
+          <View style={{ width: 44, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={row.open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={13} fallback={row.open ? '▴' : '▾'} />
+          </View>
         </Pressable>
-        {row.open ? note.button : null}
-        {row.grip}
-        <Switch value={on} onValueChange={onToggle} accessibilityLabel={title} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm + 2 }}>
+          {row.open ? note.button : null}
+          {row.grip}
+          <Switch value={on} onValueChange={onToggle} accessibilityLabel={title} />
+        </View>
       </View>
       {row.open ? note.panel : null}
     </View>
