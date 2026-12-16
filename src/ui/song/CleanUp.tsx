@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { HISS_HINTS, HISS_LABELS, HUM_CHOICES, HUM_NOTE, cleanOf, cleanRefusal, cleanWork, cleanedAs, cleansAnything, hissLeftText, humDetailText, nothingToCleanText } from '../../core/clean';
 import { playedStretches } from '../../core/cleanPreview';
 import type { CleanSettings, HumAt, Song, Take, Track, TrackClean } from '../../core/types';
@@ -10,6 +10,7 @@ import { Body, Button, Segmented, Switch } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 import { CleanPreview } from './CleanPreview';
 import { Effect, HelpLabel } from './EffectParts';
+import { MakingRow } from './MakingRow';
 
 /**
  * Clean up's settings (src/core/clean.ts): how much hiss to take out, and the hum's note, with what
@@ -96,10 +97,7 @@ export function TrackCleanUp({ song, track, storage, disabled, onChange }: { son
       {unavailable ? (
         <Body soft>{unavailable}</Body>
       ) : status?.making ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <ActivityIndicator size="small" color={c.inkSoft} />
-          <Body soft>Cleaning {track.name}</Body>
-        </View>
+        <MakingRow label={`Cleaning ${track.name}`} done={status.done} />
       ) : status && !status.making ? (
         <Body soft>
           Couldn't clean {track.name}. {status.failed}

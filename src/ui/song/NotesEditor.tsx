@@ -41,6 +41,7 @@ import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { DraggableNote } from './DraggableNote';
 import { StepLevel } from './EffectParts';
+import { MakingRow } from './MakingRow';
 import { NOTE_LOOP_ID, NoteLoopControls, useNoteLoop } from './NoteLoop';
 import type { PluginPlayback } from './Plugins';
 import { useSongUndo } from './SongUndo';
@@ -268,10 +269,7 @@ export function NotesEditor({
         )}
 
         {status?.making && !loop.looping ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <ActivityIndicator size="small" color={c.inkSoft} />
-            <Body soft>{`Tuning ${track.name}`}</Body>
-          </View>
+          <MakingRow label={`Tuning ${track.name}`} done={status.done} />
         ) : status && !status.making ? (
           <Body soft>{`Couldn't tune ${track.name}. ${status.failed}`}</Body>
         ) : null}

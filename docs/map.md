@@ -210,6 +210,7 @@ Pure TypeScript, tested.
   - Modulation (the Chorus, Doubler, Tremolo and Phaser cards)
   - ComparePanel
   - CompareGraph and CompareMatch (comparing with a reference, the A/B button, and matching the EQ)
+  - MakingRow (a track's clean up or pitch correction being made: spinner, percent and bar)
   - MixVersions (the mix kept under names)
   - MixCheck (Check the mix's six checks)
   - Groups (a track's group, a group's tracks and its lane), GroupTracksSheet (Group tracks: checking several tracks into a new group)

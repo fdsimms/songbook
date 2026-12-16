@@ -25,13 +25,26 @@ import type { Change } from './useSong';
 /** How long after the last change to wait, so a slider moved a few times tunes once. */
 const SETTLE_MS = 700;
 
-export type TuneStatus = { making: true } | { making: false; failed: string };
+/** `done` is how far along it is, 0 to 1, once the work says. */
+export type TuneStatus = { making: true; done?: number } | { making: false; failed: string };
 
 const status = statusStore<TuneStatus>();
 
 /** Whether a track's takes are being tuned, or why one couldn't be; null when they're up to date. */
 export function useTuneStatus(trackId: string): TuneStatus | null {
   return status.use(trackId);
+}
+
+/** Reports each whole percent to the job list and to the track's row, not every step the work takes. */
+function onProgress(trackId: string, job: RunningJob): (done: number) => void {
+  let shown = -1;
+  return (done) => {
+    job.progress(done);
+    const percent = Math.round(done * 100);
+    if (percent === shown) return;
+    shown = percent;
+    status.set(trackId, { making: true, done });
+  };
 }
 
 export function useTune(song: Song | null, change: Change, storage: Storage | null, busy: boolean): void {
@@ -88,7 +101,7 @@ export function useTune(song: Song | null, change: Change, storage: Storage | nu
             job = beginJob({ kind: 'tuneTrack', songId: now.id, songTitle: now.title, takeId: null, target: track.name, tab: 'layers', stoppable: false });
             // Reading and decoding the file reports nothing, so start at 0% instead of showing a bar with no fill.
             job.progress(0);
-            const out = await renderTuned(storage.library.path(now.id, wanted.file), track.tune, storage, { onProgress: job.progress, cancelled: () => stopped }, track.tune.notes?.[takeId]);
+            const out = await renderTuned(storage.library.path(now.id, wanted.file), track.tune, storage, { onProgress: onProgress(trackId, job), cancelled: () => stopped }, track.tune.notes?.[takeId]);
             if (stopped) return job.cancel();
             const temp = await writeAudio(out);
             file = await storage.library.importTuned(now.id, temp, key);

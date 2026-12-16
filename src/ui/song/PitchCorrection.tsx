@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 import {
   AMOUNT_LABELS,
   SPEED_LABELS,
@@ -22,6 +22,7 @@ import { useTuneStatus } from '../../state/useTune';
 import { Body, Button, Chips, Segmented } from '../kit';
 import { space, useColors } from '../theme';
 import { Effect, HelpLabel, StepLevel, SubLabel, Toggle } from './EffectParts';
+import { MakingRow } from './MakingRow';
 
 /** Where Strength, Speed and Amount start. Only the key and scale depend on the song. */
 const TUNE_START = tuneStart('');
@@ -112,10 +113,7 @@ export function TrackPitchCorrection({
       {unavailable ? (
         <Body soft>{unavailable}</Body>
       ) : status?.making ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <ActivityIndicator size="small" color={c.inkSoft} />
-          <Body soft>Tuning {track.name}</Body>
-        </View>
+        <MakingRow label={`Tuning ${track.name}`} done={status.done} />
       ) : status && !status.making ? (
         <Body soft>
           Couldn't tune {track.name}. {status.failed}
