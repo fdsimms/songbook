@@ -1,10 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { failureText } from '../../core/failure';
 import { NOTE_LOOP_SIDES, noteTone } from '../../core/notes';
 import type { Section } from '../../core/types';
 import { playSound } from '../../state/earAudio';
-import { trace, useTrace } from '../../state/stopTrace';
 import { Body, Button, Chips, Segmented } from '../kit';
 import { size, space, useColors } from '../theme';
 import type { PluginPlayback } from './Plugins';
@@ -16,8 +15,14 @@ import type { PluginPlayback } from './Plugins';
  * loops is tuned again (useTune.ts) and swapped in at the top of the next pass (`swapMadeTakes`).
  */
 
-/** The id of the section the transport goes round for a note's loop, so the editor knows the loop is its own. */
-export const NOTE_LOOP_ID = 'notes-editor-note';
+/**
+ * The id of the section the transport goes round for a note's loop. Every notes row and Pitch correction
+ * keeps an editor mounted while closed, all on the same transport, so each has its own: with one shared
+ * id the closed editors took an open one's loop for theirs and stopped it as soon as it started.
+ */
+export function useNoteLoopId(): string {
+  return `notes-editor-note${useId()}`;
+}
 
 /** What the loop says about a change made while it runs: being tuned, then heard from the next pass. */
 export type LoopChange = 'tuning' | 'ready' | null;
@@ -26,21 +31,19 @@ export type LoopChange = 'tuning' | 'ready' | null;
  * Keeps a running note loop on `wanted`: started again when the note, its timing, how much goes round it
  * or who's heard changes, and stopped when there's no note to loop or the editor closes.
  */
-export function useNoteLoop({ open, playback, wanted, alone, tuning }: { open: boolean; playback: PluginPlayback; wanted: Section | null; alone: string | null; tuning: boolean }) {
+export function useNoteLoop({ id, open, playback, wanted, alone, tuning }: { id: string; open: boolean; playback: PluginPlayback; wanted: Section | null; alone: string | null; tuning: boolean }) {
   const now = useRef(playback);
   now.current = playback;
-  const running = playback.looping?.section.id === NOTE_LOOP_ID ? playback.looping : null;
+  const running = playback.looping?.section.id === id ? playback.looping : null;
   const looping = running !== null;
 
   useEffect(() => {
     if (!running) return;
     if (!open || !wanted) {
-      trace(`editor stops the loop: open=${open} wanted=${!!wanted}`);
       return now.current.stop();
     }
     const same = Math.abs(running.section.start - wanted.start) < 1e-3 && Math.abs(running.section.end - wanted.end) < 1e-3 && running.alone === alone;
     if (!same) {
-      trace(`editor restarts the loop: ${running.section.start}-${running.section.end} vs ${wanted.start}-${wanted.end}, ${running.alone} vs ${alone}`);
       now.current.loop(wanted, alone);
     }
     // Only where the loop is and who's heard, not every render of the editor.
@@ -97,7 +100,6 @@ export function NoteLoopControls({
   change: LoopChange;
 }) {
   const c = useColors();
-  const stops = useTrace();
   // The note being heard, as it was named when tapped: a move while it plays doesn't change what plays.
   const [hearing, setHearing] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -138,9 +140,6 @@ export function NoteLoopControls({
         />
       </View>
       {failed ? <Body soft>{failed}</Body> : null}
-      {stops.map((t, i) => (
-        <Body key={i} soft style={{ fontSize: size.tiny }}>{t}</Body>
-      ))}
       {looping && change === 'tuning' ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <ActivityIndicator size="small" color={c.inkSoft} />
