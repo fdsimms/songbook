@@ -19,7 +19,7 @@ export function openJobTake(router: ReturnType<typeof useRouter>, job: Job): voi
  * Activity lists the rest. `bottom` is how far above the screen's bottom it sits, which clears the bars
  * and the song screen's transport.
  */
-export function ActivityToast({ bottom }: { bottom: number }) {
+export function ActivityToast({ bottom, left }: { bottom: number; left: number }) {
   const c = useColors();
   const router = useRouter();
   const width = useContentMax(COLUMN.list);
@@ -28,7 +28,7 @@ export function ActivityToast({ bottom }: { bottom: number }) {
   if (!job) return null;
   const done = job.done;
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: space.lg, right: space.lg, bottom, alignItems: 'center' }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: left + space.lg, right: space.lg, bottom, alignItems: 'center' }}>
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={job.target ? `${jobTitle(job)}, ${job.target}, ${job.songTitle}` : `${jobTitle(job)}, ${job.songTitle}`}

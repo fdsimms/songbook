@@ -27,6 +27,7 @@ import { skippedMessage, splitPicked } from '../../core/pickedAudio';
 import { canPickAudioFiles, importToInbox, pickAudioFiles } from '../../state/pickAudio';
 import { LATEST_RADIUS, LatestSongCard } from '../LatestSongCard';
 import { ActivityToast } from '../ActivityBar';
+import { SIDEBAR_W } from '../Sidebar';
 import { NowPlayingBar } from '../NowPlayingBar';
 import { runningJobs, unreadCount } from '../../core/jobs';
 import { useJobs } from '../../state/jobs';
@@ -450,7 +451,7 @@ export function Songs() {
         )}
       </View>
       )}
-      {working ? <ActivityToast bottom={barHeight + space.md} /> : null}
+      {working ? <ActivityToast left={roomy ? SIDEBAR_W : 0} bottom={barHeight + space.md} /> : null}
     </View>
   );
 }
