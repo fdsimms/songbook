@@ -56,7 +56,7 @@ export function MixCheckPanel({
           <View style={{ height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: 'hidden' }}>
             <View style={{ height: 6, width: `${Math.round((state.done / state.of) * 100)}%`, backgroundColor: c.switchOn }} />
           </View>
-          <View style={{ flexDirection: 'row' }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: space.sm }}>
             <Button title="Stop" small onPress={() => stopMixCheck(song.id)} />
           </View>
         </View>
