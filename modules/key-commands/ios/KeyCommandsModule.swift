@@ -14,8 +14,10 @@ import UIKit
 ///   (`KeySink`) is made first responder whenever nothing else is, and carries the same commands. It
 ///   draws nothing, takes no touches and adopts no text input protocol, so it raises no keyboard.
 /// - **Since iOS 15, text input sees a key before key commands do** (`wantsPriorityOverSystemBehavior`
-///   left false), so a plain key like Space types into the lyrics rather than starting playback. JS
-///   also drops Space and Escape while a field is focused, for the keys a field doesn't take.
+///   false), so a plain key like Space types into the lyrics rather than starting playback. JS
+///   also drops Space and Escape while a field is focused, for the keys a field doesn't take. A spec
+///   with `priority` (the text shortcuts, registered only while a field is focused) sets it true, so
+///   ⌘Z and the arrows reach JS before the field acts on them.
 /// - **UIKit calls only on the main queue**: a sync Function runs on the JS thread.
 /// - **Letters that play notes** (`setNoteKeys`, while a Keys track's keyboard is open) are heard going down
 ///   and coming up by the sink's `pressesBegan` and `pressesEnded`, which a key command can't do, and are
@@ -111,6 +113,8 @@ public class KeyCommandsModule: Module {
       let flags = Self.modifierFlags(spec.modifiers)
       let command = UIKeyCommand(input: input, modifierFlags: flags, action: #selector(UIResponder.tinpanKeyCommandFired(_:)))
       if !spec.title.isEmpty { command.discoverabilityTitle = spec.title }
+      // The text shortcuts (⌘Z, ⌃⌘↑, the arrows with several cursors) would otherwise go to a focused text view first.
+      if #available(iOS 15.0, *) { command.wantsPriorityOverSystemBehavior = spec.priority }
       commands.append(command)
       ids[Self.lookupKey(input: input, flags: flags)] = spec.id
     }
@@ -257,6 +261,7 @@ struct KeyCommandSpec: Record {
   @Field var input: String = ""
   @Field var modifiers: [String] = []
   @Field var title: String = ""
+  @Field var priority: Bool = false
 }
 
 /// The first responder of last resort. See the module's header comment.

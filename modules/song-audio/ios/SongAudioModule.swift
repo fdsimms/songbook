@@ -1055,6 +1055,23 @@ struct RenderRecord: Record {
   @Field var format: String = "aac"
 }
 
+/// One piece of a joined file (Join.swift `JoinPiece`, src/core/albumMaster.ts `Piece`), with the path of the render it's cut from.
+struct PieceRecord: Record {
+  @Field var path: String = ""
+  @Field var from: Double = 0
+  @Field var length: Double = 0
+  @Field var at: Double = 0
+  @Field var fadeIn: Double = 0
+  @Field var fadeOut: Double = 0
+}
+
+/// The file `join` writes: how long, its name in <temp>/Exports without the extension, and its format as `export` takes it.
+struct JoinRecord: Record {
+  @Field var length: Double = 0
+  @Field var name: String = ""
+  @Field var format: String = "aac"
+}
+
 /// What happens to the whole mix, from src/core/mixdown.ts `masterPlan`: `preGain` dB into Apple's peak
 /// limiter (which stops at full scale) when `limiter` is on, then every sample scaled by `gain`.
 struct MasterRecord: Record {
@@ -1737,6 +1754,17 @@ public class SongAudioModule: Module {
     /// float, for stems, or "wav24", 24-bit integer, for a shared mix.
     AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], segments: [SegmentRecord], master: MasterRecord, songReverb: SongReverbRecord, wholeMix: WholeMixRecord, render: RenderRecord) throws -> [String: Any] in
       try Self.exportMix(clips: clips, mix: mix, length: render.length, name: render.name, segments: segments, master: master, format: render.format, kWeights: render.kWeights, truePeak: render.truePeak, from: render.from, songReverb: songReverb, wholeMix: wholeMix)
+    }
+
+    /// A new file in the temporary folder's Exports, `file.name`, put together from pieces of others
+    /// (Join.swift): an album's songs, each rendered once, laid out by src/core/albumMaster.ts. `file.format`
+    /// is as `export` takes it. Returns its path.
+    AsyncFunction("join") { (pieces: [PieceRecord], file: JoinRecord) throws -> String in
+      do {
+        return try Join.write(pieces: pieces.map { JoinPiece(path: $0.path, from: $0.from, length: $0.length, at: $0.at, fadeIn: $0.fadeIn, fadeOut: $0.fadeOut) }, length: file.length, name: file.name, format: file.format, rate: Self.exportRate)
+      } catch let error as JoinError {
+        throw JoinFailedException(error.errorDescription ?? "The album couldn't be put together.")
+      }
     }
 
     /// The same mix measured without writing it: its loudest sample and loudness, for `masterPlan`.
@@ -3360,50 +3388,7 @@ public class SongAudioModule: Module {
   static let exportRate = 48000.0
 
   static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double], from: Double, songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> [String: Any] {
-    let folder = (NSTemporaryDirectory() as NSString).appendingPathComponent("Exports")
-    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-    let path = (folder as NSString).appendingPathComponent(format == "wav" || format == "wav24" ? "\(name).wav" : "\(name).m4a")
-    try? FileManager.default.removeItem(atPath: path)
-    let settings: [String: Any]
-    switch format {
-    case "wav":
-      // Float, so a stem louder than full scale is kept whole rather than clipped.
-      settings = [
-        AVFormatIDKey: kAudioFormatLinearPCM,
-        AVSampleRateKey: exportRate,
-        AVNumberOfChannelsKey: 2,
-        AVLinearPCMBitDepthKey: 32,
-        AVLinearPCMIsFloatKey: true,
-        AVLinearPCMIsBigEndianKey: false,
-        AVLinearPCMIsNonInterleaved: false,
-      ]
-    case "wav24":
-      // A shared mix: 24-bit integer, which distributors and mastering services take (32-bit float often isn't).
-      settings = [
-        AVFormatIDKey: kAudioFormatLinearPCM,
-        AVSampleRateKey: exportRate,
-        AVNumberOfChannelsKey: 2,
-        AVLinearPCMBitDepthKey: 24,
-        AVLinearPCMIsFloatKey: false,
-        AVLinearPCMIsBigEndianKey: false,
-        AVLinearPCMIsNonInterleaved: false,
-      ]
-    case "lossless":
-      settings = [
-        AVFormatIDKey: kAudioFormatAppleLossless,
-        AVSampleRateKey: exportRate,
-        AVNumberOfChannelsKey: 2,
-        AVEncoderBitDepthHintKey: 24,
-      ]
-    default:
-      settings = [
-        AVFormatIDKey: kAudioFormatMPEG4AAC,
-        AVSampleRateKey: exportRate,
-        AVNumberOfChannelsKey: 2,
-        AVEncoderBitRateKey: 256_000,
-      ]
-    }
-    let out = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+    let (out, path) = try ExportFile.create(name: name, format: format, rate: exportRate)
     let meter = LoudnessMeter(kWeights: kWeights, truePeak: truePeak, rate: exportRate)
     try renderMix(clips: clips, mix: mix, length: length, segments: segments, master: master, from: from, songReverb: songReverb, wholeMix: wholeMix) { buffer in
       meter.add(buffer)
@@ -3462,6 +3447,10 @@ internal final class SamplesFailedException: Exception {
 }
 
 internal final class StretchFailedException: GenericException<String> {
+  override var reason: String { param }
+}
+
+internal final class JoinFailedException: GenericException<String> {
   override var reason: String { param }
 }
 

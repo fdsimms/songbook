@@ -102,9 +102,22 @@ const clampGain = (db: number) => Math.max(-LIMITER_RANGE, Math.min(MOST_GAIN_DB
  * scale, and the ceiling comes off after it.
  */
 export function masterPlan(choice: MixLoudness, first: MixMeasure): MasterPlan {
-  if (choice === 'asis') return { ...PLAIN_MASTER, gain: mergeGain(first.peak) };
+  return planToward(loudnessTarget(choice), first);
+}
+
+/** The loudness (LUFS) a choice aims for, or null as mixed. */
+export function loudnessTarget(choice: MixLoudness): number | null {
+  return choice === 'asis' ? null : LOUDNESS_TARGET[choice];
+}
+
+/**
+ * `masterPlan` toward any loudness: `target` in LUFS, or null to leave the mix as mixed (turned down only
+ * if it would clip). An album aims each song at its own target (src/core/albumMaster.ts `songTarget`).
+ */
+export function planToward(target: number | null, first: MixMeasure): MasterPlan {
+  if (target === null) return { ...PLAIN_MASTER, gain: mergeGain(first.peak) };
   const loudness = integratedLoudness(first.blocks);
-  const gainDb = Number.isFinite(loudness) ? clampGain(LOUDNESS_TARGET[choice] - loudness) : 0;
+  const gainDb = Number.isFinite(loudness) ? clampGain(target - loudness) : 0;
   return planAt(gainDb, first.truePeak, CEILING_DB);
 }
 
@@ -147,12 +160,17 @@ export function planGainDb(plan: MasterPlan): number {
  * the plan needs no second look (no limiter, or as mixed).
  */
 export function correctedPlan(choice: MixLoudness, plan: MasterPlan, first: MixMeasure, limited: MixMeasure): MasterPlan | null {
-  if (choice === 'asis' || !plan.limiter) return null;
+  return correctedToward(loudnessTarget(choice), plan, first, limited);
+}
+
+/** `correctedPlan` toward `target` in LUFS (null as mixed), as `planToward` aims. */
+export function correctedToward(target: number | null, plan: MasterPlan, first: MixMeasure, limited: MixMeasure): MasterPlan | null {
+  if (target === null || !plan.limiter) return null;
   const loudness = integratedLoudness(limited.blocks);
   if (!Number.isFinite(loudness)) return null;
   const over = Math.max(0, toDb(limited.truePeak) - CEILING_DB);
   const ceiling = Math.max(LOWEST_CEILING_DB, plan.ceiling - over);
-  return planAt(clampGain(planGainDb(plan) + LOUDNESS_TARGET[choice] - loudness), first.truePeak, ceiling);
+  return planAt(clampGain(planGainDb(plan) + target - loudness), first.truePeak, ceiling);
 }
 
 /**
@@ -172,8 +190,13 @@ export function mixReport(plan: MasterPlan, first: MixMeasure, written: MixMeasu
   return {
     loudness: Number.isFinite(loudness) ? loudness : null,
     truePeakDb: Number.isFinite(truePeakDb) ? truePeakDb : null,
-    limited: plan.limiter ? Math.max(0, toDb(first.peak) + planGainDb(plan) - plan.ceiling) : null,
+    limited: plan.limiter ? limitedDb(plan, first) : null,
   };
+}
+
+/** How far the limiter pulls the loudest sample of a mix that measured `first` down under `plan`, in dB: 0 without it. */
+export function limitedDb(plan: MasterPlan, first: MixMeasure): number {
+  return plan.limiter ? Math.max(0, toDb(first.peak) + planGainDb(plan) - plan.ceiling) : 0;
 }
 
 // ==== Each track as a file of its own ====

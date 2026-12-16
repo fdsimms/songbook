@@ -4,7 +4,7 @@ import CoreMIDI
 // Runs the app's own Audio Units (DeEsser.swift, Width.swift, Saturation.swift, Bitcrusher.swift, TransientShaper.swift, AutoWah.swift, Modulation.swift) in a
 // real AVAudioEngine on a Mac and fails when one turned on, wired in and off, or wired in while the
 // engine runs, passes no sound; then renders fitted versions through Apple's time-pitch (Stretch.swift)
-// and checks them; then plays the live synth (Synth.swift) a note in each voice and fails when it's
+// and checks them; then joins renders into one file as an album is put together (Join.swift); then plays the live synth (Synth.swift) a note in each voice and fails when it's
 // silent while held or still sounding once let go (at the end), and that the sustain pedal holds a note;
 // then reads MIDI (MidiInput.swift) from a source made here, as a keyboard plugged in would send it.
 // Nothing else runs the Swift, so this is the one check that the units play at all.
@@ -494,6 +494,65 @@ do {
   } else {
     print("skip midi: no MIDI server here")
   }
+}
+
+// Joining (Join.swift): two renders of steady levels, one stereo and one mono, joined with a crossfade
+// and silence after, written as float WAV and read back. Fails when the file isn't as long as asked, a
+// piece isn't where it should be, the ramps don't add up across the crossfade, or the mono piece isn't
+// in both channels. Then the same as AAC, which only has to be written and about as long.
+
+/// `seconds` of a steady `level` in `channels` channels at 48 kHz, as a float WAV render is written.
+func levelFile(level: Float, channels: Int, seconds: Double) throws -> String {
+  let rate = 48000.0
+  let path = (NSTemporaryDirectory() as NSString).appendingPathComponent("join-check-\(UUID().uuidString).wav")
+  let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: channels, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false]
+  let file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+  let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: AVAudioChannelCount(channels))!
+  let frames = Int(seconds * rate)
+  let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames))!
+  buffer.frameLength = AVAudioFrameCount(frames)
+  for ch in 0..<channels { for n in 0..<frames { buffer.floatChannelData![ch][n] = level } }
+  try file.write(from: buffer)
+  return path
+}
+
+do {
+  let a = try levelFile(level: 0.5, channels: 2, seconds: 1)
+  let b = try levelFile(level: 0.25, channels: 1, seconds: 1.5)
+  defer { for path in [a, b] { try? FileManager.default.removeItem(atPath: path) } }
+  // A for a second, fading out over its last half; B from 0.2 s in, fading in under it from 0.5 s; silence from 1.5 s.
+  let pieces = [
+    JoinPiece(path: a, from: 0, length: 1, at: 0, fadeIn: 0, fadeOut: 0.5),
+    JoinPiece(path: b, from: 0.2, length: 1, at: 0.5, fadeIn: 0.5, fadeOut: 0),
+  ]
+  let path = try Join.write(pieces: pieces, length: 2, name: "join-check", format: "wav", rate: 48000)
+  defer { try? FileManager.default.removeItem(atPath: path) }
+  let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+  let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
+  try file.read(into: buffer)
+  let data = buffer.floatChannelData!
+  func at(_ t: Double, _ ch: Int) -> Float { data[ch][Int(t * 48000)] }
+  let wants: [(Double, Float)] = [(0.25, 0.5), (0.75, 0.375), (1.25, 0.25), (1.75, 0)]
+  var ok = file.length == 96000 && file.processingFormat.channelCount == 2
+  var seen: [String] = []
+  for (t, want) in wants {
+    for ch in 0..<2 {
+      let got = at(t, ch)
+      if abs(got - want) > 0.002 { ok = false }
+      seen.append(String(format: "%.2fs ch%d %.3f", t, ch, got))
+    }
+  }
+  print("\(ok ? "ok  " : "FAIL") join wav: \(file.length) frames, \(seen.joined(separator: ", "))")
+  if !ok { failed = true }
+  let aac = try Join.write(pieces: pieces, length: 2, name: "join-check-aac", format: "aac", rate: 48000)
+  defer { try? FileManager.default.removeItem(atPath: aac) }
+  let encoded = try AVAudioFile(forReading: URL(fileURLWithPath: aac))
+  let long = abs(Double(encoded.length) / encoded.processingFormat.sampleRate - 2) < 0.1
+  print("\(long ? "ok  " : "FAIL") join aac: \(encoded.length) frames at \(encoded.processingFormat.sampleRate)")
+  if !long { failed = true }
+} catch {
+  print("FAIL join: \(error)")
+  failed = true
 }
 
 exit(failed ? 1 : 0)

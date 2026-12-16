@@ -17,6 +17,7 @@ import { EQ_HIGHEST, EQ_LOWEST, EQ_MOST_BANDS, EQ_NARROWEST, EQ_RANGE, EQ_WIDEST
 import { DEFAULT_SONG_ECHO } from '../../src/core/songEcho';
 import { DEFAULT_WHOLE_MIX, nativeWholeMix } from '../../src/core/wholeMix';
 import { CEILING_DB, LOUDNESS_TARGET } from '../../src/core/mixdown';
+import { CROSSFADE_SECONDS, GAP_SECONDS, TRIM_MAX, TRIM_MIN } from '../../src/core/albumMaster';
 import { CROWD_HIGHEST, CROWD_LOWEST, CROWD_WITHIN, LEAN_DB, MONO_MIX_DB, MONO_TRACK_DB, SQUASHED_DB, STRONG_WITHIN } from '../../src/core/mixCheck';
 import { MOST_VOLUME_DB } from '../../src/core/volume';
 import { WIDTH_MOST, WIDTH_START } from '../../src/core/width';
@@ -54,6 +55,7 @@ const ROUTING = SECTION('Routing');
 const MIX_ROW = (name: string) => `On the Tracks tab, switch to Mixer (on a phone, the sliders button in the toolbar) and tap ${name}`;
 
 const S = (text: string, file: string) => ({ text, file });
+const ALBUM_MASTERING = 'On an album (Albums, then the album), tap Mastering';
 
 const RAW_CONTROLS: readonly GuideControl[] = [
   {
@@ -259,6 +261,27 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     where: `${MIX_ROW('Whole mix')}, at the bottom. It's this device's setting, not the song's, so get_mix can't say whether it's on.`,
     does: `Plays the song at about the loudness streaming services play at (${LOUDNESS_TARGET.streaming} LUFS), so it isn't much quieter than other music on the phone. It only changes what is heard; Share mix has its own Loudness. Turn it off to hear the levels as mixed. The song list always plays this way.`,
     shown: [S('Match loudness', 'ui/song/WholeMixPanel.tsx')],
+  },
+  {
+    id: 'albumLoudness',
+    name: 'Album loudness',
+    where: `${ALBUM_MASTERING}, Loudness. Saved with the album, so list_setlists_and_albums gives it as mastering.loudness.`,
+    does: `Shares every song on the album at one loudness, so the album plays at one volume: Streaming is about what streaming services play at (${LOUDNESS_TARGET.streaming} LUFS), Loud is ${LOUDNESS_TARGET.loud} LUFS, and As mixed leaves each song as it was. Each song's bar shows how loud it was mixed and how loud it will be shared. A song turned up a long way has its loudest moments held down, and the screen says so under it.`,
+    shown: [S('Loudness', 'ui/screens/AlbumMastering.tsx'), S('Mastering', 'ui/album/MasteringRow.tsx')],
+  },
+  {
+    id: 'albumTrim',
+    name: 'Trim (album)',
+    where: `${ALBUM_MASTERING}, each song's Trim (not with As mixed).`,
+    does: `Moves one song up or down from the album's loudness, ${TRIM_MIN} to +${TRIM_MAX} dB, a dB at a time. Matching every song's number exactly can make a quiet ballad sound too loud next to a loud song; a trim of -1 or -2 dB on it usually sounds more natural. Listen with Play the changes between songs.`,
+    shown: [S('Trim', 'ui/album/MasteringSongRow.tsx'), S('Play the changes between songs', 'ui/screens/AlbumMastering.tsx')],
+  },
+  {
+    id: 'albumBetween',
+    name: 'Between songs',
+    where: `${ALBUM_MASTERING}, Between songs.`,
+    does: `What plays between one song and the next, written into the shared files themselves, since streaming services and music apps play an album's files back to back: no gap, ${GAP_SECONDS} seconds of silence after each song, or a crossfade of up to ${CROSSFADE_SECONDS} seconds, where each song's file ends with the start of the next.`,
+    shown: [S('Between songs', 'ui/screens/AlbumMastering.tsx')],
   },
   {
     id: 'groups',

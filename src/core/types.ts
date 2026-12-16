@@ -18,6 +18,7 @@ import type { RecentControl } from './effectSearch';
 
 import type { ChordView } from './chords';
 import type { MixFormat, MixLoudness, StemSound } from './mixdown';
+import type { AlbumMastering } from './albumMaster';
 import type { SynthVoice } from './synth';
 import type { DeskWidths, PanelSize } from './layout';
 import type { WahDirection } from './autoWah';
@@ -557,6 +558,21 @@ export interface RhymeOverride {
   with: string | null;
 }
 
+/** How finished one line of the lyrics is, from a stand-in to settled (src/core/sureness.ts). */
+export type SurenessLevel = 'placeholder' | 'unsure' | 'mostly' | 'done';
+
+/**
+ * How sure the writer is of one line (src/core/sureness.ts). `line` is the line's words with the chords
+ * taken out and trimmed, which is how the mark finds its line (so it stops applying when the line is
+ * reworded, and survives a transpose); it is also the id, so two devices marking the same line meet in
+ * one entry. A line with no entry is not marked.
+ */
+export interface LineSureness {
+  id: string;
+  line: string;
+  level: SurenessLevel;
+}
+
 /**
  * How well one line is known, from Learn's line by line (src/core/memorize.ts). `id` is what was
  * tested and the line (`recallId`); `streak` is how many times running it was got right (0 after a
@@ -649,6 +665,8 @@ export interface Song {
   alternates?: LineAlternates[];
   /** Rhyme letters corrected by hand (src/core/rhymeOverrides.ts). Absent is none. */
   rhymeOverrides?: RhymeOverride[];
+  /** How sure the writer is of each marked line (src/core/sureness.ts). Absent is none. */
+  sureness?: LineSureness[];
   /** The font this song's lyrics are in, picked in Song details (src/core/appearance.ts). Absent follows the lyrics font in Settings. */
   lyricsFont?: FontId;
   /** Seconds of the song a note's loop in the Notes editor plays on each side of the note (src/core/notes.ts `NOTE_LOOP_SIDES`). Absent is just the note. */
@@ -767,6 +785,8 @@ export interface Album {
   releaseDate: string | null;
   /** The cover art's file name, beside the album's own file in `Albums`; null when there's none. */
   cover: string | null;
+  /** How the album is shared: one loudness, trims, what goes between songs (src/core/albumMaster.ts). Absent until set. */
+  mastering?: AlbumMastering;
   createdAt: string;
   updatedAt: string;
 }
