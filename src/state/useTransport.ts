@@ -33,7 +33,6 @@ import type { Section, Settings, Song, Take } from '../core/types';
 import { duckLevels, useDuckLevels } from './levels';
 import { carryOn, takeBack } from './carried';
 import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
-import { callers, trace } from './stopTrace';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, songSource, updateNowPlaying, type PlaybackControls } from './nowPlaying';
 import { applyMaster } from './matchLoudness';
 import { keepInScraps, loadClips, seekOne, seekSong, setClipGains, setSpeedFor, soundOf as engineSound, startOne, startSong, swapMadeTakes, type OneRecording } from './playback';
@@ -163,8 +162,8 @@ export interface Transport {
   playTake(take: Take, from?: number): Promise<void>;
   /** Plays a recorded scrap from the rummage bin (src/core/scraps.ts). */
   playScrap(scrap: Scrap): Promise<void>;
-  /** Plays the song's tempo on the metronome alone, for practicing, until stopped (or ten minutes). */
-  playClick(): Promise<void>;
+  /** Plays the metronome alone, for practicing, until stopped (or ten minutes): at `bpm` when given (a tempo not yet in the song), else the song's tempo. */
+  playClick(bpm?: number): Promise<void>;
   recordTake(): Promise<void>;
   /** Records a layer from the playhead, or pass after pass over `loop`. */
   recordLayer(trackId: string | null, loop?: Section | null): Promise<void>;
@@ -505,7 +504,6 @@ export function useTransport(args: {
   /** Stops the engine and saves a recording in progress. What ends by itself (the end of the song, a punch) stops through here. */
   const halt = useCallback((): Promise<void> => {
     if (!engine) return Promise.resolve();
-    trace(`halt ${playing.current?.kind ?? '-'}${playing.current?.kind === 'song' && playing.current.loop ? ' loop' : ''} < ${callers()}`);
     if (stopOp.current) return stopOp.current;
     const op = (async () => {
       try {
@@ -725,10 +723,10 @@ export function useTransport(args: {
     [playOne],
   );
 
-  const playClick = useCallback(() => begin(async (gone) => {
+  const playClick = useCallback((tempo?: number) => begin(async (gone) => {
     const { song: s, settings: set } = latest.current;
     if (!engine || !s) return setMessage(NO_ENGINE);
-    const bpm = s.bpm;
+    const bpm = tempo ?? s.bpm;
     if (!bpm) return setMessage('Add a tempo to play the click.');
     try {
       await halt();
@@ -1038,7 +1036,6 @@ export function useTransport(args: {
       // it: Scraps can be recording over a song screen that's stopped, and that screen's stop() would
       // take the scrap's recording and, with nowhere to put it, drop it.
       if (latest.current.mode === 'stopped') return;
-      trace(`onStopped ${String(e.reason)}`);
       // Read before stopping: it says whether there was a recording to save.
       const recording = latest.current.mode === 'recording';
       // The song or a take moved to a speaker that was picked or plugged in goes on there, from where
@@ -1115,7 +1112,6 @@ export function useTransport(args: {
   useEffect(
     () =>
       onEngineTaken(owner, () => {
-        trace('engine taken by another screen');
         paused.current = null;
         clearNowPlaying(owner);
         void api.current.stop();
