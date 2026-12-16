@@ -27,6 +27,7 @@ import { DeskDivider } from '../song/DeskDivider';
 import { rangeLoop, type LoopRange } from '../../core/loopRange';
 import type { MenuItem } from '../MoreMenu';
 import { LayerTransport } from '../song/LayerTransport';
+import { ChordDragProvider, ChordDrawer } from '../song/ChordDrag';
 import { LyricsPane } from '../song/LyricsPane';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
 import { TunerPanel } from '../song/Tuner';
@@ -290,6 +291,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const detailsSheet = <SongDetailsSheet open={details.open} at={details.at} onClose={() => setDetails((d) => ({ ...d, open: false }))} song={song} change={change} transport={transport} />;
 
   const lyrics = (
+    <ChordDragProvider change={change}>
     <ScrollView
       ref={lyricsScroll}
       contentInsetAdjustmentBehavior="automatic"
@@ -309,6 +311,8 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
         />
       </View>
     </ScrollView>
+    <ChordDrawer song={song} />
+    </ChordDragProvider>
   );
 
   const recordingSide = (which: 'takes' | 'layers') =>

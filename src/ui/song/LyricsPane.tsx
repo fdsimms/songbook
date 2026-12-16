@@ -287,6 +287,7 @@ export function LyricsPane({
             <SurenessSummary song={song} />
             {notSureOnly && notSure.size === 0 ? <Body soft>No lines are marked placeholder or unsure.</Body> : null}
             <ChordSheet
+              droppable
               lyrics={song.lyrics}
               syllables={settings.syllables}
               stresses={settings.stresses}

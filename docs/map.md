@@ -99,6 +99,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - a take written down as lyrics (transcript.ts) and where a lyric line was sung (sungLine.ts)
 - dates as the screens show them (dates.ts)
 - chords, capo shapes and numbers (chords.ts)
+- a chord dropped onto a word of a line (chordDrop.ts)
 - a guitar's tuning (tuning.ts) and a chord's fingering in it (chordShapes.ts)
 - other versions of a line (alternates.ts)
 - learning by heart (memorize.ts)
@@ -203,6 +204,7 @@ Pure TypeScript, tested.
   - FocusWriting (full-screen lyrics) with SlashBar, its slash command list and their results
   - ScrapsPanel
   - ChordSheet
+  - ChordDrag (the chord strip under the lyrics and the dragging of a chord onto a word)
   - LineVersions
   - Sureness (a line's dot for how sure its writer is of it, the card that picks it, and the progress bar over the lyrics)
   - Learn
