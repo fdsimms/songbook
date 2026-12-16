@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { duckChoices, duckDips, duckFiles } from '../../src/core/duck';
-import { addGroup, canGroupTracks, canJoinGroup, groupLatency, groupTracks, groupOf, layerRows, membersOf, nextGroupName, setGroup } from '../../src/core/groups';
+import { addGroup, parseClosedGroups, shownLayerRows, canGroupTracks, canJoinGroup, groupLatency, groupTracks, groupOf, layerRows, membersOf, nextGroupName, setGroup } from '../../src/core/groups';
 import { addMerge, mergePlan, stemsPlan } from '../../src/core/mixdown';
 import { saveMixVersion, switchMixVersion } from '../../src/core/mixVersions';
 import { newSong, parseSong, removeTrack, serializeSong, summarize } from '../../src/core/song';
@@ -268,5 +268,26 @@ describe('grouping several tracks at once', () => {
   it('is offered from two tracks that can be in a group', () => {
     expect(canGroupTracks([t('a'), t('ref', { reference: true }), t('g', { isGroup: true })])).toBe(false);
     expect(canGroupTracks([t('a'), t('b')])).toBe(true);
+  });
+});
+
+describe('closing a group on Layers', () => {
+  const t = (id: string, extra: Partial<Track> = {}): Track => ({ id, name: id, volume: 1, pan: 0, muted: false, solo: false, clips: [], ...extra });
+  const tracks = [t('gtr'), t('g', { isGroup: true }), t('v1', { group: 'g' }), t('v2', { group: 'g' })];
+  const ids = (closed: string[], keep: string[]) => shownLayerRows(tracks, closed, keep).map((x) => x.id);
+
+  it('shows every row while the group is open', () => {
+    expect(ids([], [])).toEqual(['gtr', 'g', 'v1', 'v2']);
+  });
+  it('hides its tracks and keeps its own row while closed', () => {
+    expect(ids(['g'], [])).toEqual(['gtr', 'g']);
+  });
+  it('shows it open while one of its tracks is selected or recorded on', () => {
+    expect(ids(['g'], ['v2'])).toEqual(['gtr', 'g', 'v1', 'v2']);
+    expect(ids(['g'], ['gtr', 'g'])).toEqual(['gtr', 'g']);
+  });
+  it('reads only ids from a saved file', () => {
+    expect(parseClosedGroups(['g', 3, null])).toEqual(['g']);
+    expect(parseClosedGroups(undefined)).toEqual([]);
   });
 });

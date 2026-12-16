@@ -49,9 +49,9 @@ import { MoreMenu } from '../MoreMenu';
 import { NotesLaneHeader, NotesLaneRow, showsNotes } from './NotesLane';
 import { TabLaneHeader, TabLaneRow, showsTab } from './TabLane';
 import { DuckLane } from './Duck';
-import { GroupLane } from './Groups';
+import { FolderLines, FolderToggle, GroupLane } from './Groups';
 import { useGroupTracks } from './GroupTracksSheet';
-import { groupOf, layerRows } from '../../core/groups';
+import { groupOf, membersOf, shownLayerRows } from '../../core/groups';
 import { TightenClip } from './Tighten';
 import { ClipMakes } from './ClipMakes';
 import { ClipStrip, deleteClip, duplicateOpenClip, splitClipAt } from './ClipStrip';
@@ -598,9 +598,30 @@ export function LayersPane({
   // A group's own color is the soft ink, so it never looks like one of its tracks.
   const colorOf = (track: Track | null, index: number) => (track?.isGroup ? c.inkSoft : trackColors[index % trackColors.length]);
   const lanes = [
-    ...layerRows(song.tracks).map((t) => ({ track: t as Track | null, index: song.tracks.indexOf(t), member: !!groupOf(song.tracks, t) })),
-    { track: null, index: song.tracks.length, member: false },
+    ...shownLayerRows(song.tracks, settings.closedTrackGroups, [selectedTrack?.id, clipTrack?.id, effectTrack?.id, armed, recording ? transport.recordingTrack : null]).map((t) => {
+      const group = groupOf(song.tracks, t);
+      return { track: t as Track | null, index: song.tracks.indexOf(t), member: group ? { last: membersOf(song.tracks, group.id).at(-1)?.id === t.id } : null };
+    }),
+    { track: null, index: song.tracks.length, member: null },
   ];
+  // A group's row as a folder: how many tracks are in it, whether their rows show, and the arrow's tap.
+  function folderOf(group: Track) {
+    const members = membersOf(song.tracks, group.id).map((t) => t.id);
+    const open = members.length === 0 || lanes.some((l) => l.track && members.includes(l.track.id));
+    return {
+      count: members.length,
+      open,
+      toggle: () => {
+        const others = settings.closedTrackGroups.filter((id) => id !== group.id);
+        if (!open) return void updateSettings({ closedTrackGroups: others });
+        // Closing lets go of what would hold it open: a selection or armed Record on one of its tracks.
+        const inside = (id: string | null | undefined) => !!id && members.includes(id);
+        if (inside(selectedTrack?.id) || inside(clipTrack?.id) || inside(effectTrack?.id)) setSelection(null);
+        if (inside(armed)) setArmed('new');
+        void updateSettings({ closedTrackGroups: [...others, group.id] });
+      },
+    };
+  }
 
   // The Keys track played on the keyboard along the bottom (PlayKeys.tsx), in place of its panel except in a roomy window's inspector.
   const keysTrack = showTrack?.notes && keysOpen === showTrack.id ? showTrack : null;
@@ -929,6 +950,7 @@ export function LayersPane({
                 <TrackHeader
                   track={track}
                   member={member}
+                  folder={track.isGroup ? folderOf(track) : null}
                   narrow={narrow}
                   lanes={lanesOf(song, track).length}
                   lanesOpen={lanesOpen === track.id}
@@ -1171,6 +1193,7 @@ export function LayersPane({
 function TrackHeader({
   track,
   member,
+  folder,
   narrow,
   color,
   selected,
@@ -1187,8 +1210,10 @@ function TrackHeader({
   onLanes,
 }: {
   track: Track;
-  /** In a group, so set in under the group's row. */
-  member: boolean;
+  /** In a group, so set in under the group's row with lines tying it there; `last` of its group. */
+  member: { last: boolean } | null;
+  /** On a group's row: how many tracks are in it, and the arrow that hides or shows them. */
+  folder: { count: number; open: boolean; toggle: () => void } | null;
   /** Narrow mode: the name, mute, solo and record only. Volume and pan are in the track's panel. */
   narrow: boolean;
   color: string;
@@ -1212,18 +1237,22 @@ function TrackHeader({
   if (narrow) {
     return (
       <Pressable accessible={false} onPress={onSelect} style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
+        {member ? <FolderLines last={member.last} narrow /> : null}
         <View style={{ width: 4, backgroundColor: color }} />
-        <View style={{ flex: 1, paddingLeft: member ? space.sm : 6, paddingRight: 2, justifyContent: 'center', gap: 6 }}>
+        <View style={{ flex: 1, paddingLeft: member ? 1 : 6, paddingRight: member ? 0 : 2, justifyContent: 'center', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          {folder && folder.count > 0 ? <FolderToggle name={track.name} open={folder.open} onPress={folder.toggle} /> : null}
           <Pressable
             onPress={onSelect}
             accessibilityRole="button"
             accessibilityLabel={`${track.name}${track.isGroup ? ', group' : ''}, ${track.isGroup ? 'group' : 'track'} settings`}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}
           >
             <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.tiny, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
               {track.name}
             </Text>
           </Pressable>
+          </View>
           <View style={{ flexDirection: 'row' }}>
             <LaneToggle
               letter="M"
@@ -1262,11 +1291,13 @@ function TrackHeader({
   }
   // A tap anywhere on the header that isn't a control selects the track, the same as its name.
   return (
-    <Pressable accessible={false} onPress={onSelect} style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
+    <Pressable accessible={false} onPress={onSelect} style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected || track.isGroup ? c.fill : undefined }}>
+      {member ? <FolderLines last={member.last} narrow={false} /> : null}
       {/* The track's color, the same as its clips'. */}
       <View style={{ width: 4, backgroundColor: color }} />
-      <View style={{ flex: 1, paddingLeft: member ? space.lg : space.sm, paddingRight: space.xs, justifyContent: 'center', gap: 4 }}>
+      <View style={{ flex: 1, paddingLeft: space.sm, paddingRight: space.xs, justifyContent: 'center', gap: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        {folder && folder.count > 0 ? <FolderToggle name={track.name} open={folder.open} onPress={folder.toggle} /> : null}
         <Pressable
           onPress={onSelect}
           accessibilityRole="button"
@@ -1310,6 +1341,7 @@ function TrackHeader({
             onBackground={c.accentSoft}
             onPress={onSolo}
           />
+          {folder ? <Text numberOfLines={1} style={{ flexShrink: 1, marginLeft: 2, color: c.inkSoft, fontSize: size.tiny }}>{folder.count === 1 ? '1 track' : `${folder.count} tracks`}</Text> : null}
           {/* Nothing is recorded onto a reference: Share mix leaves it out, and a recording there would go with it. Nor onto
               Drums or a note track, whose clip is made again from the beats or notes, nor a group, which plays only its tracks. */}
           {track.reference || track.drums || track.notes || track.isGroup ? null : (

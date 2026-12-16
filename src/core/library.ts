@@ -23,6 +23,7 @@ import { RECENT_LIMIT } from './spotlight';
 import { parsePanels } from './floatingPanel';
 import { parseRecentControls } from './effectSearch';
 import { parseTakeGroups } from './takeGroups';
+import { parseClosedGroups } from './groups';
 import { parsePanelSize } from './layout';
 import { TRACK_PANEL_SECTIONS } from './trackPanel';
 import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types';
@@ -143,6 +144,7 @@ export const DEFAULT_SETTINGS: Settings = {
   recentSearches: [],
   recentControls: [],
   takeGroups: {},
+  closedTrackGroups: [],
   panels: {},
 };
 
@@ -200,6 +202,7 @@ export function parseSettings(text: string | null): Settings {
       shakeToUndo: typeof raw.shakeToUndo === 'boolean' ? raw.shakeToUndo : DEFAULT_SETTINGS.shakeToUndo,
       walkthroughSeen: typeof raw.walkthroughSeen === 'boolean' ? raw.walkthroughSeen : DEFAULT_SETTINGS.walkthroughSeen,
       takeGroups: parseTakeGroups(raw.takeGroups),
+      closedTrackGroups: parseClosedGroups(raw.closedTrackGroups),
       panels: parsePanels(raw.panels),
       recentSearches: Array.isArray(raw.recentSearches) ? raw.recentSearches.filter((r): r is string => typeof r === 'string' && r.trim() !== '').slice(0, RECENT_LIMIT) : DEFAULT_SETTINGS.recentSearches,
       recentControls: parseRecentControls(raw.recentControls),

@@ -74,29 +74,64 @@ export function GroupTracks({ song, group, change }: { song: Song; group: Track;
   );
 }
 
-/** A group's lane: an outline wherever one of its tracks has a clip, since it has none of its own. */
+/** A group's lane: a bar for each of its tracks, in that track's color, wherever it has a clip. */
 export function GroupLane({ song, group, pps, height }: { song: Song; group: Track; pps: number; height: number }) {
   const c = useColors();
-  const clips = membersOf(song.tracks, group.id).flatMap((t) => t.clips);
+  const members = membersOf(song.tracks, group.id);
+  const top = height * 0.18;
+  const step = (height * 0.64) / Math.max(1, members.length);
+  const bar = Math.min(6, step * 0.6);
   return (
     <>
-      {clips.map((clip) => (
-        <View
-          key={clip.id}
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            left: clip.start * pps,
-            width: Math.max(2, clip.length * pps),
-            top: height * 0.35,
-            height: height * 0.3,
-            borderRadius: 4,
-            borderWidth: 1.5,
-            borderStyle: 'dashed',
-            borderColor: c.inkFaint,
-          }}
-        />
-      ))}
+      {members.flatMap((t, i) =>
+        t.clips.map((clip) => (
+          <View
+            key={clip.id}
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              left: clip.start * pps,
+              width: Math.max(2, clip.length * pps),
+              top: top + i * step + (step - bar) / 2,
+              height: bar,
+              borderRadius: bar / 2,
+              backgroundColor: trackColors[song.tracks.indexOf(t) % trackColors.length],
+              opacity: t.muted ? 0.25 : 0.75,
+            }}
+          />
+        )),
+      )}
     </>
+  );
+}
+
+/** What a member's row is set in by, and the lines there tying it to its group's row. `last` stops the line at this row. */
+export function FolderLines({ last, narrow }: { last: boolean; narrow: boolean }) {
+  const c = useColors();
+  // On a phone there's only room beside mute, solo and record for a sliver.
+  const width = narrow ? 6 : 20;
+  const x = narrow ? 1 : 8;
+  return (
+    <View pointerEvents="none" style={{ width }}>
+      <View style={{ position: 'absolute', left: x, top: 0, height: last ? '42%' : '100%', borderLeftWidth: 2, borderColor: c.inkFaint }} />
+      <View style={{ position: 'absolute', left: x, top: '42%', width: width - x - 1, height: 9, borderLeftWidth: 2, borderBottomWidth: 2, borderBottomLeftRadius: 7, borderColor: c.inkFaint, marginTop: -7 }} />
+    </View>
+  );
+}
+
+/** The arrow on a group's row that puts its tracks' rows away and brings them back. */
+export function FolderToggle({ name, open, onPress }: { name: string; open: boolean; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      accessibilityLabel={open ? `Hide the tracks in ${name}` : `Show the tracks in ${name}`}
+      hitSlop={{ top: 14, bottom: 14, left: 10, right: 6 }}
+      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+    >
+      <Icon name={open ? 'chevron.down' : 'chevron.right'} size={12} color={c.inkSoft} fallback={open ? '▾' : '▸'} />
+    </Pressable>
   );
 }

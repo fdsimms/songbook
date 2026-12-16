@@ -141,3 +141,21 @@ export function groupTracks(song: Song, trackIds: readonly string[], name: strin
   const added = touched({ ...song, tracks: [...song.tracks, group] }, now);
   return trackIds.reduce((s, id) => setGroup(s, id, group.id, now), added);
 }
+
+/**
+ * The rows Layers shows with these groups closed (`Settings.closedTrackGroups`): a closed group's row
+ * without its tracks' rows. A group holding one of `keep` (the selected track, the one recording goes
+ * on) shows open, so what's being worked on is never hidden.
+ */
+export function shownLayerRows(tracks: readonly Track[], closed: readonly string[], keep: readonly (string | null | undefined)[]): Track[] {
+  const open = new Set(tracks.filter((t) => keep.includes(t.id)).map((t) => groupOf(tracks, t)?.id));
+  return layerRows(tracks).filter((t) => {
+    const group = groupOf(tracks, t);
+    return !group || !closed.includes(group.id) || open.has(group.id);
+  });
+}
+
+/** `Settings.closedTrackGroups` read from a saved file. */
+export function parseClosedGroups(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : [];
+}
