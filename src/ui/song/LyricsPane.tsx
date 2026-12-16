@@ -207,6 +207,8 @@ export function LyricsPane({
                 placeholderTextColor={c.inkFaint}
                 accessibilityLabel="Lyrics"
                 autoCapitalize="sentences"
+                // The text is drawn by a copy over the input, so the system's inline prediction would show a line that isn't in the lyrics.
+                autoCorrect={false}
                 style={{
                   minHeight: 320,
                   color: c.ink,
