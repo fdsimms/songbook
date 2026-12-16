@@ -5,6 +5,7 @@ import { editSong } from '../../core/song';
 import { detectUnavailable, listenToTake, type Heard } from '../../state/detect';
 import { useApp } from '../../state/AppState';
 import type { Change } from '../../state/useSong';
+import type { Transport } from '../../state/useTransport';
 import { Button, Card } from '../kit';
 import { DetectTakePicker } from './DetectTakePicker';
 import { size, space, useColors, weight } from '../theme';
@@ -91,7 +92,7 @@ export function DetectKey({ detect }: { detect: Detect }) {
 }
 
 /** "Work out tempo", and what it heard, to go under the Tempo field. */
-export function DetectTempo({ detect }: { detect: Detect }) {
+export function DetectTempo({ detect, transport }: { detect: Detect; transport: Pick<Transport, 'clicking' | 'mode' | 'stop' | 'playClick'> }) {
   const { heard, song, use } = detect;
   return (
     <DetectRow detect={detect} what="tempo" title="Work out tempo" label="Work out the tempo from">
@@ -103,9 +104,28 @@ export function DetectTempo({ detect }: { detect: Detect }) {
           used={guessed(h.tempo) && song.bpm === h.tempo.bpm}
           onUse={() => heard && heard.ok && guessed(heard.tempo) && use({ bpm: heard.tempo.bpm })}
           takeName={h.take.name}
+          extra={
+            guessed(h.tempo) ? (
+              <ClickButton bpm={h.tempo.bpm} transport={transport} />
+            ) : null
+          }
         />
       )}
     </DetectRow>
+  );
+}
+
+/** Plays the heard tempo on the metronome before it's used, so it can be checked by ear. */
+function ClickButton({ bpm, transport }: { bpm: number; transport: Pick<Transport, 'clicking' | 'mode' | 'stop' | 'playClick'> }) {
+  return (
+    <Button
+      title={transport.clicking ? 'Stop click' : 'Play click'}
+      icon={transport.clicking ? 'stop.fill' : 'metronome'}
+      small
+      accessibilityLabel={transport.clicking ? 'Stop the click' : `Play a click at ${bpm} BPM to check it by ear`}
+      disabled={!transport.clicking && transport.mode === 'recording'}
+      onPress={() => void (transport.clicking ? transport.stop() : transport.playClick(bpm))}
+    />
   );
 }
 
@@ -130,7 +150,7 @@ function DetectRow({ detect, what, title, label, children }: { detect: Detect; w
   );
 }
 
-function Result({ what, guess, reason, used, onUse, takeName }: { what: string; guess: { value: string; lines: string[] } | null; reason: string; used: boolean; onUse: () => void; takeName: string }) {
+function Result({ what, guess, reason, used, onUse, takeName, extra }: { what: string; guess: { value: string; lines: string[] } | null; reason: string; used: boolean; onUse: () => void; takeName: string; extra?: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ gap: space.xs }}>
@@ -152,6 +172,7 @@ function Result({ what, guess, reason, used, onUse, takeName }: { what: string; 
         </View>
         {guess ? <Button title={used ? 'In use' : 'Use'} small kind="primary" accessibilityLabel={`Use ${guess.value} as the ${what.toLowerCase()}`} disabled={used} onPress={onUse} /> : null}
       </View>
+      {extra ? <View style={{ flexDirection: 'row' }}>{extra}</View> : null}
       {guess && !used ? <Text style={{ color: c.inkFaint, fontSize: size.small }}>Nothing changes until you tap Use.</Text> : null}
     </View>
   );

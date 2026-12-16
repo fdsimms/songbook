@@ -85,6 +85,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - synth versions and pads (synth.ts, its audio carried as base64 PCM by pcm.ts)
 - deleted takes (trash.ts)
 - picking several rows at once and painting a run (selection.ts)
+- dismissing a floating card by swiping it away (swipeDismiss.ts)
 - undo (history.ts)
 - comparing takes (compare.ts)
 - clipping (levels.ts)
@@ -100,6 +101,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - which shortcut a key goes to (keys.ts)
 - "Record an idea" requests (requests.ts)
 - measuring the recording delay (delay.ts)
+- where the playhead is drawn while playing, behind the engine by the output latency (heard.ts)
 - merging two devices' saves (merge.ts)
 - the song folders (library.ts)
 - setlists (setlist.ts)
@@ -247,6 +249,7 @@ Pure TypeScript, tested.
 - Sidebar.tsx (the sections in a roomy window)
 - SongTile.tsx and LatestSongCard.tsx
 - NowPlayingBar.tsx (a song playing on from a closed screen, under every screen)
+- SwipeDismiss.tsx (swiping a floating card, the undo toast, sideways or down to dismiss it; the thresholds are src/core/swipeDismiss.ts)
 - ActivityBar.tsx (ActivityToast: background work still running, as a toast floating over the bottom of every screen)
 - RecordingGroup.tsx and SharingGroup.tsx (Settings' Recording and Sharing groups; Sharing's choices are song/ShareChoices.tsx, which the Share panel uses too)
 - AppFont.tsx (the font, light or dark and text size, applied to every Text)

@@ -72,6 +72,15 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
   }, [song.bpm]);
   const edit = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
   const detect = useDetect(song, change, transport.mode === 'recording');
+  // The click is the sheet's own: closing the sheet (Done or swiping it down) stops it, since nothing outside shows it's running.
+  const latestTransport = useRef(transport);
+  latestTransport.current = transport;
+  useEffect(
+    () => () => {
+      if (latestTransport.current.clicking) void latestTransport.current.stop();
+    },
+    [],
+  );
   // When each Tap tempo tap landed, in seconds; `tapTempo` works the tempo out from the latest.
   const taps = useRef<number[]>([]);
   function tapAlong() {
@@ -143,7 +152,7 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
         ) : !song.bpm ? (
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text>
         ) : null}
-        <DetectTempo detect={detect} />
+        <DetectTempo detect={detect} transport={transport} />
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', alignItems: 'center' }}>
           <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
           <Button

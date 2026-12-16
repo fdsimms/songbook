@@ -41,7 +41,7 @@ import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { DraggableNote } from './DraggableNote';
 import { StepLevel } from './EffectParts';
-import { NOTE_LOOP_ID, NoteLoopControls, useNoteLoop } from './NoteLoop';
+import { NoteLoopControls, useNoteLoop, useNoteLoopId } from './NoteLoop';
 import type { PluginPlayback } from './Plugins';
 import { useSongUndo } from './SongUndo';
 
@@ -144,9 +144,10 @@ export function NotesEditor({
   const heardAt = picked && take ? songTimeOf(track, take.id, placed[pickedIndex].start, placed[pickedIndex].end) : null;
   const side = noteLoopSide(song);
   const [alone, setAlone] = useState(true);
+  const loopId = useNoteLoopId();
   const wanted: Section | null =
-    picked && heardAt !== null ? { id: NOTE_LOOP_ID, name: `a note on ${track.name}`, ...noteLoop(heardAt, heardAt + placed[pickedIndex].end - placed[pickedIndex].start, side) } : null;
-  const loop = useNoteLoop({ open, playback, wanted, alone: alone ? track.id : null, tuning: !!status?.making });
+    picked && heardAt !== null ? { id: loopId, name: `a note on ${track.name}`, ...noteLoop(heardAt, heardAt + placed[pickedIndex].end - placed[pickedIndex].start, side) } : null;
+  const loop = useNoteLoop({ id: loopId, open, playback, wanted, alone: alone ? track.id : null, tuning: !!status?.making });
   // The loop's stretch and the playhead, in the take's time, for the notes drawn over it.
   const toTake = heardAt !== null && picked ? placed[pickedIndex].start - heardAt : null;
   const band = loop.looping && wanted && toTake !== null ? { start: wanted.start + toTake, end: wanted.end + toTake } : null;

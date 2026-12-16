@@ -415,7 +415,8 @@ function alternatesOf(v: unknown): Pick<Song, 'alternates'> {
   const alternates = arr(v)
     .map((x) => {
       const a = obj(x);
-      return { id: str(a.id), line: str(a.line).trim(), options: arr(a.options).filter((o): o is string => typeof o === 'string' && !!o.trim()) };
+      const at = typeof a.at === 'number' && Number.isInteger(a.at) && a.at > 0 ? { at: a.at } : {};
+      return { id: str(a.id), line: str(a.line).trim(), options: arr(a.options).filter((o): o is string => typeof o === 'string' && !!o.trim()), ...at };
     })
     .filter((a) => a.id && a.line && a.options.length > 0);
   return alternates.length > 0 ? { alternates } : {};

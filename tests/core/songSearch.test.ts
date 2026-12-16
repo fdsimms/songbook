@@ -57,6 +57,13 @@ describe('songParts', () => {
     expect(songParts('reverb', porchLight(), null)[0].target).toEqual({ tab: 'layers', open: { kind: 'songReverb' } });
   });
 
+  it('names the font control for what the song has', () => {
+    expect(songParts('font', porchLight(), null)[0].title).toBe('Lyrics font');
+    const instrumental = { ...porchLight(), instrumental: true as const };
+    expect(songParts('font', instrumental, null)[0].title).toBe('Chart font');
+    expect(songParts('lyrics font', instrumental, null)[0].id).toBe('panel:lyricsFont');
+  });
+
   it('waits for two letters', () => {
     expect(ids('c')).toEqual([]);
   });

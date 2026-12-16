@@ -11,7 +11,7 @@ import { radius, size, space, useColors, weight } from '../theme';
  * one chosen in Settings (the default). A song's own pick covers its lyrics, chord sheet and
  * performance view (`SongLyricsFont`, src/ui/AppFont.tsx).
  */
-export function LyricsFontPicker({ value, onChange }: { value: FontId | undefined; onChange: (font: FontId | undefined) => void }) {
+export function LyricsFontPicker({ value, onChange, title }: { value: FontId | undefined; title: string; onChange: (font: FontId | undefined) => void }) {
   const c = useColors();
   const { settings } = useApp();
   const appFont = useAppFont();
@@ -24,10 +24,10 @@ export function LyricsFontPicker({ value, onChange }: { value: FontId | undefine
   ];
   return (
     <View style={{ gap: space.xs }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Lyrics font</Text>
+      <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{title}</Text>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Lyrics font: ${current}. ${open ? 'Hides' : 'Shows'} the fonts.`}
+        accessibilityLabel={`${title}: ${current}. ${open ? 'Hides' : 'Shows'} the fonts.`}
         onPress={() => {
           tap();
           setOpen(!open);
