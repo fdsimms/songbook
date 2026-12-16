@@ -11,6 +11,7 @@ import UIKit
 /// React Native's touch handling and its `cursor: 'pointer'` hover effect.
 public class HoverModule: Module {
   private var watchers: [Int: HoverWatcher] = [:]
+  private var cursors: [Int: ResizeCursor] = [:]
 
   public func definition() -> ModuleDefinition {
     Name("Hover")
@@ -42,11 +43,28 @@ public class HoverModule: Module {
         self.watchers.removeValue(forKey: tag)?.remove()
       }
     }
+
+    // The left and right arrows around a beam: the pointer iPadOS and the Mac show over a draggable edge.
+    Function("resizeCursor") { (tag: Int) in
+      DispatchQueue.main.async {
+        guard self.cursors[tag] == nil,
+              let view = self.appContext?.findView(withTag: tag, ofType: UIView.self) else { return }
+        self.cursors[tag] = ResizeCursor(view: view)
+      }
+    }
+
+    Function("removeResizeCursor") { (tag: Int) in
+      DispatchQueue.main.async {
+        self.cursors.removeValue(forKey: tag)?.remove()
+      }
+    }
   }
 
   private func removeAll() {
     watchers.values.forEach { $0.remove() }
     watchers.removeAll()
+    cursors.values.forEach { $0.remove() }
+    cursors.removeAll()
   }
 }
 
@@ -77,5 +95,32 @@ private final class HoverWatcher: NSObject {
   func remove() {
     if let recognizer { view?.removeGestureRecognizer(recognizer) }
     recognizer = nil
+  }
+}
+
+/// A resize pointer over one view: a vertical beam with an arrow either side (UIPointerStyle's accessories).
+/// Open risk, not compiled or run where this was written: the beam's `length` and `constrainedAxes` give the
+/// look Apple's split views have, which is read from the docs, not seen.
+private final class ResizeCursor: NSObject, UIPointerInteractionDelegate {
+  weak var view: UIView?
+  private var interaction: UIPointerInteraction?
+
+  init(view: UIView) {
+    super.init()
+    self.view = view
+    let interaction = UIPointerInteraction(delegate: self)
+    view.addInteraction(interaction)
+    self.interaction = interaction
+  }
+
+  func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
+    let style = UIPointerStyle(shape: .verticalBeam(length: 20), constrainedAxes: .vertical)
+    style.accessories = [.arrow(.left), .arrow(.right)]
+    return style
+  }
+
+  func remove() {
+    if let interaction { view?.removeInteraction(interaction) }
+    interaction = nil
   }
 }
