@@ -35,7 +35,7 @@ function ActivityFile() {
 /**
  * The screens, in a native stack: the song list, a song, the rummage bin, settings, albums and
  * setlists, an album, a setlist, the performance view and ear training. Each draws its own top (src/ui/ScreenHeader.tsx), so the stack's
- * bar is hidden, except over Add to a song, which opens as a sheet. A song still playing from a closed
+ * bar is hidden, except over Add to a song and Merge into a song, which open as sheets. A song still playing from a closed
  * screen shows in a bar under them (src/ui/NowPlayingBar.tsx). Search opens over any of them as a sheet
  * (src/ui/Spotlight.tsx), from a screen's search button or Command-K.
  */
@@ -85,6 +85,7 @@ function Screens() {
           <Stack.Screen name="delay" />
           <Stack.Screen name="deleted" />
           <Stack.Screen name="import" options={{ title: 'Add to a song', presentation: 'modal', headerShown: true, animation: 'default' }} />
+          <Stack.Screen name="merge" options={{ title: 'Merge into a song', presentation: 'modal', headerShown: true, animation: 'default' }} />
           <Stack.Screen name="setlists" />
           <Stack.Screen name="album/[id]" />
           <Stack.Screen name="mastering/[id]" />

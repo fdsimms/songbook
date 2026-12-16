@@ -22,6 +22,7 @@ export function useSongCommands({
   openTuner,
   perform,
   print,
+  merge,
   playFrom,
   open,
 }: {
@@ -37,6 +38,8 @@ export function useSongCommands({
   openTuner: () => void;
   perform: () => void;
   print: () => void;
+  /** Opens Merge into a song, which asks before merging. */
+  merge: () => void;
   /** Plays the song from this time, letting go of any section looping. */
   playFrom: (at: number) => void;
   /** Goes to a part of the song: a tab, and what opens on it. */
@@ -59,6 +62,7 @@ export function useSongCommands({
       { id: 'song-perform', title: 'Perform', keywords: ['stage', 'live', 'gig', 'teleprompter', 'full screen'], run: perform },
       // The web preview's print would print the page itself.
       ...(Platform.OS === 'web' ? [] : [{ id: 'song-print', title: 'Print or save as PDF', keywords: ['pdf', 'chord sheet', 'paper'], run: print }]),
+      { id: 'song-merge', title: 'Merge into another song', subtitle: 'Adds its lyrics, takes and tracks to another song', keywords: ['merge', 'combine', 'join', 'move'], run: merge },
       ...sections,
     ],
     {
