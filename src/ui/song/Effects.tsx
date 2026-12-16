@@ -26,6 +26,7 @@ import {
   sweepLabel,
   withReverbKind,
 } from '../../core/effects';
+import { bitsLabel, rateLabel } from '../../core/bitcrusher';
 import { DE_ESS_AT, DE_ESS_HINT } from '../../core/deess';
 import { WIDTH_MOST, widthName } from '../../core/width';
 import { lineIsOn } from '../../core/lines';
@@ -131,6 +132,14 @@ export function TrackEffect({
       return (
         <Effect title="Saturation" help="saturation" on={e.saturation.on} onToggle={(on) => set('saturation', { on })}>
           <Level typed={typedPercent} label="Amount" value={e.saturation.amount} shown={shownOr('saturation', percent)} resetTo={DEFAULT_EFFECTS.saturation.amount} disabled={follows('saturation')} onDone={(amount) => set('saturation', { amount })} />
+        </Effect>
+      );
+    case 'bitcrusher':
+      return (
+        <Effect title="Bitcrusher" help="bitcrusher" on={e.bitcrusher.on} onToggle={(on) => set('bitcrusher', { on })}>
+          <Level label="Crush" value={e.bitcrusher.crush} shown={bitsLabel} resetTo={DEFAULT_EFFECTS.bitcrusher.crush} onDone={(crush) => set('bitcrusher', { crush })} />
+          <Level label="Sample rate" value={e.bitcrusher.rate} shown={rateLabel} resetTo={DEFAULT_EFFECTS.bitcrusher.rate} onDone={(rate) => set('bitcrusher', { rate })} />
+          <Level typed={typedPercent} label="Amount" value={e.bitcrusher.amount} shown={percent} resetTo={DEFAULT_EFFECTS.bitcrusher.amount} onDone={(amount) => set('bitcrusher', { amount })} />
         </Effect>
       );
     case 'distortion':

@@ -103,6 +103,11 @@ struct MixRecord: Record {
   /// Saturation (src/core/saturation.ts `nativeSaturation`, run by Saturation.swift): its drive in dB.
   @Field var saturationOn: Bool = false
   @Field var saturationDrive: Double = 3.6
+  /// Bitcrusher (src/core/bitcrusher.ts `nativeBitcrusher`, run by Bitcrusher.swift): the bits kept, how many samples each reading is held for, and the mix from 0 to 1.
+  @Field var bitcrusherOn: Bool = false
+  @Field var bitcrusherBits: Double = 10
+  @Field var bitcrusherHold: Double = 5
+  @Field var bitcrusherMix: Double = 0.6
   @Field var filterOn: Bool = false
   @Field var filterFrequency: Double = 1300
   @Field var filterBandwidth: Double = 1
@@ -450,6 +455,8 @@ final class TrackChain {
   let width = WidthUnit.make()
   /// Rounds off the loudest moments and adds warmth (Saturation.swift).
   let saturation = SaturationUnit.make()
+  /// Fewer bits and a lower sample rate for a grainy sound (Bitcrusher.swift).
+  let bitcrusher = BitcrusherUnit.make()
   /// The effects that move (Modulation.swift).
   let chorus = ModulationUnit.make(.chorus)
   let doubler = ModulationUnit.make(.doubler)
@@ -510,15 +517,15 @@ final class TrackChain {
   /// Whether anything on the track changes with the timeline (`follow(at:)`).
   var moving: Bool { sweeping || hasLine || hasPanOrSendLine || hasEffectLine || keepingTime }
 
-  var nodes: [AVAudioNode] { [input, eq, gate, compressor, deEsser, saturation, distortion, chorus, doubler, tremolo, phaser, filter, echo, reverb, width, trim, output, keep, send, echoSend] }
+  var nodes: [AVAudioNode] { [input, eq, gate, compressor, deEsser, saturation, distortion, bitcrusher, chorus, doubler, tremolo, phaser, filter, echo, reverb, width, trim, output, keep, send, echoSend] }
 
   /// The effects by the names `order` uses.
   private var effects: [String: AVAudioNode] {
-    ["eq": eq, "gate": gate, "compression": compressor, "deEsser": deEsser, "saturation": saturation, "distortion": distortion, "chorus": chorus, "doubler": doubler, "tremolo": tremolo, "phaser": phaser, "filter": filter, "echo": echo, "reverb": reverb, "width": width]
+    ["eq": eq, "gate": gate, "compression": compressor, "deEsser": deEsser, "saturation": saturation, "distortion": distortion, "bitcrusher": bitcrusher, "chorus": chorus, "doubler": doubler, "tremolo": tremolo, "phaser": phaser, "filter": filter, "echo": echo, "reverb": reverb, "width": width]
   }
 
   /// The usual order of the effects, after the plugins: src/core/effectOrder.ts `EFFECT_STEPS`. Change one, change the other.
-  static let usualSteps = ["eq", "gate", "compression", "deEsser", "saturation", "distortion", "chorus", "doubler", "tremolo", "phaser", "filter", "echo", "reverb", "width"]
+  static let usualSteps = ["eq", "gate", "compression", "deEsser", "saturation", "distortion", "bitcrusher", "chorus", "doubler", "tremolo", "phaser", "filter", "echo", "reverb", "width"]
 
   /// The order the chain plays in, as `apply` last set it (empty is the usual order).
   private var order: [String] = []
@@ -767,13 +774,13 @@ final class TrackChain {
   private var active: Set<String> = []
   /// The app's own units, wired in only while on, so off they cost nothing. Apple's effects stay wired in
   /// and are bypassed instead; turning one of these on or off while playing rewires the chain (`rewire`).
-  private static let switched: Set<String> = ["deEsser", "saturation", "chorus", "doubler", "tremolo", "phaser", "width"]
+  private static let switched: Set<String> = ["deEsser", "saturation", "bitcrusher", "chorus", "doubler", "tremolo", "phaser", "width"]
   private func wiredIn(_ step: String) -> Bool { !Self.switched.contains(step) || active.contains(step) }
 
   func apply(_ m: MixRecord) {
     order = m.order
     var on: Set<String> = []
-    for (name, isOn) in [("eq", m.eqOn), ("gate", m.gateOn), ("compression", m.compOn), ("deEsser", m.deEssOn), ("saturation", m.saturationOn), ("distortion", m.distortionOn), ("chorus", m.chorusOn), ("doubler", m.doublerOn), ("tremolo", m.tremoloOn), ("phaser", m.phaserOn), ("filter", m.filterOn), ("echo", m.echoOn), ("reverb", m.reverbOn), ("width", m.widthOn)] where isOn { on.insert(name) }
+    for (name, isOn) in [("eq", m.eqOn), ("gate", m.gateOn), ("compression", m.compOn), ("deEsser", m.deEssOn), ("saturation", m.saturationOn), ("distortion", m.distortionOn), ("bitcrusher", m.bitcrusherOn), ("chorus", m.chorusOn), ("doubler", m.doublerOn), ("tremolo", m.tremoloOn), ("phaser", m.phaserOn), ("filter", m.filterOn), ("echo", m.echoOn), ("reverb", m.reverbOn), ("width", m.widthOn)] where isOn { on.insert(name) }
     active = on
     rewire()
     gain = max(0, m.gain)
@@ -841,6 +848,7 @@ final class TrackChain {
     }
     WidthUnit.set(width, on: m.widthOn, sides: m.widthSides)
     SaturationUnit.set(saturation, on: m.saturationOn, drive: m.saturationDrive)
+    BitcrusherUnit.set(bitcrusher, on: m.bitcrusherOn, bits: m.bitcrusherBits, hold: m.bitcrusherHold, mix: m.bitcrusherMix)
     ModulationUnit.set(chorus, on: m.chorusOn, amount: m.chorusAmount, period: m.chorusPeriod, option: false)
     ModulationUnit.set(doubler, on: m.doublerOn, amount: m.doublerAmount, period: 0, option: m.doublerSpread)
     ModulationUnit.set(tremolo, on: m.tremoloOn, amount: m.tremoloAmount, period: m.tremoloPeriod, option: m.tremoloChoppy)
