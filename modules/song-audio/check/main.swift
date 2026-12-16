@@ -1,7 +1,7 @@
 import AVFoundation
 import CoreMIDI
 
-// Runs the app's own Audio Units (DeEsser.swift, Width.swift, Saturation.swift, Bitcrusher.swift, TransientShaper.swift, Modulation.swift) in a
+// Runs the app's own Audio Units (DeEsser.swift, Width.swift, Saturation.swift, Bitcrusher.swift, TransientShaper.swift, AutoWah.swift, Modulation.swift) in a
 // real AVAudioEngine on a Mac and fails when one turned on, wired in and off, or wired in while the
 // engine runs, passes no sound; then renders fitted versions through Apple's time-pitch (Stretch.swift)
 // and checks them; then plays the live synth (Synth.swift) a note in each voice and fails when it's
@@ -67,6 +67,7 @@ let cases: [Case] = [
   Case(name: "width", make: { WidthUnit.make() }, set: { WidthUnit.set($0, on: $1, sides: 1.5) }),
   Case(name: "mono", make: { WidthUnit.make() }, set: { WidthUnit.set($0, on: $1, sides: 0) }),
   Case(name: "saturation", make: { SaturationUnit.make() }, set: { SaturationUnit.set($0, on: $1, drive: 3.6) }),
+  Case(name: "auto-wah", make: { AutoWahUnit.make() }, set: { AutoWahUnit.set($0, on: $1, drive: 15, q: 4, up: true, mix: 1) }),
   Case(name: "transient shaper", make: { TransientShaperUnit.make() }, set: { TransientShaperUnit.set($0, on: $1, attack: 0.5, sustain: -0.5) }),
   Case(name: "bitcrusher", make: { BitcrusherUnit.make() }, set: { BitcrusherUnit.set($0, on: $1, bits: 6, hold: 3, mix: 1) }),
   Case(name: "chorus", make: { ModulationUnit.make(.chorus) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 2, option: false) }),
@@ -102,7 +103,7 @@ func render(_ unit: AVAudioUnit, rate: Double, setUp: (AVAudioUnit) -> Void) -> 
     defer { au.removeRenderObserver(token) }
     try engine.start()
     defer {
-      let failure = (au as? DeEsserUnit)?.pulled.failure ?? (au as? WidthUnit)?.pulled.failure ?? (au as? SaturationUnit)?.pulled.failure ?? (au as? BitcrusherUnit)?.pulled.failure ?? (au as? TransientShaperUnit)?.pulled.failure ?? (au as? ModulationUnit)?.pulled.failure ?? 0
+      let failure = (au as? DeEsserUnit)?.pulled.failure ?? (au as? WidthUnit)?.pulled.failure ?? (au as? SaturationUnit)?.pulled.failure ?? (au as? BitcrusherUnit)?.pulled.failure ?? (au as? TransientShaperUnit)?.pulled.failure ?? (au as? AutoWahUnit)?.pulled.failure ?? (au as? ModulationUnit)?.pulled.failure ?? 0
       lastInfo += ", renders \(counts.calls), errors \(counts.errors), last frames \(counts.frames), failure \(failure)"
     }
     lastInfo = "allocated \(au.renderResourcesAllocated), max frames \(au.maximumFramesToRender), in \(au.inputBusses[0].format.sampleRate)/\(au.inputBusses[0].format.channelCount), out \(au.outputBusses[0].format.sampleRate)/\(au.outputBusses[0].format.channelCount)"
@@ -222,7 +223,7 @@ for rate in [48000.0, 44100.0] {
     for on in [true, false] {
       let unit = c.make()
       let au = unit.auAudioUnit
-      let own = au is DeEsserUnit || au is WidthUnit || au is SaturationUnit || au is BitcrusherUnit || au is TransientShaperUnit || au is ModulationUnit
+      let own = au is DeEsserUnit || au is WidthUnit || au is SaturationUnit || au is BitcrusherUnit || au is TransientShaperUnit || au is AutoWahUnit || au is ModulationUnit
       let label = "\(Int(rate)) \(c.name) \(on ? "on " : "off")"
       guard own else {
         print("FAIL \(label): made as \(type(of: au)), not the app's own class")

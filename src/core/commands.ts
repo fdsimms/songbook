@@ -219,7 +219,7 @@ function volumeOffers(query: string, track: OfferTrack): CommandOffer[] {
 }
 
 /** The effects an amount can be typed for, 0% to 100% as their Amount slider shows it. */
-const AMOUNT_EFFECTS: readonly EffectStep[] = ['compression', 'reverb', 'echo', 'deEsser', 'saturation', 'distortion', 'bitcrusher', 'chorus', 'doubler', 'tremolo', 'phaser'];
+const AMOUNT_EFFECTS: readonly EffectStep[] = ['compression', 'reverb', 'echo', 'deEsser', 'saturation', 'distortion', 'bitcrusher', 'autoWah', 'chorus', 'doubler', 'tremolo', 'phaser'];
 
 /** What an offer refuses an amount outside the slider with. */
 export const AMOUNT_RANGE = 'The amount goes from 0% to 100%.';

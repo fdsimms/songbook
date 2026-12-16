@@ -206,7 +206,7 @@ export function demoSong(now: Date): Song {
         clips: [{ id: 'c4', takeId: 'synth', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeOut: 4 }],
       },
       // Doubled, a second take spread left and right (src/core/modulation.ts).
-      { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, effects: { ...DEFAULT_EFFECTS, distortion: { on: true, kind: 'radio', amount: 0.4 }, doubler: { on: true, amount: 0.5, spread: true } }, clips: [
+      { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, effects: { ...DEFAULT_EFFECTS, autoWah: { on: true, sensitivity: 0.6, resonance: 0.5, direction: 'up', amount: 0.7 }, distortion: { on: true, kind: 'radio', amount: 0.4 }, doubler: { on: true, amount: 0.5, spread: true } }, clips: [
           // Comped (src/core/comp.ts): pass 2 for the first half of the chorus, pass 3 for the second.
           { id: 'c3', takeId: 'harm2', start: CHORUS.start, offset: 0, length: 4 * BAR, fadeOut: PUNCH_FADE },
           // Pass 3 came out quieter than pass 2, so its clip is turned up to match (Volume in the clip's panel).
