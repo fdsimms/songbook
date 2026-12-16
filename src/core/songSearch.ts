@@ -50,7 +50,7 @@ export interface SongPart {
 
 /** The song's panels Spotlight opens, by the names they show and other words someone might use. */
 export const SONG_PANELS: readonly { id: string; title: string; subtitle?: string; keywords: readonly string[]; target: SongTarget }[] = [
-  { id: 'details', title: 'Song details', subtitle: 'Title, key, tempo and capo', keywords: ['tempo', 'bpm', 'key', 'capo', 'status', 'time signature', 'color', 'cover', 'artist', 'tap tempo'], target: { sheet: 'details' } },
+  { id: 'details', title: 'Song details', subtitle: 'Title, key, tempo, capo and tuning', keywords: ['tempo', 'bpm', 'key', 'capo', 'tuning', 'drop d', 'dadgad', 'status', 'time signature', 'color', 'cover', 'artist', 'tap tempo'], target: { sheet: 'details' } },
   { id: 'lyricsFont', title: 'Lyrics font', subtitle: 'This song only', keywords: ['font', 'typeface', 'lettering'], target: { tab: 'lyrics', at: 'font' } },
   { id: 'workOn', title: 'To work on', keywords: ['notes', 'to do', 'todo', 'fix', 'practice'], target: { tab: 'lyrics', at: 'workOn' } },
   { id: 'songReverb', title: 'Song reverb', keywords: ['reverb', 'room', 'space', 'hall'], target: { tab: 'layers', open: { kind: 'songReverb' } } },

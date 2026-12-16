@@ -244,6 +244,8 @@ synth.
 - **Play and record from the words**: the Lyrics tab has the same transport bar as the Tracks tab (back to the start, the clock, the metronome, Play and Record). Record goes onto the track the Tracks tab has armed, or a new track, and the bar says which.
 - **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read with the chords over
   the words, and transposed a half step at a time. With a capo, chords can show as the shapes played;
+  Song details also holds the guitar's tuning (Standard, Drop D, DADGAD, Open G, a half step down, or
+  each string set by hand), and a tapped chord's diagram is fingered for it;
   they can also show as numbers in the key. The line being written shows its syllable count and
   stresses (every line can, while reading), and Rhymes finds rhymes and near rhymes, offline. A word
   the dictionary doesn't have is rhymed from a known word that ends the same way. Tap a line to keep

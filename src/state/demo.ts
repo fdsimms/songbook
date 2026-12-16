@@ -56,6 +56,8 @@ export function demoSong(now: Date): Song {
     key: 'G',
     bpm: 92,
     capo: 2,
+    // Drop D, so the tuning badge shows and the chord diagrams are the ones searched for it (src/core/chordShapes.ts).
+    tuning: [2, 9, 2, 7, 11, 4],
     // A little treble, some saturation, Glue and a little more width on the whole mix (src/core/wholeMix.ts).
     // A dotted-eighth song echo the Vocal sends to (src/core/songEcho.ts).
     // Turned down a little on its way back into the mix (`songEchoLevelOf`), so the mixer's Song echo fader shows below 0 dB.

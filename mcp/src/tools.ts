@@ -3,6 +3,7 @@ import { describeMix } from './mix';
 import { describeLevels, takesPlayed, type Decode } from './levels';
 import { lookUp } from './mixGuide';
 import { keyTonic } from '../../src/core/chords';
+import { tuningName } from '../../src/core/tuning';
 import { change, loadOrThrow, scrapId, str, UNREADABLE } from './access';
 import { FILING_TOOLS } from './filing';
 import type { Library } from '../../src/core/library';
@@ -59,6 +60,7 @@ const SCALAR_SONG = (s: Song) => ({
   key: s.key,
   bpm: s.bpm,
   capo: s.capo ?? 0,
+  tuning: tuningName(s.tuning),
   tags: s.tags,
   kind: s.kind ?? 'original',
 });
