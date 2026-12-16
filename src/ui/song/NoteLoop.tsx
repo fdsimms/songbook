@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { failureText } from '../../core/failure';
 import { NOTE_LOOP_SIDES, noteTone } from '../../core/notes';
@@ -15,8 +15,14 @@ import type { PluginPlayback } from './Plugins';
  * loops is tuned again (useTune.ts) and swapped in at the top of the next pass (`swapMadeTakes`).
  */
 
-/** The id of the section the transport goes round for a note's loop, so the editor knows the loop is its own. */
-export const NOTE_LOOP_ID = 'notes-editor-note';
+/**
+ * The id of the section the transport goes round for a note's loop. Every notes row and Pitch correction
+ * keeps an editor mounted while closed, all on the same transport, so each has its own: with one shared
+ * id the closed editors took an open one's loop for theirs and stopped it as soon as it started.
+ */
+export function useNoteLoopId(): string {
+  return `notes-editor-note${useId()}`;
+}
 
 /** What the loop says about a change made while it runs: being tuned, then heard from the next pass. */
 export type LoopChange = 'tuning' | 'ready' | null;
@@ -25,10 +31,10 @@ export type LoopChange = 'tuning' | 'ready' | null;
  * Keeps a running note loop on `wanted`: started again when the note, its timing, how much goes round it
  * or who's heard changes, and stopped when there's no note to loop or the editor closes.
  */
-export function useNoteLoop({ open, playback, wanted, alone, tuning }: { open: boolean; playback: PluginPlayback; wanted: Section | null; alone: string | null; tuning: boolean }) {
+export function useNoteLoop({ id, open, playback, wanted, alone, tuning }: { id: string; open: boolean; playback: PluginPlayback; wanted: Section | null; alone: string | null; tuning: boolean }) {
   const now = useRef(playback);
   now.current = playback;
-  const running = playback.looping?.section.id === NOTE_LOOP_ID ? playback.looping : null;
+  const running = playback.looping?.section.id === id ? playback.looping : null;
   const looping = running !== null;
 
   // Every track mounts its own closed editor, and they all share NOTE_LOOP_ID: a closed one that never
