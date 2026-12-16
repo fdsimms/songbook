@@ -1180,7 +1180,7 @@ export function LayersPane({
       />}
       {fromFiles.sheet}
       {grouping.sheet}
-      {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} keysPlayback={keysPlayback} storage={storage} /> : null}
+      {noteEntry ? <NoteEntry open onClose={() => setNoteEntry(null)} song={song} trackId={noteEntry} change={change} position={transport.position} running={running} playback={playback} keysPlayback={keysPlayback} storage={storage} transport={transport} /> : null}
     </View>
     </TimelineScrollContext.Provider>
     </ScrollHoldContext.Provider>

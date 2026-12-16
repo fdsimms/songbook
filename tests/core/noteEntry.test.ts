@@ -6,7 +6,8 @@ import {
   draggedNote,
   entryBars,
   entryKey,
-  entryRefusal,
+  DEFAULT_ENTRY_BPM,
+  entrySong,
   FEWEST_BARS,
   gridRows,
   hitTest,
@@ -63,9 +64,10 @@ describe('time', () => {
     expect(stepSeconds({ bpm: null, beatsPerBar: 4, beatUnit: 4 })).toBeNull();
   });
 
-  it('refuses a song with no tempo, with the way out', () => {
-    expect(entryRefusal({ bpm: null })).toMatch(/needs a tempo/);
-    expect(entryRefusal(song)).toBeNull();
+  it('uses a default tempo for a song with none, and the song`s own otherwise', () => {
+    expect(entrySong({ bpm: null }).bpm).toBe(DEFAULT_ENTRY_BPM);
+    expect(entrySong({ bpm: 90 }).bpm).toBe(90);
+    expect(stepSeconds(entrySong({ bpm: null, beatsPerBar: 4, beatUnit: 4 }))).toBeCloseTo(0.125);
   });
 
   it('puts a step on a time across bar lines', () => {

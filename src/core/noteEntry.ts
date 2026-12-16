@@ -34,9 +34,12 @@ export function stepSeconds(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>
   return bar > 0 ? bar / stepsPerBar(song) : null;
 }
 
-/** Why notes can't be entered on a grid for the song, or null when they can. */
-export function entryRefusal(song: Pick<Song, 'bpm'>): string | null {
-  return song.bpm ? null : 'Notes are entered on the beat, so this song needs a tempo. Set one in Song details.';
+/** The tempo the grid uses for a song that has none, so notes can be entered before one is set. Notes are stored in seconds, so this changes nothing in the song. */
+export const DEFAULT_ENTRY_BPM = 120;
+
+/** The song as the grid sees it: its own tempo, or `DEFAULT_ENTRY_BPM` when it has none. */
+export function entrySong<T extends Pick<Song, 'bpm'>>(song: T): T {
+  return song.bpm ? song : { ...song, bpm: DEFAULT_ENTRY_BPM };
 }
 
 /** The most bars offered, so the last one still leaves the sound room to ring out (src/core/noteSound.ts `MAX_NOTE_SECONDS`). */
