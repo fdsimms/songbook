@@ -10,6 +10,7 @@ import type { AlbumKind } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { useAlbum } from '../../state/useAlbums';
 import { CoverEditor } from '../album/CoverEditor';
+import { MasteringRow } from '../album/MasteringRow';
 import { ReleaseDate } from '../album/ReleaseDate';
 import { Body, Button, Card, Divider, Empty, Field, IconButton, Label, Notice, Segmented } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
@@ -59,6 +60,11 @@ export function AlbumScreen({ id }: { id: string }) {
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => void remove() },
     ]);
+  }
+
+  async function openMastering() {
+    await flush();
+    router.push({ pathname: '/mastering/[id]', params: { id } });
   }
 
   async function open(songId: string) {
@@ -127,6 +133,8 @@ export function AlbumScreen({ id }: { id: string }) {
           ) : null}
           {live.length > 0 ? <Body soft>Tap a song to open it.</Body> : null}
         </View>
+
+        {live.length > 0 ? <MasteringRow album={album} onOpen={() => void openMastering()} /> : null}
 
         <View style={{ gap: space.sm }}>
           {adding ? (

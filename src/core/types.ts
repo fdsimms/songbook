@@ -18,6 +18,7 @@ import type { RecentControl } from './effectSearch';
 
 import type { ChordView } from './chords';
 import type { MixFormat, MixLoudness, StemSound } from './mixdown';
+import type { AlbumMastering } from './albumMaster';
 import type { SynthVoice } from './synth';
 import type { PanelSize } from './layout';
 import type { WahDirection } from './autoWah';
@@ -741,6 +742,8 @@ export interface Album {
   releaseDate: string | null;
   /** The cover art's file name, beside the album's own file in `Albums`; null when there's none. */
   cover: string | null;
+  /** How the album is shared: one loudness, trims, what goes between songs (src/core/albumMaster.ts). Absent until set. */
+  mastering?: AlbumMastering;
   createdAt: string;
   updatedAt: string;
 }

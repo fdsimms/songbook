@@ -96,6 +96,16 @@ export interface RenderOptions {
   truePeak: number[];
 }
 
+/** A stretch of `path` placed in a joined file (SongAudioModule.swift `PieceRecord`, src/core/albumMaster.ts `Piece`). */
+export interface JoinPiece {
+  path: string;
+  from: number;
+  length: number;
+  at: number;
+  fadeIn: number;
+  fadeOut: number;
+}
+
 /** The file `export` writes: `<temp>/Exports/<name>`, as AAC or ALAC in an .m4a, or 32-bit float WAV (stems, which can't clip). */
 export interface ExportFile {
   name: string;
@@ -232,6 +242,13 @@ export interface SongAudioNative {
     wholeMix: NativeWholeMix,
     render: RenderOptions & ExportFile,
   ): Promise<MixMeasure & { path: string }>;
+  /**
+   * A new file in <temp>/Exports, `file.name` with the extension `export` gives `file.format`, put together
+   * from pieces of other files (Join.swift): each copied to `at` with its ramps, overlapping ones added,
+   * silence where none plays, `file.length` seconds in all. The pieces must be at `EXPORT_RATE`, as
+   * `export` writes them. src/core/albumMaster.ts lays an album out. Returns the new file's path.
+   */
+  join(pieces: JoinPiece[], file: { length: number } & ExportFile): Promise<string>;
   /** The same mix measured without writing it: its loudest sample and true peak (over 1 where it would clip), and its 100 ms K-weighted mean squares. */
   measure(
     clips: NativeClip[],
