@@ -20,6 +20,10 @@ const light = {
   inkSoft: '#6B645C',
   inkFaint: '#8F877E',
   border: '#E8E3DB',
+  /** The panel docked under or beside the timeline (PanelDock.tsx). */
+  pane: '#FFFFFF',
+  /** The transport along the bottom of a song (LayerTransport.tsx). */
+  player: '#F7F5F1',
   /** `fill` and `border` one step darker: a control with a trackpad or mouse pointer over it (`useHover`). */
   hover: '#E4DFD7',
   /** A faint wash over something with no fill of its own (a ghost button, a row) under the pointer. */
@@ -64,6 +68,8 @@ const dark: typeof light = {
   inkSoft: '#B4ACA5',
   inkFaint: '#8A828B',
   border: '#2E2A32',
+  pane: '#211E24',
+  player: '#0D0B0E',
   hover: '#38333D',
   hoverWash: 'rgba(243, 239, 234, 0.09)',
   accent: '#F3EFEA',
@@ -89,6 +95,10 @@ const dark: typeof light = {
 };
 
 export type Colors = typeof light;
+
+/** Inside a docked panel. In dark the panel is lifted off `bg`, so what sits on it is lifted as far. */
+export const PaneContext = createContext(false);
+const darkPane: Partial<Colors> = { surface: '#2B272E', fill: '#38333C', border: '#39353C', hover: '#443E49', raised: '#514C56' };
 
 /** Light or dark as chosen in Settings; null follows the phone (set by `AppearanceScope`, src/ui/AppFont.tsx). */
 export const SchemeContext = createContext<'light' | 'dark' | null>(null);
@@ -121,10 +131,14 @@ export function useColors(): Colors {
   const isDark = useIsDark();
   const song = useContext(SongColorContext);
   const base = isDark ? dark : light;
-  if (!song) return base;
-  const key = `${song.key}:${isDark}`;
+  const lifted = useContext(PaneContext) && isDark;
+  if (!song && !lifted) return base;
+  const key = `${song?.key}:${isDark}:${lifted}`;
   let colors = songCache.get(key);
-  if (!colors) songCache.set(key, (colors = songPalette(base, song, isDark)));
+  if (!colors) {
+    colors = song ? songPalette(base, song, isDark) : base;
+    songCache.set(key, (colors = lifted ? { ...colors, ...darkPane } : colors));
+  }
   return colors;
 }
 

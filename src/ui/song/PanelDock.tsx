@@ -1,7 +1,7 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
 import { Icon } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { PaneContext, radius, size, space, useColors, weight } from '../theme';
 import { clampDock, DOCK_STEP, dockDrag, dockDrop, type DockRange, type SheetEdge } from '../../core/layout';
 import { ScrollHoldContext, type ScrollHolds } from './ScrollHold';
 
@@ -94,7 +94,7 @@ export function PanelDock({
       style={{
         ...(edge === 'bottom' ? { height: drawn } : { width: drawn, height: '100%' }),
         overflow: 'hidden',
-        backgroundColor: c.bg,
+        backgroundColor: c.pane,
         borderTopWidth: edge === 'bottom' ? 1 : 0,
         borderLeftWidth: edge === 'right' ? 1 : 0,
         borderColor: c.border,
@@ -110,11 +110,13 @@ export function PanelDock({
       >
         <View style={edge === 'bottom' ? { width: 44, height: 5, borderRadius: radius.pill, backgroundColor: c.inkFaint } : { width: 5, height: 44, borderRadius: radius.pill, backgroundColor: c.inkFaint }} />
       </View>}
+      <PaneContext.Provider value>
       <ScrollHoldContext.Provider value={holds}>
       <ScrollView scrollEnabled={!held} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingTop: edge === 'bottom' ? space.xs : space.lg, paddingLeft: edge === 'right' && !fixed ? space.lg + 12 : space.lg, paddingBottom: space.xl }}>
         {children}
       </ScrollView>
       </ScrollHoldContext.Provider>
+      </PaneContext.Provider>
     </Animated.View>
   );
 }
