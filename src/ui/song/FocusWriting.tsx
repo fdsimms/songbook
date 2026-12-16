@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { InputAccessoryView, KeyboardAvoidingView, Modal, Platform, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { focusSpans, writtenLines } from '../../core/focus';
+import { writtenLines } from '../../core/focus';
 import { commandWord, gutters, insertWord, lineAbove, slashAt, slashSubmitted, withoutSlash, type Slash, type SlashName } from '../../core/slash';
 import type { RhymeOverride, SongSummary } from '../../core/types';
 import { LyricsFont } from '../AppFont';
 import { Chip } from '../kit';
+import { LyricsTokens } from './SectionTokens';
 import { HeaderButton } from '../ScreenHeader';
 import { SlashMenu, SlashResult, type SlashRun } from './SlashBar';
 import { lyricSize, size, space, useColors, weight } from '../theme';
@@ -18,10 +19,10 @@ const FONT = lyricSize + 2;
  * section bar over the keyboard and the line being written's syllable count (opened from the Focus chip in Edit,
  * src/ui/song/LyricsPane.tsx, which keeps the lyrics, the caret and the bar).
  *
- * With Spotlight on, the input draws its own text transparent over a copy of the lyrics in which every line but
- * the caret's is faded (`focusSpans`). The copy has the input's font, size and padding so the two wrap alike, and
- * it moves with the input's own scrolling. It is one view per line, so that /count and /scheme (src/core/slash.ts)
- * can put a number or a letter in the margin at the line's own height, wrapped or not.
+ * The input draws its own text transparent under a copy of the lyrics (`LyricsTokens`) that shows each section
+ * heading as a pill and, with Spotlight on, fades every line but the caret's. The copy has the input's font, size
+ * and padding so the two wrap alike, and it moves with the input's own scrolling. /count and /scheme (src/core/slash.ts)
+ * put a number or a letter in the margin at each line's own height, wrapped or not, from a view of their own beside it.
  *
  * A "/" at the start of an empty line opens the slash commands (`SlashMenu`); the one that runs (and, for /note, what
  * was typed after it) is taken back out of the lyrics, and its result (`SlashResult`) takes the place of the chord bar until it's closed.
@@ -120,30 +121,6 @@ export function FocusWriting({
         </View>
         <LyricsFont>
           <View style={{ flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center', overflow: 'hidden' }}>
-            {spotlight || showMargin ? (
-              <View
-                pointerEvents="none"
-                accessible={false}
-                style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: page.paddingTop, transform: [{ translateY: -scrollY }] }}
-              >
-                {focusSpans(lyrics, cursor).map((s, i) => (
-                  <View key={i}>
-                    <Text
-                      style={{
-                        fontSize: page.fontSize,
-                        lineHeight: page.lineHeight,
-                        paddingHorizontal: page.paddingHorizontal,
-                        color: spotlight ? (s.current ? c.ink : c.inkFaint) : 'transparent',
-                      }}
-                    >
-                      {s.text.replace(/\n$/, '') || ' '}
-                    </Text>
-                    {margin[i]?.letter ? <Text style={[marginText(c.accent), { left: 0 }]}>{margin[i].letter}</Text> : null}
-                    {margin[i]?.count ? <Text style={[marginText(c.inkSoft), { right: 0 }]}>{margin[i].count}</Text> : null}
-                  </View>
-                ))}
-              </View>
-            ) : null}
             <TextInput
               value={lyrics}
               onChangeText={typed}
@@ -158,8 +135,25 @@ export function FocusWriting({
               selectionColor={c.accent}
               accessibilityLabel="Lyrics"
               autoCapitalize="sentences"
-              style={[page, { flex: 1, color: spotlight ? 'transparent' : c.ink, backgroundColor: 'transparent', textAlignVertical: 'top' }]}
+              style={[page, { flex: 1, color: 'transparent', backgroundColor: 'transparent', textAlignVertical: 'top' }]}
             />
+            <LyricsTokens lyrics={lyrics} caret={cursor} dim={spotlight} scrollY={scrollY} pad={{ left: space.xl, right: space.xl, top: space.md }} text={{ fontSize: FONT, lineHeight: FONT * 1.6 }} />
+            {showMargin ? (
+              <View
+                pointerEvents="none"
+                accessible={false}
+                importantForAccessibility="no-hide-descendants"
+                style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: page.paddingTop, transform: [{ translateY: -scrollY }] }}
+              >
+                {lyrics.split('\n').map((line, i) => (
+                  <View key={i}>
+                    <Text style={{ fontSize: page.fontSize, lineHeight: page.lineHeight, paddingHorizontal: page.paddingHorizontal, color: 'transparent' }}>{line || ' '}</Text>
+                    {margin[i]?.letter ? <Text style={[marginText(c.accent), { left: 0 }]}>{margin[i].letter}</Text> : null}
+                    {margin[i]?.count ? <Text style={[marginText(c.inkSoft), { right: 0 }]}>{margin[i].count}</Text> : null}
+                  </View>
+                ))}
+              </View>
+            ) : null}
             {slash ? <SlashMenu slash={slash} onPick={(name) => runSlash(slash, name)} /> : null}
           </View>
         </LyricsFont>

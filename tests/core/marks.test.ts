@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMark, editMark, marksInClip, marksInFile, marksInPasses, newMark, removeMark } from '../../src/core/marks';
+import { addMark, editMark, marksInClip, marksInFile, marksInPasses, newMark, removeMark, markTime } from '../../src/core/marks';
 import { mergeSong } from '../../src/core/merge';
 import { addTake, newSong, parseSong, serializeSong } from '../../src/core/song';
 import { splitPasses } from '../../src/core/loop';
@@ -82,5 +82,15 @@ describe('marks made while recording', () => {
       { piece: 1, at: 1 },
       { piece: 2, at: 1.5 },
     ]);
+  });
+});
+
+describe('markTime', () => {
+  it('puts a mark the set number of seconds before the tap', () => {
+    expect(markTime(12, 2)).toBe(10);
+    expect(markTime(12, 0)).toBe(12);
+  });
+  it('never goes before the start of the recording', () => {
+    expect(markTime(1, 5)).toBe(0);
   });
 });

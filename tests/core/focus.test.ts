@@ -23,8 +23,24 @@ describe('focusSpans', () => {
   });
 
   it('copes with no lyrics and a caret past the end', () => {
-    expect(focusSpans('', 0)).toEqual([{ text: '', current: true }]);
+    expect(focusSpans('', 0)).toEqual([{ text: '', current: true, section: null }]);
     expect(focusSpans('a', 99).map((s) => s.current)).toEqual([true]);
+  });
+});
+
+describe('focusSpans sections', () => {
+  it('names a heading line, and only a heading line', () => {
+    const lyrics = '[Verse]\n[G]Hello [C]there\n[Pre-chorus]\n[G]\n[bad';
+    expect(focusSpans(lyrics, 0).map((s) => s.section)).toEqual(['Verse', null, 'Pre-chorus', null, null]);
+  });
+
+  it('reads a lone letter as a heading only when the lyrics letter their sections', () => {
+    expect(focusSpans('[A]\nla\n[B]\nla', 0).map((s) => s.section)).toEqual(['A', null, 'B', null]);
+    expect(focusSpans('[G]\nla', 0).map((s) => s.section)).toEqual([null, null]);
+  });
+
+  it('marks no line as current without a caret', () => {
+    expect(focusSpans('[Verse]\nla', null).map((s) => s.current)).toEqual([false, false]);
   });
 });
 

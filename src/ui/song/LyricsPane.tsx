@@ -13,7 +13,7 @@ import { withNote } from '../../core/slash';
 import { lastWord, lineStresses, lineSyllables } from '../../core/words';
 import { useApp } from '../../state/AppState';
 import type { Transport } from '../../state/useTransport';
-import { Body, Chip, Field, NudgeRow, Segmented, TapToFocusInput } from '../kit';
+import { Body, Chip, Field, NudgeRow, Segmented } from '../kit';
 import { ChordSheet } from './ChordSheet';
 import { EditBar } from './EditBar';
 import { Learn } from './Learn';
@@ -27,6 +27,7 @@ import { ScrapsPanel } from './ScrapsPanel';
 import { SongAlbums } from './SongAlbums';
 import { SongSummary } from './SongDetails';
 import { FocusWriting } from './FocusWriting';
+import { TokenLyricsInput } from './SectionTokens';
 import { songFontTitle } from '../../core/songSearch';
 import { LyricsFontPicker } from './LyricsFontPicker';
 import { StressDots } from './StressDots';
@@ -158,8 +159,9 @@ export function LyricsPane({
         {mode === 'edit' ? (
           <>
             <LyricsFont>
-              <TapToFocusInput
+              <TokenLyricsInput
                 value={song.lyrics}
+                cursor={cursor}
                 onChangeText={(lyrics) => edit({ lyrics })}
                 onSelectionChange={(e) => {
                   setCursor(e.nativeEvent.selection.start);
