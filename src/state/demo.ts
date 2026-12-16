@@ -97,6 +97,9 @@ export function demoSong(now: Date): Song {
       '[Chorus]',
       '[C]All the roads I [G]know so far',
       '[Am]Lead me back to [D]where you are',
+      '',
+      // A heading on its own repeats the chorus above it (src/core/repeats.ts).
+      '[Chorus]',
     ].join('\n'),
     notes: 'Try the chorus a step higher.',
     tags: ['folk'],
