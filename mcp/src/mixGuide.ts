@@ -25,6 +25,9 @@ import { MAX_GAIN_DB, shapeLabel } from '../../src/core/transientShaper';
 import { HIGHEST, LOWEST, WAH_DIRECTION_LABEL } from '../../src/core/autoWah';
 import { SATURATION_START } from '../../src/core/saturation';
 import { GOALS, goalScore, type GuideGoal } from '../../src/core/soundGoals';
+import { STARTING_SOUNDS, SOUND_NAME } from '../../src/core/sounds';
+import { FIND_PLUGINS, FIND_PLUGIN_KINDS } from '../../src/core/findPlugins';
+import { MATCH_AMOUNTS, MATCH_AMOUNT_LABEL, MATCH_MOST_BANDS, MATCH_MOST_DB } from '../../src/core/matchEq';
 
 export { GOALS, type GuideGoal };
 
@@ -251,6 +254,13 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     shown: [S('Hear in mono', 'ui/song/WholeMixPanel.tsx')],
   },
   {
+    id: 'matchLoudness',
+    name: 'Match loudness',
+    where: `${MIX_ROW('Whole mix')}, at the bottom. It's this device's setting, not the song's, so get_mix can't say whether it's on.`,
+    does: `Plays the song at about the loudness streaming services play at (${LOUDNESS_TARGET.streaming} LUFS), so it isn't much quieter than other music on the phone. It only changes what is heard; Share mix has its own Loudness. Turn it off to hear the levels as mixed. The song list always plays this way.`,
+    shown: [S('Match loudness', 'ui/song/WholeMixPanel.tsx')],
+  },
+  {
     id: 'groups',
     name: 'Group',
     where: `${ROUTING}: pick New group, or a group's name to put the track in it. Tap the group's own name on the Tracks tab for its panel.`,
@@ -280,6 +290,27 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     shown: [S('Add an effect', 'ui/song/EffectStrip.tsx'), S('Plugins', 'ui/song/EffectStrip.tsx')],
   },
   {
+    id: 'findPlugins',
+    name: 'Find plugins',
+    where: `${SECTION('Effects')}: Add an effect, then Find plugins. Opening an app's page needs Find plugins on in Settings.`,
+    does: "A short list of effect apps that work as plugins in Tinpan, each opening its page in the App Store. Tinpan can't install one: once the app is installed, its plugin shows under Add an effect.",
+    shown: [S('Find plugins', 'ui/song/Plugins.tsx')],
+  },
+  {
+    id: 'soundRow',
+    name: 'Sound row',
+    where: `${SECTION('Effects')}: the row called Sound at the top. Under Yours are sounds saved from other tracks; Save this track's sound keeps this one's. Not on a Drums, Keys or group track.`,
+    does: "A starting point for a kind of track: picking one sets the track's EQ, Compression, Saturation, Distortion and Reverb in one go, gently. As recorded turns those off. A saved sound sets every effect, their order and the plugins, in any song. Every setting can be changed afterward, and Undo takes it back.",
+    shown: [S('Sound', 'ui/song/SoundRow.tsx'), S('As recorded', 'ui/song/SoundRow.tsx'), S("Save this track's sound", 'ui/song/SoundRow.tsx')],
+  },
+  {
+    id: 'copyEffects',
+    name: 'Copy effects from',
+    where: `${SECTION('Effects')}: Copy effects from..., then pick the track and which of its effects to copy.`,
+    does: "Copies effects with their settings from another track in the song, such as the same reverb on two guitars. Undo takes it back.",
+    shown: [S('Copy effects from', 'ui/song/CopyEffects.tsx')],
+  },
+  {
     id: 'mixVersions',
     name: 'Mix versions',
     where: `${MIX_ROW('Mix versions')}: Save this mix as a version, then Switch between them.`,
@@ -296,9 +327,23 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'compare',
     name: 'Compare',
-    where: `${MIX_ROW('Compare')}, then add a reference. The A/B button that switches between your mix and the reference is in the bar at the bottom (a roomy window has it in the top toolbar).`,
+    where: `${MIX_ROW('Compare')}, then add a reference: Add a reference from your music library, or Add a reference from Apple Music (with Apple Music on in Settings). The A/B button that switches between your mix and the reference is in the bar at the bottom (a roomy window has it in the top toolbar).`,
     does: "Plays a finished song you like beside your mix, at the same loudness (Same loudness), and shows how the two differ pitch by pitch.",
-    shown: [S('Compare', 'ui/song/Mixer.tsx'), S('Same loudness', 'ui/song/ComparePanel.tsx'), S('A/B', 'ui/song/ComparePanel.tsx')],
+    shown: [S('Compare', 'ui/song/Mixer.tsx'), S('Same loudness', 'ui/song/ComparePanel.tsx'), S('A/B', 'ui/song/ComparePanel.tsx'), S('Add a reference from your music library', 'ui/song/ComparePanel.tsx'), S('Add a reference from Apple Music', 'ui/song/ComparePanel.tsx')],
+  },
+  {
+    id: 'matchEq',
+    name: 'Match the EQ',
+    where: `${MIX_ROW('Compare')} and add a reference. Under Match at the bottom, pick how close to go, then tap Match the EQ.`,
+    does: "Adds a gentle EQ to the whole mix that moves its balance toward the reference's, from the same differences the Compare panel lists. It nudges rather than copies, and Undo takes it back.",
+    shown: [S('Match the EQ', 'ui/song/CompareMatch.tsx'), S('Match', 'ui/song/CompareMatch.tsx')],
+  },
+  {
+    id: 'hearRaw',
+    name: 'Hear raw',
+    where: `${MIX_ROW('Hear raw')} to switch it on, and again to switch it off. It's only for listening and isn't saved or shared.`,
+    does: "Plays the song with all its processing off: every track's effects, plugins, sends, ducking, Clean up and pitch correction, and the song reverb, song echo and whole mix. Volume, left and right, mute, solo, groups and the clips stay, so what is left is the balance. Switching it on and off is the quickest way to hear what the effects are doing.",
+    shown: [S('Hear raw', 'ui/song/Mixer.tsx')],
   },
   {
     id: 'clipVolume',
@@ -384,6 +429,9 @@ const VALUES: Record<string, string> = {
   glue: `Amount from 0% to 100%, starting at ${pct(DEFAULT_WHOLE_MIX.glue.amount)}. At 50% it turns down from ${dB(GLUE_MIDDLE.glueThreshold)}, slowly (${ms(GLUE_MIDDLE.glueAttack)} attack, ${ms(GLUE_MIDDLE.glueRelease)} release), and lifts the mix back up by ${dB(GLUE_MIDDLE.glueGain)} so turning it on does not make the song quieter.`,
   duck: `By from ${DUCK_LEAST} dB to ${DUCK_MOST} dB.`,
   clipVolume: `From −36 dB to ${dB(MOST_VOLUME_DB)}, in tenths of a dB, starting at 0 dB, as recorded. It comes before the track's effects.`,
+  soundRow: `Starting sounds: ${STARTING_SOUNDS.map((x) => SOUND_NAME[x]).join(', ')}.`,
+  findPlugins: `${FIND_PLUGIN_KINDS.map((k) => `${k.title}: ${FIND_PLUGINS.filter((p) => p.kind === k.kind).map((p) => `${p.name} by ${p.maker} (${p.does})`).join('; ')}`).join('. ')}.`,
+  matchEq: `${MATCH_AMOUNTS.map((a) => MATCH_AMOUNT_LABEL[a]).join(', ')}. Adds up to ${MATCH_MOST_BANDS} bands to the whole mix's EQ, each held to ${MATCH_MOST_DB} dB.`,
   share: `Streaming brings the mix to ${LOUDNESS_TARGET.streaming} LUFS and Loud to ${LOUDNESS_TARGET.loud} LUFS (LUFS is the loudness measure over the whole song; a higher number is louder). Both are held at ${CEILING_DB} dB or lower at the loudest moment. As mixed keeps the level and only turns it down if it would clip.`,
 };
 

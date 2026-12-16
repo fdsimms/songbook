@@ -156,11 +156,40 @@ export const GOALS: readonly GuideGoal[] = [
     checks: ['Clipping'],
   },
   {
+    id: 'lofi',
+    goal: 'I want it gritty or lo-fi',
+    words: ['lo fi', 'lofi', 'gritty', 'grit', 'dirty', 'crunchy', 'crunch', 'vintage', 'retro', 'old', 'tape', 'cassette', 'sampler', 'grainy', 'degraded', 'telephone'],
+    why: 'A lo-fi sound is a recording that seems to have gone through old or cheap gear: fewer highs and lows, some grit, and sometimes the grainy sound of an early digital sampler.',
+    try: [
+      { control: 'soundRow', how: 'On a vocal, Lo-fi vocal or Radio voice is a ready-made starting point.' },
+      { control: 'filter', how: 'Bring Brightness down so the top end goes, like a small speaker.' },
+      { control: 'saturation', how: 'For warm, tape-like grit: raise it until it starts to fuzz, then back off a little.' },
+      { control: 'distortion', how: 'For more obvious dirt, on one part rather than everything.' },
+      { control: 'bitcrusher', how: 'For the grainy sound of an old sampler: lower Crush or Sample rate a little at a time, and blend it in with Amount.' },
+    ],
+    listen: 'The part still sits in the mix and the words are still clear. Lo-fi on every track at once usually sounds broken rather than vintage.',
+  },
+  {
+    id: 'movement',
+    goal: 'It sounds static and I want movement',
+    words: ['movement', 'moving', 'motion', 'static', 'boring', 'alive', 'wobble', 'wobbly', 'swirl', 'swirly', 'swirling', 'pulse', 'pulsing', 'shimmer', 'wavy', 'evolving'],
+    why: "A part that sounds exactly the same from start to end can feel static. Something that changes slowly over time, in level, tone or place, makes it feel played.",
+    try: [
+      { control: 'tremolo', how: 'In time with the song, Smooth for a gentle pulse or Choppy for a rhythmic one.' },
+      { control: 'phaser', how: 'A slow sweep over four or eight bars swirls a guitar or keys.' },
+      { control: 'chorus', how: 'A little shimmer on a clean guitar or keys.' },
+      { control: 'filter', how: "Set Sweep so Brightness opens and closes in time with the song." },
+      { control: 'lines', how: 'Draw a setting changing through the song, such as Left and right drifting or a reverb send rising.' },
+    ],
+    listen: 'The movement is felt more than noticed. If it pulls attention from the vocal, use less.',
+  },
+  {
     id: 'punch',
     goal: 'I want more punch',
     words: ['punch', 'punchy', 'impact', 'hit', 'hits', 'drums', 'kick', 'snare', 'attack', 'weak drums', 'snappy', 'tight', 'energy'],
     why: "Punch is the start of each hit standing out. Too much compression flattens it; letting the hit through and cutting the ring after it brings it back.",
     try: [
+      { control: 'transientShaper', how: 'Attack up makes the start of each hit stand out; Sustain down shortens a ringing snare or a boomy kick.' },
       { control: 'compression', how: 'Slow attack and Short release, so each hit gets through before it acts.' },
       { control: 'gate', how: 'Cut the ring and bleed between hits.' },
       { control: 'eq', how: 'Cut a little of the low middle on the drums, rather than boosting the highs.' },
@@ -241,7 +270,10 @@ export const GOALS: readonly GuideGoal[] = [
     goal: 'I want it to sound like a song I like',
     words: ['sound like', 'reference', 'like this song', 'compare', 'match', 'similar', 'professional', 'radio'],
     why: 'Hearing a finished song next to your mix shows what is different much faster than memory does.',
-    try: [{ control: 'compare', how: 'Add the song as a reference, keep Same loudness on, and switch with A/B.' }],
+    try: [
+      { control: 'compare', how: 'Add the song as a reference, keep Same loudness on, and switch with A/B.' },
+      { control: 'matchEq', how: 'Once the reference is added, A little or Halfway nudges the whole mix toward its balance. Listen, then Undo if it took away something you liked.' },
+    ],
     listen: 'Where does yours have more or less: low end, voice, space, brightness?',
   },
   {
@@ -279,6 +311,7 @@ const MIX_ROWS: Record<string, { title: string; open: LayersTarget }> = {
   glue: { title: 'Glue on the whole mix', open: { kind: 'wholeMix' } },
   mono: { title: 'Hear in mono', open: { kind: 'wholeMix' } },
   compare: { title: 'Compare with a reference', open: { kind: 'compare' } },
+  matchEq: { title: 'Match the EQ', open: { kind: 'compare' } },
 };
 /** Controls in a track's panel, by the names the panel gives them. */
 const IN_TRACK_PANEL: Record<string, string> = { volume: 'Volume', pan: 'Left and right', duck: 'Turn down under another track', lines: 'Change over the song', cleanUp: 'Clean up', pitchCorrection: 'Pitch correction', groups: 'Group' };

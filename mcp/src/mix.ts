@@ -37,6 +37,13 @@ import { songLength } from '../../src/core/timeline';
 import type { Clip, Eq, Song, Track, TrackEffects } from '../../src/core/types';
 import { dbChangeLabel, trackGain, volumeLabel } from '../../src/core/volume';
 import { widthName } from '../../src/core/width';
+import { DEFAULT_WHOLE_MIX } from '../../src/core/wholeMix';
+import { voiceOf } from '../../src/core/noteTrack';
+import { compareSummary } from '../../src/core/reference';
+import { savedSoundOf, type SavedSound } from '../../src/core/savedSounds';
+import { SOUND_NAME, soundOf } from '../../src/core/sounds';
+import { SYNTH_VOICE_LABEL } from '../../src/core/synth';
+import { hasSoundRow } from '../../src/core/trackPanel';
 
 /**
  * A song's mix described the way its screens show it ("−3.0 dB", "30% left", "Hall"), for an agent
@@ -113,7 +120,7 @@ function kindOf(t: Track): string {
   if (t.isGroup) return 'group';
   if (t.reference) return 'reference';
   if (t.drums) return 'drums';
-  if (t.notes) return 'notes';
+  if (t.notes) return 'keys';
   return 'recordings';
 }
 
@@ -149,7 +156,21 @@ function linesOf(t: Track) {
   });
 }
 
-function trackOf(song: Song, t: Track) {
+/**
+ * What the track's Sound row has picked: a saved sound of the owner's, a starting sound, As recorded
+ * (its effects off), or settings of the owner's own that match none of them. A Keys track has no Sound
+ * row; it names the synth sound it plays on instead. Groups, drums and references have neither.
+ */
+function soundRowOf(t: Track, effects: TrackEffects, sounds: readonly SavedSound[]) {
+  if (t.notes) return { synthSound: SYNTH_VOICE_LABEL[voiceOf(t)] };
+  if (!hasSoundRow(t)) return {};
+  const saved = savedSoundOf(t, sounds);
+  if (saved) return { sound: `${saved.name} (saved)` };
+  const starting = soundOf(effects);
+  return { sound: starting === null ? 'As recorded' : starting === undefined ? 'Own settings' : SOUND_NAME[starting] };
+}
+
+function trackOf(song: Song, t: Track, sounds: readonly SavedSound[]) {
   const tracks = song.tracks;
   const effects = effectsOf(t);
   const group = groupOf(tracks, t);
@@ -172,8 +193,9 @@ function trackOf(song: Song, t: Track) {
     // Silent because it, its group or another track's solo says so, though its own volume is up.
     ...(t.volume > 0 && trackGain(t, tracks) === 0 ? { heard: false } : {}),
     ...(t.reference ? {} : { reverbSend: sendLabel(t.songReverbSend ?? 0), echoSend: sendLabel(t.songEchoSend ?? 0) }),
-    // On, in the order they play, as the Order list shows them.
-    effects: heardOrder(t).map((s) => (s.kind === 'plugin' ? { name: s.name, plugin: pluginsOf(t).find((p) => p.id === s.pluginId)?.maker ?? '' } : { name: s.name, ...effectSettings(song, effects, s.effect) })),
+    ...soundRowOf(t, effects, sounds),
+    // On, in the order they play, as the Order list shows them. A plugin's preset is the one last picked, until its controls were changed.
+    effects: heardOrder(t).map((s) => (s.kind === 'plugin' ? pluginRow(t, s.pluginId, s.name) : { name: s.name, ...effectSettings(song, effects, s.effect) })),
     ...(off.length > 0 ? { effectsOff: off } : {}),
     ...(lines.length > 0 ? { linesOverTheSong: lines } : {}),
     ...(duck ? { turnedDownUnder: { track: tracks.find((x) => x.id === duck.under)?.name ?? '', by: dbChangeLabel(-duck.db) } } : {}),
@@ -182,13 +204,28 @@ function trackOf(song: Song, t: Track) {
   };
 }
 
+function pluginRow(t: Track, pluginId: string, name: string) {
+  const p = pluginsOf(t).find((x) => x.id === pluginId);
+  return { name, plugin: p?.maker ?? '', ...(p?.preset ? { preset: p.preset } : {}) };
+}
+
 /** The song reverb or echo as get_mix tells it: its settings, `off` while it's turned off (and silent), or that nothing is sent to it. */
 function busOf<T extends object>(on: boolean, used: boolean, settings: T): T | (T & { off: true }) | 'No tracks sent to it' {
   if (!on) return { off: true, ...settings };
   return used ? settings : 'No tracks sent to it';
 }
 
-export function describeMix(song: Song) {
+/** The whole mix's effects that are switched off with settings changed from where they start, so a mix turned off to compare reads as there. */
+function wholeMixOff(whole: Song['wholeMix']): string[] {
+  if (!whole) return [];
+  const names = { eq: 'EQ', saturation: 'Saturation', glue: 'Glue', width: 'Stereo width' } as const;
+  return (Object.keys(names) as (keyof typeof names)[])
+    .filter((k) => !whole[k].on && JSON.stringify({ ...whole[k], on: false }) !== JSON.stringify({ ...DEFAULT_WHOLE_MIX[k], on: false }))
+    .map((k) => names[k]);
+}
+
+/** `sounds` are the owner's saved sounds (`Library.listSounds`), to name the one a track is set from. */
+export function describeMix(song: Song, sounds: readonly SavedSound[]) {
   const reverb = songReverbOf(song);
   const echo = songEchoOf(song);
   const whole = song.wholeMix;
@@ -200,7 +237,7 @@ export function describeMix(song: Song) {
     tempo: song.bpm ?? undefined,
     timeSignature: signatureLabel(song),
     // In the order the Tracks tab lists them: a group with its tracks right under it.
-    tracks: layerRows(song.tracks).map((t) => trackOf(song, t)),
+    tracks: layerRows(song.tracks).map((t) => trackOf(song, t, sounds)),
     songSeconds: seconds(songLength(song)),
     // Which tracks have a clip playing in each marked section, so "where the drums are" can be read from here.
     sections: song.sections.map((x) => ({
@@ -217,7 +254,10 @@ export function describeMix(song: Song) {
       ...(whole?.saturation.on ? { saturation: { amount: pct(whole.saturation.amount) } } : {}),
       ...(whole?.glue.on ? { glue: { amount: pct(whole.glue.amount) } } : {}),
       ...(whole?.width.on ? { width: widthName(whole.width.amount) } : {}),
+      ...(wholeMixOff(whole).length > 0 ? { effectsOff: wholeMixOff(whole) } : {}),
     },
+    // What Compare plays beside the mix, as its button says: a song on Apple Music, a reference track, or none.
+    compare: compareSummary(song, null),
     ...(versions.length > 0
       ? { mixVersions: { names: versions.map((v) => v.name), current: current?.name ?? null, ...(current ? { changedSinceSaved: mixChanged(song, current) } : {}) } }
       : {}),

@@ -29,7 +29,7 @@ describe('the tool list', () => {
 
   it('lets free words in only through these inputs, so adding one is a decision', () => {
     const text = TOOLS.flatMap((t) => Object.entries(t.input).filter(([, i]) => i.kind === 'text').map(([n]) => `${t.name}.${n}`)).sort();
-    expect(text).toEqual(['add_section.name', 'add_take_mark.text', 'add_work_item.text', 'rename_track.name', 'save_album.name', 'save_setlist.name', 'tag_scrap.tags', 'update_section.name', 'update_song_details.key', 'update_song_details.title', 'update_take.name', 'update_take.note', 'update_take_mark.text'].sort());
+    expect(text).toEqual(['add_section.name', 'add_take_mark.text', 'add_work_item.text', 'rename_track.name', 'save_album.name', 'save_setlist.name', 'tag_scrap.tags', 'update_section.name', 'update_song_details.artist', 'update_song_details.key', 'update_song_details.originalKey', 'update_song_details.title', 'update_take.name', 'update_take.note', 'update_take_mark.text'].sort());
   });
 
   it('keeps free words out of read tools', () => {
@@ -45,7 +45,7 @@ describe('reading', () => {
   it('lists, gets and searches songs', async () => {
     const { ctx, id } = await setup();
     expect(await tool('list_songs').run(ctx, {})).toMatchObject({ songs: [{ id, title: 'Porch Light', firstLine: 'Hello there' }] });
-    expect(await tool('get_song').run(ctx, { id })).toMatchObject({ lyrics: '[G]Hello [C]there', takes: [{ id: 't1', name: 'Take 1' }] });
+    expect(await tool('get_song').run(ctx, { id })).toMatchObject({ lyrics: '[G]Hello [C]there', takes: [{ id: 't1', name: 'Take 1' }], tuning: 'Standard', tuningStrings: 'E A D G B E' });
     expect(await tool('search_songs').run(ctx, { query: 'hello' })).toEqual([expect.objectContaining({ id })]);
     expect(await tool('search_songs').run(ctx, { query: 'zebra' })).toEqual([]);
   });
@@ -129,6 +129,45 @@ describe('writing', () => {
     expect((await library.loadSong(id))?.bpm).toBe(300);
     await expect(run({ capo: 12 })).rejects.toThrow('0 to 11');
     await expect(run({ title: '  ' })).rejects.toThrow('needs a title');
+    await expect(run({ tuning: 'Drop Q' })).rejects.toThrow('Standard, Drop D');
+  });
+
+  it('sets the time signature and an odd meter\'s grouping, and refuses one the app has no choice for', async () => {
+    const { ctx, id, library } = await setup();
+    const run = (args: Record<string, unknown>) => tool('update_song_details').run(ctx, { id, ...args });
+    expect(await run({ timeSignature: '7/8', beatGrouping: '3+2+2' })).toMatchObject({ timeSignature: '7/8', beatGrouping: '3+2+2' });
+    expect(await library.loadSong(id)).toMatchObject({ beatsPerBar: 7, beatUnit: 8, grouping: [3, 2, 2] });
+    // The signature's own grouping is stored as none, as the app stores it.
+    await run({ beatGrouping: '2+2+3' });
+    expect((await library.loadSong(id))?.grouping).toBeUndefined();
+    await expect(run({ timeSignature: '7/5' })).rejects.toThrow('"4/4" or "7/8"');
+    await expect(run({ timeSignature: '17/4' })).rejects.toThrow('1 to 16 beats');
+    await expect(run({ beatGrouping: '4+3' })).rejects.toThrow('one of');
+    await expect(run({ timeSignature: '4/4', beatGrouping: '2+2' })).rejects.toThrow('has no grouping to choose');
+    expect((await library.loadSong(id))?.beatsPerBar).toBe(7);
+  });
+
+  it("sets a cover's artist and original key, and refuses them on a song that isn't a cover", async () => {
+    const { ctx, id, library } = await setup();
+    const run = (args: Record<string, unknown>) => tool('update_song_details').run(ctx, { id, ...args });
+    await expect(run({ artist: 'Neil Young' })).rejects.toThrow('Pass cover: true');
+    expect(await run({ cover: true, artist: 'Neil Young', originalKey: 'D', instrumental: true })).toMatchObject({ kind: 'cover', artist: 'Neil Young', originalKey: 'D', instrumental: true });
+    await expect(run({ originalKey: 'H' })).rejects.toThrow('isn\'t a key');
+    await run({ artist: '', instrumental: false });
+    const song = (await library.loadSong(id))!;
+    expect(song).toMatchObject({ kind: 'cover', originalKey: 'D' });
+    expect(song.artist).toBeUndefined();
+    expect(song.instrumental).toBeUndefined();
+    await run({ cover: false });
+    expect((await library.loadSong(id))?.kind).toBeUndefined();
+  });
+
+  it('sets a guitar tuning by its name, and Standard back to none', async () => {
+    const { ctx, id, library } = await setup();
+    expect(await tool('update_song_details').run(ctx, { id, tuning: 'drop d' })).toMatchObject({ tuning: 'Drop D' });
+    expect((await library.loadSong(id))?.tuning).toEqual([2, 9, 2, 7, 11, 4]);
+    await tool('update_song_details').run(ctx, { id, tuning: 'Standard' });
+    expect((await library.loadSong(id))?.tuning).toBeUndefined();
   });
 
   it('edits a take, and refuses one the song does not have', async () => {

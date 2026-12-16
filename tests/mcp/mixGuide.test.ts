@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { CHECKS, CONTROLS, GOALS, MAKE_UP, lookUp } from '../../mcp/src/mixGuide';
 import { TOOLS } from '../../mcp/src/tools';
 import { MIX_CHECKS } from '../../src/core/mixCheck';
+import { EFFECT_STEPS } from '../../src/core/effectOrder';
 
 const SRC = join(__dirname, '../../src');
 
@@ -22,6 +23,10 @@ describe('the mixing guide', () => {
   it("names Check the mix's checks as the panel does", () => {
     const names = new Set(MIX_CHECKS.map((c) => c.name));
     for (const g of GOALS) for (const check of g.checks ?? []) expect(names.has(check), `${g.id}: ${check}`).toBe(true);
+  });
+
+  it('has an entry for every effect a track can have, so a new one reaches the guide', () => {
+    for (const e of EFFECT_STEPS) expect(CONTROLS.map((c) => c.id)).toContain(e);
   });
 
   it('only sends a goal to controls the guide has', () => {
@@ -80,6 +85,15 @@ describe('lookUp', () => {
     expect(first('make it wider')).toBe('I want it wider');
     expect(first('the s sounds are too sharp')).toBe("It's harsh or piercing");
     expect(first('everything sounds like separate parts, not one band')).toBe("The parts don't sound like one band");
+    expect(first('I want the guitar gritty and lo-fi')).toBe('I want it gritty or lo-fi');
+    expect(first('the keys are static, I want them to swirl')).toBe('It sounds static and I want movement');
+  });
+
+  it('sends each effect a goal could want to it, the transient shaper first for punch', () => {
+    const punch = (lookUp('the drums need more punch') as { goals: { try: { name: string }[] }[] }).goals[0];
+    expect(punch.try[0].name).toBe('Transient shaper');
+    const used = new Set(GOALS.flatMap((g) => g.try.map((t) => t.control)));
+    for (const id of ['transientShaper', 'bitcrusher', 'distortion', 'tremolo', 'matchEq', 'soundRow']) expect(used).toContain(id);
   });
 
   it('answers a control named outright', () => {
