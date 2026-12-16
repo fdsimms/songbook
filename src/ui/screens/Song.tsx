@@ -145,7 +145,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   // A shake offers undo and redo only while this song is showing and nothing is playing or recording.
   useShakeToUndo(settings.shakeToUndo && focused && !!song && !busy && (canUndo || canRedo), { undo: next.undo, redo: next.redo, onUndo: undo, onRedo: redo });
 
-  const playOrStop = () => void (transport.mode === 'stopped' ? transport.playSong() : transport.stop());
+  const playOrStop = () => void (transport.mode === 'stopped' && !transport.stream.playing ? transport.playSong() : transport.stop());
   const recordTake = () => void (transport.mode === 'stopped' ? transport.recordTake() : transport.stop());
   // The Layers pane registers its own Space and ⌘R (looping, the armed track), which win while it shows.
   useKeyCommands(

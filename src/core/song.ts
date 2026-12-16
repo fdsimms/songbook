@@ -4,6 +4,7 @@ import { isRandomSongName } from './songNames';
 import { capoOf, firstLyricLine, lyricTextLines } from './chords';
 import { isCover, ownTakes } from './cover';
 import { parseOriginal } from './original';
+import { parseStreamReference } from './streamReference';
 import { parseDrums, withoutUnusedMade } from './drums';
 import { parseNoteTrack } from './noteTrack';
 import { parsePlugins } from './plugins';
@@ -76,7 +77,7 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'beatUnit' | 'grouping' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'noteLoop' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'beatUnit' | 'grouping' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'noteLoop' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'streamReference' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
@@ -92,6 +93,7 @@ export function editSong(
   if ('artist' in changes && !changes.artist?.trim()) delete next.artist;
   if ('originalKey' in changes && !changes.originalKey?.trim()) delete next.originalKey;
   if ('original' in changes && !changes.original) delete next.original;
+  if ('streamReference' in changes && !changes.streamReference) delete next.streamReference;
   // Following Settings is an absent field, so a song that never picked one reads back the same.
   if ('lyricsFont' in changes && !changes.lyricsFont) delete next.lyricsFont;
   // Just the note is an absent field, as it is for a song that never picked one.
@@ -523,6 +525,7 @@ export function parseSong(text: string): Song {
     ...(str(raw.artist).trim() ? { artist: str(raw.artist).trim() } : {}),
     ...(str(raw.originalKey).trim() ? { originalKey: str(raw.originalKey).trim() } : {}),
     ...(parseOriginal(raw.original) ? { original: parseOriginal(raw.original)! } : {}),
+    ...(parseStreamReference(raw.streamReference) ? { streamReference: parseStreamReference(raw.streamReference)! } : {}),
     beatsPerBar: Math.max(1, Math.round(num(raw.beatsPerBar, 4))),
     ...(typeof raw.beatUnit === 'number' && (UNITS as readonly number[]).includes(raw.beatUnit) ? { beatUnit: raw.beatUnit } : {}),
     ...(Array.isArray(raw.grouping) && raw.grouping.every((g) => Number.isInteger(g) && g >= 1) && raw.grouping.length > 0 ? { grouping: raw.grouping as number[] } : {}),

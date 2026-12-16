@@ -14,6 +14,8 @@ import { Body, Button, Card, Chips, Label, PanelHeader, Segmented } from '../kit
 import { radius, size, space, useColors, weight } from '../theme';
 import { CompareGraph } from './CompareGraph';
 import { CompareMatch, matchKey } from './CompareMatch';
+import { StreamReferencePanel, useFindStreamReference } from './StreamReference';
+import { useApp } from '../../state/AppState';
 import { Toggle } from './EffectParts';
 
 /**
@@ -48,10 +50,14 @@ export function ComparePanel({
   const refs = compareTracks(song);
   const ref = compareTrack(song, { trackId: comparing?.trackId ?? null });
 
+  const stream = song.streamReference;
+  const { find, sheet } = useFindStreamReference(change);
   // Opening the panel starts comparing, hearing the mix.
   useEffect(() => {
-    if (ref) setComparing((now) => now ?? startComparing('mix'));
-  }, [!!ref]);
+    if (ref && !stream) setComparing((now) => now ?? startComparing('mix'));
+    // The reference on Apple Music is the one compared with, so a reference track isn't heard or muted under it.
+    if (stream) setComparing(() => null);
+  }, [!!ref, !!stream]);
 
   const hearing = comparing?.hearing ?? 'mix';
   const { spectrum: mix, seconds: mixSeconds } = useMixAverage(playing && hearing === 'mix' && !!ref, matchKey(song));
@@ -78,7 +84,14 @@ export function ComparePanel({
       );
       setComparing((cur) => ({ ...(cur ?? startComparing('mix')), trackId, matchDb: null }));
     } catch (e) {
-      Alert.alert("Couldn't add the song", errorDetail(e));
+      const detail = errorDetail(e);
+      // A protected song can't be read, but it can be played.
+      if (/Apple Music protects/.test(detail))
+        Alert.alert('This song is protected', "Apple Music won't let Tinpan read it, but you can still compare with it by playing it from Apple Music.", [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Find it on Apple Music', onPress: find },
+        ]);
+      else Alert.alert("Couldn't add the song", detail);
     } finally {
       setAdding(false);
     }
@@ -86,6 +99,13 @@ export function ComparePanel({
   const addButton = canPickFromMusicLibrary ? (
     <Button title="Add a reference from your music library" icon="music.note" kind={ref ? 'ghost' : 'secondary'} busy={adding} disabled={!storage || disabled} onPress={() => void addFromLibrary()} />
   ) : null;
+
+  const streamButton = (
+    <>
+      <Button title="Add a reference from Apple Music" icon="magnifyingglass" kind={ref ? 'ghost' : 'secondary'} disabled={disabled} onPress={find} />
+      {sheet}
+    </>
+  );
 
   // References in Takes that aren't in Layers yet.
   const unplaced = referenceTakes(song).filter((t) => !song.tracks.some((tr) => tr.clips.some((cl) => cl.takeId === t.id)));
@@ -98,11 +118,14 @@ export function ComparePanel({
     onDone();
   }
 
+  if (stream) return <StreamReferencePanel reference={stream} change={change} transport={transport} disabled={disabled} onDone={onDone} />;
+
   if (!ref) {
     return (
       <Card style={{ padding: space.lg, gap: space.lg }}>
         <PanelHeader kind="Compare with a reference" onClose={onDone} />
         <Body soft>Add a finished song you'd like yours to sound like, then switch between it and your mix while the song plays.</Body>
+        {streamButton}
         {addButton}
         {placeButtons}
         {!canPickFromMusicLibrary && unplaced.length === 0 ? <Body soft>Share a song to Tinpan from another app and choose As a reference.</Body> : null}
@@ -160,6 +183,7 @@ export function ComparePanel({
       </View>
       {transport.available ? <CompareMatch song={song} change={change} mix={mix} mixSeconds={mixSeconds} reference={refSpectrum} referenceName={ref.name} disabled={disabled} /> : null}
       <Body soft>The reference plays as it is, without your effects or the whole mix's EQ. It stays out of Share mix.</Body>
+      {streamButton}
       {addButton}
       {placeButtons}
       <Button title="Stop comparing" kind="ghost" onPress={stop} />
@@ -198,16 +222,19 @@ function Differences({ name, differences, note }: { name: string; differences: R
 /** The A/B button in the bar at the bottom of Layers, once the song has a reference: switches between the mix and it. */
 export function ABButton({ song, transport }: { song: Song; transport: Transport }) {
   const c = useColors();
-  const { comparing, setComparing } = transport;
-  const ref = compareTrack(song, { trackId: comparing?.trackId ?? null });
-  if (!ref) return null;
-  const onRef = comparing?.hearing === 'reference';
+  const { settings } = useApp();
+  const { comparing, setComparing, stream } = transport;
+  const streamed = song.streamReference && stream.available && settings.appleMusic ? song.streamReference : null;
+  const ref = streamed ? null : compareTrack(song, { trackId: comparing?.trackId ?? null });
+  const name = streamed?.title ?? ref?.name;
+  if (!name) return null;
+  const onRef = streamed ? stream.playing : comparing?.hearing === 'reference';
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={onRef ? 'Hear your mix' : `Hear ${ref.name}, the reference`}
+      accessibilityLabel={onRef ? 'Hear your mix' : `Hear ${name}, the reference`}
       accessibilityState={{ selected: onRef }}
-      onPress={() => setComparing((cur) => (cur ? { ...cur, hearing: cur.hearing === 'reference' ? 'mix' : 'reference' } : startComparing('reference')))}
+      onPress={() => (streamed ? void stream.flip() : setComparing((cur) => (cur ? { ...cur, hearing: cur.hearing === 'reference' ? 'mix' : 'reference' } : startComparing('reference'))))}
       style={{ width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: onRef ? c.reference : c.fill }}
     >
       <Text style={{ color: onRef ? c.onReference : c.ink, fontSize: size.small, fontWeight: weight.bold }}>A/B</Text>
@@ -218,13 +245,15 @@ export function ABButton({ song, transport }: { song: Song; transport: Transport
 /** The bar's line while the reference is what's playing, so the mix isn't worked on while hearing someone else's song. */
 export function HearingReference({ song, transport }: { song: Song; transport: Transport }) {
   const c = useColors();
+  const streamed = transport.stream.playing ? song.streamReference : undefined;
   const ref = compareTrack(song, { trackId: transport.comparing?.trackId ?? null });
-  if (!ref || transport.comparing?.hearing !== 'reference') return null;
+  const name = streamed?.title ?? (transport.comparing?.hearing === 'reference' ? ref?.name : undefined);
+  if (!name) return null;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
       <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: c.reference }} />
       <Text numberOfLines={1} style={{ flex: 1, color: c.reference, fontSize: size.tiny, fontWeight: weight.semibold }}>
-        Hearing {ref.name}, not your mix
+        Hearing {name}, not your mix
       </Text>
     </View>
   );
