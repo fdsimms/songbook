@@ -17,6 +17,7 @@ import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
 import { steppedOn } from '../../core/detents';
 import { snapToBar } from '../../core/loopFingers';
+import { pinchedHeight, pinchIsUpDown, trackRowHeight, TRACK_HEIGHTS, type TrackHeight } from '../../core/trackHeight';
 import { useLoopFingers } from '../../state/useLoopFingers';
 import { barBeatLabel, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Settings, Song, Track } from '../../core/types';
@@ -125,7 +126,6 @@ function pickTrack(selection: Selection, id: string): Selection {
 const HEADER_W = 168;
 /** The same column in narrow mode (`Settings.trackWidth`): the color bar, a short name, mute, solo and record. */
 const NARROW_HEADER_W = 88;
-const ROW_H = 80;
 /** The New track row, shorter than a track's: it holds only a name and R. */
 const NEW_ROW_H = 48;
 /** The loop strip along the top of the ruler, where the loop range is drawn and dragged, and the ruler's numbers below it. */
@@ -197,6 +197,9 @@ export function LayersPane({
   const { split } = useSongLayout();
   const inspector = split && dock.edge === 'right';
   const narrow = narrowTracks(settings.trackWidth, win.width, win.height);
+  // Rows set by a pinch up and down (src/core/trackHeight.ts). A compact row has room for the narrow controls only.
+  const rowH = trackRowHeight(settings.trackHeight);
+  const narrowHeader = narrow || rowH < TRACK_HEIGHTS.normal;
   const chrome = tracksChrome(win.width, win.height);
   const page = useRef<ScrollViewInstance>(null);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -419,18 +422,29 @@ export function LayersPane({
   const [pinching, setPinching] = useState(false);
   const timelineBox = useRef<HostInstance>(null);
   const timelineLeft = useRef(0);
-  const pinch = useRef<{ dist: number; pps: number; seconds: number } | null>(null);
+  const pinch = useRef<{ dist: number; pps: number; seconds: number; upDown: boolean; height: TrackHeight; last: TrackHeight } | null>(null);
   const gap = (t: readonly { pageX: number; pageY: number }[]) => Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY);
   function pinchStart(t: readonly { pageX: number; pageY: number }[]) {
     if (t.length === 1) timelineBox.current?.measureInWindow((x) => (timelineLeft.current = x));
     if (t.length !== 2) return;
     const mid = (t[0].pageX + t[1].pageX) / 2 - timelineLeft.current;
-    pinch.current = { dist: gap(t), pps, seconds: (scrollX.current + mid) / pps };
+    // Fingers more up and down than sideways change the rows' height instead of zooming (src/core/trackHeight.ts).
+    const upDown = pinchIsUpDown({ x: t[0].pageX, y: t[0].pageY }, { x: t[1].pageX, y: t[1].pageY });
+    pinch.current = { dist: upDown ? Math.abs(t[0].pageY - t[1].pageY) : gap(t), pps, seconds: (scrollX.current + mid) / pps, upDown, height: settings.trackHeight, last: settings.trackHeight };
     setPinching(true);
   }
   function pinchMove(t: readonly { pageX: number; pageY: number }[]) {
     const p = pinch.current;
     if (!p || t.length !== 2 || loopFingers.blocks()) return;
+    if (p.upDown) {
+      const next = pinchedHeight(p.height, p.dist, Math.abs(t[0].pageY - t[1].pageY));
+      if (next !== p.last) {
+        p.last = next;
+        tap();
+        void updateSettings({ trackHeight: next });
+      }
+      return;
+    }
     const next = pinchedPps(p.pps, p.dist, gap(t), MIN_PPS, MAX_PPS);
     const mid = (t[0].pageX + t[1].pageX) / 2 - timelineLeft.current;
     setPps(next);
@@ -634,7 +648,7 @@ export function LayersPane({
     const trackId = selection.kind === 'clip' ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selection.id))?.id : selection.kind === 'track' ? selection.id : selection.kind === 'effect' ? selection.track : null;
     const lane = lanes.findIndex((l) => l.track?.id === trackId);
     if (lane < 0) return;
-    page.current?.scrollTo({ y: Math.max(0, rowsTop.current + RULER_H + SECTION_H + lane * ROW_H - ROW_H / 2), animated: true });
+    page.current?.scrollTo({ y: Math.max(0, rowsTop.current + RULER_H + SECTION_H + lane * rowH - rowH / 2), animated: true });
   }, [selectedKey]);
   // A newly selected clip opens on its own controls, with its panel put away.
   useEffect(() => {
@@ -930,7 +944,7 @@ export function LayersPane({
         ) : (
         <View onLayout={(e) => (rowsTop.current = e.nativeEvent.layout.y)} style={{ flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
           {/* Track names and their buttons, beside the scrolling timeline. */}
-          <View style={{ width: Math.round((narrow ? NARROW_HEADER_W : HEADER_W) * textScale), borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
+          <View style={{ width: Math.round((narrowHeader ? NARROW_HEADER_W : HEADER_W) * textScale), borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface }}>
             <View style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border, alignItems: 'center', justifyContent: 'center' }}>
               {chrome.oneRowToolbar ? <PlayheadSteps song={song} transport={transport} ruler beatsOnly={narrow} /> : null}
             </View>
@@ -953,7 +967,8 @@ export function LayersPane({
                   drag={trackDrag.handlers(track.id)}
                   folded={track.isGroup ? folded.includes(track.id) : undefined}
                   onFold={track.isGroup && membersOf(song.tracks, track.id).length > 0 ? () => setFolded((f) => (f.includes(track.id) ? f.filter((id) => id !== track.id) : [...f, track.id])) : undefined}
-                  narrow={narrow}
+                  narrow={narrowHeader}
+                  rowH={rowH}
                   lanes={lanesOf(song, track).length}
                   lanesOpen={lanesOpen === track.id}
                   onLanes={() => setLanesOpen(lanesOpen === track.id ? null : track.id)}
@@ -977,7 +992,7 @@ export function LayersPane({
                 </View>
               ) : (
                 <View key="new" onLayout={trackDrag.onBox(NEW_ROW)}>
-                  <NewTrackHeader armed={armed === 'new'} disabled={recording} narrow={narrow} onArm={() => setArmed('new')} />
+                  <NewTrackHeader armed={armed === 'new'} disabled={recording} narrow={narrowHeader} onArm={() => setArmed('new')} />
                 </View>
               ),
             )}
@@ -1044,7 +1059,7 @@ export function LayersPane({
                     // While picking, a tap off the clips only moves the playhead: Done ends it.
                     if (!picking) setSelection(null);
                   }}
-                  style={{ height: track ? ROW_H : NEW_ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: index % 2 ? c.bg : c.surface }}
+                  style={{ height: track ? rowH : NEW_ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: index % 2 ? c.bg : c.surface }}
                 >
                   {track ? null : <NewTrackHint armed={armed === 'new'} />}
                   {track?.isGroup ? <GroupLane song={song} group={track} pps={pps} /> : null}
@@ -1052,6 +1067,7 @@ export function LayersPane({
                     ? track.clips.map((clip) => (
                         <ClipBlock
                           key={clip.id}
+                          rowH={rowH}
                           song={song}
                           clip={clip}
                           pps={pps}
@@ -1086,14 +1102,14 @@ export function LayersPane({
                       ))
                     : null}
                   {/* An empty track has nothing for the dips to turn down, so its lane stays clear. */}
-                  {track && track.clips.length > 0 ? <DuckLane song={song} track={track} levels={levels} pps={pps} width={width} height={ROW_H} color={colorOf(track, index)} /> : null}
+                  {track && track.clips.length > 0 ? <DuckLane song={song} track={track} levels={levels} pps={pps} width={width} height={rowH} color={colorOf(track, index)} /> : null}
                   {track ? (
                     <LineLanes
                       track={track}
                       kind={shownLineKind(track, lineKind)}
                       pps={pps}
                       width={width}
-                      height={ROW_H}
+                      height={rowH}
                       color={colorOf(track, index)}
                       editing={selectedTrack?.id === track.id && !recording}
                       picked={selectedTrack?.id === track.id ? point : null}
@@ -1215,6 +1231,7 @@ function TrackHeader({
   folded,
   onFold,
   narrow,
+  rowH,
   color,
   selected,
   armed,
@@ -1239,6 +1256,8 @@ function TrackHeader({
   onFold?: () => void;
   /** Narrow mode: the name, mute, solo and record only. Volume and pan are in the track's panel. */
   narrow: boolean;
+  /** How tall the row is (`Settings.trackHeight`). */
+  rowH: number;
   color: string;
   selected: boolean;
   armed: boolean;
@@ -1259,7 +1278,7 @@ function TrackHeader({
   const c = useColors();
   if (narrow) {
     return (
-      <Pressable accessible={false} onPress={onSelect} style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
+      <Pressable accessible={false} onPress={onSelect} style={{ height: rowH, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
         <View style={{ width: 4, backgroundColor: color }} />
         {member ? <MemberLine /> : null}
         <View style={{ flex: 1, paddingLeft: member ? space.md : 6, paddingRight: 2, justifyContent: 'center', gap: 6 }}>
@@ -1312,7 +1331,7 @@ function TrackHeader({
   }
   // A tap anywhere on the header that isn't a control selects the track, the same as its name.
   return (
-    <Pressable accessible={false} onPress={onSelect} style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
+    <Pressable accessible={false} onPress={onSelect} style={{ height: rowH, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
       {/* The track's color, the same as its clips'. */}
       <View style={{ width: 4, backgroundColor: color }} />
       {member ? <MemberLine /> : null}
@@ -1380,7 +1399,7 @@ function TrackHeader({
       </View>
       {/* The track's volume, with how loud it plays filling the groove. */}
       <View style={{ justifyContent: 'center', paddingRight: space.sm }}>
-        <TrackFader track={track} color={color} height={ROW_H - 16} selected={selected} edit={onEdit} hitSlop={{ left: 4, right: 8, top: 8, bottom: 8 }} />
+        <TrackFader track={track} color={color} height={rowH - 16} selected={selected} edit={onEdit} hitSlop={{ left: 4, right: 8, top: 8, bottom: 8 }} />
       </View>
     </Pressable>
   );
@@ -1610,6 +1629,7 @@ function Ruler({
 }
 
 function ClipBlock({
+  rowH,
   song,
   clip,
   pps,
@@ -1628,6 +1648,7 @@ function ClipBlock({
   locked,
   snapBpm,
 }: {
+  rowH: number;
   song: Song;
   clip: Clip;
   pps: number;
@@ -1843,7 +1864,7 @@ function ClipBlock({
             offset={shown.offset}
             length={shown.length}
             width={w - 4}
-            height={ROW_H - 30}
+            height={rowH - 30}
             color={color}
             fadeIn={fadeIn}
             fadeOut={fadeOut}

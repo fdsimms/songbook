@@ -90,6 +90,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - picking several rows at once and painting a run (selection.ts)
 - a two- or three-finger tap read from the touches (tapGesture.ts)
 - the hold that tells two fingers making a loop range from a pinch to zoom, and snapping to a bar (loopFingers.ts)
+- how tall the Tracks rows are and the up and down pinch that picks it (trackHeight.ts)
 - a tick under the finger when a drag passes a mark or a snapped value moves on (detents.ts)
 - the XY pad's pairs and how a touch becomes points on two lines (padLines.ts)
 - hearing the song under a finger dragged along the ruler while it plays (scrub.ts)

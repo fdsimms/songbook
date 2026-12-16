@@ -3,6 +3,7 @@ import { EAR_FILE, EAR_FOLDER, NO_PROGRESS, mergeProgress, parseProgress, serial
 import { SAVED_LYRICS_FOLDER, newestSavedFirst, parseSaved, savedLyricsFile, serializeSaved, type SavedLyrics } from './savedLyrics';
 import { LYRICS_FOLDER, dueVersion, keepBeforeRestore, lyricsVersionFile, parseVersion, serializeVersion, thinVersions, type LyricsVersion } from './lyricsHistory';
 import { DEFAULT_MARK_BACK, MARK_BACK_CHOICES } from './marks';
+import { isTrackHeight } from './trackHeight';
 import { mergeConflict, mergeSong } from './merge';
 import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
@@ -115,6 +116,7 @@ export const DEFAULT_SETTINGS: Settings = {
   metronome: true,
   snapToGrid: true,
   trackWidth: null,
+  trackHeight: 'normal',
   deskLyrics: true,
   deskInspector: true,
   deskWidths: { lyrics: null, inspector: null },
@@ -178,6 +180,7 @@ export function parseSettings(text: string | null): Settings {
       metronome: typeof raw.metronome === 'boolean' ? raw.metronome : DEFAULT_SETTINGS.metronome,
       snapToGrid: typeof raw.snapToGrid === 'boolean' ? raw.snapToGrid : DEFAULT_SETTINGS.snapToGrid,
       // The old `narrowTracks` boolean is not read: it was written as false by every save, so a stored false never meant a choice.
+      trackHeight: isTrackHeight(raw.trackHeight) ? raw.trackHeight : DEFAULT_SETTINGS.trackHeight,
       trackWidth: raw.trackWidth === 'narrow' || raw.trackWidth === 'wide' ? raw.trackWidth : DEFAULT_SETTINGS.trackWidth,
       deskLyrics: typeof raw.deskLyrics === 'boolean' ? raw.deskLyrics : DEFAULT_SETTINGS.deskLyrics,
       deskInspector: typeof raw.deskInspector === 'boolean' ? raw.deskInspector : DEFAULT_SETTINGS.deskInspector,
