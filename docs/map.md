@@ -89,6 +89,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - deleted takes (trash.ts)
 - picking several rows at once and painting a run (selection.ts)
 - a two- or three-finger tap read from the touches (tapGesture.ts)
+- a drag along the Key pill read as half steps to transpose (swipeTranspose.ts)
 - the hold that tells two fingers making a loop range from a pinch to zoom, and snapping to a bar (loopFingers.ts)
 - how tall the Tracks rows are and the up and down pinch that picks it (trackHeight.ts)
 - a tick under the finger when a drag passes a mark or a snapped value moves on (detents.ts)
@@ -209,6 +210,7 @@ Pure TypeScript, tested.
   - FocusWriting (full-screen lyrics) with SlashBar, its slash command list and their results
   - ScrapsPanel
   - ChordSheet
+  - KeySwipe (the Key pill above the lyrics: swipe along it to transpose, the chords preview as the finger moves)
   - ChordDrag (the chord strip under the lyrics and the dragging of a chord onto a word)
   - LineReorder (touch and hold a lyric line or a section heading to lift it and move it)
   - LineVersions
