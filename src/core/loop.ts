@@ -55,22 +55,6 @@ export function addSection(song: Song, section: Section, now: Date): Song {
   return touched({ ...song, sections }, now);
 }
 
-/**
- * The section that covers exactly `clip`, for looping one clip: the one already there when a section
- * has the clip's start and end (so looping the same clip twice makes one section, not two), otherwise a
- * new one named after the clip's take. `added` says whether the song gained it.
- */
-export function sectionForClip(song: Song, clip: Clip, now: Date): { song: Song; section: Section; added: boolean } {
-  const start = clip.start;
-  const end = clip.start + clip.length;
-  const same = song.sections.find((s) => Math.abs(s.start - start) < 1e-6 && Math.abs(s.end - end) < 1e-6);
-  if (same) return { song, section: same, added: false };
-  const takeName = song.takes.find((t) => t.id === clip.takeId)?.name.trim();
-  const taken = song.sections.some((s) => s.name === takeName);
-  const section: Section = { id: newId(now), name: takeName && !taken ? takeName : nextSectionName(song), start, end };
-  return { song: addSection(song, section, now), section, added: true };
-}
-
 export function editSection(song: Song, id: string, changes: Partial<Omit<Section, 'id'>>, now: Date): Song {
   const sections = song.sections.map((s) => (s.id === id ? { ...s, ...changes } : s)).sort((a, b) => a.start - b.start);
   return touched({ ...song, sections }, now);
@@ -114,15 +98,6 @@ export const MIX_LOOP_ID = 'mix';
 export function mixLoop(song: Song): Section | null {
   const end = songLength(song);
   return end > 0 ? { id: MIX_LOOP_ID, name: 'the mix', start: 0, end } : null;
-}
-
-/**
- * What Play and Record go round on the Tracks tab: the whole mix while Loop is on, otherwise the section
- * chosen to loop (null once it's deleted). The pane and a roomy window's toolbar and status bar both ask here.
- */
-export function chosenLoop(song: Song, sectionId: string | null, wholeMix: boolean): Section | null {
-  if (wholeMix) return mixLoop(song);
-  return song.sections.find((s) => s.id === sectionId) ?? null;
 }
 
 // ==== The unrolled loop ====

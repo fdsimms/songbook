@@ -1,10 +1,10 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { barBeat, formatTenths, stepPlayhead } from '../../core/timeline';
 import type { Section, Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
-import { Icon, IconButton, Stepper } from '../kit';
-import { radius, size, space, tabular, useColors, useSongLayout, weight } from '../theme';
+import { IconButton, Stepper } from '../kit';
+import { size, space, tabular, useColors, useSongLayout, weight } from '../theme';
 import { ABButton } from './ComparePanel';
 import { useMixMeter } from '../../state/meters';
 import type { Change } from '../../state/useSong';
@@ -63,23 +63,6 @@ export function PlayheadSteps({ song, transport, ruler, beatsOnly }: { song: Son
   );
 }
 
-/** The chip that says a section is looping, and ends the loop when tapped. */
-export function LoopChip({ loop, onEnd }: { loop: Section; onEnd: () => void }) {
-  const c = useColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Looping ${loop.name}. Tap to stop looping.`}
-      onPress={onEnd}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accentSoft }}
-    >
-      <Icon name="repeat" color={c.accent} size={12} fallback="↻" />
-      <Text style={{ color: c.accent, fontSize: size.tiny, fontWeight: weight.medium }}>Looping {loop.name}</Text>
-      <Icon name="xmark" color={c.inkFaint} size={10} fallback="×" />
-    </Pressable>
-  );
-}
-
 /**
  * Switches what the song goes round (a section, the whole mix, or nothing) while it plays, carrying on from the
  * playhead. Stopped, there is nothing to restart: the next Play uses whatever loop is chosen.
@@ -99,7 +82,7 @@ export function backToStart(transport: Transport, loop: Section | null): void {
  * scrubber, which the level meter takes the place of while recording (and a thin one runs along while the
  * song plays); on the Lyrics tab (`compact`) it's the same bar without it, so a song can be played and
  * recorded from the words. What a recording goes onto is on the record button's label and the armed track;
- * the loop chip and the playhead steps are above the timeline (`LoopChip`, `PlayheadSteps`). On a phone turned
+ * the playhead steps are above the timeline (`PlayheadSteps`). On a phone turned
  * sideways (`slimBand`) it's one row, the scrubber between the clock and the buttons, so the timeline keeps the height.
  */
 export function LayerTransport({
