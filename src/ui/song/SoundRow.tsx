@@ -83,7 +83,7 @@ export function SoundRow({ song, track, storage, change }: { song: Song; track: 
   function remove() {
     if (!saved || !storage) return;
     const gone = saved;
-    Alert.alert(`Delete ${gone.name}?`, 'Tracks that use it keep their effects. It goes from the Sound row in every song, on your iPhone and Mac.', [
+    Alert.alert(`Delete ${gone.name}?`, 'Tracks that use it keep their effects. It goes from the Sound row in every song, on iPhone and Mac.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
