@@ -236,7 +236,8 @@ with what the phone saved meanwhile.
   Adding one fails that test on purpose: decide that it is not a way to put an idea into a file.
 - **A file iCloud hasn't downloaded reads as an error, never as missing** (`NodeFiles`): `saveSong`
   treats a missing file as a song deleted elsewhere and refuses to write.
-- **A tool offers only what the app can show and undo on the phone.** Song tags are searchable but have
+- **A tool offers only what the app can show and undo on the phone.** A section tool moves the marker
+  only: what moves audio with it (inserting bars, moving a section with everything in it) stays on the phone, where it can be heard. Song tags are searchable but have
   no screen to edit, so the MCP doesn't set them.
 - **Mixing is taught, never done.** `get_mix` reads the mix and `mixing_guide` maps a sound the owner
   describes to the app's controls, so an agent can explain how to get there; no tool changes the mix,

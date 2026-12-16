@@ -28,7 +28,7 @@ describe('the tool list', () => {
 
   it('lets free words in only through these inputs, so adding one is a decision', () => {
     const text = TOOLS.flatMap((t) => Object.entries(t.input).filter(([, i]) => i.kind === 'text').map(([n]) => `${t.name}.${n}`)).sort();
-    expect(text).toEqual(['add_work_item.text', 'tag_scrap.tags', 'update_song_details.key', 'update_song_details.title', 'update_take.name', 'update_take.note'].sort());
+    expect(text).toEqual(['add_section.name', 'add_take_mark.text', 'add_work_item.text', 'rename_track.name', 'save_album.name', 'save_setlist.name', 'tag_scrap.tags', 'update_section.name', 'update_song_details.key', 'update_song_details.title', 'update_take.name', 'update_take.note', 'update_take_mark.text'].sort());
   });
 
   it('keeps free words out of read tools', () => {
