@@ -29,8 +29,10 @@ export interface Follow {
  * and a heading linked to a section plays from it.
  *
  * `chordText` turns a chord into what's shown (capo shapes or numbers, src/core/chords.ts `showChord`);
- * `scale` makes everything larger (the performance view). `onLine` makes each sung line tappable, and
- * `lineNote` and `after` put something at a line's end and under it (other versions of the line).
+ * `scale` makes everything larger (the performance view). With `fit`, a line is only as wide as its words
+ * rather than the whole width, so the sheet is as wide as its longest line and can be centered as a block
+ * (the performance view). `onLine` makes each sung line tappable, and `lineNote` and `after` put something
+ * at a line's end and under it (other versions of the line).
  *
  * A heading with no lines under it that repeats a section (src/core/repeats.ts) is marked Repeat, and the
  * section's lines are written out under it a shade softer. Those copies are only read: tapping a line, a
@@ -47,6 +49,7 @@ export function ChordSheet({
   chordText = (chord: string) => chord,
   follow,
   scale = 1,
+  fit = false,
   onLine,
   lineNote,
   after,
@@ -61,6 +64,7 @@ export function ChordSheet({
   chordText?: (chord: string) => string;
   follow?: Follow;
   scale?: number;
+  fit?: boolean;
   onLine?: (index: number) => void;
   lineNote?: (raw: string, index: number) => string | null;
   after?: (index: number) => React.ReactNode;
@@ -192,8 +196,10 @@ export function ChordSheet({
       const words = seg.text.match(/\S+\s*|\s+/g) ?? [''];
       words.forEach((w, n) => pieces.push({ chord: n === 0 ? seg.chord : null, text: w }));
     }
+    // A line that grows takes the whole width, so a sheet around it can't be narrower than its column; with
+    // `fit` it only shrinks (and wraps) when the line is too long for the space.
     const words = (
-      <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+      <View style={{ ...(fit ? { flexShrink: 1 } : { flex: 1 }), flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' }}>
         {pieces.map((p, n) => (
           <View key={n}>
             {hasChords ? (
