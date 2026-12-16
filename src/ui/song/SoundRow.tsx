@@ -83,7 +83,7 @@ export function SoundRow({ song, track, storage, change }: { song: Song; track: 
   function remove() {
     if (!saved || !storage) return;
     const gone = saved;
-    Alert.alert(`Delete ${gone.name}?`, 'Tracks that use it keep their effects. It goes from the Sound row in every song, on your iPhone and Mac.', [
+    Alert.alert(`Delete ${gone.name}?`, 'Tracks that use it keep their effects. It goes from the Sound row in every song, on iPhone and Mac.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -101,7 +101,7 @@ export function SoundRow({ song, track, storage, change }: { song: Song; track: 
     <View style={{ gap: space.sm, borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
       <HelpLabel
         name="Sound"
-        text={`${saved ? savedSoundHint(saved) : soundHint(sound)}${mode === 'saving' ? ` Saving keeps every effect on ${track.name}, the order they play in and its plugins, to start any track from, in any song, on your iPhone and Mac.` : ''}`}
+        text={`${saved ? savedSoundHint(saved) : soundHint(sound)}${mode === 'saving' ? ` Saves this track's effects and plugins under this name. Pick it from the Sound row on any track, in any song, on iPhone or Mac.` : ''}`}
       >
         <SubLabel>Sound</SubLabel>
       </HelpLabel>

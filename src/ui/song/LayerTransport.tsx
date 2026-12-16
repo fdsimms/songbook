@@ -18,6 +18,9 @@ const BAR_SUBLINE = 16;
 const SCRUBBER_H = 32;
 /** What the Lyrics tab's bar (no scrubber) keeps for the mix's level while the song plays. */
 const COMPACT_LEVEL_H = 8;
+/** The mix's level bar under the scrubber while the song plays, and the room the bar keeps for it (with a gap) so nothing moves when it appears. */
+const LEVEL_H = 6;
+const LEVEL_GAP = 4;
 /** The clock's width in the one-row bar, where it no longer takes the room left over: "Count-in" fits at 22 points. */
 const ROW_CLOCK_W = 96;
 
@@ -126,15 +129,15 @@ export function LayerTransport({
   const big = oneRow ? 40 : 48;
   // The scrubber's line: the mic's level while recording, and the mix's as a thin bar along its foot while the song plays.
   const scrubLine = (
-    <View style={{ minHeight: compact ? COMPACT_LEVEL_H : SCRUBBER_H, justifyContent: 'center', ...(oneRow ? { flex: 1 } : null) }}>
+    <View style={{ minHeight: compact ? COMPACT_LEVEL_H : SCRUBBER_H, justifyContent: 'center', ...(oneRow ? { flex: 1 } : null), ...(compact || oneRow ? null : { paddingBottom: LEVEL_H + LEVEL_GAP }) }}>
       {recording ? (
         <Meter level={transport.level} tooLoud={transport.tooLoud} inputs={transport.inputMeters} />
       ) : compact ? null : (
         <Scrubber song={song} transport={transport} />
       )}
       {mixLevel ? (
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: compact ? 0 : 2, height: 3, borderRadius: 2, backgroundColor: c.fill, overflow: 'hidden' }} accessibilityLabel="Mix level">
-          <MeterBar meter={mixLevel.meter} color={c.accent} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: compact || oneRow ? 0 : 2, height: LEVEL_H, borderRadius: LEVEL_H / 2, backgroundColor: c.fill, overflow: 'hidden' }} accessibilityLabel="Mix level">
+          <MeterBar meter={mixLevel.meter} color={c.level} />
         </View>
       ) : null}
     </View>

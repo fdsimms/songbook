@@ -33,7 +33,7 @@ export function MixMeter({ song, change }: { song: Song; change: Change }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }} accessibilityLabel="Mix level">
         <Text style={{ width: 28, color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold }}>Mix</Text>
         <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: 'hidden' }}>
-          <MeterBar meter={mix.meter} color={c.accent} />
+          <MeterBar meter={mix.meter} color={c.level} />
         </View>
       </View>
       {mix.wentOver ? <OverNotice song={song} change={change} loudestId={mix.loudestId} /> : null}

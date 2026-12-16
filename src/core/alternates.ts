@@ -48,11 +48,32 @@ export function addAlternate(song: Song, raw: string, text: string, now: Date): 
   return touched(withAlternates(song, next), now);
 }
 
+/** Where the line sits among the versions as listed: `at`, held to the list's length. */
+function linePlace(set: LineAlternates): number {
+  return Math.min(Math.max(set.at ?? 0, 0), set.options.length);
+}
+
+/**
+ * Every version in the order they're listed, the line that's in the lyrics included: `option` is its
+ * place in `options`, or null for the line itself. The order stays put when another is chosen.
+ */
+export function versionRows(set: LineAlternates): { text: string; option: number | null }[] {
+  const rows = set.options.map((text, option) => ({ text, option: option as number | null }));
+  rows.splice(linePlace(set), 0, { text: set.line, option: null });
+  return rows;
+}
+
+/** `at` with the version at `index` in `options` taken out, so the line stays where it was listed. */
+function placeAfterRemoving(set: LineAlternates, index: number): Pick<LineAlternates, 'at'> {
+  const at = linePlace(set) - (index < linePlace(set) ? 1 : 0);
+  return at > 0 ? { at } : { at: undefined };
+}
+
 /** Removes one version (by its place in `options`) from a set of versions. */
 export function removeAlternate(song: Song, id: string, index: number, now: Date): Song {
   const list = song.alternates ?? [];
   if (!list.some((a) => a.id === id)) return song;
-  return touched(withAlternates(song, list.map((a) => (a.id === id ? { ...a, options: a.options.filter((_, i) => i !== index) } : a))), now);
+  return touched(withAlternates(song, list.map((a) => (a.id === id ? { ...a, ...placeAfterRemoving(a, index), options: a.options.filter((_, i) => i !== index) } : a))), now);
 }
 
 /**
@@ -66,7 +87,8 @@ export function editAlternate(song: Song, id: string, index: number, text: strin
   if (!set || !option || set.options[index] === undefined || set.options[index] === option) return song;
   const duplicate = option === set.line || set.options.some((o, i) => i !== index && o === option);
   const options = duplicate ? set.options.filter((_, i) => i !== index) : set.options.map((o, i) => (i === index ? option : o));
-  return touched(withAlternates(song, (song.alternates ?? []).map((a) => (a.id === id ? { ...a, options } : a))), now);
+  const place = duplicate ? placeAfterRemoving(set, index) : {};
+  return touched(withAlternates(song, (song.alternates ?? []).map((a) => (a.id === id ? { ...a, ...place, options } : a))), now);
 }
 
 /**
@@ -82,8 +104,12 @@ export function chooseAlternate(song: Song, lineIndex: number, index: number, no
   if (!set || option === undefined) return song;
   const indent = /^\s*/.exec(raw)?.[0] ?? '';
   lines[lineIndex] = indent + option;
-  const options = set.options.map((o, i) => (i === index ? lineKey(raw) : o));
-  const alternates = (song.alternates ?? []).map((a) => (a.id === set.id ? { ...a, line: option, options } : a));
+  // The listed order is kept: the chosen version's row becomes the line's, and the line it replaces
+  // stays in the row it had (the rows themselves never move).
+  const rows = versionRows(set);
+  const place = rows.findIndex((r) => r.option === index);
+  const options = rows.filter((_, i) => i !== place).map((r) => r.text);
+  const alternates = (song.alternates ?? []).map((a) => (a.id === set.id ? { ...a, line: option, options, at: place > 0 ? place : undefined } : a));
   // Through editSong, so a title taken from the first line follows when that line is the one swapped.
   return editSong(withAlternates(song, alternates), { lyrics: lines.join('\n') }, now);
 }

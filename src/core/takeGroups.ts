@@ -55,6 +55,17 @@ export function groupTakes(song: Pick<Song, 'takes' | 'tracks'>, takes: readonly
   return groups;
 }
 
+/**
+ * The id of the take recorded last, or null when there is nothing to tell it from: with one take it is trivially the
+ * latest. Among takes recorded at the same moment (the passes of a loop recording) the one later in the list wins.
+ */
+export function latestTakeId(takes: readonly Pick<Take, 'id' | 'recordedAt'>[]): string | null {
+  if (takes.length < 2) return null;
+  let latest = takes[0];
+  for (const t of takes) if (t.recordedAt >= latest.recordedAt) latest = t;
+  return latest.id;
+}
+
 /** What a group's header says under its name. Absent when there's nothing to say (a track whose recordings are all kept for comping). */
 export function groupNote(group: TakeGroup): string | null {
   if (group.id === LOOSE_GROUP) return "Recordings you haven't put on a track";
