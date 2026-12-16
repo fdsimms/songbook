@@ -50,8 +50,9 @@ import { NotesLaneHeader, NotesLaneRow, showsNotes } from './NotesLane';
 import { TabLaneHeader, TabLaneRow, showsTab } from './TabLane';
 import { DuckLane } from './Duck';
 import { GroupLane } from './Groups';
+import { NEW_ROW, TrackDragLayer, useTrackDrag, type TrackDragHandlers } from './TrackDrag';
 import { useGroupTracks } from './GroupTracksSheet';
-import { groupOf, layerRows } from '../../core/groups';
+import { groupOf, layerRows, membersOf, setGroup } from '../../core/groups';
 import { TightenClip } from './Tighten';
 import { ClipMakes } from './ClipMakes';
 import { ClipStrip, deleteClip, duplicateOpenClip, splitClipAt } from './ClipStrip';
@@ -209,6 +210,8 @@ export function LayersPane({
   const [point, setPoint] = useState<number | null>(null);
   // The track whose recordings to comp from are shown under it (src/ui/song/TakeLanes.tsx).
   const [lanesOpen, setLanesOpen] = useState<string | null>(null);
+  // Groups folded away on this screen, so their tracks' rows are hidden. Not saved with the song.
+  const [folded, setFolded] = useState<string[]>([]);
 
   const fromFiles = useTracksFromFiles({ song, storage, change });
   const grouping = useGroupTracks({ song, change });
@@ -597,10 +600,20 @@ export function LayersPane({
   // keeps its color by where it is in the song.
   // A group's own color is the soft ink, so it never looks like one of its tracks.
   const colorOf = (track: Track | null, index: number) => (track?.isGroup ? c.inkSoft : trackColors[index % trackColors.length]);
+  // A folded group shows only its own row, whose lane carries a block over where its tracks have sound.
   const lanes = [
-    ...layerRows(song.tracks).map((t) => ({ track: t as Track | null, index: song.tracks.indexOf(t), member: !!groupOf(song.tracks, t) })),
+    ...layerRows(song.tracks)
+      .filter((t) => !folded.includes(groupOf(song.tracks, t)?.id ?? ''))
+      .map((t) => ({ track: t as Track | null, index: song.tracks.indexOf(t), member: !!groupOf(song.tracks, t) })),
     { track: null, index: song.tracks.length, member: false },
   ];
+  // Touch and hold a track's name and drag it onto a group (src/ui/song/TrackDrag.tsx).
+  const trackDrag = useTrackDrag({
+    tracks: song.tracks,
+    enabled: !recording,
+    hold: holds.down,
+    onDrop: (id, drop) => change((s) => setGroup(s, id, drop.kind === 'join' ? drop.group.id : null, new Date()), { now: true }),
+  });
 
   // The Keys track played on the keyboard along the bottom (PlayKeys.tsx), in place of its panel except in a roomy window's inspector.
   const keysTrack = showTrack?.notes && keysOpen === showTrack.id ? showTrack : null;
@@ -925,10 +938,13 @@ export function LayersPane({
             </Pressable>
             {lanes.map(({ track, index, member }) =>
               track ? (
-                <React.Fragment key={track.id}>
+                <View key={track.id} onLayout={trackDrag.onBox(track.id)}>
                 <TrackHeader
                   track={track}
                   member={member}
+                  drag={trackDrag.handlers(track.id)}
+                  folded={track.isGroup ? folded.includes(track.id) : undefined}
+                  onFold={track.isGroup && membersOf(song.tracks, track.id).length > 0 ? () => setFolded((f) => (f.includes(track.id) ? f.filter((id) => id !== track.id) : [...f, track.id])) : undefined}
                   narrow={narrow}
                   lanes={lanesOf(song, track).length}
                   lanesOpen={lanesOpen === track.id}
@@ -937,7 +953,7 @@ export function LayersPane({
                   selected={(selection?.kind === 'track' && selection.id === track.id) || effectTrack?.id === track.id}
                   armed={armed === track.id}
                   disabled={recording}
-                  onSelect={() => setSelection(pickTrack(selection, track.id))}
+                  onSelect={() => !trackDrag.justDropped() && setSelection(pickTrack(selection, track.id))}
                   onEffects={() => {
                     setSelection({ kind: 'track', id: track.id });
                     void updateSettings({ trackPanel: 'effects' });
@@ -950,11 +966,14 @@ export function LayersPane({
                 {lanesOpen === track.id && lanesOf(song, track).length > 1 ? <LaneHeaders song={song} track={track} color={colorOf(track, index)} transport={transport} /> : null}
                 {showsNotes(track) ? <NotesLaneHeader color={colorOf(track, index)} /> : null}
                 {showsTab(track) ? <TabLaneHeader song={song} color={colorOf(track, index)} /> : null}
-                </React.Fragment>
+                </View>
               ) : (
-                <NewTrackHeader key="new" armed={armed === 'new'} disabled={recording} onArm={() => setArmed('new')} />
+                <View key="new" onLayout={trackDrag.onBox(NEW_ROW)}>
+                  <NewTrackHeader armed={armed === 'new'} disabled={recording} onArm={() => setArmed('new')} />
+                </View>
               ),
             )}
+            <TrackDragLayer drag={trackDrag} tracks={song.tracks} colorOf={(t) => colorOf(t, song.tracks.indexOf(t))} />
           </View>
 
           <View
@@ -1007,7 +1026,7 @@ export function LayersPane({
                   }}
                   style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: index % 2 ? c.bg : c.surface }}
                 >
-                  {track?.isGroup ? <GroupLane song={song} group={track} pps={pps} height={ROW_H} /> : null}
+                  {track?.isGroup ? <GroupLane song={song} group={track} pps={pps} /> : null}
                   {track
                     ? track.clips.map((clip) => (
                         <ClipBlock
@@ -1171,6 +1190,9 @@ export function LayersPane({
 function TrackHeader({
   track,
   member,
+  drag,
+  folded,
+  onFold,
   narrow,
   color,
   selected,
@@ -1189,6 +1211,11 @@ function TrackHeader({
   track: Track;
   /** In a group, so set in under the group's row. */
   member: boolean;
+  /** Touch and hold the name to drag the track onto a group (src/ui/song/TrackDrag.tsx); none for a group or a reference. */
+  drag?: TrackDragHandlers;
+  /** On a group's header: whether its tracks are folded away, and how to fold or unfold them. */
+  folded?: boolean;
+  onFold?: () => void;
   /** Narrow mode: the name, mute, solo and record only. Volume and pan are in the track's panel. */
   narrow: boolean;
   color: string;
@@ -1213,17 +1240,22 @@ function TrackHeader({
     return (
       <View style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
         <View style={{ width: 4, backgroundColor: color }} />
-        <View style={{ flex: 1, paddingLeft: member ? space.sm : 6, paddingRight: 2, justifyContent: 'center', gap: 6 }}>
-          <Pressable
-            onPress={onSelect}
-            accessibilityRole="button"
-            accessibilityLabel={`${track.name}${track.isGroup ? ', group' : ''}, ${track.isGroup ? 'group' : 'track'} settings`}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}
-          >
-            <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.tiny, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
-              {track.name}
-            </Text>
-          </Pressable>
+        {member ? <MemberLine /> : null}
+        <View style={{ flex: 1, paddingLeft: member ? space.md : 6, paddingRight: 2, justifyContent: 'center', gap: 6 }}>
+          <View {...drag} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            {onFold ? <FoldButton name={track.name} folded={!!folded} onPress={onFold} /> : null}
+            <Pressable
+              onPress={onSelect}
+              accessibilityRole="button"
+              accessibilityLabel={`${track.name}${track.isGroup ? ', group' : ''}, ${track.isGroup ? 'group' : 'track'} settings`}
+              accessibilityHint={drag ? 'Touch and hold to drag it onto a group.' : undefined}
+              style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}
+            >
+              <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.tiny, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
+                {track.name}
+              </Text>
+            </Pressable>
+          </View>
           <View style={{ flexDirection: 'row' }}>
             <LaneToggle
               letter="M"
@@ -1264,11 +1296,14 @@ function TrackHeader({
     <View style={{ height: ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', backgroundColor: selected ? c.fill : undefined }}>
       {/* The track's color, the same as its clips'. */}
       <View style={{ width: 4, backgroundColor: color }} />
+      {member ? <MemberLine /> : null}
       <View style={{ flex: 1, paddingLeft: member ? space.lg : space.sm, paddingRight: space.xs, justifyContent: 'center', gap: 4 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        <View {...drag} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        {onFold ? <FoldButton name={track.name} folded={!!folded} onPress={onFold} /> : null}
         <Pressable
           onPress={onSelect}
           accessibilityRole="button"
+          accessibilityHint={drag ? 'Touch and hold to drag it onto a group.' : undefined}
           accessibilityLabel={`${track.name}${track.reference ? ', reference' : ''}${track.isGroup ? ', group' : ''}, ${track.isGroup ? 'group' : 'track'} settings${hasEffects(track) ? ', effects on' : ''}`}
           style={({ pressed }) => ({ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
         >
@@ -1332,6 +1367,22 @@ function TrackHeader({
         <TrackFader track={track} color={color} height={ROW_H - 16} selected={selected} edit={onEdit} />
       </View>
     </View>
+  );
+}
+
+/** Beside a track in a group, joining it to the group's row above. */
+function MemberLine() {
+  const c = useColors();
+  return <View pointerEvents="none" style={{ position: 'absolute', left: 8, top: 0, bottom: 0, width: 2, backgroundColor: c.inkFaint, opacity: 0.5 }} />;
+}
+
+/** Folds a group's tracks away, or shows them again. */
+function FoldButton({ name, folded, onPress }: { name: string; folded: boolean; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={folded ? `Show the tracks in ${name}` : `Hide the tracks in ${name}`} hitSlop={10} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+      <Icon name={folded ? 'chevron.right' : 'chevron.down'} size={12} color={c.inkSoft} fallback={folded ? '▸' : '▾'} />
+    </Pressable>
   );
 }
 

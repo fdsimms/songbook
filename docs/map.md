@@ -52,7 +52,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the song heard with its processing off for a quick comparison (hearRaw.ts)
 - the mixer's strips and which view opens what (mixer.ts)
 - six checks on the mix and the fix for each (mixCheck.ts)
-- tracks playing through a group (groups.ts)
+- tracks playing through a group, where a track dragged onto a group lands and where a group has sound (groups.ts)
 - mixing down, stems and merging tracks (mixdown.ts)
 - sending a song to Logic with its tempo and sections as a MIDI file and bringing tracks back, each on a new track from the start (roundTrip.ts)
 - how loud a mix is in LUFS (loudness.ts)

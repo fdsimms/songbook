@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { addGroup, canJoinGroup, groupOf, groupsOf, membersOf, setGroup } from '../../core/groups';
+import { addGroup, canJoinGroup, groupOf, groupSpans, groupsOf, setGroup } from '../../core/groups';
 import type { Song, Track } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Chips, Icon } from '../kit';
@@ -74,28 +74,30 @@ export function GroupTracks({ song, group, change }: { song: Song; group: Track;
   );
 }
 
-/** A group's lane: an outline wherever one of its tracks has a clip, since it has none of its own. */
-export function GroupLane({ song, group, pps, height }: { song: Song; group: Track; pps: number; height: number }) {
+/**
+ * A group's lane: since it has no clips of its own, one block over each stretch where its tracks have sound,
+ * with a strip along the bottom in each of those tracks' colors. With the group folded (its tracks hidden)
+ * this is all of the group that shows.
+ */
+export function GroupLane({ song, group, pps }: { song: Song; group: Track; pps: number }) {
   const c = useColors();
-  const clips = membersOf(song.tracks, group.id).flatMap((t) => t.clips);
   return (
     <>
-      {clips.map((clip) => (
+      {groupSpans(song.tracks, group.id).map((span) => (
         <View
-          key={clip.id}
+          key={span.start}
           pointerEvents="none"
-          style={{
-            position: 'absolute',
-            left: clip.start * pps,
-            width: Math.max(2, clip.length * pps),
-            top: height * 0.35,
-            height: height * 0.3,
-            borderRadius: 4,
-            borderWidth: 1.5,
-            borderStyle: 'dashed',
-            borderColor: c.inkFaint,
-          }}
-        />
+          style={{ position: 'absolute', left: span.start * pps, width: Math.max(2, (span.end - span.start) * pps), top: 4, bottom: 4, borderRadius: 6, borderWidth: 1, borderColor: c.inkFaint, backgroundColor: c.fill, overflow: 'hidden' }}
+        >
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, paddingHorizontal: 6, paddingTop: 2 }}>
+            {group.name}
+          </Text>
+          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, flexDirection: 'row' }}>
+            {span.members.map((id) => (
+              <View key={id} style={{ flex: 1, backgroundColor: trackColors[song.tracks.findIndex((t) => t.id === id) % trackColors.length] }} />
+            ))}
+          </View>
+        </View>
       ))}
     </>
   );
