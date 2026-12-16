@@ -53,6 +53,7 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
   { id: 'findPlugins', title: 'Show App Store pages', group: 'Find plugins', keywords: ['plugin', 'plugins', 'amp', 'amp sim', 'reverb', 'audio unit', 'app store', 'effects', 'find'], control: 'findPlugins' },
   { id: 'shakeToUndo', title: 'Shake to undo', group: 'Undo', keywords: ['undo', 'redo', 'shake', 'gesture', 'motion', 'take back'] },
   { id: 'markBackUp', title: 'Mark this far before the tap', group: 'Marks', keywords: ['mark', 'marks', 'flag', 'moment', 'recording', 'earlier', 'before', 'delay'] },
+  { id: 'scrubToHear', title: 'Scrub to hear', group: 'Scrubbing', keywords: ['scrub', 'ruler', 'drag', 'playhead', 'listen', 'hear', 'find', 'tape', 'seek'] },
   { id: 'tapToUndo', title: 'Tap to undo', group: 'Undo', keywords: ['undo', 'redo', 'tap', 'two fingers', 'three fingers', 'gesture', 'touch', 'take back'] },
   { id: 'theme', title: 'Light or dark', group: 'Appearance', keywords: ['dark mode', 'light mode', 'theme', 'night', 'automatic'], control: 'theme' },
   { id: 'font', title: 'Font and text size', group: 'Appearance', keywords: ['typeface', 'text', 'bigger', 'larger', 'smaller', 'handwriting'], route: '/font' },
