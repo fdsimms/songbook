@@ -33,7 +33,7 @@ export function lyricBlocks(lyrics: string): LyricBlock[] {
 }
 
 /** A name as it's compared: lowercase, single spaces, no trailing colon. */
-function normal(name: string): string {
+export function normal(name: string): string {
   return name.toLowerCase().replace(/[:.]+$/, '').replace(/\s+/g, ' ').trim();
 }
 

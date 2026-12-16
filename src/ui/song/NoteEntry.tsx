@@ -175,7 +175,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
     <SongDetailsContext.Provider value={(at) => setDetails({ open: true, at: at ?? null })}>
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <View style={{ backgroundColor: c.song, paddingTop: insets.top + space.sm, paddingBottom: space.md + 2, paddingHorizontal: space.md, borderBottomLeftRadius: 26, borderBottomRightRadius: 26, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <HeaderButton icon="xmark" label="Done" text="Done" onBand onPress={onClose} fallback="×" />
+        <HeaderButton icon="checkmark" label="Done" text="Done" onBand onPress={onClose} fallback="✓" />
         <View style={{ flex: 1, paddingHorizontal: space.xs }}>
           <Text numberOfLines={1} accessibilityRole="header" style={{ color: c.onSong, fontSize: size.heading + 1, fontWeight: weight.bold }}>
             {track.name}

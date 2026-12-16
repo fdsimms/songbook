@@ -28,7 +28,7 @@ function publish() {
   if (!KeyCommands) return;
   live = liveShortcuts(registrations, playing);
   KeyCommands.setCommands(
-    [...live].map(([id, s]) => ({ id, input: s.input, modifiers: s.modifiers ?? [], title: s.title })),
+    [...live].map(([id, s]) => ({ id, input: s.input, modifiers: s.modifiers ?? [], title: s.title, priority: s.beforeTyping ?? false })),
   );
   if (!subscribed) {
     subscribed = true;
@@ -49,7 +49,7 @@ export function useKeyCommands(shortcuts: Shortcut[], opts: { priority?: number;
   const latest = useRef(shortcuts);
   latest.current = shortcuts;
   // Only which keys there are matters for registering; what they do is read from `latest` on press.
-  const signature = shortcuts.map((s) => `${keyOf(s)}:${s.title}:${s.unlessTyping ? 1 : 0}`).join('|');
+  const signature = shortcuts.map((s) => `${keyOf(s)}:${s.title}:${s.unlessTyping ? 1 : 0}${s.beforeTyping ? 1 : 0}`).join('|');
   useEffect(() => {
     if (!active || !KeyCommands) return;
     const owner = nextOwner++;

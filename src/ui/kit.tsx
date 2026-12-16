@@ -22,6 +22,7 @@ import {
 import { radius, size, space, tabular, useColors, useWideScale, weight } from './theme';
 import { useHover } from './useHover';
 import { useScrollHold } from './song/ScrollHold';
+import { useTextEditing } from '../state/textEditing';
 
 /** The shared pieces every screen is built from. */
 
@@ -337,13 +338,20 @@ export function Divider({ inset = 0 }: { inset?: number }) {
  * focuses it on a tap, so a swipe that starts on the box scrolls the page instead of opening the
  * keyboard. Once focused it takes touches itself, so the cursor can be placed and text selected.
  */
-export const TapToFocusInput = forwardRef<React.ComponentRef<typeof TextInput>, TextInputProps>(function TapToFocusInput({ onFocus, onBlur, ...input }, outer) {
+export const TapToFocusInput = forwardRef<React.ComponentRef<typeof TextInput>, TextInputProps & { textShortcuts?: boolean }>(function TapToFocusInput(
+  { onFocus, onBlur, textShortcuts = true, ...input },
+  outer,
+) {
   const inner = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [focused, setFocused] = useState(false);
+  // Atom's text shortcuts with one selection (src/state/textEditing.ts), unless the box brings its own, as the lyrics do.
+  const shortcuts = textShortcuts && input.value !== undefined;
+  const editing = useTextEditing({ value: input.value ?? '', onChangeText: input.onChangeText, onSelectionChange: input.onSelectionChange, selection: input.selection, multi: false });
   return (
     <Pressable onPress={() => inner.current?.focus()} disabled={focused} accessible={false}>
       <TextInput
         {...input}
+        {...(shortcuts ? { onChangeText: editing.input.onChangeText, onSelectionChange: editing.input.onSelectionChange, selection: editing.input.selection } : null)}
         ref={(node) => {
           inner.current = node;
           if (typeof outer === 'function') outer(node);
@@ -352,10 +360,12 @@ export const TapToFocusInput = forwardRef<React.ComponentRef<typeof TextInput>, 
         pointerEvents={focused ? 'auto' : 'none'}
         onFocus={(e) => {
           setFocused(true);
+          if (shortcuts) editing.input.onFocus();
           onFocus?.(e);
         }}
         onBlur={(e) => {
           setFocused(false);
+          if (shortcuts) editing.input.onBlur();
           onBlur?.(e);
         }}
       />
