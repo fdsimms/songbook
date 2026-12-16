@@ -2,6 +2,7 @@ import { newId } from './id';
 import { beatUnitOf, defaultGrouping, UNITS } from './timeSignature';
 import { isRandomSongName } from './songNames';
 import { capoOf, firstLyricLine, lyricTextLines } from './chords';
+import { songCountIn } from './countIn';
 import { storedTuning } from './tuning';
 import { isCover, ownTakes } from './cover';
 import { parseOriginal } from './original';
@@ -79,7 +80,7 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'tuning' | 'beatsPerBar' | 'beatUnit' | 'grouping' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'noteLoop' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'streamReference' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'countInBars' | 'capo' | 'tuning' | 'beatsPerBar' | 'beatUnit' | 'grouping' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'noteLoop' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'streamReference' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
@@ -100,6 +101,12 @@ export function editSong(
   if ('lyricsFont' in changes && !changes.lyricsFont) delete next.lyricsFont;
   // Just the note is an absent field, as it is for a song that never picked one.
   if ('noteLoop' in changes && !changes.noteLoop) delete next.noteLoop;
+  // Following Settings is an absent field, so a song that never picked a count-in reads back the same.
+  if ('countInBars' in changes) {
+    const bars = songCountIn(changes.countInBars);
+    if (bars === null) delete next.countInBars;
+    else next.countInBars = bars;
+  }
   // No capo is no key at all, so a song without one reads back the same.
   if ('capo' in changes && !capoOf(changes.capo)) delete next.capo;
   else if ('capo' in changes) next.capo = capoOf(changes.capo);
@@ -528,6 +535,7 @@ export function parseSong(text: string): Song {
     status,
     key: str(raw.key),
     bpm: typeof raw.bpm === 'number' && raw.bpm > 0 ? raw.bpm : null,
+    ...(songCountIn(raw.countInBars) !== null ? { countInBars: songCountIn(raw.countInBars)! } : {}),
     ...(capoOf(typeof raw.capo === 'number' ? raw.capo : 0) > 0 ? { capo: capoOf(raw.capo as number) } : {}),
     ...(storedTuning(raw.tuning) ? { tuning: storedTuning(raw.tuning)! } : {}),
     ...(raw.kind === 'cover' ? { kind: 'cover' as const } : {}),

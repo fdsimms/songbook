@@ -14,6 +14,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - changes to a song (song.ts)
 - the timeline (timeline.ts: clips, fades, a clip's volume, the metronome, tap tempo)
 - several clips picked to duplicate, move or delete together (clipGroup.ts) and copied to paste elsewhere (clipboard.ts)
+- the bars of count-in a song plays, its own or Settings' (countIn.ts)
 - the time signature, its beat note and grouping and which click each beat gets (timeSignature.ts)
 - punching in (punch.ts)
 - comping from a track's recordings (comp.ts) and suggesting a comp from them (compSuggest.ts)

@@ -14,6 +14,8 @@ import { OriginalRecordingRow } from './OriginalRecording';
 import { Button, Field, Icon, Label, Segmented } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { TimeSignature } from './TimeSignature';
+import { CountInRow } from './CountInRow';
+import { countInBadge } from '../../core/countIn';
 import { ArtistField, CapoRow, CoverKeyHint, InstrumentalRow, OriginalKeyField, SongKeyField, TuningRow, WhoseSongField } from './SongFields';
 import { DetectKey, DetectTakes, DetectTempo, useDetect } from './DetectPanel';
 import { STATUS_LABEL } from '../StatusBadge';
@@ -25,7 +27,7 @@ import type { Change } from '../../state/useSong';
  * Where the Song details sheet opens: `title` with the name selected (a new song), or one of the
  * settings the Lyrics tab's row shows, with the Music part first. Absent opens it at the top.
  */
-export type DetailsAt = 'title' | 'key' | 'tempo' | 'capo' | 'tuning' | 'signature';
+export type DetailsAt = 'title' | 'key' | 'tempo' | 'capo' | 'tuning' | 'signature' | 'countIn';
 
 /** Opens the Song details sheet, from anywhere on the song screen (the song screen provides it). */
 export const SongDetailsContext = createContext<((at?: DetailsAt) => void) | null>(null);
@@ -156,6 +158,7 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
       <CapoRow song={song} edit={edit} />
       <TuningRow song={song} edit={edit} />
       <TimeSignature song={song} change={change} />
+      <CountInRow song={song} change={change} />
     </View>
   );
 
@@ -183,6 +186,8 @@ export function SongSummary({ song }: { song: Song }) {
   if (!isStandardTuning(song.tuning)) badges.push({ label: tuningLabel(song.tuning), at: 'tuning' });
   if (song.bpm) badges.push({ label: `${song.bpm} BPM`, at: 'tempo' });
   badges.push({ label: `${signatureLabel(song)} time`, at: 'signature' });
+  const countIn = countInBadge(song);
+  if (countIn) badges.push({ label: countIn, at: 'countIn' });
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 }}>
       {badges.map((b) => (

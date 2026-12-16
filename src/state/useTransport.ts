@@ -13,6 +13,7 @@ import { chosenPass, loopClicks, loopLength, loopTime, passName, splitPasses, wi
 import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
 import { carriesOn, placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
 import { startGate } from '../core/starting';
+import { countInBarsOf } from '../core/countIn';
 import { groupsOf } from '../core/timeSignature';
 import { cleanActive } from '../core/clean';
 import { heardRaw } from '../core/hearRaw';
@@ -634,7 +635,7 @@ export function useTransport(args: {
         setPlayingAlone(alone.current);
         const what: Extract<Playing, { kind: 'song' }> = { kind: 'song', loop: loop && loopLength(loop) > 0 ? loop : null, alone: alone.current };
         playing.current = what;
-        const at = await startSong(engine, owner, { song: heard(s), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, from ?? positionNow.current, what.loop, resume, countIn ? set.countInBars : 0);
+        const at = await startSong(engine, owner, { song: heard(s), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp }, from ?? positionNow.current, what.loop, resume, countIn ? countInBarsOf(s, set) : 0);
         if (gone()) return void (await halt());
         setPosition(at);
         if (what.loop) {
@@ -792,7 +793,7 @@ export function useTransport(args: {
         if (gone()) return;
         if (beatbox && !(loop && loopLength(loop) > 0)) return;
         if (loop && loopLength(loop) > 0) {
-          const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), loop, countInBars: set.countInBars, metronome: set.metronome });
+          const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), loop, countInBars: countInBarsOf(s, set), metronome: set.metronome });
           target.current = beatbox ? { kind: 'beatbox', ...beatbox, section: loop } : { kind: 'loop', trackId, section: loop };
           if (beatbox) setBeatboxed(null);
           playing.current = { kind: 'song', loop };
@@ -822,7 +823,7 @@ export function useTransport(args: {
           from,
           // Clicks for up to ten minutes past the end; a take longer than that goes on without them.
           until: Math.max(songLength(s), from) + 600,
-          countInBars: set.countInBars,
+          countInBars: countInBarsOf(s, set),
           metronome: set.metronome,
         });
         target.current = { kind: 'layer', trackId, from };

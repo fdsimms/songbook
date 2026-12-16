@@ -581,6 +581,8 @@ export interface Song {
   key: string;
   /** Beats per minute for the metronome; null when not set. */
   bpm: number | null;
+  /** Bars of click before Play and Record start, for this song only (`countInBarsOf`, src/core/countIn.ts). Absent follows `Settings.countInBars`; 0 is none. */
+  countInBars?: number;
   /** The fret a capo goes on, 1 to 11, for showing chords as played (src/core/chords.ts). Absent is none. */
   capo?: number;
   /** The six open strings as pitch classes, lowest first, for the chord diagrams (src/core/tuning.ts). Absent is standard tuning. */
