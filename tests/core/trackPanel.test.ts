@@ -47,7 +47,7 @@ describe("a track's panel", () => {
       ['EQ', true],
       ['Gate', false],
     ]);
-    expect(addableEffects(t, new Set(['gate']))).toEqual(['compression', 'reverb', 'echo', 'deEsser', 'saturation', 'distortion', 'bitcrusher', 'chorus', 'doubler', 'tremolo', 'phaser', 'filter', 'width']);
+    expect(addableEffects(t, new Set(['gate']))).toEqual(['compression', 'transientShaper', 'reverb', 'echo', 'deEsser', 'saturation', 'distortion', 'bitcrusher', 'chorus', 'doubler', 'tremolo', 'phaser', 'filter', 'width']);
     expect(addableEffects(track(), new Set())).toEqual(ADD_EFFECTS);
   });
 

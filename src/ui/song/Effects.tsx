@@ -27,6 +27,7 @@ import {
   withReverbKind,
 } from '../../core/effects';
 import { bitsLabel, rateLabel } from '../../core/bitcrusher';
+import { shapeLabel } from '../../core/transientShaper';
 import { DE_ESS_AT, DE_ESS_HINT } from '../../core/deess';
 import { WIDTH_MOST, widthName } from '../../core/width';
 import { lineIsOn } from '../../core/lines';
@@ -132,6 +133,13 @@ export function TrackEffect({
       return (
         <Effect title="Saturation" help="saturation" on={e.saturation.on} onToggle={(on) => set('saturation', { on })}>
           <Level typed={typedPercent} label="Amount" value={e.saturation.amount} shown={shownOr('saturation', percent)} resetTo={DEFAULT_EFFECTS.saturation.amount} disabled={follows('saturation')} onDone={(amount) => set('saturation', { amount })} />
+        </Effect>
+      );
+    case 'transientShaper':
+      return (
+        <Effect title="Transient shaper" help="transientShaper" on={e.transientShaper.on} onToggle={(on) => set('transientShaper', { on })}>
+          <Level label="Attack" value={e.transientShaper.attack} min={-1} max={1} shown={shapeLabel} resetTo={DEFAULT_EFFECTS.transientShaper.attack} onDone={(attack) => set('transientShaper', { attack })} />
+          <Level label="Sustain" value={e.transientShaper.sustain} min={-1} max={1} shown={shapeLabel} resetTo={DEFAULT_EFFECTS.transientShaper.sustain} onDone={(sustain) => set('transientShaper', { sustain })} />
         </Effect>
       );
     case 'bitcrusher':

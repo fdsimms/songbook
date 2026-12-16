@@ -11,7 +11,7 @@ const BRITISH = /\b(colour|behaviour|favourite|centre|metre|grey|whilst|mum|real
 
 describe('term help', () => {
   it('explains every term the issue lists', () => {
-    for (const id of ['reverb', 'echo', 'eq', 'compression', 'deEsser', 'gate', 'saturation', 'distortion', 'bitcrusher', 'filter', 'width', 'reverbSend', 'echoSend', 'songReverb', 'songEcho', 'wholeMix', 'loudness', 'loudestPeak'] as TermId[]) {
+    for (const id of ['reverb', 'echo', 'eq', 'compression', 'deEsser', 'gate', 'saturation', 'distortion', 'bitcrusher', 'transientShaper', 'filter', 'width', 'reverbSend', 'echoSend', 'songReverb', 'songEcho', 'wholeMix', 'loudness', 'loudestPeak'] as TermId[]) {
       expect(TERM_HELP[id], id).toBeDefined();
     }
   });

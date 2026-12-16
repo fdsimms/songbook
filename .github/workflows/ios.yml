@@ -26,7 +26,7 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  # Plays a tone through the app's own Audio Units (de-esser, width, saturation, bitcrusher, the moving effects) in
+  # Plays a tone through the app's own Audio Units (de-esser, width, saturation, bitcrusher, transient shaper, the moving effects) in
   # a real AVAudioEngine and fails when one turned on passes no sound, and checks a fitted version's
   # length, timing and pitch through Apple's time-pitch (Stretch.swift). A minute or two, so it runs
   # beside the build rather than after it. The limit counts time spent waiting for a Mac, which can be
