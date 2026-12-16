@@ -23,7 +23,7 @@ import { RECENT_LIMIT } from './spotlight';
 import { parsePanels } from './floatingPanel';
 import { parseRecentControls } from './effectSearch';
 import { parseTakeGroups } from './takeGroups';
-import { parsePanelSize } from './layout';
+import { parseDeskWidths, parsePanelSize } from './layout';
 import { TRACK_PANEL_SECTIONS } from './trackPanel';
 import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types';
 
@@ -114,6 +114,7 @@ export const DEFAULT_SETTINGS: Settings = {
   trackWidth: null,
   deskLyrics: true,
   deskInspector: true,
+  deskWidths: { lyrics: null, inspector: null },
   clickVolume: 1,
   monitor: false,
   input: null,
@@ -174,6 +175,7 @@ export function parseSettings(text: string | null): Settings {
       trackWidth: raw.trackWidth === 'narrow' || raw.trackWidth === 'wide' ? raw.trackWidth : DEFAULT_SETTINGS.trackWidth,
       deskLyrics: typeof raw.deskLyrics === 'boolean' ? raw.deskLyrics : DEFAULT_SETTINGS.deskLyrics,
       deskInspector: typeof raw.deskInspector === 'boolean' ? raw.deskInspector : DEFAULT_SETTINGS.deskInspector,
+      deskWidths: parseDeskWidths(raw),
       clickVolume: typeof raw.clickVolume === 'number' ? Math.max(0, Math.min(1, raw.clickVolume)) : DEFAULT_SETTINGS.clickVolume,
       monitor: typeof raw.monitor === 'boolean' ? raw.monitor : DEFAULT_SETTINGS.monitor,
       input: typeof raw.input === 'string' && raw.input !== '' ? raw.input : DEFAULT_SETTINGS.input,

@@ -19,7 +19,7 @@ import type { RecentControl } from './effectSearch';
 import type { ChordView } from './chords';
 import type { MixFormat, MixLoudness, StemSound } from './mixdown';
 import type { SynthVoice } from './synth';
-import type { PanelSize } from './layout';
+import type { DeskWidths, PanelSize } from './layout';
 import type { WahDirection } from './autoWah';
 
 export type SongStatus = 'idea' | 'writing' | 'demo' | 'done';
@@ -762,6 +762,8 @@ export interface Settings {
   deskLyrics: boolean;
   /** In a roomy window, the inspector shown at the right of Tracks and Takes, holding the selected track's, clip's or section's panel, or the open take's details. */
   deskInspector: boolean;
+  /** Where the dividers beside the lyrics sidebar and the inspector left their widths; null is the usual width (`deskPanes`, src/core/layout.ts). */
+  deskWidths: DeskWidths;
   /** How loud the metronome and count-in click, 0 to 1. */
   clickVolume: number;
   /** Hear the microphone in headphones while recording (wired ones only, `shouldMonitor`). */

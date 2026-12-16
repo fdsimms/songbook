@@ -238,6 +238,8 @@ describe('parseSettings', () => {
   });
 
   it("keeps the size a panel's handle left it at, and starts at its usual size", () => {
+    expect(parseSettings(JSON.stringify({})).deskWidths).toEqual({ lyrics: null, inspector: null });
+    expect(parseSettings(JSON.stringify({ deskWidths: { lyrics: 400 } })).deskWidths).toEqual({ lyrics: 400, inspector: null });
     expect(parseSettings(JSON.stringify({})).panelSize).toEqual({ bottom: null, right: null });
     expect(parseSettings(JSON.stringify({ panelSize: { bottom: 0.6, right: null } })).panelSize).toEqual({ bottom: 0.6, right: null });
     expect(parseSettings(JSON.stringify({ tallPanel: true })).panelSize).toEqual({ bottom: 1, right: null });
