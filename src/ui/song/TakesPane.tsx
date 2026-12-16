@@ -12,7 +12,7 @@ import { compareChoices, switchPosition } from '../../core/compare';
 import { errorDetail } from '../../core/failure';
 import { loudPlaces } from '../../core/levels';
 import { formatTime } from '../../core/timeline';
-import { chooseGroups, groupNote, groupTakes, isGroupOpen, SEARCH_FROM, shownTakes, takeMatches, type TakeGroup } from '../../core/takeGroups';
+import { chooseGroups, groupNote, groupTakes, isGroupOpen, latestTakeId, SEARCH_FROM, shownTakes, takeMatches, type TakeGroup } from '../../core/takeGroups';
 import type { DeletedTake, Song, Take } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { canPickFromMusicLibrary, pickReference } from '../../state/musicLibrary';
@@ -30,7 +30,7 @@ import { EmptyInspector, PanelDock } from './PanelDock';
 import { Waveform } from '../Waveform';
 import { InputMeters } from './InputMeters';
 import { TakeMarks } from './TakeMarks';
-import { GroupHeader, ShowMore } from './TakeGroups';
+import { GroupHeader, LatestPill, ShowMore } from './TakeGroups';
 import { NotesFromTake } from './NotesFromTake';
 import { SynthVersion } from './SynthVersion';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
@@ -111,6 +111,8 @@ export function TakesPane({
   // The list by track (src/core/takeGroups.ts). Whether a group starts open counts every take, so narrowing the list doesn't open or close them.
   const groups = groupTakes(song, takes);
   const allGroups = groupTakes(song, ownTakes(song));
+  // The take recorded last, marked in its row, or on its group's header while the group is closed.
+  const latestId = latestTakeId(ownTakes(song));
   const chosen = settings.takeGroups[song.id];
   // Groups the person asked to see every take of ("Show 10 more"). A search shows every match in every group.
   const [showAll, setShowAll] = useState<Record<string, boolean>>({});
@@ -277,6 +279,7 @@ export function TakesPane({
     <TakeRow
       song={song}
       take={take}
+      latest={take.id === latestId}
       compact={compact}
       open={open === take.id}
       inspector={inspector}
@@ -334,6 +337,7 @@ export function TakesPane({
         name={group.name}
         note={groupNote(group)}
         count={group.takes.length}
+        hasLatest={group.takes.some((t) => t.id === latestId)}
         color={group.trackIndex < 0 ? null : trackColors[group.trackIndex % trackColors.length]}
         open={groupIsOpen}
         onToggle={() => chooseGroup([group.id], !groupIsOpen)}
@@ -470,6 +474,7 @@ export function TakesPane({
 function TakeRow({
   song,
   take,
+  latest,
   compact,
   open,
   inspector,
@@ -491,6 +496,8 @@ function TakeRow({
 }: {
   song: Song;
   take: Take;
+  /** The song's most recently recorded take: it gets a "Latest" pill and an edge. */
+  latest: boolean;
   /** A take no track plays right now, in a group: just its row, with no waveform until it is opened or played. */
   compact: boolean;
   open: boolean;
@@ -529,6 +536,7 @@ function TakeRow({
   const inline = open && !inspector;
   return (
     <View style={{ paddingVertical: space.md, paddingHorizontal: space.lg, gap: space.sm, backgroundColor: open && inspector ? c.fill : 'transparent' }}>
+      {latest ? <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, backgroundColor: c.accent }} /> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
         <IconButton
           icon={playing ? 'stop.fill' : 'play.fill'}
@@ -551,9 +559,12 @@ function TakeRow({
           onAccessibilityAction={(e) => e.nativeEvent.actionName === 'select' && onStartSelecting?.()}
         >
           <View style={{ flex: 1, gap: 2 }}>
-            <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
-              {take.name}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+              <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
+                {take.name}
+              </Text>
+              {latest ? <LatestPill /> : null}
+            </View>
             <Text style={{ color: c.inkFaint, fontSize: size.small }}>{shortDateTime(take.recordedAt)}</Text>
           </View>
           <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>{formatTime(take.duration)}</Text>
