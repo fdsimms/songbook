@@ -26,7 +26,7 @@ import { SongEchoPanel } from './SongEchoPanel';
 import { WholeMixPanel } from './WholeMixPanel';
 import { MixVersionsPanel } from './MixVersions';
 import { MixCheckPanel } from './MixCheck';
-import { withCut, type MixFix } from '../../core/mixCheck';
+import type { OpenFromCheck } from './MixFixes';
 import { tracksViewFor } from '../../core/mixer';
 import { ComparePanel } from './ComparePanel';
 import { Mixer, type MixerOpen } from './Mixer';
@@ -454,23 +454,9 @@ export function LayersPane({
     setSelection(selection?.kind === 'bars' ? null : { kind: 'bars' });
   }
 
-  // A fix from Check the mix (src/core/mixCheck.ts): a cut is added to the track's EQ, then the track opens to hear it.
-  function applyMixFix(fix: MixFix) {
-    if (fix.kind === 'wholeMix') return open({ kind: 'wholeMix' });
-    if (fix.kind === 'cuts') {
-      // One change for every track, so one undo puts them all back.
-      change((s) => fix.cuts.reduce((next, cut) => {
-        const track = next.tracks.find((t) => t.id === cut.trackId);
-        return track ? editTrack(next, track.id, { effects: withCut(track, cut.band) }, new Date()) : next;
-      }, s), { now: true });
-      return;
-    }
-    if (fix.kind === 'cut') {
-      const track = song.tracks.find((t) => t.id === fix.trackId);
-      if (!track) return;
-      change((s) => editTrack(s, track.id, { effects: withCut(track, fix.band) }, new Date()), { now: true });
-    }
-    setSelection({ kind: 'track', id: fix.trackId });
+  // Open EQ, Open a track or Open Whole mix from a fix Check the mix made in its own panel (MixFixes.tsx).
+  function openFromCheck(target: OpenFromCheck) {
+    open(target.kind === 'wholeMix' ? { kind: 'wholeMix' } : { kind: 'track', id: target.id });
   }
 
   function startRecording() {
@@ -696,7 +682,7 @@ export function LayersPane({
           ) : selection?.kind === 'mixVersions' ? (
             <MixVersionsPanel song={song} change={change} disabled={recording} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'mixCheck' ? (
-            <MixCheckPanel song={song} storage={storage} settings={settings} disabled={running} onFix={applyMixFix} onDone={() => setSelection(null)} />
+            <MixCheckPanel song={song} storage={storage} settings={settings} disabled={running} recording={recording} change={change} onOpen={openFromCheck} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'merge' ? (
             <MergePanel song={song} from={selection.id} change={change} storage={storage} disabled={running} onDone={() => setSelection(null)} />
           ) : selection?.kind === 'bars' ? (

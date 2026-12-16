@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { addHeard, withCut, checkMix, checkReads, clippedPlaces, crowdLevels, flaggedLabel, leanDb, mixCheckKey, monoLossDb, nothingHeard, type Heard, type MixCheckInput, type TrackHeard } from '../../src/core/mixCheck';
+import { addHeard, applyFix, fixDone, fixLabel, MONO_NARROW, undoFix, withCut, checkMix, checkReads, clippedPlaces, crowdLevels, flaggedLabel, leanDb, mixCheckKey, monoLossDb, nothingHeard, type Heard, type MixCheckInput, type TrackHeard } from '../../src/core/mixCheck';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
 import { EQ_MOST_BANDS } from '../../src/core/eq';
+import { effectsOf } from '../../src/core/effects';
+import { wholeMixOf } from '../../src/core/wholeMix';
 import { spectrumDb } from '../../src/core/spectrum';
 import type { Song, Track } from '../../src/core/types';
 
@@ -204,16 +206,16 @@ describe('mono', () => {
     );
     expect(r.flagged).toBe(true);
     expect(r.text).toMatch(/^Synth thins out in mono\. It's \d+ dB quieter when left and right play as one, as on a phone speaker\.$/);
-    expect(r.fix).toEqual({ kind: 'track', trackId: 's', label: 'Open Synth' });
+    expect(r.fix).toEqual({ kind: 'width', trackId: 's', label: 'Narrow Synth' });
   });
   it('passes a track panned to one side', () => {
     const x = white(0.2);
     expect(result(input({ tracks: [{ track: track('p', 'Piano'), heard: heardStereo(x, new Float32Array(N)) }] }), 'mono').flagged).toBe(false);
   });
-  it('flags the whole mix thinning out, with Whole mix to fix it', () => {
+  it('flags the whole mix thinning out, with narrowing it to fix it', () => {
     const x = white(0.2);
     const r = result(input({ mix: heardStereo(x, x.map((v) => -v * 0.5)) }), 'mono');
-    expect(r.fix).toEqual({ kind: 'wholeMix', label: 'Open Whole mix' });
+    expect(r.fix).toEqual({ kind: 'mixWidth', label: 'Narrow the whole mix' });
   });
 });
 
@@ -264,7 +266,7 @@ describe('left and right', () => {
       'balance',
     );
     expect(r.text).toBe('The mix leans left. The left side is 6.0 dB louder over the song. Guitar puts the most there.');
-    expect(r.fix).toEqual({ kind: 'track', trackId: 'g', label: 'Open Guitar' });
+    expect(r.fix).toEqual({ kind: 'pan', trackId: 'g', label: "Adjust Guitar's pan" });
   });
   it('passes a mix within 2 dB', () => {
     expect(result(input({}), 'balance')).toMatchObject({ flagged: false, text: 'Left and right are in balance.' });
@@ -275,7 +277,7 @@ describe('loudness', () => {
   it('flags the limiter working hard', () => {
     const r = result(input({ limitedDb: 6.2 }), 'loudness');
     expect(r.text).toBe('Share mix at -14 LUFS has to turn the loudest moments down by up to 6 dB, which can sound squashed. Turning on Glue in Whole mix evens the mix out first.');
-    expect(r.fix).toEqual({ kind: 'wholeMix', label: 'Open Whole mix' });
+    expect(r.fix).toEqual({ kind: 'glue', label: 'Turn on Glue' });
   });
   it('passes a little limiting, none, and a mix kept as it is', () => {
     expect(result(input({ limitedDb: 1.52 }), 'loudness').text).toBe('Share mix at -14 LUFS takes off 1.5 dB at most.');
@@ -310,5 +312,72 @@ describe('mixCheckKey', () => {
     expect(mixCheckKey({ ...song, lyrics: [{ id: 'l' }] } as unknown as Song)).toBe(key);
     expect(mixCheckKey({ ...song, tracks: [track('g', 'Guitar', { volume: 0.5 })] })).not.toBe(key);
     expect(mixCheckKey({ ...song, tracks: [track('g', 'Guitar', { clips: [{ id: 'c', takeId: 't', start: 0, offset: 0, length: 1 }] })] })).not.toBe(key);
+  });
+});
+
+describe('fixes made in the panel', () => {
+  const two = { id: 's', title: 'Porch Light', tracks: [track('g', 'Guitar'), track('v', 'Vocal')], lyrics: [] } as unknown as Song;
+  const band = { kind: 'bell' as const, on: true, at: 1360, db: -6, width: 0.25 };
+  const eqOf = (s: Song, id: string) => effectsOf(s.tracks.find((t) => t.id === id)!).eq;
+
+  it('a cut adds the band and turns the EQ on, and undo puts the track back as it was', () => {
+    const fix = { kind: 'cut' as const, trackId: 'g', band, label: 'Cut Guitar at 1.36 kHz' };
+    const cut = applyFix(two, fix);
+    expect(eqOf(cut, 'g').on).toBe(true);
+    expect(eqOf(cut, 'g').bands).toHaveLength(effectsOf(two.tracks[0]).eq.bands.length + 1);
+    expect(eqOf(undoFix(two, fix)(cut), 'g')).toEqual(effectsOf(two.tracks[0]).eq);
+  });
+  it('cutting every track is one change, and undo puts them all back', () => {
+    const fix = { kind: 'cuts' as const, cuts: [{ trackId: 'g', band }, { trackId: 'v', band }], label: 'Cut all 2 tracks' };
+    const cut = applyFix(two, fix);
+    expect(eqOf(cut, 'g').bands).toHaveLength(eqOf(two, 'g').bands.length + 1);
+    expect(eqOf(cut, 'v').bands).toHaveLength(eqOf(two, 'v').bands.length + 1);
+    const back = undoFix(two, fix)(cut);
+    expect([eqOf(back, 'g'), eqOf(back, 'v')]).toEqual([eqOf(two, 'g'), eqOf(two, 'v')]);
+  });
+  it("undo leaves a change made since alone", () => {
+    const fix = { kind: 'cut' as const, trackId: 'g', band, label: 'x' };
+    const later = { ...applyFix(two, fix), title: 'Porch Light 2' };
+    expect(undoFix(two, fix)(later).title).toBe('Porch Light 2');
+  });
+  it('narrowing a track turns its width on at half way, and undo turns it off', () => {
+    const fix = { kind: 'width' as const, trackId: 'g', label: 'Narrow Guitar' };
+    const narrow = applyFix(two, fix);
+    expect(effectsOf(narrow.tracks[0]).width).toMatchObject({ on: true, amount: MONO_NARROW });
+    expect(effectsOf(undoFix(two, fix)(narrow).tracks[0]).width).toEqual(effectsOf(two.tracks[0]).width);
+  });
+  it('Glue and the whole mix width turn on, and undo puts each back', () => {
+    const glue = { kind: 'glue' as const, label: 'Turn on Glue' };
+    const on = applyFix(two, glue);
+    expect(wholeMixOf(on).glue.on).toBe(true);
+    expect(wholeMixOf(undoFix(two, glue)(on)).glue).toEqual(wholeMixOf(two).glue);
+    const width = { kind: 'mixWidth' as const, label: 'Narrow the whole mix' };
+    const narrow = applyFix(two, width);
+    expect(wholeMixOf(narrow).width).toMatchObject({ on: true, amount: MONO_NARROW });
+    expect(wholeMixOf(undoFix(two, width)(narrow)).width).toEqual(wholeMixOf(two).width);
+  });
+  it('a pan and opening a track change nothing', () => {
+    expect(applyFix(two, { kind: 'pan', trackId: 'g', label: 'x' })).toBe(two);
+    expect(applyFix(two, { kind: 'track', trackId: 'g', label: 'x' })).toBe(two);
+  });
+  it('does not cut a track twice at the same pitch', () => {
+    const fix = { kind: 'cut' as const, trackId: 'g', band, label: 'x' };
+    const once = applyFix(two, fix);
+    expect(eqOf(applyFix(once, { kind: 'cuts', cuts: [{ trackId: 'g', band }, { trackId: 'v', band }], label: 'y' }), 'g').bands).toHaveLength(eqOf(once, 'g').bands.length);
+  });
+  it('a fix leaves the check describing the mix as it is: the key does not depend on when it was made', () => {
+    const fix = { kind: 'cut' as const, trackId: 'g', band, label: 'x' };
+    expect(mixCheckKey(applyFix(two, fix))).toBe(mixCheckKey(applyFix(two, fix)));
+    expect(mixCheckKey(applyFix(two, fix))).not.toBe(mixCheckKey(two));
+  });
+  it('says what a cut did', () => {
+    expect(fixDone({ kind: 'cut', trackId: 'g', band, label: 'x' }, two)).toBe("Cut added to Guitar's EQ at 1.36 kHz.");
+    expect(fixDone({ kind: 'cuts', cuts: [{ trackId: 'g', band }, { trackId: 'v', band }], label: 'x' }, two)).toBe('Cuts added to 2 tracks.');
+    expect(fixDone({ kind: 'glue', label: 'x' }, two)).toBeNull();
+  });
+  it('says Adjust Glue when it is already on', () => {
+    const glue = { kind: 'glue' as const, label: 'Turn on Glue' };
+    expect(fixLabel(glue, two)).toBe('Turn on Glue');
+    expect(fixLabel(glue, applyFix(two, glue))).toBe('Adjust Glue');
   });
 });
