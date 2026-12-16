@@ -48,10 +48,15 @@ export interface SongPart {
   explain?: { why: string; listen: string };
 }
 
+/** The name of the per-song font control: an instrumental has chords and sections but no lyrics. */
+export function songFontTitle(song: Pick<Song, 'instrumental'>): string {
+  return song.instrumental ? 'Chart font' : 'Lyrics font';
+}
+
 /** The song's panels Spotlight opens, by the names they show and other words someone might use. */
 export const SONG_PANELS: readonly { id: string; title: string; subtitle?: string; keywords: readonly string[]; target: SongTarget }[] = [
   { id: 'details', title: 'Song details', subtitle: 'Title, key, tempo, capo and tuning', keywords: ['tempo', 'bpm', 'key', 'capo', 'tuning', 'drop d', 'dadgad', 'status', 'time signature', 'color', 'cover', 'artist', 'tap tempo'], target: { sheet: 'details' } },
-  { id: 'lyricsFont', title: 'Lyrics font', subtitle: 'This song only', keywords: ['font', 'typeface', 'lettering'], target: { tab: 'lyrics', at: 'font' } },
+  { id: 'lyricsFont', title: 'Lyrics font', subtitle: 'This song only', keywords: ['font', 'typeface', 'lettering', 'lyrics', 'chart'], target: { tab: 'lyrics', at: 'font' } },
   { id: 'workOn', title: 'To work on', keywords: ['notes', 'to do', 'todo', 'fix', 'practice'], target: { tab: 'lyrics', at: 'workOn' } },
   { id: 'songReverb', title: 'Song reverb', keywords: ['reverb', 'room', 'space', 'hall'], target: { tab: 'layers', open: { kind: 'songReverb' } } },
   { id: 'songEcho', title: 'Song echo', keywords: ['echo', 'delay'], target: { tab: 'layers', open: { kind: 'songEcho' } } },
@@ -92,7 +97,10 @@ export function songParts(query: string, song: Song, picked: string | null, limi
     add({ id: `workOn:${w.id}`, kind: 'workOn', title: w.text.trim(), subtitle: 'To work on', target: { tab: 'lyrics', at: 'workOn' } }, nameTier(w.text, words));
   }
   for (const m of controlMatches(query, song, picked)) add(controlPart(m), m.tier);
-  for (const p of SONG_PANELS) add({ id: `panel:${p.id}`, kind: 'panel', title: p.title, subtitle: p.subtitle, target: p.target }, nameTier(p.title, words, p.keywords));
+  for (const p of SONG_PANELS) {
+    const title = p.id === 'lyricsFont' ? songFontTitle(song) : p.title;
+    add({ id: `panel:${p.id}`, kind: 'panel', title, subtitle: p.subtitle, target: p.target }, nameTier(title, words, p.keywords));
+  }
   scored.sort((a, b) => b.tier - a.tier || a.at - b.at);
   return scored.slice(0, limit).map((s) => s.part);
 }
