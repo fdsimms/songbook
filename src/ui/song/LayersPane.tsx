@@ -66,7 +66,7 @@ import { ClipWords } from './ClipWords';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
 import { SectionBar } from './SectionHandles';
 import { TrackFader, TrackPan } from './TrackFader';
-import { backToStart, carryOnWithLoop, LayerTransport, LoopChip, PlayheadSteps, songIsPlaying } from './LayerTransport';
+import { backToStart, carryOnWithLoop, LayerTransport, PlayheadSteps, songIsPlaying } from './LayerTransport';
 import { LaneHeaders, LaneRows, LanesToggle } from './TakeLanes';
 import { HeldScrollView, ScrollHoldContext, TimelineScrollContext, useHoldFlag, useScrollHold, type ScrollHolds, type TimelineScroll } from './ScrollHold';
 import { lanesOf } from '../../core/comp';
@@ -254,6 +254,8 @@ export function LayersPane({
   );
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
   const loopSection = chosenLoop(song, loopId, loopingMix);
+  // A section going round, which the Loop button and the ruler show; the whole mix looping is the button alone.
+  const sectionLoop = loopingMix ? null : loopSection;
   // The loop can be switched while the song plays, which carries on from the playhead; any other run (a recording, a take, the click) keeps it as it is.
   const loopLocked = running && !songIsPlaying(transport);
   const setLoop = (id: string | null, mix: boolean) => {
@@ -704,7 +706,6 @@ export function LayersPane({
   // Next to the timeline they act on, last in the toolbar's buttons. A roomy window's status bar has its own (`DeskStatus`).
   const trailing = split ? null : (
     <>
-      {loopSection && !loopLocked ? <LoopChip loop={loopSection} onEnd={() => setLoop(null, false)} /> : null}
       <PlayheadSteps song={song} transport={transport} tight={chrome.oneRowToolbar} />
     </>
   );
@@ -822,12 +823,14 @@ export function LayersPane({
             )}
             <Button
               title={words ? 'Loop' : undefined}
-              icon="repeat"
               small
-              kind={loopingMix ? 'primary' : 'secondary'}
-              disabled={loopLocked || (!loopingMix && !mixLoop(song))}
-              accessibilityLabel={loopingMix ? 'Looping the mix. Turn it off.' : 'Play the whole mix on a loop'}
-              onPress={() => setLoop(null, !loopingMix)}
+              // The whole mix looping is the solid button; a section looping is the same button tinted with a ring and a 1 in the arrows, with the section marked on the ruler.
+              icon={sectionLoop ? 'repeat.1' : 'repeat'}
+              kind={loopingMix ? 'primary' : sectionLoop ? 'ghost' : 'secondary'}
+              style={sectionLoop ? { backgroundColor: c.accentSoft, borderWidth: 2, borderColor: c.accent } : undefined}
+              disabled={loopLocked || (!loopingMix && !sectionLoop && !mixLoop(song))}
+              accessibilityLabel={loopingMix ? 'Looping the mix. Turn it off.' : sectionLoop ? `Looping ${sectionLoop.name}. Turn it off.` : 'Play the whole mix on a loop'}
+              onPress={() => setLoop(null, !loopingMix && !sectionLoop)}
             />
             {words ? <Button title="Share" icon="square.and.arrow.up" small disabled={song.tracks.length === 0} onPress={() => setSharing((s) => !s)} /> : null}
             <AirPlayButton disabled={recording} iconOnly={!words} />
@@ -954,7 +957,7 @@ export function LayersPane({
             style={{ flexGrow: 0 }}
           >
             <View style={{ width }}>
-              <Ruler width={width} pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} onSeek={(t) => seek(t, false)} onSeekDone={seekDone} />
+              <Ruler width={width} pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} loop={sectionLoop} onSeek={(t) => seek(t, false)} onSeekDone={seekDone} />
               <SectionLane
                 song={song}
                 pps={pps}
@@ -1345,6 +1348,7 @@ function Ruler({
   pps,
   bpm,
   beatsPerBar,
+  loop,
   onSeek,
   onSeekDone,
 }: {
@@ -1352,6 +1356,8 @@ function Ruler({
   pps: number;
   bpm: number | null;
   beatsPerBar: number;
+  /** The section going round, marked along the ruler with its name. */
+  loop: Section | null;
   onSeek: (t: number) => void;
   /** The finger is let go: while the song plays, it goes on from there. */
   onSeekDone: () => void;
@@ -1403,6 +1409,9 @@ function Ruler({
       accessibilityLabel="Timeline ruler. Tap or drag to move the playhead."
       style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.surface }}
     >
+      {loop ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: loop.start * pps, width: (loop.end - loop.start) * pps, top: 0, bottom: 0, backgroundColor: c.accentSoft, borderTopWidth: 3, borderTopColor: c.accent }} />
+      ) : null}
       {marks.map((m) => (
         <View key={m.at} pointerEvents="none" style={{ position: 'absolute', left: m.at * pps, top: 0, bottom: 0, borderLeftWidth: 1, borderLeftColor: c.border, paddingLeft: 3, justifyContent: 'center' }}>
           <Text style={{ color: c.inkFaint, fontSize: size.tiny, ...tabular }}>{m.label}</Text>

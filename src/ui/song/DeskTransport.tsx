@@ -17,7 +17,7 @@ import { openSpotlight } from '../Spotlight';
 import { songTileColor } from '../SongTile';
 import { radius, size, space, tabular, useColors, useWideScale, weight } from '../theme';
 import { ABButton, HearingReference } from './ComparePanel';
-import { backToStart, LoopChip, PlayheadSteps, songIsPlaying } from './LayerTransport';
+import { backToStart, PlayheadSteps, songIsPlaying } from './LayerTransport';
 import { MixMeter } from './LayerMeters';
 import { Meter } from './TakesPane';
 
@@ -325,7 +325,7 @@ export function DeskToolbar({
  * The status bar along the bottom: what a recording goes onto and the loop, with the steps that move the
  * playhead a beat or a bar (`canStepPlayhead`); the level meter while recording, the mix's while playing.
  */
-export function DeskStatus({ song, change, transport, view, armedName, loop, onEndLoop }: { song: Song; change: Change; transport: Transport; view: 'takes' | 'layers'; armedName: string; loop: Section | null; onEndLoop: () => void }) {
+export function DeskStatus({ song, change, transport, view, armedName }: { song: Song; change: Change; transport: Transport; view: 'takes' | 'layers'; armedName: string }) {
   const c = useColors();
   const wide = useWideScale();
   const running = transport.mode !== 'stopped';
@@ -355,7 +355,6 @@ export function DeskStatus({ song, change, transport, view, armedName, loop, onE
           </View>
         ) : null}
       </View>
-      {loop && view === 'layers' ? <LoopChip loop={loop} onEnd={onEndLoop} /> : null}
       {view === 'layers' ? <PlayheadSteps song={song} transport={transport} /> : null}
     </View>
   );

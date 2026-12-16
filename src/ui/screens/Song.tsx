@@ -24,7 +24,7 @@ import { DeskFrame, DeskStatus, DeskToolbar } from '../song/DeskTransport';
 import { LYRICS_SIDEBAR_W } from '../../core/layout';
 import { chosenLoop } from '../../core/loop';
 import type { MenuItem } from '../MoreMenu';
-import { carryOnWithLoop, LayerTransport } from '../song/LayerTransport';
+import { LayerTransport } from '../song/LayerTransport';
 import { LyricsPane } from '../song/LyricsPane';
 import { PracticeBadge, PracticePanel } from '../song/Practice';
 import { TunerPanel } from '../song/Tuner';
@@ -347,13 +347,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
             <View style={{ flex: 1, minWidth: 0 }}>{recordingSide(side)}</View>
           </View>
           <View style={{ paddingBottom: insets.bottom, backgroundColor: c.surface }}>
-            <DeskStatus song={song} change={change} transport={transport} view={side} armedName={armedTrack ? armedTrack.name : 'a new track'} loop={loop}
-              onEndLoop={() => {
-                setLoopId(null);
-                setLoopingMix(false);
-                carryOnWithLoop(transport, null);
-              }}
-            />
+            <DeskStatus song={song} change={change} transport={transport} view={side} armedName={armedTrack ? armedTrack.name : 'a new track'} />
           </View>
           {undoToast}
           {detailsSheet}
