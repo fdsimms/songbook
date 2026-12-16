@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, View } from 'react-native';
 import { clampDock, DOCK_STEP, DOCK_TAP_WITHIN, deskDrag, type DockRange } from '../../core/layout';
 import { useColors } from '../theme';
+import { useHover } from '../useHover';
 
 /** Two taps on the divider within this many milliseconds put its pane back to its usual width. */
 const DOUBLE_TAP_MS = 350;
@@ -13,7 +14,7 @@ const GRIP_W = 14;
  * `deskPanes`). Drag it to change the pane's width: a line follows the finger and the pane takes the width where it lets
  * go, between the range's least and most (`deskDrag`), kept in `Settings.deskWidths` for next time. Two quick taps put
  * the pane back to its usual width. Place it in a row that holds the panes, `position: 'relative'`; it sits over
- * the pane's inner edge. The resize cursor and the line on hover show in the web preview only: iOS sends a view no hover events (src/ui/useHover.ts), and wrapping this in a Pressable would take the drag from it.
+ * the pane's inner edge. A pointer over it shows the line: the web through mouse events, the Mac and an iPad through `useHover`, which watches the line's own view and needs no Pressable, so the drag stays with this view.
  */
 export function DeskDivider({
   pane,
@@ -31,7 +32,10 @@ export function DeskDivider({
   onReset: () => void;
 }) {
   const c = useColors();
-  const [hovered, setHovered] = useState(false);
+  // The web's pointer is heard by the mouse events below, the Mac's and an iPad's through the line's own view (`useHover`).
+  const [webHovered, setHovered] = useState(false);
+  const hover = useHover();
+  const hovered = webHovered || hover.hovered;
   const [dragging, setDragging] = useState(false);
   // How far the line has moved from the edge while the finger is down.
   const shift = useRef(new Animated.Value(0)).current;
@@ -95,7 +99,7 @@ export function DeskDivider({
       onAccessibilityAction={(e) => onAction(e.nativeEvent.actionName)}
       style={[{ position: 'absolute', top: 0, bottom: 0, width: GRIP_W, alignItems: 'center', zIndex: 2, cursor: 'col-resize' } as object, edge, { transform: [{ translateX: pane === 'lyrics' ? shift : Animated.multiply(shift, -1) }] }]}
     >
-      <View style={{ width: 3, flex: 1, backgroundColor: dragging || hovered ? c.accent : 'transparent' }} />
+      <View ref={hover.props.ref} collapsable={false} style={{ width: 3, flex: 1, backgroundColor: dragging || hovered ? c.accent : 'transparent' }} />
     </Animated.View>
   );
 }
