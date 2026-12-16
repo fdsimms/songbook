@@ -6,6 +6,7 @@ import {
   PLUGIN_TAIL,
   hasPluginsOn,
   nativePlugins,
+  noPluginsNotice,
   parsePlugins,
   pluginChoices,
   pluginNotice,
@@ -212,5 +213,16 @@ describe('what a plugin says on a device that can\'t play it', () => {
     expect(pluginNotice(plugin, { kind: 'failed', reason: '' }, 'Guitar', 'iPhone')).toBe("Couldn't open Crunchbox, so Guitar plays without it here.");
     expect(pluginNotice(plugin, { kind: 'ready' }, 'Guitar', 'iPhone')).toBeNull();
     expect(pluginNotice(plugin, { kind: 'loading' }, 'Guitar', 'iPhone')).toBeNull();
+  });
+});
+
+describe('noPluginsNotice', () => {
+  it('says only what belongs when iOS listed nothing', () => {
+    expect(noPluginsNotice([])).not.toContain('iOS lists');
+  });
+
+  it('counts what iOS listed, by Apple and by others', () => {
+    const list = [info('Reverb', 'Apple', 'rvb2', 'appl'), info('Piano', 'Acme', 'pian', 'Acme', 'aumu'), info('Delay', 'Apple', 'dely', 'appl')];
+    expect(noPluginsNotice(list)).toContain('iOS lists 3 audio units on this device: 2 from Apple and 1 from other makers.');
   });
 });

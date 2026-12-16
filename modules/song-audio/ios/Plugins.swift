@@ -71,21 +71,20 @@ enum PluginHost {
     "\(p.type)|\(p.subtype)|\(p.manufacturer)"
   }
 
-  /// Every effect installed, plain and MIDI-controlled (src/core/plugins.ts `pluginChoices` leaves out Apple's).
+  /// Every Audio Unit iOS lists, of any type: src/core/plugins.ts `pluginChoices` keeps the effects (plain and
+  /// MIDI-controlled) and leaves out Apple's. Asked for with a test rather than wildcard descriptions, so an
+  /// effect a description match missed is still listed, and so the screen can say how many iOS reported.
   static func installed() -> [[String: Any]] {
     var out: [[String: Any]] = []
-    for type in [kAudioUnitType_Effect, kAudioUnitType_MusicEffect] {
-      let any = AudioComponentDescription(componentType: type, componentSubType: 0, componentManufacturer: 0, componentFlags: 0, componentFlagsMask: 0)
-      for c in AVAudioUnitComponentManager.shared().components(matching: any) {
-        let d = c.audioComponentDescription
-        out.append([
-          "type": text(d.componentType),
-          "subtype": text(d.componentSubType),
-          "manufacturer": text(d.componentManufacturer),
-          "name": c.name,
-          "maker": c.manufacturerName,
-        ])
-      }
+    for c in AVAudioUnitComponentManager.shared().components(passingTest: { _, _ in true }) {
+      let d = c.audioComponentDescription
+      out.append([
+        "type": text(d.componentType),
+        "subtype": text(d.componentSubType),
+        "manufacturer": text(d.componentManufacturer),
+        "name": c.name,
+        "maker": c.manufacturerName,
+      ])
     }
     return out
   }
