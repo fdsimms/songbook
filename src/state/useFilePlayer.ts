@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { failureText } from '../core/failure';
+import { heardPosition, outputLag } from '../core/heard';
 import { placeOf, restartAt, type Playing } from '../core/nowPlaying';
 import { AS_RECORDED } from '../core/speed';
 import { startGate } from '../core/starting';
@@ -61,6 +62,12 @@ export function useFilePlayer(
   const [position, setPosition] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const owner = useRef({}).current;
+  // How far what's heard trails the engine, and where playing started (src/core/heard.ts).
+  const lag = useRef({ seconds: 0, from: 0 });
+  const listenFrom = useCallback((from: number) => {
+    lag.current = { seconds: engine ? outputLag(engine.route(), latest.current.settings) : 0, from };
+  }, [engine]);
+  const heardNow = useCallback((p: number) => heardPosition(p, lag.current.from, lag.current.seconds, 1), []);
   // What plays now, and what the lock screen paused (to go on from where it was).
   const playing = useRef<FileToPlay | null>(null);
   const paused = useRef<Held | null>(null);
@@ -146,6 +153,7 @@ export function useFilePlayer(
             at = await startOne(engine, owner, { song: null, storage: st, practice: AS_RECORDED }, oneOf(file), from);
           }
           if (gone()) return void (await engine.stop().catch(() => null));
+          listenFrom(at);
           paused.current = null;
           setPausedKey(null);
           playing.current = file;
@@ -162,7 +170,7 @@ export function useFilePlayer(
           setMessage(failureText("Couldn't play the recording.", e));
         }
       }),
-    [engine, gate, owner, show],
+    [engine, gate, listenFrom, owner, show],
   );
 
   /** Plays `file`, from where the lock screen paused it if it is the one paused. */
@@ -187,7 +195,7 @@ export function useFilePlayer(
     pause: async () => {
       const file = playing.current;
       if (!file || !engine) return;
-      const at = placeOf(whatOf(file), engine.position());
+      const at = placeOf(whatOf(file), heardNow(engine.position()));
       playing.current = null;
       paused.current = { file, at };
       setPlayingKey(null);
@@ -209,6 +217,7 @@ export function useFilePlayer(
         const at = !st ? null : file.mixOf ? (song ? await seekSong(engine, owner, mixSetup(song, st), to) : null) : await seekOne(engine, owner, { song: null, storage: st }, oneOf(file), to);
         if (playing.current !== file) return;
         if (at == null) return api.current.start(file, to);
+        listenFrom(at);
         setPosition(at);
         updateNowPlaying(owner, { at }, true);
         return;
@@ -233,12 +242,12 @@ export function useFilePlayer(
       const file = playing.current;
       if (!file) return;
       const p = engine.position();
-      setPosition(Math.max(0, p));
+      setPosition(Math.max(0, heardNow(p)));
       if (p > file.duration + 0.2) void finish(file);
       else updateNowPlaying(owner, { at: Math.max(0, p) }, false);
     }, 100);
     return () => clearInterval(timer);
-  }, [engine, owner, playingKey, finish]);
+  }, [engine, heardNow, owner, playingKey, finish]);
 
   // A call, Siri or headphones unplugged stops the engine: held paused, to go on from the lock screen.
   // A speaker that was picked or plugged in plays it on from where it stopped (src/core/output.ts).
@@ -247,11 +256,11 @@ export function useFilePlayer(
     const sub = engine.addListener('onStopped', (e) => {
       const file = playing.current;
       if (!file) return;
-      if (playsOnAfter(e)) void api.current.start(file, placeOf(whatOf(file), engine.position()));
+      if (playsOnAfter(e)) void api.current.start(file, placeOf(whatOf(file), heardNow(engine.position())));
       else void controls.current.pause();
     });
     return () => sub.remove();
-  }, [engine]);
+  }, [engine, heardNow]);
 
   /** Hands what plays (or is paused) to src/state/carried.ts, so it goes on without this screen. */
   const handOff = useCallback(() => {
@@ -304,6 +313,7 @@ export function useFilePlayer(
       return;
     }
     playing.current = file;
+    listenFrom(0);
     setPlayingKey(file.source.key);
     setPosition(h.at);
     show(file, h.at, true);

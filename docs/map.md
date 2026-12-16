@@ -99,6 +99,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - which shortcut a key goes to (keys.ts)
 - "Record an idea" requests (requests.ts)
 - measuring the recording delay (delay.ts)
+- where the playhead is drawn while playing, behind the engine by the output latency (heard.ts)
 - merging two devices' saves (merge.ts)
 - the song folders (library.ts)
 - setlists (setlist.ts)
