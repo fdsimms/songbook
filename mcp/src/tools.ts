@@ -1,5 +1,8 @@
 import { checkSong } from './check';
 import { describeMix } from './mix';
+import { asciiBars } from '../../src/core/tabText';
+import { capoOf } from '../../src/core/chords';
+import { stringLetters, tuningOf } from '../../src/core/tab';
 import { describeLevels, takesPlayed, type Decode } from './levels';
 import { lookUp } from './mixGuide';
 import { keyTonic } from '../../src/core/chords';
@@ -120,6 +123,25 @@ export const TOOLS: Tool[] = [
     async run({ library }, { id }) {
       const song = await loadOrThrow(library, id);
       return describeMix(song, await library.listSounds());
+    },
+  },
+  {
+    name: 'get_tab',
+    description:
+      "A song's guitar tab, as written by hand on the phone: for each track that has one, whether it's shown on the Tracks tab, and every bar as six lines of text with the highest string on top, one column group to each half beat (two to a beat, one in a bar of more than 8 beats). Frets are as played with the song's capo on, in the song's tuning. A track with no notes is left out. Read only: no tool writes tab, the same as lyrics.",
+    write: false,
+    input: { id: { kind: 'id', description: 'The song id from list_songs.' } },
+    async run({ library }, { id }) {
+      const s = await loadOrThrow(library, id);
+      const tuning = tuningOf(s);
+      return {
+        tuning: tuning.name,
+        strings: stringLetters(tuning).join(' '),
+        capo: capoOf(s.capo),
+        tracks: s.tracks
+          .filter((t) => (t.tab?.notes.length ?? 0) > 0)
+          .map((t) => ({ id: t.id, name: t.name, shownOnTracksTab: t.tab?.on === true, bars: asciiBars(s, t).map((b) => ({ bar: b.bar, tab: b.lines.join('\n') })) })),
+      };
     },
   },
   {

@@ -244,7 +244,7 @@ with what the phone saved meanwhile.
   treats a missing file as a song deleted elsewhere and refuses to write.
 - **A tool offers only what the app can show and undo on the phone.** A section tool moves the marker
   only: what moves audio with it (inserting bars, moving a section with everything in it) stays on the phone, where it can be heard. Song tags are searchable but have
-  no screen to edit, so the MCP doesn't set them.
+  no screen to edit, so the MCP doesn't set them. `get_tab` reads a song's tab as text; none writes it, the same as lyrics.
 - **Mixing is taught, never done.** `get_mix` reads the mix and `mixing_guide` maps a sound the owner
   describes to the app's controls, so an agent can explain how to get there; no tool changes the mix,
   because the point is that the owner learns by making the change. The guide's labels are pinned to the

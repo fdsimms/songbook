@@ -36,6 +36,7 @@ export type TermId =
   | 'cleanUp'
   | 'pitchCorrection'
   | 'showNotes'
+  | 'showTab'
   | 'loudness'
   | 'loudestPeak'
   | 'limiter'
@@ -156,6 +157,10 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   showNotes: {
     name: 'Show notes on the Tracks tab',
     text: 'Puts a row of notes under the track on the Tracks tab. Tap a note there to edit it, the same as in Edit notes.',
+  },
+  showTab: {
+    name: 'Show tab on the Tracks tab',
+    text: 'Puts a row of guitar tab under the track on the Tracks tab, in time with the other tracks. Tap the row to write or change it in the Tab editor. The tab is for reading and practicing, and it makes no sound in the mix.',
   },
   hearInMono: {
     name: 'Hear in mono',

@@ -8,6 +8,7 @@ import { parseOriginal } from './original';
 import { parseStreamReference } from './streamReference';
 import { parseDrums, withoutUnusedMade } from './drums';
 import { parseNoteTrack } from './noteTrack';
+import { parseTab } from './tab';
 import { parsePlugins } from './plugins';
 import { parseEffectOrder } from './effectOrder';
 import { parseDuck } from './duck';
@@ -172,7 +173,7 @@ export function addTrack(song: Song, track: Track, now: Date): Song {
 export function editTrack(
   song: Song,
   trackId: string,
-  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'panLine' | 'sendLine' | 'echoSendLine' | 'effectLines' | 'songReverbSend' | 'songEchoSend' | 'clean' | 'tune' | 'plugins' | 'effectOrder' | 'duck'>>,
+  changes: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo' | 'effects' | 'volumeLine' | 'panLine' | 'sendLine' | 'echoSendLine' | 'effectLines' | 'songReverbSend' | 'songEchoSend' | 'clean' | 'tune' | 'plugins' | 'effectOrder' | 'duck' | 'tab'>>,
   now: Date,
 ): Song {
   return touched(
@@ -510,6 +511,7 @@ export function parseSong(text: string): Song {
       ...parseLanes(t.lanes, keptTakeIds),
       ...(parseDrums(t.drums) ? { drums: parseDrums(t.drums)! } : {}),
       ...(parseNoteTrack(t.notes) ? { notes: parseNoteTrack(t.notes)! } : {}),
+      ...(parseTab(t.tab) ? { tab: parseTab(t.tab)! } : {}),
       ...(parseClean(t.clean) ? { clean: parseClean(t.clean)! } : {}),
       ...(parseCleaned(t.cleaned) ? { cleaned: parseCleaned(t.cleaned)! } : {}),
       ...(parseTune(t.tune) ? { tune: parseTune(t.tune)! } : {}),
