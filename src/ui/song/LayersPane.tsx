@@ -1359,7 +1359,7 @@ function TrackHeader({
       </View>
       {/* The track's volume, with how loud it plays filling the groove. */}
       <View style={{ justifyContent: 'center', paddingRight: space.sm }}>
-        <TrackFader track={track} color={color} height={ROW_H - 16} selected={selected} edit={onEdit} />
+        <TrackFader track={track} color={color} height={ROW_H - 16} selected={selected} edit={onEdit} hitSlop={{ left: 4, right: 8, top: 8, bottom: 8 }} />
       </View>
     </Pressable>
   );

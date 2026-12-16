@@ -23,7 +23,8 @@ import type { Change } from './useSong';
 /** How long after the last change to wait, so a run of edits makes the sound once. */
 const SETTLE_MS = 700;
 
-export type NotesStatus = { making: true } | { making: false; failed: string };
+/** `done` is how far along it is, 0 to 1, once the work says. */
+export type NotesStatus = { making: true; done?: number } | { making: false; failed: string };
 
 const status = statusStore<NotesStatus>();
 const setStatus = status.set;
@@ -112,8 +113,16 @@ export function useNoteSound(song: Song | null, change: Change, storage: Storage
           let file = await storage.library.findMadeTake(now.id, plan.key);
           if (!file) {
             setStatus(trackId, { making: true });
+            // Only each whole percent is passed on to the track's row.
+            let shown = -1;
             job = beginJob({ kind: 'notes', songId: now.id, songTitle: now.title, takeId: null, target: track?.name ?? '', tab: 'layers', stoppable: false });
-            file = await makeNotesFile(storage, now.id, plan, () => stopped, (done) => job?.progress(done));
+            file = await makeNotesFile(storage, now.id, plan, () => stopped, (done) => {
+              job?.progress(done);
+              const percent = Math.round(done * 100);
+              if (percent === shown) return;
+              shown = percent;
+              setStatus(trackId, { making: true, done });
+            });
           }
           if (!file) {
             job?.cancel();
