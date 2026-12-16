@@ -140,6 +140,7 @@ Pure TypeScript, tested.
 - the lock screen and the bar (nowPlaying.ts)
 - a two-finger tap undoing and a three-finger tap redoing (useTapToUndo.ts)
 - the grains played under a dragged playhead (useScrubSound.ts)
+- the grains played under a dragged playhead (useScrubSound.ts)
 - the recordings' levels ducking reads (levels.ts)
 - the Layers tab's meters (meters.ts)
 - the spectrum behind the EQ, live or read from a track's recordings (spectrum.ts)
