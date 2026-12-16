@@ -8,7 +8,7 @@ import { capoOf, chordViews, insertChord, insertSection, letteredSections, lyric
 import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
 import { editSong } from '../../core/song';
-import { isSung, notSureYetLines, setSureness, surenessFor } from '../../core/sureness';
+import { isSung, setSureness, surenessFor } from '../../core/sureness';
 import { type Settings, type Song } from '../../core/types';
 import { withNote } from '../../core/slash';
 import { lastWord, lineStresses, lineSyllables } from '../../core/words';
@@ -27,7 +27,6 @@ import { LineSung } from './LineSung';
 import { LineVersions, OrphanVersions } from './LineVersions';
 import { RhymeOverride } from './RhymeOverride';
 import { RhymePanel } from './RhymePanel';
-import { SurenessSummary } from './Sureness';
 import { ScrapsPanel } from './ScrapsPanel';
 import { SongAlbums } from './SongAlbums';
 import { SongSummary } from './SongDetails';
@@ -127,9 +126,6 @@ export function LyricsPane({
   const [versionsOf, setVersionsOf] = useState<number | null>(null);
   // The line whose rhyme letter is being corrected, by its line number.
   const [rhymeOf, setRhymeOf] = useState<number | null>(null);
-  // Whether only the lines still being worked on show.
-  const [notSureOnly, setNotSureOnly] = useState(false);
-  const notSure = notSureYetLines(song);
   // The chord whose fingering is open under its line, by line number.
   const [chordOf, setChordOf] = useState<{ line: number; chord: string } | null>(null);
   const orphans = orphanAlternates(song);
@@ -179,7 +175,6 @@ export function LyricsPane({
                 <Chip title="Syllables" icon="textformat.123" fallback="#" on={settings.syllables} onPress={() => void updateSettings({ syllables: !settings.syllables })} />
                 <Chip title="Rhyme scheme" icon="textformat.abc" fallback="A" on={settings.rhymeScheme} onPress={() => void updateSettings({ rhymeScheme: !settings.rhymeScheme })} />
                 <Chip title="Stresses" icon="waveform.path" fallback="ˈ" on={settings.stresses} onPress={() => void updateSettings({ stresses: !settings.stresses })} />
-                <Chip title={`Not sure yet (${notSure.size})`} icon="line.3.horizontal.decrease" fallback="≡" on={notSureOnly} disabled={!notSureOnly && notSure.size === 0} onPress={() => setNotSureOnly(!notSureOnly)} />
               </>
             ) : null}
             <Chip
@@ -303,8 +298,6 @@ export function LyricsPane({
             {song.lyrics.trim() && views.length > 1 && hasChords ? (
               <Segmented options={views.map((v) => ({ value: v, label: VIEW_LABEL[v] }))} value={view} onChange={(chordView) => void updateSettings({ chordView })} />
             ) : null}
-            <SurenessSummary song={song} />
-            {notSureOnly && notSure.size === 0 ? <Body soft>No lines are marked placeholder or unsure.</Body> : null}
             <ChordSheet
               droppable
               lyrics={song.lyrics}
@@ -315,7 +308,6 @@ export function LyricsPane({
               onScheme={(i) => setRhymeOf(rhymeOf === i ? null : i)}
               onChord={(chord, line) => setChordOf(chordOf?.line === line && chordOf.chord === chord ? null : { line, chord })}
               chordText={(chord) => showChord(chord, view, song)}
-              only={notSureOnly ? notSure : undefined}
               onLine={(i) => setVersionsOf(versionsOf === i ? null : i)}
               lineNote={(raw) => {
                 const n = alternatesFor(song, raw)?.options.length ?? 0;

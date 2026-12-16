@@ -33,8 +33,7 @@ export interface Follow {
  * `scale` makes everything larger (the performance view). With `fit`, a line is only as wide as its words
  * rather than the whole width, so the sheet is as wide as its longest line and can be centered as a block
  * (the performance view). `onLine` makes each sung line tappable, and `lineNote` and `after` put something
- * at a line's end and under it (other versions of the line). With `only`, just those
- * line numbers show, under the headings of the sections that have any.
+ * at a line's end and under it (other versions of the line).
  *
  * A heading with no lines under it that repeats a section (src/core/repeats.ts) is marked Repeat, and the
  * section's lines are written out under it a shade softer. Those copies are only read: tapping a line, a
@@ -55,7 +54,6 @@ export function ChordSheet({
   onLine,
   lineNote,
   after,
-  only,
   droppable = false,
 }: {
   lyrics: string;
@@ -72,7 +70,6 @@ export function ChordSheet({
   onLine?: (index: number) => void;
   lineNote?: (raw: string, index: number) => string | null;
   after?: (index: number) => React.ReactNode;
-  only?: ReadonlySet<number>;
   /** Each word can be dropped on by a chord dragged from the strip under the lyrics (`ChordDrawer`). Only the song's own lyrics are, not a copy of them. */
   droppable?: boolean;
 }) {
@@ -109,7 +106,6 @@ export function ChordSheet({
   return (
     <View style={{ gap: space.xs * scale }}>
       {groups.map((g) => {
-        if (only && ![...only].some((i) => i >= g.from && i < g.to)) return null;
         const isPlaying = g.block !== null && blocks[g.block].heading === playingHeading;
         return (
           <View
@@ -129,7 +125,6 @@ export function ChordSheet({
           >
             {sheet
               .filter((l) => (l.under ?? l.index) >= g.from && (l.under ?? l.index) < g.to)
-              .filter((l) => !only || (l.under === null && (only.has(l.index) || parseLine(l.raw, lettered).kind === 'section')))
               .map((l) => (
                 <React.Fragment key={l.under === null ? l.index : `${l.under}:${l.index}`}>
                   {/* The lines in the lyrics' font; what opens under a line (its other versions) stays in the app's. */}

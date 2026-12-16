@@ -80,7 +80,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - lyrics following playback (follow.ts)
 - a section heading on its own repeating the section of that name (repeats.ts)
 - each line's letter in the rhyme scheme (rhymeScheme.ts)
-- how sure the writer is of each line, and the lines still being worked on (sureness.ts)
+- how sure the writer is of each line (sureness.ts)
 - speed and key (speed.ts)
 - the tuner (tuner.ts)
 - the tempo and key worked out from a take (detect.ts)
@@ -211,7 +211,7 @@ Pure TypeScript, tested.
   - ChordDrag (the chord strip under the lyrics and the dragging of a chord onto a word)
   - LineVersions
   - LyricsDrafts (the drafts menu at the top of the Lyrics tab, and a draft's card), LyricsHistory (saving the lyrics under a name, and the saved and daily copies) and useLyricsVersions (what both share, and the Compare lyrics sheet)
-  - Sureness (the dot for how sure the writer is of a line, shown in the edit bar, and the progress bar over the lyrics)
+  - Sureness (the dot for how sure the writer is of a line, shown in the edit bar)
   - Learn
   - Practice for speed and key
   - LayerMeters
