@@ -102,6 +102,7 @@ const FIELD_NAMES: Partial<Record<keyof Song, string>> = {
   key: 'the key',
   bpm: 'the tempo',
   capo: 'the capo',
+  tuning: 'the tuning',
   lyrics: 'the lyrics',
   notes: 'the notes',
   tags: 'the tags',

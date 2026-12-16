@@ -20,6 +20,8 @@ import { CEILING_DB, LOUDNESS_TARGET } from '../../src/core/mixdown';
 import { CROWD_HIGHEST, CROWD_LOWEST, CROWD_WITHIN, LEAN_DB, MONO_MIX_DB, MONO_TRACK_DB, SQUASHED_DB, STRONG_WITHIN } from '../../src/core/mixCheck';
 import { MOST_VOLUME_DB } from '../../src/core/volume';
 import { WIDTH_MOST, WIDTH_START } from '../../src/core/width';
+import { bitDepth, holdSamples } from '../../src/core/bitcrusher';
+import { MAX_GAIN_DB, shapeLabel } from '../../src/core/transientShaper';
 import { SATURATION_START } from '../../src/core/saturation';
 import { GOALS, goalScore, type GuideGoal } from '../../src/core/soundGoals';
 
@@ -120,6 +122,20 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     where: `${EFFECT}. The whole mix has one too, in Whole mix.`,
     does: 'Rounds off the loudest moments and adds warmth and thickness, like tape or a warm amp. A little goes a long way.',
     shown: [S('Saturation', 'ui/song/Effects.tsx')],
+  },
+  {
+    id: 'transientShaper',
+    name: 'Transient shaper',
+    where: `${EFFECT}.`,
+    does: 'Turns the start of each note up or down, and what rings after it, without a threshold. Attack is the first hit (a pick, a drumstick) and Sustain is the tail, so a boomy snare can lose its ring or a soft strum can get more snap.',
+    shown: [S('Transient shaper', 'ui/song/Effects.tsx'), S('Attack', 'ui/song/Effects.tsx'), S('Sustain', 'ui/song/Effects.tsx')],
+  },
+  {
+    id: 'bitcrusher',
+    name: 'Bitcrusher',
+    where: `${EFFECT}.`,
+    does: 'Makes a track grainy and digital, like an old sampler. Crush rounds the sound to fewer steps, Sample rate reads it less often, and Amount blends it with the original.',
+    shown: [S('Bitcrusher', 'ui/song/Effects.tsx'), S('Crush', 'ui/song/Effects.tsx'), S('Sample rate', 'ui/song/Effects.tsx')],
   },
   {
     id: 'distortion',
@@ -347,6 +363,8 @@ const VALUES: Record<string, string> = {
   deEsser: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.deEsser.amount)}. Sounds at ${DE_ESS_AT.map(kHz).join(', ')}, starting at ${kHz(DEFAULT_EFFECTS.deEsser.at)}.`,
   gate: `Quieter than this goes silent: from ${dB(GATE_LOWEST)} to ${dB(GATE_HIGHEST)}, starting at ${dB(DEFAULT_EFFECTS.gate.below)}. Set it just above the noise you want gone, and below the quietest part you want kept.`,
   saturation: `Amount from 0% to 100%, starting at ${pct(SATURATION_START)}.`,
+  transientShaper: `Attack and Sustain each from ${shapeLabel(-1)} to ${shapeLabel(1)}, starting at ${shapeLabel(DEFAULT_EFFECTS.transientShaper.attack)} and ${shapeLabel(DEFAULT_EFFECTS.transientShaper.sustain)}. Up to ${MAX_GAIN_DB} dB either way.`,
+  bitcrusher: `Crush from ${bitDepth(0)} bits down to ${bitDepth(1)}, starting at ${bitDepth(DEFAULT_EFFECTS.bitcrusher.crush)}. Sample rate from as recorded down to 1/${holdSamples(1)}, starting at 1/${holdSamples(DEFAULT_EFFECTS.bitcrusher.rate)}. Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.bitcrusher.amount)}.`,
   distortion: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.distortion.amount)}, as Fuzz.`,
   filter: `Brightness from ${frequencyLabel(FILTER_LOWEST)} to ${frequencyLabel(FILTER_HIGHEST)}, starting at ${frequencyLabel(filterFrequency(DEFAULT_EFFECTS.filter.brightness))}. Resonance from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.filter.resonance)}. Sweep: ${SWEEP_BARS.map((b) => (b === 0 ? 'Off' : b === 1 ? '1 bar' : `${b} bars`)).join(', ')}, starting Off.`,
   width: `From Mono (0%) to ${pct(WIDTH_MOST)}, with 100% as recorded. Starts at ${pct(WIDTH_START)}.`,

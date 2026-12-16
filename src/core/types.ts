@@ -466,6 +466,10 @@ export interface TrackEffects {
   distortion: { on: boolean; kind: DistortionKind; amount: number };
   /** Rounds off the loudest moments and adds warmth, `amount` 0 (a little) to 1 (driven) (src/core/saturation.ts). */
   saturation: { on: boolean; amount: number };
+  /** Fewer bits and a lower sample rate, for a grainy, old-sampler sound: `crush` and `rate` 0 to 1, `amount` how much is heard (src/core/bitcrusher.ts). */
+  bitcrusher: { on: boolean; crush: number; rate: number; amount: number };
+  /** Turns the start of each note and its tail up or down without a threshold: `attack` and `sustain` -1 to 1 (src/core/transientShaper.ts). */
+  transientShaper: { on: boolean; attack: number; sustain: number };
   /**
    * A synth's low-pass filter: `brightness` 0 (dark, muffled) to 1 (open), `resonance` 0 to 1 (how much it
    * rings at the cutoff), and `sweep` the bars it takes to sweep down from the brightness and back (0 holds still).
@@ -578,6 +582,8 @@ export interface Song {
   bpm: number | null;
   /** The fret a capo goes on, 1 to 11, for showing chords as played (src/core/chords.ts). Absent is none. */
   capo?: number;
+  /** The six open strings as pitch classes, lowest first, for the chord diagrams (src/core/tuning.ts). Absent is standard tuning. */
+  tuning?: number[];
   /** Whose song it is: `cover` is someone else's, kept for practice. Absent is the person's own (src/core/cover.ts). */
   kind?: 'cover';
   /** True for a song with no singing. Lyrics still hold its chords and sections; only the labels and hints change. Absent is a song with words. */

@@ -4,6 +4,8 @@ import { hasPluginsOn, PLUGIN_TAIL } from './plugins';
 import { DEFAULT_EQ, nativeEq, parseEq, type NativeEq } from './eq';
 import type { ChorusSpeed, CompressionAttack, CompressionRelease, DeEssAt, DistortionKind, EffectLineKind, ReverbKind, ReverbSpace, SongEcho, SongReverb, Track, TrackEffects } from './types';
 import { nativeWidth, parseWidth, WIDTH_START } from './width';
+import { TRANSIENT_START, nativeTransientShaper, parseTransientShaper, type NativeTransientShaper } from './transientShaper';
+import { BITCRUSHER_START, nativeBitcrusher, parseBitcrusher, type NativeBitcrusher } from './bitcrusher';
 import { nativeSaturation, parseSaturation, saturationDrive, SATURATION_START, type NativeSaturation } from './saturation';
 import { FILTER_LOWEST, filterFrequency } from './frequency';
 import { CHORUS_SPEEDS, chorusPeriod, MODULATION_START, PHASER_BARS, phaserPeriod, TREMOLO_BEATS, tremoloPeriod } from './modulation';
@@ -11,7 +13,7 @@ import { CHORUS_SPEEDS, chorusPeriod, MODULATION_START, PHASER_BARS, phaserPerio
 export { FILTER_HIGHEST, FILTER_LOWEST, filterFrequency, frequencyLabel } from './frequency';
 
 /**
- * A track's effects: reverb, echo, EQ, compression, a de-esser, a gate, distortion, saturation, chorus, a doubler, tremolo, a phaser and a filter, applied to everything on the track as it plays
+ * A track's effects: reverb, echo, EQ, compression, a de-esser, a gate, distortion, saturation, a bitcrusher, a transient shaper, chorus, a doubler, tremolo, a phaser and a filter, applied to everything on the track as it plays
  * (and in Share mix, and in the headphones while recording onto it). They change nothing in the
  * recordings, so they can be turned off or changed at any time.
  *
@@ -248,6 +250,8 @@ export const DEFAULT_EFFECTS: TrackEffects = {
   gate: { on: false, below: -50 },
   distortion: { on: false, kind: 'fuzz', amount: 0.5 },
   saturation: { on: false, amount: SATURATION_START },
+  bitcrusher: { on: false, ...BITCRUSHER_START },
+  transientShaper: { on: false, ...TRANSIENT_START },
   filter: { on: false, brightness: 0.5, resonance: 0.4, sweep: 0 },
   width: { on: false, amount: WIDTH_START },
   chorus: { on: false, amount: MODULATION_START.chorus, speed: 'bar' },
@@ -305,6 +309,8 @@ export function parseEffects(raw: unknown): TrackEffects {
       amount: unit(dist.amount, d.distortion.amount),
     },
     saturation: parseSaturation(r.saturation, d.saturation),
+    bitcrusher: parseBitcrusher(r.bitcrusher, d.bitcrusher),
+    transientShaper: parseTransientShaper(r.transientShaper, d.transientShaper),
     filter: {
       on: flag(filter.on, false),
       brightness: unit(filter.brightness, d.filter.brightness),
@@ -332,7 +338,7 @@ export function effectsOf(track: Pick<Track, 'effects'>): TrackEffects {
 /** Whether any effect is on for the track, pitch correction and plugins included. */
 export function hasEffects(track: Track): boolean {
   const e = effectsOf(track);
-  return !!track.tune?.on || hasPluginsOn(track) || e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.deEsser.on || e.gate.on || e.distortion.on || e.saturation.on || e.filter.on || e.width.on || e.chorus.on || e.doubler.on || e.tremolo.on || e.phaser.on;
+  return !!track.tune?.on || hasPluginsOn(track) || e.reverb.on || e.echo.on || e.eq.on || e.compression.on || e.deEsser.on || e.gate.on || e.distortion.on || e.saturation.on || e.bitcrusher.on || e.transientShaper.on || e.filter.on || e.width.on || e.chorus.on || e.doubler.on || e.tremolo.on || e.phaser.on;
 }
 
 /** Seconds between echoes: `beats` at the song's tempo (or 120 BPM without one), at most 2 seconds. */
@@ -359,7 +365,7 @@ export function echoTimeLabel(beats: number, bpm: number | null, unit: number): 
  * is bypassed unless its `...On` is true. Units are what Apple's effects take: the dry/wet mixes and
  * echo feedback are percentages, EQ and compression levels are dB, times are seconds.
  */
-export interface NativeEffects extends NativeEq, NativeSaturation {
+export interface NativeEffects extends NativeEq, NativeSaturation, NativeBitcrusher, NativeTransientShaper {
   reverbOn: boolean;
   reverbMix: number;
   /** `reverbShape`: seconds the low and the high end ring on, and when the reflections start and end. */
@@ -529,6 +535,8 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
     distortionPreset: DISTORTION_PRESET[e.distortion.kind],
     distortionMix: Math.round(e.distortion.amount * 100 * 10) / 10,
     ...nativeSaturation(e.saturation),
+    ...nativeBitcrusher(e.bitcrusher),
+    ...nativeTransientShaper(e.transientShaper),
     filterOn: e.filter.on,
     filterFrequency: Math.round(filterFrequency(e.filter.brightness)),
     filterSweepPeriod: e.filter.sweep > 0 ? Math.round(sweepPeriod(e.filter.sweep, bpm, beatsPerBar) * 1000) / 1000 : 0,

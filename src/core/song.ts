@@ -2,6 +2,7 @@ import { newId } from './id';
 import { beatUnitOf, defaultGrouping, UNITS } from './timeSignature';
 import { isRandomSongName } from './songNames';
 import { capoOf, firstLyricLine, lyricTextLines } from './chords';
+import { storedTuning } from './tuning';
 import { isCover, ownTakes } from './cover';
 import { parseOriginal } from './original';
 import { parseStreamReference } from './streamReference';
@@ -78,7 +79,7 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'beatsPerBar' | 'beatUnit' | 'grouping' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'noteLoop' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'streamReference' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'capo' | 'tuning' | 'beatsPerBar' | 'beatUnit' | 'grouping' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'noteLoop' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'streamReference' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
@@ -102,6 +103,12 @@ export function editSong(
   // No capo is no key at all, so a song without one reads back the same.
   if ('capo' in changes && !capoOf(changes.capo)) delete next.capo;
   else if ('capo' in changes) next.capo = capoOf(changes.capo);
+  // Standard tuning is no key at all, for the same reason.
+  if ('tuning' in changes) {
+    const tuning = storedTuning(changes.tuning);
+    if (tuning) next.tuning = tuning;
+    else delete next.tuning;
+  }
   // Changing the beats alone keeps the note the song was counting (a song from before the bottom number was 8 only at 6 beats).
   if ('beatsPerBar' in changes && !('beatUnit' in changes)) next.beatUnit = beatUnitOf(song);
   // A grouping that no longer adds up, or is the signature's own, is an absent field.
@@ -522,6 +529,7 @@ export function parseSong(text: string): Song {
     key: str(raw.key),
     bpm: typeof raw.bpm === 'number' && raw.bpm > 0 ? raw.bpm : null,
     ...(capoOf(typeof raw.capo === 'number' ? raw.capo : 0) > 0 ? { capo: capoOf(raw.capo as number) } : {}),
+    ...(storedTuning(raw.tuning) ? { tuning: storedTuning(raw.tuning)! } : {}),
     ...(raw.kind === 'cover' ? { kind: 'cover' as const } : {}),
     ...(raw.instrumental === true ? { instrumental: true as const } : {}),
     ...(str(raw.artist).trim() ? { artist: str(raw.artist).trim() } : {}),

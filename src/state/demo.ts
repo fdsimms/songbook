@@ -80,6 +80,8 @@ export function demoSong(now: Date): Song {
     key: 'G',
     bpm: 92,
     capo: 2,
+    // Drop D, so the tuning badge shows and the chord diagrams are the ones searched for it (src/core/chordShapes.ts).
+    tuning: [2, 9, 2, 7, 11, 4],
     // A little treble, some saturation, Glue and a little more width on the whole mix (src/core/wholeMix.ts).
     // A dotted-eighth song echo the Vocal sends to (src/core/songEcho.ts).
     // Turned down a little on its way back into the mix (`songEchoLevelOf`), so the mixer's Song echo fader shows below 0 dB.
@@ -151,8 +153,8 @@ export function demoSong(now: Date): Song {
         ],
         // Some saturation for warmth (src/core/saturation.ts).
         // Started from the Acoustic guitar sound in its panel's Effects section (src/core/sounds.ts), with a little saturation added.
-        // And a tremolo in eighth notes, in time with the song (src/core/modulation.ts).
-        effects: { ...withSound(DEFAULT_EFFECTS, 'acoustic'), saturation: { on: true, amount: 0.3 }, tremolo: { on: true, amount: 0.35, beats: 0.5, choppy: false } },
+        // And a tremolo in eighth notes, in time with the song (src/core/modulation.ts), and a little more snap on each strum (src/core/transientShaper.ts).
+        effects: { ...withSound(DEFAULT_EFFECTS, 'acoustic'), transientShaper: { on: true, attack: 0.3, sustain: -0.2 }, saturation: { on: true, amount: 0.3 }, tremolo: { on: true, amount: 0.35, beats: 0.5, choppy: false } },
         // Compressed before the amp rather than after it (src/core/effectOrder.ts); the rest follow in their usual places.
         effectOrder: ['compression', 'plugin:p1', 'plugin:p2'],
         // Turned down under the Vocal while it sings (src/core/duck.ts); the web preview has no levels to read, so it draws no dips.
@@ -216,9 +218,10 @@ export function demoSong(now: Date): Song {
         muted: true,
         solo: false,
         // Spread wider than it was made (src/core/width.ts).
-        // A chorus and a phaser moving with the bars (src/core/modulation.ts).
+        // A chorus and a phaser moving with the bars (src/core/modulation.ts), and a little bitcrusher for grit (src/core/bitcrusher.ts).
         effects: {
           ...DEFAULT_EFFECTS,
+          bitcrusher: { on: true, crush: 0.45, rate: 0.2, amount: 0.35 },
           filter: { on: true, brightness: 0.35, resonance: 0.6, sweep: 2 },
           width: { on: true, amount: 1.5 },
           chorus: { on: true, amount: 0.4, speed: 'bar' },

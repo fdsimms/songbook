@@ -1,6 +1,7 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { hasDiagram, songChordDiagrams, type ChordDiagram, type NoDiagram } from '../../core/chordShapes';
+import type { Tuning } from '../../core/tuning';
 import { Body, Button, Card } from '../kit';
 import { size, space, useColors, weight } from '../theme';
 
@@ -89,8 +90,8 @@ function Result({ title, name, result }: { title: string; name: string; result: 
  * the fingers make comes first ("Play this, capo 2", fingered from the capo) and the chord as written
  * sits beside it (`songChordDiagrams`).
  */
-export function ChordDiagramCard({ chord, capo, onDone }: { chord: string; capo: number; onDone: () => void }) {
-  const shown = songChordDiagrams(chord, capo);
+export function ChordDiagramCard({ chord, capo, tuning, onDone }: { chord: string; capo: number; tuning: Tuning; onDone: () => void }) {
+  const shown = songChordDiagrams(chord, capo, tuning);
   return (
     <Card style={{ padding: space.md, gap: space.md, marginVertical: space.xs }}>
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>

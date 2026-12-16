@@ -16,6 +16,8 @@ export type TermId =
   | 'gate'
   | 'saturation'
   | 'distortion'
+  | 'bitcrusher'
+  | 'transientShaper'
   | 'filter'
   | 'width'
   | 'chorus'
@@ -79,6 +81,14 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   saturation: {
     name: 'Saturation',
     text: 'Adds a gentle warm edge, the way a tape recorder or a tube amp does. It sounds fuller without getting harsh, and the level stays the same, so more Amount changes the tone, not the volume. A little is usually enough, on a track or the whole mix.',
+  },
+  transientShaper: {
+    name: 'Transient shaper',
+    text: 'Shapes the start and the tail of each note. Attack turns up or down the first hit of a note, such as a pick or a drumstick. Sustain turns up or down what rings after it. It works the same however loud the part is played, so it suits strummed guitar and drums.',
+  },
+  bitcrusher: {
+    name: 'Bitcrusher',
+    text: 'Makes the sound grainy and digital, like an old sampler or video game. Crush rounds the sound to fewer steps, which adds fizz. Sample rate reads the sound less often, which adds a thin, metallic edge. Amount blends it with the original.',
   },
   distortion: {
     name: 'Distortion',

@@ -3,6 +3,13 @@ import { chordSheetHtml } from '../../src/core/printSheet';
 
 const song = { title: 'Porch <Light>', key: 'G', bpm: 92, capo: 2, lyrics: '[Verse]\n[G]Leave the porch light [Em]on\n\n[Chorus]\nAll the roads' };
 
+describe('chordSheetHtml tuning', () => {
+  it('names a tuning that is not standard, and says nothing for standard', () => {
+    expect(chordSheetHtml({ ...song, tuning: [2, 9, 2, 7, 11, 4] })).toContain('<div class="fact">Drop D tuning</div>');
+    expect(chordSheetHtml({ ...song, tuning: [4, 9, 2, 7, 11, 4] })).not.toContain('tuning');
+  });
+});
+
 describe('chordSheetHtml', () => {
   const html = chordSheetHtml(song, (c) => c.toLowerCase());
 
