@@ -9,7 +9,7 @@ import { landRecording } from '../core/comp';
 import { newId } from '../core/id';
 import { heardLevel, startLoudWatch } from '../core/levels';
 import { addMark, marksInFile, marksInPasses, newMark } from '../core/marks';
-import { chosenPass, loopClicks, loopLength, loopSegments, loopTime, passName, songSegments, splitPasses, withFades, type Loop } from '../core/loop';
+import { chosenPass, loopClicks, loopLength, loopTime, passName, splitPasses, withFades, type Loop } from '../core/loop';
 import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
 import { carriesOn, placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
 import { startGate } from '../core/starting';
@@ -19,6 +19,7 @@ import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, sched
 import { drumsRunOn } from '../core/drums';
 import { gridOf, nextBeatboxName, type BeatboxRecording } from '../core/beatbox';
 import { PUNCH_TAIL, prerollStart, punchSegments, punchedClip, type PunchRange } from '../core/punch';
+import { layerSegments, loopLayerSegments } from '../core/recordOver';
 import { boostable, eachInput, inputTakeName, trackForInput, type InputTarget } from '../core/recordingInput';
 import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
 import { newScrap, type Scrap } from '../core/scraps';
@@ -767,7 +768,7 @@ export function useTransport(args: {
           await engine.setClickVolume(set.clickVolume);
           await speedFor('record');
           await engine.setSweepLoop(loop.start, loopLength(loop));
-          const segments = await lateFor(mixWithPaths(s), withFades(loopSegments(schedule, loop), schedule), schedule);
+          const segments = await lateFor(mixWithPaths(s), withFades(loopLayerSegments(schedule, trackId, loop), schedule), schedule);
           // A beatbox is one take from one input, whatever is armed for an interface.
           const started = await startRecord(beatbox ? { ...set, armedInputs: {} } : set, startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId ?? '');
           begun(started, s.id);
@@ -797,7 +798,7 @@ export function useTransport(args: {
         pendingMarks.current = [];
         await engine.setClickVolume(set.clickVolume);
         await speedFor('record');
-        const segments = await lateFor(mixWithPaths(s), withFades(songSegments(schedule), schedule), schedule);
+        const segments = await lateFor(mixWithPaths(s), withFades(layerSegments(schedule, trackId, from), schedule), schedule);
         const started = await startRecord(set, startAt, clicks, shouldMonitor(set.monitor, engine.route().output), segments, trackId ?? '');
         begun(started, s.id);
         if (gone()) return void (await halt());
