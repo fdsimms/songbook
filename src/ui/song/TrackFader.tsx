@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, Text, View, type Insets } from 'react-native';
+import { crossedDetent } from '../../core/detents';
 import { lineIsOn, panLabel, snapPan } from '../../core/lines';
 import { meterFill } from '../../core/meters';
 import type { Track } from '../../core/types';
 import { faderOf, volumeLabel, volumeOfFader } from '../../core/volume';
 import { useTrackMeter } from '../../state/meters';
+import { tap } from '../kit';
 import { radius, size, useColors, weight } from '../theme';
 import { useScrollHold } from './ScrollHold';
 
@@ -132,7 +134,9 @@ export function LevelFader({
         if (!moved.current && Math.abs(g.dy) < 3) return;
         moved.current = true;
         setDragging(true);
-        setFader(Math.min(1, Math.max(0, start.current - g.dy / latest.current.h)));
+        const v = Math.min(1, Math.max(0, start.current - g.dy / latest.current.h));
+        if (crossedDetent(latest.current.fader, v, [latest.current.zero])) tap();
+        setFader(v);
       },
       onPanResponderRelease: (_e, g) => {
         hold(false);
@@ -146,6 +150,7 @@ export function LevelFader({
         const now = Date.now();
         if (now - lastTap.current < DOUBLE_TAP_MS) {
           lastTap.current = 0;
+          tap();
           setFader(latest.current.zero);
           latest.current.onDone(latest.current.zero);
         } else lastTap.current = now;
@@ -209,8 +214,8 @@ export function TrackPan({ track, selected, edit }: { track: Track; selected: bo
   const [dragging, setDragging] = useState(false);
   const lastTap = useRef(0);
   const [w, setW] = useState(1);
-  const latest = useRef({ w, edit, follows, pan: track.pan });
-  latest.current = { w, edit, follows, pan: track.pan };
+  const latest = useRef({ w, edit, follows, pan: track.pan, shown: track.pan });
+  latest.current = { ...latest.current, w, edit, follows, pan: track.pan };
   const start = useRef(0);
   const responder = useMemo(
     () =>
@@ -220,11 +225,15 @@ export function TrackPan({ track, selected, edit }: { track: Track; selected: bo
         onMoveShouldSetPanResponder: (_e, g) => !latest.current.follows && Math.abs(g.dx) > 4 && Math.abs(g.dx) > Math.abs(g.dy),
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
-          start.current = latest.current.pan;
+            start.current = latest.current.pan;
+          latest.current.shown = latest.current.pan;
         },
         onPanResponderMove: (_e, g) => {
           setDragging(true);
-          setPan(Math.min(1, Math.max(-1, start.current + (2 * g.dx) / latest.current.w)));
+          const v = Math.min(1, Math.max(-1, start.current + (2 * g.dx) / latest.current.w));
+          if (crossedDetent(snapPan(latest.current.shown), snapPan(v), [0])) tap();
+          latest.current.shown = v;
+          setPan(v);
         },
         onPanResponderRelease: (_e, g) => {
           setDragging(false);
@@ -249,6 +258,7 @@ export function TrackPan({ track, selected, edit }: { track: Track; selected: bo
       return;
     }
     lastTap.current = 0;
+    tap();
     setPan(0);
     edit({ pan: 0 });
   };

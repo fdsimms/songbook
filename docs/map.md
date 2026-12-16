@@ -86,6 +86,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - synth versions and pads (synth.ts, its audio carried as base64 PCM by pcm.ts)
 - deleted takes (trash.ts)
 - picking several rows at once and painting a run (selection.ts)
+- a tick under the finger when a drag passes a mark or a snapped value moves on (detents.ts)
 - dismissing a floating card by swiping it away (swipeDismiss.ts)
 - undo (history.ts)
 - comparing takes (compare.ts)
