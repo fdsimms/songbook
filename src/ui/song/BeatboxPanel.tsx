@@ -21,6 +21,7 @@ import { makeDrumsFile } from '../../state/useDrums';
 import type { Change } from '../../state/useSong';
 import { NO_ENGINE, type Transport } from '../../state/useTransport';
 import { Body, Button, Chip, Chips, Label, Segmented } from '../kit';
+import { HelpLabel } from './EffectParts';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 
 /**
@@ -137,8 +138,9 @@ export function BeatboxPanel({
     };
     return (
       <View style={{ gap: space.md }}>
-        <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Beatbox</Text>
-        <Body soft style={{ fontSize: size.small }}>Beatbox along with the click. The bars go round until you stop, and you pick which time round to use.</Body>
+        <HelpLabel name="Beatbox" text="Beatbox along with the click. The bars go round until you stop, and you pick which time round to use.">
+          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Beatbox</Text>
+        </HelpLabel>
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Bars to beatbox</Text>
         <Chips
           options={choices.map((ch) => ({ value: ch.bars, title: ch.whole ? `All ${ch.bars}` : ch.bars === 1 ? '1 bar' : `${ch.bars} bars` }))}

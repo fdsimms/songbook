@@ -247,7 +247,7 @@ function StepperButton({ button: b, first, compact, tight, short, disabled }: { 
 }
 
 /** The top of a panel (a clip's, a track's): what kind of thing it is, its name, and a close button. */
-export function PanelHeader({ kind, title, onClose, closeLabel = 'Close', mark }: { kind: string; title?: string; onClose: () => void; closeLabel?: string; /** Beside the kind: `useTermHelp`'s button, for a kind that has an explanation. */ mark?: React.ReactNode }) {
+export function PanelHeader({ kind, title, onRename, onClose, closeLabel = 'Close', mark, menu }: { kind: string; title?: string; /** Makes the title a field, so tapping it renames what the panel is about. */ onRename?: (name: string) => void; onClose: () => void; closeLabel?: string; /** Beside the kind: `useTermHelp`'s button, for a kind that has an explanation. */ mark?: React.ReactNode; /** A button before Close, such as a `MoreMenu` of the panel's actions. */ menu?: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -260,12 +260,18 @@ export function PanelHeader({ kind, title, onClose, closeLabel = 'Close', mark }
         ) : (
           <Label>{kind}</Label>
         )}
-        {title ? (
+        {title !== undefined && onRename ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
+            <TextInput accessibilityLabel="Name" value={title} onChangeText={onRename} placeholderTextColor={c.inkFaint} style={{ flex: 1, padding: 0, color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }} />
+            <Icon name="pencil" size={14} color={c.inkFaint} fallback="✎" />
+          </View>
+        ) : title ? (
           <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>
             {title}
           </Text>
         ) : null}
       </View>
+      {menu}
       <IconButton icon="xmark.circle.fill" label={closeLabel} color={c.inkFaint} diameter={36} onPress={onClose} fallback="×" />
     </View>
   );
@@ -693,12 +699,18 @@ export function Chip({ title, icon, fallback, on, onPress, disabled }: { title: 
  * A group of rows in a card, the way iOS Settings lays them out: a small heading above, and what the
  * rows mean in a footer under the card rather than inside it.
  */
-export function Group({ title, footer, children, onLayout }: { title?: string; footer?: React.ReactNode; children: React.ReactNode; /** Where it landed, for scrolling to it (Settings opened at a group by a search result). */ onLayout?: ViewProps['onLayout'] }) {
+export function Group({ title, footer, children, onLayout, mark, note }: { title?: string; footer?: React.ReactNode; children: React.ReactNode; /** Where it landed, for scrolling to it (Settings opened at a group by a search result). */ onLayout?: ViewProps['onLayout']; /** Beside the title: `useNoteHelp`'s button. `HelpGroup` (TermHelp.tsx) passes both, so a screen doesn't. */ mark?: React.ReactNode; /** Under the title: what the mark opens. */ note?: React.ReactNode }) {
   const c = useColors();
   const rows = React.Children.toArray(children).filter(Boolean);
   return (
     <View style={{ gap: space.sm }} onLayout={onLayout}>
-      {title ? <Label style={{ paddingHorizontal: space.lg, fontSize: size.tiny }}>{title}</Label> : null}
+      {title ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.lg }}>
+          <Label style={{ fontSize: size.tiny }}>{title}</Label>
+          {mark}
+        </View>
+      ) : null}
+      {note ? <View style={{ paddingHorizontal: space.lg }}>{note}</View> : null}
       <Card>
         {rows.map((row, i) => (
           <View key={i}>

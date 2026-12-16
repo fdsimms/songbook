@@ -11,6 +11,7 @@ import { useApp } from '../../state/AppState';
 import { measureRecordingDelay } from '../../state/measure';
 import { clampTyped } from '../../core/typedValue';
 import { Body, Button, Group, Row, Segmented, Slider, Switch } from '../kit';
+import { HelpGroup } from '../TermHelp';
 import { TypedValue } from '../TypedValue';
 import { RecordingGroup } from '../RecordingGroup';
 import { SharingGroup } from '../SharingGroup';
@@ -95,10 +96,11 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
           <RecordingGroup />
         </View>
 
-        <Group
+        <HelpGroup
           {...anchor('Recording delay')}
           title="Recording delay"
-          footer="New recordings are moved back to line up with what you heard. Measure once for each kind of headphones you use. Measuring plays eight clicks and listens for them: use a quiet spot with the volume up, and hold headphones right next to the bottom of the phone."
+          help={{ name: 'Recording delay', text: 'New recordings are moved back to line up with what you heard. Measuring plays eight clicks and listens for them: use a quiet spot with the volume up, and hold headphones right next to the bottom of the phone.' }}
+          footer="Measure once for each kind of headphones you use."
         >
           <Row title={route ? OUTPUT_LABEL[route.output] : 'Measure the delay'} subtitle={route ? `Moved back by ${Math.round(recordingDelay(route, settings) * 1000)} ms` : undefined}>
             <Button title="Measure" small busy={measuring} disabled={!SongAudio} accessibilityLabel="Measure the recording delay" onPress={() => void measure()} />
@@ -109,9 +111,9 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
             </View>
           ) : null}
           <Row title="Adjust by hand" onPress={() => router.push('/delay')} />
-        </Group>
+        </HelpGroup>
 
-        <Group title="Metronome" {...anchor('Metronome')} footer="The count-in plays even with the metronome off. Both need the song's tempo. Set one in Song details.">
+        <HelpGroup title="Metronome" {...anchor('Metronome')} help={{ name: 'Metronome', text: "The count-in plays even with the metronome off. Both need the song's tempo. Set one in Song details." }}>
           <Row title="Click while playing and recording">
             <Switch value={settings.metronome} onValueChange={(metronome) => void updateSettings({ metronome })} accessibilityLabel="Metronome" />
           </Row>
@@ -144,13 +146,14 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
             </View>
             <Slider label="Click volume" value={clickVolume} resetTo={DEFAULT_SETTINGS.clickVolume} onChange={setClickVolume} onDone={(v) => void updateSettings({ clickVolume: v })} />
           </View>
-        </Group>
+        </HelpGroup>
 
         <SharingGroup {...anchor('Sharing')} />
 
-        <Group
+        <HelpGroup
           {...anchor('Songs')}
           title="Songs"
+          help={{ name: 'Keep songs in iCloud Drive', text: 'Your songs are in iCloud Drive, in the Tinpan folder, so they show up on your Mac too. You can open the recordings in the Files app or Finder.' }}
           footer={
             <>
               <Text style={footerText}>
@@ -159,7 +162,7 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
                   : !storage.iCloudAvailable
                     ? "iCloud Drive isn't available on this device, so songs are kept on it. To use iCloud Drive, sign in to iCloud and turn on iCloud Drive in the Settings app."
                     : storage.location === 'icloud'
-                      ? 'Your songs are in iCloud Drive, in the Tinpan folder, so they show up on your Mac too. You can open the recordings in the Files app or Finder.'
+                      ? 'Your songs are in iCloud Drive.'
                       : 'Your songs are only on this device. Turn this on to see them on your Mac and keep a copy in iCloud.'}
               </Text>
               {moveNote ? <Text style={[footerText, { color: c.ink }]}>{moveNote}</Text> : null}
@@ -186,7 +189,7 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
             />
           </Row>
           <Row title="Recently Deleted" onPress={() => router.push('/deleted')} />
-        </Group>
+        </HelpGroup>
 
         <Group title="Apple Music" {...anchor('Apple Music')} footer="Sends the song's title and artist to Apple. Playing an original needs an Apple Music subscription. Nothing is sent while this is off.">
           <Row title="Find and play originals">
@@ -194,11 +197,11 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
           </Row>
         </Group>
 
-        <Group title="Undo" {...anchor('Undo')} footer="Shake the phone on a song to undo or redo its last change. It asks first, and only while nothing is playing or recording.">
+        <HelpGroup title="Undo" {...anchor('Undo')} help={{ name: 'Shake to undo', text: 'Shake the phone on a song to undo or redo its last change. It asks first, and only while nothing is playing or recording.' }}>
           <Row title="Shake to undo">
             <Switch value={settings.shakeToUndo} onValueChange={(shakeToUndo) => void updateSettings({ shakeToUndo })} accessibilityLabel="Shake to undo" />
           </Row>
-        </Group>
+        </HelpGroup>
 
         <Group title="Appearance" {...anchor('Appearance')}>
           <View style={inset}>

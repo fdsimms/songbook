@@ -8,6 +8,7 @@ import type { Change } from '../../state/useSong';
 import { useTuneStatus } from '../../state/useTune';
 import { Body, Button, Card, Field, IconButton, PanelHeader } from '../kit';
 import { size, space, useColors, weight } from '../theme';
+import { useNoteHelp } from '../TermHelp';
 
 /**
  * Mix versions (src/core/mixVersions.ts): the mix kept under names, a button above the mixer's strips
@@ -22,14 +23,14 @@ export function MixVersionsPanel({ song, change, disabled, onDone }: { song: Son
   const current = currentMixVersion(song);
   const [open, setOpen] = useState<string | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
+  const help = useNoteHelp(
+    'Mix versions',
+    "A version keeps every track's volume, left and right, mute, changes over the song, effects, plugins, group and pitch correction, with the song reverb, the song echo and the whole mix. It doesn't keep the recordings, where they sit, Clean up or the notes you changed with Edit notes. Tap a version to switch to it, while the song plays to compare them. Undo goes back to the mix you had.",
+  );
   return (
     <Card style={{ padding: space.lg, gap: space.md }}>
-      <PanelHeader kind="Mix versions" onClose={onDone} />
-      <Body soft>
-        A version keeps every track's volume, left and right, mute, changes over the song, effects, plugins, group and pitch correction, with the song reverb, the song echo and the whole mix. It
-        doesn't keep the recordings, where they sit, Clean up or the notes you changed with Edit notes. Tap a version to switch to it, while the song plays to compare them. Undo goes back to the
-        mix you had.
-      </Body>
+      <PanelHeader kind="Mix versions" mark={help.button} onClose={onDone} />
+      {help.panel}
       {versions.map((v) => (
         <VersionRow
           key={v.id}

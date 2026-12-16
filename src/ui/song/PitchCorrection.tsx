@@ -21,7 +21,7 @@ import { tuneUnavailable } from '../../state/tune';
 import { useTuneStatus } from '../../state/useTune';
 import { Body, Button, Chips, Segmented } from '../kit';
 import { space, useColors } from '../theme';
-import { Effect, StepLevel, SubLabel, Toggle } from './EffectParts';
+import { Effect, HelpLabel, StepLevel, SubLabel, Toggle } from './EffectParts';
 
 /** Where Strength, Speed and Amount start. Only the key and scale depend on the song. */
 const TUNE_START = tuneStart('');
@@ -53,6 +53,9 @@ export function TuneControls({ settings: s, songKey, onChange }: { settings: Tun
         <Body soft>{notesHint(s)}</Body>
       </View>
       <View style={{ gap: space.sm }}>
+        <HelpLabel name="Correction" text={strengthHint(s.detailed)}>
+          <SubLabel>Correction</SubLabel>
+        </HelpLabel>
         <Segmented
           options={[
             { value: 'simple', label: 'Simple' },
@@ -69,7 +72,6 @@ export function TuneControls({ settings: s, songKey, onChange }: { settings: Tun
         ) : (
           <StepLevel label="Strength" names={STRENGTH_LABELS} value={s.strength} low="Natural" high="Robot" resetTo={TUNE_START.strength} onPick={(strength) => onChange(withStrength(s, strength))} />
         )}
-        <Body soft>{strengthHint(s.detailed)}</Body>
       </View>
     </View>
   );

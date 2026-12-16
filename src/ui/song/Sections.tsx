@@ -6,7 +6,8 @@ import { replaceClip } from '../../core/song';
 import { formatTenths, songLength } from '../../core/timeline';
 import type { Clip, Section, Song } from '../../core/types';
 import { Body, Button, Card, Chips, Field, Icon, Label, NudgeRow, PanelHeader } from '../kit';
-import { size, space, useColors } from '../theme';
+import { useNoteHelp } from '../TermHelp';
+import { space, useColors } from '../theme';
 import type { Change } from '../../state/useSong';
 import { SectionArrange } from './SectionArrange';
 import { SectionBlock } from './SectionHandles';
@@ -121,9 +122,16 @@ export function SectionPanel({
     if (which === 'end' && t > section.start + step / 2) set({ end: t });
   };
   const bar = song.bpm ? (song.beatsPerBar * 60) / song.bpm : 2;
+  const help = useNoteHelp(
+    'Sections',
+    `While a section loops, Play and Record go round it until you stop. Each time around you record is kept as its own take, and the last full one goes on the track. Removing a section keeps the recordings.${
+      punchTrack ? ` Record over this replaces just this part of ${punchTrack}. It plays from a little before, records, and stops by itself at the end. The whole recording is kept in Takes.` : ''
+    }`,
+  );
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
-      <PanelHeader kind="Section" title={section.name} onClose={onDone} />
+      <PanelHeader kind="Section" title={section.name} mark={help.button} onClose={onDone} />
+      {help.panel}
       <Button
         title={looping ? 'Stop looping' : 'Loop this section'}
         icon="repeat"
@@ -133,11 +141,7 @@ export function SectionPanel({
       />
       <View style={{ gap: space.xs }}>
         <Button title={punchTrack ? `Record over this on ${punchTrack}` : 'Record over this on a track'} icon="record.circle" disabled={disabled || !punchTrack} onPress={onPunch} />
-        <Body soft>
-          {punchTrack
-            ? `Replaces just this part of ${punchTrack}. It plays from a little before, records, and stops by itself at the end. The whole recording is kept in Takes.`
-            : "Turn on a track's record button first, then this replaces just this part of it."}
-        </Body>
+        {punchTrack ? null : <Body soft>Turn on a track's record button first, then this replaces just this part of it.</Body>}
       </View>
       <Field label="Name" value={section.name} onChangeText={(name) => set({ name })} autoCapitalize="words" returnKeyType="done" />
       <Chips
@@ -176,9 +180,6 @@ export function SectionPanel({
           { title: song.bpm ? '+1 bar' : '+2 s', label: song.bpm ? 'Move the marker a bar later' : 'Move the marker two seconds later', onPress: () => set(moveSection(section, bar)) },
         ]}
       />
-      <Body soft style={{ fontSize: size.small, lineHeight: size.small * 1.4 }}>
-        While a section loops, Play and Record go round it until you stop. Each time around you record is kept as its own take, and the last full one goes on the track. Removing a section keeps the recordings.
-      </Body>
       <View style={{ flexDirection: 'row' }}>
         <Button
           title="Remove section"

@@ -2,7 +2,8 @@ import React from 'react';
 import { View } from 'react-native';
 import { groupLabel, inputChoiceOf, inputCount, multiOffered, pairOf, setInputChoice, type InputChoice, type InputInfo } from '../core/recordingInput';
 import { useApp } from '../state/AppState';
-import { Group, Row, Segmented } from './kit';
+import { Row, Segmented } from './kit';
+import { HelpGroup } from './TermHelp';
 
 /**
  * The Microphone screen's setup for recording several inputs of an audio interface at once, each onto its own
@@ -21,9 +22,10 @@ export function InterfaceInputs({ input }: { input: InputInfo | null }) {
   };
 
   return (
-    <Group
+    <HelpGroup
       title={`${input.name} inputs`}
-      footer="The first input that's on records onto the track you record on, and each of the others onto a track named for it. 1+2 records two inputs as one stereo track, e.g. overheads. With all of them off, recording uses one input. Set each input's level on the interface."
+      help={{ name: 'Interface inputs', text: "The first input that's on records onto the track you record on, and each of the others onto a track named for it. 1+2 records two inputs as one stereo track, e.g. overheads. With all of them off, recording uses one input." }}
+      footer="Set each input's level on the interface."
     >
       {Array.from({ length: count }, (_, i) => {
         const pair = pairOf(i, count);
@@ -40,6 +42,6 @@ export function InterfaceInputs({ input }: { input: InputInfo | null }) {
           </Row>
         );
       })}
-    </Group>
+    </HelpGroup>
   );
 }

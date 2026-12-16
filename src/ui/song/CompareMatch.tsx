@@ -7,6 +7,7 @@ import type { Song } from '../../core/types';
 import { wholeMixOf } from '../../core/wholeMix';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Label, Segmented } from '../kit';
+import { HelpLabel } from './EffectParts';
 import { space, useColors } from '../theme';
 
 /** What `useMixAverage` starts again on: the whole mix's EQ, which Match changes. */
@@ -62,7 +63,9 @@ export function CompareMatch({
 
   return (
     <View style={{ gap: space.sm, borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
-      <Label>Match</Label>
+      <HelpLabel name="Match" text={`Adds a gentle EQ to the whole mix that moves its balance toward ${referenceName}. Undo takes it back.`}>
+        <Label>Match</Label>
+      </HelpLabel>
       <Segmented
         options={MATCH_AMOUNTS.map((a) => ({ value: a, label: MATCH_AMOUNT_LABEL[a] }))}
         value={amount}
@@ -79,9 +82,7 @@ export function CompareMatch({
         </>
       ) : refused ? (
         <Body>{refused}</Body>
-      ) : (
-        <Body soft>{`Adds a gentle EQ to the whole mix that moves its balance toward ${referenceName}. Undo takes it back.`}</Body>
-      )}
+      ) : null}
       {!justMatched && !ready && mix ? <Body soft>Match is ready once the mix has played for a few seconds.</Body> : null}
     </View>
   );

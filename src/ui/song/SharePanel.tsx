@@ -12,7 +12,7 @@ import { Body, Button, Card, Icon, Label, PanelHeader, Segmented } from '../kit'
 import type { TermId } from '../../core/termHelp';
 import { HelpLabel } from './EffectParts';
 import { TempoFileRow } from './TempoFileRow';
-import { useTermHelp } from '../TermHelp';
+import { useNoteHelp, useTermHelp } from '../TermHelp';
 import { FORMAT_OPTIONS, LOUDNESS_HINT, LOUDNESS_OPTIONS, SOUND_HINT, STEM_SOUND_OPTIONS } from './ShareChoices';
 import { size, space, tabular, trackColors, useColors, weight } from '../theme';
 
@@ -50,6 +50,14 @@ export function SharePanel({
   const withClips = stemChoices(song);
   const labels = sectionLabels(song.sections);
   const chosen = withClips.filter((t) => picked.includes(t.id));
+  const modeHelp = useNoteHelp(
+    mode === 'alarm' ? 'Alarm sound' : 'Each track',
+    mode === 'alarm'
+      ? 'One section as a clip of up to 29 seconds that fades out at its end, to use as an alarm sound in dundundun.'
+      : mode === 'stems'
+        ? 'Each track or group as its own WAV file, all starting at the beginning of the song, so they line up when you drop them into Logic or another app.'
+        : undefined,
+  );
   const fileCount = stemFileCount(chosen.length, settings.stemSound === 'both', withTempo && !!tempoFile(song));
 
   async function run(work: () => Promise<void>, failure: string) {
@@ -94,7 +102,8 @@ export function SharePanel({
 
   return (
     <Card style={{ padding: space.lg, gap: space.md }}>
-      <PanelHeader kind="Share" onClose={onClose} />
+      <PanelHeader kind="Share" mark={modeHelp.button} onClose={onClose} />
+      {modeHelp.panel}
       <Segmented
         options={[
           { value: 'mix', label: 'The mix' },
@@ -125,7 +134,6 @@ export function SharePanel({
         </>
       ) : mode === 'alarm' ? (
         <>
-          <Body soft>One section as a clip of up to 29 seconds that fades out at its end, to use as an alarm sound in dundundun.</Body>
           {loudness}
           {song.sections.length === 0 ? <Body>Add a section to share part of the song as an alarm sound.</Body> : null}
           {song.sections.map((section, i) => (
@@ -143,7 +151,6 @@ export function SharePanel({
         </>
       ) : (
         <>
-          <Body soft>Each track or group as its own WAV file, all starting at the beginning of the song, so they line up when you drop them into Logic or another app.</Body>
           <Choice label="Sound" help={SOUND_HINT[settings.stemSound]}>
             <Segmented
               options={STEM_SOUND_OPTIONS}
@@ -205,9 +212,9 @@ function Choice({ label, help, children }: { label: string; /** What the option 
 }
 
 /** One reading of the last mix: its name with a mark for its explanation, and its value. */
-function LastMixRow({ name, value, term }: { name: string; value: string; term: TermId }) {
+function LastMixRow({ name, value, term, extra }: { name: string; value: string; term: TermId; /** A sentence after the explanation, about this reading. */ extra?: string }) {
   const c = useColors();
-  const note = useTermHelp(term);
+  const note = useTermHelp(term, extra);
   return (
     <View style={{ gap: space.xs + 2 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -234,11 +241,14 @@ function LastMix({ report }: { report: MixReport }) {
     <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.sm + 2, gap: space.xs + 2 }}>
       <Label style={{ fontSize: size.tiny }}>Last mix</Label>
       {rows.map(([k, v, term]) => (
-        <LastMixRow key={k} name={k} value={v} term={term} />
+        <LastMixRow
+          key={k}
+          name={k}
+          value={v}
+          term={term}
+          extra={term === 'loudness' ? `Streaming services play songs at about ${dbLabel(LOUDNESS_TARGET.streaming)} LUFS and ask for peaks no higher than ${dbLabel(CEILING_DB)} dBTP. A lower number is quieter.` : undefined}
+        />
       ))}
-      {report.loudness !== null ? (
-        <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{`Streaming services play songs at about ${dbLabel(LOUDNESS_TARGET.streaming)} LUFS and ask for peaks no higher than ${dbLabel(CEILING_DB)} dBTP. A lower number is quieter.`}</Text>
-      ) : null}
     </View>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { HISS_HINTS, HISS_LABELS, HUM_CHOICES, HUM_NOTE, cleanOf, cleanRefusal, cleanWork, cleanedAs, cleansAnything, hissLeftText, humDetailText, nothingToCleanText } from '../../core/clean';
+import { playedStretches } from '../../core/cleanPreview';
 import type { CleanSettings, HumAt, Song, Take, Track, TrackClean } from '../../core/types';
 import { cleanUnavailable, useHeard } from '../../state/clean';
 import type { Storage } from '../../state/storage';
@@ -91,7 +92,7 @@ export function TrackCleanUp({ song, track, storage, disabled, onChange }: { son
   return (
     <Effect title="Clean up" help="cleanUp" on={clean.on} onToggle={(on) => onChange({ ...clean, on })}>
       <CleanControls settings={clean} found={found} hissLeft={hissLeft} onChange={(s) => onChange({ ...s, on: clean.on })} />
-      <CleanPreview path={first} name={track.name} settings={clean} storage={storage} disabled={disabled} refusal={firstTake ? cleanRefusal(firstTake) : null} />
+      <CleanPreview path={first} within={firstTake ? playedStretches(track.clips, firstTake.id) : null} name={track.name} settings={clean} storage={storage} disabled={disabled} refusal={firstTake ? cleanRefusal(firstTake) : null} />
       {unavailable ? (
         <Body soft>{unavailable}</Body>
       ) : status?.making ? (
@@ -150,7 +151,7 @@ export function CleanedVersionForm({
     <View style={{ gap: space.md }}>
       <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Cleaned version</Text>
       <CleanControls settings={settings} found={found} hissLeft={hissLeft} onChange={(s) => onChange(s, humSet || s.hum !== settings.hum)} />
-      <CleanPreview path={path} name={take.name} settings={settings} storage={storage} disabled={disabled} refusal={cleanRefusal(take)} />
+      <CleanPreview path={path} within={playedStretches(song.tracks.flatMap((t) => t.clips), take.id)} name={take.name} settings={settings} storage={storage} disabled={disabled} refusal={cleanRefusal(take)} />
       {refusal ? <Body soft>{refusal}</Body> : null}
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>

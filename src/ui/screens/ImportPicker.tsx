@@ -6,6 +6,7 @@ import { failureText } from '../../core/failure';
 import { useApp } from '../../state/AppState';
 import { useInbox, type InboxAs } from '../../state/useInbox';
 import { Body, Empty, Segmented } from '../kit';
+import { HelpLabel } from '../song/EffectParts';
 import { CoverBadge, StatusBadge } from '../StatusBadge';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 
@@ -54,7 +55,18 @@ export function ImportPicker({ itemId }: { itemId: string }) {
       contentContainerStyle={{ padding: space.lg, gap: space.sm, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       ListHeaderComponent={
         <View style={{ gap: space.md, paddingBottom: space.sm }}>
-          <Body>Add "{item.name}" to:</Body>
+          <HelpLabel
+            name="Add as"
+            text={
+              as === 'track'
+                ? 'A take on a track of its own, starting at the beginning of the song. For a track sent back from Logic, exported from the start of the project.'
+                : as === 'reference'
+                  ? "A reference is someone else's recording: the original of a cover, to learn it from, or a finished song to compare your mix with. It stays out of Share mix."
+                  : undefined
+            }
+          >
+            <Body>Add "{item.name}" to:</Body>
+          </HelpLabel>
           <Segmented
             options={[
               { value: 'take', label: 'As a take' },
@@ -64,8 +76,6 @@ export function ImportPicker({ itemId }: { itemId: string }) {
             value={as}
             onChange={setAs}
           />
-          {as === 'track' ? <Body soft>A take on a track of its own, starting at the beginning of the song. For a track sent back from Logic, exported from the start of the project.</Body> : null}
-          {as === 'reference' ? <Body soft>A reference is someone else's recording: the original of a cover, to learn it from, or a finished song to compare your mix with. It stays out of Share mix.</Body> : null}
           <TextInput
             value={query}
             onChangeText={setQuery}

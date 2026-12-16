@@ -27,7 +27,7 @@ function shownOnScreen(): { rows: string[]; groups: string[] } {
   rows.push(...[...source.matchAll(/fontSize: size\.body[^}]*\}\}>([^<{]+)<\/Text>/g)].map((m) => m[1].trim()));
   const outputs = source.match(/const OUTPUT_LABEL[^}]*\}/s)?.[0] ?? '';
   rows.push(...[...outputs.matchAll(/:\s*'([^']+)'/g)].map((m) => m[1]));
-  const groups = [...source.matchAll(/<Group\b[^>]*?\btitle="([^"]+)"/gs)].map((m) => m[1]);
+  const groups = [...source.matchAll(/<(?:Help)?Group\b[^>]*?\btitle="([^"]+)"/gs)].map((m) => m[1]);
   return { rows, groups };
 }
 

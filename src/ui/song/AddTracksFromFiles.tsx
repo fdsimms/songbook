@@ -12,6 +12,7 @@ import { canPickAudioFiles, importAsTakes, pickAudioFiles } from '../../state/pi
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Icon } from '../kit';
+import { useNoteHelp } from '../TermHelp';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 
@@ -138,6 +139,7 @@ function TracksSheet({
   const insets = useSafeAreaInsets();
   const count = rows?.filter((r) => r.on).length ?? 0;
   const soft = { color: c.inkSoft, fontSize: size.tiny } as const;
+  const help = useNoteHelp('Add tracks from files', 'Each file goes on a new track of its own, starting at the beginning of the song, the way Logic exports them.');
   return (
     <Modal visible={rows !== null} presentationStyle="pageSheet" animationType="slide" onRequestClose={onClose}>
       <ScrollView
@@ -148,9 +150,10 @@ function TracksSheet({
           <View style={{ flex: 1 }}>
             <BigTitle>Add tracks from files</BigTitle>
           </View>
+          {help.button}
           <HeaderButton icon="xmark" label="Cancel" onPress={onClose} fallback="×" />
         </View>
-        <Body soft>Each file goes on a new track of its own, starting at the beginning of the song, the way Logic exports them.</Body>
+        {help.panel}
         {rows && rows.length > 0 ? (
           <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, overflow: 'hidden' }}>
             {rows.map((r, i) => (

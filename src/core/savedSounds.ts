@@ -2,7 +2,7 @@ import { effectsOf, parseEffects } from './effects';
 import { parseEffectOrder } from './effectOrder';
 import { parsePlugins, pluginsOf, pluginStateFile } from './plugins';
 import { CHANGE_THEM, SOUND_NAME, STARTING_SOUNDS } from './sounds';
-import type { Track, TrackEffects, TrackPanelView, TrackPlugin } from './types';
+import type { Track, TrackEffects, TrackPlugin } from './types';
 
 /**
  * Sounds of the owner's own: a track's whole set of effects (every effect, on or off with its
@@ -162,7 +162,7 @@ export function savedSoundOf(track: Pick<Track, 'effects' | 'effectOrder' | 'plu
   );
 }
 
-/** What the Sound row says with a saved sound picked, in `view` of the track's panel. */
-export function savedSoundHint(sound: SavedSound, view: TrackPanelView): string {
-  return `Every effect, the order they play in and the plugins are set from ${sound.name}. ${CHANGE_THEM[view]}`;
+/** What the Sound row says with a saved sound picked. */
+export function savedSoundHint(sound: SavedSound): string {
+  return `Every effect, the order they play in and the plugins are set from ${sound.name}. ${CHANGE_THEM}`;
 }

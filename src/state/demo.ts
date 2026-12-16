@@ -124,7 +124,7 @@ export function demoSong(now: Date): Song {
           { id: 'p2', type: 'aufx', subtype: 'sprt', manufacturer: 'Moss', name: 'Spring Tank', maker: 'Moss Pedals', on: true },
         ],
         // Some saturation for warmth (src/core/saturation.ts).
-        // Started from the Acoustic guitar sound in its panel's Simple view (src/core/sounds.ts), with a little saturation added.
+        // Started from the Acoustic guitar sound in its panel's Effects section (src/core/sounds.ts), with a little saturation added.
         // And a tremolo in eighth notes, in time with the song (src/core/modulation.ts).
         effects: { ...withSound(DEFAULT_EFFECTS, 'acoustic'), saturation: { on: true, amount: 0.3 }, tremolo: { on: true, amount: 0.35, beats: 0.5, choppy: false } },
         // Compressed before the amp rather than after it (src/core/effectOrder.ts); the rest follow in their usual places.
