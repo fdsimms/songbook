@@ -16,6 +16,7 @@ export type TermId =
   | 'gate'
   | 'saturation'
   | 'distortion'
+  | 'bitcrusher'
   | 'filter'
   | 'width'
   | 'chorus'
@@ -78,6 +79,10 @@ export const TERM_HELP: Record<TermId, TermExplanation> = {
   saturation: {
     name: 'Saturation',
     text: 'Adds a gentle warm edge, the way a tape recorder or a tube amp does. It sounds fuller without getting harsh, and the level stays the same, so more Amount changes the tone, not the volume. A little is usually enough, on a track or the whole mix.',
+  },
+  bitcrusher: {
+    name: 'Bitcrusher',
+    text: 'Makes the sound grainy and digital, like an old sampler or video game. Crush rounds the sound to fewer steps, which adds fizz. Sample rate reads the sound less often, which adds a thin, metallic edge. Amount blends it with the original.',
   },
   distortion: {
     name: 'Distortion',

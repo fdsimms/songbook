@@ -1,3 +1,4 @@
+import { bitsLabel, rateLabel } from '../../src/core/bitcrusher';
 import { HISS_LABELS, cleanActive } from '../../src/core/clean';
 import { duckOf } from '../../src/core/duck';
 import { effectOrderOf, heardOrder, STEP_LABEL, type EffectStep } from '../../src/core/effectOrder';
@@ -81,6 +82,8 @@ function effectSettings(song: Song, e: TrackEffects, effect: keyof TrackEffects)
       return { kind: DISTORTION_LABEL[e.distortion.kind], amount: pct(e.distortion.amount) };
     case 'saturation':
       return { amount: pct(e.saturation.amount) };
+    case 'bitcrusher':
+      return { crush: bitsLabel(e.bitcrusher.crush), sampleRate: rateLabel(e.bitcrusher.rate), amount: pct(e.bitcrusher.amount) };
     case 'filter':
       return {
         brightness: frequencyLabel(filterFrequency(e.filter.brightness)),

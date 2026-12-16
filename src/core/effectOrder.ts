@@ -12,7 +12,7 @@ import type { Track } from './types';
  */
 
 /** The track's own effects, in their usual order. Pitch correction isn't one: it makes a corrected copy of a take, played before everything. */
-export const EFFECT_STEPS = ['eq', 'gate', 'compression', 'deEsser', 'saturation', 'distortion', 'chorus', 'doubler', 'tremolo', 'phaser', 'filter', 'echo', 'reverb', 'width'] as const;
+export const EFFECT_STEPS = ['eq', 'gate', 'compression', 'deEsser', 'saturation', 'distortion', 'bitcrusher', 'chorus', 'doubler', 'tremolo', 'phaser', 'filter', 'echo', 'reverb', 'width'] as const;
 export type EffectStep = (typeof EFFECT_STEPS)[number];
 
 /** What each effect is called, the same as its row in the track's panel. */
@@ -23,6 +23,7 @@ export const STEP_LABEL: Record<EffectStep, string> = {
   deEsser: 'De-esser',
   saturation: 'Saturation',
   distortion: 'Distortion',
+  bitcrusher: 'Bitcrusher',
   chorus: 'Chorus',
   doubler: 'Doubler',
   tremolo: 'Tremolo',
