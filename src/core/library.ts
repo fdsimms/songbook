@@ -397,9 +397,10 @@ export class Library {
   }
 
   /**
-   * Keeps the song's lyrics as they are now as a copy, before they are replaced by a restore (src/core/lyricsHistory.ts
-   * `keepBeforeRestore`), and returns the copies after. Unlike a save's copy, this one reports a failure: a
-   * restore that can't keep what it replaces shouldn't go ahead.
+   * Keeps the song's lyrics as they are now as a copy, before they are replaced by a restore or a merge
+   * (src/core/lyricsHistory.ts `keepBeforeRestore`, src/core/mergeSongs.ts), and returns the copies after.
+   * Unlike a save's copy, this one reports a failure: a restore or merge that can't keep what it replaces
+   * shouldn't go ahead.
    */
   async keepBeforeRestore(song: Song): Promise<LyricsVersion[]> {
     const now = new Date();
@@ -457,13 +458,34 @@ export class Library {
    * before, and isn't copied again.
    */
   async copyTakes(fromSongId: string, toSongId: string, takes: readonly Take[]): Promise<void> {
+    await this.copyFiles(fromSongId, toSongId, takes.map((t) => t.file));
+  }
+
+  /**
+   * Copies files from one song's folder into another's, each to the same place in it (relative to the
+   * folder), and returns those it copied. One already there isn't copied again. With `first`, `files` are
+   * the places one file may be: only the first that's there is copied, and none being there is no error.
+   */
+  async copyFiles(fromSongId: string, toSongId: string, files: readonly string[], { first = false }: { first?: boolean } = {}): Promise<string[]> {
     if (!(await this.files.exists(this.folder(toSongId)))) throw new SongGoneError();
-    for (const t of takes) {
-      const to = this.path(toSongId, t.file);
-      if (await this.files.exists(to)) continue;
-      await this.files.makeDir(join(this.folder(toSongId), t.file.split('/').slice(0, -1).join('/') || '.'));
-      await this.files.copy(this.path(fromSongId, t.file), to);
+    const copied: string[] = [];
+    for (const file of files) {
+      const from = this.path(fromSongId, file);
+      if (first && !(await this.files.exists(from))) continue;
+      const to = this.path(toSongId, file);
+      if (!(await this.files.exists(to))) {
+        await this.files.makeDir(join(this.folder(toSongId), file.split('/').slice(0, -1).join('/') || '.'));
+        await this.files.copy(from, to);
+        copied.push(file);
+      }
+      if (first) break;
     }
+    return copied;
+  }
+
+  /** Removes a file from the song's folder (`relative` to it): one a merge copied in before failing (src/core/mergeSongs.ts). */
+  async removeFile(songId: string, relative: string): Promise<void> {
+    await this.files.remove(this.path(songId, relative));
   }
 
   /**

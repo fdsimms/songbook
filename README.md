@@ -67,7 +67,7 @@ synth.
   (each a bell, a low shelf or a high shelf, dragged on a graph or set with sliders) and a low cut for
   rumble, compression with a fast, medium or slow
   attack and release, a de-esser that turns down sharp "s" sounds, a gate that silences the gaps between phrases, saturation (rounds off the loudest
-  moments and adds warmth, like tape or a tube amp), distortion (fuzz, lo-fi, radio or robot), an auto-wah (a wah pedal that moves with how hard each note is played), a transient shaper (turns the start of each note and its tail up or down), a bitcrusher (fewer bits and a lower sample rate, for a grainy, old-sampler sound), a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song, and stereo width, which
+  moments and adds warmth, like tape or a tube amp), distortion (all 22 of Apple's distortion sounds, in six kinds: drums, broken speakers, lo-fi, fuzz, echo and voice), an auto-wah (a wah pedal that moves with how hard each note is played), a transient shaper (turns the start of each note and its tail up or down), a bitcrusher (fewer bits and a lower sample rate, for a grainy, old-sampler sound), a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song, and stereo width, which
   spreads left and right further apart or draws them together (a stereo recording, or the reverb and echo on one from a single microphone). They never change the recordings, and
   they're heard in playback, Share mix and wired headphones while recording onto the track.
   Behind the EQ's curve is how loud each pitch is: what you hear from the track while the song plays,
@@ -281,6 +281,12 @@ synth.
   Photos, and say how many of their songs are done. A song on one shows its track number at the top
   of its Lyrics tab. Albums and setlists share a screen (the list button on the song list).
 - **Print or save as PDF** a song's chord sheet.
+- **Merge into another song** (a song's More menu), for lyrics started in a new song when the music
+  was already in another one. Its lyrics go after the other song's lyrics, its takes and tracks are
+  added there, along with its sections, notes, tags and things to work on, and the other song keeps
+  its own details, taking from it only those it hasn't set (no key, no tempo). Setlists, albums and
+  scraps that had it point to the other song, and it moves to Recently Deleted, where it can be
+  brought back. The other song's lyrics from before the merge can be restored from History, under its lyrics.
 - **Ear training** (the ear on the song list): name the step of the scale a note is, or which chord
   plays, after a short chord pattern sets the key, in steps from 1, 3 and 5 up to notes outside the
   key and finding 1 yourself. You move on after 18 of the last 20 right, and can hear the right

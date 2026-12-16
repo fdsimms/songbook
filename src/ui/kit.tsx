@@ -408,7 +408,7 @@ export function Field({
 }
 
 /** A row of choices where one is picked. */
-export function Segmented<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ options, value, onChange, fit }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; /** Each label on one line, shrinking a little to fit, for many short choices in a narrow row (Distortion's six kinds). */ fit?: boolean }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, padding: 2 }}>
@@ -436,7 +436,9 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
               shadowOffset: { width: 0, height: 1 },
             }}
           >
-            <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>{o.label}</Text>
+            <Text numberOfLines={fit ? 1 : undefined} adjustsFontSizeToFit={fit} minimumFontScale={0.7} style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>
+              {o.label}
+            </Text>
           </Pressable>
         );
       })}
@@ -640,13 +642,14 @@ export function Slider({
 
 /**
  * Something that went wrong, said above the content until it's put right: a save that keeps failing, a
- * recording that couldn't start. With `onDismiss`, a tap takes it away.
+ * recording that couldn't start. `done` is instead something that just worked, said once (a song merged
+ * in). With `onDismiss`, a tap takes it away.
  */
-export function Notice({ text, onDismiss, style }: { text: string; onDismiss?: () => void; style?: StyleProp<ViewStyle> }) {
+export function Notice({ text, done, onDismiss, style }: { text: string; done?: boolean; onDismiss?: () => void; style?: StyleProp<ViewStyle> }) {
   const c = useColors();
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: c.fill }, style]}>
-      <Icon name="exclamationmark.circle" color={c.danger} size={18} fallback="!" />
+      {done ? <Icon name="checkmark.circle" color={c.inkSoft} size={18} fallback="✓" /> : <Icon name="exclamationmark.circle" color={c.danger} size={18} fallback="!" />}
       <Text style={{ flex: 1, color: c.ink, fontSize: size.small }}>{text}</Text>
       {onDismiss ? <IconButton icon="xmark" label="Dismiss" color={c.inkSoft} diameter={32} onPress={onDismiss} fallback="×" /> : null}
     </View>

@@ -37,7 +37,7 @@ export interface PasteTarget {
 }
 
 /** `name`, or the first of "name 2", "name 3"... that isn't taken. */
-function freeName(name: string, taken: Set<string>): string {
+export function freeName(name: string, taken: ReadonlySet<string>): string {
   if (!taken.has(name)) return name;
   let n = 2;
   while (taken.has(`${name} ${n}`)) n++;

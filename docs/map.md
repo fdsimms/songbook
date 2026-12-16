@@ -112,6 +112,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - measuring the recording delay (delay.ts)
 - where the playhead is drawn while playing, behind the engine by the output latency (heard.ts)
 - merging two devices' saves (merge.ts)
+- merging one song into another, and pointing setlists, albums and scraps at the song it went into (mergeSongs.ts)
 - the song folders (library.ts)
 - setlists (setlist.ts)
 - albums and EPs (album.ts)
@@ -188,7 +189,7 @@ Pure TypeScript, tested.
 
 ## src/ui
 
-- screens/ (Songs, Song, Scraps, Settings with MicrophoneSettings, DelaySettings and FontSettings (the screens its rows open), Deleted, AlbumsAndSetlists with Albums and Setlists as its tabs, Album, AlbumMastering, Setlist, Perform, EarTraining)
+- screens/ (Songs, Song, Scraps, Settings with MicrophoneSettings, DelaySettings and FontSettings (the screens its rows open), Deleted, AlbumsAndSetlists with Albums and Setlists as its tabs, Album, AlbumMastering, Setlist, Perform, EarTraining, MergePicker (the song another is merged into))
 - album/ (cover art, release date, the album's Mastering row, a song's row on the Mastering screen, Share album, the mastering labels)
 - ear/ (its drills)
 - song/:
@@ -229,6 +230,7 @@ Pure TypeScript, tested.
   - EqPanel and EqGraph (the EQ's bands on a graph over the spectrum)
   - EffectParts (the rows every effect is built from)
   - EffectStrip (a track's effects in the order they play, each one line until opened, and Add an effect)
+  - DistortionSound (Distortion's kind, then its sound)
   - EffectPanel (one effect of a track docked under the timeline, as Spotlight opens it)
   - Compression (the compression card, its meter and More controls)
   - Modulation (the Chorus, Doubler, Tremolo and Phaser cards)
