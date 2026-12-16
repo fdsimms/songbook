@@ -32,6 +32,9 @@ export function useNoteHelp(name?: string, text?: string, extra?: string | null)
   };
 }
 
+/** The mark's height. A row whose mark comes and goes is this tall without it too, so nothing under it moves. */
+export const MARK_SIZE = 22;
+
 function TermHelpButton({ name, open, onPress }: { name: string; open: boolean; onPress: () => void }) {
   const c = useColors();
   return (
@@ -44,7 +47,7 @@ function TermHelpButton({ name, open, onPress }: { name: string; open: boolean; 
         tap();
         onPress();
       }}
-      style={({ pressed }) => ({ width: 22, height: 22, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ width: MARK_SIZE, height: MARK_SIZE, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
     >
       <Icon name={open ? 'info.circle.fill' : 'info.circle'} color={open ? c.ink : c.inkFaint} size={17} fallback="ⓘ" />
     </Pressable>
