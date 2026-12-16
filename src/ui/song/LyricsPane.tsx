@@ -9,7 +9,7 @@ import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
 import { moveUnit, unitAt } from '../../core/lineMove';
 import { editSong } from '../../core/song';
-import { isSung, notSureYetLines, setSureness, surenessFor } from '../../core/sureness';
+import { isSung, setSureness, surenessFor } from '../../core/sureness';
 import { type Settings, type Song } from '../../core/types';
 import { withNote } from '../../core/slash';
 import { lastWord, lineStresses, lineSyllables } from '../../core/words';
@@ -30,7 +30,6 @@ import { LineSung } from './LineSung';
 import { LineVersions, OrphanVersions } from './LineVersions';
 import { RhymeOverride } from './RhymeOverride';
 import { RhymePanel } from './RhymePanel';
-import { SurenessPicker, SurenessSummary } from './Sureness';
 import { ScrapsPanel } from './ScrapsPanel';
 import { SongAlbums } from './SongAlbums';
 import { SongSummary } from './SongDetails';
@@ -130,10 +129,6 @@ export function LyricsPane({
   const [versionsOf, setVersionsOf] = useState<number | null>(null);
   // The line whose rhyme letter is being corrected, by its line number.
   const [rhymeOf, setRhymeOf] = useState<number | null>(null);
-  // The line whose sureness is being picked, by its line number, and whether only the lines still being worked on show.
-  const [sureOf, setSureOf] = useState<number | null>(null);
-  const [notSureOnly, setNotSureOnly] = useState(false);
-  const notSure = notSureYetLines(song);
   // The chord whose fingering is open under its line, by line number.
   const [chordOf, setChordOf] = useState<{ line: number; chord: string } | null>(null);
   const orphans = orphanAlternates(song);
@@ -197,7 +192,6 @@ export function LyricsPane({
                 <Chip title="Syllables" icon="textformat.123" fallback="#" on={settings.syllables} onPress={() => void updateSettings({ syllables: !settings.syllables })} />
                 <Chip title="Rhyme scheme" icon="textformat.abc" fallback="A" on={settings.rhymeScheme} onPress={() => void updateSettings({ rhymeScheme: !settings.rhymeScheme })} />
                 <Chip title="Stresses" icon="waveform.path" fallback="ˈ" on={settings.stresses} onPress={() => void updateSettings({ stresses: !settings.stresses })} />
-                <Chip title={`Not sure yet (${notSure.size})`} icon="line.3.horizontal.decrease" fallback="≡" on={notSureOnly} disabled={!notSureOnly && notSure.size === 0} onPress={() => setNotSureOnly(!notSureOnly)} />
               </>
             ) : null}
             <Chip
@@ -230,6 +224,8 @@ export function LyricsPane({
                 placeholderTextColor={c.inkFaint}
                 accessibilityLabel="Lyrics"
                 autoCapitalize="sentences"
+                // The text is drawn by a copy over the input, so the system's inline prediction would show a line that isn't in the lyrics.
+                autoCorrect={false}
                 style={{
                   minHeight: 320,
                   color: c.ink,
@@ -321,8 +317,6 @@ export function LyricsPane({
             {song.lyrics.trim() && views.length > 1 && hasChords ? (
               <Segmented options={views.map((v) => ({ value: v, label: VIEW_LABEL[v] }))} value={view} onChange={(chordView) => void updateSettings({ chordView })} />
             ) : null}
-            <SurenessSummary song={song} />
-            {notSureOnly && notSure.size === 0 ? <Body soft>No lines are marked placeholder or unsure.</Body> : null}
             <ChordSheet
               droppable
               reorder={reorder}
@@ -334,8 +328,6 @@ export function LyricsPane({
               onScheme={(i) => reorder.justDropped() || setRhymeOf(rhymeOf === i ? null : i)}
               onChord={(chord, line) => reorder.justDropped() || setChordOf(chordOf?.line === line && chordOf.chord === chord ? null : { line, chord })}
               chordText={(chord) => showChord(chord, view, song)}
-              sureness={{ level: (raw) => surenessFor(song, raw), onPress: (i) => reorder.justDropped() || setSureOf(sureOf === i ? null : i) }}
-              only={notSureOnly ? notSure : undefined}
               onLine={(i) => reorder.justDropped() || setVersionsOf(versionsOf === i ? null : i)}
               lineNote={(raw) => {
                 const n = alternatesFor(song, raw)?.options.length ?? 0;
@@ -346,7 +338,6 @@ export function LyricsPane({
                   {i === versionsOf && showClip ? <LineSung song={song} lineIndex={i} transport={transport} onShow={showClip} /> : null}
                   {i === versionsOf ? <LineVersions song={song} lineIndex={i} change={change} onDone={() => setVersionsOf(null)} /> : null}
                   {chordOf?.line === i ? <ChordDiagramCard chord={chordOf.chord} capo={capoOf(song.capo)} tuning={tuningOf(song.tuning)} onDone={() => setChordOf(null)} /> : null}
-                  {i === sureOf ? <SurenessPicker song={song} lineIndex={i} change={change} onDone={() => setSureOf(null)} /> : null}
                   {i === rhymeOf ? <RhymeOverride song={song} lineIndex={i} change={change} onDone={() => setRhymeOf(null)} /> : null}
                 </>
               )}
@@ -361,7 +352,7 @@ export function LyricsPane({
               }}
             />
             {orphans.length > 0 ? <OrphanVersions orphans={orphans} song={song} change={change} attachTo={versionsOf} /> : null}
-            {song.lyrics.trim() ? <Body soft>Tap a line to keep other versions of it. Tap the dot before a line to mark how sure you are of it.{settings.rhymeScheme ? ' Tap a rhyme letter to change what it rhymes with.' : ''}{hasChords ? ' Tap a chord to see how to play it.' : ''}</Body> : null}
+            {song.lyrics.trim() ? <Body soft>Tap a line to keep other versions of it.{settings.rhymeScheme ? ' Tap a rhyme letter to change what it rhymes with.' : ''}{hasChords ? ' Tap a chord to see how to play it.' : ''}</Body> : null}
             {lyricBlocks(song.lyrics).length > 0 && blockSections(song, lyricBlocks(song.lyrics)).every((x) => !x) ? (
               <Text style={{ color: c.inkFaint, fontSize: size.small }}>
                 Name sections on the Tracks timeline like the headings here, e.g. Chorus, and the lyrics will follow along as the song plays.

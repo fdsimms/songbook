@@ -163,6 +163,8 @@ export function FocusWriting({
               selectionColor={c.accent}
               accessibilityLabel="Lyrics"
               autoCapitalize="sentences"
+              // The text is drawn by the copy, so the system's inline prediction (gray text after the caret) would show a line that isn't in the lyrics.
+              autoCorrect={false}
               style={[page, { flex: 1, color: 'transparent', backgroundColor: 'transparent', textAlignVertical: 'top' }]}
             />
             <LyricsTokens lyrics={lyrics} caret={cursor} marks={editing.marks} dim={spotlight} scrollY={scrollY} pad={{ left: space.xl, right: space.xl, top: space.md }} text={{ fontSize: FONT, lineHeight: FONT * 1.6 }} />

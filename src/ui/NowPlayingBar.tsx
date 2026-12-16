@@ -10,6 +10,7 @@ import { nowPlayingControls, useNowPlaying } from '../state/nowPlaying';
 import { useOriginalPlayback } from '../state/appleMusic';
 import { ActivityToast } from './ActivityBar';
 import { OriginalPlayerBar } from './OriginalPlayerBar';
+import { SIDEBAR_W, useSidebarShown } from './Sidebar';
 import { IconButton, tap } from './kit';
 import { initialOf, SongTile, songTileColor } from './SongTile';
 import { radius, size, space, tabular, useColors, useContentMax, useSongLayout, weight } from './theme';
@@ -97,6 +98,7 @@ export function NowPlayingDock({ children }: { children: React.ReactNode }) {
   // path now means the screen is laid out at its full height from the start, and not first short with the
   // bar's slot under it and then grown, which left a blank band under its own bottom bar.
   const onCarried = carried && !!now && path === pathOf(now.open);
+  const sidebar = useSidebarShown();
   const shown = (carried || original) && path !== '/' && !(onCarried && !original);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -105,14 +107,14 @@ export function NowPlayingDock({ children }: { children: React.ReactNode }) {
       </SafeAreaInsetsContext.Provider>
       {/* Clear of the notch when the phone is sideways, as the screens above are (src/app/_layout.tsx). */}
       {shown ? (
-        <View onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)} style={{ paddingLeft: insets.left + space.lg, paddingRight: insets.right + space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.bg }}>
+        <View onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)} style={{ paddingLeft: (sidebar ? SIDEBAR_W : insets.left) + space.lg, paddingRight: insets.right + space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.bg }}>
           <View style={{ maxWidth: contentWidth, width: '100%', alignSelf: 'center', gap: space.sm }}>
             {carried ? <NowPlayingBar /> : null}
             {original ? <OriginalPlayerBar /> : null}
           </View>
         </View>
       ) : null}
-      {working && path !== '/' ? <ActivityToast bottom={(shown ? barHeight : insets.bottom) + space.md + (path.startsWith('/song/') ? (split ? 56 : 176) : 0)} /> : null}
+      {working && path !== '/' ? <ActivityToast left={sidebar ? SIDEBAR_W : 0} bottom={(shown ? barHeight : insets.bottom) + space.md + (path.startsWith('/song/') ? (split ? 56 : 176) : 0)} /> : null}
     </View>
   );
 }
