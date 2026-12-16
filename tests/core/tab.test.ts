@@ -21,9 +21,10 @@ import {
   tabSummary,
   toggleTechnique,
   tuningOf,
-  TUNINGS,
+  openStrings,
   writeFret,
   emptyTab,
+  withNotes,
 } from '../../src/core/tab';
 import type { Song, Take, TrackTab } from '../../src/core/types';
 
@@ -129,29 +130,56 @@ describe('writing', () => {
   });
 });
 
+describe('adding notes', () => {
+  it('puts each note in place of the one in its cell and keeps the rest', () => {
+    let tab = writeFret(emptyTab(), timed(), 0, 0, 0, 3, T0);
+    tab = writeFret(tab, timed(), 0, 1, 1, 5, T0);
+    const added = writeFret(emptyTab(), timed(), 0, 0, 0, 9, new Date(T0.getTime() + 5)).notes;
+    const next = withNotes(tab, timed(), added);
+    expect(next.notes.map((n) => [n.string, n.fret])).toEqual([[0, 9], [1, 5]]);
+  });
+
+  it('returns the same tab when there is nothing to add', () => {
+    const tab = writeFret(emptyTab(), timed(), 0, 0, 0, 3, T0);
+    expect(withNotes(tab, timed(), [])).toBe(tab);
+  });
+});
+
 describe('strings and pitch', () => {
-  it('names the strings lowest first with the highest E small', () => {
-    expect(stringLetters(TUNINGS[0])).toEqual(['E', 'A', 'D', 'G', 'B', 'e']);
-    expect(stringLetters(TUNINGS.find((t) => t.id === 'dropD')!)).toEqual(['D', 'A', 'D', 'G', 'B', 'e']);
-    expect(stringLetters(TUNINGS.find((t) => t.id === 'dadgad')!)).toEqual(['D', 'A', 'D', 'G', 'A', 'D']);
+  const song = (tuning?: number[]) => ({ tuning }) as Pick<Song, 'tuning'>;
+  const DROP_D = [2, 9, 2, 7, 11, 4];
+  const DADGAD = [2, 9, 2, 7, 9, 2];
+  const HALF_DOWN = [3, 8, 1, 6, 10, 3];
+
+  it('takes its strings from the song tuning, the one the chord diagrams use', () => {
+    expect(tuningOf(song()).open).toEqual([40, 45, 50, 55, 59, 64]);
+    expect(tuningOf(song(DROP_D)).open).toEqual([38, 45, 50, 55, 59, 64]);
+    expect(tuningOf(song(DADGAD)).open).toEqual([38, 45, 50, 55, 57, 62]);
+    expect(tuningOf(song(HALF_DOWN)).open).toEqual([39, 44, 49, 54, 58, 63]);
+    expect(tuningOf(song(DROP_D)).name).toBe('Drop D');
+  });
+
+  it('puts each string above the one before, in any tuning', () => {
+    for (const t of [undefined, DROP_D, DADGAD, HALF_DOWN, [2, 7, 2, 7, 11, 2], [11, 4, 9, 2, 6, 11]]) {
+      const open = tuningOf(song(t)).open;
+      expect(open).toHaveLength(6);
+      open.forEach((p, i) => i > 0 && expect(p).toBeGreaterThan(open[i - 1]));
+    }
+    expect(openStrings([4, 9, 2, 7, 11, 4])).toEqual([40, 45, 50, 55, 59, 64]);
+  });
+
+  it('names the strings lowest first with the highest E small, and spells half step down in flats', () => {
+    expect(stringLetters(tuningOf(song()))).toEqual(['E', 'A', 'D', 'G', 'B', 'e']);
+    expect(stringLetters(tuningOf(song(DROP_D)))).toEqual(['D', 'A', 'D', 'G', 'B', 'e']);
+    expect(stringLetters(tuningOf(song(DADGAD)))).toEqual(['D', 'A', 'D', 'G', 'A', 'D']);
+    expect(stringLetters(tuningOf(song(HALF_DOWN)))).toEqual(['Eb', 'Ab', 'Db', 'Gb', 'Bb', 'Eb']);
   });
 
   it('adds the capo to the fret, and has no pitch for a deadened note', () => {
-    const std = tuningOf(undefined);
+    const std = tuningOf(song());
     expect(pitchOf(std, { string: 0, fret: 0 }, 0)).toBe(40);
     expect(pitchOf(std, { string: 5, fret: 3 }, 2)).toBe(69);
     expect(pitchOf(std, { string: 0, fret: 0, muted: true }, 0)).toBeNull();
-  });
-
-  it('falls back to standard for a tuning it does not know', () => {
-    expect(tuningOf({ tab: { on: true, tuning: 'nope', notes: [] } }).id).toBe('standard');
-  });
-
-  it('gives every tuning six strings, lowest first', () => {
-    for (const t of TUNINGS) {
-      expect(t.open).toHaveLength(6);
-      expect(t.open[0]).toBeLessThan(t.open[1]);
-    }
   });
 });
 
@@ -161,10 +189,10 @@ describe('the tab on a track', () => {
     return { id, file: `audio/${id}.m4a`, name: id, duration: 8, recordedAt: T0.toISOString(), starred: false, note: '' };
   }
 
-  it('is for a track of recordings only', () => {
+  it('is for a track of recordings or a Keys track, not Drums or a reference', () => {
     expect(canTab({})).toBe(true);
+    expect(canTab({ notes: { notes: [] } } as never)).toBe(true);
     expect(canTab({ drums: {} as never })).toBe(false);
-    expect(canTab({ notes: { notes: [] } })).toBe(false);
     expect(canTab({ reference: true })).toBe(false);
   });
 
@@ -193,7 +221,7 @@ describe('the tab on a track', () => {
 
   it('survives being saved and loaded', () => {
     const s = song();
-    const tab: TrackTab = writeFret({ on: true, tuning: 'dropD', notes: [] }, { ...timed() }, 0, 0, 0, 0, T0);
+    const tab: TrackTab = writeFret({ on: true, notes: [] }, { ...timed() }, 0, 0, 0, 0, T0);
     const saved = editTrack(s, s.tracks[0].id, { tab }, T1);
     expect(parseSong(serializeSong(saved)).tracks[0].tab).toEqual(tab);
   });
@@ -238,7 +266,6 @@ describe('loading', () => {
   it('drops a note it cannot place and puts the rest in range', () => {
     const tab = parseTab({
       on: true,
-      tuning: 'dropD',
       notes: [
         { id: 'a', start: 1, string: 2, fret: 99 },
         { id: 'a', start: 2, string: 2, fret: 1 },
@@ -251,7 +278,6 @@ describe('loading', () => {
     });
     expect(tab).toEqual({
       on: true,
-      tuning: 'dropD',
       notes: [
         { id: 'b', start: 0, string: 0, fret: 0, muted: true, technique: 'slide' },
         { id: 'a', start: 1, string: 2, fret: 24 },
@@ -260,11 +286,10 @@ describe('loading', () => {
     });
   });
 
-  it('reads no tab from nothing, and standard tuning as no key', () => {
+  it('reads no tab from nothing, and an empty one from notes that are not a list', () => {
     expect(parseTab(undefined)).toBeNull();
     expect(parseTab('x')).toBeNull();
-    expect(parseTab({ on: false, tuning: 'standard', notes: 5 })).toEqual({ on: false, notes: [] });
-    expect(parseTab({ on: true, tuning: 'banjo', notes: [] })).toEqual({ on: true, notes: [] });
+    expect(parseTab({ on: false, notes: 5 })).toEqual({ on: false, notes: [] });
   });
 });
 
@@ -280,6 +305,6 @@ describe('the sample song', () => {
       expect(n.string).toBeGreaterThanOrEqual(0);
       expect(n.string).toBeLessThan(6);
     }
-    expect(notesInBar(tab, song, 0).map((n) => n.fret)).toEqual([3, 2, 0, 0, 0, 3]);
+    expect(notesInBar(tab, song, 0).map((n) => n.fret)).toEqual([5, 2, 0, 0, 0, 3]);
   });
 });

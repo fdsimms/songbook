@@ -1,5 +1,6 @@
 import { barSeconds } from './drums';
 import { newId } from './id';
+import { noteName, presetOf, tuningName, tuningOf as songTuning } from './tuning';
 import type { Song, TabNote, TabTechnique, Track, TrackTab } from './types';
 
 /**
@@ -19,40 +20,47 @@ export const STRINGS = 6;
 export const MOST_FRET = 24;
 
 export interface Tuning {
-  id: string;
+  /** What the song calls it: "Standard", "Drop D", or the six strings. */
   name: string;
   /** MIDI numbers of the open strings, lowest first. */
   open: readonly number[];
+  /** Whether its strings are spelled in flats, as the song's half step down tuning is. */
+  flats: boolean;
 }
 
-export const TUNINGS: readonly Tuning[] = [
-  { id: 'standard', name: 'Standard', open: [40, 45, 50, 55, 59, 64] },
-  { id: 'dropD', name: 'Drop D', open: [38, 45, 50, 55, 59, 64] },
-  { id: 'halfDown', name: 'Half step down', open: [39, 44, 49, 54, 58, 63] },
-  { id: 'wholeDown', name: 'Whole step down', open: [38, 43, 48, 53, 57, 62] },
-  { id: 'dadgad', name: 'DADGAD', open: [38, 45, 50, 55, 57, 62] },
-];
-
-export const DEFAULT_TUNING = 'standard';
-
-/** The tuning a track's tab is in. */
-export function tuningOf(track: Pick<Track, 'tab'> | undefined): Tuning {
-  return TUNINGS.find((t) => t.id === track?.tab?.tuning) ?? TUNINGS[0];
+/**
+ * The open strings as MIDI numbers, from the song's tuning (pitch classes, src/core/tuning.ts): the lowest
+ * is the one of that class between D2 and C#3, so Drop D's low string is D2 and standard's is E2, and each
+ * next string is the first of its class above the one before.
+ */
+export function openStrings(classes: readonly number[]): number[] {
+  const open: number[] = [];
+  classes.forEach((pc, i) => {
+    const floor = i === 0 ? 38 : open[i - 1] + 1;
+    open.push(floor + ((((pc - floor) % 12) + 12) % 12));
+  });
+  return open;
 }
 
-const LETTERS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+/** The tuning a song's tab is written in: the song's own, the one its chord diagrams use. */
+export function tuningOf(song: Pick<Song, 'tuning'>): Tuning {
+  return { name: tuningName(song.tuning), open: openStrings(songTuning(song.tuning)), flats: presetOf(song.tuning)?.name === 'Half step down' };
+}
 
 /** The letter on each string, lowest first, the highest E written small (E A D G B e). */
 export function stringLetters(tuning: Tuning): string[] {
-  return tuning.open.map((pitch, i) => (i === STRINGS - 1 && LETTERS[pitch % 12] === 'E' ? 'e' : LETTERS[pitch % 12]));
+  return tuning.open.map((pitch, i) => {
+    const letter = noteName(pitch, tuning.flats);
+    return i === STRINGS - 1 && letter === 'E' ? 'e' : letter;
+  });
 }
 
 /** The string a row draws at `row` from the top: the highest string is on top, as tab is written. */
 export const stringAtRow = (row: number): number => STRINGS - 1 - row;
 
-/** Whether a track can have a tab: one of recordings, not a Drums or note track and not a reference. */
-export function canTab(track: Pick<Track, 'drums' | 'notes' | 'reference'>): boolean {
-  return !track.drums && !track.notes && !track.reference;
+/** Whether a track can have a tab: one of recordings or a Keys track's notes, not a Drums track (it has no strings) and not a reference. */
+export function canTab(track: Pick<Track, 'drums' | 'reference'>): boolean {
+  return !track.drums && !track.reference;
 }
 
 /** The pitch a note sounds at, a MIDI number, with the capo on `capo`; null for a deadened one. */
@@ -142,6 +150,17 @@ export function writeFret(tab: TrackTab, song: Pick<Song, 'bpm' | 'beatsPerBar'>
   return { ...tab, notes: sortTab([...tab.notes.filter((n) => n.id !== there?.id), next]) };
 }
 
+/** Adds notes, each in place of what's in its cell on its string; the tab as it was when none are given. */
+export function withNotes(tab: TrackTab, song: Pick<Song, 'bpm' | 'beatsPerBar'>, notes: readonly TabNote[]): TrackTab {
+  if (notes.length === 0) return tab;
+  const key = (n: TabNote) => {
+    const at = cellOf(song, n.start);
+    return `${at.bar}:${at.slot}:${n.string}`;
+  };
+  const added = new Set(notes.map(key));
+  return { ...tab, notes: sortTab([...tab.notes.filter((n) => !added.has(key(n))), ...notes]) };
+}
+
 /** Takes the note in a cell off; the tab as it was when there's none. */
 export function eraseNote(tab: TrackTab, song: Pick<Song, 'bpm' | 'beatsPerBar'>, bar: number, slot: number, string: number): TrackTab {
   const there = noteIn(tab, song, bar, slot, string);
@@ -172,7 +191,7 @@ const MOST_TAB_NOTES = 4000;
 /** A tab read from a song file: notes that can't be placed are dropped, the rest put in range, ids kept unique. Null when there's no tab. */
 export function parseTab(v: unknown): TrackTab | null {
   if (!v || typeof v !== 'object') return null;
-  const raw = v as { on?: unknown; tuning?: unknown; notes?: unknown };
+  const raw = v as { on?: unknown; notes?: unknown };
   const seen = new Set<string>();
   const notes: TabNote[] = [];
   for (const item of (Array.isArray(raw.notes) ? raw.notes : []).slice(0, MOST_TAB_NOTES)) {
@@ -191,8 +210,7 @@ export function parseTab(v: unknown): TrackTab | null {
       ...(TECHNIQUES.includes(n.technique as TabTechnique) ? { technique: n.technique as TabTechnique } : {}),
     });
   }
-  const tuning = typeof raw.tuning === 'string' && raw.tuning !== DEFAULT_TUNING && TUNINGS.some((t) => t.id === raw.tuning) ? raw.tuning : undefined;
-  return { on: raw.on === true, ...(tuning ? { tuning } : {}), notes: sortTab(notes) };
+  return { on: raw.on === true, notes: sortTab(notes) };
 }
 
 // ==== Reading ====

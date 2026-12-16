@@ -6,7 +6,6 @@ import {
   STRINGS,
   TECHNIQUES,
   TECHNIQUE_LABEL,
-  TUNINGS,
   barCount,
   emptyTab,
   eraseNote,
@@ -33,7 +32,7 @@ import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { usePlayKeys } from '../../state/usePlayKeys';
 import { PanelSheet } from '../FloatingPanel';
-import { Body, Button, Chips, tap } from '../kit';
+import { Body, Button, tap } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, useColors, weight } from '../theme';
 import { useSongUndo } from './SongUndo';
@@ -82,7 +81,7 @@ type Cell = { slot: number; string: number };
 function TabBody({ song, track, storage, change, startBar }: { song: Song; track: Track; storage: Storage | null; change: Change; startBar: number }) {
   const c = useColors();
   const tab = track.tab ?? emptyTab();
-  const tuning = tuningOf(track);
+  const tuning = tuningOf(song);
   const capo = capoOf(song.capo);
   const per = slotsPerBar(song);
   const perBeat = slotsPerBeat(song);
@@ -148,8 +147,9 @@ function TabBody({ song, track, storage, change, startBar }: { song: Song; track
   return (
     <View style={{ gap: space.md }}>
       <View style={{ gap: space.sm }}>
-        <Chips options={TUNINGS.map((t) => ({ value: t.id, title: t.name }))} value={tuning.id} onPick={(id) => edit((t) => ({ ...t, tuning: id === 'standard' ? undefined : id }))} label={(n) => `Tuning ${n}`} wrap />
+        <Body soft>{`Tuning: ${tuning.name}`}</Body>
         <Body soft>{capo > 0 ? `Capo on fret ${capo}. Frets are written as played with it.` : 'No capo.'}</Body>
+        <Body soft>Tuning and capo come from Song details.</Body>
       </View>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>

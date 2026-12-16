@@ -35,13 +35,13 @@ const daysAgo = (now: Date, days: number) => new Date(now.getTime() - days * 24 
 
 /**
  * The verse's chords as the guitar picks them, one low-to-high pass a bar, written as tab (src/core/tab.ts):
- * G, Em, C and D in the demo's 92 BPM, as shapes with the capo on 2. The frets run from the lowest string up, with null for one not played.
+ * G, Em, C and D in the demo's 92 BPM, as shapes with the capo on 2, in the song's Drop D tuning. The frets run from the lowest string up, with null for one not played.
  */
 const PICKED = [
-  [3, 2, 0, 0, 0, 3],
-  [0, 2, 2, 0, 0, 0],
+  [5, 2, 0, 0, 0, 3],
+  [2, 2, 2, 0, 0, 0],
   [null, 3, 2, 0, 1, 0],
-  [null, null, 0, 2, 3, 2],
+  [0, null, 0, 2, 3, 2],
 ];
 function demoTab(now: Date) {
   const grid = { bpm: 92, beatsPerBar: 4 };

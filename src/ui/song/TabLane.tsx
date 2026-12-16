@@ -26,9 +26,9 @@ const NOTE_W = 18;
 const lineY = (row: number): number => TOP + row * GAP;
 
 /** The tab row's side of the header: the track's color down its edge and the string letters. */
-export function TabLaneHeader({ track, color }: { track: Track; color: string }) {
+export function TabLaneHeader({ song, color }: { song: Song; color: string }) {
   const c = useColors();
-  const letters = stringLetters(tuningOf(track));
+  const letters = stringLetters(tuningOf(song));
   return (
     <View style={{ height: TAB_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row' }}>
       <View style={{ width: 4, backgroundColor: color }} />
@@ -48,7 +48,7 @@ export function TabLaneRow({ song, track, color, pps, width, storage, change }: 
   const c = useColors();
   const [at, setAt] = useState<number | null>(null);
   const tab = track.tab;
-  const tuning = tuningOf(track);
+  const tuning = tuningOf(song);
   const bar = barSeconds(song);
   const slot = slotSeconds(song);
   const bars = bar > 0 ? Math.ceil(width / (bar * pps)) : 0;

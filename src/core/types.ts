@@ -301,8 +301,6 @@ export interface TabNote {
 export interface TrackTab {
   /** Whether the row is shown on the Tracks tab. The notes stay when it's off. */
   on: boolean;
-  /** A tuning's id (src/core/tab.ts `TUNINGS`). Absent is standard. */
-  tuning?: string;
   notes: TabNote[];
 }
 

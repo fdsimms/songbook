@@ -944,7 +944,7 @@ export function LayersPane({
                 />
                 {lanesOpen === track.id && lanesOf(song, track).length > 1 ? <LaneHeaders song={song} track={track} color={colorOf(track, index)} transport={transport} /> : null}
                 {showsNotes(track) ? <NotesLaneHeader color={colorOf(track, index)} /> : null}
-                {showsTab(track) ? <TabLaneHeader track={track} color={colorOf(track, index)} /> : null}
+                {showsTab(track) ? <TabLaneHeader song={song} color={colorOf(track, index)} /> : null}
                 </React.Fragment>
               ) : (
                 <NewTrackHeader key="new" armed={armed === 'new'} disabled={recording} onArm={() => setArmed('new')} />
