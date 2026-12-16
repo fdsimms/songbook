@@ -437,6 +437,8 @@ export interface TrackEffects {
   distortion: { on: boolean; kind: DistortionKind; amount: number };
   /** Rounds off the loudest moments and adds warmth, `amount` 0 (a little) to 1 (driven) (src/core/saturation.ts). */
   saturation: { on: boolean; amount: number };
+  /** Fewer bits and a lower sample rate, for a grainy, old-sampler sound: `crush` and `rate` 0 to 1, `amount` how much is heard (src/core/bitcrusher.ts). */
+  bitcrusher: { on: boolean; crush: number; rate: number; amount: number };
   /**
    * A synth's low-pass filter: `brightness` 0 (dark, muffled) to 1 (open), `resonance` 0 to 1 (how much it
    * rings at the cutoff), and `sweep` the bars it takes to sweep down from the brightness and back (0 holds still).
@@ -767,6 +769,8 @@ export interface Settings {
   panelSize: PanelSize;
   /** Look up and play a cover's original on Apple Music. Off sends nothing to Apple (src/core/original.ts). */
   appleMusic: boolean;
+  /** Find plugins may open an effect app's page in the App Store, which connects to Apple. Off opens nothing (src/core/findPlugins.ts). */
+  findPlugins: boolean;
   /** Shaking the phone on a song offers to undo or redo its last change (src/core/shake.ts, src/state/useShakeToUndo.ts). */
   shakeToUndo: boolean;
   /** The first-run walkthrough has been shown on this device (src/core/walkthrough.ts). Settings opens it again without changing this. */

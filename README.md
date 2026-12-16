@@ -67,7 +67,7 @@ synth.
   (each a bell, a low shelf or a high shelf, dragged on a graph or set with sliders) and a low cut for
   rumble, compression with a fast, medium or slow
   attack and release, a de-esser that turns down sharp "s" sounds, a gate that silences the gaps between phrases, saturation (rounds off the loudest
-  moments and adds warmth, like tape or a tube amp), distortion (fuzz, lo-fi, radio or robot), a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song, and stereo width, which
+  moments and adds warmth, like tape or a tube amp), distortion (fuzz, lo-fi, radio or robot), a bitcrusher (fewer bits and a lower sample rate, for a grainy, old-sampler sound), a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song, and stereo width, which
   spreads left and right further apart or draws them together (a stereo recording, or the reverb and echo on one from a single microphone). They never change the recordings, and
   they're heard in playback, Share mix and wired headphones while recording onto the track.
   Behind the EQ's curve is how loud each pitch is: what you hear from the track while the song plays,
@@ -192,7 +192,9 @@ synth.
   Each has its own switch, its presets and its own controls (saved with the song). They're heard on playback,
   in Share mix and Merge tracks, and in wired headphones while recording onto the track; stems "As
   recorded" leave them out. A plugin that isn't installed on a device is skipped there, with a note
-  saying so, and its settings are kept.
+  saying so, and its settings are kept. Add an effect also has Find plugins: a short list of effect apps
+  (amp sims, reverbs) that each open their App Store page, since Tinpan can't install a plugin itself.
+  It's off until the first View is allowed, or Settings, Find plugins.
 - **Punch in**: record over just one section of a track, with a run-up before it; the new part
   fades in and out over the old one.
 - **Merge tracks** into one take on a new track (effects, volume and left/right included), and the

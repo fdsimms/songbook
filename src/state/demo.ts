@@ -192,9 +192,10 @@ export function demoSong(now: Date): Song {
         muted: true,
         solo: false,
         // Spread wider than it was made (src/core/width.ts).
-        // A chorus and a phaser moving with the bars (src/core/modulation.ts).
+        // A chorus and a phaser moving with the bars (src/core/modulation.ts), and a little bitcrusher for grit (src/core/bitcrusher.ts).
         effects: {
           ...DEFAULT_EFFECTS,
+          bitcrusher: { on: true, crush: 0.45, rate: 0.2, amount: 0.35 },
           filter: { on: true, brightness: 0.35, resonance: 0.6, sweep: 2 },
           width: { on: true, amount: 1.5 },
           chorus: { on: true, amount: 0.4, speed: 'bar' },
