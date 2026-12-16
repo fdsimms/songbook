@@ -21,6 +21,26 @@ export function useSidebarShown(): boolean {
 }
 
 /**
+ * `useSidebarShown`, a couple of frames after the route changes, so the sidebar goes away (or comes back) as the
+ * screen that takes its place is drawn, not before it. It is drawn over the stack, so this moves nothing.
+ */
+export function useSidebarVisible(): boolean {
+  const shown = useSidebarShown();
+  const [visible, setVisible] = React.useState(shown);
+  React.useEffect(() => {
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setVisible(shown));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [shown]);
+  return visible;
+}
+
+/**
  * The app's sections down the left of a roomy window (src/core/sidebar.ts), in place of the song list's
  * row of buttons: Songs, Scraps, Albums and setlists, Ear training, Activity while there's something in
  * it, and Settings at the bottom.
@@ -78,7 +98,7 @@ export function Sidebar() {
   );
 
   return (
-    <View accessibilityRole="tablist" style={{ width: SIDEBAR_W, paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.md, paddingLeft: insets.left + space.sm, paddingRight: space.sm, backgroundColor: c.surface, borderRightWidth: 1, borderRightColor: c.border, gap: 2 }}>
+    <View accessibilityRole="tablist" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: SIDEBAR_W, paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.md, paddingLeft: insets.left + space.sm, paddingRight: space.sm, backgroundColor: c.surface, borderRightWidth: 1, borderRightColor: c.border, gap: 2 }}>
       {heading('Library')}
       {item('/', 'Songs', 'music.note', '♪', <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{songs.length}</Text>)}
       {item('/scraps', 'Scraps', 'tray.full', '▤')}

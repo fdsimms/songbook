@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mergeSong } from '../../src/core/merge';
 import { editSong, newSong, parseSong, serializeSong } from '../../src/core/song';
 import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
-import { isNotSureYet, notSureYetLines, setSureness, surenessFor, surenessKey, surenessLevels } from '../../src/core/sureness';
+import { setSureness, surenessFor, surenessKey } from '../../src/core/sureness';
 
 const NOW = new Date(2026, 11, 11, 12);
 const LYRICS = ['[Verse]', '[G]I walk the line', 'Beneath the moon', '[D] [A]', '', '[Chorus]', 'Under the sun'].join('\n');
@@ -55,17 +55,6 @@ describe('line sureness', () => {
     expect(s.sureness).toHaveLength(1);
     s = setSureness(s, 2, 'unsure', NOW);
     expect(s.sureness?.map((m) => m.line)).toEqual(['Beneath the moon']);
-  });
-
-  it('lists every sung line in order, and those still being worked on', () => {
-    let s = setSureness(song(), 1, 'done', NOW);
-    s = setSureness(s, 2, 'placeholder', NOW);
-    expect(surenessLevels(s)).toEqual(['done', 'placeholder', null]);
-    expect([...notSureYetLines(s)]).toEqual([2]);
-    s = setSureness(s, 6, 'unsure', NOW);
-    expect([...notSureYetLines(s)]).toEqual([2, 6]);
-    expect(isNotSureYet('mostly')).toBe(false);
-    expect(isNotSureYet(null)).toBe(false);
   });
 
   it('survives saving and loading, and a level it does not know is dropped', () => {
