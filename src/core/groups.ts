@@ -123,3 +123,21 @@ export function groupLatency(mix: readonly { trackId: string; into?: string }[],
   }
   return out;
 }
+
+/** Whether there's anything for Group tracks to do: two tracks that can be in a group. */
+export function canGroupTracks(tracks: readonly Pick<Track, 'isGroup' | 'reference'>[]): boolean {
+  return tracks.filter(canJoinGroup).length >= 2;
+}
+
+/**
+ * A new group with these tracks in it, in one change (Group tracks on Layers), named `name` or the next
+ * "Group N" when that's blank. A track that's in another group moves. Unchanged when none of them can
+ * be in a group (deleted meanwhile), so no empty group is left behind.
+ */
+export function groupTracks(song: Song, trackIds: readonly string[], name: string, now: Date): Song {
+  if (!song.tracks.some((t) => trackIds.includes(t.id) && canJoinGroup(t))) return song;
+  const made = newGroup(song.tracks, now);
+  const group = { ...made, name: name.trim() || made.name };
+  const added = touched({ ...song, tracks: [...song.tracks, group] }, now);
+  return trackIds.reduce((s, id) => setGroup(s, id, group.id, now), added);
+}
