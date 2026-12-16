@@ -2,6 +2,7 @@ import type { ScheduledClip } from './timeline';
 import type { Song, Track, TrackDuck, VolumePoint } from './types';
 import { lineDbAt, lineOn, trackGain } from './volume';
 import { groupOf, membersOf } from './groups';
+import { lateFadePoints } from './fades';
 
 /**
  * Turning a track down under another (ducking): while the track it's under sounds, it goes down by
@@ -129,14 +130,14 @@ export function duckDips(song: Song, track: Track, schedule: readonly ScheduledC
 
 /**
  * Each track's volume line as the engine takes it (time, dB, time, dB...): its own line, if it's on,
- * with its dips added. Empty for a track with neither.
+ * with its dips and any fades played after its effects (src/core/fades.ts) added. Empty for a track with none of them.
  */
 export function trackLines(song: Song, schedule: readonly ScheduledClip[], levels: Levels): Record<string, number[]> {
   const out: Record<string, number[]> = {};
   for (const t of song.tracks) {
     const own = lineOn(t) ? t.volumeLine!.points : [];
     const dips = duckDips(song, t, schedule, levels);
-    out[t.id] = withDips(own, dips).flatMap((p) => [p.at, p.db]);
+    out[t.id] = withDips(withDips(own, dips), lateFadePoints(schedule, t.id)).flatMap((p) => [p.at, p.db]);
   }
   return out;
 }

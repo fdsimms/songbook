@@ -11,6 +11,7 @@ import { LEAST_VOLUME_DB, MOST_VOLUME_DB, trackGain } from './volume';
 import { fromDb } from './loudness';
 import { trackLines, type Levels } from './duck';
 import { groupOf } from './groups';
+import { placedFades } from './fades';
 
 /**
  * The arithmetic of the layered timeline, kept here rather than in Swift so it can be tested.
@@ -113,6 +114,12 @@ export interface ScheduledClip {
   /** Its fades, in seconds (`fadesOf`); src/core/loop.ts `withFades` turns them into gain ramps. */
   fadeIn: number;
   fadeOut: number;
+  /**
+   * Fades played after the track's effects, as part of its volume line (src/core/fades.ts), in seconds.
+   * `fadeIn` or `fadeOut` is 0 where one of these is set. Absent is none.
+   */
+  lateFadeIn?: number;
+  lateFadeOut?: number;
   /** The clip's own volume as a gain (`clipGain`): the engine plays the clip through a gain stage set to it, before the track's effects. Absent is 1. */
   gain?: number;
 }
@@ -134,7 +141,7 @@ export function scheduleOf(song: Song): ScheduledClip[] {
       const take = takes.get(c.takeId);
       if (!take || c.length <= 0) continue;
       const gain = clipGain(c);
-      out.push({ trackId: track.id, file: playedFile(track, take), start: c.start, offset: c.offset, length: c.length, ...fadesOf(c), ...(gain !== 1 ? { gain } : {}) });
+      out.push({ trackId: track.id, file: playedFile(track, take), start: c.start, offset: c.offset, length: c.length, ...placedFades(track, c), ...(gain !== 1 ? { gain } : {}) });
     }
   }
   return out;

@@ -219,7 +219,7 @@ export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemRe
   const chosen = stemChoices(song).filter((t) => trackIds.includes(t.id));
   if (chosen.length === 0) return null;
   // As recorded is without clean up and pitch correction too: each track plays its takes' own files.
-  const schedule = scheduleOf(sound === 'mix' ? song : { ...song, tracks: song.tracks.map((t) => ({ ...t, ...(t.tune ? { tune: { ...t.tune, on: false } } : {}), ...(t.clean ? { clean: { ...t.clean, on: false } } : {}) })) });
+  const schedule = scheduleOf(sound === 'mix' ? song : { ...song, tracks: song.tracks.map((t) => ({ ...t, ...(t.tune ? { tune: { ...t.tune, on: false } } : {}), ...(t.clean ? { clean: { ...t.clean, on: false } } : {}), effects: undefined })) });
   let length = songLength(song);
   // Dips from the whole song: a track turned down under one that isn't a stem still is, so the stems add up to the mix.
   const lines = sound === 'mix' ? trackLines(song, schedule, levels) : {};
