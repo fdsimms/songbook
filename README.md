@@ -100,7 +100,7 @@ synth.
   recording isn't much quieter than other music. It is a setting of this device, off by default, and it only
   changes what you hear. A song played from the song list always plays this way.
 - **Comping**: make one part from the best bits of several recordings of it. Tap the number by a
-  track's name to see its recordings as lanes under it (every pass of a loop recording, and anything
+  track's name to see its recordings as lanes under it (every loop of a loop recording, and anything
   recorded over since), then drag across one to use it for that stretch, or tap for the whole bar.
   Recording again over part of a track plays the new recording there and keeps the old one as a lane,
   so nothing is lost. The joins fade over a moment so they don't click.
@@ -219,9 +219,9 @@ synth.
 - **Work out the tempo and key**: in Song details, Work out key (under Key) and Work out tempo (under Tempo) listen to a take (the newest, or any take you pick from a list showing each one's date, length and note) and offer a key or a tempo with a Use button. Asking for the second one for the same take reuses what the first heard. It says how sure it is and, for the key, the relative major or minor it could also be. It is a guess, best on steady strumming or a clear melody, and nothing changes until you tap Use.
 - **Metronome**: set the tempo by typing it or with Tap tempo, play the click on its own to practice
   to, and set how loud it is. The count-in plays even with the metronome off.
-- **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record pass
-  after pass: each pass is kept as its own take, the last full one goes on the track, and the clip
-  can switch to any other pass. With a clip open on the Tracks tab, Loop above the timeline makes a
+- **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record loop
+  after loop: each loop is kept as its own take, the last full one goes on the track, and the clip
+  can switch to any other loop. With a clip open on the Tracks tab, Loop above the timeline makes a
   section as long as the clip and loops it; tap Stop loop to end it. The section stays on the timeline.
 - **Lyrics follow playback**: a heading in the lyrics like `[Chorus]` goes with the section of the
   same name on the timeline, so the part playing is marked and kept in view, and tapping a heading

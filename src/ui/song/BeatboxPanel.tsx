@@ -121,7 +121,7 @@ export function BeatboxPanel({
         </View>
         <View style={{ gap: 4 }}>
           <Text style={{ color: c.ink, fontSize: size.title, fontWeight: weight.bold }}>{transport.countingIn ? 'Count-in' : `Bar ${at} of ${picked}`}</Text>
-          {transport.pass > 0 ? <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>Pass {transport.pass}</Text> : null}
+          {transport.pass > 0 ? <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>Loop {transport.pass}</Text> : null}
         </View>
         <Body style={{ fontSize: size.small }}>Every time round is kept. Stop once you've played one you like.</Body>
         <Button title="Stop" icon="stop.fill" kind="record" onPress={() => void transport.stop()} />
@@ -347,7 +347,7 @@ function HeardPasses({
         <>
           <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Which time round</Text>
           <Chips
-            options={passes.map((p, i) => ({ value: i, title: `Pass ${p.pass}` }))}
+            options={passes.map((p, i) => ({ value: i, title: `Loop ${p.pass}` }))}
             value={chosen}
             onPick={(i) => {
               setChosen(i);

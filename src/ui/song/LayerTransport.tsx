@@ -171,7 +171,7 @@ export function LayerTransport({
           {/* A fixed height, so the bar doesn't change size when this line comes and goes with play and stop. */}
           <View style={{ minHeight: BAR_SUBLINE }}>
             {transport.looping && transport.pass > 0 ? (
-              <Text style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Pass {transport.pass}</Text>
+              <Text style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Loop {transport.pass}</Text>
             ) : bb && !counting ? (
               <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, ...tabular }}>Bar {bb.replace('.', ', beat ')}</Text>
             ) : null}

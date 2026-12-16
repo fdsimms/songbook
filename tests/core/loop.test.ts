@@ -214,7 +214,7 @@ describe('splitPasses', () => {
   });
 
   it('keeps a one-pass recording stopped just after the pass ended as pass 1', () => {
-    // Pass 2 begins 10.1 s into the file; stopping 0.1 s later leaves too little for a piece of its own.
+    // Loop 2 begins 10.1 s into the file; stopping 0.1 s later leaves too little for a piece of its own.
     const pieces = splitPasses({ ...base, duration: 10.2 });
     expect(pieces).toHaveLength(1);
     expect(pieces[0].pass).toBe(1);

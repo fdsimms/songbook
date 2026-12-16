@@ -235,7 +235,7 @@ export function demoSong(now: Date): Song {
       { id: 't3', name: 'Harmony', volume: 0.7, pan: 0.3, muted: true, solo: false, effects: { ...DEFAULT_EFFECTS, autoWah: { on: true, sensitivity: 0.6, resonance: 0.5, direction: 'up', amount: 0.7 }, distortion: { on: true, kind: 'radio', amount: 0.4 }, doubler: { on: true, amount: 0.5, spread: true } }, clips: [
           // Comped (src/core/comp.ts): pass 2 for the first half of the chorus, pass 3 for the second.
           { id: 'c3', takeId: 'harm2', start: CHORUS.start, offset: 0, length: 4 * BAR, fadeOut: PUNCH_FADE },
-          // Pass 3 came out quieter than pass 2, so its clip is turned up to match (Volume in the clip's panel).
+          // Loop 3 came out quieter than loop 2, so its clip is turned up to match (Volume in the clip's panel).
           { id: 'c5', takeId: 'harm3', start: CHORUS.start + 4 * BAR, offset: 4 * BAR, length: 4 * BAR, fadeIn: PUNCH_FADE, db: 2 },
         ] },
       // Its chorus lined up with this song's, for comparing the two (Compare, under the whole mix).
