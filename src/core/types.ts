@@ -531,6 +531,18 @@ export interface DeletedTake {
 }
 
 /**
+ * Another copy of the whole lyrics to try an idea in (src/core/drafts.ts), while the song's own lyrics
+ * (the main lyrics) stay as they were until the person uses it.
+ */
+export interface LyricsDraft {
+  id: string;
+  name: string;
+  lyrics: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
  * Other versions of one line of the lyrics, kept to choose between (src/core/alternates.ts). `line` is
  * the line as it is in the lyrics now (trimmed), which is how the versions find their line.
  */
@@ -663,6 +675,8 @@ export interface Song {
   recall?: LineRecall[];
   /** Other versions of lines of the lyrics (src/core/alternates.ts). Absent is none. */
   alternates?: LineAlternates[];
+  /** Copies of the lyrics to try ideas in, oldest first (src/core/drafts.ts). Absent is none. */
+  drafts?: LyricsDraft[];
   /** Rhyme letters corrected by hand (src/core/rhymeOverrides.ts). Absent is none. */
   rhymeOverrides?: RhymeOverride[];
   /** How sure the writer is of each marked line (src/core/sureness.ts). Absent is none. */

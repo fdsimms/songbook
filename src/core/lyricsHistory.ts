@@ -1,4 +1,5 @@
 import { dayKeyOf } from './dates';
+import { diffCounts, lineDiff } from './lineDiff';
 import { editSong } from './song';
 import type { Song } from './types';
 
@@ -113,22 +114,14 @@ export function versionDay(v: Pick<LyricsVersion, 'id'>): string {
 }
 
 /** The song with the lyrics put back to a kept copy: an ordinary edit, which Undo takes back. */
-export function restoreLyrics(song: Song, version: LyricsVersion, now: Date): Song {
+export function restoreLyrics(song: Song, version: Pick<LyricsVersion, 'lyrics'>, now: Date): Song {
   return version.lyrics === song.lyrics ? song : editSong(song, { lyrics: version.lyrics }, now);
 }
 
-/** What restoring a copy would do to the lyrics: how many lines it takes out, and how many it brings back. */
+/**
+ * What restoring a copy would do to the lyrics: how many lines it takes out, and how many it brings back.
+ * Counted by the same line diff Compare shows (src/core/lineDiff.ts), so a row and its Compare agree.
+ */
 export function lineChanges(version: Pick<LyricsVersion, 'lyrics'>, current: string): { removed: number; added: number } {
-  const lines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean);
-  const [then, now] = [lines(version.lyrics), lines(current)];
-  const count = (a: string[], b: string[]) => {
-    const left = new Map<string, number>();
-    for (const l of b) left.set(l, (left.get(l) ?? 0) + 1);
-    return a.filter((l) => {
-      const n = left.get(l) ?? 0;
-      if (n > 0) left.set(l, n - 1);
-      return n === 0;
-    }).length;
-  };
-  return { removed: count(now, then), added: count(then, now) };
+  return diffCounts(lineDiff(current, version.lyrics));
 }

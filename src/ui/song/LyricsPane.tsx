@@ -20,6 +20,9 @@ import { EditBar } from './EditBar';
 import { Learn } from './Learn';
 import { ChordDiagramCard } from './ChordDiagramCard';
 import { LyricsHistory } from './LyricsHistory';
+import { LyricsDrafts } from './LyricsDrafts';
+import { useLyricsVersions } from './useLyricsVersions';
+import { draftView, fromDraftView } from '../../core/drafts';
 import { LineSung } from './LineSung';
 import { LineVersions, OrphanVersions } from './LineVersions';
 import { RhymeOverride } from './RhymeOverride';
@@ -47,8 +50,8 @@ import type { Change } from '../../state/useSong';
  * links a [Chorus] heading to the Chorus section on Layers), and a linked heading plays from its section, also while the song is playing.
  */
 export function LyricsPane({
-  song,
-  change,
+  song: own,
+  change: ownChange,
   saves,
   settings,
   updateSettings,
@@ -73,6 +76,12 @@ export function LyricsPane({
 }) {
   const c = useColors();
   const { songs } = useApp();
+  // The draft open in the pane (src/core/drafts.ts), if any: everything below shows and edits its view of the song.
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const drafted = draftId ? draftView(own, draftId) : null;
+  const song = drafted ?? own;
+  const change: Change = drafted && draftId ? (fn, opts) => ownChange((s) => fromDraftView(s, draftId, fn(draftView(s, draftId) ?? s), new Date()), opts) : ownChange;
+  const versions = useLyricsVersions({ song: own, change: ownChange, saves, onLeaveDraft: () => setDraftId(null) });
   const [mode, setMode] = useState<'edit' | 'read' | 'learn'>(song.lyrics.trim() ? 'read' : 'edit');
   // Where the cursor is in the lyrics while editing, for the current line's count and rhymes.
   const [cursor, setCursor] = useState(song.lyrics.length);
@@ -144,11 +153,22 @@ export function LyricsPane({
       </View>
 
       <View style={{ gap: space.md }}>
+        <LyricsDrafts
+          song={own}
+          change={ownChange}
+          draftId={drafted ? draftId : null}
+          versions={versions}
+          onDraft={(id) => {
+            setDraftId(id);
+            // Learn learns the main lyrics only.
+            if (id && mode === 'learn') setMode('read');
+          }}
+        />
         <Segmented
           options={[
             { value: 'edit', label: 'Edit' },
             { value: 'read', label: 'Read' },
-            { value: 'learn', label: 'Learn' },
+            ...(drafted ? [] : [{ value: 'learn' as const, label: 'Learn' }]),
           ]}
           value={mode}
           onChange={setMode}
@@ -329,7 +349,7 @@ export function LyricsPane({
                 Name sections on the Tracks timeline like the headings here, e.g. Chorus, and the lyrics will follow along as the song plays.
               </Text>
             ) : null}
-            {hasChords ? (
+            {hasChords && !drafted ? (
               <View style={{ marginTop: space.sm }}>
               <NudgeRow
                 label="Transpose"
@@ -345,7 +365,8 @@ export function LyricsPane({
             ) : null}
           </>
         )}
-        <LyricsHistory song={song} change={change} saves={saves} />
+        {drafted ? null : <LyricsHistory song={own} versions={versions} />}
+        {versions.sheet}
         <View ref={fontRow} collapsable={false}>
           <LyricsFontPicker title={songFontTitle(song)} value={song.lyricsFont} onChange={(lyricsFont) => edit({ lyricsFont })} />
         </View>
