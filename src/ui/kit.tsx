@@ -204,18 +204,18 @@ export function NudgeRow({ label, value, buttons, disabled }: { label: string; v
  * end of a row, and `tight` narrows a compact one's buttons for a row with little room to spare;
  * `disabled` greys it out (a change that couldn't be heard until the next Play).
  */
-export function Stepper({ buttons, compact, tight, disabled }: { buttons: { title: string; onPress: () => void; label: string }[]; compact?: boolean; tight?: boolean; disabled?: boolean }) {
+export function Stepper({ buttons, compact, tight, short, disabled }: { buttons: { title: string; onPress: () => void; label: string }[]; compact?: boolean; tight?: boolean; /** Buttons 24 points tall instead of 34, for a row only 28 tall (the ruler's corner). */ short?: boolean; disabled?: boolean }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, overflow: 'hidden', opacity: disabled ? 0.4 : 1 }}>
       {buttons.map((b, i) => (
-        <StepperButton key={b.title} button={b} first={i === 0} compact={compact} tight={tight} disabled={disabled} />
+        <StepperButton key={b.title} button={b} first={i === 0} compact={compact} tight={tight} short={short} disabled={disabled} />
       ))}
     </View>
   );
 }
 
-function StepperButton({ button: b, first, compact, tight, disabled }: { button: { title: string; onPress: () => void; label: string }; first: boolean; compact?: boolean; tight?: boolean; disabled?: boolean }) {
+function StepperButton({ button: b, first, compact, tight, short, disabled }: { button: { title: string; onPress: () => void; label: string }; first: boolean; compact?: boolean; tight?: boolean; short?: boolean; disabled?: boolean }) {
   const c = useColors();
   const hover = useHover();
   return (
@@ -232,7 +232,7 @@ function StepperButton({ button: b, first, compact, tight, disabled }: { button:
       style={({ pressed }) => ({
         flex: compact ? undefined : 1,
         minWidth: compact ? (tight ? 36 : 48) : undefined,
-        minHeight: compact ? 34 : 38,
+        minHeight: short ? 24 : compact ? 34 : 38,
         alignItems: 'center',
         justifyContent: 'center',
         borderLeftWidth: first ? 0 : 1,
