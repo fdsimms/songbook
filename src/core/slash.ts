@@ -149,3 +149,36 @@ export function withNote(notes: string, text: string): string {
   const kept = notes.replace(/\s+$/, '');
   return kept ? `${kept}\n${note}` : note;
 }
+
+/**
+ * The commands as the "/" chip opens them: no command is typed, so no text is taken out of the lyrics, and
+ * they work on the line above the caret's own line. Every command is offered.
+ */
+export function chipMenu(lyrics: string, cursor: number): Slash {
+  const at = Math.max(0, Math.min(cursor, lyrics.length));
+  const start = lyrics.lastIndexOf('\n', at - 1) + 1;
+  return { start, end: start, query: '', arg: '', matches: SLASH_COMMANDS };
+}
+
+/** The last few words of a line, once each, for choosing which one /rhymes or /used works on. */
+export function wordChoices(line: string, limit = 4): string[] {
+  const out: string[] = [];
+  for (const w of lyricWords(line).reverse()) {
+    if (!out.includes(w)) out.push(w);
+    if (out.length === limit) break;
+  }
+  return out.reverse();
+}
+
+/**
+ * `word` put in at `cursor` in place of `previous` when that is what ends just before the caret (the rhyme
+ * tapped a moment ago), so trying several rhymes leaves one word on the line, not all of them.
+ */
+export function replaceWord(lyrics: string, cursor: number, previous: string, word: string): { lyrics: string; cursor: number } {
+  const at = Math.max(0, Math.min(cursor, lyrics.length));
+  if (previous && lyrics.slice(at - previous.length, at) === previous) {
+    const from = at - previous.length;
+    return { lyrics: lyrics.slice(0, from) + word + lyrics.slice(at), cursor: from + word.length };
+  }
+  return insertWord(lyrics, at, word);
+}
