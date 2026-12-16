@@ -8,6 +8,7 @@ import { repeatsIn, sheetLines } from '../../core/repeats';
 import { rhymeScheme } from '../../core/rhymeScheme';
 import { lineStresses, lineSyllables } from '../../core/words';
 import { Icon } from '../kit';
+import { ChordTarget } from './ChordDrag';
 import { lyricSize, radius, rhymeColors, size, space, useColors, useIsDark, weight } from '../theme';
 import { StressDots } from './StressDots';
 import { SurenessDot, surenessSpoken } from './Sureness';
@@ -58,6 +59,7 @@ export function ChordSheet({
   after,
   sureness,
   only,
+  droppable = false,
 }: {
   lyrics: string;
   syllables?: boolean;
@@ -75,6 +77,8 @@ export function ChordSheet({
   after?: (index: number) => React.ReactNode;
   sureness?: { level: (raw: string) => SurenessLevel | null; onPress: (index: number) => void };
   only?: ReadonlySet<number>;
+  /** Each word can be dropped on by a chord dragged from the strip under the lyrics (`ChordDrawer`). Only the song's own lyrics are, not a copy of them. */
+  droppable?: boolean;
 }) {
   const c = useColors();
   const dark = useIsDark();
@@ -218,17 +222,22 @@ export function ChordSheet({
     }
     const hasChords = line.segments.some((s) => s.chord);
     // Each word can wrap on its own; a chord stays with the first word after it.
-    const pieces: { chord: string | null; text: string }[] = [];
+    // `offset` is where a piece starts in the line's words with its chords left out (src/core/chordDrop.ts).
+    const pieces: { chord: string | null; text: string; offset: number }[] = [];
+    let offset = 0;
     for (const seg of line.segments) {
       const words = seg.text.match(/\S+\s*|\s+/g) ?? [''];
-      words.forEach((w, n) => pieces.push({ chord: n === 0 ? seg.chord : null, text: w }));
+      words.forEach((w, n) => {
+        pieces.push({ chord: n === 0 ? seg.chord : null, text: w, offset });
+        offset += w.length;
+      });
     }
     // A line that grows takes the whole width, so a sheet around it can't be narrower than its column; with
     // `fit` it only shrinks (and wraps) when the line is too long for the space.
     const words = (
       <View style={{ ...(fit ? { flexShrink: 1 } : { flex: 1 }), flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' }}>
         {pieces.map((p, n) => (
-          <View key={n}>
+          <ChordTarget key={n} line={i} offset={p.offset} enabled={droppable && !copy && /\S/.test(p.text)}>
             {hasChords ? (
               <Text
                 {...(onChord && p.chord && !copy ? { ...(onLine ? {} : { accessibilityRole: 'button' as const, accessibilityHint: 'Shows how to play this chord' }), onPress: () => onChord(p.chord!, i), suppressHighlighting: true } : {})}
@@ -238,7 +247,7 @@ export function ChordSheet({
               </Text>
             ) : null}
             <Text style={{ color: copy ? c.inkSoft : c.ink, fontSize: wordSize, lineHeight: wordSize * 1.4 }}>{p.text.replace(/ /g, '\u00A0')}</Text>
-          </View>
+          </ChordTarget>
         ))}
       </View>
     );

@@ -27,7 +27,7 @@ export function isChord(text: string): boolean {
  * or runs past the end of its line: an unclosed "[G" used to reach to the next chord's "]" and take
  * that chord with it, so neither was read as one.
  */
-function brackets(): RegExp {
+export function brackets(): RegExp {
   return /\[([^\[\]\n]*)\]/g;
 }
 
