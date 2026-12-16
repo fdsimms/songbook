@@ -5,6 +5,7 @@ import Svg, { Path } from 'react-native-svg';
 import { fitPanel, movePanel, resizePanel, startPanel, type PanelArea, type PanelRect } from '../core/floatingPanel';
 import { COLUMN } from '../core/layout';
 import { useApp } from '../state/AppState';
+import { HeldScrollView, ScrollHoldContext, useHoldFlag, type ScrollHolds } from './song/ScrollHold';
 import { radius, space, useColors, useContentMax, useRoomy } from './theme';
 import { SheetModal } from './SheetModal';
 
@@ -143,6 +144,9 @@ function PanelFrame({ id, size, header, children }: { id: string; size: PanelAre
   const live = useRef({ rect, area });
   live.current = { rect, area };
   const from = useRef<PanelRect>(rect);
+  // A drag inside the panel (the Perform pad) holds the panel's own scroll still, as a track panel's does.
+  const held = useHoldFlag();
+  const holds = useMemo<ScrollHolds>(() => ({ down: (h) => held.set(h), across: () => undefined }), [held]);
 
   // The window changed (turned, or a Stage Manager resize): keep the panel inside it.
   useEffect(() => {
@@ -203,9 +207,11 @@ function PanelFrame({ id, size, header, children }: { id: string; size: PanelAre
           <View pointerEvents="none" style={{ position: 'absolute', top: space.sm, alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: c.inkFaint }} />
           {header}
         </View>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.lg }} keyboardShouldPersistTaps="handled">
-          {children}
-        </ScrollView>
+        <ScrollHoldContext.Provider value={holds}>
+          <HeldScrollView flag={held} style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.lg }} keyboardShouldPersistTaps="handled">
+            {children}
+          </HeldScrollView>
+        </ScrollHoldContext.Provider>
         <View {...resize.panHandlers} accessibilityLabel="Resize panel" style={{ position: 'absolute', right: 0, bottom: 0, width: CORNER, height: CORNER }}>
           <Svg width={CORNER} height={CORNER} viewBox="0 0 44 44" pointerEvents="none">
             <Path d="M38 20 L20 38 M38 30 L30 38" stroke={c.inkFaint} strokeWidth={3} strokeLinecap="round" fill="none" />
