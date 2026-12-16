@@ -28,6 +28,7 @@ import {
 } from '../../core/effects';
 import { bitsLabel, rateLabel } from '../../core/bitcrusher';
 import { shapeLabel } from '../../core/transientShaper';
+import { WAH_DIRECTIONS, WAH_DIRECTION_LABEL } from '../../core/autoWah';
 import { DE_ESS_AT, DE_ESS_HINT } from '../../core/deess';
 import { WIDTH_MOST, widthName } from '../../core/width';
 import { lineIsOn } from '../../core/lines';
@@ -133,6 +134,18 @@ export function TrackEffect({
       return (
         <Effect title="Saturation" help="saturation" on={e.saturation.on} onToggle={(on) => set('saturation', { on })}>
           <Level typed={typedPercent} label="Amount" value={e.saturation.amount} shown={shownOr('saturation', percent)} resetTo={DEFAULT_EFFECTS.saturation.amount} disabled={follows('saturation')} onDone={(amount) => set('saturation', { amount })} />
+        </Effect>
+      );
+    case 'autoWah':
+      return (
+        <Effect title="Auto-wah" help="autoWah" on={e.autoWah.on} onToggle={(on) => set('autoWah', { on })}>
+          <Level typed={typedPercent} label="Sensitivity" value={e.autoWah.sensitivity} shown={percent} resetTo={DEFAULT_EFFECTS.autoWah.sensitivity} onDone={(sensitivity) => set('autoWah', { sensitivity })} />
+          <Level typed={typedPercent} label="Resonance" value={e.autoWah.resonance} shown={percent} resetTo={DEFAULT_EFFECTS.autoWah.resonance} onDone={(resonance) => set('autoWah', { resonance })} />
+          <View style={{ gap: space.xs }}>
+            <SubLabel>As you play harder</SubLabel>
+            <Segmented options={WAH_DIRECTIONS.map((d) => ({ value: d, label: WAH_DIRECTION_LABEL[d] }))} value={e.autoWah.direction} onChange={(direction) => set('autoWah', { direction })} />
+          </View>
+          <Level typed={typedPercent} label="Amount" value={e.autoWah.amount} shown={percent} resetTo={DEFAULT_EFFECTS.autoWah.amount} onDone={(amount) => set('autoWah', { amount })} />
         </Effect>
       );
     case 'transientShaper':

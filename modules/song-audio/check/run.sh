@@ -5,6 +5,6 @@ here="$(cd "$(dirname "$0")" && pwd)"
 ios="$here/../ios"
 out="$(mktemp -d)"
 xcrun swiftc -O -o "$out/own-units" \
-  "$ios/DeEsser.swift" "$ios/Width.swift" "$ios/Saturation.swift" "$ios/Bitcrusher.swift" "$ios/TransientShaper.swift" "$ios/Modulation.swift" "$ios/Stretch.swift" "$ios/Synth.swift" "$ios/LiveWiring.swift" "$ios/MidiInput.swift" \
+  "$ios/DeEsser.swift" "$ios/Width.swift" "$ios/Saturation.swift" "$ios/Bitcrusher.swift" "$ios/TransientShaper.swift" "$ios/AutoWah.swift" "$ios/Modulation.swift" "$ios/Stretch.swift" "$ios/Synth.swift" "$ios/LiveWiring.swift" "$ios/MidiInput.swift" \
   "$here/main.swift"
 "$out/own-units"
