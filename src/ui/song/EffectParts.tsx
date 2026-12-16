@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import type { TermId } from '../../core/termHelp';
 import { clampTyped } from '../../core/typedValue';
 import { Icon, Slider, Switch } from '../kit';
-import { useNoteHelp, useTermHelp } from '../TermHelp';
+import { MARK_SIZE, useNoteHelp, useTermHelp } from '../TermHelp';
 import { TypedValue } from '../TypedValue';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 
@@ -47,7 +47,7 @@ export function HelpLabel({ name, text, children }: { name: string; text?: strin
   const note = useNoteHelp(name, text);
   return (
     <View style={{ gap: space.xs }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: MARK_SIZE }}>
         {children}
         {note.button}
       </View>
