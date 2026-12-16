@@ -133,6 +133,8 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   const [loopRange, setLoopRange] = useState<LoopRange | null>(null);
   // Tracks' own Record and Back to the start, for the toolbar of a roomy window (`LayerControls`).
   const layerControls = useRef<LayerControls | null>(null);
+  // Whether the Tracks timeline is scrolled to its start, for the desk toolbar's Back to the start (LayersPane reports it).
+  const [timelineAtStart, setTimelineAtStart] = useState(true);
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [tunerOpen, setTunerOpen] = useState(false);
   const lyricsScroll = useRef<ScrollViewInstance>(null);
@@ -319,7 +321,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
       <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={focus?.target.tab === 'takes' ? focus.target.take : startTake} onScroll={bandFold.onScroll} />
     ) : (
       <SongUndoContext.Provider value={locked || !canUndo ? null : undo}>
-        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} loopRange={loopRange} setLoopRange={setLoopRange} controls={layerControls} onScroll={bandFold.onScroll} focus={focus?.target.tab === 'layers' ? { open: focus.target.open, n: focus.n } : null} />
+        <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} loopRange={loopRange} setLoopRange={setLoopRange} controls={layerControls} onAtStart={setTimelineAtStart} onScroll={bandFold.onScroll} focus={focus?.target.tab === 'layers' ? { open: focus.target.open, n: focus.n } : null} />
       </SongUndoContext.Provider>
     );
 
@@ -363,6 +365,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
                 void transport.recordLayer(armedTrack ? armedTrack.id : null, loop);
               }}
               onBackToStart={() => layerControls.current?.toStart()}
+              timelineAtStart={timelineAtStart}
             />
           </View>
           {message}
@@ -427,6 +430,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
             armedName={armedTrack ? armedTrack.name : 'a new track'}
             loop={null}
             onBackToStart={() => undefined}
+            timelineAtStart
             metronome={settings.metronome}
             onMetronome={() => void updateSettings({ metronome: !settings.metronome })}
             onRecord={() => {

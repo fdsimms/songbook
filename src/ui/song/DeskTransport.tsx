@@ -17,7 +17,7 @@ import { openSpotlight } from '../Spotlight';
 import { songTileColor } from '../SongTile';
 import { radius, size, space, tabular, useColors, useWideScale, weight } from '../theme';
 import { ABButton, HearingReference } from './ComparePanel';
-import { backToStart, PlayheadSteps, songIsPlaying } from './LayerTransport';
+import { backToStart, backToStartDisabled, PlayheadSteps } from './LayerTransport';
 import { MixMeter } from './LayerMeters';
 import { Meter } from './TakesPane';
 
@@ -157,6 +157,7 @@ export function DeskToolbar({
   onMetronome,
   onRecord,
   onBackToStart,
+  timelineAtStart,
 }: {
   song: Song;
   transport: Transport;
@@ -183,6 +184,8 @@ export function DeskToolbar({
   onRecord: () => void;
   /** Back to the start also brings the timeline's scroll back to the beginning. */
   onBackToStart: () => void;
+  /** The Tracks timeline is scrolled to its start (true where it isn't shown): with the playhead at 0, Back to the start has nothing to do. */
+  timelineAtStart: boolean;
 }) {
   const c = useColors();
   const router = useRouter();
@@ -250,7 +253,7 @@ export function DeskToolbar({
               icon="backward.end.fill"
               fallback="⏮"
               label="Back to the start"
-              disabled={running && !songIsPlaying(transport)}
+              disabled={backToStartDisabled(transport, timelineAtStart)}
               onPress={() => {
                 onBackToStart();
                 backToStart(transport, loop);
