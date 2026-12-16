@@ -162,7 +162,7 @@ export function DeskToolbar({
   transport: Transport;
   view: 'takes' | 'layers';
   onView: (v: 'takes' | 'layers') => void;
-  /** Switching between Takes and Tracks waits while something runs or saves. */
+  /** Switching between Takes and Tracks waits while recording or saving a take, not while playing. */
   viewLocked: boolean;
   lyricsShown: boolean;
   onLyrics: () => void;
