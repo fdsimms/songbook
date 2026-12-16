@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
-import { PanResponder, ScrollView, Text, View, type HostInstance } from 'react-native';
+import { PanResponder, ScrollView, Text, View, type HostInstance, type ScrollViewInstance, type ScrollViewProps, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
 import { offeredChords } from '../../core/chords';
 import { placeChordAt } from '../../core/chordDrop';
+import { edgeScrollStep } from '../../core/edgeScroll';
 import { editSong } from '../../core/song';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
@@ -29,6 +30,10 @@ interface Drag {
   y: number;
 }
 
+/** How near the top or bottom of the lyrics a chord has to be held to scroll them, and how far they go each tick at the edge. */
+const EDGE = 72;
+const MAX_STEP = 14;
+
 /** What the words and the strip share: where each word is, the chord being dragged and the word it is over. */
 class DragStore {
   private nodes = new Map<string, { line: number; offset: number; node: HostInstance }>();
@@ -40,6 +45,13 @@ class DragStore {
   origin = { x: 0, y: 0 };
   root: HostInstance | null = null;
   onDrop: (chord: string, line: number, offset: number) => void = () => undefined;
+  /** The lyrics' scroll view (`DragScrollView`): where it is in the window, how far it has scrolled and how far it can. */
+  scroller: ScrollViewInstance | null = null;
+  scrollerRect: Rect | null = null;
+  scrollY = 0;
+  scrollMax = 0;
+  scrollMin = 0;
+  private timer: ReturnType<typeof setInterval> | null = null;
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -59,8 +71,41 @@ class DragStore {
     else this.nodes.delete(key);
     this.emit();
   }
+  /** The scroll view reports where it is. While a chord is held the words move with it, so their places move too. */
+  scrolled(y: number, max: number) {
+    const moved = y - this.scrollY;
+    this.scrollY = y;
+    this.scrollMax = max;
+    this.scrollMin = Math.min(this.scrollMin, y);
+    if (!this.drag || moved === 0) return;
+    this.rects.forEach((r, key) => this.rects.set(key, { ...r, y: r.y - moved }));
+    this.hover = this.under(this.drag.x, this.drag.y);
+    this.emit();
+  }
+  private under(x: number, y: number): string | null {
+    let over: string | null = null;
+    this.rects.forEach((r, key) => {
+      if (x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height) over = key;
+    });
+    return over;
+  }
+  private stopTimer() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
   begin(chord: string, x: number, y: number) {
     this.rects.clear();
+    this.scroller?.measureInWindow?.((sx, sy, width, height) => (this.scrollerRect = { x: sx, y: sy, width, height }));
+    this.stopTimer();
+    this.timer = setInterval(() => {
+      const d = this.drag;
+      const r = this.scrollerRect;
+      if (!d || !r || !this.scroller) return;
+      const step = edgeScrollStep(d.y, r.y, r.y + r.height, EDGE, MAX_STEP);
+      if (step === 0) return;
+      const to = Math.max(this.scrollMin, Math.min(this.scrollMax, this.scrollY + step));
+      if (to !== this.scrollY) this.scroller.scrollTo({ y: to, animated: false });
+    }, 16);
     this.root?.measureInWindow((ox, oy) => (this.origin = { x: ox, y: oy }));
     this.nodes.forEach(({ node }, key) => node.measureInWindow((rx, ry, width, height) => this.rects.set(key, { x: rx, y: ry, width, height })));
     this.drag = { chord, x, y };
@@ -70,16 +115,14 @@ class DragStore {
   }
   move(x: number, y: number) {
     if (!this.drag) return;
-    let over: string | null = null;
-    this.rects.forEach((r, key) => {
-      if (x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height) over = key;
-    });
+    const over = this.under(x, y);
     if (over !== this.hover) tap();
     this.hover = over;
     this.drag = { ...this.drag, x, y };
     this.emit();
   }
   end() {
+    this.stopTimer();
     const d = this.drag;
     const target = this.hover ? this.nodes.get(this.hover) : undefined;
     this.drag = null;
@@ -126,6 +169,25 @@ function Ghost({ store }: { store: DragStore }) {
       <Text style={{ color: c.bg, fontSize: size.title, fontWeight: weight.bold }}>{drag.chord}</Text>
     </View>
   );
+}
+
+/**
+ * The lyrics' scroll view: the same one, which also tells the drag where it is, so a chord held near its top or
+ * bottom edge scrolls it (the lyrics are otherwise held still while a chord is dragged from the strip).
+ */
+export function DragScrollView({ ref, onScroll, ...props }: ScrollViewProps & { ref?: React.Ref<ScrollViewInstance> }) {
+  const store = useContext(StoreContext);
+  const set = (node: ScrollViewInstance | null) => {
+    if (store) store.scroller = node;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) (ref as { current: ScrollViewInstance | null }).current = node;
+  };
+  const report = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    onScroll?.(e);
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    store?.scrolled(contentOffset.y, Math.max(0, contentSize.height - layoutMeasurement.height));
+  };
+  return <ScrollView ref={set} {...props} onScroll={report} scrollEventThrottle={16} />;
 }
 
 /** One word on the sheet, which a chord can be dropped on. `offset` is where it starts in the line's words (chords left out). Outside a `ChordDragProvider` it is a plain view. */

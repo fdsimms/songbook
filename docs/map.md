@@ -99,7 +99,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - a take written down as lyrics (transcript.ts) and where a lyric line was sung (sungLine.ts)
 - dates as the screens show them (dates.ts)
 - chords, capo shapes and numbers (chords.ts)
-- a chord dropped onto a word of a line (chordDrop.ts)
+- a chord dropped onto a word of a line (chordDrop.ts) and how fast to scroll when something is dragged near a list's edge (edgeScroll.ts)
 - a guitar's tuning (tuning.ts) and a chord's fingering in it (chordShapes.ts)
 - other versions of a line (alternates.ts)
 - learning by heart (memorize.ts)
