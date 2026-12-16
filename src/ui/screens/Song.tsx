@@ -342,7 +342,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
               transport={transport}
               view={side}
               onView={setTab}
-              viewLocked={busy}
+              viewLocked={locked}
               lyricsShown={settings.deskLyrics}
               onLyrics={() => void updateSettings({ deskLyrics: !settings.deskLyrics })}
               inspectorShown={settings.deskInspector}
