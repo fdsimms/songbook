@@ -9,6 +9,7 @@ import { ABButton } from './ComparePanel';
 import { useMixMeter } from '../../state/meters';
 import type { Change } from '../../state/useSong';
 import { MeterBar, OverNotice } from './LayerMeters';
+import { MarkPad } from './MarkPad';
 import { Scrubber } from './Scrubber';
 import { Meter } from './TakesPane';
 
@@ -144,17 +145,10 @@ export function LayerTransport({
   );
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.player, paddingHorizontal: space.lg, paddingTop: oneRow ? space.xs : space.sm, paddingBottom: Math.max(bottom, oneRow ? space.xs : space.sm), gap: space.xs }}>
+      {recording ? <MarkPad transport={transport} /> : null}
       {/* `space.sm` between the buttons, and a clock that shrinks to fit, so the time stays on one line on a 375-point phone with A/B beside it. */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        {recording ? (
-          <IconButton
-            icon={transport.marksMade > 0 ? 'flag.fill' : 'flag'}
-            label={transport.marksMade > 0 ? `Mark this moment. ${transport.marksMade} marked so far.` : 'Mark this moment'}
-            color={c.accent}
-            onPress={transport.mark}
-            fallback="⚑"
-          />
-        ) : (
+        {recording ? null : (
           <IconButton icon="backward.end.fill" label="Back to the start"
             disabled={running && !songIsPlaying(transport)}
             onPress={() => {

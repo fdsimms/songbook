@@ -1,6 +1,7 @@
 import { ALBUMS, mergeAlbum, parseAlbum, serializeAlbum } from './album';
 import { EAR_FILE, EAR_FOLDER, NO_PROGRESS, mergeProgress, parseProgress, serializeProgress, type EarProgress } from './ear';
 import { LYRICS_FOLDER, dueVersion, keepBeforeRestore, lyricsVersionFile, parseVersion, serializeVersion, thinVersions, type LyricsVersion } from './lyricsHistory';
+import { DEFAULT_MARK_BACK, MARK_BACK_CHOICES } from './marks';
 import { mergeConflict, mergeSong } from './merge';
 import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
@@ -139,6 +140,8 @@ export const DEFAULT_SETTINGS: Settings = {
   appleMusic: false,
   findPlugins: false,
   shakeToUndo: true,
+  tapToUndo: true,
+  markBackUp: DEFAULT_MARK_BACK,
   walkthroughSeen: false,
   sendDragHintSeen: false,
   recentSearches: [],
@@ -199,6 +202,8 @@ export function parseSettings(text: string | null): Settings {
       appleMusic: typeof raw.appleMusic === 'boolean' ? raw.appleMusic : DEFAULT_SETTINGS.appleMusic,
       findPlugins: typeof raw.findPlugins === 'boolean' ? raw.findPlugins : DEFAULT_SETTINGS.findPlugins,
       shakeToUndo: typeof raw.shakeToUndo === 'boolean' ? raw.shakeToUndo : DEFAULT_SETTINGS.shakeToUndo,
+      tapToUndo: typeof raw.tapToUndo === 'boolean' ? raw.tapToUndo : DEFAULT_SETTINGS.tapToUndo,
+      markBackUp: (MARK_BACK_CHOICES as readonly unknown[]).includes(raw.markBackUp) ? (raw.markBackUp as number) : DEFAULT_SETTINGS.markBackUp,
       walkthroughSeen: typeof raw.walkthroughSeen === 'boolean' ? raw.walkthroughSeen : DEFAULT_SETTINGS.walkthroughSeen,
       sendDragHintSeen: typeof raw.sendDragHintSeen === 'boolean' ? raw.sendDragHintSeen : DEFAULT_SETTINGS.sendDragHintSeen,
       takeGroups: parseTakeGroups(raw.takeGroups),

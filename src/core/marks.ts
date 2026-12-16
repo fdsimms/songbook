@@ -20,6 +20,15 @@ function onTake(song: Song, takeId: string, fn: (marks: TakeMark[], take: Take) 
   return touched({ ...song, takes: song.takes.map((t) => (t.id === takeId ? withMarks(t, fn(t.marks ?? [], t)) : t)) }, now);
 }
 
+/** How far before the tap a moment marked while recording is put, in seconds: you tap after hearing the moment. */
+export const MARK_BACK_CHOICES = [0, 2, 5] as const;
+export const DEFAULT_MARK_BACK = 2;
+
+/** The run time a moment tapped at `position` is marked at: `backUp` seconds earlier, never before the start. */
+export function markTime(position: number, backUp: number): number {
+  return Math.max(0, position - Math.max(0, backUp));
+}
+
 /** A new mark `at` seconds into the take, kept inside it. */
 export function newMark(at: number, now: Date, text = ''): TakeMark {
   return { id: newId(now), at: Math.max(0, at), text };

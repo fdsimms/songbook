@@ -812,6 +812,10 @@ export interface Settings {
   findPlugins: boolean;
   /** Shaking the phone on a song offers to undo or redo its last change (src/core/shake.ts, src/state/useShakeToUndo.ts). */
   shakeToUndo: boolean;
+  /** A two-finger tap on a song undoes its last change and a three-finger tap redoes it (src/core/tapGesture.ts, src/state/useTapToUndo.ts). */
+  tapToUndo: boolean;
+  /** While recording, a moment is marked this many seconds before the tap, since it's tapped after it's heard (src/core/marks.ts `markTime`). */
+  markBackUp: number;
   /** The first-run walkthrough has been shown on this device (src/core/walkthrough.ts). Settings opens it again without changing this. */
   walkthroughSeen: boolean;
   /** The hint above the mixer's strips, about dragging a track's name onto the song reverb or song echo, has been dismissed or followed (src/ui/song/SendDrag.tsx). */

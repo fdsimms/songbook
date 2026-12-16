@@ -8,7 +8,7 @@ import { playsOnAfter } from './output';
 import { landRecording } from '../core/comp';
 import { newId } from '../core/id';
 import { heardLevel, startLoudWatch } from '../core/levels';
-import { addMark, marksInFile, marksInPasses, newMark } from '../core/marks';
+import { addMark, markTime, marksInFile, marksInPasses, newMark } from '../core/marks';
 import { chosenPass, loopClicks, loopLength, loopTime, passName, splitPasses, withFades, type Loop } from '../core/loop';
 import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
 import { carriesOn, placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
@@ -908,7 +908,7 @@ export function useTransport(args: {
     if (!engine) return;
     const what = playing.current;
     if (latest.current.mode === 'recording') {
-      pendingMarks.current = [...pendingMarks.current, engine.position()];
+      pendingMarks.current = [...pendingMarks.current, markTime(engine.position(), latest.current.settings.markBackUp)];
       setMarksMade(pendingMarks.current.length);
       return;
     }
