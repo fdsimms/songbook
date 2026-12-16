@@ -349,6 +349,8 @@ export function demoInstrumental(now: Date): Song {
   return {
     ...newSong('Porch Swing Waltz', then),
     instrumental: true,
+    // A reference on Apple Music, for Compare's other kind of reference (src/core/streamReference.ts).
+    streamReference: { id: '2', title: 'Tennessee Waltz', artist: 'Patti Page', mineAt: 11.4, theirsAt: 8.2 },
     status: 'writing',
     key: 'D',
     bpm: 84,

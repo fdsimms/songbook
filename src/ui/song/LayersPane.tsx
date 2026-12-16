@@ -498,7 +498,7 @@ export function LayersPane({
 
   useKeyCommands(
     [
-      { input: ' ', title: loopSection ? `Play ${loopSection.name} on a loop, or stop` : 'Play or stop', unlessTyping: true, run: () => void (running ? transport.stop() : transport.playSong(undefined, loopSection)) },
+      { input: ' ', title: loopSection ? `Play ${loopSection.name} on a loop, or stop` : 'Play or stop', unlessTyping: true, run: () => void (running || transport.stream.playing ? transport.stop() : transport.playSong(undefined, loopSection)) },
       { input: 'r', modifiers: ['command'], title: 'Record a track', run: () => (recording ? void transport.stop() : running ? undefined : startRecording()) },
     ],
     { priority: 1, active: useIsFocused() },

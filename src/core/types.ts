@@ -518,6 +518,12 @@ export interface Section {
 export const SLOWEST_BPM = 20;
 export const FASTEST_BPM = 300;
 
+/** A song on Apple Music to compare the mix with, and one moment that is the same in both, in seconds into each (src/core/streamReference.ts). */
+export interface StreamReference extends OriginalRecording {
+  mineAt: number;
+  theirsAt: number;
+}
+
 /** A song on Apple Music, linked from a cover (src/core/original.ts). Only what's needed to show and play it; the audio is never kept. */
 export interface OriginalRecording {
   /** Apple's id for the song, which Apple Music plays it by. */
@@ -553,6 +559,8 @@ export interface Song {
   originalKey?: string;
   /** The original recording on Apple Music, to play while practicing a cover (src/core/original.ts). Absent is not linked. */
   original?: OriginalRecording;
+  /** A reference on Apple Music to compare the mix with. Absent is none. */
+  streamReference?: StreamReference;
   /** Beats in a bar: the top of the time signature. The tempo counts the `beatUnit` note, so a bar is this many beats of 60 / bpm seconds. */
   beatsPerBar: number;
   /** The bottom of the time signature: 2, 4, 8 or 16 (src/core/timeSignature.ts). Absent is 8 with 6 beats a bar and 4 otherwise, which is how songs from before it were played. */

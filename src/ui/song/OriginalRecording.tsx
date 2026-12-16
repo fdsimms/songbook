@@ -120,7 +120,7 @@ export function OriginalRecordingRow({ song, change }: { song: Song; change: Cha
 }
 
 /** The search: what Apple Music has for the song's title and artist, to pick the original from. */
-function FindSheet({ open, initial, onClose, onPick }: { open: boolean; initial: string; onClose: () => void; onPick: (original: OriginalRecording) => void }) {
+export function FindSheet({ open, initial, title = 'Find the original', action = 'Link', onClose, onPick }: { open: boolean; initial: string; title?: string; /** What picking a result does, on each row. */ action?: string; onClose: () => void; onPick: (original: OriginalRecording) => void }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const contentWidth = useContentMax(COLUMN.form);
@@ -174,7 +174,7 @@ function FindSheet({ open, initial, onClose, onPick }: { open: boolean; initial:
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <View style={{ flex: 1 }}>
-            <BigTitle>Find the original</BigTitle>
+            <BigTitle>{title}</BigTitle>
           </View>
           <HeaderButton icon="xmark" label="Cancel" onPress={onClose} fallback="×" />
         </View>
@@ -193,7 +193,7 @@ function FindSheet({ open, initial, onClose, onPick }: { open: boolean; initial:
               <Pressable
                 key={r.id}
                 accessibilityRole="button"
-                accessibilityLabel={`Link ${r.title}${r.artist ? ` by ${r.artist}` : ''}${r.album ? `, from ${r.album}` : ''}`}
+                accessibilityLabel={`${action} ${r.title}${r.artist ? ` by ${r.artist}` : ''}${r.album ? `, from ${r.album}` : ''}`}
                 onPress={() => {
                   tap();
                   onPick(r);
@@ -216,7 +216,7 @@ function FindSheet({ open, initial, onClose, onPick }: { open: boolean; initial:
                     </Text>
                   ) : null}
                 </View>
-                <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.bold }}>Link</Text>
+                <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.bold }}>{action}</Text>
               </Pressable>
             ))}
           </View>

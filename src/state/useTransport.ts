@@ -1,3 +1,4 @@
+import { useStreamReference, type StreamTransport } from './useStreamReference';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio, type FinishedRecording, type NativeClick, type NativeMix, type NativeSegment } from '../../modules/song-audio';
@@ -115,6 +116,8 @@ export interface Transport {
   setComparing(fn: (c: Comparing | null) => Comparing | null): void;
   /** How Same loudness is getting on (src/state/loudnessMatch.ts). */
   loudnessMatch: LoudnessMatch;
+  /** Taking turns with the song's reference on Apple Music (src/state/useStreamReference.ts). */
+  stream: StreamTransport;
   /**
    * Marks this moment: on the take playing, or (while recording) on the take being recorded, which
    * gets it when the recording is saved. Does nothing otherwise.
@@ -1082,6 +1085,32 @@ export function useTransport(args: {
     [owner],
   );
 
+  const stream = useStreamReference(song?.streamReference, {
+    recording: mode === 'recording',
+    where: () => {
+      const what = playing.current;
+      if (engine && latest.current.mode === 'playing' && what?.kind === 'song') {
+        const p = engine.position();
+        return { at: Math.max(0, what.loop ? loopTime(p, what.loop).time : p), loop: what.loop };
+      }
+      return { at: positionNow.current, loop: null };
+    },
+    stop,
+    play: (from, loop) => playSong(from, loop, undefined, null, !!loop),
+    showAt: setPosition,
+    fail: setMessage,
+  });
+  // Anything the engine starts, from here or the lock screen, takes over from the reference.
+  const pauseStream = stream.pause;
+  useEffect(() => {
+    if (mode !== 'stopped') pauseStream();
+  }, [mode, pauseStream]);
+  /** The reference is paused before anything else starts, so the two never play together and a microphone never hears it. */
+  const first = <A extends unknown[], R>(fn: (...args: A) => R) => (...args: A): R => {
+    pauseStream();
+    return fn(...args);
+  };
+
   // Opening a song still playing from when its screen was closed takes it back, playing or paused.
   const songId = song?.id;
   useEffect(() => {
@@ -1166,6 +1195,7 @@ export function useTransport(args: {
     comparing,
     setComparing,
     loudnessMatch,
+    stream,
     mark,
     marksMade,
     recordingTrack,
@@ -1179,22 +1209,22 @@ export function useTransport(args: {
     message,
     clearMessage: () => setMessage(null),
     available: !!engine,
-    playSong,
+    playSong: first(playSong),
     songClock: () => {
       const what = playing.current;
       if (!engine || latest.current.mode !== 'playing' || what?.kind !== 'song') return null;
       return { at: engine.position(), loop: what.loop };
     },
-    playTake,
-    playScrap,
-    playClick,
-    recordTake,
-    recordLayer,
-    recordBeatbox,
+    playTake: first(playTake),
+    playScrap: first(playScrap),
+    playClick: first(playClick),
+    recordTake: first(recordTake),
+    recordLayer: first(recordLayer),
+    recordBeatbox: first(recordBeatbox),
     beatboxed,
     clearBeatboxed: () => setBeatboxed(null),
-    recordPunch,
-    stop,
+    recordPunch: first(recordPunch),
+    stop: first(stop),
     leave: async () => {
       if (carriesOn(latest.current.mode, playing.current) || (latest.current.mode === 'stopped' && paused.current)) return;
       await stop();

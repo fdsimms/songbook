@@ -252,13 +252,13 @@ export function DeskToolbar({
             />
           )}
           <ToolButton
-            icon={running && !recording ? 'stop.fill' : 'play.fill'}
-            fallback={running && !recording ? '■' : '▶'}
-            label={running && !recording ? 'Stop' : loop ? `Play ${loop.name} on a loop` : 'Play'}
+            icon={(running && !recording) || transport.stream.playing ? 'stop.fill' : 'play.fill'}
+            fallback={(running && !recording) || transport.stream.playing ? '■' : '▶'}
+            label={(running && !recording) || transport.stream.playing ? 'Stop' : loop ? `Play ${loop.name} on a loop` : 'Play'}
             disabled={recording}
             color={c.onAccent}
             background={c.accent}
-            onPress={() => (running ? void transport.stop() : void transport.playSong(undefined, loop))}
+            onPress={() => (running || transport.stream.playing ? void transport.stop() : void transport.playSong(undefined, loop))}
           />
           <ToolButton
             icon={recording ? 'stop.fill' : 'record.circle.fill'}

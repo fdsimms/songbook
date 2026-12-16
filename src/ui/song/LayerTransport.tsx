@@ -202,14 +202,14 @@ export function LayerTransport({
           fallback="♩"
         />
         <IconButton
-          icon={running && !recording ? 'stop.fill' : 'play.fill'}
-          label={running && !recording ? 'Stop' : 'Play'}
+          icon={(running && !recording) || transport.stream.playing ? 'stop.fill' : 'play.fill'}
+          label={(running && !recording) || transport.stream.playing ? 'Stop' : 'Play'}
           color={c.onAccent}
           background={c.accent}
           diameter={big}
           disabled={recording}
-          onPress={() => (running ? void transport.stop() : void transport.playSong(undefined, loop))}
-          fallback={running ? '■' : '▶'}
+          onPress={() => (running || transport.stream.playing ? void transport.stop() : void transport.playSong(undefined, loop))}
+          fallback={running || transport.stream.playing ? '■' : '▶'}
         />
         <IconButton
           icon={recording ? 'stop.fill' : 'record.circle.fill'}

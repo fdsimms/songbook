@@ -44,7 +44,8 @@ export function compareTrack(song: Pick<Song, 'tracks'>, comparing: Pick<Compari
 }
 
 /** What the mixer's Compare button says: which reference, or that there's none yet. */
-export function compareSummary(song: Pick<Song, 'tracks'>, comparing: Pick<Comparing, 'trackId'> | null): string {
+export function compareSummary(song: Pick<Song, 'tracks' | 'streamReference'>, comparing: Pick<Comparing, 'trackId'> | null): string {
+  if (song.streamReference) return `With ${song.streamReference.title}`;
   const ref = compareTrack(song, { trackId: comparing?.trackId ?? null });
   return ref ? `With ${ref.name}` : 'No reference yet';
 }
