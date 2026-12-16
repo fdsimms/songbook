@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { HISS_HINTS, HISS_LABELS, HUM_CHOICES, HUM_NOTE, cleanOf, cleanRefusal, cleanWork, cleanedAs, cleansAnything, hissLeftText, humDetailText, nothingToCleanText } from '../../core/clean';
 import { playedStretches } from '../../core/cleanPreview';
@@ -28,7 +28,6 @@ export function CleanControls({
   hissLeft: string | null;
   onChange: (s: CleanSettings) => void;
 }) {
-  const [changing, setChanging] = useState(false);
   const hissHint = HISS_HINTS[s.hiss];
   return (
     <View style={{ gap: space.md }}>
@@ -47,17 +46,9 @@ export function CleanControls({
             </HelpLabel>
             <Body>{humDetailText(s.hum, found)}</Body>
           </View>
-          {s.hum ? <Button title={changing ? 'Done' : 'Change'} kind="ghost" onPress={() => setChanging(!changing)} /> : null}
-          <Switch
-            value={s.hum !== null}
-            accessibilityLabel="Remove hum"
-            onValueChange={(on) => {
-              if (!on) setChanging(false);
-              onChange({ ...s, hum: on ? (found ?? 50) : null });
-            }}
-          />
+          <Switch value={s.hum !== null} accessibilityLabel="Remove hum" onValueChange={(on) => onChange({ ...s, hum: on ? (found ?? 50) : null })} />
         </View>
-        {changing && s.hum ? (
+        {s.hum ? (
           <Segmented options={HUM_CHOICES.map((hz) => ({ value: String(hz), label: `${hz} Hz` }))} value={String(s.hum)} onChange={(v) => onChange({ ...s, hum: Number(v) as HumAt })} />
         ) : null}
       </View>
