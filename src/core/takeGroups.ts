@@ -9,7 +9,8 @@
  */
 
 import { lanesOf, recordOver } from './comp';
-import { MIN_CLIP } from './timeline';
+import { ownTakes } from './cover';
+import { MIN_CLIP, scheduleOf } from './timeline';
 import type { Clip, Song, Take, Track } from './types';
 
 /** The id of the group for recordings that aren't on any track. */
@@ -61,9 +62,24 @@ export function groupTakes(song: Pick<Song, 'takes' | 'tracks'>, takes: readonly
  */
 export function latestTakeId(takes: readonly Pick<Take, 'id' | 'recordedAt'>[]): string | null {
   if (takes.length < 2) return null;
+  return newest(takes).id;
+}
+
+function newest<T extends Pick<Take, 'recordedAt'>>(takes: readonly T[]): T {
   let latest = takes[0];
   for (const t of takes) if (t.recordedAt >= latest.recordedAt) latest = t;
-  return latest.id;
+  return latest;
+}
+
+/**
+ * What the main Play plays when no track has a clip (every recording is under "Not on a track"): the
+ * song's latest own take, so Play isn't an empty song that ends after a fraction of a second. Null once a
+ * track has something to play, or when there are no takes. Ties go as `latestTakeId`'s do.
+ */
+export function takeForEmptySong(song: Song): Take | null {
+  if (scheduleOf(song).length > 0) return null;
+  const own = ownTakes(song);
+  return own.length === 0 ? null : newest(own);
 }
 
 /** What a group's header says under its name. Absent when there's nothing to say (a track whose recordings are all kept for comping). */

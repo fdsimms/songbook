@@ -10,6 +10,7 @@ import {
   RECENT_SHOWN,
   shownTakes,
   SMALL_SONG,
+  takeForEmptySong,
   takeMatches,
   type TakeGroup,
 } from '../../src/core/takeGroups';
@@ -247,5 +248,21 @@ describe('latestTakeId', () => {
   });
   it('takes the later one in the list when two were recorded at the same moment', () => {
     expect(latestTakeId([take('a'), take('b')])).toBe('b');
+  });
+});
+
+describe('takeForEmptySong', () => {
+  const song = (takes: Take[], tracks: Track[]) => ({ takes, tracks }) as Parameters<typeof takeForEmptySong>[0];
+  it('is the latest take when no track has a clip', () => {
+    const takes = [take('a', { recordedAt: '2026-12-16T15:27:00' }), take('b', { recordedAt: '2026-12-16T16:33:00' })];
+    expect(takeForEmptySong(song(takes, []))?.id).toBe('b');
+  });
+  it('is null once a track plays something, so Play plays the song', () => {
+    const takes = [take('a'), take('b')];
+    expect(takeForEmptySong(song(takes, [track('vocal', [clip('a')])]))).toBeNull();
+  });
+  it('is null with no takes, and skips references and made takes', () => {
+    expect(takeForEmptySong(song([], []))).toBeNull();
+    expect(takeForEmptySong(song([take('r', { reference: true }), take('m', { made: true })], []))).toBeNull();
   });
 });

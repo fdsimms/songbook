@@ -13,6 +13,7 @@ import { chosenPass, loopClicks, loopLength, loopTime, passName, splitPasses, wi
 import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
 import { carriesOn, placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
 import { startGate } from '../core/starting';
+import { takeForEmptySong } from '../core/takeGroups';
 import { countInBarsOf } from '../core/countIn';
 import { heardPosition, outputLag } from '../core/heard';
 import { groupsOf } from '../core/timeSignature';
@@ -684,6 +685,10 @@ export function useTransport(args: {
    */
   const playSong = useCallback(
     (from?: number, loop?: Section | null, as?: Song, only?: string | null, resume?: boolean, countIn?: boolean): Promise<void> => {
+      // No track has a clip: the plain Play plays the latest take instead of an empty song (see `takeForEmptySong`).
+      const current = latest.current.song;
+      const bare = current && from === undefined && !as && !only && !(loop && loopLength(loop) > 0) ? takeForEmptySong(current) : null;
+      if (bare) return api.current.playOne({ ...bare, label: bare.name }, from ?? 0);
       const moving = from !== undefined && !as && !resume && !countIn && !(loop && loopLength(loop) > 0) && latest.current.mode === 'playing';
       const busy = gate.starting();
       const op = startSong_(from, loop, as, only, resume, countIn);
