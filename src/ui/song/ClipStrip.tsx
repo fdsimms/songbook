@@ -27,7 +27,7 @@ export function deleteClip(change: Change, clip: Clip) {
 
 /**
  * What can be done to the open clip, in one fixed place above the timeline while a clip is open: Split (at the playhead), Duplicate (a copy right after it), Copy (onto the clipboard, to paste elsewhere), Delete and Loop (a section as long as the clip, played round and round),
- * then Settings (the clip's panel, which a tap on the clip doesn't open) and Select (picking several clips, `ClipsStrip`).
+ * then Settings (the clip's panel, which a tap on the clip doesn't open) and Select (picking several clips, `ClipsStrip`), and Done last, which puts the clip away so Share and AirPlay come back.
  */
 export function ClipStrip({
   clip,
@@ -42,6 +42,7 @@ export function ClipStrip({
   onSettings,
   onCopy,
   onPickSeveral,
+  onDone,
   iconsOnly,
   children,
 }: {
@@ -64,6 +65,8 @@ export function ClipStrip({
   onCopy?: () => void;
   /** Starts picking several clips, with this one picked; none for a clip that can't be (a Drums or note track's). */
   onPickSeveral?: () => void;
+  /** Puts the clip away (nothing open), which brings the toolbar's usual buttons back. */
+  onDone: () => void;
   /** Round icons without their words, pushing `children` to the row's end: a phone's one-row toolbar (`TracksChrome.oneRowToolbar`). */
   iconsOnly?: boolean;
   /** Goes after Delete, wrapping to the next line when the width runs out (the playhead steps). */
@@ -108,7 +111,11 @@ export function ClipStrip({
         />
       ) : null}
       {onPickSeveral ? <Button title={words ? 'Select' : undefined} icon="checkmark.circle" small accessibilityLabel="Select several clips" onPress={onPickSeveral} /> : null}
-      {words ? children : <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: space.sm }}>{children}</View>}
+      {words ? children : null}
+      <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        {words ? null : children}
+        <Button title={words ? 'Done' : undefined} icon="xmark" kind="primary" small accessibilityLabel="Done with the clip" onPress={onDone} />
+      </View>
     </View>
   );
 }
