@@ -4,6 +4,7 @@ import { SongAudio, type NativePluginDetails } from '../../../modules/song-audio
 import { errorDetail, failureText } from '../../core/failure';
 import { newId } from '../../core/id';
 import {
+  noPluginsNotice,
   pluginChoices,
   pluginNotice,
   pluginStatus,
@@ -16,7 +17,7 @@ import {
 } from '../../core/plugins';
 import { editTrack } from '../../core/song';
 import type { Section, Song, Track, TrackPlugin } from '../../core/types';
-import { deviceName, enginePlugin, notePluginFailure, pluginsUnavailable, savePluginState, useInstalledPlugins, usePluginFailure } from '../../state/plugins';
+import { deviceName, enginePlugin, notePluginFailure, pluginsUnavailable, savePluginState, useInstalledPlugins, useInstalledPluginsFailure, usePluginFailure } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Chips, Icon } from '../kit';
@@ -68,12 +69,13 @@ export function PluginChoices({ installed, onPick, onFind }: { installed: Plugin
 function PluginPicker({ installed, onPick, onFind }: { installed: PluginInfo[] | null; onPick: (p: PluginInfo) => void; onFind: () => void }) {
   const c = useColors();
   const choices = installed ? pluginChoices(installed) : null;
+  const lookupFailure = useInstalledPluginsFailure();
   return (
     <View style={{ gap: space.sm }}>
       {!choices ? (
         <ActivityIndicator color={c.inkSoft} style={{ alignSelf: 'flex-start' }} />
       ) : choices.length === 0 ? (
-        <Body soft>No effect plugins are installed. Amp sims and other effects from the App Store that work in GarageBand show up here.</Body>
+        <Body soft>{lookupFailure ?? noPluginsNotice(installed ?? [])}</Body>
       ) : (
         <>
           <HelpLabel

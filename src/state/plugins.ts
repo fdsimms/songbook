@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { SongAudio, type NativeMix } from '../../modules/song-audio';
 import { nativePlugins, pluginStateFile, withLatency, withPluginPaths, type NativePlugin, type PluginInfo } from '../core/plugins';
 import type { Segment } from '../core/loop';
+import { failureText } from '../core/failure';
 import { groupLatency } from '../core/groups';
 import type { Song, TrackPlugin } from '../core/types';
 import { statusStore } from './statusStore';
@@ -25,6 +26,14 @@ export function deviceName(): string {
   return Platform.OS === 'ios' && Platform.isPad ? 'iPad' : 'iPhone';
 }
 
+/** Why the list of installed plugins couldn't be read, so the picker says so rather than "none are installed". */
+const lookupFailures = statusStore<{ text: string }>();
+
+/** The sentence saying the list couldn't be read, or null. */
+export function useInstalledPluginsFailure(): string | null {
+  return lookupFailures.use('installed')?.text ?? null;
+}
+
 /**
  * The effect plugins installed on this device, read again each time a screen shows them (one can be
  * installed while the app is open). Null until read, and always on the web preview.
@@ -37,8 +46,16 @@ export function useInstalledPlugins(): PluginInfo[] | null {
     let stopped = false;
     engine
       .installedPlugins()
-      .then((list) => !stopped && setInstalled(list))
-      .catch(() => !stopped && setInstalled([]));
+      .then((list) => {
+        if (stopped) return;
+        lookupFailures.set('installed', null);
+        setInstalled(list);
+      })
+      .catch((e) => {
+        if (stopped) return;
+        lookupFailures.set('installed', { text: failureText("Couldn't read the list of plugins.", e) });
+        setInstalled([]);
+      });
     return () => {
       stopped = true;
     };
