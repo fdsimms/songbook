@@ -16,6 +16,8 @@ import { KeysPanel } from './PlayKeys';
 import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
 import { steppedOn } from '../../core/detents';
+import { snapToBar } from '../../core/loopFingers';
+import { useLoopFingers } from '../../state/useLoopFingers';
 import { barBeatLabel, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
 import type { Clip, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
@@ -281,6 +283,15 @@ export function LayersPane({
   const rangeDone = () => carryOnWithLoop(transport, rangeLoop(loopRangeNow.current));
   const rangeMinLength = song.bpm ? 60 / song.bpm : 0.5;
   const rangeSnap = (t: number) => playheadAt(t, song.bpm, settings.snapToGrid);
+  // Two fingers held still on the timeline and then spread make the range, on the bar lines (src/core/loopFingers.ts).
+  const loopFingers = useLoopFingers({
+    enabled: !loopLocked,
+    timeAt: (pageX) => (scrollX.current + pageX - timelineLeft.current) / pps,
+    snap: (t) => snapToBar(t, song.bpm, song.beatsPerBar, rangeSnap),
+    minLength: rangeMinLength,
+    onRange: setLoopRange,
+    onDone: rangeDone,
+  });
 
   // Play and Stop for a plugin's controls sheet and the Notes editor; from a moment given, the section looped is let go.
   const playback: PluginPlayback = {
@@ -419,7 +430,7 @@ export function LayersPane({
   }
   function pinchMove(t: readonly { pageX: number; pageY: number }[]) {
     const p = pinch.current;
-    if (!p || t.length !== 2) return;
+    if (!p || t.length !== 2 || loopFingers.blocks()) return;
     const next = pinchedPps(p.pps, p.dist, gap(t), MIN_PPS, MAX_PPS);
     const mid = (t[0].pageX + t[1].pageX) / 2 - timelineLeft.current;
     setPps(next);
@@ -976,10 +987,22 @@ export function LayersPane({
           <View
             ref={timelineBox}
             style={{ flex: 1 }}
-            onTouchStart={(e) => pinchStart(e.nativeEvent.touches)}
-            onTouchMove={(e) => pinchMove(e.nativeEvent.touches)}
-            onTouchEnd={(e) => pinchEnd(e.nativeEvent.touches)}
-            onTouchCancel={(e) => pinchEnd(e.nativeEvent.touches)}
+            onTouchStart={(e) => {
+              loopFingers.onStart(e.nativeEvent.touches);
+              pinchStart(e.nativeEvent.touches);
+            }}
+            onTouchMove={(e) => {
+              loopFingers.onMove(e.nativeEvent.touches);
+              pinchMove(e.nativeEvent.touches);
+            }}
+            onTouchEnd={(e) => {
+              loopFingers.onEnd(e.nativeEvent.touches);
+              pinchEnd(e.nativeEvent.touches);
+            }}
+            onTouchCancel={(e) => {
+              loopFingers.onEnd(e.nativeEvent.touches);
+              pinchEnd(e.nativeEvent.touches);
+            }}
           >
           <HeldScrollView
             ref={scroll}
