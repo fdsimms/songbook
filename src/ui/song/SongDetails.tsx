@@ -55,7 +55,7 @@ export function SongDetailsSheet({ open, at, onClose, song, change, transport }:
           <View style={{ flex: 1 }}>
             <BigTitle>Song details</BigTitle>
           </View>
-          <HeaderButton icon="xmark" label="Done" onPress={onClose} fallback="×" />
+          <HeaderButton icon="checkmark" label="Done" onPress={onClose} fallback="✓" />
         </View>
         <DetailsForm song={song} change={change} transport={transport} at={at} />
       </ScrollView>
