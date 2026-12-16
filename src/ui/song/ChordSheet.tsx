@@ -1,5 +1,5 @@
 import { LyricsFont } from '../AppFont';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useSyncExternalStore } from 'react';
 import { Pressable, Text, View, type HostInstance } from 'react-native';
 import { letteredSections, parseLine, stripChords } from '../../core/chords';
 import { blockSections, lyricBlocks, lyricsAt } from '../../core/follow';
@@ -9,6 +9,7 @@ import { rhymeScheme } from '../../core/rhymeScheme';
 import { lineStresses, lineSyllables } from '../../core/words';
 import { Icon } from '../kit';
 import { ChordTarget } from './ChordDrag';
+import { ReorderRow, type LineReorder } from './LineReorder';
 import { lyricSize, radius, rhymeColors, size, space, useColors, useIsDark, weight } from '../theme';
 import { StressDots } from './StressDots';
 import { SurenessDot, surenessSpoken } from './Sureness';
@@ -60,6 +61,7 @@ export function ChordSheet({
   sureness,
   only,
   droppable = false,
+  reorder,
 }: {
   lyrics: string;
   syllables?: boolean;
@@ -79,6 +81,8 @@ export function ChordSheet({
   only?: ReadonlySet<number>;
   /** Each word can be dropped on by a chord dragged from the strip under the lyrics (`ChordDrawer`). Only the song's own lyrics are, not a copy of them. */
   droppable?: boolean;
+  /** A line or a section heading can be touched and held to lift it and move it (LineReorder.tsx). Only the song's own lyrics. */
+  reorder?: LineReorder;
 }) {
   const c = useColors();
   const dark = useIsDark();
@@ -88,6 +92,8 @@ export function ChordSheet({
   const linked = follow ? blockSections({ lyrics, sections: follow.sections }, blocks) : [];
   const playingHeading = playing?.heading ?? null;
   const reveal = follow?.reveal;
+  // Which line is lifted, so its section's block is drawn over the ones after it while it is carried.
+  const liftedLine = useSyncExternalStore(reorder ? reorder.subscribe : noSubscribe, () => (reorder ? reorder.liftedFrom() : -1));
   const wordSize = lyricSize * scale;
   const chordSize = size.small * scale;
 
@@ -126,6 +132,7 @@ export function ChordSheet({
               borderLeftColor: isPlaying ? c.accent : 'transparent',
               backgroundColor: isPlaying ? c.accentSoft : 'transparent',
               borderRadius: radius.sm,
+              zIndex: liftedLine >= g.from && liftedLine < g.to ? 10 : 0,
               marginLeft: -space.sm,
               paddingLeft: space.sm - 3,
               paddingRight: space.xs,
@@ -137,7 +144,13 @@ export function ChordSheet({
               .map((l) => (
                 <React.Fragment key={l.under === null ? l.index : `${l.under}:${l.index}`}>
                   {/* The lines in the lyrics' font; what opens under a line (its other versions) stays in the app's. */}
-                  <LyricsFont>{sheetLine(l.raw, l.index, g.block !== null ? linked[g.block] : null, l.under !== null)}</LyricsFont>
+                  {reorder && l.under === null ? (
+                    <ReorderRow reorder={reorder} line={l.index}>
+                      <LyricsFont>{sheetLine(l.raw, l.index, g.block !== null ? linked[g.block] : null, false)}</LyricsFont>
+                    </ReorderRow>
+                  ) : (
+                    <LyricsFont>{sheetLine(l.raw, l.index, g.block !== null ? linked[g.block] : null, l.under !== null)}</LyricsFont>
+                  )}
                   {l.under === null ? after?.(l.index) : null}
                 </React.Fragment>
               ))}
@@ -291,6 +304,8 @@ export function ChordSheet({
     );
   }
 }
+
+const noSubscribe = () => () => undefined;
 
 const RHYME_HINT = 'Choose which line this one rhymes with';
 const SURENESS_HINT = 'Choose how sure you are of this line';

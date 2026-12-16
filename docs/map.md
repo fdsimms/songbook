@@ -102,6 +102,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - dates as the screens show them (dates.ts)
 - chords, capo shapes and numbers (chords.ts)
 - a chord dropped onto a word of a line (chordDrop.ts) and how fast to scroll when something is dragged near a list's edge (edgeScroll.ts)
+- a lyric line or a whole section lifted and moved to another place in the lyrics (lineMove.ts)
 - a guitar's tuning (tuning.ts) and a chord's fingering in it (chordShapes.ts)
 - other versions of a line (alternates.ts)
 - versions of the lyrics: the copies kept each day (lyricsHistory.ts), those saved under a name (savedLyrics.ts), drafts to try ideas in (drafts.ts), and what changed between two, line by line (lineDiff.ts)
@@ -209,6 +210,7 @@ Pure TypeScript, tested.
   - ScrapsPanel
   - ChordSheet
   - ChordDrag (the chord strip under the lyrics and the dragging of a chord onto a word)
+  - LineReorder (touch and hold a lyric line or a section heading to lift it and move it)
   - LineVersions
   - LyricsDrafts (the drafts menu at the top of the Lyrics tab, and a draft's card), LyricsHistory (saving the lyrics under a name, and the saved and daily copies) and useLyricsVersions (what both share, and the Compare lyrics sheet)
   - Sureness (a line's dot for how sure its writer is of it, the card that picks it, and the progress bar over the lyrics)
