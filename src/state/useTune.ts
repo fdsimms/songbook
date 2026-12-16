@@ -86,6 +86,8 @@ export function useTune(song: Song | null, change: Change, storage: Storage | nu
             }
             status.set(trackId, { making: true });
             job = beginJob({ kind: 'tuneTrack', songId: now.id, songTitle: now.title, takeId: null, target: track.name, tab: 'layers', stoppable: false });
+            // Reading and decoding the file reports nothing, so start at 0% instead of showing a bar with no fill.
+            job.progress(0);
             const out = await renderTuned(storage.library.path(now.id, wanted.file), track.tune, storage, { onProgress: job.progress, cancelled: () => stopped }, track.tune.notes?.[takeId]);
             if (stopped) return job.cancel();
             const temp = await writeAudio(out);

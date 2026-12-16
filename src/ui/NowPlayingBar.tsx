@@ -8,11 +8,11 @@ import { runningJobs } from '../core/jobs';
 import { useJobs } from '../state/jobs';
 import { nowPlayingControls, useNowPlaying } from '../state/nowPlaying';
 import { useOriginalPlayback } from '../state/appleMusic';
-import { ActivityBar } from './ActivityBar';
+import { ActivityToast } from './ActivityBar';
 import { OriginalPlayerBar } from './OriginalPlayerBar';
 import { IconButton, tap } from './kit';
 import { initialOf, SongTile, songTileColor } from './SongTile';
-import { radius, size, space, tabular, useColors, useContentMax, weight } from './theme';
+import { radius, size, space, tabular, useColors, useContentMax, useSongLayout, weight } from './theme';
 
 /**
  * A song still playing after its screen was closed (src/state/carried.ts): its tile, its title and how
@@ -77,9 +77,10 @@ function pathOf(href: Href): string {
 }
 
 /**
- * Every screen, with the bars under them while a song plays on from a closed screen or background work
- * runs (src/ui/ActivityBar.tsx). The song list puts the bars above its own buttons instead. The screens are told the bottom edge is taken care of, so
- * none leaves room for the home indicator twice.
+ * Every screen, with the bars under them while a song plays on from a closed screen, and the toast over
+ * them while background work runs (src/ui/ActivityBar.tsx). The song list puts both above its own buttons
+ * instead. The screens are told the bottom edge is taken care of, so none leaves room for the home
+ * indicator twice.
  */
 export function NowPlayingDock({ children }: { children: React.ReactNode }) {
   const c = useColors();
@@ -87,6 +88,8 @@ export function NowPlayingDock({ children }: { children: React.ReactNode }) {
   const now = useNowPlaying();
   const path = usePathname();
   const insets = useSafeAreaInsets();
+  const { split } = useSongLayout();
+  const [barHeight, setBarHeight] = React.useState(0);
   const working = runningJobs(useJobs()).length > 0 && path !== '/activity';
   const carried = !!now?.carried;
   const original = !!useOriginalPlayback();
@@ -94,7 +97,7 @@ export function NowPlayingDock({ children }: { children: React.ReactNode }) {
   // path now means the screen is laid out at its full height from the start, and not first short with the
   // bar's slot under it and then grown, which left a blank band under its own bottom bar.
   const onCarried = carried && !!now && path === pathOf(now.open);
-  const shown = (carried || working || original) && path !== '/' && !(onCarried && !working && !original);
+  const shown = (carried || original) && path !== '/' && !(onCarried && !original);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <SafeAreaInsetsContext.Provider value={shown ? { ...insets, bottom: 0 } : insets}>
@@ -102,14 +105,14 @@ export function NowPlayingDock({ children }: { children: React.ReactNode }) {
       </SafeAreaInsetsContext.Provider>
       {/* Clear of the notch when the phone is sideways, as the screens above are (src/app/_layout.tsx). */}
       {shown ? (
-        <View style={{ paddingLeft: insets.left + space.lg, paddingRight: insets.right + space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.bg }}>
+        <View onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)} style={{ paddingLeft: insets.left + space.lg, paddingRight: insets.right + space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.bg }}>
           <View style={{ maxWidth: contentWidth, width: '100%', alignSelf: 'center', gap: space.sm }}>
-            {working ? <ActivityBar /> : null}
             {carried ? <NowPlayingBar /> : null}
             {original ? <OriginalPlayerBar /> : null}
           </View>
         </View>
       ) : null}
+      {working && path !== '/' ? <ActivityToast bottom={(shown ? barHeight : insets.bottom) + space.md + (path.startsWith('/song/') ? (split ? 56 : 176) : 0)} /> : null}
     </View>
   );
 }
