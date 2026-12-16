@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { keyChoice, keyNames, pickedKey } from '../../core/chords';
 import { Button, Icon, Segmented, tap } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, useColors, weight } from '../theme';
+import { SheetModal } from '../SheetModal';
 
 /**
  * A key picked rather than typed: a field that shows the key and opens a sheet of the twelve tonics
@@ -56,7 +57,7 @@ function KeySheet({ open, onClose, title, value, onChange }: { open: boolean; on
   const [mode, setMode] = useState<'major' | 'minor'>('major');
   const minor = choice ? choice.minor : mode === 'minor';
   return (
-    <Modal visible={open} presentationStyle="pageSheet" animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={open} onClose={onClose}>
       <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <View style={{ flex: 1 }}>
@@ -99,6 +100,6 @@ function KeySheet({ open, onClose, title, value, onChange }: { open: boolean; on
         />
         <Button title="No key" onPress={() => onChange('')} disabled={!value.trim()} />
       </ScrollView>
-    </Modal>
+    </SheetModal>
   );
 }

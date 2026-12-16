@@ -1,6 +1,6 @@
 import { Stack, useIsFocused, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Platform, ScrollView, View, type HostInstance, type ScrollViewInstance } from 'react-native';
+import { Alert, Platform, ScrollView, useWindowDimensions, View, type HostInstance, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../state/AppState';
 import { useShakeToUndo } from '../../state/useShakeToUndo';
@@ -22,7 +22,8 @@ import { Button, Empty, Notice } from '../kit';
 import { useBandFold } from '../../state/useBandFold';
 import { LayersPane, type LayerControls } from '../song/LayersPane';
 import { DeskFrame, DeskStatus, DeskToolbar } from '../song/DeskTransport';
-import { LYRICS_SIDEBAR_W } from '../../core/layout';
+import { deskPanes } from '../../core/layout';
+import { DeskDivider } from '../song/DeskDivider';
 import { rangeLoop, type LoopRange } from '../../core/loopRange';
 import type { MenuItem } from '../MoreMenu';
 import { LayerTransport } from '../song/LayerTransport';
@@ -57,6 +58,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { split, slimBand, lyricsBeside } = useSongLayout();
+  const win = useWindowDimensions();
   const chrome = useTracksChrome();
   const { storage, settings, updateSettings, refresh } = useApp();
   const { song, missing, saveError, saves, change, undo, redo, canUndo, canRedo, next, lastStep, flush, reload } = useSong(id);
@@ -313,6 +315,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   if (split) {
     const side: 'takes' | 'layers' = tab === 'layers' ? 'layers' : 'takes';
     const loop = side === 'layers' ? loopSection : null;
+    const widths = deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths);
     return (
       <SongColorContext.Provider value={songColorOf(song)}>
       <SongDetailsContext.Provider value={openDetails}>
@@ -351,9 +354,11 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
           </View>
           {message}
           {practice}
-          <View style={{ flex: 1, flexDirection: 'row' }}>
-            {settings.deskLyrics ? <View style={{ width: LYRICS_SIDEBAR_W, borderRightWidth: 1, borderRightColor: c.border }}>{lyrics}</View> : null}
+          <View style={{ flex: 1, flexDirection: 'row', position: 'relative' }}>
+            {settings.deskLyrics ? <View style={{ width: widths.lyrics.size, borderRightWidth: 1, borderRightColor: c.border }}>{lyrics}</View> : null}
             <View style={{ flex: 1, minWidth: 0 }}>{recordingSide(side)}</View>
+            {settings.deskLyrics ? <DeskDivider pane="lyrics" width={widths.lyrics.size} range={widths.lyrics.range} onResize={(w) => void updateSettings({ deskWidths: { ...settings.deskWidths, lyrics: w } })} onReset={() => void updateSettings({ deskWidths: { ...settings.deskWidths, lyrics: null } })} /> : null}
+            {settings.deskInspector ? <DeskDivider pane="inspector" width={widths.inspector.size} range={widths.inspector.range} onResize={(w) => void updateSettings({ deskWidths: { ...settings.deskWidths, inspector: w } })} onReset={() => void updateSettings({ deskWidths: { ...settings.deskWidths, inspector: null } })} /> : null}
           </View>
           <View style={{ paddingBottom: insets.bottom, backgroundColor: c.surface }}>
             <DeskStatus song={song} change={change} transport={transport} view={side} armedName={armedTrack ? armedTrack.name : 'a new track'} />

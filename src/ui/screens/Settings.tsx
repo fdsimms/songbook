@@ -216,6 +216,12 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
           </Row>
         </HelpGroup>
 
+        <Group title="Scrubbing" {...anchor('Scrubbing')} footer="While a song plays, dragging along the ruler plays the part under your finger. It plays on from where you let go.">
+          <Row title="Scrub to hear">
+            <Switch value={settings.scrubToHear} onValueChange={(scrubToHear) => void updateSettings({ scrubToHear })} accessibilityLabel="Scrub to hear" />
+          </Row>
+        </Group>
+
         <Group title="Marks" {...anchor('Marks')} footer="Marks tapped while recording are put this far back, since a moment is tapped after it is heard.">
           <View style={inset}>
             <Text style={{ color: c.ink, fontSize: size.body }}>Mark this far before the tap</Text>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { canGroupTracks, canJoinGroup, groupOf, groupTracks, nextGroupName } from '../../core/groups';
 import { COLUMN } from '../../core/layout';
@@ -8,6 +8,7 @@ import type { Change } from '../../state/useSong';
 import { Body, Button, Field, Icon, tap } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, trackColors, useColors, useContentMax } from '../theme';
+import { SheetModal } from '../SheetModal';
 
 /**
  * Group tracks, on the Tracks tab: check the tracks, name the group, and they're in it in one edit
@@ -44,7 +45,7 @@ function GroupSheet({ song, change, onClose }: { song: Song; change: Change; onC
     onClose();
   };
   return (
-    <Modal visible presentationStyle="pageSheet" animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible onClose={onClose}>
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         keyboardShouldPersistTaps="handled"
@@ -83,6 +84,6 @@ function GroupSheet({ song, change, onClose }: { song: Song; change: Change; onC
         </View>
         <Button title={ids.length < 2 ? 'Pick at least 2 tracks' : `Group ${ids.length} tracks`} icon="square.stack.3d.up" kind="primary" disabled={ids.length < 2} onPress={group} />
       </ScrollView>
-    </Modal>
+    </SheetModal>
   );
 }

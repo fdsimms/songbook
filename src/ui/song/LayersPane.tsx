@@ -5,7 +5,7 @@ import { PanResponder, Pressable, Text, useWindowDimensions, View, type HostInst
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addSection, editSection, mixLoop, newSection } from '../../core/loop';
 import { dragRange, grabRange, rangeIsOn, rangeLoop, rangeOver, type LoopRange, type RangeGrab } from '../../core/loopRange';
-import { narrowTracks, panelShare, sheetPlacement, tracksChrome } from '../../core/layout';
+import { deskPanes, narrowTracks, panelShare, sheetPlacement, tracksChrome } from '../../core/layout';
 import { newDrumTrack } from '../../core/drums';
 import { keysName } from '../../core/noteEntry';
 import { newNoteTrack } from '../../core/noteTrack';
@@ -190,7 +190,7 @@ export function LayersPane({
   // The pane's own size and the window's decide where a panel sits (`sheetPlacement`); the track controls' width follows the window until chosen.
   const [pane, setPane] = useState({ width: 0, height: 0 });
   const win = useWindowDimensions();
-  const dock = sheetPlacement(win, pane, settings.deskInspector, settings.panelSize);
+  const dock = sheetPlacement(win, pane, settings.deskInspector, settings.panelSize, deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths).inspector.size);
   // A roomy window: the transport is in the song screen's toolbar, and the inspector, while shown, stays at the right with or without a panel in it.
   const { split } = useSongLayout();
   const inspector = split && dock.edge === 'right';
@@ -482,20 +482,28 @@ export function LayersPane({
     const at = playheadAt(t, song.bpm, settings.snapToGrid);
     if (!running) return transport.setPosition(at);
     if (!jumps) return;
-    if (!done) return setScrubbing(at);
+    if (!done) {
+      transport.scrubTo(at);
+      return setScrubbing(at);
+    }
+    transport.scrubEnd();
     setScrubbing(null);
     void transport.playSong(at);
   };
   // The finger is let go of the ruler: playback goes on from there.
   const seekDone = () => {
     const at = scrubbed.current;
+    transport.scrubEnd();
     if (at === null) return;
     setScrubbing(null);
     if (jumps) void transport.playSong(at);
   };
   // Playback stopped mid-drag: the rest of the drag moves the playhead itself, as while stopped.
   useEffect(() => {
-    if (!jumps) setScrubbing(null);
+    if (!jumps) {
+      transport.scrubEnd();
+      setScrubbing(null);
+    }
   }, [jumps]);
   // A beat or a bar along the grid; while the song plays, it goes on from there.
   const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => seek(stepPlayhead(transport.position, song.bpm, song.beatsPerBar, direction, unit));

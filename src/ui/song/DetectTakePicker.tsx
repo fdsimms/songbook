@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { shortDateTime } from '../../core/dates';
 import { COLUMN } from '../../core/layout';
@@ -8,6 +8,7 @@ import type { Take } from '../../core/types';
 import { Icon, tap } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
+import { SheetModal } from '../SheetModal';
 
 /**
  * Which take "Work out from a take" listens to (DetectPanel): a row naming the chosen take, and a sheet
@@ -77,7 +78,7 @@ function TakeSheet({ open, onClose, takes, value, onPick }: { open: boolean; onC
   const contentWidth = useContentMax(COLUMN.list);
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={open} presentationStyle="pageSheet" animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={open} onClose={onClose}>
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
@@ -109,6 +110,6 @@ function TakeSheet({ open, onClose, takes, value, onPick }: { open: boolean; onC
           ))}
         </View>
       </ScrollView>
-    </Modal>
+    </SheetModal>
   );
 }

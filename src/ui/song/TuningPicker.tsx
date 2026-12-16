@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { STRING_COUNT, TUNING_PRESETS, noteName, nudgeString, presetOf, sameTuning, tuningName, tuningNotes, tuningOf, type Tuning } from '../../core/tuning';
 import { Icon, tap } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, useColors, weight } from '../theme';
+import { SheetModal } from '../SheetModal';
 
 /**
  * The song's guitar tuning, as a field that shows it and opens a sheet of the usual tunings with the
@@ -42,7 +43,7 @@ function TuningSheet({ open, onClose, value, onChange }: { open: boolean; onClos
   const tuning = tuningOf(value);
   const picked = presetOf(tuning);
   return (
-    <Modal visible={open} presentationStyle="pageSheet" animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={open} onClose={onClose}>
       <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <View style={{ flex: 1 }}>
@@ -84,7 +85,7 @@ function TuningSheet({ open, onClose, value, onChange }: { open: boolean; onClos
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>Lowest string first. Each tap moves a string a half step.</Text>
         </View>
       </ScrollView>
-    </Modal>
+    </SheetModal>
   );
 }
 
