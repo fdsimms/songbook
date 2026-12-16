@@ -265,6 +265,13 @@ describe('parseSettings', () => {
     expect(parseSettings(JSON.stringify({ snapToGrid: 'no' })).snapToGrid).toBe(true);
   });
 
+  it('reads the height of the track rows, and falls back to normal', () => {
+    expect(parseSettings(JSON.stringify({})).trackHeight).toBe('normal');
+    expect(parseSettings(JSON.stringify({ trackHeight: 'compact' })).trackHeight).toBe('compact');
+    expect(parseSettings(JSON.stringify({ trackHeight: 'tall' })).trackHeight).toBe('tall');
+    expect(parseSettings(JSON.stringify({ trackHeight: 'huge' })).trackHeight).toBe('normal');
+  });
+
   it('has no track width chosen until one is', () => {
     expect(parseSettings(JSON.stringify({})).trackWidth).toBeNull();
     expect(parseSettings(JSON.stringify({ trackWidth: 'narrow' })).trackWidth).toBe('narrow');

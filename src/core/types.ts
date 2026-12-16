@@ -17,6 +17,7 @@ import type { SongColorKey } from './songColor';
 import type { RecentControl } from './effectSearch';
 
 import type { ChordView } from './chords';
+import type { TrackHeight } from './trackHeight';
 import type { MixFormat, MixLoudness, StemSound } from './mixdown';
 import type { AlbumMastering } from './albumMaster';
 import type { SynthVoice } from './synth';
@@ -818,6 +819,8 @@ export interface Settings {
   snapToGrid: boolean;
   /** Layers' track controls: narrow (the name, mute and solo) gives the timeline more room. null until chosen, then the window's default applies (`narrowTracks`, src/core/layout.ts). */
   trackWidth: 'narrow' | 'wide' | null;
+  /** How tall the rows on Layers are: pinched up and down on the timeline (src/core/trackHeight.ts). */
+  trackHeight: TrackHeight;
   /** In a roomy window (an iPad, a Mac window), the lyrics shown in a sidebar beside Takes and Tracks (src/core/layout.ts). */
   deskLyrics: boolean;
   /** In a roomy window, the inspector shown at the right of Tracks and Takes, holding the selected track's, clip's or section's panel, or the open take's details. */
