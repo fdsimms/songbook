@@ -186,11 +186,7 @@ export function PlayKeys({
     <>
       {keysHeard() ? null : <Body soft style={{ fontSize: size.small }}>Keys can't be heard on this device.</Body>}
       {rec.recording ? <Body style={{ fontSize: size.small, color: c.record }}>Recording. What you play is added to the track's notes when you stop.</Body> : null}
-      {rec.recording ? null : rec.keepable > 0 ? (
-        <Body soft style={{ fontSize: size.small }}>{rec.keepable === 1 ? 'Keep adds the note you just played.' : `Keep adds the ${rec.keepable} notes you just played.`}</Body>
-      ) : rec.told ? (
-        <Body soft style={{ fontSize: size.small }}>{rec.told}</Body>
-      ) : null}
+      {rec.recording || rec.keepable > 0 || !rec.told ? null : <Body soft style={{ fontSize: size.small }}>{rec.told}</Body>}
     </>
   );
   // Over the keys: the MIDI keyboard playing them, and how the letters play them where there's room.
