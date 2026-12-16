@@ -10,7 +10,7 @@ import type { Song, Track, TrackEffects } from '../../core/types';
 import { useInstalledPlugins } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Icon, Label, tap } from '../kit';
+import { Body, Button, Icon, tap } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { InEffectList, SubLabel } from './EffectParts';
 import { TrackEffect } from './Effects';
@@ -21,7 +21,7 @@ import { SoundRow } from './SoundRow';
 type Edit = (changes: { effects?: TrackEffects; effectOrder?: string[] | undefined }) => void;
 
 /**
- * A track's effects in its panel's Everything view, read like a channel strip: its Sound, then the
+ * A track's effects in its panel's Effects section, read like a channel strip: its Sound, then the
  * plugins and effects in the order they play, numbered, each one line saying what it's set to until
  * it's opened (one at a time, with `open`), and dragged by its handle to play earlier or later. Add an effect lists
  * the rest, plugins included. Which rows there are and what they say is src/core/trackPanel.ts.
@@ -106,11 +106,8 @@ export function EffectStrip({
 
   return (
     <View style={{ gap: space.md }}>
-      <View style={{ gap: 2 }}>
-        <Label>Effects</Label>
-        <Body soft>In the order they play. Each one hears what the one above it made.</Body>
-      </View>
-      {hasSoundRow(track) ? <SoundRow song={song} track={track} storage={storage} change={change} view="everything" /> : null}
+      <Body soft>In the order they play. Each one hears what the one above it made.</Body>
+      {hasSoundRow(track) ? <SoundRow song={song} track={track} storage={storage} change={change} /> : null}
 
       {steps.length > 0 ? (
       <View style={{ marginBottom: -space.md }}>

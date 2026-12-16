@@ -428,7 +428,7 @@ export function LayersPane({
   function openFromMixer(target: MixerOpen) {
     if (target.kind === 'trackEffects') {
       setSelection({ kind: 'track', id: target.id });
-      void updateSettings({ trackPanel: 'everything' });
+      void updateSettings({ trackPanel: 'effects' });
     } else if (target.kind === 'track') setSelection(pickTrack(selection, target.id));
     else if (target.kind === 'effect') setSelection(selection?.kind === 'effect' && selection.track === target.track && selection.effect === target.effect ? null : target);
     else setSelection(selection?.kind === target.kind ? null : target);
@@ -654,8 +654,8 @@ export function LayersPane({
               onPoint={setPoint}
               playback={playback}
               onHear={(take) => void transport.playTake(take)}
-              view={settings.trackPanel}
-              onView={(trackPanel) => void updateSettings({ trackPanel })}
+              section={settings.trackPanel}
+              onSection={(trackPanel) => void updateSettings({ trackPanel })}
               scopeSwitch={scopeSwitch}
             />
             </View>
@@ -914,7 +914,7 @@ export function LayersPane({
                   onSelect={() => setSelection(pickTrack(selection, track.id))}
                   onEffects={() => {
                     setSelection({ kind: 'track', id: track.id });
-                    void updateSettings({ trackPanel: 'everything' });
+                    void updateSettings({ trackPanel: 'effects' });
                   }}
                   onArm={() => setArmed(armed === track.id ? 'new' : track.id)}
                   onMute={() => change((s) => editTrack(s, track.id, { muted: !track.muted }, new Date()))}

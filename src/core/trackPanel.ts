@@ -1,4 +1,4 @@
-import { HISS_LABELS } from './clean';
+import { HISS_LABELS, cleanOf } from './clean';
 import { EFFECT_STEPS, effectOrderOf, pluginStep, type EffectStep } from './effectOrder';
 import {
   DISTORTION_LABEL,
@@ -18,20 +18,22 @@ import { bandName, boostLabel, heardBands } from './eq';
 import { LINE_NAME, lineIsOn, lineKindsOf } from './lines';
 import { DOUBLER_PLACE_LABEL, TREMOLO_SHAPE_LABEL, chorusSpeedLabel, phaserSpeedLabel, tremoloSpeedLabel } from './modulation';
 import { pluginsOf } from './plugins';
-import { AMOUNT_LABELS, SPEED_LABELS, STRENGTH_LABELS, scaleName } from './tune';
-import type { EffectLineKind, Track, TrackClean, TrackEffects, TrackPanelView, TrackTune } from './types';
+import { AMOUNT_LABELS, SPEED_LABELS, STRENGTH_LABELS, scaleName, tuneOf } from './tune';
+import { duckOf } from './duck';
+import { groupOf } from './groups';
+import type { EffectLineKind, Song, Track, TrackClean, TrackEffects, TrackPanelSection, TrackTune } from './types';
 import { widthName } from './width';
 
 /**
- * What a track's panel on Layers shows in each view. Simple has the few controls most tracks need.
- * Everything reads like a channel strip, top to bottom: volume and left and right, the sends and where
- * the track plays through, what fixes the recording before the effects, then the effects in the order
- * they play (`stripSteps`), each one line that says what it's set to (`effectSummary`) until it's
- * opened, and Add an effect for the rest (`addableEffects`).
+ * What a track's panel on Layers shows. Volume, left and right and the two sends are always there, so
+ * they stay in reach while anything below is open. Under them four sections fold shut, one open at a
+ * time (`Settings.trackPanel` keeps which): Routing, Fix the recording, Effects and Change over the
+ * song. Each says what's switched on in it while it's shut (`routingSummary`, `fixSummary`,
+ * `effectsSummary`, `overTheSongSummary`). The effects are listed in the order they play
+ * (`stripSteps`), each one line that says what it's set to (`effectSummary`) until it's opened, and
+ * Add an effect has the rest (`addableEffects`).
  */
-export const TRACK_PANEL_VIEWS: readonly TrackPanelView[] = ['simple', 'everything'];
-
-export const TRACK_PANEL_VIEW_NAME: Record<TrackPanelView, string> = { simple: 'Simple', everything: 'Everything' };
+export const TRACK_PANEL_SECTIONS: readonly TrackPanelSection[] = ['routing', 'fix', 'effects', 'lines'];
 
 type EffectKey = keyof TrackEffects;
 
@@ -59,9 +61,6 @@ export const CLEAN_ABOUT = 'Takes out hiss and hum.';
 export const ADD_EFFECTS: readonly EffectKey[] = ['eq', 'compression', 'reverb', 'echo', 'deEsser', 'gate', 'saturation', 'distortion', 'chorus', 'doubler', 'tremolo', 'phaser', 'filter', 'width'];
 
 type Paneled = Pick<Track, 'effects' | 'plugins' | 'effectOrder'>;
-
-const namesOn = (track: Pick<Track, 'effects'>, keys: readonly EffectKey[]) => keys.filter((k) => effectsOf(track)[k].on).map((k) => EFFECT_NAME[k]);
-const pluginsOn = (track: Pick<Track, 'plugins'>) => pluginsOf(track).filter((p) => p.on).map((p) => p.name);
 
 /** A list as a sentence would have it: "Gate", "Gate and Filter", "Gate, Filter and Width". */
 export function listed(names: readonly string[]): string {
@@ -190,24 +189,31 @@ export function overTheSongSummary(track: Track): string {
 /** The effects the Sound row sets (src/core/sounds.ts): a built-in sound turns each on as it has it, and off where it doesn't use it. */
 export const SOUND_ROW_EFFECTS: readonly EffectKey[] = ['eq', 'compression', 'saturation', 'distortion', 'reverb'];
 
-/** Whether Simple offers starting sounds: on a track of recordings, not a group, Drums, a note track or a reference. */
+/** Whether the Effects section offers starting sounds: on a track of recordings, not a group, Drums, a note track or a reference. */
 export function hasSoundRow(track: Pick<Track, 'isGroup' | 'drums' | 'notes' | 'reference'>): boolean {
   return !track.isGroup && !track.drums && !track.notes && !track.reference;
 }
 
-/**
- * What Simple leaves out that is changing the track's sound right now, so it can say so: every effect
- * its own rows don't set (the Sound row sets `SOUND_ROW_EFFECTS`), pitch correction, plugins, lines,
- * ducking, and an echo send. Empty when Simple shows everything that's on.
- */
-export function onOutsideSimple(track: Track): string[] {
-  const out: string[] = [];
-  if (track.tune?.on) out.push('Pitch correction');
-  const shown: readonly EffectKey[] = hasSoundRow(track) ? SOUND_ROW_EFFECTS : [];
-  out.push(...namesOn(track, ADD_EFFECTS.filter((k) => !shown.includes(k))));
-  out.push(...pluginsOn(track));
-  if (!track.reference && (track.songEchoSend ?? 0) > 0) out.push(LINE_NAME.echoSend);
-  if (track.duck?.on) out.push('Turn down under another track');
-  if (lineKindsOf(track).some((k) => lineIsOn(track, k))) out.push('Changes over the song');
-  return out;
+/** What the Routing section says while it's shut: the group the track plays through, and whether it turns down under another track. One fact a line. */
+export function routingSummary(song: Pick<Song, 'tracks'>, track: Track): string {
+  const group = groupOf(song.tracks, track);
+  const duck = duckOf(track, song.tracks);
+  const under = duck ? song.tracks.find((t) => t.id === duck.under) : undefined;
+  const lines = [group ? `Plays through ${group.name}` : 'Plays straight into the mix'];
+  if (under) lines.push(`Turns down under ${under.name}`);
+  return lines.join('\n');
+}
+
+/** What Fix the recording says while it's shut: Clean up and Pitch correction, whichever are on. */
+export function fixSummary(track: Pick<Track, 'clean' | 'tune'>, songKey: string): string {
+  const clean = cleanOf(track, null);
+  const tune = tuneOf(track, songKey);
+  const lines = [...(clean.on ? [`Clean up: ${cleanSummary(clean)}`] : []), ...(tune.on ? [`Pitch correction: ${tuneSummary(tune)}`] : [])];
+  return lines.length > 0 ? lines.join('\n') : 'Nothing switched on';
+}
+
+/** What the Effects section says while it's shut: the effects and plugins that are on, in the order they play. */
+export function effectsSummary(track: Paneled): string {
+  const names = stripSteps(track, new Set()).filter((s) => s.on).map((s) => s.name);
+  return names.length > 0 ? listed(names) : 'Nothing switched on';
 }

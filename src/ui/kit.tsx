@@ -247,7 +247,7 @@ function StepperButton({ button: b, first, compact, tight, disabled }: { button:
 }
 
 /** The top of a panel (a clip's, a track's): what kind of thing it is, its name, and a close button. */
-export function PanelHeader({ kind, title, onClose, closeLabel = 'Close', mark }: { kind: string; title?: string; onClose: () => void; closeLabel?: string; /** Beside the kind: `useTermHelp`'s button, for a kind that has an explanation. */ mark?: React.ReactNode }) {
+export function PanelHeader({ kind, title, onRename, onClose, closeLabel = 'Close', mark, menu }: { kind: string; title?: string; /** Makes the title a field, so tapping it renames what the panel is about. */ onRename?: (name: string) => void; onClose: () => void; closeLabel?: string; /** Beside the kind: `useTermHelp`'s button, for a kind that has an explanation. */ mark?: React.ReactNode; /** A button before Close, such as a `MoreMenu` of the panel's actions. */ menu?: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -260,12 +260,18 @@ export function PanelHeader({ kind, title, onClose, closeLabel = 'Close', mark }
         ) : (
           <Label>{kind}</Label>
         )}
-        {title ? (
+        {title !== undefined && onRename ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
+            <TextInput accessibilityLabel="Name" value={title} onChangeText={onRename} placeholderTextColor={c.inkFaint} style={{ flex: 1, padding: 0, color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }} />
+            <Icon name="pencil" size={14} color={c.inkFaint} fallback="✎" />
+          </View>
+        ) : title ? (
           <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>
             {title}
           </Text>
         ) : null}
       </View>
+      {menu}
       <IconButton icon="xmark.circle.fill" label={closeLabel} color={c.inkFaint} diameter={36} onPress={onClose} fallback="×" />
     </View>
   );

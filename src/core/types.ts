@@ -749,8 +749,8 @@ export interface Settings {
   performSize: number;
   /** Light or dark, the fonts and the text size (src/core/appearance.ts). */
   appearance: AppearanceSettings;
-  /** How much of a track's panel on Layers is shown, as it was last left (src/core/trackPanel.ts). */
-  trackPanel: TrackPanelView;
+  /** Which section of a track's panel on Layers is open, as it was last left; null when all are shut (src/core/trackPanel.ts). */
+  trackPanel: TrackPanelSection | null;
   /** What the Tracks tab shows, as it was last left: the timeline, or the mixer (src/core/mixer.ts). */
   tracksView: 'timeline' | 'mixer';
   /** Where the handle of a panel on Tracks (a track's, a clip's) left it, under the timeline and beside it (src/core/layout.ts `sheetPlacement`). */
@@ -771,7 +771,7 @@ export interface Settings {
   panels: Record<string, { x: number; y: number; width: number; height: number }>;
 }
 
-/** A track's panel: the few controls most tracks need, or all of them. */
-export type TrackPanelView = 'simple' | 'everything';
+/** The sections of a track's panel that fold shut, below the controls that are always shown. */
+export type TrackPanelSection = 'routing' | 'fix' | 'effects' | 'lines';
 
 export type SongSort = 'edited' | 'title' | 'status';

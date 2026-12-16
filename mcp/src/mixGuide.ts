@@ -40,10 +40,11 @@ export interface GuideControl {
 }
 
 const TRACK = "On the Tracks tab, tap the track's name to open its panel";
-const EVERYTHING = `${TRACK}, then pick Everything at the top of the panel`;
+/** A section of the panel that folds shut, under the controls that are always shown. */
+const SECTION = (name: string) => `${TRACK}, then open ${name}`;
 /** An effect's row: listed under Effects while it's on, and under Add an effect while it's off. */
-const EFFECT = `${EVERYTHING}, under Effects: tap its row, or pick it under Add an effect if it's off`;
-const ROUTING = `${EVERYTHING}, under Sends and routing`;
+const EFFECT = `${SECTION('Effects')}: tap its row, or pick it under Add an effect if it's off`;
+const ROUTING = SECTION('Routing');
 const MIX_ROW = (name: string) => `On the Tracks tab, switch to Mixer (on a phone, the sliders button in the toolbar) and tap ${name}`;
 
 const S = (text: string, file: string) => ({ text, file });
@@ -52,14 +53,14 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'volume',
     name: 'Volume',
-    where: `${TRACK} (in Simple and Everything), or drag the fader at the right of the track's row (shown while the track controls are Wide). Double-tap the fader for 0 dB.`,
+    where: `${TRACK} (at the top of the panel), or drag the fader at the right of the track's row (shown while the track controls are Wide). Double-tap the fader for 0 dB.`,
     does: 'How loud the track is in the mix, from Silent up to +12 dB; 0 dB is as recorded. Getting the volumes right does more than any effect.',
     shown: [S('Volume', 'ui/song/OverTheSong.tsx')],
   },
   {
     id: 'pan',
     name: 'Left and right',
-    where: `${TRACK} (in Simple and Everything), or the short slider under the track's M and S buttons. Double-tap it to center.`,
+    where: `${TRACK} (at the top of the panel), or the short slider under the track's M and S buttons. Double-tap it to center.`,
     does: 'Where the track sits between the left and right speakers. Moving parts away from the center makes room for what stays there.',
     shown: [S('Left and right', 'ui/song/OverTheSong.tsx')],
   },
@@ -80,7 +81,7 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'lowCut',
     name: 'Cut low rumble',
-    where: `${EVERYTHING}: the switch in the EQ.`,
+    where: `${SECTION('Effects')}: the switch in the EQ.`,
     does: 'Takes out rumble and handling noise below about 80 Hz. Worth having on for nearly every track except bass and kick drum.',
     shown: [S('Cut low rumble', 'ui/song/EqPanel.tsx')],
   },
@@ -193,14 +194,14 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'songEcho',
     name: 'Song echo',
-    where: `${MIX_ROW('Song echo')}. Each track's share is set there, or with Song echo send in the track's panel under Everything. The Song echo switch at the top of its panel turns it off and back on without losing its settings or any track's share.`,
+    where: `${MIX_ROW('Song echo')}. Each track's share is set there, or with Song echo send in the track's panel. The Song echo switch at the top of its panel turns it off and back on without losing its settings or any track's share.`,
     does: 'One echo every track can send to, in time with the song. Its Volume turns all of it down at once, up to 0 dB.',
     shown: [S('Song echo', 'ui/song/Mixer.tsx'), S('Volume', 'ui/song/ReturnVolume.tsx'), S('Song echo send', 'core/lines.ts')],
   },
   {
     id: 'lines',
     name: 'Change over the song',
-    where: `${EVERYTHING}, near the bottom. Pick what changes (Volume, Left and right, a send or an effect's amount), turn on its switch, then tap the track's lane on the timeline to add points.`,
+    where: `${SECTION('Change over the song')}. Pick what changes (Volume, Left and right, a send or an effect's amount), turn on its switch, then tap the track's lane on the timeline to add points.`,
     does: 'Lets a setting change through the song: the vocal up a little in the chorus, more reverb on the last line, a filter opening into a section.',
     shown: [S('Change over the song', 'ui/song/TrackPanel.tsx')],
   },
@@ -242,7 +243,7 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'order',
     name: 'Order of effects',
-    where: `${EVERYTHING}, under Effects, which lists them in the order they play. Drag one by its handle to move it earlier or later.`,
+    where: `${SECTION('Effects')}, which lists them in the order they play. Drag one by its handle to move it earlier or later.`,
     does: "The order the effects play in: each hears what the one above it made, so moving one changes what the next one reacts to. A Compression after the EQ reacts to the EQ'd sound, so a boost makes it work harder at that pitch; before the EQ, it evens the level first and the EQ shapes the result. A Gate belongs before Compression, since Compression would lift the noise it is meant to remove. Saturation before Reverb sends a warm sound into the room; after it, the reverb tail is warmed too. Reverb before Echo repeats the reverb tail; Echo before Reverb puts the repeats in the room. Only the track's own effects are in this list. The track's Volume, Left and right, and its sends to the Song reverb and Song echo come after all of them: a send carries the finished sound, and Volume does not change how hard Compression works.",
     values: `Plugins first, then ${EFFECT_STEPS.map((e) => STEP_LABEL[e]).join(', ')}. The effects that are on are numbered in the list, and moving one passes it by the one next to it.`,
     shown: [S('In the order they play. Each one hears what the one above it made.', 'ui/song/EffectStrip.tsx')],
@@ -250,7 +251,7 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'plugins',
     name: 'Plugins',
-    where: `${EVERYTHING}: Add an effect, under Effects, lists the installed plugins after the effects. An added plugin has its own row in the list.`,
+    where: `${SECTION('Effects')}: Add an effect lists the installed plugins after the effects. An added plugin has its own row in the list.`,
     does: 'Effects from other apps installed on the device, such as an amp or a different reverb.',
     shown: [S('Add an effect', 'ui/song/EffectStrip.tsx'), S('Plugins', 'ui/song/EffectStrip.tsx')],
   },
@@ -299,14 +300,14 @@ const RAW_CONTROLS: readonly GuideControl[] = [
   {
     id: 'cleanUp',
     name: 'Clean up',
-    where: `${TRACK} (in Simple, or under Before the effects in Everything).`,
+    where: `${SECTION('Fix the recording')}.`,
     does: 'Takes hiss and hum out of a recording. Hear it plays Before and After.',
     shown: [S('Clean up', 'ui/song/CleanUp.tsx')],
   },
   {
     id: 'pitchCorrection',
     name: 'Pitch correction',
-    where: `${EVERYTHING}, under Before the effects.`,
+    where: `${SECTION('Fix the recording')}.`,
     does: 'Pulls sung notes toward the notes of a key. Natural or Light keeps it unnoticed; Robot is the obvious effect.',
     shown: [S('Pitch correction', 'ui/song/PitchCorrection.tsx')],
   },
