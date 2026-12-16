@@ -26,7 +26,7 @@ import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } fr
 import { skippedMessage, splitPicked } from '../../core/pickedAudio';
 import { canPickAudioFiles, importToInbox, pickAudioFiles } from '../../state/pickAudio';
 import { LATEST_RADIUS, LatestSongCard } from '../LatestSongCard';
-import { ActivityBar } from '../ActivityBar';
+import { ActivityToast } from '../ActivityBar';
 import { NowPlayingBar } from '../NowPlayingBar';
 import { runningJobs, unreadCount } from '../../core/jobs';
 import { useJobs } from '../../state/jobs';
@@ -116,6 +116,7 @@ export function Songs() {
   const carried = !!now?.carried;
   const jobs = useJobs();
   const working = runningJobs(jobs).length > 0;
+  const [barHeight, setBarHeight] = useState(0);
   // An iPad or a Mac window: the sections are in the sidebar, the two ways to start are in a toolbar at the top,
   // and the songs are a table with a column for each fact, under the newest song's card.
   const roomy = useRoomy();
@@ -330,7 +331,7 @@ export function Songs() {
               }}
               CellRendererComponent={SongCell}
               // Roomy, the two ways to start are in the toolbar, so only the bars playing and working sit below the list.
-              contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: (roomy ? space.xl : 120) + (carried ? 72 : 0) + (working ? 72 : 0) + insets.bottom, gap: roomy ? 0 : space.sm, maxWidth: listWidth, width: '100%', alignSelf: 'center' }}
+              contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: (roomy ? space.xl : 120) + (carried ? 72 : 0) + insets.bottom, gap: roomy ? 0 : space.sm, maxWidth: listWidth, width: '100%', alignSelf: 'center' }}
               ListHeaderComponent={
                 <View style={{ gap: space.md, paddingTop: space.xs, paddingBottom: roomy ? 0 : space.sm }}>
                   <SearchField inputRef={searchField} value={query} onChangeText={setQuery} placeholder="Search songs, scraps and settings" label="Search" />
@@ -422,6 +423,7 @@ export function Songs() {
         </View>
       ) : (
       <View
+        onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
         style={{
           position: 'absolute',
           left: 0,
@@ -434,10 +436,9 @@ export function Songs() {
           gap: space.md,
         }}
       >
-        {working || carried ? (
+        {carried ? (
           <View style={{ maxWidth: barWidth, width: '100%', alignSelf: 'center', gap: space.sm }}>
-            {working ? <ActivityBar /> : null}
-            {carried ? <NowPlayingBar /> : null}
+            <NowPlayingBar />
           </View>
         ) : null}
         {roomy ? null : (
@@ -449,6 +450,7 @@ export function Songs() {
         )}
       </View>
       )}
+      {working ? <ActivityToast bottom={barHeight + space.md} /> : null}
     </View>
   );
 }
