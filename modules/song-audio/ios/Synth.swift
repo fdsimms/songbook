@@ -360,6 +360,11 @@ final class LiveKeys {
     engine.connect(unit, to: destination, format: nil)
   }
 
+  /// Attaches the synth, if one is open and was taken off its engine, to the engine that replaced it.
+  func move(to engine: AVAudioEngine) {
+    if let unit = unit, unit.engine == nil { engine.attach(unit) }
+  }
+
   /// Takes the synth off whatever it was wired to, before `load` takes the chains away.
   func unplug(engine: AVAudioEngine) {
     guard let unit = unit else { return }

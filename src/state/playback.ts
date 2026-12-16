@@ -2,6 +2,7 @@ import { SongAudio, type NativeClip, type NativeMix } from '../../modules/song-a
 import { louderRecording } from './boost';
 import { boostable, recordedInputs, type RecordedInput } from '../core/recordingInput';
 import type { Levels } from '../core/duck';
+import { retryOnNewEngine } from '../core/engineRetry';
 import { untilNextStep } from '../core/drums';
 import { fadeInAt, loopClicks, loopEntry, loopLength, loopSegments, loopTime, nextPassStart, songSegments, type Segment, withFades } from '../core/loop';
 import { comparedSound, type Comparing } from '../core/reference';
@@ -26,6 +27,17 @@ import type { Storage } from './storage';
  */
 
 type Engine = NonNullable<typeof SongAudio>;
+
+/** Runs `start`, which loads and plays, once more on a new engine if the engine wouldn't start. */
+function startingFresh<T>(engine: Engine, owner: object, start: () => Promise<T>): Promise<T> {
+  return retryOnNewEngine(start, {
+    stillWanted: () => ownsEngine(owner),
+    rebuild: async () => {
+      engineLoaded(null);
+      await engine.rebuildEngine();
+    },
+  });
+}
 
 /**
  * Saves a finished recording as a scrap in the rummage bin. For a recording no screen claims (one
@@ -124,7 +136,7 @@ export async function loadClips(
   if (!st || (!s && clips.some((c) => !c.path))) return;
   const native = nativeClips(s, st, clips);
   const key = loadKey(native, mix);
-  if (engineHolds(key)) {
+  if (engineHolds(key) && !engine.loadIsStale()) {
     await engine.setClipGains(native);
     await engine.setMix(mix, songReverb, wholeMix);
     return;
@@ -158,8 +170,12 @@ export async function setSpeedFor(engine: Engine, practice: Practice, mono: bool
  * `countInBars` of the click play first (recording the keys, src/ui/song/PlayKeys.tsx); Play has none.
  */
 export async function startSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number, loop: Section | null, resume = false, countInBars = 0): Promise<number> {
+  await takeEngineClean(engine, owner, setup.storage);
+  return startingFresh(engine, owner, () => loadAndPlaySong(engine, setup, from, loop, resume, countInBars));
+}
+
+async function loadAndPlaySong(engine: Engine, setup: PlaybackSetup, from: number, loop: Section | null, resume: boolean, countInBars: number): Promise<number> {
   const { song: s, storage, settings: set } = setup;
-  await takeEngineClean(engine, owner, storage);
   const schedule = scheduleOf(s);
   // Read now, so a Play straight after turning one track down under another isn't without its dips.
   const sound = soundOf(s, await duckLevels(s, storage), storage, setup.comparing);
@@ -191,11 +207,13 @@ export async function startOne(
   segments?: Segment[],
 ): Promise<number> {
   await takeEngineClean(engine, owner, setup.storage);
-  await loadClips(engine, setup.song, setup.storage, oneClip(what), ONE_MIX, NO_SONG_REVERB, NO_WHOLE_MIX);
-  const at = oneStart(what, from);
-  await setSpeedFor(engine, setup.practice, false, 'take');
-  await engine.play(at, [], segments ?? [{ clip: 0, at: 0, offset: 0, length: what.duration }]);
-  return at;
+  return startingFresh(engine, owner, async () => {
+    await loadClips(engine, setup.song, setup.storage, oneClip(what), ONE_MIX, NO_SONG_REVERB, NO_WHOLE_MIX);
+    const at = oneStart(what, from);
+    await setSpeedFor(engine, setup.practice, false, 'take');
+    await engine.play(at, [], segments ?? [{ clip: 0, at: 0, offset: 0, length: what.duration }]);
+    return at;
+  });
 }
 
 /** One recording as the engine loads it to play on its own (`startOne`). */
