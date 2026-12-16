@@ -8,7 +8,8 @@ import {
   DEFAULT_SNAP,
   entryBars,
   entryKey,
-  entryRefusal,
+  DEFAULT_ENTRY_BPM,
+  entrySong,
   gridRows,
   HIGHEST_BOTTOM,
   LOWEST_BOTTOM,
@@ -103,7 +104,9 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   const track = song.tracks.find((t) => t.id === trackId)!;
   const notes = notesOf(track);
   const key = entryKey(song.key);
-  const refusal = entryRefusal(song);
+  // A song with no tempo still gets a grid, at a default one (notes are stored in seconds, so the song is untouched).
+  const defaulted = !song.bpm;
+  const gridSong = entrySong(song);
   const voice = voiceOf(track);
   const roomy = isRoomy(win.width, win.height);
   const [view, setView] = useState<'grid' | 'roll' | 'play'>(roomy ? 'roll' : 'grid');
@@ -114,7 +117,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   const [selected, setSelected] = useState<string | null>(null);
   const [bar, setBar] = useState(0);
   const scrolled = useRef(0);
-  const bars = entryBars(song, notes, songLength(song));
+  const bars = entryBars(gridSong, notes, songLength(song));
   const shownBar = Math.min(bar, Math.max(0, bars - 1));
   const name = (pitch: number) => noteName(pitch, key.tonic, key.scale);
   const pick = notes.find((n) => n.id === selected) ?? null;
@@ -132,14 +135,14 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
 
   const onCell = (pitch: number, step: number) => {
     const at = { bar: shownBar, step, pitch };
-    const result = toggleCell(notes, song, at, lengthSteps, new Date());
-    edit((ns) => toggleCell(ns, song, at, lengthSteps, new Date()).notes);
+    const result = toggleCell(notes, gridSong, at, lengthSteps, new Date());
+    edit((ns) => toggleCell(ns, gridSong, at, lengthSteps, new Date()).notes);
     if (result.added) hear(pitch, result.added.velocity);
   };
   const onTap = (x: number, y: number, g: RollGeometry) => {
     const id = newId(new Date());
-    const placed = noteAtTap(song, g, snap, x, y);
-    edit((ns) => addAtTap(ns, song, g, snap, x, y, new Date(), id).notes);
+    const placed = noteAtTap(gridSong, g, snap, x, y);
+    edit((ns) => addAtTap(ns, gridSong, g, snap, x, y, new Date(), id).notes);
     setSelected(id);
     hear(placed.pitch);
   };
@@ -147,7 +150,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
     if (running) return playback.stop();
     // Play from the playhead, to play along from where the song is.
     if (view === 'play') return playback.play();
-    const from = view === 'grid' ? stepTime(song, shownBar, 0) : Math.floor(scrolled.current / Math.max(0.001, barSeconds(song))) * barSeconds(song);
+    const from = view === 'grid' ? stepTime(gridSong, shownBar, 0) : Math.floor(scrolled.current / Math.max(0.001, barSeconds(gridSong))) * barSeconds(gridSong);
     playback.play(from);
   };
 
@@ -184,19 +187,19 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
       ) : (
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xl, width: '100%', maxWidth: view === 'grid' ? MAX_GRID_WIDTH : undefined, alignSelf: 'center' }}>
         {switcher}
-        {refusal ? (
+        {defaulted ? (
           <>
-            <Body soft>{refusal}</Body>
+            <Body soft>This song has no tempo yet, so notes are entered at {DEFAULT_ENTRY_BPM} BPM. Set the song's tempo in Song details.</Body>
             <OpenSongDetails />
           </>
-        ) : (
+        ) : null}
           <>
             {view === 'grid' ? (
               <>
                 {bars > 1 ? (
                   <Chips options={Array.from({ length: bars }, (_, i) => ({ value: i, title: `Bar ${i + 1}` }))} value={shownBar} onPick={setBar} label={(t) => `Show ${t}`} />
                 ) : null}
-                <NoteStepGrid song={song} notes={notes} rows={gridRows(key, bottom, notes)} entryKey={key} bar={shownBar} position={position} onCell={onCell} onRow={(p) => hear(p)} />
+                <NoteStepGrid song={gridSong} notes={notes} rows={gridRows(key, bottom, notes)} entryKey={key} bar={shownBar} position={position} onCell={onCell} onRow={(p) => hear(p)} />
               </>
             ) : (
               <>
@@ -204,11 +207,11 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
                   <View style={{ width: 150 }}>
                     <Segmented options={[{ value: 'draw', label: 'Draw' }, { value: 'select', label: 'Select' }]} value={mode} onChange={setMode} />
                   </View>
-                  <Button title="Move notes onto the grid" small disabled={snap === 0 || notes.length === 0} onPress={() => edit((ns) => quantizeNotes(ns, { bpm: song.bpm ?? 0, gridBeats: snap, swing: 0, strength: 1 }))} />
+                  <Button title="Move notes onto the grid" small disabled={snap === 0 || notes.length === 0} onPress={() => edit((ns) => quantizeNotes(ns, { bpm: gridSong.bpm ?? DEFAULT_ENTRY_BPM, gridBeats: snap, swing: 0, strength: 1 }))} />
                 </View>
                 <Chips options={ROLL_SNAPS.map((s) => ({ value: s.beats, title: s.title }))} value={snap} onPick={setSnap} label={(t) => (t === 'Off' ? 'Snap off' : `Snap to ${t}`)} />
                 <NotePianoRoll
-                  song={song}
+                  song={gridSong}
                   notes={notes}
                   bottom={bottom}
                   rowH={Math.round(ROLL_ROW_H * wide)}
@@ -262,12 +265,11 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
               </Body>
             )}
           </>
-        )}
       </ScrollView>
       )}
 
       <View style={{ paddingTop: space.md, paddingBottom: insets.bottom + space.md, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border, alignItems: 'center' }}>
-        <Button title={running ? 'Stop' : 'Play'} icon={running ? 'stop.fill' : 'play.fill'} kind="primary" disabled={!!refusal && view !== 'play'} onPress={play} accessibilityLabel={running ? 'Stop' : view === 'play' ? 'Play from the playhead' : view === 'grid' ? `Play from bar ${shownBar + 1}` : 'Play from the bar at the left'} style={{ minWidth: 140 }} />
+        <Button title={running ? 'Stop' : 'Play'} icon={running ? 'stop.fill' : 'play.fill'} kind="primary" onPress={play} accessibilityLabel={running ? 'Stop' : view === 'play' ? 'Play from the playhead' : view === 'grid' ? `Play from bar ${shownBar + 1}` : 'Play from the bar at the left'} style={{ minWidth: 140 }} />
       </View>
     </View>
   );
