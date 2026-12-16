@@ -141,3 +141,50 @@ export function groupTracks(song: Song, trackIds: readonly string[], name: strin
   const added = touched({ ...song, tracks: [...song.tracks, group] }, now);
   return trackIds.reduce((s, id) => setGroup(s, id, group.id, now), added);
 }
+
+/**
+ * Where a track dragged in Layers ends up when it's let go over row `overId` (a track's id, or null for
+ * the New track row): into that group when the row is a group or one of its tracks, out of its own
+ * group when the row is a track that isn't in one (or New track), and nothing when that wouldn't
+ * change anything. The row decides, never the song's order, so what the drag shows and what the drop
+ * does can't disagree.
+ */
+export type GroupDrop = { kind: 'join'; group: Track } | { kind: 'leave'; from: Track };
+
+export function groupDrop(tracks: readonly Track[], draggedId: string, overId: string | null): GroupDrop | null {
+  const dragged = tracks.find((t) => t.id === draggedId);
+  if (!dragged || !canJoinGroup(dragged) || overId === draggedId) return null;
+  const own = groupOf(tracks, dragged);
+  const over = overId === null ? undefined : tracks.find((t) => t.id === overId);
+  const target = over ? (over.isGroup ? over : groupOf(tracks, over)) : null;
+  if (target) return target.id === own?.id ? null : { kind: 'join', group: target };
+  return own ? { kind: 'leave', from: own } : null;
+}
+
+/** A stretch of the timeline where a group has sound, and which of its tracks have it. */
+export interface GroupSpan {
+  start: number;
+  end: number;
+  /** Ids of the tracks with a clip in the stretch, in the group's order. */
+  members: string[];
+}
+
+/**
+ * Where the tracks in group `groupId` have clips, as one stretch for each run of clips that overlap or
+ * touch: the group's lane in Layers draws a block over each, since it has no clips of its own.
+ */
+export function groupSpans(tracks: readonly Track[], groupId: string): GroupSpan[] {
+  const clips = membersOf(tracks, groupId).flatMap((t) => t.clips.map((c) => ({ start: c.start, end: c.start + c.length, track: t.id })));
+  clips.sort((a, b) => a.start - b.start);
+  const spans: GroupSpan[] = [];
+  for (const c of clips) {
+    const last = spans[spans.length - 1];
+    if (last && c.start <= last.end) {
+      last.end = Math.max(last.end, c.end);
+      if (!last.members.includes(c.track)) last.members.push(c.track);
+    } else spans.push({ start: c.start, end: c.end, members: [c.track] });
+  }
+  const order = membersOf(tracks, groupId).map((t) => t.id);
+  for (const s of spans) s.members.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  return spans;
+}
