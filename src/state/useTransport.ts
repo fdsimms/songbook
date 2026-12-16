@@ -163,8 +163,8 @@ export interface Transport {
   playTake(take: Take, from?: number): Promise<void>;
   /** Plays a recorded scrap from the rummage bin (src/core/scraps.ts). */
   playScrap(scrap: Scrap): Promise<void>;
-  /** Plays the song's tempo on the metronome alone, for practicing, until stopped (or ten minutes). */
-  playClick(): Promise<void>;
+  /** Plays the metronome alone, for practicing, until stopped (or ten minutes): at `bpm` when given (a tempo not yet in the song), else the song's tempo. */
+  playClick(bpm?: number): Promise<void>;
   recordTake(): Promise<void>;
   /** Records a layer from the playhead, or pass after pass over `loop`. */
   recordLayer(trackId: string | null, loop?: Section | null): Promise<void>;
@@ -725,10 +725,10 @@ export function useTransport(args: {
     [playOne],
   );
 
-  const playClick = useCallback(() => begin(async (gone) => {
+  const playClick = useCallback((tempo?: number) => begin(async (gone) => {
     const { song: s, settings: set } = latest.current;
     if (!engine || !s) return setMessage(NO_ENGINE);
-    const bpm = s.bpm;
+    const bpm = tempo ?? s.bpm;
     if (!bpm) return setMessage('Add a tempo to play the click.');
     try {
       await halt();
