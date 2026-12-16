@@ -1262,7 +1262,6 @@ function TrackHeader({
               label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
               on={track.muted}
               onColor={c.danger}
-              onBackground={c.fill}
               onPress={onMute}
               width={25}
             />
@@ -1271,7 +1270,6 @@ function TrackHeader({
               label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
               on={track.solo}
               onColor={c.accent}
-              onBackground={c.accentSoft}
               onPress={onSolo}
               width={25}
             />
@@ -1281,7 +1279,6 @@ function TrackHeader({
                 label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
                 on={armed}
                 onColor={c.record}
-                onBackground={c.recordSoft}
                 disabled={disabled}
                 onPress={onArm}
                 width={25}
@@ -1334,7 +1331,6 @@ function TrackHeader({
             label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
             on={track.muted}
             onColor={c.danger}
-            onBackground={c.fill}
             onPress={onMute}
           />
           <LaneToggle
@@ -1342,7 +1338,6 @@ function TrackHeader({
             label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
             on={track.solo}
             onColor={c.accent}
-            onBackground={c.accentSoft}
             onPress={onSolo}
           />
           {/* Nothing is recorded onto a reference: Share mix leaves it out, and a recording there would go with it. Nor onto
@@ -1353,7 +1348,6 @@ function TrackHeader({
               label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
               on={armed}
               onColor={c.record}
-              onBackground={c.recordSoft}
               disabled={disabled}
               onPress={onArm}
             />
@@ -1397,7 +1391,6 @@ function NewTrackHeader({ armed, disabled, onArm }: { armed: boolean; disabled: 
         label={armed ? 'Recording goes on a new track' : 'Record on a new track'}
         on={armed}
         onColor={c.record}
-        onBackground={c.recordSoft}
         disabled={disabled}
         onPress={onArm}
       />
