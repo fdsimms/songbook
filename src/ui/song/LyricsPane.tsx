@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { InputAccessoryView, Platform, Text, View, type HostInstance } from 'react-native';
 import { alternatesFor, orphanAlternates } from '../../core/alternates';
 import { tuningOf } from '../../core/tuning';
-import { capoOf, chordViews, insertChord, insertSection, letteredSections, lyricsHaveChords, parseLine, showChord, usableView, type ChordView } from '../../core/chords';
+import { capoOf, chordViews, transposeKey, transposeLyrics, insertChord, insertSection, letteredSections, lyricsHaveChords, parseLine, showChord, usableView, type ChordView } from '../../core/chords';
 import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
 import { editSong } from '../../core/song';
@@ -16,6 +16,7 @@ import { useApp } from '../../state/AppState';
 import type { Transport } from '../../state/useTransport';
 import { Body, Chip, Field, NudgeRow, Segmented } from '../kit';
 import { ChordSheet } from './ChordSheet';
+import { KeySwipe } from './KeySwipe';
 import { EditBar } from './EditBar';
 import { Learn } from './Learn';
 import { ChordDiagramCard } from './ChordDiagramCard';
@@ -124,6 +125,8 @@ export function LyricsPane({
   );
   // The line whose other versions are open under it, by its line number.
   const [versionsOf, setVersionsOf] = useState<number | null>(null);
+  // Half steps the Key pill is swiped to right now, shown on the chords until the finger lifts (KeySwipe).
+  const [swiped, setSwiped] = useState(0);
   // The line whose rhyme letter is being corrected, by its line number.
   const [rhymeOf, setRhymeOf] = useState<number | null>(null);
   // The chord whose fingering is open under its line, by line number.
@@ -298,9 +301,12 @@ export function LyricsPane({
             {song.lyrics.trim() && views.length > 1 && hasChords ? (
               <Segmented options={views.map((v) => ({ value: v, label: VIEW_LABEL[v] }))} value={view} onChange={(chordView) => void updateSettings({ chordView })} />
             ) : null}
+            {hasChords && !drafted ? (
+              <KeySwipe song={song} onPreview={setSwiped} onCommit={(by) => change((s) => transposeSong(s, by, new Date()), { now: true })} />
+            ) : null}
             <ChordSheet
               droppable
-              lyrics={song.lyrics}
+              lyrics={swiped ? transposeLyrics(song.lyrics, swiped, transposeKey(song.key, swiped)) : song.lyrics}
               syllables={settings.syllables}
               stresses={settings.stresses}
               scheme={settings.rhymeScheme}
