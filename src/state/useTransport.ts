@@ -33,7 +33,6 @@ import type { Section, Settings, Song, Take } from '../core/types';
 import { duckLevels, useDuckLevels } from './levels';
 import { carryOn, takeBack } from './carried';
 import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
-import { callers, trace } from './stopTrace';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, songSource, updateNowPlaying, type PlaybackControls } from './nowPlaying';
 import { applyMaster } from './matchLoudness';
 import { keepInScraps, loadClips, seekOne, seekSong, setClipGains, setSpeedFor, soundOf as engineSound, startOne, startSong, swapMadeTakes, type OneRecording } from './playback';
@@ -505,7 +504,6 @@ export function useTransport(args: {
   /** Stops the engine and saves a recording in progress. What ends by itself (the end of the song, a punch) stops through here. */
   const halt = useCallback((): Promise<void> => {
     if (!engine) return Promise.resolve();
-    trace(`halt ${playing.current?.kind ?? '-'}${playing.current?.kind === 'song' && playing.current.loop ? ' loop' : ''} < ${callers()}`);
     if (stopOp.current) return stopOp.current;
     const op = (async () => {
       try {
@@ -1038,7 +1036,6 @@ export function useTransport(args: {
       // it: Scraps can be recording over a song screen that's stopped, and that screen's stop() would
       // take the scrap's recording and, with nowhere to put it, drop it.
       if (latest.current.mode === 'stopped') return;
-      trace(`onStopped ${String(e.reason)}`);
       // Read before stopping: it says whether there was a recording to save.
       const recording = latest.current.mode === 'recording';
       // The song or a take moved to a speaker that was picked or plugged in goes on there, from where
@@ -1115,7 +1112,6 @@ export function useTransport(args: {
   useEffect(
     () =>
       onEngineTaken(owner, () => {
-        trace('engine taken by another screen');
         paused.current = null;
         clearNowPlaying(owner);
         void api.current.stop();
