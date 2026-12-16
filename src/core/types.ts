@@ -439,6 +439,8 @@ export interface TrackEffects {
   saturation: { on: boolean; amount: number };
   /** Fewer bits and a lower sample rate, for a grainy, old-sampler sound: `crush` and `rate` 0 to 1, `amount` how much is heard (src/core/bitcrusher.ts). */
   bitcrusher: { on: boolean; crush: number; rate: number; amount: number };
+  /** Turns the start of each note and its tail up or down without a threshold: `attack` and `sustain` -1 to 1 (src/core/transientShaper.ts). */
+  transientShaper: { on: boolean; attack: number; sustain: number };
   /**
    * A synth's low-pass filter: `brightness` 0 (dark, muffled) to 1 (open), `resonance` 0 to 1 (how much it
    * rings at the cutoff), and `sweep` the bars it takes to sweep down from the brightness and back (0 holds still).

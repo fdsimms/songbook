@@ -125,8 +125,8 @@ export function demoSong(now: Date): Song {
         ],
         // Some saturation for warmth (src/core/saturation.ts).
         // Started from the Acoustic guitar sound in its panel's Effects section (src/core/sounds.ts), with a little saturation added.
-        // And a tremolo in eighth notes, in time with the song (src/core/modulation.ts).
-        effects: { ...withSound(DEFAULT_EFFECTS, 'acoustic'), saturation: { on: true, amount: 0.3 }, tremolo: { on: true, amount: 0.35, beats: 0.5, choppy: false } },
+        // And a tremolo in eighth notes, in time with the song (src/core/modulation.ts), and a little more snap on each strum (src/core/transientShaper.ts).
+        effects: { ...withSound(DEFAULT_EFFECTS, 'acoustic'), transientShaper: { on: true, attack: 0.3, sustain: -0.2 }, saturation: { on: true, amount: 0.3 }, tremolo: { on: true, amount: 0.35, beats: 0.5, choppy: false } },
         // Compressed before the amp rather than after it (src/core/effectOrder.ts); the rest follow in their usual places.
         effectOrder: ['compression', 'plugin:p1', 'plugin:p2'],
         // Turned down under the Vocal while it sings (src/core/duck.ts); the web preview has no levels to read, so it draws no dips.
