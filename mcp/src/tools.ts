@@ -15,7 +15,8 @@ import { editScrap } from '../../src/core/scraps';
 import { searchSongs } from '../../src/core/search';
 import { editSong, editTake } from '../../src/core/song';
 import { FASTEST_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../src/core/types';
-import { groupingLabel, groupingOptions, groupsOf, signatureLabel } from '../../src/core/timeSignature';
+import { MAX_BEATS, MIN_BEATS, UNITS, groupingLabel, groupingOptions, groupsOf, signatureLabel } from '../../src/core/timeSignature';
+import { isCover } from '../../src/core/cover';
 import { addWorkItem, setWorkItemFixed } from '../../src/core/workOn';
 
 /**
@@ -230,7 +231,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'update_song_details',
-    description: 'Changes a song\'s title, status, key, tempo, capo or guitar tuning. Only what is passed changes. The lyrics cannot be changed here.',
+    description: "Changes what Song details shows: the title, status, key, tempo, capo, guitar tuning, time signature and how its beats are grouped, whether it's a cover and, for a cover, its artist and original key, and whether it's instrumental. Only what is passed changes. The lyrics cannot be changed here.",
     write: true,
     input: {
       id: { kind: 'id', description: 'The song id from list_songs.' },
@@ -240,6 +241,12 @@ export const TOOLS: Tool[] = [
       bpm: { kind: 'number', description: `Beats per minute, ${SLOWEST_BPM} to ${FASTEST_BPM}. 0 clears it.`, optional: true },
       capo: { kind: 'number', description: 'The fret the capo is on, 0 to 11. 0 is no capo.', optional: true },
       tuning: { kind: 'choice', description: `The guitar tuning, one of ${TUNING_PRESETS.map((p) => p.name).join(', ')}. A tuning set by hand is changed on the phone, in Song details.`, optional: true },
+      timeSignature: { kind: 'choice', description: `Beats in a bar over the note that counts one, e.g. "4/4", "6/8" or "7/8": ${MIN_BEATS} to ${MAX_BEATS} beats over ${UNITS.join(', ')}. The tempo counts that note, and a Drums track's beat is made again for the new bars.`, optional: true },
+      beatGrouping: { kind: 'choice', description: 'How the beats of an odd meter are counted, e.g. "2+2+3" for 7/8. Only for a signature with a choice (5 or more beats, except 6/8, 9/8 and 12/8); get_song gives the one in use.', optional: true },
+      cover: { kind: 'boolean', description: "true for someone else's song (Whose song: Cover), false for one of the owner's.", optional: true },
+      artist: { kind: 'text', description: "A cover's artist. Empty clears it. Only for a cover.", optional: true },
+      originalKey: { kind: 'text', description: 'The key the original recording is in, e.g. "A" or "C#m", where key is the one played. Empty clears it. Only for a cover.', optional: true },
+      instrumental: { kind: 'boolean', description: 'true for a song with no singing.', optional: true },
     },
     async run({ library, now }, args) {
       const changes: Parameters<typeof editSong>[1] = {};
@@ -272,8 +279,38 @@ export const TOOLS: Tool[] = [
         if (!preset) throw new Error(`The tuning has to be one of ${TUNING_PRESETS.map((p) => p.name).join(', ')}.`);
         changes.tuning = preset.tuning;
       }
-      if (Object.keys(changes).length === 0) throw new Error('Nothing to change. Pass at least one of title, status, key, bpm, capo or tuning.');
-      return SCALAR_SONG(await change(library, args.id, (s) => editSong(s, changes, now)));
+      if (args.timeSignature !== undefined) {
+        const m = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(String(args.timeSignature));
+        const beats = m ? Number(m[1]) : NaN;
+        const unit = m ? Number(m[2]) : NaN;
+        if (!(beats >= MIN_BEATS && beats <= MAX_BEATS) || !(UNITS as readonly number[]).includes(unit)) throw new Error(`A time signature is written like "4/4" or "7/8": ${MIN_BEATS} to ${MAX_BEATS} beats over ${UNITS.join(', ')}.`);
+        changes.beatsPerBar = beats;
+        changes.beatUnit = unit;
+      }
+      if (args.cover !== undefined) changes.kind = args.cover ? 'cover' : undefined;
+      if (args.instrumental !== undefined) changes.instrumental = args.instrumental ? true : undefined;
+      if (args.artist !== undefined) changes.artist = String(args.artist).trim();
+      if (args.originalKey !== undefined) {
+        const key = String(args.originalKey).trim();
+        if (key && keyTonic(key) === null) throw new Error(`"${key}" isn't a key. Write it like "A", "C#m" or "Bb".`);
+        changes.originalKey = key;
+      }
+      if (Object.keys(changes).length === 0 && args.beatGrouping === undefined) throw new Error('Nothing to change. Pass at least one of the details this tool lists.');
+      const saved = await change(library, args.id, (s) => {
+        const next = { ...s, ...changes };
+        // Song details only shows these for a cover, so on any other song they'd be kept where nobody sees them.
+        if ((args.artist !== undefined || args.originalKey !== undefined) && !isCover(next)) throw new Error(`"${s.title}" isn't a cover, and Song details only shows an artist and original key for one. Pass cover: true as well if it is.`);
+        if (args.beatGrouping !== undefined) {
+          const options = groupingOptions({ beatsPerBar: next.beatsPerBar, beatUnit: next.beatUnit, grouping: undefined });
+          const want = String(args.beatGrouping).replace(/\s+/g, '');
+          const picked = options.find((o) => groupingLabel(o) === want);
+          if (options.length === 0) throw new Error(`${signatureLabel(next)} has no grouping to choose: its beats are always counted ${groupingLabel(groupsOf({ ...next, grouping: undefined }))}.`);
+          if (!picked) throw new Error(`For ${signatureLabel(next)}, the grouping has to be one of ${options.map(groupingLabel).join(', ')}.`);
+          changes.grouping = picked;
+        }
+        return editSong(s, changes, now);
+      });
+      return { ...SCALAR_SONG(saved), timeSignature: signatureLabel(saved), ...(groupingOptions(saved).length > 0 ? { beatGrouping: groupingLabel(groupsOf(saved)) } : {}), ...(isCover(saved) ? { artist: saved.artist ?? '', originalKey: saved.originalKey ?? '' } : {}), instrumental: !!saved.instrumental };
     },
   },
   {

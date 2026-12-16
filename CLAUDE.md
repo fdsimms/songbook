@@ -238,8 +238,12 @@ with what the phone saved meanwhile.
   not want generated musical or lyrical ideas. `check_song` points at lines by number and kind and
   carries no replacement words.
 - **Every input is declared with a `kind` in `mcp/src/tools.ts`**, and `tests/mcp/tools.test.ts` pins the
-  exact set of `text` inputs (a title, a take's name and note, a to-work-on item, scrap tags, a key).
-  Adding one fails that test on purpose: decide that it is not a way to put an idea into a file.
+  exact set of `text` inputs (a title, a take's name and note, a to-work-on item, scrap tags, a key, a
+  cover's artist and original key, names for sections, tracks, marks, setlists and albums). Adding one
+  fails that test on purpose: decide that it is not a way to put an idea into a file. A value from a
+  fixed list (a tuning preset, a time signature) is a `choice`, which the tool checks, not `text`.
+- **A detail Song details only shows in some cases is refused outside them** (an artist on a song that
+  isn't a cover), so the MCP never stores what the phone hides.
 - **A file iCloud hasn't downloaded reads as an error, never as missing** (`NodeFiles`): `saveSong`
   treats a missing file as a song deleted elsewhere and refuses to write.
 - **A tool offers only what the app can show and undo on the phone.** A section tool moves the marker
