@@ -20,6 +20,7 @@ import { Body, Button, Empty, Icon, Label, Pills, SearchField, tap } from '../ki
 import { SpotlightHits, useSpotlightHits, type Act } from '../Spotlight';
 import { INLINE_LIMIT } from '../../core/spotlight';
 import { useRememberSearch } from '../../state/spotlight';
+import { FilterMenu } from '../FilterMenu';
 import { InboxCard } from '../InboxCard';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { skippedMessage, splitPicked } from '../../core/pickedAudio';
@@ -54,6 +55,13 @@ const KIND_FILTERS: { value: KindFilter; label: string }[] = [
 ];
 
 const SORT_LABEL: Record<SongSort, string> = { edited: 'Sort by last edited', title: 'Sort by title', status: 'Sort by status' };
+
+/** The phone's Stage menu: All reads "All stages" on its button, beside "All songs". */
+const STAGE_MENU = FILTERS.map((o) => (o.value === 'all' ? { ...o, label: 'All stages' } : o));
+
+/** The phone's Sort menu: the button reads the short name, the menu the whole line. */
+const SORT_SHORT: Record<SongSort, string> = { edited: 'Last edited', title: 'Title', status: 'Status' };
+const SORT_MENU = (Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ value: by, label: SORT_SHORT[by], menu: SORT_LABEL[by] }));
 
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
@@ -293,14 +301,11 @@ export function Songs() {
           <BarButton compact title="Record an idea" record onPress={recordIdea} disabled={!storage} />
         </View>
       ) : (
-      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.sm, paddingBottom: space.sm, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-start', gap: space.xs + 2, minHeight: 44 }}>
-        <HeaderMenu
-          label="Sort songs"
-          caption="Sort"
-          icon="arrow.up.arrow.down"
-          fallback="⇅"
-          items={(Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ title: SORT_LABEL[by], disabled: settings.songSort === by, onPress: () => void updateSettings({ songSort: by }) }))}
-        />
+      // A phone: the title beside the round buttons, level with them. Sort is with the filters, under the search.
+      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.sm, paddingBottom: space.sm, flexDirection: 'row', alignItems: 'flex-start', gap: space.xs + 2, minHeight: 44 }}>
+        <View style={{ flex: 1, minHeight: 40, justifyContent: 'center', paddingLeft: space.lg - space.sm }}>
+          <BigTitle fit>Songs</BigTitle>
+        </View>
         {jobs.length > 0 ? <HeaderButton icon="bell" label="Activity" caption="Activity" badge={unreadCount(jobs)} onPress={() => router.push('/activity')} fallback="🔔" /> : null}
         <HeaderButton icon="music.note.list" label="Albums and setlists" caption="Albums" onPress={() => router.push('/setlists')} fallback="☰" />
         <HeaderButton icon="tray.full" label="Scraps" caption="Scraps" onPress={() => router.push('/scraps')} fallback="▤" />
@@ -326,10 +331,20 @@ export function Songs() {
               contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: (roomy ? space.xl : 120) + (carried ? 72 : 0) + (working ? 72 : 0) + insets.bottom, gap: roomy ? 0 : space.sm, maxWidth: listWidth, width: '100%', alignSelf: 'center' }}
               ListHeaderComponent={
                 <View style={{ gap: space.md, paddingTop: space.xs, paddingBottom: roomy ? 0 : space.sm }}>
-                  {roomy ? null : <BigTitle large>Songs</BigTitle>}
                   <SearchField inputRef={searchField} value={query} onChangeText={setQuery} placeholder="Search songs, scraps and settings" label="Search" />
-                  {songs.length > 0 ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
-                  {kindOffered ? <Pills options={kindOptions} value={kindShown} onChange={setKind} /> : null}
+                  {roomy ? (
+                    <>
+                      {songs.length > 0 ? <Pills options={FILTERS} value={filter} onChange={setFilter} /> : null}
+                      {kindOffered ? <Pills options={kindOptions} value={kindShown} onChange={setKind} /> : null}
+                    </>
+                  ) : songs.length > 0 ? (
+                    // A phone: one row of menus, each reading what's picked, where the pills took three lines.
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 }}>
+                      <FilterMenu label="Stage" menuLabel="Show" options={STAGE_MENU} value={filter} onChange={setFilter} on={filter !== 'all'} />
+                      {kindOffered ? <FilterMenu label="Kind" menuLabel="Show" options={kindOptions} value={kindShown} onChange={setKind} on={kindShown !== 'all'} /> : null}
+                      <FilterMenu label="Sort" options={SORT_MENU} value={settings.songSort} onChange={(by) => void updateSettings({ songSort: by })} icon="arrow.up.arrow.down" fallback="⇅" />
+                    </View>
+                  ) : null}
                   {spot.hits.length > 0 ? (
                     <View style={{ gap: space.md, marginHorizontal: -space.sm }}>
                       <SpotlightHits hits={spot.hits} act={spot.act} onGo={openHit} />
