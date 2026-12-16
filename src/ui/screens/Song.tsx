@@ -4,6 +4,7 @@ import { Alert, Platform, ScrollView, useWindowDimensions, View, type HostInstan
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../state/AppState';
 import { useShakeToUndo } from '../../state/useShakeToUndo';
+import { useTapToUndo } from '../../state/useTapToUndo';
 import { useKeyCommands } from '../../state/keyCommands';
 import { printSong } from '../../state/print';
 import { useDiscardUntouched } from '../../state/useDiscardUntouched';
@@ -151,6 +152,9 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   const locked = transport.busy && transport.mode !== 'playing';
   // A shake offers undo and redo only while this song is showing and nothing is recording or saving.
   useShakeToUndo(settings.shakeToUndo && focused && !!song && !locked && (canUndo || canRedo), { undo: next.undo, redo: next.redo, onUndo: undo, onRedo: redo });
+
+  // A two-finger tap undoes and a three-finger tap redoes, except while a recording runs or saves, where a touch is not one to act on.
+  const tapUndo = useTapToUndo(settings.tapToUndo && focused && !!song && !locked && transport.mode !== 'recording', { canUndo, canRedo, onUndo: undo, onRedo: redo });
 
   const playOrStop = () => void (transport.mode === 'stopped' && !transport.stream.playing ? transport.playSong() : transport.stop());
   const recordTake = () => void (transport.mode === 'stopped' ? transport.recordTake() : transport.stop());
@@ -317,7 +321,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
       <SongDetailsContext.Provider value={openDetails}>
       <PanelsProvider>
       <SongLyricsFont font={song.lyricsFont}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1 }} {...tapUndo}>
           {lock}
           <View style={{ paddingTop: insets.top, backgroundColor: c.surface }}>
             <DeskToolbar
@@ -374,7 +378,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     <SongColorContext.Provider value={songColorOf(song)}>
       <SongDetailsContext.Provider value={openDetails}>
       <SongLyricsFont font={song.lyricsFont}>
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }} {...tapUndo}>
         {lock}
         {band(
           <BandTabs

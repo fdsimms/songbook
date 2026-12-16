@@ -86,6 +86,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - synth versions and pads (synth.ts, its audio carried as base64 PCM by pcm.ts)
 - deleted takes (trash.ts)
 - picking several rows at once and painting a run (selection.ts)
+- a two- or three-finger tap read from the touches (tapGesture.ts)
 - a tick under the finger when a drag passes a mark or a snapped value moves on (detents.ts)
 - dismissing a floating card by swiping it away (swipeDismiss.ts)
 - undo (history.ts)
@@ -136,6 +137,7 @@ Pure TypeScript, tested.
 - the song playing on after its screen is closed (carried.ts)
 - playing going on after the output changed (output.ts)
 - the lock screen and the bar (nowPlaying.ts)
+- a two-finger tap undoing and a three-finger tap redoing (useTapToUndo.ts)
 - the recordings' levels ducking reads (levels.ts)
 - the Layers tab's meters (meters.ts)
 - the spectrum behind the EQ, live or read from a track's recordings (spectrum.ts)
@@ -183,6 +185,7 @@ Pure TypeScript, tested.
   - DeskTransport (a roomy window's toolbar and status bar)
   - DeskDivider (the draggable edge of the lyrics sidebar and the inspector in a roomy window)
   - SongDetails (the Song details sheet from More, and the Lyrics tab's row of key, capo, tempo and time) with SongFields
+  - SectionTokens (a section heading such as [Verse] drawn as a pill without its brackets while writing, in the Edit tab and Focus writing)
   - Sections
   - RhymePanel
   - ScrapsPanel
@@ -191,6 +194,7 @@ Pure TypeScript, tested.
   - Learn
   - Practice for speed and key
   - LayerMeters
+  - MarkPad (the wide Mark this moment pad above the transport while recording)
   - TakeLanes (comping)
   - SuggestComp (Suggest a comp under a track's takes)
   - DrumBeats (with DrumBars and BeatboxPanel)

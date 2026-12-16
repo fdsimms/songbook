@@ -199,6 +199,19 @@ describe('parseSettings', () => {
     expect(parseSettings(JSON.stringify({ shakeToUndo: 'no' })).shakeToUndo).toBe(true);
   });
 
+  it('has tap to undo on, and keeps it off once turned off', () => {
+    expect(parseSettings(null).tapToUndo).toBe(true);
+    expect(parseSettings(JSON.stringify({ tapToUndo: false })).tapToUndo).toBe(false);
+    expect(parseSettings(JSON.stringify({ tapToUndo: 'no' })).tapToUndo).toBe(true);
+  });
+
+  it('marks 2 seconds before the tap unless set to one of the choices', () => {
+    expect(parseSettings(null).markBackUp).toBe(2);
+    expect(parseSettings(JSON.stringify({ markBackUp: 5 })).markBackUp).toBe(5);
+    expect(parseSettings(JSON.stringify({ markBackUp: 0 })).markBackUp).toBe(0);
+    expect(parseSettings(JSON.stringify({ markBackUp: 3 })).markBackUp).toBe(2);
+  });
+
   it('falls back to defaults', () => {
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings('nope')).toEqual(DEFAULT_SETTINGS);
