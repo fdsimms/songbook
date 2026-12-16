@@ -133,12 +133,12 @@ function BackButton({ onBand, hidden }: { onBand?: boolean; hidden?: boolean }) 
   );
 }
 
-/** A screen's title, large. Songs puts it at the top of its list, so it scrolls away. */
-export function BigTitle({ children, large }: { children: string; large?: boolean }) {
+/** A screen's title, large. */
+export function BigTitle({ children, fit }: { children: string; /** One line, shrunk to fit: a title beside buttons (the song list on a phone). */ fit?: boolean }) {
   const c = useColors();
-  const s = large ? 46 : size.display;
+  const s = size.display;
   return (
-    <Text accessibilityRole="header" numberOfLines={2} style={{ color: c.ink, fontSize: s, lineHeight: s * 1.08, fontWeight: weight.bold, letterSpacing: large ? -1 : -0.8 }}>
+    <Text accessibilityRole="header" numberOfLines={fit ? 1 : 2} adjustsFontSizeToFit={fit} minimumFontScale={0.6} style={{ color: c.ink, fontSize: s, lineHeight: s * 1.08, fontWeight: weight.bold, letterSpacing: -0.8 }}>
       {children}
     </Text>
   );
