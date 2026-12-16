@@ -20,7 +20,7 @@ import type { ChordView } from './chords';
 import type { MixFormat, MixLoudness, StemSound } from './mixdown';
 import type { AlbumMastering } from './albumMaster';
 import type { SynthVoice } from './synth';
-import type { PanelSize } from './layout';
+import type { DeskWidths, PanelSize } from './layout';
 import type { WahDirection } from './autoWah';
 
 export type SongStatus = 'idea' | 'writing' | 'demo' | 'done';
@@ -765,6 +765,8 @@ export interface Settings {
   deskLyrics: boolean;
   /** In a roomy window, the inspector shown at the right of Tracks and Takes, holding the selected track's, clip's or section's panel, or the open take's details. */
   deskInspector: boolean;
+  /** Where the dividers beside the lyrics sidebar and the inspector left their widths; null is the usual width (`deskPanes`, src/core/layout.ts). */
+  deskWidths: DeskWidths;
   /** How loud the metronome and count-in click, 0 to 1. */
   clickVolume: number;
   /** Hear the microphone in headphones while recording (wired ones only, `shouldMonitor`). */
@@ -815,6 +817,12 @@ export interface Settings {
   findPlugins: boolean;
   /** Shaking the phone on a song offers to undo or redo its last change (src/core/shake.ts, src/state/useShakeToUndo.ts). */
   shakeToUndo: boolean;
+  /** A two-finger tap on a song undoes its last change and a three-finger tap redoes it (src/core/tapGesture.ts, src/state/useTapToUndo.ts). */
+  tapToUndo: boolean;
+  /** Dragging the playhead along the ruler while the song plays lets you hear the song under the finger (src/core/scrub.ts). */
+  scrubToHear: boolean;
+  /** While recording, a moment is marked this many seconds before the tap, since it's tapped after it's heard (src/core/marks.ts `markTime`). */
+  markBackUp: number;
   /** The first-run walkthrough has been shown on this device (src/core/walkthrough.ts). Settings opens it again without changing this. */
   walkthroughSeen: boolean;
   /** The hint above the mixer's strips, about dragging a track's name onto the song reverb or song echo, has been dismissed or followed (src/ui/song/SendDrag.tsx). */

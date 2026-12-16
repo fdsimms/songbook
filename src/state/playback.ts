@@ -233,6 +233,19 @@ function songStart(s: Song, from: number): number {
 }
 
 /**
+ * The song as the engine holds it for `owner` while it runs, with the segments it plays (fades and plugin
+ * delay included), or null when the engine isn't running it or holds something else than the song as it is now.
+ */
+export async function heldSong(engine: Engine, owner: object, setup: PlaybackSetup): Promise<{ song: Song; segments: Segment[] } | null> {
+  const { song: s, storage } = setup;
+  if (!storage || !ownsEngine(owner) || !engine.isRunning()) return null;
+  const schedule = scheduleOf(s);
+  const sound = soundOf(s, await duckLevels(s, storage), storage, setup.comparing);
+  if (!engineHolds(loadKey(nativeClips(s, storage, schedule), sound.mix))) return null;
+  return { song: s, segments: await lateFor(sound.mix, withFades(songSegments(schedule), schedule), schedule) };
+}
+
+/**
  * While the song plays straight through for `owner` (no loop, nothing recording): moves the playhead to
  * `from` without stopping (`engine.seek`), so it isn't heard to stop and start again and nothing on screen
  * goes to stopped and back. Only when the engine still holds the song as it is now. Resolves to where it
@@ -240,14 +253,12 @@ function songStart(s: Song, from: number): number {
  * Play set it, like any other change made while playing.
  */
 export async function seekSong(engine: Engine, owner: object, setup: PlaybackSetup, from: number): Promise<number | null> {
-  const { song: s, storage, settings: set } = setup;
-  if (!storage || !ownsEngine(owner) || !engine.isRunning()) return null;
-  const schedule = scheduleOf(s);
-  const sound = soundOf(s, await duckLevels(s, storage), storage, setup.comparing);
-  if (!engineHolds(loadKey(nativeClips(s, storage, schedule), sound.mix))) return null;
+  const { settings: set } = setup;
+  const held = await heldSong(engine, owner, setup);
+  if (!held) return null;
+  const { song: s, segments } = held;
   const at = songStart(s, from);
   const { clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), from: at, until: songLength(s), countInBars: 0, metronome: set.metronome });
-  const segments = await lateFor(sound.mix, withFades(songSegments(schedule), schedule), schedule);
   try {
     await engine.seek(at, clicks, fadeInAt(segments, at));
     return at;

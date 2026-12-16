@@ -1,6 +1,7 @@
 import { ALBUMS, mergeAlbum, parseAlbum, serializeAlbum } from './album';
 import { EAR_FILE, EAR_FOLDER, NO_PROGRESS, mergeProgress, parseProgress, serializeProgress, type EarProgress } from './ear';
 import { LYRICS_FOLDER, dueVersion, keepBeforeRestore, lyricsVersionFile, parseVersion, serializeVersion, thinVersions, type LyricsVersion } from './lyricsHistory';
+import { DEFAULT_MARK_BACK, MARK_BACK_CHOICES } from './marks';
 import { mergeConflict, mergeSong } from './merge';
 import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
@@ -23,7 +24,7 @@ import { RECENT_LIMIT } from './spotlight';
 import { parsePanels } from './floatingPanel';
 import { parseRecentControls } from './effectSearch';
 import { parseTakeGroups } from './takeGroups';
-import { parsePanelSize } from './layout';
+import { parseDeskWidths, parsePanelSize } from './layout';
 import { TRACK_PANEL_SECTIONS } from './trackPanel';
 import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types';
 
@@ -114,6 +115,7 @@ export const DEFAULT_SETTINGS: Settings = {
   trackWidth: null,
   deskLyrics: true,
   deskInspector: true,
+  deskWidths: { lyrics: null, inspector: null },
   clickVolume: 1,
   monitor: false,
   input: null,
@@ -139,6 +141,9 @@ export const DEFAULT_SETTINGS: Settings = {
   appleMusic: false,
   findPlugins: false,
   shakeToUndo: true,
+  tapToUndo: true,
+  scrubToHear: false,
+  markBackUp: DEFAULT_MARK_BACK,
   walkthroughSeen: false,
   sendDragHintSeen: false,
   recentSearches: [],
@@ -174,6 +179,7 @@ export function parseSettings(text: string | null): Settings {
       trackWidth: raw.trackWidth === 'narrow' || raw.trackWidth === 'wide' ? raw.trackWidth : DEFAULT_SETTINGS.trackWidth,
       deskLyrics: typeof raw.deskLyrics === 'boolean' ? raw.deskLyrics : DEFAULT_SETTINGS.deskLyrics,
       deskInspector: typeof raw.deskInspector === 'boolean' ? raw.deskInspector : DEFAULT_SETTINGS.deskInspector,
+      deskWidths: parseDeskWidths(raw),
       clickVolume: typeof raw.clickVolume === 'number' ? Math.max(0, Math.min(1, raw.clickVolume)) : DEFAULT_SETTINGS.clickVolume,
       monitor: typeof raw.monitor === 'boolean' ? raw.monitor : DEFAULT_SETTINGS.monitor,
       input: typeof raw.input === 'string' && raw.input !== '' ? raw.input : DEFAULT_SETTINGS.input,
@@ -199,6 +205,9 @@ export function parseSettings(text: string | null): Settings {
       appleMusic: typeof raw.appleMusic === 'boolean' ? raw.appleMusic : DEFAULT_SETTINGS.appleMusic,
       findPlugins: typeof raw.findPlugins === 'boolean' ? raw.findPlugins : DEFAULT_SETTINGS.findPlugins,
       shakeToUndo: typeof raw.shakeToUndo === 'boolean' ? raw.shakeToUndo : DEFAULT_SETTINGS.shakeToUndo,
+      scrubToHear: typeof raw.scrubToHear === 'boolean' ? raw.scrubToHear : DEFAULT_SETTINGS.scrubToHear,
+      tapToUndo: typeof raw.tapToUndo === 'boolean' ? raw.tapToUndo : DEFAULT_SETTINGS.tapToUndo,
+      markBackUp: (MARK_BACK_CHOICES as readonly unknown[]).includes(raw.markBackUp) ? (raw.markBackUp as number) : DEFAULT_SETTINGS.markBackUp,
       walkthroughSeen: typeof raw.walkthroughSeen === 'boolean' ? raw.walkthroughSeen : DEFAULT_SETTINGS.walkthroughSeen,
       sendDragHintSeen: typeof raw.sendDragHintSeen === 'boolean' ? raw.sendDragHintSeen : DEFAULT_SETTINGS.sendDragHintSeen,
       takeGroups: parseTakeGroups(raw.takeGroups),

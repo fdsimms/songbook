@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLUMN } from '../../core/layout';
 import { failureText } from '../../core/failure';
@@ -13,6 +13,7 @@ import { Body, Button, Empty, Notice, SearchField, tap } from '../kit';
 import { OriginalArt } from '../OriginalArt';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
+import { SheetModal } from '../SheetModal';
 
 /**
  * A cover's original recording on Apple Music, in Song details (src/core/original.ts): find it, play it
@@ -166,7 +167,7 @@ export function FindSheet({ open, initial, title = 'Find the original', action =
   }, [open, initial, search]);
 
   return (
-    <Modal visible={open} presentationStyle="pageSheet" animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={open} onClose={onClose}>
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         keyboardShouldPersistTaps="handled"
@@ -223,6 +224,6 @@ export function FindSheet({ open, initial, title = 'Find the original', action =
         ) : null}
         <Body soft>Results come from Apple Music. Searching sends the title and artist to Apple.</Body>
       </ScrollView>
-    </Modal>
+    </SheetModal>
   );
 }

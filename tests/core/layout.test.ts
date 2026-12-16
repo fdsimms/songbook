@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampDock, contentMax, deskShowsSongReadout, dockDrag, dockDrop, INSPECTOR_W, isRoomy, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN, TIMELINE_MIN_W, tracksChrome, WIDE_SCALE, wideScale, type PanelSize } from '../../src/core/layout';
+import { clampDock, contentMax, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, parseDeskWidths, TAKES_MIN_W, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN, TIMELINE_MIN_W, tracksChrome, WIDE_SCALE, wideScale, type PanelSize } from '../../src/core/layout';
 
 describe('songLayout', () => {
   it('keeps three tabs on a phone held upright', () => {
@@ -66,7 +66,7 @@ describe('the Tracks tab chrome', () => {
 describe('sheetPlacement', () => {
   const usual = { bottom: null, right: null };
   const place = (window: { width: number; height: number }, pane: { width: number; height: number }, inspector: boolean, chosen: PanelSize = usual) => {
-    const { edge, size } = sheetPlacement(window, pane, inspector, chosen);
+    const { edge, size } = sheetPlacement(window, pane, inspector, chosen, INSPECTOR_RANGE.usual);
     return { edge, size };
   };
 
@@ -79,7 +79,7 @@ describe('sheetPlacement', () => {
   });
 
   it('puts it in the inspector at the right in a roomy window, and under the timeline with the inspector hidden', () => {
-    expect(place({ width: 1180, height: 820 }, { width: 700, height: 700 }, true)).toEqual({ edge: 'right', size: INSPECTOR_W });
+    expect(place({ width: 1180, height: 820 }, { width: 700, height: 700 }, true)).toEqual({ edge: 'right', size: INSPECTOR_RANGE.usual });
     expect(place({ width: 1180, height: 820 }, { width: 700, height: 700 }, false)).toEqual({ edge: 'bottom', size: 315 });
   });
 
@@ -102,17 +102,17 @@ describe('sheetPlacement', () => {
   });
 
   it('leaves the inspector its width whatever the handle was left at', () => {
-    expect(place({ width: 1180, height: 820 }, { width: 700, height: 700 }, true, { bottom: 0.9, right: 0.9 })).toEqual({ edge: 'right', size: INSPECTOR_W });
+    expect(place({ width: 1180, height: 820 }, { width: 700, height: 700 }, true, { bottom: 0.9, right: 0.9 })).toEqual({ edge: 'right', size: INSPECTOR_RANGE.usual });
   });
 
   it('leaves the timeline its minimum in a short pane', () => {
     expect(place({ width: 393, height: 852 }, { width: 393, height: 380 }, true)).toEqual({ edge: 'bottom', size: 171 });
-    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 150 }, true, usual).size).toBe(0);
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 150 }, true, usual, INSPECTOR_RANGE.usual).size).toBe(0);
   });
 
   it('gives the handle its range', () => {
-    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 600 }, true, usual).range).toEqual({ least: PANEL_MIN, usual: 270, most: 400 });
-    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 300 }, true, usual).range).toEqual({ least: 100, usual: 100, most: 100 });
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 600 }, true, usual, INSPECTOR_RANGE.usual).range).toEqual({ least: PANEL_MIN, usual: 270, most: 400 });
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 300 }, true, usual, INSPECTOR_RANGE.usual).range).toEqual({ least: 100, usual: 100, most: 100 });
   });
 });
 
@@ -191,5 +191,54 @@ describe('clampDock', () => {
     expect(clampDock(300.4, { least: 160, usual: 270, most: 400 })).toBe(300);
     expect(clampDock(80, { least: 160, usual: 270, most: 400 })).toBe(160);
     expect(clampDock(480, { least: 160, usual: 270, most: 400 })).toBe(400);
+  });
+});
+
+describe('deskPanes', () => {
+  const both = { lyrics: true, inspector: true };
+  const usual = { lyrics: null, inspector: null };
+  it('opens at the usual widths, and keeps the widths a divider left', () => {
+    expect(deskPanes(1400, both, usual)).toEqual({
+      lyrics: { size: 340, range: { least: 240, usual: 340, most: 520 } },
+      inspector: { size: 380, range: { least: 280, usual: 380, most: 560 } },
+    });
+    expect(deskPanes(1400, both, { lyrics: 450, inspector: 300 }).lyrics.size).toBe(450);
+    expect(deskPanes(1400, both, { lyrics: 450, inspector: 300 }).inspector.size).toBe(300);
+  });
+  it('keeps a saved width between the least and most', () => {
+    expect(deskPanes(1800, both, { lyrics: 50, inspector: 5000 })).toMatchObject({ lyrics: { size: LYRICS_RANGE.least }, inspector: { size: INSPECTOR_RANGE.most } });
+  });
+  it('gives the inspector up first when the window is narrow, down to its least, then the sidebar', () => {
+    const p = deskPanes(900, both, { lyrics: 400, inspector: 400 });
+    expect(p.inspector.size).toBe(INSPECTOR_RANGE.least);
+    expect(p.lyrics.size).toBe(300);
+    expect(deskPanes(860, both, { lyrics: 520, inspector: 560 })).toMatchObject({ lyrics: { size: 260 }, inspector: { size: 280 } });
+  });
+  it('lets a drag go as far as leaves the middle its room', () => {
+    expect(deskPanes(1200, both, usual).lyrics.range.most).toBe(1200 - TAKES_MIN_W - 380);
+    expect(deskPanes(1000, { lyrics: true, inspector: false }, usual).lyrics.range.most).toBe(520);
+  });
+  it('takes no room for a hidden pane', () => {
+    expect(deskPanes(900, { lyrics: true, inspector: false }, { lyrics: 520, inspector: null }).lyrics.size).toBe(520);
+  });
+});
+
+describe('deskDrag', () => {
+  const range = { least: 240, usual: 340, most: 520 };
+  it('widens the sidebar to the right and the inspector to the left', () => {
+    expect(deskDrag('lyrics', 340, 60, range)).toBe(400);
+    expect(deskDrag('inspector', 340, 60, range)).toBe(280);
+  });
+  it('stops at the range', () => {
+    expect(deskDrag('lyrics', 340, 900, range)).toBe(520);
+    expect(deskDrag('lyrics', 340, -900, range)).toBe(240);
+  });
+});
+
+describe('parseDeskWidths', () => {
+  it('reads saved widths and drops anything else', () => {
+    expect(parseDeskWidths({})).toEqual({ lyrics: null, inspector: null });
+    expect(parseDeskWidths({ deskWidths: { lyrics: 400.4, inspector: 'wide' } })).toEqual({ lyrics: 400, inspector: null });
+    expect(parseDeskWidths({ deskWidths: { lyrics: -3, inspector: NaN } })).toEqual({ lyrics: null, inspector: null });
   });
 });

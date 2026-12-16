@@ -9,9 +9,11 @@ import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
 import { editSong } from '../../core/song';
 import { type Settings, type Song } from '../../core/types';
+import { withNote } from '../../core/slash';
 import { lastWord, lineStresses, lineSyllables } from '../../core/words';
+import { useApp } from '../../state/AppState';
 import type { Transport } from '../../state/useTransport';
-import { Body, Chip, Field, NudgeRow, Segmented, TapToFocusInput } from '../kit';
+import { Body, Chip, Field, NudgeRow, Segmented } from '../kit';
 import { ChordSheet } from './ChordSheet';
 import { EditBar } from './EditBar';
 import { Learn } from './Learn';
@@ -25,6 +27,7 @@ import { ScrapsPanel } from './ScrapsPanel';
 import { SongAlbums } from './SongAlbums';
 import { SongSummary } from './SongDetails';
 import { FocusWriting } from './FocusWriting';
+import { TokenLyricsInput } from './SectionTokens';
 import { songFontTitle } from '../../core/songSearch';
 import { LyricsFontPicker } from './LyricsFontPicker';
 import { StressDots } from './StressDots';
@@ -67,6 +70,7 @@ export function LyricsPane({
   showClip?: (clipId: string, at: number) => void;
 }) {
   const c = useColors();
+  const { songs } = useApp();
   const [mode, setMode] = useState<'edit' | 'read' | 'learn'>(song.lyrics.trim() ? 'read' : 'edit');
   // Where the cursor is in the lyrics while editing, for the current line's count and rhymes.
   const [cursor, setCursor] = useState(song.lyrics.length);
@@ -155,8 +159,9 @@ export function LyricsPane({
         {mode === 'edit' ? (
           <>
             <LyricsFont>
-              <TapToFocusInput
+              <TokenLyricsInput
                 value={song.lyrics}
+                cursor={cursor}
                 onChangeText={(lyrics) => edit({ lyrics })}
                 onSelectionChange={(e) => {
                   setCursor(e.nativeEvent.selection.start);
@@ -190,6 +195,11 @@ export function LyricsPane({
               onClose={() => setFocusOpen(false)}
               lyrics={song.lyrics}
               onChange={(lyrics) => edit({ lyrics })}
+              place={place}
+              songs={songs}
+              songId={song.id}
+              overrides={song.rhymeOverrides ?? []}
+              onNote={(text) => change((s) => editSong(s, { notes: withNote(s.notes, text) }, new Date()), { now: true })}
               onSelectionChange={(start) => {
                 setCursor(start);
                 setForcedSelection(undefined);

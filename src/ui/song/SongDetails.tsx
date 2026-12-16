@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { capoOf } from '../../core/chords';
 import { isStandardTuning, tuningLabel } from '../../core/tuning';
@@ -21,6 +21,7 @@ import { DetectKey, DetectTakes, DetectTempo, useDetect } from './DetectPanel';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
 import { radius, size, space, useColors, useContentMax, useIsDark, weight } from '../theme';
+import { SheetModal } from '../SheetModal';
 import type { Change } from '../../state/useSong';
 
 /**
@@ -43,7 +44,7 @@ export function SongDetailsSheet({ open, at, onClose, song, change, transport }:
   const contentWidth = useContentMax(COLUMN.list);
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={open} presentationStyle="pageSheet" animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={open} onClose={onClose}>
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         keyboardShouldPersistTaps="handled"
@@ -58,7 +59,7 @@ export function SongDetailsSheet({ open, at, onClose, song, change, transport }:
         </View>
         <DetailsForm song={song} change={change} transport={transport} at={at} />
       </ScrollView>
-    </Modal>
+    </SheetModal>
   );
 }
 

@@ -5,7 +5,7 @@ import { dragSectionEdge } from '../../core/loop';
 import { formatTenths } from '../../core/timeline';
 import type { Section, Song } from '../../core/types';
 import type { SFSymbol } from 'expo-symbols';
-import { Icon } from '../kit';
+import { Icon, tap } from '../kit';
 import { radius, size, useColors, weight } from '../theme';
 import { useScrollHold, useTimelineScroll } from './ScrollHold';
 
@@ -57,6 +57,7 @@ export function SectionBlock({
   const c = useColors();
   const [drag, setDrag] = useState<{ edge: Edge; dx: number } | null>(null);
   const holdTimeline = useScrollHold('across');
+  const lastEdge = useRef<string | null>(null);
   const [lift, setLift] = useState<number | null>(null);
   const timeline = useTimelineScroll();
   const latest = useRef({ section, pps, snapBpm, bpm, targets, onEdit, onMove, onSelect, onDragging });
@@ -72,9 +73,19 @@ export function SectionBlock({
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
         holdTimeline(true);
+        lastEdge.current = null;
         setDrag({ edge, dx: 0 });
       },
-      onPanResponderMove: (_e, g) => setDrag({ edge, dx: g.dx }),
+      onPanResponderMove: (_e, g) => {
+        // A tick each time the edge lands on another beat.
+        const at = dragged(edge, g.dx);
+        const key = `${at.start}:${at.end}`;
+        if (lastEdge.current !== key) {
+          if (lastEdge.current !== null) tap();
+          lastEdge.current = key;
+        }
+        setDrag({ edge, dx: g.dx });
+      },
       onPanResponderRelease: (_e, g) => {
         holdTimeline(false);
         setDrag(null);

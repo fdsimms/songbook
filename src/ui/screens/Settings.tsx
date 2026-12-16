@@ -7,6 +7,7 @@ import { recordingDelay } from '../../core/timeline';
 import { failureText } from '../../core/failure';
 import { DEFAULT_SETTINGS } from '../../core/library';
 import { fontOption, THEME_CHOICES } from '../../core/appearance';
+import { MARK_BACK_CHOICES } from '../../core/marks';
 import { useApp } from '../../state/AppState';
 import { measureRecordingDelay } from '../../state/measure';
 import { clampTyped } from '../../core/typedValue';
@@ -24,6 +25,9 @@ import { size, space, useColors, useContentMax } from '../theme';
  * Audio comes first: it's what someone setting up to record comes here for.
  * `at` is a group's title to scroll to, from a search result (src/core/settingsIndex.ts).
  */
+/** The ways to place a mark made while recording, for the Segmented control (its values are strings). */
+const MARK_BACK_OPTIONS = MARK_BACK_CHOICES.map((n) => ({ value: String(n), label: n === 0 ? 'At the tap' : `${n} seconds` }));
+
 export function SettingsScreen({ at }: { at?: string } = {}) {
   const contentWidth = useContentMax(COLUMN.form);
   const c = useColors();
@@ -203,11 +207,27 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
           </Row>
         </Group>
 
-        <HelpGroup title="Undo" {...anchor('Undo')} help={{ name: 'Shake to undo', text: 'Shake the phone on a song to undo or redo its last change. It asks first, and only while nothing is playing or recording.' }}>
+        <HelpGroup title="Undo" {...anchor('Undo')} help={{ name: 'Undo', text: 'Shake the phone on a song to undo or redo its last change. It asks first, and only while nothing is playing or recording. Tap with two fingers to undo, or three fingers to redo. That works anywhere on the song except while recording, and a message lets you reverse it.' }}>
           <Row title="Shake to undo">
             <Switch value={settings.shakeToUndo} onValueChange={(shakeToUndo) => void updateSettings({ shakeToUndo })} accessibilityLabel="Shake to undo" />
           </Row>
+          <Row title="Tap to undo">
+            <Switch value={settings.tapToUndo} onValueChange={(tapToUndo) => void updateSettings({ tapToUndo })} accessibilityLabel="Tap to undo" />
+          </Row>
         </HelpGroup>
+
+        <Group title="Scrubbing" {...anchor('Scrubbing')} footer="While a song plays, dragging along the ruler plays the part under your finger. It plays on from where you let go.">
+          <Row title="Scrub to hear">
+            <Switch value={settings.scrubToHear} onValueChange={(scrubToHear) => void updateSettings({ scrubToHear })} accessibilityLabel="Scrub to hear" />
+          </Row>
+        </Group>
+
+        <Group title="Marks" {...anchor('Marks')} footer="Marks tapped while recording are put this far back, since a moment is tapped after it is heard.">
+          <View style={inset}>
+            <Text style={{ color: c.ink, fontSize: size.body }}>Mark this far before the tap</Text>
+            <Segmented options={MARK_BACK_OPTIONS} value={String(settings.markBackUp)} onChange={(v) => void updateSettings({ markBackUp: Number(v) })} />
+          </View>
+        </Group>
 
         <Group title="Appearance" {...anchor('Appearance')}>
           <View style={inset}>

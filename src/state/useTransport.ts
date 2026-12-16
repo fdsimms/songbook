@@ -8,7 +8,7 @@ import { playsOnAfter } from './output';
 import { landRecording } from '../core/comp';
 import { newId } from '../core/id';
 import { heardLevel, startLoudWatch } from '../core/levels';
-import { addMark, marksInFile, marksInPasses, newMark } from '../core/marks';
+import { addMark, markTime, marksInFile, marksInPasses, newMark } from '../core/marks';
 import { chosenPass, loopClicks, loopLength, loopTime, passName, splitPasses, withFades, type Loop } from '../core/loop';
 import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
 import { carriesOn, placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
@@ -34,6 +34,7 @@ import { useLoudnessMatch, type LoudnessMatch } from './loudnessMatch';
 import type { Section, Settings, Song, Take } from '../core/types';
 import { duckLevels, useDuckLevels } from './levels';
 import { carryOn, takeBack } from './carried';
+import { useScrubSound } from './useScrubSound';
 import { letGoOfEngine, onEngineTaken, ownsEngine, takeEngine } from './engineOwner';
 import { clearNowPlaying, nowPlayingOf, showNowPlaying, songSource, updateNowPlaying, type PlaybackControls } from './nowPlaying';
 import { applyMaster } from './matchLoudness';
@@ -130,6 +131,10 @@ export interface Transport {
    * gets it when the recording is saved. Does nothing otherwise.
    */
   mark(): void;
+  /** While the song plays, the playhead being dragged along the ruler is at `at`: plays what's there when Scrub to hear is on (src/state/useScrubSound.ts). */
+  scrubTo(at: number): void;
+  /** The drag ended. */
+  scrubEnd(): void;
   /** How many moments have been marked in the recording going now. */
   marksMade: number;
   /** The track a layer is being recorded onto ('new' for a new one), while recording one. */
@@ -278,6 +283,11 @@ export function useTransport(args: {
   /** One Play or Record starting at a time, which Stop calls off (src/core/starting.ts). */
   const gate = useRef(startGate()).current;
   const begin = gate.begin;
+  // Hearing the song under a finger dragged along the ruler while it plays; nothing unless Scrub to hear is on.
+  const scrub = useScrubSound(engine, owner, () => {
+    const { song: s, storage: st, settings: set, practice: pr, mono: mo, comparing: cmp } = latest.current;
+    return s && set.scrubToHear ? { song: heard(s), storage: st, settings: set, practice: pr, mono: mo, comparing: cmp } : null;
+  });
   /**
    * The song as it is this moment, ahead of the next render: a recording saved by the stop just before
    * is already in it. (`change` hands over the song as it is, and a change that returns it is none.)
@@ -908,7 +918,7 @@ export function useTransport(args: {
     if (!engine) return;
     const what = playing.current;
     if (latest.current.mode === 'recording') {
-      pendingMarks.current = [...pendingMarks.current, engine.position()];
+      pendingMarks.current = [...pendingMarks.current, markTime(engine.position(), latest.current.settings.markBackUp)];
       setMarksMade(pendingMarks.current.length);
       return;
     }
@@ -1251,6 +1261,8 @@ export function useTransport(args: {
     loudnessMatch,
     stream,
     mark,
+    scrubTo: scrub.feed,
+    scrubEnd: scrub.end,
     marksMade,
     recordingTrack,
     clicking,

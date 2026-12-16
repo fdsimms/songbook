@@ -1,9 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { PanResponder, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
+import { crossedDetent } from '../../core/detents';
 import { EQ_HIGHEST, EQ_LOWEST, EQ_RANGE, eqResponse, sliderToPitch, pitchToSlider } from '../../core/eq';
 import { SPECTRUM_FREQS, type Ringing, type Spectrum } from '../../core/spectrum';
 import type { Eq, EqBand } from '../../core/types';
+import { tap } from '../kit';
 import { radius, size, useColors } from '../theme';
 import { useScrollHold } from './ScrollHold';
 
@@ -84,6 +86,7 @@ export function EqGraph({
           const at = Math.min(EQ_HIGHEST, Math.max(EQ_LOWEST, sliderToPitch((held.x + g.dx) / width)));
           const raw = dbOfY(held.y + g.dy) * (band.kind === 'bell' ? 1 : 2);
           const db = Math.min(EQ_RANGE, Math.max(-EQ_RANGE, Math.round(raw)));
+          if (crossedDetent(band.db, db, [0])) tap();
           latest.current.onDrag(held.index, { at, db });
         },
         onPanResponderRelease: () => {
