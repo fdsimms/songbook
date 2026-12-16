@@ -17,7 +17,7 @@ import { useClean } from '../../state/useClean';
 import { useTune } from '../../state/useTune';
 import { usePluginFiles } from '../../state/plugins';
 import { useTransport } from '../../state/useTransport';
-import { Empty, Notice } from '../kit';
+import { Button, Empty, Notice } from '../kit';
 import { useBandFold } from '../../state/useBandFold';
 import { LayersPane, type LayerControls } from '../song/LayersPane';
 import { DeskFrame, DeskStatus, DeskToolbar } from '../song/DeskTransport';
@@ -142,8 +142,13 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   // Running, or still saving a recording that just stopped: neither is a moment to leave or undo in.
   const busy = transport.busy;
   const running = transport.mode !== 'stopped';
-  // A shake offers undo and redo only while this song is showing and nothing is playing or recording.
-  useShakeToUndo(settings.shakeToUndo && focused && !!song && !busy && (canUndo || canRedo), { undo: next.undo, redo: next.redo, onUndo: undo, onRedo: redo });
+  // Leaving mid-recording would cut the take short, and leaving while a take is still being saved would
+  // leave a song that looks untouched; stop first. Playing goes on after leaving (src/state/carried.ts).
+  // Undo and redo wait for the same moments, not for playback: edits made while the song plays (the
+  // over-volume fix, a mixer slider) are undone while it plays too.
+  const locked = transport.busy && transport.mode !== 'playing';
+  // A shake offers undo and redo only while this song is showing and nothing is recording or saving.
+  useShakeToUndo(settings.shakeToUndo && focused && !!song && !locked && (canUndo || canRedo), { undo: next.undo, redo: next.redo, onUndo: undo, onRedo: redo });
 
   const playOrStop = () => void (transport.mode === 'stopped' && !transport.stream.playing ? transport.playSong() : transport.stop());
   const recordTake = () => void (transport.mode === 'stopped' ? transport.recordTake() : transport.stop());
@@ -155,8 +160,8 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
       { input: 'escape', title: 'Stop', unlessTyping: true, run: () => void transport.stop() },
       { input: 'm', title: 'Mark this moment', unlessTyping: true, run: transport.mark },
       // While typing, the text field's own undo answers instead.
-      { input: 'z', modifiers: ['command'], title: 'Undo', unlessTyping: true, run: () => !busy && undo() },
-      { input: 'z', modifiers: ['command', 'shift'], title: 'Redo', unlessTyping: true, run: () => !busy && redo() },
+      { input: 'z', modifiers: ['command'], title: 'Undo', unlessTyping: true, run: () => !locked && undo() },
+      { input: 'z', modifiers: ['command', 'shift'], title: 'Redo', unlessTyping: true, run: () => !locked && redo() },
       // The app's own Command-K, held back while recording as the search button is.
       { input: 'k', modifiers: ['command'], title: 'Search', run: () => !locked && openSpotlight() },
     ],
@@ -197,9 +202,6 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     ]);
   }
 
-  // Leaving mid-recording would cut the take short, and leaving while a take is still being saved would
-  // leave a song that looks untouched; stop first. Playing goes on after leaving (src/state/carried.ts).
-  const locked = transport.busy && transport.mode !== 'playing';
   const lock = <Stack.Screen options={{ gestureEnabled: !locked }} />;
   // Saves first: the performance view reads the song from its file.
   const perform = () => song && void flush().then(() => router.push({ pathname: '/perform/[id]', params: { id: song.id } }));
@@ -220,8 +222,8 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     <>
       {/* Not while recording: a result would leave the screen, as Back would, which is hidden then too. */}
       <HeaderButton icon="magnifyingglass" label="Search" onBand disabled={locked} onPress={openSpotlight} fallback="⌕" />
-      <HeaderButton icon="arrow.uturn.backward" label="Undo" onBand disabled={busy || !canUndo} onPress={undo} fallback="↶" />
-      <HeaderButton icon="arrow.uturn.forward" label="Redo" onBand disabled={busy || !canRedo} onPress={redo} fallback="↷" />
+      <HeaderButton icon="arrow.uturn.backward" label="Undo" onBand disabled={locked || !canUndo} onPress={undo} fallback="↶" />
+      <HeaderButton icon="arrow.uturn.forward" label="Redo" onBand disabled={locked || !canRedo} onPress={redo} fallback="↷" />
       <HeaderMenu label="More" onBand items={moreItems} />
     </>
   ) : null;
@@ -233,7 +235,11 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   );
 
   // A roomy window holds the desk layout's frame while loading, so the toolbar and panes don't jump when the song arrives.
-  const gone = <Empty icon="questionmark.folder" fallback="?" title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings." />;
+  const gone = (
+    <Empty icon="questionmark.folder" fallback="?" title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings.">
+      <Button title="Open Recently Deleted" onPress={() => router.push('/deleted')} />
+    </Empty>
+  );
   if (missing) {
     if (split) return <DeskFrame top={insets.top} bottom={insets.bottom}>{gone}</DeskFrame>;
     return (
@@ -251,7 +257,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
   // A recording's message first; a save that keeps failing stays up until a save succeeds.
   const notice = transport.message ?? saveError;
   // Above the transport: the bar under the tabs on a phone, the status bar in a roomy window.
-  const undoToast = <UndoToast step={lastStep} bottom={insets.bottom + (split ? 56 : 176)} disabled={busy} onUndo={undo} onRedo={redo} />;
+  const undoToast = <UndoToast step={lastStep} bottom={insets.bottom + (split ? 56 : 176)} disabled={locked} onUndo={undo} onRedo={redo} />;
   const message = notice ? <Notice text={notice} onDismiss={transport.message ? transport.clearMessage : undefined} style={{ marginHorizontal: space.lg, marginTop: space.sm }} /> : null;
 
   const practice = (
@@ -293,7 +299,7 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
     which === 'takes' ? (
       <TakesPane song={song} change={change} flush={flush} transport={transport} storage={storage} startOpen={focus?.target.tab === 'takes' ? focus.target.take : startTake} onScroll={bandFold.onScroll} />
     ) : (
-      <SongUndoContext.Provider value={busy || !canUndo ? null : undo}>
+      <SongUndoContext.Provider value={locked || !canUndo ? null : undo}>
         <LayersPane song={song} change={change} transport={transport} storage={storage} settings={settings} updateSettings={updateSettings} armed={armed} setArmed={setArmed} recordFrom={recordFrom} loopRange={loopRange} setLoopRange={setLoopRange} controls={layerControls} onScroll={bandFold.onScroll} focus={focus?.target.tab === 'layers' ? { open: focus.target.open, n: focus.n } : null} />
       </SongUndoContext.Provider>
     );
@@ -321,9 +327,9 @@ export function SongScreen({ id, startTab, startTake }: { id: string; startTab?:
               onLyrics={() => void updateSettings({ deskLyrics: !settings.deskLyrics })}
               inspectorShown={settings.deskInspector}
               onInspector={() => void updateSettings({ deskInspector: !settings.deskInspector })}
-              canUndo={!busy && canUndo}
+              canUndo={!locked && canUndo}
               onUndo={undo}
-              canRedo={!busy && canRedo}
+              canRedo={!locked && canRedo}
               onRedo={redo}
               more={moreItems}
               lockBack={locked}

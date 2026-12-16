@@ -109,7 +109,9 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
     return (
       <View style={{ flex: 1 }}>
         {header}
-        <Empty title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings." />
+        <Empty title="This song isn't here anymore" body="It may have been deleted on another device. Check Recently Deleted in Settings.">
+          <Button title="Open Recently Deleted" onPress={() => router.push('/deleted')} />
+        </Empty>
       </View>
     );
   }

@@ -7,13 +7,13 @@ import { radius, size, useColors, weight } from '../theme';
 /**
  * A track header's switch: mute and solo as the letters M and S, the way other DAWs label them (a
  * headphone for solo reads as hearing the track in headphones, which Hear yourself does), and record
- * (arming a track) as R. A letter sits in an outlined box while off, so it still reads as a button.
+ * (arming a track) as R. A letter sits in a clearly outlined box while off, so it still reads as a button,
+ * and a solid box in its color while on, so on and off can't be mistaken for each other at a glance.
  */
 export function LaneToggle({
   label,
   on,
   onColor,
-  onBackground,
   onPress,
   disabled,
   width = 34,
@@ -22,7 +22,6 @@ export function LaneToggle({
   label: string;
   on: boolean;
   onColor: string;
-  onBackground: string;
   onPress: () => void;
   disabled?: boolean;
   width?: number;
@@ -46,16 +45,16 @@ export function LaneToggle({
         borderRadius: radius.sm - 2,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: on ? onBackground : pressed ? c.fill : 'transparent',
+        backgroundColor: on ? onColor : pressed ? c.fill : 'transparent',
         borderWidth: letter ? 1 : 0,
-        borderColor: on ? onBackground : c.border,
+        borderColor: on ? onColor : c.inkFaint,
         opacity: disabled ? 0.35 : 1,
       })}
     >
       {'letter' in face ? (
-        <Text style={{ color: on ? onColor : c.inkSoft, fontSize: size.small, fontWeight: weight.bold }}>{face.letter}</Text>
+        <Text style={{ color: on ? c.bg : c.ink, fontSize: size.small, fontWeight: weight.bold }}>{face.letter}</Text>
       ) : (
-        <Icon name={face.icon} color={on ? onColor : c.inkFaint} size={15} fallback={face.fallback} />
+        <Icon name={face.icon} color={on ? c.bg : c.inkSoft} size={15} fallback={face.fallback} />
       )}
     </Pressable>
   );

@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { artworkAt } from '../../core/original';
@@ -7,9 +8,9 @@ import type { Song, StreamReference } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import type { Change } from '../../state/useSong';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Label, PanelHeader, Segmented, Slider, Stepper } from '../kit';
+import { Body, Button, Card, Label, NudgeRow, PanelHeader, Segmented, Slider } from '../kit';
 import { OriginalArt } from '../OriginalArt';
-import { size, space, tabular, useColors, weight } from '../theme';
+import { size, space, useColors, weight } from '../theme';
 import { FindSheet } from './OriginalRecording';
 
 /** Finding a song on Apple Music to compare the mix with: the button, and the search it opens. */
@@ -49,6 +50,7 @@ export function useFindStreamReference(change: Change) {
 /** Comparing with a reference on Apple Music: the switch between the two, and where they line up. */
 export function StreamReferencePanel({ reference, change, transport, disabled, onDone }: { reference: StreamReference; change: Change; transport: Transport; disabled: boolean; onDone: () => void }) {
   const c = useColors();
+  const router = useRouter();
   const { settings } = useApp();
   const { stream } = transport;
   const { find, sheet } = useFindStreamReference(change);
@@ -89,7 +91,14 @@ export function StreamReferencePanel({ reference, change, transport, disabled, o
           {stream.playing ? <Button title="Pause the reference" icon="pause.fill" kind="secondary" onPress={stream.pause} /> : null}
         </>
       ) : (
-        <Body soft>{stream.available ? 'Turn on Apple Music in Settings to play this.' : 'Playing from Apple Music works in the iPhone and Mac app.'}</Body>
+        <>
+          <Body soft>{stream.available ? 'Turn on Apple Music in Settings to play this.' : 'Playing from Apple Music works in the iPhone and Mac app.'}</Body>
+          {stream.available ? (
+            <View style={{ flexDirection: 'row' }}>
+              <Button title="Open Settings" onPress={() => router.push({ pathname: '/settings', params: { at: 'Apple Music' } })} />
+            </View>
+          ) : null}
+        </>
       )}
       <View style={{ gap: space.sm }}>
         <Label>Line them up</Label>
@@ -118,18 +127,16 @@ export function StreamReferencePanel({ reference, change, transport, disabled, o
             </View>
           </>
         ) : null}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <Stepper
-            compact
-            buttons={[
-              { title: '‹', label: 'Reference a tenth of a second earlier', onPress: () => nudge(-0.1) },
-              { title: '›', label: 'Reference a tenth of a second later', onPress: () => nudge(0.1) },
-            ]}
-          />
-          <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small, ...tabular }}>Nudge by a tenth of a second</Text>
-        </View>
+        <NudgeRow
+          label="Move the reference"
+          value={formatTenths(reference.theirsAt)}
+          buttons={[
+            { title: '−0.1 s', label: 'Reference a tenth of a second earlier', onPress: () => nudge(-0.1) },
+            { title: '+0.1 s', label: 'Reference a tenth of a second later', onPress: () => nudge(0.1) },
+          ]}
+        />
       </View>
-      <Body soft>It plays from Apple Music, so Same loudness and the pitch comparison need a song file.</Body>
+      <Body soft>Same loudness and How loud each pitch is only work with a song file, not a song from Apple Music.</Body>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         <Button title="Change" disabled={disabled} onPress={find} />
         <Button title="Remove" kind="danger" accessibilityLabel="Remove the Apple Music reference" disabled={disabled} onPress={() => change((s) => editSong(s, { streamReference: undefined }, new Date()), { now: true })} />

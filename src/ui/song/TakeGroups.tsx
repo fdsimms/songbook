@@ -14,6 +14,7 @@ export function GroupHeader({
   name,
   note,
   count,
+  hasLatest,
   color,
   open,
   onToggle,
@@ -22,6 +23,8 @@ export function GroupHeader({
   /** Under the name: which take plays, or what the group is. */
   note: string | null;
   count: number;
+  /** The song's latest take is in this group: its pill shows here while the group is closed. */
+  hasLatest: boolean;
   /** The track's color, or null for the group of recordings on no track. */
   color: string | null;
   open: boolean;
@@ -67,10 +70,21 @@ export function GroupHeader({
             </Text>
           ) : null}
         </View>
+        {hasLatest && !open ? <LatestPill /> : null}
         <View style={{ minWidth: 28, alignItems: 'center', paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.bg }}>
           <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{count}</Text>
         </View>
       </Pressable>
+    </View>
+  );
+}
+
+/** Marks the song's most recently recorded take. */
+export function LatestPill() {
+  const c = useColors();
+  return (
+    <View style={{ paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accent }}>
+      <Text style={{ color: c.onAccent, fontSize: size.tiny - 1, fontWeight: weight.bold, letterSpacing: 0.4 }}>LATEST</Text>
     </View>
   );
 }

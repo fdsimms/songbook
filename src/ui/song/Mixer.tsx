@@ -402,7 +402,6 @@ function TrackColumn({
           label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
           on={!!track.muted}
           onColor={c.danger}
-          onBackground={c.fill}
           onPress={() => edit({ muted: !track.muted })}
           width={Math.floor((width - 16) / 2)}
         />
@@ -411,7 +410,6 @@ function TrackColumn({
           label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
           on={!!track.solo}
           onColor={c.accent}
-          onBackground={c.accentSoft}
           onPress={() => edit({ solo: !track.solo })}
           width={Math.floor((width - 16) / 2)}
         />

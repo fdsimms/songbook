@@ -52,6 +52,8 @@ const light = {
   /** Someone else's recording being heard: the A/B button and its note while the reference plays, and its spectrum. Only that. */
   reference: '#3E7CB1',
   onReference: '#FFFFFF',
+  /** How loud the mix is while the song plays (the transport's level bar, the mix meter). Not the song's color, so it doesn't read as the scrubber's progress. */
+  level: '#2E9E5B',
   /** The song's own color, for the band at the top of its screen: dark enough for `onSong` in light and dark alike. */
   song: '#C9501D',
   onSong: '#FFFFFF',
@@ -89,6 +91,7 @@ const dark: typeof light = {
   keyLabel: '#4A4450',
   reference: '#6FA3D2',
   onReference: '#0E1A24',
+  level: '#4CC585',
   song: '#C9501D',
   onSong: '#FFFFFF',
   onSongSoft: 'rgba(255, 255, 255, 0.2)',
