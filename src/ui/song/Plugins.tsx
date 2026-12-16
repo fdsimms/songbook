@@ -20,7 +20,7 @@ import { deviceName, enginePlugin, notePluginFailure, pluginsUnavailable, savePl
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Chips, Icon } from '../kit';
-import { ListRow, type EffectRow } from './EffectParts';
+import { HelpLabel, ListRow, SubLabel, type EffectRow } from './EffectParts';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /** Starting and stopping the song from a plugin's controls sheet, so a change can be heard as it's made. */
@@ -76,6 +76,12 @@ function PluginPicker({ installed, onPick }: { installed: PluginInfo[] | null; o
         <Body soft>No effect plugins are installed. Amp sims and other effects from the App Store that work in GarageBand show up here.</Body>
       ) : (
         <>
+          <HelpLabel
+            name="Effect plugins"
+            text="Effects you've installed from the App Store that also work in other apps, like GarageBand, are listed here. An amp sim makes a guitar plugged into an interface sound like it's played through an amp."
+          >
+            <SubLabel>Effect plugins</SubLabel>
+          </HelpLabel>
           <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: radius.md, overflow: 'hidden', backgroundColor: c.bg }}>
             {choices.map((p, i) => (
               <Pressable
@@ -103,10 +109,6 @@ function PluginPicker({ installed, onPick }: { installed: PluginInfo[] | null; o
               </Pressable>
             ))}
           </View>
-          <Body soft>
-            Effects you've installed from the App Store that also work in other apps, like GarageBand, are listed here. An amp sim makes a guitar plugged into an interface sound like
-            it's played through an amp.
-          </Body>
         </>
       )}
     </View>

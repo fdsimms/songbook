@@ -2,7 +2,8 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { isAsRecorded, nudgeShift, nudgeSpeed, shiftLabel, shiftedKey, speedLabel, AS_RECORDED } from '../../core/speed';
 import type { Transport } from '../../state/useTransport';
-import { Body, Button, Card, Icon, NudgeRow, PanelHeader } from '../kit';
+import { Button, Card, Icon, NudgeRow, PanelHeader } from '../kit';
+import { useNoteHelp } from '../TermHelp';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /**
@@ -14,9 +15,11 @@ export function PracticePanel({ transport, songKey, onDone }: { transport: Trans
   const p = transport.practice;
   const set = (changes: Partial<typeof p>) => transport.setPractice({ ...p, ...changes });
   const key = shiftedKey(songKey, p.shift);
+  const help = useNoteHelp('Speed and key', 'Changes how the song and its takes play while this song is open. Recording always goes at full speed in the original key.');
   return (
     <Card style={{ padding: space.lg, gap: space.lg, marginHorizontal: space.lg, marginBottom: space.sm }}>
-      <PanelHeader kind="Practice" title="Speed and key" onClose={onDone} closeLabel="Close speed and key" />
+      <PanelHeader kind="Practice" title="Speed and key" mark={help.button} onClose={onDone} closeLabel="Close speed and key" />
+      {help.panel}
       <NudgeRow
         label="Speed"
         value={speedLabel(p.speed)}
@@ -37,7 +40,6 @@ export function PracticePanel({ transport, songKey, onDone }: { transport: Trans
         {key && p.shift !== 0 ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>Sounds in {key}</Text> : null}
       </View>
       {!isAsRecorded(p) ? <Button title="Back to normal" icon="arrow.uturn.backward" onPress={() => transport.setPractice(AS_RECORDED)} /> : null}
-      <Body soft>Changes how the song and its takes play while this song is open. Recording always goes at full speed in the original key.</Body>
     </Card>
   );
 }

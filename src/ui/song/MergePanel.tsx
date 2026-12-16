@@ -5,6 +5,7 @@ import { mergeTracks } from '../../state/mergeTracks';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Card, Icon, PanelHeader } from '../kit';
+import { useNoteHelp } from '../TermHelp';
 import { size, space, useColors } from '../theme';
 import { failureText } from '../../core/failure';
 
@@ -33,6 +34,8 @@ export function MergePanel({
   const [note, setNote] = useState<string | null>(null);
   const chosen = song.tracks.filter((t) => picked.includes(t.id));
 
+  const help = useNoteHelp('Merge tracks', 'Mixes the tracks you pick into one new track, with their volume, left and right, and effects. The tracks you merge are muted, not deleted.');
+
   async function merge() {
     if (!storage) return;
     setBusy(true);
@@ -50,8 +53,8 @@ export function MergePanel({
 
   return (
     <Card style={{ padding: space.lg, gap: space.md }}>
-      <PanelHeader kind="Merge tracks" onClose={onDone} />
-      <Body soft>Mixes the tracks you pick into one new track, with their volume, left and right, and effects. The tracks you merge are muted, not deleted.</Body>
+      <PanelHeader kind="Merge tracks" mark={help.button} onClose={onDone} />
+      {help.panel}
       <View>
         {/* Not a group, which has no recordings of its own to merge. */}
         {song.tracks.filter((t) => !t.reference && !t.isGroup).map((t) => {

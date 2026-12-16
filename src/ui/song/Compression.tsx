@@ -22,7 +22,7 @@ import type { TrackEffects } from '../../core/types';
 import { useCompressionMeter } from '../../state/meters';
 import { Body, Segmented } from '../kit';
 import { size, space, tabular, useColors } from '../theme';
-import { Fold, Level, SubLabel, typedDb } from './EffectParts';
+import { Fold, HelpLabel, Level, SubLabel, typedDb } from './EffectParts';
 
 type Compression = TrackEffects['compression'];
 
@@ -61,7 +61,16 @@ export function CompressionControls({ trackId, compression: comp, onChange }: { 
           </Body>
         </View>
         <View style={{ gap: space.xs }}>
-          <SubLabel>Turn it back up</SubLabel>
+          <HelpLabel
+            name="Turn it back up"
+            text={
+              byHand
+                ? 'Turns the whole track up by this much after the loud parts are turned down. Moving Amount goes back to turning it up by what it took off.'
+                : "Turns the track up by about as much as it turns the loud parts down, so it isn't quieter."
+            }
+          >
+            <SubLabel>Turn it back up</SubLabel>
+          </HelpLabel>
           <Segmented
             options={[
               { value: 'auto', label: 'By what it took off' },
@@ -79,21 +88,22 @@ export function CompressionControls({ trackId, compression: comp, onChange }: { 
           {byHand ? (
             <>
               <Level typed={typedDb} label="Turned back up by" value={makeup} max={MAKEUP_MOST} shown={makeupLabel} resetTo={compressionMakeup({ amount: comp.amount, threshold: comp.threshold })} onDone={(db) => set({ makeup: Math.round(db * 2) / 2 })} />
-              <Body soft>Turns the whole track up by this much after the loud parts are turned down. Moving Amount goes back to turning it up by what it took off.</Body>
             </>
           ) : (
-            <Body soft>{`Turns the track up by about as much as it turns the loud parts down, so it isn't quieter. Now ${makeupLabel(makeup)}.`}</Body>
+            <Body soft>{`Now ${makeupLabel(makeup)}.`}</Body>
           )}
         </View>
         <View style={{ gap: space.xs }}>
-          <SubLabel>Attack</SubLabel>
+          <HelpLabel name="Attack" text="How quickly it turns a loud note down. Slow lets the start of each note through, so strums and drums keep their punch.">
+            <SubLabel>Attack</SubLabel>
+          </HelpLabel>
           <Segmented options={COMPRESSION_ATTACKS.map((a) => ({ value: a, label: ATTACK_LABEL[a] }))} value={comp.attack} onChange={(attack) => set({ attack })} />
-          <Body soft>How quickly it turns a loud note down. Slow lets the start of each note through, so strums and drums keep their punch.</Body>
         </View>
         <View style={{ gap: space.xs }}>
-          <SubLabel>Release</SubLabel>
+          <HelpLabel name="Release" text="How quickly it lets go after. Long sounds smoother. Short sounds livelier.">
+            <SubLabel>Release</SubLabel>
+          </HelpLabel>
           <Segmented options={COMPRESSION_RELEASES.map((r) => ({ value: r, label: RELEASE_LABEL[r] }))} value={comp.release} onChange={(release) => set({ release })} />
-          <Body soft>How quickly it lets go after. Long sounds smoother. Short sounds livelier.</Body>
         </View>
       </Fold>
     </>

@@ -6,6 +6,7 @@ import { APP_FONTS, FONTS, fontOption, resolveFontFace, TEXT_SIZES, togglePoolFo
 import { useApp } from '../../state/AppState';
 import { useAppFont } from '../AppFont';
 import { Group, Icon, Row, Segmented, Switch, tap } from '../kit';
+import { HelpGroup } from '../TermHelp';
 import { ScreenHeader } from '../ScreenHeader';
 import { size, space, useColors, useContentMax, weight } from '../theme';
 
@@ -27,11 +28,11 @@ export function FontSettingsScreen() {
     <View style={{ flex: 1 }}>
       <ScreenHeader title="Font and text size" column={COLUMN.form} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
-        <Group title="Text size" footer="Makes the text larger on every screen, on top of the text size in iOS Settings. Applies to this device only.">
+        <HelpGroup title="Text size" help={{ name: 'Text size', text: 'Makes the text larger on every screen, on top of the text size in iOS Settings. Applies to this device only.' }}>
           <View style={inset}>
             <Segmented options={TEXT_SIZES.map((t) => ({ value: t.value, label: t.label }))} value={a.textSize} onChange={(textSize) => save({ textSize })} />
           </View>
-        </Group>
+        </HelpGroup>
 
         <Group
           title="App font"
@@ -64,11 +65,11 @@ export function FontSettingsScreen() {
           })}
         </Group>
 
-        <Group footer="Lyrics, the chord sheet and the performance view use this font. The rest of the app uses the app font.">
+        <HelpGroup title="Lyrics and chords" help={{ name: 'Lyrics font', text: 'Lyrics, the chord sheet and the performance view use this font. The rest of the app uses the app font.' }}>
           <Row title="Lyrics font" onPress={() => router.push('/lyrics-font')}>
             <Text style={{ color: c.inkSoft, fontSize: size.body }}>{a.lyricsFont === 'app' ? 'Same as the app' : fontOption(a.lyricsFont).label}</Text>
           </Row>
-        </Group>
+        </HelpGroup>
       </ScrollView>
     </View>
   );

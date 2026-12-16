@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { TERM_HELP, type TermId } from '../core/termHelp';
-import { Icon, tap } from './kit';
+import { Group, Icon, tap } from './kit';
 import { radius, size, space, useColors } from './theme';
 
 /**
@@ -58,4 +58,14 @@ function TermHelpNote({ text }: { text: string }) {
       <Text style={{ color: c.ink, fontSize: size.small, lineHeight: size.small * 1.45 }}>{text}</Text>
     </View>
   );
+}
+
+/**
+ * A settings `Group` whose long explanation is behind a mark beside its title instead of in its footer.
+ * `help` is the explanation; `footer` keeps only what has to stay in view (a state, or what to do now).
+ * The group needs a `title`, since the mark sits beside it.
+ */
+export function HelpGroup({ help, ...group }: { help: { name: string; text: string } } & React.ComponentProps<typeof Group>) {
+  const note = useNoteHelp(help.name, help.text);
+  return <Group {...group} mark={note.button} note={note.panel} />;
 }

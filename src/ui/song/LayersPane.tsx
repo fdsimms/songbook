@@ -37,6 +37,7 @@ import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { Body, Button, Card, Icon, NudgeRow, PanelHeader, pressPosition, Segmented, Slider, Stepper, tap } from '../kit';
 import { radius, size, space, tabular, trackColors, useColors, useSongLayout, weight } from '../theme';
+import { useNoteHelp } from '../TermHelp';
 import { Waveform } from '../Waveform';
 import { ScopeSwitch, type PanelScope } from './ClipTrackScope';
 import { TrackPanel } from './TrackPanel';
@@ -1693,6 +1694,7 @@ function fadeLabel(seconds: number): string {
 /** A clip's volume, and moving, trimming, fading and splitting it, in small steps so a layer can be lined up by ear. */
 function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, onDone, disabled }: { song: Song; storage: Storage | null; clip: Clip; track: Track | null; scopeSwitch: React.ReactNode; change: Change; position: number; onDone: () => void; disabled: boolean }) {
   const take = song.takes.find((t) => t.id === clip.takeId);
+  const help = useNoteHelp('Clips', 'Drag the clip to move it, an edge to trim it, or a dot in its top corners to set a fade. Draw a line down through it to cut it there. Split, Copy and Delete are above the timeline. Close this to scroll the timeline again. Deleting a clip keeps its take in the Takes tab.');
   // Its recording has gone from the song (deleted on the other device). The clip is still selected, and
   // holds the timeline still, so it gets a panel with the one thing left to do with it.
   if (!take) {
@@ -1717,7 +1719,8 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
   const set = (next: Clip) => change((s) => replaceClip(s, next, new Date()));
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
-      <PanelHeader kind={track ? 'Track' : 'Clip'} title={track ? track.name : take.name} onClose={onDone} />
+      <PanelHeader kind={track ? 'Track' : 'Clip'} title={track ? track.name : take.name} mark={help.button} onClose={onDone} />
+      {help.panel}
       {scopeSwitch}
       {track ? <Body soft>{`${take.name}, selected on this track. Changes here affect only this clip.`}</Body> : null}
       <PassPicker song={song} clip={clip} change={change} disabled={disabled} />
@@ -1784,9 +1787,6 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
           ]}
         />
       </Disclosure>
-      <Body soft style={{ fontSize: size.small, lineHeight: size.small * 1.4 }}>
-        Drag the clip to move it, an edge to trim it, or a dot in its top corners to set a fade. Draw a line down through it to cut it there. Split, Copy and Delete are above the timeline. Close this to scroll the timeline again. Deleting a clip keeps its take in the Takes tab.
-      </Body>
     </Card>
   );
 }

@@ -10,15 +10,17 @@ import type { Song, Track, TrackEffects } from '../../core/types';
 import { useInstalledPlugins } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Icon, Label, tap } from '../kit';
+import { Button, Icon, Label, tap } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
-import { InEffectList, SubLabel } from './EffectParts';
+import { HelpLabel, InEffectList, SubLabel } from './EffectParts';
 import { TrackEffect } from './Effects';
 import { PluginChoices, PluginRow, addPlugin, usePluginEdit, type PluginPlayback } from './Plugins';
 import { useScrollHold } from './ScrollHold';
 import { SoundRow } from './SoundRow';
 
 type Edit = (changes: { effects?: TrackEffects; effectOrder?: string[] | undefined }) => void;
+
+const ORDER_NOTE = 'In the order they play. Each one hears what the one above it made.';
 
 /**
  * A track's effects in its panel's Everything view, read like a channel strip: its Sound, then the
@@ -106,10 +108,9 @@ export function EffectStrip({
 
   return (
     <View style={{ gap: space.md }}>
-      <View style={{ gap: 2 }}>
+      <HelpLabel name="Effects" text={`${ORDER_NOTE} ${effectsNote(track)}`}>
         <Label>Effects</Label>
-        <Body soft>In the order they play. Each one hears what the one above it made.</Body>
-      </View>
+      </HelpLabel>
       {hasSoundRow(track) ? <SoundRow song={song} track={track} storage={storage} change={change} view="everything" /> : null}
 
       {steps.length > 0 ? (
@@ -200,7 +201,6 @@ export function EffectStrip({
           {isUsualOrder(track) ? null : <Button title="Back to the usual order" small onPress={() => edit({ effectOrder: undefined })} />}
         </View>
       )}
-      <Body soft>{effectsNote(track)}</Body>
     </View>
   );
 }

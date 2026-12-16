@@ -693,12 +693,18 @@ export function Chip({ title, icon, fallback, on, onPress, disabled }: { title: 
  * A group of rows in a card, the way iOS Settings lays them out: a small heading above, and what the
  * rows mean in a footer under the card rather than inside it.
  */
-export function Group({ title, footer, children, onLayout }: { title?: string; footer?: React.ReactNode; children: React.ReactNode; /** Where it landed, for scrolling to it (Settings opened at a group by a search result). */ onLayout?: ViewProps['onLayout'] }) {
+export function Group({ title, footer, children, onLayout, mark, note }: { title?: string; footer?: React.ReactNode; children: React.ReactNode; /** Where it landed, for scrolling to it (Settings opened at a group by a search result). */ onLayout?: ViewProps['onLayout']; /** Beside the title: `useNoteHelp`'s button. `HelpGroup` (TermHelp.tsx) passes both, so a screen doesn't. */ mark?: React.ReactNode; /** Under the title: what the mark opens. */ note?: React.ReactNode }) {
   const c = useColors();
   const rows = React.Children.toArray(children).filter(Boolean);
   return (
     <View style={{ gap: space.sm }} onLayout={onLayout}>
-      {title ? <Label style={{ paddingHorizontal: space.lg, fontSize: size.tiny }}>{title}</Label> : null}
+      {title ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.lg }}>
+          <Label style={{ fontSize: size.tiny }}>{title}</Label>
+          {mark}
+        </View>
+      ) : null}
+      {note ? <View style={{ paddingHorizontal: space.lg }}>{note}</View> : null}
       <Card>
         {rows.map((row, i) => (
           <View key={i}>
