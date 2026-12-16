@@ -1,8 +1,10 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { TermId } from '../../core/termHelp';
+import { clampTyped } from '../../core/typedValue';
 import { Icon, Slider, Switch } from '../kit';
 import { useNoteHelp, useTermHelp } from '../TermHelp';
+import { TypedValue } from '../TypedValue';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 
 /**
@@ -11,6 +13,26 @@ import { radius, size, space, tabular, useColors, weight } from '../theme';
  */
 
 export const percent = (v: number) => `${Math.round(v * 100)}%`;
+
+/**
+ * How a `Level`'s number is typed: `unit` follows the field, `initial` is the slider's value as the field
+ * starts, and `toValue` is what was typed as the slider's value (`Level` holds it to the slider's ends).
+ */
+export interface Typing {
+  unit: string;
+  initial: (v: number) => string;
+  toValue: (typed: number) => number;
+  hint?: string;
+  example?: string;
+}
+/** A 0 to 1 slider shown as a percent. */
+export const typedPercent: Typing = { unit: '%', initial: (v) => String(Math.round(v * 100)), toValue: (n) => n / 100 };
+/** A slider that is already in dB. */
+export const typedDb: Typing = { unit: 'dB', initial: (v) => String(Math.round(v * 10) / 10), toValue: (n) => n };
+/** A slider in seconds, shown to a tenth. */
+export const typedSeconds: Typing = { unit: 's', initial: (v) => String(Math.round(v * 10) / 10), toValue: (n) => n, example: '2.4' };
+/** A slider in seconds that is shown in milliseconds. */
+export const typedMs: Typing = { unit: 'ms', initial: (v) => String(Math.round(v * 1000)), toValue: (n) => n / 1000, example: '20' };
 
 export function SubLabel({ children }: { children: string }) {
   const c = useColors();
@@ -188,9 +210,12 @@ export function Level({
   onDone,
   disabled,
   resetTo,
+  typed,
 }: {
   label: string;
   value: number;
+  /** Makes the number tappable to type it instead (src/ui/TypedValue.tsx); the slider stays for dragging. */
+  typed?: Typing;
   /** Faded and not moved, for a value something else sets for now. */
   disabled?: boolean;
   /** Where two quick taps put it back to: what the effect starts at. */
@@ -212,7 +237,26 @@ export function Level({
     <View style={{ gap: space.xs }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <SubLabel>{label}</SubLabel>
-        <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{shown(v)}</Text>
+        {typed ? (
+          <TypedValue
+            label={label}
+            unit={typed.unit}
+            shown={shown(v)}
+            initial={typed.initial(v)}
+            hint={typed.hint}
+            example={typed.example}
+            disabled={disabled}
+            onCommit={(n) => {
+              const next = clampTyped(typed.toValue(n), min, max);
+              setV(next);
+              onMove?.(next);
+              onDone(next);
+              setSlides((k) => k + 1);
+            }}
+          />
+        ) : (
+          <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{shown(v)}</Text>
+        )}
       </View>
       <Slider
         label={label}
