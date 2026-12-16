@@ -10,8 +10,9 @@ import { canTune, tuneOf } from '../../core/tune';
 import type { Song, Take, Track, TrackPanelSection } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Card, Field, PanelHeader } from '../kit';
-import { space } from '../theme';
+import { Body, Card, PanelHeader } from '../kit';
+import { MoreMenu, type MenuItem } from '../MoreMenu';
+import { space, useColors } from '../theme';
 import { TrackCleanUp } from './CleanUp';
 import { DuckControls } from './Duck';
 import { Fold, InEffectList } from './EffectParts';
@@ -93,22 +94,32 @@ export function TrackPanel({
   /** Set when a clip on this track is selected: the "This clip" / "Whole track" switch (ClipTrackScope.tsx), shown under the header. */
   scopeSwitch?: React.ReactNode;
 }) {
+  const c = useColors();
   const edit = (changes: Parameters<typeof editTrack>[2]) => change((s) => editTrack(s, track.id, changes, new Date()));
   // The row of Clean up, Pitch correction or an effect that's open: one at a time.
   const [openRow, setOpenRow] = useState<string | null>(null);
   const rowOf = (key: string, summary: string) => ({ summary, open: openRow === key, onOpen: (o: boolean) => setOpenRow(o ? key : null) });
   const fold = (key: TrackPanelSection) => ({ open: section === key, onOpen: (o: boolean) => onSection(o ? key : null) });
 
-  const confirmDelete = () => confirmDeleteTrack(track, change, onDone);
+  // Merge and Delete, out of the way of the controls: Spotlight has both too (TrackCommands.ts).
+  const actions: MenuItem[] = [
+    ...(onMerge && !track.isGroup ? [{ title: 'Merge with other tracks', disabled, onPress: onMerge }] : []),
+    { title: track.isGroup ? 'Delete group' : 'Delete track', destructive: true, disabled, onPress: () => confirmDeleteTrack(track, change, onDone) },
+  ];
 
   const cleanUp = canClean(track) ? <TrackCleanUp song={song} track={track} storage={storage} disabled={disabled} onChange={(clean) => edit({ clean })} /> : null;
 
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
-      <PanelHeader kind={track.isGroup ? 'Group' : 'Track'} title={track.name} onClose={onDone} />
+      <PanelHeader
+        kind={track.isGroup ? 'Group' : 'Track'}
+        title={track.name}
+        onRename={(name) => edit({ name })}
+        menu={<MoreMenu label="More" items={actions} icon="ellipsis" fallback="⋯" color={c.inkSoft} diameter={36} />}
+        onClose={onDone}
+      />
       {scopeSwitch}
       {scopeSwitch ? <Body soft>Changes here affect every clip on this track.</Body> : null}
-      <Field label="Name" value={track.name} onChangeText={(name) => edit({ name })} />
       {track.isGroup ? <GroupTracks song={song} group={track} change={change} /> : null}
       <VolumeSlider track={track} edit={edit} />
       <PanSlider track={track} edit={edit} />
@@ -147,10 +158,6 @@ export function TrackPanel({
         <OverTheSong track={track} kind={lineKind} onKind={onLineKind} position={position} picked={point} onPick={onPoint} edit={edit} disabled={disabled} />
       </Fold>
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-        {onMerge && !track.isGroup ? <Button title="Merge with other tracks" icon="arrow.triangle.merge" small disabled={disabled} onPress={onMerge} /> : null}
-        <Button title={track.isGroup ? 'Delete group' : 'Delete track'} icon="trash" kind="danger" small disabled={disabled} onPress={confirmDelete} />
-      </View>
     </Card>
   );
 }
