@@ -24,7 +24,7 @@ import type { Transport } from '../../state/useTransport';
 import { HelpLabel } from './EffectParts';
 import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButton, Label, PanelHeader, SearchField } from '../kit';
 import { radius, size, space, tabular, trackColors, useColors, useContentMax, useSongLayout, weight } from '../theme';
-import { COLUMN, sheetPlacement } from '../../core/layout';
+import { COLUMN, deskPanes, sheetPlacement } from '../../core/layout';
 import { useApp } from '../../state/AppState';
 import { EmptyInspector, PanelDock } from './PanelDock';
 import { Waveform } from '../Waveform';
@@ -76,7 +76,8 @@ export function TakesPane({
   const { settings, updateSettings } = useApp();
   const [pane, setPane] = useState({ width: 0, height: 0 });
   // Takes has a panel only as the inspector at the right, which has no height to drag taller.
-  const dock = sheetPlacement(useWindowDimensions(), pane, settings.deskInspector, settings.panelSize);
+  const win = useWindowDimensions();
+  const dock = sheetPlacement(win, pane, settings.deskInspector, settings.panelSize, deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths).inspector.size);
   const inspector = split && dock.edge === 'right';
   const [open, setOpen] = useState<string | null>(startOpen ?? null);
   // A take picked in Spotlight while the tab is already showing opens too.
