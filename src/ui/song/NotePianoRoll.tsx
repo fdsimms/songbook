@@ -3,7 +3,7 @@ import { PanResponder, Pressable, ScrollView, Text, View, useWindowDimensions, t
 import { barSeconds } from '../../core/drums';
 import { applyDrag, draggedNote, DRAG_SLOP, hitTest, isBlackKey, noteRect, pitchToY, rollGeometry, rollLow, rollPps, type Drag, type RollGeometry } from '../../core/noteEntry';
 import type { Note, Song } from '../../core/types';
-import { pressPosition } from '../kit';
+import { pressPosition, tap } from '../kit';
 import { size, useColors, weight } from '../theme';
 
 /**
@@ -77,7 +77,7 @@ export function NotePianoRoll({
 
   const latest = useRef({ notes, g, song, snap, onSelect, onDragEnd });
   latest.current = { notes, g, song, snap, onSelect, onDragEnd };
-  const held = useRef<{ kind: 'move' | 'resize'; id: string; moved: boolean } | null>(null);
+  const held = useRef<{ kind: 'move' | 'resize'; id: string; moved: boolean; last?: string } | null>(null);
   // When a touch the roll took last ended. The web sends a click after the mouse is let go, and that tap on empty space must not add a note under a note that was just picked or dragged.
   const tookAt = useRef(0);
 
@@ -101,6 +101,12 @@ export function NotePianoRoll({
           if (!h) return;
           if (!h.moved && Math.hypot(s.dx, s.dy) < DRAG_SLOP) return;
           h.moved = true;
+          // A tick each time the note lands on another pitch or step.
+          const { notes: ns, g: geo, song: sg, snap: sn } = latest.current;
+          const to = draggedNote(ns, { kind: h.kind, id: h.id, dx: s.dx, dy: s.dy }, geo, sg, sn);
+          const key = to ? `${to.pitch}:${to.start}:${to.length}` : '';
+          if (h.last !== undefined && h.last !== key) tap();
+          h.last = key;
           setDrag({ kind: h.kind, id: h.id, dx: s.dx, dy: s.dy });
         },
         onPanResponderRelease: (_e, s) => {
