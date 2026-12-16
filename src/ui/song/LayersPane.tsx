@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTextScale } from '../AppFont';
 import { useIsFocused } from 'expo-router';
 import { PanResponder, Pressable, Text, useWindowDimensions, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
@@ -430,6 +430,14 @@ export function LayersPane({
     const mid = (t[0].pageX + t[1].pageX) / 2 - timelineLeft.current;
     // Fingers more up and down than sideways change the rows' height instead of zooming (src/core/trackHeight.ts).
     const upDown = pinchIsUpDown({ x: t[0].pageX, y: t[0].pageY }, { x: t[1].pageX, y: t[1].pageY });
+    if (upDown) {
+      // Where the fingers are on the page, and which row is there, so the row can be kept there as the rows change height.
+      const midY = (t[0].pageY + t[1].pageY) / 2;
+      page.current?.measureInWindow((_x, top) => {
+        const screenY = midY - top;
+        heightAnchor.current = { row: (pageY.current + screenY - rowsTop.current - RULER_H - SECTION_H) / rowH, screenY };
+      });
+    }
     pinch.current = { dist: upDown ? Math.abs(t[0].pageY - t[1].pageY) : gap(t), pps, seconds: (scrollX.current + mid) / pps, upDown, height: settings.trackHeight, last: settings.trackHeight };
     setPinching(true);
   }
@@ -453,6 +461,7 @@ export function LayersPane({
   function pinchEnd(t: readonly unknown[]) {
     if (t.length >= 2) return;
     pinch.current = null;
+    heightAnchor.current = null;
     setPinching(false);
   }
 
@@ -642,6 +651,16 @@ export function LayersPane({
   const hasPanel = selection ? (selection.kind === 'clip' ? !!selectedClip && clipPanelShown : selection.kind === 'clips' ? false : selection.kind === 'track' ? !!selectedTrack : selection.kind === 'effect' ? !!effectTrack : selection.kind === 'section' ? !!selectedSection && sectionPanel : true) : false;
   // With a panel open the timeline is shorter, so the selected clip's or track's lane scrolls up to the top of it.
   const rowsTop = useRef(0);
+  // How far the page is scrolled, and the row (in rows, so 2.5 is halfway down the third) that a height pinch holds under the fingers.
+  const pageY = useRef(0);
+  const heightAnchor = useRef<{ row: number; screenY: number } | null>(null);
+  useLayoutEffect(() => {
+    const a = heightAnchor.current;
+    if (!a) return;
+    // After the rows have their new height, scroll so the same row is under the fingers again.
+    const frame = requestAnimationFrame(() => page.current?.scrollTo({ y: Math.max(0, rowsTop.current + RULER_H + SECTION_H + a.row * rowH - a.screenY), animated: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [rowH]);
   const selectedKey = selection ? `${selection.kind}:${'id' in selection ? selection.id : selection.kind === 'effect' ? `${selection.track}:${selection.effect}` : ''}` : '';
   useEffect(() => {
     if (!selection || mixing || selection.kind === 'section' || selection.kind === 'merge') return;
@@ -760,7 +779,10 @@ export function LayersPane({
     <TimelineScrollContext.Provider value={timelineScroll}>
     <View style={{ flex: 1 }} onLayout={(e) => setPane(e.nativeEvent.layout)}>
       <View style={{ flex: 1, flexDirection: dock.edge === 'right' && (hasPanel || inspector) ? 'row' : 'column' }}>
-      <HeldScrollView ref={page} flag={pageHeld} style={{ flex: 1 }} onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: space.lg }}>
+      <HeldScrollView ref={page} flag={pageHeld} style={{ flex: 1 }} onScroll={(e) => {
+          pageY.current = e.nativeEvent.contentOffset.y;
+          onScroll(e);
+        }} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: space.lg }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm }}>
           {selectedClip ? (
             <ClipStrip
