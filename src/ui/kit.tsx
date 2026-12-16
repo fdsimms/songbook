@@ -80,10 +80,13 @@ export function Button({
   small,
   style,
   accessibilityLabel,
+  onLongPress,
 }: {
   title?: string;
   icon?: SFSymbol;
   onPress: () => void;
+  /** Press and hold, for a menu of more ways to use the button. */
+  onLongPress?: () => void;
   kind?: ButtonKind;
   disabled?: boolean;
   busy?: boolean;
@@ -104,6 +107,7 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
       disabled={disabled || busy}
+      onLongPress={onLongPress}
       onPress={() => {
         tap();
         onPress();

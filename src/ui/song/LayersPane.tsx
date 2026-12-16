@@ -3,7 +3,8 @@ import { useTextScale } from '../AppFont';
 import { useIsFocused } from 'expo-router';
 import { PanResponder, Pressable, Text, useWindowDimensions, View, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addSection, chosenLoop, editSection, mixLoop, newSection, sectionForClip } from '../../core/loop';
+import { addSection, editSection, mixLoop, newSection } from '../../core/loop';
+import { dragRange, grabRange, rangeIsOn, rangeLoop, rangeOver, type LoopRange, type RangeGrab } from '../../core/loopRange';
 import { narrowTracks, panelShare, sheetPlacement, tracksChrome } from '../../core/layout';
 import { newDrumTrack } from '../../core/drums';
 import { keysName } from '../../core/noteEntry';
@@ -15,7 +16,7 @@ import { KeysPanel } from './PlayKeys';
 import { NoteVoice } from './NoteVoice';
 import { addTrack, editTrack, newTrack, nextTrackName, removeClip, replaceClip } from '../../core/song';
 import { barBeatLabel, clipGain, fadesOf, formatTenths, formatTime, gridLines, moveClip, pinchedPps, playheadAt, rulerStep, scrollToKeep, setFade, snapBy, songLength, splitClip, stepPlayhead, trimEnd, trimStart } from '../../core/timeline';
-import type { Clip, Section, Settings, Song, Track } from '../../core/types';
+import type { Clip, Settings, Song, Track } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import { MergePanel } from './MergePanel';
 import { AirPlayButton } from './AirPlayButton';
@@ -119,7 +120,11 @@ const HEADER_W = 168;
 /** The same column in narrow mode (`Settings.trackWidth`): the color bar, a short name, mute, solo and record. */
 const NARROW_HEADER_W = 88;
 const ROW_H = 80;
-const RULER_H = 28;
+/** The loop strip along the top of the ruler, where the loop range is drawn and dragged, and the ruler's numbers below it. */
+const RANGE_STRIP_H = 12;
+const RULER_H = 28 + RANGE_STRIP_H;
+/** How close to an end of the loop range (in points) a touch on the strip takes hold of it, wider than the bar is tall so a finger finds it. */
+const RANGE_REACH = 16;
 const MIN_PPS = 4;
 const MAX_PPS = 200;
 
@@ -140,10 +145,8 @@ export function LayersPane({
   armed,
   setArmed,
   recordFrom,
-  loopId,
-  setLoopId,
-  loopingMix,
-  setLoopingMix,
+  loopRange,
+  setLoopRange,
   controls,
   onScroll,
   focus,
@@ -160,11 +163,9 @@ export function LayersPane({
   /** Where the recording now under way began, for drawing it as it grows. Set by whichever tab started it. */
   recordFrom: { current: number };
   /** The section Play and Record go round, or null. Kept by the song screen, whose toolbar plays it in a roomy window. */
-  loopId: string | null;
-  setLoopId: (id: string | null) => void;
-  /** Loop on the Tracks tab's toolbar: the whole mix goes round (`mixLoop`), instead of one section. Kept by the song screen too. */
-  loopingMix: boolean;
-  setLoopingMix: (on: boolean) => void;
+  /** The loop on the Tracks tab (`LoopRange`): a range Play and Record go round while it is on. Kept by the song screen too. */
+  loopRange: LoopRange | null;
+  setLoopRange: (range: LoopRange | null) => void;
   /** Filled in with this pane's Record and Back to the start, for the song screen's toolbar in a roomy window (`DeskToolbar`). */
   controls: { current: LayerControls | null };
   /** The page's scroll, for the song's band to fold by (`useBandFold`). */
@@ -253,16 +254,25 @@ export function LayersPane({
     [],
   );
   const armedTrack = song.tracks.find((t) => t.id === armed) ?? null;
-  const loopSection = chosenLoop(song, loopId, loopingMix);
-  // A section going round, which the Loop button and the ruler show; the whole mix looping is the button alone.
-  const sectionLoop = loopingMix ? null : loopSection;
+  const loopSection = rangeLoop(loopRange);
+  const loopRangeNow = useRef(loopRange);
+  loopRangeNow.current = loopRange;
   // The loop can be switched while the song plays, which carries on from the playhead; any other run (a recording, a take, the click) keeps it as it is.
   const loopLocked = running && !songIsPlaying(transport);
-  const setLoop = (id: string | null, mix: boolean) => {
-    setLoopId(id);
-    setLoopingMix(mix);
-    carryOnWithLoop(transport, chosenLoop(song, id, mix));
+  const setLoop = (range: LoopRange | null) => {
+    setLoopRange(range);
+    carryOnWithLoop(transport, rangeLoop(range));
   };
+  // The Loop button, a clip's or a section's own, and the menu all end up here: what to go round, or the range kept and switched off.
+  const loopOver = (start: number, end: number) => setLoop(rangeOver(start, end));
+  // The section the range is exactly over, which its row in the section lane shows as looping.
+  const loopedSection = loopRange ? song.sections.find((s) => rangeIsOn(loopRange, s.start, s.end)) ?? null : null;
+  const loopOff = () => setLoop(loopRange ? { ...loopRange, on: false } : null);
+  // Dragging the loop strip changes the range as the finger moves; playback carries on round it once the finger is let go.
+  const rangeDone = () => carryOnWithLoop(transport, rangeLoop(loopRangeNow.current));
+  const rangeMinLength = song.bpm ? 60 / song.bpm : 0.5;
+  const rangeSnap = (t: number) => playheadAt(t, song.bpm, settings.snapToGrid);
+
   // Play and Stop for a plugin's controls sheet and the Notes editor; from a moment given, the section looped is let go.
   const playback: PluginPlayback = {
     // From a moment given (the Notes editor's Play), even over a note's loop going round; from the playhead only when stopped.
@@ -282,13 +292,10 @@ export function LayersPane({
     stop: () => void transport.stop(),
   };
 
-  // A deleted track can't stay armed, and a deleted section can't keep looping.
+  // A deleted track can't stay armed.
   useEffect(() => {
     if (armed !== 'new' && !song.tracks.some((t) => t.id === armed)) setArmed('new');
   }, [armed, song.tracks]);
-  useEffect(() => {
-    if (loopId && !song.sections.some((s) => s.id === loopId)) setLoopId(null);
-  }, [loopId, song.sections]);
 
   // Where the playhead is shown while a finger drags it along the ruler during playback (`seek` below).
   const [scrubbing, setScrubbingState] = useState<number | null>(null);
@@ -361,7 +368,7 @@ export function LayersPane({
   useEffect(() => setPoint(null), [selectedTrack?.id]);
   // Spotlight: what it picked opens here, and a picked track's commands are offered there.
   useLayersFocus(focus, song, { select: open, loop: (section) => {
-    setLoopId(section.id);
+    setLoopRange(rangeOver(section.start, section.end));
     void transport.stop().then(() => transport.playSong(undefined, section));
   } });
   // A clip opened from a lyric line (Show on Tracks) is scrolled into view where the line is, a moment
@@ -684,10 +691,8 @@ export function LayersPane({
               section={selectedSection}
               change={change}
               position={transport.position}
-              looping={loopId === selectedSection.id}
-              onLoop={(on) => {
-                setLoop(on ? selectedSection.id : null, false);
-              }}
+              looping={rangeIsOn(loopRange, selectedSection.start, selectedSection.end)}
+              onLoop={(on) => (on ? loopOver(selectedSection.start, selectedSection.end) : loopOff())}
               loopDisabled={loopLocked}
               onDone={() => setSelection(null)}
               disabled={running}
@@ -726,16 +731,8 @@ export function LayersPane({
               change={change}
               onOpen={(id) => setSelection(id ? { kind: 'clip', id } : null)}
               disabled={running}
-              looping={!loopingMix && !!loopSection && loopSection.start === selectedClip.start && loopSection.end === selectedClip.start + selectedClip.length}
-              onLoop={(on) => {
-                if (!on) return setLoop(null, false);
-                const now = new Date();
-                const made = sectionForClip(song, selectedClip, now);
-                if (made.added) change((s) => addSection(s, made.section, now), { now: true });
-                setLoopId(made.section.id);
-                setLoopingMix(false);
-                carryOnWithLoop(transport, made.section);
-              }}
+              looping={rangeIsOn(loopRange, selectedClip.start, selectedClip.start + selectedClip.length)}
+              onLoop={(on) => (on ? loopOver(selectedClip.start, selectedClip.start + selectedClip.length) : loopOff())}
               loopDisabled={loopLocked}
               settingsOpen={clipPanelShown}
               onSettings={inspector ? undefined : () => setClipPanel(!clipPanel)}
@@ -821,16 +818,32 @@ export function LayersPane({
                 onPress={toggleBars}
               />
             )}
-            <Button
-              title={words ? 'Loop' : undefined}
-              small
-              // The whole mix looping is the solid button; a section looping is the same button tinted with a ring and a 1 in the arrows, with the section marked on the ruler.
-              icon={sectionLoop ? 'repeat.1' : 'repeat'}
-              kind={loopingMix ? 'primary' : sectionLoop ? 'ghost' : 'secondary'}
-              style={sectionLoop ? { backgroundColor: c.accentSoft, borderWidth: 2, borderColor: c.accent } : undefined}
-              disabled={loopLocked || (!loopingMix && !sectionLoop && !mixLoop(song))}
-              accessibilityLabel={loopingMix ? 'Looping the mix. Turn it off.' : sectionLoop ? `Looping ${sectionLoop.name}. Turn it off.` : 'Play the whole mix on a loop'}
-              onPress={() => setLoop(null, !loopingMix && !sectionLoop)}
+            <MoreMenu
+              label="Loop range"
+              title="Loop range"
+              items={[
+                ...(selectedSection ? [{ title: 'Loop this section', onPress: () => loopOver(selectedSection.start, selectedSection.end) }] : []),
+                ...(mixLoop(song) ? [{ title: 'Loop the whole mix', onPress: () => { const mix = mixLoop(song); if (mix) loopOver(mix.start, mix.end); } }] : []),
+                ...(loopRange ? [{ title: 'Clear the range', destructive: true, onPress: () => setLoop(null) }] : []),
+              ]}
+              trigger={(openMenu) => (
+                <Button
+                  title={words ? 'Loop' : undefined}
+                  small
+                  // On: tinted with a ring, and a 1 in the arrows. Press and hold for the menu that fills the range in.
+                  icon={loopSection ? 'repeat.1' : 'repeat'}
+                  kind={loopSection ? 'ghost' : 'secondary'}
+                  style={loopSection ? { backgroundColor: c.accentSoft, borderWidth: 2, borderColor: c.accent } : undefined}
+                  disabled={loopLocked || (!loopRange && !mixLoop(song))}
+                  accessibilityLabel={loopSection ? 'Loop is on. Turn it off.' : loopRange ? 'Loop is off. Turn it on.' : 'Play the whole mix on a loop'}
+                  onPress={() => {
+                    const mix = mixLoop(song);
+                    if (loopRange) setLoop({ ...loopRange, on: !loopRange.on });
+                    else if (mix) loopOver(mix.start, mix.end);
+                  }}
+                  onLongPress={loopLocked ? undefined : openMenu}
+                />
+              )}
             />
             {words ? <Button title="Share" icon="square.and.arrow.up" small disabled={song.tracks.length === 0} onPress={() => setSharing((s) => !s)} /> : null}
             <AirPlayButton disabled={recording} iconOnly={!words} />
@@ -959,13 +972,13 @@ export function LayersPane({
             style={{ flexGrow: 0 }}
           >
             <View style={{ width }}>
-              <Ruler width={width} pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} loop={sectionLoop} onSeek={(t) => seek(t, false)} onSeekDone={seekDone} />
+              <Ruler width={width} pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} range={loopRange} rangeLocked={loopLocked} onRange={setLoopRange} onRangeToggle={() => loopRange && setLoop({ ...loopRange, on: !loopRange.on })} onRangeDone={rangeDone} snap={rangeSnap} rangeMinLength={rangeMinLength} onSeek={(t) => seek(t, false)} onSeekDone={seekDone} />
               <SectionLane
                 song={song}
                 pps={pps}
                 width={width}
                 selectedId={selectedSection?.id ?? null}
-                loopId={loopId}
+                loopId={loopedSection?.id ?? null}
                 snapBpm={settings.snapToGrid ? song.bpm : null}
                 locked={running}
                 onSelect={(id) => setSelection(id ? { kind: 'section', id } : null)}
@@ -1076,12 +1089,9 @@ export function LayersPane({
                   top={RULER_H + SECTION_H + 4}
                   pps={pps}
                   width={width}
-                  looping={loopId === selectedSection.id}
+                  looping={rangeIsOn(loopRange, selectedSection.start, selectedSection.end)}
                   disabled={running}
-                  onLoop={(on) => {
-                    setLoopId(on ? selectedSection.id : null);
-                    if (on) setLoopingMix(false);
-                  }}
+                  onLoop={(on) => (on ? loopOver(selectedSection.start, selectedSection.end) : loopOff())}
                   onMore={() => setSectionPanel(true)}
                 />
               ) : null}
@@ -1350,7 +1360,13 @@ function Ruler({
   pps,
   bpm,
   beatsPerBar,
-  loop,
+  range,
+  rangeLocked,
+  onRange,
+  onRangeToggle,
+  onRangeDone,
+  snap,
+  rangeMinLength,
   onSeek,
   onSeekDone,
 }: {
@@ -1358,8 +1374,18 @@ function Ruler({
   pps: number;
   bpm: number | null;
   beatsPerBar: number;
-  /** The section going round, marked along the ruler with its name. */
-  loop: Section | null;
+  /** The loop range, drawn on the strip along the top and tinted across the bars it covers. */
+  range: LoopRange | null;
+  /** Something is recording or playing a take, which the loop can't change under. */
+  rangeLocked: boolean;
+  /** The range as a drag along the strip changes it. */
+  onRange: (range: LoopRange) => void;
+  /** A tap on the range switches it on or off. */
+  onRangeToggle: () => void;
+  /** A drag along the strip is let go. */
+  onRangeDone: () => void;
+  snap: (t: number) => number;
+  rangeMinLength: number;
   onSeek: (t: number) => void;
   /** The finger is let go: while the song plays, it goes on from there. */
   onSeekDone: () => void;
@@ -1404,6 +1430,39 @@ function Ruler({
       }),
     [holdTimeline],
   );
+  // The loop strip: a drag from an end resizes the range, from its middle moves it, from anywhere else makes a new one, and a tap on it
+  // switches it on or off. The strip is its own responder, so the ruler below keeps moving the playhead.
+  const latestRange = useRef({ pps, range, rangeLocked, onRange, onRangeToggle, onRangeDone, snap, rangeMinLength });
+  latestRange.current = { pps, range, rangeLocked, onRange, onRangeToggle, onRangeDone, snap, rangeMinLength };
+  const drag = useRef<{ grab: RangeGrab; t0: number; from: LoopRange | null; moved: boolean }>({ grab: 'new', t0: 0, from: null, moved: false });
+  const stripResponder = useMemo(() => {
+    const finish = () => {
+      holdTimeline(false);
+      const { grab, moved } = drag.current;
+      if (moved) latestRange.current.onRangeDone();
+      else if (grab !== 'new') latestRange.current.onRangeToggle();
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => !latestRange.current.rangeLocked,
+      onMoveShouldSetPanResponder: () => !latestRange.current.rangeLocked,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (e) => {
+        holdTimeline(true);
+        const { pps: p, range: r } = latestRange.current;
+        const t0 = e.nativeEvent.locationX / p;
+        drag.current = { grab: grabRange(r, t0, p, RANGE_REACH), t0, from: r, moved: false };
+      },
+      onPanResponderMove: (_e, g) => {
+        const d = drag.current;
+        if (!d.moved && Math.abs(g.dx) < 4) return;
+        d.moved = true;
+        const { pps: p, snap: sn, rangeMinLength: min } = latestRange.current;
+        latestRange.current.onRange(dragRange(d.grab, d.from, d.t0, d.t0 + g.dx / p, sn, min));
+      },
+      onPanResponderRelease: finish,
+      onPanResponderTerminate: finish,
+    });
+  }, [holdTimeline]);
   return (
     <View
       {...responder.panHandlers}
@@ -1411,14 +1470,36 @@ function Ruler({
       accessibilityLabel="Timeline ruler. Tap or drag to move the playhead."
       style={{ height: RULER_H, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.surface }}
     >
-      {loop ? (
-        <View pointerEvents="none" style={{ position: 'absolute', left: loop.start * pps, width: (loop.end - loop.start) * pps, top: 0, bottom: 0, backgroundColor: c.accentSoft, borderTopWidth: 3, borderTopColor: c.accent }} />
-      ) : null}
+      {range && range.on ? <View pointerEvents="none" style={{ position: 'absolute', left: range.start * pps, width: (range.end - range.start) * pps, top: RANGE_STRIP_H, bottom: 0, backgroundColor: c.accentSoft }} /> : null}
       {marks.map((m) => (
-        <View key={m.at} pointerEvents="none" style={{ position: 'absolute', left: m.at * pps, top: 0, bottom: 0, borderLeftWidth: 1, borderLeftColor: c.border, paddingLeft: 3, justifyContent: 'center' }}>
+        <View key={m.at} pointerEvents="none" style={{ position: 'absolute', left: m.at * pps, top: RANGE_STRIP_H, bottom: 0, borderLeftWidth: 1, borderLeftColor: c.border, paddingLeft: 3, justifyContent: 'center' }}>
           <Text style={{ color: c.inkFaint, fontSize: size.tiny, ...tabular }}>{m.label}</Text>
         </View>
       ))}
+      <View
+        {...stripResponder.panHandlers}
+        accessible
+        accessibilityLabel={range ? (range.on ? 'Loop range. Drag an end to resize it, the middle to move it, or tap to turn it off.' : 'Loop range, off. Tap to turn it on.') : 'Loop strip. Drag along it to make a loop range.'}
+        style={{ position: 'absolute', left: 0, right: 0, top: 0, height: RANGE_STRIP_H }}
+      >
+        {range ? (
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              left: range.start * pps,
+              width: (range.end - range.start) * pps,
+              top: 1,
+              height: RANGE_STRIP_H - 2,
+              borderRadius: 3,
+              backgroundColor: range.on ? c.accent : 'transparent',
+              borderWidth: range.on ? 0 : 1,
+              borderStyle: 'dashed',
+              borderColor: c.inkFaint,
+            }}
+          />
+        ) : null}
+      </View>
     </View>
   );
 }
