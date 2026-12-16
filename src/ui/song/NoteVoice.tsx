@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 import { notesRefusal } from '../../core/noteSound';
 import { setNoteVoice, voiceOf } from '../../core/noteTrack';
 import { SYNTH_VOICES, SYNTH_VOICE_LABEL } from '../../core/synth';
@@ -8,9 +8,10 @@ import { notesUnavailable, useNotesStatus } from '../../state/useNoteSound';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Card, Label, Segmented } from '../kit';
 import { HelpLabel } from './EffectParts';
+import { MakingRow } from './MakingRow';
 import { MidiFileButtons } from './MidiFileButtons';
 import { VOICE_HINT } from './SynthVersion';
-import { size, space, useColors } from '../theme';
+import { size, space } from '../theme';
 
 /**
  * A note track's sound (src/core/noteSound.ts): the synth voice its notes play on, and whether the sound is
@@ -36,7 +37,6 @@ export function NoteVoice({
   /** Opens the keyboard in place of this panel (PlayKeys.tsx `KeysPanel`). */
   onPlay: () => void;
 }) {
-  const c = useColors();
   const status = useNotesStatus(track.id);
   const voice = voiceOf(track);
   const refusal = notesRefusal(track) ?? notesUnavailable();
@@ -55,10 +55,7 @@ export function NoteVoice({
       {refusal ? (
         <Body soft style={{ fontSize: size.small }}>{refusal}</Body>
       ) : status?.making ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <ActivityIndicator size="small" color={c.inkSoft} />
-          <Body soft style={{ fontSize: size.small }}>Updating the sound</Body>
-        </View>
+        <MakingRow label="Updating the sound" done={status.done} small />
       ) : status && !status.making ? (
         <Body soft style={{ fontSize: size.small }}>Couldn't make the sound of the notes. {status.failed}</Body>
       ) : (

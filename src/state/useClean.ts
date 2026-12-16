@@ -24,13 +24,26 @@ import type { Change } from './useSong';
 /** How long after the last change to wait, so a few chips tapped in a row clean once. */
 const SETTLE_MS = 700;
 
-export type CleanStatus = { making: true } | { making: false; failed: string };
+/** `done` is how far along it is, 0 to 1, once the work says. */
+export type CleanStatus = { making: true; done?: number } | { making: false; failed: string };
 
 const status = statusStore<CleanStatus>();
 
 /** Whether a track's takes are being cleaned, or why one couldn't be; null when they're up to date. */
 export function useCleanStatus(trackId: string): CleanStatus | null {
   return status.use(trackId);
+}
+
+/** Reports each whole percent to the job list and to the track's row, not every step the work takes. */
+function onProgress(trackId: string, job: RunningJob): (done: number) => void {
+  let shown = -1;
+  return (done) => {
+    job.progress(done);
+    const percent = Math.round(done * 100);
+    if (percent === shown) return;
+    shown = percent;
+    status.set(trackId, { making: true, done });
+  };
 }
 
 export function useClean(song: Song | null, change: Change, storage: Storage | null, busy: boolean): void {
@@ -84,7 +97,7 @@ export function useClean(song: Song | null, change: Change, storage: Storage | n
             }
             status.set(trackId, { making: true });
             job = beginJob({ kind: 'cleanTrack', songId: now.id, songTitle: now.title, takeId: null, target: track.name, tab: 'layers', stoppable: false });
-            const out = await renderCleaned(storage.library.path(now.id, wanted.take.file), track.clean, storage, { onProgress: job.progress, cancelled: () => stopped });
+            const out = await renderCleaned(storage.library.path(now.id, wanted.take.file), track.clean, storage, { onProgress: onProgress(trackId, job), cancelled: () => stopped });
             if (stopped) return job.cancel();
             const temp = await writeAudio(out);
             file = await storage.library.importCleaned(now.id, temp, key);

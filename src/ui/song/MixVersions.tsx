@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, Text, View } from 'react-native';
 import { shortDateTime } from '../../core/dates';
 import { currentMixVersion, deleteMixVersion, mixChanged, mixVersionsOf, nextMixName, renameMixVersion, saveMixVersion, switchMixVersion, updateMixVersion } from '../../core/mixVersions';
 import { tracksTuning } from '../../core/tune';
@@ -7,6 +7,7 @@ import type { MixVersion, Song, Track } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { useTuneStatus } from '../../state/useTune';
 import { Body, Button, Card, Field, IconButton, PanelHeader } from '../kit';
+import { MakingRow } from './MakingRow';
 import { size, space, useColors, weight } from '../theme';
 import { useNoteHelp } from '../TermHelp';
 
@@ -74,10 +75,7 @@ function TrackTuning({ track }: { track: Track }) {
   const status = useTuneStatus(track.id);
   if (status && !status.making) return <Body soft>{`Couldn't tune ${track.name}. ${status.failed}`}</Body>;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-      <ActivityIndicator size="small" color={c.inkSoft} />
-      <Body soft style={{ flex: 1 }}>{`Tuning ${track.name}. Wait for it to finish before comparing.`}</Body>
-    </View>
+    <MakingRow label={`Tuning ${track.name}. Wait for it to finish before comparing.`} done={status?.done} />
   );
 }
 
