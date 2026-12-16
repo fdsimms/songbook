@@ -1,8 +1,9 @@
 import { SongFiles } from '../../modules/song-files';
+import { savedLyricsFile, serializeSaved } from '../core/savedLyrics';
 import { lyricsVersionFile, serializeVersion } from '../core/lyricsHistory';
 import { DEFAULT_SETTINGS, Library, MemoryFiles, join, moveSongs, parseSettings, type Files } from '../core/library';
 import { SETLISTS } from '../core/setlist';
-import { demoActivity, demoAlbum, demoCover, demoIdea, demoInstrumental, demoLyricsVersion, demoSavedSound, demoScraps, demoSetlist, demoSong } from './demo';
+import { demoActivity, demoAlbum, demoCover, demoIdea, demoInstrumental, demoLyricsVersion, demoSavedLyrics, demoSavedSound, demoScraps, demoSetlist, demoSong } from './demo';
 import { serializeJobs } from '../core/jobs';
 import type { Settings } from '../core/types';
 
@@ -61,6 +62,8 @@ async function memoryFiles(): Promise<MemoryFiles> {
     for (const s of [song, idea, cover, instrumental]) for (const t of s.takes) await webFiles.writeText(join('/songs', s.id, t.file), '');
     const version = demoLyricsVersion(now, song);
     await webFiles.writeText(join('/songs', song.id, lyricsVersionFile(version.id)), serializeVersion(version));
+    const saved = demoSavedLyrics(now, song);
+    await webFiles.writeText(join('/songs', song.id, savedLyricsFile(saved.id)), serializeSaved(saved));
     await webFiles.writeText('/activity.json', serializeJobs(demoActivity(now, song)));
     const setlist = demoSetlist(now, [song.id, idea.id]);
     await webFiles.writeText(join('/songs', SETLISTS, `${setlist.id}.json`), JSON.stringify(setlist));

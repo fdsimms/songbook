@@ -1,15 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { dayKeyOf, longDay } from '../../core/dates';
-import { failureText } from '../../core/failure';
-import { lineChanges, restoreLyrics, versionDay, type LyricsVersion } from '../../core/lyricsHistory';
+import { lineChanges } from '../../core/lyricsHistory';
 import type { Song } from '../../core/types';
-import { useApp } from '../../state/AppState';
-import type { Change } from '../../state/useSong';
 import { LyricsFont } from '../AppFont';
-import { Body, Button, Card, Label } from '../kit';
+import { Body, Button, Card, Field, Label } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { ChordSheet } from './ChordSheet';
+import { keptDay, type LyricsVersions } from './useLyricsVersions';
 
 /** "1 line" or "3 lines". */
 function lines(n: number): string {
@@ -17,95 +14,144 @@ function lines(n: number): string {
 }
 
 /** What restoring a copy would do, in words. */
-function summary(version: LyricsVersion, current: string): string {
-  const { removed, added } = lineChanges(version, current);
+function summary(lyrics: string, current: string): string {
+  const { removed, added } = lineChanges({ lyrics }, current);
   if (removed === 0 && added === 0) return 'Same lines as now.';
   return [removed > 0 ? `Takes out ${lines(removed)}` : null, added > 0 ? `${removed > 0 ? 'brings back' : 'Brings back'} ${lines(added)}` : null].filter(Boolean).join(' and ') + '.';
 }
 
 /**
- * A "History" row at the bottom of the Lyrics pane, shown once there is an earlier copy, that opens the song's earlier lyrics
- * (src/core/lyricsHistory.ts): one copy a day at most, newest first, each with when those lyrics were
- * last changed and what restoring it would do. Tapping a copy reads it in full; Restore puts it in the
+ * A "History" row at the bottom of the Lyrics pane that opens the song's earlier lyrics: saving the
+ * lyrics now under a name (src/core/savedLyrics.ts), the versions saved that way, kept until deleted,
+ * and the copies kept each day (src/core/lyricsHistory.ts), each newest first with what restoring it
+ * would do. Tapping one reads it in full; Compare opens it beside the lyrics now; Restore puts it in the
  * lyrics as an ordinary edit (Undo takes it back), after keeping the lyrics it replaces as a copy.
  */
-export function LyricsHistory({ song, change, saves }: { song: Song; change: Change; saves: number }) {
-  const c = useColors();
-  const { storage } = useApp();
+export function LyricsHistory({ song, versions }: { song: Song; versions: LyricsVersions }) {
   const [open, setOpen] = useState(false);
-  const [versions, setVersions] = useState<LyricsVersion[] | null>(null);
   const [reading, setReading] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [name, setName] = useState('');
+  const { kept, saved, busy, note, available } = versions;
 
-  useEffect(() => {
-    if (!storage) return;
-    let current = true;
-    storage.library
-      .lyricsVersions(song.id)
-      .then((v) => current && setVersions(v))
-      .catch(() => current && setVersions([]));
-    return () => {
-      current = false;
-    };
-  }, [storage, song.id, saves]);
+  // A day's copy identical to the current lyrics has nothing to read or restore, so it isn't listed.
+  const earlier = kept?.filter((v) => v.lyrics !== song.lyrics) ?? null;
 
-  async function restore(version: LyricsVersion) {
-    if (!storage || busy) return;
-    setBusy(true);
-    setNote(null);
-    try {
-      // The lyrics being replaced are kept first, so nothing is lost even after the app closes.
-      setVersions(await storage.library.keepBeforeRestore(song));
-      change((s) => restoreLyrics(s, version, new Date()), { now: true });
-      setNote('Restored. Undo puts the lyrics back.');
-      setReading(null);
-    } catch (e) {
-      setNote(failureText("Couldn't keep the current lyrics, so nothing was restored.", e));
-    } finally {
-      setBusy(false);
-    }
-  }
+  // Nothing to show until there are lyrics to save or a copy to read.
+  if (available && !song.lyrics.trim() && !earlier?.length && !saved?.length) return null;
 
-  // A copy identical to the current lyrics has nothing to read or restore, so it isn't listed.
-  const earlier = versions?.filter((v) => v.lyrics !== song.lyrics) ?? null;
-
-  // Nothing to show until there is a copy to read: the row appears with the first one, after the save that keeps it.
-  if (storage && (earlier === null || earlier.length === 0)) return null;
+  const row = (key: string, title: string, subtitle: string | null, lyrics: string, extra?: React.ReactNode) => (
+    <VersionRow
+      key={key}
+      title={title}
+      subtitle={subtitle}
+      change={summary(lyrics, song.lyrics)}
+      lyrics={lyrics}
+      reading={reading === key}
+      onRead={() => setReading(reading === key ? null : key)}
+      busy={busy}
+      onCompare={() => versions.compare(key, 'main')}
+      onRestore={() => {
+        setReading(null);
+        void versions.restore(lyrics);
+      }}
+      extra={extra}
+    />
+  );
 
   return (
     <View style={{ gap: space.sm }}>
       <Button title="History" icon="clock.arrow.circlepath" kind="ghost" onPress={() => setOpen(!open)} accessibilityLabel={open ? 'Hide earlier lyrics' : 'Show earlier lyrics'} />
       {open ? (
-        <Card style={{ padding: space.md, gap: space.sm }}>
-          <Label>Earlier lyrics</Label>
+        <Card style={{ padding: space.md, gap: space.md }}>
           {note ? <Body soft>{note}</Body> : null}
-          {earlier === null ? (
-            <Body soft>Looking for earlier lyrics.</Body>
-          ) : (
-            earlier.map((v) => {
-              const day = longDay(dayKeyOf(new Date(v.asOf))) ?? longDay(versionDay(v)) ?? v.id;
-              const on = reading === v.id;
-              return (
-                <View key={v.id} style={{ gap: space.sm, paddingVertical: space.xs }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-                    <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`Read the lyrics as of ${day}`} onPress={() => setReading(on ? null : v.id)} style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.6 : 1 })}>
-                      <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>As of {day}</Text>
-                      <Text style={{ color: c.inkSoft, fontSize: size.small }}>{summary(v, song.lyrics)}</Text>
-                    </Pressable>
-                    <Button title="Restore" small disabled={busy} onPress={() => void restore(v)} accessibilityLabel={`Restore the lyrics as of ${day}`} />
-                  </View>
-                  {on ? (
-                    <View style={{ padding: space.md, borderRadius: radius.sm, backgroundColor: c.fill }}>
-                      <ChordSheet lyrics={v.lyrics} />
-                    </View>
-                  ) : null}
-                </View>
-              );
-            })
+          {available && song.lyrics.trim() ? (
+            <View style={{ gap: space.sm }}>
+              <Field label="Save these lyrics as a version" value={name} onChangeText={setName} placeholder="e.g. Before rewriting verse 2" returnKeyType="done" />
+              <Button
+                title="Save"
+                kind="primary"
+                disabled={busy}
+                style={{ alignSelf: 'flex-start' }}
+                onPress={() => void versions.saveVersion(name).then((ok) => ok && setName(''))}
+              />
+            </View>
+          ) : null}
+          {saved?.length ? (
+            <View style={{ gap: space.xs }}>
+              <Label>Saved</Label>
+              {saved.map((v) =>
+                row(`saved:${v.id}`, v.name, savedOn(v.savedAt), v.lyrics, <Button title="Delete" kind="danger" small onPress={() => versions.deleteSaved(v)} accessibilityLabel={`Delete ${v.name}`} />),
+              )}
+            </View>
+          ) : null}
+          {earlier?.length ? (
+            <View style={{ gap: space.xs }}>
+              <Label>Kept each day</Label>
+              {earlier.map((v) => row(`kept:${v.id}`, `As of ${keptDay(v)}`, "Before that day's first edit", v.lyrics))}
+            </View>
+          ) : null}
+          {available && earlier === null ? <Body soft>Looking for earlier lyrics.</Body> : null}
+          {available ? null : (
+            <LyricsFont>
+              <Body soft>Earlier lyrics aren't available here.</Body>
+            </LyricsFont>
           )}
-          {storage ? null : <LyricsFont><Body soft>Earlier lyrics aren't available here.</Body></LyricsFont>}
         </Card>
+      ) : null}
+    </View>
+  );
+}
+
+function savedOn(iso: string): string | null {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : `Saved ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })}`;
+}
+
+function VersionRow({
+  title,
+  subtitle,
+  change,
+  lyrics,
+  reading,
+  onRead,
+  busy,
+  onCompare,
+  onRestore,
+  extra,
+}: {
+  title: string;
+  subtitle: string | null;
+  change: string;
+  lyrics: string;
+  reading: boolean;
+  onRead: () => void;
+  busy: boolean;
+  onCompare: () => void;
+  onRestore: () => void;
+  /** Under the lyrics while they're being read (a saved version's Delete). */
+  extra?: React.ReactNode;
+}) {
+  const c = useColors();
+  return (
+    <View style={{ gap: space.sm, paddingVertical: space.xs }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' }}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: reading }} accessibilityLabel={`Read ${title}`} onPress={onRead} style={({ pressed }) => ({ flexGrow: 1, flexBasis: 160, opacity: pressed ? 0.6 : 1 })}>
+          <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>{title}</Text>
+          {subtitle ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{subtitle}</Text> : null}
+          <Text style={{ color: c.inkSoft, fontSize: size.small }}>{change}</Text>
+        </Pressable>
+        <View style={{ flexDirection: 'row', gap: space.sm }}>
+          <Button title="Compare" small onPress={onCompare} accessibilityLabel={`Compare ${title} with the lyrics now`} />
+          <Button title="Restore" small disabled={busy} onPress={onRestore} accessibilityLabel={`Restore ${title}`} />
+        </View>
+      </View>
+      {reading ? (
+        <View style={{ gap: space.sm }}>
+          <View style={{ padding: space.md, borderRadius: radius.sm, backgroundColor: c.fill }}>
+            <ChordSheet lyrics={lyrics} />
+          </View>
+          {extra ? <View style={{ alignSelf: 'flex-start' }}>{extra}</View> : null}
+        </View>
       ) : null}
     </View>
   );

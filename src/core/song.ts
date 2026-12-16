@@ -423,6 +423,18 @@ function alternatesOf(v: unknown): Pick<Song, 'alternates'> {
   return alternates.length > 0 ? { alternates } : {};
 }
 
+/** Drafts of the lyrics (src/core/drafts.ts), when there are any; nothing otherwise. */
+function draftsOf(v: unknown, created: string): Pick<Song, 'drafts'> {
+  const drafts = arr(v)
+    .map((x) => {
+      const d = obj(x);
+      const createdAt = str(d.createdAt, created);
+      return { id: str(d.id), name: str(d.name).trim() || 'Draft', lyrics: str(d.lyrics), createdAt, updatedAt: str(d.updatedAt, createdAt) };
+    })
+    .filter((d) => d.id);
+  return drafts.length > 0 ? { drafts } : {};
+}
+
 /** Rhyme letters corrected by hand (src/core/rhymeOverrides.ts), when there are any; nothing otherwise. */
 function rhymeOverridesOf(v: unknown): Pick<Song, 'rhymeOverrides'> {
   const rhymeOverrides = arr(v)
@@ -574,6 +586,7 @@ export function parseSong(text: string): Song {
       .filter((x) => x.id && x.end > x.start),
     ...recallOf(raw.recall),
     ...alternatesOf(raw.alternates),
+    ...draftsOf(raw.drafts, created),
     ...rhymeOverridesOf(raw.rhymeOverrides),
     ...surenessOf(raw.sureness),
     ...(isSongColorKey(raw.color) ? { color: raw.color } : {}),

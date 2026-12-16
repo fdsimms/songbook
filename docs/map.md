@@ -101,6 +101,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - chords, capo shapes and numbers (chords.ts)
 - a guitar's tuning (tuning.ts) and a chord's fingering in it (chordShapes.ts)
 - other versions of a line (alternates.ts)
+- versions of the lyrics: the copies kept each day (lyricsHistory.ts), those saved under a name (savedLyrics.ts), drafts to try ideas in (drafts.ts), and what changed between two, line by line (lineDiff.ts)
 - learning by heart (memorize.ts)
 - sections and looping (loop.ts)
 - inserting and deleting bars and moving a section with everything in it (arrange.ts)
@@ -204,6 +205,7 @@ Pure TypeScript, tested.
   - ScrapsPanel
   - ChordSheet
   - LineVersions
+  - LyricsDrafts (the drafts menu at the top of the Lyrics tab, and a draft's card), LyricsHistory (saving the lyrics under a name, and the saved and daily copies) and useLyricsVersions (what both share, and the Compare lyrics sheet)
   - Sureness (a line's dot for how sure its writer is of it, the card that picks it, and the progress bar over the lyrics)
   - Learn
   - Practice for speed and key

@@ -11,7 +11,7 @@ import type { NoteTrack, Song, Track, TrackTab } from './types';
  *
  * - `base` is what this screen loaded (or last saved), `ours` what it holds now, `theirs` the file now.
  * - A field changed here wins; otherwise the other device's value is kept.
- * - Takes, tracks, clips, sections, other versions of lines, rhyme letters corrected by hand, what's known of each line, deleted takes,
+ * - Takes, tracks, clips, sections, other versions of lines, drafts of the lyrics, rhyme letters corrected by hand, what's known of each line, deleted takes,
  *   things to work on and a take's marks merge by id: one added on either side is kept, one removed on either side
  *   is removed, and one changed on both takes this side's version. A take deleted on either side
  *   stays deleted, even one changed on the other. A track removed on one side stays when the other
@@ -164,7 +164,7 @@ function mergeTab(base: TrackTab | undefined, ours: TrackTab | undefined, theirs
 }
 
 export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
-  const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'sections', 'alternates', 'rhymeOverrides', 'sureness', 'recall', 'deletedTakes', 'workOn', 'mixVersions', 'tags', 'wholeMix', 'updatedAt']);
+  const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'sections', 'alternates', 'drafts', 'rhymeOverrides', 'sureness', 'recall', 'deletedTakes', 'workOn', 'mixVersions', 'tags', 'wholeMix', 'updatedAt']);
   merged.tags = mergeTags(base.tags, ours.tags, theirs.tags);
   const wholeMix = mergeKeys(base.wholeMix, ours.wholeMix, theirs.wholeMix);
   if (wholeMix) merged.wholeMix = wholeMix;
@@ -174,6 +174,10 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   const alternates = mergeList(base.alternates ?? [], ours.alternates ?? [], theirs.alternates ?? [], (b, o, t) => mergeFields(b, o, t, []));
   if (alternates.length > 0) merged.alternates = alternates;
   else delete merged.alternates;
+  // Drafts started on both devices are both kept. A draft's words typed on both at once keep this side's, as the main lyrics do.
+  const drafts = mergeList(base.drafts ?? [], ours.drafts ?? [], theirs.drafts ?? [], (b, o, t) => mergeFields(b, o, t, []));
+  if (drafts.length > 0) merged.drafts = drafts;
+  else delete merged.drafts;
   // A rhyme letter corrected on both devices for the same line (they share an id) takes this side's.
   const rhymeOverrides = mergeList(base.rhymeOverrides ?? [], ours.rhymeOverrides ?? [], theirs.rhymeOverrides ?? [], (b, o, t) => mergeFields(b, o, t, []));
   if (rhymeOverrides.length > 0) merged.rhymeOverrides = rhymeOverrides;
@@ -312,6 +316,7 @@ export function mergeConflict(a: Song, b: Song): Song {
     tracks: inNewer(older.tracks, newer.tracks).map(({ lanes: _lanes, ...t }) => ({ ...t, clips: [], ...(t.notes ? { notes: { ...t.notes, notes: [] } } : {}) })),
     sections: [],
     alternates: [],
+    drafts: [],
     rhymeOverrides: [],
     sureness: [],
     recall: [],

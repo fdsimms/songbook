@@ -9,6 +9,7 @@ import { DEFAULT_EQ, STARTING_BANDS } from '../core/eq';
 import { fromDb } from '../core/loudness';
 import { endWith, lineKey } from '../core/alternates';
 import { lyricsVersionFile, serializeVersion, type LyricsVersion } from '../core/lyricsHistory';
+import type { SavedLyrics } from '../core/savedLyrics';
 import { markUsed, newScrap, type Scrap } from '../core/scraps';
 import { newSetlist } from '../core/setlist';
 import { PUNCH_FADE } from '../core/punch';
@@ -268,6 +269,16 @@ export function demoSong(now: Date): Song {
       { id: 'w2', text: 'Capo on 2 sounds better live than on 4.', addedAt: daysAgo(now, 17), fixedAt: daysAgo(now, 9) },
       { id: 'w3', text: 'Rushed the second chorus. Count it in at 88.', addedAt: daysAgo(now, 2) },
     ],
+    // A draft of the lyrics with the verse rewritten (src/core/drafts.ts), so the drafts menu, a draft's card and Compare have something to show.
+    drafts: [
+      {
+        id: 'draft1',
+        name: 'Darker verse',
+        lyrics: ['[Verse 1]', '[G]Leave the porch light [Em]burning low', "[C]Every mile is a [D]mile from home", '', '[Chorus]', '[C]All the roads I [G]know so far', '[Am]Lead me back to [D]where you are', '', '[Chorus]'].join('\n'),
+        createdAt: daysAgo(now, 1),
+        updatedAt: daysAgo(now, 1),
+      },
+    ],
   }, now), now)), now);
 }
 
@@ -344,6 +355,12 @@ export function demoIdea(now: Date): Song {
   const then = new Date(now.getTime() - 42 * 24 * 60 * 60 * 1000);
   // In 7/8 grouped 2+3+2, so the web preview shows the time signature and its grouping.
   return { ...newSong('Late Train', then), status: 'idea', bpm: 168, beatsPerBar: 7, beatUnit: 8, grouping: [2, 3, 2], lyrics: 'The [Am]late train knows my name' };
+}
+
+/** A version of the demo song's lyrics saved under a name (src/core/savedLyrics.ts), before the chorus had its second line. */
+export function demoSavedLyrics(now: Date, song: Song): SavedLyrics {
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 10, 19);
+  return { id: 'savedfirstdraft', name: 'First full draft', savedAt: at.toISOString(), lyrics: song.lyrics.replace('[Am]Lead me back to [D]where you are', '[Am]Somewhere out [D]where you are') };
 }
 
 /**

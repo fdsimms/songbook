@@ -267,6 +267,12 @@ synth.
   stresses (every line can, while reading), and Rhymes finds rhymes and near rhymes, offline. A word
   the dictionary doesn't have is rhymed from a known word that ends the same way. Tap a line to keep
   other versions of it and switch between them.
+- **Versions of the lyrics**: History, under the lyrics, keeps a copy of them each day they change,
+  and saves them under a name when asked ("Before rewriting verse 2"); a saved version stays until
+  it's deleted. Any two versions can be compared line by line, and an earlier one restored (Undo
+  takes it back). A draft is another copy of the lyrics to try an idea in, picked from the menu at
+  the top of the Lyrics tab: the main lyrics stay as they were, and Perform, printing, Learn and
+  lyrics following playback keep using them, until the draft is used.
 - **Scraps**: a rummage bin for lines, titles and hummed melodies that aren't a song yet, with
   optional tags and search (Scraps, on the song list). While writing, Scraps beside Rhymes puts a
   scrap's words into the lyrics at the cursor, or a recorded one into Takes, and saves the line being

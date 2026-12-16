@@ -1,5 +1,6 @@
 import { ALBUMS, mergeAlbum, parseAlbum, serializeAlbum } from './album';
 import { EAR_FILE, EAR_FOLDER, NO_PROGRESS, mergeProgress, parseProgress, serializeProgress, type EarProgress } from './ear';
+import { SAVED_LYRICS_FOLDER, newestSavedFirst, parseSaved, savedLyricsFile, serializeSaved, type SavedLyrics } from './savedLyrics';
 import { LYRICS_FOLDER, dueVersion, keepBeforeRestore, lyricsVersionFile, parseVersion, serializeVersion, thinVersions, type LyricsVersion } from './lyricsHistory';
 import { DEFAULT_MARK_BACK, MARK_BACK_CHOICES } from './marks';
 import { mergeConflict, mergeSong } from './merge';
@@ -34,6 +35,7 @@ import type { Album, Setlist, Settings, Song, SongSummary, Take } from './types'
  *     <songs>/<id>/song.json       the Song
  *     <songs>/<id>/audio/<take>.m4a  one file per take
  *     <songs>/<id>/lyrics/<day>.json  the lyrics as they were before that day's first edit (src/core/lyricsHistory.ts)
+ *     <songs>/<id>/lyrics/saved/<id>.json  lyrics the person saved under a name (src/core/savedLyrics.ts)
  *     <songs>/<id>/deleted/<take>.m4a  a deleted take's file, until it's put back or 30 days pass
  *     <songs>/<id>/drums/<key>.m4a  what a Drums track made from its beats (src/core/drums.ts),
  *                                   and a note track from its notes. Still named for the first: files
@@ -413,6 +415,31 @@ export class Library {
     const keep = new Set(kept.map((v) => v.id));
     for (const v of versions) if (!keep.has(v.id)) await this.files.remove(this.path(song.id, lyricsVersionFile(v.id)));
     return kept;
+  }
+
+  /** The versions of the song's lyrics saved under a name, newest first. A file that can't be read is left out. */
+  async savedLyrics(songId: string): Promise<SavedLyrics[]> {
+    const dir = join(this.folder(songId), SAVED_LYRICS_FOLDER);
+    const found: SavedLyrics[] = [];
+    for (const name of await this.files.list(dir)) {
+      if (!name.endsWith('.json')) continue;
+      const text = await this.files.readText(join(dir, name));
+      const saved = text === null ? null : parseSaved(text);
+      if (saved) found.push(saved);
+    }
+    return newestSavedFirst(found);
+  }
+
+  /** Writes a saved version of the lyrics (src/core/savedLyrics.ts) into the song's folder. */
+  async saveLyrics(songId: string, saved: SavedLyrics): Promise<void> {
+    if (!(await this.files.exists(this.folder(songId)))) throw new SongGoneError();
+    await this.files.makeDir(join(this.folder(songId), SAVED_LYRICS_FOLDER));
+    await this.files.writeText(this.path(songId, savedLyricsFile(saved.id)), serializeSaved(saved));
+  }
+
+  /** Deletes a saved version of the lyrics for good. */
+  async deleteSavedLyrics(songId: string, id: string): Promise<void> {
+    await this.files.remove(this.path(songId, savedLyricsFile(id)));
   }
 
   /**
