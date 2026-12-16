@@ -1,6 +1,6 @@
 import React, { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
-import { addAlternate, alternatesFor, chooseAlternate, editAlternate, hasEndingVersion, moveAlternates, removeAlternate, rhymeTarget, toggleEndingVersion } from '../../core/alternates';
+import { addAlternate, alternatesFor, chooseAlternate, editAlternate, hasEndingVersion, moveAlternates, removeAlternate, rhymeTarget, toggleEndingVersion, versionRows } from '../../core/alternates';
 import { stripChords } from '../../core/chords';
 import { LyricsFont } from '../AppFont';
 import type { LineAlternates, Song } from '../../core/types';
@@ -72,8 +72,8 @@ function VersionRow({ text, lead, onSave, onRemove }: { text: string; lead: Reac
 
 /**
  * The versions of one line, under it in the chord sheet (src/core/alternates.ts): the one in the lyrics
- * first with its radio filled, then the others. Tapping an empty radio puts that version in the lyrics
- * in its place (the line it replaces stays in the list), tapping a version's words edits it, and
+ * with its radio filled, among the others. Tapping an empty radio puts that version in the lyrics
+ * (the rows stay where they are, only the filled radio moves), tapping a version's words edits it, and
  * another version can be written. Rhymes for the line
  * before it can be tapped to add a version ending in each (and tapped again to take it away).
  */
@@ -98,16 +98,19 @@ export function LineVersions({ song, lineIndex, change, onDone }: { song: Song; 
       </View>
       {set ? (
         <>
-          <VersionRow text={raw.trim()} lead={<Radio on label="In the lyrics" />} />
-          {set.options.map((option, i) => (
-            <VersionRow
-              key={`${i}-${option}`}
-              text={option}
-              lead={<Radio on={false} label={`Use: ${stripChords(option)}`} onPress={() => change((s) => chooseAlternate(s, lineIndex, i, new Date()), { now: true })} />}
-              onSave={(text) => change((s) => editAlternate(s, set.id, i, text, new Date()), { now: true })}
-              onRemove={() => change((s) => removeAlternate(s, set.id, i, new Date()), { now: true })}
-            />
-          ))}
+          {versionRows(set).map(({ text: option, option: i }) =>
+            i === null ? (
+              <VersionRow key="in-the-lyrics" text={raw.trim()} lead={<Radio on label="In the lyrics" />} />
+            ) : (
+              <VersionRow
+                key={`${i}-${option}`}
+                text={option}
+                lead={<Radio on={false} label={`Use: ${stripChords(option)}`} onPress={() => change((s) => chooseAlternate(s, lineIndex, i, new Date()), { now: true })} />}
+                onSave={(text) => change((s) => editAlternate(s, set.id, i, text, new Date()), { now: true })}
+                onRemove={() => change((s) => removeAlternate(s, set.id, i, new Date()), { now: true })}
+              />
+            ),
+          )}
         </>
       ) : (
         <Body soft>None yet. Write another way this line could go, and switch between them whenever you like.</Body>
