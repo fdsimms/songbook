@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, View } from 'react-native';
+import { Animated, PanResponder, Platform, View } from 'react-native';
 import { clampDock, DOCK_STEP, DOCK_TAP_WITHIN, deskDrag, type DockRange } from '../../core/layout';
 import { useColors } from '../theme';
 
@@ -52,7 +52,11 @@ export function DeskDivider({
       // The page's scroll must not take the drag over once it has started.
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => setDragging(true),
-      onPanResponderMove: (_e, g) => shift.setValue(moved(g.dx)),
+      onPanResponderMove: (_e, g) => {
+        // On the web a drag also selects the text it passes over.
+        if (Platform.OS === 'web') window.getSelection?.()?.removeAllRanges();
+        shift.setValue(moved(g.dx));
+      },
       onPanResponderRelease: (_e, g) => {
         setDragging(false);
         const l = live.current;
