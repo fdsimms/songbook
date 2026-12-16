@@ -79,6 +79,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - whether playing goes on when the output changes to an AirPlay speaker or headphones (output.ts)
 - lyrics following playback (follow.ts)
 - each line's letter in the rhyme scheme (rhymeScheme.ts)
+- how sure the writer is of each line, and the lines still being worked on (sureness.ts)
 - speed and key (speed.ts)
 - the tuner (tuner.ts)
 - the tempo and key worked out from a take (detect.ts)
@@ -190,6 +191,7 @@ Pure TypeScript, tested.
   - ScrapsPanel
   - ChordSheet
   - LineVersions
+  - Sureness (a line's dot for how sure its writer is of it, the card that picks it, and the progress bar over the lyrics)
   - Learn
   - Practice for speed and key
   - LayerMeters

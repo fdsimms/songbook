@@ -164,7 +164,7 @@ function mergeTab(base: TrackTab | undefined, ours: TrackTab | undefined, theirs
 }
 
 export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
-  const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'sections', 'alternates', 'rhymeOverrides', 'recall', 'deletedTakes', 'workOn', 'mixVersions', 'tags', 'wholeMix', 'updatedAt']);
+  const merged = mergeFields(base, ours, theirs, ['takes', 'tracks', 'sections', 'alternates', 'rhymeOverrides', 'sureness', 'recall', 'deletedTakes', 'workOn', 'mixVersions', 'tags', 'wholeMix', 'updatedAt']);
   merged.tags = mergeTags(base.tags, ours.tags, theirs.tags);
   const wholeMix = mergeKeys(base.wholeMix, ours.wholeMix, theirs.wholeMix);
   if (wholeMix) merged.wholeMix = wholeMix;
@@ -178,6 +178,10 @@ export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
   const rhymeOverrides = mergeList(base.rhymeOverrides ?? [], ours.rhymeOverrides ?? [], theirs.rhymeOverrides ?? [], (b, o, t) => mergeFields(b, o, t, []));
   if (rhymeOverrides.length > 0) merged.rhymeOverrides = rhymeOverrides;
   else delete merged.rhymeOverrides;
+  // A line marked on both devices (they share an id) takes this side's mark.
+  const sureness = mergeList(base.sureness ?? [], ours.sureness ?? [], theirs.sureness ?? [], (b, o, t) => mergeFields(b, o, t, []));
+  if (sureness.length > 0) merged.sureness = sureness;
+  else delete merged.sureness;
   // Things to work on added on both devices are both kept; one checked off on either side is fixed.
   const workOn = mergeList(base.workOn ?? [], ours.workOn ?? [], theirs.workOn ?? [], (b, o, t) => mergeFields(b, o, t, []));
   if (workOn.length > 0) merged.workOn = workOn;
@@ -309,6 +313,7 @@ export function mergeConflict(a: Song, b: Song): Song {
     sections: [],
     alternates: [],
     rhymeOverrides: [],
+    sureness: [],
     recall: [],
     deletedTakes: [],
     workOn: [],
