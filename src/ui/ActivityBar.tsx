@@ -37,7 +37,7 @@ export function ActivityToast({ bottom }: { bottom: number }) {
         tap();
         openJobTake(router, job);
       }}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm + 2, paddingHorizontal: space.md, maxWidth: width, width: '100%', borderRadius: radius.lg, backgroundColor: c.raised, overflow: 'hidden', opacity: pressed ? 0.7 : 1, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } })}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm + 2, paddingHorizontal: space.md, maxWidth: Math.min(width, 520), width: '100%', borderRadius: radius.lg, backgroundColor: c.raised, overflow: 'hidden', opacity: pressed ? 0.7 : 1, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } })}
     >
       <View style={{ flex: 1, gap: 1 }}>
         <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>
