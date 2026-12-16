@@ -33,7 +33,7 @@ import { widthName } from './width';
  * (`stripSteps`), each one line that says what it's set to (`effectSummary`) until it's opened, and
  * Add an effect has the rest (`addableEffects`).
  */
-export const TRACK_PANEL_SECTIONS: readonly TrackPanelSection[] = ['routing', 'fix', 'effects', 'lines'];
+export const TRACK_PANEL_SECTIONS: readonly TrackPanelSection[] = ['routing', 'fix', 'tab', 'effects', 'lines'];
 
 type EffectKey = keyof TrackEffects;
 

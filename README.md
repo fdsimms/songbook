@@ -186,6 +186,14 @@ synth.
   tracks, with up to 2 seconds of the song on each side (kept for each song); a change made while it
   loops is heard from its next time around. Hear plays a plain tone at the note's pitch, and a line
   across the notes shows where the song is while it plays.
+- **Tab**: write a guitar track's tab by hand. A track's Tab section has Show tab on the Tracks tab, which
+  puts a row of six strings under the track with a fret number where each note falls, in time with the
+  other tracks, and Open Tab editor. Tapping the row opens the editor at the bar there. The editor shows one
+  bar at a time: tap a string and a beat, then a fret on the pad (0 to 12, or 12 to 24 with the button
+  beside it), or x for a deadened note. Hammer-on, Pull-off, Slide and Bend mark the picked note. A note
+  sounds as you write it, and Play this bar plays the bar. Tuning is Standard, Drop D, Half step down,
+  Whole step down or DADGAD, and frets are written as played with the song's capo on. The tab is for
+  reading and practicing, so it makes no sound in a mix, and it needs a tempo to place notes on the bars.
 - **Plugins**: put a track through effect plugins from other apps (Audio Units, the kind GarageBand
   lists), such as an amp sim for a guitar recorded clean from an interface. A new one plays after the
   plugins already there and before the track's own EQ and the rest, and the Order list moves it.

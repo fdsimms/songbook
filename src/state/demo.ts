@@ -13,6 +13,7 @@ import { newSetlist } from '../core/setlist';
 import { PUNCH_FADE } from '../core/punch';
 import { saveMixVersion } from '../core/mixVersions';
 import { newSong } from '../core/song';
+import { writeFret } from '../core/tab';
 import { tuneStart, withStrength } from '../core/tune';
 import type { InputInfo } from '../core/recordingInput';
 import { newNoteTrack, sortNotes } from '../core/noteTrack';
@@ -31,6 +32,29 @@ const CHORUS = { id: 's2', name: 'Chorus', start: 8 * BAR, end: 16 * BAR };
 /** Words heard one every half second from `from`, as Write down the words keeps them on a take. */
 const heardWords = (line: string, from: number) => line.split(' ').map((text, i) => ({ text, at: from + i * 0.5, length: 0.4 }));
 const daysAgo = (now: Date, days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
+
+/**
+ * The verse's chords as the guitar picks them, one low-to-high pass a bar, written as tab (src/core/tab.ts):
+ * G, Em, C and D in the demo's 92 BPM, as shapes with the capo on 2. The frets run from the lowest string up, with null for one not played.
+ */
+const PICKED = [
+  [3, 2, 0, 0, 0, 3],
+  [0, 2, 2, 0, 0, 0],
+  [null, 3, 2, 0, 1, 0],
+  [null, null, 0, 2, 3, 2],
+];
+function demoTab(now: Date) {
+  const grid = { bpm: 92, beatsPerBar: 4 };
+  let tab: NonNullable<Track['tab']> = { on: true, notes: [] };
+  PICKED.forEach((chord, bar) => {
+    let slot = 0;
+    chord.forEach((fret, string) => {
+      if (fret === null) return;
+      tab = writeFret(tab, grid, bar, slot++, string, fret, now);
+    });
+  });
+  return tab;
+}
 
 export function demoSong(now: Date): Song {
   const song = newSong('Porch Light', now);
@@ -117,6 +141,8 @@ export function demoSong(now: Date): Song {
         muted: false,
         solo: false,
         songReverbSend: 0.2,
+        // The verse's first four bars written as tab, shown as a row under the track.
+        tab: demoTab(now),
         clips: [{ id: 'c1', takeId: 'guitar', start: 0, offset: 0, length: 48, fadeIn: 1.5, fadeOut: 4 }],
         // Made-up plugins: the preview can't open any, so these show as the cards look.
         plugins: [
