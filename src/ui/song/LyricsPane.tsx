@@ -25,6 +25,7 @@ import { ScrapsPanel } from './ScrapsPanel';
 import { SongAlbums } from './SongAlbums';
 import { SongSummary } from './SongDetails';
 import { FocusWriting } from './FocusWriting';
+import { songFontTitle } from '../../core/songSearch';
 import { LyricsFontPicker } from './LyricsFontPicker';
 import { StressDots } from './StressDots';
 import { WorkOnList } from './WorkOn';
@@ -312,7 +313,7 @@ export function LyricsPane({
         )}
         <LyricsHistory song={song} change={change} saves={saves} />
         <View ref={fontRow} collapsable={false}>
-          <LyricsFontPicker value={song.lyricsFont} onChange={(lyricsFont) => edit({ lyricsFont })} />
+          <LyricsFontPicker title={songFontTitle(song)} value={song.lyricsFont} onChange={(lyricsFont) => edit({ lyricsFont })} />
         </View>
       </View>
 
