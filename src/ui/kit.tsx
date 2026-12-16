@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 import { radius, size, space, tabular, useColors, useWideScale, weight } from './theme';
 import { useHover } from './useHover';
+import { useScrollHold } from './song/ScrollHold';
 
 /** The shared pieces every screen is built from. */
 
@@ -511,6 +512,15 @@ export function Slider({
   const sliding = useRef(false);
   const latest = useRef({ value, width, onChange, onDone, min, max, resetTo });
   latest.current = { value, width, onChange, onDone, min, max, resetTo };
+  // Once a touch has become a slide, the page (and a timeline or mixer around it) is held still, so a
+  // finger drifting up or down mid-slide doesn't scroll it (ScrollHold.tsx). Not held before then, so a
+  // scroll that starts on a slider still scrolls.
+  const holdDown = useScrollHold('down');
+  const holdAcross = useScrollHold('across');
+  const holdScroll = (held: boolean) => {
+    holdDown(held);
+    holdAcross(held);
+  };
   const clampFor = (x: number) => Math.min(latest.current.max, Math.max(latest.current.min, x));
   // Sliders sit in panels that scroll, and a finger that comes down on one is as often starting a
   // scroll as a slide. So nothing moves when the finger lands: it moves once the finger goes sideways,
@@ -532,6 +542,7 @@ export function Slider({
         if (!sliding.current) {
           if (Math.abs(g.dx) < SLIDE_SLOP || Math.abs(g.dx) < Math.abs(g.dy)) return;
           sliding.current = true;
+          holdScroll(true);
         }
         latest.current.onChange(clampFor(startValue.current + (g.dx / w) * (hi - lo)));
       },
@@ -544,6 +555,7 @@ export function Slider({
         let v = clampFor(startValue.current + (sliding.current ? (g.dx / w) * (hi - lo) : 0));
         const slid = sliding.current;
         sliding.current = false;
+        holdScroll(false);
         // A second tap right after the first puts it back to its default.
         const { resetTo: home } = latest.current;
         if (!slid && home !== undefined) {
@@ -559,6 +571,7 @@ export function Slider({
       onPanResponderTerminate: () => {
         if (sliding.current) latest.current.onChange(before.current);
         sliding.current = false;
+        holdScroll(false);
       },
     }),
   ).current;
