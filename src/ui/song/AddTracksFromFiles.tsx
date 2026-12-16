@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongAudio } from '../../../modules/song-audio';
 import { failureText } from '../../core/failure';
@@ -15,6 +15,7 @@ import { Body, Button, Icon } from '../kit';
 import { useNoteHelp } from '../TermHelp';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
+import { SheetModal } from '../SheetModal';
 
 /**
  * Add tracks from files, on the Tracks tab: audio files picked in Files (or Finder on the Mac), each put on a
@@ -141,7 +142,7 @@ function TracksSheet({
   const soft = { color: c.inkSoft, fontSize: size.tiny } as const;
   const help = useNoteHelp('Add tracks from files', 'Each file goes on a new track of its own, starting at the beginning of the song, the way Logic exports them.');
   return (
-    <Modal visible={rows !== null} presentationStyle="pageSheet" animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={rows !== null} onClose={onClose}>
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
@@ -189,6 +190,6 @@ function TracksSheet({
           />
         ) : null}
       </ScrollView>
-    </Modal>
+    </SheetModal>
   );
 }
