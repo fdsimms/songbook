@@ -79,6 +79,8 @@ export function demoSong(now: Date): Song {
     noteLoop: 0.5,
     key: 'G',
     bpm: 92,
+    // Two bars of count-in for this song, so the badge on the Lyrics tab shows (src/core/countIn.ts).
+    countInBars: 2,
     capo: 2,
     // Drop D, so the tuning badge shows and the chord diagrams are the ones searched for it (src/core/chordShapes.ts).
     tuning: [2, 9, 2, 7, 11, 4],

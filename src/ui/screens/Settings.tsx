@@ -113,7 +113,7 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
           <Row title="Adjust by hand" onPress={() => router.push('/delay')} />
         </HelpGroup>
 
-        <HelpGroup title="Metronome" {...anchor('Metronome')} help={{ name: 'Metronome', text: "The count-in plays even with the metronome off. Both need the song's tempo. Set one in Song details." }}>
+        <HelpGroup title="Metronome" {...anchor('Metronome')} help={{ name: 'Metronome', text: "The count-in plays even with the metronome off. Both need the song's tempo. Set one in Song details. A song can also have its own count-in there." }}>
           <Row title="Click while playing and recording">
             <Switch value={settings.metronome} onValueChange={(metronome) => void updateSettings({ metronome })} accessibilityLabel="Metronome" />
           </Row>
