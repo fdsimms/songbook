@@ -68,36 +68,41 @@ describe('autoWah', () => {
     expect(Array.from(x)).toEqual(Array.from(copy));
   });
 
-  it('lets a high note through when played hard with the band opening up, and not when closing down', () => {
+  it('lets a high note through when played hard with the filter opening up, and not when closing down', () => {
     const loud = sine(HIGHEST, 0.8);
-    const [up] = autoWah([loud], RATE, MOST_DRIVE_DB, 4, true, 1);
-    const [down] = autoWah([loud], RATE, MOST_DRIVE_DB, 4, false, 1);
+    const [up] = autoWah([loud], RATE, MOST_DRIVE_DB, 1, true, 1);
+    const [down] = autoWah([loud], RATE, MOST_DRIVE_DB, 1, false, 1);
     expect(rms(up)).toBeGreaterThan(rms(loud) * 0.6);
-    expect(rms(down)).toBeLessThan(rms(loud) * 0.3);
+    expect(rms(down)).toBeLessThan(rms(loud) * 0.1);
   });
 
   it('moves with how hard the part is played', () => {
-    // A high note played softly with no Sensitivity keeps the band low, so it's cut; played hard with full Sensitivity it opens.
+    // A high note played softly with no Sensitivity keeps the filter low, so it's cut; played hard with full Sensitivity it opens.
     const soft = sine(2500, 0.05);
     const hard = sine(2500, 0.8);
-    const [s] = autoWah([soft], RATE, 0, 4, true, 1);
-    const [h] = autoWah([hard], RATE, MOST_DRIVE_DB, 4, true, 1);
+    const [s] = autoWah([soft], RATE, 0, 2, true, 1);
+    const [h] = autoWah([hard], RATE, MOST_DRIVE_DB, 2, true, 1);
     expect(rms(s) / rms(soft)).toBeLessThan(rms(h) / rms(hard) / 2);
   });
 
-  it('passes the centre of the band at about the level it came in', () => {
-    // With no Sensitivity and silence-level playing, going down holds the band at the top.
-    const x = sine(HIGHEST, 0.001);
-    const [out] = autoWah([x], RATE, 0, 4, false, 1);
-    expect(rms(out) / rms(x)).toBeGreaterThan(0.85);
-    expect(rms(out) / rms(x)).toBeLessThan(1.1);
+  it('keeps a low note at its level wherever the filter is, played hard or not', () => {
+    // The note a band-pass swept up past used to lose almost all of it.
+    for (const level of [0.05, 0.3, 0.8]) {
+      const x = sine(220, level);
+      const [out] = autoWah([x], RATE, MOST_DRIVE_DB, wahQ(AUTO_WAH_START.resonance), true, 1);
+      expect(rms(out) / rms(x)).toBeGreaterThan(0.9);
+      expect(rms(out) / rms(x)).toBeLessThan(1.1);
+    }
   });
 
-  it('rings more narrowly with more Resonance', () => {
-    const near = sine(HIGHEST * 0.6, 0.001);
-    const [wide] = autoWah([near], RATE, 0, LEAST_Q, false, 1);
-    const [narrow] = autoWah([near], RATE, 0, MOST_Q, false, 1);
-    expect(rms(narrow)).toBeLessThan(rms(wide));
+  it('lifts the cutoff by Q, more with more Resonance', () => {
+    // With no Sensitivity and silence-level playing, going down holds the cutoff at the top.
+    const x = sine(HIGHEST, 0.001);
+    const [plain] = autoWah([x], RATE, 0, LEAST_Q, false, 1);
+    const [ringing] = autoWah([x], RATE, 0, MOST_Q, false, 1);
+    expect(rms(plain) / rms(x)).toBeCloseTo(LEAST_Q, 1);
+    expect(rms(ringing) / rms(x)).toBeGreaterThan(MOST_Q * 0.9);
+    expect(rms(ringing) / rms(x)).toBeLessThan(MOST_Q * 1.1);
   });
 
   it('moves both channels together, each through its own filter', () => {

@@ -67,9 +67,7 @@ let cases: [Case] = [
   Case(name: "width", make: { WidthUnit.make() }, set: { WidthUnit.set($0, on: $1, sides: 1.5) }),
   Case(name: "mono", make: { WidthUnit.make() }, set: { WidthUnit.set($0, on: $1, sides: 0) }),
   Case(name: "saturation", make: { SaturationUnit.make() }, set: { SaturationUnit.set($0, on: $1, drive: 3.6) }),
-  // Drive 0 keeps the filter near the 440 Hz tone: any more and the tone's own level sweeps it up toward
-  // 3 kHz, where a band-pass lets almost none of 440 Hz through.
-  Case(name: "auto-wah", make: { AutoWahUnit.make() }, set: { AutoWahUnit.set($0, on: $1, drive: 0, q: 4, up: true, mix: 1) }),
+  Case(name: "auto-wah", make: { AutoWahUnit.make() }, set: { AutoWahUnit.set($0, on: $1, drive: 15, q: 2.35, up: true, mix: 1) }),
   Case(name: "transient shaper", make: { TransientShaperUnit.make() }, set: { TransientShaperUnit.set($0, on: $1, attack: 0.5, sustain: -0.5) }),
   Case(name: "bitcrusher", make: { BitcrusherUnit.make() }, set: { BitcrusherUnit.set($0, on: $1, bits: 6, hold: 3, mix: 1) }),
   Case(name: "chorus", make: { ModulationUnit.make(.chorus) }, set: { ModulationUnit.set($0, on: $1, amount: 0.5, period: 2, option: false) }),

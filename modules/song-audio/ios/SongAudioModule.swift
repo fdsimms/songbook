@@ -112,10 +112,10 @@ struct MixRecord: Record {
   @Field var transientShaperOn: Bool = false
   @Field var transientShaperAttack: Double = 0.5
   @Field var transientShaperSustain: Double = 0
-  /// Auto-wah (src/core/autoWah.ts `nativeAutoWah`, run by AutoWah.swift): the follower's drive in dB, the band's Q, whether louder opens it, and the mix from 0 to 1.
+  /// Auto-wah (src/core/autoWah.ts `nativeAutoWah`, run by AutoWah.swift): the follower's drive in dB, the low-pass's Q, whether louder opens it, and the mix from 0 to 1.
   @Field var autoWahOn: Bool = false
   @Field var autoWahDrive: Double = 15
-  @Field var autoWahQ: Double = 4.5
+  @Field var autoWahQ: Double = 2.35
   @Field var autoWahUp: Bool = true
   @Field var autoWahMix: Double = 0.8
   @Field var filterOn: Bool = false

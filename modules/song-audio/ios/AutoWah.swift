@@ -1,6 +1,6 @@
 import AVFoundation
 
-/// Auto-wah: a resonant band that moves with how hard the part is played. An Audio Unit of the app's
+/// Auto-wah: a resonant low-pass that moves with how hard the part is played. An Audio Unit of the app's
 /// own, in a track's chain (a step `rewire` places like any effect). What a setting means is
 /// src/core/autoWah.ts (`nativeAutoWah`, through `nativeEffects`), and `AutoWahKernel.process` runs its
 /// `autoWah` sample for sample, which is where it's tested. Change one, change the other.
@@ -25,7 +25,7 @@ final class AutoWahUnit: AUAudioUnit {
     return OwnUnits.make(componentDescription)
   }
 
-  /// Sets an auto-wah made by `make`: on or off, how far the follower is turned up in dB, the band's Q,
+  /// Sets an auto-wah made by `make`: on or off, how far the follower is turned up in dB, the filter's Q,
   /// whether louder playing opens it (`up`) or closes it, and the mix from 0 to 1.
   static func set(_ node: AVAudioUnit, on: Bool, drive: Double, q: Double, up: Bool, mix: Double) {
     let tree = node.auAudioUnit.parameterTree
@@ -114,8 +114,8 @@ final class AutoWahUnit: AUAudioUnit {
 }
 
 /// src/core/autoWah.ts `autoWah`, sample by sample on the render thread: the louder of the channels feeds
-/// the follower, which sets the band's centre (`wahFrequency`), and each channel's trapezoidal
-/// state-variable filter gives its band output times 1/Q, blended in by the mix.
+/// the follower, which sets the cutoff (`wahFrequency`), and each channel's trapezoidal state-variable
+/// filter gives its low-pass output, blended in by the mix.
 final class AutoWahKernel {
   static let most = 8
   /// src/core/autoWah.ts `ATTACK_MS`, `RELEASE_MS`, `LOWEST` and `HIGHEST`.
@@ -126,7 +126,7 @@ final class AutoWahKernel {
 
   private var on = false
   private var drive = 15.0
-  private var q = 4.5
+  private var q = 2.35
   private var up = true
   private var mix = 0.8
   private var rate = 48000.0
@@ -229,7 +229,7 @@ final class AutoWahKernel {
         let v2 = ic2[ch] + a2 * ic1[ch] + a3 * v3
         ic1[ch] = 2 * v1 - ic1[ch]
         ic2[ch] = 2 * v2 - ic2[ch]
-        o[n] = Float(x * dry + k * v1 * wet)
+        o[n] = Float(x * dry + v2 * wet)
       }
     }
     env = e
