@@ -1,3 +1,4 @@
+import { mergeMastering, parseMastering } from './albumMaster';
 import { dateOfDayKey, dayKeyOf, longDay } from './dates';
 import { newId } from './id';
 import { liveSongs, mergeOrder, moveItem } from './order';
@@ -19,7 +20,7 @@ export function newAlbum(now: Date): Album {
   return { version: 1, id: newId(now), name: UNTITLED_ALBUM, kind: 'album', songIds: [], notes: '', releaseDate: null, cover: null, createdAt: at, updatedAt: at };
 }
 
-export function editAlbum(album: Album, changes: Partial<Pick<Album, 'name' | 'kind' | 'notes' | 'releaseDate' | 'cover'>>, now: Date): Album {
+export function editAlbum(album: Album, changes: Partial<Pick<Album, 'name' | 'kind' | 'notes' | 'releaseDate' | 'cover' | 'mastering'>>, now: Date): Album {
   return { ...album, ...changes, updatedAt: now.toISOString() };
 }
 
@@ -95,6 +96,7 @@ export function parseAlbum(text: string): Album {
     releaseDate: typeof raw.releaseDate === 'string' && dateOfDayKey(raw.releaseDate) ? raw.releaseDate : null,
     // Only a plain file name: a cover is always beside the album's own file.
     cover: typeof raw.cover === 'string' && /^[\w.-]+$/.test(raw.cover) && !raw.cover.startsWith('.') ? raw.cover : null,
+    ...withMastering(parseMastering(raw.mastering)),
     createdAt: at,
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : at,
   };
@@ -120,6 +122,12 @@ export function mergeAlbum(base: Album, ours: Album, theirs: Album): Album {
     releaseDate: pick('releaseDate'),
     cover: pick('cover'),
     songIds: [...new Set(mergeOrder(base.songIds, ours.songIds, theirs.songIds))],
+    ...withMastering(mergeMastering(base.mastering, ours.mastering, theirs.mastering)),
     updatedAt,
   };
+}
+
+/** The mastering as a field to spread in, so an album that never had any keeps no `mastering` key. */
+function withMastering(mastering: Album['mastering']): Pick<Album, 'mastering'> {
+  return mastering ? { mastering } : {};
 }

@@ -83,6 +83,12 @@ describe('setlists and albums', () => {
     expect(await run(ctx, 'save_album', { name: 'Kitchen Tapes', kind: 'ep', songIds: [songId, songId] })).toMatchObject({ name: 'Kitchen Tapes', kind: 'ep', songIds: [songId] });
   });
 
+  it("lists an album's mastering, the default until it's set on the phone", async () => {
+    const { ctx, songId } = await setup();
+    await run(ctx, 'save_album', { name: 'Kitchen Tapes', songIds: [songId] });
+    expect(await run(ctx, 'list_setlists_and_albums', {})).toMatchObject({ albums: [{ name: 'Kitchen Tapes', mastering: { loudness: 'streaming', trims: {}, between: 'gap' } }] });
+  });
+
   it('refuses a song that does not exist and an id that would leave the folder', async () => {
     const { ctx } = await setup();
     await expect(run(ctx, 'save_setlist', { name: 'Friday', songIds: ['nope'] })).rejects.toThrow('list_songs');

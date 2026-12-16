@@ -1,3 +1,4 @@
+import { masteringOf } from '../../src/core/albumMaster';
 import { change, loadOrThrow, songId, str } from './access';
 import type { Tool } from './tools';
 import { addToAlbum, editAlbum, KIND_LABEL, newAlbum } from '../../src/core/album';
@@ -84,7 +85,7 @@ const EDGES = {
 } as const;
 
 const setlistOut = (s: Setlist) => ({ id: s.id, name: s.name, songIds: s.songIds });
-const albumOut = (a: Album) => ({ id: a.id, name: a.name, kind: a.kind, songIds: a.songIds });
+const albumOut = (a: Album) => ({ id: a.id, name: a.name, kind: a.kind, songIds: a.songIds, mastering: masteringOf(a) });
 
 function albumKind(value: unknown): AlbumKind {
   const kind = String(value).trim().toLowerCase();
@@ -184,7 +185,7 @@ export const FILING_TOOLS: Tool[] = [
   },
   {
     name: 'list_setlists_and_albums',
-    description: 'Every setlist, and every album and EP, each with its id and its songs\' ids in order. list_songs has the titles.',
+    description: 'Every setlist, and every album and EP, each with its id and its songs\' ids in order. list_songs has the titles. An album also has its mastering (set on the phone, mixing_guide explains it): its loudness, each song\'s trim in dB by song id, and what goes between songs.',
     write: false,
     input: {},
     async run({ library }) {

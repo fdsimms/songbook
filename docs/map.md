@@ -113,6 +113,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the song folders (library.ts)
 - setlists (setlist.ts)
 - albums and EPs (album.ts)
+- mastering an album: one loudness, a trim for each song, what goes between songs, and how its files are laid out (albumMaster.ts)
 - the order both keep their songs in (order.ts)
 - the performance view (perform.ts)
 - a section shared as an alarm clip (sectionClip.ts)
@@ -177,6 +178,7 @@ Pure TypeScript, tested.
 - checking the mix by rendering each track and the mix (mixCheck.ts)
 - merging tracks (mergeTracks.ts)
 - setlists and albums (useSetlists.ts, useAlbums.ts, both saved by useDocument.ts)
+- measuring an album's songs, rendering each once and joining them into its files, for Mastering and Share album (albumMaster.ts)
 - printing (print.ts)
 - ear training's progress and sounds (useEarProgress.ts, earAudio.ts; earAudio.web.ts is the web preview's)
 - playing one recording or a song's mix outside a song screen: the song list's play buttons, or a scrap (useFilePlayer.ts)
@@ -184,8 +186,8 @@ Pure TypeScript, tested.
 
 ## src/ui
 
-- screens/ (Songs, Song, Scraps, Settings with MicrophoneSettings, DelaySettings and FontSettings (the screens its rows open), Deleted, AlbumsAndSetlists with Albums and Setlists as its tabs, Album, Setlist, Perform, EarTraining)
-- album/ (cover art, release date)
+- screens/ (Songs, Song, Scraps, Settings with MicrophoneSettings, DelaySettings and FontSettings (the screens its rows open), Deleted, AlbumsAndSetlists with Albums and Setlists as its tabs, Album, AlbumMastering, Setlist, Perform, EarTraining)
+- album/ (cover art, release date, the album's Mastering row, a song's row on the Mastering screen, Share album, the mastering labels)
 - ear/ (its drills)
 - song/:
   - the Lyrics, Takes (with TakeGroups, a track's header on it) and Layers panes (TrackTakes, a track's takes to choose from in its panel)
@@ -284,7 +286,7 @@ Pure TypeScript, tested.
 
 ## modules/
 
-- song-audio (AVAudioEngine: playback, recording, monitoring, mixdown, cutting a file, speed and key, the live synth (Synth.swift) and the MIDI keyboards playing it (MidiInput.swift), the de-esser (DeEsser.swift), stereo width and Hear in mono (Width.swift), saturation (Saturation.swift), the bitcrusher (Bitcrusher.swift), the transient shaper (TransientShaper.swift), the auto-wah (AutoWah.swift), chorus, doubler, tremolo and phaser (Modulation.swift), a take's samples handed to TypeScript and written back, a fitted version rendered through the time-pitch (Stretch.swift), effect plugins (Audio Units, Plugins.swift), the lock screen's Now Playing and its buttons; speech recognition held to the device, Transcriber.swift)
+- song-audio (AVAudioEngine: playback, recording, monitoring, mixdown, cutting a file, speed and key, the live synth (Synth.swift) and the MIDI keyboards playing it (MidiInput.swift), the de-esser (DeEsser.swift), stereo width and Hear in mono (Width.swift), saturation (Saturation.swift), the bitcrusher (Bitcrusher.swift), the transient shaper (TransientShaper.swift), the auto-wah (AutoWah.swift), chorus, doubler, tremolo and phaser (Modulation.swift), a take's samples handed to TypeScript and written back, a fitted version rendered through the time-pitch (Stretch.swift), an album's files joined from its songs' renders (Join.swift), effect plugins (Audio Units, Plugins.swift), the lock screen's Now Playing and its buttons; speech recognition held to the device, Transcriber.swift)
 - song-files (iCloud Drive, the share inbox, the "Record an idea" intent and App Shortcut)
 - key-commands (keyboard shortcuts, and the letters played as notes)
 - hover (a trackpad or mouse pointer over a control, for `useHover` in src/ui)

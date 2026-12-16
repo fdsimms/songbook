@@ -1,6 +1,7 @@
 import { soundFromTrack, type SavedSound } from '../core/savedSounds';
 import { withSound } from '../core/sounds';
 import { MIX_CHECKS, type MixCheckKind, type MixCheckResult } from '../core/mixCheck';
+import type { MixMeasure } from '../core/mixdown';
 import { newAlbum } from '../core/album';
 import { dayKeyOf } from '../core/dates';
 import { DEFAULT_EFFECTS, reverbSpaceOf } from '../core/effects';
@@ -425,6 +426,8 @@ export function demoAlbum(now: Date, songIds: string[]): Album {
     songIds,
     notes: 'Record at home over the winter.',
     releaseDate: dayKeyOf(new Date(now.getFullYear(), now.getMonth() + 3, 1)),
+    // Mastered at streaming loudness, the second song (the idea, a quiet one) a little under the first.
+    mastering: { loudness: 'streaming', trims: songIds[1] ? { [songIds[1]]: -2 } : {}, between: 'gap' },
   };
 }
 
@@ -504,4 +507,24 @@ export function demoActivity(now: Date, song: Song): Job[] {
     { ...base, id: 'demo-clean', kind: 'clean', state: 'done', done: 1, startedAt: at - 14 * 60000, endedAt: at - 12 * 60000, read: false },
     { ...base, id: 'demo-words', kind: 'writeDown', state: 'failed', reason: 'No words were heard in this take.', startedAt: at - 26 * 3600000, endedAt: at - 26 * 3600000 + 20000, read: true },
   ];
+}
+
+/** How loud a few songs might measure as mixed, and their loudest sample, in dB: from a quiet ballad to a loud one. */
+const SAMPLE_LEVELS: [number, number][] = [
+  [-16.4, -2.1],
+  [-21, -6.5],
+  [-11.2, -0.4],
+  [-18.7, -2.4],
+  [-13.5, -1.2],
+];
+
+/**
+ * What measuring a song for album mastering gives in the web preview, where nothing can be rendered: one
+ * of a few sample levels, picked by the song's id so it stays the same, three minutes long.
+ */
+export function demoAlbumMeasure(song: Pick<Song, 'id'>): { measure: MixMeasure; length: number } {
+  const n = [...song.id].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % SAMPLE_LEVELS.length;
+  const [lufs, peakDb] = SAMPLE_LEVELS[n];
+  const block = Math.pow(10, (lufs + 0.691) / 10);
+  return { measure: { peak: fromDb(peakDb), truePeak: fromDb(peakDb), blocks: Array.from({ length: 1800 }, () => block) }, length: 180 };
 }

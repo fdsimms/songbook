@@ -5,7 +5,10 @@ import {
   addMerge,
   CEILING_DB,
   correctedPlan,
+  correctedToward,
+  limitedDb,
   liveMaster,
+  loudnessTarget,
   MATCHED_LOUDNESS,
   NO_MASTER,
   masterPlan,
@@ -17,6 +20,7 @@ import {
   parseMixFormat,
   MOST_GAIN_DB,
   planGainDb,
+  planToward,
   stemName,
   stemFileName,
   stemRenders,
@@ -114,6 +118,31 @@ describe('masterPlan', () => {
 
   it('leaves a mix too short or silent to measure at its own level', () => {
     expect(masterPlan('streaming', { peak: 0, truePeak: 0, blocks: [] })).toEqual({ limiter: false, preGain: 0, gain: 1, ceiling: CEILING_DB });
+  });
+});
+
+describe('planToward', () => {
+  it('aims at any loudness, as masterPlan aims at its choice', () => {
+    const first = measure(-18, -8);
+    expect(planToward(-14, first)).toEqual(masterPlan('streaming', first));
+    expect(planGainDb(planToward(-16, first))).toBeCloseTo(2);
+    expect(planToward(null, first)).toEqual(masterPlan('asis', first));
+    expect(loudnessTarget('loud')).toBe(-9);
+    expect(loudnessTarget('asis')).toBeNull();
+  });
+
+  it('is corrected toward the same target', () => {
+    const first = measure(-12, -2);
+    const plan = planToward(-10, first);
+    expect(planGainDb(correctedToward(-10, plan, first, measure(-10.5, -1))!)).toBeCloseTo(planGainDb(plan) + 0.5);
+    expect(correctedToward(null, plan, first, first)).toBeNull();
+  });
+
+  it('says how far the limiter pulls the loudest sample down', () => {
+    const first = measure(-18, -3);
+    // Turned up 4 dB puts the loudest sample at +1, held at the -1 ceiling.
+    expect(limitedDb(planToward(-14, first), first)).toBeCloseTo(2);
+    expect(limitedDb(planToward(-20, first), first)).toBe(0);
   });
 });
 
