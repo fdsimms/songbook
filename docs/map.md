@@ -88,6 +88,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - picking several rows at once and painting a run (selection.ts)
 - a two- or three-finger tap read from the touches (tapGesture.ts)
 - a tick under the finger when a drag passes a mark or a snapped value moves on (detents.ts)
+- the XY pad's pairs and how a touch becomes points on two lines (padLines.ts)
 - hearing the song under a finger dragged along the ruler while it plays (scrub.ts)
 - dismissing a floating card by swiping it away (swipeDismiss.ts)
 - undo (history.ts)
@@ -200,6 +201,7 @@ Pure TypeScript, tested.
   - Practice for speed and key
   - LayerMeters
   - MarkPad (the wide Mark this moment pad above the transport while recording)
+  - PerformPad (the XY pad in a track panel that sets two effects at once and writes their lines)
   - TakeLanes (comping)
   - SuggestComp (Suggest a comp under a track's takes)
   - DrumBeats (with DrumBars and BeatboxPanel)

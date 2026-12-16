@@ -18,6 +18,7 @@ import { DuckControls } from './Duck';
 import { Fold, InEffectList } from './EffectParts';
 import { EffectStrip } from './EffectStrip';
 import { GroupTracks, TrackGroupPicker } from './Groups';
+import { PerformFold } from './PerformPad';
 import { OverTheSong, PanSlider, SendSlider, VolumeSlider } from './OverTheSong';
 import { TrackPitchCorrection } from './PitchCorrection';
 import { TabSection } from './TabSection';
@@ -160,6 +161,8 @@ export function TrackPanel({
       <Fold title="Effects" summary={effectsSummary(track)} {...fold('effects')}>
         <EffectStrip song={song} track={track} storage={storage} change={change} edit={edit} playing={playing} playback={playback} bpm={bpm} beatsPerBar={beatsPerBar} open={openRow} onOpen={setOpenRow} />
       </Fold>
+
+      <PerformFold track={track} playing={playing} position={position} edit={edit} disabled={disabled} />
 
       {/* A point picked on the track's lane opens the section, since its controls are in there. */}
       <Fold title="Change over the song" summary={overTheSongSummary(track)} open={section === 'lines' || point !== null} onOpen={fold('lines').onOpen}>
