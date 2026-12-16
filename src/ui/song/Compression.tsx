@@ -22,7 +22,7 @@ import type { TrackEffects } from '../../core/types';
 import { useCompressionMeter } from '../../state/meters';
 import { Body, Segmented } from '../kit';
 import { size, space, tabular, useColors } from '../theme';
-import { Fold, Level, SubLabel } from './EffectParts';
+import { Fold, Level, SubLabel, typedDb } from './EffectParts';
 
 type Compression = TrackEffects['compression'];
 
@@ -45,6 +45,7 @@ export function CompressionControls({ trackId, compression: comp, onChange }: { 
       <Fold plain title="More controls" summary={compressionSummary(comp)} open={fine} onOpen={setFine}>
         <View style={{ gap: space.xs }}>
           <Level
+            typed={typedDb}
             label="Starts turning down at"
             value={threshold}
             min={COMPRESSION_LOWEST}
@@ -77,7 +78,7 @@ export function CompressionControls({ trackId, compression: comp, onChange }: { 
           />
           {byHand ? (
             <>
-              <Level label="Turned back up by" value={makeup} max={MAKEUP_MOST} shown={makeupLabel} resetTo={compressionMakeup({ amount: comp.amount, threshold: comp.threshold })} onDone={(db) => set({ makeup: Math.round(db * 2) / 2 })} />
+              <Level typed={typedDb} label="Turned back up by" value={makeup} max={MAKEUP_MOST} shown={makeupLabel} resetTo={compressionMakeup({ amount: comp.amount, threshold: comp.threshold })} onDone={(db) => set({ makeup: Math.round(db * 2) / 2 })} />
               <Body soft>Turns the whole track up by this much after the loud parts are turned down. Moving Amount goes back to turning it up by what it took off.</Body>
             </>
           ) : (

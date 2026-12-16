@@ -32,7 +32,9 @@ import type { Note, Song } from '../../core/types';
 import { playSound } from '../../state/earAudio';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
+import { clampTyped } from '../../core/typedValue';
 import { Body, Button, Card, Chips, Label, Segmented, Slider } from '../kit';
+import { TypedValue } from '../TypedValue';
 import { HeaderButton } from '../ScreenHeader';
 import { size, space, useColors, useWideScale, weight } from '../theme';
 import { NotePianoRoll } from './NotePianoRoll';
@@ -277,7 +279,21 @@ function PickedNote({ name, velocity, onVelocity, onOctave, onCopy, onDelete }: 
   return (
     <Card style={{ padding: space.lg, gap: space.md }}>
       <Label>{`Note ${name}`}</Label>
-      <Body soft style={{ fontSize: size.small }}>{`Loudness ${Math.round(level)}`}</Body>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Body soft style={{ fontSize: size.small }}>Loudness</Body>
+        <TypedValue
+          label="Loudness"
+          unit="1 to 127"
+          shown={String(Math.round(level))}
+          initial={String(Math.round(level))}
+          example="90"
+          onCommit={(n) => {
+            const v = Math.round(clampTyped(n, 1, 127));
+            setLevel(v);
+            onVelocity(v);
+          }}
+        />
+      </View>
       <Slider value={level} min={1} max={127} label="Loudness" resetTo={DEFAULT_VELOCITY} onChange={setLevel} onDone={(v) => onVelocity(Math.round(v))} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         <Button title="Octave up" small onPress={() => onOctave(1)} />

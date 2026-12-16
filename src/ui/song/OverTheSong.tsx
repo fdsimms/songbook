@@ -23,9 +23,8 @@ import {
 } from '../../core/lines';
 import { formatTenths } from '../../core/timeline';
 import type { Track, ValueLine } from '../../core/types';
-import { clampTyped } from '../../core/typedValue';
-import { toDb } from '../../core/loudness';
-import { faderOf, lineHeightOf, LEAST_VOLUME_DB, MOST_VOLUME_DB, volumeLabel, volumeOfFader } from '../../core/volume';
+import { panFromTypedPercent, sendFromTypedPercent, typedDbOfVolume, volumeFromTypedDb } from '../../core/typedValue';
+import { faderOf, lineHeightOf, volumeLabel, volumeOfFader } from '../../core/volume';
 import { editTrack } from '../../core/song';
 import { Body, Button, Chips, NudgeRow, pressPosition, Slider, Switch } from '../kit';
 import type { TermId } from '../../core/termHelp';
@@ -205,12 +204,11 @@ export function VolumeSlider({ track, edit }: { track: Track; edit: Edit }) {
           label="Volume"
           unit="dB"
           shown={volumeLabel(volumeOfFader(fader))}
-          initial={track.volume > 0 ? String(Math.round(toDb(track.volume) * 10) / 10) : ''}
+          initial={typedDbOfVolume(track.volume)}
           onCommit={(db) => {
-            // Held to the slider's ends, and the bottom of it is silent.
-            const position = (clampTyped(db, LEAST_VOLUME_DB, MOST_VOLUME_DB) - LEAST_VOLUME_DB) / (MOST_VOLUME_DB - LEAST_VOLUME_DB);
-            setFader(position);
-            edit({ volume: volumeOfFader(position) });
+            const volume = volumeFromTypedDb(db);
+            setFader(faderOf(volume));
+            edit({ volume });
           }}
         />
       }
@@ -246,8 +244,7 @@ export function PanSlider({ track, edit }: { track: Track; edit: Edit }) {
           disabled={follows}
           hint="Minus is left, plus is right. 0 is the center."
           onCommit={(percent) => {
-            // Held to the slider's ends, and close to the middle is the middle.
-            const snapped = snapPan(Math.round(clampTyped(percent, -100, 100)) / 100);
+            const snapped = panFromTypedPercent(percent);
             setPan(snapped);
             edit({ pan: snapped });
           }}
@@ -291,7 +288,7 @@ export function SendSlider({ track, edit, to, room, busOn }: { track: Track; edi
           initial={String(Math.round(send * 100))}
           disabled={follows}
           onCommit={(percent) => {
-            const value = Math.round(clampTyped(percent, 0, 100)) / 100;
+            const value = sendFromTypedPercent(percent);
             setSend(value);
             edit(to === 'reverb' ? { songReverbSend: value } : { songEchoSend: value });
           }}

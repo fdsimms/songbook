@@ -34,7 +34,7 @@ import type { EffectLineKind, ReverbSpace, Track, TrackEffects } from '../../cor
 import { Segmented } from '../kit';
 import { size, space, tabular, useColors, weight } from '../theme';
 import { WidthPicture } from './WidthPicture';
-import { Effect, Level, SubLabel, percent, strengthReadout, HelpLabel } from './EffectParts';
+import { Effect, Level, SubLabel, percent, strengthReadout, HelpLabel, typedDb, typedMs, typedPercent, typedSeconds } from './EffectParts';
 import { EqControls } from './EqPanel';
 import { CompressionControls } from './Compression';
 import { ModulationEffects } from './Modulation';
@@ -94,7 +94,7 @@ export function TrackEffect({
             />
           </View>
           <Level label="Repeats" value={e.echo.repeats} shown={repeatsReadout} resetTo={DEFAULT_EFFECTS.echo.repeats} onDone={(repeats) => set('echo', { repeats })} />
-          <Level label="Amount" value={e.echo.amount} shown={shownOr('echo', percent)} resetTo={DEFAULT_EFFECTS.echo.amount} disabled={follows('echo')} onDone={(amount) => set('echo', { amount })} />
+          <Level typed={typedPercent} label="Amount" value={e.echo.amount} shown={shownOr('echo', percent)} resetTo={DEFAULT_EFFECTS.echo.amount} disabled={follows('echo')} onDone={(amount) => set('echo', { amount })} />
         </Effect>
       );
     case 'eq':
@@ -124,20 +124,20 @@ export function TrackEffect({
     case 'gate':
       return (
         <Effect title="Gate" help="gate" on={e.gate.on} onToggle={(on) => set('gate', { on })}>
-          <Level label="Quieter than this goes silent" value={e.gate.below} min={GATE_LOWEST} max={GATE_HIGHEST} shown={gateLabel} resetTo={DEFAULT_EFFECTS.gate.below} onDone={(below) => set('gate', { below: Math.round(below) })} />
+          <Level typed={typedDb} label="Quieter than this goes silent" value={e.gate.below} min={GATE_LOWEST} max={GATE_HIGHEST} shown={gateLabel} resetTo={DEFAULT_EFFECTS.gate.below} onDone={(below) => set('gate', { below: Math.round(below) })} />
         </Effect>
       );
     case 'saturation':
       return (
         <Effect title="Saturation" help="saturation" on={e.saturation.on} onToggle={(on) => set('saturation', { on })}>
-          <Level label="Amount" value={e.saturation.amount} shown={shownOr('saturation', percent)} resetTo={DEFAULT_EFFECTS.saturation.amount} disabled={follows('saturation')} onDone={(amount) => set('saturation', { amount })} />
+          <Level typed={typedPercent} label="Amount" value={e.saturation.amount} shown={shownOr('saturation', percent)} resetTo={DEFAULT_EFFECTS.saturation.amount} disabled={follows('saturation')} onDone={(amount) => set('saturation', { amount })} />
         </Effect>
       );
     case 'distortion':
       return (
         <Effect title="Distortion" help="distortion" on={e.distortion.on} onToggle={(on) => set('distortion', { on })}>
           <Segmented options={DISTORTION_KINDS.map((k) => ({ value: k, label: DISTORTION_LABEL[k] }))} value={e.distortion.kind} onChange={(kind) => set('distortion', { kind })} />
-          <Level label="Amount" value={e.distortion.amount} shown={shownOr('distortion', percent)} resetTo={DEFAULT_EFFECTS.distortion.amount} disabled={follows('distortion')} onDone={(amount) => set('distortion', { amount })} />
+          <Level typed={typedPercent} label="Amount" value={e.distortion.amount} shown={shownOr('distortion', percent)} resetTo={DEFAULT_EFFECTS.distortion.amount} disabled={follows('distortion')} onDone={(amount) => set('distortion', { amount })} />
         </Effect>
       );
     case 'filter':
@@ -151,7 +151,7 @@ export function TrackEffect({
             resetTo={DEFAULT_EFFECTS.filter.brightness}
             onDone={(brightness) => set('filter', { brightness })}
           />
-          <Level label="Resonance" value={e.filter.resonance} shown={percent} resetTo={DEFAULT_EFFECTS.filter.resonance} onDone={(resonance) => set('filter', { resonance })} />
+          <Level typed={typedPercent} label="Resonance" value={e.filter.resonance} shown={percent} resetTo={DEFAULT_EFFECTS.filter.resonance} onDone={(resonance) => set('filter', { resonance })} />
           <View style={{ gap: space.xs }}>
             <SubLabel>Sweep</SubLabel>
             <Segmented
@@ -201,10 +201,10 @@ export function ReverbSpaceControls({
     <>
       <Segmented options={REVERB_KINDS.map((k) => ({ value: k, label: REVERB_LABEL[k] }))} value={r.kind} onChange={(kind) => pick(withReverbKind(r, kind))} />
       {amount !== undefined && onAmount ? (
-        <Level label="Amount" value={amount} shown={(v) => (amountFollowsLine ? 'Follows the line' : percent(v))} disabled={amountFollowsLine} resetTo={DEFAULT_EFFECTS.reverb.amount} onDone={onAmount} />
+        <Level typed={typedPercent} label="Amount" value={amount} shown={(v) => (amountFollowsLine ? 'Follows the line' : percent(v))} disabled={amountFollowsLine} resetTo={DEFAULT_EFFECTS.reverb.amount} onDone={onAmount} />
       ) : null}
-      <Level label="Length" value={r.length} min={REVERB_SHORTEST} max={REVERB_LONGEST} shown={reverbLengthLabel} resetTo={reverbSpaceOf(r.kind).length} onDone={(length) => pick({ ...r, length: Math.round(length * 10) / 10 })} />
-      <Level label="Wait before it starts" value={r.wait} min={0} max={REVERB_MOST_WAIT} shown={reverbWaitLabel} resetTo={reverbSpaceOf(r.kind).wait} onDone={(wait) => pick({ ...r, wait: Math.round(wait * 1000) / 1000 })} />
+      <Level typed={typedSeconds} label="Length" value={r.length} min={REVERB_SHORTEST} max={REVERB_LONGEST} shown={reverbLengthLabel} resetTo={reverbSpaceOf(r.kind).length} onDone={(length) => pick({ ...r, length: Math.round(length * 10) / 10 })} />
+      <Level typed={typedMs} label="Wait before it starts" value={r.wait} min={0} max={REVERB_MOST_WAIT} shown={reverbWaitLabel} resetTo={reverbSpaceOf(r.kind).wait} onDone={(wait) => pick({ ...r, wait: Math.round(wait * 1000) / 1000 })} />
       <Level label="Tone" value={r.tone} shown={toneReadout} resetTo={reverbSpaceOf(r.kind).tone} onDone={(tone) => pick({ ...r, tone })} />
     </>
   );
