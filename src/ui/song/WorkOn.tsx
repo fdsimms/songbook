@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { COLUMN } from '../../core/layout';
-import { Modal, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { relativeDay } from '../../core/dates';
 import type { Song, WorkItem } from '../../core/types';
@@ -9,6 +9,7 @@ import type { Change } from '../../state/useSong';
 import { Button, Card, Field, IconButton, Label } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { size, space, useColors, useContentMax } from '../theme';
+import { SheetModal } from '../SheetModal';
 
 /**
  * The song's "To work on" list (src/core/workOn.ts). `WorkOnList` is the whole of it, for adding,
@@ -105,7 +106,7 @@ export function WorkOnSheet({ open, onClose, song, change }: { open: boolean; on
   const contentWidth = useContentMax(COLUMN.list);
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={open} presentationStyle="pageSheet" animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={open} onClose={onClose}>
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         keyboardShouldPersistTaps="handled"
@@ -119,6 +120,6 @@ export function WorkOnSheet({ open, onClose, song, change }: { open: boolean; on
         </View>
         <WorkOnList song={song} change={change} heading={false} autoFocus />
       </ScrollView>
-    </Modal>
+    </SheetModal>
   );
 }

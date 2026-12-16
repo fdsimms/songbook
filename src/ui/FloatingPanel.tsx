@@ -1,11 +1,12 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
-import { Modal, PanResponder, ScrollView, View, type LayoutChangeEvent } from 'react-native';
+import { PanResponder, ScrollView, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { fitPanel, movePanel, resizePanel, startPanel, type PanelArea, type PanelRect } from '../core/floatingPanel';
 import { COLUMN } from '../core/layout';
 import { useApp } from '../state/AppState';
 import { radius, space, useColors, useContentMax, useRoomy } from './theme';
+import { SheetModal } from './SheetModal';
 
 /**
  * A sheet that floats in a roomy window (an iPad, a Mac window) instead of covering the screen. Drag its
@@ -118,7 +119,7 @@ export function PanelSheet({
 
   if (floating) return null;
   return (
-    <Modal visible={open} presentationStyle="pageSheet" animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={open} onClose={onClose}>
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
@@ -126,7 +127,7 @@ export function PanelSheet({
         {header}
         {children}
       </ScrollView>
-    </Modal>
+    </SheetModal>
   );
 }
 

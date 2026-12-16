@@ -1,6 +1,6 @@
 import { useRouter, type Href } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Keyboard, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SFSymbol } from 'expo-symbols';
 import { THEME_CHOICES } from '../core/appearance';
@@ -22,6 +22,7 @@ import { useRememberSearch, useSpotlightSources } from '../state/spotlight';
 import { Button, Empty, Icon, Label, SearchField, Segmented, Switch, tap } from './kit';
 import { initialOf, SongTile } from './SongTile';
 import { size, space, useColors, useContentMax, useRoomy } from './theme';
+import { SheetModal } from './SheetModal';
 
 /**
  * Spotlight (src/core/spotlight.ts): the song list's search field finds commands, settings, screens,
@@ -535,11 +536,9 @@ function SpotlightSheet({ visible, onClose }: { visible: boolean; onClose: () =>
   const offering = !receipt && hits.some((h) => h.kind === 'offer' && h.offer.changes);
 
   return (
-    <Modal
+    <SheetModal
       visible={visible}
-      presentationStyle="pageSheet"
-      animationType="slide"
-      onRequestClose={onClose}
+      onClose={onClose}
       onDismiss={() => {
         const a = pending.current;
         pending.current = null;
@@ -614,6 +613,6 @@ function SpotlightSheet({ visible, onClose }: { visible: boolean; onClose: () =>
           )}
         </ScrollView>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
