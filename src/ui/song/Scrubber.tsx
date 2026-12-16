@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { Song } from '../../core/types';
 import { formatTime, songLength } from '../../core/timeline';
 import type { Transport } from '../../state/useTransport';
@@ -15,8 +15,12 @@ export function Scrubber({ song, transport }: { song: Song; transport: Transport
   // Where the finger is while it's down. The song is only moved when it's let go, so dragging doesn't
   // restart playback at every point it passes.
   const [dragging, setDragging] = useState<number | null>(null);
+  // Where it was let go while playing, until the seek has landed: without it the thumb falls back to where
+  // the song still is, then jumps forward again.
+  const [landing, setLanding] = useState<number | null>(null);
+  const drops = useRef(0);
   const disabled = transport.mode === 'recording' || !!transport.looping || transport.countingIn || length <= 0;
-  const shown = Math.min(length, Math.max(0, dragging ?? transport.position));
+  const shown = Math.min(length, Math.max(0, dragging ?? landing ?? transport.position));
   return (
     <Slider
       value={shown}
@@ -27,8 +31,13 @@ export function Scrubber({ song, transport }: { song: Song; transport: Transport
       onChange={setDragging}
       onDone={(t) => {
         setDragging(null);
-        if (transport.mode === 'playing') void transport.playSong(t);
-        else transport.setPosition(t);
+        if (transport.mode === 'playing') {
+          const mine = ++drops.current;
+          setLanding(t);
+          void transport.playSong(t).finally(() => {
+            if (drops.current === mine) setLanding(null);
+          });
+        } else transport.setPosition(t);
       }}
     />
   );

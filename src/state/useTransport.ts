@@ -606,7 +606,7 @@ export function useTransport(args: {
     return ok;
   }, [engine]);
 
-  const playSong = useCallback(
+  const startSong_ = useCallback(
     (from?: number, loop?: Section | null, as?: Song, only?: string | null, resume?: boolean, countIn?: boolean) => begin(async (gone) => {
       const { storage: st, settings: set, practice: pr, mono: mo, comparing: cmp } = latest.current;
       if (!engine || !latest.current.song) return setMessage(NO_ENGINE);
@@ -649,6 +649,31 @@ export function useTransport(args: {
       }
     }),
     [begin, engine, halt, owner, setPosition],
+  );
+
+  // The latest place the playhead was moved to while an earlier move was still going (see `playSong`).
+  const queuedSeek = useRef<number | null>(null);
+  /**
+   * `startSong_`, except that moving the playhead of the song playing straight through while an earlier
+   * move is still going isn't dropped: the gate answers a second call with the one in flight, so a second
+   * drag, step or tap landed on nothing and the playhead stuck at the first. The latest one is played once
+   * the first finishes, if the song is still playing.
+   */
+  const playSong = useCallback(
+    (from?: number, loop?: Section | null, as?: Song, only?: string | null, resume?: boolean, countIn?: boolean): Promise<void> => {
+      const moving = from !== undefined && !as && !resume && !countIn && !(loop && loopLength(loop) > 0) && latest.current.mode === 'playing';
+      const busy = gate.starting();
+      const op = startSong_(from, loop, as, only, resume, countIn);
+      if (!moving || !busy) return op;
+      queuedSeek.current = from;
+      return op.then(() => {
+        const at = queuedSeek.current;
+        if (at !== from) return; // a later move is queued, and plays it
+        queuedSeek.current = null;
+        if (latest.current.mode === 'playing') return startSong_(at, loop, as, only, resume, countIn);
+      });
+    },
+    [gate, startSong_],
   );
 
   /** Plays one recording on its own: a take (in the song's folder), or a scrap (at its own `path`). */
