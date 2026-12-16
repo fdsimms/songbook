@@ -321,7 +321,7 @@ const RAW_CONTROLS: readonly GuideControl[] = [
     id: 'mixCheck',
     name: 'Check the mix',
     where: `${MIX_ROW('Check the mix')}, then Check the mix (stop playback first).`,
-    does: 'Listens to the mix and each track and points out six things: Tracks crowding each other, Ringing, Mono, Clipping, Left and right, and Loudness, most with a button that opens the fix.',
+    does: 'Listens to the mix and each track and points out six things: Tracks crowding each other, Ringing, Mono, Clipping, Left and right, and Loudness, most with a button that makes the fix right there in the panel (a cut, Glue, narrower width or a pan slider), with Undo and a button to open the track or Whole mix.',
     shown: [S('Check the mix', 'ui/song/Mixer.tsx')],
   },
   {

@@ -34,8 +34,17 @@ import type { Storage } from './storage';
 export type MixCheckState =
   | { kind: 'idle' }
   | { kind: 'checking'; step: string; done: number; of: number }
-  | { kind: 'done'; results: MixCheckResult[]; key: string; at: Date }
+  | { kind: 'done'; results: MixCheckResult[]; key: string; at: Date; applied: AppliedFixes }
   | { kind: 'failed'; reason: string };
+
+/**
+ * The fixes made from the panel, by the row they belong to (`fixId`): each is how to put it back, or null for
+ * one that only shows controls (a pan). A row in here shows its controls in place of its button.
+ */
+export type AppliedFixes = Record<string, ((s: Song) => Song) | null>;
+
+/** A row's id in `AppliedFixes`: its check, and which of its findings when it lists several. */
+export const fixId = (kind: string, item?: number) => (item === undefined ? kind : `${kind}:${item}`);
 
 const IDLE: MixCheckState = { kind: 'idle' };
 const states = new Map<string, MixCheckState>();
@@ -57,6 +66,17 @@ export function useMixCheck(songId: string): MixCheckState {
   return useSyncExternalStore(subscribe, useCallback(() => states.get(songId) ?? IDLE, [songId]));
 }
 
+/**
+ * A fix made or put back from the panel (or a control it shows): the check now describes the mix as it is, so
+ * the other rows' buttons stay usable. `applied` says which rows show controls; `key` is the mix after the change.
+ * Does nothing when the mix had already changed some other way, which the panel keeps saying.
+ */
+export function acceptMixChange(songId: string, key: string, applied?: (was: AppliedFixes) => AppliedFixes): void {
+  const state = states.get(songId);
+  if (state?.kind !== 'done') return;
+  set(songId, { ...state, key, applied: applied ? applied(state.applied) : state.applied });
+}
+
 /** Stops a check after the step it's on. */
 export function stopMixCheck(songId: string): void {
   if (states.get(songId)?.kind === 'checking') stops.add(songId);
@@ -68,7 +88,7 @@ class Stopped extends Error {}
 export async function startMixCheck(full: Song, storage: Storage, settings: Pick<Settings, 'mixLoudness'>): Promise<void> {
   if (states.get(full.id)?.kind === 'checking') return;
   // The web preview has no engine: it shows what a check of the sample song might find.
-  if (!SongAudio) return set(full.id, { kind: 'done', results: demoMixCheck(full), key: mixCheckKey(full), at: new Date() });
+  if (!SongAudio) return set(full.id, { kind: 'done', results: demoMixCheck(full), key: mixCheckKey(full), at: new Date(), applied: {} });
   stops.delete(full.id);
   const key = mixCheckKey(full);
   // On the jobs list too (src/state/jobs.ts), where Stop works as it does on the panel.
@@ -80,7 +100,7 @@ export async function startMixCheck(full: Song, storage: Storage, settings: Pick
       job.progress(done / of);
     });
     const at = new Date();
-    set(full.id, typeof results === 'string' ? { kind: 'failed', reason: results } : { kind: 'done', results, key, at });
+    set(full.id, typeof results === 'string' ? { kind: 'failed', reason: results } : { kind: 'done', results, key, at, applied: {} });
     // Kept beside the song so an agent reading it through the MCP can see the result; the check itself is already shown.
     if (typeof results !== 'string') await storage.library.saveMixCheck(full.id, savedMixCheck(results, key, settings.mixLoudness, at)).catch(() => undefined);
     if (typeof results === 'string') job.fail(results);

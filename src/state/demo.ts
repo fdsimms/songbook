@@ -478,12 +478,12 @@ export function demoMixCheck(song: Song): MixCheckResult[] {
     mono: { flagged: false, text: 'Every track holds up in mono.', fix: null },
     clipping: { flagged: false, text: 'No recording clipped.', fix: null },
     balance: a
-      ? { flagged: true, text: `The mix leans left. The left side is 2.5 dB louder over the song. ${a.name} puts the most there.`, fix: { kind: 'track', trackId: a.id, label: `Open ${a.name}` } }
+      ? { flagged: true, text: `The mix leans left. The left side is 2.5 dB louder over the song. ${a.name} puts the most there.`, fix: { kind: 'pan', trackId: a.id, label: `Adjust ${a.name}'s pan` } }
       : { flagged: false, text: 'Left and right are in balance.', fix: null },
     loudness: {
       flagged: true,
       text: 'Share mix at -14 LUFS has to turn the loudest moments down by up to 6 dB, which can sound squashed. Turning on Glue in Whole mix evens the mix out first.',
-      fix: { kind: 'wholeMix', label: 'Open Whole mix' },
+      fix: { kind: 'glue', label: 'Turn on Glue' },
     },
   };
   return MIX_CHECKS.map(({ kind, name }) => ({ kind, name, ...results[kind] }));

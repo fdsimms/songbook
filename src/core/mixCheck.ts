@@ -5,6 +5,8 @@ import { addToSpectrum, alreadyCut, cutFallsShort, cutFor, cutOffered, CUT_DEEPE
 import { loudPlaces } from './levels';
 import type { Clip, EqBand, Song, Track, TrackEffects } from './types';
 import { songMixOf } from './mixVersions';
+import { editSong, editTrack } from './song';
+import { wholeMixOf } from './wholeMix';
 
 /**
  * Check the mix: six things worth a listen, each passed or flagged, with a fix to try. The app plays
@@ -83,13 +85,87 @@ export const MIX_CHECKS: readonly { kind: MixCheckKind; name: string }[] = [
   { kind: 'loudness', name: 'Loudness' },
 ];
 
-/** What a flagged check's button does: add a cut to a track's EQ and open it, open a track, or open Whole mix. */
+/**
+ * What a flagged check's button does, in the panel without leaving it (`applyFix`): add a cut to a track's EQ,
+ * narrow a track or the whole mix, turn on Glue, or show a track's pan. Only a track whose EQ has no room for
+ * another band opens the track, since which band to give up is a choice to make there.
+ */
 export type MixFix =
   | { kind: 'cut'; trackId: string; band: EqBand; label: string }
   /** Several cuts at once, each on its own track: one change, so one undo. */
   | { kind: 'cuts'; cuts: { trackId: string; band: EqBand }[]; label: string }
   | { kind: 'track'; trackId: string; label: string }
-  | { kind: 'wholeMix'; label: string };
+  | { kind: 'width'; trackId: string; label: string }
+  | { kind: 'pan'; trackId: string; label: string }
+  | { kind: 'glue'; label: string }
+  | { kind: 'mixWidth'; label: string };
+
+/** Where Stereo width starts when a mono fix narrows a track or the mix: half way to mono, which the slider then moves. */
+export const MONO_NARROW = 0.5;
+
+/** The song with the fix made: what its button does. A pan only shows its slider, so it changes nothing. */
+export function applyFix(song: Song, fix: MixFix): Song {
+  const now = new Date();
+  const cutTrack = (s: Song, trackId: string, band: EqBand) => {
+    const track = s.tracks.find((t) => t.id === trackId);
+    // A track already cut there (by another button of this check, say) isn't cut twice.
+    return track && !alreadyCuts(track, band.at) ? editTrack(s, track.id, { effects: withCut(track, band) }, now) : s;
+  };
+  switch (fix.kind) {
+    case 'cut':
+      return cutTrack(song, fix.trackId, fix.band);
+    case 'cuts':
+      return fix.cuts.reduce((next, cut) => cutTrack(next, cut.trackId, cut.band), song);
+    case 'width': {
+      const track = song.tracks.find((t) => t.id === fix.trackId);
+      if (!track) return song;
+      const effects = effectsOf(track);
+      return editTrack(song, track.id, { effects: { ...effects, width: { ...effects.width, on: true, amount: MONO_NARROW } } }, now);
+    }
+    case 'glue': {
+      const m = wholeMixOf(song);
+      return editSong(song, { wholeMix: { ...m, glue: { ...m.glue, on: true } } }, now);
+    }
+    case 'mixWidth': {
+      const m = wholeMixOf(song);
+      return editSong(song, { wholeMix: { ...m, width: { ...m.width, on: true, amount: MONO_NARROW } } }, now);
+    }
+    case 'track':
+    case 'pan':
+      return song;
+  }
+}
+
+/** Puts back what `applyFix` changed, as `before` (the song it was made on) had it, leaving everything since alone. */
+export function undoFix(before: Song, fix: MixFix): (s: Song) => Song {
+  const now = new Date();
+  const ids = fix.kind === 'cuts' ? fix.cuts.map((c) => c.trackId) : fix.kind === 'cut' || fix.kind === 'width' ? [fix.trackId] : [];
+  return (s) => {
+    let next = s;
+    for (const id of ids) {
+      const was = before.tracks.find((t) => t.id === id);
+      if (was && next.tracks.some((t) => t.id === id)) next = editTrack(next, id, { effects: effectsOf(was) }, now);
+    }
+    if (fix.kind === 'glue') next = editSong(next, { wholeMix: { ...wholeMixOf(next), glue: wholeMixOf(before).glue } }, now);
+    if (fix.kind === 'mixWidth') next = editSong(next, { wholeMix: { ...wholeMixOf(next), width: wholeMixOf(before).width } }, now);
+    return next;
+  };
+}
+
+/** What a cut says once it's made, in place of its button; the other fixes show their controls instead. */
+export function fixDone(fix: MixFix, song: Song): string | null {
+  if (fix.kind === 'cut') {
+    const track = song.tracks.find((t) => t.id === fix.trackId);
+    return track ? `Cut added to ${track.name}'s EQ at ${pitchLabel(fix.band.at)}.` : null;
+  }
+  if (fix.kind === 'cuts') return `Cuts added to ${fix.cuts.length} tracks.`;
+  return null;
+}
+
+/** What a fix's button says on this song: Glue already on is adjusted, not turned on. */
+export function fixLabel(fix: MixFix, song: Song): string {
+  return fix.kind === 'glue' && wholeMixOf(song).glue.on ? 'Adjust Glue' : fix.label;
+}
 
 export interface MixCheckResult {
   kind: MixCheckKind;
@@ -279,7 +355,7 @@ function monoCheck(tracks: readonly TrackHeard[], mix: Heard): Omit<MixCheckResu
     return {
       flagged: true,
       text: `${worst.track.name} thins out in mono. It's ${Math.round(worst.loss)} dB quieter when left and right play as one, as on a phone speaker.`,
-      fix: { kind: 'track', trackId: worst.track.id, label: `Open ${worst.track.name}` },
+      fix: { kind: 'width', trackId: worst.track.id, label: `Narrow ${worst.track.name}` },
     };
   }
   const loss = monoLossDb(mix);
@@ -287,7 +363,7 @@ function monoCheck(tracks: readonly TrackHeard[], mix: Heard): Omit<MixCheckResu
     return {
       flagged: true,
       text: `The mix thins out in mono. It's ${Math.round(loss)} dB quieter when left and right play as one, as on a phone speaker.`,
-      fix: { kind: 'wholeMix', label: 'Open Whole mix' },
+      fix: { kind: 'mixWidth', label: 'Narrow the whole mix' },
     };
   }
   return passed('Every track holds up in mono.');
@@ -345,7 +421,7 @@ function balanceCheck(tracks: readonly TrackHeard[], mix: Heard): Omit<MixCheckR
   return {
     flagged: true,
     text: `The mix leans ${side}. The ${side} side is ${Math.abs(lean).toFixed(1)} dB louder over the song.${most ? ` ${most.track.name} puts the most there.` : ''}`,
-    fix: most ? { kind: 'track', trackId: most.track.id, label: `Open ${most.track.name}` } : null,
+    fix: most ? { kind: 'pan', trackId: most.track.id, label: `Adjust ${most.track.name}'s pan` } : null,
   };
 }
 
@@ -362,7 +438,7 @@ function loudnessCheck(loudness: MixLoudness, limitedDb: number | null): Omit<Mi
     return {
       flagged: true,
       text: `${target} has to turn the loudest moments down by up to ${Math.round(by)} dB, which can sound squashed. Turning on Glue in Whole mix evens the mix out first.`,
-      fix: { kind: 'wholeMix', label: 'Open Whole mix' },
+      fix: { kind: 'glue', label: 'Turn on Glue' },
     };
   }
   return passed(by < 0.5 ? `${target} doesn't need to hold anything down.` : `${target} takes off ${by.toFixed(1)} dB at most.`);
