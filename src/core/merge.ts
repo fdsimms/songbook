@@ -1,6 +1,7 @@
 import { DEFAULT_EFFECTS } from './effects';
 import { sortNotes } from './noteTrack';
-import type { NoteTrack, Song, Track } from './types';
+import { sortTab } from './tab';
+import type { NoteTrack, Song, Track, TrackTab } from './types';
 
 /**
  * Two devices can change one song at once: lyrics typed on the Mac while the iPhone records a take.
@@ -124,7 +125,7 @@ function mergeTags(base: string[], ours: string[], theirs: string[]): string[] {
 
 /** A track's fields, with what holds several things (effects, lines, beats) merged one at a time. */
 function mergeTrack(b: Track, o: Track, t: Track): Track {
-  const track = mergeFields(b, o, t, ['clips', 'lanes', 'effects', 'effectLines', 'drums', 'notes']);
+  const track = mergeFields(b, o, t, ['clips', 'lanes', 'effects', 'effectLines', 'drums', 'notes', 'tab']);
   const effects = mergeKeys(b.effects, o.effects, t.effects, DEFAULT_EFFECTS);
   if (effects) track.effects = effects;
   else delete track.effects;
@@ -140,6 +141,10 @@ function mergeTrack(b: Track, o: Track, t: Track): Track {
   const notes = mergeNotes(b.notes, o.notes, t.notes);
   if (notes) track.notes = notes;
   else delete track.notes;
+  // Tab notes merge by id like a note track's: notes written on both devices are both kept.
+  const tab = mergeTab(b.tab, o.tab, t.tab);
+  if (tab) track.tab = tab;
+  else delete track.tab;
   track.clips = mergeList(b.clips, o.clips, t.clips, (bc, oc, tc) => mergeFields(bc, oc, tc, []));
   // Recordings kept to comp from, made on two devices at once, are both kept, like clips.
   const lanes = mergeList(b.lanes ?? [], o.lanes ?? [], t.lanes ?? [], (bc, oc, tc) => mergeFields(bc, oc, tc, []));
@@ -151,6 +156,11 @@ function mergeTrack(b: Track, o: Track, t: Track): Track {
 function mergeNotes(base: NoteTrack | undefined, ours: NoteTrack | undefined, theirs: NoteTrack | undefined): NoteTrack | undefined {
   if (!base || !ours || !theirs) return pick(base, ours, theirs);
   return { ...mergeFields(base, ours, theirs, ['notes']), notes: sortNotes(mergeList(base.notes, ours.notes, theirs.notes, (b, o, t) => mergeFields(b, o, t, []))) };
+}
+
+function mergeTab(base: TrackTab | undefined, ours: TrackTab | undefined, theirs: TrackTab | undefined): TrackTab | undefined {
+  if (!base || !ours || !theirs) return pick(base, ours, theirs);
+  return { ...mergeFields(base, ours, theirs, ['notes']), notes: sortTab(mergeList(base.notes, ours.notes, theirs.notes, (b, o, t) => mergeFields(b, o, t, []))) };
 }
 
 export function mergeSong(base: Song, ours: Song, theirs: Song): Song {
