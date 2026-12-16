@@ -23,8 +23,8 @@ const FONT = lyricSize + 2;
  * it moves with the input's own scrolling. It is one view per line, so that /count and /scheme (src/core/slash.ts)
  * can put a number or a letter in the margin at the line's own height, wrapped or not.
  *
- * A "/" at the start of an empty line opens the slash commands (`SlashMenu`); the one that runs is taken back out
- * of the lyrics, and its result (`SlashResult`) takes the place of the chord bar until it's closed.
+ * A "/" at the start of an empty line opens the slash commands (`SlashMenu`); the one that runs (and, for /note, what
+ * was typed after it) is taken back out of the lyrics, and its result (`SlashResult`) takes the place of the chord bar until it's closed.
  */
 export function FocusWriting({
   open,
@@ -44,6 +44,7 @@ export function FocusWriting({
   songs,
   songId,
   overrides,
+  onNote,
 }: {
   open: boolean;
   onClose: () => void;
@@ -69,6 +70,8 @@ export function FocusWriting({
   songId: string;
   /** The song's corrected rhyme letters, which /scheme shows. */
   overrides: readonly RhymeOverride[];
+  /** /note: this text goes on the end of the song's Notes. */
+  onNote: (text: string) => void;
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -81,7 +84,9 @@ export function FocusWriting({
 
   // The word and line it works on are read now, from the lyrics with the command still in them.
   const runSlash = (found: Slash, name: SlashName) => {
-    setRan({ name, word: commandWord(lyrics, found), above: lineAbove(lyrics, found.start) });
+    const note = name === 'note' ? found.arg : '';
+    if (note) onNote(note);
+    setRan({ name, word: commandWord(lyrics, found), above: lineAbove(lyrics, found.start), note });
     place((l, at) => {
       const now = slashAt(l, at);
       return now ? withoutSlash(l, now) : { lyrics: l, cursor: at };

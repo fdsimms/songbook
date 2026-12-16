@@ -19,6 +19,8 @@ export interface SlashRun {
   word: string;
   /** The nearest line of words above where it was typed, for Stress. */
   above: string;
+  /** What was typed after /note, which has been added to the song's Notes; empty when there was nothing to add. */
+  note: string;
 }
 
 export function SlashMenu({ slash, onPick }: { slash: Slash; onPick: (name: SlashName) => void }) {
@@ -134,6 +136,9 @@ export function SlashResult({
     ) : (
       <Text style={soft}>There's no line of words above to read.</Text>
     );
+  } else if (run.name === 'note') {
+    heading = title('Note');
+    body = run.note ? <Text style={soft}>Added to this song's Notes: "{run.note}"</Text> : <Text style={soft}>Type your note after /note to add it to this song's Notes, e.g. /note slow this verse down.</Text>;
   } else if (run.name === 'count') {
     heading = title('Syllables for each line');
     body = <Text style={soft}>The number is at the right of each line.</Text>;

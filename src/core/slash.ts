@@ -6,11 +6,12 @@ import { lastWord, lineSyllables, lyricWords } from './words';
 /**
  * Slash commands in Focus writing (src/ui/song/FocusWriting.tsx): a "/" at the start of an empty line opens
  * a short list, and the command runs on the last word of the line above, or on a word typed after it
- * ("/rhymes down"). Every command looks something up or measures something. None writes a lyric, and the
- * "/command" text is taken back out of the lyrics when it runs.
+ * ("/rhymes down"). Every command looks something up or measures something, except /note, which adds what you
+ * typed after it to the song's Notes. None writes a lyric, and the "/command" text is taken back out of the
+ * lyrics when it runs.
  */
 
-export type SlashName = 'rhymes' | 'count' | 'scheme' | 'stress' | 'used';
+export type SlashName = 'rhymes' | 'count' | 'scheme' | 'stress' | 'used' | 'note';
 
 export const SLASH_COMMANDS: readonly { name: SlashName; hint: string }[] = [
   { name: 'rhymes', hint: 'Rhymes for the last word, or one you type' },
@@ -18,6 +19,7 @@ export const SLASH_COMMANDS: readonly { name: SlashName; hint: string }[] = [
   { name: 'scheme', hint: 'Rhyme letters down the margin' },
   { name: 'stress', hint: 'Stress pattern of the line above' },
   { name: 'used', hint: 'Where a word shows up in your other songs' },
+  { name: 'note', hint: "Add a note to this song's Notes, not the lyrics" },
 ];
 
 export interface Slash {
@@ -138,4 +140,12 @@ export function usedIn(songs: readonly SongSummary[], words: string, exceptId: s
     }
   }
   return { hits, more: total - hits.length };
+}
+
+/** The song's Notes with `text` added as a line of its own; unchanged when `text` is blank. */
+export function withNote(notes: string, text: string): string {
+  const note = text.trim();
+  if (!note) return notes;
+  const kept = notes.replace(/\s+$/, '');
+  return kept ? `${kept}\n${note}` : note;
 }

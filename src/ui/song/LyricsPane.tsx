@@ -9,6 +9,7 @@ import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
 import { editSong } from '../../core/song';
 import { type Settings, type Song } from '../../core/types';
+import { withNote } from '../../core/slash';
 import { lastWord, lineStresses, lineSyllables } from '../../core/words';
 import { useApp } from '../../state/AppState';
 import type { Transport } from '../../state/useTransport';
@@ -196,6 +197,7 @@ export function LyricsPane({
               songs={songs}
               songId={song.id}
               overrides={song.rhymeOverrides ?? []}
+              onNote={(text) => change((s) => editSong(s, { notes: withNote(s.notes, text) }, new Date()), { now: true })}
               onSelectionChange={(start) => {
                 setCursor(start);
                 setForcedSelection(undefined);

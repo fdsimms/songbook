@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commandWord, gutters, insertWord, lineAbove, slashAt, slashSubmitted, usedIn, withoutSlash } from '../../src/core/slash';
+import { commandWord, gutters, insertWord, lineAbove, slashAt, slashSubmitted, usedIn, withNote, withoutSlash } from '../../src/core/slash';
 import type { SongSummary } from '../../src/core/types';
 
 const verse = '[Verse]\nI have tumbled down\nEvery hill in town\n';
@@ -9,7 +9,7 @@ describe('slashAt', () => {
     const lyrics = `${verse}/`;
     const s = slashAt(lyrics, lyrics.length)!;
     expect(s.query).toBe('');
-    expect(s.matches.map((m) => m.name)).toEqual(['rhymes', 'count', 'scheme', 'stress', 'used']);
+    expect(s.matches.map((m) => m.name)).toEqual(['rhymes', 'count', 'scheme', 'stress', 'used', 'note']);
     expect([s.start, s.end]).toEqual([verse.length, verse.length + 1]);
   });
 
@@ -130,5 +130,24 @@ describe('usedIn', () => {
 
   it('finds nothing for no words', () => {
     expect(usedIn(songs, '  ', 'x')).toEqual({ hits: [], more: 0 });
+  });
+});
+
+describe('/note', () => {
+  it('is found by its name, with what follows it as the note', () => {
+    const lyrics = '/note slow this verse down';
+    const s = slashAt(lyrics, lyrics.length)!;
+    expect(s.matches.map((m) => m.name)).toEqual(['note']);
+    expect(s.arg).toBe('slow this verse down');
+  });
+
+  it('adds a note as a line of its own, after what is already there', () => {
+    expect(withNote('', ' try it in D ')).toBe('try it in D');
+    expect(withNote('first', 'second')).toBe('first\nsecond');
+    expect(withNote('first\n\n', 'second')).toBe('first\nsecond');
+  });
+
+  it('leaves the notes alone when there is nothing to add', () => {
+    expect(withNote('first', '   ')).toBe('first');
   });
 });
