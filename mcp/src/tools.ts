@@ -6,7 +6,7 @@ import { stringLetters, tuningOf } from '../../src/core/tab';
 import { describeLevels, takesPlayed, type Decode } from './levels';
 import { lookUp } from './mixGuide';
 import { keyTonic } from '../../src/core/chords';
-import { tuningName } from '../../src/core/tuning';
+import { TUNING_PRESETS, tuningName, tuningNotes } from '../../src/core/tuning';
 import { change, loadOrThrow, scrapId, str, UNREADABLE } from './access';
 import { FILING_TOOLS } from './filing';
 import type { Library } from '../../src/core/library';
@@ -15,7 +15,8 @@ import { editScrap } from '../../src/core/scraps';
 import { searchSongs } from '../../src/core/search';
 import { editSong, editTake } from '../../src/core/song';
 import { FASTEST_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../src/core/types';
-import { signatureLabel } from '../../src/core/timeSignature';
+import { MAX_BEATS, MIN_BEATS, UNITS, groupingLabel, groupingOptions, groupsOf, signatureLabel } from '../../src/core/timeSignature';
+import { isCover } from '../../src/core/cover';
 import { addWorkItem, setWorkItemFixed } from '../../src/core/workOn';
 
 /**
@@ -30,7 +31,8 @@ import { addWorkItem, setWorkItemFixed } from '../../src/core/workOn';
  * Kept free of the MCP SDK so the tests can import it: `server.ts` turns these into SDK tools.
  */
 
-export type InputKind = 'id' | 'query' | 'text' | 'number' | 'boolean' | 'status';
+/** `choice` is one of a fixed list of names the tool checks, so it carries no free words. */
+export type InputKind = 'id' | 'query' | 'text' | 'number' | 'boolean' | 'status' | 'choice';
 
 export interface Input {
   kind: InputKind;
@@ -84,7 +86,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'get_song',
-    description: 'One song in full: details, the lyrics with chords as written, section marks, notes, every take with its note and marked moments, and the to-work-on list. Audio is not included.',
+    description: 'One song in full: details (the tuning\'s strings, the time signature and how an odd meter\'s beats are grouped, a cover\'s original), the lyrics with chords as written, section marks, notes, every take with its note and marked moments, and the to-work-on list. Audio is not included.',
     write: false,
     input: { id: { kind: 'id', description: 'The song id from list_songs.' } },
     async run({ library }, { id }) {
@@ -96,6 +98,11 @@ export const TOOLS: Tool[] = [
         originalKey: s.originalKey,
         beatsPerBar: s.beatsPerBar,
         timeSignature: signatureLabel(s),
+        // How the beats of an odd meter are counted ("2+2+3"), only where the app offers a choice.
+        ...(groupingOptions(s).length > 0 ? { beatGrouping: groupingLabel(groupsOf(s)) } : {}),
+        tuningStrings: tuningNotes(s.tuning),
+        // A cover's linked original on Apple Music.
+        ...(s.original ? { original: { title: s.original.title, artist: s.original.artist } } : {}),
         notes: s.notes,
         lyrics: s.lyrics,
         sections: s.sections.map((x) => ({ id: x.id, name: x.name, start: x.start, end: x.end })),
@@ -111,11 +118,12 @@ export const TOOLS: Tool[] = [
   {
     name: 'get_mix',
     description:
-      "How a song is mixed, in the words its screens use: each track in the order the Tracks tab lists them, with its clips (start and end in seconds, the take each plays, the clip's own volume and fades), volume, left and right, sends to the song reverb and song echo, the effects that are on (in the order they play, with every setting), the effects that are off by name, every line drawn over the song with its points (on or off), ducking, clean up and pitch correction; then each marked section with the tracks playing in it, the song reverb and song echo (marked off while switched off, which silences it but keeps its settings and every track's send), the whole mix and the mix versions. For teaching: explain what is set and how the person could change it on the phone. It can't hear the audio, and nothing here changes the mix.",
+      "How a song is mixed, in the words its screens use: each track in the order the Tracks tab lists them, with its clips (start and end in seconds, the take each plays, the clip's own volume and fades), what its Sound row is set from (a starting sound, one of the owner's saved sounds, As recorded, or their own settings; a Keys track's synth sound), volume, left and right, sends to the song reverb and song echo, the effects that are on (in the order they play, with every setting), the effects that are off by name, every line drawn over the song with its points (on or off), ducking, clean up and pitch correction; then each marked section with the tracks playing in it, the song reverb and song echo (marked off while switched off, which silences it but keeps its settings and every track's send), the whole mix (with its effects switched off by name), what Compare plays beside the mix, and the mix versions. Hear raw, Hear in mono and Match loudness are how this device is listening, not part of the song, so they aren't here. For teaching: explain what is set and how the person could change it on the phone. It can't hear the audio, and nothing here changes the mix.",
     write: false,
     input: { id: { kind: 'id', description: 'The song id from list_songs.' } },
     async run({ library }, { id }) {
-      return describeMix(await loadOrThrow(library, id));
+      const song = await loadOrThrow(library, id);
+      return describeMix(song, await library.listSounds());
     },
   },
   {
@@ -223,7 +231,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'update_song_details',
-    description: 'Changes a song\'s title, status, key, tempo or capo. Only what is passed changes. The lyrics cannot be changed here.',
+    description: "Changes what Song details shows: the title, status, key, tempo, capo, guitar tuning, time signature and how its beats are grouped, whether it's a cover and, for a cover, its artist and original key, and whether it's instrumental. Only what is passed changes. The lyrics cannot be changed here.",
     write: true,
     input: {
       id: { kind: 'id', description: 'The song id from list_songs.' },
@@ -232,6 +240,13 @@ export const TOOLS: Tool[] = [
       key: { kind: 'text', description: 'The key, e.g. "G" or "F#m". Empty clears it.', optional: true },
       bpm: { kind: 'number', description: `Beats per minute, ${SLOWEST_BPM} to ${FASTEST_BPM}. 0 clears it.`, optional: true },
       capo: { kind: 'number', description: 'The fret the capo is on, 0 to 11. 0 is no capo.', optional: true },
+      tuning: { kind: 'choice', description: `The guitar tuning, one of ${TUNING_PRESETS.map((p) => p.name).join(', ')}. A tuning set by hand is changed on the phone, in Song details.`, optional: true },
+      timeSignature: { kind: 'choice', description: `Beats in a bar over the note that counts one, e.g. "4/4", "6/8" or "7/8": ${MIN_BEATS} to ${MAX_BEATS} beats over ${UNITS.join(', ')}. The tempo counts that note, and a Drums track's beat is made again for the new bars.`, optional: true },
+      beatGrouping: { kind: 'choice', description: 'How the beats of an odd meter are counted, e.g. "2+2+3" for 7/8. Only for a signature with a choice (5 or more beats, except 6/8, 9/8 and 12/8); get_song gives the one in use.', optional: true },
+      cover: { kind: 'boolean', description: "true for someone else's song (Whose song: Cover), false for one of the owner's.", optional: true },
+      artist: { kind: 'text', description: "A cover's artist. Empty clears it. Only for a cover.", optional: true },
+      originalKey: { kind: 'text', description: 'The key the original recording is in, e.g. "A" or "C#m", where key is the one played. Empty clears it. Only for a cover.', optional: true },
+      instrumental: { kind: 'boolean', description: 'true for a song with no singing.', optional: true },
     },
     async run({ library, now }, args) {
       const changes: Parameters<typeof editSong>[1] = {};
@@ -259,8 +274,43 @@ export const TOOLS: Tool[] = [
         if (!Number.isInteger(capo) || capo < 0 || capo > 11) throw new Error('The capo fret has to be a whole number from 0 to 11.');
         changes.capo = capo;
       }
-      if (Object.keys(changes).length === 0) throw new Error('Nothing to change. Pass at least one of title, status, key, bpm or capo.');
-      return SCALAR_SONG(await change(library, args.id, (s) => editSong(s, changes, now)));
+      if (args.tuning !== undefined) {
+        const preset = TUNING_PRESETS.find((p) => p.name.toLowerCase() === String(args.tuning).trim().toLowerCase());
+        if (!preset) throw new Error(`The tuning has to be one of ${TUNING_PRESETS.map((p) => p.name).join(', ')}.`);
+        changes.tuning = preset.tuning;
+      }
+      if (args.timeSignature !== undefined) {
+        const m = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(String(args.timeSignature));
+        const beats = m ? Number(m[1]) : NaN;
+        const unit = m ? Number(m[2]) : NaN;
+        if (!(beats >= MIN_BEATS && beats <= MAX_BEATS) || !(UNITS as readonly number[]).includes(unit)) throw new Error(`A time signature is written like "4/4" or "7/8": ${MIN_BEATS} to ${MAX_BEATS} beats over ${UNITS.join(', ')}.`);
+        changes.beatsPerBar = beats;
+        changes.beatUnit = unit;
+      }
+      if (args.cover !== undefined) changes.kind = args.cover ? 'cover' : undefined;
+      if (args.instrumental !== undefined) changes.instrumental = args.instrumental ? true : undefined;
+      if (args.artist !== undefined) changes.artist = String(args.artist).trim();
+      if (args.originalKey !== undefined) {
+        const key = String(args.originalKey).trim();
+        if (key && keyTonic(key) === null) throw new Error(`"${key}" isn't a key. Write it like "A", "C#m" or "Bb".`);
+        changes.originalKey = key;
+      }
+      if (Object.keys(changes).length === 0 && args.beatGrouping === undefined) throw new Error('Nothing to change. Pass at least one of the details this tool lists.');
+      const saved = await change(library, args.id, (s) => {
+        const next = { ...s, ...changes };
+        // Song details only shows these for a cover, so on any other song they'd be kept where nobody sees them.
+        if ((args.artist !== undefined || args.originalKey !== undefined) && !isCover(next)) throw new Error(`"${s.title}" isn't a cover, and Song details only shows an artist and original key for one. Pass cover: true as well if it is.`);
+        if (args.beatGrouping !== undefined) {
+          const options = groupingOptions({ beatsPerBar: next.beatsPerBar, beatUnit: next.beatUnit, grouping: undefined });
+          const want = String(args.beatGrouping).replace(/\s+/g, '');
+          const picked = options.find((o) => groupingLabel(o) === want);
+          if (options.length === 0) throw new Error(`${signatureLabel(next)} has no grouping to choose: its beats are always counted ${groupingLabel(groupsOf({ ...next, grouping: undefined }))}.`);
+          if (!picked) throw new Error(`For ${signatureLabel(next)}, the grouping has to be one of ${options.map(groupingLabel).join(', ')}.`);
+          changes.grouping = picked;
+        }
+        return editSong(s, changes, now);
+      });
+      return { ...SCALAR_SONG(saved), timeSignature: signatureLabel(saved), ...(groupingOptions(saved).length > 0 ? { beatGrouping: groupingLabel(groupsOf(saved)) } : {}), ...(isCover(saved) ? { artist: saved.artist ?? '', originalKey: saved.originalKey ?? '' } : {}), instrumental: !!saved.instrumental };
     },
   },
   {

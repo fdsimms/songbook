@@ -4,6 +4,10 @@ import { TOOLS, type Context } from '../../mcp/src/tools';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
 import { DEFAULT_SONG_ECHO } from '../../src/core/songEcho';
 import { DEFAULT_SONG_REVERB } from '../../src/core/songReverb';
+import { newNoteTrack } from '../../src/core/noteTrack';
+import { soundFromTrack } from '../../src/core/savedSounds';
+import { withSound } from '../../src/core/sounds';
+import { DEFAULT_WHOLE_MIX } from '../../src/core/wholeMix';
 import { Library, MemoryFiles } from '../../src/core/library';
 import { addTrack, newSong, newTrack } from '../../src/core/song';
 import type { Clip, Song, Take, Track } from '../../src/core/types';
@@ -20,7 +24,7 @@ const track = (name: string, extra: Partial<Track> = {}): Track => ({ ...newTrac
 
 describe('describeMix', () => {
   it("shows volume, left and right and the sends as the screens do", () => {
-    const mix = describeMix(song([track('Vocal', { volume: 0.5, pan: -0.3, songReverbSend: 0.25 })]));
+    const mix = describeMix(song([track('Vocal', { volume: 0.5, pan: -0.3, songReverbSend: 0.25 })]), []);
     expect(mix.tracks[0]).toMatchObject({ name: 'Vocal', kind: 'recordings', volume: '−6.0 dB', leftAndRight: '30% left', reverbSend: '25%', echoSend: 'Off', effects: [] });
   });
 
@@ -31,7 +35,7 @@ describe('describeMix', () => {
       compression: { ...DEFAULT_EFFECTS.compression, on: true, attack: 'fast' as const },
       eq: { on: true, lowCut: true, bands: [{ kind: 'bell' as const, on: true, at: 300, db: -4, width: 1 }, { kind: 'high' as const, on: true, at: 8000, db: 0, width: 1 }, { kind: 'low' as const, on: true, at: 120, db: 3, width: 1 }] },
     };
-    const mix = describeMix(song([track('Vocal', { effects })]));
+    const mix = describeMix(song([track('Vocal', { effects })]), []);
     expect(mix.tracks[0].effects).toEqual([
       { name: 'EQ', lowCut: 'On', flatBands: 1, bands: [{ band: '300 Hz', boost: '−4 dB', width: 'Medium' }, { band: 'Bass', boost: '+3 dB', from: '120 Hz' }] },
       { name: 'Compression', amount: '50%', startsTurningDownAt: '−18 dB, set by Amount', turnItBackUp: 'By what it took off (+7.2 dB)', attack: 'Fast', release: 'Medium' },
@@ -41,7 +45,7 @@ describe('describeMix', () => {
 
   it('marks a band that is switched off, and says it keeps its settings', () => {
     const eq = { on: true, lowCut: false, bands: [{ kind: 'bell' as const, on: false, at: 420, db: -9, width: 0.25 }, { kind: 'bell' as const, on: true, at: 900, db: -3, width: 1 }] };
-    const mix = describeMix(song([track('Vocal', { effects: { ...DEFAULT_EFFECTS, eq } })]));
+    const mix = describeMix(song([track('Vocal', { effects: { ...DEFAULT_EFFECTS, eq } })]), []);
     expect(mix.tracks[0].effects[0]).toMatchObject({ name: 'EQ', bands: [{ band: '420 Hz', boost: '−9 dB', state: 'Off' }, { band: '900 Hz', boost: '−3 dB' }] });
     expect(JSON.stringify(mix.tracks[0].effects[0])).not.toContain('"state":"On"');
   });
@@ -55,7 +59,7 @@ describe('describeMix', () => {
       tremolo: { ...DEFAULT_EFFECTS.tremolo, on: true, beats: 0.25, choppy: true },
       phaser: { ...DEFAULT_EFFECTS.phaser, on: true, bars: 4 },
     };
-    const mix = describeMix(song([track('Keys', { effects })]));
+    const mix = describeMix(song([track('Keys', { effects })]), []);
     expect(mix.tracks[0].effects).toEqual([
       { name: 'Compression', amount: '50%', startsTurningDownAt: '−24 dB, set by hand', turnItBackUp: 'By hand (+3.0 dB)', attack: 'Medium', release: 'Medium' },
       { name: 'Chorus', amount: '50%', speed: '2 beats' },
@@ -67,13 +71,13 @@ describe('describeMix', () => {
 
   it('follows a moved effect order', () => {
     const effects = { ...DEFAULT_EFFECTS, reverb: { ...DEFAULT_EFFECTS.reverb, on: true }, saturation: { ...DEFAULT_EFFECTS.saturation, on: true } };
-    const mix = describeMix(song([track('Guitar', { effects, effectOrder: ['reverb', 'saturation'] })]));
+    const mix = describeMix(song([track('Guitar', { effects, effectOrder: ['reverb', 'saturation'] })]), []);
     expect(mix.tracks[0].effects.map((e) => e.name)).toEqual(['Reverb', 'Saturation']);
   });
 
   it('puts a group first with its tracks under it, and says what is not heard', () => {
     const group = track('Backing', { isGroup: true, muted: true });
-    const mix = describeMix(song([track('Vocal', { solo: false }), track('Harmony', { group: group.id }), group]));
+    const mix = describeMix(song([track('Vocal', { solo: false }), track('Harmony', { group: group.id }), group]), []);
     expect(mix.tracks.map((t) => t.name)).toEqual(['Vocal', 'Backing', 'Harmony']);
     expect(mix.tracks[1]).toMatchObject({ kind: 'group', tracksInGroup: ['Harmony'], muted: true });
     expect(mix.tracks[2]).toMatchObject({ playsThroughGroup: 'Backing', heard: false });
@@ -82,29 +86,29 @@ describe('describeMix', () => {
 
   it('names the track another is turned down under', () => {
     const vocal = track('Vocal');
-    const mix = describeMix(song([vocal, track('Guitar', { duck: { on: true, under: vocal.id, db: 6 } })]));
+    const mix = describeMix(song([vocal, track('Guitar', { duck: { on: true, under: vocal.id, db: 6 } })]), []);
     expect(mix.tracks[1]).toMatchObject({ turnedDownUnder: { track: 'Vocal', by: '−6.0 dB' } });
   });
 
   it('says when nothing is sent to the song reverb or echo, and leaves the whole mix empty when nothing is on', () => {
-    const mix = describeMix(song([track('Vocal')]));
+    const mix = describeMix(song([track('Vocal')]), []);
     expect(mix).toMatchObject({ songReverb: 'No tracks sent to it', songEcho: 'No tracks sent to it', wholeMix: {} });
     expect(mix).not.toHaveProperty('mixVersions');
   });
 
   it('describes the song reverb once a track sends to it', () => {
-    const mix = describeMix(song([track('Vocal', { songReverbSend: 0.2 })]));
+    const mix = describeMix(song([track('Vocal', { songReverbSend: 0.2 })]), []);
     expect(mix.songReverb).toMatchObject({ space: 'Hall' });
   });
 
   it('marks the song reverb and echo off while they are turned off, with their settings and every send kept', () => {
     const sending = song([track('Vocal', { songReverbSend: 0.2, songEchoSend: 0.3 })]);
     const off = { ...sending, songReverb: { ...DEFAULT_SONG_REVERB, on: false }, songEcho: { ...DEFAULT_SONG_ECHO, on: false } };
-    const mix = describeMix(off);
-    expect(mix.songReverb).toEqual({ ...(describeMix(sending).songReverb as object), off: true });
-    expect(mix.songEcho).toEqual({ ...(describeMix(sending).songEcho as object), off: true });
+    const mix = describeMix(off, []);
+    expect(mix.songReverb).toEqual({ ...(describeMix(sending, []).songReverb as object), off: true });
+    expect(mix.songEcho).toEqual({ ...(describeMix(sending, []).songEcho as object), off: true });
     expect(mix.tracks[0]).toMatchObject({ reverbSend: '20%', echoSend: '30%' });
-    expect(describeMix({ ...off, songReverb: DEFAULT_SONG_REVERB, songEcho: DEFAULT_SONG_ECHO })).toMatchObject({ songReverb: { space: 'Hall' }, songEcho: { repeats: '35%' } });
+    expect(describeMix({ ...off, songReverb: DEFAULT_SONG_REVERB, songEcho: DEFAULT_SONG_ECHO }, [])).toMatchObject({ songReverb: { space: 'Hall' }, songEcho: { repeats: '35%' } });
   });
 });
 
@@ -114,7 +118,7 @@ const clip = (extra: Partial<Clip> = {}): Clip => ({ id: 'c1', takeId: 't1', sta
 describe('clips', () => {
   it("gives each clip's start, end, take and volume", () => {
     const s = song([track('Vocal', { clips: [clip({ db: 3, offset: 2, fadeIn: 0.5 }), clip({ id: 'c2', start: 20, length: 4 })] })], { takes: [TAKE] });
-    expect(describeMix(s).tracks[0]).toMatchObject({ clips: [
+    expect(describeMix(s, []).tracks[0]).toMatchObject({ clips: [
       { start: 4, end: 16.5, take: 'Vocal take 2 (louder)', startsIntoTake: 2, volume: '+3.0 dB', fadeIn: 0.5 },
       { start: 20, end: 24, take: 'Vocal take 2 (louder)', volume: '0.0 dB' },
     ] });
@@ -123,7 +127,7 @@ describe('clips', () => {
   it('says which tracks play in each marked section, and how long the song is', () => {
     const drums = track('Drums', { clips: [clip({ start: 0, length: 8 })] });
     const vocal = track('Vocal', { clips: [clip({ id: 'c2', start: 8, length: 8 })] });
-    const mix = describeMix(song([drums, vocal], { takes: [TAKE], sections: [{ id: 's1', name: 'Intro', start: 0, end: 8 }, { id: 's2', name: 'Verse', start: 8, end: 16 }] }));
+    const mix = describeMix(song([drums, vocal], { takes: [TAKE], sections: [{ id: 's1', name: 'Intro', start: 0, end: 8 }, { id: 's2', name: 'Verse', start: 8, end: 16 }] }), []);
     expect(mix.songSeconds).toBe(16);
     expect(mix.sections).toEqual([
       { name: 'Intro', start: 0, end: 8, tracksPlaying: ['Drums'] },
@@ -134,7 +138,7 @@ describe('clips', () => {
 
 describe('lines over the song', () => {
   it('lists every line drawn, on or off, with its points in the screens\' words', () => {
-    const mix = describeMix(song([track('Vocal', { volumeLine: { on: true, points: [{ at: 0, db: 0 }, { at: 30, db: 3 }] }, panLine: { on: false, points: [{ at: 2, value: -0.5 }] } })]));
+    const mix = describeMix(song([track('Vocal', { volumeLine: { on: true, points: [{ at: 0, db: 0 }, { at: 30, db: 3 }] }, panLine: { on: false, points: [{ at: 2, value: -0.5 }] } })]), []);
     expect(mix.tracks[0].linesOverTheSong).toEqual([
       { line: 'Volume', on: true, points: [{ at: 0, value: '0.0 dB' }, { at: 30, value: '+3.0 dB' }] },
       { line: 'Left and right', on: false, points: [{ at: 2, value: '50% left' }] },
@@ -143,21 +147,53 @@ describe('lines over the song', () => {
 
   it("says an effect's line isn't heard while the effect is off", () => {
     const effectLines = { filter: { on: true, points: [{ at: 0, value: 0.2 }] } };
-    expect(describeMix(song([track('Guitar', { effectLines })])).tracks[0].linesOverTheSong).toEqual([{ line: 'Filter brightness', on: true, heard: false, points: [{ at: 0, value: '360 Hz' }] }]);
+    expect(describeMix(song([track('Guitar', { effectLines })]), []).tracks[0].linesOverTheSong).toEqual([{ line: 'Filter brightness', on: true, heard: false, points: [{ at: 0, value: '360 Hz' }] }]);
   });
 });
 
 describe('effects that are off, and every setting of those that are on', () => {
   it('names the effects that are off, in the order they would play', () => {
     const effects = { ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true } };
-    const t = describeMix(song([track('Vocal', { effects })])).tracks[0];
+    const t = describeMix(song([track('Vocal', { effects })]), []).tracks[0];
     expect(t.effectsOff).toEqual(expect.arrayContaining(['EQ', 'Gate', 'De-esser', 'Saturation', 'Distortion', 'Filter', 'Echo', 'Reverb', 'Stereo width', 'Chorus', 'Phaser']));
     expect(t.effectsOff).not.toContain('Compression');
   });
 
   it('counts the flat bands of an EQ that is on', () => {
     const effects = { ...DEFAULT_EFFECTS, eq: { on: true, lowCut: false, bands: [{ kind: 'bell' as const, on: true, at: 300, db: -4, width: 1 }, { kind: 'high' as const, on: true, at: 8000, db: 0, width: 1 }] } };
-    expect(describeMix(song([track('Vocal', { effects })])).tracks[0].effects[0]).toMatchObject({ name: 'EQ', lowCut: 'Off', flatBands: 1 });
+    expect(describeMix(song([track('Vocal', { effects })]), []).tracks[0].effects[0]).toMatchObject({ name: 'EQ', lowCut: 'Off', flatBands: 1 });
+  });
+});
+
+describe('what a track is set from, and the rest the panels show', () => {
+  it("names the Sound row's pick: a starting sound, As recorded, the owner's own settings, or a saved sound", () => {
+    const voice = withSound(DEFAULT_EFFECTS, 'voice');
+    const own = { ...voice, saturation: { ...voice.saturation, on: true, amount: 0.9 } };
+    const saved = soundFromTrack({ effects: own }, 'snd1', 'Porch vocal', NOW).sound;
+    const tracks = [track('Vocal', { effects: voice }), track('Guitar'), track('Harmony', { effects: own })];
+    expect(describeMix(song(tracks), []).tracks.map((t) => t.sound)).toEqual(['Voice', 'As recorded', 'Own settings']);
+    expect(describeMix(song(tracks), [saved]).tracks[2].sound).toBe('Porch vocal (saved)');
+  });
+
+  it("calls a note track a Keys track and names its synth sound instead of a Sound row", () => {
+    const keys = { ...newNoteTrack('Piano', NOW), notes: { notes: [], voice: 'warm' as const } };
+    expect(describeMix(song([keys]), []).tracks[0]).toMatchObject({ kind: 'keys', synthSound: 'Warm' });
+    expect(describeMix(song([keys]), []).tracks[0]).not.toHaveProperty('sound');
+  });
+
+  it("gives a plugin's preset", () => {
+    const plugins = [{ id: 'p1', type: 'aufx', subtype: 'bhol', manufacturer: 'Evnt', name: 'Blackhole', maker: 'Eventide', on: true, preset: 'Huge' }];
+    const effects = describeMix(song([track('Guitar', { plugins })]), []).tracks[0].effects;
+    expect(effects).toEqual([{ name: 'Blackhole', plugin: 'Eventide', preset: 'Huge' }]);
+  });
+
+  it('names whole-mix effects switched off with their settings changed, and what Compare plays', () => {
+    const wholeMix = { ...DEFAULT_WHOLE_MIX, glue: { on: false, amount: 0.8 } };
+    const mix = describeMix(song([track('Vocal')], { wholeMix }), []);
+    expect(mix.wholeMix).toEqual({ effectsOff: ['Glue'] });
+    expect(mix.compare).toBe('No reference yet');
+    const streamReference = { id: '1', title: 'Harvest Moon', artist: 'Neil Young', mineAt: 0, theirsAt: 0 };
+    expect(describeMix(song([track('Vocal')], { streamReference }), []).compare).toBe('With Harvest Moon');
   });
 });
 
