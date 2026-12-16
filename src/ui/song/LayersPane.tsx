@@ -482,20 +482,28 @@ export function LayersPane({
     const at = playheadAt(t, song.bpm, settings.snapToGrid);
     if (!running) return transport.setPosition(at);
     if (!jumps) return;
-    if (!done) return setScrubbing(at);
+    if (!done) {
+      transport.scrubTo(at);
+      return setScrubbing(at);
+    }
+    transport.scrubEnd();
     setScrubbing(null);
     void transport.playSong(at);
   };
   // The finger is let go of the ruler: playback goes on from there.
   const seekDone = () => {
     const at = scrubbed.current;
+    transport.scrubEnd();
     if (at === null) return;
     setScrubbing(null);
     if (jumps) void transport.playSong(at);
   };
   // Playback stopped mid-drag: the rest of the drag moves the playhead itself, as while stopped.
   useEffect(() => {
-    if (!jumps) setScrubbing(null);
+    if (!jumps) {
+      transport.scrubEnd();
+      setScrubbing(null);
+    }
   }, [jumps]);
   // A beat or a bar along the grid; while the song plays, it goes on from there.
   const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => seek(stepPlayhead(transport.position, song.bpm, song.beatsPerBar, direction, unit));

@@ -179,6 +179,8 @@ export interface SongAudioNative {
    * (as `play` takes them), and play on a moment later. Rejects when it can't: play again from there then.
    */
   seek(startAt: number, clicks: NativeClick[], segments: NativeSegment[]): Promise<void>;
+  /** While playing: swaps what plays for `segments` from `startAt` at once, with no fade of its own, for one grain of scrubbing (src/core/scrub.ts). Rejects when it can't. */
+  scrub(startAt: number, segments: NativeSegment[]): Promise<void>;
   /**
    * With `monitor`, the microphone is heard through `monitorTrack`'s effects (the track being recorded
    * onto), or as it is when that's empty or not loaded. Resolves with the path of the temporary file

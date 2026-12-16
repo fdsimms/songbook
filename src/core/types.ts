@@ -816,6 +816,8 @@ export interface Settings {
   shakeToUndo: boolean;
   /** A two-finger tap on a song undoes its last change and a three-finger tap redoes it (src/core/tapGesture.ts, src/state/useTapToUndo.ts). */
   tapToUndo: boolean;
+  /** Dragging the playhead along the ruler while the song plays lets you hear the song under the finger (src/core/scrub.ts). */
+  scrubToHear: boolean;
   /** While recording, a moment is marked this many seconds before the tap, since it's tapped after it's heard (src/core/marks.ts `markTime`). */
   markBackUp: number;
   /** The first-run walkthrough has been shown on this device (src/core/walkthrough.ts). Settings opens it again without changing this. */

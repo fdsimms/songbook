@@ -1616,6 +1616,14 @@ public class SongAudioModule: Module {
       try self.replaceClip(index, clip, segments, at: at)
     }.runOnQueue(.main)
 
+    /// While playing (not recording, not going round a loop): replaces everything queued with `segments` from
+    /// `startAt`, started a few milliseconds later with no fade of its own, for one grain of scrubbing by ear
+    /// (src/core/scrub.ts cuts the grain and ramps its ends). Rejects when it can't; JS then goes quiet until
+    /// the finger is let go, which plays on from there as before.
+    AsyncFunction("scrub") { (startAt: Double, segments: [SegmentRecord]) throws in
+      try self.scrub(at: startAt, segments: segments)
+    }.runOnQueue(.main)
+
     /// While playing (not recording, not going round a loop): moves the playhead to timeline time `startAt`
     /// without stopping the engine. The music fades out, every player's queue is dropped, `segments` and
     /// `clicks` (as `play` takes them) are queued from `startAt`, and everything starts together a moment
@@ -2381,6 +2389,38 @@ public class SongAudioModule: Module {
         promise.reject(error)
       }
     }
+  }
+
+  /// How long before a scrub grain starts: just time to start the players together.
+  private static let scrubLead = 0.015
+
+  /// One grain of scrubbing: like the second half of a seek, but at once, with no fade out before it and no
+  /// fade in after (the grain's own ramps are in `segments`). Unconfirmed without a device: that a grain
+  /// every 60 ms is heard as the sound under the finger rather than as clicking, and that restarting the
+  /// players this often is cheap enough. If it clicks, or stutters on a long song, that's why.
+  private func scrub(at startAt: Double, segments: [SegmentRecord]) throws {
+    recordLock.lock()
+    let recording = !recordOutputs.isEmpty
+    recordLock.unlock()
+    guard running, !recording, sweepLoopLength <= 0 else { throw SeekFailedException() }
+    // A seek's fade still going would turn the music down under the grain; this takes its place.
+    seekGeneration += 1
+    musicMixer.outputVolume = 1
+    for (player, _, _, _) in clips { player.stop() }
+    for r in retiring { r.player.stop() }
+    clickPlayer.stop()
+
+    let faded = FadedPieces()
+    for segment in segments.sorted(by: { $0.clip == $1.clip ? $0.at < $1.at : $0.clip < $1.clip }) {
+      guard segment.clip >= 0, segment.clip < clips.count else { continue }
+      let (player, _, file, _) = clips[segment.clip]
+      try Self.schedule(segment, on: player, from: file, startAt: startAt, faded: faded)
+    }
+    let host = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: Self.scrubLead)
+    let when = AVAudioTime(hostTime: host)
+    startHost = host
+    self.startAt = startAt
+    for (player, _, _, _) in clips { player.play(at: when) }
   }
 
   /// The second half of a seek: the players stopped and started again from `startAt` with what JS gave,
