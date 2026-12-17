@@ -15,6 +15,21 @@ import type { Section } from './types';
 /** A song's `alone` is the one track heard while it plays (the Notes editor's note loop, `aloneTracks`). */
 export type Playing = { kind: 'song'; loop: Section | null; alone?: string | null } | { kind: 'take'; takeId: string; until: number } | { kind: 'click'; until: number };
 
+/**
+ * Whether a carried playback's source key is something `songId`'s own screen can take back: the song
+ * it played itself (`song:<id>`), or what the song list played for it, the mix (`mix:<id>`) or its
+ * latest take (`latest:<id>:<file>`, src/ui/screens/Songs.tsx `playKeyOf`).
+ */
+export function isSongsPlayback(songId: string, key: string): boolean {
+  return key === `song:${songId}` || key === `mix:${songId}` || key.startsWith(`latest:${songId}:`);
+}
+
+/** The take's file when `key` is the song list's latest take of `songId`, else null. */
+export function latestTakeFile(songId: string, key: string): string | null {
+  const prefix = `latest:${songId}:`;
+  return key.startsWith(prefix) ? key.slice(prefix.length) : null;
+}
+
 /** How far Back 15 and Forward 15 jump, in seconds. */
 export const SKIP_SECONDS = 15;
 
