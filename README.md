@@ -249,7 +249,9 @@ synth.
   go on a new track the same way (Add to a song, On a new track).
 - **Alarm sound**: one section as a clip of up to 29 seconds that fades out at its end, at the mix's
   loudness, to share to dundundun as an alarm sound.
-- **Tuner**: a chromatic tuner for a guitar or a voice, in the song screen's More menu.
+- **Tuner**: a chromatic tuner for a guitar or a voice, in the song screen's More menu. It shows the
+  song's guitar tuning as six strings to tune to, the one being played marked, and its reference pitch
+  can be set from A4 = 430 to 450 Hz.
 - **Hear yourself** in wired headphones while recording, when that's on in Settings.
 - **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start
   a song with or add to one as a take, as a take on a new track of its own, or as a reference. The share card also lets you rename it, start a song or add it
