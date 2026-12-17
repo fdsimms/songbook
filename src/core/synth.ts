@@ -17,11 +17,11 @@ import type { Take } from './types';
  * let the screen draw between pieces of a long take instead of freezing it.
  */
 
-export type SynthVoice = 'bright' | 'hollow' | 'soft' | 'warm';
+export type SynthVoice = 'bright' | 'hollow' | 'soft' | 'warm' | 'organ';
 
-export const SYNTH_VOICES: readonly SynthVoice[] = ['bright', 'hollow', 'soft', 'warm'];
+export const SYNTH_VOICES: readonly SynthVoice[] = ['bright', 'hollow', 'soft', 'warm', 'organ'];
 
-export const SYNTH_VOICE_LABEL: Record<SynthVoice, string> = { bright: 'Bright', hollow: 'Hollow', soft: 'Soft', warm: 'Warm' };
+export const SYNTH_VOICE_LABEL: Record<SynthVoice, string> = { bright: 'Bright', hollow: 'Hollow', soft: 'Soft', warm: 'Warm', organ: 'Organ' };
 
 /**
  * What a synth version listens for: `chords` hears every note sounding at once (a guitar, a piano),
@@ -405,10 +405,18 @@ const VOICE: Record<SynthVoice, VoiceShape> = {
   hollow: { attack: 0.005, release: 0.08, lowPass: 5000 },
   soft: { attack: 0.015, release: 0.15, lowPass: 0 },
   warm: { attack: 0.25, release: 0.6, lowPass: 2500 },
+  organ: { attack: 0.005, release: 0.04, lowPass: 0 },
 };
 
 /** Warm's three saws, detuned by this many cents either side of the note, so they beat slowly. */
 const WARM_DETUNE = 8;
+
+/**
+ * How loud Organ's sine harmonics are, the note's own pitch first and then twice, three and four times its
+ * frequency, like a drawbar organ's 8', 4', 2 2/3' and 2' pulled out by different amounts. Together they are
+ * about as loud as Soft. Mirrored by Synth.swift's `organHarmonics`; a test reads the Swift to keep them equal.
+ */
+export const ORGAN_HARMONICS: readonly number[] = [0.65, 0.52, 0.36, 0.23];
 
 /** Smooths a saw or square's jump so it doesn't alias (PolyBLEP): `t` is the phase 0 to 1, `dt` the step per sample. */
 function blep(t: number, dt: number): number {
@@ -442,6 +450,13 @@ export function voiceWave(voice: SynthVoice, p0: number, p1: number, p2: number,
   if (voice === 'soft') {
     const p = 2 * Math.PI * p0;
     return Math.sin(p) + 0.25 * Math.sin(2 * p) + 0.1 * Math.sin(3 * p);
+  }
+  if (voice === 'organ') {
+    const p = 2 * Math.PI * p0;
+    let x = 0;
+    // A harmonic at or past half the sample rate would fold back down as a wrong note, so a high note leaves it out.
+    for (let h = 1; h <= ORGAN_HARMONICS.length && h * dt < 0.5; h++) x += ORGAN_HARMONICS[h - 1] * Math.sin(h * p);
+    return x;
   }
   return (2 * p0 - 1 - blep(p0, dt) + 2 * p1 - 1 - blep(p1, dtLow) + 2 * p2 - 1 - blep(p2, dtHigh)) / 3;
 }

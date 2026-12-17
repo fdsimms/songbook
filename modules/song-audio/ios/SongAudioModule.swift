@@ -1923,7 +1923,7 @@ public class SongAudioModule: Module {
       self.rebuildEngine()
     }.runOnQueue(.main)
 
-    /// Opens the live synth on `trackId` with `voice` (0 to 3, src/core/synth.ts `SYNTH_VOICES` order),
+    /// Opens the live synth on `trackId` with `voice` (0 to 4, src/core/synth.ts `SYNTH_VOICES` order),
     /// wired into the track's chain when the loaded arrangement has it, and starts the engine if nothing
     /// else has. Again with the same track changes the voice, and restarts an engine an interruption stopped.
     AsyncFunction("armKeys") { (trackId: String, voice: Int) in
