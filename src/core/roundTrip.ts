@@ -1,6 +1,6 @@
 import { writeMidiFile } from './midiFile';
 import { sectionLabels } from './sectionClip';
-import { addTake, exportFileName, takeToNewTrack } from './song';
+import { addTake, exportFileName, sideBySideTitle, takeToNewTrack } from './song';
 import { signatureLabel } from './timeSignature';
 import type { Song, Take } from './types';
 
@@ -46,8 +46,7 @@ export function tempoFile(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 
 
 /** The MIDI file's name, without its extension: beside the stems ("Porch Light - 01 Guitar"), before them. */
 export function tempoFileName(title: string): string {
-  const what = 'Tempo and sections';
-  return exportFileName(`${exportFileName(title).slice(0, 80 - what.length - 3).trim()} - ${what}`);
+  return exportFileName(`${sideBySideTitle(title)} - Tempo and sections`);
 }
 
 /** The MIDI file: no notes, the song's tempo and time signature, and a marker where each section starts. */
@@ -62,10 +61,14 @@ function bare(fileName: string): string {
   return fileName.replace(/\.[^.]+$/, '');
 }
 
-/** "Porch Light - 01 " at the start of a stem of this song (src/core/mixdown.ts `stemName`), or null. */
+/**
+ * "Porch Light - 01 " at the start of a stem of this song (src/core/mixdown.ts `stemName`), or null. A
+ * long title is cut in a stem's name (`sideBySideTitle`); a stem sent before it was has the whole title.
+ */
 function stemPrefix(fileName: string, title: string): RegExpExecArray | null {
-  const escaped = exportFileName(title).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^${escaped} - \\d{2} `, 'i').exec(bare(fileName));
+  const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const titles = [...new Set([exportFileName(title), sideBySideTitle(title)])].map(escape).join('|');
+  return new RegExp(`^(?:${titles}) - \\d{2,} `, 'i').exec(bare(fileName));
 }
 
 /** Whether a file is one of this song's own stems, sent out and coming back with the new tracks. */

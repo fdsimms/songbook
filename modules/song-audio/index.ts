@@ -90,6 +90,11 @@ export interface RenderOptions {
   length: number;
   /** The song time the mix starts at (a section's start, the first merged clip's), so filter sweeps and volume lines are where they are in the song. */
   from: number;
+  /**
+   * Seconds rendered before `from` and left out of what's kept and measured (src/core/plugins.ts
+   * `withLeadIn`), so a track started early for its plugins' delay isn't cut. `from` is then that much earlier.
+   */
+  skip?: number;
   /** src/core/loudness.ts `kWeightingList` at `EXPORT_RATE`. */
   kWeights: number[];
   /** Its `truePeakFilter`; empty to skip the true peak, which is then the sample peak. */

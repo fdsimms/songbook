@@ -93,10 +93,13 @@ struct MixRecord: Record {
   @Field var deEssRatio: Double = 4
   @Field var deEssAttack: Double = 0.001
   @Field var deEssRelease: Double = 0.06
-  /// The gate: a dynamics processor of its own, expanding downward under `gateThreshold` dB by `gateRatio`.
+  /// The gate: a dynamics processor of its own, expanding downward under `gateThreshold` dB by `gateRatio`,
+  /// opening in `gateAttack` seconds and closing over `gateRelease` (src/core/effects.ts `GATE_ATTACK`).
   @Field var gateOn: Bool = false
   @Field var gateThreshold: Double = -50
   @Field var gateRatio: Double = 20
+  @Field var gateAttack: Double = 0.001
+  @Field var gateRelease: Double = 0.12
   @Field var distortionOn: Bool = false
   @Field var distortionPreset: String = "multiDistortedSquared"
   @Field var distortionMix: Double = 50
@@ -845,8 +848,8 @@ final class TrackChain {
     put(gate, 1, 12)
     put(gate, 2, max(1, min(50, m.gateRatio)))
     put(gate, 3, max(-120, min(0, m.gateThreshold)))
-    put(gate, 4, max(0.0001, min(0.2, m.compAttack)))
-    put(gate, 5, max(0.01, min(3, m.compRelease)))
+    put(gate, 4, max(0.0001, min(0.2, m.gateAttack)))
+    put(gate, 5, max(0.01, min(3, m.gateRelease)))
     put(gate, 6, 0)
 
     // Its own switch rather than `bypass`, which the unit doesn't read: off, it passes the sound through.
@@ -1045,6 +1048,9 @@ struct RenderRecord: Record {
   @Field var length: Double = 0
   /// The song time the mix starts at (a section's start, the first merged clip's), so sweeps and lines are where they are in the song.
   @Field var from: Double = 0
+  /// Seconds rendered first and left out of what's kept and measured (src/core/plugins.ts `withLeadIn`):
+  /// a track started early for its plugins' delay begins before the render does. `from` is where those start.
+  @Field var skip: Double = 0
   /// src/core/loudness.ts `kWeightingList` at `exportRate`.
   @Field var kWeights: [Double] = []
   /// Its `truePeakFilter`; empty to skip the true peak.
@@ -1753,7 +1759,7 @@ public class SongAudioModule: Module {
     /// "aac" or "lossless" (ALAC, for a mix that becomes a take of its own) in an .m4a, or "wav", 32-bit
     /// float, for stems, or "wav24", 24-bit integer, for a shared mix.
     AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], segments: [SegmentRecord], master: MasterRecord, songReverb: SongReverbRecord, wholeMix: WholeMixRecord, render: RenderRecord) throws -> [String: Any] in
-      try Self.exportMix(clips: clips, mix: mix, length: render.length, name: render.name, segments: segments, master: master, format: render.format, kWeights: render.kWeights, truePeak: render.truePeak, from: render.from, songReverb: songReverb, wholeMix: wholeMix)
+      try Self.exportMix(clips: clips, mix: mix, length: render.length, name: render.name, segments: segments, master: master, format: render.format, kWeights: render.kWeights, truePeak: render.truePeak, from: render.from, skip: render.skip, songReverb: songReverb, wholeMix: wholeMix)
     }
 
     /// A new file in the temporary folder's Exports, `file.name`, put together from pieces of others
@@ -1770,7 +1776,7 @@ public class SongAudioModule: Module {
     /// The same mix measured without writing it: its loudest sample and loudness, for `masterPlan`.
     AsyncFunction("measure") { (clips: [ClipRecord], mix: [MixRecord], segments: [SegmentRecord], master: MasterRecord, songReverb: SongReverbRecord, wholeMix: WholeMixRecord, render: RenderRecord) throws -> [String: Any] in
       let meter = LoudnessMeter(kWeights: render.kWeights, truePeak: render.truePeak, rate: Self.exportRate)
-      try Self.renderMix(clips: clips, mix: mix, length: render.length, segments: segments, master: master, from: render.from, songReverb: songReverb, wholeMix: wholeMix) { meter.add($0) }
+      try Self.renderMix(clips: clips, mix: mix, length: render.length, segments: segments, master: master, from: render.from, skip: render.skip, songReverb: songReverb, wholeMix: wholeMix) { meter.add($0) }
       return meter.report
     }
 
@@ -3285,7 +3291,8 @@ public class SongAudioModule: Module {
   /// Mixes the segments as playback would and hands each rendered buffer to `each`, in order, through
   /// `length` seconds. Uses an engine of its own, so playback isn't disturbed. Render time 0 is song time
   /// `from`, for filter sweeps and volume lines.
-  static func renderMix(clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord], master: MasterRecord, from: Double, songReverb: SongReverbRecord, wholeMix: WholeMixRecord, each: (AVAudioPCMBuffer) throws -> Void) throws {
+  /// `skip` seconds are rendered first and dropped, never passed to `each`; `length` seconds follow them.
+  static func renderMix(clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord], master: MasterRecord, from: Double, skip: Double = 0, songReverb: SongReverbRecord, wholeMix: WholeMixRecord, each: (AVAudioPCMBuffer) throws -> Void) throws {
     let rate = exportRate
     guard length > 0, let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else { throw NothingToExportException() }
     let engine = AVAudioEngine()
@@ -3353,7 +3360,9 @@ public class SongAudioModule: Module {
     guard let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: engine.manualRenderingMaximumFrameCount) else {
       throw NothingToExportException()
     }
-    let total = AVAudioFramePosition(length * rate)
+    // The lead-in rendered and dropped, in pieces that end right where it does, so no piece holds both.
+    let skipped = AVAudioFramePosition((max(0, skip) * rate).rounded())
+    let total = skipped + AVAudioFramePosition(length * rate)
     // Offline rendering has no live input, so a render that produces nothing shouldn't repeat; stop
     // rather than spin if it does.
     var stalls = 0
@@ -3361,12 +3370,15 @@ public class SongAudioModule: Module {
     // to about 10 ms (as often as playback moves them) rather than the 85 ms a full buffer holds.
     let piece = moving.isEmpty ? AVAudioFramePosition(buffer.frameCapacity) : min(AVAudioFramePosition(buffer.frameCapacity), 480)
     while engine.manualRenderingSampleTime < total {
-      let left = total - engine.manualRenderingSampleTime
+      let done = engine.manualRenderingSampleTime
+      let leadIn = done < skipped
+      let left = (leadIn ? skipped : total) - done
       let frames = AVAudioFrameCount(min(piece, left))
-      let t = from + Double(engine.manualRenderingSampleTime) / rate
+      let t = from + Double(done) / rate
       for chain in moving { chain.follow(at: t) }
       switch try engine.renderOffline(frames, to: buffer) {
       case .success:
+        if leadIn { continue }
         if scale != 1, let data = buffer.floatChannelData {
           for ch in 0..<Int(buffer.format.channelCount) {
             for i in 0..<Int(buffer.frameLength) { data[ch][i] *= scale }
@@ -3387,10 +3399,10 @@ public class SongAudioModule: Module {
   /// modules/song-audio/index.ts `EXPORT_RATE`: change one, change the other.
   static let exportRate = 48000.0
 
-  static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double], from: Double, songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> [String: Any] {
+  static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double], from: Double, skip: Double = 0, songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> [String: Any] {
     let (out, path) = try ExportFile.create(name: name, format: format, rate: exportRate)
     let meter = LoudnessMeter(kWeights: kWeights, truePeak: truePeak, rate: exportRate)
-    try renderMix(clips: clips, mix: mix, length: length, segments: segments, master: master, from: from, songReverb: songReverb, wholeMix: wholeMix) { buffer in
+    try renderMix(clips: clips, mix: mix, length: length, segments: segments, master: master, from: from, skip: skip, songReverb: songReverb, wholeMix: wholeMix) { buffer in
       meter.add(buffer)
       try out.write(from: buffer)
     }

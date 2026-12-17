@@ -1,4 +1,5 @@
 import { fadesOf } from './timeline';
+import { SILENT_LINE_DB } from './volume';
 import type { ScheduledClip } from './timeline';
 import type { Clip, Track, VolumePoint } from './types';
 
@@ -35,11 +36,8 @@ export function placedFades(track: Track, clip: Clip): Fades {
 
 /** Points a fade is drawn with on the volume line, which is straight in dB between them. */
 const STEPS = 16;
-/** Where a fade starts from or ends at, in dB: silent. */
-const SILENT_DB = -120;
-
 /** The same equal-power curve a clip's fade has (`fadeGain`), in dB, `f` of the way up from silent. */
-const fadeDb = (f: number) => (f <= 0 ? SILENT_DB : Math.round(200 * Math.log10(Math.sin((f * Math.PI) / 2))) / 10 + 0);
+const fadeDb = (f: number) => (f <= 0 ? SILENT_LINE_DB : Math.round(200 * Math.log10(Math.sin((f * Math.PI) / 2))) / 10 + 0);
 
 /** The volume points, in song time, of the fades `trackId` plays after its effects. Empty for none. */
 export function lateFadePoints(schedule: readonly ScheduledClip[], trackId: string): VolumePoint[] {

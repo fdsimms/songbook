@@ -74,8 +74,8 @@ describe('nativeWholeMix', () => {
     expect(strong.glueGain).toBeGreaterThan(gentle.glueGain);
   });
 
-  it('leaves Saturation, Glue and width off stems and everything off a merge', () => {
-    expect(nativeWholeMix({ wholeMix: on }, 'stems')).toMatchObject({ eqOn: true, saturationOn: false, glueOn: false, widthOn: false });
+  it('leaves Saturation and Glue off stems, keeping the EQ and Width, and everything off a merge', () => {
+    expect(nativeWholeMix({ wholeMix: on }, 'stems')).toMatchObject({ eqOn: true, saturationOn: false, glueOn: false, widthOn: true, widthSides: 0.8 });
     expect(nativeWholeMix({ wholeMix: on }, 'none')).toMatchObject({ eqOn: false, saturationOn: false, glueOn: false, widthOn: false });
     expect(NO_WHOLE_MIX).toMatchObject({ eqOn: false, glueOn: false, widthOn: false });
   });

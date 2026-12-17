@@ -19,6 +19,10 @@ import {
   switchLine,
   volumeLabel,
   volumeOfFader,
+  drawnLinePoints,
+  heardLinePoints,
+  linePointLabel,
+  SILENT_LINE_DB,
 } from '../../src/core/volume';
 
 describe('the volume slider', () => {
@@ -33,8 +37,20 @@ describe('the volume slider', () => {
 
   it('goes back and forth to a tenth of a dB, and lands on 0 dB near it', () => {
     expect(toDb(volumeOfFader(faderOf(fromDb(-6))))).toBeCloseTo(-6, 6);
-    expect(toDb(volumeOfFader(0.5))).toBeCloseTo(LEAST_VOLUME_DB + 24, 6);
+    expect(toDb(volumeOfFader(0.5))).toBeCloseTo(-12, 6);
     expect(volumeOfFader(0.755)).toBe(1);
+  });
+
+  it('keeps every level from -24 dB up where it always was, and goes below -36 dB before Silent', () => {
+    // As it was: even in dB from -36 dB at 0 to +12 dB at 1.
+    for (const db of [-24, -12, -6, 0, 6, 12]) expect(faderOf(fromDb(db))).toBeCloseTo((db + 36) / 48, 9);
+    expect(toDb(volumeOfFader(0.25))).toBeCloseTo(-24, 6);
+    expect(toDb(volumeOfFader(faderOf(fromDb(-36))))).toBeCloseTo(-36, 6);
+    expect(toDb(volumeOfFader(faderOf(fromDb(-50))))).toBeCloseTo(-50, 6);
+    expect(volumeOfFader(0.01)).toBeGreaterThan(0);
+    expect(toDb(volumeOfFader(0.01))).toBeLessThan(-55);
+    expect(LEAST_VOLUME_DB).toBe(-60);
+    expect(faderOf(fromDb(-60))).toBe(0);
   });
 
   it('keeps an old percent volume where it was', () => {
@@ -62,6 +78,14 @@ describe('a point up a lane', () => {
     expect(dbAtHeight(0.7)).toBe(-2.5);
     expect(dbAtHeight(0.76)).toBe(0);
     expect(dbAtHeight(lineHeightOf(-6.5))).toBe(-6.5);
+    expect(dbAtHeight(lineHeightOf(-45))).toBe(-45);
+  });
+
+  it('is silent at the bottom', () => {
+    expect(dbAtHeight(0)).toBe(LEAST_VOLUME_DB);
+    expect(lineHeightOf(-200)).toBe(0);
+    expect(linePointLabel(dbAtHeight(0))).toBe('Silent');
+    expect(linePointLabel(-36)).toBe('−36.0 dB');
   });
 });
 
@@ -163,10 +187,10 @@ describe("the song reverb's and echo's volume slider", () => {
   it('runs from just above silent to 0 dB at the top', () => {
     expect(returnFaderOf(1)).toBe(1);
     expect(returnFaderOf(0)).toBe(0);
-    expect(returnFaderOf(fromDb(LEAST_VOLUME_DB / 2))).toBeCloseTo(0.5);
+    expect(returnFaderOf(fromDb(-18))).toBeCloseTo(0.5);
     expect(returnOfFader(1)).toBe(1);
     expect(returnOfFader(0)).toBe(0);
-    expect(toDb(returnOfFader(0.5))).toBeCloseTo(LEAST_VOLUME_DB / 2);
+    expect(toDb(returnOfFader(0.5))).toBeCloseTo(-18);
   });
   it('lands on 0 dB near the top, and goes back to where it was read from', () => {
     expect(returnOfFader(0.995)).toBe(1);
@@ -174,3 +198,43 @@ describe("the song reverb's and echo's volume slider", () => {
   });
 });
 
+
+describe('a fade drawn to the bottom of the volume line', () => {
+  const B = LEAST_VOLUME_DB;
+  const S = SILENT_LINE_DB;
+
+  it('ends in silence and stays silent after the last point', () => {
+    const fade = [{ at: 10, db: 0 }, { at: 14, db: B }];
+    const heard = heardLinePoints(fade);
+    expect(heard).toEqual([{ at: 10, db: 0 }, { at: 14, db: B }, { at: 14, db: S }]);
+    // Straight in dB on the way down, as drawn.
+    expect(lineDbAt(heard, 12)).toBeCloseTo(B / 2, 9);
+    expect(lineDbAt(heard, 20)).toBe(S);
+  });
+
+  it('is silent between two points at the bottom, and comes back up from the bottom', () => {
+    const line = [{ at: 0, db: 0 }, { at: 2, db: B }, { at: 6, db: B }, { at: 8, db: 0 }];
+    const heard = heardLinePoints(line);
+    expect(lineDbAt(heard, 1)).toBeCloseTo(B / 2, 9);
+    expect(lineDbAt(heard, 4)).toBe(S);
+    expect(lineDbAt(heard, 7)).toBeCloseTo(B / 2, 9);
+    expect(lineDbAt(heard, 9)).toBe(0);
+  });
+
+  it('is silent before a first point at the bottom, and dips to the bottom without going silent', () => {
+    expect(lineDbAt(heardLinePoints([{ at: 4, db: B }, { at: 8, db: 0 }]), 2)).toBe(S);
+    const dip = [{ at: 0, db: 0 }, { at: 2, db: B }, { at: 4, db: 0 }];
+    expect(heardLinePoints(dip)).toEqual(dip);
+    // A line that isn't at the bottom anywhere is heard as it is.
+    const old = [{ at: 0, db: 0 }, { at: 4, db: -36 }];
+    expect(heardLinePoints(old)).toEqual(old);
+  });
+
+  it('is drawn with a point where it crosses the bend in the lane, so the line drawn is the dB heard', () => {
+    const drawn = drawnLinePoints([{ at: 0, db: 0 }, { at: 6, db: B }]);
+    expect(drawn).toHaveLength(3);
+    expect(drawn[1].db).toBe(-24);
+    expect(drawn[1].at).toBeCloseTo(6 * (24 / 60), 9);
+    expect(drawnLinePoints([{ at: 0, db: 0 }, { at: 6, db: -12 }])).toHaveLength(2);
+  });
+});

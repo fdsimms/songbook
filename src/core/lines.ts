@@ -2,9 +2,10 @@ import type { EffectLineKind, LinePoint, Track, ValueLine } from './types';
 import {
   addPoint,
   dbAtHeight,
-  dbChangeLabel,
   LEAST_VOLUME_DB,
   lineHeightOf,
+  linePointLabel,
+  drawnLinePoints,
   MOST_VOLUME_DB,
   nudgePoint,
   removePoint as removeVolumePoint,
@@ -112,6 +113,15 @@ export function withLine(track: Pick<Track, 'effectLines'>, kind: LineKind, line
   if (kind === 'send') return { sendLine: line };
   if (kind === 'echoSend') return { echoSendLine: line };
   return { effectLines: { ...track.effectLines, [kind]: line } };
+}
+
+/**
+ * The line's points as the lane draws them, straight between each: for the volume line with a point
+ * where a stretch crosses the bend in the lane (`drawnLinePoints`), so what's drawn is what's heard.
+ */
+export function drawnPoints(kind: LineKind, points: readonly LinePoint[]): LinePoint[] {
+  if (kind !== 'volume') return [...points];
+  return drawnLinePoints(points.map((p) => ({ at: p.at, db: p.value }))).map((p) => ({ at: p.at, value: p.db }));
 }
 
 /** The line's value at timeline time `t`: the first point's before it, the last point's after it, and on a straight line between. */
@@ -232,7 +242,7 @@ export function sendLabel(send: number): string {
 
 /** A point's value as the screens show it. */
 export function lineValueLabel(kind: LineKind, value: number): string {
-  if (kind === 'volume') return dbChangeLabel(value);
+  if (kind === 'volume') return linePointLabel(value);
   if (kind === 'pan') return panLabel(value);
   if (kind === 'send' || kind === 'echoSend') return sendLabel(value);
   if (kind === 'filter') return frequencyLabel(filterFrequency(value));

@@ -25,6 +25,10 @@ import {
   echoTime,
   echoTimeLabel,
   effectsTail,
+  GATE_ATTACK,
+  GATE_RELEASE,
+  DISTORTION_ECHO_TAIL,
+  reverbTail,
   filterFrequency,
   frequencyLabel,
   hasEffects,
@@ -202,6 +206,9 @@ describe('nativeEffects', () => {
     expect(n).toMatchObject({ echoTime: 0.25, echoFeedback: 40, echoMix: 50, eqOn: true, eqLowCut: true });
     expect(n.eqBands).toEqual([{ kind: 'high', frequency: 6000, gain: -1, bandwidth: 1 }]);
     expect(n).toMatchObject({ compOn: true, compThreshold: -30, compHeadroom: 4, compGain: 12, compAttack: 0.03, compRelease: 0.06, gateThreshold: -45, gateRatio: 20 });
+    // The gate keeps its own quick opening and release, whatever compression's Attack is set to.
+    expect(n).toMatchObject({ gateAttack: GATE_ATTACK, gateRelease: GATE_RELEASE });
+    expect(GATE_ATTACK).toBeLessThan(n.compAttack);
     expect(n).toMatchObject({ deEssOn: true, deEssFrequency: 4000, deEssThreshold: -15, deEssRange: 10, deEssRatio: 4 });
     expect(n).toMatchObject({ distortionOn: true, distortionPreset: 'multiDecimated2', distortionMix: 25, filterOn: true, filterFrequency: 150, filterBandwidth: 0.1 });
     expect(n).toMatchObject({ widthOn: true, widthSides: 1.5 });
@@ -331,6 +338,24 @@ describe('effects on a track', () => {
     expect(effectsTail(track(), 1, 120, hall, echo)).toBe(0);
   });
 
+  it('adds up the tails of effects that ring one through the next', () => {
+    const room = { on: true, ...reverbSpaceOf('room') };
+    const echo = { on: true, beats: 0.5, repeats: 0.5, amount: 0.3 };
+    const cathedral = { on: true, amount: 0.3, ...reverbSpaceOf('cathedral') };
+    // The echo's 2 s go into the cathedral's 5.02 s.
+    expect(effectsTail(track({ ...DEFAULT_EFFECTS, echo, reverb: cathedral }), 1, 120, room, DEFAULT_SONG_ECHO)).toBeCloseTo(7.02);
+    // And the song reverb takes what comes out of them.
+    expect(effectsTail({ ...track({ ...DEFAULT_EFFECTS, echo }), songReverbSend: 0.3 }, 1, 120, room, DEFAULT_SONG_ECHO)).toBeCloseTo(2 + reverbTail(room));
+  });
+
+  it('rings on for a distortion sound that echoes, and not for one that does not', () => {
+    const room = { on: true, ...reverbSpaceOf('room') };
+    expect(effectsTail(track({ ...DEFAULT_EFFECTS, distortion: { on: true, kind: 'echo1', amount: 0.5 } }), 1, 120, room, DEFAULT_SONG_ECHO)).toBe(DISTORTION_ECHO_TAIL);
+    expect(effectsTail(track({ ...DEFAULT_EFFECTS, distortion: { on: true, kind: 'tightEcho2', amount: 0.5 } }), 1, 120, room, DEFAULT_SONG_ECHO)).toBe(DISTORTION_ECHO_TAIL);
+    expect(effectsTail(track({ ...DEFAULT_EFFECTS, distortion: { on: true, kind: 'fuzz', amount: 0.5 } }), 1, 120, room, DEFAULT_SONG_ECHO)).toBe(0);
+    expect(effectsTail(track({ ...DEFAULT_EFFECTS, distortion: { on: false, kind: 'echo1', amount: 0.5 } }), 1, 120, room, DEFAULT_SONG_ECHO)).toBe(0);
+  });
+
   it('has no song reverb or song echo tail while they are turned off', () => {
     const hall = { on: false, ...reverbSpaceOf('hall') };
     const echo = { on: false, beats: 0.5, repeats: 0.5, tone: 0.5 };
@@ -412,5 +437,14 @@ describe('the moving effects', () => {
     expect(fx.tremolo).toEqual({ ...DEFAULT_EFFECTS.tremolo });
     expect(fx.phaser.bars).toBe(DEFAULT_EFFECTS.phaser.bars);
     expect(fx.doubler.spread).toBe(DEFAULT_EFFECTS.doubler.spread);
+  });
+});
+
+describe("the engine's gate", () => {
+  it('opens and closes at its own times, not the compressor\'s', () => {
+    const swift = readFileSync(join(__dirname, '../../modules/song-audio/ios/SongAudioModule.swift'), 'utf8');
+    expect(swift).toMatch(/put\(gate, 4, [^\n]*m\.gateAttack/);
+    expect(swift).toMatch(/put\(gate, 5, [^\n]*m\.gateRelease/);
+    expect(swift).not.toMatch(/put\(gate, [45], [^\n]*m\.comp/);
   });
 });

@@ -77,10 +77,10 @@ const GLUE_RELEASE = 0.15;
 
 /**
  * Where the whole mix goes: all of it on a mix of the song (playback, Share mix, a section's alarm
- * clip), the EQ alone on stems as in the mix, and nothing on a merge, which becomes a track and so goes
- * through the whole mix again when it plays. The EQ is the same on stems summed as on the mix; Glue and
- * Saturation aren't, since they would answer to each stem's own loudest moments, so stems leave them out. Width is left
- * out of stems with it, so a stem is each part as it was placed, to be mixed again elsewhere.
+ * clip), the EQ and Width on stems as in the mix, and nothing on a merge, which becomes a track and so goes
+ * through the whole mix again when it plays. The EQ and Width are the same on stems summed as on the mix
+ * (each only scales and filters, the same on every stem, so the sum is the same); Glue and Saturation
+ * aren't, since they would answer to each stem's own loudest moments, so stems leave them out.
  */
 export type WholeMixUse = 'mix' | 'stems' | 'none';
 
@@ -98,7 +98,7 @@ export function nativeWholeMix(song: Pick<Song, 'wholeMix'>, use: WholeMixUse): 
     glueGain: Math.round(-threshold * 0.2 * 10) / 10,
     glueAttack: GLUE_ATTACK,
     glueRelease: GLUE_RELEASE,
-    ...nativeWidth({ on: use === 'mix' && m.width.on, amount: m.width.amount }),
+    ...nativeWidth({ on: use !== 'none' && m.width.on, amount: m.width.amount }),
   };
 }
 

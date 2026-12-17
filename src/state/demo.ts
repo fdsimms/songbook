@@ -179,7 +179,7 @@ export function demoSong(now: Date): Song {
           ...DEFAULT_EFFECTS,
           reverb: { on: true, amount: 0.3, ...reverbSpaceOf('plate') },
           // A lift at 3 kHz, a narrow cut where it rings, and a second cut switched off to hear it by turning it on (src/core/eq.ts).
-          eq: { ...DEFAULT_EQ, on: true, bands: [...withDb(STARTING_BANDS, [0, 3, 0]).map((b) => (b.kind === 'bell' ? { ...b, at: 3000 } : b)), { kind: 'bell', on: true, at: 420, db: -5, width: 0.25 }, { kind: 'bell', on: false, at: 1600, db: -6, width: 0.25 }] },
+          eq: { ...DEFAULT_EQ, on: true, lowCut: true, bands: [...withDb(STARTING_BANDS, [0, 3, 0]).map((b) => (b.kind === 'bell' ? { ...b, at: 3000 } : b)), { kind: 'bell', on: true, at: 420, db: -5, width: 0.25 }, { kind: 'bell', on: false, at: 1600, db: -6, width: 0.25 }] },
           // Where it starts turning down set by hand, under More controls (src/core/effects.ts `compressionThreshold`).
           compression: { on: true, amount: 0.5, attack: 'medium', release: 'medium', threshold: -22 },
           deEsser: { on: true, amount: 0.5, at: 6000 },

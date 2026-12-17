@@ -37,7 +37,7 @@ export function SoundRow({ song, track, storage, change }: { song: Song; track: 
   async function pickSaved(id: string) {
     const picked = sounds.find((s) => s.id === id);
     if (!picked || !storage || busy) return;
-    const { changes, copies } = withSavedSound(picked, newId, new Date());
+    const { changes, copies } = withSavedSound(picked, track, song.key, newId, new Date());
     setBusy(true);
     try {
       // The plugins' settings are in the song before the song names them.

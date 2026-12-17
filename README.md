@@ -55,17 +55,18 @@ synth.
   notes can swing, on the same scale as a drum beat's swing, so a shuffle stays a shuffle. Each cut gets a short crossfade, and nothing is stretched, so the notes sound as they
   did. It needs the song's tempo, and it works best on clear notes played to the click: drums, bass,
   strumming. Undo puts the clip back.
-- **Volume** in dB, from silent up to +12 dB, so a quiet take can be brought up past how it was
+- **Volume** in dB, from silent and -60 dB up to +12 dB, so a quiet take can be brought up past how it was
   recorded. Tap the number beside a volume, send, input level, click volume, duck or swing slider to type it (e.g. -4.5), and double tap the slider to put it back to 0 dB or none. Under **Over the song**, pick Volume, Left and right, Song reverb send, Song echo send or the amount
   of an effect that's on (reverb, echo, distortion, saturation, or the filter's brightness) and turn on
   its line to draw it on the track's lane: tap to add a point, tap one to move it or change it. A
-  volume line goes up and down from the track's volume; every other line sets its value, and the
+  volume line goes up and down from the track's volume, and its bottom is silent, so a fade drawn to it
+  ends in silence; every other line sets its value, and the
   slider waits ("Follows the line") until the line is off. They play as drawn, in playback, Share mix,
   stems and Merge tracks.
 - **Effects** on a track: reverb (room, hall, plate or cathedral as a starting point, then its length,
   a wait before it starts and its tone), echo timed to the song's tempo, an EQ of up to six bands
   (each a bell, a low shelf or a high shelf, dragged on a graph or set with sliders) and a low cut for
-  rumble, compression with a fast, medium or slow
+  rumble (off until you turn it on), compression with a fast, medium or slow
   attack and release, a de-esser that turns down sharp "s" sounds, a gate that silences the gaps between phrases, saturation (rounds off the loudest
   moments and adds warmth, like tape or a tube amp), distortion (all 22 of Apple's distortion sounds, in six kinds: drums, broken speakers, lo-fi, fuzz, echo and voice), an auto-wah (a wah pedal that moves with how hard each note is played), a transient shaper (turns the start of each note and its tail up or down), a bitcrusher (fewer bits and a lower sample rate, for a grainy, old-sampler sound), a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song, and stereo width, which
   spreads left and right further apart or draws them together (a stereo recording, or the reverb and echo on one from a single microphone). They never change the recordings, and
@@ -213,7 +214,8 @@ synth.
 - **Punch in**: record over just one section of a track, with a run-up before it; the new part
   fades in and out over the old one.
 - **Merge tracks** into one take on a new track (effects, volume and left/right included), and the
-  merged ones are muted, not deleted.
+  merged ones are muted, not deleted. A merge that would clip is mixed quieter and the new track's
+  volume turned up to match, so it plays as loud as the tracks did.
 - **Synth versions and pads**: Tinpan listens for the notes in a take and plays them on a synth
   (bright, hollow, soft or warm), as a new take that lines up with the first and can go on a track
   beside it. Or it holds the sound at one moment of a take (a chord ringing) as a pad, for a few bars
@@ -240,8 +242,9 @@ synth.
 - **Record an idea from anywhere**: Record an idea on the song list (⌘R), a Control Center and Lock
   Screen control, the Action button, Shortcuts and Siri ("Record an idea in Tinpan") open Scraps
   recording, so a quick idea doesn't need a song yet.
-- **Share** a whole song mixed down to one .m4a (mute and solo included), or a single take as recorded.
-  The mix can be left as mixed or brought to a streaming loudness (about -14 LUFS) or louder (about -9),
+- **Share** a whole song mixed down to one .m4a (mute and solo included, and Share says which tracks
+  they leave out), or a single take as recorded. The mix can be left as mixed (turned down only as far
+  as keeps its true peak at -1 dBTP) or brought to a streaming loudness (about -14 LUFS) or louder (about -9),
   with a limiter holding the true peak (between samples too) at -1 dBTP, and says how loud it came out.
 - **Stems**: each track as its own 32-bit float WAV, all starting at the song's start, as they sound in
   the mix, as recorded, or both (two files a track), sent together in one share sheet for finishing in

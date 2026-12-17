@@ -185,6 +185,19 @@ export function withLatency<S extends Segment>(segments: readonly S[], clips: re
   });
 }
 
+/**
+ * An offline render (Share mix, stems, a section, a merge, an album's songs) of segments started early
+ * by `withLatency`: a clip right at the render's start would begin before it, and the engine would skip
+ * its first moment. So the render begins early by the most any segment starts before 0 (the segments and
+ * `from` moved back with it), and the engine drops that much (`skip`) from what it keeps and measures.
+ * Unchanged when no segment starts before 0.
+ */
+export function withLeadIn<S extends Segment, R extends { from: number }>(segments: readonly S[], render: R): { segments: S[]; render: R & { skip: number } } {
+  const lead = Math.max(0, ...segments.map((s) => -s.at));
+  if (!(lead > 0)) return { segments: [...segments], render: { ...render, skip: 0 } };
+  return { segments: segments.map((s) => ({ ...s, at: s.at + lead })), render: { ...render, from: render.from - lead, skip: lead } };
+}
+
 /** What a plugin can be on a device: working, being opened, not installed here, or failed to open (`reason`). */
 export type PluginStatus = { kind: 'ready' } | { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed'; reason: string };
 

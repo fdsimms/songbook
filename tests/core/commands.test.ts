@@ -115,7 +115,7 @@ describe('trackOffers', () => {
   });
 
   it('refuses a level off the slider, and says what to type after the word alone', () => {
-    expect(trackOffers('volume -50', vocals)[0]).toMatchObject({ changes: null, subtitle: VOLUME_RANGE });
+    expect(trackOffers('volume -70', vocals)[0]).toMatchObject({ changes: null, subtitle: VOLUME_RANGE });
     expect(trackOffers('volume', vocals)[0]).toMatchObject({ changes: null, subtitle: 'Type the dB after it, e.g. volume -6' });
     expect(trackOffers('volume 0', vocals)[0].changes).toBeNull();
   });
@@ -174,11 +174,14 @@ describe("trackOffers for the picked track's effects and left and right", () => 
     expect(trackOffers('reverb 40', lined)[0]).toMatchObject({ changes: null, subtitle: 'Its amount follows its line on the Tracks tab.' });
   });
 
-  it('turns the low cut off and on in the EQ, where it starts on', () => {
-    const [offer] = trackOffers('low cut off', withComp(false));
-    expect(offer).toMatchObject({ title: 'Turn off Cut low rumble', subtitle: 'In the EQ on Vocals' });
-    expect((offer.changes as { effects: { eq: { lowCut: boolean } } }).effects.eq.lowCut).toBe(false);
-    expect(trackOffers('low cut on', withComp(false))[0]).toMatchObject({ changes: null, title: 'Cut low rumble is already on' });
+  it('turns the low cut on and off in the EQ, where it starts off, turning the EQ on with it', () => {
+    const [offer] = trackOffers('low cut on', withComp(false));
+    expect(offer).toMatchObject({ title: 'Turn on Cut low rumble', subtitle: 'In the EQ on Vocals' });
+    expect((offer.changes as { effects: { eq: { lowCut: boolean; on: boolean } } }).effects.eq).toMatchObject({ lowCut: true, on: true });
+    expect(trackOffers('low cut off', withComp(false))[0]).toMatchObject({ changes: null, title: 'Cut low rumble is already off' });
+    const cut = { ...withComp(false), effects: { ...DEFAULT_EFFECTS, eq: { ...DEFAULT_EFFECTS.eq, lowCut: true } } };
+    const [off] = trackOffers('low cut off', cut);
+    expect((off.changes as { effects: { eq: { lowCut: boolean; on: boolean } } }).effects.eq).toMatchObject({ lowCut: false, on: false });
   });
 
   it('sets left and right', () => {

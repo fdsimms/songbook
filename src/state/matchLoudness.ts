@@ -4,12 +4,12 @@ import { songSegments, withFades } from '../core/loop';
 import { kWeightingList, truePeakFilter } from '../core/loudness';
 import { liveMaster, MATCHED_LOUDNESS, masterPlan, NO_MASTER, PLAIN_MASTER, type MasterPlan } from '../core/mixdown';
 import { mixCheckKey } from '../core/mixCheck';
-import { mixLength, scheduleOf, songLength } from '../core/timeline';
+import { mixLength, scheduleOf } from '../core/timeline';
 import type { Comparing } from '../core/reference';
 import type { NativeSongReverb } from '../core/songReverb';
 import type { NativeWholeMix } from '../core/wholeMix';
 import type { Song } from '../core/types';
-import { lateFor } from './plugins';
+import { lateForRender } from './plugins';
 import type { Storage } from './storage';
 
 type Engine = NonNullable<typeof SongAudio>;
@@ -40,17 +40,17 @@ export async function applyMaster(engine: Engine, setup: { song: Song; storage: 
 
 async function planFor(engine: Engine, full: Song, storage: Storage | null, sound: Sound): Promise<MasterPlan | null> {
   const song = withoutReference(full);
-  if (!storage || songLength(song) <= 0) return null;
+  if (!storage || mixLength(song) <= 0) return null;
   const key = `${song.id}|${mixCheckKey(song)}`;
   const known = plans.get(key);
   if (known) return known;
   const schedule = scheduleOf(song);
   const clips = schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
   for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
-  // As playback hears it: the same sound, each track started early by the delay its plugins add (`lateFor`).
+  // As playback hears it: the same sound, each track started early by the delay its plugins add (`lateForRender`).
   const { mix, songReverb, wholeMix } = sound;
-  const segments = await lateFor(mix, withFades(songSegments(schedule), schedule), clips);
-  const first = await engine.measure(clips, mix, segments, PLAIN_MASTER, songReverb, wholeMix, { length: mixLength(song), from: 0, kWeights: kWeightingList(EXPORT_RATE), truePeak: truePeakFilter() });
+  const { segments, render } = await lateForRender(mix, withFades(songSegments(schedule), schedule), clips, { length: mixLength(song), from: 0, kWeights: kWeightingList(EXPORT_RATE), truePeak: truePeakFilter() });
+  const first = await engine.measure(clips, mix, segments, PLAIN_MASTER, songReverb, wholeMix, render);
   const plan = masterPlan(MATCHED_LOUDNESS, first);
   if (plans.size >= KEPT) plans.delete(plans.keys().next().value!);
   plans.set(key, plan);
