@@ -115,7 +115,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - slash commands in Focus writing: which line is one, the word it works on, the margin's counts and letters, /used, /note's text added to Notes (slash.ts)
 - which shortcut a key goes to (keys.ts)
 - Atom's text shortcuts: several selections at once (⌘D), typing at all of them, moving, copying and joining lines (textEdit.ts), and undo inside a text box while it has the cursor (textHistory.ts)
-- "Record an idea" requests (requests.ts)
+- "Record an idea" requests (requests.ts), and the pull of the song list that offers it (pullDown.ts)
 - measuring the recording delay (delay.ts)
 - where the playhead is drawn while playing, behind the engine by the output latency (heard.ts)
 - merging two devices' saves (merge.ts)
@@ -197,7 +197,7 @@ Pure TypeScript, tested.
 
 ## src/ui
 
-- screens/ (Songs, Song, Scraps, Settings with MicrophoneSettings, DelaySettings and FontSettings (the screens its rows open), Deleted, AlbumsAndSetlists with Albums and Setlists as its tabs, Album, AlbumMastering, Setlist, Perform, EarTraining, MergePicker (the song another is merged into))
+- screens/ (Songs with PullToRecord (the pull-down that offers Record an idea), Song, Scraps, Settings with MicrophoneSettings, DelaySettings and FontSettings (the screens its rows open), Deleted, AlbumsAndSetlists with Albums and Setlists as its tabs, Album, AlbumMastering, Setlist, Perform, EarTraining, MergePicker (the song another is merged into))
 - album/ (cover art, release date, the album's Mastering row, a song's row on the Mastering screen, Share album, the mastering labels)
 - ear/ (its drills)
 - song/:
