@@ -1,4 +1,5 @@
 import { hash, withoutUnusedMade } from './drums';
+import { madePlaced, madeTake, rebindMade } from './madeClips';
 import { MOST_NOTES, newNoteTrack, notesEnd, setNoteVoice, sortNotes, tidyNote, voiceOf, MIN_NOTE_LENGTH } from './noteTrack';
 import { addTrack } from './song';
 import { LOWEST_NOTE, OUTPUT_RATE, frameTime, lowPass, noteFrequency, voiceShape, voiceWave, warmSteps, WARM_PHASES, type SynthVoice } from './synth';
@@ -105,21 +106,20 @@ export function noteTakeId(key: string): string {
   return `notes-${key}`;
 }
 
-/** Whether `track` plays the sound `plan` describes, as its only clip, from the start of the song. */
+/** Whether `track` plays the sound `plan` describes: every clip a window onto it (`madePlaced`). */
 export function notesPlaced(song: Pick<Song, 'takes'>, track: Track, plan: NotePlan): boolean {
-  const id = noteTakeId(plan.key);
-  const clip = track.clips[0];
-  return track.clips.length === 1 && clip.takeId === id && clip.start === 0 && clip.offset === 0 && clip.length === plan.seconds && song.takes.some((t) => t.id === id);
+  return madePlaced(song, track, noteTakeId(plan.key), plan.seconds);
 }
 
-/** Puts the sound `plan` describes, made into `file`, on its track as the only clip. Sounds no track plays any more are dropped. */
+/** Puts the sound `plan` describes, made into `file`, on its track: its clips keep where they are and play it (`rebindMade`), and a track with none plays all of it. Sounds no track plays any more are dropped. */
 export function placeNotes(song: Song, trackId: string, plan: NotePlan, file: string, now: Date): Song {
-  if (!song.tracks.some((t) => t.id === trackId && t.notes)) return song;
-  const take: Take = { id: noteTakeId(plan.key), file, name: 'Notes', duration: plan.seconds, recordedAt: now.toISOString(), starred: false, note: '', made: true };
+  const track = song.tracks.find((t) => t.id === trackId && t.notes);
+  if (!track) return song;
+  const take = madeTake(noteTakeId(plan.key), file, 'Notes', plan.seconds, plan.seconds, now);
   // Already there (made on the other device, or undone back to): it keeps its id, with the file found here.
   const takes = song.takes.some((t) => t.id === take.id) ? song.takes.map((t) => (t.id === take.id ? { ...t, file } : t)) : [...song.takes, take];
-  const clip = { id: `${take.id}-clip`, takeId: take.id, start: 0, offset: 0, length: plan.seconds };
-  const tracks = song.tracks.map((t) => (t.id === trackId ? { ...t, clips: [clip] } : t));
+  const clips = rebindMade(song, track, take.id, plan.seconds);
+  const tracks = song.tracks.map((t) => (t.id === trackId ? { ...t, clips } : t));
   return withoutUnusedMade({ ...song, takes, tracks, updatedAt: now.toISOString() });
 }
 

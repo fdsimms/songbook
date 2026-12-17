@@ -48,7 +48,7 @@ export function laidOver(song: Song, ids: readonly string[], newId: () => string
   const wanted = new Set(ids);
   let changed = false;
   const tracks = song.tracks.map((t) => {
-    if (t.drums || t.notes || t.isGroup) return t;
+    if (t.isGroup) return t;
     const placed = t.clips.filter((c) => wanted.has(c.id));
     if (placed.length === 0 || placed.length === t.clips.length) return t;
     const clips = layOver(t.clips, placed, newId);

@@ -21,6 +21,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - punching in (punch.ts)
 - comping from a track's recordings (comp.ts) and suggesting a comp from them (compSuggest.ts)
 - drum beats and their sounds, rolls, and the 808's notes and sound (drums.ts)
+- the clips of a Drums or Keys track: windows onto its made sound, kept when it is made again (madeClips.ts)
 - the step a pad tap lands on while the song plays, and the beat with the hit put in (drumTap.ts)
 - a beat beatboxed into one (beatbox.ts)
 - taking out hiss and hum (clean.ts) and hearing it first (cleanPreview.ts)

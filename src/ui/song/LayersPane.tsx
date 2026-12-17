@@ -72,6 +72,7 @@ import { hasEffects } from '../../core/effects';
 import { moveSectionTo } from '../../core/arrange';
 import { newId } from '../../core/id';
 import { laidOver } from '../../core/overlap';
+import { isMadeTrack, moveMade, playedOf } from '../../core/madeClips';
 import { BarsPanel } from './BarsPanel';
 import { ClipWords } from './ClipWords';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
@@ -595,6 +596,7 @@ export function LayersPane({
         run: () => {
           if (running) return;
           if (picking) return duplicatePicked(change, picking, setPicked);
+          if (selectedClip && clipTrack && isMadeTrack(clipTrack)) return;
           if (selectedClip) setSelection({ kind: 'clip', id: duplicateOpenClip(change, selectedClip) });
         },
       },
@@ -630,6 +632,8 @@ export function LayersPane({
           if (running) return;
           if (picking) return deletePicked(change, picking, setPicked);
           if (!selectedClip) return;
+          // A Drums or note track keeps one clip: it's what plays its beats or notes.
+          if (clipTrack && isMadeTrack(clipTrack) && clipTrack.clips.length === 1) return;
           deleteClip(change, selectedClip);
           setSelection(null);
         },
@@ -811,6 +815,7 @@ export function LayersPane({
               onSettings={inspector ? undefined : () => setClipPanel(!clipPanel)}
               onCopy={canPickClip(song, selectedClip.id) ? () => void copy([selectedClip.id]) : undefined}
               onPickSeveral={canPickClip(song, selectedClip.id) ? () => setPicked([selectedClip.id]) : undefined}
+              made={clipTrack && isMadeTrack(clipTrack) ? { edit: clipTrack.drums ? 'Edit beats' : 'Edit notes', onEdit: () => { setScope('track'); setClipPanel(true); }, onlyClip: clipTrack.clips.length === 1 } : undefined}
               onDone={() => setSelection(null)}
               iconsOnly={!words}
             >
@@ -1106,16 +1111,16 @@ export function LayersPane({
                           picking={picking ? !track.drums && !track.notes : false}
                           shift={picking && groupDrag !== null && picking.includes(clip.id) ? groupDrag : 0}
                           storage={storage}
-                          // A Drums or note track's clip is made from its beats or notes, so a tap opens the track instead; while picking, it can't be picked.
+                          // A Drums or note track's clip opens like any other (its strip has Edit beats or Edit notes); while picking, it can't be picked.
                           onPress={() => {
                             if (recording) return;
                             if (picking) return void (canPickClip(song, clip.id) && setPicked(togglePicked(picking, clip.id)));
                             // Tapping the open clip again puts it away.
                             if (selection?.kind === 'clip' && selection.id === clip.id) return void setSelection(null);
-                            setSelection(track.drums || track.notes ? { kind: 'track', id: track.id } : { kind: 'clip', id: clip.id });
+                            setSelection({ kind: 'clip', id: clip.id });
                           }}
-                          // A double tap opens the clip's panel, as the Settings button does. A Drums or note track's clip has no panel of its own.
-                          onSettings={track.drums || track.notes || recording ? undefined : () => setClipPanel(true)}
+                          // A double tap opens the clip's panel, as the Settings button does.
+                          onSettings={recording ? undefined : () => setClipPanel(true)}
                           // Not moved or trimmed while playing: the engine only hears the change at the next Play.
                           locked={running}
                           snap={snapGrid}
@@ -1123,7 +1128,12 @@ export function LayersPane({
                           onMove={(by) => {
                             setGroupDrag(null);
                             if (picking) change((s) => moveClips(s, picking, by, newId, new Date()), { now: true });
-                            else change((s) => laidOver(replaceClip(s, moveClip(clip, by), new Date()), [clip.id], newId), { now: true });
+                            else {
+                              // A Drums or note track's clip stays a window onto its sound, so what it plays follows where it goes (`moveMade`).
+                              const played = isMadeTrack(track) ? playedOf(song, track) : null;
+                              const moved = played === null ? moveClip(clip, by) : moveMade(clip, by, played);
+                              change((s) => laidOver(replaceClip(s, moved, new Date()), [clip.id], newId), { now: true });
+                            }
                           }}
                           onTrim={(next) => change((s) => replaceClip(s, next, new Date()), { now: true })}
                           onCut={(at) => splitClipAt(change, clip, at)}
@@ -1723,8 +1733,11 @@ function ClipBlock({
   const [fade, setFade_] = useState<{ side: 'in' | 'out'; seconds: number } | null>(null);
   // A drag of `dx` pixels, in seconds, moved on to the nearest beat when snapping.
   const seconds = (edgeAt: number, dx: number) => snapBy(edgeAt, dx / pps, snap);
+  // A Drums or note track's clip reaches no further than its sound's played part (`playedOf`).
+  const owner = song.tracks.find((t) => t.clips.some((c) => c.id === clip.id));
+  const reach = owner && isMadeTrack(owner) ? playedOf(song, owner) : null;
   const trimmed = (side: 'start' | 'end', dx: number): Clip =>
-    side === 'start' ? trimStart(clip, seconds(clip.start, dx)) : take ? trimEnd(clip, take, seconds(clip.start + clip.length, dx)) : clip;
+    side === 'start' ? trimStart(clip, seconds(clip.start, dx)) : take ? trimEnd(clip, reach === null ? take : { duration: reach }, seconds(clip.start + clip.length, dx)) : clip;
   const shown = edge ? trimmed(edge.side, edge.dx) : fade ? setFade(clip, fade.side, fade.seconds) : clip;
   const w = Math.max(4, shown.length * pps);
   const lastTap = useRef(0);
@@ -1972,7 +1985,7 @@ function fadeLabel(seconds: number): string {
 /** A clip's volume, and moving, trimming, fading and splitting it, in small steps so a layer can be lined up by ear. */
 function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, onDone, disabled }: { song: Song; storage: Storage | null; clip: Clip; track: Track | null; scopeSwitch: React.ReactNode; change: Change; position: number; onDone: () => void; disabled: boolean }) {
   const take = song.takes.find((t) => t.id === clip.takeId);
-  const help = useNoteHelp('Clips', 'Drag the clip to move it, an edge to trim it, or a dot in its top corners to set a fade. Draw a line down through it to cut it there. Split, Copy and Delete are above the timeline. Close this to scroll the timeline again. Deleting a clip keeps its take in the Takes tab.');
+  const help = useNoteHelp('Clips', track && isMadeTrack(track) ? 'A Drums or Keys clip plays what the track makes for the stretch of the song it covers. Drag the clip to move that stretch, an edge to trim it, or a dot in its top corners to set a fade. Draw a line down through it to cut it there. Split and Delete are above the timeline, with Edit beats or Edit notes. Close this to scroll the timeline again.' : 'Drag the clip to move it, an edge to trim it, or a dot in its top corners to set a fade. Draw a line down through it to cut it there. Split, Copy and Delete are above the timeline. Close this to scroll the timeline again. Deleting a clip keeps its take in the Takes tab.');
   // Its recording has gone from the song (deleted on the other device). The clip is still selected, and
   // holds the timeline still, so it gets a panel with the one thing left to do with it.
   if (!take) {
@@ -1994,22 +2007,25 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
       </Card>
     );
   }
+  // A Drums or note track's clip is a window onto its sound: it reaches no further than what's played of it, and plays it from where it is.
+  const played = track && isMadeTrack(track) ? playedOf(song, track) : null;
   const set = (next: Clip) => change((s) => replaceClip(s, next, new Date()));
   // Moved by a button: laid over whatever it lands on, as a dragged clip is (`laidOver`).
-  const place = (next: Clip) => change((s) => laidOver(replaceClip(s, next, new Date()), [next.id], newId));
+  const place = (next: Clip) => change((s) => laidOver(replaceClip(s, played === null ? next : moveMade(next, 0, played), new Date()), [next.id], newId));
+  const reach = played === null ? take : { duration: played };
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
       <PanelHeader kind={track ? 'Track' : 'Clip'} title={track ? track.name : take.name} mark={help.button} onClose={onDone} />
       {help.panel}
       {scopeSwitch}
       {track ? <Body soft>{`${take.name}, selected on this track. Changes here affect only this clip.`}</Body> : null}
-      <PassPicker song={song} clip={clip} change={change} disabled={disabled} />
+      {played === null ? <PassPicker song={song} clip={clip} change={change} disabled={disabled} /> : null}
       <ClipVolume clip={clip} take={take} set={set} />
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         <Button title="Move to playhead" icon="arrow.right.to.line" small disabled={disabled} onPress={() => place({ ...clip, start: Math.max(0, position) })} style={{ flex: 1 }} />
       </View>
-      <TightenClip song={song} clip={clip} storage={storage} change={change} disabled={disabled} />
-      <ClipMakes song={song} clip={clip} take={take} storage={storage} change={change} disabled={disabled} />
+      {played === null ? <TightenClip song={song} clip={clip} storage={storage} change={change} disabled={disabled} /> : null}
+      {played === null ? <ClipMakes song={song} clip={clip} take={take} storage={storage} change={change} disabled={disabled} /> : null}
       <Disclosure title="Exact times">
         <NudgeRow
           disabled={disabled}
@@ -2036,12 +2052,12 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
         <NudgeRow
           disabled={disabled}
           label="Back edge"
-          value={`${Math.max(0, take.duration - clip.offset - clip.length).toFixed(1)} s trimmed`}
+          value={`${Math.max(0, reach.duration - clip.offset - clip.length).toFixed(1)} s trimmed`}
           buttons={[
-            { title: '−1 s', label: 'Trim a second off the end', onPress: () => set(trimEnd(clip, take, -1)) },
-            { title: '−0.1 s', label: 'Trim a tenth of a second off the end', onPress: () => set(trimEnd(clip, take, -0.1)) },
-            { title: '+0.1 s', label: 'Bring back a tenth of a second at the end', onPress: () => set(trimEnd(clip, take, 0.1)) },
-            { title: '+1 s', label: 'Bring back a second at the end', onPress: () => set(trimEnd(clip, take, 1)) },
+            { title: '−1 s', label: 'Trim a second off the end', onPress: () => set(trimEnd(clip, reach, -1)) },
+            { title: '−0.1 s', label: 'Trim a tenth of a second off the end', onPress: () => set(trimEnd(clip, reach, -0.1)) },
+            { title: '+0.1 s', label: 'Bring back a tenth of a second at the end', onPress: () => set(trimEnd(clip, reach, 0.1)) },
+            { title: '+1 s', label: 'Bring back a second at the end', onPress: () => set(trimEnd(clip, reach, 1)) },
           ]}
         />
         <NudgeRow

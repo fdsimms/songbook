@@ -3,6 +3,7 @@ import { barIndexAt, barOneOf, barSeconds, barStart } from './grid';
 import { newId } from './id';
 import { MAX_BEATS, UNITS, beatUnitOf, groupsOf } from './timeSignature';
 import { PUNCH_FADE } from './punch';
+import { madePlaced, madeTake, playedOf, rebindMade } from './madeClips';
 import { OUTPUT_RATE, seeded } from './synth';
 import type { DrumBeat, Drums, DrumSound, DrumSteps, Song, Take, Track } from './types';
 
@@ -573,25 +574,24 @@ export function drumFile(key: string, ext: string): string {
   return `drums/${key}.${ext}`;
 }
 
-/** Whether `track` plays the drums `plan` describes, as its only clip, from the start of the song. */
+/** Whether `track` plays the drums `plan` describes: every clip a window onto them (`madePlaced`). */
 export function drumsPlaced(song: Pick<Song, 'takes'>, track: Track, plan: DrumPlan): boolean {
-  const id = drumTakeId(plan.key);
-  const clip = track.clips[0];
-  return track.clips.length === 1 && clip.takeId === id && clip.start === 0 && clip.length === plan.played && song.takes.some((t) => t.id === id);
+  return madePlaced(song, track, drumTakeId(plan.key), plan.played);
 }
 
 /**
- * Puts the drums `plan` describes, made into `file`, on their track: its only clip, from the start,
- * playing the song's bars and their ring-out (never the run-on). Drum takes no track plays any more
- * are dropped (`withoutUnusedMade`).
+ * Puts the drums `plan` describes, made into `file`, on their track: its clips keep where they are and play
+ * them (`rebindMade`), and a track with none plays the song's bars and their ring-out from the start, never the
+ * run-on. Drum takes no track plays any more are dropped (`withoutUnusedMade`).
  */
 export function placeDrums(song: Song, trackId: string, plan: DrumPlan, file: string, now: Date): Song {
-  if (!song.tracks.some((t) => t.id === trackId && t.drums)) return song;
-  const take: Take = { id: drumTakeId(plan.key), file, name: 'Drums', duration: plan.seconds, recordedAt: now.toISOString(), starred: false, note: '', made: true };
+  const track = song.tracks.find((t) => t.id === trackId && t.drums);
+  if (!track) return song;
+  const take = madeTake(drumTakeId(plan.key), file, 'Drums', plan.seconds, plan.played, now);
   // Already there (made on the other device, or undone back to): it keeps its id, with the file found here.
   const takes = song.takes.some((t) => t.id === take.id) ? song.takes.map((t) => (t.id === take.id ? { ...t, file } : t)) : [...song.takes, take];
-  const clip = { id: `${take.id}-clip`, takeId: take.id, start: 0, offset: 0, length: plan.played };
-  const tracks = song.tracks.map((t) => (t.id === trackId ? { ...t, clips: [clip] } : t));
+  const clips = rebindMade(song, track, take.id, plan.played);
+  const tracks = song.tracks.map((t) => (t.id === trackId ? { ...t, clips } : t));
   return withoutUnusedMade({ ...song, takes, tracks, updatedAt: now.toISOString() });
 }
 
@@ -604,18 +604,24 @@ export function placeDrums(song: Song, trackId: string, plan: DrumPlan, file: st
 export function drumsRunOn(song: Song): Song {
   let changed = false;
   const tracks = song.tracks.map((t) => {
-    const clip = t.clips[0];
-    const take = clip && t.drums && t.clips.length === 1 ? song.takes.find((x) => x.id === clip.takeId && x.made) : undefined;
-    // Drums made before there was a run-on, or with none left under the longest there can be.
-    if (!clip || !take || take.duration <= clip.offset + clip.length + TAIL + 1e-3) return t;
+    const clip = t.drums ? [...t.clips].sort((x, y) => x.start - y.start).at(-1) : undefined;
+    const take = clip ? song.takes.find((x) => x.id === clip.takeId && x.made) : undefined;
+    const played = take ? playedOf(song, t) : null;
+    // Only a last clip that reaches the end of the song's bars goes on, and only where there is run-on left
+    // (drums made before there was one, or with none left under the longest there can be, have none).
+    if (!clip || !take || played === null || clip.offset + clip.length < played - 1e-3 || take.duration <= played + TAIL + 1e-3) return t;
     const end = clip.length - TAIL;
     changed = true;
     return {
       ...t,
-      clips: [
-        { ...clip, length: end, fadeOut: PUNCH_FADE },
-        { id: `${clip.id}-on`, takeId: take.id, start: clip.start + end, offset: clip.offset + clip.length, length: take.duration - clip.offset - clip.length, fadeIn: PUNCH_FADE },
-      ],
+      clips: t.clips.flatMap((c) =>
+        c !== clip
+          ? [c]
+          : [
+              { ...clip, length: end, fadeOut: PUNCH_FADE },
+              { id: `${clip.id}-on`, takeId: take.id, start: clip.start + end, offset: clip.offset + clip.length, length: take.duration - clip.offset - clip.length, fadeIn: PUNCH_FADE },
+            ],
+      ),
     };
   });
   return changed ? { ...song, tracks } : song;

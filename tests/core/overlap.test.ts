@@ -45,14 +45,15 @@ describe('layOver', () => {
 });
 
 describe('laidOver', () => {
-  it('lays the clips over the rest on their own tracks, and leaves drums and note tracks alone', () => {
-    const s = song([
-      track('t', [clip('a', 0, 10), clip('new', 2, 2)]),
-      track('d', [clip('beat', 0, 10), clip('beat2', 2, 2)], { drums: { beats: {} } as Track['drums'] }),
-    ]);
-    const out = laidOver(s, ['new', 'beat2'], newId);
+  it('lays the clips over the rest on their own tracks, drums and note tracks too', () => {
+    const s = song([track('t', [clip('a', 0, 10), clip('new', 2, 2)])]);
+    const out = laidOver(s, ['new'], newId);
     expect(out.tracks[0].clips.map((c) => c.id)).toEqual(['a', expect.any(String), 'new']);
-    expect(out.tracks[1]).toBe(s.tracks[1]);
+    // A Drums track's clips are windows (offset = start), so the one cut under the moved clip stays a window.
+    const drums = song([track('d', [clip('beat', 0, 10), clip('beat2', 2, 2)].map((c) => ({ ...c, offset: c.start })), { drums: { beats: {} } as Track['drums'] })]);
+    const laid = laidOver(drums, ['beat2'], newId).tracks[0].clips;
+    expect(laid.length).toBeGreaterThan(2);
+    expect(laid.every((c) => c.offset === c.start)).toBe(true);
   });
 
   it('is the same song when nothing is under the clips', () => {
