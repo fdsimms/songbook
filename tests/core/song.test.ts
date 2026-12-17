@@ -19,6 +19,7 @@ import {
   takeToNewTrack,
   tempoToSave,
   withTempo,
+  meterTempo,
 } from '../../src/core/song';
 import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
 import { addClip, addTrack, lyricPreview, newTrack, titleFromLyrics } from '../../src/core/song';
@@ -555,6 +556,21 @@ describe('changing the tempo', () => {
     expect(on.dottedClick).toBe(true);
     expect(parseSong(serializeSong(on))?.dottedClick).toBe(true);
     expect('dottedClick' in editSong(on, { dottedClick: undefined }, LATER)).toBe(false);
+  });
+
+  it('keeps the felt pulse when the time signature changes, within what the new one can have', () => {
+    const six = editSong(songAt(null), { bpm: 450, beatsPerBar: 12, beatUnit: 8 }, LATER);
+    const four = editSong(six, { beatsPerBar: 4, beatUnit: 4 }, LATER);
+    expect(four.bpm).toBe(150);
+    // The pulse lasts as long as before, so nothing written on it moves.
+    expect(keys(four)).toEqual(keys(six));
+    expect(editSong(four, { beatsPerBar: 6, beatUnit: 8 }, LATER).bpm).toBe(450);
+    // 9/8 to 12/8 counts the same dotted quarters, and 4/4 to 3/4 the same quarter notes.
+    expect(editSong(six, { beatsPerBar: 9 }, LATER).bpm).toBe(450);
+    expect(editSong(four, { beatsPerBar: 3 }, LATER).bpm).toBe(150);
+    // 4/4 at 200 is 600 eighths in 6/8, past the fastest: kept to 160 dotted quarters.
+    expect(editSong(editSong(four, { bpm: 200 }, LATER), { beatsPerBar: 6, beatUnit: 8 }, LATER).bpm).toBe(480);
+    expect(meterTempo({ bpm: null, beatsPerBar: 4 }, { beatsPerBar: 6, beatUnit: 8 })).toBeNull();
   });
 
   it('saves a typed tempo only once it is a tempo, and a blank field as none', () => {

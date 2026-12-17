@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MidiFileError, TICKS_PER_QUARTER, bringInMidi, broughtInLines, meterLine, notesFromMidi, pickupOf, quarterSeconds, readMidiFile, writeMidiFile } from '../../src/core/midiFile';
+import { MidiFileError, TICKS_PER_QUARTER, bringInMidi, broughtInLines, meterLine, notesBeforeStart, notesFromMidi, pickupOf, quarterSeconds, readMidiFile, writeMidiFile } from '../../src/core/midiFile';
 import { newNoteTrack } from '../../src/core/noteTrack';
 import { addTrack, newSong } from '../../src/core/song';
 import type { Note } from '../../src/core/types';
@@ -129,10 +129,10 @@ describe('bringing in a MIDI file', () => {
   });
 
   it("says what was added, a line each", () => {
-    expect(broughtInLines(214, 0, 'verse-idea.mid', 'add')).toEqual(['Added 214 notes from verse-idea.mid.']);
-    expect(broughtInLines(214, 0, 'verse-idea.mid', 'replace')).toEqual(['Replaced the notes with 214 notes from verse-idea.mid.']);
-    expect(broughtInLines(1, 1, 'a.mid', 'add')).toEqual(['Added 1 note from a.mid.', "1 drum note wasn't added (MIDI channel 10)."]);
-    expect(broughtInLines(0, 36, 'beat.mid', 'add')).toEqual(['beat.mid has no notes to add.', "36 drum notes weren't added (MIDI channel 10)."]);
+    expect(broughtInLines(214, 0, 0, 'verse-idea.mid', 'add')).toEqual(['Added 214 notes from verse-idea.mid.']);
+    expect(broughtInLines(214, 0, 0, 'verse-idea.mid', 'replace')).toEqual(['Replaced the notes with 214 notes from verse-idea.mid.']);
+    expect(broughtInLines(1, 1, 0, 'a.mid', 'add')).toEqual(['Added 1 note from a.mid.', "1 drum note wasn't added (MIDI channel 10)."]);
+    expect(broughtInLines(0, 36, 0, 'beat.mid', 'add')).toEqual(['beat.mid has no notes to add.', "36 drum notes weren't added (MIDI channel 10)."]);
   });
 
   it("counts only track chunks toward the header's tracks, so an unknown chunk doesn't drop the last track", () => {
@@ -148,8 +148,8 @@ describe('bringing in a MIDI file', () => {
   });
 
   it('reads the time signatures a file declares', () => {
-    // 3/4 (2 is a quarter: 2 to the power 2), then 4/4 at the second bar.
-    const bytes = file([[0, 0xff, 0x58, 4, 3, 2, 24, 8, 0x8b, 0x20, 0xff, 0x58, 4, 4, 2, 24, 8, 0, 0x90, 60, 100, 0x60, 0x80, 60, 0]]);
+    // 3/4 (2 is a quarter: 2 to the power 2), then 4/4 at the third bar (one short bar first is a pickup).
+    const bytes = file([[0, 0xff, 0x58, 4, 3, 2, 24, 8, 0x96, 0x40, 0xff, 0x58, 4, 4, 2, 24, 8, 0, 0x90, 60, 100, 0x60, 0x80, 60, 0]]);
     expect(readMidiFile(bytes).meters).toEqual([
       { beats: 3, unit: 4 },
       { beats: 4, unit: 4 },
@@ -177,7 +177,7 @@ describe('bringing in a MIDI file', () => {
     expect(pitches(bringInMidi(song, track.id, read, 'add', NOW))).toEqual([48, 60, 64]);
     expect(pitches(bringInMidi(song, track.id, read, 'replace', NOW))).toEqual([60, 64]);
     // A file with no notes leaves the track's alone, even asked to replace them.
-    expect(bringInMidi(song, track.id, { notes: [], drums: 3, meters: [] }, 'replace', NOW)).toBe(song);
+    expect(bringInMidi(song, track.id, { notes: [], drums: 3, meters: [], barOne: null }, 'replace', NOW)).toBe(song);
   });
 });
 
@@ -192,13 +192,42 @@ describe('a song whose bar 1 starts after its start', () => {
     expect(read.notes.map((n) => +n.quarter.toFixed(3))).toEqual([0.8, 2, 6]);
     // The pickup plays at its own tempo, and the seconds still match the song's.
     expect(read.notes.map((n) => +n.start.toFixed(3))).toEqual([0.3, 0.75, 2.75]);
-    expect(read.meters).toEqual([{ beats: 2, unit: 4 }, { beats: 4, unit: 4 }]);
+    // Its short bar is the pickup's, not the file's meter.
+    expect(read.meters).toEqual([{ beats: 4, unit: 4 }]);
+    expect(read.barOne).toMatchObject({ quarter: 2, seconds: 0.75 });
   });
 
   it('counts whole bars of pickup as bars, and nothing for a start too close to 0', () => {
     expect(pickupOf({ ...song, barOne: 4 })).toEqual({ beats: 8, seconds: 4, firstBar: 3 });
     expect(pickupOf({ ...song, barOne: 0.005 })).toBeNull();
     expect(pickupOf({ bpm: null, beatsPerBar: 4, barOne: 2 })).toBeNull();
+  });
+
+  it('comes back exactly where its notes were, pickup and all', () => {
+    for (const barOne of [0.75, 4, 4.75]) {
+      const at = { ...song, barOne };
+      const notes = [note(60, 0.3, 0.2), note(62, barOne, 0.5), note(64, barOne + 2.25, 0.5)];
+      const read = readMidiFile(writeMidiFile(notes, at, 'Keys'));
+      // To the file's tick, a millisecond or less.
+      notesFromMidi(read, at, NOW).forEach((n, i) => {
+        expect(n.start).toBeCloseTo(notes[i].start, 2);
+        expect(n.length).toBeCloseTo(notes[i].length, 2);
+      });
+      expect(notesBeforeStart(read, at)).toBe(0);
+    }
+  });
+
+  it("puts another app's short first bar before the song's bar 1, and leaves out what would start before the song", () => {
+    // 2/4 then 4/4, at 120: a note on the pickup's first beat and one on bar 1.
+    const logic = file([[0, 0xff, 0x58, 4, 2, 2, 24, 8, 0, 0x90, 60, 100, 0x83, 0x60, 0x80, 60, 0, 0x83, 0x60, 0xff, 0x58, 4, 4, 2, 24, 8, 0, 0x90, 62, 100, 0x83, 0x60, 0x80, 62, 0]], TICKS_PER_QUARTER, 0);
+    const read = readMidiFile(logic);
+    expect(read.meters).toEqual([{ beats: 4, unit: 4 }]);
+    // The pickup's first beat is two beats (a second) before bar 1.
+    expect(notesFromMidi(read, { bpm: 120, beatsPerBar: 4, barOne: 1.5 }, NOW).map((n) => n.start)).toEqual([0.5, 1.5]);
+    const plain = { bpm: 120, beatsPerBar: 4 };
+    expect(notesFromMidi(read, plain, NOW).map((n) => n.start)).toEqual([0]);
+    expect(notesBeforeStart(read, plain)).toBe(1);
+    expect(broughtInLines(1, 0, 1, 'a.mid', 'add')).toEqual(['Added 1 note from a.mid.', "1 note wasn't added because it would start before the song does. Move bar 1 later in Song details to make room."]);
   });
 
   it("puts a file's bar 1 on the song's bar 1 when bringing it in", () => {

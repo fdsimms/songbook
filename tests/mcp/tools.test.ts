@@ -147,6 +147,20 @@ describe('writing', () => {
     expect((await library.loadSong(id))?.beatsPerBar).toBe(7);
   });
 
+  it('keeps the pulse the song is felt in when only the time signature changes, as the app does', async () => {
+    const { ctx, id, library } = await setup();
+    const run = (args: Record<string, unknown>) => tool('update_song_details').run(ctx, { id, ...args });
+    // 12/8 at 150 dotted quarters is 450 eighths; in 4/4 that's 150 quarter notes, and back.
+    // The result says the tempo the way the phone shows it, in dotted quarters.
+    expect(await run({ timeSignature: '12/8', bpm: 450 })).toMatchObject({ bpm: 450, tempo: '150 BPM (dotted quarter)' });
+    expect((await library.loadSong(id))?.bpm).toBe(450);
+    await run({ timeSignature: '4/4' });
+    expect((await library.loadSong(id))?.bpm).toBe(150);
+    await run({ timeSignature: '6/8' });
+    expect((await library.loadSong(id))?.bpm).toBe(450);
+    await expect(run({ timeSignature: '4/4', bpm: 450 })).rejects.toThrow('from 20 to 300');
+  });
+
   it("sets a cover's artist and original key, and refuses them on a song that isn't a cover", async () => {
     const { ctx, id, library } = await setup();
     const run = (args: Record<string, unknown>) => tool('update_song_details').run(ctx, { id, ...args });

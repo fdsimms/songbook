@@ -3,7 +3,12 @@ import type { KeyGuess, TempoGuess } from './detect';
 import { sameStretch } from './reverse';
 import { replaceClip } from './song';
 import { shiftLabel, SHIFT_MAX } from './speed';
-import { FASTEST_BPM, SLOWEST_BPM, type Clip, type Song, type Take } from './types';
+import { fastestBpm, storedTempo, tempoLabel } from './timeline';
+import { feltBeats } from './timeSignature';
+import { SLOWEST_BPM, type Clip, type Song, type Take } from './types';
+
+/** What a fit reads of the song: its tempo, and the time signature that says how the tempo is counted (`tempoLabel`). */
+export type FitSong = Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>;
 
 /**
  * A fitted version of a clip: the stretch of the take the clip plays (its trim), sped up or slowed down
@@ -29,9 +34,13 @@ export const FIT_SPEED_MAX = 2;
 /** The longest clip a fitted version is made from: rendering takes a while, and blocks nothing but the phone's battery. */
 export const MAX_FIT_SECONDS = 600;
 
-/** What the form starts with: the tempo heard in the clip when one was, else the song's own (no change), and no shift. */
-export function fitStart(songBpm: number | null, heard: TempoGuess | null): FitSettings {
-  return { fromBpm: songBpm === null ? null : heard ? fromBpmWithin(heard.bpm, songBpm) : songBpm, shift: 0 };
+/**
+ * What the form starts with: the tempo heard in the clip when one was, else the song's own (no change), and no
+ * shift. A tempo heard is the pulse, which in 6/8, 9/8 and 12/8 is the dotted quarter, so it's turned into the
+ * eighths the song's tempo is stored in (`storedTempo`) before it's compared with it.
+ */
+export function fitStart(song: FitSong, heard: TempoGuess | null): FitSettings {
+  return { fromBpm: song.bpm === null ? null : heard ? fromBpmWithin(storedTempo(song, heard.bpm), song) : song.bpm, shift: 0 };
 }
 
 /** How fast the fitted version plays against as recorded: 0.96 for a 96 BPM clip in a 92 BPM song, 1 with no tempo to fit to. */
@@ -40,15 +49,16 @@ export function fitSpeed(s: Pick<FitSettings, 'fromBpm'>, songBpm: number | null
 }
 
 /** `bpm` kept between the slowest and fastest tempos, and to where it fits the song within the speeds allowed. */
-function fromBpmWithin(bpm: number, songBpm: number): number {
+function fromBpmWithin(bpm: number, song: FitSong): number {
+  const songBpm = song.bpm ?? bpm;
   const low = Math.max(SLOWEST_BPM, Math.ceil(songBpm / FIT_SPEED_MAX));
-  const high = Math.min(FASTEST_BPM, Math.floor(songBpm / FIT_SPEED_MIN));
+  const high = Math.min(fastestBpm(song), Math.floor(songBpm / FIT_SPEED_MIN));
   return Math.min(high, Math.max(low, Math.round(bpm)));
 }
 
-/** From tempo moved by `by` BPM, kept to where it can still be fitted to the song. */
-export function nudgeFromBpm(s: FitSettings, by: number, songBpm: number): FitSettings {
-  return { ...s, fromBpm: fromBpmWithin((s.fromBpm ?? songBpm) + by, songBpm) };
+/** From tempo moved by `by` BPM as the tempo is counted (dotted quarters in 6/8), kept to where it can still be fitted to the song. */
+export function nudgeFromBpm(s: FitSettings, by: number, song: FitSong): FitSettings {
+  return { ...s, fromBpm: fromBpmWithin((s.fromBpm ?? song.bpm ?? 0) + by * feltBeats(song), song) };
 }
 
 /** Shift by moved by `by` half steps, as far either way as Speed and key goes. */
@@ -92,19 +102,21 @@ function seconds(s: number): string {
 }
 
 /** "Plays at 96% speed to fit the song's 92 BPM, and 2 half steps higher. 8.0 s becomes 8.3 s." Empty when nothing changes. */
-export function fitSummary(clip: Pick<Clip, 'length'>, s: FitSettings, songBpm: number | null): string {
+export function fitSummary(clip: Pick<Clip, 'length'>, s: FitSettings, song: FitSong): string {
+  const songBpm = song.bpm;
   const speed = fitSpeed(s, songBpm);
   const n = Math.abs(s.shift);
   const pitch = s.shift === 0 ? '' : `${n} half ${n === 1 ? 'step' : 'steps'} ${s.shift > 0 ? 'higher' : 'lower'}`;
   if (speed === 1) return pitch ? `Plays ${pitch}, at the same speed.` : '';
   const length = `${seconds(clip.length)} becomes ${seconds(fitPlan(clip, s, songBpm).length)}.`;
-  return `Plays at ${percent(speed)} speed to fit the song's ${songBpm} BPM${pitch ? `, and ${pitch}` : ''}. ${length}`;
+  return `Plays at ${percent(speed)} speed to fit the song's ${tempoLabel(song)}${pitch ? `, and ${pitch}` : ''}. ${length}`;
 }
 
-/** What was heard of the clip's tempo, for under From tempo. */
-export function heardTempoLine(heard: TempoGuess | { reason: string }): string {
+/** What was heard of the clip's tempo, for under From tempo, counted as the song's tempo is (`tempoLabel`). */
+export function heardTempoLine(heard: TempoGuess | { reason: string }, song: FitSong): string {
   if ('reason' in heard) return heard.reason;
-  return heard.sure === 'sure' ? `Heard ${heard.bpm} BPM in this clip.` : `Heard about ${heard.bpm} BPM in this clip. Change it if that's wrong.`;
+  const label = tempoLabel(song, storedTempo(song, heard.bpm));
+  return heard.sure === 'sure' ? `Heard ${label} in this clip.` : `Heard about ${label} in this clip. Change it if that's wrong.`;
 }
 
 /**
@@ -140,9 +152,9 @@ export function fittedTakeName(source: Pick<Take, 'name'>): string {
 }
 
 /** "Made from Melody idea, 96 BPM to 92 BPM and up 2 half steps." */
-export function fittedTakeNote(source: Pick<Take, 'name'>, s: FitSettings, songBpm: number | null): string {
+export function fittedTakeNote(source: Pick<Take, 'name'>, s: FitSettings, song: FitSong): string {
   const parts: string[] = [];
-  if (fitSpeed(s, songBpm) !== 1) parts.push(`${s.fromBpm} BPM to ${songBpm} BPM`);
+  if (fitSpeed(s, song.bpm) !== 1) parts.push(`${tempoLabel(song, s.fromBpm)} to ${tempoLabel(song)}`);
   if (s.shift !== 0) parts.push(shiftLabel(s.shift).toLowerCase());
   return `Made from ${source.name}, ${parts.join(' and ')}.`;
 }

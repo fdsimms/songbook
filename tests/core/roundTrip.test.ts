@@ -54,7 +54,9 @@ describe('the tempo and sections file', () => {
   });
 
   it('says only the tempo when there are no sections, and only the sections when there is no tempo', () => {
-    expect(tempoFile({ ...base, bpm: 92.5, beatsPerBar: 6, beatUnit: 8 })?.note).toBe('A MIDI file with the tempo (92.5) and time signature (6/8). In Logic, import it first and choose to import its tempo.');
+    expect(tempoFile({ ...base, bpm: 92.5, beatsPerBar: 4, beatUnit: 4 })?.note).toBe('A MIDI file with the tempo (92.5) and time signature (4/4). In Logic, import it first and choose to import its tempo.');
+    // Counted the way the song is felt, as the tempo field counts it: 138 eighths in 6/8 is 46 dotted quarters.
+    expect(tempoFile({ ...base, bpm: 138, beatsPerBar: 6, beatUnit: 8 })?.note).toBe('A MIDI file with the tempo (46 dotted quarters a minute) and time signature (6/8). In Logic, import it first and choose to import its tempo.');
     expect(tempoFile({ ...base, bpm: null, sections: [section('a', 'Verse', 0, 20)] })?.label).toBe('Sections');
   });
 

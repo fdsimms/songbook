@@ -1,7 +1,8 @@
 import { pickupOf, writeMidiFile } from './midiFile';
 import { sectionLabels } from './sectionClip';
 import { addTake, exportFileName, sideBySideTitle, takeToNewTrack } from './song';
-import { signatureLabel } from './timeSignature';
+import { feltName, signatureLabel } from './timeSignature';
+import { tempoText } from './timeline';
 import type { Song, Take } from './types';
 
 /**
@@ -16,9 +17,10 @@ import type { Song, Take } from './types';
  * like one of this song's stems (`stemName`) is told apart (`sentStem`) and not added unless picked.
  */
 
-/** The tempo as the description says it: "92", "92.5". */
-function bpmLabel(bpm: number): string {
-  return String(Math.round(bpm * 10) / 10);
+/** The tempo as the description says it, counted the way the song is felt: "92", "46 dotted quarters a minute" in 6/8. */
+function tempoWords(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>): string {
+  const name = feltName(song);
+  return name ? `${tempoText(song)} ${name}s a minute` : tempoText(song);
 }
 
 export interface TempoFile {
@@ -38,7 +40,7 @@ export function tempoFile(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 
   if (!song.bpm) {
     return { label: 'Sections', note: "A MIDI file with each section as a marker. The song has no tempo yet, so another app's bars won't match the song's beats." };
   }
-  const tempo = `the tempo (${bpmLabel(song.bpm)})`;
+  const tempo = `the tempo (${tempoWords(song)})`;
   const signature = `time signature (${signatureLabel(song)})`;
   const holds = sections ? `${tempo}, ${signature}, and each section as a marker` : `${tempo} and ${signature}`;
   const pickup = pickupOf(song);

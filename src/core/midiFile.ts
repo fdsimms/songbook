@@ -58,6 +58,9 @@ export interface MidiMarker {
 /** The shortest stretch before bar 1 a file gives a pickup bar of its own; less is too little to hear, and is let go. */
 const SHORTEST_PICKUP = 0.01;
 
+/** The text event `writeMidiFile` puts where the song's bar 1 is, after a pickup, so reading the file back finds it. */
+export const BAR_ONE_TEXT = 'Tinpan bar 1';
+
 /**
  * The bar a file written for the song (`writeMidiFile`) starts with, before the song's bar 1 (src/core/grid.ts),
  * which another app lines up at its own start along with the stems: `beats` beats of the song's beat note, played
@@ -116,6 +119,8 @@ export function writeMidiFile(notes: readonly Note[], song: Pick<Song, 'bpm' | '
     events.push({ tick: 0, order: -2, bytes: meter(part > 0 ? part : beats) });
     if (part > 0) events.push({ tick: part * beatTicks, order: -2, bytes: meter(beats) });
     events.push({ tick: pickupTicks, order: -3, bytes: tempo(quarter) });
+    // Where the song's bar 1 is, for reading the file back in (`readMidiFile`'s `barOne`); other apps don't show a text event.
+    events.push({ tick: pickupTicks, order: -1, bytes: [0xff, 0x01, ...varLength(text(BAR_ONE_TEXT).length), ...text(BAR_ONE_TEXT)] });
   } else {
     events.push({ tick: 0, order: -3, bytes: tempo(quarter) });
     events.push({ tick: 0, order: -2, bytes: meter(beats) });
@@ -156,6 +161,13 @@ export interface MidiMeter {
 
 export interface MidiRead {
   notes: MidiNote[];
+  /**
+   * Where the file's bar 1 is, when it doesn't start there: after a pickup this app wrote (marked with
+   * `BAR_ONE_TEXT`), or after one short bar that another app wrote as a pickup (a first bar in a meter of its own,
+   * shorter than the bars after it). In quarter notes and in seconds from the file's start, with how long a quarter
+   * note lasts there. Null when it starts on bar 1.
+   */
+  barOne: { quarter: number; seconds: number; quarterSeconds: number } | null;
   /** Drum notes on channel 10, left out. */
   drums: number;
   /** The time signatures the file declares, in the order they come; empty when it declares none. */
@@ -226,6 +238,8 @@ export function readMidiFile(bytes: Uint8Array): MidiRead {
   const meters: { tick: number; meter: MidiMeter }[] = [];
   const raw: { pitch: number; velocity: number; on: number; off: number }[] = [];
   let drums = 0;
+  // The tick of this app's bar 1 mark, when the file has one.
+  let marked: number | null = null;
 
   // Only track chunks count toward the header's number of tracks: a chunk of another kind is stepped over.
   for (let t = 0; t < trackCount && !r.done; ) {
@@ -257,6 +271,10 @@ export function readMidiFile(bytes: Uint8Array): MidiRead {
         if (type === 0x51 && len === 3) {
           const micros = (r.byte() << 16) | (r.byte() << 8) | r.byte();
           if (micros > 0) tempos.push({ tick, seconds: micros / 1e6 });
+        } else if (type === 0x01 && len === BAR_ONE_TEXT.length) {
+          let said = '';
+          for (let i = 0; i < len; i++) said += String.fromCharCode(r.byte());
+          if (said === BAR_ONE_TEXT) marked = marked === null ? tick : Math.min(marked, tick);
         } else if (type === 0x58 && len >= 2) {
           const beats = r.byte();
           const power = r.byte();
@@ -306,8 +324,30 @@ export function readMidiFile(bytes: Uint8Array): MidiRead {
       return { pitch: n.pitch, velocity: n.velocity, quarter, quarters: quarterEnd - quarter, start, length: secondsAt(n.off) - start };
     })
     .sort((a, b) => a.quarter - b.quarter || a.pitch - b.pitch);
-  const declared = meters.sort((a, b) => a.tick - b.tick).map((m) => m.meter);
-  return { notes, drums, meters: declared.filter((m, i) => i === 0 || m.beats !== declared[i - 1].beats || m.unit !== declared[i - 1].unit) };
+  const sorted = meters.sort((a, b) => a.tick - b.tick);
+  const anchor = marked ?? (ticksPerSecond === null ? pickupBar(sorted, ticksPerQuarter) : null);
+  // The meters from bar 1 on (the one in force there included): a pickup's own short bar isn't the file's meter.
+  const from = anchor === null ? 0 : Math.max(0, sorted.filter((m) => m.tick <= anchor).length - 1);
+  const declared = sorted.slice(from).map((m) => m.meter);
+  return {
+    notes,
+    drums,
+    barOne: anchor === null || anchor <= 0 ? null : { quarter: anchor / ticksPerQuarter, seconds: secondsAt(anchor), quarterSeconds: secondsAt(anchor + ticksPerQuarter) - secondsAt(anchor) },
+    meters: declared.filter((m, i) => i === 0 || m.beats !== declared[i - 1].beats || m.unit !== declared[i - 1].unit),
+  };
+}
+
+/**
+ * The tick another app's pickup ends at: a file whose first bar is in a meter of its own, exactly one bar of it
+ * long and shorter than a bar of the meter that follows (a 2/4 bar, then 4/4), has that bar as a pickup before
+ * its bar 1. Null for any other file.
+ */
+function pickupBar(meters: readonly { tick: number; meter: MidiMeter }[], ticksPerQuarter: number): number | null {
+  if (meters.length < 2 || meters[0].tick !== 0) return null;
+  const [first, next] = meters;
+  const barTicks = (m: MidiMeter) => (m.beats * 4 * ticksPerQuarter) / m.unit;
+  if (next.meter.beats === first.meter.beats && next.meter.unit === first.meter.unit) return null;
+  return Math.abs(next.tick - barTicks(first.meter)) < 1 && barTicks(first.meter) < barTicks(next.meter) ? next.tick : null;
 }
 
 /** A tick's time in seconds, through the file's tempo changes (MIDI's 120 quarter notes a minute before the first). */
@@ -329,24 +369,40 @@ function secondsOfTicks(tempos: { tick: number; seconds: number }[], ticksPerQua
 }
 
 /**
- * A file's notes as a Keys track's: on the song's beats from its bar 1 when it has a tempo, and at the file's own times when
- * it hasn't. Each gets its own id.
+ * A file's notes as a Keys track's, each with its own id: on the song's beats when it has a tempo, and at the
+ * file's own times when it hasn't. The file's bar 1 goes on the song's bar 1 (src/core/grid.ts), its notes after
+ * it at the song's tempo, beat for beat. A pickup before the file's bar 1 (`MidiRead.barOne`) goes before the
+ * song's, as long as it was at the tempo after it, so a file this app wrote comes back exactly where its notes
+ * were. A note that would start before the song does isn't brought in (`notesBeforeStart` counts them).
  */
 export function notesFromMidi(read: MidiRead, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne'>, now: Date): Note[] {
-  const quarter = quarterSeconds(song);
-  // The file's start is its bar 1, which goes on the song's.
-  const one = barOneOf(song);
+  const at = placeMidi(read, song);
   return sortNotes(
-    read.notes.map((n) =>
-      tidyNote({
-        id: newId(now),
-        pitch: n.pitch,
-        start: quarter === null ? n.start : one + n.quarter * quarter,
-        length: quarter === null ? n.length : n.quarters * quarter,
-        velocity: n.velocity,
+    read.notes
+      .filter((n) => at(n.quarter, n.start) >= -1e-6)
+      .map((n) => {
+        const start = Math.max(0, at(n.quarter, n.start));
+        return tidyNote({ id: newId(now), pitch: n.pitch, start, length: at(n.quarter + n.quarters, n.start + n.length) - start, velocity: n.velocity });
       }),
-    ),
   );
+}
+
+/** How many of a file's notes would start before the song does (`notesFromMidi` leaves them out). */
+export function notesBeforeStart(read: MidiRead, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne'>): number {
+  const at = placeMidi(read, song);
+  return read.notes.filter((n) => at(n.quarter, n.start) < -1e-6).length;
+}
+
+/** Where in the song a moment of the file goes, given as quarter notes and seconds from the file's start. */
+function placeMidi(read: MidiRead, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne'>): (quarter: number, seconds: number) => number {
+  const quarter = quarterSeconds(song);
+  if (quarter === null) return (_q, seconds) => seconds;
+  const one = barOneOf(song);
+  const mark = read.barOne;
+  if (!mark) return (q) => one + q * quarter;
+  // A pickup's length is counted in the file's quarter notes just after its bar 1, so one played at its own tempo
+  // (as this app writes it, to last exactly the time before bar 1) comes back as long as it was.
+  return (q, seconds) => (q >= mark.quarter - 1e-9 ? one + (q - mark.quarter) * quarter : one - ((mark.seconds - seconds) / mark.quarterSeconds) * quarter);
 }
 
 /**
@@ -377,10 +433,12 @@ export function bringInMidi(song: Song, trackId: string, read: MidiRead, how: Br
   return editNotes(song, trackId, (ns) => sortNotes(how === 'add' ? [...ns, ...brought] : brought), now);
 }
 
-/** What bringing in a file did, a line each, for under the Notes card's buttons. */
-export function broughtInLines(added: number, drums: number, fileName: string, how: BringInHow): string[] {
+/** What bringing in a file did, a line each (`early`: the notes left out for starting before the song, `notesBeforeStart`), for under the Notes card's buttons. */
+export function broughtInLines(added: number, drums: number, early: number, fileName: string, how: BringInHow): string[] {
   const notes = (n: number) => (n === 1 ? '1 note' : `${n} notes`);
   const lines = [added === 0 ? `${fileName} has no notes to add.` : how === 'replace' ? `Replaced the notes with ${notes(added)} from ${fileName}.` : `Added ${notes(added)} from ${fileName}.`];
   if (drums > 0) lines.push(`${drums === 1 ? "1 drum note wasn't" : `${drums} drum notes weren't`} added (MIDI channel 10).`);
+  // A pickup longer than the time the song has before its bar 1.
+  if (early > 0) lines.push(`${early === 1 ? "1 note wasn't" : `${early} notes weren't`} added because it would start before the song does. Move bar 1 later in Song details to make room.`);
   return lines;
 }

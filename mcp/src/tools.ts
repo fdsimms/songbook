@@ -16,7 +16,7 @@ import { editScrap } from '../../src/core/scraps';
 import { searchSongs } from '../../src/core/search';
 import { editSong, editTake, newSong } from '../../src/core/song';
 import { barOneOf } from '../../src/core/grid';
-import { fastestBpm } from '../../src/core/timeline';
+import { fastestBpm, tempoLabel } from '../../src/core/timeline';
 import { FASTEST_BPM, FASTEST_COMPOUND_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../src/core/types';
 import { MAX_BEATS, MIN_BEATS, UNITS, groupingLabel, groupingOptions, groupsOf, signatureLabel } from '../../src/core/timeSignature';
 import { isCover } from '../../src/core/cover';
@@ -73,6 +73,8 @@ const SCALAR_SONG = (s: Song) => ({
   status: s.status,
   key: s.key,
   bpm: s.bpm,
+  // The tempo as the phone shows it, counted in dotted quarters in 6/8, where `bpm` is stored in eighths.
+  tempo: s.bpm ? tempoLabel(s) : null,
   capo: s.capo ?? 0,
   tuning: tuningName(s.tuning),
   tags: s.tags,

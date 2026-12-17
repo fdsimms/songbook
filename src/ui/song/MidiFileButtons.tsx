@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, View } from 'react-native';
 import { failureText } from '../../core/failure';
-import { bringInMidi, broughtInLines, meterLine, readMidiFile, writeMidiFile, type BringInHow, type MidiRead } from '../../core/midiFile';
+import { bringInMidi, broughtInLines, meterLine, notesBeforeStart, readMidiFile, writeMidiFile, type BringInHow, type MidiRead } from '../../core/midiFile';
 import type { Song, Track } from '../../core/types';
 import { pickMidiFile, shareMidiFile } from '../../state/midiFiles';
 import type { Change } from '../../state/useSong';
@@ -43,10 +43,11 @@ export function MidiFileButtons({ song, track, change, disabled }: { song: Song;
   const put = (read: MidiRead, fileName: string, how: BringInHow) => {
     const now = new Date();
     // On the song's beats as it is now, in case its tempo changed while the picker or the question was open.
-    // Every note the file has becomes one (`notesFromMidi`), so the count is the file's.
+    // Every note the file has becomes one (`notesFromMidi`), except any that would start before the song does.
     change((s) => bringInMidi(s, track.id, read, how, now));
+    const early = notesBeforeStart(read, song);
     const bars = read.notes.length > 0 ? meterLine(read, song, fileName) : null;
-    setTold({ lines: [...broughtInLines(read.notes.length, read.drums, fileName, how), ...(bars ? [bars] : [])], failed: false });
+    setTold({ lines: [...broughtInLines(read.notes.length - early, read.drums, early, fileName, how), ...(bars ? [bars] : [])], failed: false });
   };
 
   const share = async () => {

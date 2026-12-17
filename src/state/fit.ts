@@ -31,7 +31,7 @@ export async function makeFittedVersion(song: Song, clip: Clip, take: Take, sett
     if (progress.cancelled()) return { ok: false, cancelled: true };
     progress.onProgress(0.9);
     const made = await storage.library.importRecording(song.id, temp, plan.length, fittedTakeName(take), new Date());
-    return { ok: true, take: withLevelOf({ ...made, note: fittedTakeNote(take, settings, song.bpm) }, take) };
+    return { ok: true, take: withLevelOf({ ...made, note: fittedTakeNote(take, settings, song) }, take) };
   } catch (e) {
     return failed(e);
   }

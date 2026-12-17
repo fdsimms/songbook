@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { fitRefusal, fitSpeed, fitStart, fitSummary, heardKeyLine, heardTempoLine, nudgeFitShift, nudgeFromBpm, playFitted, type FitSettings } from '../../core/fit';
+import { tempoLabel } from '../../core/timeline';
 import { guessed } from '../../core/detect';
 import { jobTitle, runningOnTake } from '../../core/jobs';
 import { sameStretch } from '../../core/reverse';
@@ -47,14 +48,14 @@ export function FitClip({ song, clip, take, storage, change, disabled }: { song:
 
   async function open() {
     const mine = ++run.current;
-    setState({ kind: 'form', settings: fitStart(song.bpm, null), heard: null, tempoTouched: false });
+    setState({ kind: 'form', settings: fitStart(song, null), heard: null, tempoTouched: false });
     if (unavailable || !storage) return;
     const heard = await listenToTake(song, take, storage, clip.offset, clip.length);
     if (!live.current || run.current !== mine) return;
     setState((s) => {
       if (s.kind !== 'form') return s;
       const tempo = heard.ok && guessed(heard.tempo) ? heard.tempo : null;
-      return { ...s, heard, settings: s.tempoTouched ? s.settings : { ...s.settings, fromBpm: fitStart(song.bpm, tempo).fromBpm } };
+      return { ...s, heard, settings: s.tempoTouched ? s.settings : { ...s.settings, fromBpm: fitStart(song, tempo).fromBpm } };
     });
   }
 
@@ -93,7 +94,7 @@ export function FitClip({ song, clip, take, storage, change, disabled }: { song:
     const { settings, heard } = state;
     const bpm = song.bpm;
     const refusal = unavailable ?? fitRefusal(clip, take, settings, bpm);
-    const summary = fitSummary(clip, settings, bpm);
+    const summary = fitSummary(clip, settings, song);
     const listening = !unavailable && !!storage && heard === null;
     const keyLine = heard?.ok ? heardKeyLine(heard.key, song.key) : null;
     return (
@@ -103,18 +104,18 @@ export function FitClip({ song, clip, take, storage, change, disabled }: { song:
           <NudgeRow
             disabled={disabled}
             label="From tempo"
-            value={`${settings.fromBpm ?? bpm} BPM`}
+            value={tempoLabel(song, settings.fromBpm ?? bpm)}
             buttons={TEMPO_STEPS.map((by) => ({
               title: `${by > 0 ? '+' : '−'}${Math.abs(by)}`,
               label: `${by > 0 ? 'Faster' : 'Slower'} by ${Math.abs(by)} BPM`,
-              onPress: () => edit(nudgeFromBpm(settings, by, bpm), true),
+              onPress: () => edit(nudgeFromBpm(settings, by, song), true),
             }))}
           />
         ) : (
           <Body soft>Set the song's tempo in Song details to fit this clip to it.</Body>
         )}
         {listening ? <Small>Listening to the clip for its tempo and key.</Small> : null}
-        {bpm !== null && heard?.ok ? <Small>{heardTempoLine(heard.tempo)}</Small> : null}
+        {bpm !== null && heard?.ok ? <Small>{heardTempoLine(heard.tempo, song)}</Small> : null}
         {heard && !heard.ok ? <Small>{heard.reason}</Small> : null}
         <NudgeRow
           disabled={disabled}

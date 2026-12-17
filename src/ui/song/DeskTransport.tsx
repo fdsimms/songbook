@@ -6,7 +6,7 @@ import { deskShowsSongReadout } from '../../core/layout';
 import { isCover } from '../../core/cover';
 import { UNTITLED } from '../../core/song';
 import { songColorOf } from '../../core/songColor';
-import { barBeat, formatTenths } from '../../core/timeline';
+import { barBeat, formatTenths, tempoText } from '../../core/timeline';
 import { signatureLabel } from '../../core/timeSignature';
 import type { Section, Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
@@ -293,7 +293,7 @@ export function DeskToolbar({
               {song.bpm ? (
                 <>
                   <View style={{ width: 1, backgroundColor: c.border }} />
-                  <Readout value={String(song.bpm)} caption="BPM" />
+                  <Readout value={tempoText(song)} caption="BPM" />
                   <Readout value={signatureLabel(song)} caption="Time" />
                 </>
               ) : null}

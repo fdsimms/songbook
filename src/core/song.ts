@@ -1,7 +1,7 @@
 import { markEqs } from './eq';
 import { newId } from './id';
 import { barOneOf, parseBarOne } from './grid';
-import { beatUnitOf, defaultGrouping, UNITS } from './timeSignature';
+import { beatUnitOf, defaultGrouping, feltBeats, UNITS } from './timeSignature';
 import { isRandomSongName } from './songNames';
 import { capoOf, firstLyricLine, lyricTextLines } from './chords';
 import { songCountIn } from './countIn';
@@ -25,14 +25,14 @@ import { parseSend, parseSongReverb } from './songReverb';
 import { parseEchoSend, parseSongEcho } from './songEcho';
 import { parseWholeMix } from './wholeMix';
 import { parseMixVersions } from './mixVersions';
-import { MIN_CLIP, scheduleOf, setClipDb, songLength, typedTempo } from './timeline';
+import { fastestBpm, MIN_CLIP, scheduleOf, setClipDb, songLength, typedTempo } from './timeline';
 import { storedTakeDb } from './boost';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { parseLines } from './lines';
 import { parseWords } from './transcript';
 import { isFontId } from './appearance';
 import { SURENESS_LEVELS } from './sureness';
-import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type SurenessLevel, type Take, type TakeMark, type Track } from './types';
+import { SLOWEST_BPM, STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type SurenessLevel, type Take, type TakeMark, type Track } from './types';
 
 /**
  * Pure changes to a song. Each returns a new song (never edits the one given) with `updatedAt` set
@@ -132,9 +132,22 @@ export function editSong(
   if ('bpm' in changes || 'barOne' in changes) next.tracks = withGrid(song, 'bpm' in changes ? (changes.bpm ?? null) : song.bpm, barOneOf(next)).tracks;
   // Changing the beats alone keeps the note the song was counting (a song from before the bottom number was 8 only at 6 beats).
   if ('beatsPerBar' in changes && !('beatUnit' in changes)) next.beatUnit = beatUnitOf(song);
+  // A new time signature keeps the pulse the song is felt in: 6/8 at 150 dotted quarters (450 eighths stored)
+  // becomes 4/4 at 150, and back. A beat that lasts as long as before moves nothing written on it.
+  if (('beatsPerBar' in changes || 'beatUnit' in changes) && !('bpm' in changes)) next.bpm = meterTempo(song, next);
   // A grouping that no longer adds up, or is the signature's own, is an absent field.
   if (next.grouping && (next.grouping.reduce((a, b) => a + b, 0) !== next.beatsPerBar || next.grouping.join() === defaultGrouping(next.beatsPerBar, beatUnitOf(next)).join())) delete next.grouping;
   return touched(next, now);
+}
+
+/**
+ * The stored tempo `to` (a new time signature) has for the pulse `from` is felt in (`feltBeats`): the same felt
+ * beats a minute, counted in the new meter's beat note, kept within what the new meter can have (`fastestBpm`).
+ */
+export function meterTempo(from: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, to: Pick<Song, 'beatsPerBar' | 'beatUnit'>): number | null {
+  if (!from.bpm) return from.bpm;
+  const stored = Math.round((from.bpm / feltBeats(from)) * feltBeats(to));
+  return Math.min(fastestBpm(to), Math.max(SLOWEST_BPM, stored));
 }
 
 /**

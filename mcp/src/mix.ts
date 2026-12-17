@@ -33,7 +33,7 @@ import { songEchoLevelOf, songEchoOf, songEchoUsed } from '../../src/core/songEc
 import { songReverbLevelOf, songReverbOf, songReverbUsed } from '../../src/core/songReverb';
 import { beatUnitOf, signatureLabel } from '../../src/core/timeSignature';
 import { AMOUNT_LABELS, SPEED_LABELS, STRENGTH_LABELS, scaleName } from '../../src/core/tune';
-import { songLength } from '../../src/core/timeline';
+import { songLength, tempoLabel } from '../../src/core/timeline';
 import type { Clip, Eq, Song, Track, TrackEffects } from '../../src/core/types';
 import { dbChangeLabel, trackGain, volumeLabel } from '../../src/core/volume';
 import { widthName } from '../../src/core/width';
@@ -234,7 +234,7 @@ export function describeMix(song: Song, sounds: readonly SavedSound[]) {
   return {
     id: song.id,
     title: song.title,
-    tempo: song.bpm ?? undefined,
+    tempo: song.bpm ? tempoLabel(song) : undefined,
     timeSignature: signatureLabel(song),
     // In the order the Tracks tab lists them: a group with its tracks right under it.
     tracks: layerRows(song.tracks).map((t) => trackOf(song, t, sounds)),
