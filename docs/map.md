@@ -23,6 +23,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - comping from a track's recordings (comp.ts) and suggesting a comp from them (compSuggest.ts)
 - drum beats and their sounds, rolls, and the 808's notes and sound (drums.ts)
 - the step a pad tap lands on while the song plays, and the beat with the hit put in (drumTap.ts)
+- where a sideways swipe on the Drums grid goes: a page, then the next or previous bar (drumPaging.ts)
 - a beat beatboxed into one (beatbox.ts)
 - taking out hiss and hum (clean.ts) and hearing it first (cleanPreview.ts)
 - pitch correction (tune.ts)
@@ -211,6 +212,7 @@ Pure TypeScript, tested.
   - the Lyrics, Takes (with TakeGroups, a track's header on it) and Layers panes (TrackTakes, a track's takes to choose from in its panel)
   - DeskTransport (a roomy window's toolbar and status bar)
   - DeskDivider (the draggable edge of the lyrics sidebar and the inspector in a roomy window)
+  - DrumInspector (whether the inspector holds a Drums track's beats, so the song screen opens it wider)
   - SongDetails (the Song details sheet from More, and the Lyrics tab's row of key, capo, tempo and time) with SongFields and useTempoEntry (the tempo field and Tap tempo, set once typing or tapping is done, counted in dotted quarters in 6/8, 9/8 and 12/8), BarOneRow (Bar 1 starts at) and DottedClickRow (clicking only the dotted quarters of a compound meter)
   - SetTempo (the tempo field and Tap tempo under a message that Bars, Tighten, Drums or Keys notes need a tempo, so it's set where it's needed)
   - SectionTokens (a section heading such as [Verse] drawn as a pill without its brackets while writing, in the Edit tab and Focus writing)
@@ -233,12 +235,13 @@ Pure TypeScript, tested.
   - PerformPad (the XY pad in a track panel that sets two effects at once and writes their lines; in a roomy window it opens in a floating panel)
   - TakeLanes (comping)
   - SuggestComp (Suggest a comp under a track's takes)
-  - DrumBeats (with DrumBars, DrumPads, RollStrip, BassLane and BeatboxPanel)
+  - DrumBeats (with DrumBars, DrumPads, RollStrip, BassLane, SwipePages and BeatboxPanel)
   - CleanUp (Clean up on a track and a cleaned version of a take)
   - PitchCorrection
   - HarmonyForm (Make a harmony on a take)
   - NotesEditor
   - NoteLoop and NotesLane (a track's notes one at a time, looping and hearing one, and their row under it)
+  - NoteBubble (Duplicate and Delete in a bubble over the note picked on the piano roll)
   - TabLane, TabEditor, TabSection and TabPaste (a track's tab as a row under it, the bar-by-bar editor it opens, the Tab section of its panel, and Paste tab)
   - PlayKeys (the keyboard a Keys track is played on and recorded from, in the note editor's Play view and under the Tracks tab)
   - MidiFileButtons (Bring in a MIDI file and Share as a MIDI file in a Keys track's Notes card)
@@ -298,6 +301,7 @@ Pure TypeScript, tested.
 - ScreenHeader.tsx (the back button, big title and a song's colored band)
 - Sidebar.tsx (the sections in a roomy window)
 - SongTile.tsx and LatestSongCard.tsx
+- MatchText.tsx (a song list row's lyric line with the searched words in bold)
 - a waveform whose playhead is dragged or tapped to move it (WaveformScrub.tsx, on the song list's large card)
 - PickSongRow.tsx (a song in an "Add songs" list, the whole row adds it: an album's and a setlist's)
 - NowPlayingBar.tsx (a song playing on from a closed screen, under every screen)
@@ -316,7 +320,7 @@ Pure TypeScript, tested.
 
 ## modules/
 
-- song-audio (AVAudioEngine: playback, recording, monitoring, mixdown, cutting a file, speed and key, the live synth (Synth.swift) and the MIDI keyboards playing it (MidiInput.swift), the de-esser (DeEsser.swift), stereo width and Hear in mono (Width.swift), saturation (Saturation.swift), the bitcrusher (Bitcrusher.swift), the transient shaper (TransientShaper.swift), the auto-wah (AutoWah.swift), chorus, doubler, tremolo and phaser (Modulation.swift), a take's samples handed to TypeScript and written back, a fitted version rendered through the time-pitch (Stretch.swift), an album's files joined from its songs' renders (Join.swift), effect plugins (Audio Units, Plugins.swift), the lock screen's Now Playing and its buttons; speech recognition held to the device, Transcriber.swift)
+- song-audio (AVAudioEngine: playback, recording, monitoring, mixdown, cutting a file, speed and key, the live synth (Synth.swift) and the MIDI keyboards playing it (MidiInput.swift), the drum sounds a tap plays (Hits.swift), the de-esser (DeEsser.swift), stereo width and Hear in mono (Width.swift), saturation (Saturation.swift), the bitcrusher (Bitcrusher.swift), the transient shaper (TransientShaper.swift), the auto-wah (AutoWah.swift), chorus, doubler, tremolo and phaser (Modulation.swift), a take's samples handed to TypeScript and written back, a fitted version rendered through the time-pitch (Stretch.swift), an album's files joined from its songs' renders (Join.swift), effect plugins (Audio Units, Plugins.swift), the lock screen's Now Playing and its buttons; speech recognition held to the device, Transcriber.swift)
 - song-files (iCloud Drive, the share inbox, the "Record an idea" intent and App Shortcut)
 - key-commands (keyboard shortcuts, and the letters played as notes)
 - hover (a trackpad or mouse pointer over a control, for `useHover` in src/ui)

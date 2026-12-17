@@ -1,44 +1,103 @@
+import { useEffect } from 'react';
+import { useIsFocused } from 'expo-router';
+import { AppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
-import { drumVoices } from '../core/drums';
+import { bassVoice, DRUM_SOUNDS, drumVoices } from '../core/drums';
 import { writeAudio } from './samples';
 import { OUTPUT_RATE } from '../core/synth';
 import type { DrumSound } from '../core/types';
-import { engineLoaded } from './engineLoad';
-import { ownsEngine, takeEngine } from './engineOwner';
 import { NO_ENGINE } from './useTransport';
-import { NO_SONG_REVERB } from '../core/songReverb';
-import { NO_WHOLE_MIX } from '../core/wholeMix';
 
 /**
- * Plays one hit of a drum sound on its own, so the sounds can be heard before they are put in a beat
- * (`drumVoices`, src/core/drums.ts, the same samples the Drums track is made of). Written to a temporary
- * file by the engine and played like a scrap, as src/state/earAudio.ts does; each sound's file is kept
- * for the session. Only the latest call plays. src/state/drumAudio.web.ts is the web preview's.
+ * Plays one hit of a drum sound, or one 808 note, on its own, so the sounds can be heard before they are
+ * put in a beat (`drumVoices` and `bassVoice`, src/core/drums.ts, the same samples the Drums track is made
+ * of). While a Drums editor is on screen (`useDrumHits`) the engine holds every drum sound and keeps
+ * running (Hits.swift), so a tap plays at once and over whatever plays, without loading anything; an 808
+ * note is held from the first time it's heard. Each sound's file is written once a session.
+ * src/state/drumAudio.web.ts is the web preview's.
  */
 
-const made = new Map<DrumSound, { path: string; duration: number }>();
-let latest = 0;
-/** The drum sound tester, as src/state/engineOwner.ts knows it. */
-const TESTER = {};
+let paths: string[] | null = null;
+/** Each 808 note's file, by key and note. */
+const bassFiles = new Map<string, string>();
+/** The Drums editors on screen now. */
+let users = 0;
+/** Whether the engine holds the sounds now. */
+let held = false;
 
-/** Plays `sound` at full strength, stopping what plays now. Resolves once it has started, or at once when a later call took its place. */
-export async function playDrum(sound: DrumSound): Promise<void> {
+/** Every sound's file, in `DRUM_SOUNDS` order, written the first time. */
+async function files(): Promise<string[]> {
+  if (paths) return paths;
+  const voices = drumVoices(OUTPUT_RATE);
+  const made: string[] = [];
+  for (const sound of DRUM_SOUNDS) made.push(await writeAudio(voices[sound], OUTPUT_RATE));
+  paths = made;
+  return made;
+}
+
+/** Holds the sounds while an editor is on screen and lets them go when none is, as the count is when it runs. */
+async function apply(): Promise<void> {
+  const engine = SongAudio;
+  if (!engine) return;
+  held = false;
+  if (users > 0) {
+    await engine.armHits(await files());
+    held = true;
+  } else await engine.disarmHits();
+}
+
+let queue: Promise<void> = Promise.resolve();
+
+/** `apply`, one at a time: an arm still writing files can't finish after the disarm that followed it. */
+function follow(): Promise<void> {
+  queue = queue.then(apply, apply);
+  return queue;
+}
+
+/** Keeps the drum sounds ready while this screen is in view, and again when the app comes back to the front (a call may have stopped the engine). */
+export function useDrumHits(): void {
+  const shown = useIsFocused();
+  useEffect(() => {
+    if (!shown || !SongAudio) return;
+    users++;
+    void follow().catch(() => undefined);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void follow().catch(() => undefined);
+    });
+    return () => {
+      sub.remove();
+      users--;
+      void follow().catch(() => undefined);
+    };
+  }, [shown]);
+}
+
+/** Plays `sound` at full strength. Resolves once it has started. */
+export function playDrum(sound: DrumSound): Promise<void> {
+  return play(async () => (await files())[DRUM_SOUNDS.indexOf(sound)]);
+}
+
+/** Plays the 808 at `note` half steps from `key`, as `playDrum` does. */
+export function playBass(key: string, note: number): Promise<void> {
+  return play(async () => {
+    const id = `${key} ${note}`;
+    let path = bassFiles.get(id);
+    if (!path) {
+      path = await writeAudio(bassVoice(key, note, OUTPUT_RATE), OUTPUT_RATE);
+      bassFiles.set(id, path);
+    }
+    return path;
+  });
+}
+
+/** Plays the file `path` gives, through the held drum sounds. */
+async function play(path: () => Promise<string>): Promise<void> {
   const engine = SongAudio;
   if (!engine) throw new Error(NO_ENGINE);
-  const mine = ++latest;
-  let file = made.get(sound);
-  if (!file) {
-    const samples = drumVoices(OUTPUT_RATE)[sound];
-    file = { path: await writeAudio(samples, OUTPUT_RATE), duration: samples.length / OUTPUT_RATE };
-    made.set(sound, file);
-  }
-  if (mine !== latest) return;
-  takeEngine(TESTER);
-  if (engine.isRunning()) await engine.stop();
-  engineLoaded(null);
-  await engine.load([{ trackId: 'drum-hit', path: file.path, start: 0, offset: 0, length: file.duration }], [{ trackId: 'drum-hit', gain: 1, pan: 0 }], NO_SONG_REVERB, NO_WHOLE_MIX);
-  await engine.setSpeed(1, 0);
-  if (mine !== latest) return;
-  await engine.play(0, [], [{ clip: 0, at: 0, offset: 0, length: file.duration }]);
-  if (mine === latest && !engine.isRunning()) throw new Error("The audio engine didn't start.");
+  if (users === 0) return;
+  // A tap as the editor opens waits for the sounds to be held; one after an arm that failed (a file
+  // that couldn't be written) tries again, and says why if it fails again.
+  await queue.catch(() => undefined);
+  if (!held) await follow();
+  await engine.hit(await path());
 }

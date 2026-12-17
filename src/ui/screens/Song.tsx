@@ -39,6 +39,7 @@ import { BandTabs, ColorBand, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { SongLyricsFont } from '../AppFont';
 import { space, SongColorContext, useColors, useSongLayout, useTracksChrome } from '../theme';
 import { PanelLayer, PanelsProvider } from '../FloatingPanel';
+import { DrumInspectorProvider, useDrumInspectorState } from '../song/DrumInspector';
 import { SongUndoContext } from '../song/SongUndo';
 import { UndoToast } from '../song/UndoToast';
 import { openSpotlight } from '../Spotlight';
@@ -86,6 +87,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   useTune(song, change, storage, transport.mode === 'recording');
   usePluginFiles(song, storage);
   const [tab, setTabNow] = useState<Tab>(startTab ?? 'lyrics');
+  const drumInspector = useDrumInspectorState();
   const [merged, setMerged] = useState(mergedFrom ?? null);
   // Scrolling a pane down folds the band's title into its button row; a pane just opened starts at its top.
   const bandFold = useBandFold();
@@ -330,10 +332,11 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
   if (split) {
     const side: 'takes' | 'layers' = tab === 'layers' ? 'layers' : 'takes';
     const loop = side === 'layers' ? loopSection : null;
-    const widths = deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths);
+    const widths = deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths, drumInspector.drums);
     return (
       <SongColorContext.Provider value={songColorOf(song)}>
       <SongDetailsContext.Provider value={openDetails}>
+      <DrumInspectorProvider value={drumInspector}>
       <PanelsProvider>
       <SongLyricsFont font={song.lyricsFont}>
         <View style={{ flex: 1 }} {...tapUndo}>
@@ -385,6 +388,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
         </View>
       </SongLyricsFont>
       </PanelsProvider>
+      </DrumInspectorProvider>
       </SongDetailsContext.Provider>
       </SongColorContext.Provider>
     );

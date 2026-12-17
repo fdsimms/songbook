@@ -6,6 +6,7 @@ import {
   bassNoteName,
   bassOf,
   bassRow,
+  bassVoice,
   bassValue,
   drumBass,
   hitValue,
@@ -671,6 +672,18 @@ describe('the 808', () => {
     // The new note's attack comes back; the slid one has decayed on from the first.
     expect(energy(plain, 0.55, 0.65)).toBeGreaterThan(energy(slid, 0.55, 0.65));
     expect(energy(slid, 0.55, 0.65)).toBeGreaterThan(0);
+  });
+  it('plays one note on its own as the beat would, higher notes at a higher pitch', () => {
+    const rate = 8000;
+    const crossings = (v: Float32Array) => {
+      let n = 0;
+      for (let i = rate * 0.2; i < rate * 0.6; i++) if (v[i - 1] < 0 && v[i] >= 0) n++;
+      return n;
+    };
+    const low = bassVoice('G', 0, rate);
+    const high = bassVoice('G', 7, rate);
+    expect(low.some((x) => Math.abs(x) > 0.1)).toBe(true);
+    expect(crossings(high)).toBeGreaterThan(crossings(low));
   });
   it('is cut off at the end of the file without a click', () => {
     const out = new Float32Array(4000);

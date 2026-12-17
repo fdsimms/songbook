@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carriesOn, nowPlayingInfo, nowPlayingStatus, placeOf, playbackOver, restartAt, seekTarget, SKIP_SECONDS, type Playing } from '../../src/core/nowPlaying';
+import { carriesOn, isSongsPlayback, latestTakeFile, nowPlayingInfo, nowPlayingStatus, placeOf, playbackOver, restartAt, seekTarget, SKIP_SECONDS, type Playing } from '../../src/core/nowPlaying';
 import { loopLength, loopPasses } from '../../src/core/loop';
 import type { Section } from '../../src/core/types';
 
@@ -99,5 +99,27 @@ describe('restartAt', () => {
     expect(restartAt(song)).toBe(0);
     expect(restartAt(take)).toBe(0);
     expect(restartAt(looping)).toBe(10);
+  });
+});
+
+describe('isSongsPlayback', () => {
+  it('takes back what the song screen and the song list started for the song', () => {
+    expect(isSongsPlayback('a', 'song:a')).toBe(true);
+    expect(isSongsPlayback('a', 'mix:a')).toBe(true);
+    expect(isSongsPlayback('a', 'latest:a:audio/t.m4a')).toBe(true);
+  });
+
+  it('leaves another song and a scrap alone', () => {
+    expect(isSongsPlayback('a', 'mix:b')).toBe(false);
+    expect(isSongsPlayback('a', 'latest:ab:audio/t.m4a')).toBe(false);
+    expect(isSongsPlayback('a', 'scrap:a')).toBe(false);
+  });
+});
+
+describe('latestTakeFile', () => {
+  it('names the file of the latest take, and nothing else', () => {
+    expect(latestTakeFile('a', 'latest:a:audio/t.m4a')).toBe('audio/t.m4a');
+    expect(latestTakeFile('a', 'mix:a')).toBeNull();
+    expect(latestTakeFile('a', 'latest:b:audio/t.m4a')).toBeNull();
   });
 });

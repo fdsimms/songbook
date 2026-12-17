@@ -17,7 +17,6 @@ import {
   lengthLabel,
   nextLength,
   noteAtTap,
-  previewSound,
   ROLL_SNAPS,
   shiftOctave,
   startBottom,
@@ -32,7 +31,9 @@ import { songLength } from '../../core/timeline';
 import { noteName } from '../../core/tune';
 import { beatUnitOf } from '../../core/timeSignature';
 import type { Note, Song } from '../../core/types';
-import { playSound } from '../../state/earAudio';
+import { TAPPED_NOTE_MS } from '../../core/playKeys';
+import { keyDown, keyUp, keysHeard } from '../../state/keysSound';
+import { usePlayKeys } from '../../state/usePlayKeys';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { clampTyped } from '../../core/typedValue';
@@ -56,8 +57,9 @@ import type { Transport } from '../../state/useTransport';
  * a sixteenth note on or off in the rows of the song's scale, and a piano roll for a roomy window, where a
  * note is a bar to add, move and stretch. Either opens by default for the window and the small switch at the
  * top changes it. Every edit is `editNotes` through the song's `change`, so it is an undo step and
- * src/state/useNoteSound.ts makes the track's sound again from the new notes. A tapped note is heard on the
- * track's voice at once (`previewSound`), without waiting for that. A third view, Play, is a keyboard to play
+ * src/state/useNoteSound.ts makes the track's sound again from the new notes. A tapped note is heard at once
+ * on the live synth the Play view plays (src/state/usePlayKeys.ts), on the track's voice and through its
+ * effects, without waiting for that. A third view, Play, is a keyboard to play
  * the track's sound on live (PlayKeys.tsx), the song playing or not.
  */
 
@@ -85,7 +87,7 @@ export function NoteEntry({
   change: Change;
   /** The playhead, in seconds. */
   position: number;
-  /** Whether the song is playing, so Play becomes Stop and a tapped note isn't heard over it. */
+  /** Whether the song is playing or recording, so Play becomes Stop. */
   running: boolean;
   playback: PluginPlayback;
   /** The song's playback for the Play view's keys to record along with. */
@@ -125,7 +127,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   const [bottom, setBottom] = useState(() => startBottom(notes));
   const [lengthSteps, setLengthSteps] = useState(1);
   const [snap, setSnap] = useState<number>(DEFAULT_SNAP);
-  const [mode, setMode] = useState<'draw' | 'select'>('draw');
+  const [mode, setMode] = useState<'draw' | 'select' | 'erase'>('draw');
   const [selected, setSelected] = useState<string | null>(null);
   const [bar, setBar] = useState(0);
   const scrolled = useRef(0);
@@ -142,9 +144,34 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   }, [selected, pick]);
 
   const edit = (fn: (notes: Note[]) => Note[]) => change((s) => editNotes(s, trackId, fn, new Date()));
+  // The synth stays open while the editor is, so a tapped note sounds as the finger lands.
+  usePlayKeys(song, storage, trackId, voice);
+  // Each note sounding now, with the timer that lets it go.
+  const held = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  useEffect(
+    () => () => {
+      for (const [pitch, timer] of held.current) {
+        clearTimeout(timer);
+        keyUp(pitch);
+      }
+      held.current.clear();
+    },
+    [],
+  );
   const hear = (pitch: number, velocity = 90) => {
-    // The song's own sound would be stopped by it: a note is heard only while nothing plays.
-    if (!running) playSound(previewSound(pitch, velocity, voice)).catch(() => undefined);
+    // Heard over the song too, but not into a recording, where the microphone would take it in from the speaker.
+    if (transport.mode === 'recording' || !keysHeard()) return;
+    // The same note again starts over, and is let go a full length after this tap rather than the last.
+    const was = held.current.get(pitch);
+    if (was) clearTimeout(was);
+    keyDown(pitch, velocity);
+    held.current.set(
+      pitch,
+      setTimeout(() => {
+        held.current.delete(pitch);
+        keyUp(pitch);
+      }, TAPPED_NOTE_MS),
+    );
   };
 
   const onCell = (pitch: number, step: number) => {
@@ -159,6 +186,17 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
     edit((ns) => addAtTap(ns, gridSong, g, snap, x, y, new Date(), id).notes);
     setSelected(id);
     hear(placed.pitch);
+  };
+  const duplicatePick = () => {
+    if (!pick) return;
+    const copy = duplicateNotes(notes, [pick.id], pick.length, new Date());
+    edit(() => copy.notes);
+    setSelected(copy.added[0]?.id ?? pick.id);
+  };
+  const deletePick = () => {
+    if (!pick) return;
+    edit((ns) => deleteNotes(ns, [pick.id]));
+    setSelected(null);
   };
   const play = () => {
     if (running) return playback.stop();
@@ -220,8 +258,16 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
             ) : (
               <>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
-                  <View style={{ width: 150 }}>
-                    <Segmented options={[{ value: 'draw', label: 'Draw' }, { value: 'select', label: 'Select' }]} value={mode} onChange={setMode} />
+                  <View style={{ width: 230 }}>
+                    <Segmented
+                      options={[{ value: 'draw', label: 'Draw' }, { value: 'select', label: 'Select' }, { value: 'erase', label: 'Erase' }]}
+                      value={mode}
+                      onChange={(m) => {
+                        setMode(m);
+                        // Nothing is picked in Erase, so no bubble is left over a note.
+                        if (m === 'erase') setSelected(null);
+                      }}
+                    />
                   </View>
                   <Button title="Move notes onto the grid" small disabled={snap === 0 || notes.length === 0} onPress={() => edit((ns) => quantizeNotes(ns, { bpm: gridSong.bpm ?? DEFAULT_ENTRY_BPM, unit: beatUnitOf(gridSong), grid: snap, swing: 0, strength: 1, origin: barOneOf(gridSong) }))} />
                 </View>
@@ -244,6 +290,9 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
                     if (n) hear(n.pitch, n.velocity);
                   }}
                   onTap={onTap}
+                  onErase={(id) => edit((ns) => deleteNotes(ns, [id]))}
+                  onDuplicate={duplicatePick}
+                  onDelete={deletePick}
                   onDragEnd={(apply, pitch) => {
                     edit((ns) => apply(ns));
                     hear(pitch);
@@ -267,17 +316,10 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
                 <Body soft style={{ fontSize: size.small }}>{`New notes are ${lengthLabel(lengthSteps)} long.`}</Body>
               </View>
             ) : pick ? (
-              <PickedNote key={pick.id} name={name(pick.pitch)} velocity={pick.velocity} onVelocity={(v) => edit((ns) => setVelocity(ns, [pick.id], v))} onOctave={(by) => edit((ns) => transposeNotes(ns, by * 12, [pick.id]))} onCopy={() => {
-                const copy = duplicateNotes(notes, [pick.id], pick.length, new Date());
-                edit(() => copy.notes);
-                setSelected(copy.added[0]?.id ?? pick.id);
-              }} onDelete={() => {
-                edit((ns) => deleteNotes(ns, [pick.id]));
-                setSelected(null);
-              }} />
+              <PickedNote key={pick.id} name={name(pick.pitch)} velocity={pick.velocity} onVelocity={(v) => edit((ns) => setVelocity(ns, [pick.id], v))} onOctave={(by) => edit((ns) => transposeNotes(ns, by * 12, [pick.id]))} />
             ) : (
               <Body soft style={{ fontSize: size.small }}>
-                {mode === 'draw' ? 'Tap an empty square to add a note. Drag a note to move it, or drag its right end to change its length.' : 'Tap a note to pick it. Drag it to move it, or drag its right end to change its length.'}
+                {mode === 'draw' ? 'Tap an empty square to add a note. Drag a note to move it, or drag its right end to change its length.' : mode === 'erase' ? 'Tap a note to delete it. Switch to Draw to add notes.' : 'Tap a note to pick it. Drag it to move it, or drag its right end to change its length.'}
               </Body>
             )}
           </>
@@ -294,8 +336,8 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   );
 }
 
-/** What a picked note on the roll has: its loudness, and the things to do to it. */
-function PickedNote({ name, velocity, onVelocity, onOctave, onCopy, onDelete }: { name: string; velocity: number; onVelocity: (v: number) => void; onOctave: (by: 1 | -1) => void; onCopy: () => void; onDelete: () => void }) {
+/** What a picked note on the roll has: its loudness and octave. Duplicate and Delete are in the bubble over it (NoteBubble). */
+function PickedNote({ name, velocity, onVelocity, onOctave }: { name: string; velocity: number; onVelocity: (v: number) => void; onOctave: (by: 1 | -1) => void }) {
   const [level, setLevel] = useState(velocity);
   return (
     <Card style={{ padding: space.lg, gap: space.md }}>
@@ -319,8 +361,6 @@ function PickedNote({ name, velocity, onVelocity, onOctave, onCopy, onDelete }: 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         <Button title="Octave up" small onPress={() => onOctave(1)} />
         <Button title="Octave down" small onPress={() => onOctave(-1)} />
-        <Button title="Duplicate" small onPress={onCopy} accessibilityLabel="Duplicate this note right after itself" />
-        <Button title="Delete" small kind="danger" onPress={onDelete} />
       </View>
     </Card>
   );
