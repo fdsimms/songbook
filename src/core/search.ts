@@ -17,6 +17,38 @@ export function plain(text: string): string {
   return text.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
 }
 
+/** A piece of a line, and whether it is a word of the search. */
+export interface MatchPart {
+  text: string;
+  match: boolean;
+}
+
+/**
+ * A line cut where the search's words are, for bolding them. Matches the way `searchSongs` does (case and
+ * curly quotes don't matter) but on the line as written, so the pieces join back into exactly `text`.
+ */
+export function matchParts(text: string, query: string): MatchPart[] {
+  const words = plain(query).split(' ').filter(Boolean);
+  if (words.length === 0) return [{ text, match: false }];
+  const escaped = words.map((w) =>
+    w
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/'/g, "['‘’]")
+      .replace(/"/g, '["“”]'),
+  );
+  // Longest first, so "light" is bolded whole when the search is "light li".
+  escaped.sort((a, b) => b.length - a.length);
+  const parts: MatchPart[] = [];
+  let last = 0;
+  for (const m of text.matchAll(new RegExp(escaped.join('|'), 'gi'))) {
+    if (m.index > last) parts.push({ text: text.slice(last, m.index), match: false });
+    parts.push({ text: m[0], match: true });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last), match: false });
+  return parts.length ? parts : [{ text, match: false }];
+}
+
 export function searchSongs(songs: readonly SongSummary[], query: string): SongMatch[] {
   const q = plain(query);
   if (!q) return songs.map((song) => ({ song, line: null }));

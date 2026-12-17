@@ -29,3 +29,6 @@ async function playSamples(samples: Float32Array): Promise<void> {
   source.start();
   playing = source;
 }
+
+/** Nothing to keep ready here: Web Audio plays a hit at once. */
+export function useDrumHits(): void {}

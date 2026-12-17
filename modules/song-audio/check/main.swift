@@ -6,6 +6,7 @@ import CoreMIDI
 // engine runs, passes no sound; then renders fitted versions through Apple's time-pitch (Stretch.swift)
 // and checks them; then joins renders into one file as an album is put together (Join.swift); then plays the live synth (Synth.swift) a note in each voice and fails when it's
 // silent while held or still sounding once let go (at the end), and that the sustain pedal holds a note;
+// then plays drum hits (Hits.swift) and fails when one is late, cut off by the next or doesn't end;
 // then reads MIDI (MidiInput.swift) from a source made here, as a keyboard plugged in would send it;
 // then writes a take as the app does (TakeFile) and fails when it loses what's quieter than 16 bits holds.
 // Nothing else runs the Swift, so this is the one check that the units play at all.
@@ -588,6 +589,59 @@ do {
 // A take the app makes (TakeFile: a tuned, cleaned or louder version, a fitted one) is written at 24 bits,
 // as a recording is: a level well under 16-bit's smallest step (1/32768) comes back, where a 16-bit file
 // would have rounded it to silence.
+
+// The drum sounds a tap plays (Hits.swift): held by `LiveHits` and wired in as the app does, played offline.
+// A hit must sound at once, a second hit must ring on under the first rather than cut it off, both must
+// end, and a hit before the engine runs must do nothing rather than raise an exception.
+do {
+  let label = "drum hits"
+  let engine = AVAudioEngine()
+  let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
+  do {
+    try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+    // Two 0.3 s bursts falling away, as a drum's samples do, written mono as the app writes them; at two
+    // pitches, so one heard over the other can't cancel it. The second isn't armed: `hit` reads it, as an 808 note is.
+    let mono = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
+    func burst(_ step: Float) throws -> String {
+      let made = try TakeFile.create(prefix: "check-hit", rate: 48000, channels: 1)
+      let sound = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: 14400)!
+      sound.frameLength = 14400
+      for n in 0..<14400 { sound.floatChannelData![0][n] = sin(Float(n) * step) * 0.8 * (1 - Float(n) / 14400) }
+      try made.file.write(from: sound)
+      return made.path
+    }
+    let low = try burst(0.06)
+    let high = try burst(0.11)
+    defer {
+      try? FileManager.default.removeItem(atPath: low)
+      try? FileManager.default.removeItem(atPath: high)
+    }
+    let hits = LiveHits()
+    try hits.hit(low, engine: engine)
+    try hits.arm(paths: [low], engine: engine)
+    try hits.hit(low, engine: engine)
+    try engine.start()
+    let before = try renderFor(engine, 0.05, rate: 48000)
+    try hits.hit(low, engine: engine)
+    let first = try renderFor(engine, 0.01, rate: 48000)
+    _ = try renderFor(engine, 0.1, rate: 48000)
+    try hits.hit(high, engine: engine)
+    let both = try renderFor(engine, 0.05, rate: 48000)
+    let after = try renderFor(engine, 0.5, rate: 48000)
+    let quietBefore = before.last.isFinite && before.last < 0.0005
+    let heard = first.mean.isFinite && first.mean > 0.05
+    let ringsOn = both.mean.isFinite && both.mean > first.mean
+    let quiet = after.last.isFinite && after.last < 0.0005
+    let ok = quietBefore && heard && ringsOn && quiet
+    print("\(ok ? "ok  " : "FAIL") \(label): before \(String(format: "%.5f", before.last)), first 10 ms \(String(format: "%.4f", first.mean)), with a second over it \(String(format: "%.4f", both.mean)), after \(String(format: "%.5f", after.last))")
+    if !ok { failed = true }
+    engine.stop()
+    hits.disarm(engine: engine)
+  } catch {
+    print("FAIL \(label): \(error)")
+    failed = true
+  }
+}
 
 /// A recording of a tenth of a second at 48 kHz, every sample `level` with its sign turning each sample.
 func quietFile(level: Float) throws -> String {
