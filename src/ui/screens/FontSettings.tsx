@@ -8,7 +8,7 @@ import { useAppFont } from '../AppFont';
 import { Group, Icon, Row, Segmented, Switch, tap } from '../kit';
 import { HelpGroup } from '../TermHelp';
 import { ScreenHeader } from '../ScreenHeader';
-import { size, space, useColors, useContentMax, weight } from '../theme';
+import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 
 /**
  * Settings, Font and text size: how large the text is, the app's font (or a different one of several
@@ -119,7 +119,7 @@ function FontRow({ font, kind, on, onPress }: { font: FontOption; kind: 'radio' 
             <Text style={{ color: c.inkSoft, fontSize: size.small }}>{font.hint}</Text>
           </View>
           {kind === 'checkbox' ? (
-            <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: on ? c.ink : c.inkFaint, backgroundColor: on ? c.ink : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 22, height: 22, borderRadius: radius.xs, borderWidth: 2, borderColor: on ? c.ink : c.inkFaint, backgroundColor: on ? c.ink : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
               {on ? <Icon name="checkmark" color={c.bg} size={13} fallback="✓" /> : null}
             </View>
           ) : on ? (

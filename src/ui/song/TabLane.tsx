@@ -7,7 +7,7 @@ import type { Song, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { pressPosition } from '../kit';
-import { size, space, useColors, weight } from '../theme';
+import { radius, size, space, useColors, weight } from '../theme';
 import { TabEditor } from './TabEditor';
 
 /**
@@ -35,7 +35,7 @@ export function TabLaneHeader({ song, color }: { song: Song; color: string }) {
       <View style={{ width: 4, backgroundColor: color }} />
       <View style={{ paddingLeft: space.sm, paddingTop: TOP - 6 }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         {Array.from({ length: STRINGS }, (_, row) => (
-          <Text key={row} style={{ height: GAP, lineHeight: GAP, width: 14, color: c.inkSoft, fontSize: 10, fontWeight: weight.semibold }}>
+          <Text key={row} style={{ height: GAP, lineHeight: GAP, width: 14, color: c.inkSoft, fontSize: size.micro, fontWeight: weight.semibold }}>
             {letters[stringAtRow(row)]}
           </Text>
         ))}
@@ -77,7 +77,7 @@ export function TabLaneRow({ song, track, color, pps, width, storage, change }: 
         const y = lineY(stringAtRow(n.string));
         const left = n.start * pps;
         return dense ? (
-          <View key={n.id} pointerEvents="none" style={{ position: 'absolute', left: left - 1.5, top: y - 1.5, width: 3, height: 3, borderRadius: 1.5, backgroundColor: color }} />
+          <View key={n.id} pointerEvents="none" style={{ position: 'absolute', left: left - 1.5, top: y - 1.5, width: 3, height: 3, borderRadius: radius.pill, backgroundColor: color }} />
         ) : (
           <View
             key={n.id}
@@ -86,7 +86,7 @@ export function TabLaneRow({ song, track, color, pps, width, storage, change }: 
             accessibilityLabel={noteLabel(tuning, n)}
             style={{ position: 'absolute', left: left - noteW / 2, top: y - GAP / 2, width: noteW, height: GAP, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface }}
           >
-            <Text numberOfLines={1} style={{ color: c.ink, fontSize: 10, lineHeight: GAP, fontWeight: weight.bold }}>
+            <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.micro, lineHeight: GAP, fontWeight: weight.bold }}>
               {noteText(n)}
             </Text>
           </View>

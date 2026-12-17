@@ -57,7 +57,7 @@ function TermHelpButton({ name, open, onPress }: { name: string; open: boolean; 
 function TermHelpNote({ text }: { text: string }) {
   const c = useColors();
   return (
-    <View style={{ backgroundColor: c.fill, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.sm + 2 }}>
+    <View style={{ backgroundColor: c.fill, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.smd }}>
       <Text style={{ color: c.ink, fontSize: size.small, lineHeight: size.small * 1.45 }}>{text}</Text>
     </View>
   );

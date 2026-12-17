@@ -6,7 +6,7 @@ import { echoSendOf } from '../../core/songEcho';
 import { sendOf } from '../../core/songReverb';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { radius, tabular, trackColors, useColors, weight } from '../theme';
+import { radius, size, tabular, trackColors, useColors, weight } from '../theme';
 import { SendBar } from './SendBar';
 
 /**
@@ -50,16 +50,16 @@ export function SentFrom({ strip, song, change, height, veil }: { strip: ReturnS
               }}
               style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
             >
-              <Text style={{ color: c.accent, fontSize: 11, lineHeight: 13, fontWeight: weight.semibold }}>Remove</Text>
+              <Text style={{ color: c.accent, fontSize: size.micro, lineHeight: 13, fontWeight: weight.semibold }}>Remove</Text>
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={`Done with ${track.name}'s send`} hitSlop={6} onPress={() => setEditing(null)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-              <Text style={{ color: c.inkSoft, fontSize: 11, lineHeight: 13 }}>Done</Text>
+              <Text style={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 13 }}>Done</Text>
             </Pressable>
           </View>
         </View>
       ) : (
         <>
-          <Text style={{ color: c.inkFaint, fontSize: 10, lineHeight: 12 }}>{strip.from.length > 0 ? 'Sent from' : 'No tracks sent to it'}</Text>
+          <Text style={{ color: c.inkFaint, fontSize: size.micro, lineHeight: 12 }}>{strip.from.length > 0 ? 'Sent from' : 'No tracks sent to it'}</Text>
           {shown.map((f) => {
             const line = f.amount === 'Follows the line';
             return (
@@ -72,19 +72,19 @@ export function SentFrom({ strip, song, change, height, veil }: { strip: ReturnS
                 onPress={() => setEditing(f.id)}
                 style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'space-between', gap: 2, opacity: pressed ? 0.6 : 1 })}
               >
-                <Text numberOfLines={1} style={{ flexShrink: 1, color: c.inkSoft, fontSize: 10, lineHeight: 12 }}>
+                <Text numberOfLines={1} style={{ flexShrink: 1, color: c.inkSoft, fontSize: size.micro, lineHeight: 12 }}>
                   {f.name}
                 </Text>
-                <Text style={{ color: c.inkSoft, fontSize: 10, lineHeight: 12, ...tabular }}>{line ? 'Line' : f.amount}</Text>
+                <Text style={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 12, ...tabular }}>{line ? 'Line' : f.amount}</Text>
               </Pressable>
             );
           })}
-          {strip.from.length > shown.length ? <Text style={{ color: c.inkFaint, fontSize: 10, lineHeight: 12 }}>and {strip.from.length - shown.length} more</Text> : null}
+          {strip.from.length > shown.length ? <Text style={{ color: c.inkFaint, fontSize: size.micro, lineHeight: 12 }}>and {strip.from.length - shown.length} more</Text> : null}
         </>
       )}
       {veil ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: -2, right: -2, bottom: 0, paddingVertical: 6, paddingHorizontal: 4, borderRadius: radius.sm, backgroundColor: c.accent }}>
-          <Text style={{ color: c.onAccent, fontSize: 11, lineHeight: 13, fontWeight: weight.semibold, textAlign: 'center' }}>{veil}</Text>
+          <Text style={{ color: c.onAccent, fontSize: size.micro, lineHeight: 13, fontWeight: weight.semibold, textAlign: 'center' }}>{veil}</Text>
         </View>
       ) : null}
     </View>

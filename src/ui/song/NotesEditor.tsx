@@ -416,7 +416,7 @@ function NoteRoll({
     <View style={{ flexDirection: 'row', borderWidth: 1, borderColor: c.border, borderRadius: radius.sm, overflow: 'hidden' }}>
       <View style={{ width: KEYS_W, backgroundColor: c.surface, borderRightWidth: 1, borderRightColor: c.border }}>
         {rows.map((m) => (
-          <View key={m} style={{ height: rowH, justifyContent: 'center', alignItems: 'flex-end', paddingRight: space.xs + 2 }}>
+          <View key={m} style={{ height: rowH, justifyContent: 'center', alignItems: 'flex-end', paddingRight: space.xsm }}>
             {inKey(m) ? <Text style={{ color: m % 12 === pitchClasses[0] ? c.ink : c.inkFaint, fontSize: size.tiny, fontWeight: m % 12 === pitchClasses[0] ? weight.semibold : weight.regular }}>{name(m)}</Text> : null}
           </View>
         ))}

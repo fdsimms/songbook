@@ -694,7 +694,7 @@ function PageButton({ first, last, starts, steps, on, color, onPress }: { first:
         {Array.from({ length: to - from }, (_, i) => {
           const s = from + i;
           const hit = DRUM_SOUNDS.some((sound) => (steps[sound]?.[s] ?? 0) > 0);
-          return <View key={s} style={{ width: 6, height: 6, borderRadius: 2, marginLeft: i > 0 && starts.includes(s) ? 3 : 0, backgroundColor: hit ? color : c.border }} />;
+          return <View key={s} style={{ width: 6, height: 6, borderRadius: radius.xxs, marginLeft: i > 0 && starts.includes(s) ? 3 : 0, backgroundColor: hit ? color : c.border }} />;
         })}
       </View>
     </Pressable>

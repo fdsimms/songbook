@@ -10,6 +10,7 @@ import { useAlbums } from '../../state/useAlbums';
 import { CoverArt } from '../album/CoverArt';
 import { Body, Button, Empty, Icon } from '../kit';
 import { initialOf, SongTile } from '../SongTile';
+import { Badge } from '../StatusBadge';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 
 /** Every album and EP, newest change first, each with its cover and its songs' colors, and a button to start one, under `top` (the Albums and Setlists tabs). */
@@ -88,7 +89,7 @@ export function AlbumList({ top }: { top: React.ReactNode }) {
                     <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>
                       {item.name}
                     </Text>
-                    <KindBadge text={KIND_LABEL[item.kind]} />
+                    <Badge text={KIND_LABEL[item.kind]} />
                   </View>
                   <Text style={{ color: c.inkSoft, fontSize: size.small }}>{albumProgress(item, songs)}</Text>
                   {release ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{release}</Text> : null}
@@ -114,12 +115,3 @@ export function AlbumList({ top }: { top: React.ReactNode }) {
 /** How many of an album's songs show as tiles before the rest are counted, as on a setlist's card. */
 const TILES = 12;
 
-/** Album or EP, as a small gray label like a song's status (`StatusBadge`). */
-function KindBadge({ text }: { text: string }) {
-  const c = useColors();
-  return (
-    <View style={{ backgroundColor: c.fill, borderRadius: radius.pill, paddingHorizontal: space.sm + 1, paddingVertical: 3 }}>
-      <Text style={{ color: c.inkSoft, fontSize: size.tiny + 1, fontWeight: weight.bold }}>{text}</Text>
-    </View>
-  );
-}

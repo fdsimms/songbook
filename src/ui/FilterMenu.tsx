@@ -34,7 +34,7 @@ export function FilterMenu<T extends string>({ options, value, onChange, label, 
             borderRadius: radius.pill,
             flexDirection: 'row',
             alignItems: 'center',
-            gap: space.xs + 1,
+            gap: space.xsm,
             backgroundColor: on ? c.ink : c.fill,
             opacity: pressed ? 0.75 : 1,
           })}

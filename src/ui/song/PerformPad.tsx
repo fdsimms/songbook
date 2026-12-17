@@ -213,7 +213,7 @@ function PerformPad({ track, playing, position, edit, disabled, pairId, onPair }
                 top: (1 - shown.y) * PAD_H - 22,
                 width: 44,
                 height: 44,
-                borderRadius: 22,
+                borderRadius: radius.pill,
                 borderWidth: 2,
                 borderColor: c.accent,
                 backgroundColor: dot?.down ? c.accentSoft : 'transparent',

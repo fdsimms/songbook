@@ -166,7 +166,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
           <Field label="Tags" optional value={tagsText} onChangeText={setTagsText} placeholder="e.g. title, chorus" autoCapitalize="none" autoCorrect={false} />
           {recording ? (
             <View style={{ alignItems: 'center', gap: space.sm }}>
-              <Text style={{ color: c.ink, fontSize: 28, fontWeight: weight.semibold, ...tabular }}>{formatTime(audio.position)}</Text>
+              <Text style={{ color: c.ink, fontSize: size.title, fontWeight: weight.semibold, ...tabular }}>{formatTime(audio.position)}</Text>
               <Meter level={audio.level} tooLoud={audio.tooLoud} />
               <Button title="Stop and save" icon="stop.fill" kind="record" onPress={() => void audio.stop()} style={{ alignSelf: 'stretch' }} />
             </View>

@@ -199,7 +199,8 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
 
 /**
  * What the song is played in, at the top of the Lyrics tab: the key, the capo and the tuning when they're set, the
- * tempo and the time signature, as a row of badges. Each opens the Song details sheet at itself.
+ * tempo and the time signature, as one quiet line of text that wraps between facts, never inside one. Each opens the
+ * Song details sheet at itself.
  */
 export function SongSummary({ song }: { song: Song }) {
   const c = useColors();
@@ -214,17 +215,18 @@ export function SongSummary({ song }: { song: Song }) {
   const countIn = countInBadge(song);
   if (countIn) badges.push({ label: countIn, at: 'countIn' });
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, rowGap: space.xs }}>
       {badges.map((b) => (
         <Pressable
           key={b.at}
           accessibilityRole="button"
           accessibilityHint="Opens Song details"
           disabled={!open}
+          hitSlop={{ top: space.sm, bottom: space.sm, left: space.sm, right: space.sm }}
           onPress={() => open?.(b.at)}
-          style={({ pressed }) => ({ backgroundColor: c.fill, borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 4, opacity: pressed ? 0.6 : 1 })}
+          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, cursor: 'pointer' })}
         >
-          <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{b.label}</Text>
+          <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{b.label}</Text>
         </Pressable>
       ))}
     </View>
@@ -255,7 +257,7 @@ function ColorPicker({ value, onChange }: { value: SongColorKey; onChange: (colo
               style={({ pressed }) => ({
                 width: 36,
                 height: 36,
-                borderRadius: 18,
+                borderRadius: radius.pill,
                 alignItems: 'center',
                 justifyContent: 'center',
                 borderWidth: 2,
@@ -263,7 +265,7 @@ function ColorPicker({ value, onChange }: { value: SongColorKey; onChange: (colo
                 opacity: pressed ? 0.7 : 1,
               })}
             >
-              <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: color.light, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 28, height: 28, borderRadius: radius.pill, backgroundColor: color.light, alignItems: 'center', justifyContent: 'center' }}>
                 {on ? <Icon name="checkmark" color="#FFFFFF" size={14} fallback="✓" /> : null}
               </View>
             </Pressable>

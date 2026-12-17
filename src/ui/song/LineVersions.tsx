@@ -13,8 +13,8 @@ import { radius, size, space, useColors, weight } from '../theme';
 function Radio({ on, label, onPress }: { on: boolean; label: string; onPress?: () => void }) {
   const c = useColors();
   return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={on ? undefined : onPress} hitSlop={10} style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: on ? c.accent : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}>
-      {on ? <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: c.accent }} /> : null}
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={on ? undefined : onPress} hitSlop={10} style={{ width: 24, height: 24, borderRadius: radius.pill, borderWidth: 2, borderColor: on ? c.accent : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}>
+      {on ? <View style={{ width: 12, height: 12, borderRadius: radius.pill, backgroundColor: c.accent }} /> : null}
     </Pressable>
   );
 }
@@ -34,7 +34,7 @@ function VersionRow({ text, lead, onSave, onRemove }: { text: string; lead: Reac
   if (draft !== null) {
     return (
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm }}>
-        <View style={{ paddingTop: space.sm + 2 }}>{lead}</View>
+        <View style={{ paddingTop: space.smd }}>{lead}</View>
         <View style={{ flex: 1, gap: space.sm }}>
           <TextInput
             value={draft}
@@ -45,7 +45,7 @@ function VersionRow({ text, lead, onSave, onRemove }: { text: string; lead: Reac
             blurOnSubmit
             onSubmitEditing={save}
             placeholderTextColor={c.inkFaint}
-            style={{ color: c.ink, fontSize: size.body, backgroundColor: c.surface, borderColor: c.accent, borderWidth: 1.5, borderRadius: radius.sm, paddingHorizontal: space.md, paddingVertical: space.sm + 2 }}
+            style={{ color: c.ink, fontSize: size.body, backgroundColor: c.surface, borderColor: c.accent, borderWidth: 1.5, borderRadius: radius.sm, paddingHorizontal: space.md, paddingVertical: space.smd }}
           />
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             <Button title="Save" disabled={!draft.trim()} onPress={save} />
@@ -139,7 +139,7 @@ export function LineVersions({ song, lineIndex, change, onDone }: { song: Song; 
                             tap();
                             change((s) => toggleEndingVersion(s, raw, w, new Date()), { now: true });
                           }}
-                          style={{ paddingHorizontal: space.sm + 2, paddingVertical: space.xs, borderRadius: radius.pill, backgroundColor: added ? c.accentSoft : c.fill }}
+                          style={{ paddingHorizontal: space.smd, paddingVertical: space.xs, borderRadius: radius.pill, backgroundColor: added ? c.accentSoft : c.fill }}
                         >
                           <Text style={{ color: added ? c.accent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{added ? `${w} ✓` : w}</Text>
                         </Pressable>

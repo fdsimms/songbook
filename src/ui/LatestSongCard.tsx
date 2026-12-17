@@ -94,14 +94,14 @@ export function LatestSongCard({
         style={({ pressed }) => ({ backgroundColor: songTileColor(song.color), borderRadius: LATEST_RADIUS, paddingHorizontal: CARD_SIDE_PADDING, paddingVertical: space.lg, gap: space.xs, transform: [{ scale: pressed ? 0.99 : 1 }], cursor: 'pointer' })}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ backgroundColor: 'rgba(255, 255, 255, 0.22)', borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 3 }}>
+          <View style={{ backgroundColor: 'rgba(255, 255, 255, 0.22)', borderRadius: radius.pill, paddingHorizontal: space.smd, paddingVertical: 3 }}>
             <Text style={{ color: white, fontSize: size.tiny + 1, fontWeight: weight.bold }}>{STATUS_LABEL[song.status]}</Text>
           </View>
           {song.kind === 'cover' ? <CoverBadge onColor /> : null}
           <View style={{ flex: 1 }} />
           {selecting ? <SelectionDot picked={!!picked} onColor /> : edited ? <Text style={{ color: white, fontSize: size.tiny + 1 }}>{edited}</Text> : null}
         </View>
-        <Text numberOfLines={2} style={{ color: white, fontSize: 32, lineHeight: 34, fontWeight: weight.bold, letterSpacing: -0.5, paddingTop: space.xs + 2 }}>
+        <Text numberOfLines={2} style={{ color: white, fontSize: size.title, lineHeight: 34, fontWeight: weight.bold, letterSpacing: -0.5, paddingTop: space.xsm }}>
           {song.title}
         </Text>
         {song.artist ? (
@@ -126,7 +126,7 @@ export function LatestSongCard({
           </View>
         </View>
         {song.takeCount > 0 || song.trackCount > 0 ? (
-          <View style={{ flexDirection: 'row', gap: space.md + 2, paddingTop: space.xs }}>
+          <View style={{ flexDirection: 'row', gap: space.md, paddingTop: space.xs }}>
             {song.takeCount > 0 ? <Text style={{ color: white, fontSize: size.small }}>{plural(song.takeCount, 'take', 'takes')}</Text> : null}
             {song.trackCount > 0 ? <Text style={{ color: white, fontSize: size.small }}>{plural(song.trackCount, 'track', 'tracks')}</Text> : null}
           </View>
@@ -148,8 +148,8 @@ export function LatestSongCard({
   );
 }
 
-const CARD_SIDE_PADDING = space.lg + 2;
+const CARD_SIDE_PADDING = space.lg;
 const PLAY_SIDE = 40;
-const PLAY_ROW_GAP = space.sm + 2;
+const PLAY_ROW_GAP = space.smd;
 
 const noDownload = async () => undefined;

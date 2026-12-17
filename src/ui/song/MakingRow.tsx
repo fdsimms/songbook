@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { Body } from '../kit';
-import { size, space, useColors } from '../theme';
+import { radius, size, space, useColors } from '../theme';
 
 /**
  * A track's clean up or pitch correction being made: the spinner and what's being made, and once the
@@ -18,8 +18,8 @@ export function MakingRow({ label, done, small }: { label: string; done?: number
         <Body soft style={{ flex: 1, ...(small ? { fontSize: size.small } : {}) }}>{label}</Body>
         {percent !== null ? <Body soft style={small ? { fontSize: size.small } : undefined}>{`${percent}%`}</Body> : null}
       </View>
-      <View accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={percent === null ? undefined : { min: 0, max: 100, now: percent }} style={{ height: 3, borderRadius: 2, backgroundColor: c.fill }}>
-        {done !== undefined ? <View style={{ width: `${done * 100}%`, height: 3, borderRadius: 2, backgroundColor: c.accent }} /> : null}
+      <View accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={percent === null ? undefined : { min: 0, max: 100, now: percent }} style={{ height: 3, borderRadius: radius.xxs, backgroundColor: c.fill }}>
+        {done !== undefined ? <View style={{ width: `${done * 100}%`, height: 3, borderRadius: radius.xxs, backgroundColor: c.accent }} /> : null}
       </View>
     </View>
   );

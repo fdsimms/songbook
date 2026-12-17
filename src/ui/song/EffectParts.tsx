@@ -118,7 +118,7 @@ export function ListRow({ title, help, on, onToggle, row, detail }: { title: str
           accessibilityHint={row.open ? undefined : row.summary}
           accessibilityState={{ expanded: row.open }}
           onPress={() => row.onOpen(!row.open)}
-          style={{ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.sm + 2, minHeight: 44 }}
+          style={{ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.smd, minHeight: 44 }}
         >
           {row.ordered ? <View
             style={{
@@ -147,7 +147,7 @@ export function ListRow({ title, help, on, onToggle, row, detail }: { title: str
             <Icon name={row.open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={13} fallback={row.open ? '▴' : '▾'} />
           </View>
         </Pressable>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm + 2 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.smd }}>
           {row.open ? note.button : null}
           {row.grip}
           <Switch value={on} onValueChange={onToggle} accessibilityLabel={title} />

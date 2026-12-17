@@ -5,7 +5,7 @@ import { albumsWith } from '../../core/album';
 import { useApp } from '../../state/AppState';
 import { useAlbums } from '../../state/useAlbums';
 import { Icon } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { size, space, useColors, weight } from '../theme';
 
 /**
  * "Track 1 on Kitchen Tapes" for each album the song is on, at the top of the Lyrics tab; each opens its
@@ -35,14 +35,12 @@ export function SongAlbums({ songId, disabled }: { songId: string; disabled: boo
           accessibilityState={{ disabled }}
           disabled={disabled}
           onPress={() => router.push({ pathname: '/album/[id]', params: { id: album.id } })}
+          // Plain text in the accent, a link beside the song's facts under it rather than another pill.
           style={({ pressed }) => ({
             flexDirection: 'row',
             alignItems: 'center',
-            gap: space.xs + 2,
-            minHeight: 32,
-            paddingHorizontal: space.md,
-            borderRadius: radius.pill,
-            backgroundColor: c.accentSoft,
+            gap: space.xsm,
+            minHeight: 28,
             opacity: disabled ? 0.4 : pressed ? 0.6 : 1,
           })}
         >

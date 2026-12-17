@@ -172,7 +172,7 @@ export function LayerTransport({
           />
         )}
         <View style={oneRow ? { width: ROW_CLOCK_W } : { flex: 1 }}>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: recording ? c.record : c.ink, fontSize: 22, fontWeight: weight.semibold, ...tabular }}>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: recording ? c.record : c.ink, fontSize: size.clock, fontWeight: weight.semibold, ...tabular }}>
             {counting ? 'Count-in' : formatTenths(Math.max(0, position))}
           </Text>
           {/* A fixed height, so the bar doesn't change size when this line comes and goes with play and stop. */}

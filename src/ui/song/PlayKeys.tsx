@@ -13,7 +13,7 @@ import { usePlayKeys } from '../../state/usePlayKeys';
 import { useRecordKeys, type KeysPlayback } from '../../state/useRecordKeys';
 import type { Change } from '../../state/useSong';
 import { Body, Button, IconButton, Label } from '../kit';
-import { size, space, useColors, weight } from '../theme';
+import { radius, size, space, useColors, weight } from '../theme';
 
 /**
  * A keyboard a Keys track is played on live (src/core/playKeys.ts lays it out, src/state/keysSound.ts makes
@@ -223,7 +223,7 @@ export function PlayKeys({
         onResponderEnd={(e) => touch(e, true)}
         onResponderRelease={lift}
         onResponderTerminate={lift}
-        style={{ height, flex: height === undefined ? 1 : undefined, minHeight: 100, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: c.border, backgroundColor: c.keyWhite }}
+        style={{ height, flex: height === undefined ? 1 : undefined, minHeight: 100, borderRadius: radius.sm, overflow: 'hidden', borderWidth: 1, borderColor: c.border, backgroundColor: c.keyWhite }}
       >
         {box.w > 0
           ? layout.keys.map((k) => {

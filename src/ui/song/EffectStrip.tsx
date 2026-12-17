@@ -187,7 +187,7 @@ export function EffectStrip({
                 onPress={() => addEffect(key)}
                 style={({ pressed }) => ({
                   minHeight: 48,
-                  paddingHorizontal: space.md + 2,
+                  paddingHorizontal: space.md,
                   flexDirection: 'row',
                   alignItems: 'center',
                   borderBottomWidth: i < all.length - 1 ? 1 : 0,

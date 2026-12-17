@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { InputAccessoryView, Platform, Text, View, type HostInstance } from 'react-native';
 import { alternatesFor, orphanAlternates } from '../../core/alternates';
 import { tuningOf } from '../../core/tuning';
-import { capoOf, chordViews, transposeKey, transposeLyrics, insertChord, insertSection, letteredSections, lyricsHaveChords, parseLine, showChord, usableView, type ChordView } from '../../core/chords';
+import { capoOf, chordViews, transposeKey, transposeLyrics, insertChord, insertSection, letteredSections, lyricsHaveChords, parseLine, showChord, usableView } from '../../core/chords';
 import { blockSections, lyricBlocks } from '../../core/follow';
 import { transposeSong } from '../../core/memorize';
 import { moveUnit, unitAt } from '../../core/lineMove';
@@ -15,7 +15,7 @@ import { withNote } from '../../core/slash';
 import { lastWord, lineStresses, lineSyllables } from '../../core/words';
 import { useApp } from '../../state/AppState';
 import type { Transport } from '../../state/useTransport';
-import { Body, Chip, Field, NudgeRow, Segmented } from '../kit';
+import { Body, Field, NudgeRow, Segmented } from '../kit';
 import { useLyricsDrag } from './ChordDrag';
 import { ChordSheet } from './ChordSheet';
 import { KeySwipe } from './KeySwipe';
@@ -25,6 +25,7 @@ import { Learn } from './Learn';
 import { ChordDiagramCard } from './ChordDiagramCard';
 import { LyricsHistory } from './LyricsHistory';
 import { LyricsDrafts } from './LyricsDrafts';
+import { LyricsViewButton, LyricsViewPanel, lyricsViewCount } from './LyricsView';
 import { useLyricsVersions } from './useLyricsVersions';
 import { draftView, fromDraftView } from '../../core/drafts';
 import { LineSung } from './LineSung';
@@ -44,7 +45,6 @@ import { WorkOnList } from './WorkOn';
 import { lyricSize, radius, size, space, useColors } from '../theme';
 
 const EDIT_BAR_ID = 'lyrics-edit-bar';
-const VIEW_LABEL: Record<ChordView, string> = { chords: 'Chords', shapes: 'Capo shapes', numbers: 'Numbers' };
 import type { Change } from '../../state/useSong';
 
 /**
@@ -94,6 +94,8 @@ export function LyricsPane({
   const [picked, setPicked] = useState<string | null>(null);
   const [scrapsOpen, setScrapsOpen] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
+  // View's panel (LyricsView.tsx): what the lyrics show and the tools beside them.
+  const [viewOpen, setViewOpen] = useState(false);
   // Set after a section heading goes in, so the caret moves below it; cleared by the next selection change.
   const [forcedSelection, setForcedSelection] = useState<{ start: number; end: number } | undefined>(undefined);
   const lineStart = song.lyrics.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1;
@@ -181,35 +183,47 @@ export function LyricsPane({
             // Learn learns the main lyrics only.
             if (id && mode === 'learn') setMode('read');
           }}
+          beside={
+            <>
+              <Segmented
+                compact
+                options={[
+                  { value: 'edit', label: 'Edit' },
+                  { value: 'read', label: 'Read' },
+                  ...(drafted ? [] : [{ value: 'learn' as const, label: 'Learn' }]),
+                ]}
+                value={mode}
+                onChange={setMode}
+              />
+              {mode !== 'learn' ? (
+                <LyricsViewButton
+                  count={lyricsViewCount({ mode, settings, rhymes: rhymeWord !== null, scraps: scrapsOpen, marks: !!song.lyrics.trim() })}
+                  open={viewOpen}
+                  onPress={() => setViewOpen(!viewOpen)}
+                />
+              ) : null}
+            </>
+          }
         />
-        <Segmented
-          options={[
-            { value: 'edit', label: 'Edit' },
-            { value: 'read', label: 'Read' },
-            ...(drafted ? [] : [{ value: 'learn' as const, label: 'Learn' }]),
-          ]}
-          value={mode}
-          onChange={setMode}
-        />
-        {mode !== 'learn' ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: space.sm }}>
-            {mode === 'read' && song.lyrics.trim() ? (
-              <>
-                <Chip title="Syllables" icon="textformat.123" fallback="#" on={settings.syllables} onPress={() => void updateSettings({ syllables: !settings.syllables })} />
-                <Chip title="Rhyme scheme" icon="textformat.abc" fallback="A" on={settings.rhymeScheme} onPress={() => void updateSettings({ rhymeScheme: !settings.rhymeScheme })} />
-                <Chip title="Stresses" icon="waveform.path" fallback="ˈ" on={settings.stresses} onPress={() => void updateSettings({ stresses: !settings.stresses })} />
-              </>
-            ) : null}
-            <Chip
-              title="Rhymes"
-              icon="text.magnifyingglass"
-              fallback="⌕"
-              on={rhymeWord !== null}
-              onPress={() => setRhymeWord(rhymeWord === null ? (mode === 'edit' ? (picked ?? lastWord(currentLine)) : '') : null)}
-            />
-            <Chip title="Scraps" icon="tray.full" fallback="▤" on={scrapsOpen} onPress={() => setScrapsOpen(!scrapsOpen)} />
-            {mode === 'edit' ? <Chip title="Focus" icon="square.and.pencil" fallback="✎" on={focusOpen} onPress={() => setFocusOpen(true)} /> : null}
-          </View>
+        {mode !== 'learn' && viewOpen ? (
+          <LyricsViewPanel
+            mode={mode}
+            settings={settings}
+            updateSettings={updateSettings}
+            marks={!!song.lyrics.trim()}
+            views={song.lyrics.trim() && hasChords ? views : []}
+            view={view}
+            keyControl={
+              mode === 'read' && hasChords && !drafted ? (
+                <KeySwipe song={song} onPreview={setSwiped} onCommit={(by) => change((s) => transposeSong(s, by, new Date()), { now: true })} />
+              ) : undefined
+            }
+            rhymes={rhymeWord !== null}
+            onRhymes={() => setRhymeWord(rhymeWord === null ? (mode === 'edit' ? (picked ?? lastWord(currentLine)) : '') : null)}
+            scraps={scrapsOpen}
+            onScraps={() => setScrapsOpen(!scrapsOpen)}
+            onFocus={mode === 'edit' ? () => setFocusOpen(true) : undefined}
+          />
         ) : null}
         {mode === 'edit' ? (
           <>
@@ -324,12 +338,6 @@ export function LyricsPane({
                 onInserted={setCursor}
                 onClose={() => setScrapsOpen(false)}
               />
-            ) : null}
-            {song.lyrics.trim() && views.length > 1 && hasChords ? (
-              <Segmented options={views.map((v) => ({ value: v, label: VIEW_LABEL[v] }))} value={view} onChange={(chordView) => void updateSettings({ chordView })} />
-            ) : null}
-            {hasChords && !drafted ? (
-              <KeySwipe song={song} onPreview={setSwiped} onCommit={(by) => change((s) => transposeSong(s, by, new Date()), { now: true })} />
             ) : null}
             <ChordSheet
               droppable

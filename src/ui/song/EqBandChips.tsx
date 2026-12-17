@@ -31,7 +31,7 @@ export function EqBandChips({ bands, selected, onPick, onToggle }: { bands: read
               }}
               style={{ minHeight: 34, paddingLeft: space.md, paddingRight: space.sm, justifyContent: 'center' }}
             >
-              <View style={{ width: 10, height: 10, borderRadius: 5, borderWidth: 1.5, borderColor: ink, backgroundColor: b.on ? ink : 'transparent' }} />
+              <View style={{ width: 10, height: 10, borderRadius: radius.pill, borderWidth: 1.5, borderColor: ink, backgroundColor: b.on ? ink : 'transparent' }} />
             </Pressable>
             <Pressable
               accessibilityRole="button"

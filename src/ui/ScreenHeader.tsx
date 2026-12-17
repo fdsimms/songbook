@@ -33,8 +33,8 @@ export function HeaderButton({ icon, label, text, caption, onPress, disabled, fa
   const c = useColors();
   const diameter = useBandDiameter(onBand);
   const dot = badge ? (
-    <View pointerEvents="none" style={{ position: 'absolute', top: -2, right: -2, minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 8, backgroundColor: c.record, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: c.onRecord, fontSize: 10, fontWeight: weight.bold }}>{badge > 9 ? '9+' : badge}</Text>
+    <View pointerEvents="none" style={{ position: 'absolute', top: -2, right: -2, minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: radius.pill, backgroundColor: c.record, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: c.onRecord, fontSize: size.micro, fontWeight: weight.bold }}>{badge > 9 ? '9+' : badge}</Text>
     </View>
   ) : null;
   if (text) {
@@ -92,7 +92,7 @@ function LabeledButton({ icon, label, text, fallback, onPress, disabled }: { ico
         tap();
         onPress();
       }}
-      style={({ pressed }) => ({ height: Math.round(40 * wide), borderRadius: radius.pill, paddingHorizontal: space.md + 2, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, opacity: disabled ? 0.35 : pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ height: Math.round(40 * wide), borderRadius: radius.pill, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, opacity: disabled ? 0.35 : pressed ? 0.6 : 1 })}
     >
       <Icon name={icon} color={c.ink} size={Math.round(18 * wide)} fallback={fallback} />
       <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{text}</Text>
@@ -149,8 +149,8 @@ export function ScreenHeader({ title, actions, column = COLUMN.list }: { title?:
   const insets = useSafeAreaInsets();
   const maxWidth = useContentMax(column);
   return (
-    <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: title ? space.sm : 0, gap: space.sm + 2, maxWidth, width: '100%', alignSelf: 'center' }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs + 2, minHeight: 44 }}>
+    <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: title ? space.sm : 0, gap: space.smd, maxWidth, width: '100%', alignSelf: 'center' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xsm, minHeight: 44 }}>
         <BackButton />
         <View style={{ flex: 1 }} />
         <HeaderButton icon="magnifyingglass" label="Search" onPress={openSpotlight} fallback="⌕" />
@@ -204,14 +204,14 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
         marginRight: -insets.right,
         paddingLeft: insets.left + space.md,
         paddingRight: insets.right + space.md,
-        paddingBottom: slim ? space.xs : space.md + 2,
+        paddingBottom: slim ? space.xs : space.md,
         borderBottomLeftRadius: slim ? 20 : 26,
         borderBottomRightRadius: slim ? 20 : 26,
         gap: space.md,
       }}
     >
       <SlimBand.Provider value={!!slim}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: small ? space.sm + 2 : space.xs + 2, minHeight: slim ? 36 : 44 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: small ? space.smd : space.xsm, minHeight: slim ? 36 : 44 }}>
         <BackButton onBand hidden={lockBack} />
         {small ? (
           <Text accessibilityRole="header" numberOfLines={1} style={[titleStyle(slim ? 22 : size.title), { flex: 1 }]}>
@@ -281,7 +281,8 @@ export function BandTabs<T extends string>({ options, value, onChange, disabled 
   const c = useColors();
   const slim = React.useContext(SlimBand);
   return (
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: space.xs + 2 }}>
+    // One segmented track on the band, not three separate pills: the picked tab is the only solid piece.
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: 3, borderRadius: radius.sm + 2, backgroundColor: 'rgba(0, 0, 0, 0.16)' }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -296,15 +297,15 @@ export function BandTabs<T extends string>({ options, value, onChange, disabled 
             }}
             style={({ pressed }) => ({
               flex: 1,
-              minHeight: slim ? 32 : 38,
-              borderRadius: radius.pill,
+              minHeight: slim ? 28 : 32,
+              borderRadius: radius.sm,
               alignItems: 'center',
               justifyContent: 'center',
-              backgroundColor: on ? c.bg : 'rgba(255, 255, 255, 0.18)',
+              backgroundColor: on ? c.bg : 'transparent',
               opacity: disabled && !on ? 0.5 : pressed ? 0.75 : 1,
             })}
           >
-            <Text style={{ color: on ? c.ink : c.onSong, fontSize: size.small + 1, fontWeight: weight.bold }}>{o.label}</Text>
+            <Text style={{ color: on ? c.ink : c.onSong, fontSize: size.small + 1, fontWeight: on ? weight.bold : weight.semibold }}>{o.label}</Text>
           </Pressable>
         );
       })}

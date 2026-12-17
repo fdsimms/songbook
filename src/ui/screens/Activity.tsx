@@ -55,8 +55,8 @@ export function Activity() {
                       {job.target ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{job.target}</Text> : null}
                       <Text style={{ color: c.inkSoft, fontSize: size.small }}>{job.songTitle}</Text>
                     </Pressable>
-                    <View style={{ height: 4, borderRadius: 2, backgroundColor: c.fill }}>
-                      {job.done !== null ? <View style={{ width: `${job.done * 100}%`, height: 4, borderRadius: 2, backgroundColor: c.accent }} /> : null}
+                    <View style={{ height: 4, borderRadius: radius.pill, backgroundColor: c.fill }}>
+                      {job.done !== null ? <View style={{ width: `${job.done * 100}%`, height: 4, borderRadius: radius.pill, backgroundColor: c.accent }} /> : null}
                     </View>
                     {job.stoppable ? <Button title="Stop" kind="ghost" onPress={() => stopJob(job.id)} /> : null}
                   </View>
@@ -79,7 +79,7 @@ export function Activity() {
                     }}
                     style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'flex-start', gap: space.md, padding: space.lg, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border, opacity: pressed ? 0.6 : 1 })}
                   >
-                    <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 7, backgroundColor: job.read ? 'transparent' : c.record }} />
+                    <View style={{ width: 8, height: 8, borderRadius: radius.pill, marginTop: 7, backgroundColor: job.read ? 'transparent' : c.record }} />
                     <View style={{ flex: 1, gap: 2 }}>
                       <Text style={{ color: job.state === 'failed' ? c.danger : c.ink, fontSize: size.body, fontWeight: weight.bold }}>{jobTitle(job)}</Text>
                       {job.reason ? <Body soft>{job.reason}</Body> : null}

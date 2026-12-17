@@ -4,7 +4,7 @@ import { addGroup, canJoinGroup, groupOf, groupSpans, groupsOf, setGroup } from 
 import type { Song, Track } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Chips, Icon } from '../kit';
-import { size, space, trackColors, useColors, weight } from '../theme';
+import { radius, size, space, trackColors, useColors, weight } from '../theme';
 
 /**
  * Group tracks on Layers (src/core/groups.ts): which group a track plays through, in its panel; which
@@ -26,7 +26,7 @@ export function TrackGroupPicker({ song, track, change, running }: { song: Song;
     else change((s) => setGroup(s, track.id, id || null, now), { now: true });
   };
   return (
-    <View style={{ gap: space.xs + 2 }}>
+    <View style={{ gap: space.xsm }}>
       <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Group</Text>
       <Chips
         // Moving into a group that exists is heard while playing; a new group is only wired in at the next Play, so it isn't offered then.
@@ -62,7 +62,7 @@ export function GroupTracks({ song, group, change }: { song: Song; group: Track;
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, opacity: pressed ? 0.6 : 1 })}
           >
             <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={22} fallback={on ? '☑' : '☐'} />
-            <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: trackColors[song.tracks.indexOf(t) % trackColors.length] }} />
+            <View style={{ width: 10, height: 10, borderRadius: radius.xxs, backgroundColor: trackColors[song.tracks.indexOf(t) % trackColors.length] }} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: c.ink, fontSize: size.body }}>{t.name}</Text>
               {own && !on ? <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>In {own.name}</Text> : null}
@@ -87,7 +87,7 @@ export function GroupLane({ song, group, pps }: { song: Song; group: Track; pps:
         <View
           key={span.start}
           pointerEvents="none"
-          style={{ position: 'absolute', left: span.start * pps, width: Math.max(2, (span.end - span.start) * pps), top: 4, bottom: 4, borderRadius: 6, borderWidth: 1, borderColor: c.inkFaint, backgroundColor: c.fill, overflow: 'hidden' }}
+          style={{ position: 'absolute', left: span.start * pps, width: Math.max(2, (span.end - span.start) * pps), top: 4, bottom: 4, borderRadius: radius.xs, borderWidth: 1, borderColor: c.inkFaint, backgroundColor: c.fill, overflow: 'hidden' }}
         >
           <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, paddingHorizontal: 6, paddingTop: 2 }}>
             {group.name}

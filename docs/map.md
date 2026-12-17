@@ -224,10 +224,11 @@ Pure TypeScript, tested.
   - FocusWriting (full-screen lyrics) with SlashBar, its slash command list and their results
   - ScrapsPanel
   - ChordSheet
-  - KeySwipe (the Key pill above the lyrics: swipe along it to transpose, the chords preview as the finger moves)
+  - KeySwipe (the Key pill in the Lyrics tab's View panel: swipe along it to transpose, the chords preview as the finger moves)
   - ChordDrag (the chord strip under the lyrics and the dragging of a chord onto a word)
   - LineReorder (touch and hold a lyric line or a section heading to lift it and move it)
   - LineVersions
+  - LyricsView (the Lyrics tab's View button and its panel: syllables, rhyme scheme, stresses, Rhymes, Scraps, Focus writing, how chords are written and the key)
   - LyricsDrafts (the drafts menu at the top of the Lyrics tab, and a draft's card), LyricsHistory (saving the lyrics under a name, and the saved and daily copies) and useLyricsVersions (what both share, and the Compare lyrics sheet)
   - Sureness (the dot for how sure the writer is of a line, shown in the edit bar)
   - Learn
@@ -340,4 +341,4 @@ Added at prebuild by plugins/withShareExtension.js and plugins/withWidgetExtensi
 ## tests/
 
 - vitest, mirroring src/core (src/core/timeline.ts -> tests/core/timeline.test.ts)
-- checks that scan the source and fail the build on a known mistake (noRawErrors.test.ts)
+- checks that scan the source and fail the build on a known mistake (noRawErrors.test.ts, and noLooseTokens.test.ts for corners, text sizes and gaps written as numbers)

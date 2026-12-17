@@ -50,7 +50,7 @@ export function CopyEffects({ track, sources, times, onCopy, onCancel }: { track
               accessibilityState={{ checked: on }}
               accessibilityLabel={EFFECT_NAME[k]}
               onPress={() => toggle(k)}
-              style={({ pressed }) => ({ minHeight: 56, paddingHorizontal: space.md + 2, paddingVertical: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.md, borderBottomWidth: i < all.length - 1 ? 1 : 0, borderBottomColor: c.border, opacity: pressed ? 0.6 : 1 })}
+              style={({ pressed }) => ({ minHeight: 56, paddingHorizontal: space.md, paddingVertical: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.md, borderBottomWidth: i < all.length - 1 ? 1 : 0, borderBottomColor: c.border, opacity: pressed ? 0.6 : 1 })}
             >
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={{ color: c.ink, fontSize: size.body }}>{EFFECT_NAME[k]}</Text>

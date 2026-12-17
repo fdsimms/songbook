@@ -7,7 +7,7 @@ import type { Song } from '../../core/types';
 import { useMixMeter, type MixMeterState } from '../../state/meters';
 import type { Change } from '../../state/useSong';
 import { Button } from '../kit';
-import { size, space, useColors, weight } from '../theme';
+import { radius, size, space, useColors, weight } from '../theme';
 
 /** A meter's bar and its peak mark, filling its parent (also drawn thin over the transport's scrubber). */
 export function MeterBar({ meter, color }: { meter: MeterState; color: string }) {
@@ -32,7 +32,7 @@ export function MixMeter({ song, change }: { song: Song; change: Change }) {
     <View style={{ gap: space.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }} accessibilityLabel="Mix level">
         <Text style={{ width: 28, color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold }}>Mix</Text>
-        <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: 'hidden' }}>
+        <View style={{ flex: 1, height: 6, borderRadius: radius.pill, backgroundColor: c.fill, overflow: 'hidden' }}>
           <MeterBar meter={mix.meter} color={c.level} />
         </View>
       </View>

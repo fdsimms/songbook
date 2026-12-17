@@ -29,7 +29,7 @@ export function NowPlayingBar() {
   const done = info.length > 0 ? Math.min(1, info.at / info.length) : 0;
   const controls = () => nowPlayingControls();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm, paddingLeft: space.sm, paddingRight: space.sm + 2, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, overflow: 'hidden' }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm, paddingLeft: space.sm, paddingRight: space.smd, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, overflow: 'hidden' }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Open ${info.title}`}

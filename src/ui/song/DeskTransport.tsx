@@ -106,7 +106,7 @@ function Readout({ value, caption, wide, color }: { value: string; caption: stri
       <Text numberOfLines={1} style={{ color: color ?? c.ink, fontSize: wide ? size.body + 1 : size.small, fontWeight: weight.semibold, ...tabular }}>
         {value}
       </Text>
-      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: 10, ...tabular }}>
+      <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.micro, ...tabular }}>
         {caption}
       </Text>
     </View>
@@ -199,7 +199,7 @@ export function DeskToolbar({
   // Back and the song's color stay while the readout is whole; the name gives up its room first. Once the readout is
   // cut down, the color goes too, which leaves room for the A/B button in the narrowest window.
   const songMin = Math.round(BUTTON * wide) + space.sm + 12;
-  const room = toolbarW - 2 * space.md - 2 * space.md - songMin;
+  const room = toolbarW - 2 * space.smd * space.md - songMin;
   const fits = deskShowsSongReadout({ room, center: centerW, actions: actionsW, songReadout: songReadoutW, showing: songReadout });
   if (toolbarW > 0 && actionsW > 0 && centerW > 0 && fits !== songReadout) setSongReadout(fits);
   // The first frame is drawn before any of those widths are known, and lays the title and the right-hand buttons out
@@ -224,7 +224,7 @@ export function DeskToolbar({
         <View style={{ opacity: lockBack ? 0 : 1 }} pointerEvents={lockBack ? 'none' : 'auto'}>
           <ToolButton icon="chevron.left" fallback="‹" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         </View>
-        {songReadout ? <View style={[{ width: 12, height: 12, borderRadius: 3, backgroundColor: songTileColor(songColorOf(song).key) }, hold]} /> : null}
+        {songReadout ? <View style={[{ width: 12, height: 12, borderRadius: radius.xxs, backgroundColor: songTileColor(songColorOf(song).key) }, hold]} /> : null}
         <View style={[{ flexShrink: 1, minWidth: 0 }, hold]}>
           <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
             {title}

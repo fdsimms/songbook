@@ -54,7 +54,7 @@ export function FindPlugins({ installed, onDone }: { installed: PluginInfo[] | n
         {entries.map((p, i) => (
           <View
             key={p.appStoreId}
-            style={{ minHeight: 76, paddingVertical: space.sm, paddingHorizontal: space.md + 2, flexDirection: 'row', alignItems: 'center', gap: space.md, borderBottomWidth: i < entries.length - 1 ? 1 : 0, borderBottomColor: c.border }}
+            style={{ minHeight: 76, paddingVertical: space.sm, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', gap: space.md, borderBottomWidth: i < entries.length - 1 ? 1 : 0, borderBottomColor: c.border }}
           >
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ color: c.ink, fontSize: size.body }}>{p.name}</Text>

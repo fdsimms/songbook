@@ -129,7 +129,7 @@ export function EarDrill({ mode, progress, onAnswer, onSteps }: { mode: EarMode;
               </>
             ) : (
               <>
-                <Text style={{ color: c.accent, fontSize: 56, fontWeight: weight.bold, lineHeight: 64 }} accessibilityLabel={spoken(q.answer[0])}>
+                <Text style={{ color: c.accent, fontSize: size.numeral, fontWeight: weight.bold, lineHeight: 64 }} accessibilityLabel={spoken(q.answer[0])}>
                   {q.answer[0]}
                 </Text>
                 <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold, textAlign: 'center' }}>

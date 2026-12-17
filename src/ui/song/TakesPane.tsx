@@ -31,7 +31,7 @@ import { useDrumInspector } from './DrumInspector';
 import { Waveform } from '../Waveform';
 import { InputMeters } from './InputMeters';
 import { TakeMarks } from './TakeMarks';
-import { GroupHeader, LatestPill, ShowMore } from './TakeGroups';
+import { GroupHeader, LatestBadge, ShowMore } from './TakeGroups';
 import { NotesFromTake } from './NotesFromTake';
 import { SynthVersion } from './SynthVersion';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
@@ -566,7 +566,7 @@ function TakeRow({
               <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
                 {take.name}
               </Text>
-              {latest ? <LatestPill /> : null}
+              {latest ? <LatestBadge /> : null}
             </View>
             <Text style={{ color: c.inkFaint, fontSize: size.small }}>{shortDateTime(take.recordedAt)}</Text>
           </View>
@@ -623,7 +623,7 @@ function TakeRow({
       {!inline && working ? (
         <View style={{ gap: 4 }}>
           <Text style={{ color: c.inkSoft, fontSize: size.small }}>{jobTitle(working)}</Text>
-          <View style={{ height: 3, borderRadius: 2, backgroundColor: c.fill }}>{working.done !== null ? <View style={{ width: `${working.done * 100}%`, height: 3, borderRadius: 2, backgroundColor: c.accent }} /> : null}</View>
+          <View style={{ height: 3, borderRadius: radius.xxs, backgroundColor: c.fill }}>{working.done !== null ? <View style={{ width: `${working.done * 100}%`, height: 3, borderRadius: radius.xxs, backgroundColor: c.accent }} /> : null}</View>
         </View>
       ) : null}
       {take.note && !inline ? <Body soft>{take.note}</Body> : null}
@@ -828,7 +828,7 @@ function RecordBar({ transport, bottom }: { transport: Transport; bottom: number
     >
       {recording ? (
         <>
-          <Text style={{ color: c.ink, fontSize: 28, fontWeight: weight.semibold, ...tabular }}>{formatTime(Math.max(0, transport.position))}</Text>
+          <Text style={{ color: c.ink, fontSize: size.title, fontWeight: weight.semibold, ...tabular }}>{formatTime(Math.max(0, transport.position))}</Text>
           <Meter level={transport.level} tooLoud={transport.tooLoud} />
           <MarkButton transport={transport} />
         </>
@@ -840,7 +840,7 @@ function RecordBar({ transport, bottom }: { transport: Transport; bottom: number
         style={({ pressed }) => ({
           width: 72,
           height: 72,
-          borderRadius: 36,
+          borderRadius: radius.pill,
           borderWidth: 4,
           borderColor: c.border,
           alignItems: 'center',
@@ -848,7 +848,7 @@ function RecordBar({ transport, bottom }: { transport: Transport; bottom: number
           opacity: pressed ? 0.7 : 1,
         })}
       >
-        <View style={{ width: recording ? 28 : 54, height: recording ? 28 : 54, borderRadius: recording ? 6 : 27, backgroundColor: c.record }} />
+        <View style={{ width: recording ? 28 : 54, height: recording ? 28 : 54, borderRadius: recording ? radius.xs : radius.pill, backgroundColor: c.record }} />
       </Pressable>
       {!recording ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>Record a take</Text> : null}
       {!transport.available ? (
@@ -885,7 +885,7 @@ export function Meter({ level, tooLoud, inputs }: { level: number; tooLoud: bool
       {inputs && inputs.length > 0 ? (
         <InputMeters meters={inputs} />
       ) : (
-        <View style={{ width: 200, height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: 'hidden' }}>
+        <View style={{ width: 200, height: 6, borderRadius: radius.pill, backgroundColor: c.fill, overflow: 'hidden' }}>
           <View style={{ width: `${shown * 100}%`, height: 6, backgroundColor: level > 0.95 ? c.record : c.accent }} />
         </View>
       )}

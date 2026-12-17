@@ -58,7 +58,7 @@ export function ShareAlbumSheet({ open, onClose, album, songs }: { open: boolean
           <HeaderButton icon="xmark" label="Done" onPress={onClose} fallback="×" />
         </View>
 
-        <View style={{ gap: space.xs + 2 }}>
+        <View style={{ gap: space.xsm }}>
           <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>File</Text>
           <Segmented options={FORMAT_OPTIONS} value={settings.mixFormat} onChange={(mixFormat) => void updateSettings({ mixFormat })} />
         </View>
@@ -69,7 +69,7 @@ export function ShareAlbumSheet({ open, onClose, album, songs }: { open: boolean
             {songs.map((song, i) => (
               <View key={song.id}>
                 {i > 0 ? <Divider inset={space.lg} /> : null}
-                <Text style={{ color: c.ink, fontSize: size.body, paddingHorizontal: space.lg, paddingVertical: space.sm + 2 }}>{`${trackFileName(i + 1, song.title)}.${ext}`}</Text>
+                <Text style={{ color: c.ink, fontSize: size.body, paddingHorizontal: space.lg, paddingVertical: space.smd }}>{`${trackFileName(i + 1, song.title)}.${ext}`}</Text>
               </View>
             ))}
           </Card>

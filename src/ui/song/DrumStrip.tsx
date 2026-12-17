@@ -4,7 +4,7 @@ import { DRUM_SOUNDS, drumBars, stepGroups, stepsOfBar } from '../../core/drums'
 import type { DrumPlayhead } from '../../core/drums';
 import type { Drums, Song } from '../../core/types';
 import { tap } from '../kit';
-import { size, useColors, weight } from '../theme';
+import { radius, size, useColors, weight } from '../theme';
 
 /**
  * Every bar of the song's drums in one row, so what plays before and after the part on screen is
@@ -87,7 +87,7 @@ export function DrumStrip({
                   tap();
                   onOpen(r.from);
                 }}
-                style={{ borderRadius: 5, paddingVertical: 3, backgroundColor: on ? c.raised : 'transparent' }}
+                style={{ borderRadius: radius.xs, paddingVertical: 3, backgroundColor: on ? c.raised : 'transparent' }}
               >
                 <Text numberOfLines={1} style={{ color: on ? c.ink : c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold, textAlign: 'center' }}>
                   {name}
@@ -112,7 +112,7 @@ export function DrumStrip({
                       style={{
                         width: CELL,
                         height: CELL_H,
-                        borderRadius: 5,
+                        borderRadius: radius.xs,
                         backgroundColor: here ? c.raised : c.fill,
                         borderWidth: fill ? 1.5 : 0,
                         borderColor: color,
@@ -125,7 +125,7 @@ export function DrumStrip({
                     >
                       {groups.map((_, g) => {
                         const hit = DRUM_SOUNDS.some((sound) => (steps[sound] ?? []).slice(starts[g], starts[g + 1]).some((v) => v > 0));
-                        return <View key={g} style={{ width: dotW, height: 9, borderRadius: 1, backgroundColor: hit ? color : c.border }} />;
+                        return <View key={g} style={{ width: dotW, height: 9, borderRadius: radius.xxs, backgroundColor: hit ? color : c.border }} />;
                       })}
                     </Pressable>
                   );
@@ -134,7 +134,7 @@ export function DrumStrip({
             </View>
           );
         })}
-        {head ? <View pointerEvents="none" style={{ position: 'absolute', top: 24, height: CELL_H, width: 2, borderRadius: 1, backgroundColor: c.playhead, left: xs[head.bar] + head.fraction * CELL - 1 }} /> : null}
+        {head ? <View pointerEvents="none" style={{ position: 'absolute', top: 24, height: CELL_H, width: 2, borderRadius: radius.pill, backgroundColor: c.playhead, left: xs[head.bar] + head.fraction * CELL - 1 }} /> : null}
       </View>
     </ScrollView>
   );

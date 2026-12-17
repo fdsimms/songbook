@@ -76,7 +76,7 @@ export function MixCheckPanel({
       {checking ? (
         <View style={{ gap: space.sm }}>
           <Body soft>{state.step}</Body>
-          <View style={{ height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: 'hidden' }}>
+          <View style={{ height: 6, borderRadius: radius.pill, backgroundColor: c.fill, overflow: 'hidden' }}>
             <View style={{ height: 6, width: `${Math.round((state.done / state.of) * 100)}%`, backgroundColor: c.switchOn }} />
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: space.sm }}>

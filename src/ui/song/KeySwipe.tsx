@@ -7,7 +7,7 @@ import type { Song } from '../../core/types';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /**
- * The Key pill above the lyrics. Drag a finger along it to move every chord: a half step per 24 points,
+ * The Key pill in the Lyrics tab's View panel, just above the lyrics. Drag a finger along it to move every chord: a half step per 24 points,
  * rightward up (src/core/swipeTranspose.ts). The lyrics show the chords where they'd land while the finger
  * is down (`onPreview`), and lifting the finger makes the move as one change (`onCommit`), so one undo takes
  * it back. Sliding back to where it started and lifting changes nothing. The Transpose row below the lyrics

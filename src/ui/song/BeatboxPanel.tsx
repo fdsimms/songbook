@@ -116,7 +116,7 @@ export function BeatboxPanel({
     return (
       <View style={{ gap: space.md, padding: space.lg, borderRadius: radius.md, backgroundColor: c.recordSoft }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.record }} />
+          <View style={{ width: 10, height: 10, borderRadius: radius.pill, backgroundColor: c.record }} />
           <Label style={{ color: c.record }}>Recording</Label>
         </View>
         <View style={{ gap: 4 }}>
@@ -435,7 +435,7 @@ function Key({ color, text }: { color: string; text: string }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }} accessible={false} importantForAccessibility="no-hide-descendants">
-      <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: color }} />
+      <View style={{ width: 12, height: 12, borderRadius: radius.xxs, backgroundColor: color }} />
       <Text style={{ color: c.inkSoft, fontSize: size.small }}>{text}</Text>
     </View>
   );
@@ -455,7 +455,7 @@ function HeardRow({ sound, made, heard, starts, labelW, cellW, color }: { sound:
           style={{
             width: cellW,
             height: 24,
-            borderRadius: 3,
+            borderRadius: radius.xxs,
             marginLeft: s === 0 ? 0 : starts.includes(s) ? 6 : 2,
             backgroundColor: heard[s] > 0 ? (v === 2 ? color : `${color}A6`) : v > 0 ? `${c.inkFaint}99` : c.fill,
           }}

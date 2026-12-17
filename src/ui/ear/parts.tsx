@@ -109,7 +109,7 @@ export function Slots({ slots }: { slots: Slot[] }) {
               borderColor: c.accent,
             }}
           >
-            {'label' in s ? <Text style={{ color: right ? c.accent : c.ink, fontSize: 20, fontWeight: weight.semibold }}>{s.label}</Text> : null}
+            {'label' in s ? <Text style={{ color: right ? c.accent : c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{s.label}</Text> : null}
             {s.kind === 'wrong' ? <Text style={{ color: c.inkSoft, fontSize: size.tiny, textDecorationLine: 'line-through' }}>{s.picked}</Text> : null}
           </View>
         );
@@ -132,7 +132,7 @@ export function StepCard({ mode, progress, step, onPress }: { mode: EarMode; pro
         tap();
         onPress();
       }}
-      style={({ pressed }) => ({ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space.md, gap: space.xs + 2, opacity: pressed ? 0.75 : 1 })}
+      style={({ pressed }) => ({ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space.md, gap: space.xsm, opacity: pressed ? 0.75 : 1 })}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
         <Label style={{ fontSize: size.tiny }}>

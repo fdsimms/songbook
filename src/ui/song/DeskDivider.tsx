@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, findNodeHandle, PanResponder, Platform, View } from 'react-native';
 import { Hover } from '../../../modules/hover';
 import { clampDock, DOCK_STEP, DOCK_TAP_WITHIN, deskDrag, type DockRange } from '../../core/layout';
-import { useColors } from '../theme';
+import { radius, useColors } from '../theme';
 import { useHover } from '../useHover';
 
 /** Two taps on the divider within this many milliseconds put its pane back to its usual width. */
@@ -116,7 +116,7 @@ export function DeskDivider({
       <View ref={hover.props.ref} collapsable={false} style={{ alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}>
         <View style={{ position: 'absolute', top: 0, bottom: 0, width: 3, backgroundColor: dragging || hovered ? c.accent : 'transparent' }} />
         {/* At rest a short grip says the edge moves; the line takes its place under a pointer and while dragging. */}
-        {dragging || hovered ? null : <View style={{ width: 3, height: GRIP_MARK, borderRadius: 1.5, backgroundColor: c.hover }} />}
+        {dragging || hovered ? null : <View style={{ width: 3, height: GRIP_MARK, borderRadius: radius.pill, backgroundColor: c.hover }} />}
       </View>
     </Animated.View>
   );

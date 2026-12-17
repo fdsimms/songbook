@@ -22,6 +22,9 @@ export interface Follow {
   reveal?: (node: HostInstance) => void;
 }
 
+/** The playing section's bar down its left edge; the lines inside move in by as much, so they stay where they were. */
+const PLAYING_EDGE = 3;
+
 /**
  * The lyrics with each chord printed over the word it falls on, and sections as headings. With
  * `syllables`, each line's syllable count sits at its right; with `stresses`, its stressed syllables
@@ -120,13 +123,13 @@ export function ChordSheet({
             collapsable={false}
             style={{
               gap: space.xs * scale,
-              borderLeftWidth: 3,
+              borderLeftWidth: PLAYING_EDGE,
               borderLeftColor: isPlaying ? c.accent : 'transparent',
               backgroundColor: isPlaying ? c.accentSoft : 'transparent',
               borderRadius: radius.sm,
               zIndex: liftedLine >= g.from && liftedLine < g.to ? 10 : 0,
               marginLeft: -space.sm,
-              paddingLeft: space.sm - 3,
+              paddingLeft: space.sm - PLAYING_EDGE,
               paddingRight: space.xs,
             }}
           >
@@ -164,7 +167,7 @@ export function ChordSheet({
         style={{ width: 22 * scale, height: wordSize * 1.4, alignItems: 'center', justifyContent: 'center' }}
       >
         {hue ? (
-          <View style={{ width: 20 * scale, height: 20 * scale, borderRadius: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: `${hue}33` }}>
+          <View style={{ width: 20 * scale, height: 20 * scale, borderRadius: radius.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: `${hue}33` }}>
             <Text style={{ color: hue, fontSize: size.tiny * scale, fontWeight: weight.bold }}>{letter}</Text>
           </View>
         ) : (
@@ -179,12 +182,11 @@ export function ChordSheet({
     const line = parseLine(raw, lettered);
     if (line.kind === 'blank') return <View style={{ height: space.md * scale }} />;
     if (line.kind === 'section') {
-      // A section's name as an outlined pill in the accent, so it can't be taken for a chord. Its left edge
-      // lines up with the lyrics, so it stays inside the highlight around the playing section instead of
-      // reaching past that block's edge.
-      const pad = 0.75 * size.small;
-      const pill = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: space.xs, alignSelf: 'flex-start' as const, borderWidth: 1.5, borderColor: c.accent, borderRadius: radius.pill, paddingHorizontal: pad - 1.5, paddingVertical: 2.5 * scale, marginTop: space.sm };
-      const heading = <Text style={{ color: c.accent, fontSize: (size.small - 1) * scale, fontWeight: weight.bold }}>{line.name}</Text>;
+      // A section's name as a small heading in the soft ink, so it can't be taken for a chord (chords are in the
+      // accent), with the accent's play mark when it plays from its section. Its left edge lines up with the
+      // lyrics, so it stays inside the highlight around the playing section.
+      const pill = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: space.xsm, alignSelf: 'flex-start' as const, paddingVertical: space.xs * scale, marginTop: space.sm };
+      const heading = <Text style={{ color: c.inkSoft, fontSize: size.small * scale, fontWeight: weight.bold }}>{line.name}</Text>;
       const repeat = repeats.has(i) ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 * scale, marginTop: space.sm }}>
           <Icon name="repeat" size={11 * scale} color={c.inkSoft} fallback="↻" />

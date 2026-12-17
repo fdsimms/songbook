@@ -309,7 +309,7 @@ export function Songs() {
         </View>
       ) : (
       // A phone: the title beside the round buttons, level with them. Sort is with the filters, under the search.
-      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.sm, paddingBottom: space.sm, flexDirection: 'row', alignItems: 'flex-start', gap: space.xs + 2, minHeight: 44 }}>
+      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.sm, paddingBottom: space.sm, flexDirection: 'row', alignItems: 'flex-start', gap: space.xsm, minHeight: 44 }}>
         <View style={{ flex: 1, minHeight: 40, justifyContent: 'center', paddingLeft: space.lg - space.sm }}>
           <BigTitle fit>Songs</BigTitle>
         </View>
@@ -346,7 +346,7 @@ export function Songs() {
                     </>
                   ) : songs.length > 0 ? (
                     // A phone: one row of menus, each reading what's picked, where the pills took three lines.
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 }}>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xsm }}>
                       <FilterMenu label="Stage" menuLabel="Show" options={STAGE_MENU} value={filter} onChange={setFilter} on={filter !== 'all'} />
                       {kindOffered ? <FilterMenu label="Kind" menuLabel="Show" options={kindOptions} value={kindShown} onChange={setKind} on={kindShown !== 'all'} /> : null}
                       <FilterMenu label="Sort" options={SORT_MENU} value={settings.songSort} onChange={(by) => void updateSettings({ songSort: by })} icon="arrow.up.arrow.down" fallback="⇅" />
@@ -508,11 +508,10 @@ function BarButton({ title, icon, fallback, record, compact, onPress, disabled, 
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: space.sm - 2,
-          backgroundColor: record ? c.ink : hover.hovered && !disabled ? c.hoverWash : c.bg,
+          gap: space.xsm,
+          // Record an idea is the screen's one filled button; New song and Import audio are tinted, like the kit's secondary Button.
+          backgroundColor: record ? c.ink : hover.hovered && !disabled ? c.hover : c.fill,
           cursor: 'pointer',
-          borderWidth: record ? 0 : compact ? 1 : 2,
-          borderColor: c.ink,
           opacity: disabled ? 0.4 : pressed ? 0.75 : hover.hovered && record ? 0.88 : 1,
           transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
         },
@@ -520,7 +519,7 @@ function BarButton({ title, icon, fallback, record, compact, onPress, disabled, 
       ]}
     >
       {/* The label is mostly lowercase, so its visual middle is the middle of the x-height, which sits below the line box's center; the marginTop lowers the dot to match. */}
-      {record ? <View style={{ width: 10, height: 10, borderRadius: 5, marginTop: 2, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={16} fallback={fallback} /> : null}
+      {record ? <View style={{ width: 10, height: 10, borderRadius: radius.pill, marginTop: 2, backgroundColor: c.record }} /> : icon ? <Icon name={icon} color={c.ink} size={16} fallback={fallback} /> : null}
       <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, color: record ? c.bg : c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{title}</Text>
     </Pressable>
   );
@@ -584,7 +583,7 @@ function SongRow({
         flexDirection: 'row',
         alignItems: 'center',
         gap: space.md,
-        paddingVertical: table ? space.sm : space.sm + 2,
+        paddingVertical: table ? space.sm : space.smd,
         paddingHorizontal: table ? space.sm : space.xs,
         borderTopWidth: first ? 0 : table ? StyleSheet.hairlineWidth : 1,
         borderTopColor: c.border,
@@ -657,7 +656,7 @@ function PlayButton({ song, playing, onPlay, onPause }: { song: SongSummary; pla
         if (playing) onPause();
         else onPlay();
       }}
-      style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, backgroundColor: playing ? c.ink : c.fill, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+      style={({ pressed }) => ({ width: 36, height: 36, borderRadius: radius.pill, backgroundColor: playing ? c.ink : c.fill, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
     >
       <Icon name={playing ? 'pause.fill' : 'play.fill'} color={playing ? c.bg : c.ink} size={14} fallback={playing ? '❚❚' : '▶'} />
     </Pressable>
@@ -716,7 +715,7 @@ function TableHeader({ sort, onSort }: { sort: SongSort; onSort: (by: SongSort) 
     );
   };
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, paddingVertical: space.xs + 2, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, paddingVertical: space.xsm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }}>
       {/* Over the tile and the title together, which the rows lay out as a 36-wide tile then the title. */}
       {column('Title', null, 'title')}
       {column('Stage', TABLE_COLUMN.stage, 'status')}

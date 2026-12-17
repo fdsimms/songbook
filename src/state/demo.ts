@@ -75,8 +75,6 @@ export function demoSong(now: Date): Song {
     status: 'writing',
     // A color picked in Song details; Late Train keeps the one its id gives.
     color: 'ember',
-    // A font picked in Song details; other songs follow the lyrics font in Settings.
-    lyricsFont: 'caveat',
     // A note's loop in the Notes editor plays half a second of the song on each side of it.
     noteLoop: 0.5,
     key: 'G',
@@ -359,7 +357,9 @@ export function demoIdea(now: Date): Song {
   const then = new Date(now.getTime() - 42 * 24 * 60 * 60 * 1000);
   // In 7/8 grouped 2+3+2, so the web preview shows the time signature and its grouping.
   // In a mode (src/core/chords.ts `keyMode`), so the chord buttons offer A dorian's chords.
-  return { ...newSong('Late Train', then), status: 'idea', key: 'A dorian', bpm: 168, beatsPerBar: 7, beatUnit: 8, grouping: [2, 3, 2], lyrics: 'The [Am]late train knows my name' };
+  // Its own lyrics font, picked in Song details; the other songs follow the lyrics font in Settings. Not the song the
+  // preview opens first, so its lyrics start in the app's own font.
+  return { ...newSong('Late Train', then), status: 'idea', key: 'A dorian', bpm: 168, beatsPerBar: 7, beatUnit: 8, grouping: [2, 3, 2], lyrics: 'The [Am]late train knows my name', lyricsFont: 'caveat' };
 }
 
 /** A version of the demo song's lyrics saved under a name (src/core/savedLyrics.ts), before the chorus had its second line. */

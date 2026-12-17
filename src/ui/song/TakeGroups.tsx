@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { mix } from '../../core/songColor';
 import { Icon, tap } from '../kit';
+import { Badge } from '../StatusBadge';
 import { radius, size, space, useColors, useIsDark, weight } from '../theme';
 
 /**
@@ -70,23 +71,16 @@ export function GroupHeader({
             </Text>
           ) : null}
         </View>
-        {hasLatest && !open ? <LatestPill /> : null}
-        <View style={{ minWidth: 28, alignItems: 'center', paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.bg }}>
-          <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{count}</Text>
-        </View>
+        {hasLatest && !open ? <LatestBadge /> : null}
+<Badge text={String(count)} />
       </Pressable>
     </View>
   );
 }
 
 /** Marks the song's most recently recorded take. */
-export function LatestPill() {
-  const c = useColors();
-  return (
-    <View style={{ paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accent }}>
-      <Text style={{ color: c.onAccent, fontSize: size.tiny - 1, fontWeight: weight.bold, letterSpacing: 0.4 }}>LATEST</Text>
-    </View>
-  );
+export function LatestBadge() {
+  return <Badge text="Latest" tone="accent" />;
 }
 
 /** The row at the end of a group that opens the takes it left out ("Show 10 more"). */

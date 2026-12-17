@@ -73,7 +73,7 @@ function GroupSheet({ song, change, onClose }: { song: Song; change: Change; onC
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, padding: space.md, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border, opacity: pressed ? 0.6 : 1 })}
               >
                 <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={22} fallback={on ? '☑' : '☐'} />
-                <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: trackColors[song.tracks.indexOf(t) % trackColors.length] }} />
+                <View style={{ width: 10, height: 10, borderRadius: radius.xxs, backgroundColor: trackColors[song.tracks.indexOf(t) % trackColors.length] }} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={{ color: c.ink, fontSize: size.body }}>{t.name}</Text>
                   {own ? <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{on ? `Moves out of ${own.name}` : `In ${own.name}`}</Text> : null}
