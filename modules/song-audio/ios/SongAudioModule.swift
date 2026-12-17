@@ -1943,7 +1943,7 @@ public class SongAudioModule: Module {
     /// Holds the drum sounds in `paths` (written by JS, src/state/drumAudio.ts) to be played by `hit`, and
     /// starts the engine if nothing else has. Again restarts an engine an interruption stopped.
     AsyncFunction("armHits") { (paths: [String]) throws in
-      self.hits.arm(buffers: try LiveHits.read(paths), engine: self.engine)
+      try self.hits.arm(paths: paths, engine: self.engine)
       self.resumeLive()
     }.runOnQueue(.main)
 
@@ -1954,13 +1954,13 @@ public class SongAudioModule: Module {
       if !self.running && !self.tuning && !self.live && self.engine.isRunning { self.engine.stop() }
     }.runOnQueue(.main)
 
-    /// Plays drum sound `index` (in `armHits`' order) now, over whatever plays. Nothing happens while none are held.
-    AsyncFunction("hit") { (index: Int) throws in
+    /// Plays the sound in `path` now, over whatever plays, reading it first if `armHits` didn't. Nothing happens while the drum sounds aren't armed.
+    AsyncFunction("hit") { (path: String) throws in
       guard self.hits.armed else { return }
       // Stopped by something since (an interruption, the song stopping): started again here.
       self.resumeLive()
       guard self.engine.isRunning else { throw HitsNotHeardException() }
-      self.hits.hit(index, engine: self.engine)
+      try self.hits.hit(path, engine: self.engine)
     }.runOnQueue(.main)
 
     /// One MIDI message to the live synth (note on 0x90, note off 0x80), straight from JavaScript's thread so a

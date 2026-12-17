@@ -599,25 +599,33 @@ do {
   let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
   do {
     try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
-    // Two 0.3 s bursts falling away, as a drum's samples do, mono as the app writes them; at two pitches,
-    // so one heard over the other can't cancel it.
+    // Two 0.3 s bursts falling away, as a drum's samples do, written mono as the app writes them; at two
+    // pitches, so one heard over the other can't cancel it. The second isn't armed: `hit` reads it, as an 808 note is.
     let mono = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
-    func burst(_ step: Float) -> AVAudioPCMBuffer {
+    func burst(_ step: Float) throws -> String {
+      let made = try TakeFile.create(prefix: "check-hit", rate: 48000, channels: 1)
       let sound = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: 14400)!
       sound.frameLength = 14400
       for n in 0..<14400 { sound.floatChannelData![0][n] = sin(Float(n) * step) * 0.8 * (1 - Float(n) / 14400) }
-      return sound
+      try made.file.write(from: sound)
+      return made.path
+    }
+    let low = try burst(0.06)
+    let high = try burst(0.11)
+    defer {
+      try? FileManager.default.removeItem(atPath: low)
+      try? FileManager.default.removeItem(atPath: high)
     }
     let hits = LiveHits()
-    hits.hit(0, engine: engine)
-    hits.arm(buffers: [burst(0.06), burst(0.11)], engine: engine)
-    hits.hit(0, engine: engine)
+    try hits.hit(low, engine: engine)
+    try hits.arm(paths: [low], engine: engine)
+    try hits.hit(low, engine: engine)
     try engine.start()
     let before = try renderFor(engine, 0.05, rate: 48000)
-    hits.hit(0, engine: engine)
+    try hits.hit(low, engine: engine)
     let first = try renderFor(engine, 0.01, rate: 48000)
     _ = try renderFor(engine, 0.1, rate: 48000)
-    hits.hit(1, engine: engine)
+    try hits.hit(high, engine: engine)
     let both = try renderFor(engine, 0.05, rate: 48000)
     let after = try renderFor(engine, 0.5, rate: 48000)
     let quietBefore = before.last.isFinite && before.last < 0.0005

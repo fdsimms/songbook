@@ -1,4 +1,4 @@
-import { drumVoices } from '../core/drums';
+import { bassVoice, drumVoices } from '../core/drums';
 import { OUTPUT_RATE } from '../core/synth';
 import type { DrumSound } from '../core/types';
 
@@ -9,10 +9,17 @@ let playing: AudioBufferSourceNode | null = null;
 let voices: ReturnType<typeof drumVoices> | null = null;
 
 export async function playDrum(sound: DrumSound): Promise<void> {
+  voices ??= drumVoices(OUTPUT_RATE);
+  await playSamples(voices[sound]);
+}
+
+export async function playBass(key: string, note: number): Promise<void> {
+  await playSamples(bassVoice(key, note, OUTPUT_RATE));
+}
+
+async function playSamples(samples: Float32Array): Promise<void> {
   context ??= new AudioContext();
   await context.resume();
-  voices ??= drumVoices(OUTPUT_RATE);
-  const samples = voices[sound];
   playing?.stop();
   const buffer = context.createBuffer(1, samples.length, OUTPUT_RATE);
   buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);

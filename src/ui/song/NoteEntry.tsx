@@ -48,7 +48,8 @@ import { PlayKeys } from './PlayKeys';
 import type { PluginPlayback } from './Plugins';
 import type { KeysPlayback } from '../../state/useRecordKeys';
 import { useSongUndo } from './SongUndo';
-import { OpenSongDetails, SongDetailsContext, SongDetailsSheet, type DetailsAt } from './SongDetails';
+import { SetTempo } from './SetTempo';
+import { SongDetailsContext, SongDetailsSheet, type DetailsAt } from './SongDetails';
 import type { Transport } from '../../state/useTransport';
 
 /**
@@ -231,8 +232,8 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
         {switcher}
         {defaulted ? (
           <>
-            <Body soft>This song has no tempo yet, so notes are entered at {DEFAULT_ENTRY_BPM} BPM. Set the song's tempo in Song details.</Body>
-            <OpenSongDetails />
+            <Body soft>This song has no tempo yet, so notes are entered at {DEFAULT_ENTRY_BPM} BPM. Set the song's tempo to enter them at it.</Body>
+            <SetTempo song={song} change={change} />
           </>
         ) : null}
           <>

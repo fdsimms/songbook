@@ -2,21 +2,24 @@ import { useEffect } from 'react';
 import { useIsFocused } from 'expo-router';
 import { AppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
-import { DRUM_SOUNDS, drumVoices } from '../core/drums';
+import { bassVoice, DRUM_SOUNDS, drumVoices } from '../core/drums';
 import { writeAudio } from './samples';
 import { OUTPUT_RATE } from '../core/synth';
 import type { DrumSound } from '../core/types';
 import { NO_ENGINE } from './useTransport';
 
 /**
- * Plays one hit of a drum sound on its own, so the sounds can be heard before they are put in a beat
- * (`drumVoices`, src/core/drums.ts, the same samples the Drums track is made of). While a Drums editor
- * is on screen (`useDrumHits`) the engine holds every sound and keeps running (Hits.swift), so a tap
- * plays at once and over whatever plays, without loading anything. Each sound's file is written once a
- * session. src/state/drumAudio.web.ts is the web preview's.
+ * Plays one hit of a drum sound, or one 808 note, on its own, so the sounds can be heard before they are
+ * put in a beat (`drumVoices` and `bassVoice`, src/core/drums.ts, the same samples the Drums track is made
+ * of). While a Drums editor is on screen (`useDrumHits`) the engine holds every drum sound and keeps
+ * running (Hits.swift), so a tap plays at once and over whatever plays, without loading anything; an 808
+ * note is held from the first time it's heard. Each sound's file is written once a session.
+ * src/state/drumAudio.web.ts is the web preview's.
  */
 
 let paths: string[] | null = null;
+/** Each 808 note's file, by key and note. */
+const bassFiles = new Map<string, string>();
 /** The Drums editors on screen now. */
 let users = 0;
 /** Whether the engine holds the sounds now. */
@@ -70,7 +73,25 @@ export function useDrumHits(): void {
 }
 
 /** Plays `sound` at full strength. Resolves once it has started. */
-export async function playDrum(sound: DrumSound): Promise<void> {
+export function playDrum(sound: DrumSound): Promise<void> {
+  return play(async () => (await files())[DRUM_SOUNDS.indexOf(sound)]);
+}
+
+/** Plays the 808 at `note` half steps from `key`, as `playDrum` does. */
+export function playBass(key: string, note: number): Promise<void> {
+  return play(async () => {
+    const id = `${key} ${note}`;
+    let path = bassFiles.get(id);
+    if (!path) {
+      path = await writeAudio(bassVoice(key, note, OUTPUT_RATE), OUTPUT_RATE);
+      bassFiles.set(id, path);
+    }
+    return path;
+  });
+}
+
+/** Plays the file `path` gives, through the held drum sounds. */
+async function play(path: () => Promise<string>): Promise<void> {
   const engine = SongAudio;
   if (!engine) throw new Error(NO_ENGINE);
   if (users === 0) return;
@@ -78,5 +99,5 @@ export async function playDrum(sound: DrumSound): Promise<void> {
   // that couldn't be written) tries again, and says why if it fails again.
   await queue.catch(() => undefined);
   if (!held) await follow();
-  await engine.hit(DRUM_SOUNDS.indexOf(sound));
+  await engine.hit(await path());
 }

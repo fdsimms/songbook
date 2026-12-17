@@ -358,14 +358,14 @@ export interface SongAudioNative {
   /** One MIDI message to the live synth: 0x90 pitch velocity starts a note, 0x80 pitch 0 stops it. Synchronous, so a key sounds without waiting a turn. */
   keysMidi(status: number, data1: number, data2: number): void;
   /**
-   * Holds the drum sounds in `paths` (Hits.swift), each a file of one sound, to be played by `hit`, and keeps
+   * Holds the drum sounds in `paths` (Hits.swift), each a file of one sound, ready for `hit`, and keeps
    * the engine running while nothing plays. Again restarts an engine an interruption stopped.
    */
   armHits(paths: string[]): Promise<void>;
   /** Lets the drum sounds go. */
   disarmHits(): Promise<void>;
-  /** Plays drum sound `index`, in `armHits`' order, at once and over whatever plays. Nothing happens while none are held. */
-  hit(index: number): Promise<void>;
+  /** Plays the sound in `path` (one sound, in the drum sounds' format) at once and over whatever plays, reading it first if `armHits` didn't. Nothing happens while the drum sounds aren't armed. */
+  hit(path: string): Promise<void>;
   /** The names of the MIDI keyboards plugged in now (MidiInput.swift). */
   midiSources(): string[];
   duration(path: string): Promise<number>;
