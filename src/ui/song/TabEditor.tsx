@@ -28,6 +28,7 @@ import {
   writeFret,
 } from '../../core/tab';
 import { capoOf } from '../../core/chords';
+import { TAPPED_NOTE_MS } from '../../core/playKeys';
 import type { Song, TabTechnique, Track } from '../../core/types';
 import { keyDown, keyUp, keysHeard } from '../../state/keysSound';
 import type { Storage } from '../../state/storage';
@@ -49,7 +50,6 @@ import { useSongUndo } from './SongUndo';
 
 const CELL_H = 28;
 const LABEL_W = 22;
-const HEARD_MS = 450;
 const VELOCITY = 90;
 /** The synth sound a tab plays on. */
 const VOICE = 'warm';
@@ -116,7 +116,7 @@ function TabBody({ song, track, storage, change, startBar }: { song: Song; track
     const pitch = pitchOf(tuning, { string, fret, muted: muted || undefined }, capo);
     if (pitch === null || !keysHeard()) return;
     keyDown(pitch, VELOCITY);
-    timers.current.push(setTimeout(() => keyUp(pitch), HEARD_MS));
+    timers.current.push(setTimeout(() => keyUp(pitch), TAPPED_NOTE_MS));
   };
 
   const write = (fret: number | 'x') => {
@@ -144,7 +144,7 @@ function TabBody({ song, track, storage, change, startBar }: { song: Song; track
       const pitch = pitchOf(tuning, n, capo);
       if (pitch === null) continue;
       const at = Math.max(0, n.start - startAt(song, bar, 0)) * 1000;
-      timers.current.push(setTimeout(() => keyDown(pitch, VELOCITY), at), setTimeout(() => keyUp(pitch), at + HEARD_MS));
+      timers.current.push(setTimeout(() => keyDown(pitch, VELOCITY), at), setTimeout(() => keyUp(pitch), at + TAPPED_NOTE_MS));
     }
   };
 

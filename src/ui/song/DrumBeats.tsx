@@ -32,13 +32,17 @@ import {
   tidySteps,
   withFill,
 } from '../../core/drums';
+import { barsLabel, beatLoop } from '../../core/barLoop';
+import { editTrack } from '../../core/song';
+import { rangeIsOn, rangeLoop, rangeOver, type LoopRange } from '../../core/loopRange';
 import type { DrumBeat, DrumSound, Song, Track } from '../../core/types';
-import { playDrum } from '../../state/drumAudio';
+import { playBass, playDrum, useDrumHits } from '../../state/drumAudio';
 import { failureText } from '../../core/failure';
 import { drumsUnavailable, useDrumsStatus } from '../../state/useDrums';
 import type { Transport } from '../../state/useTransport';
 import type { Change } from '../../state/useSong';
 import { clampTyped } from '../../core/typedValue';
+import { swipeTarget } from '../../core/drumPaging';
 import { Body, Button, Card, Chips, Icon, Label, Segmented, Slider, tap } from '../kit';
 import { TypedValue } from '../TypedValue';
 import { useTermHelp } from '../TermHelp';
@@ -48,8 +52,11 @@ import { DrumBars } from './DrumBars';
 import { DrumPads } from './DrumPads';
 import { DrumStrip } from './DrumStrip';
 import { RollStrip } from './RollStrip';
+import { SwipePages } from './SwipePages';
 import { radius, size, space, useColors, weight } from '../theme';
-import { OpenSongDetails } from './SongDetails';
+import { songIsPlaying } from './LayerTransport';
+import { LoopSoloBar } from './LoopSoloBar';
+import { SetTempo } from './SetTempo';
 
 /**
  * A Drums track's beats (src/core/drums.ts): one for each section and one for the bars outside them,
@@ -58,7 +65,7 @@ import { OpenSongDetails } from './SongDetails';
  * (`BeatboxPanel`). Shown above the track's own panel. While the song plays the card follows the playhead
  * (the part, the fill, the bar and the page) until the person picks one themselves, and `DrumStrip` shows
  * every bar of the song with the playhead across it, so the playhead is never on a part that isn't shown. On a phone the grid shows half a bar (two beats) at a time, so each step is big enough to
- * tap; where there's room, the whole bar.
+ * tap; where there's room, the whole bar (the song screen's inspector opens wide enough for it while a Drums track is in it, `DRUMS_INSPECTOR_USUAL`).
  */
 
 /** The sound names' column at the default text size; it grows with the text (`useTextScale`). */
@@ -66,13 +73,13 @@ const LABEL_W = 80;
 const GAP = 3;
 const BEAT_GAP = 8;
 /** The narrowest a step is drawn before the grid goes to half a bar at a time: a phone pages, a Mac window shows the bar. */
-const MIN_STEP = 24;
+const MIN_STEP = 20;
 /** Beats on one page of the grid when the whole bar doesn't fit. */
 const PAGE_BEATS = 2;
 /** The height of the status line under the beat, whichever of its messages shows. */
 const STATUS_H = 24;
 
-export function DrumBeats({ song, track, color, change, transport, disabled }: { song: Song; track: Track; color: string; change: Change; transport: Transport; disabled: boolean }) {
+export function DrumBeats({ song, track, color, change, transport, disabled, loopRange, onLoop }: { song: Song; track: Track; color: string; change: Change; transport: Transport; disabled: boolean; loopRange: LoopRange | null; onLoop: (range: LoopRange | null) => void }) {
   const c = useColors();
   const labelW = Math.round(LABEL_W * useTextScale());
   const status = useDrumsStatus(track.id);
@@ -84,6 +91,8 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   const [width, setWidth] = useState(0);
   const [swing, setSwing] = useState<number | null>(null);
   const [hearFailed, setHearFailed] = useState<string | null>(null);
+  // The pads and a row's name play a hit at once while this is open (src/state/drumAudio.ts).
+  useDrumHits();
   // The hit whose roll is being chosen (touch and hold a hit), under the grid.
   const [rolling, setRolling] = useState<{ sound: DrumSound; step: number } | null>(null);
   const drums = track.drums;
@@ -152,6 +161,27 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   // The explanation behind the info button: fixed text, then how the beat on screen plays through its stretch.
   const helpBars = drums ? barsOf(beatFor(drums, key)).length : 1;
   const help = useTermHelp('drums', helpBars > 1 ? barsHint(sectionNameOf(song, key), helpBars) : null);
+
+  // The bars Loop goes round: all of the beat shown (src/core/barLoop.ts), its fill included while the fill is shown.
+  const win = drums ? beatLoop(song, drums, key, showing === 'fill') : null;
+  const loopOn = !!win && rangeIsOn(loopRange, win.start, win.end);
+  // A loop this card switched on follows the beat shown (another part, the fill, a bar added), until the range is changed anywhere else.
+  const ownsLoop = useRef(false);
+  const lastWin = useRef(win);
+  useEffect(() => {
+    const was = lastWin.current;
+    lastWin.current = win;
+    if (!ownsLoop.current) return;
+    if (!loopRange?.on || !win) {
+      ownsLoop.current = false;
+      return;
+    }
+    if (rangeIsOn(loopRange, win.start, win.end)) return;
+    if (was && rangeIsOn(loopRange, was.start, was.end)) onLoop(rangeOver(win.start, win.end));
+    else ownsLoop.current = false;
+    // Only a change of the bars or of the range matters, not the callback.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [win?.start, win?.end, loopRange]);
   if (!drums) return null;
 
   const beat = beatFor(drums, key);
@@ -174,10 +204,33 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   const editSteps = (fn: (steps: typeof beat.steps) => typeof beat.steps) =>
     edit((b) => (showing === 'fill' && b.fill ? { ...b, fill: fn(b.fill) } : editBar(b, bar, fn)));
 
+  // A swipe on the grid turns the page, and past a bar's last page goes on to the next bar (the fill is one bar).
+  const barCount = showing === 'beat' ? bars.length : 1;
+  const spot = { bar: showing === 'beat' ? bar : 0, page: shownPage };
+  const swipe = (direction: 'next' | 'previous') => {
+    const to = swipeTarget(spot, pages, barCount, direction);
+    if (!to) return;
+    if (running) following.current = false;
+    setPage(to.page);
+    if (to.bar !== spot.bar) setShownBar(to.bar);
+  };
+
   const sectionOf = song.sections.find((s) => s.id === key) ?? null;
   const playFrom = sectionOf ? sectionOf.start : (drumBars(song).find((b) => b.beat === OTHER_BARS)?.start ?? 0);
   const refusal = drumsRefusal(song) ?? drumsUnavailable();
   const shownSwing = swing ?? beat.swing;
+  const loopLocked = running && !songIsPlaying(transport);
+  const toggleLoop = () => {
+    if (!win) return;
+    ownsLoop.current = !loopOn;
+    onLoop(loopOn && loopRange ? { ...loopRange, on: false } : rangeOver(win.start, win.end));
+  };
+  const play = () => {
+    if (running) return void transport.stop();
+    // Round the loop when it is on; else the section the beat belongs to goes round, and the bars outside parts play on.
+    if (loopOn && win) return void transport.playSong(win.start, rangeLoop(loopRange));
+    void transport.playSong(playFrom, sectionOf);
+  };
 
   return (
     <Card style={{ padding: space.lg, gap: space.md }}>
@@ -191,18 +244,25 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
             {showing === 'fill' ? `${name} fill` : `${name} beat`}
           </Text>
         </View>
-        <Button
-          title={running ? 'Stop' : sectionOf ? `Play ${sectionOf.name}` : 'Play'}
-          icon={running ? 'stop.fill' : 'play.fill'}
-          small
-          kind="primary"
-          accessibilityLabel={running ? 'Stop' : sectionOf ? `Play ${sectionOf.name} on a loop` : 'Play from the first of the other bars'}
-          disabled={transport.mode === 'recording'}
-          onPress={() => void (running ? transport.stop() : transport.playSong(playFrom, sectionOf))}
-        />
       </View>
 
       {help.panel}
+
+      <LoopSoloBar
+        solo={track.solo}
+        onSolo={() => change((s) => editTrack(s, track.id, { solo: !track.solo }, new Date()))}
+        soloLabel={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
+        soloLine={`Playing ${track.name} alone`}
+        loop={loopOn}
+        onLoop={toggleLoop}
+        loopLabel={loopOn ? 'Loop is on. Turn it off.' : win ? `Loop ${barsLabel(win)}` : 'Loop'}
+        loopLine={win ? `Looping ${barsLabel(win)}` : ''}
+        loopDisabled={!win || loopLocked}
+        playing={running}
+        onPlay={play}
+        playLabel={running ? 'Stop' : loopOn && win ? `Play ${barsLabel(win)} on a loop` : sectionOf ? `Play ${sectionOf.name} on a loop` : 'Play from the first of the other bars'}
+        playDisabled={transport.mode === 'recording'}
+      />
 
       {names.length > 1 ? (
         <Chips
@@ -281,6 +341,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
         </View>
       ) : null}
 
+      <SwipePages canSwipe={(d) => swipeTarget(spot, pages, barCount, d) !== null} onSwipe={swipe}>
       <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: pages > 1 ? 6 : 4 }}>
         {width > 0 ? <BeatNumbers labelW={labelW} sizes={groups.slice(firstGroup, lastGroup)} first={firstGroup + 1} cellW={cellW} /> : null}
         {width > 0
@@ -330,8 +391,15 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
           marker={marker}
           disabled={disabled}
           onSet={(step, note) => editSteps((st) => setBass(st, step, note, n))}
+          onHear={(note) => {
+            // Heard over the song too, but not into a recording, where the microphone would take it in from the speaker.
+            if (transport.mode === 'recording') return;
+            setHearFailed(null);
+            playBass(song.key, note).catch((e) => setHearFailed(failureText("Couldn't play the 808.", e)));
+          }}
         />
       ) : null}
+      </SwipePages>
       {showing === 'beat' && bars.length > 1 ? (
         <View style={{ alignItems: 'flex-end' }}>
           <Button
@@ -351,7 +419,8 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
       )}
 
       <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
-        <DrumPads song={song} track={track} color={color} change={change} transport={transport} disabled={disabled || !!refusal} />
+        {/* Not `disabled`, which is set while the song plays: the pads are for tapping a beat in while it does. */}
+        <DrumPads song={song} track={track} color={color} change={change} transport={transport} disabled={transport.mode === 'recording' || !!refusal} />
       </View>
 
       {showing === 'beat' && drums ? (
@@ -432,7 +501,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
         {refusal ? (
           <View style={{ gap: space.sm }}>
             <Body soft style={{ fontSize: size.small }}>{refusal}</Body>
-            {!song.bpm ? <OpenSongDetails /> : null}
+            {!song.bpm ? <SetTempo song={song} change={change} disabled={disabled} /> : null}
           </View>
         ) : status?.making ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>

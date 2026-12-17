@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EFFECTS } from '../../src/core/effects';
-import { PAD_PAIRS, RETURN_SECONDS, amountOf, padNeeds, padValue, thinned, withAmount, writeSpan } from '../../src/core/padLines';
+import { PAD_PAIRS, RETURN_SECONDS, amountOf, padNeeds, padValue, thinned, withAmount, withPadLinesOff, withPadNeedsOn, writeSpan } from '../../src/core/padLines';
 import type { LinePoint } from '../../src/core/types';
 
 const pts = (...v: [number, number][]): LinePoint[] => v.map(([at, value]) => ({ at, value }));
@@ -18,6 +18,32 @@ describe('padNeeds', () => {
   });
   it('needs neither on a reference, which has no effect lines at all', () => {
     expect(padNeeds({ reference: true, effects: on }, PAD_PAIRS[0])).toEqual(['filter', 'reverb']);
+  });
+});
+
+describe('withPadNeedsOn', () => {
+  it('turns on only the named effects and keeps their settings', () => {
+    const e = withPadNeedsOn(DEFAULT_EFFECTS, ['filter', 'reverb']);
+    expect(e.filter).toEqual({ ...DEFAULT_EFFECTS.filter, on: true });
+    expect(e.reverb).toEqual({ ...DEFAULT_EFFECTS.reverb, on: true });
+    expect(e.echo.on).toBe(false);
+  });
+  it('makes padNeeds empty', () => {
+    const e = withPadNeedsOn(DEFAULT_EFFECTS, padNeeds({ effects: DEFAULT_EFFECTS }, PAD_PAIRS[2]));
+    expect(padNeeds({ effects: e }, PAD_PAIRS[2])).toEqual([]);
+  });
+});
+
+describe('withPadLinesOff', () => {
+  it('switches off the pair\'s lines and keeps their points and any other line', () => {
+    const p = pts([0, 0.2], [2, 0.8]);
+    const out = withPadLinesOff({ effectLines: { filter: { on: true, points: p }, reverb: { on: true, points: p }, echo: { on: true, points: p } } }, PAD_PAIRS[0]);
+    expect(out.effectLines?.filter).toEqual({ on: false, points: p });
+    expect(out.effectLines?.reverb).toEqual({ on: false, points: p });
+    expect(out.effectLines?.echo?.on).toBe(true);
+  });
+  it('adds nothing for a line the track never had', () => {
+    expect(withPadLinesOff({ effectLines: undefined }, PAD_PAIRS[0]).effectLines).toEqual({});
   });
 });
 

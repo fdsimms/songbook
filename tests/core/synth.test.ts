@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ANALYSIS_RATE,
@@ -6,8 +8,10 @@ import {
   HOP,
   LOWEST_NOTE,
   MAX_PAD_SECONDS,
+  ORGAN_HARMONICS,
   OUTPUT_RATE,
   PAD_SOURCE_SECONDS,
+  SYNTH_VOICES,
   fft,
   frameTime,
   freezePad,
@@ -25,6 +29,8 @@ import {
   synthTakeName,
   synthTakeNote,
   trackNotes,
+  voiceShape,
+  voiceWave,
 } from '../../src/core/synth';
 import type { Take } from '../../src/core/types';
 
@@ -289,7 +295,7 @@ describe('playNotes', () => {
   const take = mix(note(57, 1.5, rate));
   const frames = finish(hearTake(take, rate, 'chords'));
 
-  for (const voice of ['bright', 'hollow', 'soft', 'warm'] as const) {
+  for (const voice of SYNTH_VOICES) {
     it(`plays the note heard on the ${voice} voice, as long as the take`, () => {
       const out = finish(playNotes(frames, voice, take.length / rate))!;
       expect(out).not.toBeNull();
@@ -300,7 +306,7 @@ describe('playNotes', () => {
     });
   }
 
-  for (const voice of ['bright', 'hollow', 'soft', 'warm'] as const) {
+  for (const voice of SYNTH_VOICES) {
     it(`fades a note still held at the end of the take to nothing on the ${voice} voice, so it doesn't end in a click`, () => {
       const out = finish(playNotes(frames, voice, take.length / rate))!;
       expect(Math.abs(out[out.length - 1])).toBe(0);
@@ -414,5 +420,72 @@ describe('names', () => {
     expect(synthTakeNote(take, 'warm', 'melody')).toBe('Made from Take 3 with the Warm sound, one note at a time.');
     expect(padTakeName(take)).toBe('Pad from Take 3');
     expect(padTakeNote(take, 72.4)).toBe(`Made from Take 3 at 1:12.`);
+  });
+});
+
+describe('the organ voice', () => {
+  /** One cycle of a note at `hz`, sampled at the output rate, through `voiceWave` as the engine steps it. */
+  function cycles(hz: number, count: number): Float64Array {
+    const dt = hz / OUTPUT_RATE;
+    const n = Math.round(count / dt);
+    const out = new Float64Array(n);
+    for (let i = 0; i < n; i++) out[i] = voiceWave('organ', (i * dt) % 1, 0, 0, dt, dt, dt);
+    return out;
+  }
+
+  /** How much of `signal` is a sine at `hz`: the size of that one Fourier term, scaled to its amplitude. */
+  function at(signal: Float64Array, hz: number): number {
+    let re = 0;
+    let im = 0;
+    for (let i = 0; i < signal.length; i++) {
+      const a = (2 * Math.PI * hz * i) / OUTPUT_RATE;
+      re += signal[i] * Math.cos(a);
+      im += signal[i] * Math.sin(a);
+    }
+    return (2 * Math.hypot(re, im)) / signal.length;
+  }
+
+  it('is a sine at the note and at two, three and four times it, as loud as ORGAN_HARMONICS says', () => {
+    const wave = cycles(220, 40);
+    ORGAN_HARMONICS.forEach((level, i) => expect(at(wave, 220 * (i + 1)), `harmonic ${i + 1}`).toBeCloseTo(level, 2));
+    expect(at(wave, 220 * 5)).toBeLessThan(0.01);
+    expect(at(wave, 110)).toBeLessThan(0.01);
+  });
+
+  it('leaves out a harmonic that would fold back down as a wrong note', () => {
+    // 7 kHz: its 3rd harmonic, at 21 kHz, is under half the output rate, its 4th, at 28 kHz, is not.
+    const hz = 7000;
+    const wave = cycles(hz, 60);
+    expect(at(wave, hz)).toBeCloseTo(ORGAN_HARMONICS[0], 2);
+    expect(at(wave, 2 * hz)).toBeCloseTo(ORGAN_HARMONICS[1], 2);
+    expect(at(wave, 3 * hz)).toBeCloseTo(ORGAN_HARMONICS[2], 2);
+    // The 4th would be at 28 kHz and fold down to the output rate minus that; nothing is there.
+    expect(at(wave, OUTPUT_RATE - 4 * hz)).toBeLessThan(0.01);
+  });
+
+  it('is about as loud as Soft, so changing voice does not jump in volume', () => {
+    const rms = (voice: 'soft' | 'organ') => {
+      const dt = 220 / OUTPUT_RATE;
+      const n = Math.round(OUTPUT_RATE);
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += voiceWave(voice, (i * dt) % 1, 0, 0, dt, dt, dt) ** 2;
+      return Math.sqrt(sum / n);
+    };
+    expect(rms('organ') / rms('soft')).toBeGreaterThan(0.85);
+    expect(rms('organ') / rms('soft')).toBeLessThan(1.15);
+  });
+
+  it('comes up fast, stays at full level while held, and is not low-passed', () => {
+    expect(voiceShape('organ')).toEqual({ attack: 0.005, release: 0.04, lowPass: 0 });
+  });
+
+  it('has the same harmonics, envelope and voice number as Synth.swift', () => {
+    const swift = readFileSync(join(__dirname, '../../modules/song-audio/ios/Synth.swift'), 'utf8');
+    expect(swift).toContain(`static let organHarmonics: [Double] = [${ORGAN_HARMONICS.join(', ')}]`);
+    const shape = voiceShape('organ');
+    expect(swift).toContain(`(${shape.attack}, ${shape.release}, ${shape.lowPass}), // organ`);
+    // The voice is picked by program change in SYNTH_VOICES order, and the unit accepts up to the last.
+    expect(swift).toContain(`voice = min(${SYNTH_VOICES.length - 1}, max(0, v))`);
+    expect(SYNTH_VOICES.indexOf('organ')).toBe(4);
   });
 });

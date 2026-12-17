@@ -12,7 +12,7 @@ import { heardLevel, startLoudWatch } from '../core/levels';
 import { addMark, markTime, marksInFile, marksInPasses, newMark } from '../core/marks';
 import { chosenPass, loopClicks, loopLength, loopTime, passClip, passName, splitPasses, withFades, type Loop } from '../core/loop';
 import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
-import { carriesOn, placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
+import { carriesOn, isSongsPlayback, latestTakeFile, placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
 import { startGate } from '../core/starting';
 import { takeForEmptySong } from '../core/takeGroups';
 import { countInBarsOf, takeClicks, takeCountInCut } from '../core/countIn';
@@ -1220,8 +1220,20 @@ export function useTransport(args: {
   const songId = song?.id;
   useEffect(() => {
     if (!engine || !songId) return;
-    const h = takeBack((key) => key === `song:${songId}`);
+    const h = takeBack((key) => isSongsPlayback(songId, key));
     if (!h) return;
+    // The song list's latest take is a take of this song under another name: found by its file, so the screen shows it playing.
+    const file = latestTakeFile(songId, h.source.key);
+    if (file && h.what.kind === 'take') {
+      const take = latest.current.song?.takes.find((t) => t.file === file);
+      if (!take) {
+        // Deleted since: nothing here to show it by, so it stops rather than playing on unseen.
+        void engine.stop().catch(() => null);
+        return;
+      }
+      h.what = { ...h.what, takeId: take.id };
+      h.one = { ...take, label: take.name, path: h.one?.path };
+    }
     takeEngine(owner);
     setPractice(h.practice);
     setMono(h.mono);

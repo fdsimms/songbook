@@ -30,8 +30,9 @@ import type { Change } from '../../state/useSong';
 export const VOICE_HINT: Record<SynthVoice, string> = {
   bright: 'A buzzy sawtooth, like a classic analog synth.',
   hollow: 'A square wave, hollow like a clarinet or an old video game.',
-  soft: 'Rounded and gentle, like an organ or a flute.',
+  soft: 'Rounded and gentle, like a flute.',
   warm: 'Three slightly detuned sawtooths that swell in and fade out slowly, like strings.',
+  organ: 'Clean sine tones stacked at the note and above it, held at full level while a key is down, like a drawbar organ.',
 };
 
 type What = 'synth' | 'pad' | 'tune' | 'harmony' | 'clean' | 'louder';

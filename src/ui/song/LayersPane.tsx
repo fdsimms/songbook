@@ -40,6 +40,7 @@ import { useClipBoard } from '../../state/clipboard';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
+import { trackKindOf, TRACK_KIND_WORDS, type TrackKind } from '../../core/trackKind';
 import { Body, Button, Card, Icon, NudgeRow, PanelHeader, pressPosition, Segmented, Slider, Stepper, tap } from '../kit';
 import { radius, size, space, tabular, trackColors, useColors, useSongLayout, weight } from '../theme';
 import { useNoteHelp } from '../TermHelp';
@@ -49,6 +50,7 @@ import { TrackPanel } from './TrackPanel';
 import type { PluginPlayback } from './Plugins';
 import type { KeysPlayback } from '../../state/useRecordKeys';
 import { Disclosure, EmptyInspector, PanelDock } from './PanelDock';
+import { useDrumInspector, useReportDrumInspector } from './DrumInspector';
 import { MoreMenu } from '../MoreMenu';
 import { SnapButton } from './SnapButton';
 import { snapGridFor, type SnapGrid } from '../../core/grid';
@@ -199,7 +201,8 @@ export function LayersPane({
   // The pane's own size and the window's decide where a panel sits (`sheetPlacement`); the track controls' width follows the window until chosen.
   const [pane, setPane] = useState({ width: 0, height: 0 });
   const win = useWindowDimensions();
-  const dock = sheetPlacement(win, pane, settings.deskInspector, settings.panelSize, deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths).inspector.size);
+  const drumInspector = useDrumInspector();
+  const dock = sheetPlacement(win, pane, settings.deskInspector, settings.panelSize, deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths, drumInspector).inspector.size);
   // A roomy window: the transport is in the song screen's toolbar, and the inspector, while shown, stays at the right with or without a panel in it.
   const { split } = useSongLayout();
   const inspector = split && dock.edge === 'right';
@@ -405,6 +408,8 @@ export function LayersPane({
   const clipTrack = selectedClip ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selectedClip.id)) ?? null : null;
   const [scope, setScope] = useState<PanelScope>('clip');
   const showTrack = selectedClip && clipTrack && scope === 'track' ? clipTrack : selectedClip ? null : selectedTrack;
+  // The inspector opens wider for a Drums track's beats (`deskPanes`).
+  useReportDrumInspector(!!showTrack?.drums);
   const scopeSwitch = selectedClip && clipTrack ? <ScopeSwitch scope={scope} onChange={setScope} /> : null;
   const selectedSection = selection?.kind === 'section' ? song.sections.find((s) => s.id === selection.id) ?? null : null;
   useEffect(() => setPoint(null), [selectedTrack?.id]);
@@ -719,7 +724,9 @@ export function LayersPane({
                 color={trackColors[song.tracks.indexOf(showTrack) % trackColors.length]}
                 change={change}
                 transport={transport}
-                disabled={running}
+                disabled={recording}
+                loopRange={loopRange}
+                onLoop={setLoop}
               />
             ) : null}
             {showTrack.notes ? <NoteVoice song={song} track={showTrack} change={change} disabled={running} onEdit={() => setNoteEntry(showTrack.id)} onPlay={() => setKeysOpen(showTrack.id)} /> : null}
@@ -849,21 +856,21 @@ export function LayersPane({
               </View>
             )}
             {chrome.oneRowToolbar ? (
-              // A phone has room for one add button, so it offers every kind of track.
+              // A phone has room for one add button, so it offers every kind of track, audio first and then the ones played from notes or beats.
               <MoreMenu
-                label="Add a track, drums, keys or files"
+                label="Add an audio track, synth track, drums or files"
                 title="Add"
                 items={[
-                  { title: 'Add track', disabled: running, onPress: addPlainTrack },
-                  ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
-                  { title: 'Add keys', disabled: running, onPress: addKeys },
+                  { title: 'Add audio track', disabled: running, onPress: addPlainTrack },
                   ...(fromFiles.offered ? [{ title: 'Add tracks from files', disabled: running || fromFiles.busy, onPress: fromFiles.pick }] : []),
+                  { title: 'Add synth track', disabled: running, onPress: addKeys },
+                  ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
                   ...(grouping.offered ? [{ title: 'Group tracks', disabled: running, onPress: grouping.open }] : []),
                 ]}
-                trigger={(open) => <Button icon="plus" small accessibilityLabel="Add a track, drums, keys or files" disabled={running} onPress={open} />}
+                trigger={(open) => <Button icon="plus" small accessibilityLabel="Add an audio track, synth track, drums or files" disabled={running} onPress={open} />}
               />
             ) : (
-              <Button title="Add track" icon="plus" small disabled={running} onPress={addPlainTrack} />
+              <Button title="Add audio track" icon="plus" small disabled={running} onPress={addPlainTrack} />
             )}
             {/* Not while playing: a new group is only wired in at the next Play. */}
             {chrome.oneRowToolbar || !grouping.offered ? null : <Button title="Group tracks" icon="square.stack.3d.up" small disabled={running} onPress={grouping.open} />}
@@ -877,7 +884,7 @@ export function LayersPane({
                 onPress={addDrums}
               />
             )}
-            {chrome.oneRowToolbar ? null : <Button title="Add keys" icon="pianokeys" small disabled={running} onPress={addKeys} />}
+            {chrome.oneRowToolbar ? null : <Button title="Add synth track" icon="pianokeys" small disabled={running} onPress={addKeys} />}
             {chrome.oneRowToolbar || !fromFiles.offered ? null : <Button title="Add from files" icon="square.and.arrow.down" small busy={fromFiles.busy} disabled={running} onPress={fromFiles.pick} />}
             {song.bpm && !mixing ? <SnapButton settings={settings} words={words} onChange={(changes) => void updateSettings(changes)} /> : null}
             {chrome.oneRowToolbar || mixing ? null : (
@@ -1327,10 +1334,11 @@ function TrackHeader({
             <Pressable
               onPress={onSelect}
               accessibilityRole="button"
-              accessibilityLabel={`${track.name}${track.isGroup ? ', group' : ''}, ${track.isGroup ? 'group' : 'track'} settings`}
+              accessibilityLabel={`${track.name}, ${TRACK_KIND_WORDS[trackKindOf(track)]}, ${track.isGroup ? 'group' : 'track'} settings`}
               accessibilityHint={drag ? 'Touch and hold to drag it onto a group.' : undefined}
               style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}
             >
+              <KindMark track={track} />
               <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.tiny, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
                 {track.name}
               </Text>
@@ -1382,10 +1390,10 @@ function TrackHeader({
           onPress={onSelect}
           accessibilityRole="button"
           accessibilityHint={drag ? 'Touch and hold to drag it onto a group.' : undefined}
-          accessibilityLabel={`${track.name}${track.reference ? ', reference' : ''}${track.isGroup ? ', group' : ''}, ${track.isGroup ? 'group' : 'track'} settings${hasEffects(track) ? ', effects on' : ''}`}
+          accessibilityLabel={`${track.name}${track.reference ? ', reference' : ''}, ${TRACK_KIND_WORDS[trackKindOf(track)]}, ${track.isGroup ? 'group' : 'track'} settings${hasEffects(track) ? ', effects on' : ''}`}
           style={({ pressed }) => ({ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
         >
-          {track.isGroup ? <Icon name="square.stack.3d.up" size={12} color={c.inkSoft} fallback="▤" /> : null}
+          <KindMark track={track} />
           <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.small, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
             {track.name}
           </Text>
@@ -1445,6 +1453,19 @@ function TrackHeader({
   );
 }
 
+/** The mark before a track's name that says what it is made of: a waveform, piano keys or the drum grid. A group has its own mark. */
+const KIND_ICON: Record<TrackKind, { name: React.ComponentProps<typeof Icon>['name']; fallback: string }> = {
+  group: { name: 'square.stack.3d.up', fallback: '▤' },
+  drums: { name: 'square.grid.3x3.fill', fallback: '▦' },
+  synth: { name: 'pianokeys', fallback: '♪' },
+  audio: { name: 'waveform', fallback: '∿' },
+};
+function KindMark({ track }: { track: Track }) {
+  const c = useColors();
+  const mark = KIND_ICON[trackKindOf(track)];
+  return <Icon name={mark.name} size={12} color={c.inkSoft} fallback={mark.fallback} />;
+}
+
 /** Beside a track in a group, joining it to the group's row above. */
 function MemberLine() {
   const c = useColors();
@@ -1461,19 +1482,19 @@ function FoldButton({ name, folded, onPress }: { name: string; folded: boolean; 
   );
 }
 
-/** The New track row's header: an empty slot in the track's place, red while recording goes on it. */
+/** The New track row's header: an empty slot in the track's place. Only its R turns red while recording goes on it. */
 function NewTrackHeader({ armed, disabled, narrow, onArm }: { armed: boolean; disabled: boolean; narrow: boolean; onArm: () => void }) {
   const c = useColors();
   return (
     <View style={{ height: NEW_ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row' }}>
-      <View style={{ width: 4, backgroundColor: armed ? c.record : c.inkFaint, opacity: armed ? 1 : 0.5 }} />
-      <View style={{ flex: 1, margin: space.xs + 2, marginLeft: space.xs, borderRadius: radius.sm, backgroundColor: armed ? c.recordSoft : c.fill, paddingLeft: space.sm, paddingRight: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-        <Icon name="plus" size={12} color={armed ? c.record : c.inkSoft} fallback="+" />
+      <View style={{ width: 4, backgroundColor: c.inkFaint, opacity: 0.5 }} />
+      <View style={{ flex: 1, margin: space.xs + 2, marginLeft: space.xs, borderRadius: radius.sm, backgroundColor: c.fill, paddingLeft: space.sm, paddingRight: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        <Icon name="plus" size={12} color={c.inkSoft} fallback="+" />
         {/* The narrow column has room for the plus and R only: the name is left to the R's own label. */}
         {narrow ? (
           <View style={{ flex: 1 }} />
         ) : (
-          <Text numberOfLines={1} style={{ flex: 1, color: armed ? c.record : c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+          <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
             New track
           </Text>
         )}
@@ -1496,9 +1517,9 @@ function NewTrackHint({ armed }: { armed: boolean }) {
   return (
     <View
       pointerEvents="none"
-      style={{ position: 'absolute', top: space.xs + 2, bottom: space.xs + 2, left: space.sm, right: space.sm, borderRadius: radius.sm, backgroundColor: armed ? c.recordSoft : c.fill, justifyContent: 'center', paddingHorizontal: space.md }}
+      style={{ position: 'absolute', top: space.xs + 2, bottom: space.xs + 2, left: space.sm, right: space.sm, borderRadius: radius.sm, backgroundColor: c.fill, justifyContent: 'center', paddingHorizontal: space.md }}
     >
-      <Text numberOfLines={1} style={{ color: armed ? c.record : c.inkFaint, fontSize: size.tiny }}>
+      <Text numberOfLines={1} style={{ color: c.inkFaint, fontSize: size.tiny }}>
         {armed ? 'Recording goes on a new track' : 'Record on a new track'}
       </Text>
     </View>

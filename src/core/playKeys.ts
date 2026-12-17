@@ -20,6 +20,8 @@ export const BLACK_WIDTH = 0.6;
 export const DEFAULT_LOW = 48;
 /** The loudness of a note played from the computer's letters at their middle step. */
 export const SCREEN_VELOCITY = 96;
+/** How long a note tapped in an editor (the note editor, the tab editor) is held on the live synth, in milliseconds. */
+export const TAPPED_NOTE_MS = 450;
 /** The softest and loudest a touch plays a key: at the top of the key, and at its bottom edge. */
 export const SOFTEST_TOUCH = 40;
 export const LOUDEST_TOUCH = 127;

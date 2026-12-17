@@ -10,7 +10,7 @@ describe('walkthrough steps', () => {
   });
 
   it('names the button each step means, as the app labels it', () => {
-    expect(WALKTHROUGH_STEPS.map((s) => s.button)).toEqual(['Record an idea', 'New song', 'Lyrics', 'Record', 'Add track', 'Share']);
+    expect(WALKTHROUGH_STEPS.map((s) => s.button)).toEqual(['Record an idea', 'New song', 'Lyrics', 'Record', 'Add audio track', 'Share']);
   });
 
   it('keeps every line short and follows the copy rules', () => {

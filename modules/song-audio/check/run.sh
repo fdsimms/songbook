@@ -1,10 +1,10 @@
 #!/bin/bash
-# Builds main.swift with the app's own Audio Units, the fitted-version renderer, the album joiner, the live synth and MIDI input and runs it (macOS only). See main.swift.
+# Builds main.swift with the app's own Audio Units, the fitted-version renderer, the album joiner, the live synth, the drum hits and MIDI input and runs it (macOS only). See main.swift.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 ios="$here/../ios"
 out="$(mktemp -d)"
 xcrun swiftc -O -o "$out/own-units" \
-  "$ios/DeEsser.swift" "$ios/Width.swift" "$ios/Saturation.swift" "$ios/Bitcrusher.swift" "$ios/TransientShaper.swift" "$ios/AutoWah.swift" "$ios/Modulation.swift" "$ios/Stretch.swift" "$ios/Join.swift" "$ios/Synth.swift" "$ios/LiveWiring.swift" "$ios/MidiInput.swift" \
+  "$ios/DeEsser.swift" "$ios/Width.swift" "$ios/Saturation.swift" "$ios/Bitcrusher.swift" "$ios/TransientShaper.swift" "$ios/AutoWah.swift" "$ios/Modulation.swift" "$ios/Stretch.swift" "$ios/Join.swift" "$ios/Synth.swift" "$ios/Hits.swift" "$ios/LiveWiring.swift" "$ios/MidiInput.swift" \
   "$here/main.swift"
 "$out/own-units"

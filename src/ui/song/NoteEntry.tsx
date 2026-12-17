@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Modal, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Modal, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { barsLabel, barsLoop } from '../../core/barLoop';
 import { barIndexAt, barOneOf, barStart } from '../../core/grid';
 import { isRoomy } from '../../core/layout';
 import {
@@ -17,7 +18,6 @@ import {
   lengthLabel,
   nextLength,
   noteAtTap,
-  previewSound,
   ROLL_SNAPS,
   shiftOctave,
   startBottom,
@@ -31,8 +31,11 @@ import { SYNTH_VOICES, SYNTH_VOICE_LABEL } from '../../core/synth';
 import { songLength } from '../../core/timeline';
 import { noteName } from '../../core/tune';
 import { beatUnitOf } from '../../core/timeSignature';
-import type { Note, Song } from '../../core/types';
-import { playSound } from '../../state/earAudio';
+import { editTrack } from '../../core/song';
+import type { Note, Section, Song } from '../../core/types';
+import { TAPPED_NOTE_MS } from '../../core/playKeys';
+import { keyDown, keyUp, keysHeard } from '../../state/keysSound';
+import { usePlayKeys } from '../../state/usePlayKeys';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { clampTyped } from '../../core/typedValue';
@@ -40,13 +43,16 @@ import { Body, Button, Card, Chips, Label, Segmented, Slider } from '../kit';
 import { TypedValue } from '../TypedValue';
 import { HeaderButton } from '../ScreenHeader';
 import { size, space, useColors, useWideScale, weight } from '../theme';
+import { LoopSoloBar } from './LoopSoloBar';
 import { NotePianoRoll } from './NotePianoRoll';
+import { HeldScrollView, ScrollHoldContext, useHoldFlag, type ScrollHolds } from './ScrollHold';
 import { NoteStepGrid } from './NoteStepGrid';
 import { PlayKeys } from './PlayKeys';
 import type { PluginPlayback } from './Plugins';
 import type { KeysPlayback } from '../../state/useRecordKeys';
 import { useSongUndo } from './SongUndo';
-import { OpenSongDetails, SongDetailsContext, SongDetailsSheet, type DetailsAt } from './SongDetails';
+import { SetTempo } from './SetTempo';
+import { SongDetailsContext, SongDetailsSheet, type DetailsAt } from './SongDetails';
 import type { Transport } from '../../state/useTransport';
 
 /**
@@ -54,14 +60,21 @@ import type { Transport } from '../../state/useTransport';
  * a sixteenth note on or off in the rows of the song's scale, and a piano roll for a roomy window, where a
  * note is a bar to add, move and stretch. Either opens by default for the window and the small switch at the
  * top changes it. Every edit is `editNotes` through the song's `change`, so it is an undo step and
- * src/state/useNoteSound.ts makes the track's sound again from the new notes. A tapped note is heard on the
- * track's voice at once (`previewSound`), without waiting for that. A third view, Play, is a keyboard to play
+ * src/state/useNoteSound.ts makes the track's sound again from the new notes. A tapped note is heard at once
+ * on the live synth the Play view plays (src/state/usePlayKeys.ts), on the track's voice and through its
+ * effects, without waiting for that. A third view, Play, is a keyboard to play
  * the track's sound on live (PlayKeys.tsx), the song playing or not.
  */
 
 /** Row height of the roll at the phone's size; a roomy window scales it. */
 const ROLL_ROW_H = 16;
 const MAX_GRID_WIDTH = 720;
+/** The id of the loop this screen goes round, which is no section of the song's. */
+const ENTRY_LOOP_ID = 'note-entry';
+/** Bars the piano roll has on screen, and so the bars its loop goes round. */
+const ROLL_BARS = 2;
+/** How long the roll rests after being scrolled before the loop moves to the bars it shows. */
+const LOOP_FOLLOW_MS = 400;
 
 export function NoteEntry({
   open,
@@ -83,7 +96,7 @@ export function NoteEntry({
   change: Change;
   /** The playhead, in seconds. */
   position: number;
-  /** Whether the song is playing, so Play becomes Stop and a tapped note isn't heard over it. */
+  /** Whether the song is playing or recording, so Play becomes Stop. */
   running: boolean;
   playback: PluginPlayback;
   /** The song's playback for the Play view's keys to record along with. */
@@ -113,6 +126,9 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   // A song with no tempo still gets a grid, at a default one (notes are stored in seconds, so the song is untouched).
   const defaulted = !song.bpm;
   const [details, setDetails] = useState<{ open: boolean; at: DetailsAt | null }>({ open: false, at: null });
+  // A note dragged in the roll or the grid holds the page still (ScrollHold.tsx): iOS gives the touch to the scroll view once the finger moves up or down.
+  const pageHeld = useHoldFlag();
+  const pageHolds = useMemo<ScrollHolds>(() => ({ down: pageHeld.set, across: () => undefined }), [pageHeld]);
   const gridSong = entrySong(song);
   const voice = voiceOf(track);
   const roomy = isRoomy(win.width, win.height);
@@ -120,10 +136,13 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   const [bottom, setBottom] = useState(() => startBottom(notes));
   const [lengthSteps, setLengthSteps] = useState(1);
   const [snap, setSnap] = useState<number>(DEFAULT_SNAP);
-  const [mode, setMode] = useState<'draw' | 'select'>('draw');
+  const [mode, setMode] = useState<'draw' | 'select' | 'erase'>('draw');
   const [selected, setSelected] = useState<string | null>(null);
   const [bar, setBar] = useState(0);
   const scrolled = useRef(0);
+  // The bar at the roll's left edge, which the roll's loop starts at.
+  const [rollBar, setRollBar] = useState(0);
+  const [loopOn, setLoopOn] = useState(false);
   const bars = entryBars(gridSong, notes, songLength(song));
   // A pickup before bar 1 has bars of its own (-1, shown as bar 0), as the timeline counts them.
   const first = firstEntryBar(gridSong);
@@ -137,9 +156,34 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   }, [selected, pick]);
 
   const edit = (fn: (notes: Note[]) => Note[]) => change((s) => editNotes(s, trackId, fn, new Date()));
+  // The synth stays open while the editor is, so a tapped note sounds as the finger lands.
+  usePlayKeys(song, storage, trackId, voice);
+  // Each note sounding now, with the timer that lets it go.
+  const held = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  useEffect(
+    () => () => {
+      for (const [pitch, timer] of held.current) {
+        clearTimeout(timer);
+        keyUp(pitch);
+      }
+      held.current.clear();
+    },
+    [],
+  );
   const hear = (pitch: number, velocity = 90) => {
-    // The song's own sound would be stopped by it: a note is heard only while nothing plays.
-    if (!running) playSound(previewSound(pitch, velocity, voice)).catch(() => undefined);
+    // Heard over the song too, but not into a recording, where the microphone would take it in from the speaker.
+    if (transport.mode === 'recording' || !keysHeard()) return;
+    // The same note again starts over, and is let go a full length after this tap rather than the last.
+    const was = held.current.get(pitch);
+    if (was) clearTimeout(was);
+    keyDown(pitch, velocity);
+    held.current.set(
+      pitch,
+      setTimeout(() => {
+        held.current.delete(pitch);
+        keyUp(pitch);
+      }, TAPPED_NOTE_MS),
+    );
   };
 
   const onCell = (pitch: number, step: number) => {
@@ -155,8 +199,57 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
     setSelected(id);
     hear(placed.pitch);
   };
+  // The bars Loop goes round: the bar shown in the step grid, the bars on screen in the piano roll (src/core/barLoop.ts).
+  const loopWin = view === 'grid' ? barsLoop(gridSong, shownBar, 1) : view === 'roll' ? barsLoop(gridSong, Math.max(first, rollBar), ROLL_BARS) : null;
+  const loopSection = (w: NonNullable<typeof loopWin>): Section => ({ id: ENTRY_LOOP_ID, name: barsLabel(w), start: w.start, end: w.end });
+  // The latest of what the timer and the cleanup below read when they fire.
+  const latestLoop = useRef({ playback, loopWin, loopOn, running });
+  latestLoop.current = { playback, loopWin, loopOn, running };
+  const goingRound = (w: NonNullable<typeof loopWin>) => {
+    const now = playback.looping?.section;
+    return !!now && now.id === ENTRY_LOOP_ID && Math.abs(now.start - w.start) < 1e-6 && Math.abs(now.end - w.end) < 1e-6;
+  };
+  // While it loops, the loop moves to the bar shown (the step grid) or to the bars the roll comes to rest on.
+  useEffect(() => {
+    if (!loopOn || !running || !loopWin) return;
+    const timer = setTimeout(() => {
+      const now = latestLoop.current;
+      if (now.loopOn && now.running && now.loopWin && !goingRound(now.loopWin)) now.playback.loop(loopSection(now.loopWin), null);
+    }, LOOP_FOLLOW_MS);
+    return () => clearTimeout(timer);
+    // goingRound and loopSection only read what is current when the timer fires.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loopWin?.start, loopWin?.end, loopOn, running]);
+  // Leaving the screen lets go of a loop it started: nothing is left to stop it but the transport.
+  useEffect(
+    () => () => {
+      const { playback: pb } = latestLoop.current;
+      if (pb.looping?.section.id === ENTRY_LOOP_ID) pb.stop();
+    },
+    [],
+  );
+  const toggleLoop = () => {
+    const on = !loopOn;
+    setLoopOn(on);
+    if (!running) return;
+    // Switched while the song plays: it goes round from its first bar, or carries on from where it is.
+    if (on && loopWin) playback.loop(loopSection(loopWin), null);
+    else if (!on) playback.play(position);
+  };
+  const duplicatePick = () => {
+    if (!pick) return;
+    const copy = duplicateNotes(notes, [pick.id], pick.length, new Date());
+    edit(() => copy.notes);
+    setSelected(copy.added[0]?.id ?? pick.id);
+  };
+  const deletePick = () => {
+    if (!pick) return;
+    edit((ns) => deleteNotes(ns, [pick.id]));
+    setSelected(null);
+  };
   const play = () => {
     if (running) return playback.stop();
+    if (loopOn && loopWin) return playback.loop(loopSection(loopWin), null);
     // Play from the playhead, to play along from where the song is.
     if (view === 'play') return playback.play();
     const from = view === 'grid' ? Math.max(0, stepTime(gridSong, shownBar, 0)) : Math.max(0, barStart(gridSong, barIndexAt(gridSong, scrolled.current)));
@@ -195,12 +288,13 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
           <PlayKeys song={song} storage={storage} track={track} change={change} hint playback={keysPlayback} />
         </View>
       ) : (
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xl, width: '100%', maxWidth: view === 'grid' ? MAX_GRID_WIDTH : undefined, alignSelf: 'center' }}>
+      <ScrollHoldContext.Provider value={pageHolds}>
+      <HeldScrollView flag={pageHeld} style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xl, width: '100%', maxWidth: view === 'grid' ? MAX_GRID_WIDTH : undefined, alignSelf: 'center' }}>
         {switcher}
         {defaulted ? (
           <>
-            <Body soft>This song has no tempo yet, so notes are entered at {DEFAULT_ENTRY_BPM} BPM. Set the song's tempo in Song details.</Body>
-            <OpenSongDetails />
+            <Body soft>This song has no tempo yet, so notes are entered at {DEFAULT_ENTRY_BPM} BPM. Set the song's tempo to enter them at it.</Body>
+            <SetTempo song={song} change={change} />
           </>
         ) : null}
           <>
@@ -214,8 +308,16 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
             ) : (
               <>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
-                  <View style={{ width: 150 }}>
-                    <Segmented options={[{ value: 'draw', label: 'Draw' }, { value: 'select', label: 'Select' }]} value={mode} onChange={setMode} />
+                  <View style={{ width: 230 }}>
+                    <Segmented
+                      options={[{ value: 'draw', label: 'Draw' }, { value: 'select', label: 'Select' }, { value: 'erase', label: 'Erase' }]}
+                      value={mode}
+                      onChange={(m) => {
+                        setMode(m);
+                        // Nothing is picked in Erase, so no bubble is left over a note.
+                        if (m === 'erase') setSelected(null);
+                      }}
+                    />
                   </View>
                   <Button title="Move notes onto the grid" small disabled={snap === 0 || notes.length === 0} onPress={() => edit((ns) => quantizeNotes(ns, { bpm: gridSong.bpm ?? DEFAULT_ENTRY_BPM, unit: beatUnitOf(gridSong), grid: snap, swing: 0, strength: 1, origin: barOneOf(gridSong) }))} />
                 </View>
@@ -238,12 +340,19 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
                     if (n) hear(n.pitch, n.velocity);
                   }}
                   onTap={onTap}
+                  onErase={(id) => edit((ns) => deleteNotes(ns, [id]))}
+                  onDuplicate={duplicatePick}
+                  onDelete={deletePick}
                   onDragEnd={(apply, pitch) => {
                     edit((ns) => apply(ns));
                     hear(pitch);
                   }}
                   onKey={(p) => hear(p)}
-                  onScroll={(s) => (scrolled.current = s)}
+                  onScroll={(s) => {
+                    scrolled.current = s;
+                    setRollBar(barIndexAt(gridSong, s));
+                  }}
+                  loop={loopOn && loopWin ? loopWin : null}
                 />
               </>
             )}
@@ -261,25 +370,36 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
                 <Body soft style={{ fontSize: size.small }}>{`New notes are ${lengthLabel(lengthSteps)} long.`}</Body>
               </View>
             ) : pick ? (
-              <PickedNote key={pick.id} name={name(pick.pitch)} velocity={pick.velocity} onVelocity={(v) => edit((ns) => setVelocity(ns, [pick.id], v))} onOctave={(by) => edit((ns) => transposeNotes(ns, by * 12, [pick.id]))} onCopy={() => {
-                const copy = duplicateNotes(notes, [pick.id], pick.length, new Date());
-                edit(() => copy.notes);
-                setSelected(copy.added[0]?.id ?? pick.id);
-              }} onDelete={() => {
-                edit((ns) => deleteNotes(ns, [pick.id]));
-                setSelected(null);
-              }} />
+              <PickedNote key={pick.id} name={name(pick.pitch)} velocity={pick.velocity} onVelocity={(v) => edit((ns) => setVelocity(ns, [pick.id], v))} onOctave={(by) => edit((ns) => transposeNotes(ns, by * 12, [pick.id]))} />
             ) : (
               <Body soft style={{ fontSize: size.small }}>
-                {mode === 'draw' ? 'Tap an empty square to add a note. Drag a note to move it, or drag its right end to change its length.' : 'Tap a note to pick it. Drag it to move it, or drag its right end to change its length.'}
+                {mode === 'draw' ? 'Tap an empty square to add a note. Drag a note to move it, or drag its right end to change its length.' : mode === 'erase' ? 'Tap a note to delete it. Switch to Draw to add notes.' : 'Tap a note to pick it. Drag it to move it, or drag its right end to change its length.'}
               </Body>
             )}
           </>
-      </ScrollView>
+      </HeldScrollView>
+      </ScrollHoldContext.Provider>
       )}
 
-      <View style={{ paddingTop: space.md, paddingBottom: insets.bottom + space.md, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border, alignItems: 'center' }}>
-        <Button title={running ? 'Stop' : 'Play'} icon={running ? 'stop.fill' : 'play.fill'} kind="primary" onPress={play} accessibilityLabel={running ? 'Stop' : view === 'play' ? 'Play from the playhead' : view === 'grid' ? `Play from bar ${shownBar + 1}` : 'Play from the bar at the left'} style={{ minWidth: 140 }} />
+      <View style={{ paddingTop: space.md, paddingBottom: insets.bottom + space.md, paddingHorizontal: space.lg, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border, alignItems: 'center' }}>
+        <View style={{ width: '100%', maxWidth: 480 }}>
+          <LoopSoloBar
+            linesAbove
+            solo={track.solo}
+            onSolo={() => change((s) => editTrack(s, trackId, { solo: !track.solo }, new Date()))}
+            soloLabel={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
+            soloLine={`Playing ${track.name} alone`}
+            loop={loopOn && !!loopWin}
+            onLoop={toggleLoop}
+            loopLabel={loopOn ? 'Loop is on. Turn it off.' : loopWin ? `Loop ${barsLabel(loopWin)}` : 'Loop'}
+            loopLine={loopWin ? `Looping ${barsLabel(loopWin)}` : ''}
+            loopDisabled={!loopWin}
+            playing={running}
+            onPlay={play}
+            playLabel={running ? 'Stop' : loopOn && loopWin ? `Play ${barsLabel(loopWin)} on a loop` : view === 'play' ? 'Play from the playhead' : view === 'grid' ? `Play from bar ${shownBar + 1}` : 'Play from the bar at the left'}
+            playDisabled={false}
+          />
+        </View>
       </View>
     </View>
     <SongDetailsSheet open={details.open} at={details.at} onClose={() => setDetails((d) => ({ ...d, open: false }))} song={song} change={change} transport={transport} />
@@ -287,8 +407,8 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   );
 }
 
-/** What a picked note on the roll has: its loudness, and the things to do to it. */
-function PickedNote({ name, velocity, onVelocity, onOctave, onCopy, onDelete }: { name: string; velocity: number; onVelocity: (v: number) => void; onOctave: (by: 1 | -1) => void; onCopy: () => void; onDelete: () => void }) {
+/** What a picked note on the roll has: its loudness and octave. Duplicate and Delete are in the bubble over it (NoteBubble). */
+function PickedNote({ name, velocity, onVelocity, onOctave }: { name: string; velocity: number; onVelocity: (v: number) => void; onOctave: (by: 1 | -1) => void }) {
   const [level, setLevel] = useState(velocity);
   return (
     <Card style={{ padding: space.lg, gap: space.md }}>
@@ -312,8 +432,6 @@ function PickedNote({ name, velocity, onVelocity, onOctave, onCopy, onDelete }: 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         <Button title="Octave up" small onPress={() => onOctave(1)} />
         <Button title="Octave down" small onPress={() => onOctave(-1)} />
-        <Button title="Duplicate" small onPress={onCopy} accessibilityLabel="Duplicate this note right after itself" />
-        <Button title="Delete" small kind="danger" onPress={onDelete} />
       </View>
     </Card>
   );

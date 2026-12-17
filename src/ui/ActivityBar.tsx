@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { jobTitle, runningJobs, type Job } from '../core/jobs';
+import { jobTitle, toastJobs, type Job } from '../core/jobs';
 import { useJobs } from '../state/jobs';
 import { tap } from './kit';
 import { radius, size, space, tabular, useColors, useContentMax, weight } from './theme';
@@ -23,7 +23,7 @@ export function ActivityToast({ bottom, left }: { bottom: number; left: number }
   const c = useColors();
   const router = useRouter();
   const width = useContentMax(COLUMN.list);
-  const running = runningJobs(useJobs());
+  const running = toastJobs(useJobs());
   const job = running[0];
   if (!job) return null;
   const done = job.done;

@@ -91,7 +91,7 @@ export type TracksChrome = {
   foldedBand: boolean;
   /** The track controls start narrow: the name, mute, solo and record, with volume and pan in the track's panel. */
   narrowByDefault: boolean;
-  /** The toolbar is one row: Add track, Snap and Share, with the rest under More. */
+  /** The toolbar is one row: Add audio track, Snap and Share, with the rest under More. */
   oneRowToolbar: boolean;
 };
 
@@ -119,8 +119,6 @@ export type SheetPlacement = {
 
 /** The share of the Tracks pane a panel at the bottom takes. */
 export const SHEET_SHARE = 0.45;
-/** The least the timeline keeps above a panel at the bottom, so the ruler and a track stay in view. */
-export const TIMELINE_MIN = 200;
 /** The least the timeline keeps beside a panel at the right, so a track's name and some of its clips stay in view. */
 export const TIMELINE_MIN_W = 240;
 /** The least height a panel at the bottom is dragged down to, so its header and a row stay in view. */
@@ -169,6 +167,8 @@ export function dockDrag(edge: SheetEdge, from: number, dx: number, dy: number, 
 export const LYRICS_RANGE: DockRange = { least: 240, usual: 340, most: 520 };
 /** The inspector's widths at the right of Tracks and Takes in a roomy window. */
 export const INSPECTOR_RANGE: DockRange = { least: 280, usual: 380, most: 560 };
+/** The inspector's usual width while a Drums track's beats are in it: wide enough for the whole bar's 16 steps (`DrumBeats`, `MIN_STEP`). */
+export const DRUMS_INSPECTOR_USUAL = 560;
 /** The least width Takes or Tracks keeps between the sidebar and the inspector, so a row's name and time stay in view. */
 export const TAKES_MIN_W = 320;
 
@@ -180,18 +180,19 @@ export type DeskPane = { size: number; range: DockRange };
 /**
  * How wide the lyrics sidebar and the inspector are in a roomy window of `windowWidth`, and the range each divider moves
  * its pane between. The chosen widths give way when the window is narrower than they need: the inspector first, then the
- * sidebar, down to their least, so the middle keeps `TAKES_MIN_W`. A pane that is hidden takes no room.
+ * sidebar, down to their least, so the middle keeps `TAKES_MIN_W`. A pane that is hidden takes no room. With `drums`
+ * (a Drums track's beats are in the inspector) the inspector opens at `DRUMS_INSPECTOR_USUAL` unless a divider chose a width.
  */
-export function deskPanes(windowWidth: number, shown: { lyrics: boolean; inspector: boolean }, chosen: DeskWidths): { lyrics: DeskPane; inspector: DeskPane } {
+export function deskPanes(windowWidth: number, shown: { lyrics: boolean; inspector: boolean }, chosen: DeskWidths, drums: boolean): { lyrics: DeskPane; inspector: DeskPane } {
   let lyrics = clampDock(chosen.lyrics ?? LYRICS_RANGE.usual, LYRICS_RANGE);
-  let inspector = clampDock(chosen.inspector ?? INSPECTOR_RANGE.usual, INSPECTOR_RANGE);
+  let inspector = clampDock(chosen.inspector ?? (drums ? DRUMS_INSPECTOR_USUAL : INSPECTOR_RANGE.usual), INSPECTOR_RANGE);
   const room = Math.max(0, windowWidth - TAKES_MIN_W);
   const used = () => (shown.lyrics ? lyrics : 0) + (shown.inspector ? inspector : 0);
   if (shown.inspector && used() > room) inspector = Math.max(INSPECTOR_RANGE.least, inspector - (used() - room));
   if (shown.lyrics && used() > room) lyrics = Math.max(LYRICS_RANGE.least, lyrics - (used() - room));
   const rangeOf = (base: DockRange, other: number): DockRange => {
     const most = Math.max(base.least, Math.min(base.most, room - other));
-    return { least: base.least, usual: Math.min(base.usual, most), most };
+    return { least: base.least, usual: Math.min(base === INSPECTOR_RANGE && drums ? DRUMS_INSPECTOR_USUAL : base.usual, most), most };
   };
   return {
     lyrics: { size: lyrics, range: rangeOf(LYRICS_RANGE, shown.inspector ? inspector : 0) },
@@ -218,7 +219,7 @@ export function parseDeskWidths(raw: Record<string, unknown>): DeskWidths {
 export type PanelSize = { bottom: number | null; right: number | null };
 
 /**
- * Where a track's, clip's or mixer strip's panel goes: under the timeline, which stays in view above it. In a
+ * Where a track's, clip's or mixer strip's panel goes: under the timeline. In a
  * roomy window with the inspector shown (`Settings.deskInspector`) it is the inspector at the right, as
  * in a desktop DAW; with the inspector hidden it takes the bottom. On a phone turned sideways it sits at
  * the right, so the timeline keeps its whole height. `pane` is the Tracks pane's own size, transport included.
@@ -230,7 +231,8 @@ export function sheetPlacement(window: { width: number; height: number }, pane: 
   if (layout.split && inspector) return fixedPlacement('right', inspectorWidth);
   const edge: SheetEdge = layout.slimBand ? 'right' : 'bottom';
   const across = edge === 'right' ? pane.width : pane.height;
-  const most = Math.max(0, across - (edge === 'right' ? TIMELINE_MIN_W : TIMELINE_MIN));
+  // At the bottom the handle goes all the way up to the header (the timeline can be covered, and the handle brings it back); at the right the timeline keeps a strip.
+  const most = Math.max(0, edge === 'right' ? across - TIMELINE_MIN_W : across);
   const least = Math.min(edge === 'right' ? PANEL_MIN_W : PANEL_MIN, most);
   const usual = Math.round(Math.max(least, Math.min(across * (edge === 'right' ? 0.5 : SHEET_SHARE), most)));
   const range = { least, usual, most };

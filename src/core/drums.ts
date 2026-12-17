@@ -236,7 +236,7 @@ export function newDrumTrack(song: Pick<Song, 'beatsPerBar' | 'beatUnit'>, now: 
 
 /** Why drums can't be made for the song, or null when they can. */
 export function drumsRefusal(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks' | 'sections'>): string | null {
-  if (!song.bpm) return 'Drums need a tempo. Set one in Song details.';
+  if (!song.bpm) return 'Drums need a tempo.';
   if (barOneOf(song) + drumBars(song).length * barSeconds(song) > MAX_DRUM_SECONDS) return `Drums go up to ${MAX_DRUM_SECONDS / 60} minutes. This song is longer.`;
   return null;
 }
@@ -852,6 +852,13 @@ export function renderBass(out: Float32Array, notes: readonly BassNote[], rate: 
     }
     i = last + 1;
   }
+}
+
+/** One 808 note on its own, for hearing a pitch before it is put in a beat: the same sound `renderBass` makes in the beat. */
+export function bassVoice(key: string, note: number, rate = OUTPUT_RATE): Float32Array {
+  const out = new Float32Array(Math.round(BASS_RING * rate));
+  renderBass(out, [{ at: 0, hz: bassHz(key, note), slide: false }], rate);
+  return out;
 }
 
 /**
