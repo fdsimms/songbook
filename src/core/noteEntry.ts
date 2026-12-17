@@ -332,6 +332,29 @@ export function hitTest(notes: readonly Note[], g: RollGeometry, x: number, y: n
   return { kind: 'empty' };
 }
 
+/** The size of the bubble over a picked note (Duplicate and Delete), in points. */
+export const NOTE_BUBBLE = { w: 200, h: 44 };
+/** The space between a picked note and its bubble. */
+const BUBBLE_GAP = 6;
+/** The space kept between the bubble and the sides of the roll. */
+const BUBBLE_MARGIN = 4;
+
+/**
+ * Where the bubble over the picked note `n` goes, from the top-left of the visible part of the roll: centered
+ * over the note and kept inside the roll's sides, above it, or below it for a note in the top rows. Null when
+ * the note is scrolled out of view or on a pitch the roll doesn't draw, as the note isn't drawn either.
+ * `scrollX` is how far the roll is scrolled sideways, and `viewW` how wide it is.
+ */
+export function bubbleSpot(g: RollGeometry, n: Pick<Note, 'pitch' | 'start' | 'length'>, scrollX: number, viewW: number): { left: number; top: number } | null {
+  if (n.pitch < rollLow(g) || n.pitch > g.top) return null;
+  const r = noteRect(g, n);
+  if (r.x + r.w <= scrollX || r.x >= scrollX + viewW) return null;
+  const centered = r.x + r.w / 2 - scrollX - NOTE_BUBBLE.w / 2;
+  const left = Math.max(BUBBLE_MARGIN, Math.min(centered, viewW - NOTE_BUBBLE.w - BUBBLE_MARGIN));
+  const above = r.y - NOTE_BUBBLE.h - BUBBLE_GAP;
+  return { left, top: above >= 0 ? above : r.y + r.h + BUBBLE_GAP };
+}
+
 /** The length of one snap (`ROLL_SNAPS`) in seconds on the song's time signature (`gridSeconds`), or null for no snap (or no tempo). */
 export function snapSeconds(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, grid: number): number | null {
   return song.bpm && grid > 0 ? gridSeconds(song.bpm, beatUnitOf(song), grid) : null;
