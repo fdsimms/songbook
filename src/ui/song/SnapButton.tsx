@@ -5,9 +5,9 @@ import { Button } from '../kit';
 import { MoreMenu } from '../MoreMenu';
 
 /**
- * The Tracks tab's Snap button, which turns Snap on and off, and beside it while Snap is on the value it
- * snaps to (Bar, Beat, 1/8, 1/8 triplet, 1/16, src/core/grid.ts `SNAP_VALUES`), which opens a menu to pick
- * another. Clip moves, trims, drawn cuts, the loop range, sections and the playhead all snap to it.
+ * The Tracks tab's Snap button, which turns Snap on and off, and beside it the value it snaps to (Bar, Beat,
+ * 1/8, 1/8 triplet, 1/16, src/core/grid.ts `SNAP_VALUES`), which opens a menu to pick another and is greyed
+ * out while Snap is off. Clip moves, trims, drawn cuts, the loop range, sections and the playhead all snap to it.
  */
 export function SnapButton({ settings, words, onChange }: { settings: Pick<Settings, 'snapToGrid' | 'snapValue'>; words: boolean; onChange: (changes: Partial<Pick<Settings, 'snapToGrid' | 'snapValue'>>) => void }) {
   const on = settings.snapToGrid;
@@ -23,14 +23,13 @@ export function SnapButton({ settings, words, onChange }: { settings: Pick<Setti
         accessibilityLabel={on ? `Snap to the ${value.name} is on. Turn it off.` : `Snap to the ${value.name} is off. Turn it on.`}
         onPress={() => onChange({ snapToGrid: !on })}
       />
-      {on ? (
-        <MoreMenu
-          label={`Snap to the ${value.name}. Pick what to snap to.`}
-          title="Snap to"
-          items={SNAP_VALUES.map((s) => ({ title: s.value === value.value ? `${s.title} (in use)` : s.title, onPress: () => pick(s.value) }))}
-          trigger={(open) => <Button title={value.title} small accessibilityLabel={`Snap to the ${value.name}. Pick what to snap to.`} onPress={open} />}
-        />
-      ) : null}
+      {/* Always there, greyed out with Snap off, so the toolbar doesn't shift as Snap is switched. */}
+      <MoreMenu
+        label={`Snap to the ${value.name}. Pick what to snap to.`}
+        title="Snap to"
+        items={SNAP_VALUES.map((s) => ({ title: s.value === value.value ? `${s.title} (in use)` : s.title, onPress: () => pick(s.value) }))}
+        trigger={(open) => <Button title={value.title} small disabled={!on} accessibilityLabel={`Snap to the ${value.name}. Pick what to snap to.`} onPress={open} />}
+      />
     </>
   );
 }
