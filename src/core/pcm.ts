@@ -1,8 +1,9 @@
 /**
- * Audio samples carried between the engine and TypeScript as one base64 string of 16-bit little-endian
- * PCM (modules/song-audio `readSamples` and `writeSamples` for mono, `readChannels` and `writeChannels`
- * for one or two channels interleaved). One string crosses the bridge far
- * faster than an array of a million numbers, and 16 bits is as much as a recording holds.
+ * Audio samples carried between the engine and TypeScript as one base64 string of 32-bit float
+ * little-endian PCM (modules/song-audio `readSamples` and `writeSamples` for mono, `readChannels` and
+ * `writeChannels` for one or two channels interleaved). One string crosses the bridge far faster than an
+ * array of a million numbers. Float, not 16-bit: a recording is 24-bit, and what's made from it (a tuned
+ * take, a harmony) can go past full scale, which float keeps instead of squaring it off.
  */
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -12,27 +13,29 @@ const LOOKUP = (() => {
   return t;
 })();
 
-/** Samples from -1 to 1 (louder is clipped) as base64 16-bit PCM. */
+/** The bytes the engine sends and expects: a float's bytes in little-endian order. */
+const LITTLE_ENDIAN = new Uint8Array(new Float32Array([1]).buffer)[3] === 0x3f;
+
+/** Samples (full scale is -1 to 1; louder is kept, not clipped) as base64 32-bit float PCM. */
 export function pcmToBase64(samples: Float32Array): string {
-  const bytes = new Uint8Array(samples.length * 2);
-  for (let i = 0; i < samples.length; i++) {
-    const v = Math.max(-1, Math.min(1, samples[i]));
-    const s = Math.round(v < 0 ? v * 32768 : v * 32767);
-    bytes[i * 2] = s & 0xff;
-    bytes[i * 2 + 1] = (s >> 8) & 0xff;
+  const bytes = new Uint8Array(samples.length * 4);
+  if (LITTLE_ENDIAN) bytes.set(new Uint8Array(samples.buffer, samples.byteOffset, samples.length * 4));
+  else {
+    const view = new DataView(bytes.buffer);
+    for (let i = 0; i < samples.length; i++) view.setFloat32(i * 4, samples[i], true);
   }
   return encode(bytes);
 }
 
-/** Base64 16-bit PCM as samples from -1 to 1. Throws on text that isn't base64. */
+/** Base64 32-bit float PCM as samples. Throws on text that isn't base64. */
 export function pcmFromBase64(text: string): Float32Array {
   const bytes = decode(text);
-  const out = new Float32Array(bytes.length >> 1);
-  for (let i = 0; i < out.length; i++) {
-    let s = bytes[i * 2] | (bytes[i * 2 + 1] << 8);
-    if (s >= 0x8000) s -= 0x10000;
-    out[i] = s / 32768;
-  }
+  const n = bytes.length >> 2;
+  // Copied into a buffer of its own, so the floats line up on four bytes.
+  if (LITTLE_ENDIAN) return new Float32Array(bytes.slice(0, n * 4).buffer);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) out[i] = view.getFloat32(i * 4, true);
   return out;
 }
 

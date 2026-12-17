@@ -213,16 +213,18 @@ export interface SongAudioNative {
   setSweepLoop(start: number, length: number): Promise<void>;
   /**
    * `length` seconds of an audio file from `from` (to its end when `length` is 0), mixed to mono at
-   * `rate`, as base64 16-bit little-endian PCM (src/core/pcm.ts reads it).
+   * `rate`, as base64 32-bit float little-endian PCM (src/core/pcm.ts reads it).
    */
   readSamples(path: string, rate: number, from: number, length: number): Promise<string>;
-  /** Writes base64 16-bit mono PCM at `rate` to a new temporary file, as a recording is written; returns its path. */
+  /** Writes base64 32-bit float mono PCM at `rate` to a new temporary file, as a recording is written; returns its path. */
   writeSamples(samples: string, rate: number): Promise<string>;
   /**
    * `readSamples` keeping a stereo file's two channels: `channels` is 1 or 2, and `samples` interleaves
    * them, left first (src/core/pcm.ts `splitChannels`). A file with more than two is mixed to two.
+   * `rate` 0 reads it at the file's own rate, so a take rewritten from it keeps its rate; `rate` in the
+   * answer is the rate it was read at.
    */
-  readChannels(path: string, rate: number, from: number, length: number): Promise<{ channels: number; samples: string }>;
+  readChannels(path: string, rate: number, from: number, length: number): Promise<{ channels: number; rate: number; samples: string }>;
   /** `writeSamples` for `channels` (1 or 2) interleaved channels, as `readChannels` gives them. */
   writeChannels(samples: string, rate: number, channels: number): Promise<string>;
   /**

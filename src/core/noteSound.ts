@@ -20,7 +20,7 @@ import { newId } from './id';
  * Note ids and the song's tempo are not in the key: neither changes what is heard.
  */
 
-/** The longest a note track is made, as long as Drums: ten minutes of 16-bit samples is about 50 MB to hand the engine. */
+/** The longest a note track is made, as long as Drums: ten minutes of float samples is about 100 MB to hand the engine. */
 export const MAX_NOTE_SECONDS = 600;
 
 /** Left on after the last note so its release rings out (the longest voice release is 0.6 s). */

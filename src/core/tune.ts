@@ -455,8 +455,9 @@ export function* shiftPitch(samples: Float32Array, rate: number, pitch: Float32A
     }
   }
   for (let x = 0; x < n; x++) {
-    const v = weight[x] > 1e-3 ? out[x] / weight[x] : samples[x];
-    out[x] = v > 1 ? 1 : v < -1 ? -1 : v;
+    // Not clipped: the file is written as float, and a sample past full scale is the take's own level,
+    // turned down later by the clip's volume or the master, rather than squared off here.
+    out[x] = weight[x] > 1e-3 ? out[x] / weight[x] : samples[x];
   }
   return out;
 }

@@ -1,7 +1,7 @@
 import { SongAudio } from '../../modules/song-audio';
 import { errorDetail } from '../core/failure';
 import { heardNotesRefusal, notesFromFrames } from '../core/noteSound';
-import { joinChannels, pcmFromBase64, pcmToBase64 } from '../core/pcm';
+import { joinChannels, pcmFromBase64, pcmToBase64, splitChannels } from '../core/pcm';
 import {
   ANALYSIS_RATE,
   MAX_SYNTH_SECONDS,
@@ -80,7 +80,7 @@ export async function makeSynthVersion(song: Song, take: Take, voice: SynthVoice
     const heard = await hearNotesIn(song, take, mode, storage, progress, 0.55);
     const out = await drive(playNotes(heard.frames, voice, heard.seconds), progress, 0.55, 0.95);
     if (!out) return { ok: false, reason: `No notes were heard in ${take.name}.` };
-    return { ok: true, take: await saveAsTake(song, out, synthTakeName(take), synthTakeNote(take, voice, mode), storage) };
+    return { ok: true, take: await saveAsTake(song, out, OUTPUT_RATE, synthTakeName(take), synthTakeNote(take, voice, mode), storage) };
   } catch (e) {
     return failed(e);
   }
@@ -114,26 +114,42 @@ export async function makePad(song: Song, take: Take, at: number, seconds: numbe
     // A new seed each time, so making another pad from the same moment isn't the same file twice.
     const out = await drive(freezePad(excerpt, OUTPUT_RATE, seconds, Date.now() % 1_000_000), progress, 0.05, 0.95);
     if (!out) return { ok: false, reason: `${take.name} is silent at ${formatTime(at)}. Choose a moment where it's playing.` };
-    return { ok: true, take: await saveAsTake(song, out, padTakeName(take), padTakeNote(take, at), storage) };
+    return { ok: true, take: await saveAsTake(song, out, OUTPUT_RATE, padTakeName(take), padTakeNote(take, at), storage) };
   } catch (e) {
     return failed(e);
   }
 }
 
-/** Samples at `OUTPUT_RATE`, one array or one per channel, written by the engine to a temporary file; returns its path. */
-export async function writeAudio(samples: Float32Array | readonly Float32Array[]): Promise<string> {
+/**
+ * A take's audio read at the rate it was recorded at, one array per channel (two for a stereo file), so
+ * what's made from it (a tuned, cleaned, reversed or louder version, a harmony) is written back at that
+ * rate rather than resampled to `OUTPUT_RATE` and back.
+ */
+export interface TakeAudio {
+  channels: Float32Array[];
+  rate: number;
+}
+
+/** `length` seconds of the audio file at `path` from `from` (to its end when `length` is 0), at the file's own rate. */
+export async function readTake(path: string, from: number, length: number): Promise<TakeAudio> {
+  const got = await SongAudio!.readChannels(path, 0, from, length);
+  return { channels: splitChannels(pcmFromBase64(got.samples), got.channels), rate: got.rate };
+}
+
+/** Samples at `rate`, one array or one per channel, written by the engine to a temporary file; returns its path. */
+export async function writeAudio(samples: Float32Array | readonly Float32Array[], rate: number): Promise<string> {
   const engine = SongAudio!;
   const channels = samples instanceof Float32Array ? [samples] : samples;
   // Mono through the call every synth version has always used; two channels interleaved through the other.
-  if (channels.length === 1) return engine.writeSamples(pcmToBase64(channels[0]), OUTPUT_RATE);
-  return engine.writeChannels(pcmToBase64(joinChannels(channels)), OUTPUT_RATE, channels.length);
+  if (channels.length === 1) return engine.writeSamples(pcmToBase64(channels[0]), rate);
+  return engine.writeChannels(pcmToBase64(joinChannels(channels)), rate, channels.length);
 }
 
-/** `samples` (one array, or one per channel) written by the engine and moved into the song as a new take, with `note` saying where it came from. */
-export async function saveAsTake(song: Song, samples: Float32Array | readonly Float32Array[], name: string, note: string, storage: Storage): Promise<Take> {
+/** `samples` (one array, or one per channel, at `rate`) written by the engine and moved into the song as a new take, with `note` saying where it came from. */
+export async function saveAsTake(song: Song, samples: Float32Array | readonly Float32Array[], rate: number, name: string, note: string, storage: Storage): Promise<Take> {
   const length = samples instanceof Float32Array ? samples.length : samples[0].length;
-  const temp = await writeAudio(samples);
-  const made = await storage.library.importRecording(song.id, temp, length / OUTPUT_RATE, name, new Date());
+  const temp = await writeAudio(samples, rate);
+  const made = await storage.library.importRecording(song.id, temp, length / rate, name, new Date());
   return { ...made, note };
 }
 

@@ -28,7 +28,7 @@ export const OTHER_BARS = 'other';
 /** The most swing: every second 16th 40% of a 16th late, a little past a triplet feel. */
 export const MOST_SWING = 0.4;
 
-/** The longest a Drums track is made: ten minutes of 16-bit samples is about 50 MB to hand the engine. */
+/** The longest a Drums track is made: ten minutes of float samples is about 100 MB to hand the engine. */
 export const MAX_DRUM_SECONDS = 600;
 
 /** The most bars a beat can have before it starts over. */

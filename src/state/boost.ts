@@ -1,10 +1,8 @@
 import { SongAudio } from '../../modules/song-audio';
 import { WINDOW_SECONDS, boostRefusal, boostTake, boostedTakeName, boostedTakeNote, recordingBoostDb } from '../core/boost';
-import { pcmFromBase64, splitChannels } from '../core/pcm';
-import { OUTPUT_RATE } from '../core/synth';
 import type { Song, Take } from '../core/types';
 import type { Storage } from './storage';
-import { failed, saveAsTake, type MakeResult, type Progress } from './synth';
+import { failed, readTake, saveAsTake, type MakeResult, type Progress } from './synth';
 
 /**
  * A louder version of a take (src/core/boost.ts decides the gain): the engine reads the samples, a
@@ -26,13 +24,12 @@ export async function makeLouderVersion(song: Song, take: Take, storage: Storage
     const path = storage.library.path(song.id, take.file);
     await storage.ensureDownloaded(path);
     progress.onProgress(0.1);
-    const full = await engine.readChannels(path, OUTPUT_RATE, 0, 0);
-    const channels = splitChannels(pcmFromBase64(full.samples), full.channels);
-    const boosted = boostTake(channels, OUTPUT_RATE, take.name);
+    const { channels, rate } = await readTake(path, 0, 0);
+    const boosted = boostTake(channels, rate, take.name);
     if (!boosted.ok) return { ok: false, reason: boosted.reason };
     if (progress.cancelled()) return { ok: false, cancelled: true };
     progress.onProgress(0.5);
-    return { ok: true, take: await saveAsTake(song, boosted.channels, boostedTakeName(take), boostedTakeNote(take, boosted.gainDb), storage) };
+    return { ok: true, take: await saveAsTake(song, boosted.channels, rate, boostedTakeName(take), boostedTakeNote(take, boosted.gainDb), storage) };
   } catch (e) {
     return failed(e);
   }
