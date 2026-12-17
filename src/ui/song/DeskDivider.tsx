@@ -50,8 +50,10 @@ export function DeskDivider({
 
   // The Mac's and an iPad's pointer becomes the resize pointer over the strip (React Native's `cursor` only reaches the web).
   useEffect(() => {
+    // Checked before findNodeHandle, which throws on the web, where there's no Hover module.
+    if (!Hover?.resizeCursor) return;
     const tag = hover.props.ref.current ? findNodeHandle(hover.props.ref.current) : null;
-    if (tag == null || !Hover?.resizeCursor) return;
+    if (tag == null) return;
     Hover.resizeCursor(tag);
     return () => Hover?.removeResizeCursor?.(tag);
   }, [hover.props.ref]);
