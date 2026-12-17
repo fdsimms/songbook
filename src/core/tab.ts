@@ -91,13 +91,33 @@ export function startAt(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, bar:
   return barStart(song, bar) + slot * slotSeconds(song);
 }
 
-/** The bar and slot nearest `t`, counting from bar 1; anything before bar 1 is its first slot. */
+/**
+ * The bar and slot nearest `t`, bars counted as src/core/grid.ts counts them: 0 is bar 1, and a pickup before it
+ * is bar -1 (shown as bar 0), -2 and so on, each with its slots from 0.
+ */
 export function cellOf(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, t: number): { bar: number; slot: number } {
   const slot = slotSeconds(song);
   if (slot === 0) return { bar: 0, slot: 0 };
-  const total = Math.max(0, Math.round((t - barOneOf(song)) / slot));
+  const total = Math.round((t - barOneOf(song)) / slot) || 0;
   const per = slotsPerBar(song);
-  return { bar: Math.floor(total / per), slot: total % per };
+  const bar = Math.floor(total / per);
+  return { bar, slot: total - bar * per };
+}
+
+/** The first slot at or after the song's start, counted across bars from bar 1's first (negative in a pickup). */
+export function firstSlot(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>): number {
+  const slot = slotSeconds(song);
+  return slot === 0 ? 0 : Math.ceil(-barOneOf(song) / slot - 1e-6) || 0;
+}
+
+/** The first bar a tab can be written in: bar 1 (0), or the earliest pickup bar (-1, -2...) with time after the song's start. */
+export function firstTabBar(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>): number {
+  return Math.min(0, Math.floor(firstSlot(song) / slotsPerBar(song))) || 0;
+}
+
+/** Whether a cell is at or after the song's start, so a note can be written in it: a pickup bar's first cells can come before it. */
+export function cellInSong(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, bar: number, slot: number): boolean {
+  return bar * slotsPerBar(song) + slot >= firstSlot(song);
 }
 
 /** The notes written in `bar`, in time order. */
@@ -142,7 +162,7 @@ export const emptyTab = (): TrackTab => ({ on: false, notes: [] });
  * A song with no tempo has no grid to write on, so the tab comes back as it was.
  */
 export function writeFret(tab: TrackTab, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, bar: number, slot: number, string: number, fret: number | 'x', now: Date): TrackTab {
-  if (slotSeconds(song) === 0 || string < 0 || string >= STRINGS) return tab;
+  if (slotSeconds(song) === 0 || string < 0 || string >= STRINGS || !cellInSong(song, bar, slot)) return tab;
   const there = noteIn(tab, song, bar, slot, string);
   const muted = fret === 'x';
   const next: TabNote = { id: there?.id ?? newId(now), start: startAt(song, bar, slot), string, fret: muted ? 0 : clampFret(fret), ...(muted ? { muted: true as const } : {}), ...(there?.technique ? { technique: there.technique } : {}) };
@@ -176,11 +196,12 @@ export function toggleTechnique(tab: TrackTab, song: Pick<Song, 'bpm' | 'beatsPe
   return { ...tab, notes: tab.notes.map((n) => (n.id === there.id ? next : n)) };
 }
 
-/** The cell after (`by` 1) or before (`by` -1) a cell, carrying into the next or previous bar; it stays at the very start. */
-export function stepCell(song: Pick<Song, 'beatsPerBar'>, at: { bar: number; slot: number }, by: 1 | -1): { bar: number; slot: number } {
+/** The cell after (`by` 1) or before (`by` -1) a cell, carrying into the next or previous bar; it stays at the song's start (in a pickup bar, its first cell after it). */
+export function stepCell(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, at: { bar: number; slot: number }, by: 1 | -1): { bar: number; slot: number } {
   const per = slotsPerBar(song);
-  const n = Math.max(0, at.bar * per + at.slot + by);
-  return { bar: Math.floor(n / per), slot: n % per };
+  const n = Math.max(firstSlot(song), at.bar * per + at.slot + by);
+  const bar = Math.floor(n / per);
+  return { bar, slot: n - bar * per };
 }
 
 // ==== Loading ====

@@ -72,10 +72,29 @@ export function stepTime(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'be
   return s === null ? 0 : barOneOf(song) + (bar * stepsPerBar(song) + step) * s;
 }
 
-/** The step of the whole song (from 0 at bar 1, across bar lines) nearest `t`, never before the first. */
+/** The first step at or after the song's start, counted across bars from bar 1's first (negative in a pickup). */
+function firstStep(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>): number {
+  const s = stepSeconds(song);
+  return s === null ? 0 : Math.ceil(-barOneOf(song) / s - 1e-6) || 0;
+}
+
+/**
+ * The first bar the step grid offers: bar 1 (0), or the earliest pickup bar before it (-1, shown as bar 0, -2...)
+ * with time after the song's start, as src/core/grid.ts counts bars.
+ */
+export function firstEntryBar(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>): number {
+  return Math.min(0, Math.floor(firstStep(song) / stepsPerBar(song))) || 0;
+}
+
+/** Whether a square is at or after the song's start, so a note can start there: a pickup bar's first squares can come before it. */
+export function stepInSong(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, bar: number, step: number): boolean {
+  return bar * stepsPerBar(song) + step >= firstStep(song);
+}
+
+/** The step of the whole song (from 0 at bar 1, negative before it, across bar lines) nearest `t`, never before the song's start. */
 export function globalStepOf(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, t: number): number {
   const s = stepSeconds(song);
-  return s === null ? 0 : Math.max(0, Math.round((t - barOneOf(song)) / s));
+  return s === null ? 0 : Math.max(firstStep(song), Math.round((t - barOneOf(song)) / s) || 0);
 }
 
 /**
@@ -89,9 +108,9 @@ export function playheadStep(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' |
   return at >= 0 && at < stepsPerBar(song) ? at : null;
 }
 
-/** The bar a time falls in, counted from 0 at bar 1 (anything before bar 1 is in its first). */
+/** The bar a time falls in, counted from 0 at bar 1, a pickup before it -1, -2... (src/core/grid.ts `barIndexAt`). */
 export function barOf(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, t: number): number {
-  return Math.max(0, barIndexAt(song, t));
+  return barIndexAt(song, t);
 }
 
 // ==== Rows ====
@@ -159,12 +178,12 @@ export function lengthLabel(steps: number): string {
   return steps === 1 ? '1 square' : `${steps} squares`;
 }
 
-/** The steps a note covers, counted from bar 1: from the step nearest its start, for at least one. */
+/** The steps a note covers, counted from bar 1 (negative in a pickup before it): from the step nearest its start, for at least one. */
 function stepsCovered(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, n: Note): { from: number; to: number } {
   const s = stepSeconds(song);
   if (s === null) return { from: 0, to: 0 };
   const one = barOneOf(song);
-  const from = Math.max(0, Math.round((n.start - one) / s));
+  const from = globalStepOf(song, n.start);
   return { from, to: Math.max(from + 1, Math.round((n.start + n.length - one) / s)) };
 }
 
@@ -203,6 +222,8 @@ export function toggleCell(
   if (s === null) return { notes: [...notes], added: null };
   const covering = notesAtCell(notes, song, at.bar, at.step, at.pitch);
   if (covering.length > 0) return { notes: deleteNotes(notes, covering.map((n) => n.id)), added: null };
+  // A square of a pickup bar before the song's start can't have a note.
+  if (!stepInSong(song, at.bar, at.step)) return { notes: [...notes], added: null };
   const made = addNote(notes, { pitch: at.pitch, start: stepTime(song, at.bar, at.step), length: Math.max(1, lengthSteps) * s }, now);
   return { notes: made.notes, added: made.note };
 }

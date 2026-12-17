@@ -29,6 +29,14 @@ describe('asciiBars', () => {
     expect(new Set(bar.lines.map((l) => l.length)).size).toBe(1);
   });
 
+  it('starts from a pickup bar before bar 1 when one has a note, numbered as the timeline numbers it', () => {
+    const pickup = { ...song, barOne: 1.5 };
+    const tab = writeFret(emptyTab(), pickup, -1, 6, 0, 3, T0);
+    const bars = asciiBars(pickup, { tab });
+    expect(bars.map((b) => b.bar)).toEqual([0]);
+    expect(bars[0].lines[5]).toContain('-3-');
+  });
+
   it('is empty for a track with no notes or a song with no tempo, and runs to the last bar with a note', () => {
     expect(asciiBars(song, {})).toEqual([]);
     expect(asciiBars(song, { tab: emptyTab() })).toEqual([]);

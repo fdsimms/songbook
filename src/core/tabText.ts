@@ -20,15 +20,17 @@ export interface AsciiBar {
   lines: string[];
 }
 
-/** The tab as bars of text, from bar 1 to the last bar with a note; none for a track with no notes. */
+/** The tab as bars of text, from bar 1 (or the first pickup bar with a note) to the last bar with a note; none for a track with no notes. */
 export function asciiBars(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'tracks' | 'tuning'>, track: Pick<Track, 'tab'>): AsciiBar[] {
   const tab = track.tab;
   if (!tab || tab.notes.length === 0 || slotSeconds(song) === 0) return [];
   const per = slotsPerBar(song);
   const letters = stringLetters(tuningOf(song));
-  const last = Math.max(...tab.notes.map((n) => cellOf(song, n.start).bar)) + 1;
+  const bars = tab.notes.map((n) => cellOf(song, n.start).bar);
+  const last = Math.max(...bars) + 1;
   const out: AsciiBar[] = [];
-  for (let bar = 0; bar < last; bar++) {
+  // From a pickup bar before bar 1 when one has notes (shown as bar 0, -1...).
+  for (let bar = Math.min(0, ...bars); bar < last; bar++) {
     const here = notesInBar(tab, song, bar);
     const lines = Array.from({ length: STRINGS }, (_, row) => {
       const string = stringAtRow(row);

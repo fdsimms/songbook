@@ -7,6 +7,8 @@ import {
   TECHNIQUES,
   TECHNIQUE_LABEL,
   barCount,
+  cellInSong,
+  firstTabBar,
   emptyTab,
   eraseNote,
   noteIn,
@@ -87,8 +89,12 @@ function TabBody({ song, track, storage, change, startBar }: { song: Song; track
   const perBeat = slotsPerBeat(song);
   const seconds = slotSeconds(song);
   const bars = barCount(song, tab);
-  const [bar, setBar] = useState(Math.min(startBar, Math.max(0, bars - 1)));
-  const [cell, setCell] = useState<Cell | null>({ slot: 0, string: STRINGS - 1 });
+  // A pickup before bar 1 has bars of its own (-1, shown as bar 0), as the timeline counts them.
+  const first = firstTabBar(song);
+  const [bar, setBar] = useState(Math.max(first, Math.min(startBar, Math.max(0, bars - 1))));
+  // The first cell of a bar at or after the song's start: 0, or later in a pickup bar that starts before it.
+  const firstCellIn = (b: number) => Array.from({ length: per }, (_, i) => i).find((i) => cellInSong(song, b, i)) ?? 0;
+  const [cell, setCell] = useState<Cell | null>({ slot: firstCellIn(bar), string: STRINGS - 1 });
   const [high, setHigh] = useState(false);
   const [width, setWidth] = useState(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -117,6 +123,12 @@ function TabBody({ song, track, storage, change, startBar }: { song: Song; track
     if (!cell) return;
     edit((t) => writeFret(t, song, bar, cell.slot, cell.string, fret, new Date()));
     hear(cell.string, fret === 'x' ? 0 : fret, fret === 'x');
+  };
+
+  /** Shows bar `b`, keeping the picked cell on a cell a note can go in. */
+  const goTo = (b: number) => {
+    setBar(b);
+    if (cell && !cellInSong(song, b, cell.slot)) setCell({ ...cell, slot: firstCellIn(b) });
   };
 
   const move = (by: 1 | -1) => {
@@ -153,9 +165,9 @@ function TabBody({ song, track, storage, change, startBar }: { song: Song; track
       </View>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Button title="Previous bar" icon="chevron.left" onPress={() => setBar(Math.max(0, bar - 1))} disabled={bar === 0} small />
-        <Text accessibilityRole="header" style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>{`Bar ${bar + 1} of ${bars}`}</Text>
-        <Button title="Next bar" icon="chevron.right" onPress={() => setBar(bar + 1)} small />
+        <Button title="Previous bar" icon="chevron.left" onPress={() => goTo(Math.max(first, bar - 1))} disabled={bar <= first} small />
+        <Text accessibilityRole="header" style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>{bar < 0 ? `Bar ${bar + 1}, before bar 1` : `Bar ${bar + 1} of ${bars}`}</Text>
+        <Button title="Next bar" icon="chevron.right" onPress={() => goTo(bar + 1)} small />
       </View>
 
       <View onLayout={(e) => setWidth(e.nativeEvent.layout.width - 2 * space.md)} style={{ backgroundColor: c.surface, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, padding: space.md, gap: space.xs }}>
@@ -174,17 +186,20 @@ function TabBody({ song, track, storage, change, startBar }: { song: Song; track
               {Array.from({ length: per }, (_, slot) => {
                 const note = noteIn(tab, song, bar, slot, string);
                 const on = cell?.slot === slot && cell.string === string;
+                // A pickup bar's cells before the song's start can't hold a note.
+                const inSong = cellInSong(song, bar, slot);
                 return (
                   <Pressable
                     key={slot}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
+                    accessibilityState={{ selected: on, disabled: !inSong }}
+                    disabled={!inSong}
                     accessibilityLabel={`${note ? noteLabel(tuning, note) : `String ${STRINGS - string}, ${letters[string]}, empty`}, beat ${Math.floor(slot / perBeat) + 1}`}
                     onPress={() => {
                       tap();
                       setCell({ slot, string });
                     }}
-                    style={{ width: cellW, height: CELL_H, alignItems: 'center', justifyContent: 'center' }}
+                    style={{ width: cellW, height: CELL_H, alignItems: 'center', justifyContent: 'center', opacity: inSong ? 1 : 0.3 }}
                   >
                     <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: CELL_H / 2, height: 1, backgroundColor: c.border }} />
                     {on || note ? (

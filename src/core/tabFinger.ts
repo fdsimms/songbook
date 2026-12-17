@@ -1,5 +1,5 @@
 import { newId } from './id';
-import { MOST_FRET, STRINGS, cellOf, slotSeconds, slotsPerBar, sortTab, startAt, type Tuning } from './tab';
+import { MOST_FRET, STRINGS, cellOf, firstSlot, slotSeconds, slotsPerBar, sortTab, startAt, type Tuning } from './tab';
 import type { Song, TabNote } from './types';
 
 /**
@@ -88,7 +88,8 @@ export function fingerNotes(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, 
       continue;
     }
     const at = cellOf(song, n.start);
-    const key = at.bar * per + at.slot;
+    // A note at the very start of a song with a pickup can round to a slot before it: it takes the first after.
+    const key = Math.max(firstSlot(song), at.bar * per + at.slot);
     const held = slots.get(key) ?? [];
     if (held.includes(pitch)) result.crowded++;
     else slots.set(key, [...held, pitch]);
@@ -136,7 +137,7 @@ export function fingerNotes(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, 
     at = layers[i][at].from;
   }
   keys.forEach((key, i) => {
-    for (const c of chosen[i] ?? []) result.notes.push({ id: newId(now), start: startAt(song, Math.floor(key / per), key % per), string: c.string, fret: c.fret });
+    for (const c of chosen[i] ?? []) result.notes.push({ id: newId(now), start: startAt(song, 0, key), string: c.string, fret: c.fret });
   });
   result.notes = sortTab(result.notes);
   return result;

@@ -5,6 +5,8 @@ import {
   cellState,
   draggedNote,
   entryBars,
+  firstEntryBar,
+  stepInSong,
   entryKey,
   DEFAULT_ENTRY_BPM,
   entrySong,
@@ -172,6 +174,36 @@ describe('the step grid', () => {
     expect(nextLength(5)).toBe(1);
     expect(lengthLabel(1)).toBe('1 square');
     expect(lengthLabel(4)).toBe('4 squares');
+  });
+});
+
+describe('a pickup before bar 1 in the step grid', () => {
+  // Bar 1 at 1.5 s at 120 in 4/4: a bar is 2 s and a step 0.125 s, so the pickup bar (-1, shown as bar 0)
+  // starts at -0.5 s and its first four steps are before the song's start.
+  const pickup = { ...song, barOne: 1.5 };
+
+  it('offers the pickup bar, numbered as the timeline numbers it', () => {
+    expect(firstEntryBar(pickup)).toBe(-1);
+    expect(firstEntryBar(song)).toBe(0);
+    expect(firstEntryBar({ ...song, barOne: 4 })).toBe(-2);
+    expect(stepInSong(pickup, -1, 3)).toBe(false);
+    expect(stepInSong(pickup, -1, 4)).toBe(true);
+  });
+
+  it('shows a note written before bar 1 in the pickup bar, not on bar 1 beat 1', () => {
+    const notes = [note('a', 60, 1, 0.25)];
+    expect(cellState(notes, pickup, -1, 12, 60)).toBe('start');
+    expect(cellState(notes, pickup, -1, 13, 60)).toBe('held');
+    expect(cellState(notes, pickup, 0, 0, 60)).toBe('off');
+    expect(notesAtCell(notes, pickup, -1, 12, 60)).toHaveLength(1);
+  });
+
+  it('adds a note in the pickup bar where it was tapped, and none before the song starts', () => {
+    const made = toggleCell([], pickup, { bar: -1, step: 12, pitch: 60 }, 2, NOW);
+    expect(made.added?.start).toBeCloseTo(1);
+    expect(toggleCell(made.notes, pickup, { bar: -1, step: 12, pitch: 60 }, 2, NOW).notes).toEqual([]);
+    expect(toggleCell([], pickup, { bar: -1, step: 2, pitch: 60 }, 2, NOW)).toEqual({ notes: [], added: null });
+    expect(playheadStep(pickup, 1, -1)).toBeCloseTo(12);
   });
 });
 
