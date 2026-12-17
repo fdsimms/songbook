@@ -1,7 +1,7 @@
 /**
  * Working out a take's tempo and key from its samples, for "Work out key" and "Work out tempo" in Song details.
  * Both are guesses that are offered, never written: the person taps Use. The engine only reads the
- * samples (`readSamples`); everything here is plain TypeScript and tested.
+ * samples (src/state/samples.ts `readMono`); everything here is plain TypeScript and tested.
  *
  * Tempo: the onsets (where the sound gets suddenly louder) are laid out as a signal over time, and the
  * tempo is the spacing at which that signal most nearly repeats (autocorrelation), with a bonus when the

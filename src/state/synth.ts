@@ -1,7 +1,7 @@
 import { SongAudio } from '../../modules/song-audio';
 import { errorDetail } from '../core/failure';
 import { heardNotesRefusal, notesFromFrames } from '../core/noteSound';
-import { joinChannels, pcmFromBase64, pcmToBase64, splitChannels } from '../core/pcm';
+import { splitChannels } from '../core/pcm';
 import {
   ANALYSIS_RATE,
   MAX_SYNTH_SECONDS,
@@ -20,12 +20,13 @@ import {
 import { formatTime } from '../core/timeline';
 import { withLevelOf } from '../core/boost';
 import type { Note, Song, Take } from '../core/types';
+import { readAudio, readMono, writeAudio } from './samples';
 import type { Storage } from './storage';
 
 /**
  * Making a synth version of a take, or a pad from one moment of it (src/core/synth.ts decides how),
  * as a new take. The engine only reads the take's samples and writes the new file
- * (modules/song-audio `readSamples`, `writeSamples`); the file is then moved into the song like a
+ * (src/state/samples.ts `readMono`, `writeAudio`); the file is then moved into the song like a
  * recording (`Library.importRecording`). The caller adds the take to the song.
  */
 
@@ -67,7 +68,7 @@ export function synthRefusal(take: Take): string | null {
 async function hearNotesIn(song: Song, take: Take, mode: SynthMode, storage: Storage, progress: Progress, to: number): Promise<{ frames: Float32Array[]; seconds: number }> {
   const path = storage.library.path(song.id, take.file);
   await storage.ensureDownloaded(path);
-  const samples = pcmFromBase64(await SongAudio!.readSamples(path, ANALYSIS_RATE, 0, 0));
+  const samples = await readMono(path, ANALYSIS_RATE, 0, 0);
   const frames = await drive(hearTake(samples, ANALYSIS_RATE, mode), progress, 0.05, to);
   return { frames, seconds: samples.length / ANALYSIS_RATE };
 }
@@ -111,7 +112,7 @@ export async function makePad(song: Song, take: Take, at: number, seconds: numbe
   const path = storage.library.path(song.id, take.file);
   try {
     await storage.ensureDownloaded(path);
-    const excerpt = pcmFromBase64(await engine.readSamples(path, OUTPUT_RATE, at, PAD_SOURCE_SECONDS));
+    const excerpt = await readMono(path, OUTPUT_RATE, at, PAD_SOURCE_SECONDS);
     // A new seed each time, so making another pad from the same moment isn't the same file twice.
     const out = await drive(freezePad(excerpt, OUTPUT_RATE, seconds, Date.now() % 1_000_000), progress, 0.05, 0.95);
     if (!out) return { ok: false, reason: `${take.name} is silent at ${formatTime(at)}. Choose a moment where it's playing.` };
@@ -133,17 +134,8 @@ export interface TakeAudio {
 
 /** `length` seconds of the audio file at `path` from `from` (to its end when `length` is 0), at the file's own rate. */
 export async function readTake(path: string, from: number, length: number): Promise<TakeAudio> {
-  const got = await SongAudio!.readChannels(path, 0, from, length);
-  return { channels: splitChannels(pcmFromBase64(got.samples), got.channels), rate: got.rate };
-}
-
-/** Samples at `rate`, one array or one per channel, written by the engine to a temporary file; returns its path. */
-export async function writeAudio(samples: Float32Array | readonly Float32Array[], rate: number): Promise<string> {
-  const engine = SongAudio!;
-  const channels = samples instanceof Float32Array ? [samples] : samples;
-  // Mono through the call every synth version has always used; two channels interleaved through the other.
-  if (channels.length === 1) return engine.writeSamples(pcmToBase64(channels[0]), rate);
-  return engine.writeChannels(pcmToBase64(joinChannels(channels)), rate, channels.length);
+  const got = await readAudio(path, 0, from, length, true);
+  return { channels: splitChannels(got.samples, got.channels), rate: got.rate };
 }
 
 /** `samples` (one array, or one per channel, at `rate`) written by the engine and moved into the song as a new take, with `note` saying where it came from. */

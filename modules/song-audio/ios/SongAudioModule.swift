@@ -1250,6 +1250,32 @@ public class SongAudioModule: Module {
   private var startAt: Double = 0
   private var running = false
 
+  /// The open `openRead` and `openWrite` sessions, by id. Functions can run on more than one thread.
+  private let sampleLock = NSLock()
+  private var sampleReaders: [String: SampleReader] = [:]
+  private var sampleWriters: [String: SampleWriter] = [:]
+
+  private func endRead(_ id: String) {
+    sampleLock.lock()
+    sampleReaders[id] = nil
+    sampleLock.unlock()
+  }
+
+  /// Takes a write session out of the open ones; its file is closed (its header written) as the writer
+  /// is let go, here, before the path goes back to JavaScript. Without `keep` the file is deleted.
+  @discardableResult
+  private func endWrite(_ id: String, keep: Bool) -> String? {
+    sampleLock.lock()
+    let writer = sampleWriters.removeValue(forKey: id)
+    sampleLock.unlock()
+    guard let writer = writer else { return nil }
+    writer.close()
+    // A file with no sound in it is refused, as a whole sound written at once always was.
+    if keep && writer.frames > 0 { return writer.path }
+    try? FileManager.default.removeItem(atPath: writer.path)
+    return nil
+  }
+
   /// Touched from the tap's thread as well as the main queue.
   private let recordLock = NSLock()
   /// The files being written: one, holding every channel the input node gives (a recording from the one
@@ -1720,33 +1746,81 @@ public class SongAudioModule: Module {
       try Self.extract(path: path, from: from, length: length)
     }
 
-    /// `length` seconds of the audio file at `path` from `from` seconds in (to the end when `length` is 0),
-    /// as mono 32-bit float little-endian PCM at `rate` (the file's own rate when `rate` is 0), base64-encoded. For making a synth version or a pad
-    /// (src/state/synth.ts): the decisions are made in src/core/synth.ts, so this only reads.
-    AsyncFunction("readSamples") { (path: String, rate: Double, from: Double, length: Double) throws -> String in
-      try Self.readSamples(path: path, rate: rate, from: from, length: length)
+    /// Opens `length` seconds of the audio file at `path` from `from` seconds in (to the end when `length`
+    /// is 0) to read a piece at a time (`readMore`), as 32-bit float little-endian PCM at `rate` (the file's
+    /// own rate when `rate` is 0): mixed to mono, or with `stereo` its own one or two channels (a file with
+    /// more is mixed to two), interleaved left first. A piece at a time, so a long file never crosses to
+    /// JavaScript as one string; the converter is kept between pieces, so they join without a seam. The
+    /// decisions are made in TypeScript (src/state/samples.ts), so this only reads. Returns the session's
+    /// `id`, its `channels`, the `rate` it reads at and about how many `frames` it will give.
+    AsyncFunction("openRead") { (path: String, rate: Double, from: Double, length: Double, stereo: Bool) throws -> [String: Any] in
+      let reader = try SampleReader(path: path, rate: rate, from: from, length: length, stereo: stereo)
+      let id = UUID().uuidString
+      self.sampleLock.lock()
+      self.sampleReaders[id] = reader
+      self.sampleLock.unlock()
+      return ["id": id, "channels": reader.channels, "rate": reader.rate, "frames": reader.expected]
     }
 
-    /// The same as `readSamples`, keeping a stereo file's two channels: `channels` is 1 or 2 (a file with
-    /// more is mixed to two), and `samples` interleaves them, left first. For tuning and cleaning a take
-    /// (src/state/tune.ts, src/state/clean.ts), so a stereo recording stays stereo. `rate` is the rate it
-    /// was read at: the file's own when 0 is asked for, so a take that's rewritten keeps its rate.
-    AsyncFunction("readChannels") { (path: String, rate: Double, from: Double, length: Double) throws -> [String: Any] in
-      let channels = try Self.channelCount(path: path)
-      let read = try rate > 0 ? rate : Self.fileRate(path: path)
-      return ["channels": channels, "rate": read, "samples": try Self.readSamples(path: path, rate: read, from: from, length: length, channels: channels)]
+    /// The next `frames` frames or so of an `openRead` session, base64; empty once the file has run out,
+    /// which also ends the session. An error ends it too.
+    AsyncFunction("readMore") { (id: String, frames: Int) throws -> String in
+      self.sampleLock.lock()
+      let reader = self.sampleReaders[id]
+      self.sampleLock.unlock()
+      guard let reader = reader else { throw SamplesFailedException() }
+      do {
+        let data = try reader.next(frames: max(1, frames))
+        if data.isEmpty { self.endRead(id) }
+        return data.base64EncodedString()
+      } catch {
+        self.endRead(id)
+        throw error
+      }
     }
 
-    /// Writes mono 32-bit float little-endian PCM at `rate` (base64, as `readSamples` gives it) to a new
-    /// temporary file the way a recording is written (lossless ALAC, or PCM .caf without the encoder),
-    /// and returns its path, to be moved into the song like one (`Library.importRecording`).
-    AsyncFunction("writeSamples") { (samples: String, rate: Double) throws -> String in
-      try Self.writeSamples(samples, rate: rate)
+    /// Ends an `openRead` session before it ran out (a make that was cancelled or failed).
+    AsyncFunction("closeRead") { (id: String) in
+      self.endRead(id)
     }
 
-    /// `writeSamples` for 1 or 2 interleaved channels (as `readChannels` gives them).
-    AsyncFunction("writeChannels") { (samples: String, rate: Double, channels: Int) throws -> String in
-      try Self.writeSamples(samples, rate: rate, channels: channels)
+    /// Starts a new temporary file written the way a recording is (lossless ALAC, or PCM .caf without the
+    /// encoder), at `rate` with `channels` (1 or 2), to be filled a piece at a time (`writeMore`) and
+    /// finished (`finishWrite`), so a long sound never crosses from JavaScript as one string.
+    AsyncFunction("openWrite") { (rate: Double, channels: Int) throws -> String in
+      let writer = try SampleWriter(rate: rate, channels: channels)
+      let id = UUID().uuidString
+      self.sampleLock.lock()
+      self.sampleWriters[id] = writer
+      self.sampleLock.unlock()
+      return id
+    }
+
+    /// Adds base64 32-bit float little-endian PCM (the session's channels interleaved, as `readMore`
+    /// gives them) to an `openWrite` session's file. An error ends the session and deletes the file.
+    AsyncFunction("writeMore") { (id: String, samples: String) throws in
+      self.sampleLock.lock()
+      let writer = self.sampleWriters[id]
+      self.sampleLock.unlock()
+      guard let writer = writer else { throw SamplesFailedException() }
+      do {
+        try writer.write(samples)
+      } catch {
+        self.endWrite(id, keep: false)
+        throw error
+      }
+    }
+
+    /// Ends an `openWrite` session and returns its file's path, to be moved into the song like a
+    /// recording (`Library.importRecording`).
+    AsyncFunction("finishWrite") { (id: String) throws -> String in
+      guard let path = self.endWrite(id, keep: true) else { throw SamplesFailedException() }
+      return path
+    }
+
+    /// Ends an `openWrite` session and deletes its file (a make that was cancelled or failed).
+    AsyncFunction("cancelWrite") { (id: String) in
+      self.endWrite(id, keep: false)
     }
 
     /// A fitted version of a clip (src/core/fit.ts `fitPlan`): `length` seconds of the audio file at `path`
@@ -3193,116 +3267,6 @@ public class SongAudioModule: Module {
 
   // MARK: - Samples for TypeScript
 
-  /// How many channels `readChannels` gives for the file: 2 for stereo or more, 1 for mono.
-  static func channelCount(path: String) throws -> Int {
-    let source = try AVAudioFile(forReading: URL(fileURLWithPath: path))
-    return source.processingFormat.channelCount >= 2 ? 2 : 1
-  }
-
-  /// The sample rate the file at `path` is written at.
-  static func fileRate(path: String) throws -> Double {
-    let source = try AVAudioFile(forReading: URL(fileURLWithPath: path))
-    return source.processingFormat.sampleRate
-  }
-
-  static func readSamples(path: String, rate: Double, from: Double, length: Double, channels: Int = 1) throws -> String {
-    let source = try AVAudioFile(forReading: URL(fileURLWithPath: path))
-    let inFormat = source.processingFormat
-    let count = channels >= 2 ? 2 : 1
-    let outRate = rate > 0 ? rate : inFormat.sampleRate
-    // Float, so nothing past full scale is clipped and a 24-bit recording keeps its quiet detail.
-    guard outRate > 0,
-          let outFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: outRate, channels: AVAudioChannelCount(count), interleaved: true),
-          let converter = AVAudioConverter(from: inFormat, to: outFormat) else { throw SamplesFailedException() }
-    // Mixes every channel into the ones asked for, rather than keeping only the first. Unconfirmed without a
-    // build that a converter mixes stereo down to mono this way; a mono recording (the iPhone's own) doesn't
-    // need it, and a stereo one read as two channels is copied as it is.
-    converter.downmix = inFormat.channelCount > AVAudioChannelCount(count)
-    let first = max(0, min(source.length, AVAudioFramePosition(from * inFormat.sampleRate)))
-    let end = length > 0 ? min(source.length, first + AVAudioFramePosition(length * inFormat.sampleRate)) : source.length
-    source.framePosition = first
-    var left = max(0, end - first)
-    let chunk: AVAudioFrameCount = 32768
-    let outCapacity = AVAudioFrameCount(Double(chunk) * outRate / inFormat.sampleRate) + 4096
-    guard let outBuffer = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: outCapacity) else { throw SamplesFailedException() }
-    var data = Data()
-    var readError: Error?
-    while true {
-      var error: NSError?
-      outBuffer.frameLength = 0
-      let status = converter.convert(to: outBuffer, error: &error) { _, inputStatus in
-        if left <= 0 {
-          inputStatus.pointee = .endOfStream
-          return nil
-        }
-        let frames = AVAudioFrameCount(min(AVAudioFramePosition(chunk), left))
-        guard let input = AVAudioPCMBuffer(pcmFormat: inFormat, frameCapacity: frames) else {
-          inputStatus.pointee = .endOfStream
-          return nil
-        }
-        do {
-          try source.read(into: input, frameCount: frames)
-        } catch {
-          readError = error
-          inputStatus.pointee = .endOfStream
-          return nil
-        }
-        if input.frameLength == 0 {
-          left = 0
-          inputStatus.pointee = .endOfStream
-          return nil
-        }
-        left -= AVAudioFramePosition(input.frameLength)
-        inputStatus.pointee = .haveData
-        return input
-      }
-      if status == .error {
-        if let error = error { throw error }
-        throw SamplesFailedException()
-      }
-      // Interleaved, so the one buffer holds every channel's samples, frame by frame.
-      if outBuffer.frameLength > 0, let channel = outBuffer.floatChannelData?[0] {
-        data.append(UnsafeBufferPointer(start: channel, count: Int(outBuffer.frameLength) * count))
-      }
-      if status == .endOfStream || status == .inputRanDry { break }
-    }
-    if let readError = readError { throw readError }
-    return data.base64EncodedString()
-  }
-
-  static func writeSamples(_ samples: String, rate: Double, channels: Int = 1) throws -> String {
-    let count = channels >= 2 ? 2 : 1
-    guard rate > 0, let data = Data(base64Encoded: samples), data.count >= 4 * count,
-          let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: AVAudioChannelCount(count), interleaved: false) else {
-      throw SamplesFailedException()
-    }
-    let made = try TakeFile.create(prefix: "synth", rate: rate, channels: count)
-    // Frames, each `count` samples interleaved; the file's buffer keeps each channel apart.
-    let total = data.count / (4 * count)
-    let chunk = 65536
-    guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(chunk)), let outs = buffer.floatChannelData else {
-      throw SamplesFailedException()
-    }
-    try data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-      var at = 0
-      while at < total {
-        let frames = min(chunk, total - at)
-        for ch in 0..<count {
-          let out = outs[ch]
-          for i in 0..<frames {
-            let bits = UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: ((at + i) * count + ch) * 4, as: UInt32.self))
-            out[i] = Float(bitPattern: bits)
-          }
-        }
-        buffer.frameLength = AVAudioFrameCount(frames)
-        try made.file.write(from: buffer)
-        at += frames
-      }
-    }
-    // Releasing the file closes it, writing its header, before JS moves it.
-    return made.path
-  }
-
   // MARK: - Export
 
   /// Mixes the segments as playback would and hands each rendered buffer to `each`, in order, through
@@ -3482,4 +3446,149 @@ internal final class EngineStartException: GenericException<String> {
 
 internal final class NoMicrophoneException: Exception {
   override var reason: String { "No microphone is available." }
+}
+
+/// One `openRead` session: a file read a piece at a time through one converter, so the pieces join as
+/// one read would have given them, resampled or not.
+final class SampleReader {
+  let channels: Int
+  let rate: Double
+  /// About how many frames the whole read gives (the converter can give a few more or fewer), so the
+  /// reading side can make room for them once rather than joining pieces at the end.
+  let expected: Int
+  private let source: AVAudioFile
+  private let inFormat: AVAudioFormat
+  private let converter: AVAudioConverter
+  private let outBuffer: AVAudioPCMBuffer
+  private var left: AVAudioFramePosition
+  private var done = false
+  private var readError: Error?
+  private static let chunk: AVAudioFrameCount = 32768
+
+  init(path: String, rate asked: Double, from: Double, length: Double, stereo: Bool) throws {
+    let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+    let format = file.processingFormat
+    let count = stereo && format.channelCount >= 2 ? 2 : 1
+    let outRate = asked > 0 ? asked : format.sampleRate
+    // Float, so nothing past full scale is clipped and a 24-bit recording keeps its quiet detail.
+    guard outRate > 0,
+          let outFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: outRate, channels: AVAudioChannelCount(count), interleaved: true),
+          let made = AVAudioConverter(from: format, to: outFormat) else { throw SamplesFailedException() }
+    // Mixes every channel into the ones asked for, rather than keeping only the first. Unconfirmed without a
+    // build that a converter mixes stereo down to mono this way; a mono recording (the iPhone's own) doesn't
+    // need it, and a stereo one read as two channels is copied as it is.
+    made.downmix = format.channelCount > AVAudioChannelCount(count)
+    let first = max(0, min(file.length, AVAudioFramePosition(from * format.sampleRate)))
+    let end = length > 0 ? min(file.length, first + AVAudioFramePosition(length * format.sampleRate)) : file.length
+    file.framePosition = first
+    let outCapacity = AVAudioFrameCount(Double(SampleReader.chunk) * outRate / format.sampleRate) + 4096
+    guard let buffer = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: outCapacity) else { throw SamplesFailedException() }
+    channels = count
+    rate = outRate
+    expected = Int((Double(max(0, end - first)) * outRate / format.sampleRate).rounded(.up))
+    source = file
+    inFormat = format
+    converter = made
+    outBuffer = buffer
+    left = max(0, end - first)
+  }
+
+  /// At least `want` frames (one converter pass past it at most), or what's left; empty once it's all read.
+  func next(frames want: Int) throws -> Data {
+    var data = Data()
+    var produced = 0
+    while !done && produced < want {
+      var error: NSError?
+      outBuffer.frameLength = 0
+      let status = converter.convert(to: outBuffer, error: &error) { _, inputStatus in
+        if self.left <= 0 {
+          inputStatus.pointee = .endOfStream
+          return nil
+        }
+        let frames = AVAudioFrameCount(min(AVAudioFramePosition(SampleReader.chunk), self.left))
+        guard let input = AVAudioPCMBuffer(pcmFormat: self.inFormat, frameCapacity: frames) else {
+          inputStatus.pointee = .endOfStream
+          return nil
+        }
+        do {
+          try self.source.read(into: input, frameCount: frames)
+        } catch {
+          self.readError = error
+          inputStatus.pointee = .endOfStream
+          return nil
+        }
+        if input.frameLength == 0 {
+          self.left = 0
+          inputStatus.pointee = .endOfStream
+          return nil
+        }
+        self.left -= AVAudioFramePosition(input.frameLength)
+        inputStatus.pointee = .haveData
+        return input
+      }
+      if status == .error {
+        if let error = error { throw error }
+        throw SamplesFailedException()
+      }
+      // Interleaved, so the one buffer holds every channel's samples, frame by frame.
+      if outBuffer.frameLength > 0, let channel = outBuffer.floatChannelData?[0] {
+        data.append(UnsafeBufferPointer(start: channel, count: Int(outBuffer.frameLength) * channels))
+        produced += Int(outBuffer.frameLength)
+      }
+      if status == .endOfStream || status == .inputRanDry { done = true }
+    }
+    if let readError = readError { throw readError }
+    return data
+  }
+}
+
+/// One `openWrite` session: a new file written the way a recording is, a piece at a time.
+final class SampleWriter {
+  let path: String
+  private var file: AVAudioFile?
+  private let count: Int
+  private let buffer: AVAudioPCMBuffer
+  /// How many frames have been written so far.
+  private(set) var frames = 0
+
+  init(rate: Double, channels: Int) throws {
+    let n = channels >= 2 ? 2 : 1
+    guard rate > 0,
+          let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: AVAudioChannelCount(n), interleaved: false),
+          let made = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 65536) else { throw SamplesFailedException() }
+    let take = try TakeFile.create(prefix: "synth", rate: rate, channels: n)
+    path = take.path
+    file = take.file
+    count = n
+    buffer = made
+  }
+
+  /// Adds base64 32-bit float little-endian PCM, `count` channels interleaved; the file's buffer keeps each channel apart.
+  func write(_ samples: String) throws {
+    guard let file = file, let data = Data(base64Encoded: samples), let outs = buffer.floatChannelData else { throw SamplesFailedException() }
+    let total = data.count / (4 * count)
+    let chunk = Int(buffer.frameCapacity)
+    try data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+      var at = 0
+      while at < total {
+        let frames = min(chunk, total - at)
+        for ch in 0..<count {
+          let out = outs[ch]
+          for i in 0..<frames {
+            let bits = UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: ((at + i) * count + ch) * 4, as: UInt32.self))
+            out[i] = Float(bitPattern: bits)
+          }
+        }
+        buffer.frameLength = AVAudioFrameCount(frames)
+        try file.write(from: buffer)
+        at += frames
+        self.frames += frames
+      }
+    }
+  }
+
+  /// Lets the file go, which closes it and writes its header.
+  func close() {
+    file = nil
+  }
 }

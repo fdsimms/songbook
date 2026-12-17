@@ -1,5 +1,5 @@
 import { stepsPerBar } from './drums';
-import { barIndexAt, barOneOf, barSeconds } from './grid';
+import { barOneOf, barSeconds } from './grid';
 import { newId } from './id';
 import type { Sound } from './ear';
 import { KEYS_TRACK_NAME, MAX_NOTE_SECONDS, velocityGain } from './noteSound';
@@ -92,7 +92,7 @@ export function stepInSong(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | '
 }
 
 /** The step of the whole song (from 0 at bar 1, negative before it, across bar lines) nearest `t`, never before the song's start. */
-export function globalStepOf(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, t: number): number {
+function globalStepOf(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, t: number): number {
   const s = stepSeconds(song);
   return s === null ? 0 : Math.max(firstStep(song), Math.round((t - barOneOf(song)) / s) || 0);
 }
@@ -106,11 +106,6 @@ export function playheadStep(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' |
   if (s === null) return null;
   const at = (position - barOneOf(song)) / s - bar * stepsPerBar(song);
   return at >= 0 && at < stepsPerBar(song) ? at : null;
-}
-
-/** The bar a time falls in, counted from 0 at bar 1, a pickup before it -1, -2... (src/core/grid.ts `barIndexAt`). */
-export function barOf(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, t: number): number {
-  return barIndexAt(song, t);
 }
 
 // ==== Rows ====

@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { clearDrums, drumPlan, drumsPlaced, drumTakeId, placeDrums, renderDrums, type DrumPlan } from '../core/drums';
 import { errorDetail } from '../core/failure';
-import { pcmToBase64 } from '../core/pcm';
 import { OUTPUT_RATE } from '../core/synth';
 import type { Song } from '../core/types';
+import { writeAudio } from './samples';
 import type { Storage } from './storage';
 import { beginJob, type RunningJob } from './jobs';
 import { statusStore } from './statusStore';
@@ -14,7 +14,7 @@ import type { Change } from './useSong';
  * Keeps each Drums track's sound up to date with its beats (src/core/drums.ts decides what it plays).
  * A short while after the beats, the tempo or the song's length last changed, the drums are made
  * again in the background: found where the same beats were made before (on this device or the
- * other), or rendered here and written by the engine (`writeSamples`), then put on the track. Not
+ * other), or rendered here and written by the engine (`writeAudio`), then put on the track. Not
  * while a recording runs, which shouldn't share the phone with it. While the song plays they are made
  * too: the engine hears a changed clip only when it is loaded, so once the new drums are on the track
  * the transport swaps them in at the next step (`swapMadeTakes`), or plays on from where it is.
@@ -59,7 +59,7 @@ export async function makeDrumsFile(storage: Storage, songId: string, plan: Drum
     await breather();
     step = render.next();
   }
-  const temp = await engine.writeSamples(pcmToBase64(step.value), OUTPUT_RATE);
+  const temp = await writeAudio(step.value, OUTPUT_RATE);
   // Stopped while it was written (a recording started): the drums are made again once it ends.
   if (stopped()) {
     void storage.files.remove(temp).catch(() => undefined);

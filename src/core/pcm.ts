@@ -1,10 +1,51 @@
 /**
- * Audio samples carried between the engine and TypeScript as one base64 string of 32-bit float
- * little-endian PCM (modules/song-audio `readSamples` and `writeSamples` for mono, `readChannels` and
- * `writeChannels` for one or two channels interleaved). One string crosses the bridge far faster than an
- * array of a million numbers. Float, not 16-bit: a recording is 24-bit, and what's made from it (a tuned
- * take, a harmony) can go past full scale, which float keeps instead of squaring it off.
+ * Audio samples carried between the engine and TypeScript as base64 32-bit float little-endian PCM, a
+ * piece at a time (modules/song-audio `openRead`/`readMore` and `openWrite`/`writeMore`, driven by
+ * src/state/samples.ts): one channel, or two interleaved. A string crosses the bridge far faster than an
+ * array of a million numbers, and pieces keep a long take from crossing as one string several times the
+ * size of its samples. Float, not 16-bit: a recording is 24-bit, and what's made from it (a tuned take,
+ * a harmony) can go past full scale, which float keeps instead of squaring it off.
  */
+
+/** How many frames cross the bridge in one piece: ten seconds at 48 kHz, under 3 MB of text for one channel. */
+export const PIECE_FRAMES = 480_000;
+
+/**
+ * Pieces of samples read one after another, gathered into one array. Room for `expected` frames (what the
+ * engine says the read will give) is made once, so a long take isn't copied again to join its pieces;
+ * if more arrive than that, it grows.
+ */
+export function gatherPieces(expected: number, channels: number): { add(piece: Float32Array): void; samples(): Float32Array } {
+  let store = new Float32Array(Math.max(0, Math.ceil(expected)) * channels);
+  let filled = 0;
+  return {
+    add(piece) {
+      if (filled + piece.length > store.length) {
+        const grown = new Float32Array(Math.max(filled + piece.length, Math.ceil(store.length * 1.5)));
+        grown.set(store.subarray(0, filled));
+        store = grown;
+      }
+      store.set(piece, filled);
+      filled += piece.length;
+    },
+    samples: () => store.subarray(0, filled - (filled % channels)),
+  };
+}
+
+/**
+ * `channels` (one array each, as long as the shortest) a piece of `frames` frames at a time, interleaved
+ * as the engine writes them, so a long sound is never interleaved or encoded whole. One channel's pieces
+ * are views of it, not copies.
+ */
+export function* interleavedPieces(channels: readonly Float32Array[], frames: number = PIECE_FRAMES): Generator<Float32Array> {
+  const n = Math.min(...channels.map((c) => c.length));
+  const step = Math.max(1, Math.floor(frames));
+  for (let at = 0; at < n; at += step) {
+    const end = Math.min(n, at + step);
+    if (channels.length === 1) yield channels[0].subarray(at, end);
+    else yield joinChannels(channels.map((c) => c.subarray(at, end)));
+  }
+}
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 const LOOKUP = (() => {
@@ -40,7 +81,7 @@ export function pcmFromBase64(text: string): Float32Array {
 }
 
 /**
- * Interleaved samples (left, right, left, right... as modules/song-audio `readChannels` gives a stereo
+ * Interleaved samples (left, right, left, right... as modules/song-audio `readMore` gives a stereo
  * file) as one array per channel. One channel comes back as it is.
  */
 export function splitChannels(samples: Float32Array, channels: number): Float32Array[] {
@@ -51,7 +92,7 @@ export function splitChannels(samples: Float32Array, channels: number): Float32A
   return out;
 }
 
-/** One array per channel, interleaved for `writeChannels`, as long as the shortest. One channel comes back as it is. */
+/** One array per channel, interleaved for `writeMore`, as long as the shortest. One channel comes back as it is. */
 export function joinChannels(channels: readonly Float32Array[]): Float32Array {
   if (channels.length === 1) return channels[0];
   const n = Math.min(...channels.map((c) => c.length));

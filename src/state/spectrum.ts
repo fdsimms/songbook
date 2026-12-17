@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { failureText } from '../core/failure';
-import { pcmFromBase64 } from '../core/pcm';
+import { readMono } from './samples';
 import {
   READ_RATE,
   addToSpectrum,
@@ -60,7 +60,6 @@ function readKey(song: Song, track: Track): string {
 }
 
 async function readRecordings(song: Song, track: Track, storage: Storage): Promise<Read> {
-  const engine = SongAudio!;
   const takes = new Map(song.takes.map((t) => [t.id, t]));
   const clips = clipsOf(song, track).filter((c) => takes.has(c.takeId));
   let sum = emptySpectrumSum(READ_RATE);
@@ -71,7 +70,7 @@ async function readRecordings(song: Song, track: Track, storage: Storage): Promi
       await storage.ensureDownloaded(path);
       ready.add(path);
     }
-    sum = addToSpectrum(sum, pcmFromBase64(await engine.readSamples(path, READ_RATE, r.from, r.length)));
+    sum = addToSpectrum(sum, await readMono(path, READ_RATE, r.from, r.length));
   }
   return { spectrum: spectrumDb(sum), ringing: ringingPitch(sum) };
 }

@@ -7,7 +7,6 @@ import { kWeightingList, truePeakFilter } from '../core/loudness';
 import { songSegments, withFades } from '../core/loop';
 import { addHeard, checkMix, checkReads, clippedPlaces, mixCheckKey, nothingHeard, savedMixCheck, type Heard, type MixCheckResult, type TrackHeard } from '../core/mixCheck';
 import { masterPlan, mixReport, PLAIN_MASTER, stemsPlan } from '../core/mixdown';
-import { pcmFromBase64 } from '../core/pcm';
 import { nativeSongReverb } from '../core/songReverb';
 import { READ_RATE } from '../core/spectrum';
 import { mixLength, mixOf, scheduleOf, songLength } from '../core/timeline';
@@ -21,6 +20,7 @@ import { beginJob } from './jobs';
 import { duckLevels } from './levels';
 import { PEAK_BUCKET, readPeaks } from './peaks';
 import { engineMix, ensurePluginStates, lateForRender } from './plugins';
+import { readAudio } from './samples';
 import type { Storage } from './storage';
 
 /**
@@ -141,8 +141,8 @@ async function check(
   async function hear(path: string, length: number): Promise<Heard> {
     let heard = nothingHeard(READ_RATE);
     for (const r of checkReads(length)) {
-      const { channels, samples } = await engine!.readChannels(path, READ_RATE, r.from, r.length);
-      heard = addHeard(heard, pcmFromBase64(samples), channels);
+      const { channels, samples } = await readAudio(path, READ_RATE, r.from, r.length, true);
+      heard = addHeard(heard, samples, channels);
     }
     return heard;
   }

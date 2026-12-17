@@ -1,6 +1,6 @@
 import { SongAudio } from '../../modules/song-audio';
 import { drumVoices } from '../core/drums';
-import { pcmToBase64 } from '../core/pcm';
+import { writeAudio } from './samples';
 import { OUTPUT_RATE } from '../core/synth';
 import type { DrumSound } from '../core/types';
 import { engineLoaded } from './engineLoad';
@@ -29,7 +29,7 @@ export async function playDrum(sound: DrumSound): Promise<void> {
   let file = made.get(sound);
   if (!file) {
     const samples = drumVoices(OUTPUT_RATE)[sound];
-    file = { path: await engine.writeSamples(pcmToBase64(samples), OUTPUT_RATE), duration: samples.length / OUTPUT_RATE };
+    file = { path: await writeAudio(samples, OUTPUT_RATE), duration: samples.length / OUTPUT_RATE };
     made.set(sound, file);
   }
   if (mine !== latest) return;

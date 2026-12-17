@@ -217,21 +217,27 @@ export interface SongAudioNative {
   /** The section the next play or record loops round (start and length in seconds), so filter sweeps follow song time; 0 long for none. */
   setSweepLoop(start: number, length: number): Promise<void>;
   /**
-   * `length` seconds of an audio file from `from` (to its end when `length` is 0), mixed to mono at
-   * `rate`, as base64 32-bit float little-endian PCM (src/core/pcm.ts reads it).
+   * Opens `length` seconds of an audio file from `from` (to its end when `length` is 0) to read a piece at
+   * a time with `readMore`, as 32-bit float little-endian PCM (src/core/pcm.ts reads it) at `rate` (the
+   * file's own when 0): mixed to mono, or with `stereo` its own one or two channels, interleaved left first
+   * (a file with more is mixed to two). `frames` is about how many frames the whole read gives. Pieces, so a
+   * long file never crosses the bridge as one string; src/state/samples.ts `readAudio` is the one caller.
    */
-  readSamples(path: string, rate: number, from: number, length: number): Promise<string>;
-  /** Writes base64 32-bit float mono PCM at `rate` to a new temporary file, as a recording is written; returns its path. */
-  writeSamples(samples: string, rate: number): Promise<string>;
+  openRead(path: string, rate: number, from: number, length: number, stereo: boolean): Promise<{ id: string; channels: number; rate: number; frames: number }>;
+  /** The next `frames` frames or so of an `openRead` session, base64; empty once it's all read, which ends the session. */
+  readMore(id: string, frames: number): Promise<string>;
+  /** Ends an `openRead` session early. */
+  closeRead(id: string): Promise<void>;
   /**
-   * `readSamples` keeping a stereo file's two channels: `channels` is 1 or 2, and `samples` interleaves
-   * them, left first (src/core/pcm.ts `splitChannels`). A file with more than two is mixed to two.
-   * `rate` 0 reads it at the file's own rate, so a take rewritten from it keeps its rate; `rate` in the
-   * answer is the rate it was read at.
+   * Starts a new temporary file written as a recording is, at `rate` with `channels` (1 or 2), filled a
+   * piece at a time with `writeMore` (base64 float PCM, interleaved as `readMore` gives it) and ended by
+   * `finishWrite`, which returns its path, or `cancelWrite`, which deletes it. src/state/samples.ts
+   * `writeAudio` is the one caller.
    */
-  readChannels(path: string, rate: number, from: number, length: number): Promise<{ channels: number; rate: number; samples: string }>;
-  /** `writeSamples` for `channels` (1 or 2) interleaved channels, as `readChannels` gives them. */
-  writeChannels(samples: string, rate: number, channels: number): Promise<string>;
+  openWrite(rate: number, channels: number): Promise<string>;
+  writeMore(id: string, samples: string): Promise<void>;
+  finishWrite(id: string): Promise<string>;
+  cancelWrite(id: string): Promise<void>;
   /**
    * A fitted version of a clip (src/core/fit.ts `fitPlan`): `length` seconds of an audio file from `from`,
    * through Apple's time-pitch at `rate` (2 is twice as fast) and `cents`, rendered to a new temporary file

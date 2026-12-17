@@ -9,7 +9,8 @@ import { cleanedPreview, readPreview } from './clean';
 import { playsOnAfter } from './output';
 import { startOne } from './playback';
 import type { Storage } from './storage';
-import { writeAudio, type TakeAudio } from './synth';
+import { writeAudio } from './samples';
+import type { TakeAudio } from './synth';
 
 /**
  * Hearing Clean up before it's made (src/core/cleanPreview.ts says which seconds): the excerpt is read

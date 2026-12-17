@@ -6,7 +6,7 @@ import type { Song } from '../core/types';
 import { beginJob, type RunningJob } from './jobs';
 import { statusStore } from './statusStore';
 import type { Storage } from './storage';
-import { writeAudio } from './synth';
+import { writeAudio } from './samples';
 import { renderTuned } from './tune';
 import type { Change } from './useSong';
 

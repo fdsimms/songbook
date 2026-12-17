@@ -9,7 +9,7 @@ import { newId } from './id';
  * Hearing a note track, and making one from a recording. A note track's sound is made here, in
  * TypeScript, from its notes and its synth voice (src/core/synth.ts, the voices a synth version plays on):
  * the whole track is made into one take (`renderNotes`), which the engine writes as it writes a synth
- * version (`writeSamples`) and plays like any other clip, so effects, volume lines, ducking, groups and
+ * version (`writeAudio`) and plays like any other clip, so effects, volume lines, ducking, groups and
  * Share mix work on it unchanged. The take is marked `made`, which means "made from the track, not
  * recorded": it is kept out of Takes, dropped when no clip plays it (`withoutUnusedMade`) and kept in the
  * song's `drums/` folder like a Drums track's.

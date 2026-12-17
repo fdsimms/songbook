@@ -7,7 +7,7 @@ import { renderCleaned } from './clean';
 import { beginJob, type RunningJob } from './jobs';
 import { statusStore } from './statusStore';
 import type { Storage } from './storage';
-import { writeAudio } from './synth';
+import { writeAudio } from './samples';
 import type { Change } from './useSong';
 
 /**

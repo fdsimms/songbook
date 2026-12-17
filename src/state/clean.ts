@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { HUM_READ_RATE, cleanRefusal, cleanSamples, cleanedAs, learnNoise, cleanedTakeName, cleanedTakeNote, cleansAnything, findHum, nothingToCleanText, quietMoments, type QuietMoment } from '../core/clean';
 import { energyOf, fadedExcerpt, loudestStretch, PREVIEW_SECONDS, type Energy, type Stretch } from '../core/cleanPreview';
-import { pcmFromBase64 } from '../core/pcm';
+import { readMono } from './samples';
 import type { CleanSettings, HumAt, Song, Take } from '../core/types';
 import type { Storage } from './storage';
 import { drive, failed, readTake, saveAsTake, type MakeResult, type Progress, type TakeAudio } from './synth';
@@ -104,7 +104,7 @@ export function listen(path: string, storage: Storage): Promise<Heard> {
       const engine = SongAudio;
       if (!engine) throw new Error(cleanUnavailable()!);
       await storage.ensureDownloaded(path);
-      const samples = pcmFromBase64(await engine.readSamples(path, HUM_READ_RATE, 0, 0));
+      const samples = await readMono(path, HUM_READ_RATE, 0, 0);
       return { hum: findHum(samples, HUM_READ_RATE), quiet: quietMoments(samples, HUM_READ_RATE), energy: energyOf(samples, HUM_READ_RATE) };
     })();
     heard.set(path, listening);

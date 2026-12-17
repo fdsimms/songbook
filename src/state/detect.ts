@@ -1,7 +1,7 @@
 import { SongAudio } from '../../modules/song-audio';
 import { DETECT_RATE, DETECT_SECONDS, detectKey, detectTempo, type KeyGuess, type TempoGuess } from '../core/detect';
 import { errorDetail } from '../core/failure';
-import { pcmFromBase64 } from '../core/pcm';
+import { readMono } from './samples';
 import type { Song, Take } from '../core/types';
 import type { Storage } from './storage';
 
@@ -26,7 +26,7 @@ export async function listenToTake(song: Song, take: Take, storage: Storage, fro
   try {
     const path = storage.library.path(song.id, take.file);
     await storage.ensureDownloaded(path);
-    const samples = pcmFromBase64(await engine.readSamples(path, DETECT_RATE, from, Math.min(length, DETECT_SECONDS)));
+    const samples = await readMono(path, DETECT_RATE, from, Math.min(length, DETECT_SECONDS));
     const tempo = detectTempo(samples, DETECT_RATE);
     // The first strong beat in the take's own time, not the stretch's.
     if ('firstBeat' in tempo && tempo.firstBeat !== undefined) tempo.firstBeat += from;

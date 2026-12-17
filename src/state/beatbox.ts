@@ -1,7 +1,7 @@
 import { SongAudio } from '../../modules/song-audio';
 import { BEATBOX_RATE, MAX_BEATBOX_SECONDS, beatboxHits, beatboxPasses, gridOf, type BeatboxPass, type BeatboxRecording } from '../core/beatbox';
 import { errorDetail } from '../core/failure';
-import { pcmFromBase64 } from '../core/pcm';
+import { readMono } from './samples';
 import type { Song } from '../core/types';
 import type { Storage } from './storage';
 
@@ -20,7 +20,7 @@ export async function listenToBeatbox(song: Song, recording: BeatboxRecording, s
   try {
     const path = storage.library.path(song.id, take.file);
     await storage.ensureDownloaded(path);
-    const samples = pcmFromBase64(await engine.readSamples(path, BEATBOX_RATE, 0, Math.min(recording.duration, MAX_BEATBOX_SECONDS)));
+    const samples = await readMono(path, BEATBOX_RATE, 0, Math.min(recording.duration, MAX_BEATBOX_SECONDS));
     const hits = beatboxHits(samples, BEATBOX_RATE);
     const passes = beatboxPasses({ hits, origin: recording.origin, duration: samples.length / BEATBOX_RATE, bars: recording.bars, ...gridOf(song) });
     return { ok: true, passes };

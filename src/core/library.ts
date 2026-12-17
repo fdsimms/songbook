@@ -525,7 +525,7 @@ export class Library {
   }
 
   /**
-   * Where drums made from `key` already are (`drumFile`, either extension `writeSamples` writes), or
+   * Where drums made from `key` already are (`drumFile`, either extension `writeAudio` writes), or
    * null when they haven't been made on this device or the other: the same beats make the same file.
    */
   async findMadeTake(songId: string, key: string): Promise<string | null> {

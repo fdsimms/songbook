@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { joinChannels, mixChannels, pcmFromBase64, pcmToBase64, splitChannels } from '../../src/core/pcm';
+import { gatherPieces, interleavedPieces, joinChannels, mixChannels, pcmFromBase64, pcmToBase64, splitChannels } from '../../src/core/pcm';
 
 /** What Swift's `Data.base64EncodedString()` gives for these 32-bit float little-endian samples. */
 function reference(samples: number[]): string {
@@ -74,5 +74,69 @@ describe('channels', () => {
 
   it('mixes channels to their average', () => {
     expect([...mixChannels([new Float32Array([1, 0.5]), new Float32Array([0, -0.5])])]).toEqual([0.5, 0]);
+  });
+});
+
+describe('pieces', () => {
+  const ramp = (n: number, from = 0) => Float32Array.from({ length: n }, (_, i) => (from + i) / 1000);
+
+  it('gathers pieces into the room made for them, without copying when the estimate was right', () => {
+    const gather = gatherPieces(10, 1);
+    gather.add(ramp(4));
+    gather.add(ramp(6, 4));
+    expect(Array.from(gather.samples())).toEqual(Array.from(ramp(10)));
+    expect(gather.samples().buffer.byteLength).toBe(10 * 4);
+  });
+
+  it('gives only what arrived when fewer frames came than expected', () => {
+    const gather = gatherPieces(100, 2);
+    gather.add(ramp(6));
+    expect(Array.from(gather.samples())).toEqual(Array.from(ramp(6)));
+  });
+
+  it('grows when more arrive than expected, keeping what came before', () => {
+    const gather = gatherPieces(3, 1);
+    for (let i = 0; i < 5; i++) gather.add(ramp(3, i * 3));
+    expect(Array.from(gather.samples())).toEqual(Array.from(ramp(15)));
+  });
+
+  it('gathers from nothing expected, and is empty when nothing arrived', () => {
+    expect(gatherPieces(0, 1).samples().length).toBe(0);
+    const gather = gatherPieces(0, 2);
+    gather.add(ramp(4));
+    expect(gather.samples().length).toBe(4);
+  });
+
+  it('drops a half frame at the end of interleaved pieces', () => {
+    const gather = gatherPieces(2, 2);
+    gather.add(ramp(5));
+    expect(gather.samples().length).toBe(4);
+  });
+
+  it('cuts one channel into views of it, each `frames` long but the last', () => {
+    const mono = ramp(10);
+    const pieces = [...interleavedPieces([mono], 4)];
+    expect(pieces.map((p) => p.length)).toEqual([4, 4, 2]);
+    expect(pieces[1].buffer).toBe(mono.buffer);
+    expect(pieces.flatMap((p) => Array.from(p))).toEqual(Array.from(mono));
+  });
+
+  it('interleaves two channels a piece at a time, the same as interleaving them whole', () => {
+    const left = ramp(7);
+    const right = ramp(9, 500);
+    const pieces = [...interleavedPieces([left, right], 3)];
+    expect(pieces.map((p) => p.length)).toEqual([6, 6, 2]);
+    expect(pieces.flatMap((p) => Array.from(p))).toEqual(Array.from(joinChannels([left, right])));
+  });
+
+  it('round-trips a long sound through pieces of base64', () => {
+    const sound = ramp(1000);
+    const gather = gatherPieces(1000, 1);
+    for (const piece of interleavedPieces([sound], 128)) gather.add(pcmFromBase64(pcmToBase64(piece)));
+    expect(Array.from(gather.samples())).toEqual(Array.from(sound));
+  });
+
+  it('gives no pieces for an empty sound', () => {
+    expect([...interleavedPieces([new Float32Array(0)], 4)]).toEqual([]);
   });
 });

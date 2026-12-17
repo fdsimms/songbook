@@ -12,7 +12,7 @@ import type { DrumBeat, Drums, DrumSound, DrumSteps, Song, Take, Track } from '.
  * bars plays the first, then the second, then starts over, all through its stretch (`barsOf`). Its sound is made here, in TypeScript, as a
  * drum machine does it: a kick from a falling sine, a snare and claps from noise, and so on. The whole
  * track is made into one take (`renderDrums`), which the engine writes as it writes a synth version
- * (`writeSamples`) and plays like any other clip, so it mixes, shares and merges like a recording.
+ * (`writeAudio`) and plays like any other clip, so it mixes, shares and merges like a recording.
  *
  * What it's made from is summed up by `drumsKey`: the same beats at the same tempo over the same bars
  * make the same key, the take's id and its file's name come from it, and a track is up to date when its
