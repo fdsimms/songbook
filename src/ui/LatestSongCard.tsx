@@ -10,7 +10,7 @@ import { SelectionDot } from './RowSelection';
 import { songTileColor } from './SongTile';
 import { CoverBadge, STATUS_LABEL } from './StatusBadge';
 import { radius, size, space, weight } from './theme';
-import { Waveform } from './Waveform';
+import { WaveformScrub } from './WaveformScrub';
 
 /** The card's corner radius; its swipe panel (`SwipeToSelect`) takes the same one. */
 export const LATEST_RADIUS = 24;
@@ -34,6 +34,7 @@ export function LatestSongCard({
   position,
   onPlay,
   onPause,
+  onSeek,
   onPress,
   selecting,
   picked,
@@ -49,6 +50,8 @@ export function LatestSongCard({
   position: number;
   onPlay: () => void;
   onPause: () => void;
+  /** The playhead was dragged (or the waveform tapped) to this many seconds in; playing goes on from there, or Play does while paused. */
+  onSeek: (to: number) => Promise<void> | void;
   /** Opens the song, or while picking songs to delete (`selecting`) picks or drops it. */
   onPress: () => void;
   selecting?: boolean;
@@ -115,7 +118,7 @@ export function LatestSongCard({
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingTop: PLAY_ROW_GAP }} onLayout={(e) => setPlayTop(e.nativeEvent.layout.y + PLAY_ROW_GAP)}>
           <View style={{ width: PLAY_SIDE, height: PLAY_SIDE }} />
           <View style={{ flex: 1, height: 34 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-            <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={0} length={length} width={width} height={34} color="rgba(255, 255, 255, 0.75)" markColor={white} playhead={playing || paused ? position : null} />
+            <WaveformScrub peaks={peaks} bucket={PEAK_BUCKET} length={length} width={width} height={34} waveColor="rgba(255, 255, 255, 0.75)" color={white} at={playing || paused ? position : null} onSeek={onSeek} label={`Position in ${song.title}`} />
           </View>
         </View>
         {song.takeCount > 0 || song.trackCount > 0 ? (
