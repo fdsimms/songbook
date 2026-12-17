@@ -128,9 +128,11 @@ synth.
   On the Mac, or with a keyboard attached, the letters play it the way a piano is laid out: A to ' are the
   white keys and W E T Y U O P the black ones, printed on the keys they play under a line in the song's
   color, with Z and X moving them an octave and C and V playing softer or louder. Notes played either way
-  light up and are recorded like a touch. Bring in a MIDI file, in a Keys track's Notes card, adds a MIDI
-  file's notes to the track, on the song's beats when it has a tempo (so the file's bar 3 is the song's bar
-  3) and at the file's own times when it hasn't; drum notes on MIDI channel 10 are left out, and the card
+  light up and are recorded like a touch. Bring in a MIDI file, in a Keys track's Notes card, brings in a MIDI
+  file's notes, on the song's beats when it has a tempo, keeping their rhythm (so a file in the song's time
+  signature has its bar 3 on the song's bar 3, and the card says when the file's bars are another length and
+  don't line up), and at the file's own times when it hasn't. When the track already has notes, it asks
+  whether to replace them or add to them. Drum notes on MIDI channel 10 are left out, and the card
   says how many. Share as a MIDI file writes the track's notes at the song's tempo and time signature, so
   they land on the same bars in another app.
 - **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one

@@ -1,6 +1,6 @@
 import { keyTonic } from './chords';
 import { newId } from './id';
-import { beatUnitOf, groupsOf } from './timeSignature';
+import { MAX_BEATS, UNITS, beatUnitOf, groupsOf } from './timeSignature';
 import { PUNCH_FADE } from './punch';
 import { OUTPUT_RATE, seeded } from './synth';
 import type { DrumBeat, Drums, DrumSound, DrumSteps, Song, Take, Track } from './types';
@@ -75,6 +75,9 @@ export const STARTER_BEATS: readonly { name: string; steps: DrumSteps; swing: nu
 
 /** The fill a section's last bar starts with when one is turned on: the toms and snare rolling into the next bar. */
 export const STARTER_FILL: DrumSteps = stepsOf({ kick: [-0, 8], snare: [4, 10, 11, -12, 13, -14, -15], tom: [6, 7, 8, 9], hat: [0, 2] });
+
+/** The most steps a bar can have: the most beats, each the longest note a beat can be (16/2 is 128). */
+export const MOST_STEPS = (MAX_BEATS * 16) / Math.min(...UNITS);
 
 /** Steps in a bar. A step is a sixteenth note, so a bar of 4/4 is 16 and a bar of 6/8 is 12 (a beat is as many steps as sixteenths fit in its note). */
 export function stepsPerBar(song: Pick<Song, 'beatsPerBar' | 'beatUnit'>): number {
@@ -674,10 +677,10 @@ function parseSteps(v: unknown): DrumSteps | null {
   const out: DrumSteps = {};
   for (const sound of DRUM_SOUNDS) {
     const row = (v as Record<string, unknown>)[sound];
-    if (Array.isArray(row)) out[sound] = row.slice(0, 64).map(validValue);
+    if (Array.isArray(row)) out[sound] = row.slice(0, MOST_STEPS).map(validValue);
   }
   const bass = (v as Record<string, unknown>).bass;
-  if (Array.isArray(bass)) out.bass = bass.slice(0, 64).map((x) => (bassOf(x as number) ? (x as number) : 0));
+  if (Array.isArray(bass)) out.bass = bass.slice(0, MOST_STEPS).map((x) => (bassOf(x as number) ? (x as number) : 0));
   return out;
 }
 

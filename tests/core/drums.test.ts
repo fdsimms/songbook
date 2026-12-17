@@ -39,6 +39,7 @@ import {
   drumsRefusal,
   editBeat,
   newDrumTrack,
+  MOST_STEPS,
   parseDrums,
   placeDrums,
   playingStep,
@@ -457,6 +458,15 @@ describe('reading and writing', () => {
     const plan = drumPlan(s, s.tracks.find((t) => t.id === track.id)!)!;
     s = placeDrums(s, track.id, plan, 'drums/x.m4a', NOW);
     expect(parseSong(serializeSong(s))).toEqual(s);
+  });
+
+  it('keeps every step of the longest bar there can be (16/2) when read back', () => {
+    expect(stepsPerBar({ beatsPerBar: 16, beatUnit: 2 })).toBe(MOST_STEPS);
+    const kick = Array.from({ length: MOST_STEPS }, (_, i) => (i % 3 === 0 ? 2 : 0));
+    const bass = Array.from({ length: MOST_STEPS }, () => 0);
+    const parsed = parseDrums({ beats: { other: { steps: { kick, bass }, swing: 0 } } })!;
+    expect(parsed.beats.other.steps.kick).toEqual(kick);
+    expect(parsed.beats.other.steps.bass).toHaveLength(MOST_STEPS);
   });
 
   it('cleans up a damaged beat', () => {

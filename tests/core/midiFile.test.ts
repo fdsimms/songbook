@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { MidiFileError, TICKS_PER_QUARTER, broughtInLines, notesFromMidi, quarterSeconds, readMidiFile, writeMidiFile } from '../../src/core/midiFile';
+import { MidiFileError, TICKS_PER_QUARTER, bringInMidi, broughtInLines, meterLine, notesFromMidi, quarterSeconds, readMidiFile, writeMidiFile } from '../../src/core/midiFile';
+import { newNoteTrack } from '../../src/core/noteTrack';
+import { addTrack, newSong } from '../../src/core/song';
 import type { Note } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 15, 12);
@@ -127,8 +129,54 @@ describe('bringing in a MIDI file', () => {
   });
 
   it("says what was added, a line each", () => {
-    expect(broughtInLines(214, 0, 'verse-idea.mid')).toEqual(['Added 214 notes from verse-idea.mid.']);
-    expect(broughtInLines(1, 1, 'a.mid')).toEqual(['Added 1 note from a.mid.', "1 drum note wasn't added (MIDI channel 10)."]);
-    expect(broughtInLines(0, 36, 'beat.mid')).toEqual(['beat.mid has no notes to add.', "36 drum notes weren't added (MIDI channel 10)."]);
+    expect(broughtInLines(214, 0, 'verse-idea.mid', 'add')).toEqual(['Added 214 notes from verse-idea.mid.']);
+    expect(broughtInLines(214, 0, 'verse-idea.mid', 'replace')).toEqual(['Replaced the notes with 214 notes from verse-idea.mid.']);
+    expect(broughtInLines(1, 1, 'a.mid', 'add')).toEqual(['Added 1 note from a.mid.', "1 drum note wasn't added (MIDI channel 10)."]);
+    expect(broughtInLines(0, 36, 'beat.mid', 'add')).toEqual(['beat.mid has no notes to add.', "36 drum notes weren't added (MIDI channel 10)."]);
+  });
+
+  it("counts only track chunks toward the header's tracks, so an unknown chunk doesn't drop the last track", () => {
+    const u32 = (n: number) => [(n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff];
+    const tag = (t: string) => Array.from(t, (c) => c.charCodeAt(0));
+    const track = (pitch: number) => {
+      const body = [0, 0x90, pitch, 100, 0x83, 0x60, 0x80, pitch, 0, 0, 0xff, 0x2f, 0];
+      return [...tag('MTrk'), ...u32(body.length), ...body];
+    };
+    const extra = [...tag('XFIH'), ...u32(3), 1, 2, 3];
+    const bytes = new Uint8Array([...tag('MThd'), ...u32(6), 0, 1, 0, 2, (TICKS_PER_QUARTER >> 8) & 0xff, TICKS_PER_QUARTER & 0xff, ...track(60), ...extra, ...track(64)]);
+    expect(readMidiFile(bytes).notes.map((n) => n.pitch)).toEqual([60, 64]);
+  });
+
+  it('reads the time signatures a file declares', () => {
+    // 3/4 (2 is a quarter: 2 to the power 2), then 4/4 at the second bar.
+    const bytes = file([[0, 0xff, 0x58, 4, 3, 2, 24, 8, 0x8b, 0x20, 0xff, 0x58, 4, 4, 2, 24, 8, 0, 0x90, 60, 100, 0x60, 0x80, 60, 0]]);
+    expect(readMidiFile(bytes).meters).toEqual([
+      { beats: 3, unit: 4 },
+      { beats: 4, unit: 4 },
+    ]);
+    expect(readMidiFile(file([[0, 0x90, 60, 100, 0x60, 0x80, 60, 0]])).meters).toEqual([]);
+    // A shared file says the song's own.
+    expect(readMidiFile(writeMidiFile([note(60, 0, 1)], { bpm: 120, beatsPerBar: 6, beatUnit: 8 }, 'Keys')).meters).toEqual([{ beats: 6, unit: 8 }]);
+  });
+
+  it("says when the file's bars don't line up with the song's, and only then", () => {
+    const waltz = { meters: [{ beats: 3, unit: 4 }] };
+    expect(meterLine(waltz, { bpm: 120, beatsPerBar: 4 }, 'waltz.mid')).toBe("waltz.mid is in 3/4 and the song is in 4/4. Its notes keep their rhythm, so its bars don't line up with the song's.");
+    expect(meterLine(waltz, { bpm: 120, beatsPerBar: 3 }, 'waltz.mid')).toBeNull();
+    // 6/8 is three quarter notes a bar too.
+    expect(meterLine(waltz, { bpm: 120, beatsPerBar: 6, beatUnit: 8 }, 'waltz.mid')).toBeNull();
+    expect(meterLine({ meters: [] }, { bpm: 120, beatsPerBar: 4 }, 'loop.mid')).toBeNull();
+    expect(meterLine(waltz, { bpm: null, beatsPerBar: 4 }, 'waltz.mid')).toBeNull();
+  });
+
+  it("adds a file's notes to a track's, or puts them in their place", () => {
+    const track = newNoteTrack('Keys', NOW);
+    const song = addTrack({ ...newSong('Song', NOW), bpm: 120, beatsPerBar: 4 }, { ...track, notes: { notes: [note(48, 0, 1)] } }, NOW);
+    const read = readMidiFile(writeMidiFile([note(60, 0, 0.5), note(64, 0.5, 0.5)], song, 'Keys'));
+    const pitches = (s: typeof song) => s.tracks.find((t) => t.id === track.id)!.notes!.notes.map((n) => n.pitch);
+    expect(pitches(bringInMidi(song, track.id, read, 'add', NOW))).toEqual([48, 60, 64]);
+    expect(pitches(bringInMidi(song, track.id, read, 'replace', NOW))).toEqual([60, 64]);
+    // A file with no notes leaves the track's alone, even asked to replace them.
+    expect(bringInMidi(song, track.id, { notes: [], drums: 3, meters: [] }, 'replace', NOW)).toBe(song);
   });
 });

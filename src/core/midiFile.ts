@@ -1,5 +1,5 @@
 import { newId } from './id';
-import { sortNotes, tidyNote } from './noteTrack';
+import { editNotes, sortNotes, tidyNote } from './noteTrack';
 import { beatUnitOf } from './timeSignature';
 import type { Note, Song } from './types';
 
@@ -9,9 +9,11 @@ import type { Note, Song } from './types';
  *
  * A file counts time in ticks of a quarter note. Shared notes are written at the song's tempo and time
  * signature, so they land on the same bars in another app. Brought-in notes land on the song's beats when it
- * has a tempo (a note on the file's bar 3 is on the song's bar 3), and at the times the file plays them when it
- * hasn't. Drum notes (MIDI channel 10) are left out, since a Keys track would play them as pitches, and how
- * many were is said.
+ * has a tempo, keeping their rhythm: a note a file has 9 quarter notes in is 9 quarter notes into the song. So
+ * when the file's bars are as long as the song's (3/4 into 3/4 or 6/8, 4/4 into 4/4), its bar 3 is the song's
+ * bar 3; when they aren't, the bars drift apart, and `meterLine` says so rather than stretching the notes to
+ * fit. Without a tempo they land at the times the file plays them. Drum notes (MIDI channel 10) are left out,
+ * since a Keys track would play them as pitches, and how many were is said.
  */
 
 /** Ticks in a quarter note in a shared file: fine enough for any note a person plays. */
@@ -107,10 +109,18 @@ export interface MidiNote {
   length: number;
 }
 
+/** A time signature a file declares: beats in a bar and the note a beat is (4 for a quarter). */
+export interface MidiMeter {
+  beats: number;
+  unit: number;
+}
+
 export interface MidiRead {
   notes: MidiNote[];
   /** Drum notes on channel 10, left out. */
   drums: number;
+  /** The time signatures the file declares, in the order they come; empty when it declares none. */
+  meters: MidiMeter[];
 }
 
 class Reader {
@@ -174,10 +184,12 @@ export function readMidiFile(bytes: Uint8Array): MidiRead {
   if (ticksPerQuarter <= 0 || (ticksPerSecond !== null && ticksPerSecond <= 0)) throw new MidiFileError("The file isn't a MIDI file Tinpan can read.");
 
   const tempos: { tick: number; seconds: number }[] = [];
+  const meters: { tick: number; meter: MidiMeter }[] = [];
   const raw: { pitch: number; velocity: number; on: number; off: number }[] = [];
   let drums = 0;
 
-  for (let t = 0; t < trackCount && !r.done; t++) {
+  // Only track chunks count toward the header's number of tracks: a chunk of another kind is stepped over.
+  for (let t = 0; t < trackCount && !r.done; ) {
     const tag = r.tag();
     const length = r.u32();
     const end = r.at + length;
@@ -185,6 +197,7 @@ export function readMidiFile(bytes: Uint8Array): MidiRead {
       r.skip(length);
       continue;
     }
+    t++;
     let tick = 0;
     let status = 0;
     const held = new Map<number, Pending[]>();
@@ -205,6 +218,11 @@ export function readMidiFile(bytes: Uint8Array): MidiRead {
         if (type === 0x51 && len === 3) {
           const micros = (r.byte() << 16) | (r.byte() << 8) | r.byte();
           if (micros > 0) tempos.push({ tick, seconds: micros / 1e6 });
+        } else if (type === 0x58 && len >= 2) {
+          const beats = r.byte();
+          const power = r.byte();
+          r.skip(len - 2);
+          if (beats > 0 && power <= 6) meters.push({ tick, meter: { beats, unit: 2 ** power } });
         } else {
           r.skip(len);
         }
@@ -249,7 +267,8 @@ export function readMidiFile(bytes: Uint8Array): MidiRead {
       return { pitch: n.pitch, velocity: n.velocity, quarter, quarters: quarterEnd - quarter, start, length: secondsAt(n.off) - start };
     })
     .sort((a, b) => a.quarter - b.quarter || a.pitch - b.pitch);
-  return { notes, drums };
+  const declared = meters.sort((a, b) => a.tick - b.tick).map((m) => m.meter);
+  return { notes, drums, meters: declared.filter((m, i) => i === 0 || m.beats !== declared[i - 1].beats || m.unit !== declared[i - 1].unit) };
 }
 
 /** A tick's time in seconds, through the file's tempo changes (MIDI's 120 quarter notes a minute before the first). */
@@ -289,10 +308,38 @@ export function notesFromMidi(read: MidiRead, song: Pick<Song, 'bpm' | 'beatsPer
   );
 }
 
+/**
+ * Whether a file's bars drift apart from the song's once its notes are in, and how to say so: the line when
+ * a time signature the file declares has bars of another length than the song's (3/4 into 4/4), null when
+ * they line up (6/8 into 3/4 is the same three quarter notes a bar), when the file declares none, or when the
+ * song has no tempo (the notes keep the file's own times, and there are no bars to line up).
+ */
+export function meterLine(read: Pick<MidiRead, 'meters'>, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, fileName: string): string | null {
+  if (!song.bpm) return null;
+  const unit = beatUnitOf(song);
+  const songBar = (Math.max(1, song.beatsPerBar) * 4) / unit;
+  const other = read.meters.find((m) => Math.abs((m.beats * 4) / m.unit - songBar) > 1e-9);
+  if (!other) return null;
+  return `${fileName} is in ${other.beats}/${other.unit} and the song is in ${Math.max(1, song.beatsPerBar)}/${unit}. Its notes keep their rhythm, so its bars don't line up with the song's.`;
+}
+
+/** How a file's notes go into a track that already has some: in place of them, or added to them. */
+export type BringInHow = 'replace' | 'add';
+
+/**
+ * A file's notes put into the note track `trackId` (`notesFromMidi`, on the song's beats as they are now):
+ * added to the notes it has, or in their place. One change, so one Undo puts back what was there.
+ */
+export function bringInMidi(song: Song, trackId: string, read: MidiRead, how: BringInHow, now: Date): Song {
+  if (read.notes.length === 0) return song;
+  const brought = notesFromMidi(read, song, now);
+  return editNotes(song, trackId, (ns) => sortNotes(how === 'add' ? [...ns, ...brought] : brought), now);
+}
+
 /** What bringing in a file did, a line each, for under the Notes card's buttons. */
-export function broughtInLines(added: number, drums: number, fileName: string): string[] {
+export function broughtInLines(added: number, drums: number, fileName: string, how: BringInHow): string[] {
   const notes = (n: number) => (n === 1 ? '1 note' : `${n} notes`);
-  const lines = [added === 0 ? `${fileName} has no notes to add.` : `Added ${notes(added)} from ${fileName}.`];
+  const lines = [added === 0 ? `${fileName} has no notes to add.` : how === 'replace' ? `Replaced the notes with ${notes(added)} from ${fileName}.` : `Added ${notes(added)} from ${fileName}.`];
   if (drums > 0) lines.push(`${drums === 1 ? "1 drum note wasn't" : `${drums} drum notes weren't`} added (MIDI channel 10).`);
   return lines;
 }
