@@ -45,6 +45,7 @@ import { useTermHelp } from '../TermHelp';
 import { BeatboxPanel } from './BeatboxPanel';
 import { BassLane } from './BassLane';
 import { DrumBars } from './DrumBars';
+import { DrumPads } from './DrumPads';
 import { DrumStrip } from './DrumStrip';
 import { RollStrip } from './RollStrip';
 import { radius, size, space, useColors, weight } from '../theme';
@@ -348,6 +349,10 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
 
         </>
       )}
+
+      <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
+        <DrumPads song={song} track={track} color={color} change={change} transport={transport} disabled={disabled || !!refusal} />
+      </View>
 
       {showing === 'beat' && drums ? (
         <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
