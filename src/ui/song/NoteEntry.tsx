@@ -85,7 +85,7 @@ export function NoteEntry({
   change: Change;
   /** The playhead, in seconds. */
   position: number;
-  /** Whether the song is playing, so Play becomes Stop and a tapped note isn't heard over it (the track plays it once its sound is made again). */
+  /** Whether the song is playing or recording, so Play becomes Stop. */
   running: boolean;
   playback: PluginPlayback;
   /** The song's playback for the Play view's keys to record along with. */
@@ -154,7 +154,8 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
     [],
   );
   const hear = (pitch: number, velocity = 90) => {
-    if (running || !keysHeard()) return;
+    // Heard over the song too, but not into a recording, where the microphone would take it in from the speaker.
+    if (transport.mode === 'recording' || !keysHeard()) return;
     // The same note again starts over, and is let go a full length after this tap rather than the last.
     const was = held.current.get(pitch);
     if (was) clearTimeout(was);

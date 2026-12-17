@@ -353,7 +353,8 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
       )}
 
       <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
-        <DrumPads song={song} track={track} color={color} change={change} transport={transport} disabled={disabled || !!refusal} />
+        {/* Not `disabled`, which is set while the song plays: the pads are for tapping a beat in while it does. */}
+        <DrumPads song={song} track={track} color={color} change={change} transport={transport} disabled={transport.mode === 'recording' || !!refusal} />
       </View>
 
       {showing === 'beat' && drums ? (

@@ -16,8 +16,8 @@ const PAD_H = 64;
 /**
  * Six pads under the Drums grid, for tapping a beat in while the song plays (src/core/drumTap.ts). Each
  * tap goes on the step nearest the playhead, in the bar the song is in, and shows in the grid at once;
- * the drums are made again a moment later and are heard from the next time round. With the song stopped
- * a pad only plays its sound. The top half of a pad is the louder hit. Taps close together are one undo step (src/core/history.ts).
+ * the drums are made again a moment later and are heard from the next time round. A pad's sound is heard
+ * as it's tapped, playing or not (except while recording); with the song stopped that is all it does. The top half of a pad is the louder hit. Taps close together are one undo step (src/core/history.ts).
  */
 export function DrumPads({ song, track, color, change, transport, disabled }: { song: Song; track: Track; color: string; change: Change; transport: Transport; disabled: boolean }) {
   const c = useColors();
@@ -37,15 +37,14 @@ export function DrumPads({ song, track, color, change, transport, disabled }: { 
     setLit(sound);
     if (clear.current) clearTimeout(clear.current);
     clear.current = setTimeout(() => setLit(null), 120);
-    const now = latest.current;
-    if (!now.playing || !now.drums) {
-      // With the song stopped a pad plays its sound; while it plays, the tap goes into the beat (below).
-      if (transport.mode === 'stopped') {
-        setFailed(null);
-        playDrum(sound).catch((e) => setFailed(failureText(`Couldn't play ${DRUM_SOUND_LABEL[sound]}.`, e)));
-      }
-      return;
+    // Heard at once, over the song too, but not into a recording, where the microphone would take it in from the speaker.
+    if (transport.mode !== 'recording') {
+      setFailed(null);
+      playDrum(sound).catch((e) => setFailed(failureText(`Couldn't play ${DRUM_SOUND_LABEL[sound]}.`, e)));
     }
+    const now = latest.current;
+    // While the song plays, the tap also goes into the beat.
+    if (!now.playing || !now.drums) return;
     // The engine's playhead at the touch: `transport.position` is a render behind, up to a step late at a fast tempo.
     const position = transport.playheadNow();
     if (position === null) return;
