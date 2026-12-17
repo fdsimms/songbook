@@ -92,7 +92,6 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - synth versions and pads (synth.ts, its audio carried a piece at a time as base64 float PCM by pcm.ts)
 - deleted takes (trash.ts)
 - picking several rows at once and painting a run (selection.ts)
-- how far the song list is pulled down and the line past which letting go searches (pullDown.ts)
 - where a fader goes as its own finger moves, and when fingers crossing 0 dB give one tick (faderTouch.ts)
 - a two- or three-finger tap read from the touches (tapGesture.ts)
 - a drag along the Key pill read as half steps to transpose (swipeTranspose.ts)
@@ -204,7 +203,7 @@ Pure TypeScript, tested.
 
 ## src/ui
 
-- screens/ (Songs with PullToSearch (the pull-down that starts a search), Song, Scraps, Settings with MicrophoneSettings, DelaySettings and FontSettings (the screens its rows open), Deleted, AlbumsAndSetlists with Albums and Setlists as its tabs, Album, AlbumMastering, Setlist, Perform, EarTraining, MergePicker (the song another is merged into))
+- screens/ (Songs, Song, Scraps, Settings with MicrophoneSettings, DelaySettings and FontSettings (the screens its rows open), Deleted, AlbumsAndSetlists with Albums and Setlists as its tabs, Album, AlbumMastering, Setlist, Perform, EarTraining, MergePicker (the song another is merged into))
 - album/ (cover art, release date, the album's Mastering row, a song's row on the Mastering screen, Share album and AlbumLeftOut, the songs mute and solo leave a track out of, the mastering labels)
 - ear/ (its drills)
 - song/:
