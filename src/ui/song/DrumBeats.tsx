@@ -33,7 +33,7 @@ import {
   withFill,
 } from '../../core/drums';
 import type { DrumBeat, DrumSound, Song, Track } from '../../core/types';
-import { playDrum } from '../../state/drumAudio';
+import { playBass, playDrum } from '../../state/drumAudio';
 import { failureText } from '../../core/failure';
 import { drumsUnavailable, useDrumsStatus } from '../../state/useDrums';
 import type { Transport } from '../../state/useTransport';
@@ -330,6 +330,12 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
           marker={marker}
           disabled={disabled}
           onSet={(step, note) => editSteps((st) => setBass(st, step, note, n))}
+          onHear={(note) => {
+            // Over the song it would stop the song, so the note is heard only while stopped.
+            if (running) return;
+            setHearFailed(null);
+            playBass(song.key, note).catch((e) => setHearFailed(failureText("Couldn't play the 808.", e)));
+          }}
         />
       ) : null}
       {showing === 'beat' && bars.length > 1 ? (
