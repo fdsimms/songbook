@@ -13,7 +13,7 @@ import type { Library } from '../../src/core/library';
 import { mixCheckKey } from '../../src/core/mixCheck';
 import { editScrap } from '../../src/core/scraps';
 import { searchSongs } from '../../src/core/search';
-import { editSong, editTake } from '../../src/core/song';
+import { editSong, editTake, newSong } from '../../src/core/song';
 import { FASTEST_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../src/core/types';
 import { MAX_BEATS, MIN_BEATS, UNITS, groupingLabel, groupingOptions, groupsOf, signatureLabel } from '../../src/core/timeSignature';
 import { isCover } from '../../src/core/cover';
@@ -23,8 +23,11 @@ import { addWorkItem, setWorkItemFixed } from '../../src/core/workOn';
  * What the MCP lets an agent do. The rule behind the list: the agent finds, files and points at what
  * the songwriter already made, and never writes a lyric, a chord or a line of any kind.
  *
- * - No tool takes the lyrics, and none returns words that aren't the songwriter's (`check_song`
- *   reports lines and kinds, not replacement text).
+ * - The one tool that takes lyrics is `import_song`, which files words the songwriter pasted or handed
+ *   over, character for character. It can't tell their words from an agent's, so its description says
+ *   so and the server's instructions forbid using it for anything an agent wrote. No other tool takes
+ *   lyrics, and none returns words that aren't the songwriter's (`check_song` reports lines and kinds,
+ *   not replacement text).
  * - Every input is declared here with a `kind`. `text` is the only way for free words to reach a
  *   file, and `tests/mcp/tools.test.ts` pins the exact set of them, so adding one is a decision.
  *
@@ -57,6 +60,9 @@ export interface Tool {
   input: Record<string, Input>;
   run(ctx: Context, args: Record<string, unknown>): Promise<unknown>;
 }
+
+/** The most a single import takes, far beyond any song, so a wrong file pasted whole is refused rather than saved. */
+const MAX_IMPORT = 100_000;
 
 const SCALAR_SONG = (s: Song) => ({
   id: s.id,
@@ -382,6 +388,26 @@ export const TOOLS: Tool[] = [
       const next = editScrap(scrap, { tags: Array.isArray(args.tags) ? args.tags.map(String) : [] }, now);
       await library.saveScrap(next);
       return { id: next.id, tags: next.tags };
+    },
+  },
+  {
+    name: 'import_song',
+    description: "Starts a new song holding the lyrics exactly as given, for words the owner wrote and handed over (pasted into the chat or in a file they supplied), and nothing else. Nothing is fixed, reworded, reformatted or added: the text goes in as it is (only Windows line endings become plain ones). Never pass words you wrote or changed. One song per call; call it again for each song. The song starts as an idea with no takes, key or tempo, and its title is the one passed or else its first line. Returns its id.",
+    write: true,
+    input: {
+      pasted: { kind: 'text', description: "The owner's lyrics (with their chords, if they wrote them in), copied exactly." },
+      title: { kind: 'text', description: "The song's title. Left out, it is the first line of the lyrics, as in the app.", optional: true },
+    },
+    async run({ library, now }, args) {
+      const pasted = str(args.pasted)?.replace(/\r\n?/g, '\n');
+      if (!pasted || !pasted.trim()) throw new Error('There is nothing to import. Pass the lyrics exactly as the owner gave them, or start an empty song on the phone.');
+      if (pasted.length > MAX_IMPORT) throw new Error(`That is longer than a song can be (over ${MAX_IMPORT.toLocaleString('en-US')} characters). Pass one song at a time.`);
+      const title = str(args.title)?.trim();
+      if (args.title !== undefined && !title) throw new Error('A song needs a title. Pass the title you want, or leave title out.');
+      const made = newSong(title ?? '', now);
+      // A title that was passed stays; one left out follows the first line, as it does in the app (editSong).
+      const song = await library.saveSong(editSong(made, title ? { lyrics: pasted, title } : { lyrics: pasted }, now), null);
+      return { id: song.id, title: song.title };
     },
   },
   ...FILING_TOOLS,

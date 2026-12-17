@@ -233,11 +233,15 @@ copy captured before the await.
 `src/core` (`Library` over `NodeFiles`), so a write goes through `saveSong(song, base)` and merges
 with what the phone saved meanwhile.
 
-- **No tool takes or returns lyrics to write, and none writes a lyric, chord or line.** The owner does
-  not want generated musical or lyrical ideas. `check_song` points at lines by number and kind and
-  carries no replacement words.
+- **No tool writes a lyric, chord or line, and none returns words to write.** The owner does not want
+  generated musical or lyrical ideas. `check_song` points at lines by number and kind and carries no
+  replacement words. The one tool that takes lyrics is `import_song` (the owner's choice, 17 December
+  2026): it starts a song from words the owner pasted or handed over and files them character for
+  character, because they'd otherwise be retyped into each song on the phone. It can't tell their words
+  from an agent's, so its description and the server's instructions forbid passing anything an agent
+  wrote or changed. Don't add a tool that edits or appends to a song's lyrics.
 - **Every input is declared with a `kind` in `mcp/src/tools.ts`**, and `tests/mcp/tools.test.ts` pins the
-  exact set of `text` inputs (a title, a take's name and note, a to-work-on item, scrap tags, a key, a
+  exact set of `text` inputs (a title, an import's pasted lyrics, a take's name and note, a to-work-on item, scrap tags, a key, a
   cover's artist and original key, names for sections, tracks, marks, setlists and albums). Adding one
   fails that test on purpose: decide that it is not a way to put an idea into a file. A value from a
   fixed list (a tuning preset, a time signature) is a `choice`, which the tool checks, not `text`.
