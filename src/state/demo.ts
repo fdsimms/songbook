@@ -61,12 +61,14 @@ function demoTab(now: Date) {
 export function demoSong(now: Date): Song {
   const song = newSong('Porch Light', now);
   const at = now.toISOString();
-  const take = (id: string, name: string, duration: number, starred = false) => ({
+  // `daysAgo` spreads the first takes over the past days, so the Takes tab shows its day headings. Keep them
+  // oldest first, as recording adds them: the list reads the order as newest first.
+  const take = (id: string, name: string, duration: number, starred = false, daysAgo = 0) => ({
     id,
     file: `audio/${id}.m4a`,
     name,
     duration,
-    recordedAt: at,
+    recordedAt: daysAgo ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 20, 15).toISOString() : at,
     starred,
     note: id === 'guitar' ? 'The keeper. Capo on 2.' : id === 'synth' ? 'Made from Guitar, verse and chorus with the Warm sound.' : '',
   });
@@ -75,8 +77,6 @@ export function demoSong(now: Date): Song {
     status: 'writing',
     // A color picked in Song details; Late Train keeps the one its id gives.
     color: 'ember',
-    // A font picked in Song details; other songs follow the lyrics font in Settings.
-    lyricsFont: 'caveat',
     // A note's loop in the Notes editor plays half a second of the song on each side of it.
     noteLoop: 0.5,
     key: 'G',
@@ -106,10 +106,10 @@ export function demoSong(now: Date): Song {
     notes: 'Try the chorus a step higher.',
     tags: ['folk'],
     takes: [
-      take('guitar', 'Guitar, verse and chorus', 48, true),
+      take('guitar', 'Guitar, verse and chorus', 48, true, 6),
       // Moments marked while it recorded (src/core/marks.ts).
       {
-        ...take('vox', 'Melody idea', 31),
+        ...take('vox', 'Melody idea', 31, false, 6),
         // Recorded quietly on the phone, so it plays turned up (src/core/boost.ts `recordingBoostDb`); its file stays as recorded.
         db: 6,
         // Written down (Write down the words), so they show along its clip when zoomed in (src/core/transcript.ts).
@@ -125,9 +125,9 @@ export function demoSong(now: Date): Song {
         ],
       },
       // Three passes of a harmony recorded over the looping chorus (src/core/loop.ts).
-      { ...take('harm1', 'Chorus, pass 1', 23.5), loop: { id: 'demo-loop', pass: 1, at: BAR } },
-      { ...take('harm2', 'Chorus, pass 2', CHORUS.end - CHORUS.start), loop: { id: 'demo-loop', pass: 2, at: 0 } },
-      { ...take('harm3', 'Chorus, pass 3', CHORUS.end - CHORUS.start), loop: { id: 'demo-loop', pass: 3, at: 0 } },
+      { ...take('harm1', 'Chorus, pass 1', 23.5, false, 1), loop: { id: 'demo-loop', pass: 1, at: BAR } },
+      { ...take('harm2', 'Chorus, pass 2', CHORUS.end - CHORUS.start, false, 1), loop: { id: 'demo-loop', pass: 2, at: 0 } },
+      { ...take('harm3', 'Chorus, pass 3', CHORUS.end - CHORUS.start, false, 1), loop: { id: 'demo-loop', pass: 3, at: 0 } },
       // A synth version of the guitar (src/core/synth.ts), in Layers alongside it.
       take('synth', 'Synth of Guitar, verse and chorus', 48),
       // A reversed version of the melody idea's clip (src/core/reverse.ts), as "Make a reversed version" in Layers adds it.
@@ -359,7 +359,9 @@ export function demoIdea(now: Date): Song {
   const then = new Date(now.getTime() - 42 * 24 * 60 * 60 * 1000);
   // In 7/8 grouped 2+3+2, so the web preview shows the time signature and its grouping.
   // In a mode (src/core/chords.ts `keyMode`), so the chord buttons offer A dorian's chords.
-  return { ...newSong('Late Train', then), status: 'idea', key: 'A dorian', bpm: 168, beatsPerBar: 7, beatUnit: 8, grouping: [2, 3, 2], lyrics: 'The [Am]late train knows my name' };
+  // Its own lyrics font, picked in Song details; the other songs follow the lyrics font in Settings. Not the song the
+  // preview opens first, so its lyrics start in the app's own font.
+  return { ...newSong('Late Train', then), status: 'idea', key: 'A dorian', bpm: 168, beatsPerBar: 7, beatUnit: 8, grouping: [2, 3, 2], lyrics: 'The [Am]late train knows my name', lyricsFont: 'caveat' };
 }
 
 /** A version of the demo song's lyrics saved under a name (src/core/savedLyrics.ts), before the chorus had its second line. */

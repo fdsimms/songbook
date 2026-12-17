@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { recentScore, RECENT, stepsOf, TO_MOVE_ON, type EarMode, type EarProgress } from '../../core/ear';
-import { Icon, Label, tap } from '../kit';
+import { Icon, Label, tap, pressedRow } from '../kit';
 import { NoTextScale } from '../AppFont';
 import { radius, size, space, useColors, weight } from '../theme';
 
@@ -18,7 +18,6 @@ export function PlayButton({ onPress, label, diameter = 88 }: { onPress: () => v
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={() => {
-        tap();
         onPress();
       }}
       style={({ pressed }) => ({ width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1 })}
@@ -109,7 +108,7 @@ export function Slots({ slots }: { slots: Slot[] }) {
               borderColor: c.accent,
             }}
           >
-            {'label' in s ? <Text style={{ color: right ? c.accent : c.ink, fontSize: 20, fontWeight: weight.semibold }}>{s.label}</Text> : null}
+            {'label' in s ? <Text style={{ color: right ? c.accent : c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{s.label}</Text> : null}
             {s.kind === 'wrong' ? <Text style={{ color: c.inkSoft, fontSize: size.tiny, textDecorationLine: 'line-through' }}>{s.picked}</Text> : null}
           </View>
         );
@@ -129,10 +128,9 @@ export function StepCard({ mode, progress, step, onPress }: { mode: EarMode; pro
       accessibilityRole="button"
       accessibilityHint="Shows the steps"
       onPress={() => {
-        tap();
         onPress();
       }}
-      style={({ pressed }) => ({ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space.md, gap: space.xs + 2, opacity: pressed ? 0.75 : 1 })}
+      style={({ pressed }) => ({ backgroundColor: pressedRow(c, pressed, c.surface), borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space.md, gap: space.xsm })}
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
         <Label style={{ fontSize: size.tiny }}>

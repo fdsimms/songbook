@@ -121,7 +121,7 @@ export function LineLanes({
         {edited ? <Path d={pathOf(edited)} stroke={c.ink} strokeWidth={2} strokeLinejoin="round" fill="none" /> : null}
       </Svg>
       {edited ? (
-        <View pointerEvents="none" style={{ position: 'absolute', left: space.xs, top: 2, backgroundColor: c.bg, borderRadius: 4, paddingHorizontal: 4 }}>
+        <View pointerEvents="none" style={{ position: 'absolute', left: space.xs, top: 2, backgroundColor: c.bg, borderRadius: radius.xs, paddingHorizontal: 4 }}>
           <Text style={{ color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.medium }}>{edited === 'pan' ? 'Left and right: up is left' : LINE_NAME[edited]}</Text>
         </View>
       ) : null}

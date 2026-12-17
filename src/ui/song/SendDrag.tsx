@@ -163,7 +163,7 @@ export function useSendDrag({ song, change, kinds, width, onSent }: { song: Song
           elevation: 8,
         }}
       >
-        <View style={{ width: 4, height: 18, borderRadius: 2, backgroundColor: track.isGroup ? c.inkSoft : trackColors[song.tracks.indexOf(track) % trackColors.length] }} />
+        <View style={{ width: 4, height: 18, borderRadius: radius.pill, backgroundColor: track.isGroup ? c.inkSoft : trackColors[song.tracks.indexOf(track) % trackColors.length] }} />
         <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
           {track.name}
         </Text>

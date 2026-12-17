@@ -70,7 +70,7 @@ export function LaneHeaders({ song, track, color, transport }: { song: Song; tra
             key={lane.key}
             style={{ height: LANE_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingLeft: space.md, paddingRight: space.xs }}
           >
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+            <View style={{ width: 8, height: 8, borderRadius: radius.pill, backgroundColor: color }} />
             <Text numberOfLines={1} style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>
               {lane.name}
             </Text>
@@ -212,12 +212,12 @@ function LaneRow({
       accessibilityLabel={`${lane.name}, a recording of ${track.name}. Drag across it to use it for that stretch.`}
       style={{ height: LANE_H, width, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.bg }}
     >
-      <View pointerEvents="none" style={{ position: 'absolute', left: lane.start * pps, top: 4, width: lane.length * pps, height: LANE_H - 9, borderRadius: 5, backgroundColor: c.fill, opacity: 0.6 }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: lane.start * pps, top: 4, width: lane.length * pps, height: LANE_H - 9, borderRadius: radius.xs, backgroundColor: c.fill, opacity: 0.6 }} />
       {stretches.map((s) => (
         <View
           key={s.start}
           pointerEvents="none"
-          style={{ position: 'absolute', left: s.start * pps, top: 4, width: (s.end - s.start) * pps, height: LANE_H - 9, borderRadius: 5, backgroundColor: color, opacity: 0.28 }}
+          style={{ position: 'absolute', left: s.start * pps, top: 4, width: (s.end - s.start) * pps, height: LANE_H - 9, borderRadius: radius.xs, backgroundColor: color, opacity: 0.28 }}
         />
       ))}
       <View pointerEvents="none" style={{ position: 'absolute', left: lane.start * pps, top: 4 }}>
@@ -226,7 +226,7 @@ function LaneRow({
       {shown ? (
         <View
           pointerEvents="none"
-          style={{ position: 'absolute', left: shown.start * pps, top: 2, width: (shown.end - shown.start) * pps, height: LANE_H - 5, borderRadius: 6, borderWidth: 2, borderColor: color }}
+          style={{ position: 'absolute', left: shown.start * pps, top: 2, width: (shown.end - shown.start) * pps, height: LANE_H - 5, borderRadius: radius.xs, borderWidth: 2, borderColor: color }}
         />
       ) : null}
     </View>

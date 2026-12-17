@@ -104,7 +104,7 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
     <View style={{ gap: space.md, borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
       <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>Tighten to the beat</Text>
       {canWhole ? (
-        <View style={{ gap: space.xs + 2 }}>
+        <View style={{ gap: space.xsm }}>
           <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Tighten</Text>
           <Segmented
             options={[
@@ -119,7 +119,7 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
           />
         </View>
       ) : null}
-      <View style={{ gap: space.xs + 2 }}>
+      <View style={{ gap: space.xsm }}>
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Toward the nearest</Text>
         <Segmented
           options={TIGHTEN_GRIDS.map((g) => ({ value: String(g.grid), label: g.title }))}

@@ -39,7 +39,7 @@ export function DuckControls({ song, track, edit }: { song: Song; track: Track; 
       </View>
       {on ? (
         <View style={{ gap: space.md }}>
-          <View style={{ gap: space.xs + 2 }}>
+          <View style={{ gap: space.xsm }}>
             <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Under</Text>
             <Chips
               options={others.map((t) => ({ value: t.id, title: t.name }))}

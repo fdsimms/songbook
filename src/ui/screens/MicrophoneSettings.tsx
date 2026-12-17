@@ -5,7 +5,7 @@ import { inputKindLine, stereoOffered } from '../../core/recordingInput';
 import { useApp } from '../../state/AppState';
 import { useInputs } from '../../state/useInputs';
 import { InterfaceInputs } from '../InterfaceInputs';
-import { Body, Group, Icon, Row, Switch, tap } from '../kit';
+import { Body, Group, Icon, Row, Switch } from '../kit';
 import { HelpGroup } from '../TermHelp';
 import { ScreenHeader } from '../ScreenHeader';
 import { size, space, useColors, useContentMax } from '../theme';
@@ -40,7 +40,6 @@ export function MicrophoneSettingsScreen() {
                   accessibilityLabel={`${input.name}, ${inputKindLine(input)}`}
                   onPress={() => {
                     if (on) return;
-                    tap();
                     void updateSettings({ input: input.uid }).then(list);
                   }}
                   style={({ pressed }) => ({

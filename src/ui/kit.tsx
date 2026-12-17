@@ -19,13 +19,18 @@ import {
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
-import { radius, size, space, tabular, useColors, useWideScale, weight } from './theme';
+import { radius, size, space, tabular, useColors, useWideScale, weight, type Colors } from './theme';
 import { useHover } from './useHover';
 import { useScrollHold } from './song/ScrollHold';
 import { useTextEditing } from '../state/textEditing';
 
 /** The shared pieces every screen is built from. */
 
+/**
+ * A light tick, for a control that changes a value in place (a switch, a segment, a stepper, a chip,
+ * a drag's detent) and for starting or stopping a recording. Not for buttons, rows, menus or
+ * navigation: when everything buzzes, nothing does.
+ */
 export function tap(): void {
   if (Platform.OS === 'ios') void Haptics.selectionAsync();
 }
@@ -55,9 +60,13 @@ export function Icon({ name, color, size: s = 20, fallback }: { name: SFSymbol; 
   );
 }
 
-export function Label({ children, style }: { children: React.ReactNode; style?: StyleProp<TextStyle> }) {
+/**
+ * A small heading over a group of things (a panel's kind, "Plays on this track"), in sentence case. `caps` sets it in
+ * spaced capitals, which only the Settings-style `Group` does, as iOS Settings heads its groups.
+ */
+export function Label({ children, style, caps }: { children: React.ReactNode; style?: StyleProp<TextStyle>; caps?: boolean }) {
   const c = useColors();
-  return <Text style={[{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.semibold, textTransform: 'uppercase', letterSpacing: 0.6 }, style]}>{children}</Text>;
+  return <Text style={[{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.semibold }, caps ? { textTransform: 'uppercase', letterSpacing: 0.6 } : null, style]}>{children}</Text>;
 }
 
 export function Body({ children, soft, style, numberOfLines }: { children: React.ReactNode; soft?: boolean; style?: StyleProp<TextStyle>; numberOfLines?: number }) {
@@ -109,8 +118,13 @@ export function Button({
       accessibilityLabel={accessibilityLabel ?? title}
       disabled={disabled || busy}
       onLongPress={onLongPress}
+      // VoiceOver can't touch and hold, so the menu is one of the button's actions there.
+      accessibilityActions={onLongPress ? [{ name: 'longpress' }] : undefined}
+      onAccessibilityAction={onLongPress ? (e) => e.nativeEvent.actionName === 'longpress' && onLongPress() : undefined}
+      // Only starting or stopping a recording taps back: a buzz on every button stops meaning anything.
+      // Switches, segments, steppers and chips keep theirs, since they change a value in place.
       onPress={() => {
-        tap();
+        if (kind === 'record') tap();
         onPress();
       }}
       style={({ pressed }) => [
@@ -124,7 +138,7 @@ export function Button({
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: small ? space.xs + 2 : space.sm,
+          gap: small ? space.xsm : space.sm,
           opacity: disabled ? 0.4 : pressed ? 0.75 : lit && solid ? 0.88 : 1,
           transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
         },
@@ -167,10 +181,7 @@ export function IconButton({
       accessibilityLabel={label}
       disabled={disabled}
       hitSlop={6}
-      onPress={() => {
-        tap();
-        onPress();
-      }}
+      onPress={onPress}
       style={({ pressed }) => ({
         width: diameter,
         height: diameter,
@@ -194,7 +205,7 @@ export function IconButton({
 export function NudgeRow({ label, value, buttons, disabled }: { label: string; value: string; buttons: { title: string; onPress: () => void; label: string }[]; disabled?: boolean }) {
   const c = useColors();
   return (
-    <View style={{ gap: space.xs + 2 }}>
+    <View style={{ gap: space.xsm }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
         <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold, ...tabular }}>{value}</Text>
@@ -377,8 +388,9 @@ export function Field({
   label,
   optional,
   style,
+  inputRef,
   ...input
-}: TextInputProps & { label: string; optional?: boolean; style?: StyleProp<ViewStyle> }) {
+}: TextInputProps & { label: string; optional?: boolean; style?: StyleProp<ViewStyle>; /** The box itself, to put the cursor in it from elsewhere. */ inputRef?: React.Ref<React.ComponentRef<typeof TextInput>> }) {
   const c = useColors();
   const Input = input.multiline ? TapToFocusInput : TextInput;
   return (
@@ -391,6 +403,7 @@ export function Field({
         placeholderTextColor={c.inkFaint}
         accessibilityLabel={label}
         {...input}
+        ref={inputRef}
         style={{
           color: c.ink,
           fontSize: size.body,
@@ -399,7 +412,7 @@ export function Field({
           borderWidth: 1,
           borderRadius: radius.sm,
           paddingHorizontal: space.md,
-          paddingVertical: space.sm + 2,
+          paddingVertical: space.smd,
           minHeight: 44,
         }}
       />
@@ -408,10 +421,10 @@ export function Field({
 }
 
 /** A row of choices where one is picked. */
-export function Segmented<T extends string>({ options, value, onChange, fit }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; /** Each label on one line, shrinking a little to fit, for many short choices in a narrow row (Distortion's six kinds). */ fit?: boolean }) {
+export function Segmented<T extends string>({ options, value, onChange, fit, compact }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; /** Each label on one line, shrinking a little to fit, for many short choices in a narrow row (Distortion's six kinds). */ fit?: boolean; /** As wide as its labels and a little shorter, to sit in a row beside other controls (the Lyrics tab's Edit, Read and Learn). */ compact?: boolean }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, padding: 2 }}>
+    <View style={{ flexDirection: 'row', alignSelf: compact ? 'center' : undefined, backgroundColor: c.fill, borderRadius: radius.sm, padding: 2 }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -424,8 +437,9 @@ export function Segmented<T extends string>({ options, value, onChange, fit }: {
               onChange(o.value);
             }}
             style={{
-              flex: 1,
-              minHeight: 34,
+              flex: compact ? undefined : 1,
+              minHeight: compact ? 30 : 34,
+              paddingHorizontal: compact ? space.smd : undefined,
               alignItems: 'center',
               justifyContent: 'center',
               borderRadius: radius.sm - 2,
@@ -484,7 +498,7 @@ export function Chips<T extends string | number>({
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{o.title}</Text>
-          {o.marked ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: on ? c.onAccent : c.accent }} /> : null}
+          {o.marked ? <View style={{ width: 6, height: 6, borderRadius: radius.pill, backgroundColor: on ? c.onAccent : c.accent }} /> : null}
         </View>
       </Pressable>
     );
@@ -616,8 +630,8 @@ export function Slider({
       style={{ height: 32, justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}
       {...(disabled ? {} : responder.panHandlers)}
     >
-      <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: c.fill }}>
-        <View style={{ width: `${fraction * 100}%`, height: 4, borderRadius: 2, backgroundColor: color ?? c.accent }} />
+      <View pointerEvents="none" style={{ height: 4, borderRadius: radius.pill, backgroundColor: c.fill }}>
+        <View style={{ width: `${fraction * 100}%`, height: 4, borderRadius: radius.pill, backgroundColor: color ?? c.accent }} />
       </View>
       <View
         pointerEvents="none"
@@ -626,7 +640,7 @@ export function Slider({
           left: fraction * width - 10,
           width: 20,
           height: 20,
-          borderRadius: 10,
+          borderRadius: radius.pill,
           backgroundColor: c.surface,
           borderWidth: 1,
           borderColor: c.border,
@@ -662,7 +676,7 @@ export function Empty({ title, body, icon, fallback, children }: { title: string
   return (
     <View style={{ alignItems: 'center', paddingVertical: space.xxl, paddingHorizontal: space.xl, gap: space.sm }}>
       {icon ? (
-        <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm }}>
+        <View style={{ width: 64, height: 64, borderRadius: radius.pill, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm }}>
           <Icon name={icon} color={c.inkSoft} size={28} fallback={fallback} />
         </View>
       ) : null}
@@ -674,8 +688,8 @@ export function Empty({ title, body, icon, fallback, children }: { title: string
 }
 
 /**
- * A small pill that turns something on and off in place (Rhymes, syllable counts, only the starred
- * takes): pale when off, washed in the accent when on. Lighter than a Segmented for a single choice.
+ * A small pill that turns something on and off in place (only the starred takes, a lane on Tracks): outlined
+ * when off and washed in the accent when on, so it never reads as a button. Lighter than a Segmented for a single choice.
  */
 export function Chip({ title, icon, fallback, on, onPress, disabled }: { title: string; icon?: SFSymbol; fallback?: string; on: boolean; onPress: () => void; disabled?: boolean }) {
   const c = useColors();
@@ -696,11 +710,14 @@ export function Chip({ title, icon, fallback, on, onPress, disabled }: { title: 
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 5,
+        gap: space.xsm,
         minHeight: 32,
-        paddingHorizontal: space.sm + 3,
+        paddingHorizontal: space.smd,
         borderRadius: radius.pill,
-        backgroundColor: hover.hovered && !disabled ? c.hover : on ? c.accentSoft : c.fill,
+        // Outlined when off, so a switch never looks like a button (filled); the border stays when on, so nothing moves.
+        borderWidth: 1,
+        borderColor: on ? c.accent : c.border,
+        backgroundColor: hover.hovered && !disabled ? c.hoverWash : on ? c.accentSoft : 'transparent',
         cursor: 'pointer',
         opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
         transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
@@ -723,7 +740,7 @@ export function Group({ title, footer, children, onLayout, mark, note }: { title
     <View style={{ gap: space.sm }} onLayout={onLayout}>
       {title ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.lg }}>
-          <Label style={{ fontSize: size.tiny }}>{title}</Label>
+          <Label caps style={{ fontSize: size.tiny }}>{title}</Label>
           {mark}
         </View>
       ) : null}
@@ -745,12 +762,21 @@ export function Group({ title, footer, children, onLayout, mark, note }: { title
   );
 }
 
+/**
+ * A tappable row's background while a finger is on it: a wash of `fill` over the row, never a fade, so
+ * every list answers a press the same way (Settings' rows, the song list, takes, Activity). `rest` is
+ * the row's background otherwise. Buttons, pills and icons keep their own press look.
+ */
+export function pressedRow(c: Colors, pressed: boolean, rest?: string): string | undefined {
+  return pressed ? c.fill : rest;
+}
+
 /** One row of a Group: what it is (and a line under it), with a control or a value at its right. Tappable with `onPress`. */
 export function Row({ title, subtitle, children, onPress, icon, fallback }: { title: string; subtitle?: string; children?: React.ReactNode; onPress?: () => void; icon?: SFSymbol; fallback?: string }) {
   const c = useColors();
   const hover = useHover();
   const body = (pressed: boolean) => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 52, backgroundColor: pressed ? c.fill : onPress && hover.hovered ? c.hoverWash : undefined }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 52, backgroundColor: pressedRow(c, pressed, onPress && hover.hovered ? c.hoverWash : undefined) }}>
       {icon ? <Icon name={icon} color={c.inkSoft} size={18} fallback={fallback} /> : null}
       <View style={{ flex: 1, gap: 2 }}>
         <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.body }}>
@@ -767,10 +793,7 @@ export function Row({ title, subtitle, children, onPress, icon, fallback }: { ti
     <Pressable
       {...hover.props}
       accessibilityRole="button"
-      onPress={() => {
-        tap();
-        onPress();
-      }}
+      onPress={onPress}
       style={{ cursor: 'pointer' }}
     >
       {({ pressed }) => body(pressed)}
@@ -843,7 +866,7 @@ export function Pills<T extends string>({ options, value, onChange, fill, label 
   const c = useColors();
   const wide = useWideScale();
   return (
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 }}>
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xsm }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -859,7 +882,7 @@ export function Pills<T extends string>({ options, value, onChange, fill, label 
             style={({ pressed }) => ({
               flex: fill ? 1 : undefined,
               minHeight: Math.round((fill ? 38 : 36) * wide),
-              paddingHorizontal: space.md + 1,
+              paddingHorizontal: space.md,
               borderRadius: radius.pill,
               alignItems: 'center',
               justifyContent: 'center',

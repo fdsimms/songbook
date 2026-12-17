@@ -5,7 +5,7 @@ import { shortDateTime } from '../../core/dates';
 import { COLUMN } from '../../core/layout';
 import { formatTime } from '../../core/timeline';
 import type { Take } from '../../core/types';
-import { Icon, tap } from '../kit';
+import { Icon } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
@@ -28,7 +28,6 @@ export function DetectTakePicker({ takes, value, onPick, disabled }: { takes: Ta
         accessibilityLabel={`Listen to ${chosen.name}. Choose another take`}
         disabled={disabled}
         onPress={() => {
-          tap();
           setOpen(true);
         }}
         style={{ opacity: disabled ? 0.5 : 1, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}
@@ -97,7 +96,6 @@ function TakeSheet({ open, onClose, takes, value, onPick }: { open: boolean; onC
               accessibilityState={{ selected: t.id === value }}
               accessibilityLabel={`${t.name}${t.id === value ? ', chosen' : ''}`}
               onPress={() => {
-                tap();
                 onPick(t.id);
               }}
               style={{ flexDirection: 'row', gap: space.md, padding: space.md, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border }}

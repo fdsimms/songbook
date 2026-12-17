@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { PanResponder, View } from 'react-native';
 import { sendFromTypedPercent } from '../../core/typedValue';
-import { useColors } from '../theme';
+import { radius, useColors } from '../theme';
 import { useScrollHold } from './ScrollHold';
 
 /** The touch area's height. The bar inside is 4 high, so a finger has room to land on it. */
@@ -89,11 +89,11 @@ export function SendSlider({
       style={{ height: SEND_SLIDER_H, justifyContent: 'center' }}
       {...responder.panHandlers}
     >
-      <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: c.fill, overflow: 'hidden' }}>
+      <View pointerEvents="none" style={{ height: 4, borderRadius: radius.pill, backgroundColor: c.fill, overflow: 'hidden' }}>
         <View style={{ height: 4, width: `${Math.round(amount * 100)}%`, backgroundColor: color }} />
       </View>
       {/* A dot at the end of the bar while it is touched, so the finger doesn't hide where it is. */}
-      {dragging ? <View pointerEvents="none" style={{ position: 'absolute', left: Math.min(w - 5, Math.max(-5, amount * w - 5)), width: 10, height: 10, borderRadius: 5, backgroundColor: c.ink }} /> : null}
+      {dragging ? <View pointerEvents="none" style={{ position: 'absolute', left: Math.min(w - 5, Math.max(-5, amount * w - 5)), width: 10, height: 10, borderRadius: radius.pill, backgroundColor: c.ink }} /> : null}
     </View>
   );
 }

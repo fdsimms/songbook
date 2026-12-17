@@ -7,7 +7,7 @@ import { unreadCount } from '../core/jobs';
 import { isSidebarSection, sidebarMove, type SidebarSection } from '../core/sidebar';
 import { useApp } from '../state/AppState';
 import { useJobs } from '../state/jobs';
-import { Icon, tap } from './kit';
+import { Icon } from './kit';
 import { radius, size, space, useColors, useRoomy, weight } from './theme';
 
 /** The sidebar's width. */
@@ -57,9 +57,12 @@ export function Sidebar() {
   function go(to: SidebarSection) {
     const move = sidebarMove(pathname, to);
     if (move === 'none') return;
-    tap();
-    if (move === 'dismissToList') router.dismissTo('/');
-    else if (move === 'push') router.push(to);
+    if (move === 'switchTab') router.navigate(to);
+    else if (move === 'closeToTab') {
+      // Back down to the tabs, then the tab picked.
+      router.dismissAll();
+      router.navigate(to);
+    } else if (move === 'push') router.push(to);
     else router.replace(to);
   }
 
@@ -75,9 +78,9 @@ export function Sidebar() {
         style={({ pressed }) => ({
           flexDirection: 'row',
           alignItems: 'center',
-          gap: space.sm + 2,
+          gap: space.smd,
           minHeight: 36,
-          paddingHorizontal: space.sm + 2,
+          paddingHorizontal: space.smd,
           borderRadius: radius.sm,
           backgroundColor: on ? c.fill : pressed ? c.fill : 'transparent',
         })}
@@ -92,7 +95,7 @@ export function Sidebar() {
   };
 
   const heading = (title: string) => (
-    <Text accessibilityRole="header" style={{ color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold, paddingHorizontal: space.sm + 2, paddingTop: space.md, paddingBottom: space.xs }}>
+    <Text accessibilityRole="header" style={{ color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold, paddingHorizontal: space.smd, paddingTop: space.md, paddingBottom: space.xs }}>
       {title}
     </Text>
   );
@@ -112,8 +115,8 @@ export function Sidebar() {
             'bell',
             '🔔',
             unread > 0 ? (
-              <View style={{ minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, backgroundColor: c.record, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ color: c.onRecord, fontSize: 11, fontWeight: weight.bold }}>{unread > 9 ? '9+' : unread}</Text>
+              <View style={{ minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: radius.pill, backgroundColor: c.record, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: c.onRecord, fontSize: size.micro, fontWeight: weight.bold }}>{unread > 9 ? '9+' : unread}</Text>
               </View>
             ) : null,
           )

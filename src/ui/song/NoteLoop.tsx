@@ -153,7 +153,7 @@ export function NoteLoopControls({
       ) : looping && change === 'ready' ? (
         <Body soft style={{ fontSize: size.small }}>The loop plays your change from the next time around.</Body>
       ) : null}
-      <View style={{ gap: space.xs + 2 }}>
+      <View style={{ gap: space.xsm }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <Body soft style={{ fontSize: size.small }}>Before and after the note</Body>
           <Body style={{ fontSize: size.small }}>{onSideLabel}</Body>
@@ -161,7 +161,7 @@ export function NoteLoopControls({
         <Segmented options={NOTE_LOOP_SIDES.map((s) => ({ value: String(s), label: SIDE_LABEL(s) }))} value={String(side)} onChange={(v) => onSide(Number(v))} />
         <Body soft style={{ fontSize: size.small }}>How much of the song the loop plays on each side of the note. Kept for this song.</Body>
       </View>
-      <View style={{ gap: space.xs + 2 }}>
+      <View style={{ gap: space.xsm }}>
         <Body soft style={{ fontSize: size.small }}>The loop plays</Body>
         <Chips
           options={[

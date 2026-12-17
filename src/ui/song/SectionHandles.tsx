@@ -181,7 +181,7 @@ export function SectionBlock({
       onPress={onSelect}
       style={{
         flex: 1,
-        borderRadius: 6,
+        borderRadius: radius.xs,
         paddingHorizontal: 6,
         flexDirection: 'row',
         alignItems: 'center',
@@ -205,7 +205,7 @@ export function SectionBlock({
         <>
           <View
             pointerEvents="none"
-            style={{ position: 'absolute', top: 0, bottom: 0, left: section.start * pps - left, width: Math.max(6, (section.end - section.start) * pps - 2), borderRadius: 6, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.inkSoft }}
+            style={{ position: 'absolute', top: 0, bottom: 0, left: section.start * pps - left, width: Math.max(6, (section.end - section.start) * pps - 2), borderRadius: radius.xs, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.inkSoft }}
           />
           {target ? <DropMark x={target.at * pps - left} title={target.title} /> : null}
         </>
@@ -231,7 +231,7 @@ export function SectionBlock({
 function DropMark({ x, title }: { x: number; title: string }) {
   const c = useColors();
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: -2, bottom: -2, left: x - 1.5, width: 3, borderRadius: 2, backgroundColor: c.accent, zIndex: 3 }}>
+    <View pointerEvents="none" style={{ position: 'absolute', top: -2, bottom: -2, left: x - 1.5, width: 3, borderRadius: radius.xxs, backgroundColor: c.accent, zIndex: 3 }}>
       <View style={{ position: 'absolute', top: -22, left: -50 + 1.5, width: 100, alignItems: 'center' }}>
         <View style={{ backgroundColor: c.accent, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 }}>
           <Text numberOfLines={1} style={{ color: c.onAccent, fontSize: size.tiny, fontWeight: weight.semibold }}>

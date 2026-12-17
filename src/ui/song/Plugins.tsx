@@ -94,10 +94,10 @@ function PluginPicker({ installed, onPick, onFind }: { installed: PluginInfo[] |
                 style={({ pressed }) => ({
                   minHeight: 56,
                   paddingVertical: space.sm,
-                  paddingHorizontal: space.md + 2,
+                  paddingHorizontal: space.md,
                   flexDirection: 'row',
                   alignItems: 'center',
-                  gap: space.sm + 2,
+                  gap: space.smd,
                   borderBottomWidth: i < choices.length - 1 ? 1 : 0,
                   borderBottomColor: c.border,
                   opacity: pressed ? 0.6 : 1,
@@ -121,10 +121,10 @@ function PluginPicker({ installed, onPick, onFind }: { installed: PluginInfo[] |
           style={({ pressed }) => ({
             minHeight: 56,
             paddingVertical: space.sm,
-            paddingHorizontal: space.md + 2,
+            paddingHorizontal: space.md,
             flexDirection: 'row',
             alignItems: 'center',
-            gap: space.sm + 2,
+            gap: space.smd,
             borderWidth: 1,
             borderColor: c.border,
             borderRadius: radius.md,
@@ -244,7 +244,7 @@ export function PluginRow({
     <View style={{ gap: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
       <ListRow title={plugin.name} detail={plugin.maker ? `Plugin by ${plugin.maker}` : 'Plugin'} on={plugin.on} onToggle={(on) => editPlugins((list) => withPluginOn(list, plugin.id, on))} row={row} />
       {notice ? (
-        <View style={{ flexDirection: 'row', gap: space.sm + 2, padding: space.md, borderRadius: radius.sm + 2, backgroundColor: c.fill }}>
+        <View style={{ flexDirection: 'row', gap: space.smd, padding: space.md, borderRadius: radius.sm + 2, backgroundColor: c.fill }}>
           <Icon name="exclamationmark.triangle" color={c.song} size={18} fallback="!" />
           <Text style={{ flex: 1, color: c.ink, fontSize: size.small + 1, lineHeight: 20 }}>{notice}</Text>
         </View>
@@ -258,7 +258,7 @@ export function PluginRow({
             </View>
           ) : null}
           {usable && presets.length > 0 ? (
-            <View style={{ gap: space.xs + 2 }}>
+            <View style={{ gap: space.xsm }}>
               <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Presets</Text>
               <Chips
                 options={presets.map((p) => ({ value: p, title: p }))}

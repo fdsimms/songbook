@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mixPeaks } from '../../src/core/mixPeaks';
+import { mixPeaks, tileBars } from '../../src/core/mixPeaks';
 import { addClip, addTake, addTrack, editTrack, newSong, newTrack } from '../../src/core/song';
 import type { Song, Take } from '../../src/core/types';
 
@@ -52,5 +52,24 @@ describe('mixPeaks', () => {
   it("scales a track by its level", () => {
     const s = editTrack(songOf({ takeId: 'a', start: 0, length: 1 }), 't0', { volume: 0.5 }, NOW);
     expect(mixPeaks(s, { 'audio/a.m4a': [0.8, 0.8] }, B)).toEqual([0.4, 0.4]);
+  });
+});
+
+describe('tileBars', () => {
+  it('takes the loudest value in each stretch, scaled to the loudest bar', () => {
+    expect(tileBars([0.1, 0.4, 0.2, 0.2, 0.8, 0.1], 3)).toEqual([0.5, 0.25, 1]);
+  });
+
+  it('keeps a quiet stretch as a short bar', () => {
+    expect(tileBars([0, 0, 1, 1], 2)).toEqual([0.18, 1]);
+  });
+
+  it('draws nothing for no peaks or silence', () => {
+    expect(tileBars([], 6)).toEqual([]);
+    expect(tileBars([0, 0, 0], 3)).toEqual([]);
+  });
+
+  it('gives each bar at least one value when there are fewer peaks than bars', () => {
+    expect(tileBars([0.5, 1], 4)).toHaveLength(4);
   });
 });

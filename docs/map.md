@@ -145,6 +145,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the light or dark, font and text size settings (appearance.ts)
 - which layout the song screen takes for a window (layout.ts)
 - the sections a roomy window's sidebar lists (sidebar.ts)
+- the roomy song list's table: its columns' widths, and which fit beside the title at a width (songTable.ts)
 - the Takes tab grouped by track, its open and closed groups and its search, and choosing which of a track's takes plays (takeGroups.ts), and the take the main Play plays when no track has a clip
 - where a floating panel sits and how it moves and resizes (floatingPanel.ts)
 
@@ -193,6 +194,7 @@ Pure TypeScript, tested.
 - the scraps, setlists and albums Spotlight searches, read only (spotlight.ts)
 - the commands screens offer it (commands.ts; appCommands.ts on every screen, songCommands.ts in a song)
 - "Record an idea" from outside the app (useRecordRequests.ts)
+- opening a screen from anywhere: a tab section by switching to its tab, anything else pushed (openRoute.ts)
 - the rummage bin and recording into it (useScraps.ts)
 - the tuner (useTuner.ts)
 - Share mix and stems (share.ts)
@@ -224,10 +226,11 @@ Pure TypeScript, tested.
   - FocusWriting (full-screen lyrics) with SlashBar, its slash command list and their results
   - ScrapsPanel
   - ChordSheet
-  - KeySwipe (the Key pill above the lyrics: swipe along it to transpose, the chords preview as the finger moves)
+  - KeySwipe (the Key pill in the Lyrics tab's View panel: swipe along it to transpose, the chords preview as the finger moves)
   - ChordDrag (the chord strip under the lyrics and the dragging of a chord onto a word)
   - LineReorder (touch and hold a lyric line or a section heading to lift it and move it)
   - LineVersions
+  - LyricsView (the Lyrics tab's View button and its panel: syllables, rhyme scheme, stresses, Rhymes, Scraps, Focus writing, how chords are written and the key)
   - LyricsDrafts (the drafts menu at the top of the Lyrics tab, and a draft's card), LyricsHistory (saving the lyrics under a name, and the saved and daily copies) and useLyricsVersions (what both share, and the Compare lyrics sheet)
   - Sureness (the dot for how sure the writer is of a line, shown in the edit bar)
   - Learn
@@ -304,6 +307,8 @@ Pure TypeScript, tested.
 - ScreenHeader.tsx (the back button, big title and a song's colored band)
 - Sidebar.tsx (the sections in a roomy window)
 - SongTile.tsx and LatestSongCard.tsx
+- SongFilters.tsx (the song list's stage pills and its Filter menu of kinds and sorts, on a phone)
+- TabScreen.tsx (a tab's screen: the now-playing bar under it, above the tab bar)
 - MatchText.tsx (a song list row's lyric line with the searched words in bold)
 - a waveform whose playhead is dragged or tapped to move it (WaveformScrub.tsx, on the song list's large card)
 - PickSongRow.tsx (a song in an "Add songs" list, the whole row adds it: an album's and a setlist's)
@@ -316,6 +321,7 @@ Pure TypeScript, tested.
 ## src/app
 
 - routes, each a thin wrapper around a screen
+- (tabs)/_layout.tsx (Songs, Scraps, Albums and Ear training as iOS's own tab bar on a phone, hidden in a roomy window where the sidebar lists them; _layout.web.tsx is the web preview's)
 
 ## mcp/
 
@@ -340,4 +346,4 @@ Added at prebuild by plugins/withShareExtension.js and plugins/withWidgetExtensi
 ## tests/
 
 - vitest, mirroring src/core (src/core/timeline.ts -> tests/core/timeline.test.ts)
-- checks that scan the source and fail the build on a known mistake (noRawErrors.test.ts)
+- checks that scan the source and fail the build on a known mistake (noRawErrors.test.ts, and noLooseTokens.test.ts for corners, text sizes and gaps written as numbers)

@@ -1,7 +1,10 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { mix } from '../../core/songColor';
-import { Icon, tap } from '../kit';
+import { dayBreaks } from '../../core/dates';
+import type { Take } from '../../core/types';
+import { Icon, pressedRow } from '../kit';
+import { Badge } from '../StatusBadge';
 import { radius, size, space, useColors, useIsDark, weight } from '../theme';
 
 /**
@@ -41,7 +44,6 @@ export function GroupHeader({
         accessibilityHint={open ? 'Hides these takes' : 'Shows these takes'}
         accessibilityState={{ expanded: open }}
         onPress={() => {
-          tap();
           onToggle();
         }}
         style={({ pressed }) => ({
@@ -70,23 +72,16 @@ export function GroupHeader({
             </Text>
           ) : null}
         </View>
-        {hasLatest && !open ? <LatestPill /> : null}
-        <View style={{ minWidth: 28, alignItems: 'center', paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.bg }}>
-          <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{count}</Text>
-        </View>
+        {hasLatest && !open ? <LatestBadge /> : null}
+<Badge text={String(count)} />
       </Pressable>
     </View>
   );
 }
 
 /** Marks the song's most recently recorded take. */
-export function LatestPill() {
-  const c = useColors();
-  return (
-    <View style={{ paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accent }}>
-      <Text style={{ color: c.onAccent, fontSize: size.tiny - 1, fontWeight: weight.bold, letterSpacing: 0.4 }}>LATEST</Text>
-    </View>
-  );
+export function LatestBadge() {
+  return <Badge text="Latest" tone="accent" />;
 }
 
 /** The row at the end of a group that opens the takes it left out ("Show 10 more"). */
@@ -96,12 +91,27 @@ export function ShowMore({ hidden, onPress }: { hidden: number; onPress: () => v
     <Pressable
       accessibilityRole="button"
       onPress={() => {
-        tap();
         onPress();
       }}
-      style={({ pressed }) => ({ paddingVertical: space.md, paddingHorizontal: space.lg, opacity: pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ paddingVertical: space.md, paddingHorizontal: space.lg, backgroundColor: pressedRow(c, pressed) })}
     >
       <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.semibold }}>{`Show ${hidden} more`}</Text>
     </Pressable>
+  );
+}
+
+/** Each take with the day heading to show above it (`dayBreaks`): on the first take of each day, null on the rest. */
+export function withDays(takes: readonly Take[]): { take: Take; day: string | null }[] {
+  const days = dayBreaks(takes.map((t) => t.recordedAt), new Date());
+  return takes.map((take, i) => ({ take, day: days[i] }));
+}
+
+/** The day over its takes ("Today", "Dec 12"), so each row needs only its time. */
+export function DayLine({ day }: { day: string }) {
+  const c = useColors();
+  return (
+    <Text accessibilityRole="header" style={{ color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold, paddingHorizontal: space.lg, paddingTop: space.smd }}>
+      {day}
+    </Text>
   );
 }

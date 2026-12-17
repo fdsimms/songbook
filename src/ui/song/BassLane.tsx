@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { HIGHEST_BASS, LOWEST_BASS, bassNoteName, bassOf } from '../../core/drums';
 import { tap } from '../kit';
-import { size, useColors, weight } from '../theme';
+import { radius, size, useColors, weight } from '../theme';
 
 const ROW_H = 14;
 
@@ -54,7 +54,7 @@ export function BassLane({ row, songKey, layout, color, marker, disabled, onSet,
                   width: layout.cellW,
                   height: ROW_H,
                   marginLeft: i === 0 ? 0 : layout.starts.includes(s) ? layout.beatGap : layout.gap,
-                  borderRadius: 3,
+                  borderRadius: radius.xxs,
                   backgroundColor: on ? color : s === marker ? c.border : c.fill,
                   alignItems: 'center',
                   justifyContent: 'center',

@@ -106,7 +106,7 @@ function ReadThrough({ song, chordText }: { song: Song; chordText: (chord: strin
           if (line.kind === 'blank') return <View key={i} style={{ height: space.md }} />;
           if (line.kind === 'section') {
             return (
-              <Text key={i} style={{ marginTop: space.sm, color: c.inkSoft, fontSize: size.small, fontWeight: weight.bold, textTransform: 'uppercase', letterSpacing: 0.8 }}>
+              <Text key={i} style={{ marginTop: space.sm, color: c.inkSoft, fontSize: size.small, fontWeight: weight.bold }}>
                 {line.name}
               </Text>
             );

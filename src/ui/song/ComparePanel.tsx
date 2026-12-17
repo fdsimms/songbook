@@ -251,7 +251,7 @@ export function HearingReference({ song, transport }: { song: Song; transport: T
   if (!name) return null;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: c.reference }} />
+      <View style={{ width: 7, height: 7, borderRadius: radius.xs, backgroundColor: c.reference }} />
       <Text numberOfLines={1} style={{ flex: 1, color: c.reference, fontSize: size.tiny, fontWeight: weight.semibold }}>
         Hearing {name}, not your mix
       </Text>

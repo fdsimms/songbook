@@ -17,7 +17,7 @@ const FONT = lyricSize + 2;
 
 /**
  * Focus writing: the lyrics on a bare page, full screen, with nothing but Done, the Spotlight switch, the chord and
- * section bar over the keyboard and the line being written's syllable count (opened from the Focus chip in Edit,
+ * section bar over the keyboard and the line being written's syllable count (opened from Focus writing in Edit's View panel,
  * src/ui/song/LyricsPane.tsx, which keeps the lyrics, the caret and the bar).
  *
  * The input draws its own text transparent under a copy of the lyrics (`LyricsTokens`) that shows each section

@@ -251,7 +251,7 @@ function CompareLyrics({
                 >
                   <Text style={{ width: 12, color: added ? c.accent : c.inkFaint, fontSize: lyricSize, lineHeight: lyricSize * 1.4 }}>{mark}</Text>
                   {parsed.kind === 'section' ? (
-                    <Text style={{ flex: 1, color: removed ? c.inkFaint : c.inkSoft, fontSize: size.small, fontWeight: weight.semibold, textTransform: 'uppercase', letterSpacing: 0.6, lineHeight: lyricSize * 1.4, textDecorationLine: removed ? 'line-through' : 'none' }}>
+                    <Text style={{ flex: 1, color: removed ? c.inkFaint : c.inkSoft, fontSize: size.small, fontWeight: weight.semibold, lineHeight: lyricSize * 1.4, textDecorationLine: removed ? 'line-through' : 'none' }}>
                       {parsed.name}
                     </Text>
                   ) : (

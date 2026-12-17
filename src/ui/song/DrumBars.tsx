@@ -61,7 +61,7 @@ export function DrumBars({
             <View style={{ flexDirection: 'row', gap: 1 }}>
               {Array.from({ length: n }, (_, s) => {
                 const hit = DRUM_SOUNDS.some((sound) => (steps[sound]?.[s] ?? 0) > 0);
-                return <View key={s} style={{ width: 4, height: 4, borderRadius: 1, marginLeft: s > 0 && starts.includes(s) ? 2 : 0, backgroundColor: hit ? color : c.border }} />;
+                return <View key={s} style={{ width: 4, height: 4, borderRadius: radius.xxs, marginLeft: s > 0 && starts.includes(s) ? 2 : 0, backgroundColor: hit ? color : c.border }} />;
               })}
             </View>
           </Pressable>

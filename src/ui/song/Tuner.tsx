@@ -32,7 +32,7 @@ export function TunerPanel({ busy, tuning, onDone }: { busy: boolean; /** The so
       ) : (
         <>
           <View style={{ alignItems: 'center', gap: space.xs }} accessibilityLiveRegion="polite">
-            <Text style={{ color, fontSize: 56, fontWeight: weight.bold, ...tabular }} accessibilityLabel={note ? `${note.name.replace('b', ' flat').replace('#', ' sharp')} ${note.octave}` : 'No note'}>
+            <Text style={{ color, fontSize: size.numeral, fontWeight: weight.bold, ...tabular }} accessibilityLabel={note ? `${note.name.replace('b', ' flat').replace('#', ' sharp')} ${note.octave}` : 'No note'}>
               {note ? note.name : '–'}
               {note ? <Text style={{ fontSize: size.heading, color: c.inkSoft }}>{note.octave}</Text> : null}
             </Text>

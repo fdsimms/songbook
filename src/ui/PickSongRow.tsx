@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { SongColorKey } from '../core/songColor';
-import { Icon, tap } from './kit';
+import { Icon } from './kit';
 import { initialOf, SongTile } from './SongTile';
 import { size, space, useColors } from './theme';
 import { useHover } from './useHover';
@@ -21,7 +21,6 @@ export function PickSongRow({ title, color, note, disabled, onAdd }: { title: st
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={() => {
-        tap();
         onAdd();
       }}
       style={({ pressed }) => ({

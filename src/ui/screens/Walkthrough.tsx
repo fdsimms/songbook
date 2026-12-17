@@ -29,7 +29,7 @@ export function Walkthrough() {
         {last ? <View /> : <Button title="Skip" kind="ghost" small onPress={close} />}
       </View>
       <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: space.lg, gap: space.lg, maxWidth: width, width: '100%', alignSelf: 'center' }}>
-        <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 72, height: 72, borderRadius: radius.pill, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={step.icon} color={c.ink} size={32} fallback={step.fallback} />
         </View>
         <Text accessibilityRole="header" style={{ color: c.ink, fontSize: size.title, fontWeight: weight.bold, lineHeight: size.title * 1.15 }}>
@@ -37,7 +37,7 @@ export function Walkthrough() {
         </Text>
         <Text style={{ color: c.ink, fontSize: size.body, lineHeight: size.body * 1.45 }}>{step.text}</Text>
         <View style={{ gap: space.xs, backgroundColor: c.fill, borderRadius: radius.md, padding: space.md }}>
-          <Text style={{ color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold, textTransform: 'uppercase', letterSpacing: 0.6 }}>The button</Text>
+          <Text style={{ color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold }}>The button</Text>
           <Text style={{ color: c.ink, fontSize: size.heading, fontWeight: weight.semibold }}>{step.button}</Text>
           <Text style={{ color: c.inkSoft, fontSize: size.small }}>{step.where}</Text>
         </View>
@@ -45,7 +45,7 @@ export function Walkthrough() {
       <View style={{ gap: space.md, paddingHorizontal: space.lg, maxWidth: width, width: '100%', alignSelf: 'center' }}>
         <View style={{ flexDirection: 'row', justifyContent: 'center', gap: space.sm }} accessible={false}>
           {WALKTHROUGH_STEPS.map((s, i) => (
-            <View key={s.id} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: i === index ? c.ink : c.border }} />
+            <View key={s.id} style={{ width: 8, height: 8, borderRadius: radius.pill, backgroundColor: i === index ? c.ink : c.border }} />
           ))}
         </View>
         <View style={{ flexDirection: 'row', gap: space.sm }}>

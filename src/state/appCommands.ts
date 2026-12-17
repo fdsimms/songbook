@@ -5,6 +5,7 @@ import { errorDetail } from '../core/failure';
 import { useApp } from './AppState';
 import { useCommands } from './commands';
 import { createSong } from './startSong';
+import { openRoute } from './openRoute';
 
 /** Where "Record an idea" goes: Scraps, recording. Each request carries its own time, so one already acted on isn't acted on again. */
 export function recordIdeaHref(madeAt: string = String(Date.now())): Href {
@@ -32,7 +33,7 @@ export function useAppCommands(): void {
   useCommands(
     [
       { id: 'new-song', title: 'New song', keywords: ['start', 'write', 'create', 'add'], key: { input: 'n', modifiers: ['command'], title: 'New song' }, run: () => void newSong() },
-      { id: 'record-idea', title: 'Record an idea', subtitle: 'Saves it to Scraps', keywords: ['voice memo', 'quick', 'capture', 'scrap'], key: { input: 'r', modifiers: ['command'], title: 'Record an idea' }, run: () => router.push(recordIdeaHref()) },
+      { id: 'record-idea', title: 'Record an idea', subtitle: 'Saves it to Scraps', keywords: ['voice memo', 'quick', 'capture', 'scrap'], key: { input: 'r', modifiers: ['command'], title: 'Record an idea' }, run: () => openRoute(router, recordIdeaHref()) },
     ],
     { active: !!storage },
   );

@@ -85,3 +85,20 @@ export function useMixPeaks(song: Pick<SongSummary, 'id' | 'updatedAt' | 'mix'>,
   }, [song.id, song.updatedAt, has, storage]);
   return peaks;
 }
+
+const noDownload = async () => undefined;
+
+/** Whether this device can read a recording's peaks at all (not the web preview, which has no engine). */
+export const canReadPeaks = !!SongAudio;
+
+/**
+ * What the song list draws for a song: its mix (`useMixPeaks`) when it has one, else its latest take,
+ * the same choice its play button makes. Null until read, for a song with neither, and on the web preview.
+ */
+export function useSongPeaks(song: Pick<SongSummary, 'id' | 'updatedAt' | 'mix' | 'latestTake'>, storage: Storage | null): number[] | null {
+  const take = song.mix ? null : song.latestTake;
+  const path = storage && take ? storage.library.path(song.id, take.file) : null;
+  const takePeaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
+  const mixPeaks = useMixPeaks(song, storage);
+  return song.mix ? mixPeaks : takePeaks;
+}

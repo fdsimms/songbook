@@ -29,6 +29,36 @@ export function relativeDay(iso: string | null | undefined, now: Date): string |
   return d.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+/** The heading over a day's takes: "Today", "Yesterday", "Dec 12", or with the year once it isn't this year. Null for an unreadable date. */
+export function dayHeading(iso: string | null | undefined, now: Date): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  if (sameDay(d, now)) return 'Today';
+  if (sameDay(d, new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return 'Yesterday';
+  return d.toLocaleDateString('en-US', d.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+/** The time of day alone, "3:46 PM", for a row under its day's heading (`dayHeading`). Null for an unreadable date. */
+export function timeOfDay(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+/**
+ * For a list of dated rows in the order shown, the day heading to put above each one that starts a new
+ * day (the first row, and each whose day differs from the row above), null for the rest.
+ */
+export function dayBreaks(isos: readonly (string | null | undefined)[], now: Date): (string | null)[] {
+  return isos.map((iso, i) => {
+    const heading = dayHeading(iso, now);
+    if (i === 0 || !heading) return heading;
+    const above = isos[i - 1] ? new Date(isos[i - 1] as string) : null;
+    return above && !Number.isNaN(above.getTime()) && sameDay(above, new Date(iso as string)) ? null : heading;
+  });
+}
+
 /** When a song was last changed, for its row on the song list: "Edited today at 3:32 PM", "Edited yesterday", "Edited Dec 3". */
 export function editedLabel(iso: string | null | undefined, now: Date): string | null {
   const when = relativeDay(iso, now);

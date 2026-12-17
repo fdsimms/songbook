@@ -13,15 +13,23 @@ import type { LyricsVersions } from './useLyricsVersions';
  * Drafts of the lyrics (src/core/drafts.ts), at the top of the Lyrics pane: a button naming the lyrics
  * shown (the main lyrics or a draft) that opens the list of them, and starting, renaming and deleting
  * one. On a draft, a card says the main lyrics are untouched and offers Compare with main and Use this draft.
- * `song` and `change` are the song's own; the pane shows and edits `draftId`'s view of it.
+ * `song` and `change` are the song's own; the pane shows and edits `draftId`'s view of it. `beside` sits at the
+ * other end of the button's row (Edit, Read and Learn, and View), and stays when there's nothing to pick yet.
  */
-export function LyricsDrafts({ song, change, draftId, onDraft, versions }: { song: Song; change: Change; draftId: string | null; onDraft: (id: string | null) => void; versions: LyricsVersions }) {
+export function LyricsDrafts({ song, change, draftId, onDraft, versions, beside }: { song: Song; change: Change; draftId: string | null; onDraft: (id: string | null) => void; versions: LyricsVersions; beside?: React.ReactNode }) {
   const c = useColors();
   const draft = draftOf(song, draftId);
   // A new draft's name ('new') or the open draft's new name ('rename'), while it's being typed.
   const [naming, setNaming] = useState<{ kind: 'new' | 'rename'; name: string } | null>(null);
   const drafts = song.drafts ?? [];
-  if (!song.lyrics.trim() && drafts.length === 0) return null;
+  const row = (picker: React.ReactNode) => (
+    // The picker keeps its name whole; in a narrow column `beside` goes under it as one piece.
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.sm, rowGap: space.sm }}>
+      <View style={{ marginRight: 'auto' }}>{picker}</View>
+      {beside ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>{beside}</View> : null}
+    </View>
+  );
+  if (!song.lyrics.trim() && drafts.length === 0) return beside ? row(null) : null;
 
   function confirmDelete() {
     if (!draft) return;
@@ -52,7 +60,7 @@ export function LyricsDrafts({ song, change, draftId, onDraft, versions }: { son
   const name = draft?.name ?? 'Main lyrics';
   return (
     <View style={{ gap: space.sm }}>
-      <MoreMenu
+      {row(<MoreMenu
         label={`Showing ${name}`}
         title="Drafts"
         message="The main lyrics are the ones Perform, printing and Learn use."
@@ -73,15 +81,16 @@ export function LyricsDrafts({ song, change, draftId, onDraft, versions }: { son
             accessibilityLabel={`Showing ${name}`}
             accessibilityHint="Opens the drafts of these lyrics"
             onPress={show}
-            style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 36, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, borderColor: draft ? c.accent : c.border, backgroundColor: draft ? c.accentSoft : c.surface, opacity: pressed ? 0.6 : 1 })}
+            // Plain text on the main lyrics, as a menu's title reads; washed in the accent on a draft, so it's plain which is showing.
+            style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 36, paddingHorizontal: draft ? space.md : 0, borderRadius: radius.pill, backgroundColor: draft ? c.accentSoft : 'transparent', opacity: pressed ? 0.6 : 1 })}
           >
-            <Text numberOfLines={1} style={{ flexShrink: 1, color: draft ? c.accent : c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+            <Text numberOfLines={1} style={{ flexShrink: 1, color: draft ? c.accent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
               {name}
             </Text>
             <Icon name="chevron.down" color={draft ? c.accent : c.inkFaint} size={12} fallback="⌄" />
           </Pressable>
         )}
-      />
+      />)}
       {naming ? (
         <View style={{ gap: space.sm }}>
           <Field

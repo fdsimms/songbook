@@ -38,6 +38,12 @@ const light = {
   /** A pale wash of the record red: behind the record button and a track that recording goes on. */
   recordSoft: '#FBE3DF',
   danger: '#B3261E',
+  /** A track's M while it's muted: gray, so a muted track never reads as recording. */
+  muted: '#6B645C',
+  onMuted: '#FFFFFF',
+  /** A track's S while it's soloed: yellow, the convention in other DAWs, and the same inside every song's color. */
+  solo: '#E2A800',
+  onSolo: '#16130F',
   chord: '#16130F',
   playhead: '#D9362B',
   scrim: 'rgba(20, 16, 10, 0.4)',
@@ -81,6 +87,10 @@ const dark: typeof light = {
   onRecord: '#1A0B09',
   recordSoft: '#3A1E1A',
   danger: '#FF7A6E',
+  muted: '#8A828B',
+  onMuted: '#141216',
+  solo: '#F2C230',
+  onSolo: '#141216',
   chord: '#F3EFEA',
   playhead: '#FF5A4C',
   scrim: 'rgba(0, 0, 0, 0.6)',
@@ -160,9 +170,12 @@ export const rhymeColors = {
 
 export const trackColors = ['#3E7CB1', '#C0703C', '#4C9A6A', '#9A5BB0', '#B8A23A', '#C24E6A'];
 
-export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
-export const radius = { sm: 8, md: 12, lg: 18, pill: 999 };
-export const size = { display: 40, title: 28, heading: 19, body: 16, small: 14, tiny: 12 };
+/** `xsm` and `smd` are the half steps for tight places (between an icon and its label, inside a pill or a row's edge). */
+export const space = { xs: 4, xsm: 6, sm: 8, smd: 10, md: 12, lg: 16, xl: 24, xxl: 32 };
+/** `xxs` for a mark a few points across (a meter's bar, a clip's edge), `xs` for a badge or a key; a circle is half its own size, not a token. */
+export const radius = { xxs: 3, xs: 6, sm: 8, md: 12, lg: 18, pill: 999 };
+/** `micro` is for labels packed onto the timeline (a lane's letters, the ruler); `numeral` is a reading meant to be seen from the music stand (the tuner's note, ear training's answer); `clock` is the transport's time. */
+export const size = { numeral: 56, display: 40, title: 28, clock: 22, heading: 19, body: 16, small: 14, tiny: 12, micro: 11 };
 export const weight = { regular: '400', medium: '500', semibold: '600', bold: '700' } as const;
 
 /** Lyrics are set a little larger, for reading off the page while playing. */

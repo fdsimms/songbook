@@ -24,7 +24,7 @@ export function TuningField({ value, onChange }: { value: Tuning | undefined; on
         accessibilityValue={{ text: tuningName(value) }}
         accessibilityHint="Opens the tuning choices"
         onPress={() => setOpen(true)}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: space.md, paddingVertical: space.sm + 2, minHeight: 44 }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: space.md, paddingVertical: space.smd, minHeight: 44 }}
       >
         <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.body }}>
           {tuningName(value)}
@@ -64,7 +64,7 @@ function TuningSheet({ open, onClose, value, onChange }: { open: boolean; onClos
                   tap();
                   onChange(p.tuning);
                 }}
-                style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm + 2, minHeight: 52, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border }}
+                style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.smd, minHeight: 52, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border }}
               >
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>{p.name}</Text>

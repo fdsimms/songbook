@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useSyncExternalStore } from 'react';
 import { Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { groupDrop, type GroupDrop } from '../../core/groups';
 import type { Track } from '../../core/types';
-import { size, useColors, weight } from '../theme';
+import { radius, size, useColors, weight } from '../theme';
 
 /**
  * Touch and hold a track's name in Layers and drag it onto a group's row (or one of its tracks') to put it
@@ -156,7 +156,7 @@ export function TrackDragLayer({ drag, tracks, colorOf }: { drag: TrackDrag; tra
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
       {over && drop ? (
         <View style={{ position: 'absolute', left: 0, right: 0, top: over.y, height: over.h, borderWidth: 2, borderStyle: 'dashed', borderColor: c.accent, backgroundColor: c.accentSoft, justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 6 }}>
-          <Text numberOfLines={1} style={{ color: c.onAccent, backgroundColor: c.accent, fontSize: size.tiny, fontWeight: weight.bold, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden', maxWidth: '96%' }}>
+          <Text numberOfLines={1} style={{ color: c.onAccent, backgroundColor: c.accent, fontSize: size.tiny, fontWeight: weight.bold, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden', maxWidth: '96%' }}>
             {dropLabel(drop)}
           </Text>
         </View>

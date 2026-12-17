@@ -9,24 +9,30 @@ import { radius, size, useColors, weight } from '../theme';
  * headphone for solo reads as hearing the track in headphones, which Hear yourself does), and record
  * (arming a track) as R. A letter sits in a clearly outlined box while off, so it still reads as a button,
  * and a solid box in its color while on, so on and off can't be mistaken for each other at a glance.
+ * The colors are the kind's, never the caller's: mute gray, solo yellow, and only an armed R red, so a
+ * muted track can't be mistaken for one that records.
  */
 export function LaneToggle({
   label,
   on,
-  onColor,
+  kind,
   onPress,
   disabled,
   width = 34,
+  height = 28,
   ...face
 }: ({ letter: string } | { icon: SFSymbol; fallback: string }) & {
   label: string;
   on: boolean;
-  onColor: string;
+  kind: 'mute' | 'solo' | 'record';
   onPress: () => void;
   disabled?: boolean;
   width?: number;
+  height?: number;
 }) {
   const c = useColors();
+  const onColor = kind === 'mute' ? c.muted : kind === 'solo' ? c.solo : c.record;
+  const onInk = kind === 'mute' ? c.onMuted : kind === 'solo' ? c.onSolo : c.bg;
   const letter = 'letter' in face ? face.letter : null;
   return (
     <Pressable
@@ -41,7 +47,7 @@ export function LaneToggle({
       }}
       style={({ pressed }) => ({
         width,
-        height: 28,
+        height,
         borderRadius: radius.sm - 2,
         alignItems: 'center',
         justifyContent: 'center',
@@ -52,9 +58,9 @@ export function LaneToggle({
       })}
     >
       {'letter' in face ? (
-        <Text style={{ color: on ? c.bg : c.ink, fontSize: size.small, fontWeight: weight.bold }}>{face.letter}</Text>
+        <Text style={{ color: on ? onInk : c.ink, fontSize: size.small, fontWeight: weight.bold }}>{face.letter}</Text>
       ) : (
-        <Icon name={face.icon} color={on ? c.bg : c.inkSoft} size={15} fallback={face.fallback} />
+        <Icon name={face.icon} color={on ? onInk : c.inkSoft} size={15} fallback={face.fallback} />
       )}
     </Pressable>
   );

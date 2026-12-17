@@ -44,7 +44,7 @@ export function EditBar({
       accessibilityLabel={opts.a11y ?? label}
       accessibilityState={opts.role === 'switch' ? { checked: !!opts.on } : undefined}
       onPress={() => {
-        tap();
+        if (opts.role === 'switch') tap();
         onPress();
       }}
       style={{ minHeight: 34, minWidth: 40, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', alignItems: 'center', backgroundColor: opts.on ? c.accentSoft : c.fill }}

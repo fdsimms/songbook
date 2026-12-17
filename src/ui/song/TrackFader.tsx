@@ -218,7 +218,7 @@ export function LevelFader({
       <View pointerEvents="none" style={{ position: 'absolute', left: 4, right: 4, bottom: `${zero * 100}%`, height: 1, backgroundColor: c.inkFaint }} />
       <View
         pointerEvents="none"
-        style={{ position: 'absolute', left: -3, right: -3, bottom: `${fader * 100}%`, marginBottom: -5, height: 10, borderRadius: 3, backgroundColor: c.bg, borderWidth: 1.5, borderColor: c.ink }}
+        style={{ position: 'absolute', left: -3, right: -3, bottom: `${fader * 100}%`, marginBottom: -5, height: 10, borderRadius: radius.xxs, backgroundColor: c.bg, borderWidth: 1.5, borderColor: c.ink }}
       />
       {/* Beside the cap, on the header's side, where the finger isn't. Kept inside the row at the fader's ends. */}
       {dragging ? (
@@ -315,9 +315,9 @@ export function TrackPan({ track, selected, edit }: { track: Track; selected: bo
       {...responder.panHandlers}
     >
       <Pressable accessible={false} onPress={onTap} style={{ height: 14, justifyContent: 'center' }}>
-        <View pointerEvents="none" style={{ height: 2, borderRadius: 1, backgroundColor: selected ? c.inkFaint : c.fill }} />
+        <View pointerEvents="none" style={{ height: 2, borderRadius: radius.pill, backgroundColor: selected ? c.inkFaint : c.fill }} />
         <View pointerEvents="none" style={{ position: 'absolute', left: '50%', width: 1, height: 8, backgroundColor: c.inkFaint }} />
-        <View pointerEvents="none" style={{ position: 'absolute', left: at * w - 5, width: 10, height: 10, borderRadius: 5, backgroundColor: c.ink }} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: at * w - 5, width: 10, height: 10, borderRadius: radius.pill, backgroundColor: c.ink }} />
       </Pressable>
       {/* Above the dot, over the buttons, so the finger doesn't hide it. */}
       {dragging ? (

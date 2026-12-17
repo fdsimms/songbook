@@ -6,7 +6,7 @@ import { artworkAt } from '../core/original';
 import { formatTime } from '../core/timeline';
 import { failureText } from '../core/failure';
 import { pauseOriginal, resumeOriginal, seekOriginal, stopOriginal, useOriginalPlayback } from '../state/appleMusic';
-import { IconButton, Slider, tap } from './kit';
+import { IconButton, Slider } from './kit';
 import { OriginalArt } from './OriginalArt';
 import { radius, size, space, tabular, useColors, weight } from './theme';
 
@@ -32,7 +32,6 @@ export function OriginalPlayerBar() {
           accessibilityRole="button"
           accessibilityLabel={`Open ${original.title}'s song`}
           onPress={() => {
-            tap();
             router.push({ pathname: '/song/[id]', params: { id: playback.songId } });
           }}
           style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.7 : 1 })}

@@ -69,7 +69,7 @@ function Key({ color, label }: { color: string; label: string }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
-      <View style={{ width: 14, height: 4, borderRadius: 2, backgroundColor: color }} />
+      <View style={{ width: 14, height: 4, borderRadius: radius.pill, backgroundColor: color }} />
       <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, flexShrink: 1 }}>
         {label}
       </Text>

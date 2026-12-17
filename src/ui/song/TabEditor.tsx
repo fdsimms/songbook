@@ -203,7 +203,7 @@ function TabBody({ song, track, storage, change, startBar }: { song: Song; track
                   >
                     <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: CELL_H / 2, height: 1, backgroundColor: c.border }} />
                     {on || note ? (
-                      <View style={{ minWidth: 22, height: 22, paddingHorizontal: 3, borderRadius: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.accent : c.surface, borderWidth: on ? 0 : 0 }}>
+                      <View style={{ minWidth: 22, height: 22, paddingHorizontal: 3, borderRadius: radius.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.accent : c.surface, borderWidth: on ? 0 : 0 }}>
                         <Text numberOfLines={1} style={{ color: on ? c.onAccent : c.ink, fontSize: size.tiny + 1, fontWeight: weight.bold }}>
                           {note ? noteText(note) : ' '}
                         </Text>
@@ -268,9 +268,9 @@ function Frets({ high, picked, disabled, onFret, onClear, onMove, onMore }: { hi
   const homeKey = high ? '0 to 12' : '12 to 24';
   const rows = Array.from({ length: Math.ceil(keys.length / 6) }, (_, i) => keys.slice(i * 6, i * 6 + 6));
   return (
-    <View style={{ gap: space.xs + 2 }}>
+    <View style={{ gap: space.xsm }}>
       {rows.map((row, i) => (
-        <View key={i} style={{ flexDirection: 'row', gap: space.xs + 2 }}>
+        <View key={i} style={{ flexDirection: 'row', gap: space.xsm }}>
           {row.map((k) => {
             const off = disabled && k.t !== homeKey;
             return (

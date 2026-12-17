@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { RECENT, TO_MOVE_ON, stepsOf, type EarMode, type EarProgress } from '../../core/ear';
-import { Body, Button, Icon, tap } from '../kit';
+import { Body, Button, Icon, pressedRow } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /** The steps of notes or chords, the one being worked on marked; picking one starts it. */
@@ -18,7 +18,6 @@ export function StepsList({ mode, progress, onPick, onDone }: { mode: EarMode; p
             accessibilityState={{ selected: i === now }}
             accessibilityLabel={`Step ${i + 1}: ${s.title}. ${s.detail}${i === now ? '. The step you are on' : i < now ? '. Done' : ''}`}
             onPress={() => {
-              tap();
               onPick(i);
             }}
             style={({ pressed }) => ({
@@ -30,7 +29,7 @@ export function StepsList({ mode, progress, onPick, onDone }: { mode: EarMode; p
               paddingVertical: space.sm,
               borderTopWidth: i === 0 ? 0 : 1,
               borderTopColor: c.border,
-              opacity: pressed ? 0.6 : 1,
+              backgroundColor: pressedRow(c, pressed),
             })}
           >
             <Text style={{ width: 22, color: c.inkFaint, fontSize: size.small, fontWeight: weight.semibold }}>{i + 1}</Text>

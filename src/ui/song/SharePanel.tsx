@@ -15,7 +15,7 @@ import { TempoFileRow } from './TempoFileRow';
 import { LeftOutNotice } from './LeftOutNotice';
 import { useNoteHelp, useTermHelp } from '../TermHelp';
 import { FORMAT_OPTIONS, LOUDNESS_HINT, LOUDNESS_OPTIONS, SOUND_HINT, STEM_SOUND_OPTIONS } from './ShareChoices';
-import { size, space, tabular, trackColors, useColors, weight } from '../theme';
+import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 
 /**
  * Sharing from Layers: the whole mix at the loudness picked (src/core/mixdown.ts `masterPlan`), each
@@ -176,7 +176,7 @@ export function SharePanel({
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, opacity: pressed ? 0.6 : 1 })}
                 >
                   <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={22} fallback={on ? '☑' : '☐'} />
-                  <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: color }} />
+                  <View style={{ width: 10, height: 10, borderRadius: radius.xxs, backgroundColor: color }} />
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: c.ink, fontSize: size.body }}>{t.name}</Text>
                     {t.isGroup ? <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>Its tracks in one file</Text> : null}
@@ -205,7 +205,7 @@ export function SharePanel({
 function Choice({ label, help, children }: { label: string; /** What the option picked does, behind a mark beside the label. */ help?: string; children: React.ReactNode }) {
   const c = useColors();
   return (
-    <View style={{ gap: space.xs + 2 }}>
+    <View style={{ gap: space.xsm }}>
       <HelpLabel name={label} text={help}>
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
       </HelpLabel>
@@ -219,7 +219,7 @@ function LastMixRow({ name, value, term, extra }: { name: string; value: string;
   const c = useColors();
   const note = useTermHelp(term, extra);
   return (
-    <View style={{ gap: space.xs + 2 }}>
+    <View style={{ gap: space.xsm }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           <Text style={{ color: c.ink, fontSize: size.small }}>{name}</Text>
@@ -241,7 +241,7 @@ function LastMix({ report }: { report: MixReport }) {
   if (report.limited !== null) rows.push(['Limiter', report.limited < 0.05 ? 'Not needed' : `Up to ${dbLabel(report.limited)} dB`, 'limiter']);
   if (rows.length === 0) return null;
   return (
-    <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.sm + 2, gap: space.xs + 2 }}>
+    <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.smd, gap: space.xsm }}>
       <Label style={{ fontSize: size.tiny }}>Last mix</Label>
       {rows.map(([k, v, term]) => (
         <LastMixRow

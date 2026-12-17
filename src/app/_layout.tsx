@@ -15,11 +15,11 @@ import { View } from 'react-native';
 import { useColors, useIsDark, useRoomy } from '../ui/theme';
 
 /**
- * The song list is under every other screen, also when the app is opened straight to one (a song from
- * the Recent songs widget): without it that screen is the only one in the stack, with nothing to go
- * back to.
+ * The tabs (the song list first, src/app/(tabs)) are under every other screen, also when the app is
+ * opened straight to one (a song from the Recent songs widget): without them that screen is the only one
+ * in the stack, with nothing to go back to.
  */
-export const unstable_settings = { anchor: 'index' };
+export const unstable_settings = { anchor: '(tabs)' };
 
 /** "Record an idea" pressed outside the app; inside AppProvider for the storage it needs. */
 function RecordRequests() {
@@ -34,8 +34,9 @@ function ActivityFile() {
 }
 
 /**
- * The screens, in a native stack: the song list, a song, the rummage bin, settings, albums and
- * setlists, an album, a setlist, the performance view and ear training. Each draws its own top (src/ui/ScreenHeader.tsx), so the stack's
+ * The screens, in a native stack: the tabs at the bottom (the song list, Scraps, albums and setlists, ear
+ * training, src/app/(tabs)/_layout.tsx), then a song, settings, an album, a setlist and the performance
+ * view pushed over them. Each draws its own top (src/ui/ScreenHeader.tsx), so the stack's
  * bar is hidden, except over Add to a song and Merge into a song, which open as sheets. A song still playing from a closed
  * screen shows in a bar under them (src/ui/NowPlayingBar.tsx). Search opens over any of them as a sheet
  * (src/ui/Spotlight.tsx), from a screen's search button or Command-K.
@@ -75,9 +76,8 @@ function Screens() {
             contentStyle: { backgroundColor: c.bg, paddingLeft: roomy && isSidebarRoute(route.name) ? SIDEBAR_W : insets.left, paddingRight: insets.right },
           })}
         >
-          <Stack.Screen name="index" />
+          <Stack.Screen name="(tabs)" />
           <Stack.Screen name="song/[id]" />
-          <Stack.Screen name="scraps" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="font" />
           <Stack.Screen name="lyrics-font" />
@@ -86,12 +86,10 @@ function Screens() {
           <Stack.Screen name="deleted" />
           <Stack.Screen name="import" options={{ title: 'Add to a song', presentation: 'modal', headerShown: true, animation: 'default' }} />
           <Stack.Screen name="merge" options={{ title: 'Merge into a song', presentation: 'modal', headerShown: true, animation: 'default' }} />
-          <Stack.Screen name="setlists" />
           <Stack.Screen name="album/[id]" />
           <Stack.Screen name="mastering/[id]" />
           <Stack.Screen name="setlist/[id]" />
           <Stack.Screen name="perform/[id]" />
-          <Stack.Screen name="ear" />
           <Stack.Screen name="activity" />
           <Stack.Screen name="walkthrough" options={{ presentation: 'modal', animation: 'default' }} />
         </Stack>

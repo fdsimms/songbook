@@ -21,7 +21,7 @@ import { squeezeFill, squeezeLabel } from '../../core/meters';
 import type { TrackEffects } from '../../core/types';
 import { useCompressionMeter } from '../../state/meters';
 import { Body, Segmented } from '../kit';
-import { size, space, tabular, useColors } from '../theme';
+import { radius, size, space, tabular, useColors } from '../theme';
 import { Fold, HelpLabel, Level, SubLabel, typedDb } from './EffectParts';
 
 type Compression = TrackEffects['compression'];
@@ -120,8 +120,8 @@ function CompressionMeter({ trackId }: { trackId: string }) {
         <SubLabel>Turning down</SubLabel>
         {db !== null ? <Text style={{ color: c.ink, fontSize: size.small, ...tabular }}>{squeezeLabel(db)}</Text> : null}
       </View>
-      <View style={{ height: 8, borderRadius: 4, backgroundColor: c.fill, overflow: 'hidden' }}>
-        <View style={{ height: 8, borderRadius: 4, width: `${Math.round(squeezeFill(db ?? 0) * 100)}%`, backgroundColor: c.accent }} />
+      <View style={{ height: 8, borderRadius: radius.pill, backgroundColor: c.fill, overflow: 'hidden' }}>
+        <View style={{ height: 8, borderRadius: radius.pill, width: `${Math.round(squeezeFill(db ?? 0) * 100)}%`, backgroundColor: c.accent }} />
       </View>
       <Body soft>{db !== null ? 'How much it is turning the loud parts down right now.' : 'Shows how much it turns down while the song plays.'}</Body>
     </View>

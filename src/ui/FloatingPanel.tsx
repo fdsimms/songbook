@@ -6,7 +6,7 @@ import { fitPanel, movePanel, resizePanel, startPanel, type PanelArea, type Pane
 import { COLUMN } from '../core/layout';
 import { useApp } from '../state/AppState';
 import { HeldScrollView, ScrollHoldContext, useHoldFlag, type ScrollHolds } from './song/ScrollHold';
-import { radius, space, useColors, useContentMax, useRoomy } from './theme';
+import { radius, size, space, useColors, useContentMax, useRoomy } from './theme';
 import { SheetModal } from './SheetModal';
 
 /**
@@ -204,7 +204,7 @@ function PanelFrame({ id, size, header, children }: { id: string; size: PanelAre
     >
       <View style={{ flex: 1, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: c.border, backgroundColor: c.bg }}>
         <View {...drag.panHandlers} accessibilityLabel="Move panel" style={{ paddingTop: space.lg, paddingHorizontal: space.lg, paddingBottom: space.md, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.border }}>
-          <View pointerEvents="none" style={{ position: 'absolute', top: space.sm, alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: c.inkFaint }} />
+          <View pointerEvents="none" style={{ position: 'absolute', top: space.sm, alignSelf: 'center', width: 44, height: 5, borderRadius: radius.xxs, backgroundColor: c.inkFaint }} />
           {header}
         </View>
         <ScrollHoldContext.Provider value={holds}>

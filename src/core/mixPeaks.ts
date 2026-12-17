@@ -25,3 +25,22 @@ export function mixPeaks(song: Song, levels: Levels, bucket: number = LEVEL_BUCK
   }
   return out.map((power) => Math.min(1, Math.sqrt(power)));
 }
+
+/**
+ * A song tile's few bars from a waveform's peaks (SongTile): the loudest value in each of `count` even
+ * stretches, scaled so the loudest bar is full height, and never under `floor`, so a quiet stretch still
+ * shows as a short bar rather than a gap. Empty when there is nothing to draw (no peaks, or silence).
+ */
+export function tileBars(peaks: readonly number[], count: number, floor = 0.18): number[] {
+  if (count <= 0 || peaks.length === 0) return [];
+  const bars = Array.from({ length: count }, (_, i) => {
+    const from = Math.floor((i * peaks.length) / count);
+    const to = Math.max(from + 1, Math.floor(((i + 1) * peaks.length) / count));
+    let loudest = 0;
+    for (let j = from; j < to && j < peaks.length; j++) loudest = Math.max(loudest, peaks[j]);
+    return loudest;
+  });
+  const top = Math.max(...bars);
+  if (top <= 0) return [];
+  return bars.map((v) => Math.max(floor, v / top));
+}

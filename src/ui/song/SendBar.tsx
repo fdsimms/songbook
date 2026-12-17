@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { sendLabel } from '../../core/lines';
 import { sendFromTypedPercent } from '../../core/typedValue';
-import { tabular, useColors } from '../theme';
+import { size, tabular, useColors } from '../theme';
 import { TypedReadout } from '../TypedValue';
 import { SendSlider } from './SendSlider';
 
@@ -16,7 +16,7 @@ export function SendBar({ name, amount, color, heard, follows, onSet }: { name: 
   return (
     <View style={{ opacity: heard ? 1 : 0.4 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text accessible={false} style={{ color: c.inkSoft, fontSize: 10, lineHeight: 12 }}>
+        <Text accessible={false} style={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 12 }}>
           {name}
         </Text>
         <TypedReadout
@@ -26,7 +26,7 @@ export function SendBar({ name, amount, color, heard, follows, onSet }: { name: 
           initial={String(Math.round(live * 100))}
           disabled={follows}
           onCommit={(p) => onSet(sendFromTypedPercent(p))}
-          textStyle={{ color: live > 0 ? c.ink : c.inkFaint, fontSize: 10, lineHeight: 12, ...tabular }}
+          textStyle={{ color: live > 0 ? c.ink : c.inkFaint, fontSize: size.micro, lineHeight: 12, ...tabular }}
         />
       </View>
       <SendSlider

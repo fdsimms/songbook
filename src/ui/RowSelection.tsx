@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, PanResponder, Platform, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { inPaintGutter, rowAtY, rowsBetween, swipeSelects, toggled, withSelected, type RowBand } from '../core/selection';
 import { Button, Icon, tap } from './kit';
-import { size, space, useColors, weight } from './theme';
+import { radius, size, space, useColors, weight } from './theme';
 
 /**
  * Picking several rows to delete at once, for a list of takes, scraps or songs. Swipe a row left to start,
@@ -135,7 +135,7 @@ export function SelectionDot({ picked, onColor }: { picked: boolean; /** On a so
       importantForAccessibility="no-hide-descendants"
       style={{ width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: 2, borderColor: picked ? ring : onColor ? 'rgba(255, 255, 255, 0.75)' : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}
     >
-      {picked ? <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: ring }} /> : null}
+      {picked ? <View style={{ width: 12, height: 12, borderRadius: radius.pill, backgroundColor: ring }} /> : null}
     </View>
   );
 }

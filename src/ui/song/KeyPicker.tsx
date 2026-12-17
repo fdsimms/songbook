@@ -35,7 +35,7 @@ export function KeyField({ label, value, onChange, placeholder, style }: { label
           borderWidth: 1,
           borderRadius: radius.sm,
           paddingHorizontal: space.md,
-          paddingVertical: space.sm + 2,
+          paddingVertical: space.smd,
           minHeight: 44,
         }}
       >

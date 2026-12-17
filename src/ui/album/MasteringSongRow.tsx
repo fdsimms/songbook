@@ -5,7 +5,7 @@ import { dbLabel } from '../../core/loudness';
 import type { SongColorKey } from '../../core/songColor';
 import { Icon, IconButton } from '../kit';
 import { SongTile } from '../SongTile';
-import { size, space, tabular, useColors, weight } from '../theme';
+import { radius, size, space, tabular, useColors, weight } from '../theme';
 
 /** A trim as the row shows it: "0 dB", "+2 dB", "−3 dB". */
 export function trimLabel(db: number): string {
@@ -66,9 +66,9 @@ export function MasteringSongRow({
         <View
           accessible
           accessibilityLabel={`${title}: mixed at ${dbLabel(outcome.mixed)} LUFS, shared at ${dbLabel(outcome.out)} LUFS`}
-          style={{ height: 10, borderRadius: 5, backgroundColor: c.fill, marginVertical: 4 }}
+          style={{ height: 10, borderRadius: radius.pill, backgroundColor: c.fill, marginVertical: 4 }}
         >
-          <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${barPosition(outcome.out) * 100}%`, borderRadius: 5, backgroundColor: c.level }} />
+          <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${barPosition(outcome.out) * 100}%`, borderRadius: radius.pill, backgroundColor: c.level }} />
           <View style={{ position: 'absolute', top: -3, bottom: -3, width: 2, left: `${barPosition(outcome.mixed) * 100}%`, backgroundColor: c.inkFaint }} />
           {target !== null ? <View style={{ position: 'absolute', top: -5, bottom: -5, width: 2, left: `${barPosition(target) * 100}%`, backgroundColor: c.ink }} /> : null}
         </View>

@@ -7,7 +7,7 @@ import { applyDrag, bubbleSpot, draggedNote, DRAG_SLOP, hitTest, isBlackKey, not
 import type { Note, Song } from '../../core/types';
 import { pressPosition, tap } from '../kit';
 import { NoteBubble } from './NoteBubble';
-import { selectionWash, size, useColors, weight } from '../theme';
+import { radius, selectionWash, size, useColors, weight } from '../theme';
 import { HeldScrollView, useHoldFlag, useScrollHold } from './ScrollHold';
 
 /**
@@ -174,7 +174,7 @@ export function NotePianoRoll({
   const spot = picked && !drag ? bubbleSpot(g, picked, scrollX.current, viewW) : null;
 
   return (
-    <View style={{ flexDirection: 'row', height, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: c.border, backgroundColor: c.bg }}>
+    <View style={{ flexDirection: 'row', height, borderRadius: radius.sm, overflow: 'hidden', borderWidth: 1, borderColor: c.border, backgroundColor: c.bg }}>
       <View style={{ width: KEYS_W, height, borderRightWidth: 1, borderRightColor: c.border }}>
         {Array.from({ length: g.rows }, (_, i) => g.top - i).map((pitch) => (
           <Pressable
@@ -257,14 +257,14 @@ export function NotePianoRoll({
                     top: r.y + 1,
                     width: r.w,
                     height: r.h - 2,
-                    borderRadius: 4,
+                    borderRadius: radius.xs,
                     backgroundColor: c.accent,
                     opacity: 0.45 + 0.55 * (n.velocity / 127),
                     borderWidth: on ? 2 : 0,
                     borderColor: c.ink,
                   }}
                 >
-                  <View style={{ position: 'absolute', right: 1, top: 2, bottom: 2, width: 3, borderRadius: 2, backgroundColor: c.onAccent, opacity: 0.6 }} />
+                  <View style={{ position: 'absolute', right: 1, top: 2, bottom: 2, width: 3, borderRadius: radius.xxs, backgroundColor: c.onAccent, opacity: 0.6 }} />
                 </View>
               );
             })}

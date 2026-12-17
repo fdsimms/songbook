@@ -71,7 +71,7 @@ function WordGroup({ title, words, onPick }: { title: string; words: string[]; o
               tap();
               onPick(w);
             }}
-            style={{ paddingHorizontal: space.sm + 2, paddingVertical: space.xs, borderRadius: radius.pill, backgroundColor: c.fill }}
+            style={{ paddingHorizontal: space.smd, paddingVertical: space.xs, borderRadius: radius.pill, backgroundColor: c.fill }}
           >
             <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.medium }}>{w}</Text>
           </Pressable>

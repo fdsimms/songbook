@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dateOfDayKey, dayKeyOf, editedLabel, longDay, relativeDay, shortDateTime } from '../../src/core/dates';
+import { dateOfDayKey, dayBreaks, dayHeading, dayKeyOf, editedLabel, longDay, relativeDay, shortDateTime, timeOfDay } from '../../src/core/dates';
 
 // Local times, so the suite means the same in every zone.
 const at = (y: number, m: number, d: number, h = 12, min = 0) => new Date(y, m - 1, d, h, min).toISOString();
@@ -67,5 +67,25 @@ describe('day keys', () => {
   it('writes one out in full', () => {
     expect(longDay('2027-05-01')).toBe('May 1, 2027');
     expect(longDay(null)).toBeNull();
+  });
+});
+
+describe('day headings for takes', () => {
+  const now = new Date(2026, 11, 17, 16, 0);
+  it("says Today, Yesterday, the date, and the year once it isn't this one", () => {
+    expect(dayHeading(new Date(2026, 11, 17, 9, 5).toISOString(), now)).toBe('Today');
+    expect(dayHeading(new Date(2026, 11, 16, 23, 59).toISOString(), now)).toBe('Yesterday');
+    expect(dayHeading(new Date(2026, 11, 12, 21, 10).toISOString(), now)).toBe('Dec 12');
+    expect(dayHeading(new Date(2025, 11, 12, 21, 10).toISOString(), now)).toBe('Dec 12, 2025');
+    expect(dayHeading('nonsense', now)).toBeNull();
+  });
+
+  it('gives the time alone', () => {
+    expect(timeOfDay(new Date(2026, 11, 17, 15, 46).toISOString())).toBe('3:46 PM');
+  });
+
+  it('puts a heading over the first row of each day', () => {
+    const rows = [new Date(2026, 11, 17, 15, 46), new Date(2026, 11, 17, 15, 41), new Date(2026, 11, 12, 21, 10), new Date(2026, 11, 12, 9, 0)].map((d) => d.toISOString());
+    expect(dayBreaks(rows, now)).toEqual(['Today', null, 'Dec 12', null]);
   });
 });

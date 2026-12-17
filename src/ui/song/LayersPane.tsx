@@ -52,7 +52,7 @@ import type { KeysPlayback } from '../../state/useRecordKeys';
 import { Disclosure, EmptyInspector, PanelDock } from './PanelDock';
 import { useDrumInspector, useReportDrumInspector } from './DrumInspector';
 import { MoreMenu } from '../MoreMenu';
-import { SnapButton } from './SnapButton';
+import { SnapButton, snapValueOf } from './SnapButton';
 import { snapGridFor, type SnapGrid } from '../../core/grid';
 import { NotesLaneHeader, NotesLaneRow, showsNotes } from './NotesLane';
 import { TabLaneHeader, TabLaneRow, showsTab } from './TabLane';
@@ -130,8 +130,10 @@ function pickTrack(selection: Selection, id: string): Selection {
 
 /** The track names' column on a phone at the default text size; it grows with the text (`useTextScale`), so a name fits as it does there. */
 const HEADER_W = 168;
-/** The same column in narrow mode (`Settings.trackWidth`): the color bar, a short name, mute, solo and record. */
-const NARROW_HEADER_W = 88;
+/** The same column in narrow mode (`Settings.trackWidth`): the color bar, a short name, mute, solo and record, which fit on a track in a group too. */
+const NARROW_HEADER_W = 104;
+/** Mute, solo and record in narrow mode: smaller than the full header's, a little apart. */
+const NARROW_TOGGLE = { width: 26, height: 24 };
 /** The New track row, shorter than a track's: it holds only a name and R. */
 const NEW_ROW_H = 48;
 /** The loop strip along the top of the ruler, where the loop range is drawn and dragged, and the ruler's numbers below it. */
@@ -797,6 +799,8 @@ export function LayersPane({
   );
   // A phone's toolbar is one row of round icons (`TracksChrome.oneRowToolbar`), the open clip's too: Share and zoom are in More.
   const words = !chrome.oneRowToolbar;
+  // Filled in by a phone's Snap button with what opens its menu, for More's Snap to.
+  const snapMenu = useRef<(() => void) | null>(null);
 
   return (
     <ScrollHoldContext.Provider value={holds}>
@@ -886,7 +890,7 @@ export function LayersPane({
             )}
             {chrome.oneRowToolbar ? null : <Button title="Add synth track" icon="pianokeys" small disabled={running} onPress={addKeys} />}
             {chrome.oneRowToolbar || !fromFiles.offered ? null : <Button title="Add from files" icon="square.and.arrow.down" small busy={fromFiles.busy} disabled={running} onPress={fromFiles.pick} />}
-            {song.bpm && !mixing ? <SnapButton settings={settings} words={words} onChange={(changes) => void updateSettings(changes)} /> : null}
+            {song.bpm && !mixing ? <SnapButton settings={settings} words={words} onChange={(changes) => void updateSettings(changes)} openMenu={snapMenu} /> : null}
             {chrome.oneRowToolbar || mixing ? null : (
               <Button
                 title="Bars"
@@ -938,6 +942,8 @@ export function LayersPane({
                 diameter={34}
                 items={[
                   ...(mixing ? [] : [{ title: 'Insert or delete bars', disabled: running || song.tracks.length === 0, onPress: toggleBars }]),
+                  // The Snap button's own menu, also on touch and hold, which isn't something a person finds by looking.
+                  ...(song.bpm && !mixing ? [{ title: `Snap to: ${snapValueOf(settings).title}`, onPress: () => setTimeout(() => snapMenu.current?.(), 0) }] : []),
                   { title: 'Share', disabled: song.tracks.length === 0, onPress: () => setSharing((s) => !s) },
                   ...(mixing
                     ? []
@@ -1177,7 +1183,7 @@ export function LayersPane({
                         bottom: 4,
                         left: recordFrom.current * pps,
                         width: Math.max(2, (transport.position - recordFrom.current) * pps),
-                        borderRadius: 6,
+                        borderRadius: radius.xs,
                         backgroundColor: c.record,
                         opacity: 0.35,
                       }}
@@ -1344,32 +1350,32 @@ function TrackHeader({
               </Text>
             </Pressable>
           </View>
-          <View style={{ flexDirection: 'row' }}>
+          <View style={{ flexDirection: 'row', gap: 2 }}>
             <LaneToggle
               letter="M"
               label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
               on={track.muted}
-              onColor={c.danger}
+              kind="mute"
               onPress={onMute}
-              width={25}
+              {...NARROW_TOGGLE}
             />
             <LaneToggle
               letter="S"
               label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
               on={track.solo}
-              onColor={c.accent}
+              kind="solo"
               onPress={onSolo}
-              width={25}
+              {...NARROW_TOGGLE}
             />
             {track.reference || track.drums || track.notes || track.isGroup ? null : (
               <LaneToggle
                 letter="R"
                 label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
                 on={armed}
-                onColor={c.record}
+                kind="record"
                 disabled={disabled}
                 onPress={onArm}
-                width={25}
+                {...NARROW_TOGGLE}
               />
             )}
           </View>
@@ -1406,9 +1412,9 @@ function TrackHeader({
             accessibilityRole="button"
             accessibilityLabel={`Effects on ${track.name}, show them`}
             hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
-            style={({ pressed }) => ({ borderWidth: 1, borderColor: c.inkFaint, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 2, opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ borderWidth: 1, borderColor: c.inkFaint, borderRadius: radius.xs, paddingHorizontal: 5, paddingVertical: 2, opacity: pressed ? 0.6 : 1 })}
           >
-            <Text style={{ color: c.inkSoft, fontSize: 10, fontWeight: weight.bold, letterSpacing: 0.4 }}>FX</Text>
+            <Text style={{ color: c.inkSoft, fontSize: size.micro, fontWeight: weight.bold, letterSpacing: 0.4 }}>FX</Text>
           </Pressable>
         ) : null}
         {lanes > 1 ? <LanesToggle count={lanes} open={lanesOpen} name={track.name} onPress={onLanes} /> : null}
@@ -1418,14 +1424,14 @@ function TrackHeader({
             letter="M"
             label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
             on={track.muted}
-            onColor={c.danger}
+            kind="mute"
             onPress={onMute}
           />
           <LaneToggle
             letter="S"
             label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
             on={track.solo}
-            onColor={c.accent}
+            kind="solo"
             onPress={onSolo}
           />
           {/* Nothing is recorded onto a reference: Share mix leaves it out, and a recording there would go with it. Nor onto
@@ -1435,7 +1441,7 @@ function TrackHeader({
               letter="R"
               label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
               on={armed}
-              onColor={c.record}
+              kind="record"
               disabled={disabled}
               onPress={onArm}
             />
@@ -1488,7 +1494,7 @@ function NewTrackHeader({ armed, disabled, narrow, onArm }: { armed: boolean; di
   return (
     <View style={{ height: NEW_ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row' }}>
       <View style={{ width: 4, backgroundColor: c.inkFaint, opacity: 0.5 }} />
-      <View style={{ flex: 1, margin: space.xs + 2, marginLeft: space.xs, borderRadius: radius.sm, backgroundColor: c.fill, paddingLeft: space.sm, paddingRight: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+      <View style={{ flex: 1, margin: space.xsm, marginLeft: space.xs, borderRadius: radius.sm, backgroundColor: c.fill, paddingLeft: space.sm, paddingRight: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
         <Icon name="plus" size={12} color={c.inkSoft} fallback="+" />
         {/* The narrow column has room for the plus and R only: the name is left to the R's own label. */}
         {narrow ? (
@@ -1502,7 +1508,7 @@ function NewTrackHeader({ armed, disabled, narrow, onArm }: { armed: boolean; di
           letter="R"
           label={armed ? 'Recording goes on a new track' : 'Record on a new track'}
           on={armed}
-          onColor={c.record}
+          kind="record"
           disabled={disabled}
           onPress={onArm}
         />
@@ -1517,7 +1523,7 @@ function NewTrackHint({ armed }: { armed: boolean }) {
   return (
     <View
       pointerEvents="none"
-      style={{ position: 'absolute', top: space.xs + 2, bottom: space.xs + 2, left: space.sm, right: space.sm, borderRadius: radius.sm, backgroundColor: c.fill, justifyContent: 'center', paddingHorizontal: space.md }}
+      style={{ position: 'absolute', top: space.xsm, bottom: space.xsm, left: space.sm, right: space.sm, borderRadius: radius.sm, backgroundColor: c.fill, justifyContent: 'center', paddingHorizontal: space.md }}
     >
       <Text numberOfLines={1} style={{ color: c.inkFaint, fontSize: size.tiny }}>
         {armed ? 'Recording goes on a new track' : 'Record on a new track'}
@@ -1676,7 +1682,7 @@ function Ruler({
               width: (range.end - range.start) * pps,
               top: 1,
               height: RANGE_STRIP_H - 2,
-              borderRadius: 3,
+              borderRadius: radius.xxs,
               backgroundColor: range.on ? c.accent : 'transparent',
               borderWidth: range.on ? 0 : 1,
               borderStyle: 'dashed',
@@ -1909,7 +1915,7 @@ function ClipBlock({
           }
           style={{
             flex: 1,
-            borderRadius: 6,
+            borderRadius: radius.xs,
             // The outline is drawn over the clip (below), not as a border, so selecting a clip
             // can't change the room its contents have. The padding is the selected outline's width.
             padding: 2,
@@ -1945,7 +1951,7 @@ function ClipBlock({
           ) : null}
           <View
             pointerEvents="none"
-            style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 6, borderWidth: selected ? 2 : 1, borderColor: selected ? c.ink : color }}
+            style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: radius.xs, borderWidth: selected ? 2 : 1, borderColor: selected ? c.ink : color }}
           />
         </Pressable>
       </CutSurface>
@@ -1980,7 +1986,7 @@ function FadeDot({ side, at, width, handlers }: { side: 'in' | 'out'; at: number
       accessible={false}
       style={{ position: 'absolute', top: -4, width: 44, height: 44, [side === 'in' ? 'left' : 'right']: x - 22, alignItems: 'center', justifyContent: 'center' }}
     >
-      <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: c.bg, borderWidth: 2, borderColor: c.ink }} />
+      <View style={{ width: 14, height: 14, borderRadius: radius.pill, backgroundColor: c.bg, borderWidth: 2, borderColor: c.ink }} />
     </View>
   );
 }
@@ -1994,7 +2000,7 @@ function EdgeHandle({ side, handlers }: { side: 'start' | 'end'; handlers: objec
       accessible={false}
       style={{ position: 'absolute', top: 0, bottom: 0, width: 36, [side === 'start' ? 'left' : 'right']: -12, alignItems: 'center', justifyContent: 'center' }}
     >
-      <View style={{ width: 5, height: 22, borderRadius: 3, backgroundColor: c.ink }} />
+      <View style={{ width: 5, height: 22, borderRadius: radius.xxs, backgroundColor: c.ink }} />
     </View>
   );
 }

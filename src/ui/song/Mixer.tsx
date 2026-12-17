@@ -158,7 +158,7 @@ export function Mixer({
   ));
   return (
     <View style={{ gap: space.sm }}>
-      <View style={{ flexDirection: 'row', gap: space.xs + 2, paddingHorizontal: space.lg }}>{wholeButtons}</View>
+      <View style={{ flexDirection: 'row', gap: space.xsm, paddingHorizontal: space.lg }}>{wholeButtons}</View>
       {hint.show ? <SendDragHint onDismiss={hint.dismiss} /> : null}
       <ScrollHoldContext.Provider value={holds}>
         <View ref={sendDrag.frameRef} collapsable={false}>
@@ -216,7 +216,7 @@ function Column({
         {name}
       </Text>
       {detail ? (
-        <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: 10, lineHeight: 12 }}>
+        <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 12 }}>
           {detail}
         </Text>
       ) : null}
@@ -227,7 +227,7 @@ function Column({
       style={{
         width,
         paddingTop: space.sm,
-        paddingBottom: space.sm + 2,
+        paddingBottom: space.smd,
         paddingHorizontal: 6,
         gap: space.sm,
         borderRightWidth: last ? 0 : 1,
@@ -235,7 +235,7 @@ function Column({
         backgroundColor: selected ? c.fill : undefined,
       }}
     >
-      <View style={{ height: 4, borderRadius: 2, backgroundColor: color }} />
+      <View style={{ height: 4, borderRadius: radius.pill, backgroundColor: color }} />
       {lift ? (
         <LiftName drag={lift.drag} id={lift.id} label={label} selected={selected} dimmed={dimmed} lifted={lift.lifted} height={NAME_H} actions={lift.actions} onTap={onName}>
           {nameText}
@@ -269,14 +269,14 @@ function EffectChip({ name, open, label, onPress }: { name: string; open: boolea
         borderWidth: 1,
         borderColor: open ? c.accent : c.border,
         backgroundColor: open ? c.accentSoft : c.bg,
-        borderRadius: 6,
+        borderRadius: radius.xs,
         height: CHIP_H,
         justifyContent: 'center',
         paddingHorizontal: 4,
         opacity: pressed ? 0.6 : 1,
       })}
     >
-      <Text numberOfLines={1} style={{ color: c.ink, fontSize: 11, lineHeight: 13 }}>
+      <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.micro, lineHeight: 13 }}>
         {name}
       </Text>
     </Pressable>
@@ -356,15 +356,15 @@ function TrackColumn({
             accessibilityRole="button"
             accessibilityLabel={`Add an effect to ${track.name}`}
             onPress={() => onOpen({ kind: 'trackEffects', id: track.id })}
-            style={({ pressed }) => ({ borderWidth: 1, borderStyle: 'dashed', borderColor: c.inkFaint, borderRadius: 6, padding: 4, opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ borderWidth: 1, borderStyle: 'dashed', borderColor: c.inkFaint, borderRadius: radius.xs, padding: 4, opacity: pressed ? 0.6 : 1 })}
           >
-            <Text style={{ color: c.inkSoft, fontSize: 11, lineHeight: 13 }}>Add an effect</Text>
+            <Text style={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 13 }}>Add an effect</Text>
           </Pressable>
         ) : null}
       </View>
       <View style={{ height: MIDDLE_H, gap: 6, justifyContent: 'flex-end' }}>
         {track.reference ? (
-          <Text style={{ color: c.inkFaint, fontSize: 10, lineHeight: 12, marginBottom: 'auto' }}>A reference: not in the mix</Text>
+          <Text style={{ color: c.inkFaint, fontSize: size.micro, lineHeight: 12, marginBottom: 'auto' }}>A reference: not in the mix</Text>
         ) : (
           <View style={{ gap: 6, marginBottom: 'auto' }}>
             <SendBar name="Reverb" amount={reverb} color={color} heard={busesOn.reverb} follows={lineIsOn(track, 'send')} onSet={(v) => edit({ songReverbSend: v })} />
@@ -380,7 +380,7 @@ function TrackColumn({
           hint="Minus is left, plus is right. 0 is the center."
           disabled={lineIsOn(track, 'pan')}
           onCommit={(p) => edit({ pan: panFromTypedPercent(p) })}
-          textStyle={{ color: c.inkSoft, fontSize: 10, lineHeight: 12, textAlign: 'center' }}
+          textStyle={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 12, textAlign: 'center' }}
         />
       </View>
       <View style={{ alignItems: 'center' }}>
@@ -394,14 +394,14 @@ function TrackColumn({
         hint="Silent to +12 dB."
         disabled={lineIsOn(track, 'volume')}
         onCommit={(db) => edit({ volume: volumeFromTypedDb(db) })}
-        textStyle={{ color: c.inkSoft, fontSize: 11, lineHeight: 13, textAlign: 'center', ...tabular }}
+        textStyle={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 13, textAlign: 'center', ...tabular }}
       />
       <View style={{ height: BUTTONS_H, flexDirection: 'row', justifyContent: 'center', gap: 4 }}>
         <LaneToggle
           letter="M"
           label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
           on={!!track.muted}
-          onColor={c.danger}
+          kind="mute"
           onPress={() => edit({ muted: !track.muted })}
           width={Math.floor((width - 16) / 2)}
         />
@@ -409,7 +409,7 @@ function TrackColumn({
           letter="S"
           label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
           on={!!track.solo}
-          onColor={c.accent}
+          kind="solo"
           onPress={() => edit({ solo: !track.solo })}
           width={Math.floor((width - 16) / 2)}
         />
@@ -461,7 +461,7 @@ function ReturnColumn({ strip, song, change, selected, onOpen, width, fxH, fader
         initial={typedReturnDb.initial(returnFaderOf(level))}
         hint={typedReturnDb.hint}
         onCommit={(db) => setLevel(typedReturnDb.toValue(db))}
-        textStyle={{ color: c.inkSoft, fontSize: 11, lineHeight: 13, textAlign: 'center', ...tabular }}
+        textStyle={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 13, textAlign: 'center', ...tabular }}
       />
       <View style={{ height: BUTTONS_H }} />
       <DropOutline dragging={sendDrag.lifted !== null} over={sendDrag.over === strip.kind} />
@@ -479,7 +479,7 @@ function WholeMixColumn({ strip, selected, onOpen, width, fxH, faderH, mono, onM
         {strip.effects.map((e) => (
           <EffectChip key={e} name={e} open={false} label={`${e} on the whole mix`} onPress={onOpen} />
         ))}
-        {strip.effects.length === 0 ? <Text style={{ color: c.inkFaint, fontSize: 11, lineHeight: 13 }}>Nothing on</Text> : null}
+        {strip.effects.length === 0 ? <Text style={{ color: c.inkFaint, fontSize: size.micro, lineHeight: 13 }}>Nothing on</Text> : null}
       </View>
       <View style={{ height: MIDDLE_H }} />
       <View style={{ alignItems: 'center' }}>
@@ -487,15 +487,15 @@ function WholeMixColumn({ strip, selected, onOpen, width, fxH, faderH, mono, onM
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${(mix ? meterFill(mix.meter.level) : 0) * 100}%`, backgroundColor: mix?.wentOver ? c.danger : c.accent, opacity: 0.7 }} />
         </View>
       </View>
-      <Text style={{ color: c.inkSoft, fontSize: 11, lineHeight: 13, textAlign: 'center' }}>Mix</Text>
+      <Text style={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 13, textAlign: 'center' }}>Mix</Text>
       <Pressable
         accessibilityRole="switch"
         accessibilityLabel="Hear in mono"
         accessibilityState={{ checked: mono }}
         onPress={() => onMono(!mono)}
-        style={({ pressed }) => ({ height: BUTTONS_H, borderRadius: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: mono ? c.accentSoft : c.fill, opacity: pressed ? 0.6 : 1 })}
+        style={({ pressed }) => ({ height: BUTTONS_H, borderRadius: radius.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: mono ? c.accentSoft : c.fill, opacity: pressed ? 0.6 : 1 })}
       >
-        <Text numberOfLines={1} style={{ color: mono ? c.accent : c.ink, fontSize: 11, fontWeight: mono ? weight.semibold : weight.regular }}>
+        <Text numberOfLines={1} style={{ color: mono ? c.accent : c.ink, fontSize: size.micro, fontWeight: mono ? weight.semibold : weight.regular }}>
           Hear in mono
         </Text>
       </Pressable>

@@ -11,7 +11,7 @@ import type { Storage } from '../../state/storage';
 import { useSavedSounds } from '../../state/useSavedSounds';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Chips, Field } from '../kit';
-import { space, useColors } from '../theme';
+import { radius, space, useColors } from '../theme';
 import { HelpLabel, SubLabel } from './EffectParts';
 
 const AS_RECORDED = 'none';
@@ -131,7 +131,7 @@ export function SoundRow({ song, track, storage, change }: { song: Song; track: 
           )}
         </View>
       ) : (
-        <View style={{ gap: space.sm, padding: space.md, borderRadius: 12, backgroundColor: c.bg }}>
+        <View style={{ gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: c.bg }}>
           <Field
             label="Name"
             value={name}

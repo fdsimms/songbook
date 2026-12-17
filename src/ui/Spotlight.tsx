@@ -19,11 +19,12 @@ import { useAppCommands } from '../state/appCommands';
 import { useLiveCommands, type SongValues } from '../state/commands';
 import { liveShortcutTitle, useKeyCommands } from '../state/keyCommands';
 import { useRememberSearch, useSpotlightSources } from '../state/spotlight';
-import { Button, Empty, Icon, Label, SearchField, Segmented, Switch, tap } from './kit';
+import { Button, Empty, Icon, Label, SearchField, Segmented, Switch } from './kit';
 import { MatchText } from './MatchText';
 import { initialOf, SongTile } from './SongTile';
-import { size, space, useColors, useContentMax, useRoomy } from './theme';
+import { radius, size, space, useColors, useContentMax, useRoomy } from './theme';
 import { SheetModal } from './SheetModal';
+import { openRoute } from '../state/openRoute';
 
 /**
  * Spotlight (src/core/spotlight.ts): the song list's search field finds commands, settings, screens,
@@ -81,9 +82,9 @@ export function SpotlightHost() {
 function ResultRow({ icon, fallback, tile, title, subtitle, bold, onPress, inPlace, selected, children }: { icon?: SFSymbol; fallback?: string; tile?: React.ReactNode; title: string; subtitle?: string; /** The search, whose words are bold in the subtitle. */ bold?: string; onPress?: () => void; /** Tapping changes something here rather than going somewhere: no chevron. */ inPlace?: boolean; selected?: boolean; children?: React.ReactNode }) {
   const c = useColors();
   const body = (pressed: boolean) => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, paddingHorizontal: space.sm, minHeight: 52, borderRadius: 8, backgroundColor: pressed || selected ? c.fill : undefined }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, paddingHorizontal: space.sm, minHeight: 52, borderRadius: radius.sm, backgroundColor: pressed || selected ? c.fill : undefined }}>
       {tile ?? (
-        <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 32, height: 32, borderRadius: radius.sm, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={icon ?? 'magnifyingglass'} color={c.inkSoft} size={16} fallback={fallback} />
         </View>
       )}
@@ -106,7 +107,6 @@ function ResultRow({ icon, fallback, tile, title, subtitle, bold, onPress, inPla
     <Pressable
       accessibilityRole="button"
       onPress={() => {
-        tap();
         onPress();
       }}
     >
@@ -279,7 +279,7 @@ function KeyBadge({ command }: { command: CommandSpec }) {
   const roomy = useRoomy();
   if (!roomy || !command.key || liveShortcutTitle(command.key) !== command.key.title) return null;
   return (
-    <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
+    <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: radius.xs, paddingHorizontal: 6, paddingVertical: 2 }}>
       <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{shortcutLabel(command.key)}</Text>
     </View>
   );
@@ -427,7 +427,7 @@ function keyboardTargets(
 function OfferTile({ icon, fallback, done }: { icon: SFSymbol; fallback: string; done?: boolean }) {
   const c = useColors();
   return (
-    <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: 32, height: 32, borderRadius: radius.sm, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
       <Icon name={icon} color={done ? c.accent : c.inkSoft} size={16} fallback={fallback} />
     </View>
   );
@@ -480,7 +480,7 @@ function SpotlightSheet({ visible, onClose }: { visible: boolean; onClose: () =>
   const selectedKey = (roomy || arrowed) && query.trim() ? (targets[Math.min(selected, targets.length - 1)]?.key ?? null) : null;
 
   const perform = (a: Act) => {
-    if ('href' in a) router.push(a.href);
+    if ('href' in a) openRoute(router, a.href);
     else if ('run' in a) a.run();
   };
   const go = (a: Act) => {
@@ -571,7 +571,7 @@ function SpotlightSheet({ visible, onClose }: { visible: boolean; onClose: () =>
         <ScrollView
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          contentContainerStyle={{ paddingHorizontal: space.sm + 2, paddingTop: space.sm, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
+          contentContainerStyle={{ paddingHorizontal: space.smd, paddingTop: space.sm, paddingBottom: space.xxl + insets.bottom, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
         >
           {!typed ? (
             <>

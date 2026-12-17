@@ -4,7 +4,7 @@ import { copyTitle, copyableEffects, effectsCopied } from '../../core/copyEffect
 import type { EffectStep } from '../../core/effectOrder';
 import { EFFECT_NAME, effectSummary, type SummaryTimes } from '../../core/trackPanel';
 import type { Track, TrackEffects } from '../../core/types';
-import { Body, Button, Chips, Icon, tap } from '../kit';
+import { Body, Button, Chips, Icon, tap, pressedRow } from '../kit';
 import { radius, size, space, useColors } from '../theme';
 import { SubLabel } from './EffectParts';
 
@@ -50,7 +50,7 @@ export function CopyEffects({ track, sources, times, onCopy, onCancel }: { track
               accessibilityState={{ checked: on }}
               accessibilityLabel={EFFECT_NAME[k]}
               onPress={() => toggle(k)}
-              style={({ pressed }) => ({ minHeight: 56, paddingHorizontal: space.md + 2, paddingVertical: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.md, borderBottomWidth: i < all.length - 1 ? 1 : 0, borderBottomColor: c.border, opacity: pressed ? 0.6 : 1 })}
+              style={({ pressed }) => ({ minHeight: 56, paddingHorizontal: space.md, paddingVertical: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.md, borderBottomWidth: i < all.length - 1 ? 1 : 0, borderBottomColor: c.border, backgroundColor: pressedRow(c, pressed) })}
             >
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={{ color: c.ink, fontSize: size.body }}>{EFFECT_NAME[k]}</Text>
