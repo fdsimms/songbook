@@ -14,7 +14,6 @@ import { useFirstRunWalkthrough } from '../../state/useWalkthrough';
 import { stopCarried } from '../../state/carried';
 import { createSong } from '../../state/startSong';
 import { recordIdeaHref } from '../../state/appCommands';
-import { usePullToSearch } from './PullToSearch';
 import { useFilePlayer, type FileToPlay } from '../../state/useFilePlayer';
 import type { Storage } from '../../state/storage';
 import { Body, Button, Empty, Icon, Label, Pills, SearchField, tap } from '../kit';
@@ -30,7 +29,7 @@ import { LATEST_RADIUS, LatestSongCard } from '../LatestSongCard';
 import { ActivityToast } from '../ActivityBar';
 import { SIDEBAR_W } from '../Sidebar';
 import { NowPlayingBar } from '../NowPlayingBar';
-import { runningJobs, unreadCount } from '../../core/jobs';
+import { toastJobs, unreadCount } from '../../core/jobs';
 import { useJobs } from '../../state/jobs';
 import { songSource, useNowPlaying } from '../../state/nowPlaying';
 import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
@@ -117,7 +116,7 @@ export function Songs() {
   const now = useNowPlaying();
   const carried = !!now?.carried;
   const jobs = useJobs();
-  const working = runningJobs(jobs).length > 0;
+  const working = toastJobs(jobs).length > 0;
   const [barHeight, setBarHeight] = useState(0);
   // An iPad or a Mac window: the sections are in the sidebar, the two ways to start are in a toolbar at the top,
   // and the songs are a table with a column for each fact, under the newest song's card.
@@ -154,8 +153,6 @@ export function Songs() {
   const { selecting, stop: stopSelecting } = selection;
   const picked = shown.filter((s) => selection.ids.has(s.song.id)).map((s) => s.song);
   const scrolled = useRef(0);
-  // Pulling the list down past its top puts the cursor in the search (src/core/pullDown.ts).
-  const pull = usePullToSearch({ enabled: !selecting, onSearch: () => searchField.current?.focus() });
   // For the table's Edited column; read each render, so it moves on with the day when the list is shown again.
   const today = new Date();
   useEffect(() => {
@@ -324,7 +321,6 @@ export function Songs() {
       <PaintList enabled={selecting} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting} offset={() => scrolled.current} style={{ flex: 1 }}>
         {(rowLayout) => (
           <RowLayout.Provider value={rowLayout}>
-            {pull.overlay}
             <FlatList
               key={roomy ? 'table' : 'list'}
               data={rest}
@@ -334,10 +330,7 @@ export function Songs() {
               scrollEventThrottle={16}
               onScroll={(e) => {
                 scrolled.current = e.nativeEvent.contentOffset.y;
-                pull.onScroll(e);
               }}
-              onScrollBeginDrag={pull.onScrollBeginDrag}
-              onScrollEndDrag={pull.onScrollEndDrag}
               CellRendererComponent={SongCell}
               // Roomy, the two ways to start are in the toolbar, so only the bars playing and working sit below the list.
               contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: (roomy ? space.xl : 120) + (carried ? 72 : 0) + insets.bottom, gap: roomy ? 0 : space.sm, maxWidth: listWidth, width: '100%', alignSelf: 'center' }}

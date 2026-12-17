@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Modal, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Modal, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { barIndexAt, barOneOf, barStart } from '../../core/grid';
 import { isRoomy } from '../../core/layout';
@@ -41,12 +41,14 @@ import { TypedValue } from '../TypedValue';
 import { HeaderButton } from '../ScreenHeader';
 import { size, space, useColors, useWideScale, weight } from '../theme';
 import { NotePianoRoll } from './NotePianoRoll';
+import { HeldScrollView, ScrollHoldContext, useHoldFlag, type ScrollHolds } from './ScrollHold';
 import { NoteStepGrid } from './NoteStepGrid';
 import { PlayKeys } from './PlayKeys';
 import type { PluginPlayback } from './Plugins';
 import type { KeysPlayback } from '../../state/useRecordKeys';
 import { useSongUndo } from './SongUndo';
-import { OpenSongDetails, SongDetailsContext, SongDetailsSheet, type DetailsAt } from './SongDetails';
+import { SetTempo } from './SetTempo';
+import { SongDetailsContext, SongDetailsSheet, type DetailsAt } from './SongDetails';
 import type { Transport } from '../../state/useTransport';
 
 /**
@@ -113,6 +115,9 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   // A song with no tempo still gets a grid, at a default one (notes are stored in seconds, so the song is untouched).
   const defaulted = !song.bpm;
   const [details, setDetails] = useState<{ open: boolean; at: DetailsAt | null }>({ open: false, at: null });
+  // A note dragged in the roll or the grid holds the page still (ScrollHold.tsx): iOS gives the touch to the scroll view once the finger moves up or down.
+  const pageHeld = useHoldFlag();
+  const pageHolds = useMemo<ScrollHolds>(() => ({ down: pageHeld.set, across: () => undefined }), [pageHeld]);
   const gridSong = entrySong(song);
   const voice = voiceOf(track);
   const roomy = isRoomy(win.width, win.height);
@@ -206,12 +211,13 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
           <PlayKeys song={song} storage={storage} track={track} change={change} hint playback={keysPlayback} />
         </View>
       ) : (
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xl, width: '100%', maxWidth: view === 'grid' ? MAX_GRID_WIDTH : undefined, alignSelf: 'center' }}>
+      <ScrollHoldContext.Provider value={pageHolds}>
+      <HeldScrollView flag={pageHeld} style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xl, width: '100%', maxWidth: view === 'grid' ? MAX_GRID_WIDTH : undefined, alignSelf: 'center' }}>
         {switcher}
         {defaulted ? (
           <>
-            <Body soft>This song has no tempo yet, so notes are entered at {DEFAULT_ENTRY_BPM} BPM. Set the song's tempo in Song details.</Body>
-            <OpenSongDetails />
+            <Body soft>This song has no tempo yet, so notes are entered at {DEFAULT_ENTRY_BPM} BPM. Set the song's tempo to enter them at it.</Body>
+            <SetTempo song={song} change={change} />
           </>
         ) : null}
           <>
@@ -290,7 +296,8 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
               </Body>
             )}
           </>
-      </ScrollView>
+      </HeldScrollView>
+      </ScrollHoldContext.Provider>
       )}
 
       <View style={{ paddingTop: space.md, paddingBottom: insets.bottom + space.md, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border, alignItems: 'center' }}>

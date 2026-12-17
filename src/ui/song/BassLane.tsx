@@ -20,10 +20,10 @@ export interface GridLayout {
 /**
  * The 808 as a small piano roll under the Drums grid: a row for each note from `HIGHEST_BASS` down to
  * `LOWEST_BASS` half steps from the song's key, a column for each step. Tapping a cell puts the 808 there at
- * that pitch (one note a step); tapping a note again makes it slide into the next note (marked ~), and once
+ * that pitch (one note a step) and plays that note while the song is stopped; tapping a note again makes it slide into the next note (marked ~), and once
  * more takes it off. The sound is made by `renderBass` (src/core/drums.ts).
  */
-export function BassLane({ row, songKey, layout, color, marker, disabled, onSet }: { row: number[]; songKey: string; layout: GridLayout; color: string; marker: number | null; disabled: boolean; onSet: (step: number, note: { note: number; slide: boolean } | null) => void }) {
+export function BassLane({ row, songKey, layout, color, marker, disabled, onSet, onHear }: { row: number[]; songKey: string; layout: GridLayout; color: string; marker: number | null; disabled: boolean; onSet: (step: number, note: { note: number; slide: boolean } | null) => void; onHear: (note: number) => void }) {
   const c = useColors();
   const rows: number[] = [];
   for (let n = HIGHEST_BASS; n >= LOWEST_BASS; n--) rows.push(n);
@@ -46,6 +46,7 @@ export function BassLane({ row, songKey, layout, color, marker, disabled, onSet 
                 disabled={disabled}
                 onPress={() => {
                   tap();
+                  onHear(n);
                   if (on) onSet(s, here!.slide ? null : { note: n, slide: true });
                   else onSet(s, { note: n, slide: false });
                 }}

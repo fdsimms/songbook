@@ -231,17 +231,6 @@ export function SongSummary({ song }: { song: Song }) {
   );
 }
 
-/** The button under a message that a part of the song needs its tempo: opens Song details at the tempo. */
-export function OpenSongDetails({ at = 'tempo' }: { at?: DetailsAt }) {
-  const open = useContext(SongDetailsContext);
-  if (!open) return null;
-  return (
-    <View style={{ flexDirection: 'row' }}>
-      <Button title="Open Song details" onPress={() => open(at)} />
-    </View>
-  );
-}
-
 /**
  * The song's color, as a row of swatches: it colors the song's band, its tile in the lists and the
  * performance view. A song starts with one picked from its id (src/core/songColor.ts).
