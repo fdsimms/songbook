@@ -30,7 +30,7 @@ import { LATEST_RADIUS, LatestSongCard } from '../LatestSongCard';
 import { ActivityToast } from '../ActivityBar';
 import { SIDEBAR_W } from '../Sidebar';
 import { NowPlayingBar } from '../NowPlayingBar';
-import { runningJobs, unreadCount } from '../../core/jobs';
+import { toastJobs, unreadCount } from '../../core/jobs';
 import { useJobs } from '../../state/jobs';
 import { songSource, useNowPlaying } from '../../state/nowPlaying';
 import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
@@ -117,7 +117,7 @@ export function Songs() {
   const now = useNowPlaying();
   const carried = !!now?.carried;
   const jobs = useJobs();
-  const working = runningJobs(jobs).length > 0;
+  const working = toastJobs(jobs).length > 0;
   const [barHeight, setBarHeight] = useState(0);
   // An iPad or a Mac window: the sections are in the sidebar, the two ways to start are in a toolbar at the top,
   // and the songs are a table with a column for each fact, under the newest song's card.

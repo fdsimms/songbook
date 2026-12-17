@@ -159,6 +159,11 @@ export function isAutomatic(kind: JobKind): boolean {
   return kind === 'cleanTrack' || kind === 'tuneTrack' || kind === 'drums' || kind === 'notes';
 }
 
+/** What the toast over the screens shows: running work the person started. A pass the app starts itself (`isAutomatic`) shows on its own track instead. */
+export function toastJobs(jobs: readonly Job[]): Job[] {
+  return jobs.filter((j) => j.state === 'running' && !isAutomatic(j.kind));
+}
+
 /** The job running on a take, if there is one: what its row and its buttons go by. */
 export function runningOnTake(jobs: readonly Job[], songId: string, takeId: string, kinds?: readonly JobKind[]): Job | null {
   return jobs.find((j) => j.state === 'running' && j.songId === songId && j.takeId === takeId && (!kinds || kinds.includes(j.kind))) ?? null;
