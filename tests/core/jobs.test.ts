@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KEEP_FINISHED, agoText, isAutomatic, parseJobs, restoreJobs, serializeJobs, clearFinished, dropJob, endJob, jobTitle, markAllRead, markRead, progressJob, runningJobs, runningOnTake, startJob, unreadCount, type Job } from '../../src/core/jobs';
+import { KEEP_FINISHED, agoText, isAutomatic, parseJobs, restoreJobs, serializeJobs, clearFinished, dropJob, endJob, jobTitle, markAllRead, markRead, progressJob, runningJobs, runningOnTake, startJob, toastJobs, unreadCount, type Job } from '../../src/core/jobs';
 
 const spec = (id: string, kind: Job['kind'] = 'clean', takeId: string | null = 't1') => ({ id, kind, songId: 's1', songTitle: 'Song', takeId, target: 'Take', tab: 'takes' as const, stoppable: true, startedAt: 1000 });
 
@@ -79,6 +79,14 @@ describe('jobs', () => {
   it('treats only the passes the app starts itself as automatic', () => {
     expect(['cleanTrack', 'tuneTrack', 'drums'].every((k) => isAutomatic(k as Job['kind']))).toBe(true);
     expect(['clean', 'merge', 'mixCheck', 'shareMix'].some((k) => isAutomatic(k as Job['kind']))).toBe(false);
+  });
+
+  it('keeps the passes the app starts itself out of the toast, but not out of the running list', () => {
+    const base = { songId: 's', songTitle: 'Song', takeId: null, target: 'Drums', tab: 'layers' as const, stoppable: false, startedAt: 1 };
+    let jobs = startJob([], { ...base, id: 'a', kind: 'drums' });
+    jobs = startJob(jobs, { ...base, id: 'b', kind: 'merge' });
+    expect(runningJobs(jobs).map((j) => j.id)).toEqual(['b', 'a']);
+    expect(toastJobs(jobs).map((j) => j.id)).toEqual(['b']);
   });
 
   it('says how long ago in plain words', () => {
