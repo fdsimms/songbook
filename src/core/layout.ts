@@ -91,7 +91,7 @@ export type TracksChrome = {
   foldedBand: boolean;
   /** The track controls start narrow: the name, mute, solo and record, with volume and pan in the track's panel. */
   narrowByDefault: boolean;
-  /** The toolbar is one row: Add track, Snap and Share, with the rest under More. */
+  /** The toolbar is one row: Add audio track, Snap and Share, with the rest under More. */
   oneRowToolbar: boolean;
 };
 

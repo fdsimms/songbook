@@ -113,7 +113,7 @@ synth.
   take and tap Make notes from this take: it listens for the notes (one at a time, or chords) and makes a
   Keys track from them, lined up with where the take plays. The track is made into sound on the phone
   whenever its notes or its sound change, so it mixes, shares and merges like any recording, up to 10 minutes.
-  Nothing is recorded onto it. Add keys (under + on a phone, with Add track and Add drums) makes an empty Keys track and opens where notes
+  Nothing is recorded onto it. Add synth track (under + on a phone, with Add audio track and Add drums) makes an empty Keys track and opens where notes
   are entered by hand, and Edit notes on the track opens it again. A phone opens a step grid: a row for each
   note of the song's key and a square for each sixteenth note, tapped on and off, with Lower and Higher for the
   octave and Longer notes for how long a new note is. A roomy window opens a piano roll: tap to add a note, drag
