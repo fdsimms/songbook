@@ -284,7 +284,7 @@ export function trimStart(clip: Clip, by: number): Clip {
 }
 
 /** Moves the clip's back edge by `by` seconds (negative shortens it), within the take's length. */
-export function trimEnd(clip: Clip, take: Take, by: number): Clip {
+export function trimEnd(clip: Clip, take: Pick<Take, 'duration'>, by: number): Clip {
   const most = take.duration - clip.offset;
   const length = Math.min(most, Math.max(MIN_CLIP, clip.length + by));
   return withFadesFitted({ ...clip, length });

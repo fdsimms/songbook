@@ -62,6 +62,8 @@ export interface Take {
   /** Made by the app, not recorded: by a Drums track from its beats (src/core/drums.ts) or a note track from its notes (src/core/noteSound.ts), and made again when they change: not listed in Takes. Absent is a recording.
    * Older song files wrote this as `drums: true`; `parseTake` still reads it and `serializeSong` still writes it beside `made`, so a device on an older version keeps hiding these takes. */
   made?: true;
+  /** For a made take: how much of its sound the track's clips can play, the song's bars and their ring-out (a Drums track's file goes on past it into its run-on). Absent is a take made before this was written down (`playedOf`, src/core/madeClips.ts). */
+  played?: number;
   /**
    * How far the take plays turned up, in dB, with its file left exactly as recorded: a recording from the
    * phone's own microphone is turned up when it's made (src/core/boost.ts `recordingBoostDb`), and every
@@ -134,7 +136,7 @@ export interface Track {
    * listed here, since they're found from the takes. Absent is none.
    */
   lanes?: Clip[];
-  /** A Drums track's beats (src/core/drums.ts): its one clip is made from them, and nothing is recorded onto it. Absent is a track of recordings. */
+  /** A Drums track's beats (src/core/drums.ts): its clips are windows onto the sound made from them (src/core/madeClips.ts), and nothing is recorded onto it. Absent is a track of recordings. */
   drums?: Drums;
   /** A note track's notes (src/core/noteTrack.ts), played by an instrument and made into a clip, as a Drums track's beats are. Absent is a track of recordings. */
   notes?: NoteTrack;

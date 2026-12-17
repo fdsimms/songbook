@@ -1067,7 +1067,7 @@ export function useTransport(args: {
   // goes on from where it is, or from the top of the loop it is going round. Hear raw is one of these when a
   // track plays a tuned or cleaned copy, which it turns off (`heardRaw`).
   const madeNow = song
-    ? song.tracks.map((t) => (t.drums || t.notes ? (t.clips[0]?.takeId ?? '-') : t.tune?.on ? Object.values(t.tuned ?? {}).map((m) => m.file).join('+') : '')).join(',') +
+    ? song.tracks.map((t) => (t.drums || t.notes ? (t.clips.map((c) => c.takeId).join('+') || '-') : t.tune?.on ? Object.values(t.tuned ?? {}).map((m) => m.file).join('+') : '')).join(',') +
       (raw && song.tracks.some((t) => t.tune?.on || cleanActive(t)) ? '|raw' : '')
     : '';
   const madeWas = useRef(madeNow);

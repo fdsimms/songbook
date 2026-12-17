@@ -43,6 +43,7 @@ export function ClipStrip({
   onSettings,
   onCopy,
   onPickSeveral,
+  made,
   onDone,
   iconsOnly,
   children,
@@ -66,6 +67,8 @@ export function ClipStrip({
   onCopy?: () => void;
   /** Starts picking several clips, with this one picked; none for a clip that can't be (a Drums or note track's). */
   onPickSeveral?: () => void;
+  /** For a Drums or note track's clip, which is a window onto what its beats or notes make: `edit` names the button that opens them (Edit beats), and `onlyClip` is that the track has no other clip, which it keeps (Delete is off). It can't be duplicated or copied. */
+  made?: { edit: string; onEdit: () => void; onlyClip: boolean };
   /** Puts the clip away (nothing open), which brings the toolbar's usual buttons back. */
   onDone: () => void;
   /** Round icons without their words, pushing `children` to the row's end: a phone's one-row toolbar (`TracksChrome.oneRowToolbar`). */
@@ -78,7 +81,8 @@ export function ClipStrip({
   return (
     <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
       <Button title={words ? 'Split' : undefined} icon="scissors" small accessibilityLabel="Split the clip at the playhead" disabled={disabled || !canSplit} onPress={() => splitClipAt(change, clip, position)} />
-      <Button title={words ? 'Duplicate' : undefined} icon="plus.square.on.square" small accessibilityLabel="Duplicate the clip" disabled={disabled} onPress={() => onOpen(duplicateOpenClip(change, clip))} />
+      {made ? null : <Button title={words ? 'Duplicate' : undefined} icon="plus.square.on.square" small accessibilityLabel="Duplicate the clip" disabled={disabled} onPress={() => onOpen(duplicateOpenClip(change, clip))} />}
+      {made ? <Button title={words ? made.edit : undefined} icon="square.and.pencil" small accessibilityLabel={`${made.edit} for this track`} onPress={made.onEdit} /> : null}
       {onCopy ? <Button title={words ? 'Copy' : undefined} icon="doc.on.doc" small accessibilityLabel="Copy the clip" onPress={onCopy} /> : null}
       <Button
         title={words ? (looping ? 'Stop loop' : 'Loop') : undefined}
@@ -95,7 +99,7 @@ export function ClipStrip({
         kind="danger"
         small
         accessibilityLabel="Delete the clip"
-        disabled={disabled}
+        disabled={disabled || !!made?.onlyClip}
         onPress={() => {
           deleteClip(change, clip);
           onOpen(null);

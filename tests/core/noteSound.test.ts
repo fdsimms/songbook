@@ -109,13 +109,14 @@ describe('placing the sound, and noticing it is stale', () => {
     expect(notesPlaced(voiced, voiced.tracks[0], notePlan(voiced.tracks[0])!)).toBe(false);
   });
 
-  it('is stale when the clip was moved or trimmed', () => {
+  it('is stale when a clip no longer plays the sound where it is in the song, and not when one is only trimmed', () => {
     const { song, track } = withNotes([note('a', 60, 0)]);
     const plan = notePlan(track)!;
     const placed = placeNotes(song, track.id, plan, 'drums/a.m4a', T1);
     const clip = placed.tracks[0].clips[0];
     expect(notesPlaced(placed, { ...placed.tracks[0], clips: [{ ...clip, start: 1 }] }, plan)).toBe(false);
-    expect(notesPlaced(placed, { ...placed.tracks[0], clips: [{ ...clip, length: 1 }] }, plan)).toBe(false);
+    expect(notesPlaced(placed, { ...placed.tracks[0], clips: [{ ...clip, length: 1 }] }, plan)).toBe(true);
+    expect(notesPlaced(placed, { ...placed.tracks[0], clips: [] }, plan)).toBe(false);
   });
 
   it('keeps an existing take of the same sound, with the file found here', () => {
