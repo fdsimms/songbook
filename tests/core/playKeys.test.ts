@@ -13,6 +13,9 @@ import {
   octaveLabel,
   shiftOctave,
   whiteKeysFor,
+  LOUDEST_TOUCH,
+  SOFTEST_TOUCH,
+  touchVelocity,
 } from '../../src/core/playKeys';
 
 /** A white key's width when exactly eight fit. */
@@ -127,5 +130,22 @@ describe('moveFingers', () => {
       { id: '3', pitch: 67 },
     ]);
     expect(c).toMatchObject({ on: [], off: [] });
+  });
+});
+
+describe('touchVelocity', () => {
+  it('plays softer near the top of a key and louder near its bottom edge', () => {
+    expect(touchVelocity(0, 200, false)).toBe(SOFTEST_TOUCH);
+    expect(touchVelocity(200, 200, false)).toBe(LOUDEST_TOUCH);
+    expect(touchVelocity(100, 200, false)).toBeGreaterThan(SOFTEST_TOUCH);
+    expect(touchVelocity(100, 200, false)).toBeLessThan(LOUDEST_TOUCH);
+  });
+  it('measures a black key along its own, shorter length', () => {
+    expect(touchVelocity(200 * BLACK_DEPTH, 200, true)).toBe(LOUDEST_TOUCH);
+    expect(touchVelocity(60, 200, true)).toBeGreaterThan(touchVelocity(60, 200, false));
+  });
+  it('stays in range past the keys', () => {
+    expect(touchVelocity(-10, 200, false)).toBe(SOFTEST_TOUCH);
+    expect(touchVelocity(500, 200, false)).toBe(LOUDEST_TOUCH);
   });
 });

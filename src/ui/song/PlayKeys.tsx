@@ -3,7 +3,7 @@ import { Text, View, useWindowDimensions, type GestureResponderEvent, type Layou
 import { followLetters, letterLabels, NOTE_LETTERS } from '../../core/keysInput';
 import { setNoteVoice, voiceOf } from '../../core/noteTrack';
 import { LANDSCAPE_BELOW } from '../../core/layout';
-import { BLACK_DEPTH, DEFAULT_LOW, SCREEN_VELOCITY, canShift, keyAt, keyboardLayout, moveFingers, shiftOctave, whiteKeysFor } from '../../core/playKeys';
+import { BLACK_DEPTH, DEFAULT_LOW, canShift, touchVelocity, keyAt, keyboardLayout, moveFingers, shiftOctave, whiteKeysFor } from '../../core/playKeys';
 import { SYNTH_VOICES, SYNTH_VOICE_LABEL } from '../../core/synth';
 import type { Song, Track } from '../../core/types';
 import { keyDown, keyUp, keysHeard } from '../../state/keysSound';
@@ -96,12 +96,16 @@ export function PlayKeys({
     const { layout: l, h } = now.current;
     if (!origin.current && list.length > 0) origin.current = { x: list[0].pageX - list[0].locationX, y: list[0].pageY - list[0].locationY };
     const o = origin.current ?? { x: 0, y: 0 };
+    // Where along its key each finger is, so a key that starts sounds as loud as that spot plays it.
+    const along = new Map<number, number>();
     const next = moveFingers(
       fingers.current,
       list.map((t) => {
         const x = t.pageX - o.x;
         const y = t.pageY - o.y;
-        return { id: String(t.identifier ?? 'mouse'), pitch: y < 0 || y > h ? null : keyAt(l, x, y, h) };
+        const pitch = y < 0 || y > h ? null : keyAt(l, x, y, h);
+        if (pitch !== null) along.set(pitch, y);
+        return { id: String(t.identifier ?? 'mouse'), pitch };
       }),
     );
     for (const p of next.off) {
@@ -109,8 +113,9 @@ export function PlayKeys({
       rec.up(p, null);
     }
     for (const p of next.on) {
-      keyDown(p, SCREEN_VELOCITY);
-      rec.down(p, SCREEN_VELOCITY, null);
+      const velocity = touchVelocity(along.get(p) ?? h, h, l.keys.find((k) => k.pitch === p)?.black ?? false);
+      keyDown(p, velocity);
+      rec.down(p, velocity, null);
     }
     fingers.current = next.fingers;
     if (next.fingers.size === 0) origin.current = null;
@@ -194,6 +199,7 @@ export function PlayKeys({
     <>
       {input.midi ? <Body style={{ fontSize: size.small, fontWeight: weight.semibold }}>{input.midi}</Body> : null}
       {letters && !short ? <Body soft style={{ fontSize: size.small }}>Your keyboard's letters play the keys. Z and X change the octave.</Body> : null}
+      {short ? null : <Body soft style={{ fontSize: size.small }}>Touch nearer the bottom of a key to play it louder.</Body>}
     </>
   );
 
