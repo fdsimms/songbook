@@ -3,6 +3,7 @@ import { fitPlan, fitRefusal, fittedTakeName, fittedTakeNote, type FitSettings }
 import type { Clip, Song, Take } from '../core/types';
 import type { Storage } from './storage';
 import { failed, type MakeResult, type Progress } from './synth';
+import { withLevelOf } from '../core/boost';
 
 /**
  * A fitted version of a clip (src/core/fit.ts decides the rate, the pitch and how long it comes out):
@@ -30,7 +31,7 @@ export async function makeFittedVersion(song: Song, clip: Clip, take: Take, sett
     if (progress.cancelled()) return { ok: false, cancelled: true };
     progress.onProgress(0.9);
     const made = await storage.library.importRecording(song.id, temp, plan.length, fittedTakeName(take), new Date());
-    return { ok: true, take: { ...made, note: fittedTakeNote(take, settings, song.bpm) } };
+    return { ok: true, take: withLevelOf({ ...made, note: fittedTakeNote(take, settings, song) }, take) };
   } catch (e) {
     return failed(e);
   }

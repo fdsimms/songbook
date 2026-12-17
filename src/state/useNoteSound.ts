@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { errorDetail } from '../core/failure';
 import { clearNotes, notePlan, notesPlaced, noteTakeId, placeNotes, renderNotes, type NotePlan } from '../core/noteSound';
-import { pcmToBase64 } from '../core/pcm';
 import { OUTPUT_RATE } from '../core/synth';
 import type { Song } from '../core/types';
+import { writeAudio } from './samples';
 import type { Storage } from './storage';
 import { beginJob, type RunningJob } from './jobs';
 import { statusStore } from './statusStore';
@@ -53,7 +53,7 @@ async function makeNotesFile(storage: Storage, songId: string, plan: NotePlan, s
     await breather();
     step = render.next();
   }
-  const temp = await engine.writeSamples(pcmToBase64(step.value), OUTPUT_RATE);
+  const temp = await writeAudio(step.value, OUTPUT_RATE);
   // Stopped while it was written (a recording started): the sound is made again once it ends.
   if (stopped()) {
     void storage.files.remove(temp).catch(() => undefined);

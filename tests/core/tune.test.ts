@@ -123,6 +123,8 @@ describe('scales', () => {
   it('starts from the song key', () => {
     expect(tuneStart('G')).toMatchObject({ tonic: 7, scale: 'major', detailed: false, strength: 2 });
     expect(tuneStart('Am')).toMatchObject({ tonic: 9, scale: 'minor' });
+    expect(tuneStart('G mixolydian')).toMatchObject({ tonic: 7, scale: 'mixolydian' });
+    expect(tuneStart('A minor')).toMatchObject({ tonic: 9, scale: 'minor' });
     expect(tuneStart('F#m')).toMatchObject({ tonic: 6, scale: 'minor' });
     expect(tuneStart('')).toMatchObject({ tonic: 0, scale: 'chromatic' });
   });
@@ -312,6 +314,14 @@ describe('moving the pitch', () => {
     const peak = Math.max(...out.slice(RATE * 0.1, RATE * 0.4).map(Math.abs));
     expect(peak).toBeGreaterThan(0.4);
     expect(peak).toBeLessThanOrEqual(0.55);
+  });
+
+  it("doesn't square off a recording past full scale", () => {
+    const input = sine(300, 0.5, RATE).map((v) => v * 3);
+    const frames = Math.ceil(0.5 / FRAME);
+    const pitch = new Float32Array(frames).fill(69 + 12 * Math.log2(300 / 440));
+    const out = run(shiftPitch(input, RATE, pitch, new Float32Array(frames).fill(0.5), FRAME));
+    expect(Math.max(...out.slice(RATE * 0.1, RATE * 0.4).map(Math.abs))).toBeGreaterThan(1.2);
   });
 });
 

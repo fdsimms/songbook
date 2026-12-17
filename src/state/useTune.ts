@@ -6,7 +6,7 @@ import type { Song } from '../core/types';
 import { beginJob, type RunningJob } from './jobs';
 import { statusStore } from './statusStore';
 import type { Storage } from './storage';
-import { writeAudio } from './synth';
+import { writeAudio } from './samples';
 import { renderTuned } from './tune';
 import type { Change } from './useSong';
 
@@ -103,7 +103,7 @@ export function useTune(song: Song | null, change: Change, storage: Storage | nu
             job.progress(0);
             const out = await renderTuned(storage.library.path(now.id, wanted.file), track.tune, storage, { onProgress: onProgress(trackId, job), cancelled: () => stopped }, track.tune.notes?.[takeId]);
             if (stopped) return job.cancel();
-            const temp = await writeAudio(out);
+            const temp = await writeAudio(out.channels, out.rate);
             file = await storage.library.importTuned(now.id, temp, key);
           }
           present.current.add(key);

@@ -14,6 +14,7 @@ import { useScrapAudio, useScraps } from '../../state/useScraps';
 import { Body, Button, Card, Divider, Empty, Field, Icon, IconButton, SearchField, TagFilter } from '../kit';
 import { Meter } from '../song/TakesPane';
 import { ScrapView } from '../ScrapView';
+import { StartSongFromScrap } from '../StartSongFromScrap';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { ScreenHeader } from '../ScreenHeader';
 import { size, space, tabular, useColors, useContentMax, weight } from '../theme';
@@ -310,8 +311,9 @@ function ScrapRow({
     const keptWords = !words && !s.audio;
     const tags = parseTags(typedTags);
     const changes = { ...(words !== s.text && !keptWords ? { text: words } : {}), ...(tags.join(',') !== s.tags.join(',') ? { tags } : {}) };
-    if (!deleted.current && Object.keys(changes).length > 0) put(editScrap(s, changes, new Date()));
-    return { keptWords, tags };
+    const next = Object.keys(changes).length > 0 ? editScrap(s, changes, new Date()) : s;
+    if (!deleted.current && next !== s) put(next);
+    return { keptWords, tags, scrap: next };
   }).current;
   // Saved when a field is left, and when the fields go away without being left: the row closed with
   // the keyboard still up, or the screen left. (Not for a scrap just deleted, which the save would bring back.)
@@ -408,7 +410,8 @@ function ScrapRow({
             autoCapitalize="none"
             autoCorrect={false}
           />
-          <View style={{ flexDirection: 'row' }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, alignItems: 'flex-start' }}>
+            <StartSongFromScrap latest={() => save().scrap} onSave={onSave} disabled={removing} />
             <Button title="Delete" icon="trash" kind="danger" onPress={confirmDelete} />
           </View>
         </View>

@@ -6,8 +6,8 @@ import { isStandardTuning, tuningLabel } from '../../core/tuning';
 import { isCover } from '../../core/cover';
 import { COLUMN } from '../../core/layout';
 import { editSong, isUntouched, UNTITLED } from '../../core/song';
-import { signatureLabel } from '../../core/timeSignature';
-import { TAP_RESET, tapTempo, TEMPO_RANGE, typedBpm } from '../../core/timeline';
+import { feltName, signatureLabel } from '../../core/timeSignature';
+import { tempoLabel, tempoRangeText, typedTempo } from '../../core/timeline';
 import { STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { OriginalRecordingRow } from './OriginalRecording';
@@ -15,9 +15,12 @@ import { Button, Field, Icon, Label, Segmented } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { TimeSignature } from './TimeSignature';
 import { CountInRow } from './CountInRow';
+import { BarOneRow } from './BarOneRow';
+import { DottedClickRow } from './DottedClickRow';
 import { countInBadge } from '../../core/countIn';
 import { ArtistField, CapoRow, CoverKeyHint, InstrumentalRow, OriginalKeyField, SongKeyField, TuningRow, WhoseSongField } from './SongFields';
 import { DetectKey, DetectTakes, DetectTempo, useDetect } from './DetectPanel';
+import { useTempoEntry } from './useTempoEntry';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
 import { radius, size, space, useColors, useContentMax, useIsDark, weight } from '../theme';
@@ -65,12 +68,7 @@ export function SongDetailsSheet({ open, at, onClose, song, change, transport }:
 
 function DetailsForm({ song, change, transport, at }: { song: Song; change: Change; transport: Transport; at: DetailsAt | null }) {
   const c = useColors();
-  const [bpmText, setBpmText] = useState(song.bpm ? String(song.bpm) : '');
-  const bpmRefused = bpmText.trim() !== '' && typedBpm(bpmText) === null;
-  // A tempo changed elsewhere (merged in from the Mac, Tap tempo) shows in the field, unless what's typed already says it.
-  useEffect(() => {
-    setBpmText((t) => (typedBpm(t) === song.bpm ? t : song.bpm ? String(song.bpm) : ''));
-  }, [song.bpm]);
+  const tempo = useTempoEntry(song, change);
   const edit = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
   // iOS drops selectTextOnFocus when the field takes focus as the sheet mounts, so a new song's made-up
   // name is also selected by hand once the field is up (the sheet mounts fresh on every open). The
@@ -94,17 +92,6 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
     },
     [],
   );
-  // When each Tap tempo tap landed, in seconds; `tapTempo` works the tempo out from the latest.
-  const taps = useRef<number[]>([]);
-  function tapAlong() {
-    const now = Date.now() / 1000;
-    const last = taps.current[taps.current.length - 1];
-    taps.current = last !== undefined && now - last > TAP_RESET ? [now] : [...taps.current.slice(-15), now];
-    const bpm = tapTempo(taps.current);
-    if (bpm === null) return;
-    setBpmText(String(bpm));
-    edit({ bpm });
-  }
 
   const what = (
     <View style={{ gap: space.md }}>
@@ -157,37 +144,45 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
       </View>
       <View style={{ gap: space.sm }}>
         <Field
-          label="Tempo (BPM)"
+          label={feltName(song) ? `Tempo (${feltName(song)}s a minute)` : 'Tempo (BPM)'}
           optional
-          value={bpmText}
-          onChangeText={(t) => {
-            setBpmText(t);
-            edit({ bpm: typedBpm(t) });
-          }}
+          value={tempo.text}
+          onChangeText={tempo.type}
+          onBlur={() => void tempo.save()}
+          onSubmitEditing={() => void tempo.save()}
           autoFocus={at === 'tempo'}
           placeholder="e.g. 92"
           keyboardType="number-pad"
         />
-        {bpmRefused ? (
-          <Text style={{ color: c.danger, fontSize: size.small }}>{TEMPO_RANGE}</Text>
+        {tempo.refused ? (
+          <Text style={{ color: c.danger, fontSize: size.small }}>{tempoRangeText(song)}</Text>
+        ) : tempo.blocked ? (
+          <Text style={{ color: c.danger, fontSize: size.small }}>{tempo.blocked}</Text>
         ) : !song.bpm ? (
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text>
         ) : null}
         <DetectTempo detect={detect} transport={transport} />
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tapAlong} />
+          <Button title="Tap tempo" icon="hand.tap" accessibilityLabel="Tap tempo. Tap along with the song at least three times to set the tempo." onPress={tempo.tap} />
           <Button
             title={transport.clicking ? 'Stop click' : 'Play click'}
             icon={transport.clicking ? 'stop.fill' : 'metronome'}
             // Stop stays available while clicking, even with the tempo cleared to type a new one.
-            disabled={!transport.clicking && (!song.bpm || transport.mode === 'recording')}
-            onPress={() => void (transport.clicking ? transport.stop() : transport.playClick())}
+            disabled={!transport.clicking && ((!song.bpm && typedTempo(tempo.text, song) === null) || transport.mode === 'recording')}
+            // A tempo typed or tapped and not saved yet is saved first, and clicked at.
+            onPress={() => {
+              if (transport.clicking) return void transport.stop();
+              const bpm = tempo.save();
+              void transport.playClick(bpm ?? undefined);
+            }}
           />
         </View>
       </View>
       <CapoRow song={song} edit={edit} />
       <TuningRow song={song} edit={edit} />
+      <BarOneRow song={song} change={change} playhead={transport.position} disabled={transport.mode === 'recording'} />
       <TimeSignature song={song} change={change} />
+      <DottedClickRow song={song} change={change} />
       <CountInRow song={song} change={change} />
     </View>
   );
@@ -214,7 +209,7 @@ export function SongSummary({ song }: { song: Song }) {
   if (key) badges.push({ label: `Key of ${key}`, at: 'key' });
   if (capoOf(song.capo) > 0) badges.push({ label: `Capo ${capoOf(song.capo)}`, at: 'capo' });
   if (!isStandardTuning(song.tuning)) badges.push({ label: tuningLabel(song.tuning), at: 'tuning' });
-  if (song.bpm) badges.push({ label: `${song.bpm} BPM`, at: 'tempo' });
+  if (song.bpm) badges.push({ label: tempoLabel(song), at: 'tempo' });
   badges.push({ label: `${signatureLabel(song)} time`, at: 'signature' });
   const countIn = countInBadge(song);
   if (countIn) badges.push({ label: countIn, at: 'countIn' });

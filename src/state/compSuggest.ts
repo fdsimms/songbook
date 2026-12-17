@@ -1,5 +1,6 @@
 import { SongAudio } from '../../modules/song-audio';
 import { lanesOf } from '../core/comp';
+import { barOneOf } from '../core/grid';
 import { NOTHING_TO_COMP, suggestComp, type LaneReading, type SuggestedPhrase } from '../core/compSuggest';
 import { errorDetail, failureText } from '../core/failure';
 import { tuneOf } from '../core/tune';
@@ -52,7 +53,7 @@ export async function suggestCompOn(song: Song, track: Track, storage: Storage):
       return { cancelled: true };
     }
     const tune = tuneOf(track, song.key);
-    const phrases = suggestComp(lanes, readings, { tonic: tune.tonic, scale: tune.scale, bpm: song.bpm });
+    const phrases = suggestComp(lanes, readings, { tonic: tune.tonic, scale: tune.scale, bpm: song.bpm, barOne: barOneOf(song) });
     if (phrases.length === 0) {
       job.fail(NOTHING_TO_COMP);
       return { ok: false, reason: NOTHING_TO_COMP };

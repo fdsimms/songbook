@@ -6,7 +6,8 @@ import CoreMIDI
 // engine runs, passes no sound; then renders fitted versions through Apple's time-pitch (Stretch.swift)
 // and checks them; then joins renders into one file as an album is put together (Join.swift); then plays the live synth (Synth.swift) a note in each voice and fails when it's
 // silent while held or still sounding once let go (at the end), and that the sustain pedal holds a note;
-// then reads MIDI (MidiInput.swift) from a source made here, as a keyboard plugged in would send it.
+// then reads MIDI (MidiInput.swift) from a source made here, as a keyboard plugged in would send it;
+// then writes a take as the app does (TakeFile) and fails when it loses what's quieter than 16 bits holds.
 // Nothing else runs the Swift, so this is the one check that the units play at all.
 // Built and run by run.sh, on the iOS workflow's Mac.
 
@@ -419,9 +420,10 @@ for rate in [48000.0, 44100.0] {
   }
 }
 
-// The sustain pedal: a note let go while it's down keeps sounding until it comes up.
-for rate in [48000.0, 44100.0] {
-  let label = "\(Int(rate)) synth pedal"
+// The sustain pedal: a note let go while it's down keeps sounding until it comes up, lifted by the pedal
+// itself (64) or by reset all controllers (121).
+for (rate, lift) in [(48000.0, UInt8(64)), (44100.0, UInt8(121))] {
+  let label = "\(Int(rate)) synth pedal lifted by \(lift)"
   let engine = AVAudioEngine()
   let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
   do {
@@ -435,11 +437,39 @@ for rate in [48000.0, 44100.0] {
     _ = try renderFor(engine, 0.2, rate: rate)
     keys.note(0x80, 60, 0)
     let held = try renderFor(engine, 1.0, rate: rate)
-    keys.note(0xB0, 64, 0)
+    keys.note(0xB0, lift, 0)
     let after = try renderFor(engine, 1.0, rate: rate)
     let heard = held.last.isFinite && held.last > 0.01
     let quiet = after.last.isFinite && after.last < 0.0005
     print("\(heard && quiet ? "ok  " : "FAIL") \(label): held by the pedal \(String(format: "%.4f", held.last)), after pedal up \(String(format: "%.5f", after.last))")
+    if !(heard && quiet) { failed = true }
+    engine.stop()
+    keys.disarm(engine: engine)
+  } catch {
+    print("FAIL \(label): \(error)")
+    failed = true
+  }
+}
+
+// More notes than the synth has voices (SynthKernel.maxVoices): the oldest fall away to make room, and
+// every one still falls silent after its release.
+do {
+  let label = "synth more notes than voices"
+  let engine = AVAudioEngine()
+  let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
+  do {
+    try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+    let keys = LiveKeys()
+    keys.arm(trackId: "t", voice: 0, engine: engine, destination: engine.mainMixerNode)
+    try engine.start()
+    _ = try renderFor(engine, 0.05, rate: 48000)
+    for p in 30..<70 { keys.note(0x90, UInt8(p), 20) }
+    let held = try renderFor(engine, 0.3, rate: 48000)
+    for p in 30..<70 { keys.note(0x80, UInt8(p), 0) }
+    let after = try renderFor(engine, 1.0, rate: 48000)
+    let heard = held.mean.isFinite && held.mean > 0.01
+    let quiet = after.last.isFinite && after.last < 0.0005
+    print("\(heard && quiet ? "ok  " : "FAIL") \(label): held \(String(format: "%.4f", held.mean)), after release \(String(format: "%.5f", after.last))")
     if !(heard && quiet) { failed = true }
     engine.stop()
     keys.disarm(engine: engine)
@@ -454,7 +484,7 @@ do {
   let found = MidiInput.messages([0x10F8_0000, 0x4090_3C00, 0xFFFF_0000, 0x2080_3C00, 0x20B0_4040])
   let want: [(UInt8, UInt8, UInt8)] = [(0x80, 0x3C, 0x00), (0xB0, 0x40, 0x40)]
   let read = found.count == want.count && zip(found, want).allSatisfy { $0.0 == $0.1 }
-  let kept = MidiInput.forwards(0x93, 60, 1) && MidiInput.forwards(0xB0, 64, 0) && !MidiInput.forwards(0xC0, 1, 0) && !MidiInput.forwards(0xB0, 1, 9)
+  let kept = MidiInput.forwards(0x93, 60, 1) && MidiInput.forwards(0xB0, 64, 0) && MidiInput.forwards(0xB0, 121, 0) && !MidiInput.forwards(0xC0, 1, 0) && !MidiInput.forwards(0xB0, 1, 9)
   print("\(read && kept ? "ok  " : "FAIL") midi: reads a packet's channel messages and forwards only notes and the pedal")
   if !(read && kept) { failed = true }
 
@@ -552,6 +582,38 @@ do {
   if !long { failed = true }
 } catch {
   print("FAIL join: \(error)")
+  failed = true
+}
+
+// A take the app makes (TakeFile: a tuned, cleaned or louder version, a fitted one) is written at 24 bits,
+// as a recording is: a level well under 16-bit's smallest step (1/32768) comes back, where a 16-bit file
+// would have rounded it to silence.
+
+/// A recording of a tenth of a second at 48 kHz, every sample `level` with its sign turning each sample.
+func quietFile(level: Float) throws -> String {
+  let made = try TakeFile.create(prefix: "check-depth", rate: 48000, channels: 1)
+  let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
+  let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4800)!
+  buffer.frameLength = 4800
+  for n in 0..<4800 { buffer.floatChannelData![0][n] = n % 2 == 0 ? level : -level }
+  try made.file.write(from: buffer)
+  return made.path
+}
+
+do {
+  // About a seventh of 16-bit's smallest step, and 33 of 24-bit's.
+  let level: Float = 4e-6
+  let path = try quietFile(level: level)
+  defer { try? FileManager.default.removeItem(atPath: path) }
+  let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+  let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
+  try file.read(into: buffer)
+  let got = buffer.frameLength > 100 ? buffer.floatChannelData![0][100] : 0
+  let ok = abs(got - level) < level * 0.1
+  print("\(ok ? "ok  " : "FAIL") take file depth: \(file.fileFormat.settings[AVLinearPCMBitDepthKey] ?? "?") bits, a sample of \(level) reads back \(got)")
+  if !ok { failed = true }
+} catch {
+  print("FAIL take file depth: \(error)")
   failed = true
 }
 

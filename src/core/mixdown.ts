@@ -1,9 +1,10 @@
 import { effectsTail, nativeEffectLines, nativeEffects, NO_EFFECT_LINES } from './effects';
+import { barOneOf } from './grid';
 import { nativePlugins } from './plugins';
 import { effectOrderOf } from './effectOrder';
 import { fromDb, integratedLoudness, toDb } from './loudness';
 import { newId } from './id';
-import { exportFileName } from './song';
+import { exportFileName, sideBySideTitle } from './song';
 import { mixLength, mixOf, scheduleOf, songLength, type MixEntry, type ScheduledClip } from './timeline';
 import type { Song, Take, Track } from './types';
 import { echoSendLineOf, panLineOf, sendLineOf } from './lines';
@@ -12,6 +13,7 @@ import { nativeSongReverb, NO_SONG_REVERB, sendOf, songReverbOf, type NativeSong
 import { nativeWholeMix, NO_WHOLE_MIX, type NativeWholeMix } from './wholeMix';
 import { trackLines, type Levels } from './duck';
 import { groupOf, layerRows, membersOf } from './groups';
+import { MOST_VOLUME } from './volume';
 
 /**
  * Mixing down: how loud Share mix comes out (a gain and a limiter on the whole mix), each track as a
@@ -96,8 +98,8 @@ export function mergeGain(peak: number): number {
 const clampGain = (db: number) => Math.max(-LIMITER_RANGE, Math.min(MOST_GAIN_DB, db));
 
 /**
- * The plan for a mix that measured `first` untouched. As mixed, it's only turned down if it would
- * clip. Otherwise it's turned up or down to the target, and when that would push its true peak past
+ * The plan for a mix that measured `first` untouched. As mixed, it's only turned down if its true peak
+ * would go past `CEILING_DB` (`asMixedGain`). Otherwise it's turned up or down to the target, and when that would push its true peak past
  * `CEILING_DB` the limiter holds it there: the gain goes in before the limiter, which stops at full
  * scale, and the ceiling comes off after it.
  */
@@ -111,11 +113,19 @@ export function loudnessTarget(choice: MixLoudness): number | null {
 }
 
 /**
+ * How much a mix left as mixed is turned down: only as far as keeps its true peak (`truePeak`, linear; the
+ * wave between samples too) at `CEILING_DB`, so it doesn't clip once it's encoded or played. 1 when it's under.
+ */
+export function asMixedGain(truePeak: number): number {
+  return toDb(truePeak) > CEILING_DB ? fromDb(CEILING_DB) / truePeak : 1;
+}
+
+/**
  * `masterPlan` toward any loudness: `target` in LUFS, or null to leave the mix as mixed (turned down only
- * if it would clip). An album aims each song at its own target (src/core/albumMaster.ts `songTarget`).
+ * as far as keeps its true peak under `CEILING_DB`). An album aims each song at its own target (src/core/albumMaster.ts `songTarget`).
  */
 export function planToward(target: number | null, first: MixMeasure): MasterPlan {
-  if (target === null) return { ...PLAIN_MASTER, gain: mergeGain(first.peak) };
+  if (target === null) return { ...PLAIN_MASTER, gain: asMixedGain(first.truePeak) };
   const loudness = integratedLoudness(first.blocks);
   const gainDb = Number.isFinite(loudness) ? clampGain(target - loudness) : 0;
   return planAt(gainDb, first.truePeak, CEILING_DB);
@@ -234,7 +244,7 @@ export interface StemPlan {
  * Mute and solo don't apply: these were picked. Reference tracks are left out. Null when none of them
  * has a clip. A group's file is all its tracks together (src/core/groups.ts).
  * As mixed, each stem has its share of the song reverb in it, so the stems add up to the mix, and the
- * whole mix's EQ (not its Glue: src/core/wholeMix.ts `WholeMixUse`); a track in a group plays through
+ * whole mix's EQ and Width (not its Glue or Saturation: src/core/wholeMix.ts `WholeMixUse`); a track in a group plays through
  * the group's volume and effects, as in the mix. As recorded, each is without volume, pan, effects,
  * plugins, groups, clean up or pitch correction.
  */
@@ -243,26 +253,24 @@ export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemRe
   if (chosen.length === 0) return null;
   // As recorded is without clean up and pitch correction too: each track plays its takes' own files.
   const schedule = scheduleOf(sound === 'mix' ? song : { ...song, tracks: song.tracks.map((t) => ({ ...t, ...(t.tune ? { tune: { ...t.tune, on: false } } : {}), ...(t.clean ? { clean: { ...t.clean, on: false } } : {}), effects: undefined })) });
-  let length = songLength(song);
+  // As long as the longest of the stems picked, with what rings on after it; tracks not picked add nothing.
+  let length = 0;
   // Dips from the whole song: a track turned down under one that isn't a stem still is, so the stems add up to the mix.
   const lines = sound === 'mix' ? trackLines(song, schedule, levels) : {};
-  const tail = (t: Track, last: number) => {
-    if (sound === 'mix') length = Math.max(length, last + effectsTail(t, t.volume, song.bpm, songReverbOf(song), songEchoOf(song)));
-  };
+  const tailOf = (t: Track) => (sound === 'mix' ? effectsTail(t, t.volume, song.bpm, songReverbOf(song), songEchoOf(song)) : 0);
   const entryOf = (t: Track, into: string): MixEntry =>
     sound === 'mix'
-      ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: lines[t.id] ?? [], send: sendOf(t), panLine: panLineOf(t), sendLine: sendLineOf(t), echoSend: echoSendOf(t), echoSendLine: echoSendLineOf(t), plugins: nativePlugins(t), order: effectOrderOf(t), into, ...nativeEffects(t.effects, song.bpm, song.beatsPerBar), ...nativeEffectLines(t) }
-      : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, panLine: [], sendLine: [], echoSend: 0, echoSendLine: [], plugins: [], order: [], into: '', ...nativeEffects(undefined, song.bpm, song.beatsPerBar), ...NO_EFFECT_LINES };
+      ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: lines[t.id] ?? [], send: sendOf(t), panLine: panLineOf(t), sendLine: sendLineOf(t), echoSend: echoSendOf(t), echoSendLine: echoSendLineOf(t), plugins: nativePlugins(t), order: effectOrderOf(t), into, ...nativeEffects(t.effects, song.bpm, song.beatsPerBar, barOneOf(song)), ...nativeEffectLines(t) }
+      : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, panLine: [], sendLine: [], echoSend: 0, echoSendLine: [], plugins: [], order: [], into: '', ...nativeEffects(undefined, song.bpm, song.beatsPerBar, barOneOf(song)), ...NO_EFFECT_LINES };
   const stems = chosen.map((t, i): StemPlan => {
     const tracks = stemTracks(song, t);
     const group = t.isGroup ? t : groupOf(song.tracks, t);
     const last = tracks.reduce((m, x) => x.clips.reduce((n, c) => Math.max(n, c.start + c.length), m), 0);
-    for (const x of tracks) tail(x, last);
+    // A track's effects, then its group's: their tails add up (`effectsTail`).
+    const groupTail = sound === 'mix' && group ? tailOf(group) : 0;
+    for (const x of tracks) length = Math.max(length, last + tailOf(x) + groupTail);
     const mix = tracks.map((x) => entryOf(x, sound === 'mix' && group ? group.id : ''));
-    if (sound === 'mix' && group) {
-      tail(group, last);
-      mix.push(entryOf(group, ''));
-    }
+    if (sound === 'mix' && group) mix.push(entryOf(group, ''));
     const ids = new Set(tracks.map((x) => x.id));
     return { trackId: t.id, name: stemName(song.title, i + 1, t.name), schedule: schedule.filter((c) => ids.has(c.trackId)), mix };
   });
@@ -281,9 +289,13 @@ export function stemChoices(song: Song): Track[] {
   return layerRows(song.tracks).filter((t) => stemTracks(song, t).length > 0);
 }
 
-/** A stem's file name: the song, then the track numbered so they sort in order ("Porch Light - 01 Guitar"). */
+/**
+ * A stem's file name: the song, then the track numbered so they sort in order ("Porch Light - 01 Guitar").
+ * A long title is cut (`sideBySideTitle`) so the number always fits: two stems with one name would
+ * overwrite each other.
+ */
 export function stemName(title: string, n: number, trackName: string): string {
-  return exportFileName(`${exportFileName(title)} - ${String(n).padStart(2, '0')} ${trackName}`);
+  return exportFileName(`${sideBySideTitle(title)} - ${String(n).padStart(2, '0')} ${trackName}`);
 }
 
 // ==== Merging tracks ====
@@ -327,17 +339,26 @@ export function mergedName(tracks: readonly Pick<Track, 'name'>[]): string {
 }
 
 /**
+ * The new track's volume for a merge mixed at `gain` (`mergeGain`): turned back up by what keeping the
+ * file from clipping took off, so the merge plays as loud as the tracks it replaces, up to `MOST_VOLUME`.
+ */
+export function mergeVolume(gain: number): number {
+  return gain > 0 && gain < 1 ? Math.min(MOST_VOLUME, 1 / gain) : 1;
+}
+
+/**
  * Puts a merge in the song: `take` (the mixed file, already moved in) on a new track after the last of
  * the merged ones, starting at `start`, with the merged tracks muted rather than removed, so going back
  * is a matter of unmuting. A soloed track's solo moves to the new one, which would otherwise be silent.
+ * `gain` is what the file was mixed at (`mergeGain`), which the new track's volume makes up (`mergeVolume`).
  */
-export function addMerge(song: Song, trackIds: readonly string[], take: Take, start: number, now: Date): Song {
+export function addMerge(song: Song, trackIds: readonly string[], take: Take, start: number, gain: number, now: Date): Song {
   const merged = song.tracks.filter((t) => trackIds.includes(t.id));
   if (merged.length === 0) return song;
   const track: Track = {
     id: newId(now),
     name: take.name,
-    volume: 1,
+    volume: mergeVolume(gain),
     pan: 0,
     muted: false,
     solo: merged.some((t) => t.solo),

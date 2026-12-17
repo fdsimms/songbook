@@ -7,10 +7,10 @@ import { kWeightingList, truePeakFilter } from '../core/loudness';
 import { songSegments, withFades } from '../core/loop';
 import { addHeard, checkMix, checkReads, clippedPlaces, mixCheckKey, nothingHeard, savedMixCheck, type Heard, type MixCheckResult, type TrackHeard } from '../core/mixCheck';
 import { masterPlan, mixReport, PLAIN_MASTER, stemsPlan } from '../core/mixdown';
-import { pcmFromBase64 } from '../core/pcm';
 import { nativeSongReverb } from '../core/songReverb';
 import { READ_RATE } from '../core/spectrum';
 import { mixLength, mixOf, scheduleOf, songLength } from '../core/timeline';
+import { SILENT } from '../core/muteSolo';
 import { stillTuning } from '../core/tune';
 import type { Settings, Song } from '../core/types';
 import { trackGain } from '../core/volume';
@@ -19,7 +19,8 @@ import { demoMixCheck } from './demo';
 import { beginJob } from './jobs';
 import { duckLevels } from './levels';
 import { PEAK_BUCKET, readPeaks } from './peaks';
-import { engineMix, ensurePluginStates, lateFor } from './plugins';
+import { engineMix, ensurePluginStates, lateForRender } from './plugins';
+import { readAudio } from './samples';
 import type { Storage } from './storage';
 
 /**
@@ -124,6 +125,7 @@ async function check(
   const engine = SongAudio!;
   const song = withoutReference(full);
   if (songLength(song) <= 0) return 'There are no tracks to check yet. Record one, or put a take on a track.';
+  if (mixLength(song) <= 0) return `${SILENT}, so there's nothing to check. Unmute a track or turn solo off on the Tracks tab, then check again.`;
   const waiting = stillCleaning(song) ?? stillTuning(song);
   if (waiting) return waiting;
   const levels = await duckLevels(song, storage);
@@ -139,8 +141,8 @@ async function check(
   async function hear(path: string, length: number): Promise<Heard> {
     let heard = nothingHeard(READ_RATE);
     for (const r of checkReads(length)) {
-      const { channels, samples } = await engine!.readChannels(path, READ_RATE, r.from, r.length);
-      heard = addHeard(heard, pcmFromBase64(samples), channels);
+      const { channels, samples } = await readAudio(path, READ_RATE, r.from, r.length, true);
+      heard = addHeard(heard, samples, channels);
     }
     return heard;
   }
@@ -154,8 +156,8 @@ async function check(
       for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
       const mix = engineMix(song, stem.mix, storage);
       await ensurePluginStates(mix, storage);
-      const segments = await lateFor(mix, withFades(songSegments(stem.schedule), stem.schedule), clips);
-      const written = await engine.export(clips, mix, segments, PLAIN_MASTER, plan!.songReverb, plan!.wholeMix, { length: plan!.length, from: 0, kWeights: k, truePeak: [], name: `Mix check ${i + 1}`, format: 'wav' });
+      const late = await lateForRender(mix, withFades(songSegments(stem.schedule), stem.schedule), clips, { length: plan!.length, from: 0, kWeights: k, truePeak: [] as number[] });
+      const written = await engine.export(clips, mix, late.segments, PLAIN_MASTER, plan!.songReverb, plan!.wholeMix, { ...late.render, name: `Mix check ${i + 1}`, format: 'wav' });
       made.push(written.path);
       tracks.push({ track, heard: await hear(written.path, plan!.length) });
     }
@@ -167,8 +169,8 @@ async function check(
     const length = mixLength(song);
     const mix = engineMix(song, mixOf(song, levels), storage);
     await ensurePluginStates(mix, storage);
-    const segments = await lateFor(mix, withFades(songSegments(schedule), schedule), clips);
-    const written = await engine.export(clips, mix, segments, PLAIN_MASTER, nativeSongReverb(song), nativeWholeMix(song, 'mix'), { length, from: 0, kWeights: k, truePeak: truePeakFilter(), name: 'Mix check', format: 'wav' });
+    const late = await lateForRender(mix, withFades(songSegments(schedule), schedule), clips, { length, from: 0, kWeights: k, truePeak: truePeakFilter() });
+    const written = await engine.export(clips, mix, late.segments, PLAIN_MASTER, nativeSongReverb(song), nativeWholeMix(song, 'mix'), { ...late.render, name: 'Mix check', format: 'wav' });
     made.push(written.path);
     const mixHeard = await hear(written.path, length);
     // How hard Share mix's limiter would work on this mix, measured untouched as Share mix measures it first.

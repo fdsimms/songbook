@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { defaultGrouping } from '../../src/core/timeSignature';
+import { clickGridOf, snapGridOf } from '../../src/core/grid';
 import {
   addSection,
   chosenPass,
   dragSectionEdge,
   FADE_STEPS,
   fadeGain,
+  LOOP_EDGE,
+  PASS_FADE,
+  passClip,
   loopClicks,
   loopEntry,
   loopPasses,
@@ -81,7 +84,7 @@ describe('sections', () => {
     const sec = newSection(newSong('T', NOW), 3.1, NOW);
     expect(sec.start).toBe(3);
     expect(sec.end).toBe(11);
-    expect(snapToBeat(-2, null)).toBe(0);
+    expect(snapToBeat(-2, { bpm: null, beatsPerBar: 4 })).toBe(0);
   });
 
   it('keeps sections in timeline order', () => {
@@ -102,11 +105,14 @@ describe('sections', () => {
   it('drags an edge onto the nearest beat, or freely with Snap off, within the section limits', () => {
     const sec = section('a', 'Verse', 2, 6);
     // 120 bpm: a beat is half a second.
-    expect(dragSectionEdge(sec, 'end', 0.6, 120, 120).end).toBe(6.5);
+    const beats = snapGridOf({ bpm: 120, beatsPerBar: 4 }, 'beat');
+    expect(dragSectionEdge(sec, 'end', 0.6, 120, beats).end).toBe(6.5);
     expect(dragSectionEdge(sec, 'end', 0.6, 120, null).end).toBeCloseTo(6.6);
-    expect(dragSectionEdge(sec, 'start', -9, 120, 120).start).toBe(0);
+    expect(dragSectionEdge(sec, 'start', -9, 120, beats).start).toBe(0);
     // Dragged past the other edge, it stops one beat short.
-    expect(dragSectionEdge(sec, 'end', -9, 120, 120).end).toBe(2.5);
+    expect(dragSectionEdge(sec, 'end', -9, 120, beats).end).toBe(2.5);
+    // Onto the picked value, counted from bar 1: bars from 0.25 s are at 4.25, 6.25...
+    expect(dragSectionEdge(sec, 'end', 0.6, 120, snapGridOf({ bpm: 120, beatsPerBar: 4, barOne: 0.25 }, 'bar')).end).toBe(6.25);
   });
 
   it('round-trips through the file and drops a section with no length', () => {
@@ -161,16 +167,43 @@ describe('the unrolled loop', () => {
       { trackId: 't', file: 'a', start: 6, offset: 1, length: 8, fadeIn: 0, fadeOut: 0 }, // 6..14: crosses the loop's start
       { trackId: 't', file: 'b', start: 20, offset: 0, length: 4, fadeIn: 0, fadeOut: 0 }, // after the loop: never plays
     ];
+    // The first pass carries on from before the loop; the later ones start mid-sound where the wrap cuts the clip.
     expect(loopSegments(schedule, loop, 3)).toEqual([
       { clip: 0, at: 6, offset: 1, length: 4 },
       { clip: 0, at: 10, offset: 5, length: 4 },
-      { clip: 0, at: 18, offset: 5, length: 4 },
-      { clip: 0, at: 26, offset: 5, length: 4 },
+      { clip: 0, at: 18, offset: 5, length: 4, cutIn: true },
+      { clip: 0, at: 26, offset: 5, length: 4, cutIn: true },
+    ]);
+  });
+
+  it("ramps a clip the loop's wrap cuts, in and out, so going round doesn't click", () => {
+    // 8..22 runs across the whole loop (10..18): every pass is cut at both ends.
+    const schedule: ScheduledClip[] = [{ trackId: 't', file: 'a', start: 8, offset: 0, length: 14, fadeIn: 0, fadeOut: 0 }];
+    const faded = withFades(loopSegments(schedule, loop, 2), schedule);
+    // Before the loop it plays straight; the first pass then ramps out at the end only; the second ramps in and out.
+    expect(faded.every((s) => !('cutIn' in s) && !('cutOut' in s))).toBe(true);
+    const pass2 = faded.filter((s) => s.at >= 18);
+    expect(pass2[0]).toMatchObject({ at: 18, offset: 2, gainFrom: 0, gainTo: 1 });
+    expect(pass2[0].length).toBeCloseTo(LOOP_EDGE, 9);
+    expect(pass2[pass2.length - 1]).toMatchObject({ gainFrom: 1, gainTo: 0 });
+    expect(pass2[pass2.length - 1].length).toBeCloseTo(LOOP_EDGE, 9);
+    expect(pass2[pass2.length - 1].at + LOOP_EDGE).toBeCloseTo(26, 9);
+    const pass1 = faded.filter((s) => s.at >= 10 && s.at < 18);
+    expect(pass1[0]).toMatchObject({ at: 10, offset: 2 });
+    expect(pass1[0].gainFrom).toBeUndefined();
+    expect(pass1[pass1.length - 1]).toMatchObject({ gainFrom: 1, gainTo: 0 });
+  });
+
+  it("leaves a clip inside the loop as it is", () => {
+    const schedule: ScheduledClip[] = [{ trackId: 't', file: 'a', start: 11, offset: 0, length: 3, fadeIn: 0, fadeOut: 0 }];
+    expect(withFades(loopSegments(schedule, loop, 2), schedule)).toEqual([
+      { clip: 0, at: 11, offset: 0, length: 3 },
+      { clip: 0, at: 19, offset: 0, length: 3 },
     ]);
   });
 
   it('clicks the count-in, then the loop beats once per pass', () => {
-    const { startAt, clicks } = loopClicks({ bpm: 120, beatsPerBar: 2, groups: defaultGrouping(2, 4), loop: { start: 4, end: 5 }, countInBars: 1, metronome: true, passes: 2 });
+    const { startAt, clicks } = loopClicks({ grid: clickGridOf({ bpm: 120, beatsPerBar: 2 }), loop: { start: 4, end: 5 }, countInBars: 1, metronome: true, passes: 2 });
     expect(startAt).toBe(3);
     expect(clicks).toEqual([
       { time: 3, accent: true },
@@ -183,8 +216,8 @@ describe('the unrolled loop', () => {
   });
 
   it('clicks only the count-in with the metronome off, and nothing without a tempo', () => {
-    expect(loopClicks({ bpm: 120, beatsPerBar: 2, groups: defaultGrouping(2, 4), loop, countInBars: 1, metronome: false }).clicks).toHaveLength(2);
-    expect(loopClicks({ bpm: null, beatsPerBar: 4, groups: defaultGrouping(4, 4), loop, countInBars: 1, metronome: true })).toEqual({ startAt: 10, clicks: [] });
+    expect(loopClicks({ grid: clickGridOf({ bpm: 120, beatsPerBar: 2 }), loop, countInBars: 1, metronome: false }).clicks).toHaveLength(2);
+    expect(loopClicks({ grid: clickGridOf({ bpm: null, beatsPerBar: 4 }), loop, countInBars: 1, metronome: true })).toEqual({ startAt: 10, clicks: [] });
   });
 });
 
@@ -310,12 +343,17 @@ describe('withFades', () => {
     expect(fadeGain(faded, 5)).toBe(1);
   });
 
-  it('fades a loop pass only where the clip itself fades', () => {
-    // The loop covers 12..14, the clip's middle: its passes don't fade, though the part before does.
+  it("fades a loop pass where the clip itself fades, and only briefly where the wrap cuts it", () => {
+    // The loop covers 12..14, the clip's middle: its passes don't fade, though the part before does, except
+    // for the short ramp where each pass is cut at the loop's end and (after the first) begins mid-sound.
     const out = withFades(loopSegments([faded], { start: 12, end: 14 }, 2), [faded]);
-    expect(out.filter((s) => s.at >= 12)).toEqual([
-      { clip: 0, at: 12, offset: 4, length: 2 },
-      { clip: 0, at: 14, offset: 4, length: 2 },
+    const round = (v: number) => Math.round(v * 1e6) / 1e6;
+    expect(out.filter((s) => s.at >= 12).map((s) => ({ ...s, at: round(s.at), offset: round(s.offset), length: round(s.length) }))).toEqual([
+      { clip: 0, at: 12, offset: 4, length: 2 - LOOP_EDGE },
+      { clip: 0, at: 14 - LOOP_EDGE, offset: 6 - LOOP_EDGE, length: LOOP_EDGE, gainFrom: 1, gainTo: 0 },
+      { clip: 0, at: 14, offset: 4, length: LOOP_EDGE, gainFrom: 0, gainTo: 1 },
+      { clip: 0, at: 14 + LOOP_EDGE, offset: 4 + LOOP_EDGE, length: 2 - 2 * LOOP_EDGE },
+      { clip: 0, at: 16 - LOOP_EDGE, offset: 6 - LOOP_EDGE, length: LOOP_EDGE, gainFrom: 1, gainTo: 0 },
     ]);
     expect(out.filter((s) => s.at < 11).every((s) => s.gainFrom !== undefined)).toBe(true);
   });
@@ -386,3 +424,9 @@ describe('mixLoop', () => {
 function newTrackFor(song: ReturnType<typeof newSong>) {
   return { ...newTrack('Track', NOW), id: 'a' + song.tracks.length };
 }
+
+describe('passClip', () => {
+  it('fades a pass put on the track in and out, since it starts and stops where the loop wraps', () => {
+    expect(passClip({ start: 10, offset: 2, length: 8 })).toEqual({ start: 10, offset: 2, length: 8, fadeIn: PASS_FADE, fadeOut: PASS_FADE });
+  });
+});

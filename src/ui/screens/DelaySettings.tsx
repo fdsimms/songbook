@@ -3,19 +3,13 @@ import React, { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SongAudio } from '../../../modules/song-audio';
 import { COLUMN } from '../../core/layout';
-import type { OutputKind } from '../../core/types';
+import { OUTPUT_KINDS, OUTPUT_LABEL, outputKindOf, type OutputKind } from '../../core/output';
 import { useApp } from '../../state/AppState';
 import { Row, Stepper } from '../kit';
 import { HelpGroup } from '../TermHelp';
 import { ScreenHeader } from '../ScreenHeader';
 import { size, space, tabular, useColors, useContentMax } from '../theme';
 
-export const OUTPUT_LABEL: Record<OutputKind, string> = {
-  speaker: 'Speaker',
-  wired: 'Wired headphones',
-  bluetooth: 'Bluetooth headphones',
-  other: 'Other outputs',
-};
 
 /** "+5 ms", "0 ms", "-10 ms": a nudge on top of what the phone reports. */
 function signedMs(seconds: number): string {
@@ -48,8 +42,8 @@ export function DelaySettingsScreen() {
       <ScreenHeader title="Adjust by hand" column={COLUMN.form} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, gap: space.xl, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}>
         <HelpGroup title="Extra delay" help={{ name: 'Extra delay', text: 'Added to what the phone reports for each output. If new recordings still sound late, add a little; if they sound early, take some away. A single clip can also be moved on the Tracks tab.' }}>
-          {(Object.keys(OUTPUT_LABEL) as OutputKind[]).map((kind) => (
-            <Row key={kind} title={OUTPUT_LABEL[kind]} subtitle={route?.output === kind ? 'In use now' : undefined}>
+          {OUTPUT_KINDS.map((kind) => (
+            <Row key={kind} title={OUTPUT_LABEL[kind]} subtitle={route && outputKindOf(route.output) === kind ? 'In use now' : undefined}>
               <Text style={{ color: c.inkSoft, fontSize: size.body, ...tabular }}>{signedMs(settings.extraDelay[kind])}</Text>
               <Stepper
                 compact

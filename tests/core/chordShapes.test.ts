@@ -3,7 +3,9 @@ import { QUALITY_TONES, chordDiagram, chordName, hasDiagram, soundedNotes, songC
 import { STANDARD_TUNING, TUNING_PRESETS, uniformShift, type Tuning } from '../../src/core/tuning';
 
 const ROOTS = ['C', 'C#', 'Db', 'D', 'D#', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'G#', 'Ab', 'A', 'A#', 'Bb', 'B'];
-const SUFFIX: Record<Quality, string> = { major: '', minor: 'm', '7': '7', maj7: 'maj7', m7: 'm7', sus2: 'sus2', sus4: 'sus4', '6': '6', m6: 'm6', add9: 'add9', dim: 'dim', dim7: 'dim7', m7b5: 'm7b5', aug: 'aug' };
+const SUFFIX: Record<Quality, string> = { major: '', minor: 'm', '7': '7', maj7: 'maj7', m7: 'm7', sus2: 'sus2', sus4: 'sus4', '6': '6', m6: 'm6', add9: 'add9', dim: 'dim', dim7: 'dim7', m7b5: 'm7b5', aug: 'aug', '5': '5', '9': '9', m9: 'm9', maj9: 'maj9', '7sus4': '7sus4', '6/9': '6/9', '7b9': '7b9', '7#9': '7#9' };
+// The fifth may be left out of a chord, except a power chord's, which is nothing else.
+const needed = (quality: Quality, tones: number[]) => tones.filter((_, i) => tones.length === 2 || QUALITY_TONES[quality][i] !== 7);
 
 describe('chord diagrams', () => {
   it('sound exactly the chord: its notes only, its root lowest, and nothing but the fifth left out', () => {
@@ -17,8 +19,7 @@ describe('chord diagrams', () => {
         const notes = soundedNotes(diagram, STANDARD_TUNING);
         const tones = QUALITY_TONES[quality].map((t) => (name.root + t) % 12);
         expect(notes.every((n) => tones.includes(n)), chord).toBe(true);
-        const needed = tones.filter((_, i) => QUALITY_TONES[quality][i] !== 7);
-        expect(needed.every((n) => notes.includes(n)), `${chord} has every note`).toBe(true);
+        expect(needed(quality, tones).every((n) => notes.includes(n)), `${chord} has every note`).toBe(true);
         expect(notes[0], `${chord} starts on its root`).toBe(name.root);
         expect(diagram.frets).toHaveLength(6);
       }
@@ -64,12 +65,34 @@ describe('chord diagrams', () => {
   });
 
   it('says plainly when there is no diagram, and why', () => {
-    expect(chordDiagram('D/C', STANDARD_TUNING)).toEqual({ chord: 'D/C', reason: 'it has a different bass note' });
     expect(chordDiagram('D/D', STANDARD_TUNING)).toEqual(chordDiagram('D', STANDARD_TUNING));
-    expect(chordDiagram('C9', STANDARD_TUNING)).toMatchObject({ reason: 'the app has no shape for "9" chords' });
+    expect(chordDiagram('C13', STANDARD_TUNING)).toMatchObject({ reason: 'the app has no shape for "13" chords' });
     expect(chordDiagram('Cmaj7#11', STANDARD_TUNING)).toMatchObject({ chord: 'Cmaj7#11' });
     expect(chordDiagram('hello', STANDARD_TUNING)).toMatchObject({ reason: 'it is not a chord Tinpan can read' });
     expect(hasDiagram(chordDiagram('Bdim', STANDARD_TUNING))).toBe(true);
+  });
+
+  it('finds a slash chord in standard tuning that has no open shape, its bass lowest', () => {
+    for (const chord of ['D/C', 'F/A', 'Em/D', 'G/F#', 'C/Bb']) {
+      const name = chordName(chord);
+      const diagram = chordDiagram(chord, STANDARD_TUNING);
+      if ('reason' in name || !hasDiagram(diagram)) throw new Error(chord);
+      const notes = soundedNotes(diagram, STANDARD_TUNING);
+      const tones = QUALITY_TONES[name.quality].map((t) => (name.root + t) % 12);
+      expect(notes[0], chord).toBe(name.bass);
+      expect(notes.every((n) => tones.includes(n) || n === name.bass), chord).toBe(true);
+    }
+  });
+
+  it('reads the other ways a chord is written', () => {
+    for (const [written, as] of [['Cmi7', 'Cm7'], ['Cma7', 'Cmaj7'], ['CΔ7', 'Cmaj7'], ['CΔ', 'Cmaj7'], ['am', 'Am'], ['f#m7', 'F#m7'], ['C-', 'Cm'], ['Cø', 'Cm7b5'], ['C7(b9)', 'C7b9'], ['C69', 'C6/9'], ['C7sus', 'C7sus4']]) {
+      expect(chordName(written), written).toEqual(chordName(as));
+      expect(chordDiagram(written, STANDARD_TUNING), written).toEqual(chordDiagram(as, STANDARD_TUNING));
+    }
+  });
+
+  it('has a diagram for power chords, 9ths, 6/9, 7sus4 and altered 7ths', () => {
+    for (const chord of ['E5', 'A5', 'C9', 'Am9', 'Fmaj9', 'D7sus4', 'G6/9', 'E7b9', 'E7#9', 'Cadd9']) expect(hasDiagram(chordDiagram(chord, STANDARD_TUNING)), chord).toBe(true);
   });
 
   it('shows the capo shape too when the song has a capo', () => {
@@ -100,7 +123,7 @@ describe('chord diagrams in other tunings', () => {
           const notes = soundedNotes(diagram, tuning);
           const tones = QUALITY_TONES[quality].map((t) => (named.root + t) % 12);
           expect(notes.every((n) => tones.includes(n)), `${where} has only its notes`).toBe(true);
-          expect(tones.filter((_, i) => QUALITY_TONES[quality][i] !== 7).every((n) => notes.includes(n)), `${where} has every note`).toBe(true);
+          expect(needed(quality, tones).every((n) => notes.includes(n)), `${where} has every note`).toBe(true);
           expect(notes[0], `${where} starts on its root`).toBe(named.root);
           expect(notes.length, where).toBeGreaterThanOrEqual(4);
           const held = diagram.frets.filter((f): f is number => f !== null && f > 0);
@@ -149,8 +172,21 @@ describe('chord diagrams in other tunings', () => {
 
   it('keeps saying why when a chord has no diagram', () => {
     const dropD = TUNING_PRESETS.find((p) => p.name === 'Drop D')!.tuning;
-    expect(chordDiagram('C9', dropD)).toMatchObject({ reason: 'the app has no shape for "9" chords' });
+    expect(chordDiagram('C13', dropD)).toMatchObject({ reason: 'the app has no shape for "13" chords' });
     expect(chordDiagram('hello', dropD)).toMatchObject({ reason: 'it is not a chord Tinpan can read' });
+  });
+
+  it('names and draws the shape the fingers make in a tuning moved as a whole', () => {
+    const halfDown = TUNING_PRESETS.find((p) => p.name === 'Half step down')!.tuning;
+    // Capo 2, a half step down: a sounding E is an Eb shape, drawn as Eb is in standard tuning.
+    const capoed = songChordDiagrams('E', 2, halfDown);
+    expect(capoed.capo?.shape).toBe('Eb');
+    expect(capoed.capo?.fret).toBe(2);
+    expect(capoed.capo?.diagram).toEqual(chordDiagram('Eb', STANDARD_TUNING));
+    // No capo: a sounding Eb is the open E shape.
+    const open = songChordDiagrams('Eb', 0, halfDown);
+    expect(open.capo).toEqual({ fret: 0, shape: 'E', diagram: chordDiagram('E', STANDARD_TUNING) });
+    expect(open.diagram).toEqual(chordDiagram('E', STANDARD_TUNING));
   });
 
   it('puts the capo shape in the same tuning', () => {

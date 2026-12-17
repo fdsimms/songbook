@@ -17,6 +17,9 @@ import {
   noteTakeId,
   placeNotes,
   renderNotes,
+  SOFT_KNEE,
+  SOFT_TOP,
+  softClip,
   velocityGain,
 } from '../../src/core/noteSound';
 import { DEFAULT_NOTE_VOICE, MOST_NOTES, newNoteTrack, parseNoteTrack, setNoteVoice, voiceOf } from '../../src/core/noteTrack';
@@ -240,11 +243,32 @@ describe('rendering', () => {
     for (let i = 0; i < 2 * RATE; i += 97) expect(withLater[i]).toBeCloseTo(alone[i], 6);
   });
 
+  it('keeps a lone note as loud when a dense chord comes later in the track', () => {
+    // A note at bar 1 and a five-note chord at bar 2: the chord used to turn the whole track down.
+    for (const voice of SYNTH_VOICES) {
+      const alone = run([note('a', 60, 0, 1, 127)], voice, 5);
+      const chord = [60, 64, 67, 72, 76].map((p, i) => note(`c${i}`, p, 2, 1, 127));
+      const withChord = run([note('a', 60, 0, 1, 127), ...chord], voice, 5);
+      for (let i = 0; i < 2 * RATE; i++) expect(withChord[i]).toBe(alone[i]);
+    }
+  });
+
+  it('leaves a sample under the knee as it is and rounds off one past it, never past the top', () => {
+    expect(softClip(0.3)).toBe(0.3);
+    expect(softClip(-SOFT_KNEE)).toBe(-SOFT_KNEE);
+    expect(softClip(0.8)).toBeLessThan(0.8);
+    expect(softClip(0.8)).toBeGreaterThan(SOFT_KNEE);
+    expect(softClip(-0.8)).toBe(-softClip(0.8));
+    expect(softClip(50)).toBeLessThanOrEqual(SOFT_TOP);
+    // No corner at the knee: just past it, the slope is still about 1.
+    expect((softClip(SOFT_KNEE + 1e-4) - SOFT_KNEE) / 1e-4).toBeCloseTo(1, 3);
+  });
+
   it('keeps a dense chord under the ceiling, and every voice finite', () => {
     const chord = Array.from({ length: 24 }, (_, i) => note(`n${i}`, 40 + i * 2, 0, 1, 127));
     for (const voice of SYNTH_VOICES) {
       const out = run(chord, voice, 2);
-      expect(peak(out)).toBeLessThanOrEqual(0.95 + 1e-6);
+      expect(peak(out)).toBeLessThanOrEqual(SOFT_TOP + 1e-6);
       expect(peak(out)).toBeGreaterThan(0.3);
       expect(out.every(Number.isFinite)).toBe(true);
     }

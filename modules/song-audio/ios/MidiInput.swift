@@ -135,12 +135,13 @@ final class MidiInput {
     }
   }
 
-  /// src/core/keysInput.ts `midiMessage`: a note on or off, the sustain pedal, or all notes off. The rest (a
+  /// src/core/keysInput.ts `midiMessage`: a note on or off, the sustain pedal (and reset all controllers, which
+  /// lifts it), or all notes off. The rest (a
   /// program change, pitch bend, the mod wheel) are left alone, so a keyboard can't change the track's sound.
   static func forwards(_ status: UInt8, _ d1: UInt8, _ d2: UInt8) -> Bool {
     switch status & 0xF0 {
     case 0x80, 0x90: return true
-    case 0xB0: return d1 == 64 || d1 == 120 || d1 == 123
+    case 0xB0: return d1 == 64 || d1 == 120 || d1 == 121 || d1 == 123
     default: return false
     }
   }

@@ -120,7 +120,7 @@ describe('matching loudness', () => {
   });
 
   it('stays within a track volume range, and gives nothing for silence', () => {
-    expect(matchDb(-70, -5)).toBe(-36);
+    expect(matchDb(-70, -5)).toBe(-60);
     expect(matchDb(-5, -40)).toBe(12);
     expect(matchDb(-Infinity, -8)).toBeNull();
     expect(matchDb(-14, -Infinity)).toBeNull();

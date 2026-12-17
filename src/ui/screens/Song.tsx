@@ -281,7 +281,7 @@ export function SongScreen({ id, startTab, startTake, mergedFrom }: { id: string
 
   const practice = (
     <>
-      {tunerOpen ? <TunerPanel busy={running} onDone={() => setTunerOpen(false)} /> : null}
+      {tunerOpen ? <TunerPanel busy={running} tuning={song.tuning} onDone={() => setTunerOpen(false)} /> : null}
       {practiceOpen ? (
         <PracticePanel transport={transport} songKey={song.key} onDone={() => setPracticeOpen(false)} />
       ) : (

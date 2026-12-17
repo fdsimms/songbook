@@ -27,14 +27,30 @@ import type { Clip } from '../../src/core/types';
 const NOW = new Date(2026, 11, 15, 12);
 const clip: Clip = { id: 'c1', takeId: 'a', start: 4, offset: 1.5, length: 8, fadeIn: 0.5, fadeOut: 2, db: 3 };
 const take = { name: 'Loop' };
+const at = (bpm: number | null) => ({ bpm, beatsPerBar: 4 });
+// 6/8 at 46 dotted quarters a minute: 138 eighths stored.
+const six = { bpm: 138, beatsPerBar: 6, beatUnit: 8 };
 
 describe('fit', () => {
   it('starts from the tempo heard in the clip, else the song tempo, with no shift', () => {
-    expect(fitStart(92, { bpm: 96, sure: 'sure' })).toEqual({ fromBpm: 96, shift: 0 });
-    expect(fitStart(92, null)).toEqual({ fromBpm: 92, shift: 0 });
-    expect(fitStart(null, { bpm: 96, sure: 'sure' })).toEqual({ fromBpm: null, shift: 0 });
+    expect(fitStart(at(92), { bpm: 96, sure: 'sure' })).toEqual({ fromBpm: 96, shift: 0 });
+    expect(fitStart(at(92), null)).toEqual({ fromBpm: 92, shift: 0 });
+    expect(fitStart(at(null), { bpm: 96, sure: 'sure' })).toEqual({ fromBpm: null, shift: 0 });
     // A tempo heard as twice the song's or more is kept to the fastest it can be fitted from.
-    expect(fitStart(60, { bpm: 180, sure: 'maybe' }).fromBpm).toBe(120);
+    expect(fitStart(at(60), { bpm: 180, sure: 'maybe' }).fromBpm).toBe(120);
+  });
+
+  it('fits in 6/8 by the dotted quarters heard, not as if they were eighths', () => {
+    // 46 dotted quarters heard in a song at 46: no change of speed, not 300%.
+    const start = fitStart(six, { bpm: 46, sure: 'sure' });
+    expect(start.fromBpm).toBe(138);
+    expect(fitSpeed(start, six.bpm)).toBe(1);
+    expect(fitStart(six, { bpm: 48, sure: 'sure' }).fromBpm).toBe(144);
+    // A nudge of 1 is a dotted quarter a minute.
+    expect(nudgeFromBpm({ fromBpm: 138, shift: 0 }, 1, six).fromBpm).toBe(141);
+    expect(heardTempoLine({ bpm: 48, sure: 'sure' }, six)).toBe('Heard 48 BPM (dotted quarter) in this clip.');
+    expect(fitSummary(clip, { fromBpm: 144, shift: 0 }, six)).toBe("Plays at 96% speed to fit the song's 46 BPM (dotted quarter). 8.0 s becomes 8.3 s.");
+    expect(fittedTakeNote(take, { fromBpm: 144, shift: 0 }, six)).toBe('Made from Loop, 48 BPM (dotted quarter) to 46 BPM (dotted quarter).');
   });
 
   it('plays a 96 BPM clip at 92/96 speed in a 92 BPM song, and as recorded with no tempo', () => {
@@ -52,12 +68,12 @@ describe('fit', () => {
   });
 
   it('nudges From tempo only as far as it can still be fitted, and Shift by as far as Speed and key goes', () => {
-    expect(nudgeFromBpm({ fromBpm: 96, shift: 0 }, -5, 92).fromBpm).toBe(91);
-    expect(nudgeFromBpm({ fromBpm: null, shift: 0 }, 1, 92).fromBpm).toBe(93);
-    expect(nudgeFromBpm({ fromBpm: 182, shift: 0 }, 5, 92).fromBpm).toBe(184);
-    expect(nudgeFromBpm({ fromBpm: 47, shift: 0 }, -5, 92).fromBpm).toBe(46);
+    expect(nudgeFromBpm({ fromBpm: 96, shift: 0 }, -5, at(92)).fromBpm).toBe(91);
+    expect(nudgeFromBpm({ fromBpm: null, shift: 0 }, 1, at(92)).fromBpm).toBe(93);
+    expect(nudgeFromBpm({ fromBpm: 182, shift: 0 }, 5, at(92)).fromBpm).toBe(184);
+    expect(nudgeFromBpm({ fromBpm: 47, shift: 0 }, -5, at(92)).fromBpm).toBe(46);
     for (const by of [-50, 50]) {
-      const speed = fitSpeed(nudgeFromBpm({ fromBpm: 92, shift: 0 }, by, 92), 92);
+      const speed = fitSpeed(nudgeFromBpm({ fromBpm: 92, shift: 0 }, by, at(92)), 92);
       expect(speed).toBeGreaterThanOrEqual(FIT_SPEED_MIN);
       expect(speed).toBeLessThanOrEqual(FIT_SPEED_MAX);
     }
@@ -78,22 +94,24 @@ describe('fit', () => {
   });
 
   it('says what the version will sound like', () => {
-    expect(fitSummary(clip, { fromBpm: 96, shift: 2 }, 92)).toBe("Plays at 96% speed to fit the song's 92 BPM, and 2 half steps higher. 8.0 s becomes 8.3 s.");
-    expect(fitSummary(clip, { fromBpm: 88, shift: 0 }, 92)).toBe("Plays at 105% speed to fit the song's 92 BPM. 8.0 s becomes 7.7 s.");
-    expect(fitSummary(clip, { fromBpm: 92, shift: -1 }, 92)).toBe('Plays 1 half step lower, at the same speed.');
-    expect(fitSummary(clip, { fromBpm: 92, shift: 0 }, 92)).toBe('');
+    expect(fitSummary(clip, { fromBpm: 96, shift: 2 }, at(92))).toBe("Plays at 96% speed to fit the song's 92 BPM, and 2 half steps higher. 8.0 s becomes 8.3 s.");
+    expect(fitSummary(clip, { fromBpm: 88, shift: 0 }, at(92))).toBe("Plays at 105% speed to fit the song's 92 BPM. 8.0 s becomes 7.7 s.");
+    expect(fitSummary(clip, { fromBpm: 92, shift: -1 }, at(92))).toBe('Plays 1 half step lower, at the same speed.');
+    expect(fitSummary(clip, { fromBpm: 92, shift: 0 }, at(92))).toBe('');
   });
 
   it('says what was heard of the tempo', () => {
-    expect(heardTempoLine({ bpm: 96, sure: 'sure' })).toBe('Heard 96 BPM in this clip.');
-    expect(heardTempoLine({ bpm: 96, sure: 'maybe' })).toBe("Heard about 96 BPM in this clip. Change it if that's wrong.");
-    expect(heardTempoLine({ reason: NO_TEMPO })).toBe(NO_TEMPO);
+    expect(heardTempoLine({ bpm: 96, sure: 'sure' }, at(92))).toBe('Heard 96 BPM in this clip.');
+    expect(heardTempoLine({ bpm: 96, sure: 'maybe' }, at(92))).toBe("Heard about 96 BPM in this clip. Change it if that's wrong.");
+    expect(heardTempoLine({ reason: NO_TEMPO }, at(92))).toBe(NO_TEMPO);
   });
 
   it('works out the shift into the song key the nearer way round, a minor key by the major sharing its notes', () => {
     expect(keyShift('F', 'G')).toBe(2);
     expect(keyShift('A', 'G')).toBe(-2);
     expect(keyShift('Em', 'G')).toBe(0);
+    expect(keyShift('A dorian', 'G')).toBe(0);
+    expect(keyShift('D mixolydian', 'C')).toBe(5);
     expect(keyShift('Am', 'Eb')).toBe(3);
     expect(keyShift('C', 'F#')).toBe(6);
     expect(keyShift('C', 'G')).toBe(-5);
@@ -111,9 +129,9 @@ describe('fit', () => {
 
   it('names the take and says what was done to it', () => {
     expect(fittedTakeName(take)).toBe('Loop (fitted)');
-    expect(fittedTakeNote(take, { fromBpm: 96, shift: 2 }, 92)).toBe('Made from Loop, 96 BPM to 92 BPM and up 2 half steps.');
-    expect(fittedTakeNote(take, { fromBpm: 96, shift: 0 }, 92)).toBe('Made from Loop, 96 BPM to 92 BPM.');
-    expect(fittedTakeNote(take, { fromBpm: null, shift: -1 }, null)).toBe('Made from Loop, down 1 half step.');
+    expect(fittedTakeNote(take, { fromBpm: 96, shift: 2 }, at(92))).toBe('Made from Loop, 96 BPM to 92 BPM and up 2 half steps.');
+    expect(fittedTakeNote(take, { fromBpm: 96, shift: 0 }, at(92))).toBe('Made from Loop, 96 BPM to 92 BPM.');
+    expect(fittedTakeNote(take, { fromBpm: null, shift: -1 }, at(null))).toBe('Made from Loop, down 1 half step.');
   });
 
   it('plays the fitted take from where the clip started, its fades as long as they now sound', () => {

@@ -1,7 +1,8 @@
-import { barSeconds } from './drums';
+import { barIndexAt, barOneOf, barSeconds, barStart } from './grid';
 import { cutHole, PUNCH_FADE } from './punch';
+import { sortTab } from './tab';
 import { MIN_CLIP, setFade, splitClip } from './timeline';
-import type { Clip, LinePoint, MixVersion, Note, Section, Song, Track, TrackMix, ValueLine, VolumeLine } from './types';
+import type { Clip, LinePoint, MixVersion, Note, Section, Song, TabNote, Track, TrackMix, ValueLine, VolumeLine } from './types';
 
 /**
  * Arrangement edits: changing a song's structure on every track at once. Insert bars opens a gap at a
@@ -10,7 +11,7 @@ import type { Clip, LinePoint, MixVersion, Note, Section, Song, Track, TrackMix,
  * `openGap`, `closeGap` and `copyStretch`.
  *
  * What moves with the timeline: every clip (split where a gap opens or a stretch is cut, with a short
- * fade at each new edge so the cut doesn't click), a note track's notes, sections, every line (volume,
+ * fade at each new edge so the cut doesn't click), a note track's notes, a track's tab, sections, every line (volume,
  * pan, the sends and the effects' amounts, in the track and in each mix version, so switching versions
  * keeps them in step) and the clips of deleted takes, so one brought back lands where it now belongs.
  * Comp lanes after the point move with their clips; a lane across it stays, since a recording can't be
@@ -198,7 +199,10 @@ function clipsOpened(clips: readonly Clip[], at: number, seconds: number, newId:
 }
 
 function clipsClosed(clips: readonly Clip[], from: number, to: number, newId: () => string): Clip[] {
-  return cutHole(clips, { start: from, end: to }, newId).map((c) => (c.start >= to ? { ...c, start: c.start - (to - from) } : c));
+  // What comes after the stretch moves back over it, a part cut at its end included: that reaches back half
+  // a crossfade before `to` (`cutHole`), so it crossfades with what's before the stretch once closed up.
+  const after = Math.max(from, to - PUNCH_FADE / 2) - 1e-9;
+  return cutHole(clips, { start: from, end: to }, newId).map((c) => (c.start >= after ? { ...c, start: c.start - (to - from) } : c));
 }
 
 /** The pieces of the clips inside `from` to `to`, copied to start at `at`, with new ids and a fade at each cut. */
@@ -235,6 +239,22 @@ function notesCopied(notes: readonly Note[], from: number, to: number, at: numbe
   return [...notes, ...copies].sort((a, b) => a.start - b.start || a.pitch - b.pitch);
 }
 
+// ==== Tab ====
+
+// A tab note is a moment with no length (src/core/tab.ts), so it moves, goes or is copied by where it starts.
+
+function tabOpened(notes: readonly TabNote[], at: number, seconds: number): TabNote[] {
+  return notes.map((n) => (n.start >= at ? { ...n, start: n.start + seconds } : n));
+}
+
+function tabClosed(notes: readonly TabNote[], from: number, to: number): TabNote[] {
+  return notes.filter((n) => n.start < from || n.start >= to).map((n) => (n.start >= to ? { ...n, start: n.start - (to - from) } : n));
+}
+
+function tabCopied(notes: readonly TabNote[], from: number, to: number, at: number, newId: () => string): TabNote[] {
+  return sortTab([...notes, ...notes.filter((n) => n.start >= from && n.start < to).map((n) => ({ ...n, id: newId(), start: n.start - from + at }))]);
+}
+
 // ==== Sections ====
 
 function sectionsOpened(sections: readonly Section[], at: number, seconds: number): Section[] {
@@ -269,6 +289,7 @@ function trackOpened(track: Track, at: number, seconds: number, newId: () => str
     if (track.lanes) out.lanes = track.lanes.map((l) => (l.start >= at ? { ...l, start: l.start + seconds } : l));
   }
   if (track.notes) out.notes = { ...track.notes, notes: notesOpened(track.notes.notes, at, seconds) };
+  if (track.tab) out.tab = { ...track.tab, notes: tabOpened(track.tab.notes, at, seconds) };
   return out;
 }
 
@@ -293,7 +314,8 @@ export function openGap(given: Song, at: number, seconds: number, newId: () => s
 /**
  * The song with `from` to `to` taken out of every track and the gap closed, so what was at `to` now
  * starts at `from`. A clip across either edge is cut there, a section inside goes, and one across an
- * edge is cut short. A note that starts inside goes; one that rings into it stops at `from`.
+ * edge is cut short. A note that starts inside goes; one that rings into it stops at `from`. A tab note
+ * inside goes.
  */
 export function closeGap(given: Song, from: number, to: number, newId: () => string, now: Date): Song {
   if (to <= from || from < 0) return given;
@@ -311,6 +333,7 @@ export function closeGap(given: Song, from: number, to: number, newId: () => str
         if (t.lanes) out.lanes = t.lanes.filter((l) => l.start < from || l.start >= to || l.start + l.length > to).map((l) => (l.start >= to ? { ...l, start: l.start - seconds } : l));
       }
       if (t.notes) out.notes = { ...t.notes, notes: notesClosed(t.notes.notes, from, to) };
+      if (t.tab) out.tab = { ...t.tab, notes: tabClosed(t.tab.notes, from, to) };
       // A section that went takes its beat with it.
       if (t.drums) out.drums = { ...t.drums, beats: Object.fromEntries(Object.entries(t.drums.beats).filter(([id]) => kept.has(id) || !song.sections.some((s) => s.id === id))) };
       return out;
@@ -326,8 +349,8 @@ export function closeGap(given: Song, from: number, to: number, newId: () => str
 
 /**
  * The song with what every track plays from `from` to `to` copied over `at` onward, for as long, as a
- * gap `openGap` made ready: clips cut to the stretch, a note track's notes that start in it, and the
- * lines. Sections inside it are copied too, each new one named by `rename` and given its Drums beat.
+ * gap `openGap` made ready: clips cut to the stretch, a note track's notes and the tab notes that
+ * start in it, and the lines. Sections inside it are copied too, each new one named by `rename` and given its Drums beat.
  * Nothing that was there is moved.
  */
 function copyStretch(given: Song, from: number, to: number, at: number, newId: () => string, rename: (s: Section) => Pick<Section, 'id' | 'name'>, now: Date): Song {
@@ -340,6 +363,7 @@ function copyStretch(given: Song, from: number, to: number, at: number, newId: (
       const out = withLinesMoved(t, fn);
       if (clipsMove(t)) out.clips = [...t.clips, ...clipsCopied(t.clips, from, to, at, newId)].sort((a, b) => a.start - b.start);
       if (t.notes) out.notes = { ...t.notes, notes: notesCopied(t.notes.notes, from, to, at, newId) };
+      if (t.tab) out.tab = { ...t.tab, notes: tabCopied(t.tab.notes, from, to, at, newId) };
       if (t.drums) {
         const beats = { ...t.drums.beats };
         for (const c of copies) if (t.drums.beats[c.from]) beats[c.section.id] = t.drums.beats[c.from];
@@ -355,22 +379,20 @@ function copyStretch(given: Song, from: number, to: number, at: number, newId: (
 
 // ==== What the screens offer ====
 
-/** Where the bar `t` falls in starts, at the song's tempo; `t` itself without one. */
-export function barStartAt(song: Pick<Song, 'bpm' | 'beatsPerBar'>, t: number): number {
-  const bar = barSeconds(song);
-  return bar > 0 ? Math.floor(t / bar + 1e-6) * bar : Math.max(0, t);
+/** Where the bar `t` falls in starts, on the song's bars lined up with bar 1 (src/core/grid.ts), never before the song's start; `t` itself without a tempo. */
+export function barStartAt(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, t: number): number {
+  return barSeconds(song) > 0 ? Math.max(0, barStart(song, barIndexAt(song, t))) : Math.max(0, t);
 }
 
 /** How long `bars` bars are at the song's tempo; null without one. */
-export function barsLength(song: Pick<Song, 'bpm' | 'beatsPerBar'>, bars: number): number | null {
+export function barsLength(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, bars: number): number | null {
   const bar = barSeconds(song);
   return bar > 0 ? bar * bars : null;
 }
 
-/** The number of the bar `t` is in, counted from 1; null without a tempo. */
-export function barNumberAt(song: Pick<Song, 'bpm' | 'beatsPerBar'>, t: number): number | null {
-  const bar = barSeconds(song);
-  return bar > 0 ? Math.floor(Math.max(0, t) / bar + 1e-6) + 1 : null;
+/** The number of the bar `t` is in, counted from 1 (bars before bar 1 are 0, -1...); null without a tempo. */
+export function barNumberAt(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, t: number): number | null {
+  return barSeconds(song) > 0 ? barIndexAt(song, Math.max(0, t)) + 1 : null;
 }
 
 /** What the Bars panel says Insert and Delete will do, for `bars` bars at bar `at`. */
@@ -390,8 +412,16 @@ export function insertBars(song: Song, at: number, bars: number, newId: () => st
 export function deleteBars(song: Song, at: number, bars: number, newId: () => string, now: Date): Song {
   const seconds = barsLength(song, bars);
   if (!seconds) return song;
-  const from = barStartAt(song, at);
-  return closeGap(song, from, from + seconds, newId, now);
+  const first = barStart(song, barIndexAt(song, at));
+  if (first >= 0) return closeGap(song, first, first + seconds, newId, now);
+  // The first bar starts before the song does (a pickup with bar 1 moved later): only the part of it in the
+  // song goes, so what follows moves up by less than whole bars, and bar 1 moves with it to stay on the music.
+  const to = first + seconds;
+  const closed = closeGap(song, 0, to, newId, now);
+  const bar = barSeconds(song);
+  const one = (((barOneOf(song) - to) % bar) + bar) % bar;
+  const { barOne: _old, ...rest } = closed;
+  return one > 1e-6 && bar - one > 1e-6 ? { ...rest, barOne: Math.round(one * 1000) / 1000 } : rest;
 }
 
 /** "Chorus" copied is "Chorus 2", then "Chorus 3", and a copy of "Chorus 2" is "Chorus 3". */

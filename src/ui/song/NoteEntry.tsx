@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { barSeconds } from '../../core/drums';
+import { barIndexAt, barOneOf, barStart } from '../../core/grid';
 import { isRoomy } from '../../core/layout';
 import {
   addAtTap,
   DEFAULT_SNAP,
   entryBars,
+  firstEntryBar,
   entryKey,
   DEFAULT_ENTRY_BPM,
   entrySong,
@@ -29,6 +30,7 @@ import { newId } from '../../core/id';
 import { SYNTH_VOICES, SYNTH_VOICE_LABEL } from '../../core/synth';
 import { songLength } from '../../core/timeline';
 import { noteName } from '../../core/tune';
+import { beatUnitOf } from '../../core/timeSignature';
 import type { Note, Song } from '../../core/types';
 import { playSound } from '../../state/earAudio';
 import type { Storage } from '../../state/storage';
@@ -123,7 +125,9 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   const [bar, setBar] = useState(0);
   const scrolled = useRef(0);
   const bars = entryBars(gridSong, notes, songLength(song));
-  const shownBar = Math.min(bar, Math.max(0, bars - 1));
+  // A pickup before bar 1 has bars of its own (-1, shown as bar 0), as the timeline counts them.
+  const first = firstEntryBar(gridSong);
+  const shownBar = Math.max(first, Math.min(bar, Math.max(0, bars - 1)));
   const name = (pitch: number) => noteName(pitch, key.tonic, key.scale);
   const pick = notes.find((n) => n.id === selected) ?? null;
 
@@ -155,7 +159,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
     if (running) return playback.stop();
     // Play from the playhead, to play along from where the song is.
     if (view === 'play') return playback.play();
-    const from = view === 'grid' ? stepTime(gridSong, shownBar, 0) : Math.floor(scrolled.current / Math.max(0.001, barSeconds(gridSong))) * barSeconds(gridSong);
+    const from = view === 'grid' ? Math.max(0, stepTime(gridSong, shownBar, 0)) : Math.max(0, barStart(gridSong, barIndexAt(gridSong, scrolled.current)));
     playback.play(from);
   };
 
@@ -202,8 +206,8 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
           <>
             {view === 'grid' ? (
               <>
-                {bars > 1 ? (
-                  <Chips options={Array.from({ length: bars }, (_, i) => ({ value: i, title: `Bar ${i + 1}` }))} value={shownBar} onPick={setBar} label={(t) => `Show ${t}`} />
+                {bars - first > 1 ? (
+                  <Chips options={Array.from({ length: bars - first }, (_, i) => ({ value: first + i, title: `Bar ${first + i + 1}` }))} value={shownBar} onPick={setBar} label={(t) => `Show ${t}`} />
                 ) : null}
                 <NoteStepGrid song={gridSong} notes={notes} rows={gridRows(key, bottom, notes)} entryKey={key} bar={shownBar} position={position} onCell={onCell} onRow={(p) => hear(p)} />
               </>
@@ -213,9 +217,9 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
                   <View style={{ width: 150 }}>
                     <Segmented options={[{ value: 'draw', label: 'Draw' }, { value: 'select', label: 'Select' }]} value={mode} onChange={setMode} />
                   </View>
-                  <Button title="Move notes onto the grid" small disabled={snap === 0 || notes.length === 0} onPress={() => edit((ns) => quantizeNotes(ns, { bpm: gridSong.bpm ?? DEFAULT_ENTRY_BPM, gridBeats: snap, swing: 0, strength: 1 }))} />
+                  <Button title="Move notes onto the grid" small disabled={snap === 0 || notes.length === 0} onPress={() => edit((ns) => quantizeNotes(ns, { bpm: gridSong.bpm ?? DEFAULT_ENTRY_BPM, unit: beatUnitOf(gridSong), grid: snap, swing: 0, strength: 1, origin: barOneOf(gridSong) }))} />
                 </View>
-                <Chips options={ROLL_SNAPS.map((s) => ({ value: s.beats, title: s.title }))} value={snap} onPick={setSnap} label={(t) => (t === 'Off' ? 'Snap off' : `Snap to ${t}`)} />
+                <Chips options={ROLL_SNAPS.map((s) => ({ value: s.grid, title: s.title }))} value={snap} onPick={setSnap} label={(t) => (t === 'Off' ? 'Snap off' : `Snap to ${t}`)} />
                 <NotePianoRoll
                   song={gridSong}
                   notes={notes}

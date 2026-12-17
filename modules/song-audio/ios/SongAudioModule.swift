@@ -93,10 +93,13 @@ struct MixRecord: Record {
   @Field var deEssRatio: Double = 4
   @Field var deEssAttack: Double = 0.001
   @Field var deEssRelease: Double = 0.06
-  /// The gate: a dynamics processor of its own, expanding downward under `gateThreshold` dB by `gateRatio`.
+  /// The gate: a dynamics processor of its own, expanding downward under `gateThreshold` dB by `gateRatio`,
+  /// opening in `gateAttack` seconds and closing over `gateRelease` (src/core/effects.ts `GATE_ATTACK`).
   @Field var gateOn: Bool = false
   @Field var gateThreshold: Double = -50
   @Field var gateRatio: Double = 20
+  @Field var gateAttack: Double = 0.001
+  @Field var gateRelease: Double = 0.12
   @Field var distortionOn: Bool = false
   @Field var distortionPreset: String = "multiDistortedSquared"
   @Field var distortionMix: Double = 50
@@ -141,6 +144,9 @@ struct MixRecord: Record {
   @Field var phaserOn: Bool = false
   @Field var phaserAmount: Double = 0.5
   @Field var phaserPeriod: Double = 4
+  /// Where bar 1 starts, in song seconds (src/core/effects.ts `NativeEffects.cycleStart`): the filter's sweep
+  /// and the chorus's, tremolo's and phaser's cycles count from it (`cycleTime`), so they start on bar 1.
+  @Field var cycleStart: Double = 0
   /// The effect lines (src/core/effects.ts `nativeEffectLines`): time and value, point after point, in
   /// song time, each in place of its setting while it has points. The reverb's, echo's and distortion's
   /// mix in percent, saturation's drive in dB, the moving effects' amount 0 to 1, and the filter's cutoff as log2 of Hz.
@@ -517,6 +523,8 @@ final class TrackChain {
   private var sweepPeriod: Double = 0
   private var sweepHigh: Double = 1300
   private var sweepLow: Double = 150
+  /// The song time the sweep and the moving effects' cycles count from: bar 1 (`MixRecord.cycleStart`).
+  private var cycleStart: Double = 0
 
   /// Whether the filter is sweeping, so the transport has to move it as the timeline moves.
   var sweeping: Bool { !filter.bypass && sweepPeriod > 0 && sweepLow < sweepHigh }
@@ -845,8 +853,8 @@ final class TrackChain {
     put(gate, 1, 12)
     put(gate, 2, max(1, min(50, m.gateRatio)))
     put(gate, 3, max(-120, min(0, m.gateThreshold)))
-    put(gate, 4, max(0.0001, min(0.2, m.compAttack)))
-    put(gate, 5, max(0.01, min(3, m.compRelease)))
+    put(gate, 4, max(0.0001, min(0.2, m.gateAttack)))
+    put(gate, 5, max(0.01, min(3, m.gateRelease)))
     put(gate, 6, 0)
 
     // Its own switch rather than `bypass`, which the unit doesn't read: off, it passes the sound through.
@@ -885,6 +893,7 @@ final class TrackChain {
     sweepHigh = max(20, min(20000, m.filterFrequency))
     sweepLow = max(20, min(20000, m.filterSweepLow))
     sweepPeriod = max(0, m.filterSweepPeriod)
+    cycleStart = max(0, m.cycleStart)
     // Still, the cutoff is the brightness; sweeping, the transport sets it (`sweep(at:)`).
     if !sweeping { filter.bands[0].frequency = Float(sweepHigh) }
 
@@ -935,11 +944,11 @@ final class TrackChain {
   }
 
   /// Sets the sweeping filter's cutoff for timeline time `t`. The same formula as src/core/effects.ts
-  /// `sweepFrequency` (open at the song's start and every period after, at the bottom halfway, on a
-  /// log scale); change one, change the other.
+  /// `sweepFrequency` (open on bar 1's downbeat, `cycleStart`, and every period either side, at the bottom
+  /// halfway, on a log scale); change one, change the other.
   func sweep(at t: Double) {
     guard sweeping else { return }
-    let position = 0.5 + 0.5 * cos(2 * Double.pi * t / sweepPeriod)
+    let position = 0.5 + 0.5 * cos(2 * Double.pi * (t - cycleStart) / sweepPeriod)
     filter.bands[0].frequency = Float(sweepLow * pow(sweepHigh / sweepLow, position))
   }
 
@@ -947,7 +956,8 @@ final class TrackChain {
   /// moving effects that keep time with the song) to timeline time `t`.
   func follow(at t: Double) {
     levelAt = t
-    if keepingTime { for unit in [chorus, tremolo, phaser] { ModulationUnit.setTime(unit, t) } }
+    // Their cycles count from bar 1, as src/core/effects.ts `cycleTime` does.
+    if keepingTime { for unit in [chorus, tremolo, phaser] { ModulationUnit.setTime(unit, t - cycleStart) } }
     if hasEffectLine { effectLines(at: t) }
     sweep(at: t)
     if hasLine { level(at: t) }
@@ -1045,6 +1055,9 @@ struct RenderRecord: Record {
   @Field var length: Double = 0
   /// The song time the mix starts at (a section's start, the first merged clip's), so sweeps and lines are where they are in the song.
   @Field var from: Double = 0
+  /// Seconds rendered first and left out of what's kept and measured (src/core/plugins.ts `withLeadIn`):
+  /// a track started early for its plugins' delay begins before the render does. `from` is where those start.
+  @Field var skip: Double = 0
   /// src/core/loudness.ts `kWeightingList` at `exportRate`.
   @Field var kWeights: [Double] = []
   /// Its `truePeakFilter`; empty to skip the true peak.
@@ -1236,6 +1249,32 @@ public class SongAudioModule: Module {
   private var startHost: UInt64 = 0
   private var startAt: Double = 0
   private var running = false
+
+  /// The open `openRead` and `openWrite` sessions, by id. Functions can run on more than one thread.
+  private let sampleLock = NSLock()
+  private var sampleReaders: [String: SampleReader] = [:]
+  private var sampleWriters: [String: SampleWriter] = [:]
+
+  private func endRead(_ id: String) {
+    sampleLock.lock()
+    sampleReaders[id] = nil
+    sampleLock.unlock()
+  }
+
+  /// Takes a write session out of the open ones; its file is closed (its header written) as the writer
+  /// is let go, here, before the path goes back to JavaScript. Without `keep` the file is deleted.
+  @discardableResult
+  private func endWrite(_ id: String, keep: Bool) -> String? {
+    sampleLock.lock()
+    let writer = sampleWriters.removeValue(forKey: id)
+    sampleLock.unlock()
+    guard let writer = writer else { return nil }
+    writer.close()
+    // A file with no sound in it is refused, as a whole sound written at once always was.
+    if keep && writer.frames > 0 { return writer.path }
+    try? FileManager.default.removeItem(atPath: writer.path)
+    return nil
+  }
 
   /// Touched from the tap's thread as well as the main queue.
   private let recordLock = NSLock()
@@ -1707,31 +1746,81 @@ public class SongAudioModule: Module {
       try Self.extract(path: path, from: from, length: length)
     }
 
-    /// `length` seconds of the audio file at `path` from `from` seconds in (to the end when `length` is 0),
-    /// as mono 16-bit little-endian PCM at `rate`, base64-encoded. For making a synth version or a pad
-    /// (src/state/synth.ts): the decisions are made in src/core/synth.ts, so this only reads.
-    AsyncFunction("readSamples") { (path: String, rate: Double, from: Double, length: Double) throws -> String in
-      try Self.readSamples(path: path, rate: rate, from: from, length: length)
+    /// Opens `length` seconds of the audio file at `path` from `from` seconds in (to the end when `length`
+    /// is 0) to read a piece at a time (`readMore`), as 32-bit float little-endian PCM at `rate` (the file's
+    /// own rate when `rate` is 0): mixed to mono, or with `stereo` its own one or two channels (a file with
+    /// more is mixed to two), interleaved left first. A piece at a time, so a long file never crosses to
+    /// JavaScript as one string; the converter is kept between pieces, so they join without a seam. The
+    /// decisions are made in TypeScript (src/state/samples.ts), so this only reads. Returns the session's
+    /// `id`, its `channels`, the `rate` it reads at and about how many `frames` it will give.
+    AsyncFunction("openRead") { (path: String, rate: Double, from: Double, length: Double, stereo: Bool) throws -> [String: Any] in
+      let reader = try SampleReader(path: path, rate: rate, from: from, length: length, stereo: stereo)
+      let id = UUID().uuidString
+      self.sampleLock.lock()
+      self.sampleReaders[id] = reader
+      self.sampleLock.unlock()
+      return ["id": id, "channels": reader.channels, "rate": reader.rate, "frames": reader.expected]
     }
 
-    /// The same as `readSamples`, keeping a stereo file's two channels: `channels` is 1 or 2 (a file with
-    /// more is mixed to two), and `samples` interleaves them, left first. For tuning and cleaning a take
-    /// (src/state/tune.ts, src/state/clean.ts), so a stereo recording stays stereo.
-    AsyncFunction("readChannels") { (path: String, rate: Double, from: Double, length: Double) throws -> [String: Any] in
-      let channels = try Self.channelCount(path: path)
-      return ["channels": channels, "samples": try Self.readSamples(path: path, rate: rate, from: from, length: length, channels: channels)]
+    /// The next `frames` frames or so of an `openRead` session, base64; empty once the file has run out,
+    /// which also ends the session. An error ends it too.
+    AsyncFunction("readMore") { (id: String, frames: Int) throws -> String in
+      self.sampleLock.lock()
+      let reader = self.sampleReaders[id]
+      self.sampleLock.unlock()
+      guard let reader = reader else { throw SamplesFailedException() }
+      do {
+        let data = try reader.next(frames: max(1, frames))
+        if data.isEmpty { self.endRead(id) }
+        return data.base64EncodedString()
+      } catch {
+        self.endRead(id)
+        throw error
+      }
     }
 
-    /// Writes mono 16-bit little-endian PCM at `rate` (base64, as `readSamples` gives it) to a new
-    /// temporary file the way a recording is written (lossless ALAC, or PCM .caf without the encoder),
-    /// and returns its path, to be moved into the song like one (`Library.importRecording`).
-    AsyncFunction("writeSamples") { (samples: String, rate: Double) throws -> String in
-      try Self.writeSamples(samples, rate: rate)
+    /// Ends an `openRead` session before it ran out (a make that was cancelled or failed).
+    AsyncFunction("closeRead") { (id: String) in
+      self.endRead(id)
     }
 
-    /// `writeSamples` for 1 or 2 interleaved channels (as `readChannels` gives them).
-    AsyncFunction("writeChannels") { (samples: String, rate: Double, channels: Int) throws -> String in
-      try Self.writeSamples(samples, rate: rate, channels: channels)
+    /// Starts a new temporary file written the way a recording is (lossless ALAC, or PCM .caf without the
+    /// encoder), at `rate` with `channels` (1 or 2), to be filled a piece at a time (`writeMore`) and
+    /// finished (`finishWrite`), so a long sound never crosses from JavaScript as one string.
+    AsyncFunction("openWrite") { (rate: Double, channels: Int) throws -> String in
+      let writer = try SampleWriter(rate: rate, channels: channels)
+      let id = UUID().uuidString
+      self.sampleLock.lock()
+      self.sampleWriters[id] = writer
+      self.sampleLock.unlock()
+      return id
+    }
+
+    /// Adds base64 32-bit float little-endian PCM (the session's channels interleaved, as `readMore`
+    /// gives them) to an `openWrite` session's file. An error ends the session and deletes the file.
+    AsyncFunction("writeMore") { (id: String, samples: String) throws in
+      self.sampleLock.lock()
+      let writer = self.sampleWriters[id]
+      self.sampleLock.unlock()
+      guard let writer = writer else { throw SamplesFailedException() }
+      do {
+        try writer.write(samples)
+      } catch {
+        self.endWrite(id, keep: false)
+        throw error
+      }
+    }
+
+    /// Ends an `openWrite` session and returns its file's path, to be moved into the song like a
+    /// recording (`Library.importRecording`).
+    AsyncFunction("finishWrite") { (id: String) throws -> String in
+      guard let path = self.endWrite(id, keep: true) else { throw SamplesFailedException() }
+      return path
+    }
+
+    /// Ends an `openWrite` session and deletes its file (a make that was cancelled or failed).
+    AsyncFunction("cancelWrite") { (id: String) in
+      self.endWrite(id, keep: false)
     }
 
     /// A fitted version of a clip (src/core/fit.ts `fitPlan`): `length` seconds of the audio file at `path`
@@ -1753,7 +1842,7 @@ public class SongAudioModule: Module {
     /// "aac" or "lossless" (ALAC, for a mix that becomes a take of its own) in an .m4a, or "wav", 32-bit
     /// float, for stems, or "wav24", 24-bit integer, for a shared mix.
     AsyncFunction("export") { (clips: [ClipRecord], mix: [MixRecord], segments: [SegmentRecord], master: MasterRecord, songReverb: SongReverbRecord, wholeMix: WholeMixRecord, render: RenderRecord) throws -> [String: Any] in
-      try Self.exportMix(clips: clips, mix: mix, length: render.length, name: render.name, segments: segments, master: master, format: render.format, kWeights: render.kWeights, truePeak: render.truePeak, from: render.from, songReverb: songReverb, wholeMix: wholeMix)
+      try Self.exportMix(clips: clips, mix: mix, length: render.length, name: render.name, segments: segments, master: master, format: render.format, kWeights: render.kWeights, truePeak: render.truePeak, from: render.from, skip: render.skip, songReverb: songReverb, wholeMix: wholeMix)
     }
 
     /// A new file in the temporary folder's Exports, `file.name`, put together from pieces of others
@@ -1770,7 +1859,7 @@ public class SongAudioModule: Module {
     /// The same mix measured without writing it: its loudest sample and loudness, for `masterPlan`.
     AsyncFunction("measure") { (clips: [ClipRecord], mix: [MixRecord], segments: [SegmentRecord], master: MasterRecord, songReverb: SongReverbRecord, wholeMix: WholeMixRecord, render: RenderRecord) throws -> [String: Any] in
       let meter = LoudnessMeter(kWeights: render.kWeights, truePeak: render.truePeak, rate: Self.exportRate)
-      try Self.renderMix(clips: clips, mix: mix, length: render.length, segments: segments, master: master, from: render.from, songReverb: songReverb, wholeMix: wholeMix) { meter.add($0) }
+      try Self.renderMix(clips: clips, mix: mix, length: render.length, segments: segments, master: master, from: render.from, skip: render.skip, songReverb: songReverb, wholeMix: wholeMix) { meter.add($0) }
       return meter.report
     }
 
@@ -3178,114 +3267,13 @@ public class SongAudioModule: Module {
 
   // MARK: - Samples for TypeScript
 
-  /// How many channels `readChannels` gives for the file: 2 for stereo or more, 1 for mono.
-  static func channelCount(path: String) throws -> Int {
-    let source = try AVAudioFile(forReading: URL(fileURLWithPath: path))
-    return source.processingFormat.channelCount >= 2 ? 2 : 1
-  }
-
-  static func readSamples(path: String, rate: Double, from: Double, length: Double, channels: Int = 1) throws -> String {
-    let source = try AVAudioFile(forReading: URL(fileURLWithPath: path))
-    let inFormat = source.processingFormat
-    let count = channels >= 2 ? 2 : 1
-    guard rate > 0,
-          let outFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: rate, channels: AVAudioChannelCount(count), interleaved: true),
-          let converter = AVAudioConverter(from: inFormat, to: outFormat) else { throw SamplesFailedException() }
-    // Mixes every channel into the ones asked for, rather than keeping only the first. Unconfirmed without a
-    // build that a converter mixes stereo down to mono this way; a mono recording (the iPhone's own) doesn't
-    // need it, and a stereo one read as two channels is copied as it is.
-    converter.downmix = inFormat.channelCount > AVAudioChannelCount(count)
-    let first = max(0, min(source.length, AVAudioFramePosition(from * inFormat.sampleRate)))
-    let end = length > 0 ? min(source.length, first + AVAudioFramePosition(length * inFormat.sampleRate)) : source.length
-    source.framePosition = first
-    var left = max(0, end - first)
-    let chunk: AVAudioFrameCount = 32768
-    let outCapacity = AVAudioFrameCount(Double(chunk) * rate / inFormat.sampleRate) + 4096
-    guard let outBuffer = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: outCapacity) else { throw SamplesFailedException() }
-    var data = Data()
-    var readError: Error?
-    while true {
-      var error: NSError?
-      outBuffer.frameLength = 0
-      let status = converter.convert(to: outBuffer, error: &error) { _, inputStatus in
-        if left <= 0 {
-          inputStatus.pointee = .endOfStream
-          return nil
-        }
-        let frames = AVAudioFrameCount(min(AVAudioFramePosition(chunk), left))
-        guard let input = AVAudioPCMBuffer(pcmFormat: inFormat, frameCapacity: frames) else {
-          inputStatus.pointee = .endOfStream
-          return nil
-        }
-        do {
-          try source.read(into: input, frameCount: frames)
-        } catch {
-          readError = error
-          inputStatus.pointee = .endOfStream
-          return nil
-        }
-        if input.frameLength == 0 {
-          left = 0
-          inputStatus.pointee = .endOfStream
-          return nil
-        }
-        left -= AVAudioFramePosition(input.frameLength)
-        inputStatus.pointee = .haveData
-        return input
-      }
-      if status == .error {
-        if let error = error { throw error }
-        throw SamplesFailedException()
-      }
-      // Interleaved, so the one buffer holds every channel's samples, frame by frame.
-      if outBuffer.frameLength > 0, let channel = outBuffer.int16ChannelData?[0] {
-        data.append(UnsafeBufferPointer(start: channel, count: Int(outBuffer.frameLength) * count))
-      }
-      if status == .endOfStream || status == .inputRanDry { break }
-    }
-    if let readError = readError { throw readError }
-    return data.base64EncodedString()
-  }
-
-  static func writeSamples(_ samples: String, rate: Double, channels: Int = 1) throws -> String {
-    let count = channels >= 2 ? 2 : 1
-    guard rate > 0, let data = Data(base64Encoded: samples), data.count >= 2 * count,
-          let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: AVAudioChannelCount(count), interleaved: false) else {
-      throw SamplesFailedException()
-    }
-    let made = try TakeFile.create(prefix: "synth", rate: rate, channels: count)
-    // Frames, each `count` samples interleaved; the file's buffer keeps each channel apart.
-    let total = data.count / (2 * count)
-    let chunk = 65536
-    guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(chunk)), let outs = buffer.floatChannelData else {
-      throw SamplesFailedException()
-    }
-    try data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-      var at = 0
-      while at < total {
-        let frames = min(chunk, total - at)
-        for ch in 0..<count {
-          let out = outs[ch]
-          for i in 0..<frames {
-            let s = Int16(littleEndian: raw.loadUnaligned(fromByteOffset: ((at + i) * count + ch) * 2, as: Int16.self))
-            out[i] = Float(s) / 32768
-          }
-        }
-        buffer.frameLength = AVAudioFrameCount(frames)
-        try made.file.write(from: buffer)
-        at += frames
-      }
-    }
-    // Releasing the file closes it, writing its header, before JS moves it.
-    return made.path
-  }
-
   // MARK: - Export
 
   /// Mixes the segments as playback would and hands each rendered buffer to `each`, in order, through
   /// `length` seconds. Uses an engine of its own, so playback isn't disturbed. Render time 0 is song time
   /// `from`, for filter sweeps and volume lines.
-  static func renderMix(clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord], master: MasterRecord, from: Double, songReverb: SongReverbRecord, wholeMix: WholeMixRecord, each: (AVAudioPCMBuffer) throws -> Void) throws {
+  /// `skip` seconds are rendered first and dropped, never passed to `each`; `length` seconds follow them.
+  static func renderMix(clips: [ClipRecord], mix: [MixRecord], length: Double, segments: [SegmentRecord], master: MasterRecord, from: Double, skip: Double = 0, songReverb: SongReverbRecord, wholeMix: WholeMixRecord, each: (AVAudioPCMBuffer) throws -> Void) throws {
     let rate = exportRate
     guard length > 0, let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else { throw NothingToExportException() }
     let engine = AVAudioEngine()
@@ -3353,7 +3341,9 @@ public class SongAudioModule: Module {
     guard let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: engine.manualRenderingMaximumFrameCount) else {
       throw NothingToExportException()
     }
-    let total = AVAudioFramePosition(length * rate)
+    // The lead-in rendered and dropped, in pieces that end right where it does, so no piece holds both.
+    let skipped = AVAudioFramePosition((max(0, skip) * rate).rounded())
+    let total = skipped + AVAudioFramePosition(length * rate)
     // Offline rendering has no live input, so a render that produces nothing shouldn't repeat; stop
     // rather than spin if it does.
     var stalls = 0
@@ -3361,12 +3351,15 @@ public class SongAudioModule: Module {
     // to about 10 ms (as often as playback moves them) rather than the 85 ms a full buffer holds.
     let piece = moving.isEmpty ? AVAudioFramePosition(buffer.frameCapacity) : min(AVAudioFramePosition(buffer.frameCapacity), 480)
     while engine.manualRenderingSampleTime < total {
-      let left = total - engine.manualRenderingSampleTime
+      let done = engine.manualRenderingSampleTime
+      let leadIn = done < skipped
+      let left = (leadIn ? skipped : total) - done
       let frames = AVAudioFrameCount(min(piece, left))
-      let t = from + Double(engine.manualRenderingSampleTime) / rate
+      let t = from + Double(done) / rate
       for chain in moving { chain.follow(at: t) }
       switch try engine.renderOffline(frames, to: buffer) {
       case .success:
+        if leadIn { continue }
         if scale != 1, let data = buffer.floatChannelData {
           for ch in 0..<Int(buffer.format.channelCount) {
             for i in 0..<Int(buffer.frameLength) { data[ch][i] *= scale }
@@ -3387,10 +3380,10 @@ public class SongAudioModule: Module {
   /// modules/song-audio/index.ts `EXPORT_RATE`: change one, change the other.
   static let exportRate = 48000.0
 
-  static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double], from: Double, songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> [String: Any] {
+  static func exportMix(clips: [ClipRecord], mix: [MixRecord], length: Double, name: String, segments: [SegmentRecord], master: MasterRecord, format: String, kWeights: [Double], truePeak: [Double], from: Double, skip: Double = 0, songReverb: SongReverbRecord, wholeMix: WholeMixRecord) throws -> [String: Any] {
     let (out, path) = try ExportFile.create(name: name, format: format, rate: exportRate)
     let meter = LoudnessMeter(kWeights: kWeights, truePeak: truePeak, rate: exportRate)
-    try renderMix(clips: clips, mix: mix, length: length, segments: segments, master: master, from: from, songReverb: songReverb, wholeMix: wholeMix) { buffer in
+    try renderMix(clips: clips, mix: mix, length: length, segments: segments, master: master, from: from, skip: skip, songReverb: songReverb, wholeMix: wholeMix) { buffer in
       meter.add(buffer)
       try out.write(from: buffer)
     }
@@ -3409,17 +3402,9 @@ public class SongAudioModule: Module {
 
   static func routeReport() -> [String: Any] {
     let session = AVAudioSession.sharedInstance()
-    var output = "other"
-    if let port = session.currentRoute.outputs.first?.portType {
-      switch port {
-      case .builtInSpeaker, .builtInReceiver: output = "speaker"
-      case .headphones, .usbAudio, .lineOut, .HDMI: output = "wired"
-      case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .airPlay: output = "bluetooth"
-      default: output = "other"
-      }
-    }
+    // The same kinds as `outputKind`, AirPlay its own: it has its own delay (Settings, Recording delay).
     return [
-      "output": output,
+      "output": Self.outputKind(),
       "inputLatency": session.inputLatency + session.ioBufferDuration,
       "outputLatency": session.outputLatency + session.ioBufferDuration,
     ]
@@ -3461,4 +3446,149 @@ internal final class EngineStartException: GenericException<String> {
 
 internal final class NoMicrophoneException: Exception {
   override var reason: String { "No microphone is available." }
+}
+
+/// One `openRead` session: a file read a piece at a time through one converter, so the pieces join as
+/// one read would have given them, resampled or not.
+final class SampleReader {
+  let channels: Int
+  let rate: Double
+  /// About how many frames the whole read gives (the converter can give a few more or fewer), so the
+  /// reading side can make room for them once rather than joining pieces at the end.
+  let expected: Int
+  private let source: AVAudioFile
+  private let inFormat: AVAudioFormat
+  private let converter: AVAudioConverter
+  private let outBuffer: AVAudioPCMBuffer
+  private var left: AVAudioFramePosition
+  private var done = false
+  private var readError: Error?
+  private static let chunk: AVAudioFrameCount = 32768
+
+  init(path: String, rate asked: Double, from: Double, length: Double, stereo: Bool) throws {
+    let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+    let format = file.processingFormat
+    let count = stereo && format.channelCount >= 2 ? 2 : 1
+    let outRate = asked > 0 ? asked : format.sampleRate
+    // Float, so nothing past full scale is clipped and a 24-bit recording keeps its quiet detail.
+    guard outRate > 0,
+          let outFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: outRate, channels: AVAudioChannelCount(count), interleaved: true),
+          let made = AVAudioConverter(from: format, to: outFormat) else { throw SamplesFailedException() }
+    // Mixes every channel into the ones asked for, rather than keeping only the first. Unconfirmed without a
+    // build that a converter mixes stereo down to mono this way; a mono recording (the iPhone's own) doesn't
+    // need it, and a stereo one read as two channels is copied as it is.
+    made.downmix = format.channelCount > AVAudioChannelCount(count)
+    let first = max(0, min(file.length, AVAudioFramePosition(from * format.sampleRate)))
+    let end = length > 0 ? min(file.length, first + AVAudioFramePosition(length * format.sampleRate)) : file.length
+    file.framePosition = first
+    let outCapacity = AVAudioFrameCount(Double(SampleReader.chunk) * outRate / format.sampleRate) + 4096
+    guard let buffer = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: outCapacity) else { throw SamplesFailedException() }
+    channels = count
+    rate = outRate
+    expected = Int((Double(max(0, end - first)) * outRate / format.sampleRate).rounded(.up))
+    source = file
+    inFormat = format
+    converter = made
+    outBuffer = buffer
+    left = max(0, end - first)
+  }
+
+  /// At least `want` frames (one converter pass past it at most), or what's left; empty once it's all read.
+  func next(frames want: Int) throws -> Data {
+    var data = Data()
+    var produced = 0
+    while !done && produced < want {
+      var error: NSError?
+      outBuffer.frameLength = 0
+      let status = converter.convert(to: outBuffer, error: &error) { _, inputStatus in
+        if self.left <= 0 {
+          inputStatus.pointee = .endOfStream
+          return nil
+        }
+        let frames = AVAudioFrameCount(min(AVAudioFramePosition(SampleReader.chunk), self.left))
+        guard let input = AVAudioPCMBuffer(pcmFormat: self.inFormat, frameCapacity: frames) else {
+          inputStatus.pointee = .endOfStream
+          return nil
+        }
+        do {
+          try self.source.read(into: input, frameCount: frames)
+        } catch {
+          self.readError = error
+          inputStatus.pointee = .endOfStream
+          return nil
+        }
+        if input.frameLength == 0 {
+          self.left = 0
+          inputStatus.pointee = .endOfStream
+          return nil
+        }
+        self.left -= AVAudioFramePosition(input.frameLength)
+        inputStatus.pointee = .haveData
+        return input
+      }
+      if status == .error {
+        if let error = error { throw error }
+        throw SamplesFailedException()
+      }
+      // Interleaved, so the one buffer holds every channel's samples, frame by frame.
+      if outBuffer.frameLength > 0, let channel = outBuffer.floatChannelData?[0] {
+        data.append(UnsafeBufferPointer(start: channel, count: Int(outBuffer.frameLength) * channels))
+        produced += Int(outBuffer.frameLength)
+      }
+      if status == .endOfStream || status == .inputRanDry { done = true }
+    }
+    if let readError = readError { throw readError }
+    return data
+  }
+}
+
+/// One `openWrite` session: a new file written the way a recording is, a piece at a time.
+final class SampleWriter {
+  let path: String
+  private var file: AVAudioFile?
+  private let count: Int
+  private let buffer: AVAudioPCMBuffer
+  /// How many frames have been written so far.
+  private(set) var frames = 0
+
+  init(rate: Double, channels: Int) throws {
+    let n = channels >= 2 ? 2 : 1
+    guard rate > 0,
+          let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: AVAudioChannelCount(n), interleaved: false),
+          let made = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 65536) else { throw SamplesFailedException() }
+    let take = try TakeFile.create(prefix: "synth", rate: rate, channels: n)
+    path = take.path
+    file = take.file
+    count = n
+    buffer = made
+  }
+
+  /// Adds base64 32-bit float little-endian PCM, `count` channels interleaved; the file's buffer keeps each channel apart.
+  func write(_ samples: String) throws {
+    guard let file = file, let data = Data(base64Encoded: samples), let outs = buffer.floatChannelData else { throw SamplesFailedException() }
+    let total = data.count / (4 * count)
+    let chunk = Int(buffer.frameCapacity)
+    try data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+      var at = 0
+      while at < total {
+        let frames = min(chunk, total - at)
+        for ch in 0..<count {
+          let out = outs[ch]
+          for i in 0..<frames {
+            let bits = UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: ((at + i) * count + ch) * 4, as: UInt32.self))
+            out[i] = Float(bitPattern: bits)
+          }
+        }
+        buffer.frameLength = AVAudioFrameCount(frames)
+        try file.write(from: buffer)
+        at += frames
+        self.frames += frames
+      }
+    }
+  }
+
+  /// Lets the file go, which closes it and writes its header.
+  func close() {
+    file = nil
+  }
 }

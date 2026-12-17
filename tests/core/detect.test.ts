@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DETECT_RATE, NO_KEY, NO_TEMPO, TOO_QUIET, TOO_SHORT, detectKey, detectTempo, detectableTakes, guessed, rankKeys } from '../../src/core/detect';
+import { DETECT_RATE, NO_KEY, NO_TEMPO, TOO_QUIET, TOO_SHORT, detectKey, detectTempo, detectableTakes, firstStrongBeat, guessed, otherTempos, rankKeys, songTimeOfTake } from '../../src/core/detect';
 
 const RATE = DETECT_RATE;
 
@@ -120,5 +120,60 @@ describe('detectableTakes', () => {
   it('leaves out references, made takes and empty ones', () => {
     const takes = [take('a', '2026-12-01T10:00'), take('ref', '2026-12-02T10:00', { reference: true }), take('made', '2026-12-03T10:00', { made: true }), take('empty', '2026-12-04T10:00', { duration: 0 })];
     expect(detectableTakes({ takes }).map((t) => t.id)).toEqual(['a']);
+  });
+});
+
+describe('otherTempos', () => {
+  it('offers half and double time', () => {
+    expect(otherTempos(120)).toEqual([
+      { bpm: 60, label: 'Half time' },
+      { bpm: 240, label: 'Double time' },
+    ]);
+    expect(otherTempos(95)).toEqual([
+      { bpm: 48, label: 'Half time' },
+      { bpm: 190, label: 'Double time' },
+    ]);
+  });
+
+  it('leaves out one a song can’t have', () => {
+    expect(otherTempos(170).map((t) => t.label)).toEqual(['Half time']);
+    expect(otherTempos(30).map((t) => t.label)).toEqual(['Double time']);
+  });
+});
+
+describe('the first strong beat', () => {
+  it.each([0.2, 0.55, 1.37])('is where the first click of a steady pulse lands (%s s)', (offset) => {
+    const r = detectTempo(clicks(100, 24, offset), RATE);
+    expect(guessed(r) && r.firstBeat !== undefined).toBe(true);
+    if (guessed(r)) expect(Math.abs(r.firstBeat! - offset)).toBeLessThanOrEqual(0.03);
+  });
+
+  it('passes over a quiet tap before the playing starts', () => {
+    const s = clicks(100, 24, 1.2);
+    // A soft tap at 0.3 s, a tenth as loud.
+    const at = Math.round(0.3 * RATE);
+    for (let i = 0; i < 1500; i++) s[at + i] += 0.06 * Math.exp(-i / 300) * Math.sin(i * 0.3);
+    const r = detectTempo(s, RATE);
+    if (guessed(r)) expect(Math.abs(r.firstBeat! - 1.2)).toBeLessThanOrEqual(0.03);
+  });
+
+  it('finds nothing in onsets with no pulse', () => {
+    expect(firstStrongBeat(new Array(400).fill(1), 40, 100)).toBeNull();
+  });
+});
+
+describe('songTimeOfTake', () => {
+  const clip = (takeId: string, start: number, offset: number, length: number) => ({ id: `${takeId}${start}`, takeId, start, offset, length });
+  const track = (clips: ReturnType<typeof clip>[], reference = false) => ({ id: 't', name: 't', volume: 1, pan: 0, muted: false, solo: false, clips, ...(reference ? { reference: true as const } : {}) });
+
+  it('is where a moment of a take plays, on its first clip that plays it', () => {
+    const song = { tracks: [track([clip('a', 10, 2, 5), clip('a', 4, 0, 6)])] };
+    expect(songTimeOfTake(song, 'a', 3)).toBe(7);
+    expect(songTimeOfTake(song, 'a', 6.5)).toBe(14.5);
+  });
+
+  it('is null where nothing plays it, or only a reference does', () => {
+    expect(songTimeOfTake({ tracks: [track([clip('a', 4, 0, 2)])] }, 'a', 3)).toBeNull();
+    expect(songTimeOfTake({ tracks: [track([clip('a', 4, 0, 6)], true)] }, 'a', 3)).toBeNull();
   });
 });

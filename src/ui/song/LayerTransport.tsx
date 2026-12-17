@@ -40,7 +40,7 @@ export function canStepPlayhead(transport: Transport): boolean {
 
 /** Moves the playhead a beat or a bar along the grid, playing on from there while the song plays (`canStepPlayhead`). */
 export function stepPlayheadBy(transport: Transport, song: Song, direction: 1 | -1, unit: 'beat' | 'bar'): void {
-  const to = stepPlayhead(transport.position, song.bpm, song.beatsPerBar, direction, unit);
+  const to = stepPlayhead(transport.position, song, direction, unit);
   if (songIsPlaying(transport) && !transport.looping) void transport.playSong(to);
   else if (transport.mode === 'stopped') transport.setPosition(to);
 }
@@ -136,7 +136,7 @@ export function LayerTransport({
   const counting = transport.countingIn;
   // A take playing on its own (from the Takes tab) has its own clock.
   const position = transport.playingTakeId ? transport.takePosition : transport.position;
-  const bb = transport.playingTakeId ? null : barBeat(position, song.bpm, song.beatsPerBar);
+  const bb = transport.playingTakeId ? null : barBeat(position, song);
   const mix = useMixMeter();
   const mixLevel = running && !recording ? mix : null;
   const oneRow = useSongLayout().slimBand;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { SongAudio, type NativeMix } from '../../modules/song-audio';
-import { nativePlugins, pluginStateFile, withLatency, withPluginPaths, type NativePlugin, type PluginInfo } from '../core/plugins';
+import { nativePlugins, pluginStateFile, withLatency, withLeadIn, withPluginPaths, type NativePlugin, type PluginInfo } from '../core/plugins';
 import type { Segment } from '../core/loop';
 import { failureText } from '../core/failure';
 import { groupLatency } from '../core/groups';
@@ -128,6 +128,19 @@ export async function lateFor<S extends Segment>(mix: readonly NativeMix[], segm
   // A track in a group plays through the group's plugins too.
   const latency = groupLatency(mix, await engine.pluginLatency([...mix]));
   return withLatency(segments, clips, latency);
+}
+
+/**
+ * `lateFor` for an offline render (export or measure): the segments, and the render begun early enough
+ * that a track started early for its delay keeps its start (src/core/plugins.ts `withLeadIn`).
+ */
+export async function lateForRender<S extends Segment, R extends { from: number }>(
+  mix: readonly NativeMix[],
+  segments: S[],
+  clips: readonly { trackId: string }[],
+  render: R,
+): Promise<{ segments: S[]; render: R & { skip: number } }> {
+  return withLeadIn(await lateFor(mix, segments, clips), render);
 }
 
 /** Clears out plugin settings no track uses, once each time a song is opened (`Library.cleanPluginStates`). */

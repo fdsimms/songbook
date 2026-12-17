@@ -34,7 +34,7 @@ describe('the settings', () => {
     expect(DEFAULT_EFFECTS.autoWah.on).toBe(false);
     expect(parseEffects({}).autoWah).toEqual(DEFAULT_EFFECTS.autoWah);
     const e = { ...DEFAULT_EFFECTS, autoWah: { on: true, sensitivity: 1, resonance: 0, direction: 'down' as const, amount: 0.5 } };
-    expect(nativeEffects(e, 120, 4)).toMatchObject({ autoWahOn: true, autoWahDrive: MOST_DRIVE_DB, autoWahQ: LEAST_Q, autoWahUp: false, autoWahMix: 0.5 });
+    expect(nativeEffects(e, 120, 4, 0)).toMatchObject({ autoWahOn: true, autoWahDrive: MOST_DRIVE_DB, autoWahQ: LEAST_Q, autoWahUp: false, autoWahMix: 0.5 });
     expect(nativeAutoWah(off).autoWahUp).toBe(true);
   });
 });

@@ -20,15 +20,17 @@ export interface AsciiBar {
   lines: string[];
 }
 
-/** The tab as bars of text, from bar 1 to the last bar with a note; none for a track with no notes. */
-export function asciiBars(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'tracks' | 'tuning'>, track: Pick<Track, 'tab'>): AsciiBar[] {
+/** The tab as bars of text, from bar 1 (or the first pickup bar with a note) to the last bar with a note; none for a track with no notes. */
+export function asciiBars(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'tracks' | 'tuning'>, track: Pick<Track, 'tab'>): AsciiBar[] {
   const tab = track.tab;
   if (!tab || tab.notes.length === 0 || slotSeconds(song) === 0) return [];
   const per = slotsPerBar(song);
   const letters = stringLetters(tuningOf(song));
-  const last = Math.max(...tab.notes.map((n) => cellOf(song, n.start).bar)) + 1;
+  const bars = tab.notes.map((n) => cellOf(song, n.start).bar);
+  const last = Math.max(...bars) + 1;
   const out: AsciiBar[] = [];
-  for (let bar = 0; bar < last; bar++) {
+  // From a pickup bar before bar 1 when one has notes (shown as bar 0, -1...).
+  for (let bar = Math.min(0, ...bars); bar < last; bar++) {
     const here = notesInBar(tab, song, bar);
     const lines = Array.from({ length: STRINGS }, (_, row) => {
       const string = stringAtRow(row);
@@ -98,7 +100,7 @@ const bodyOf = (line: string): { body: string; offset: number } => {
  * the song's slots, so spacing in the text becomes timing. Without bar lines a system is read as one run, a
  * note to a slot. h, p, b and slides become techniques and x a deadened note.
  */
-export function parseAsciiTab(text: string, song: Pick<Song, 'bpm' | 'beatsPerBar'>, startBar: number, now: Date): ParsedTab {
+export function parseAsciiTab(text: string, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, startBar: number, now: Date): ParsedTab {
   const result: ParsedTab = { notes: [], skippedSystems: 0, crowded: 0, bars: 0 };
   if (slotSeconds(song) === 0) return result;
   const per = slotsPerBar(song);

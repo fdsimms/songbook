@@ -18,6 +18,7 @@ import type { RecentControl } from './effectSearch';
 
 import type { ChordView } from './chords';
 import type { TrackHeight } from './trackHeight';
+import type { SnapValue } from './grid';
 import type { MixFormat, MixLoudness, StemSound } from './mixdown';
 import type { AlbumMastering } from './albumMaster';
 import type { SynthVoice } from './synth';
@@ -61,6 +62,12 @@ export interface Take {
   /** Made by the app, not recorded: by a Drums track from its beats (src/core/drums.ts) or a note track from its notes (src/core/noteSound.ts), and made again when they change: not listed in Takes. Absent is a recording.
    * Older song files wrote this as `drums: true`; `parseTake` still reads it and `serializeSong` still writes it beside `made`, so a device on an older version keeps hiding these takes. */
   made?: true;
+  /**
+   * How far the take plays turned up, in dB, with its file left exactly as recorded: a recording from the
+   * phone's own microphone is turned up when it's made (src/core/boost.ts `recordingBoostDb`), and every
+   * clip of it plays louder by this, along with its own volume (src/core/timeline.ts `clipGain`). Absent is 0.
+   */
+  db?: number;
 }
 
 /** A word heard in a take, `at` seconds into its file, lasting `length` (src/core/transcript.ts). */
@@ -612,10 +619,12 @@ export interface Section {
 
 /**
  * The slowest and fastest tempo a song can have, in beats per minute: what the Tempo field, Tap tempo
- * and the MCP all accept, and what the metronome takes.
+ * and the MCP all accept, and what the metronome takes. A 6/8, 9/8 or 12/8 song's tempo is stored counting
+ * its eighths, so it goes up to `FASTEST_COMPOUND_BPM`, 160 dotted quarters a minute (`fastestBpm`, src/core/timeline.ts).
  */
 export const SLOWEST_BPM = 20;
 export const FASTEST_BPM = 300;
+export const FASTEST_COMPOUND_BPM = 480;
 
 /** A song on Apple Music to compare the mix with, and one moment that is the same in both, in seconds into each (src/core/streamReference.ts). */
 export interface StreamReference extends OriginalRecording {
@@ -646,6 +655,13 @@ export interface Song {
   key: string;
   /** Beats per minute for the metronome; null when not set. */
   bpm: number | null;
+  /**
+   * Where bar 1 starts, in seconds from the song's start (src/core/grid.ts), so a take hummed in free time
+   * can have its bars lined up with it and a pickup can come before bar 1. Absent is 0.
+   */
+  barOne?: number;
+  /** In 6/8, 9/8 and 12/8 (src/core/timeSignature.ts `isCompound`), the metronome clicks only the dotted quarter notes, the beat the song is felt in. Absent clicks every eighth. */
+  dottedClick?: true;
   /** Bars of click before Play and Record start, for this song only (`countInBarsOf`, src/core/countIn.ts). Absent follows `Settings.countInBars`; 0 is none. */
   countInBars?: number;
   /** The fret a capo goes on, 1 to 11, for showing chords as played (src/core/chords.ts). Absent is none. */
@@ -764,7 +780,7 @@ export interface SongSummary {
   /** `Song.instrumental`. */
   instrumental: boolean;
   /** The newest take, for playing it from the song list; null when there's none. */
-  latestTake: { file: string; duration: number } | null;
+  latestTake: { file: string; duration: number; db?: number } | null;
   /** How long the song's mix runs (src/core/timeline.ts `songLength`), for playing it from the song list; null when no track has a clip to play. */
   mix: { length: number } | null;
   /** The first line of the lyrics with chords taken out, for the row. */
@@ -775,7 +791,8 @@ export interface SongSummary {
 }
 
 /** Where sound is going, which decides how late a recording arrives (src/core/timeline.ts). */
-export type OutputKind = 'speaker' | 'wired' | 'bluetooth' | 'other';
+export type { OutputKind } from './output';
+import type { OutputKind } from './output';
 
 /** Songs in the order they'll be played, kept in the songs folder (`Setlists/<id>.json`, src/core/setlist.ts). */
 export interface Setlist {
@@ -820,8 +837,10 @@ export interface Settings {
   /** Bars of clicks before recording starts on a track. */
   countInBars: number;
   metronome: boolean;
-  /** Clips dragged on Layers land on the song's beats (when it has a tempo). */
+  /** Clips dragged on Layers land on the song's grid (when it has a tempo), at `snapValue`. */
   snapToGrid: boolean;
+  /** What Snap puts things on: a bar, a beat or a note value (src/core/grid.ts). */
+  snapValue: SnapValue;
   /** Layers' track controls: narrow (the name, mute and solo) gives the timeline more room. null until chosen, then the window's default applies (`narrowTracks`, src/core/layout.ts). */
   trackWidth: 'narrow' | 'wide' | null;
   /** How tall the rows on Layers are: pinched up and down on the timeline (src/core/trackHeight.ts). */
@@ -868,6 +887,8 @@ export interface Settings {
   songSort: SongSort;
   /** Text size in the performance view, as a multiple of the usual (src/core/perform.ts `PERFORM_SIZES`). */
   performSize: number;
+  /** The tuner's reference pitch, A4 in Hz (src/core/tuner.ts `tunerA4`). */
+  tunerA4: number;
   /** Light or dark, the fonts and the text size (src/core/appearance.ts). */
   appearance: AppearanceSettings;
   /** Which section of a track's panel on Layers is open, as it was last left; null when all are shut (src/core/trackPanel.ts). */

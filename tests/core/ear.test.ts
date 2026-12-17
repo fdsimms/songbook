@@ -67,6 +67,9 @@ describe('numbers', () => {
     expect(earChordNumber('D/F#', G)).toBe('5');
     expect(earChordNumber('Cmaj7', G)).toBe('4');
     expect(earChordNumber('Dsus4', G)).toBe('5');
+    expect(earChordNumber('Cma7', G)).toBe('4');
+    expect(earChordNumber('ami7', G)).toBe('2m');
+    expect(earChordNumber('N.C.', G)).toBeNull();
     expect(earChordNumber('F', G)).toBe('b7');
     expect(earChordNumber('Bbm', G)).toBe('b3m');
     // The real flat sign, and a key written out, read like the plain ones.

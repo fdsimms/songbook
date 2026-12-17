@@ -110,6 +110,8 @@ export function demoSong(now: Date): Song {
       // Moments marked while it recorded (src/core/marks.ts).
       {
         ...take('vox', 'Melody idea', 31),
+        // Recorded quietly on the phone, so it plays turned up (src/core/boost.ts `recordingBoostDb`); its file stays as recorded.
+        db: 6,
         // Written down (Write down the words), so they show along its clip when zoomed in (src/core/transcript.ts).
         words: [
           ...heardWords('Leave the porch light on for me', 1.2),
@@ -179,7 +181,7 @@ export function demoSong(now: Date): Song {
           ...DEFAULT_EFFECTS,
           reverb: { on: true, amount: 0.3, ...reverbSpaceOf('plate') },
           // A lift at 3 kHz, a narrow cut where it rings, and a second cut switched off to hear it by turning it on (src/core/eq.ts).
-          eq: { ...DEFAULT_EQ, on: true, bands: [...withDb(STARTING_BANDS, [0, 3, 0]).map((b) => (b.kind === 'bell' ? { ...b, at: 3000 } : b)), { kind: 'bell', on: true, at: 420, db: -5, width: 0.25 }, { kind: 'bell', on: false, at: 1600, db: -6, width: 0.25 }] },
+          eq: { ...DEFAULT_EQ, on: true, lowCut: true, bands: [...withDb(STARTING_BANDS, [0, 3, 0]).map((b) => (b.kind === 'bell' ? { ...b, at: 3000 } : b)), { kind: 'bell', on: true, at: 420, db: -5, width: 0.25 }, { kind: 'bell', on: false, at: 1600, db: -6, width: 0.25 }] },
           // Where it starts turning down set by hand, under More controls (src/core/effects.ts `compressionThreshold`).
           compression: { on: true, amount: 0.5, attack: 'medium', release: 'medium', threshold: -22 },
           deEsser: { on: true, amount: 0.5, at: 6000 },
@@ -356,7 +358,8 @@ function withDemoNotes(song: Song, now: Date): Song {
 export function demoIdea(now: Date): Song {
   const then = new Date(now.getTime() - 42 * 24 * 60 * 60 * 1000);
   // In 7/8 grouped 2+3+2, so the web preview shows the time signature and its grouping.
-  return { ...newSong('Late Train', then), status: 'idea', bpm: 168, beatsPerBar: 7, beatUnit: 8, grouping: [2, 3, 2], lyrics: 'The [Am]late train knows my name' };
+  // In a mode (src/core/chords.ts `keyMode`), so the chord buttons offer A dorian's chords.
+  return { ...newSong('Late Train', then), status: 'idea', key: 'A dorian', bpm: 168, beatsPerBar: 7, beatUnit: 8, grouping: [2, 3, 2], lyrics: 'The [Am]late train knows my name' };
 }
 
 /** A version of the demo song's lyrics saved under a name (src/core/savedLyrics.ts), before the chorus had its second line. */
@@ -392,6 +395,9 @@ export function demoCover(now: Date): Song {
     status: 'demo',
     key: 'G',
     bpm: 148,
+    // The record's first downbeat comes after its pickup, so bar 1 starts there (src/core/grid.ts) and the bars
+    // and click line up with the reference.
+    barOne: 0.6,
     capo: 2,
     lyrics: ['[Chorus]', '[G]Rock me mama like a [D]wagon wheel', '[Em]Rock me mama any [C]way you feel'].join('\n'),
     notes: 'Played in G with a capo on 2, so it sounds in A like the record.',
@@ -414,8 +420,14 @@ export function demoInstrumental(now: Date): Song {
     streamReference: { id: '2', title: 'Tennessee Waltz', artist: 'Patti Page', mineAt: 11.4, theirsAt: 8.2 },
     status: 'writing',
     key: 'D',
-    bpm: 84,
-    lyrics: ['[Intro]', '[D] [A] [Bm] [G]', '[Verse]', '[D] [A] [G] [A]'].join('\n'),
+    // In 6/8, so the tempo shows in dotted quarters (46 a minute, stored as 138 eighths) and the click can play
+    // only the dotted quarters (`Song.dottedClick`, src/core/grid.ts `clickGridOf`).
+    bpm: 138,
+    beatsPerBar: 6,
+    beatUnit: 8,
+    dottedClick: true,
+    // A bar with no chord at the verse's end, as a stop (src/core/chords.ts `isNoChord`).
+    lyrics: ['[Intro]', '[D] [A] [Bm] [G]', '[Verse]', '[D] [A] [G] [A] [N.C.]'].join('\n'),
   };
 }
 

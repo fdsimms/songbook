@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { allTags, editScrap, findScraps, insertScrap, markUsed, newScrap, parseScrap, parseTags, scrapAudioFile, scrapTakeName, serializeScrap } from '../../src/core/scraps';
+import { allTags, editScrap, findScraps, insertScrap, markUsed, newScrap, parseScrap, parseTags, scrapAudioFile, scrapTakeName, serializeScrap, songFromScrap } from '../../src/core/scraps';
+import { randomSongName } from '../../src/core/songNames';
 
 const NOW = new Date(2026, 11, 11, 12);
 const LATER = new Date(2026, 11, 11, 13);
@@ -131,5 +132,31 @@ describe('scrapTakeName', () => {
     expect(scrapTakeName(newScrap('Bridge hum\nslower', [], NOW))).toBe('Bridge hum');
     expect(scrapTakeName(newScrap('x'.repeat(60), [], NOW))).toBe(`${'x'.repeat(39)}…`);
     expect(scrapTakeName(newScrap('', [], NOW))).toBe('Scrap recording');
+  });
+});
+
+describe("a scrap's own level", () => {
+  it('is kept through a save, and left off when it is not turned up', () => {
+    const scrap = { ...newScrap('', [], new Date(2026, 11, 11, 12), { file: 'a.m4a', duration: 3 }), db: 9.5 };
+    expect(parseScrap(serializeScrap(scrap)).db).toBe(9.5);
+    expect('db' in parseScrap(serializeScrap({ ...scrap, db: undefined }))).toBe(false);
+  });
+});
+
+describe('songFromScrap', () => {
+  const NOW_ = new Date(2026, 11, 17, 9);
+  it("starts a song with a written scrap's words as its lyrics, named from their first line", () => {
+    const song = songFromScrap(newScrap('Leave the porch light on\nfor me', [], NOW_), randomSongName(), NOW_);
+    expect(song.lyrics).toBe('Leave the porch light on\nfor me');
+    expect(song.title).toBe('Leave the porch light on');
+  });
+
+  it("leaves a recorded scrap's words out of the lyrics, naming the song from them", () => {
+    const named = songFromScrap(newScrap('Chorus hum', [], NOW_, { file: 'x.m4a', duration: 12 }), 'Blue Paper Moon', NOW_);
+    expect(named.lyrics).toBe('');
+    expect(named.title).toBe('Chorus hum');
+    const bare = songFromScrap(newScrap('', [], NOW_, { file: 'x.m4a', duration: 12 }), 'Blue Paper Moon', NOW_);
+    expect(bare.title).toBe('Blue Paper Moon');
+    expect(bare.takes).toEqual([]);
   });
 });

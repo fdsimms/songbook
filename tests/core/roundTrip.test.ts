@@ -54,8 +54,17 @@ describe('the tempo and sections file', () => {
   });
 
   it('says only the tempo when there are no sections, and only the sections when there is no tempo', () => {
-    expect(tempoFile({ ...base, bpm: 92.5, beatsPerBar: 6, beatUnit: 8 })?.note).toBe('A MIDI file with the tempo (92.5) and time signature (6/8). In Logic, import it first and choose to import its tempo.');
+    expect(tempoFile({ ...base, bpm: 92.5, beatsPerBar: 4, beatUnit: 4 })?.note).toBe('A MIDI file with the tempo (92.5) and time signature (4/4). In Logic, import it first and choose to import its tempo.');
+    // Counted the way the song is felt, as the tempo field counts it: 138 eighths in 6/8 is 46 dotted quarters.
+    expect(tempoFile({ ...base, bpm: 138, beatsPerBar: 6, beatUnit: 8 })?.note).toBe('A MIDI file with the tempo (46 dotted quarters a minute) and time signature (6/8). In Logic, import it first and choose to import its tempo.');
     expect(tempoFile({ ...base, bpm: null, sections: [section('a', 'Verse', 0, 20)] })?.label).toBe('Sections');
+  });
+
+  it("says which bar the song's bar 1 is in Logic when bar 1 starts after the song's start", () => {
+    const song = editSong(base, { bpm: 120, barOne: 0.75 }, NOW);
+    expect(tempoFile(song)?.note).toBe(
+      "A MIDI file with the tempo (120) and time signature (4/4). In Logic, import it first and choose to import its tempo. It starts with a short bar for the time before bar 1, so the song's bar 1 is bar 2 in Logic.",
+    );
   });
 
   it('is not offered with neither a tempo nor a section', () => {
@@ -92,6 +101,14 @@ describe('files coming back', () => {
     // A title with characters a pattern would read as its own.
     expect(sentStem('Why (Not?) - 01 Keys.wav', 'Why (Not?)')).toBe(false);
     expect(sentStem('Why (Not-) - 01 Keys.wav', 'Why (Not?)')).toBe(true);
+  });
+
+  it('knows the stems of a song with a long title, named with it cut and, sent before, whole', () => {
+    const title = 'The Long Way Home From The Harbor Lights On A Wednesday Night In November Again';
+    expect(sentStem(`${stemName(title, 2, 'Guitar')}.wav`, title)).toBe(true);
+    expect(trackNameOfFile(`${stemName(title, 2, 'Guitar')}.wav`, title)).toBe('Guitar');
+    expect(sentStem(`${title} - 03 Bass.wav`, title)).toBe(true);
+    expect(tempoFileName(title)).toBe(`${title.slice(0, 54)} - Tempo and sections`);
   });
 
   it("names a track after its file, without the song's title and number", () => {

@@ -11,7 +11,8 @@ synth.
   finds a song by its title, tags or any line of its lyrics.
 - **Covers**: mark a song as a cover in Song details and give it an artist and the key the original is in. The song list can show just originals or just covers, and a cover's artist is searchable and printed on its chord sheet. A recording of the original can be added as a **reference** (any song can have one, see Compare with a reference), from the music library (songs you own, not ones Apple Music protects) or by sharing it to Tinpan and choosing As a reference. It plays with speed and key like a take. On the Tracks tab it sits on a reference track that you can loop a section of and record along with, and it's left out of Share mix and Merge tracks. A cover can also **link to the original on Apple Music** (Song details, Original recording): Tinpan searches Apple Music for the title and artist, you pick the song, and Play streams it with your subscription, with a bar under every screen to pause or move to a part. That is only a link: the audio stays with Apple, so it can't be looped, sped up or recorded along with, which is what a reference take is for. It's off until Settings, Apple Music is turned on, since searching sends the title and artist to Apple.
 - **Takes** are every recording made for a song, like a voice memo list, grouped under the track each one
-  is on, with the recordings on no track at the top. Tap a track's header to close or open it (Collapse all
+  is on, with the recordings on no track at the top. Record a take counts in and clicks along like a new track
+  does when the song has a tempo, and the take starts on the first beat. Tap a track's header to close or open it (Collapse all
   does every one), and a long song shows each track's playing take and its newest few, with Show more for
   the rest and a search box. Star the good ones, add a
   note, and show only the starred ones. Mark a moment ("great line") while a take records or plays:
@@ -30,14 +31,17 @@ synth.
 - **Recording settings**: pick the microphone (the iPhone's own, a headset's or a USB interface;
   Bluetooth ones aren't offered, since they turn what you hear down to phone-call quality), record in
   stereo on the iPhone's own microphone, leave out the phone's processing for speech, and set the input
-  level where the microphone allows it. Recordings are 24-bit lossless.
+  level where the microphone allows it. Recordings are 24-bit lossless, and each file stays exactly as
+  the microphone heard it: a quiet recording from the iPhone's own microphone plays turned up, without
+  the file being changed. A punch-in plays as loud as the take it punches into, and every loop of a loop
+  recording plays at one level.
 - **Write down the words** of a sung idea: speech recognition turns a take into lines to check and
   add to the lyrics. It runs on the device only; where the device can't do that, Tinpan says so
   rather than send the recording to Apple.
 - **Tracks** put takes on a timeline. A track's panel lists its takes under "Plays on this track": tap one to play it
   instead (the one it replaces stays in the list to go back to). Record a new track while the others play, with a
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
-  volume (drag the fader in the track's header, double tap for 0 dB) and left/right (the short slider under its buttons, double tap for the center), each showing its value beside your finger while you drag, and move (hold a clip, then drag), trim (drag an edge), fade in and out (drag a dot in its top corners), cut an open clip by drawing a line down through it (on the nearest grid line while Snap is on), split or duplicate a clip, or open its settings (the buttons above the timeline). Select there picks several clips, on any track, to duplicate, move or delete together. Copy puts a clip, or the picked clips, on the clipboard, and Paste puts them at the playhead, on the track whose name you tapped (clips copied from several tracks keep their tracks), in the same song or another one, which gets a copy of their recordings; on the Mac, Command-C, Command-X, Command-V and Command-D copy, cut, paste and duplicate. Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
+  volume (drag the fader in the track's header, double tap for 0 dB) and left/right (the short slider under its buttons, double tap for the center), each showing its value beside your finger while you drag, and move (hold a clip, then drag), trim (drag an edge), fade in and out (drag a dot in its top corners), cut an open clip by drawing a line down through it (on the nearest grid line while Snap is on). Snap snaps moves, trims, drawn cuts, the loop range, the playhead and comp picks to bars, beats, eighths, sixteenths or eighth-note triplets, picked beside the Snap button and kept on this device, split or duplicate a clip, or open its settings (the buttons above the timeline). Select there picks several clips, on any track, to duplicate, move or delete together. A clip moved, duplicated or pasted onto others on its track plays in place of them: they're trimmed or split around it, with a short crossfade at each edge, and one Undo puts them back. Copy puts a clip, or the picked clips, on the clipboard, and Paste puts them at the playhead, on the track whose name you tapped (clips copied from several tracks keep their tracks), in the same song or another one, which gets a copy of their recordings; on the Mac, Command-C, Command-X, Command-V and Command-D copy, cut, paste and duplicate. Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
   song plays, each track's volume fader, in its header, fills with how loud the track is, and a meter under the clock shows
   the whole mix and says when it went over full volume.
 - **Mixer**: Mixer at the top of the Tracks tab (on a phone, the sliders button) shows every track as a
@@ -55,17 +59,18 @@ synth.
   notes can swing, on the same scale as a drum beat's swing, so a shuffle stays a shuffle. Each cut gets a short crossfade, and nothing is stretched, so the notes sound as they
   did. It needs the song's tempo, and it works best on clear notes played to the click: drums, bass,
   strumming. Undo puts the clip back.
-- **Volume** in dB, from silent up to +12 dB, so a quiet take can be brought up past how it was
+- **Volume** in dB, from silent and -60 dB up to +12 dB, so a quiet take can be brought up past how it was
   recorded. Tap the number beside a volume, send, input level, click volume, duck or swing slider to type it (e.g. -4.5), and double tap the slider to put it back to 0 dB or none. Under **Over the song**, pick Volume, Left and right, Song reverb send, Song echo send or the amount
   of an effect that's on (reverb, echo, distortion, saturation, or the filter's brightness) and turn on
   its line to draw it on the track's lane: tap to add a point, tap one to move it or change it. A
-  volume line goes up and down from the track's volume; every other line sets its value, and the
+  volume line goes up and down from the track's volume, and its bottom is silent, so a fade drawn to it
+  ends in silence; every other line sets its value, and the
   slider waits ("Follows the line") until the line is off. They play as drawn, in playback, Share mix,
   stems and Merge tracks.
 - **Effects** on a track: reverb (room, hall, plate or cathedral as a starting point, then its length,
   a wait before it starts and its tone), echo timed to the song's tempo, an EQ of up to six bands
   (each a bell, a low shelf or a high shelf, dragged on a graph or set with sliders) and a low cut for
-  rumble, compression with a fast, medium or slow
+  rumble (off until you turn it on), compression with a fast, medium or slow
   attack and release, a de-esser that turns down sharp "s" sounds, a gate that silences the gaps between phrases, saturation (rounds off the loudest
   moments and adds warmth, like tape or a tube amp), distortion (all 22 of Apple's distortion sounds, in six kinds: drums, broken speakers, lo-fi, fuzz, echo and voice), an auto-wah (a wah pedal that moves with how hard each note is played), a transient shaper (turns the start of each note and its tail up or down), a bitcrusher (fewer bits and a lower sample rate, for a grainy, old-sampler sound), a synth's resonant low-pass filter, which can sweep down and back up every few bars in time with the song, and stereo width, which
   spreads left and right further apart or draws them together (a stereo recording, or the reverb and echo on one from a single microphone). They never change the recordings, and
@@ -128,11 +133,14 @@ synth.
   On the Mac, or with a keyboard attached, the letters play it the way a piano is laid out: A to ' are the
   white keys and W E T Y U O P the black ones, printed on the keys they play under a line in the song's
   color, with Z and X moving them an octave and C and V playing softer or louder. Notes played either way
-  light up and are recorded like a touch. Bring in a MIDI file, in a Keys track's Notes card, adds a MIDI
-  file's notes to the track, on the song's beats when it has a tempo (so the file's bar 3 is the song's bar
-  3) and at the file's own times when it hasn't; drum notes on MIDI channel 10 are left out, and the card
+  light up and are recorded like a touch. Bring in a MIDI file, in a Keys track's Notes card, brings in a MIDI
+  file's notes, on the song's beats when it has a tempo, keeping their rhythm (so a file in the song's time
+  signature has its bar 3 on the song's bar 3, and the card says when the file's bars are another length and
+  don't line up), and at the file's own times when it hasn't. When the track already has notes, it asks
+  whether to replace them or add to them. Drum notes on MIDI channel 10 are left out, and the card
   says how many. Share as a MIDI file writes the track's notes at the song's tempo and time signature, so
-  they land on the same bars in another app.
+  they land on the same bars in another app, and brought back they land where they were, a pickup included.
+  Notes that would start before the song does are left out, and the card says how many.
 - **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one
   for the bars outside them) on a grid of steps: kick, snare, clap, hat, open hat and tom, a tap for
   a hit and another for a louder one. Tap a sound's name to hear it on its own. Replace a beat with a ready-made one (Rock, Pop, Four on the
@@ -147,7 +155,7 @@ synth.
   and Merge tracks as well (stems "As recorded" leave it out). Or make a cleaned version of one take, as
   a new take, from the Takes tab, and put it on its track in place of the original. A stereo recording
   stays stereo.
-- **Louder version**: a recording that came in quiet can be turned up. Open the take on the Takes tab and
+- **Louder version**: a recording that came in quiet can be turned up for good. Open the take on the Takes tab and
   tap Make a louder version: it makes a new take with its loudest moment just under full volume, and
   you can put it on its track in place of the original. A silent take, or one already that loud, is
   refused with the reason.
@@ -208,17 +216,34 @@ synth.
   saying so, and its settings are kept. Add an effect also has Find plugins: a short list of effect apps
   (amp sims, reverbs) that each open their App Store page, since Tinpan can't install a plugin itself.
   It's off until the first View is allowed, or Settings, Find plugins.
-- **Punch in**: record over just one section of a track, with a run-up before it; the new part
-  fades in and out over the old one.
+- **Punch in**: record over just one section of a track (Record over this, in the section's panel), or
+  the loop range (Record over the range, holding the Loop button). The run-up before it is the count-in's
+  bars (at least one), and it plays on a bar past the end (3 seconds without a tempo) so you can finish the phrase; only the stretch
+  replaces what was there. The new part crossfades with the old one at each end, so the joins don't dip.
 - **Merge tracks** into one take on a new track (effects, volume and left/right included), and the
-  merged ones are muted, not deleted.
+  merged ones are muted, not deleted. A merge that would clip is mixed quieter and the new track's
+  volume turned up to match, so it plays as loud as the tracks did.
 - **Synth versions and pads**: Tinpan listens for the notes in a take and plays them on a synth
   (bright, hollow, soft or warm), as a new take that lines up with the first and can go on a track
   beside it. Or it holds the sound at one moment of a take (a chord ringing) as a pad, for a few bars
   or seconds. Both are worked out on the device, and the take they came from is never changed.
-- **Work out the tempo and key**: in Song details, Work out key (under Key) and Work out tempo (under Tempo) listen to a take (the newest, or any take you pick from a list showing each one's date, length and note) and offer a key or a tempo with a Use button. Asking for the second one for the same take reuses what the first heard. It says how sure it is and, for the key, the relative major or minor it could also be. It is a guess, best on steady strumming or a clear melody, and nothing changes until you tap Use.
+- **Work out the tempo and key**: in Song details, Work out key (under Key) and Work out tempo (under Tempo) listen to a take (the newest, or any take you pick from a list showing each one's date, length and note) and offer a key or a tempo with a Use button. Asking for the second one for the same take reuses what the first heard. It says how sure it is and, for the key, the relative major or minor it could also be. For the tempo it also offers half and double time, each with its own Use, since listening can't tell those apart. It is a guess, best on steady strumming or a clear melody, and nothing changes until you tap Use.
 - **Metronome**: set the tempo by typing it or with Tap tempo, play the click on its own to practice
-  to, and set how loud it is. The count-in plays even with the metronome off.
+  to, and set how loud it is. The count-in plays even with the metronome off. A typed tempo is set
+  when you leave the field, and a tapped one once you stop tapping. Changing the tempo keeps Keys notes,
+  tab and Drums beats on their bars and beats (one Undo puts them back); recordings stay where they are.
+  In 6/8, 9/8 and 12/8 the tempo is typed, tapped and shown in dotted quarters ("46 BPM (dotted quarter)"),
+  up to 160 a minute, and the click can play every eighth or only the dotted quarters (Click on, under the
+  time signature); the bars and groups are accented the same either way. Going between 6/8 and 4/4 keeps the
+  beat you feel: 6/8 at 46 dotted quarters becomes 4/4 at 46.
+- **Bar 1**: when a song's first downbeat isn't at its very start (a pickup, a take sung before the click,
+  a reference with an intro), Bar 1 starts at in Song details moves bar 1 there: Set to playhead, or Song
+  start to put it back. The bar lines and numbers, Snap, the metronome and count-in, Drums, tab, the Keys
+  grid, Tighten, inserting and deleting bars, the filter's sweep, Chorus, Tremolo and Phaser, and the tempo
+  file sent with stems all count from it, and the time before it is bar 0 (then -1), which the tab and the
+  Keys grid show as bars of their own. Recordings stay where they are; Keys notes and tab move with their
+  bars, and a change that would move one before the song's start is turned down with the reason. Work out
+  tempo also finds the take's first strong beat and offers Start bar 1 there.
 - **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record loop
   after loop: each loop is kept as its own take, the last full one goes on the track, and the clip
   can switch to any other loop. With a clip open on the Tracks tab, Loop above the timeline makes a
@@ -226,7 +251,7 @@ synth.
 - **Lyrics follow playback**: a heading in the lyrics like `[Chorus]` goes with the section of the
   same name on the timeline, so the part playing is marked and kept in view, and tapping a heading
   plays from there.
-- **Repeat a section**: a heading with no lines under it, like a second `[Chorus]`, repeats the chorus
+- **Repeat a section**: a heading with no lines under it, like a second `[Chorus]` (or `[Chorus x2]`), repeats the chorus
   written out above it, so it's written once and a change to it shows everywhere. The Sections bar's
   Repeat Chorus puts one in. The Edit tab says what a heading repeats; Read, Learn, Perform and the
   printed sheet write its lines out.
@@ -236,20 +261,25 @@ synth.
 - **Record an idea from anywhere**: Record an idea on the song list (⌘R), a Control Center and Lock
   Screen control, the Action button, Shortcuts and Siri ("Record an idea in Tinpan") open Scraps
   recording, so a quick idea doesn't need a song yet.
-- **Share** a whole song mixed down to one .m4a (mute and solo included), or a single take as recorded.
-  The mix can be left as mixed or brought to a streaming loudness (about -14 LUFS) or louder (about -9),
+- **Share** a whole song mixed down to one .m4a (mute and solo included, and Share says which tracks
+  they leave out), or a single take as recorded. The mix can be left as mixed (turned down only as far
+  as keeps its true peak at -1 dBTP) or brought to a streaming loudness (about -14 LUFS) or louder (about -9),
   with a limiter holding the true peak (between samples too) at -1 dBTP, and says how loud it came out.
 - **Stems**: each track as its own 32-bit float WAV, all starting at the song's start, as they sound in
   the mix, as recorded, or both (two files a track), sent together in one share sheet for finishing in
   another app. With them goes a MIDI file of the song's tempo, time signature and sections (as markers),
-  so Logic's bars line up with the song's when it's imported first with its tempo.
+  so Logic's bars line up with the song's when it's imported first with its tempo. When bar 1 starts after the
+  song's start, the file starts with a short bar as long as the time before it, and Share says which bar of
+  Logic's is the song's bar 1.
 - **Tracks back from Logic**: the Tracks tab's Add tracks from files puts each picked audio file on a
   new track of its own from the song's start, the way Logic exports a project's tracks. Files named like
   the song's own stems start unpicked, since Logic exports those back too. A file shared to Tinpan can
   go on a new track the same way (Add to a song, On a new track).
 - **Alarm sound**: one section as a clip of up to 29 seconds that fades out at its end, at the mix's
   loudness, to share to dundundun as an alarm sound.
-- **Tuner**: a chromatic tuner for a guitar or a voice, in the song screen's More menu.
+- **Tuner**: a chromatic tuner for a guitar or a voice, in the song screen's More menu. It shows the
+  song's guitar tuning as six strings to tune to, the one being played marked, and its reference pitch
+  can be set from A4 = 430 to 450 Hz.
 - **Hear yourself** in wired headphones while recording, when that's on in Settings.
 - **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start
   a song with or add to one as a take, as a take on a new track of its own, or as a reference. The share card also lets you rename it, start a song or add it
@@ -260,7 +290,10 @@ synth.
   a take. GarageBand projects themselves can't be opened.
 - **Play and record from the words**: the Lyrics tab has the same transport bar as the Tracks tab (back to the start, the clock, the metronome, Play and Record). Record goes onto the track the Tracks tab has armed, or a new track, and the bar says which.
 - **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read with the chords over
-  the words, and transposed a half step at a time. With a capo, chords can show as the shapes played;
+  the words, and transposed a half step at a time (the drafts with them), spelled for the key, or for
+  the key the chords are in when the song has none. A chord can be written the usual other ways too
+  (`[Cmi7]`, `[CΔ7]`, `[C7alt]`, `[am]`), and `[N.C.]` marks a bar with no chord. A key can be a
+  mode (`D dorian`, `G mixolydian`). With a capo, or tuned down, chords can show as the shapes played;
   Song details also holds the guitar's tuning (Standard, Drop D, DADGAD, Open G, a half step down, or
   each string set by hand), and a tapped chord's diagram is fingered for it;
   they can also show as numbers in the key. The line being written shows its syllable count and
@@ -276,7 +309,8 @@ synth.
 - **Scraps**: a rummage bin for lines, titles and hummed melodies that aren't a song yet, with
   optional tags and search (Scraps, on the song list). While writing, Scraps beside Rhymes puts a
   scrap's words into the lyrics at the cursor, or a recorded one into Takes, and saves the line being
-  written to the bin. A used scrap stays in the bin and says which songs it went into.
+  written to the bin. Start a song on a scrap makes a new song from it: its words as the lyrics, or
+  its recording as the first take. A used scrap stays in the bin and says which songs it went into.
 - **Learn** a song by heart: read it through with some words, all but their first letters, or all of
   them hidden (and the chords too), or go line by line, each hidden until asked for, with the line
   before as a cue. Tinpan keeps which lines you got, so the next run can go over the rest.

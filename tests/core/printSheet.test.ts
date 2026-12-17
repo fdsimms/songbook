@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chordSheetHtml } from '../../src/core/printSheet';
 
-const song = { title: 'Porch <Light>', key: 'G', bpm: 92, capo: 2, lyrics: '[Verse]\n[G]Leave the porch light [Em]on\n\n[Chorus]\nAll the roads' };
+const song = { title: 'Porch <Light>', key: 'G', bpm: 92, beatsPerBar: 4, capo: 2, lyrics: '[Verse]\n[G]Leave the porch light [Em]on\n\n[Chorus]\nAll the roads' };
 
 describe('chordSheetHtml tuning', () => {
   it('names a tuning that is not standard, and says nothing for standard', () => {
@@ -30,12 +30,12 @@ describe('chordSheetHtml', () => {
   });
 
   it('leaves out facts that are not set', () => {
-    const plain = chordSheetHtml({ title: 'X', key: '', bpm: null, lyrics: 'la' });
+    const plain = chordSheetHtml({ title: 'X', key: '', bpm: null, beatsPerBar: 4, lyrics: 'la' });
     expect(plain).toContain('<div class="facts"></div>');
   });
 
   it('names the artist of a cover, and only a cover', () => {
-    const base = { title: 'X', key: '', bpm: null, lyrics: 'la', artist: 'Oasis' };
+    const base = { title: 'X', key: '', bpm: null, beatsPerBar: 4, lyrics: 'la', artist: 'Oasis' };
     expect(chordSheetHtml({ ...base, kind: 'cover' })).toContain('<div class="fact">Oasis</div>');
     expect(chordSheetHtml(base)).not.toContain('Oasis');
   });

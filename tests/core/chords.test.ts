@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CHORD_KINDS, chordRoots, insertChord, keyChords, offeredChords, usedChords, insertSection, capoOf, chordNumber, chordViews, firstLyricLine, isChord, isMinorKey, keyTonic, letteredSections, lyricsHaveChords, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, typedKey, plainAccidentals, keySpelling, pickedKey, keyChoice, usableView } from '../../src/core/chords';
+import { SECTION_NAMES } from '../../src/core/loop';
+import { chordsKey, isNoChord, keyMode, CHORD_KINDS, chordRoots, insertChord, keyChords, offeredChords, usedChords, insertSection, capoOf, chordNumber, chordViews, firstLyricLine, isChord, isMinorKey, keyTonic, letteredSections, lyricsHaveChords, parseLine, showChord, stripChords, transposeChord, transposeKey, transposeLyrics, typedKey, plainAccidentals, keySpelling, pickedKey, keyChoice, usableView } from '../../src/core/chords';
 
 describe('isChord', () => {
   it('knows chords from words', () => {
@@ -319,5 +320,126 @@ describe('chord buttons', () => {
     expect(insertChord('Hello there', 6, 'G')).toEqual({ lyrics: 'Hello [G]there', cursor: 9 });
     expect(insertChord('', 0, 'F#m7')).toEqual({ lyrics: '[F#m7]', cursor: 6 });
     expect(insertChord('ab', 99, 'C')).toEqual({ lyrics: 'ab[C]', cursor: 5 });
+  });
+});
+
+describe('chords written the other common ways', () => {
+  const SPELLINGS = ['Cmi7', 'CmMaj7', 'Cm(maj7)', 'CmM7', 'C7alt', 'Cma7', 'CΔ7', 'CΔ', 'C-7', 'C7b9', 'C7#9', 'C7#11', 'C7b13', 'C6/9', 'C69', 'Cadd9', 'Cadd11', 'Csus2', 'Csus4', 'Csus', 'C5', 'C°', 'C°7', 'Cø', 'Cø7', 'CMaj7', 'Cmin', 'Cmi', 'C9sus4', 'C7sus', 'C13', 'am', 'em7', 'f#m', 'bbm7', 'am/g'];
+
+  it('reads each as a chord', () => {
+    for (const c of SPELLINGS) expect(isChord(c), c).toBe(true);
+  });
+
+  it('never reads a section heading as a chord', () => {
+    const headings = [...SECTION_NAMES, 'Verse 1', 'Verse 2', 'Chorus x2', 'Chorus ×2', 'Bridge', 'Outro', 'Coda', 'Break', 'Breakdown', 'Ending', 'End', 'Drop', 'Build', 'Hook', 'Tag', 'Interlude', 'Instrumental', 'Refrain', 'Fade out', 'Ad lib', 'Bass', 'Beat', 'Dance', 'Amen', 'Each', 'Echo', 'Fade', 'Game', 'Gang vocals', 'a', 'b', 'e', 'bb', 'dim', 'aug', 'add9', 'soft', 'x2'];
+    for (const h of headings) {
+      expect(isChord(h), h).toBe(false);
+      expect(parseLine(`[${h}]`, false), h).toEqual({ kind: 'section', name: h });
+    }
+  });
+
+  it('moves the root and keeps the rest as written', () => {
+    expect(transposeLyrics('[Cmi7] [CmMaj7] [C7alt] [Cma7] [am] [CΔ7]', 2, 'D')).toBe('[Dmi7] [DmMaj7] [D7alt] [Dma7] [bm] [DΔ7]');
+    expect(transposeChord('am/g', 2)).toBe('bm/a');
+    expect(transposeChord('bbm', 2)).toBe('cm');
+    expect(transposeChord('Cm(maj7)/Eb', 3)).toBe('Ebm(maj7)/Gb');
+  });
+
+  it('numbers them in the key', () => {
+    expect(chordNumber('am', keyTonic('C')!)).toBe('6m');
+    expect(chordNumber('Gmi7', keyTonic('C')!)).toBe('5mi7');
+  });
+});
+
+describe('no chord', () => {
+  it('stands where a chord does, inside a line and on its own', () => {
+    for (const nc of ['N.C.', 'N.C', 'NC', 'N/C', 'n.c.']) expect(isNoChord(nc), nc).toBe(true);
+    expect(isChord('N.C.')).toBe(false);
+    expect(parseLine('[G]stop [N.C.]right there', false)).toEqual({ kind: 'lyric', segments: [{ chord: 'G', text: 'stop ' }, { chord: 'N.C.', text: 'right there' }] });
+    expect(parseLine('[N.C.]', false)).toEqual({ kind: 'lyric', segments: [{ chord: 'N.C.', text: '' }] });
+  });
+
+  it("isn't a word, a chord button or a chord to move", () => {
+    expect(firstLyricLine('[N.C.]Stop right there')).toBe('Stop right there');
+    expect(stripChords('[G]go [N.C.]stop')).toBe('go stop');
+    expect(usedChords('[G]go [N.C.]stop [G]go')).toEqual(['G']);
+    expect(transposeLyrics('[G]go [N.C.]stop', 2, 'A')).toBe('[A]go [N.C.]stop');
+    expect(lyricsHaveChords('[N.C.]Stop')).toBe(false);
+  });
+});
+
+describe('transposing a song with no key', () => {
+  it('spells the chords the way the key they are in is written', () => {
+    // G, C, D and Em are G major; up 3 is Bb major, so flats.
+    expect(transposeLyrics('[G]a [C]b [D]c [Em]d [G]e', 3, '')).toBe('[Bb]a [Eb]b [F]c [Gm]d [Bb]e');
+    // Down 1 from D is Db major.
+    expect(transposeLyrics('[D]a [G]b [A]c [D]d', -1, '')).toBe('[Db]a [Gb]b [Ab]c [Db]d');
+    // Up 4 from D is F# major.
+    expect(transposeLyrics('[D]a [G]b [A]c [D]d', 4, '')).toBe('[F#]a [B]b [C#]c [F#]d');
+  });
+
+  it('writes a plain note the usual way when the chords say no key', () => {
+    expect(transposeChord('A', 1)).toBe('Bb');
+    expect(transposeChord('D', 1)).toBe('Eb');
+    expect(transposeChord('F', 1)).toBe('F#');
+    expect(transposeChord('C', 1)).toBe('Db');
+  });
+
+  it('finds the key the chords are in', () => {
+    expect(chordsKey('[G]a [C]b [D]c [Em]d [G]e')).toBe('G');
+    expect(chordsKey('[Am]a [F]b [C]c [G]d [Am]e')).toBe('Am');
+    expect(chordsKey('[Bb]la [F#m]la')).toBeNull();
+    expect(chordsKey('no chords')).toBeNull();
+  });
+});
+
+describe('keys in a mode', () => {
+  it('reads the mode by name, and the minor ones as minor', () => {
+    expect(isMinorKey('G mixolydian')).toBe(false);
+    expect(isMinorKey('G Mixolydian')).toBe(false);
+    expect(isMinorKey('Gmix')).toBe(false);
+    expect(isMinorKey('F lydian')).toBe(false);
+    for (const k of ['D dorian', 'E phrygian', 'A aeolian', 'B locrian']) expect(isMinorKey(k), k).toBe(true);
+    expect(keyMode('G mixolydian')).toBe('mixolydian');
+    expect(keyMode('Am')).toBe('minor');
+    expect(keyMode('Eb')).toBe('major');
+  });
+
+  it('moves the tonic and keeps the mode', () => {
+    expect(transposeKey('G mixolydian', 2)).toBe('A mixolydian');
+    expect(transposeKey('G mixolydian', 1)).toBe('Ab mixolydian');
+    expect(transposeKey('D dorian', -1)).toBe('C# dorian');
+    expect(transposeKey('Gmix', 2)).toBe('Amix');
+  });
+
+  it("offers the mode's own chords, spelled as its notes are", () => {
+    expect(keyChords('G mixolydian')).toEqual(['G', 'Am', 'Bdim', 'C', 'Dm', 'Em', 'F']);
+    expect(keyChords('D dorian')).toEqual(['Dm', 'Em', 'F', 'G', 'Am', 'Bdim', 'C']);
+    expect(keyChords('Am')).toEqual(['Am', 'Bdim', 'C', 'Dm', 'Em', 'F', 'G']);
+    expect(keySpelling('C mixolydian')).toBe('b');
+    expect(keySpelling('A mixolydian')).toBe('#');
+    expect(keySpelling('G mixolydian')).toBeNull();
+  });
+
+  it('shows a mode as written in the picker', () => {
+    expect(keyChoice('G mixolydian')).toBeNull();
+    expect(keyChoice('G major')).toEqual({ tonic: 7, minor: false });
+  });
+});
+
+describe('capo shapes in a tuning moved as a whole', () => {
+  const halfDown = [3, 8, 1, 6, 10, 3];
+  it('counts the tuning with the capo', () => {
+    // Capo 2 and a half step down: a sounding E is fingered as an Eb shape.
+    expect(showChord('E', 'shapes', { key: 'E', capo: 2, tuning: halfDown })).toBe('Eb');
+    // No capo: the shapes of a song tuned a half step down are a half step up.
+    expect(chordViews({ key: 'Eb', tuning: halfDown })).toContain('shapes');
+    expect(showChord('Eb', 'shapes', { key: 'Eb', tuning: halfDown })).toBe('E');
+    // Capo 1 on a guitar a half step down is standard pitch: nothing to show.
+    expect(chordViews({ key: 'E', capo: 1, tuning: halfDown })).not.toContain('shapes');
+  });
+  it('counts only the capo in Drop D', () => {
+    expect(showChord('A', 'shapes', { key: 'A', capo: 2, tuning: [2, 9, 2, 7, 11, 4] })).toBe('G');
+    expect(chordViews({ key: 'D', tuning: [2, 9, 2, 7, 11, 4] })).not.toContain('shapes');
   });
 });

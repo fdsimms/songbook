@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_CLARITY, detectPitch, noteOf, steadyPitch } from '../../src/core/tuner';
+import { DEFAULT_A4, MIN_CLARITY, detectPitch, nearestString, noteOf, steadyPitch, stringTargets, tunerA4 } from '../../src/core/tuner';
+import { parseSettings } from '../../src/core/library';
+import { STANDARD_TUNING, TUNING_PRESETS } from '../../src/core/tuning';
 
 const RATE = 12000;
 
@@ -134,5 +136,45 @@ describe('steadyPitch', () => {
 
   it('is nothing when the newest is nothing', () => {
     expect(steadyPitch([110, 110, null])).toBeNull();
+  });
+});
+
+describe('reference pitch', () => {
+  it('is kept as whole hertz from 430 to 450, 440 otherwise', () => {
+    expect(tunerA4(442)).toBe(442);
+    expect(tunerA4(441.6)).toBe(442);
+    expect(tunerA4(400)).toBe(430);
+    expect(tunerA4(500)).toBe(450);
+    expect(tunerA4('442')).toBe(DEFAULT_A4);
+    expect(tunerA4(undefined)).toBe(440);
+    expect(parseSettings(JSON.stringify({ tunerA4: 432 })).tunerA4).toBe(432);
+    expect(parseSettings(null).tunerA4).toBe(440);
+  });
+
+  it('names a note from it', () => {
+    expect(noteOf(432, 432)).toMatchObject({ name: 'A', octave: 4, cents: 0 });
+    expect(noteOf(440, 432).cents).toBe(32);
+  });
+});
+
+describe("a guitar's strings", () => {
+  const preset = (name: string) => TUNING_PRESETS.find((p) => p.name === name)!.tuning;
+
+  it('are the open strings in their usual octaves', () => {
+    expect(stringTargets(STANDARD_TUNING, 440).map((t) => `${t.name}${t.octave}`)).toEqual(['E2', 'A2', 'D3', 'G3', 'B3', 'E4']);
+    expect(stringTargets(preset('Drop D'), 440).map((t) => `${t.name}${t.octave}`)).toEqual(['D2', 'A2', 'D3', 'G3', 'B3', 'E4']);
+    expect(stringTargets(preset('DADGAD'), 440).map((t) => `${t.name}${t.octave}`)).toEqual(['D2', 'A2', 'D3', 'G3', 'A3', 'D4']);
+    expect(stringTargets(preset('Half step down'), 440).map((t) => `${t.name}${t.octave}`)).toEqual(['Eb2', 'Ab2', 'C#3', 'F#3', 'Bb3', 'Eb4']);
+    expect(stringTargets(STANDARD_TUNING, 440)[1].frequency).toBeCloseTo(110, 6);
+    expect(stringTargets(STANDARD_TUNING, 432)[1].frequency).toBeCloseTo(108, 6);
+  });
+
+  it('marks the string a note is nearest, and how far off it is', () => {
+    const targets = stringTargets(STANDARD_TUNING, 440);
+    expect(nearestString(110, targets)).toEqual({ index: 1, cents: 0 });
+    // A low E tuned down toward D is still the low string, sharp of its D in Drop D.
+    expect(nearestString(82.41, stringTargets(preset('Drop D'), 440))).toEqual({ index: 0, cents: 200 });
+    expect(nearestString(null, targets)).toBeNull();
+    expect(nearestString(1000, targets)).toBeNull();
   });
 });

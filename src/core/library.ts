@@ -4,9 +4,11 @@ import { SAVED_LYRICS_FOLDER, newestSavedFirst, parseSaved, savedLyricsFile, ser
 import { LYRICS_FOLDER, dueVersion, keepBeforeRestore, lyricsVersionFile, parseVersion, serializeVersion, thinVersions, type LyricsVersion } from './lyricsHistory';
 import { DEFAULT_MARK_BACK, MARK_BACK_CHOICES } from './marks';
 import { isTrackHeight } from './trackHeight';
+import { DEFAULT_SNAP, isSnapValue } from './grid';
 import { mergeConflict, mergeSong } from './merge';
 import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
+import { DEFAULT_A4, tunerA4 } from './tuner';
 import { MIX_CHECK_FILE, parseSavedMixCheck, type SavedMixCheck } from './mixCheck';
 import { MIX_LOUDNESS, parseMixFormat, type MixLoudness } from './mixdown';
 import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './song';
@@ -111,10 +113,11 @@ const OWN_FOLDERS = new Set([DELETED, SETLISTS, ALBUMS, SCRAPS, EAR_FOLDER, SOUN
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
   useICloud: true,
-  extraDelay: { speaker: 0, wired: 0, bluetooth: 0, other: 0 },
+  extraDelay: { speaker: 0, wired: 0, bluetooth: 0, airplay: 0, other: 0 },
   countInBars: 1,
   metronome: true,
   snapToGrid: true,
+  snapValue: DEFAULT_SNAP,
   trackWidth: null,
   trackHeight: 'normal',
   deskLyrics: true,
@@ -138,6 +141,7 @@ export const DEFAULT_SETTINGS: Settings = {
   stemSound: 'mix',
   songSort: 'edited',
   performSize: DEFAULT_PERFORM_SIZE,
+  tunerA4: DEFAULT_A4,
   appearance: DEFAULT_APPEARANCE,
   trackPanel: null,
   tracksView: 'timeline',
@@ -179,6 +183,7 @@ export function parseSettings(text: string | null): Settings {
       countInBars: typeof raw.countInBars === 'number' ? Math.max(0, Math.min(4, Math.round(raw.countInBars))) : DEFAULT_SETTINGS.countInBars,
       metronome: typeof raw.metronome === 'boolean' ? raw.metronome : DEFAULT_SETTINGS.metronome,
       snapToGrid: typeof raw.snapToGrid === 'boolean' ? raw.snapToGrid : DEFAULT_SETTINGS.snapToGrid,
+      snapValue: isSnapValue(raw.snapValue) ? raw.snapValue : DEFAULT_SETTINGS.snapValue,
       // The old `narrowTracks` boolean is not read: it was written as false by every save, so a stored false never meant a choice.
       trackHeight: isTrackHeight(raw.trackHeight) ? raw.trackHeight : DEFAULT_SETTINGS.trackHeight,
       trackWidth: raw.trackWidth === 'narrow' || raw.trackWidth === 'wide' ? raw.trackWidth : DEFAULT_SETTINGS.trackWidth,
@@ -203,6 +208,7 @@ export function parseSettings(text: string | null): Settings {
       stemSound: raw.stemSound === 'dry' || raw.stemSound === 'mix' || raw.stemSound === 'both' ? raw.stemSound : DEFAULT_SETTINGS.stemSound,
       songSort: raw.songSort === 'title' || raw.songSort === 'status' ? raw.songSort : DEFAULT_SETTINGS.songSort,
       performSize: typeof raw.performSize === 'number' && raw.performSize > 0 ? Math.max(PERFORM_SIZES[0], Math.min(PERFORM_SIZES[PERFORM_SIZES.length - 1], raw.performSize)) : DEFAULT_SETTINGS.performSize,
+      tunerA4: tunerA4(raw.tunerA4),
       appearance: parseAppearance(raw.appearance && typeof raw.appearance === 'object' ? (raw.appearance as unknown as Record<string, unknown>) : {}),
       trackPanel: TRACK_PANEL_SECTIONS.find((s) => s === raw.trackPanel) ?? DEFAULT_SETTINGS.trackPanel,
       tracksView: raw.tracksView === 'mixer' ? 'mixer' : DEFAULT_SETTINGS.tracksView,
@@ -519,7 +525,7 @@ export class Library {
   }
 
   /**
-   * Where drums made from `key` already are (`drumFile`, either extension `writeSamples` writes), or
+   * Where drums made from `key` already are (`drumFile`, either extension `writeAudio` writes), or
    * null when they haven't been made on this device or the other: the same beats make the same file.
    */
   async findMadeTake(songId: string, key: string): Promise<string | null> {

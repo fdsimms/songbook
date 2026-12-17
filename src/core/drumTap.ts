@@ -1,4 +1,5 @@
 import { barOfBeat, barSeconds, beatFor, clampSwing, drumBars, editBar, hitValue, levelOf, rollOf, rowValues, stepsPerBar, tidySteps, type DrumBar } from './drums';
+import { barIndexAt } from './grid';
 import type { DrumBeat, DrumSound, DrumSteps, Drums, Song } from './types';
 
 /**
@@ -13,14 +14,14 @@ export interface PadTarget {
   step: number;
 }
 
-type Timed = Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections'>;
+type Timed = Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks' | 'sections'>;
 
 /** The step nearest `position` (song seconds): in the bar it is in, or the first step of the next. Null outside the song's bars. */
 export function padTarget(song: Timed, drums: Drums, position: number): PadTarget | null {
   const len = barSeconds(song);
   if (!(len > 0) || !(position >= 0)) return null;
   const bars = drumBars(song);
-  const i = Math.floor(position / len + 1e-9);
+  const i = barIndexAt(song, position);
   const bar = bars[i];
   if (!bar) return null;
   const n = stepsPerBar(song);

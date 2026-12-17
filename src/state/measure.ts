@@ -1,7 +1,7 @@
 import { SongAudio } from '../../modules/song-audio';
 import { MEASURE_BPM, MEASURE_CLICKS, extraFromMeasured, measureDelay } from '../core/delay';
 import { AS_RECORDED, playbackSpeed } from '../core/speed';
-import type { OutputKind } from '../core/types';
+import { outputKindOf, type OutputKind } from '../core/output';
 import type { Storage } from './storage';
 import { engineLoaded } from './engineLoad';
 import { takeEngine } from './engineOwner';
@@ -48,7 +48,7 @@ export async function measureRecordingDelay(storage: Storage): Promise<MeasureRe
     if (measured === null) {
       return { ok: false, reason: "Couldn't hear the clicks clearly. Turn the volume up, find a quiet spot, and try again." };
     }
-    return { ok: true, output: result.output, measured, extra: extraFromMeasured(measured, result) };
+    return { ok: true, output: outputKindOf(result.output), measured, extra: extraFromMeasured(measured, result) };
   } finally {
     await storage.files.remove(result.path).catch(() => undefined);
   }

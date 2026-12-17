@@ -15,6 +15,7 @@ import {
   pluginStatus,
   samePlugin,
   withLatency,
+  withLeadIn,
   withPluginAdded,
   withPluginOn,
   withPluginPaths,
@@ -189,6 +190,27 @@ describe('making up for the delay plugins add', () => {
   it('changes nothing with no delay to make up', () => {
     expect(withLatency(segments, clips, {})).toEqual(segments);
     expect(withLatency(segments, clips, { gtr: 0 })).toEqual(segments);
+  });
+});
+
+describe('an offline render of tracks started early for their delay', () => {
+  const clips = [{ trackId: 'gtr' }, { trackId: 'vox' }];
+  const segments = [
+    { clip: 0, at: 0, offset: 0, length: 4 },
+    { clip: 1, at: 0, offset: 0, length: 4 },
+  ];
+
+  it('begins early enough that a clip at the start keeps its start, and drops that much', () => {
+    const late = withLatency(segments, clips, { gtr: 0.012, vox: 0.003 });
+    const { segments: out, render } = withLeadIn(late, { from: 30, length: 10 });
+    // Nothing is queued before the render begins, so the engine skips none of it.
+    expect(Math.min(...out.map((s) => s.at))).toBe(0);
+    expect(out.map((s) => s.at)).toEqual([0, 0.012 - 0.003]);
+    expect(render).toEqual({ from: 30 - 0.012, length: 10, skip: 0.012 });
+  });
+
+  it('changes nothing when no clip starts before the render', () => {
+    expect(withLeadIn(segments, { from: 0 })).toEqual({ segments, render: { from: 0, skip: 0 } });
   });
 });
 

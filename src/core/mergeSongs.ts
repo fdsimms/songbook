@@ -60,6 +60,9 @@ function fillDetails(into: Song, from: Song): Song {
     else delete out.beatUnit;
     if (from.grouping !== undefined) out.grouping = from.grouping;
     else delete out.grouping;
+    // And where its bars start, since a grid's bars are only where they are with both.
+    if (from.barOne !== undefined) out.barOne = from.barOne;
+    else delete out.barOne;
   }
   if (out.countInBars === undefined && from.countInBars !== undefined) out.countInBars = from.countInBars;
   if (out.capo === undefined && from.capo !== undefined) out.capo = from.capo;

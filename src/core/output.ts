@@ -5,8 +5,36 @@
  * whether what was playing starts again on the new one.
  */
 
-/** The kind of output the sound was going to, as the engine reports it. */
-export type OutputKind = 'speaker' | 'wired' | 'bluetooth' | 'airplay' | 'other';
+/** Every kind of output the engine reports, in the order Settings, Recording delay lists them. */
+export const OUTPUT_KINDS = ['speaker', 'wired', 'bluetooth', 'airplay', 'other'] as const;
+
+/** The kind of output the sound was going to, as the engine reports it. Each has its own recording delay (`Settings.extraDelay`). */
+export type OutputKind = (typeof OUTPUT_KINDS)[number];
+
+/** A kind the engine reported, or read back from settings, as one of `OUTPUT_KINDS`: anything else (an older or newer engine's name) is 'other'. */
+export function outputKindOf(raw: unknown): OutputKind {
+  return (OUTPUT_KINDS as readonly unknown[]).includes(raw) ? (raw as OutputKind) : 'other';
+}
+
+/** What Settings calls each kind of output. */
+export const OUTPUT_LABEL: Record<OutputKind, string> = {
+  speaker: 'Speaker',
+  wired: 'Wired headphones',
+  bluetooth: 'Bluetooth headphones',
+  airplay: 'AirPlay',
+  other: 'Other outputs',
+};
+
+/** What Settings calls an output the engine reported, "Other outputs" for one it doesn't know. */
+export function outputLabel(raw: unknown): string {
+  return OUTPUT_LABEL[outputKindOf(raw)];
+}
+
+/** The extra recording delay set or measured for an output (`Settings.extraDelay`), the one for other outputs where the kind isn't known. */
+export function extraDelayFor(extraDelay: Partial<Record<OutputKind, number>>, raw: unknown): number {
+  const v = extraDelay[outputKindOf(raw)];
+  return typeof v === 'number' && Number.isFinite(v) ? v : 0;
+}
 
 /** The output before and after a change; either is missing where the engine couldn't tell. */
 export interface OutputChange {

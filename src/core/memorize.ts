@@ -199,14 +199,23 @@ function recallCarried(recall: readonly LineRecall[], before: readonly string[],
  * The song moved by `steps` semitones (negative is down): every chord in the lyrics and the key
  * (`transposeLyrics`, `transposeKey`), and with them everything filed under a line's text, which
  * changes with its chords: the other versions of lines (`withAlternateLines`), themselves moved too,
- * and what's been learned (`Song.recall`). The same song when there is nothing to move.
+ * and what's been learned (`Song.recall`). The drafts of the lyrics move too, so using one later
+ * doesn't bring back the old key. The copies in History and the versions saved under a name stay as
+ * they were: each is a record of the lyrics at a time, never edited. The same song when there is
+ * nothing to move.
  */
 export function transposeSong(song: Song, steps: number, now: Date): Song {
   const key = transposeKey(song.key, steps);
   const move = (text: string) => transposeLyrics(text, steps, key);
   const lyrics = move(song.lyrics);
-  if (lyrics === song.lyrics && key === song.key) return song;
-  const next = withAlternateLines({ ...song, lyrics, key }, move);
+  const at = now.toISOString();
+  const drafts = song.drafts?.map((d) => {
+    const moved = move(d.lyrics);
+    return moved === d.lyrics ? d : { ...d, lyrics: moved, updatedAt: at };
+  });
+  const draftsMoved = !!drafts && drafts.some((d, i) => d !== song.drafts![i]);
+  if (lyrics === song.lyrics && key === song.key && !draftsMoved) return song;
+  const next = withAlternateLines({ ...song, lyrics, key, ...(draftsMoved ? { drafts } : {}) }, move);
   const recall = song.recall?.length ? recallCarried(song.recall, song.lyrics.split('\n'), lyrics.split('\n')) : null;
   return touched(recall ? { ...next, recall } : next, now);
 }

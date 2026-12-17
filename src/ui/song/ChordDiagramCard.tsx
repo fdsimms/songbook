@@ -88,7 +88,8 @@ function Result({ title, name, result }: { title: string; name: string; result: 
 /**
  * Under a line in the chord sheet, opened by tapping a chord: how to play it. With a capo, the shape
  * the fingers make comes first ("Play this, capo 2", fingered from the capo) and the chord as written
- * sits beside it (`songChordDiagrams`).
+ * sits beside it (`songChordDiagrams`). Tuned down with no capo, only the shape is shown, since the
+ * chord as written is held with the same fingers.
  */
 export function ChordDiagramCard({ chord, capo, tuning, onDone }: { chord: string; capo: number; tuning: Tuning; onDone: () => void }) {
   const shown = songChordDiagrams(chord, capo, tuning);
@@ -98,7 +99,10 @@ export function ChordDiagramCard({ chord, capo, tuning, onDone }: { chord: strin
         <Button title="Done" kind="ghost" onPress={onDone} />
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', gap: space.lg }}>
-        {shown.capo ? (
+        {shown.capo && shown.capo.fret === 0 ? (
+          // Tuned down with no capo: the standard shape the fingers make is all there is to show.
+          <Result title="Play this shape" name={shown.capo.shape} result={shown.capo.diagram} />
+        ) : shown.capo ? (
           <>
             <Result title={`Play this, capo ${shown.capo.fret}`} name={shown.capo.shape} result={shown.capo.diagram} />
             <Result title="Chord as written" name={shown.chord} result={shown.diagram} />

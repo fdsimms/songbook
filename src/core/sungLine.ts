@@ -76,7 +76,7 @@ export function whereSung(song: Pick<Song, 'lyrics' | 'tracks' | 'takes'>, lineI
 }
 
 /** "Take 3 sang this line at bar 5.", or at a time ("at 0:12") without a tempo. */
-export function sungLabel(song: Pick<Song, 'bpm' | 'beatsPerBar'>, sung: SungLine): string {
+export function sungLabel(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, sung: SungLine): string {
   const bar = barNumberAt(song, sung.at);
   return `${sung.takeName} sang this line at ${bar ? `bar ${bar}` : formatTime(sung.at)}.`;
 }

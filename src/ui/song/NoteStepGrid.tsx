@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { stepGroups, stepsPerBar } from '../../core/drums';
-import { cellState, playheadStep, stepColumns, stepX, type EntryKey } from '../../core/noteEntry';
+import { cellState, playheadStep, stepColumns, stepInSong, stepX, type EntryKey } from '../../core/noteEntry';
 import { noteName } from '../../core/tune';
 import type { Note, Song } from '../../core/types';
 import { radius, size, space, useColors, weight } from '../theme';
@@ -34,7 +34,7 @@ export function NoteStepGrid({
   /** Pitches, highest first (`gridRows`). */
   rows: number[];
   entryKey: EntryKey;
-  /** The bar shown, counted from 0. */
+  /** The bar shown, counted from 0 at bar 1 (a pickup before it is -1). */
   bar: number;
   /** The playhead, in seconds. */
   position: number;
@@ -71,13 +71,16 @@ export function NoteStepGrid({
               </Pressable>
               {Array.from({ length: n }, (_, step) => {
                 const state = cellState(notes, song, bar, step, pitch);
+                // A pickup bar's squares before the song's start can't have a note start in them.
+                const inSong = stepInSong(song, bar, step);
                 const groupIndex = startOfGroup.findIndex((s, i) => step >= s && step < startOfGroup[i + 1]);
                 return (
                   <Pressable
                     key={step}
                     accessibilityRole="button"
                     accessibilityLabel={`${noteName(pitch, entryKey.tonic, entryKey.scale)}, square ${step + 1}, ${state === 'off' ? 'off' : 'on'}`}
-                    accessibilityState={{ selected: state !== 'off' }}
+                    accessibilityState={{ selected: state !== 'off', disabled: !inSong }}
+                    disabled={!inSong}
                     onPress={() => onCell(pitch, step)}
                     style={{
                       position: 'absolute',
@@ -87,7 +90,7 @@ export function NoteStepGrid({
                       height: SQUARE_H,
                       borderRadius: radius.sm / 2,
                       backgroundColor: state === 'off' ? (groupIndex % 2 === 0 ? c.fill : c.surface) : c.accent,
-                      opacity: state === 'held' ? 0.5 : 1,
+                      opacity: !inSong ? 0.3 : state === 'held' ? 0.5 : 1,
                     }}
                   />
                 );

@@ -2,11 +2,10 @@ import { useEffect, useState } from 'react';
 import { SongAudio } from '../../modules/song-audio';
 import { HUM_READ_RATE, cleanRefusal, cleanSamples, cleanedAs, learnNoise, cleanedTakeName, cleanedTakeNote, cleansAnything, findHum, nothingToCleanText, quietMoments, type QuietMoment } from '../core/clean';
 import { energyOf, fadedExcerpt, loudestStretch, PREVIEW_SECONDS, type Energy, type Stretch } from '../core/cleanPreview';
-import { pcmFromBase64, splitChannels } from '../core/pcm';
-import { OUTPUT_RATE } from '../core/synth';
+import { readMono } from './samples';
 import type { CleanSettings, HumAt, Song, Take } from '../core/types';
 import type { Storage } from './storage';
-import { drive, failed, saveAsTake, type MakeResult, type Progress } from './synth';
+import { drive, failed, readTake, saveAsTake, type MakeResult, type Progress, type TakeAudio } from './synth';
 
 /**
  * Cleaning a take (src/core/clean.ts decides how): the engine reads its samples, a channel each, and
@@ -21,28 +20,28 @@ export function cleanUnavailable(): string | null {
   return SongAudio ? null : 'Clean up works in the iPhone and Mac app.';
 }
 
-/** The file cleaned, at `OUTPUT_RATE`, one array per channel (two for a stereo file). Throws when stopped through `progress`, or when the engine fails. */
-export async function renderCleaned(path: string, settings: CleanSettings, storage: Storage, progress: Progress): Promise<Float32Array[]> {
+/** The file cleaned, at its own rate, one array per channel (two for a stereo file). Throws when stopped through `progress`, or when the engine fails. */
+export async function renderCleaned(path: string, settings: CleanSettings, storage: Storage, progress: Progress): Promise<TakeAudio> {
   const engine = SongAudio;
   if (!engine) throw new Error(cleanUnavailable()!);
   await storage.ensureDownloaded(path);
   // Only the hiss is learned from the quiet moments: a hum comes out without listening for them.
   const quiet = settings.hiss > 0 ? (await listen(path, storage)).quiet : [];
-  const full = await engine.readChannels(path, OUTPUT_RATE, 0, 0);
-  return drive(cleanSamples(splitChannels(pcmFromBase64(full.samples), full.channels), OUTPUT_RATE, settings, quiet), progress, 0.05, 0.95);
+  const full = await readTake(path, 0, 0);
+  return { channels: await drive(cleanSamples(full.channels, full.rate, settings, quiet), progress, 0.05, 0.95), rate: full.rate };
 }
 
-/** The loudest few seconds of the file at `path` that lie in `within` (all of it when null), at `OUTPUT_RATE`, one array per channel, faded at both ends; null when the file is silent. */
-export async function readPreview(path: string, within: readonly Stretch[] | null, storage: Storage): Promise<Float32Array[] | null> {
+/** The loudest few seconds of the file at `path` that lie in `within` (all of it when null), at the file's own rate, one array per channel, faded at both ends; null when the file is silent. */
+export async function readPreview(path: string, within: readonly Stretch[] | null, storage: Storage): Promise<TakeAudio | null> {
   const engine = SongAudio;
   if (!engine) throw new Error(cleanUnavailable()!);
   const loud = loudestStretch((await listen(path, storage)).energy, PREVIEW_SECONDS, within);
   if (!loud) return null;
-  const got = await engine.readChannels(path, OUTPUT_RATE, loud.from, loud.to - loud.from);
-  return fadedExcerpt(splitChannels(pcmFromBase64(got.samples), got.channels), OUTPUT_RATE);
+  const got = await readTake(path, loud.from, loud.to - loud.from);
+  return { channels: fadedExcerpt(got.channels, got.rate), rate: got.rate };
 }
 
-/** The hiss of the whole file at `path` (with `hum` taken out first), by file and hum: it is learned once, as the real clean learns it. */
+/** The hiss of the whole file at `path` (with `hum` taken out first), at the file's own rate, by file and hum: it is learned once, as the real clean learns it. */
 const learned = new Map<string, Promise<Float64Array | null>>();
 
 function learnedNoise(path: string, hum: HumAt | null, storage: Storage): Promise<Float64Array | null> {
@@ -53,8 +52,8 @@ function learnedNoise(path: string, hum: HumAt | null, storage: Storage): Promis
       const engine = SongAudio;
       if (!engine) throw new Error(cleanUnavailable()!);
       const { quiet } = await listen(path, storage);
-      const full = await engine.readChannels(path, OUTPUT_RATE, 0, 0);
-      return drive(learnNoise(splitChannels(pcmFromBase64(full.samples), full.channels), OUTPUT_RATE, hum, quiet), { onProgress: () => undefined, cancelled: () => false }, 0, 1);
+      const full = await readTake(path, 0, 0);
+      return drive(learnNoise(full.channels, full.rate, hum, quiet), { onProgress: () => undefined, cancelled: () => false }, 0, 1);
     })();
     learned.set(key, noise);
     noise.catch(() => learned.delete(key));
@@ -62,11 +61,12 @@ function learnedNoise(path: string, hum: HumAt | null, storage: Storage): Promis
   return noise;
 }
 
-/** `excerpt`, a stretch of the file at `path`, cleaned with `settings` and the hiss the whole file has, so it matches the made version. */
-export async function cleanedPreview(path: string, excerpt: readonly Float32Array[], settings: CleanSettings, storage: Storage): Promise<Float32Array[]> {
+/** `excerpt`, a stretch of the file at `path` read at its own rate (`readPreview`), cleaned with `settings` and the hiss the whole file has, so it matches the made version. */
+export async function cleanedPreview(path: string, excerpt: TakeAudio, settings: CleanSettings, storage: Storage): Promise<TakeAudio> {
   const { quiet } = await listen(path, storage);
   const noise = cleanedAs(settings, quiet).hiss > 0 ? await learnedNoise(path, settings.hum, storage) : null;
-  return drive(cleanSamples(excerpt, OUTPUT_RATE, settings, quiet, noise), { onProgress: () => undefined, cancelled: () => false }, 0, 1);
+  const channels = await drive(cleanSamples(excerpt.channels, excerpt.rate, settings, quiet, noise), { onProgress: () => undefined, cancelled: () => false }, 0, 1);
+  return { channels, rate: excerpt.rate };
 }
 
 /** The take cleaned with `settings`, as a new take as long as the take. */
@@ -79,7 +79,7 @@ export async function makeCleanedVersion(song: Song, take: Take, settings: Clean
     const made = settings.hiss > 0 ? cleanedAs(settings, (await listen(path, storage)).quiet) : settings;
     if (!cleansAnything(made)) return { ok: false, reason: nothingToCleanText(take.name) };
     const out = await renderCleaned(path, settings, storage, progress);
-    return { ok: true, take: await saveAsTake(song, out, cleanedTakeName(take), cleanedTakeNote(take, made), storage) };
+    return { ok: true, take: await saveAsTake(song, out.channels, out.rate, cleanedTakeName(take), cleanedTakeNote(take, made), storage, take) };
   } catch (e) {
     return failed(e);
   }
@@ -104,7 +104,7 @@ export function listen(path: string, storage: Storage): Promise<Heard> {
       const engine = SongAudio;
       if (!engine) throw new Error(cleanUnavailable()!);
       await storage.ensureDownloaded(path);
-      const samples = pcmFromBase64(await engine.readSamples(path, HUM_READ_RATE, 0, 0));
+      const samples = await readMono(path, HUM_READ_RATE, 0, 0);
       return { hum: findHum(samples, HUM_READ_RATE), quiet: quietMoments(samples, HUM_READ_RATE), energy: energyOf(samples, HUM_READ_RATE) };
     })();
     heard.set(path, listening);

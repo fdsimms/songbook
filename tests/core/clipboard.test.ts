@@ -91,6 +91,18 @@ describe('pasteBoard', () => {
     expect(new Set(twice.song.tracks[0].clips.map((c) => c.id)).size).toBe(3);
   });
 
+  it('lays the pasted clips over what already plays there', () => {
+    const s = song([track('t1', [clip('x', 0, 2), clip('long', 3, 10)])]);
+    const out = pasteBoard(s, boardOf(s, ['x'])!, 5, null, newId, LATER);
+    // Pasted at 5 to 7, inside the long clip, which is split around it.
+    expect(starts(out.song, 0).map(([start, length]) => [+start.toFixed(3), +(start + length).toFixed(3)])).toEqual([
+      [0, 2],
+      [3, 5.02],
+      [6.98, 13],
+      [5, 7],
+    ]);
+  });
+
   it('keeps fades, trims and volume, and never pastes before the start', () => {
     const s = song([track('t1', [{ ...clip('x', 3, 2), offset: 0.5, fadeIn: 0.2, db: -3 }])]);
     const out = pasteBoard(s, boardOf(s, ['x'])!, -1, null, newId, LATER);

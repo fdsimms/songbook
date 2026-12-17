@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addTake, addTrack, newSong, newTrack, replaceClipWith } from '../../src/core/song';
-import { CUT_BEFORE, CUT_FADE, gridName, MIN_NOTE_GAP, nearestOnGrid, noteOnsets, swingApplies, tightenFiles, tightenInSong, type ClipTightening, ONSET_BUCKET, piecesIntact, rejoinTightened, strengthName, strengthReadout, strengthOf, tightenClip, tightenedText, tightenHint } from '../../src/core/tighten';
+import { CUT_BEFORE, CUT_FADE, gridName, gridSeconds, MIN_NOTE_GAP, nearestOnGrid, noteOnsets, swingApplies, tightenFiles, tightenInSong, type ClipTightening, ONSET_BUCKET, piecesIntact, rejoinTightened, strengthName, strengthReadout, strengthOf, tightenClip, tightenedText, tightenHint } from '../../src/core/tighten';
 import type { Clip } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 12, 12);
@@ -108,7 +108,7 @@ describe('noteOnsets on low notes', () => {
 
   it('leaves a held low note in one piece', () => {
     const levels = peaksOf(heldVowel(100, 2.5, 0.5));
-    const r = tightenClip({ clip: clipOf({ start: 0.03, length: 2.5 }), levels, bucket: B, bpm: 120, beats: 0.5, swing: 0, strength: 1, newId });
+    const r = tightenClip({ clip: clipOf({ start: 0.03, length: 2.5 }), levels, bucket: B, bpm: 120, unit: 4, grid: 0.5, swing: 0, strength: 1, origin: 0, newId });
     expect(r.notes).toBe(1);
     expect(r.clips).toHaveLength(2);
   });
@@ -118,7 +118,7 @@ describe('tightenClip', () => {
   // 120 BPM: a beat is 0.5 s and an eighth note 0.25 s.
   const notes = [0.27, 0.49, 0.77, 0.98, 1.26];
   const levels = struck(4, notes);
-  const run = (strength: number, clip = clipOf(), beats = 0.5) => tightenClip({ clip, levels, bucket: B, bpm: 120, beats, swing: 0, strength, newId });
+  const run = (strength: number, clip = clipOf(), beats = 0.5) => tightenClip({ clip, levels, bucket: B, bpm: 120, unit: 4, grid: beats, swing: 0, strength, origin: 0, newId });
 
   it('at full strength puts every note on the nearest eighth note', () => {
     const r = run(1);
@@ -168,7 +168,7 @@ describe('tightenClip', () => {
 
   it('keeps the clip with no cuts when the notes are already on the grid', () => {
     const onGrid = struck(4, [0.25, 0.5, 0.75]);
-    const r = tightenClip({ clip: clipOf(), levels: onGrid, bucket: B, bpm: 120, beats: 0.5, swing: 0, strength: 1, newId });
+    const r = tightenClip({ clip: clipOf(), levels: onGrid, bucket: B, bpm: 120, unit: 4, grid: 0.5, swing: 0, strength: 1, origin: 0, newId });
     expect(r.moved).toBe(0);
     expect(r.clips).toEqual([clipOf()]);
   });
@@ -176,7 +176,7 @@ describe('tightenClip', () => {
   it('keeps a note that would land on the one before it with that one', () => {
     // On the beat, 0.44 and 0.56 both go to 0.5: one piece for both.
     const close = struck(4, [0.44, 0.56, 1.03]);
-    const r = tightenClip({ clip: clipOf(), levels: close, bucket: B, bpm: 120, beats: 1, swing: 0, strength: 1, newId });
+    const r = tightenClip({ clip: clipOf(), levels: close, bucket: B, bpm: 120, unit: 4, grid: 1, swing: 0, strength: 1, origin: 0, newId });
     expect(r.notes).toBe(3);
     expect(r.clips).toHaveLength(3);
     expect(r.clips[2].offset).toBeGreaterThan(0.56 + MIN_NOTE_GAP);
@@ -186,7 +186,7 @@ describe('tightenClip', () => {
     // The clip plays take time 1 to 4 from song time 2, so take time 1.27 plays at 2.27.
     const clip = clipOf({ start: 2, offset: 1, length: 3, fadeIn: 0.2, fadeOut: 0.5 });
     const late = struck(5, [1.27, 1.77]);
-    const r = tightenClip({ clip, levels: late, bucket: B, bpm: 120, beats: 0.5, swing: 0, strength: 1, newId });
+    const r = tightenClip({ clip, levels: late, bucket: B, bpm: 120, unit: 4, grid: 0.5, swing: 0, strength: 1, origin: 0, newId });
     landings(r.clips, [1.27, 1.77]).forEach((t, i) => expect(t).toBeCloseTo([2.25, 2.75][i], 2));
     expect(r.clips[0].fadeIn).toBe(0.2);
     expect(r.clips[r.clips.length - 1].fadeOut).toBe(0.5);
@@ -196,7 +196,7 @@ describe('tightenClip', () => {
   it('gives a clip that starts on its first note no piece before it, and never starts before the song', () => {
     const clip = clipOf({ start: 0, offset: 0.02, length: 2 });
     const early = struck(3, [0.03, 0.52]);
-    const r = tightenClip({ clip, levels: early, bucket: B, bpm: 120, beats: 0.5, swing: 0, strength: 1, newId });
+    const r = tightenClip({ clip, levels: early, bucket: B, bpm: 120, unit: 4, grid: 0.5, swing: 0, strength: 1, origin: 0, newId });
     expect(r.clips).toHaveLength(2);
     expect(r.clips[0].start).toBe(0);
     expect(r.clips[0].offset).toBeCloseTo(0.03, 6);
@@ -236,7 +236,7 @@ describe('rejoinTightened', () => {
     s = addTake(s, { id: 'g', file: 'audio/g.m4a', name: 'Guitar', duration: 10, recordedAt: NOW.toISOString(), starred: false, note: '' }, NOW);
     const original = clipOf();
     s = addTrack(s, { ...newTrack('Guitar', NOW), id: 'gt', clips: [clipOf({ id: 'a', start: 5, length: 1 }), original] }, NOW);
-    const r = tightenClip({ clip: original, levels: struck(4, [0.27, 0.49, 0.77]), bucket: B, bpm: 120, beats: 0.5, swing: 0, strength: 1, newId });
+    const r = tightenClip({ clip: original, levels: struck(4, [0.27, 0.49, 0.77]), bucket: B, bpm: 120, unit: 4, grid: 0.5, swing: 0, strength: 1, origin: 0, newId });
     return { song: replaceClipWith(s, 'c', r.clips, NOW), original, pieces: r.clips };
   }
 
@@ -258,28 +258,46 @@ describe('rejoinTightened', () => {
 describe('swing and triplets', () => {
   it('puts every second grid point late by the swing, as a drum beat swings', () => {
     // Eighth notes at 120 BPM are 0.25 s apart: with 30% swing the off-beats are at 0.325, 0.825...
-    expect(nearestOnGrid(0.31, 0.25, 0.3)).toBeCloseTo(0.325, 9);
-    expect(nearestOnGrid(0.52, 0.25, 0.3)).toBeCloseTo(0.5, 9);
-    expect(nearestOnGrid(0.8, 0.25, 0.3)).toBeCloseTo(0.825, 9);
-    expect(nearestOnGrid(0.8, 0.25, 0)).toBeCloseTo(0.75, 9);
+    expect(nearestOnGrid(0.31, 0.25, 0.3, 0)).toBeCloseTo(0.325, 9);
+    expect(nearestOnGrid(0.52, 0.25, 0.3, 0)).toBeCloseTo(0.5, 9);
+    expect(nearestOnGrid(0.8, 0.25, 0.3, 0)).toBeCloseTo(0.825, 9);
+    expect(nearestOnGrid(0.8, 0.25, 0, 0)).toBeCloseTo(0.75, 9);
+    // Counted from bar 1: with bar 1 at 0.1 s, the swung off-beat after it is at 0.1 + 0.325.
+    expect(nearestOnGrid(0.41, 0.25, 0.3, 0.1)).toBeCloseTo(0.425, 9);
   });
 
   it('pulls a shuffle to its swing rather than straight', () => {
     const notes = [0.51, 0.84, 1.02, 1.31];
     const levels = struck(3, notes);
-    const swung = tightenClip({ clip: clipOf(), levels, bucket: B, bpm: 120, beats: 0.5, swing: 0.3, strength: 1, newId });
+    const swung = tightenClip({ clip: clipOf(), levels, bucket: B, bpm: 120, unit: 4, grid: 0.5, swing: 0.3, strength: 1, origin: 0, newId });
     landings(swung.clips, notes).forEach((t, i) => expect(t).toBeCloseTo([0.5, 0.825, 1, 1.325][i], 2));
   });
 
   it('divides a beat in three for triplets, and never swings a beat or a triplet', () => {
     const notes = [0.51, 0.68, 0.82, 1.01];
     const levels = struck(3, notes);
-    const r = tightenClip({ clip: clipOf(), levels, bucket: B, bpm: 120, beats: 1 / 3, swing: 0.3, strength: 1, newId });
+    const r = tightenClip({ clip: clipOf(), levels, bucket: B, bpm: 120, unit: 4, grid: 1 / 3, swing: 0.3, strength: 1, origin: 0, newId });
     landings(r.clips, notes).forEach((t, i) => expect(t).toBeCloseTo([0.5, 0.5 + 1 / 6, 0.5 + 2 / 6, 1][i], 2));
     expect([1, 0.5, 1 / 3, 0.25].map(swingApplies)).toEqual([false, true, false, true]);
     expect(gridName(0.5, 0.3)).toBe('swung eighth note');
     expect(gridName(0.5, 0.01)).toBe('eighth note');
     expect(gridName(1 / 3, 0.3)).toBe('eighth-note triplet');
+  });
+
+  it('pulls toward real note values in 6/8 and 2/2, a beat being the note the tempo counts', () => {
+    // 6/8 at 120: an eighth note is a beat, half a second.
+    expect(gridSeconds(120, 8, 0.5)).toBeCloseTo(0.5);
+    expect(gridSeconds(120, 8, 0.25)).toBeCloseTo(0.25);
+    expect(gridSeconds(120, 8, 1)).toBeCloseTo(0.5);
+    // 2/2 at 120: a half note is a beat, so an eighth note is a quarter of one.
+    expect(gridSeconds(120, 2, 0.5)).toBeCloseTo(0.125);
+    expect(gridSeconds(120, 2, 1)).toBeCloseTo(0.5);
+    // 4/4 as it always was.
+    expect(gridSeconds(120, 4, 0.25)).toBeCloseTo(0.125);
+    // Toward eighth notes in 6/8: 1.3 goes to 1.5, where a sixteenth-note grid would take it to 1.25.
+    const notes = [0.55, 1.3];
+    const r = tightenClip({ clip: clipOf(), levels: struck(3, notes), bucket: B, bpm: 120, unit: 8, grid: 0.5, swing: 0, strength: 1, origin: 0, newId });
+    landings(r.clips, notes).forEach((t, i) => expect(t).toBeCloseTo([0.5, 1.5][i], 2));
   });
 });
 
@@ -315,7 +333,7 @@ describe('tightenInSong', () => {
     return addTrack(s, { ...newTrack('Guitar', NOW), id: 'gt', clips: [clipOf({ id: 'v', length: 2 }), clipOf({ id: 'k', start: 4, offset: 4, length: 2 })] }, NOW);
   }
   const run = (s: ReturnType<typeof song>, clipId: string, whole: boolean, made: ClipTightening[] = [], strength = 1) =>
-    tightenInSong({ song: s, clipId, whole, made, levels, bpm: 120, beats: 0.5, swing: 0, strength, newId, now: NOW })!;
+    tightenInSong({ song: s, clipId, whole, made, levels, bpm: 120, grid: 0.5, swing: 0, strength, newId, now: NOW })!;
 
   it('reads the recordings of the clip, or of every clip on its track', () => {
     expect(tightenFiles(song(), 'v', false)).toEqual(['audio/g.m4a']);
@@ -346,7 +364,7 @@ describe('tightenInSong', () => {
   });
 
   it("leaves a clip whose recording wasn't read as it is", () => {
-    const r = tightenInSong({ song: song(), clipId: 'v', whole: true, made: [], levels: {}, bpm: 120, beats: 0.5, swing: 0, strength: 1, newId, now: NOW })!;
+    const r = tightenInSong({ song: song(), clipId: 'v', whole: true, made: [], levels: {}, bpm: 120, grid: 0.5, swing: 0, strength: 1, newId, now: NOW })!;
     expect(r.result).toMatchObject({ clips: 0, notes: 0 });
     expect(r.song.tracks[0].clips.map((c) => c.id)).toEqual(['v', 'k']);
   });

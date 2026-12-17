@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { tuneStart } from '../../src/core/tune';
 import { fromDb, toDb } from '../../src/core/loudness';
+import { MOST_VOLUME } from '../../src/core/volume';
 import {
   addMerge,
   CEILING_DB,
@@ -25,6 +26,7 @@ import {
   stemFileName,
   stemRenders,
   stemsPlan,
+  mergeVolume,
   type MixMeasure,
 } from '../../src/core/mixdown';
 import { DEFAULT_EFFECTS, reverbSpaceOf } from '../../src/core/effects';
@@ -81,9 +83,14 @@ describe('liveMaster', () => {
 });
 
 describe('masterPlan', () => {
-  it('as mixed, leaves a mix alone unless it would clip', () => {
+  it('as mixed, leaves a mix alone unless its true peak goes past the ceiling', () => {
     expect(masterPlan('asis', measure(-20, -3))).toEqual({ limiter: false, preGain: 0, gain: 1, ceiling: CEILING_DB });
-    expect(masterPlan('asis', measure(-10, 3)).gain).toBeCloseTo(0.99 / fromDb(3));
+    expect(toDb(masterPlan('asis', measure(-10, 3)).gain)).toBeCloseTo(CEILING_DB - 3);
+    // Samples under full scale, but the wave between them over the ceiling: turned down to it.
+    const between = masterPlan('asis', measure(-10, -1.5, 0.8));
+    expect(between.limiter).toBe(false);
+    expect(toDb(between.gain)).toBeCloseTo(CEILING_DB - 0.8);
+    expect(masterPlan('asis', measure(-10, -1.5, -1.2)).gain).toBe(1);
   });
 
   it('turns a quiet mix up to the target when its peaks stay under the ceiling', () => {
@@ -244,6 +251,12 @@ describe('stemsPlan', () => {
     expect(plan.length).toBe(14);
   });
 
+  it('runs as long as the stems picked, not a longer track left out', () => {
+    // The vocal ends at 14 too; the guitar, not picked, would ring on past it.
+    expect(stemsPlan(s, ['vox'], 'mix', {})!.length).toBe(14);
+    expect(stemsPlan({ ...s, tracks: [...s.tracks, track('late', [clip('c3', 'b', 40, 8)])] }, ['vox'], 'dry', {})!.length).toBe(14);
+  });
+
   it('as in the mix, carries each track\'s share of the song reverb; as recorded, none', () => {
     const sent = { ...s, songReverb: { on: true, ...reverbSpaceOf('room') }, tracks: s.tracks.map((t) => (t.id === 'vox' ? { ...t, songReverbSend: 0.4 } : t)) };
     const mix = stemsPlan(sent, ['gtr', 'vox'], 'mix', {})!;
@@ -254,10 +267,10 @@ describe('stemsPlan', () => {
     expect(dry.stems[0].mix[0].send).toBe(0);
   });
 
-  it("as in the mix, goes through the whole mix's EQ but not its Glue; as recorded, neither", () => {
+  it("as in the mix, goes through the whole mix's EQ and Width but not its Glue; as recorded, none of them", () => {
     const whole = { ...s, wholeMix: { eq: { ...DEFAULT_EFFECTS.eq, on: true, bands: [{ kind: 'high' as const, on: true, at: 5000, db: 3, width: 1 }] }, saturation: { on: true, amount: 0.5 }, glue: { on: true, amount: 0.5 }, width: { on: true, amount: 1.5 } } };
-    expect(stemsPlan(whole, ['gtr'], 'mix', {})!.wholeMix).toMatchObject({ eqOn: true, eqBands: [{ kind: 'high', frequency: 5000, gain: 3, bandwidth: 1 }], glueOn: false, widthOn: false, saturationOn: false });
-    expect(stemsPlan(whole, ['gtr'], 'dry', {})!.wholeMix).toMatchObject({ eqOn: false, glueOn: false });
+    expect(stemsPlan(whole, ['gtr'], 'mix', {})!.wholeMix).toMatchObject({ eqOn: true, eqBands: [{ kind: 'high', frequency: 5000, gain: 3, bandwidth: 1 }], glueOn: false, widthOn: true, widthSides: 1.5, saturationOn: false });
+    expect(stemsPlan(whole, ['gtr'], 'dry', {})!.wholeMix).toMatchObject({ eqOn: false, glueOn: false, widthOn: false });
   });
 
   it('as in the mix, plays the tuned copies; as recorded, the takes as sung', () => {
@@ -282,6 +295,16 @@ describe('stemName', () => {
   it("numbers the track after the song, and keeps out what a file name can't hold", () => {
     expect(stemName('Porch Light', 3, 'Vocal')).toBe('Porch Light - 03 Vocal');
     expect(stemName('A/B', 12, 'Lead: take 2')).toBe('A-B - 12 Lead- take 2');
+  });
+
+  it('gives every stem of a song with a long title a name of its own, the number always in it', () => {
+    const title = 'The Long Way Home From The Harbor Lights On A Wednesday Night In November Again';
+    const names = [1, 2, 3, 12].map((n) => stemName(title, n, 'Background vocals, the higher harmony'));
+    expect(new Set(names).size).toBe(4);
+    for (const name of names) expect(name.length).toBeLessThanOrEqual(80);
+    expect(names[1].startsWith(`${title.slice(0, 54)} - 02 Background vocals`)).toBe(true);
+    // A title that fits is kept whole.
+    expect(stemName('x'.repeat(54), 1, 'Vocal')).toBe(`${'x'.repeat(54)} - 01 Vocal`);
   });
 });
 
@@ -342,13 +365,25 @@ describe('addMerge', () => {
       [take('a', 10), take('b', 8)],
     );
     const merged = take('m', 10);
-    const out = addMerge(s, ['gtr', 'vox'], { ...merged, name: 'gtr + vox' }, 4, NOW);
+    const out = addMerge(s, ['gtr', 'vox'], { ...merged, name: 'gtr + vox' }, 4, 1, NOW);
     expect(out.tracks.map((t) => t.name)).toEqual(['gtr', 'vox', 'gtr + vox', 'keys']);
     expect(out.tracks.map((t) => t.muted)).toEqual([true, true, false, false]);
     expect(out.tracks.map((t) => t.solo)).toEqual([false, false, true, false]);
     expect(out.tracks[2].clips).toEqual([{ id: expect.any(String), takeId: 'm', start: 4, offset: 0, length: 10 }]);
     expect(out.takes.map((t) => t.id)).toEqual(['a', 'b', 'm']);
     expect(s.tracks[0].muted).toBe(false);
+    expect(out.tracks[2].volume).toBe(1);
+  });
+
+  it('turns the new track up by what keeping the file from clipping took off, so it plays as loud as the tracks did', () => {
+    const s = song([track('gtr', [clip('c1', 'a', 0, 10)]), track('vox', [clip('c2', 'b', 0, 8)])], [take('a', 10), take('b', 8)]);
+    const gain = mergeGain(fromDb(4));
+    const out = addMerge(s, ['gtr', 'vox'], take('m', 10), 0, gain, NOW);
+    expect(out.tracks[2].volume * gain).toBeCloseTo(1, 9);
+    expect(toDb(mergeVolume(gain))).toBeCloseTo(4 - toDb(0.99), 6);
+    // Never past the loudest a track's volume goes.
+    expect(mergeVolume(mergeGain(fromDb(20)))).toBe(MOST_VOLUME);
+    expect(mergeVolume(1)).toBe(1);
   });
 });
 

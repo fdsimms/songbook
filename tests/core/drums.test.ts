@@ -39,6 +39,7 @@ import {
   drumsRefusal,
   editBeat,
   newDrumTrack,
+  MOST_STEPS,
   parseDrums,
   placeDrums,
   playingStep,
@@ -150,6 +151,12 @@ describe('drumBars', () => {
     const bars = drumBars(s);
     expect(bars.map((b) => b.beat)).toEqual([OTHER_BARS, OTHER_BARS, 'v', 'v', OTHER_BARS, OTHER_BARS]);
     expect(bars.map((b) => b.last)).toEqual([false, true, false, true, false, true]);
+  });
+
+  it('starts on bar 1, leaving a pickup before it without drums', () => {
+    // Bar 1 a beat after the start: four bars of 2 s from there cover a recording to 7.5 s.
+    const s = withRecording(editSong(song(), { barOne: BAR / 4 }, NOW), 7.5);
+    expect(drumBars(s).map((b) => b.start)).toEqual([0.5, 2.5, 4.5, 6.5]);
   });
 
   it('is nothing without a tempo', () => {
@@ -457,6 +464,15 @@ describe('reading and writing', () => {
     const plan = drumPlan(s, s.tracks.find((t) => t.id === track.id)!)!;
     s = placeDrums(s, track.id, plan, 'drums/x.m4a', NOW);
     expect(parseSong(serializeSong(s))).toEqual(s);
+  });
+
+  it('keeps every step of the longest bar there can be (16/2) when read back', () => {
+    expect(stepsPerBar({ beatsPerBar: 16, beatUnit: 2 })).toBe(MOST_STEPS);
+    const kick = Array.from({ length: MOST_STEPS }, (_, i) => (i % 3 === 0 ? 2 : 0));
+    const bass = Array.from({ length: MOST_STEPS }, () => 0);
+    const parsed = parseDrums({ beats: { other: { steps: { kick, bass }, swing: 0 } } })!;
+    expect(parsed.beats.other.steps.kick).toEqual(kick);
+    expect(parsed.beats.other.steps.bass).toHaveLength(MOST_STEPS);
   });
 
   it('cleans up a damaged beat', () => {

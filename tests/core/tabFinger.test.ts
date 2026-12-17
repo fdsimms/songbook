@@ -38,6 +38,14 @@ describe('fingerNotes', () => {
     expect(notes.map((n) => pitchOf(std, n, 0))).toEqual(asked);
   });
 
+  it('fingers a pickup before bar 1 in its own bar, and never before the song starts', () => {
+    // Bar 1 at 1.7 s: the song's start is between slots, and the slot nearest it is before it.
+    const pickup = { ...grid, barOne: 1.7 };
+    const { notes } = fingerNotes(pickup, std, 0, [{ start: 0, pitch: 40 }, { start: 1.2, pitch: 45 }], T0);
+    expect(notes.map((n) => n.start)).toEqual([0.2, 1.2].map((t) => expect.closeTo(t, 6)));
+    expect(notesInBar({ on: true, notes }, pickup, -1)).toHaveLength(2);
+  });
+
   it('adds the capo back, so the frets are as played with it on', () => {
     const { notes } = fingerNotes(grid, std, 2, play([47]), T0);
     expect(pitchOf(std, notes[0], 2)).toBe(47);

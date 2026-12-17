@@ -79,27 +79,33 @@ describe('operations', () => {
 describe('quantizeNotes', () => {
   // 120 bpm: a beat is 0.5 s, an eighth note 0.25 s.
   it('puts starts exactly on the grid at full strength and keeps lengths', () => {
-    const out = quantizeNotes([note('a', 60, 0.28, 0.4), note('b', 62, 0.49)], { bpm: 120, gridBeats: 0.5, swing: 0, strength: 1 });
+    const out = quantizeNotes([note('a', 60, 0.28, 0.4), note('b', 62, 0.49)], { bpm: 120, unit: 4, grid: 0.5, swing: 0, strength: 1, origin: 0 });
     expect(out.map((n) => n.start)).toEqual([0.25, 0.5]);
     expect(out[0].length).toBe(0.4);
   });
 
   it('moves part of the way at lower strength and only the chosen notes', () => {
-    const out = quantizeNotes([note('a', 60, 0.3), note('b', 62, 0.3)], { bpm: 120, gridBeats: 0.5, swing: 0, strength: 0.5, ids: ['a'] });
+    const out = quantizeNotes([note('a', 60, 0.3), note('b', 62, 0.3)], { bpm: 120, unit: 4, grid: 0.5, swing: 0, strength: 0.5, origin: 0, ids: ['a'] });
     expect(out.find((n) => n.id === 'a')!.start).toBeCloseTo(0.275);
     expect(out.find((n) => n.id === 'b')!.start).toBe(0.3);
   });
 
   it('swings eighth notes but not a beat grid', () => {
-    const swung = quantizeNotes([note('a', 60, 0.26)], { bpm: 120, gridBeats: 0.5, swing: 0.2, strength: 1 });
+    const swung = quantizeNotes([note('a', 60, 0.26)], { bpm: 120, unit: 4, grid: 0.5, swing: 0.2, strength: 1, origin: 0 });
     expect(swung[0].start).toBeCloseTo(0.25 + 0.2 * 0.25);
-    const beat = quantizeNotes([note('a', 60, 0.26)], { bpm: 120, gridBeats: 1, swing: 0.2, strength: 1 });
+    const beat = quantizeNotes([note('a', 60, 0.26)], { bpm: 120, unit: 4, grid: 1, swing: 0.2, strength: 1, origin: 0 });
     expect(beat[0].start).toBeCloseTo(0.5);
+  });
+
+  it('counts the grid from bar 1', () => {
+    // Bar 1 at 0.1 s: the eighths are at 0.1, 0.35, 0.6...
+    const out = quantizeNotes([note('a', 60, 0.3)], { bpm: 120, unit: 4, grid: 0.5, swing: 0, strength: 1, origin: 0.1 });
+    expect(out[0].start).toBeCloseTo(0.35);
   });
 
   it('does nothing without a tempo', () => {
     const notes = [note('a', 60, 0.3)];
-    expect(quantizeNotes(notes, { bpm: 0, gridBeats: 0.5, swing: 0, strength: 1 })).toEqual(notes);
+    expect(quantizeNotes(notes, { bpm: 0, unit: 4, grid: 0.5, swing: 0, strength: 1, origin: 0 })).toEqual(notes);
   });
 });
 

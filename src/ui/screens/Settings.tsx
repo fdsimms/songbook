@@ -16,7 +16,8 @@ import { HelpGroup } from '../TermHelp';
 import { TypedValue } from '../TypedValue';
 import { RecordingGroup } from '../RecordingGroup';
 import { SharingGroup } from '../SharingGroup';
-import { OUTPUT_LABEL, useRoute } from './DelaySettings';
+import { useRoute } from './DelaySettings';
+import { outputLabel } from '../../core/output';
 import { ScreenHeader } from '../ScreenHeader';
 import { size, space, useColors, useContentMax } from '../theme';
 
@@ -81,7 +82,7 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
       }
       // The settings as they are now: another output's delay may have been nudged while this measured.
       await updateSettings((now) => ({ extraDelay: { ...now.extraDelay, [result.output]: result.extra } }));
-      setMeasureNote(`${OUTPUT_LABEL[result.output]}: new recordings are moved back by ${Math.round(result.measured * 1000)} ms.`);
+      setMeasureNote(`${outputLabel(result.output)}: new recordings are moved back by ${Math.round(result.measured * 1000)} ms.`);
     } catch (e) {
       setMeasureNote(failureText("Couldn't measure.", e));
     } finally {
@@ -106,7 +107,7 @@ export function SettingsScreen({ at }: { at?: string } = {}) {
           help={{ name: 'Recording delay', text: 'New recordings are moved back to line up with what you heard. Measuring plays eight clicks and listens for them: use a quiet spot with the volume up, and hold headphones right next to the bottom of the phone.' }}
           footer="Measure once for each kind of headphones you use."
         >
-          <Row title={route ? OUTPUT_LABEL[route.output] : 'Measure the delay'} subtitle={route ? `Moved back by ${Math.round(recordingDelay(route, settings) * 1000)} ms` : undefined}>
+          <Row title={route ? outputLabel(route.output) : 'Measure the delay'} subtitle={route ? `Moved back by ${Math.round(recordingDelay(route, settings) * 1000)} ms` : undefined}>
             <Button title="Measure" small busy={measuring} disabled={!SongAudio} accessibilityLabel="Measure the recording delay" onPress={() => void measure()} />
           </Row>
           {measureNote ? (

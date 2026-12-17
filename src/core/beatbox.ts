@@ -1,3 +1,4 @@
+import { barSeconds } from './grid';
 import { MAX_BEAT_BARS, barsOf, drumBars, hitValue, levelOf, rollOf, rowOf, rowValues, stepsPerBar, tidySteps, withBars, DRUM_SOUNDS } from './drums';
 import { fft } from './spectrum';
 import { ONSET_BUCKET, noteOnsets } from './tighten';
@@ -236,7 +237,7 @@ export function beatWithHeard(beat: DrumBeat, heard: readonly DrumSteps[], use: 
   return withBars(beat, bars);
 }
 
-type Timing = Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections'>;
+type Timing = Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks' | 'sections'>;
 
 /** The bars of the beat `key` from its first bar on, while they play that beat: where beatboxing it starts. */
 function firstStretch(song: Timing, key: string): { start: number; bars: number } | null {
@@ -264,7 +265,7 @@ export function beatboxBarChoices(song: Timing, key: string): { bars: number; wh
 export function beatboxLoop(song: Timing, key: string, bars: number, name: string): Section | null {
   const stretch = firstStretch(song, key);
   if (!stretch || !song.bpm) return null;
-  const bar = (60 / song.bpm) * Math.max(1, song.beatsPerBar);
+  const bar = barSeconds(song);
   return { id: key, name, start: stretch.start, end: stretch.start + bar * Math.max(1, Math.min(bars, MAX_BEAT_BARS)) };
 }
 
@@ -293,5 +294,5 @@ export function nextBeatboxName(song: Pick<Song, 'takes'>): string {
 
 /** Seconds in a bar of the song, and steps in it: what the grid needs to place hits. */
 export function gridOf(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>): { bar: number; stepsPerBar: number } {
-  return { bar: song.bpm ? (60 / song.bpm) * Math.max(1, song.beatsPerBar) : 0, stepsPerBar: stepsPerBar(song) };
+  return { bar: barSeconds(song), stepsPerBar: stepsPerBar(song) };
 }

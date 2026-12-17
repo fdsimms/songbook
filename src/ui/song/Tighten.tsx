@@ -78,7 +78,7 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
       // The song as it is now: what changed while the recordings were read is tightened as it is.
       change(
         (s) => {
-          const out = tightenInSong({ song: s, clipId: clip.id, whole: isWhole, made: made.current, levels, bpm, beats: grid, swing, strength, newId, now: new Date() });
+          const out = tightenInSong({ song: s, clipId: clip.id, whole: isWhole, made: made.current, levels, bpm, grid, swing, strength, newId, now: new Date() });
           if (!out) return s;
           result = out.result;
           pieces = out.pieces;
@@ -122,7 +122,7 @@ export function TightenClip({ song, clip, storage, change, disabled }: { song: S
       <View style={{ gap: space.xs + 2 }}>
         <Text style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Toward the nearest</Text>
         <Segmented
-          options={TIGHTEN_GRIDS.map((g) => ({ value: String(g.beats), label: g.title }))}
+          options={TIGHTEN_GRIDS.map((g) => ({ value: String(g.grid), label: g.title }))}
           value={String(grid)}
           onChange={(v) => {
             setGrid(Number(v) as TightenGrid);

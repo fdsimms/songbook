@@ -8,7 +8,7 @@ import type { Song } from '../core/types';
 import { NO_WHOLE_MIX } from '../core/wholeMix';
 import { duckLevels } from './levels';
 import type { ShareResult } from './share';
-import { engineMix, ensurePluginStates, lateFor } from './plugins';
+import { engineMix, ensurePluginStates, lateForRender } from './plugins';
 import { withJob } from './jobs';
 import type { Storage } from './storage';
 import type { Change } from './useSong';
@@ -33,11 +33,10 @@ async function merged(song: Song, trackIds: readonly string[], storage: Storage,
   for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
   const mix = engineMix(song, plan.mix, storage);
   await ensurePluginStates(mix, storage);
-  const segments = await lateFor(mix, withFades(songSegments(plan.schedule), plan.schedule), clips);
   const k = kWeightingList(EXPORT_RATE);
   // Only the sample peak matters to a merge (`mergeGain`), so no true peak.
   // Not the whole mix: the merge becomes a track, which goes through it again when it plays.
-  const render = { length: plan.length, from: plan.start, kWeights: k, truePeak: [] };
+  const { segments, render } = await lateForRender(mix, withFades(songSegments(plan.schedule), plan.schedule), clips, { length: plan.length, from: plan.start, kWeights: k, truePeak: [] as number[] });
   const { peak } = await engine.measure(clips, mix, segments, PLAIN_MASTER, plan.songReverb, NO_WHOLE_MIX, render);
   const master = { ...PLAIN_MASTER, gain: mergeGain(peak) };
   const { path: temp } = await engine.export(clips, mix, segments, master, plan.songReverb, NO_WHOLE_MIX, { ...render, name: `merge-${Date.now()}`, format: 'lossless' });
@@ -45,6 +44,6 @@ async function merged(song: Song, trackIds: readonly string[], storage: Storage,
   const name = mergedName(song.tracks.filter((t) => trackIds.includes(t.id)));
   const now = new Date();
   const take = await storage.library.importRecording(song.id, temp, duration, name, now);
-  change((s) => addMerge(s, trackIds, take, plan.start, now), { now: true, history: false });
+  change((s) => addMerge(s, trackIds, take, plan.start, master.gain, now), { now: true, history: false });
   return { ok: true };
 }

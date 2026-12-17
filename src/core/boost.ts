@@ -1,7 +1,11 @@
 /**
- * A louder version of a take: every sample scaled by one gain so the loudest one lands at `BOOST_PEAK_DB`.
- * One gain for every channel keeps a stereo take's balance, and a gain that puts the peak under full
- * scale can't clip. The engine only reads the samples and writes the file (src/state/boost.ts).
+ * Turning a take up. A finished recording from the phone's own microphone plays turned up (`Take.db`,
+ * worked out by `recordingBoostDb`) with its file left exactly as recorded: iOS offers no level control
+ * for the iPhone's microphone, and a recording would otherwise play far quieter than anything else.
+ * "Make a louder version" is the other way: every sample scaled by one gain into a new take, so the
+ * loudest one lands at `BOOST_PEAK_DB`. One gain for every channel keeps a stereo take's balance, and a
+ * gain that puts the peak under full scale can't clip. The engine only reads the samples and writes the
+ * file (src/state/boost.ts).
  */
 
 import type { Take } from './types';
@@ -53,7 +57,7 @@ export function boostPlan(peak: number, takeName: string): BoostPlan {
 }
 
 /** Seconds of audio per loudness window, for telling a lone spike from the level a take is played at. */
-const WINDOW_SECONDS = 0.05;
+export const WINDOW_SECONDS = 0.05;
 
 /** The share of the loudest windows left out when judging how loud a take is: a spike is a window or two. */
 const SPIKE_SHARE = 0.005;
@@ -179,4 +183,51 @@ export function boostedTakeName(source: Pick<Take, 'name'>): string {
 
 export function boostedTakeNote(source: Pick<Take, 'name'>, gainDb: number): string {
   return `Made from ${source.name}, turned up ${Math.round(gainDb)} dB.`;
+}
+
+// ==== A recording's own level ====
+
+/**
+ * The most a recording plays turned up (`Take.db`), in dB. A clip plays through one gain stage set to its
+ * own volume and its take's together, which goes no higher than `MOST_CLIP_STAGE_DB` (src/core/timeline.ts).
+ */
+export const MAX_TAKE_DB = 24;
+
+/** A take's own level (`Take.db`) as it plays: a number in 0 to `MAX_TAKE_DB`, 0 for none or anything unreadable. */
+export function takeDbOf(take: { db?: number } | null | undefined): number {
+  const db = take?.db;
+  return typeof db === 'number' && Number.isFinite(db) ? Math.max(0, Math.min(MAX_TAKE_DB, db)) : 0;
+}
+
+/** The `db` a take stores for `db`, to a tenth: absent (undefined) for 0, so a take that isn't turned up reads back as it was. */
+export function storedTakeDb(db: number): number | undefined {
+  const value = Math.round(takeDbOf({ db }) * 10) / 10;
+  return value > 0 ? value : undefined;
+}
+
+/**
+ * `take` set to play as loud as `from` does: a version made from a recording turned up as it plays
+ * (`Take.db`) keeps that level, since its samples are the recording's own. Null for a sound made new
+ * (a synth version, a pad, a louder version) whose samples already have their level.
+ */
+export function withLevelOf<T extends { db?: number }>(take: T, from: { db?: number } | null): T {
+  const db = from ? storedTakeDb(takeDbOf(from)) : undefined;
+  return db !== undefined ? { ...take, db } : take;
+}
+
+/**
+ * How far a finished recording plays turned up, in dB, so its loudest sample lands at `BOOST_PEAK_DB`, from
+ * the loudest sample of each `WINDOW_SECONDS` of it (the engine's `peaks`, at the file's own rate). A lone
+ * spike (a thump from tapping Record) doesn't hold it back: the level the rest is played at decides, and the
+ * spike plays over full scale, where the meters show it as clipping. Nothing is limited or written: the
+ * file stays as recorded. 0 for a silent recording or one already that loud; at most `MAX_TAKE_DB`.
+ */
+export function recordingBoostDb(windows: readonly number[]): number {
+  const peak = windows.reduce((m, v) => Math.max(m, Number.isFinite(v) ? Math.abs(v) : 0), 0);
+  const played = playedPeak(windows);
+  const spike = peakDb(peak) - peakDb(played) > SPIKE_DB;
+  // What is played is silent: nothing to turn up, whatever the spike was.
+  if (spike && peakDb(played) < SILENCE_DB) return 0;
+  const plan = boostPlan(spike ? played : peak, 'Recording');
+  return plan.ok ? Math.round(Math.min(MAX_TAKE_DB, plan.gainDb) * 10) / 10 : 0;
 }

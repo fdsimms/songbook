@@ -1,9 +1,11 @@
-import { barSeconds, stepsPerBar } from './drums';
+import { stepsPerBar } from './drums';
+import { barOneOf, barSeconds } from './grid';
 import { newId } from './id';
 import type { Sound } from './ear';
 import { KEYS_TRACK_NAME, MAX_NOTE_SECONDS, velocityGain } from './noteSound';
 import { addNote, clampPitch, deleteNotes, HIGHEST_PITCH, MIN_NOTE_LENGTH, moveNotes, notesEnd, resizeNote } from './noteTrack';
-import { nearestOnGrid, swingApplies, TIGHTEN_GRIDS } from './tighten';
+import { gridSeconds, nearestOnGrid, swingApplies, TIGHTEN_GRIDS } from './tighten';
+import { beatUnitOf } from './timeSignature';
 import { scaleNotes, tuneStart } from './tune';
 import type { SynthVoice } from './synth';
 import type { Note, Song, TuneScale } from './types';
@@ -29,7 +31,7 @@ export function keysName(song: Pick<Song, 'tracks'>): string {
 // ==== Time ====
 
 /** Seconds in one step of the grid: a sixteenth note, as the Drums beats count them. Null without a tempo, since there is no grid then. */
-export function stepSeconds(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>): number | null {
+export function stepSeconds(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>): number | null {
   const bar = barSeconds(song);
   return bar > 0 ? bar / stepsPerBar(song) : null;
 }
@@ -43,7 +45,7 @@ export function entrySong<T extends Pick<Song, 'bpm'>>(song: T): T {
 }
 
 /** The most bars offered, so the last one still leaves the sound room to ring out (src/core/noteSound.ts `MAX_NOTE_SECONDS`). */
-export function mostBars(song: Pick<Song, 'bpm' | 'beatsPerBar'>): number {
+export function mostBars(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>): number {
   const bar = barSeconds(song);
   return bar > 0 ? Math.max(1, Math.floor((MAX_NOTE_SECONDS - 2) / bar)) : 1;
 }
@@ -55,42 +57,55 @@ export const FEWEST_BARS = 4;
  * The bars to offer: the song's length and the notes' end in whole bars, with one empty bar after the
  * last so notes can go past the end, and never fewer than `FEWEST_BARS`.
  */
-export function entryBars(song: Pick<Song, 'bpm' | 'beatsPerBar'>, notes: readonly Note[], songEnd: number): number {
+export function entryBars(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, notes: readonly Note[], songEnd: number): number {
   const bar = barSeconds(song);
   if (bar <= 0) return 0;
   const end = Math.max(songEnd, notesEnd(notes));
   // A hair past a bar line is still that bar, not another.
-  const used = Math.ceil(end / bar - 1e-6);
+  const used = Math.ceil((end - barOneOf(song)) / bar - 1e-6);
   return Math.min(mostBars(song), Math.max(FEWEST_BARS, used + 1));
 }
 
-/** The time of step `step` in bar `bar` (both counted from 0). */
-export function stepTime(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, bar: number, step: number): number {
+/** The time of step `step` in bar `bar` (both counted from 0, bar 0 being bar 1, src/core/grid.ts). */
+export function stepTime(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, bar: number, step: number): number {
   const s = stepSeconds(song);
-  return s === null ? 0 : (bar * stepsPerBar(song) + step) * s;
+  return s === null ? 0 : barOneOf(song) + (bar * stepsPerBar(song) + step) * s;
 }
 
-/** The step of the whole song (from 0, across bar lines) nearest `t`, never before the first. */
-export function globalStepOf(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, t: number): number {
+/** The first step at or after the song's start, counted across bars from bar 1's first (negative in a pickup). */
+function firstStep(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>): number {
   const s = stepSeconds(song);
-  return s === null ? 0 : Math.max(0, Math.round(t / s));
+  return s === null ? 0 : Math.ceil(-barOneOf(song) / s - 1e-6) || 0;
+}
+
+/**
+ * The first bar the step grid offers: bar 1 (0), or the earliest pickup bar before it (-1, shown as bar 0, -2...)
+ * with time after the song's start, as src/core/grid.ts counts bars.
+ */
+export function firstEntryBar(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>): number {
+  return Math.min(0, Math.floor(firstStep(song) / stepsPerBar(song))) || 0;
+}
+
+/** Whether a square is at or after the song's start, so a note can start there: a pickup bar's first squares can come before it. */
+export function stepInSong(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, bar: number, step: number): boolean {
+  return bar * stepsPerBar(song) + step >= firstStep(song);
+}
+
+/** The step of the whole song (from 0 at bar 1, negative before it, across bar lines) nearest `t`, never before the song's start. */
+function globalStepOf(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, t: number): number {
+  const s = stepSeconds(song);
+  return s === null ? 0 : Math.max(firstStep(song), Math.round((t - barOneOf(song)) / s) || 0);
 }
 
 /**
  * Where the playhead is within bar `bar`, in steps from its start (2.5 is halfway through the third
  * step), or null when it isn't in that bar.
  */
-export function playheadStep(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, position: number, bar: number): number | null {
+export function playheadStep(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, position: number, bar: number): number | null {
   const s = stepSeconds(song);
   if (s === null) return null;
-  const at = position / s - bar * stepsPerBar(song);
+  const at = (position - barOneOf(song)) / s - bar * stepsPerBar(song);
   return at >= 0 && at < stepsPerBar(song) ? at : null;
-}
-
-/** The bar a time falls in, counted from 0. */
-export function barOf(song: Pick<Song, 'bpm' | 'beatsPerBar'>, t: number): number {
-  const bar = barSeconds(song);
-  return bar > 0 ? Math.max(0, Math.floor(t / bar + 1e-6)) : 0;
 }
 
 // ==== Rows ====
@@ -158,18 +173,19 @@ export function lengthLabel(steps: number): string {
   return steps === 1 ? '1 square' : `${steps} squares`;
 }
 
-/** The steps a note covers, counted from the song's start: from the step nearest its start, for at least one. */
-function stepsCovered(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, n: Note): { from: number; to: number } {
+/** The steps a note covers, counted from bar 1 (negative in a pickup before it): from the step nearest its start, for at least one. */
+function stepsCovered(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, n: Note): { from: number; to: number } {
   const s = stepSeconds(song);
   if (s === null) return { from: 0, to: 0 };
-  const from = Math.max(0, Math.round(n.start / s));
-  return { from, to: Math.max(from + 1, Math.round((n.start + n.length) / s)) };
+  const one = barOneOf(song);
+  const from = globalStepOf(song, n.start);
+  return { from, to: Math.max(from + 1, Math.round((n.start + n.length - one) / s)) };
 }
 
 export type CellState = 'off' | 'start' | 'held';
 
 /** The notes of `pitch` that cover the square at `step` of `bar`. */
-export function notesAtCell(notes: readonly Note[], song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, bar: number, step: number, pitch: number): Note[] {
+export function notesAtCell(notes: readonly Note[], song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, bar: number, step: number, pitch: number): Note[] {
   const at = bar * stepsPerBar(song) + step;
   return notes.filter((n) => {
     if (n.pitch !== pitch) return false;
@@ -179,7 +195,7 @@ export function notesAtCell(notes: readonly Note[], song: Pick<Song, 'bpm' | 'be
 }
 
 /** How a square is drawn: on where a note starts, lighter where one carries on from an earlier square, off otherwise. */
-export function cellState(notes: readonly Note[], song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, bar: number, step: number, pitch: number): CellState {
+export function cellState(notes: readonly Note[], song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, bar: number, step: number, pitch: number): CellState {
   const here = notesAtCell(notes, song, bar, step, pitch);
   if (here.length === 0) return 'off';
   const at = bar * stepsPerBar(song) + step;
@@ -192,7 +208,7 @@ export function cellState(notes: readonly Note[], song: Pick<Song, 'bpm' | 'beat
  */
 export function toggleCell(
   notes: readonly Note[],
-  song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>,
+  song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>,
   at: { bar: number; step: number; pitch: number },
   lengthSteps: number,
   now: Date,
@@ -201,6 +217,8 @@ export function toggleCell(
   if (s === null) return { notes: [...notes], added: null };
   const covering = notesAtCell(notes, song, at.bar, at.step, at.pitch);
   if (covering.length > 0) return { notes: deleteNotes(notes, covering.map((n) => n.id)), added: null };
+  // A square of a pickup bar before the song's start can't have a note.
+  if (!stepInSong(song, at.bar, at.step)) return { notes: [...notes], added: null };
   const made = addNote(notes, { pitch: at.pitch, start: stepTime(song, at.bar, at.step), length: Math.max(1, lengthSteps) * s }, now);
   return { notes: made.notes, added: made.note };
 }
@@ -231,10 +249,10 @@ export function stepX(columns: { x: number[]; w: number }, at: number): number {
 
 // ==== The piano roll ====
 
-/** The snaps the roll offers: Tighten's grids, and none. A snap is a grid's length in beats (`TIGHTEN_GRIDS`), 0 for none. */
-export const ROLL_SNAPS: readonly { beats: number; title: string }[] = [...TIGHTEN_GRIDS.map((g) => ({ beats: g.beats as number, title: g.title })), { beats: 0, title: 'Off' }];
+/** The snaps the roll offers: Tighten's grids (`TIGHTEN_GRIDS`: a beat, or a note value whatever the time signature), and none (0). */
+export const ROLL_SNAPS: readonly { grid: number; title: string }[] = [...TIGHTEN_GRIDS.map((g) => ({ grid: g.grid as number, title: g.title })), { grid: 0, title: 'Off' }];
 
-/** Where the roll starts: a sixteenth note, the grid the step grid has. */
+/** Where the roll starts: a sixteenth note, the grid the step grid has (`stepSeconds`). */
 export const DEFAULT_SNAP = 0.25;
 
 /** How the roll is placed on the screen: seconds across at `pps` points a second, pitches down from `top`, `rowH` points each. */
@@ -251,7 +269,7 @@ export interface RollGeometry {
 export const BARS_SHOWN = 2;
 
 /** Points a second that fit `BARS_SHOWN` bars in a roll `width` wide, never so few that a sixteenth is a sliver. */
-export function rollPps(song: Pick<Song, 'bpm' | 'beatsPerBar'>, width: number): number {
+export function rollPps(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, width: number): number {
   const bar = barSeconds(song);
   return bar > 0 ? Math.max(8, width / (BARS_SHOWN * bar)) : 100;
 }
@@ -316,23 +334,24 @@ export function hitTest(notes: readonly Note[], g: RollGeometry, x: number, y: n
   return { kind: 'empty' };
 }
 
-/** The length of one snap in seconds, or null for no snap (or no tempo). */
-export function snapSeconds(song: Pick<Song, 'bpm'>, beats: number): number | null {
-  return song.bpm && beats > 0 ? (60 / song.bpm) * beats : null;
+/** The length of one snap (`ROLL_SNAPS`) in seconds on the song's time signature (`gridSeconds`), or null for no snap (or no tempo). */
+export function snapSeconds(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, grid: number): number | null {
+  return song.bpm && grid > 0 ? gridSeconds(song.bpm, beatUnitOf(song), grid) : null;
 }
 
 /** `t` on the snap's grid (the nearest point, swung when the song's swing says so), or `t` itself without one. */
-export function snapTime(song: Pick<Song, 'bpm'>, t: number, beats: number, swing = 0): number {
-  const step = snapSeconds(song, beats);
-  return step === null ? Math.max(0, t) : Math.max(0, nearestOnGrid(t, step, swingApplies(beats) ? swing : 0));
+export function snapTime(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, t: number, grid: number, swing = 0): number {
+  const step = snapSeconds(song, grid);
+  return step === null ? Math.max(0, t) : Math.max(0, nearestOnGrid(t, step, swingApplies(grid) ? swing : 0, barOneOf(song)));
 }
 
 /** Where the note a tap at (`x`, `y`) makes goes: its start on the snap's grid, at or before the finger, a snap long (a sixteenth note without one), of the pitch tapped. */
-export function noteAtTap(song: Pick<Song, 'bpm'>, g: RollGeometry, snap: number, x: number, y: number): { pitch: number; start: number; length: number } {
+export function noteAtTap(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, g: RollGeometry, snap: number, x: number, y: number): { pitch: number; start: number; length: number } {
   const t = xToTime(g, x);
   const step = snapSeconds(song, snap);
   const fallback = snapSeconds(song, DEFAULT_SNAP) ?? 0.125;
-  const start = step === null ? t : Math.floor(t / step + 1e-6) * step;
+  const one = barOneOf(song);
+  const start = step === null ? t : Math.max(0, one + Math.floor((t - one) / step + 1e-6) * step);
   return { pitch: clampPitch(yToPitch(g, y)), start, length: step ?? fallback };
 }
 
@@ -345,7 +364,7 @@ export interface Drag {
 }
 
 /** The pitch, start and length a note has while `drag` is held, and where it lands on release. Null when the note is gone. */
-export function draggedNote(notes: readonly Note[], drag: Drag, g: RollGeometry, song: Pick<Song, 'bpm'>, snap: number): Note | null {
+export function draggedNote(notes: readonly Note[], drag: Drag, g: RollGeometry, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, snap: number): Note | null {
   const n = notes.find((x) => x.id === drag.id);
   if (!n) return null;
   if (drag.kind === 'resize') {
@@ -357,7 +376,7 @@ export function draggedNote(notes: readonly Note[], drag: Drag, g: RollGeometry,
 }
 
 /** The notes after a drag is let go: the note moved (the group stopping at the song's start) or stretched. */
-export function applyDrag(notes: readonly Note[], drag: Drag, g: RollGeometry, song: Pick<Song, 'bpm'>, snap: number): Note[] {
+export function applyDrag(notes: readonly Note[], drag: Drag, g: RollGeometry, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, snap: number): Note[] {
   const to = draggedNote(notes, drag, g, song, snap);
   const n = notes.find((x) => x.id === drag.id);
   if (!to || !n) return [...notes];
@@ -369,7 +388,7 @@ export function applyDrag(notes: readonly Note[], drag: Drag, g: RollGeometry, s
 export const DRAG_SLOP = 4;
 
 /** Adds the note a tap makes, and says which it was. `id` is for a screen that picks the new note before the edit is applied. */
-export function addAtTap(notes: readonly Note[], song: Pick<Song, 'bpm'>, g: RollGeometry, snap: number, x: number, y: number, now: Date, id: string = newId(now)): { notes: Note[]; added: Note } {
+export function addAtTap(notes: readonly Note[], song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, g: RollGeometry, snap: number, x: number, y: number, now: Date, id: string = newId(now)): { notes: Note[]; added: Note } {
   const made = addNote(notes, noteAtTap(song, g, snap, x, y), now, id);
   return { notes: made.notes, added: made.note };
 }

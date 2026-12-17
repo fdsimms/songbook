@@ -1,7 +1,8 @@
-import { writeMidiFile } from './midiFile';
+import { pickupOf, writeMidiFile } from './midiFile';
 import { sectionLabels } from './sectionClip';
-import { addTake, exportFileName, takeToNewTrack } from './song';
-import { signatureLabel } from './timeSignature';
+import { addTake, exportFileName, sideBySideTitle, takeToNewTrack } from './song';
+import { feltName, signatureLabel } from './timeSignature';
+import { tempoText } from './timeline';
 import type { Song, Take } from './types';
 
 /**
@@ -16,9 +17,10 @@ import type { Song, Take } from './types';
  * like one of this song's stems (`stemName`) is told apart (`sentStem`) and not added unless picked.
  */
 
-/** The tempo as the description says it: "92", "92.5". */
-function bpmLabel(bpm: number): string {
-  return String(Math.round(bpm * 10) / 10);
+/** The tempo as the description says it, counted the way the song is felt: "92", "46 dotted quarters a minute" in 6/8. */
+function tempoWords(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>): string {
+  const name = feltName(song);
+  return name ? `${tempoText(song)} ${name}s a minute` : tempoText(song);
 }
 
 export interface TempoFile {
@@ -32,26 +34,28 @@ export interface TempoFile {
  * What the MIDI file sent with the stems holds, for the row that offers it. Null when the song has neither
  * a tempo nor a section, which leaves nothing worth a file.
  */
-export function tempoFile(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'sections'>): TempoFile | null {
+export function tempoFile(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'sections'>): TempoFile | null {
   const sections = song.sections.length > 0;
   if (!song.bpm && !sections) return null;
   if (!song.bpm) {
     return { label: 'Sections', note: "A MIDI file with each section as a marker. The song has no tempo yet, so another app's bars won't match the song's beats." };
   }
-  const tempo = `the tempo (${bpmLabel(song.bpm)})`;
+  const tempo = `the tempo (${tempoWords(song)})`;
   const signature = `time signature (${signatureLabel(song)})`;
   const holds = sections ? `${tempo}, ${signature}, and each section as a marker` : `${tempo} and ${signature}`;
-  return { label: sections ? 'Tempo and sections' : 'Tempo', note: `A MIDI file with ${holds}. In Logic, import it first and choose to import its tempo.` };
+  const pickup = pickupOf(song);
+  // Logic lines the stems up at its own bar 1, so the time before the song's bar 1 is a bar of its own there.
+  const bars = pickup ? ` It starts with a short bar for the time before bar 1, so the song's bar 1 is bar ${pickup.firstBar} in Logic.` : '';
+  return { label: sections ? 'Tempo and sections' : 'Tempo', note: `A MIDI file with ${holds}. In Logic, import it first and choose to import its tempo.${bars}` };
 }
 
 /** The MIDI file's name, without its extension: beside the stems ("Porch Light - 01 Guitar"), before them. */
 export function tempoFileName(title: string): string {
-  const what = 'Tempo and sections';
-  return exportFileName(`${exportFileName(title).slice(0, 80 - what.length - 3).trim()} - ${what}`);
+  return exportFileName(`${sideBySideTitle(title)} - Tempo and sections`);
 }
 
 /** The MIDI file: no notes, the song's tempo and time signature, and a marker where each section starts. */
-export function tempoMidi(song: Pick<Song, 'title' | 'bpm' | 'beatsPerBar' | 'beatUnit' | 'sections'>): Uint8Array {
+export function tempoMidi(song: Pick<Song, 'title' | 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'sections'>): Uint8Array {
   const labels = sectionLabels(song.sections);
   const markers = song.sections.map((s, i) => ({ name: labels[i], at: s.start }));
   return writeMidiFile([], song, song.title, markers);
@@ -62,10 +66,14 @@ function bare(fileName: string): string {
   return fileName.replace(/\.[^.]+$/, '');
 }
 
-/** "Porch Light - 01 " at the start of a stem of this song (src/core/mixdown.ts `stemName`), or null. */
+/**
+ * "Porch Light - 01 " at the start of a stem of this song (src/core/mixdown.ts `stemName`), or null. A
+ * long title is cut in a stem's name (`sideBySideTitle`); a stem sent before it was has the whole title.
+ */
 function stemPrefix(fileName: string, title: string): RegExpExecArray | null {
-  const escaped = exportFileName(title).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^${escaped} - \\d{2} `, 'i').exec(bare(fileName));
+  const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const titles = [...new Set([exportFileName(title), sideBySideTitle(title)])].map(escape).join('|');
+  return new RegExp(`^(?:${titles}) - \\d{2,} `, 'i').exec(bare(fileName));
 }
 
 /** Whether a file is one of this song's own stems, sent out and coming back with the new tracks. */

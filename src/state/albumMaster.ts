@@ -10,7 +10,7 @@ import { mixCheckKey } from '../core/mixCheck';
 import { correctedToward, mixExportFormat, PLAIN_MASTER, type MixFormat, type MixMeasure } from '../core/mixdown';
 import type { Album, Song, SongSummary } from '../core/types';
 import { demoAlbumMeasure } from './demo';
-import { lateFor } from './plugins';
+import { lateForRender } from './plugins';
 import { songRender } from './share';
 import type { Storage } from './storage';
 
@@ -45,8 +45,8 @@ export async function measureSong(full: Song, storage: Storage): Promise<Measure
   const ready = await songRender(full, storage);
   if (!ready.ok) return ready;
   const { clips, mix, songReverb, wholeMix, length } = ready.render;
-  const segments = await lateFor(mix, ready.render.segments, clips);
-  const measure = await engine.measure(clips, mix, segments, PLAIN_MASTER, songReverb, wholeMix, { length, from: 0, kWeights: kWeightingList(EXPORT_RATE), truePeak: truePeakFilter() });
+  const { segments, render: start } = await lateForRender(mix, ready.render.segments, clips, { from: 0 });
+  const measure = await engine.measure(clips, mix, segments, PLAIN_MASTER, songReverb, wholeMix, { ...start, length, kWeights: kWeightingList(EXPORT_RATE), truePeak: truePeakFilter() });
   while (measured.size >= KEEP) measured.delete(measured.keys().next().value as string);
   measured.set(keyOf(full), { measure, length });
   return { ok: true, measure, length };
@@ -101,15 +101,15 @@ async function renderSong(full: Song, storage: Storage, mastering: AlbumMasterin
   const ready = await songRender(full, storage);
   if (!ready.ok) return ready;
   const { clips, mix, songReverb, wholeMix, length } = ready.render;
-  const segments = await lateFor(mix, ready.render.segments, clips);
+  const { segments, render: start } = await lateForRender(mix, ready.render.segments, clips, { from: 0 });
   const kWeights = kWeightingList(EXPORT_RATE);
   let plan = songPlan(mastering, full.id, first.measure);
   if (plan.limiter) {
     // Measured over the whole song, as the plan was, whatever part is written.
-    const limited = await engine.measure(clips, mix, segments, plan, songReverb, wholeMix, { length, from: 0, kWeights, truePeak: truePeakFilter() });
+    const limited = await engine.measure(clips, mix, segments, plan, songReverb, wholeMix, { ...start, length, kWeights, truePeak: truePeakFilter() });
     plan = correctedToward(target, plan, first.measure, limited) ?? plan;
   }
-  const written = await engine.export(clips, mix, segments, plan, songReverb, wholeMix, { length: Math.min(upTo, length), from: 0, kWeights, truePeak: [], name: `album-render-${full.id}-${Date.now()}`, format: 'wav' });
+  const written = await engine.export(clips, mix, segments, plan, songReverb, wholeMix, { ...start, length: Math.min(upTo, length), kWeights, truePeak: [], name: `album-render-${full.id}-${Date.now()}`, format: 'wav' });
   if (known) await storage.files.remove(known.path).catch(() => undefined);
   while (renders.size >= KEEP_RENDERS) {
     const [oldest, was] = renders.entries().next().value as [string, { path: string }];

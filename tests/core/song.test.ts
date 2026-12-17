@@ -17,10 +17,15 @@ import {
   serializeSong,
   summarize,
   takeToNewTrack,
+  tempoToSave,
+  gridRefusal,
+  withTempo,
+  meterTempo,
 } from '../../src/core/song';
+import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
 import { addClip, addTrack, lyricPreview, newTrack, titleFromLyrics } from '../../src/core/song';
 import { randomSongName } from '../../src/core/songNames';
-import type { Take } from '../../src/core/types';
+import type { Note, Song, TabNote, Take } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 11, 12);
 const LATER = new Date(2026, 11, 11, 13);
@@ -384,6 +389,22 @@ describe('the latest take in the song list', () => {
     expect(summarize({ ...s, takes: [newer, older] }).latestTake).toEqual({ file: 'audio/b.m4a', duration: 12 });
     expect(summarize(s).latestTake).toBeNull();
   });
+
+  it('plays as far turned up as it does in the song', () => {
+    const s = newSong('Song', NOW);
+    expect(summarize({ ...s, takes: [{ ...take('a'), db: 14 }] }).latestTake).toEqual({ file: 'audio/a.m4a', duration: 8, db: 14 });
+  });
+});
+
+describe("a take's own level", () => {
+  it('is kept through a save, and read back tolerantly', () => {
+    const s = { ...newSong('Song', NOW), takes: [{ ...take('a'), db: 17.5 }, take('b')] };
+    const back = parseSong(serializeSong(s));
+    expect(back.takes[0].db).toBe(17.5);
+    expect('db' in back.takes[1]).toBe(false);
+    const odd = parseSong(JSON.stringify({ id: 'x', takes: [{ id: 'a', db: 'loud' }, { id: 'b', db: 0 }, { id: 'c', db: 300 }] }));
+    expect(odd.takes.map((t) => t.db)).toEqual([undefined, undefined, 24]);
+  });
 });
 
 describe('a title taken from the first line', () => {
@@ -459,5 +480,127 @@ describe('a take the app made', () => {
     const withDeleted = { ...s, takes: [], deletedTakes: [{ id: 'd', take: s.takes[0], deletedAt: '2026-12-11T12:00:00' }] };
     const back = parseSong(serializeSong(withDeleted as never));
     expect(back.deletedTakes?.[0].take.made).toBe(true);
+  });
+});
+
+describe('changing the tempo', () => {
+  const note = (id: string, start: number, length: number): Note => ({ id, pitch: 60, start, length, velocity: 100 });
+  const tabNote = (id: string, start: number): TabNote => ({ id, start, string: 0, fret: 3 });
+  /** A song at `bpm` with a Keys track (a note on bar 2, beat 2 in 4/4), a guitar track with tab and a clip, and Drums. */
+  function songAt(bpm: number | null): Song {
+    const beat = 60 / (bpm ?? 120);
+    let s = { ...newSong('Porch Light', NOW), bpm, beatsPerBar: 4 };
+    s = addTake(s, take('g'), NOW);
+    s = addTrack(s, { ...newTrack('Keys', NOW), id: 'keys', notes: { notes: [note('b', 0, 2 * beat), note('a', 5 * beat, beat)] } }, NOW);
+    s = addTrack(s, { ...newTrack('Guitar', NOW), id: 'gtr', clips: [{ id: 'c', takeId: 'g', start: 1.5, offset: 0, length: 4 }], tab: { on: true, notes: [tabNote('t', 3 * beat)] } }, NOW);
+    return s;
+  }
+  const keys = (s: Song) => s.tracks.find((t) => t.id === 'keys')!.notes!.notes;
+  const gtr = (s: Song) => s.tracks.find((t) => t.id === 'gtr')!;
+
+  it('keeps Keys notes and tab on their beats going from one tempo to another', () => {
+    const at = editSong(songAt(120), { bpm: 90 }, LATER);
+    const beat = 60 / 90;
+    expect(at.bpm).toBe(90);
+    expect(keys(at).find((n) => n.id === 'a')!.start).toBeCloseTo(5 * beat);
+    expect(keys(at).find((n) => n.id === 'a')!.length).toBeCloseTo(beat);
+    expect(keys(at).find((n) => n.id === 'b')!.length).toBeCloseTo(2 * beat);
+    expect(gtr(at).tab!.notes[0].start).toBeCloseTo(3 * beat);
+  });
+
+  it('never moves a recording', () => {
+    expect(gtr(editSong(songAt(120), { bpm: 60 }, LATER)).clips).toEqual(gtr(songAt(120)).clips);
+  });
+
+  it('leaves the notes where they are when setting a first tempo or clearing it', () => {
+    const none = songAt(null);
+    expect(keys(editSong(none, { bpm: 90 }, LATER))).toEqual(keys(none));
+    const set = songAt(120);
+    expect(keys(editSong(set, { bpm: null }, LATER))).toEqual(keys(set));
+    expect(withTempo(set, 120)).toBe(set);
+  });
+
+  it('is one change, so Undo puts the notes back exactly', () => {
+    const before = songAt(92);
+    const after = editSong(before, { bpm: 137 }, LATER);
+    const h = recordEdit(EMPTY_HISTORY, before, after, 1000);
+    const back = undo(h, after, LATER)!.song;
+    expect(back.bpm).toBe(92);
+    expect(keys(back)).toEqual(keys(before));
+    expect(gtr(back).tab).toEqual(gtr(before).tab);
+  });
+
+  it('moves Keys notes and tab with bar 1, and keeps recordings where they are', () => {
+    const before = songAt(120);
+    const at = editSong(before, { barOne: 0.75 }, LATER);
+    expect(at.barOne).toBe(0.75);
+    expect(keys(at).find((n) => n.id === 'a')!.start).toBeCloseTo(0.75 + 2.5);
+    expect(keys(at).find((n) => n.id === 'a')!.length).toBeCloseTo(0.5);
+    expect(gtr(at).tab!.notes[0].start).toBeCloseTo(0.75 + 1.5);
+    expect(gtr(at).clips).toEqual(gtr(before).clips);
+    // Back to the start, they're where they were; 0 isn't stored.
+    const back = editSong(at, { barOne: 0 }, LATER);
+    expect(back.barOne).toBeUndefined();
+    expect(keys(back)).toEqual(keys(before));
+  });
+
+  it('moves notes with bar 1 and the tempo at once, and keeps bar 1 through a save', () => {
+    const at = editSong(editSong(songAt(120), { barOne: 1 }, LATER), { bpm: 60 }, LATER);
+    // Beat 5 from bar 1 at 60 BPM is 5 s after it.
+    expect(keys(at).find((n) => n.id === 'a')!.start).toBeCloseTo(6);
+    expect(parseSong(serializeSong(at))?.barOne).toBe(1);
+    expect(editSong(songAt(120), { barOne: -2 }, LATER).barOne).toBeUndefined();
+  });
+
+  it('refuses a bar 1 or tempo that would put Keys notes or tab before the song starts, and changes nothing', () => {
+    // Bar 1 at 1 s, with a Keys note on the pickup at 0 s: two beats before bar 1.
+    const pickup = { ...songAt(120), barOne: 1 };
+    expect(gridRefusal(pickup, { barOne: 0.5 })).toBe('Moving bar 1 there would put 1 Keys note before the song starts. Move them first, or pick a later spot.');
+    expect(editSong(pickup, { barOne: 0.5 }, LATER)).toBe(pickup);
+    // Slower, the pickup's two beats last longer than the time before bar 1.
+    expect(gridRefusal(pickup, { bpm: 60 })).toBe('That tempo would put 1 Keys note before the song starts. Move them first, or pick a faster tempo.');
+    expect(editSong(pickup, { bpm: 60, title: 'Changed' }, LATER)).toBe(pickup);
+    // Bar 1 later, a faster tempo, or the pickup exactly at the start are all fine.
+    expect(gridRefusal(pickup, { barOne: 2 })).toBeNull();
+    expect(gridRefusal(pickup, { bpm: 240 })).toBeNull();
+    expect(keys(editSong(pickup, { barOne: 0.5, bpm: 240 }, LATER)).find((n) => n.id === 'b')!.start).toBeCloseTo(0);
+    // Tab counts too, and both are said.
+    const both = { ...pickup, tracks: pickup.tracks.map((t) => (t.tab ? { ...t, tab: { ...t.tab, notes: [tabNote('t', 0.2), tabNote('u', 0.4)] } } : t)) };
+    expect(gridRefusal(both, { barOne: 0 })).toBe('Moving bar 1 there would put 1 Keys note and 2 tab notes before the song starts. Move them first, or pick a later spot.');
+    // Without a tempo before or after, nothing moves, so nothing is refused.
+    expect(gridRefusal(pickup, { bpm: null })).toBeNull();
+  });
+
+  it('keeps the dotted-quarter click only while it is on', () => {
+    const on = editSong(songAt(120), { dottedClick: true }, LATER);
+    expect(on.dottedClick).toBe(true);
+    expect(parseSong(serializeSong(on))?.dottedClick).toBe(true);
+    expect('dottedClick' in editSong(on, { dottedClick: undefined }, LATER)).toBe(false);
+  });
+
+  it('keeps the felt pulse when the time signature changes, within what the new one can have', () => {
+    const six = editSong(songAt(null), { bpm: 450, beatsPerBar: 12, beatUnit: 8 }, LATER);
+    const four = editSong(six, { beatsPerBar: 4, beatUnit: 4 }, LATER);
+    expect(four.bpm).toBe(150);
+    // The pulse lasts as long as before, so nothing written on it moves.
+    expect(keys(four)).toEqual(keys(six));
+    expect(editSong(four, { beatsPerBar: 6, beatUnit: 8 }, LATER).bpm).toBe(450);
+    // 9/8 to 12/8 counts the same dotted quarters, and 4/4 to 3/4 the same quarter notes.
+    expect(editSong(six, { beatsPerBar: 9 }, LATER).bpm).toBe(450);
+    expect(editSong(four, { beatsPerBar: 3 }, LATER).bpm).toBe(150);
+    // 4/4 at 200 is 600 eighths in 6/8, past the fastest: kept to 160 dotted quarters.
+    expect(editSong(editSong(four, { bpm: 200 }, LATER), { beatsPerBar: 6, beatUnit: 8 }, LATER).bpm).toBe(480);
+    expect(meterTempo({ bpm: null, beatsPerBar: 4 }, { beatsPerBar: 6, beatUnit: 8 })).toBeNull();
+  });
+
+  it('saves a typed tempo only once it is a tempo, and a blank field as none', () => {
+    const four = { beatsPerBar: 4 };
+    expect(tempoToSave(' 92 ', four)).toEqual({ bpm: 92 });
+    expect(tempoToSave('', four)).toEqual({ bpm: null });
+    // "9" on the way to "92" isn't a tempo, so nothing is saved (and no note moves).
+    expect(tempoToSave('9', four)).toBeNull();
+    expect(tempoToSave('abc', four)).toBeNull();
+    // In 6/8 it's typed in dotted quarters and saved in eighths.
+    expect(tempoToSave('60', { beatsPerBar: 6, beatUnit: 8 })).toEqual({ bpm: 180 });
   });
 });

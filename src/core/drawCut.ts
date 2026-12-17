@@ -1,12 +1,13 @@
-import { gridEvery, splitClip } from './timeline';
+import { snapPoint, type SnapGrid } from './grid';
+import { splitClip } from './timeline';
 import type { Clip } from './types';
 
 /**
  * Cutting an open clip by drawing a line down through it (the Tracks tab). A sideways drag moves the
  * clip; a stroke that goes mostly up or down is read as a cut, at the point where it crosses the
  * middle of the clip, so a slanted line cuts where it goes through the waveform rather than where the
- * finger first landed. While snapping, the cut lands on the nearest grid line the timeline is drawing
- * at this zoom (`gridEvery`): beats when zoomed in, bars when zoomed out.
+ * finger first landed. While snapping, the cut lands on the nearest point of Snap's value (`snapGridFor`,
+ * src/core/grid.ts), the same as a clip moved or trimmed, whatever lines the timeline draws at this zoom.
  */
 
 /** A point of a stroke, in pixels from the clip's top left corner (it may go outside the clip). */
@@ -32,9 +33,9 @@ export const CUT_THROUGH = 0.6;
 /**
  * The cut a stroke drawn over `clip` (`height` pixels tall, at `pps` pixels a second) stands for, or
  * null while it isn't one: too short yet, or more sideways than down (at least twice as far down as
- * across). `snapBpm` is the song's tempo while snapping is on, null otherwise.
+ * across). `snap` is Snap's grid while it's on, null otherwise.
  */
-export function drawnCut(points: readonly StrokePoint[], clip: Clip, height: number, pps: number, snapBpm: number | null, beatsPerBar: number): DrawnCut | null {
+export function drawnCut(points: readonly StrokePoint[], clip: Clip, height: number, pps: number, snap: SnapGrid | null): DrawnCut | null {
   if (points.length < 2 || pps <= 0 || height <= 0) return null;
   const xs = points.map((p) => p.x);
   const ys = points.map((p) => p.y);
@@ -43,7 +44,7 @@ export function drawnCut(points: readonly StrokePoint[], clip: Clip, height: num
   if (down < CUT_STARTS || down <= 2 * across) return null;
   const x = crossing(points, height / 2) ?? points[points.length - 1].x;
   const t = clip.start + x / pps;
-  const at = snapBpm && snapBpm > 0 ? onGrid(t, pps, snapBpm, beatsPerBar) : t;
+  const at = snapPoint(t, snap);
   return {
     at,
     through: down >= CUT_THROUGH * height || ys.some((y) => y < 0 || y > height),
@@ -63,10 +64,4 @@ function crossing(points: readonly StrokePoint[], y: number): number | null {
     if ((a.y - y) * (b.y - y) <= 0) return a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y);
   }
   return null;
-}
-
-/** `t` on the nearest of the grid lines drawn at `pps`. Never before 0. */
-function onGrid(t: number, pps: number, bpm: number, beatsPerBar: number): number {
-  const step = (gridEvery(pps, bpm, beatsPerBar) * 60) / bpm;
-  return Math.max(0, Math.round(t / step) * step);
 }

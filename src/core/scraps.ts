@@ -1,4 +1,7 @@
 import { newId } from './id';
+import { storedTakeDb } from './boost';
+import { editSong, newSong } from './song';
+import type { Song } from './types';
 
 /**
  * The rummage bin: loose ideas that aren't a song yet (a line, a title, a chord change, a hummed
@@ -29,6 +32,8 @@ export interface Scrap {
   updatedAt: string;
   /** Each song it was put in, the latest use first, once per song. */
   usedIn: ScrapUse[];
+  /** How far its recording plays turned up, in dB, with the file left as recorded (`Take.db`, src/core/boost.ts); the take it's put in as keeps it. Absent is 0. */
+  db?: number;
 }
 
 export function newScrap(text: string, tags: string[], now: Date, audio: { file: string; duration: number } | null = null): Scrap {
@@ -142,7 +147,14 @@ export function parseScrap(text: string): Scrap {
           at: typeof u.at === 'string' ? u.at : createdAt,
         }))
       : [],
+    ...scrapDb(raw.db),
   };
+}
+
+/** A recording's own level (`Scrap.db`), kept only when it's turned up. */
+function scrapDb(v: unknown): Pick<Scrap, 'db'> {
+  const db = typeof v === 'number' ? storedTakeDb(v) : undefined;
+  return db !== undefined ? { db } : {};
 }
 
 /** The name a recorded scrap's take gets in a song: its words' first line, kept short, or "Scrap recording". */
@@ -150,4 +162,17 @@ export function scrapTakeName(scrap: Scrap): string {
   const line = scrap.text.split('\n')[0].trim();
   if (!line) return 'Scrap recording';
   return line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line;
+}
+
+/**
+ * A new song started from a scrap. A scrap of words becomes the song's lyrics, and the song is named
+ * after their first line as typing names it. A recorded scrap goes in as the song's first take (added
+ * once the song is saved, `scrapToNewSong` in src/state/useScraps.ts), and its words, when it has any,
+ * name the song and the take: a recording's words more often say what it is than hold its lyrics. `name`
+ * is the song's name when nothing else names it.
+ */
+export function songFromScrap(scrap: Scrap, name: string, now: Date): Song {
+  const song = newSong(name, now);
+  if (scrap.audio) return scrap.text.trim() ? { ...song, title: scrapTakeName(scrap) } : song;
+  return editSong(song, { lyrics: scrap.text }, now);
 }

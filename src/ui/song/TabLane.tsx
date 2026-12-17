@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { barSeconds } from '../../core/drums';
+import { barStart } from '../../core/grid';
 import { STRINGS, cellOf, noteLabel, noteText, showsTab, slotSeconds, stringAtRow, stringLetters, tuningOf } from '../../core/tab';
 import type { Song, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
@@ -70,7 +71,7 @@ export function TabLaneRow({ song, track, color, pps, width, storage, change }: 
         <View key={row} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: lineY(row), height: 1, backgroundColor: c.switchOff }} />
       ))}
       {Array.from({ length: bars }, (_, i) => (
-        <View key={i} pointerEvents="none" style={{ position: 'absolute', left: i * bar * pps, top: TOP - 3, height: (STRINGS - 1) * GAP + 7, width: 1, backgroundColor: c.switchOff }} />
+        <View key={i} pointerEvents="none" style={{ position: 'absolute', left: barStart(song, i) * pps, top: TOP - 3, height: (STRINGS - 1) * GAP + 7, width: 1, backgroundColor: c.switchOff }} />
       ))}
       {(tab?.notes ?? []).map((n) => {
         const y = lineY(stringAtRow(n.string));

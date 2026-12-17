@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countInBadge, countInBarsOf, countInLabel, songCountIn } from '../../src/core/countIn';
+import { countInBadge, countInBarsOf, countInLabel, songCountIn, takeClicks, takeCountInCut } from '../../src/core/countIn';
 import { mergeSong } from '../../src/core/merge';
 import { editSong, newSong, parseSong } from '../../src/core/song';
 
@@ -54,5 +54,34 @@ describe('labels', () => {
     expect(countInBadge({ countInBars: 0 })).toBe('No count-in');
     expect(countInBadge({ countInBars: 1 })).toBe('1-bar count-in');
     expect(countInBadge({ countInBars: 4 })).toBe('4-bar count-in');
+  });
+});
+
+describe('a take recorded on its own', () => {
+  const song = { bpm: 120, beatsPerBar: 4, beatUnit: 4, grouping: undefined, countInBars: undefined };
+
+  it('counts in and clicks along, like a layer from the start of the song', () => {
+    const { startAt, clicks } = takeClicks(song as never, { countInBars: 1, metronome: true });
+    expect(startAt).toBeCloseTo(-2);
+    expect(clicks[0].time).toBeCloseTo(-2);
+    expect(clicks.some((c) => Math.abs(c.time) < 1e-9)).toBe(true);
+    expect(clicks.some((c) => c.time > 100)).toBe(true);
+  });
+
+  it("counts in without clicking along with the metronome off, and doesn't click at all without a tempo", () => {
+    const off = takeClicks(song as never, { countInBars: 1, metronome: false });
+    expect(off.startAt).toBeCloseTo(-2);
+    expect(off.clicks.every((c) => c.time < 0)).toBe(true);
+    expect(takeClicks({ ...song, bpm: null } as never, { countInBars: 1, metronome: true })).toEqual({ startAt: 0, clicks: [] });
+  });
+
+  it('cuts the count-in off, so the take starts on the first beat', () => {
+    // Started 2 s early; the first sample arrived at -1.99 and the delay is 0.01, so 2 s of the file is count-in.
+    expect(takeCountInCut({ startAt: -2, firstSampleAt: -1.99, delay: 0.01, duration: 10 })).toBeCloseTo(2);
+  });
+
+  it('cuts nothing without a count-in, or when stopped during it', () => {
+    expect(takeCountInCut({ startAt: 0, firstSampleAt: 0.01, delay: 0.05, duration: 10 })).toBe(0);
+    expect(takeCountInCut({ startAt: -2, firstSampleAt: -1.99, delay: 0.01, duration: 1.5 })).toBe(0);
   });
 });

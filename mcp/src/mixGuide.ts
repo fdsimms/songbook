@@ -12,14 +12,14 @@
 import { DUCK_LEAST, DUCK_MOST } from '../../src/core/duck';
 import { EFFECT_STEPS, STEP_LABEL } from '../../src/core/effectOrder';
 import { DE_ESS_AT } from '../../src/core/deess';
-import { COMPRESSION_HIGHEST, COMPRESSION_LOWEST, DEFAULT_EFFECTS, DISTORTION_GROUPS, DISTORTION_LABEL, FILTER_HIGHEST, MAKEUP_MOST, FILTER_LOWEST, GATE_HIGHEST, GATE_LOWEST, REVERB_LABEL, REVERB_LONGEST, REVERB_MOST_WAIT, REVERB_SHORTEST, REVERB_START, SWEEP_BARS, compressionMakeup, compressionThreshold, filterFrequency, frequencyLabel, nativeEffects, reverbSpaceOf, REVERB_KINDS } from '../../src/core/effects';
+import { COMPRESSION_HIGHEST, COMPRESSION_LOWEST, DEFAULT_EFFECTS, DISTORTION_GROUPS, DISTORTION_LABEL, FILTER_HIGHEST, MAKEUP_MOST, FILTER_LOWEST, GATE_ATTACK, GATE_HIGHEST, GATE_LOWEST, GATE_RELEASE, REVERB_LABEL, REVERB_LONGEST, REVERB_MOST_WAIT, REVERB_SHORTEST, REVERB_START, SWEEP_BARS, compressionMakeup, compressionThreshold, filterFrequency, frequencyLabel, nativeEffects, reverbSpaceOf, REVERB_KINDS } from '../../src/core/effects';
 import { EQ_HIGHEST, EQ_LOWEST, EQ_MOST_BANDS, EQ_NARROWEST, EQ_RANGE, EQ_WIDEST, LOW_CUT_AT } from '../../src/core/eq';
 import { DEFAULT_SONG_ECHO } from '../../src/core/songEcho';
 import { DEFAULT_WHOLE_MIX, nativeWholeMix } from '../../src/core/wholeMix';
 import { CEILING_DB, LOUDNESS_TARGET } from '../../src/core/mixdown';
 import { CROSSFADE_SECONDS, GAP_SECONDS, TRIM_MAX, TRIM_MIN } from '../../src/core/albumMaster';
 import { CROWD_HIGHEST, CROWD_LOWEST, CROWD_WITHIN, LEAN_DB, MONO_MIX_DB, MONO_TRACK_DB, SQUASHED_DB, STRONG_WITHIN } from '../../src/core/mixCheck';
-import { MOST_VOLUME_DB } from '../../src/core/volume';
+import { LEAST_VOLUME_DB, MOST_VOLUME_DB } from '../../src/core/volume';
 import { WIDTH_MOST, WIDTH_START } from '../../src/core/width';
 import { bitDepth, holdSamples } from '../../src/core/bitcrusher';
 import { MAX_GAIN_DB, shapeLabel } from '../../src/core/transientShaper';
@@ -419,9 +419,9 @@ const ms = (seconds: number) => `${Math.round(seconds * 1000)} ms`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const kHz = (hz: number) => (hz >= 1000 ? `${hz / 1000} kHz` : `${hz} Hz`);
 
-const FAST = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true, attack: 'fast', release: 'short' } }, null, 4);
-const SLOW = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true, attack: 'slow', release: 'long' } }, null, 4);
-const MEDIUM = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true } }, null, 4);
+const FAST = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true, attack: 'fast', release: 'short' } }, null, 4, 0);
+const SLOW = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true, attack: 'slow', release: 'long' } }, null, 4, 0);
+const MEDIUM = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true } }, null, 4, 0);
 const GLUE_MIDDLE = nativeWholeMix({ wholeMix: { ...DEFAULT_WHOLE_MIX, glue: { on: true, amount: DEFAULT_WHOLE_MIX.glue.amount } } }, 'mix');
 
 /**
@@ -431,13 +431,13 @@ const GLUE_MIDDLE = nativeWholeMix({ wholeMix: { ...DEFAULT_WHOLE_MIX, glue: { o
 export const MAKE_UP = `After it turns the loud moments down, Compression turns the whole track back up (make-up gain), by default about as much as it took off: ${dB(compressionMakeup({ amount: 0 }))} at Amount 0%, ${dB(compressionMakeup({ amount: 0.5 }))} at 50% and ${dB(compressionMakeup({ amount: 1 }))} at 100%. "Turn it back up", under More controls, shows it and can be set by hand from 0 to +${MAKEUP_MOST} dB until Amount is moved again. The lift is fixed, so it does not follow how much was actually turned down: a recording that was already near full volume, or a track with little to turn down, can come out louder than it went in and clip. If a track gets louder or clips when Compression is switched on, turn "Turn it back up" down, or the track's Volume. Turning down, in the same panel, shows how many dB it takes off while the song plays. The track's Volume comes after the effects, so it does not change how hard the compressor works; a clip's own volume does.`;
 
 const VALUES: Record<string, string> = {
-  volume: `Silent up to ${dB(MOST_VOLUME_DB)}. Starts at 0 dB, as recorded. A Volume line goes from −36 dB to ${dB(MOST_VOLUME_DB)}.`,
+  volume: `Silent at the bottom, then from ${dB(LEAST_VOLUME_DB)} up to ${dB(MOST_VOLUME_DB)}. Starts at 0 dB, as recorded. A Volume line goes from silent at its bottom to ${dB(MOST_VOLUME_DB)}, so a fade drawn to the bottom ends in silence.`,
   pan: 'From 100% left to 100% right. Starts at Center.',
   eq: `Boost or cut up to ${EQ_RANGE} dB either way, starting flat. Pitch from ${EQ_LOWEST} Hz to ${kHz(EQ_HIGHEST)}. A bell's Width is ${EQ_NARROWEST} to ${EQ_WIDEST} octaves. Up to ${EQ_MOST_BANDS} bands, each with a dot on its chip that turns it off and on without losing its settings. The EQ starts with a Bass shelf at 200 Hz, a bell at 1 kHz and a Treble shelf at 5 kHz.`,
-  lowCut: `Cuts below ${LOW_CUT_AT} Hz. Starts on.`,
+  lowCut: `Cuts below ${LOW_CUT_AT} Hz. Starts off.`,
   compression: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.compression.amount)}. Starts turning down at ${dB(compressionThreshold({ amount: 0 }))} at 0%, ${dB(compressionThreshold({ amount: 0.5 }))} at 50% and ${dB(compressionThreshold({ amount: 1 }))} at 100%, or by hand from ${dB(COMPRESSION_LOWEST)} to ${dB(COMPRESSION_HIGHEST)}. Attack: Fast ${ms(FAST.compAttack)}, Medium ${ms(MEDIUM.compAttack)}, Slow ${ms(SLOW.compAttack)}. Release: Short ${ms(FAST.compRelease)}, Medium ${ms(MEDIUM.compRelease)}, Long ${ms(SLOW.compRelease)}. Attack and Release start at Medium. ${MAKE_UP}`,
   deEsser: `Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.deEsser.amount)}. Sounds at ${DE_ESS_AT.map(kHz).join(', ')}, starting at ${kHz(DEFAULT_EFFECTS.deEsser.at)}.`,
-  gate: `Quieter than this goes silent: from ${dB(GATE_LOWEST)} to ${dB(GATE_HIGHEST)}, starting at ${dB(DEFAULT_EFFECTS.gate.below)}. Set it just above the noise you want gone, and below the quietest part you want kept.`,
+  gate: `Quieter than this goes silent: from ${dB(GATE_LOWEST)} to ${dB(GATE_HIGHEST)}, starting at ${dB(DEFAULT_EFFECTS.gate.below)}. Set it just above the noise you want gone, and below the quietest part you want kept. It opens in ${ms(GATE_ATTACK)} and closes over ${ms(GATE_RELEASE)}, whatever Compression's Attack and Release are.`,
   saturation: `Amount from 0% to 100%, starting at ${pct(SATURATION_START)}.`,
   autoWah: `Moves between ${LOWEST} Hz and ${HIGHEST} Hz. Sensitivity, Resonance and Amount from 0% to 100%, starting at ${pct(DEFAULT_EFFECTS.autoWah.sensitivity)}, ${pct(DEFAULT_EFFECTS.autoWah.resonance)} and ${pct(DEFAULT_EFFECTS.autoWah.amount)}, as ${WAH_DIRECTION_LABEL[DEFAULT_EFFECTS.autoWah.direction]}.`,
   transientShaper: `Attack and Sustain each from ${shapeLabel(-1)} to ${shapeLabel(1)}, starting at ${shapeLabel(DEFAULT_EFFECTS.transientShaper.attack)} and ${shapeLabel(DEFAULT_EFFECTS.transientShaper.sustain)}. Up to ${MAX_GAIN_DB} dB either way.`,
@@ -451,11 +451,11 @@ const VALUES: Record<string, string> = {
   songEcho: `Each track's share goes from 0% to 100% and starts Off. Repeats start at ${pct(DEFAULT_SONG_ECHO.repeats)}, at a dotted eighth.`,
   glue: `Amount from 0% to 100%, starting at ${pct(DEFAULT_WHOLE_MIX.glue.amount)}. At 50% it turns down from ${dB(GLUE_MIDDLE.glueThreshold)}, slowly (${ms(GLUE_MIDDLE.glueAttack)} attack, ${ms(GLUE_MIDDLE.glueRelease)} release), and lifts the mix back up by ${dB(GLUE_MIDDLE.glueGain)} so turning it on does not make the song quieter.`,
   duck: `By from ${DUCK_LEAST} dB to ${DUCK_MOST} dB.`,
-  clipVolume: `From −36 dB to ${dB(MOST_VOLUME_DB)}, in tenths of a dB, starting at 0 dB, as recorded. It comes before the track's effects.`,
+  clipVolume: `From ${dB(LEAST_VOLUME_DB)} to ${dB(MOST_VOLUME_DB)}, in tenths of a dB, starting at 0 dB, as recorded. It comes before the track's effects.`,
   soundRow: `Starting sounds: ${STARTING_SOUNDS.map((x) => SOUND_NAME[x]).join(', ')}.`,
   findPlugins: `${FIND_PLUGIN_KINDS.map((k) => `${k.title}: ${FIND_PLUGINS.filter((p) => p.kind === k.kind).map((p) => `${p.name} by ${p.maker} (${p.does})`).join('; ')}`).join('. ')}.`,
   matchEq: `${MATCH_AMOUNTS.map((a) => MATCH_AMOUNT_LABEL[a]).join(', ')}. Adds up to ${MATCH_MOST_BANDS} bands to the whole mix's EQ, each held to ${MATCH_MOST_DB} dB.`,
-  share: `Streaming brings the mix to ${LOUDNESS_TARGET.streaming} LUFS and Loud to ${LOUDNESS_TARGET.loud} LUFS (LUFS is the loudness measure over the whole song; a higher number is louder). Both are held at ${CEILING_DB} dB or lower at the loudest moment. As mixed keeps the level and only turns it down if it would clip.`,
+  share: `Streaming brings the mix to ${LOUDNESS_TARGET.streaming} LUFS and Loud to ${LOUDNESS_TARGET.loud} LUFS (LUFS is the loudness measure over the whole song; a higher number is louder). Both are held at ${CEILING_DB} dB or lower at the loudest moment. As mixed keeps the level and only turns it down as far as keeps its loudest moment at ${CEILING_DB} dB.`,
 };
 
 export const CONTROLS: readonly GuideControl[] = RAW_CONTROLS.map((c) => (VALUES[c.id] ? { ...c, values: VALUES[c.id] } : c));

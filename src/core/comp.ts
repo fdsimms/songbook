@@ -4,11 +4,12 @@
  * takes, and the recordings kept in `Track.lanes` when a newer one was recorded over them
  * (`recordOver`), each placed whole on the timeline. What plays is still the track's clips: using a
  * lane for a stretch (`takeFromLane`) cuts a hole in them and puts that stretch of the lane in it, with the
- * same short fade at each join as a punch-in (`PUNCH_FADE`). The takes themselves are never cut, so a
- * stretch can go back to any lane at any time.
+ * same crossfade at each join as a punch-in (`fitInto`, `PUNCH_FADE`), from audio the lanes have on both
+ * sides of it. The takes themselves are never cut, so a stretch can go back to any lane at any time.
  */
 
-import { cutHole, PUNCH_FADE } from './punch';
+import { barIndexAt, barSeconds, barStart, beatSeconds, snapPoint, type SnapGrid } from './grid';
+import { fitInto, PUNCH_FADE } from './punch';
 import { MIN_CLIP, setFade } from './timeline';
 import type { Clip, Song, Take, Track } from './types';
 
@@ -87,8 +88,9 @@ export function hasLanes(song: Pick<Song, 'takes'>, track: Pick<Track, 'clips' |
 }
 
 /**
- * Joins clips of one recording at one place that meet end to start, so picking the same lane for
- * stretch after stretch leaves one clip rather than many, and its inner fades go with the join.
+ * Joins clips of one recording at one place that meet or overlap (two crossfaded sides of a join), so
+ * picking the same lane for stretch after stretch leaves one clip rather than many, its inner fades
+ * going with the join; played overlapping, the same sound twice would come out louder there.
  */
 function joinTouching(clips: readonly Clip[]): Clip[] {
   const sorted = [...clips].sort((a, b) => a.start - b.start);
@@ -96,10 +98,13 @@ function joinTouching(clips: readonly Clip[]): Clip[] {
   for (const c of sorted) {
     const last = out[out.length - 1];
     // Only at the same volume, or joining would change how loud one part plays.
-    if (last && last.takeId === c.takeId && (last.db ?? 0) === (c.db ?? 0) && Math.abs(anchorOf(last) - anchorOf(c)) < 1e-3 && Math.abs(last.start + last.length - c.start) < 1e-3) {
-      const joined: Clip = { ...last, length: c.start + c.length - last.start };
+    if (last && last.takeId === c.takeId && (last.db ?? 0) === (c.db ?? 0) && Math.abs(anchorOf(last) - anchorOf(c)) < 1e-3 && c.start <= last.start + last.length + 1e-3) {
+      const lastEnd = last.start + last.length;
+      const end = c.start + c.length;
+      const joined: Clip = { ...last, length: Math.max(lastEnd, end) - last.start };
       delete joined.fadeOut;
-      if (c.fadeOut) joined.fadeOut = c.fadeOut;
+      const fadeOut = end >= lastEnd ? c.fadeOut : last.fadeOut;
+      if (fadeOut) joined.fadeOut = fadeOut;
       out[out.length - 1] = joined;
     } else {
       out.push(c);
@@ -121,7 +126,7 @@ export function takeFromLane(track: Track, lane: Lane, from: number, to: number,
     'out',
     PUNCH_FADE,
   );
-  return { ...track, clips: joinTouching([...cutHole(track.clips, { start, end }, newId), piece]) };
+  return { ...track, clips: joinTouching(fitInto(track.clips, piece, { from: lane.start, to: lane.start + lane.length }, newId)) };
 }
 
 /**
@@ -145,27 +150,31 @@ export function recordOver(song: Pick<Song, 'takes'>, track: Track, playing: Cli
   };
   for (const c of covered) keep(c);
   keep(whole);
-  const next: Track = { ...track, clips: [...cutHole(track.clips, range, newId), playing] };
+  // A crossfade where the track plays on across either end, from the audio the recording has there.
+  const audio = { from: whole.start - whole.offset, to: whole.start + whole.length };
+  const next: Track = { ...track, clips: fitInto(track.clips, playing, audio, newId) };
   if (kept.length > 0) next.lanes = kept;
   return next;
 }
 
-/** Where a stretch picked by dragging from `a` to `b` begins and ends: snapped to beats with a tempo. A tap (no drag) is the bar it's in. */
-export function pickedStretch(a: number, b: number, bpm: number | null, beatsPerBar: number): { start: number; end: number } {
+/**
+ * Where a stretch picked by dragging from `a` to `b` begins and ends: on Snap's grid (`snap`, `snapGridFor`)
+ * while Snap is on, just what the drag covered while it's off. A tap (no drag) is the bar it's in, on the
+ * song's bars lined up with bar 1 (the second it's in without a tempo).
+ */
+export function pickedStretch(a: number, b: number, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, snap: SnapGrid | null): { start: number; end: number } {
   const lo = Math.min(a, b);
   const hi = Math.max(a, b);
-  if (!bpm || bpm <= 0) {
-    // No tempo: a tap takes the second it's in, a drag what it covered.
-    return hi - lo < 0.05 ? { start: Math.floor(lo), end: Math.floor(lo) + 1 } : { start: lo, end: hi };
+  const beat = beatSeconds(song);
+  const tapped = hi - lo < (snap && beat > 0 ? beat / 4 : 0.05);
+  if (tapped) {
+    if (beat <= 0) return { start: Math.floor(lo), end: Math.floor(lo) + 1 };
+    const start = barStart(song, barIndexAt(song, lo));
+    return { start, end: start + barSeconds(song) };
   }
-  const beat = 60 / bpm;
-  if (hi - lo < beat / 4) {
-    const bar = beat * beatsPerBar;
-    const start = Math.floor(lo / bar) * bar;
-    return { start, end: start + bar };
-  }
-  const start = Math.round(lo / beat) * beat;
-  return { start, end: Math.max(start + beat, Math.round(hi / beat) * beat) };
+  if (!snap) return { start: lo, end: hi };
+  const start = snapPoint(lo, snap);
+  return { start, end: Math.max(start + snap.step, snapPoint(hi, snap)) };
 }
 
 /** The song with a new recording landed on one of its tracks (`recordOver`). */

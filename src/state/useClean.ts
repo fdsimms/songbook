@@ -7,7 +7,7 @@ import { renderCleaned } from './clean';
 import { beginJob, type RunningJob } from './jobs';
 import { statusStore } from './statusStore';
 import type { Storage } from './storage';
-import { writeAudio } from './synth';
+import { writeAudio } from './samples';
 import type { Change } from './useSong';
 
 /**
@@ -99,7 +99,7 @@ export function useClean(song: Song | null, change: Change, storage: Storage | n
             job = beginJob({ kind: 'cleanTrack', songId: now.id, songTitle: now.title, takeId: null, target: track.name, tab: 'layers', stoppable: false });
             const out = await renderCleaned(storage.library.path(now.id, wanted.take.file), track.clean, storage, { onProgress: onProgress(trackId, job), cancelled: () => stopped });
             if (stopped) return job.cancel();
-            const temp = await writeAudio(out);
+            const temp = await writeAudio(out.channels, out.rate);
             file = await storage.library.importCleaned(now.id, temp, key);
           }
           present.current.add(key);

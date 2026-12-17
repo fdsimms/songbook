@@ -1,6 +1,6 @@
 import { newId } from './id';
-import { clickFor } from './timeSignature';
-import { countIn, MIN_CLIP, snapBy, songLength, type Click, type ScheduledClip } from './timeline';
+import { snapGridOf, snapPoint, type ClickGrid, type SnapGrid } from './grid';
+import { clicksFor, countIn, MIN_CLIP, setFade, snapBy, songLength, type Click, type ScheduledClip } from './timeline';
 import type { Clip, Section, Song, Take } from './types';
 
 /**
@@ -24,10 +24,9 @@ export function sectionStep(bpm: number | null): number {
   return bpm && bpm > 0 ? 60 / bpm : 0.5;
 }
 
-/** `t` moved to the nearest beat (to the nearest half second without a tempo), never below 0. */
-export function snapToBeat(t: number, bpm: number | null): number {
-  const step = sectionStep(bpm);
-  return Math.max(0, Math.round(t / step) * step);
+/** `t` moved to the nearest beat of the song's grid, lined up with bar 1 (to the nearest half second without a tempo), never below 0. */
+export function snapToBeat(t: number, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne'>): number {
+  return snapPoint(t, snapGridOf(song, 'beat') ?? { step: sectionStep(song.bpm), origin: 0 });
 }
 
 /** The name a new section gets: Verse, then Chorus, then Bridge, then "Section 4" and so on. */
@@ -41,7 +40,7 @@ export function nextSectionName(song: Song): string {
 
 /** A section starting at `at` (on the beat): four bars long with a tempo, eight seconds without. */
 export function newSection(song: Song, at: number, now: Date): Section {
-  const start = snapToBeat(at, song.bpm);
+  const start = snapToBeat(at, song);
   const length = song.bpm && song.bpm > 0 ? (4 * song.beatsPerBar * 60) / song.bpm : 8;
   return { id: newId(now), name: nextSectionName(song), start, end: start + length };
 }
@@ -75,11 +74,11 @@ export function moveSectionEdge(section: Section, edge: 'start' | 'end', by: num
 }
 
 /**
- * One edge of a section dragged by `by` seconds: moved on to the nearest beat when `snapBpm` is given
- * (Snap is on), then kept inside `moveSectionEdge`'s limits. `bpm` is the song's tempo, for the shortest length.
+ * One edge of a section dragged by `by` seconds: moved on to the nearest point of `snap` when there is one
+ * (Snap is on, `snapGridFor`), then kept inside `moveSectionEdge`'s limits. `bpm` is the song's tempo, for the shortest length.
  */
-export function dragSectionEdge(section: Section, edge: 'start' | 'end', by: number, bpm: number | null, snapBpm: number | null): Section {
-  return moveSectionEdge(section, edge, snapBy(edge === 'start' ? section.start : section.end, by, snapBpm), bpm);
+export function dragSectionEdge(section: Section, edge: 'start' | 'end', by: number, bpm: number | null, snap: SnapGrid | null): Section {
+  return moveSectionEdge(section, edge, snapBy(edge === 'start' ? section.start : section.end, by, snap), bpm);
 }
 
 /** Moves the whole section, keeping its length; it can't start before the song does. */
@@ -150,7 +149,17 @@ export interface Segment {
   length: number;
   gainFrom?: number;
   gainTo?: number;
+  /**
+   * Set by `loopSegments` where the loop's wrap cuts the clip: it starts mid-sound at the loop's start
+   * (`cutIn`) or stops mid-sound at its end (`cutOut`). `withFades` ramps it over `LOOP_EDGE` there and
+   * leaves the flags off what it returns, which is what the engine is handed.
+   */
+  cutIn?: true;
+  cutOut?: true;
 }
+
+/** How long a clip cut by a loop's wrap ramps out before it and in after it: short enough not to be heard as a fade, long enough not to click. */
+export const LOOP_EDGE = 0.005;
 
 /** Straight ramps a fade is drawn with; more follow its curve more closely. */
 export const FADE_STEPS = 8;
@@ -171,13 +180,15 @@ export function fadeGain(c: Pick<ScheduledClip, 'offset' | 'length' | 'fadeIn' |
  * The segments with their clips' fades put in: a segment that crosses a fade is cut where the fade's
  * straight ramps meet (`FADE_STEPS` each), and each piece in a fade carries the level at its two ends.
  * The engine plays a ramped piece by scaling it, and everything else straight from the file. A loop
- * pass that only covers part of a clip fades only where the clip itself does.
+ * pass that only covers part of a clip fades where the clip itself does, and ramps over `LOOP_EDGE` where
+ * the wrap cuts it (`cutIn`, `cutOut`), so a sound running across the loop's end doesn't click each time round.
  */
 export function withFades(segments: readonly Segment[], schedule: readonly ScheduledClip[]): Segment[] {
   const out: Segment[] = [];
-  for (const s of segments) {
+  for (const cut of segments) {
+    const { cutIn, cutOut, ...s } = cut;
     const c = schedule[s.clip];
-    if (!c || (c.fadeIn <= 0 && c.fadeOut <= 0)) {
+    if (!c || (c.fadeIn <= 0 && c.fadeOut <= 0 && !cutIn && !cutOut)) {
       out.push(s);
       continue;
     }
@@ -189,14 +200,21 @@ export function withFades(segments: readonly Segment[], schedule: readonly Sched
     }
     const from = s.offset;
     const to = s.offset + s.length;
+    // A cut by the loop's wrap ramps in a straight line over `LOOP_EDGE` (or the whole segment, when shorter).
+    const edge = Math.min(LOOP_EDGE, s.length / 2);
+    if (cutIn) marks.push(from + edge);
+    if (cutOut) marks.push(to - edge);
+    const ramp = (v: number) => (v > 1 - 1e-9 ? 1 : Math.max(0, v));
+    const edgeGain = (x: number) => (cutIn ? ramp((x - from) / edge) : 1) * (cutOut ? ramp((to - x) / edge) : 1);
+    const levelAt = (x: number) => fadeGain(c, x) * (edge > 0 ? edgeGain(x) : 1);
     const cuts = [from, ...marks.filter((m) => m > from + 1e-6 && m < to - 1e-6).sort((a, b) => a - b), to];
     let pending: Segment | null = null;
     for (let i = 0; i < cuts.length - 1; i++) {
       const a = cuts[i];
       const b = cuts[i + 1];
       if (b - a < 1e-6) continue;
-      const gainFrom = fadeGain(c, a);
-      const gainTo = fadeGain(c, b);
+      const gainFrom = levelAt(a);
+      const gainTo = levelAt(b);
       const piece: Segment = { clip: s.clip, at: s.at + (a - from), offset: a, length: b - a };
       const flat = Math.abs(gainFrom - 1) < 1e-9 && Math.abs(gainTo - 1) < 1e-9;
       if (!flat) {
@@ -286,7 +304,12 @@ export function loopSegments(schedule: readonly ScheduledClip[], loop: Loop, pas
     if (before) out.push({ clip: i, at: before.start, offset: before.offset, length: before.length });
     const inside = within(c, loop.start, loop.end);
     if (!inside || length <= 0) return;
-    for (let p = 0; p < passes; p++) out.push({ clip: i, at: inside.start + p * length, offset: inside.offset, length: inside.length });
+    // Where the wrap cuts the clip mid-sound. The first pass carries on from what played before the loop.
+    const cutIn = c.start < loop.start - 1e-6;
+    const cutOut = c.start + c.length > loop.end + 1e-6;
+    for (let p = 0; p < passes; p++) {
+      out.push({ clip: i, at: inside.start + p * length, offset: inside.offset, length: inside.length, ...(cutIn && p > 0 ? { cutIn: true as const } : {}), ...(cutOut ? { cutOut: true as const } : {}) });
+    }
   });
   return out;
 }
@@ -297,22 +320,18 @@ export function loopSegments(schedule: readonly ScheduledClip[], loop: Loop, pas
  * count-in. No tempo, no clicks.
  */
 export function loopClicks(args: {
-  bpm: number | null;
-  beatsPerBar: number;
-  groups: readonly number[];
+  grid: ClickGrid;
   loop: Loop;
   countInBars: number;
   metronome: boolean;
   passes?: number;
 }): { startAt: number; clicks: Click[] } {
-  const { bpm, beatsPerBar, groups, loop } = args;
-  if (!bpm || bpm <= 0) return { startAt: loop.start, clicks: [] };
-  const beat = 60 / bpm;
+  const { grid, loop } = args;
   // On the song's beat grid, like the clicks inside the loop, even when the section's start isn't.
-  const { startAt, clicks } = countIn(bpm, beatsPerBar, groups, loop.start, args.countInBars);
-  if (!args.metronome) return { startAt, clicks };
-  const inLoop: Click[] = [];
-  for (let n = Math.ceil(loop.start / beat - 1e-6); n * beat < loop.end - 1e-6; n++) inLoop.push({ time: n * beat, ...clickFor(n, beatsPerBar, groups) });
+  const { startAt, clicks } = countIn(grid, loop.start, args.countInBars);
+  if (!grid.bpm || grid.bpm <= 0 || !args.metronome) return { startAt, clicks };
+  // The metronome's clicks inside one pass: the song's own, from the loop's start to just before its end.
+  const inLoop = clicksFor({ grid, from: loop.start, until: loop.end - 1e-6, countInBars: 0, metronome: true }).clicks.filter((c) => c.time < loop.end - 1e-6);
   const length = loopLength(loop);
   const passes = args.passes ?? loopPasses(loop);
   for (let p = 0; p < passes; p++) for (const c of inLoop) clicks.push({ ...c, time: c.time + p * length });
@@ -387,6 +406,18 @@ export function splitPasses(args: { firstSampleAt: number; duration: number; del
     });
   }
   return pieces;
+}
+
+/** The fade at each end of a pass put on the track: a pass starts and stops where the loop wraps, often mid-sound. */
+export const PASS_FADE = 0.01;
+
+/**
+ * The clip a pass (`PassPiece.clip`) goes on the track as: faded in and out over `PASS_FADE`, so its edges
+ * don't click. Where the track plays on across an edge, landing it crossfades there instead (src/core/punch.ts `fitInto`).
+ */
+export function passClip(clip: Omit<Clip, 'id' | 'takeId'>): Omit<Clip, 'id' | 'takeId'> {
+  const { id: _id, takeId: _takeId, ...rest } = setFade(setFade({ id: '', takeId: '', ...clip }, 'in', PASS_FADE), 'out', PASS_FADE);
+  return rest;
 }
 
 /** The pass a loop recording leaves on the track: the last complete one, else the longest sung. */

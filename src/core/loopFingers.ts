@@ -1,4 +1,6 @@
 import { SLOP } from './tapGesture';
+import { snapGridOf, snapPoint } from './grid';
+import type { Song } from './types';
 
 /**
  * Making a loop range with two fingers on the Tracks timeline: put both down and keep them still for `HOLD_MS`,
@@ -60,9 +62,8 @@ export function holdEnd(s: HoldState, count: number): HoldPhase {
   return was;
 }
 
-/** `t` moved to the nearest bar line, or to the nearest `fallback` seconds when the song has no tempo. */
-export function snapToBar(t: number, bpm: number | null, beatsPerBar: number, fallback: (t: number) => number): number {
-  if (!bpm || bpm <= 0 || beatsPerBar <= 0) return fallback(t);
-  const bar = (60 / bpm) * beatsPerBar;
-  return Math.max(0, Math.round(t / bar) * bar);
+/** `t` moved to the nearest bar line of the song's grid (lined up with bar 1), or to the nearest `fallback` seconds when the song has no tempo. */
+export function snapToBar(t: number, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne'>, fallback: (t: number) => number): number {
+  const grid = snapGridOf(song, 'bar');
+  return grid ? snapPoint(t, grid) : fallback(t);
 }

@@ -16,8 +16,21 @@ import type { Track, VolumeLine, VolumePoint } from './types';
 
 /** The loudest a track's volume goes, in dB over the take as recorded. */
 export const MOST_VOLUME_DB = 12;
-/** The bottom of the volume slider (and of a point on the line), in dB, just above silent. */
-export const LEAST_VOLUME_DB = -36;
+/**
+ * The quietest a track's volume goes before Silent, in dB: the bottom of the volume slider, and the
+ * bottom of the volume line, where the line is silent (`heardLinePoints`), so a fade drawn to the
+ * bottom ends in silence.
+ */
+export const LEAST_VOLUME_DB = -60;
+/**
+ * Where the slider and the lane bend (`taperOf`): above this they're even in dB, 0 dB three quarters
+ * of the way along, as the slider always was; below it the last quarter covers down to `LEAST_VOLUME_DB`,
+ * the way a mixing desk's fader squeezes the quiet end.
+ */
+const KNEE_DB = -24;
+const KNEE_AT = 0.25;
+/** A level no one hears, in dB: where the volume line is silent, and a fade played after the effects starts and ends (src/core/fades.ts). */
+export const SILENT_LINE_DB = -120;
 /** `MOST_VOLUME_DB` as a gain: a track's `volume` is never more. */
 export const MOST_VOLUME = fromDb(MOST_VOLUME_DB);
 /** Within this of 0 dB, the slider lands on 0 dB, so the take as recorded is easy to get back to. */
@@ -25,21 +38,38 @@ const SNAP_DB = 0.4;
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 
+/** Where `db` sits along the slider or up a lane, 0 (`LEAST_VOLUME_DB`) to 1 (`MOST_VOLUME_DB`). */
+function taperOf(db: number): number {
+  if (db >= KNEE_DB) return clamp(KNEE_AT + ((db - KNEE_DB) / (MOST_VOLUME_DB - KNEE_DB)) * (1 - KNEE_AT), 0, 1);
+  return clamp((KNEE_AT * (db - LEAST_VOLUME_DB)) / (KNEE_DB - LEAST_VOLUME_DB), 0, 1);
+}
+
+/** The dB at `position` along the slider or up a lane (`taperOf` the other way). */
+function dbOfTaper(position: number): number {
+  const p = clamp(position, 0, 1);
+  if (p >= KNEE_AT) return KNEE_DB + ((p - KNEE_AT) / (1 - KNEE_AT)) * (MOST_VOLUME_DB - KNEE_DB);
+  return LEAST_VOLUME_DB + (p / KNEE_AT) * (KNEE_DB - LEAST_VOLUME_DB);
+}
+
 /**
- * Where a volume sits on the slider, 0 (silent) to 1 (+12 dB), even in dB in between, so 0 dB is
- * three quarters of the way along. A volume below the slider's bottom sits at 0.
+ * Where a volume sits on the slider, 0 (silent) to 1 (+12 dB): even in dB from -24 dB up, so 0 dB is
+ * three quarters of the way along, and the bottom quarter going down to -60 dB. A volume at or below
+ * that sits at 0.
  */
 export function faderOf(gain: number): number {
   if (!(gain > 0)) return 0;
-  return clamp((toDb(gain) - LEAST_VOLUME_DB) / (MOST_VOLUME_DB - LEAST_VOLUME_DB), 0, 1);
+  return taperOf(toDb(gain));
 }
 
 /** The volume at a slider position (`faderOf` the other way): silent at 0, to a tenth of a dB above it. */
 export function volumeOfFader(position: number): number {
   if (!(position > 0)) return 0;
-  const db = Math.round((LEAST_VOLUME_DB + clamp(position, 0, 1) * (MOST_VOLUME_DB - LEAST_VOLUME_DB)) * 10) / 10;
+  const db = Math.round(dbOfTaper(position) * 10) / 10;
   return Math.abs(db) < SNAP_DB ? 1 : fromDb(db);
 }
+
+/** The bottom of the song reverb's and song echo's slider, in dB, just above silent. */
+const RETURN_LEAST_DB = -36;
 
 /**
  * The song reverb's or song echo's volume as a slider position (src/core/songReverb.ts `songReverbLevelOf`):
@@ -47,13 +77,13 @@ export function volumeOfFader(position: number): number {
  */
 export function returnFaderOf(gain: number): number {
   if (!(gain > 0)) return 0;
-  return clamp((toDb(gain) - LEAST_VOLUME_DB) / -LEAST_VOLUME_DB, 0, 1);
+  return clamp((toDb(gain) - RETURN_LEAST_DB) / -RETURN_LEAST_DB, 0, 1);
 }
 
 /** The return's volume at a slider position (`returnFaderOf` the other way), landing on 0 dB near the top. */
 export function returnOfFader(position: number): number {
   if (!(position > 0)) return 0;
-  const db = Math.round(LEAST_VOLUME_DB * (1 - clamp(position, 0, 1)) * 10) / 10;
+  const db = Math.round(RETURN_LEAST_DB * (1 - clamp(position, 0, 1)) * 10) / 10;
   return Math.abs(db) < SNAP_DB ? 1 : fromDb(db);
 }
 
@@ -68,9 +98,17 @@ export function volumeLabel(gain: number): string {
   return gain > 0 ? dbChangeLabel(toDb(gain)) : 'Silent';
 }
 
-/** Where a point's dB sits up a lane, 0 at the bottom (`LEAST_VOLUME_DB`) to 1 at the top (+12 dB). */
+/** The range of the slider, for a typed volume held to it (src/core/typedValue.ts). */
+export function volumeOfTypedDb(db: number): number {
+  return volumeOfFader(taperOf(clamp(db, LEAST_VOLUME_DB, MOST_VOLUME_DB)));
+}
+
+/**
+ * Where a point's dB sits up a lane, 0 at the bottom (`LEAST_VOLUME_DB`, silent) to 1 at the top
+ * (+12 dB), laid out as the slider is (`faderOf`).
+ */
 export function lineHeightOf(db: number): number {
-  return clamp((db - LEAST_VOLUME_DB) / (MOST_VOLUME_DB - LEAST_VOLUME_DB), 0, 1);
+  return taperOf(db);
 }
 
 /**
@@ -78,8 +116,49 @@ export function lineHeightOf(db: number): number {
  * within a dB of it, since a finger is too wide to hit it exactly.
  */
 export function dbAtHeight(height: number): number {
-  const db = Math.round((LEAST_VOLUME_DB + clamp(height, 0, 1) * (MOST_VOLUME_DB - LEAST_VOLUME_DB)) * 2) / 2;
+  const db = Math.round(dbOfTaper(height) * 2) / 2;
   return Math.abs(db) < 1 ? 0 : db;
+}
+
+/** A point on the volume line as the screens show it: "Silent" at the bottom, else its dB. */
+export function linePointLabel(db: number): string {
+  return db <= LEAST_VOLUME_DB ? 'Silent' : dbChangeLabel(db);
+}
+
+/**
+ * The volume line's points as they're drawn: with a point added where a stretch crosses the bend in the
+ * lane (`KNEE_DB`), so the line drawn straight between points is where the dB heard is all along it.
+ */
+export function drawnLinePoints(points: readonly VolumePoint[]): VolumePoint[] {
+  const out: VolumePoint[] = [];
+  points.forEach((b, i) => {
+    const a = points[i - 1];
+    if (a && b.at > a.at && (a.db - KNEE_DB) * (b.db - KNEE_DB) < 0) out.push({ at: a.at + ((KNEE_DB - a.db) / (b.db - a.db)) * (b.at - a.at), db: KNEE_DB });
+    out.push(b);
+  });
+  return out;
+}
+
+/**
+ * The volume line's points as the engine follows them: wherever the line rests at the bottom (two
+ * points there, or the first or last point there) it's silent rather than `LEAST_VOLUME_DB`, so a fade
+ * drawn to the bottom ends in silence. A stretch from the bottom up or down to it stays straight in dB.
+ */
+export function heardLinePoints(points: readonly VolumePoint[]): VolumePoint[] {
+  const bottom = (p: VolumePoint | undefined) => !!p && p.db <= LEAST_VOLUME_DB;
+  const out: VolumePoint[] = [];
+  points.forEach((p, i) => {
+    if (!bottom(p)) {
+      out.push(p);
+      return;
+    }
+    const before = i === 0 || bottom(points[i - 1]);
+    const after = i === points.length - 1 || bottom(points[i + 1]);
+    // A jump at the point itself: from the stretch before to the stretch after.
+    out.push({ at: p.at, db: before ? SILENT_LINE_DB : LEAST_VOLUME_DB });
+    if (before !== after) out.push({ at: p.at, db: after ? SILENT_LINE_DB : LEAST_VOLUME_DB });
+  });
+  return out;
 }
 
 /** Whether a track's volume changes over the song: its line is on and has a point. */

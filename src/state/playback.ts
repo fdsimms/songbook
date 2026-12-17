@@ -1,5 +1,6 @@
 import { SongAudio, type NativeClip, type NativeMix } from '../../modules/song-audio';
-import { louderRecording } from './boost';
+import { recordingBoost } from './boost';
+import { storedTakeDb } from '../core/boost';
 import { boostable, recordedInputs, type RecordedInput } from '../core/recordingInput';
 import type { Levels } from '../core/duck';
 import { retryOnNewEngine } from '../core/engineRetry';
@@ -8,8 +9,8 @@ import { fadeInAt, loopClicks, loopEntry, loopLength, loopSegments, loopTime, ne
 import { comparedSound, type Comparing } from '../core/reference';
 import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { playbackSpeed, type Practice } from '../core/speed';
-import { groupsOf } from '../core/timeSignature';
-import { clicksFor, mixOf, scheduleOf, songLength, type ScheduledClip } from '../core/timeline';
+import { clickGridOf } from '../core/grid';
+import { clicksFor, clipGain, mixOf, scheduleOf, songLength, type ScheduledClip } from '../core/timeline';
 import { newScrap } from '../core/scraps';
 import type { Section, Settings, Song } from '../core/types';
 import { NO_WHOLE_MIX, nativeWholeMix, type NativeWholeMix } from '../core/wholeMix';
@@ -49,9 +50,10 @@ export async function keepInScraps(storage: Storage, result: { path: string; dur
   for (const input of recordedInputs(result)) {
     try {
       const scrap = newScrap('', [], new Date());
-      const path = boostable({ path: input.path, inputs: [input] }) ? await louderRecording(input.path, result.duration) : input.path;
-      const file = await storage.library.importScrapRecording(scrap.id, path);
-      await storage.library.saveScrap({ ...scrap, audio: file, duration: result.duration });
+      // Turned up as it plays, the file kept as recorded (`recordingBoost`); an interface's inputs keep their level.
+      const db = boostable({ path: input.path, inputs: [input] }) ? storedTakeDb(await recordingBoost(input.path)) : undefined;
+      const file = await storage.library.importScrapRecording(scrap.id, input.path);
+      await storage.library.saveScrap({ ...scrap, audio: file, duration: result.duration, ...(db !== undefined ? { db } : {}) });
     } catch (e) {
       failure = failure ?? e;
     }
@@ -80,6 +82,8 @@ export interface OneRecording {
   path?: string;
   /** What the lock screen calls it: the take's name. */
   label: string;
+  /** How far it plays turned up, in dB (`Take.db`, `Scrap.db`). Absent is 0. */
+  db?: number;
 }
 
 /** What playing a song depends on besides the song: none of it is saved with the song. */
@@ -184,14 +188,14 @@ async function loadAndPlaySong(engine: Engine, setup: PlaybackSetup, from: numbe
   await setSpeedFor(engine, setup.practice, setup.mono, 'song');
   await applyMaster(engine, { song: s, storage, comparing: setup.comparing, sound }, set.matchLoudness);
   if (loop && loopLength(loop) > 0) {
-    const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), loop, countInBars, metronome: set.metronome });
+    const { startAt, clicks } = loopClicks({ grid: clickGridOf(s), loop, countInBars, metronome: set.metronome });
     await engine.setSweepLoop(loop.start, loopLength(loop));
     const at = loopEntry(loop, from, resume);
     await engine.play(at === loop.start ? startAt : at, clicks, await lateFor(sound.mix, withFades(loopSegments(schedule, loop), schedule), schedule));
     return at;
   }
   const at = songStart(s, from);
-  const { startAt, clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), from: at, until: songLength(s), countInBars, metronome: set.metronome });
+  const { startAt, clicks } = clicksFor({ grid: clickGridOf(s), from: at, until: songLength(s), countInBars, metronome: set.metronome });
   await engine.play(startAt, clicks, await lateFor(sound.mix, withFades(songSegments(schedule), schedule), schedule));
   return at;
 }
@@ -218,7 +222,9 @@ export async function startOne(
 
 /** One recording as the engine loads it to play on its own (`startOne`). */
 function oneClip(what: OneRecording): (ScheduledClip & { path?: string })[] {
-  return [{ trackId: 'take', file: what.file, path: what.path, start: 0, offset: 0, length: what.duration, fadeIn: 0, fadeOut: 0 }];
+  // At the level it plays in the song: a recording turned up when it was made plays turned up on its own too.
+  const gain = clipGain({}, what);
+  return [{ trackId: 'take', file: what.file, path: what.path, start: 0, offset: 0, length: what.duration, fadeIn: 0, fadeOut: 0, ...(gain !== 1 ? { gain } : {}) }];
 }
 const ONE_MIX: NativeMix[] = [{ trackId: 'take', gain: 1, pan: 0 }];
 
@@ -258,7 +264,7 @@ export async function seekSong(engine: Engine, owner: object, setup: PlaybackSet
   if (!held) return null;
   const { song: s, segments } = held;
   const at = songStart(s, from);
-  const { clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), from: at, until: songLength(s), countInBars: 0, metronome: set.metronome });
+  const { clicks } = clicksFor({ grid: clickGridOf(s), from: at, until: songLength(s), countInBars: 0, metronome: set.metronome });
   try {
     await engine.seek(at, clicks, fadeInAt(segments, at));
     return at;

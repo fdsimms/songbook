@@ -23,6 +23,16 @@ export function nudgeScroll(current: number, by: 1 | -1): number {
   return [...SCROLL_SPEEDS].reverse().find((s) => s < current - 0.01) ?? 0;
 }
 
+/**
+ * A scroll speed carried to the next song of a setlist as it's stepped through (a route parameter):
+ * 0 (off) for anything that isn't a speed the view could have set, so a hand-edited link can't scroll
+ * the sheet away.
+ */
+export function carriedScroll(raw: string | undefined): number {
+  const speed = raw === undefined ? NaN : Number(raw);
+  return Number.isFinite(speed) && speed > 0 ? Math.min(speed, SCROLL_SPEEDS[SCROLL_SPEEDS.length - 1] * 4) : 0;
+}
+
 /** "Off", or how fast as a step out of the steps there are (a fitted speed reads as the step it's nearest). */
 export function scrollLabel(speed: number): string {
   if (speed <= 0) return 'Off';

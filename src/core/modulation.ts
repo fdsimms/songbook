@@ -101,7 +101,7 @@ export interface ModulationSettings {
   option: boolean;
 }
 
-/** Where `t` seconds of song time is in a cycle of `period`, rising from 0 to 1 halfway and back to 0. */
+/** Where `t` seconds from bar 1 (`cycleTime`) is in a cycle of `period`, rising from 0 to 1 halfway and back to 0. */
 export function cycleAt(t: number, period: number): number {
   return period > 0 ? 0.5 - 0.5 * Math.cos((2 * Math.PI * t) / period) : 0;
 }
@@ -148,7 +148,7 @@ function readBack(line: Float64Array, at: number, delay: number): number {
 
 /**
  * `channels` (each a channel's samples at `rate`, one or two) through `kind` at `settings`, starting
- * `start` seconds into the song, as new channels. Off (amount 0) passes the sound through as it is.
+ * `start` seconds into its cycles (the song time from bar 1, src/core/effects.ts `cycleTime`), as new channels. Off (amount 0) passes the sound through as it is.
  * Mirrored, step for step, by `ModulationKernel.process` in modules/song-audio/ios/Modulation.swift.
  */
 export function modulate(kind: ModulationKind, channels: readonly Float32Array[], rate: number, settings: ModulationSettings, start: number): Float32Array[] {

@@ -1,7 +1,7 @@
 import AVFoundation
 
 /// A new file for a take the app makes, written the way a recording is: lossless ALAC in an .m4a, or
-/// 16-bit PCM in a .caf where that encoder isn't available. It's in the temporary folder, to be moved
+/// 24-bit PCM in a .caf where that encoder isn't available. It's in the temporary folder, to be moved
 /// into the song like a recording (`Library.importRecording`). Written from float, non-interleaved
 /// buffers of `channels` (1 or 2) channels at `rate`.
 enum TakeFile {
@@ -12,13 +12,13 @@ enum TakeFile {
       AVFormatIDKey: kAudioFormatAppleLossless,
       AVSampleRateKey: rate,
       AVNumberOfChannelsKey: count,
-      AVEncoderBitDepthHintKey: 16,
+      AVEncoderBitDepthHintKey: 24,
     ]
     let pcm: [String: Any] = [
       AVFormatIDKey: kAudioFormatLinearPCM,
       AVSampleRateKey: rate,
       AVNumberOfChannelsKey: count,
-      AVLinearPCMBitDepthKey: 16,
+      AVLinearPCMBitDepthKey: 24,
       AVLinearPCMIsFloatKey: false,
       AVLinearPCMIsBigEndianKey: false,
     ]

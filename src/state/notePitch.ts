@@ -1,5 +1,5 @@
 import { SongAudio } from '../../modules/song-audio';
-import { pcmFromBase64 } from '../core/pcm';
+import { readMono } from './samples';
 import { TUNE_ANALYSIS_RATE, trackPitch } from '../core/tune';
 import { drive } from './synth';
 
@@ -30,8 +30,8 @@ export function readPitch(path: string, _duration: number, ensureDownloaded: (pa
       for (const l of listeners.get(path) ?? []) l(done);
     };
     pending = ensureDownloaded(path)
-      .then(() => engine.readSamples(path, TUNE_ANALYSIS_RATE, 0, 0))
-      .then((text) => drive(trackPitch(pcmFromBase64(text), TUNE_ANALYSIS_RATE), { onProgress: tell, cancelled: () => false }, 0, 1));
+      .then(() => readMono(path, TUNE_ANALYSIS_RATE, 0, 0))
+      .then((samples) => drive(trackPitch(samples, TUNE_ANALYSIS_RATE), { onProgress: tell, cancelled: () => false }, 0, 1));
     cache.set(path, pending);
     pending.catch(() => cache.delete(path));
   }

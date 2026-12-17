@@ -32,9 +32,18 @@ export function lyricBlocks(lyrics: string): LyricBlock[] {
   return blocks;
 }
 
-/** A name as it's compared: lowercase, single spaces, no trailing colon. */
+/**
+ * A name as it's compared: lowercase, single spaces, no trailing colon, and no count of how many times
+ * it's played ("Chorus x2", "Chorus (x2)", "Chorus 2x" are all "chorus"), which says how often to play
+ * it, not which section it is.
+ */
 export function normal(name: string): string {
-  return name.toLowerCase().replace(/[:.]+$/, '').replace(/\s+/g, ' ').trim();
+  return name
+    .toLowerCase()
+    .replace(/[:.]+$/, '')
+    .replace(/(?:\s+\(?|\()\s*(?:[x×]\s*\d+|\d+\s*[x×])\s*\)?$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /** "Verse 2" is the verse numbered 2; "Chorus" has no number. */

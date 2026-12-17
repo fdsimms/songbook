@@ -91,8 +91,10 @@ describe('closeGap', () => {
     const s = song([track('t', [clip('x', 0, 6), clip('y', 7, 2)])]);
     const out = closeGap(s, 2, 4, newId, NOW).tracks[0].clips;
     expect(out).toHaveLength(3);
-    expect(out[0]).toMatchObject({ id: 'x', start: 0, length: 2, fadeOut: PUNCH_FADE });
-    expect(out[1]).toMatchObject({ start: 2, offset: 4, length: 2, fadeIn: PUNCH_FADE });
+    // The two sides crossfade across the join at 2, each running on into the other by half the fade.
+    expect(out[0]).toMatchObject({ id: 'x', start: 0, length: 2 + PUNCH_FADE / 2, fadeOut: PUNCH_FADE });
+    expect(out[1]).toMatchObject({ offset: 4 - PUNCH_FADE / 2, length: 2 + PUNCH_FADE / 2, fadeIn: PUNCH_FADE });
+    expect(out[1].start).toBeCloseTo(2 - PUNCH_FADE / 2, 9);
     expect(out[2]).toMatchObject({ id: 'y', start: 5 });
   });
 
@@ -133,6 +135,32 @@ describe('insertBars and deleteBars', () => {
     expect(barStartAt(s, 5.3)).toBe(4);
     expect(insertBars(s, 5.3, 2, newId, NOW).tracks[0].clips[0].start).toBe(10);
     expect(deleteBars(s, 5.3, 1, newId, NOW).tracks[0].clips[0].start).toBe(4);
+  });
+
+  it('count bars from bar 1 when it starts after the song does', () => {
+    // Bar 1 at 0.5 s: bars start at 0.5, 2.5, 4.5...; 5.3 is in the bar from 4.5.
+    const s = song([track('t', [clip('x', 6.5, 2)])], { barOne: 0.5 });
+    expect(barStartAt(s, 5.3)).toBe(4.5);
+    expect(barNumberAt(s, 5.3)).toBe(3);
+    expect(barNumberAt(s, 0.2)).toBe(0);
+    expect(insertBars(s, 5.3, 1, newId, NOW).tracks[0].clips[0].start).toBe(8.5);
+    expect(deleteBars(s, 5.3, 1, newId, NOW).tracks[0].clips[0].start).toBe(4.5);
+    // In the pickup, a bar inserted goes at the song's start, and bar 1 keeps its place in the music.
+    expect(barStartAt(s, 0.2)).toBe(0);
+  });
+
+  it('take only the part of a pickup bar inside the song, and move bar 1 to stay on the music', () => {
+    // Bar 1 at 0.5 s: the bar before it runs from -1.5 to 0.5, so deleting it takes 0.5 s off the start.
+    const s = song([track('t', [clip('x', 2.5, 2)])], { barOne: 0.5 });
+    const out = deleteBars(s, 0.2, 1, newId, NOW);
+    expect(out.tracks[0].clips[0].start).toBe(2);
+    expect(out.barOne).toBeUndefined();
+    // Two bars from the pickup: the second, bar 1, goes too, and bar 2's start moves to the song's start.
+    const two = deleteBars(s, 0.2, 2, newId, NOW);
+    expect(two.tracks[0].clips[0].start).toBe(0);
+    expect(two.barOne).toBeUndefined();
+    // Bar 1 at 1.2 s in 4/4 at 120: deleting the pickup bar (-0.8 to 1.2) removes 1.2 s, and bar 1 is then at 0.
+    expect(deleteBars(song([], { barOne: 1.2 }), 0.3, 1, newId, NOW).barOne).toBeUndefined();
   });
 
   it('change nothing without a tempo', () => {
@@ -290,5 +318,40 @@ describe('times that are not whole milliseconds', () => {
     expect(clips[0]).toMatchObject({ takeId: 'p2', start: 0, offset: 0 });
     expect(clips[1].start - clips[1].offset).toBeCloseTo(0, 9);
     expect(lanesOf(out, out.tracks[0])).toHaveLength(lanesOf(s, s.tracks[0]).length);
+  });
+});
+
+describe('the tab', () => {
+  const tabNote = (id: string, start: number, fret = 3) => ({ id, start, string: 0, fret });
+  const withTab = () => song([track('g', [], { tab: { on: true, notes: [tabNote('a', 1), tabNote('b', 5), tabNote('c', 9)] } })]);
+
+  it('moves along when bars are put in', () => {
+    const out = insertBars(withTab(), 4, 1, newId, NOW);
+    expect(out.tracks[0].tab!.notes.map((x) => [x.id, x.start])).toEqual([
+      ['a', 1],
+      ['b', 7],
+      ['c', 11],
+    ]);
+  });
+
+  it('loses the notes in bars taken out, and closes up', () => {
+    const out = deleteBars(withTab(), 4, 2, newId, NOW);
+    expect(out.tracks[0].tab!.notes.map((x) => [x.id, x.start])).toEqual([
+      ['a', 1],
+      ['c', 5],
+    ]);
+  });
+
+  it('is copied with a duplicated section', () => {
+    const out = duplicateSection(withTab(), 'c', newId, NOW);
+    expect(out.tracks[0].tab!.notes.map((x) => x.start)).toEqual([1, 5, 9, 13]);
+    expect(new Set(out.tracks[0].tab!.notes.map((x) => x.id)).size).toBe(4);
+  });
+
+  it('goes with a section that moves', () => {
+    const out = moveSectionTo(withTab(), 'c', 0, newId, NOW);
+    // The moved note is a copy, as a Keys note is, so only where each lands is checked.
+    expect(out.tracks[0].tab!.notes.map((x) => x.start)).toEqual([1, 5, 9]);
+    expect(out.tracks[0].tab!.notes.filter((x) => x.id === 'a' || x.id === 'c').map((x) => x.start)).toEqual([5, 9]);
   });
 });

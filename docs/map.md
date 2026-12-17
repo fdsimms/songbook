@@ -11,9 +11,11 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the rummage bin of loose lines and recordings (scraps.ts)
 - a new song's random name (songNames.ts)
 - a recording left by a crash and where it goes back to (recovery.ts)
-- changes to a song (song.ts)
-- the timeline (timeline.ts: clips, fades, a clip's volume, the metronome, tap tempo)
+- changes to a song (song.ts), a tempo change moving Keys notes and tab with the beats among them (withTempo)
+- the timeline (timeline.ts: clips, fades, a clip's volume, the metronome, tap tempo, the tempo as it's counted in 6/8)
+- the beat and bar grid every part of the app puts things on, from where bar 1 starts, and what Snap snaps to (grid.ts)
 - several clips picked to duplicate, move or delete together (clipGroup.ts) and copied to paste elsewhere (clipboard.ts)
+- a clip moved, duplicated or pasted over others on its track playing in place of them (overlap.ts)
 - the bars of count-in a song plays, its own or Settings' (countIn.ts)
 - the time signature, its beat note and grouping and which click each beat gets (timeSignature.ts)
 - punching in (punch.ts)
@@ -58,6 +60,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - six checks on the mix and the fix for each, making it and putting it back (mixCheck.ts)
 - tracks playing through a group, where a track dragged onto a group lands and where a group has sound (groups.ts)
 - mixing down, stems and merging tracks (mixdown.ts)
+- what Share says mute and solo leave out of a mix or an album's files (muteSolo.ts)
 - sending a song to Logic with its tempo and sections as a MIDI file and bringing tracks back, each on a new track from the start (roundTrip.ts)
 - how loud a mix is in LUFS (loudness.ts)
 - the meters on the Layers tab and the compression meter (meters.ts)
@@ -86,7 +89,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the tuner (tuner.ts)
 - the tempo and key worked out from a take (detect.ts)
 - marks on a take (marks.ts)
-- synth versions and pads (synth.ts, its audio carried as base64 PCM by pcm.ts)
+- synth versions and pads (synth.ts, its audio carried a piece at a time as base64 float PCM by pcm.ts)
 - deleted takes (trash.ts)
 - picking several rows at once and painting a run (selection.ts)
 - how far the song list is pulled down and the line past which letting go searches (pullDown.ts)
@@ -180,6 +183,7 @@ Pure TypeScript, tested.
 - the saved sounds (useSavedSounds.ts)
 - writing down a take (transcribe.ts)
 - making a synth version or a pad (synth.ts)
+- samples read from and written to the engine a piece at a time (samples.ts)
 - waveforms (peaks.ts)
 - keyboard shortcuts (keyCommands.ts)
 - Atom's text shortcuts on a text box while it has the cursor, and the other selections for the lyrics to draw (textEditing.ts)
@@ -201,15 +205,16 @@ Pure TypeScript, tested.
 ## src/ui
 
 - screens/ (Songs with PullToSearch (the pull-down that starts a search), Song, Scraps, Settings with MicrophoneSettings, DelaySettings and FontSettings (the screens its rows open), Deleted, AlbumsAndSetlists with Albums and Setlists as its tabs, Album, AlbumMastering, Setlist, Perform, EarTraining, MergePicker (the song another is merged into))
-- album/ (cover art, release date, the album's Mastering row, a song's row on the Mastering screen, Share album, the mastering labels)
+- album/ (cover art, release date, the album's Mastering row, a song's row on the Mastering screen, Share album and AlbumLeftOut, the songs mute and solo leave a track out of, the mastering labels)
 - ear/ (its drills)
 - song/:
   - the Lyrics, Takes (with TakeGroups, a track's header on it) and Layers panes (TrackTakes, a track's takes to choose from in its panel)
   - DeskTransport (a roomy window's toolbar and status bar)
   - DeskDivider (the draggable edge of the lyrics sidebar and the inspector in a roomy window)
-  - SongDetails (the Song details sheet from More, and the Lyrics tab's row of key, capo, tempo and time) with SongFields
+  - SongDetails (the Song details sheet from More, and the Lyrics tab's row of key, capo, tempo and time) with SongFields and useTempoEntry (the tempo field and Tap tempo, set once typing or tapping is done, counted in dotted quarters in 6/8, 9/8 and 12/8), BarOneRow (Bar 1 starts at) and DottedClickRow (clicking only the dotted quarters of a compound meter)
   - SectionTokens (a section heading such as [Verse] drawn as a pill without its brackets while writing, in the Edit tab and Focus writing)
   - Sections
+  - SnapButton (Snap above the timeline, and the note value it snaps to)
   - RhymePanel
   - FocusWriting (full-screen lyrics) with SlashBar, its slash command list and their results
   - ScrapsPanel
@@ -239,7 +244,7 @@ Pure TypeScript, tested.
   - Plugins
   - Tuner
   - MergePanel
-  - SharePanel (with TempoFileRow, the MIDI file sent with the stems)
+  - SharePanel (with TempoFileRow, the MIDI file sent with the stems, and LeftOutNotice, the tracks mute and solo leave out)
   - AddTracksFromFiles (Add tracks from files on the Tracks tab)
   - WholeMixPanel (EQ, saturation, Glue and width on the whole mix, Hear in mono)
   - EqPanel and EqGraph (the EQ's bands on a graph over the spectrum)
@@ -284,6 +289,7 @@ Pure TypeScript, tested.
 - MoreMenu.tsx
 - Spotlight.tsx (search results above the song list, and the search sheet every other screen opens)
 - RowSelection.tsx (swiping a take, a scrap or a song to pick several, tapping or painting a run, and deleting them together)
+- StartSongFromScrap.tsx (Start a song on an open scrap in the rummage bin)
 - FloatingPanel.tsx (PanelSheet: a sheet that floats over the song screen in a roomy window, dragged by its header and resized by its corner, and a page sheet elsewhere; the Notes editor uses it)
 - SheetModal.tsx (every page sheet: iOS's page sheet on a phone, a centered card over a dimmed backdrop in a roomy window, where a click outside closes it)
 - kit.tsx (shared pieces)

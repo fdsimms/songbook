@@ -4,7 +4,7 @@ import { DEFAULT_EFFECTS, effectsOf } from '../../src/core/effects';
 import { addTrack, editSong, newSong, newTrack } from '../../src/core/song';
 import { TEMPO_RANGE } from '../../src/core/timeline';
 
-const song: OfferSong = { bpm: 84, key: 'G', capo: undefined };
+const song: OfferSong = { bpm: 84, key: 'G', capo: undefined, beatsPerBar: 4, tracks: [] };
 const one = (query: string, s: OfferSong = song) => {
   const offers = songOffers(query, s);
   expect(offers).toHaveLength(1);
@@ -25,6 +25,15 @@ describe('songOffers: tempo', () => {
     expect(offer.done).toEqual({ title: 'Tempo set to 92 BPM', subtitle: 'Was 84 BPM' });
     expect(offer.undo).toEqual({ bpm: 84 });
     expect(one('tempo 92', { ...song, bpm: null }).undo).toEqual({ bpm: null });
+  });
+
+  it('refuses a tempo that would put a pickup note before the song starts, as Song details does', () => {
+    // Bar 1 at 1 s with a Keys note at the start: two beats of pickup at 120, four at 60.
+    const keys = { ...newTrack('Keys', new Date(2026, 0, 1)), notes: { notes: [{ id: 'n', pitch: 60, start: 0, length: 0.25, velocity: 100 }] } };
+    const offer = one('tempo 60', { ...song, bpm: 120, barOne: 1, tracks: [keys] });
+    expect(offer.changes).toBeNull();
+    expect(offer.subtitle).toBe('That tempo would put 1 Keys note before the song starts. Move them first, or pick a faster tempo.');
+    expect(one('tempo 240', { ...song, bpm: 120, barOne: 1, tracks: [keys] }).changes).toEqual({ bpm: 240 });
   });
 
   it('refuses a tempo the metronome does not take, with the reason Song details gives', () => {
@@ -115,7 +124,7 @@ describe('trackOffers', () => {
   });
 
   it('refuses a level off the slider, and says what to type after the word alone', () => {
-    expect(trackOffers('volume -50', vocals)[0]).toMatchObject({ changes: null, subtitle: VOLUME_RANGE });
+    expect(trackOffers('volume -70', vocals)[0]).toMatchObject({ changes: null, subtitle: VOLUME_RANGE });
     expect(trackOffers('volume', vocals)[0]).toMatchObject({ changes: null, subtitle: 'Type the dB after it, e.g. volume -6' });
     expect(trackOffers('volume 0', vocals)[0].changes).toBeNull();
   });
@@ -174,11 +183,14 @@ describe("trackOffers for the picked track's effects and left and right", () => 
     expect(trackOffers('reverb 40', lined)[0]).toMatchObject({ changes: null, subtitle: 'Its amount follows its line on the Tracks tab.' });
   });
 
-  it('turns the low cut off and on in the EQ, where it starts on', () => {
-    const [offer] = trackOffers('low cut off', withComp(false));
-    expect(offer).toMatchObject({ title: 'Turn off Cut low rumble', subtitle: 'In the EQ on Vocals' });
-    expect((offer.changes as { effects: { eq: { lowCut: boolean } } }).effects.eq.lowCut).toBe(false);
-    expect(trackOffers('low cut on', withComp(false))[0]).toMatchObject({ changes: null, title: 'Cut low rumble is already on' });
+  it('turns the low cut on and off in the EQ, where it starts off, turning the EQ on with it', () => {
+    const [offer] = trackOffers('low cut on', withComp(false));
+    expect(offer).toMatchObject({ title: 'Turn on Cut low rumble', subtitle: 'In the EQ on Vocals' });
+    expect((offer.changes as { effects: { eq: { lowCut: boolean; on: boolean } } }).effects.eq).toMatchObject({ lowCut: true, on: true });
+    expect(trackOffers('low cut off', withComp(false))[0]).toMatchObject({ changes: null, title: 'Cut low rumble is already off' });
+    const cut = { ...withComp(false), effects: { ...DEFAULT_EFFECTS, eq: { ...DEFAULT_EFFECTS.eq, lowCut: true } } };
+    const [off] = trackOffers('low cut off', cut);
+    expect((off.changes as { effects: { eq: { lowCut: boolean; on: boolean } } }).effects.eq).toMatchObject({ lowCut: false, on: false });
   });
 
   it('sets left and right', () => {

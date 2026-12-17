@@ -1,6 +1,6 @@
 import { newId } from './id';
 import { SYNTH_VOICES, type SynthVoice } from './synth';
-import { nearestOnGrid, swingApplies } from './tighten';
+import { gridSeconds, nearestOnGrid, swingApplies } from './tighten';
 import type { Note, NoteTrack, Song, Track } from './types';
 
 /**
@@ -142,20 +142,20 @@ export function duplicateNotes(notes: readonly Note[], ids: readonly string[], b
 
 /**
  * Pulls note starts toward the grid Tighten and the drum beats use (src/core/tighten.ts `TIGHTEN_GRIDS`):
- * a grid of `gridBeats` beats at `bpm`, every second point `swing` of a step late when the grid can swing
- * (`swingApplies`). `strength` is how far of the way each start moves, 1 for exactly on it. A note keeps its
+ * the grid `grid` at `bpm`, a beat being the `unit` note (`gridSeconds`), every second point `swing` of a step late when the grid can swing
+ * (`swingApplies`), lined up with bar 1 at `origin` (src/core/grid.ts). `strength` is how far of the way each start moves, 1 for exactly on it. A note keeps its
  * length, so it ends where its start moved to plus that. Without `ids`, every note. Returns the notes
  * unchanged for a song with no tempo, since there is no grid to land on.
  */
-export function quantizeNotes(notes: readonly Note[], args: { bpm: number; gridBeats: number; swing: number; strength: number; ids?: readonly string[] }): Note[] {
-  if (!(args.bpm > 0) || !(args.gridBeats > 0)) return [...notes];
-  const step = (60 / args.bpm) * args.gridBeats;
-  const swing = swingApplies(args.gridBeats) ? args.swing : 0;
+export function quantizeNotes(notes: readonly Note[], args: { bpm: number; unit: number; grid: number; swing: number; strength: number; origin: number; ids?: readonly string[] }): Note[] {
+  if (!(args.bpm > 0) || !(args.grid > 0)) return [...notes];
+  const step = gridSeconds(args.bpm, args.unit, args.grid);
+  const swing = swingApplies(args.grid) ? args.swing : 0;
   const strength = clamp(args.strength, 0, 1);
   return sortNotes(
     notes.map((n) => {
       if (args.ids && !args.ids.includes(n.id)) return n;
-      const start = Math.max(0, n.start + (nearestOnGrid(n.start, step, swing) - n.start) * strength);
+      const start = Math.max(0, n.start + (nearestOnGrid(n.start, step, swing, args.origin) - n.start) * strength);
       return start === n.start ? n : { ...n, start };
     }),
   );

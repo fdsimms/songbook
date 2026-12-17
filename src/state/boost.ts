@@ -1,10 +1,8 @@
 import { SongAudio } from '../../modules/song-audio';
-import { boostRefusal, boostTake, boostedTakeName, boostedTakeNote } from '../core/boost';
-import { pcmFromBase64, splitChannels } from '../core/pcm';
-import { OUTPUT_RATE } from '../core/synth';
+import { WINDOW_SECONDS, boostRefusal, boostTake, boostedTakeName, boostedTakeNote, recordingBoostDb } from '../core/boost';
 import type { Song, Take } from '../core/types';
 import type { Storage } from './storage';
-import { failed, saveAsTake, writeAudio, type MakeResult, type Progress } from './synth';
+import { failed, readTake, saveAsTake, type MakeResult, type Progress } from './synth';
 
 /**
  * A louder version of a take (src/core/boost.ts decides the gain): the engine reads the samples, a
@@ -26,33 +24,29 @@ export async function makeLouderVersion(song: Song, take: Take, storage: Storage
     const path = storage.library.path(song.id, take.file);
     await storage.ensureDownloaded(path);
     progress.onProgress(0.1);
-    const full = await engine.readChannels(path, OUTPUT_RATE, 0, 0);
-    const channels = splitChannels(pcmFromBase64(full.samples), full.channels);
-    const boosted = boostTake(channels, OUTPUT_RATE, take.name);
+    const { channels, rate } = await readTake(path, 0, 0);
+    const boosted = boostTake(channels, rate, take.name);
     if (!boosted.ok) return { ok: false, reason: boosted.reason };
     if (progress.cancelled()) return { ok: false, cancelled: true };
     progress.onProgress(0.5);
-    return { ok: true, take: await saveAsTake(song, boosted.channels, boostedTakeName(take), boostedTakeNote(take, boosted.gainDb), storage) };
+    return { ok: true, take: await saveAsTake(song, boosted.channels, rate, boostedTakeName(take), boostedTakeNote(take, boosted.gainDb), storage, null) };
   } catch (e) {
     return failed(e);
   }
 }
 
 /**
- * A finished recording's file, turned up so its loudest sample is just under full scale (`boostTake`,
- * which turns a lone spike down rather than let it hold the rest back), which is where the microphone's
- * own level leaves it well short (iOS offers no level control for the iPhone's own microphone). Returns the path to use: a new file at the same length, or `path` itself when the
- * recording is silent, already loud, too long, or anything fails, so a recording is never lost here.
+ * How far a finished recording plays turned up (`Take.db`, src/core/boost.ts `recordingBoostDb`), from the
+ * loudest sample of each moment of it, which the engine reads at the file's own rate (`peaks`). The file
+ * itself is never changed: it stays exactly as the microphone recorded it. 0 where there's no engine or
+ * the file can't be read, so a recording is never held up here.
  */
-export async function louderRecording(path: string, duration: number): Promise<string> {
+export async function recordingBoost(path: string): Promise<number> {
   const engine = SongAudio;
-  if (!engine || boostRefusal({ name: 'Recording', duration })) return path;
+  if (!engine) return 0;
   try {
-    const full = await engine.readChannels(path, OUTPUT_RATE, 0, 0);
-    const channels = splitChannels(pcmFromBase64(full.samples), full.channels);
-    const boosted = boostTake(channels, OUTPUT_RATE, 'Recording');
-    return boosted.ok ? await writeAudio(boosted.channels) : path;
+    return recordingBoostDb(await engine.peaks(path, WINDOW_SECONDS));
   } catch {
-    return path;
+    return 0;
   }
 }

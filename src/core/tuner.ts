@@ -172,3 +172,58 @@ export function steadyPitch(recent: readonly (number | null)[], a4 = 440): numbe
   }
   return null;
 }
+
+// ==== Reference pitch and a guitar's strings ====
+
+/** The pitch of A4 the tuner names notes from, by default and at the ends of the range it can be set to, Hz. */
+export const DEFAULT_A4 = 440;
+export const LOWEST_A4 = 430;
+export const HIGHEST_A4 = 450;
+
+/** The reference pitch as Settings keeps it: a whole number of Hz from `LOWEST_A4` to `HIGHEST_A4`, 440 for anything else. */
+export function tunerA4(raw: unknown): number {
+  return typeof raw === 'number' && Number.isFinite(raw) ? Math.max(LOWEST_A4, Math.min(HIGHEST_A4, Math.round(raw))) : DEFAULT_A4;
+}
+
+// Standard tuning's open strings as MIDI notes, lowest first: E2 A2 D3 G3 B3 E4.
+const STANDARD_STRINGS = [40, 45, 50, 55, 59, 64];
+
+/** One open string to tune to: its note's name (as `noteOf` writes it), octave and pitch. */
+export interface StringTarget {
+  name: string;
+  octave: number;
+  frequency: number;
+}
+
+/**
+ * The open strings of a tuning (pitch classes, lowest first, src/core/tuning.ts) as notes to tune to,
+ * each in the octave nearest the same string in standard tuning: Drop D's lowest is D2, a half step
+ * down's highest is Eb4.
+ */
+export function stringTargets(tuning: readonly number[], a4: number): StringTarget[] {
+  return tuning.map((pc, i) => {
+    const standard = STANDARD_STRINGS[i] ?? STANDARD_STRINGS[STANDARD_STRINGS.length - 1];
+    const shift = ((((pc - standard) % 12) + 12 + 6) % 12) - 6;
+    const midi = standard + shift;
+    const note = noteOf(a4 * 2 ** ((midi - 69) / 12), a4);
+    return { name: note.name, octave: note.octave, frequency: note.target };
+  });
+}
+
+/** How far a string is from its note before the tuner stops pointing at it, in cents: three half steps. */
+const STRING_REACH = 300;
+
+/**
+ * The string a heard pitch is nearest, for marking it while a guitar is tuned: its place (lowest is 0)
+ * and how far off it is in cents (negative is flat, so the string goes up). Null with no pitch, or when
+ * no string is within three half steps.
+ */
+export function nearestString(frequency: number | null, targets: readonly StringTarget[]): { index: number; cents: number } | null {
+  if (!frequency || frequency <= 0) return null;
+  let best: { index: number; cents: number } | null = null;
+  targets.forEach((t, index) => {
+    const cents = Math.round(1200 * Math.log2(frequency / t.frequency));
+    if (Math.abs(cents) <= STRING_REACH && (!best || Math.abs(cents) < Math.abs(best.cents))) best = { index, cents };
+  });
+  return best;
+}

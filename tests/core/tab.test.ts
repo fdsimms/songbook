@@ -5,7 +5,9 @@ import { addTake, editTrack, newSong, parseSong, serializeSong, takeToNewTrack }
 import {
   barCount,
   canTab,
+  cellInSong,
   cellOf,
+  firstTabBar,
   eraseNote,
   noteIn,
   noteText,
@@ -27,6 +29,7 @@ import {
   withNotes,
 } from '../../src/core/tab';
 import type { Song, Take, TrackTab } from '../../src/core/types';
+import { barIndexAt } from '../../src/core/grid';
 
 const T0 = new Date(2026, 11, 11, 12);
 const T1 = new Date(2026, 11, 11, 12, 5);
@@ -62,9 +65,35 @@ describe('the grid', () => {
   });
 
   it('steps across a bar line either way and stops at the start', () => {
-    expect(stepCell({ beatsPerBar: 4 }, { bar: 0, slot: 7 }, 1)).toEqual({ bar: 1, slot: 0 });
-    expect(stepCell({ beatsPerBar: 4 }, { bar: 1, slot: 0 }, -1)).toEqual({ bar: 0, slot: 7 });
-    expect(stepCell({ beatsPerBar: 4 }, { bar: 0, slot: 0 }, -1)).toEqual({ bar: 0, slot: 0 });
+    expect(stepCell(timed(), { bar: 0, slot: 7 }, 1)).toEqual({ bar: 1, slot: 0 });
+    expect(stepCell(timed(), { bar: 1, slot: 0 }, -1)).toEqual({ bar: 0, slot: 7 });
+    expect(stepCell(timed(), { bar: 0, slot: 0 }, -1)).toEqual({ bar: 0, slot: 0 });
+  });
+
+  it('gives a pickup before bar 1 bars of its own, as the timeline counts them, and writes in them', () => {
+    // Bar 1 at 1.5 s at 120 in 4/4: a bar is 2 s and a slot 0.25 s, so the pickup bar (-1, shown as bar 0) starts
+    // at -0.5 s and its first two slots are before the song's start.
+    const pickup = { ...timed(), barOne: 1.5 };
+    expect(cellOf(pickup, 0)).toEqual({ bar: -1, slot: 2 });
+    expect(cellOf(pickup, 1.25)).toEqual({ bar: -1, slot: 7 });
+    expect(cellOf(pickup, 1.5)).toEqual({ bar: 0, slot: 0 });
+    for (const t of [0, 0.5, 1.25]) expect(barIndexAt(pickup, t)).toBe(cellOf(pickup, t).bar);
+    expect(firstTabBar(pickup)).toBe(-1);
+    expect(firstTabBar(timed())).toBe(0);
+    // Two whole bars of pickup, the first starting exactly at the song's start.
+    expect(firstTabBar({ ...timed(), barOne: 4 })).toBe(-2);
+    expect(cellInSong(pickup, -1, 1)).toBe(false);
+    expect(cellInSong(pickup, -1, 2)).toBe(true);
+    // Written in the pickup, a note stays there and reads back from its own cell, not from bar 1's first.
+    const tab = writeFret(emptyTab(), pickup, -1, 6, 0, 3, T0);
+    expect(tab.notes[0].start).toBeCloseTo(1);
+    expect(noteIn(tab, pickup, -1, 6, 0)?.fret).toBe(3);
+    expect(noteIn(tab, pickup, 0, 0, 0)).toBeUndefined();
+    expect(notesInBar(tab, pickup, -1)).toHaveLength(1);
+    // A cell before the song's start can't be written, and stepping back stops at the first one after it.
+    expect(writeFret(emptyTab(), pickup, -1, 1, 0, 3, T0)).toEqual(emptyTab());
+    expect(stepCell(pickup, { bar: 0, slot: 0 }, -1)).toEqual({ bar: -1, slot: 7 });
+    expect(stepCell(pickup, { bar: -1, slot: 2 }, -1)).toEqual({ bar: -1, slot: 2 });
   });
 });
 

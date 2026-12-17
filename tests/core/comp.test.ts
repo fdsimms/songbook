@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { compStretch, hasLanes, laneOf, lanesOf, pickedStretch, playingStretches, recordOver, takeFromLane } from '../../src/core/comp';
 import { PUNCH_FADE } from '../../src/core/punch';
+import { snapGridOf } from '../../src/core/grid';
+
+/** How far each side of a join runs into the other: half the crossfade. */
+const h = PUNCH_FADE / 2;
 import type { Clip, Take, Track } from '../../src/core/types';
 
 const take = (id: string, duration: number, recordedAt: string, loop?: Take['loop']): Take => ({
@@ -76,11 +80,12 @@ describe('takeFromLane', () => {
 
   it('puts the stretch of the lane in place of what played there, faded at both joins', () => {
     const next = takeFromLane(track([{ id: 'c', takeId: 'p2', start: 10, offset: 0, length: 8 }]), pass1, 12, 14, newId);
-    const shape = next.clips.map((c) => [c.takeId, c.start, c.offset, c.length]);
+    const shape = next.clips.map((c) => [c.takeId, c.start, c.offset, c.length].map((v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v)));
+    // Each side runs on half the crossfade into the other, so the joins at 12 and 14 never dip.
     expect(shape).toEqual([
-      ['p2', 10, 0, 2],
-      ['p1', 12, 4, 2],
-      ['p2', 14, 4, 4],
+      ['p2', 10, 0, 2 + h],
+      ['p1', 12 - h, 4 - h, 2 + 2 * h],
+      ['p2', 14 - h, 4 - h, 4 + h],
     ]);
     const middle = next.clips[1];
     expect([middle.fadeIn, middle.fadeOut]).toEqual([PUNCH_FADE, PUNCH_FADE]);
@@ -101,17 +106,20 @@ describe('takeFromLane', () => {
     t = takeFromLane(t, pass1, 12, 14, newId);
     t = takeFromLane(t, pass2, 12, 14, newId);
     // The cut-off parts keep their +3 dB; the stretch taken from the lane plays as recorded, so it isn't joined to them.
-    expect(t.clips.map((c) => [c.takeId, c.start, c.length, c.db])).toEqual([
-      ['p2', 10, 2, 3],
-      ['p2', 12, 2, undefined],
-      ['p2', 14, 4, 3],
+    expect(t.clips.map((c) => [c.takeId, c.start, c.length, c.db].map((v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v)))).toEqual([
+      ['p2', 10, 2 + h, 3],
+      ['p2', 12 - h, 2 + 2 * h, undefined],
+      ['p2', 14 - h, 4 + h, 3],
     ]);
   });
 
   it('holds the stretch to the lane, and does nothing past its end', () => {
     const t = track([{ id: 'c', takeId: 'p2', start: 10, offset: 0, length: 8 }]);
     const held = takeFromLane(t, pass3, 15, 30, newId);
-    expect(held.clips.find((c) => c.takeId === 'p3')).toMatchObject({ start: 15, length: 1 });
+    const stretch = held.clips.find((c) => c.takeId === 'p3')!;
+    // It reaches back half a crossfade before 15, and ends with the lane at 16.
+    expect(stretch.start).toBeCloseTo(15 - h, 9);
+    expect(stretch.start + stretch.length).toBeCloseTo(16, 9);
     expect(takeFromLane(t, pass3, 17, 18, newId)).toBe(t);
   });
 });
@@ -129,11 +137,14 @@ describe('recordOver', () => {
     const old = track([{ id: 'c', takeId: 'a', start: 0, offset: 0, length: 20 }]);
     const playing = { id: 'x', takeId: 'b', start: 5, offset: 1, length: 6 };
     const next = recordOver({ takes }, old, playing, { takeId: 'b', start: 5, offset: 1, length: 6 }, newId);
-    expect(next.clips.map((c) => [c.takeId, c.start, c.length])).toEqual([
-      ['a', 0, 5],
-      ['a', 11, 9],
-      ['b', 5, 6],
+    // Crossfaded where the old take plays on past each end: the new one reaches back into its count-in by half the crossfade.
+    expect(next.clips.map((c) => [c.takeId, c.start, c.length].map((v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v)))).toEqual([
+      ['a', 0, 5 + h],
+      ['a', 11 - h, 9 + h],
+      ['b', 5 - h, 6 + h],
     ]);
+    const [, , fresh] = next.clips;
+    expect([fresh.fadeIn, fresh.fadeOut]).toEqual([PUNCH_FADE, h]);
     expect(lanesOf({ takes }, next).map((l) => [l.takeId, l.start, l.length])).toEqual([
       ['a', 0, 20],
       ['b', 5, 6],
@@ -159,16 +170,35 @@ describe('recordOver', () => {
 });
 
 describe('pickedStretch', () => {
+  // 120 BPM: a beat is 0.5 s, a bar of 4 is 2 s.
+  const song = { bpm: 120, beatsPerBar: 4 };
+  const beats = snapGridOf(song, 'beat');
+
   it('is the bar for a tap and snaps a drag to beats', () => {
-    // 120 BPM: a beat is 0.5 s, a bar of 4 is 2 s.
-    expect(pickedStretch(5.1, 5.1, 120, 4)).toEqual({ start: 4, end: 6 });
-    expect(pickedStretch(7.2, 5.1, 120, 4)).toEqual({ start: 5, end: 7 });
-    expect(pickedStretch(5.1, 5.3, 120, 4)).toEqual({ start: 5, end: 5.5 });
+    expect(pickedStretch(5.1, 5.1, song, beats)).toEqual({ start: 4, end: 6 });
+    expect(pickedStretch(7.2, 5.1, song, beats)).toEqual({ start: 5, end: 7 });
+    expect(pickedStretch(5.1, 5.3, song, beats)).toEqual({ start: 5, end: 5.5 });
+  });
+
+  it("takes just what a drag covered with Snap to grid off, and still the bar for a tap", () => {
+    expect(pickedStretch(7.2, 5.1, song, null)).toEqual({ start: 5.1, end: 7.2 });
+    expect(pickedStretch(5.1, 5.1, song, null)).toEqual({ start: 4, end: 6 });
   });
 
   it('is the second for a tap without a tempo, and what a drag covered', () => {
-    expect(pickedStretch(5.4, 5.4, null, 4)).toEqual({ start: 5, end: 6 });
-    expect(pickedStretch(5.4, 7.25, null, 4)).toEqual({ start: 5.4, end: 7.25 });
+    const none = { bpm: null, beatsPerBar: 4 };
+    expect(pickedStretch(5.4, 5.4, none, snapGridOf(none, 'beat'))).toEqual({ start: 5, end: 6 });
+    expect(pickedStretch(5.4, 7.25, none, snapGridOf(none, 'beat'))).toEqual({ start: 5.4, end: 7.25 });
+  });
+
+  it('counts bars and beats from bar 1, and snaps to the value picked', () => {
+    const late = { ...song, barOne: 0.3 };
+    // Bars start at 0.3, 2.3, 4.3...: a tap at 5.1 is in the bar from 4.3.
+    expect(pickedStretch(5.1, 5.1, late, snapGridOf(late, 'beat'))).toEqual({ start: 4.3, end: 6.3 });
+    expect(pickedStretch(5.1, 7.2, late, snapGridOf(late, 'beat'))).toEqual({ start: 5.3, end: 7.3 });
+    const bars = pickedStretch(3, 7.2, late, snapGridOf(late, 'bar'));
+    expect(bars.start).toBeCloseTo(2.3);
+    expect(bars.end).toBeCloseTo(6.3);
   });
 });
 
@@ -180,10 +210,11 @@ describe('compStretch and playingStretches', () => {
     const next = compStretch(song, 't', lanes[0].key, 12, 14, newId, now) as unknown as { tracks: Track[]; updatedAt: string };
     expect(next.updatedAt).toBe(now.toISOString());
     const where = playingStretches(next.tracks[0], lanes);
-    expect(where.get(lanes[0].key)).toEqual([{ start: 12, end: 14 }]);
-    expect(where.get(lanes[1].key)).toEqual([
-      { start: 10, end: 12 },
-      { start: 14, end: 18 },
+    const rounded = (list: { start: number; end: number }[] | undefined) => list?.map((x) => ({ start: Math.round(x.start * 1e6) / 1e6, end: Math.round(x.end * 1e6) / 1e6 }));
+    expect(rounded(where.get(lanes[0].key))).toEqual([{ start: 12 - h, end: 14 + h }]);
+    expect(rounded(where.get(lanes[1].key))).toEqual([
+      { start: 10, end: 12 + h },
+      { start: 14 - h, end: 18 },
     ]);
     expect(compStretch(song, 't', 'nope', 12, 14, newId, now)).toBe(song);
   });

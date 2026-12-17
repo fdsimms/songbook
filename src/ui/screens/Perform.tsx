@@ -23,10 +23,11 @@ import { size, space, SongColorContext, songPalette, tabular, useColors, useIsDa
 
 /**
  * A song to play from: the chord sheet large, with the screen kept on, scrolling by itself when asked
- * (src/core/perform.ts). Opened from a setlist, it steps to the songs before and after. What's still
+ * (src/core/perform.ts). Opened from a setlist, it steps to the songs before and after, keeping the
+ * scroll speed. What's still
  * to work on in the song sits above the sheet, and the band's pencil opens the whole list to add to it.
  */
-export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?: string; index?: number }) {
+export function PerformScreen({ id, setlistId, index, startSpeed = 0 }: { id: string; setlistId?: string; index?: number; /** The scroll speed the setlist's song before had (`carriedScroll`). */ startSpeed?: number }) {
   useKeepAwake('perform');
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -38,7 +39,7 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
   const dark = useIsDark();
   const c = songColor ? songPalette(base, songColor, dark) : base;
   const { setlist } = useSetlist(setlistId);
-  const [speed, setSpeed] = useState(0);
+  const [speed, setSpeed] = useState(startSpeed);
   const [running, setRunning] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -70,9 +71,11 @@ export function PerformScreen({ id, setlistId, index }: { id: string; setlistId?
 
   const step = setlist && index !== undefined ? setlistStep(setlist, index, songs) : null;
   const titleOf = (i: number | null) => (i === null || !setlist ? null : songs.find((s) => s.id === setlist.songIds[i])?.title ?? null);
+  // The next song keeps the scroll speed, and starts at its top, stopped, until it's started: its intro
+  // may be longer, and scrolling shouldn't begin while the last song is still being played out.
   const go = (i: number | null) => {
     if (i === null || !setlist) return;
-    router.replace({ pathname: '/perform/[id]', params: { id: setlist.songIds[i], setlist: setlist.id, index: String(i) } });
+    router.replace({ pathname: '/perform/[id]', params: { id: setlist.songIds[i], setlist: setlist.id, index: String(i), ...(speed > 0 ? { speed: String(speed) } : {}) } });
   };
   const page = (by: 1 | -1) => {
     setRunning(false);

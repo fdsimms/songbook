@@ -3,14 +3,14 @@ import { SongAudio } from '../../modules/song-audio';
 import { failureText } from '../core/failure';
 import { passPosition, previewSegments, previewSilentText, type Stretch } from '../core/cleanPreview';
 import { AS_RECORDED } from '../core/speed';
-import { OUTPUT_RATE } from '../core/synth';
 import type { CleanSettings } from '../core/types';
 import { letGoOfEngine, onEngineTaken, ownsEngine } from './engineOwner';
 import { cleanedPreview, readPreview } from './clean';
 import { playsOnAfter } from './output';
 import { startOne } from './playback';
 import type { Storage } from './storage';
-import { writeAudio } from './synth';
+import { writeAudio } from './samples';
+import type { TakeAudio } from './synth';
 
 /**
  * Hearing Clean up before it's made (src/core/cleanPreview.ts says which seconds): the excerpt is read
@@ -28,13 +28,13 @@ export type Hearing = 'before' | 'after';
 interface Excerpt {
   seconds: number;
   before: string;
-  channels: Float32Array[];
+  audio: TakeAudio;
 }
 
 const excerptKey = (path: string, within: readonly Stretch[] | null) => `${path}:${JSON.stringify(within)}`;
 const keyOf = (excerpt: string, s: CleanSettings) => `${excerpt}:${s.hiss}:${s.hum ?? 0}`;
 
-export function useCleanPreview(path: string | null, within: readonly Stretch[] | null, name: string, settings: CleanSettings, storage: Storage | null): {
+export function useCleanPreview(path: string | null, within: readonly Stretch[] | null, name: string, db: number | undefined, settings: CleanSettings, storage: Storage | null): {
   available: boolean;
   /** Which copy is playing, null when nothing is. */
   hearing: Hearing | null;
@@ -56,8 +56,8 @@ export function useCleanPreview(path: string | null, within: readonly Stretch[] 
   const run = useRef(0);
   /** How long the excerpt playing is. */
   const seconds = useRef(0);
-  const latest = useRef({ path, within, settings, storage, hearing, name });
-  latest.current = { path, within, settings, storage, hearing, name };
+  const latest = useRef({ path, within, settings, storage, hearing, name, db });
+  latest.current = { path, within, settings, storage, hearing, name, db };
 
   const excerptOf = useCallback((p: string, w: readonly Stretch[] | null, st: Storage): Promise<Excerpt | null> => {
     const key = excerptKey(p, w);
@@ -67,7 +67,7 @@ export function useCleanPreview(path: string | null, within: readonly Stretch[] 
         await st.ensureDownloaded(p);
         const read = await readPreview(p, w, st);
         if (!read) return null;
-        return { seconds: read[0].length / OUTPUT_RATE, before: await writeAudio(read), channels: read };
+        return { seconds: read.channels[0].length / read.rate, before: await writeAudio(read.channels, read.rate), audio: read };
       })();
       excerpts.current.set(key, made);
       made.catch(() => excerpts.current.delete(key));
@@ -81,7 +81,8 @@ export function useCleanPreview(path: string | null, within: readonly Stretch[] 
       let made = afters.current.get(key);
       if (!made) {
         made = (async () => {
-          return writeAudio(await cleanedPreview(p, x.channels, s, st));
+          const after = await cleanedPreview(p, x.audio, s, st);
+          return writeAudio(after.channels, after.rate);
         })();
         afters.current.set(key, made);
         made.catch(() => afters.current.delete(key));
@@ -102,7 +103,7 @@ export function useCleanPreview(path: string | null, within: readonly Stretch[] 
   /** Plays `which` from `from` seconds in, with what the settings are now. */
   const play = useCallback(
     async (which: Hearing, from: number) => {
-      const { path: p, within: w, settings: s, storage: st, name: n } = latest.current;
+      const { path: p, within: w, settings: s, storage: st, name: n, db } = latest.current;
       if (!engine || !p || !st) return;
       const mine = ++run.current;
       setMessage(null);
@@ -118,7 +119,7 @@ export function useCleanPreview(path: string | null, within: readonly Stretch[] 
         seconds.current = x.seconds;
         const file = which === 'before' ? x.before : await afterOf(p, w, s, x, st);
         if (mine !== run.current) return;
-        await startOne(engine, owner, { song: null, storage: st, practice: AS_RECORDED }, { id: 'clean-preview', name: n, duration: x.seconds, file, path: file, label: n }, from, previewSegments(x.seconds));
+        await startOne(engine, owner, { song: null, storage: st, practice: AS_RECORDED }, { id: 'clean-preview', name: n, duration: x.seconds, file, path: file, label: n, db }, from, previewSegments(x.seconds));
         if (mine !== run.current) return void (await engine.stop().catch(() => undefined));
         setHearing(which);
       } catch (e) {

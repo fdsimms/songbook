@@ -1,5 +1,7 @@
+import { markEqs } from './eq';
 import { newId } from './id';
-import { beatUnitOf, defaultGrouping, UNITS } from './timeSignature';
+import { barOneOf, parseBarOne } from './grid';
+import { beatUnitOf, defaultGrouping, feltBeats, UNITS } from './timeSignature';
 import { isRandomSongName } from './songNames';
 import { capoOf, firstLyricLine, lyricTextLines } from './chords';
 import { songCountIn } from './countIn';
@@ -8,7 +10,7 @@ import { isCover, ownTakes } from './cover';
 import { parseOriginal } from './original';
 import { parseStreamReference } from './streamReference';
 import { parseDrums, withoutUnusedMade } from './drums';
-import { parseNoteTrack } from './noteTrack';
+import { MIN_NOTE_LENGTH, parseNoteTrack } from './noteTrack';
 import { parseTab } from './tab';
 import { parsePlugins } from './plugins';
 import { parseEffectOrder } from './effectOrder';
@@ -23,13 +25,14 @@ import { parseSend, parseSongReverb } from './songReverb';
 import { parseEchoSend, parseSongEcho } from './songEcho';
 import { parseWholeMix } from './wholeMix';
 import { parseMixVersions } from './mixVersions';
-import { MIN_CLIP, scheduleOf, setClipDb, songLength } from './timeline';
+import { fastestBpm, MIN_CLIP, scheduleOf, setClipDb, songLength, typedTempo } from './timeline';
+import { storedTakeDb } from './boost';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { parseLines } from './lines';
 import { parseWords } from './transcript';
 import { isFontId } from './appearance';
 import { SURENESS_LEVELS } from './sureness';
-import { STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type SurenessLevel, type Take, type TakeMark, type Track } from './types';
+import { SLOWEST_BPM, STATUSES, type Clip, type DeletedTake, type Song, type SongSummary, type SurenessLevel, type Take, type TakeMark, type Track } from './types';
 
 /**
  * Pure changes to a song. Each returns a new song (never edits the one given) with `updatedAt` set
@@ -81,7 +84,7 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'countInBars' | 'capo' | 'tuning' | 'beatsPerBar' | 'beatUnit' | 'grouping' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'noteLoop' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'streamReference' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'barOne' | 'dottedClick' | 'countInBars' | 'capo' | 'tuning' | 'beatsPerBar' | 'beatUnit' | 'grouping' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'noteLoop' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'streamReference' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
@@ -117,11 +120,119 @@ export function editSong(
     if (tuning) next.tuning = tuning;
     else delete next.tuning;
   }
+  // Clicking every beat is an absent field, as it is for a song that never picked.
+  if ('dottedClick' in changes && !changes.dottedClick) delete next.dottedClick;
+  // Bar 1 at the song's start is an absent field, so a song that never moved it reads back the same.
+  if ('barOne' in changes) {
+    const at = parseBarOne(changes.barOne);
+    if (at === null) delete next.barOne;
+    else next.barOne = at;
+  }
+  // Going from one tempo to another, or moving bar 1, moves what's written on the beats with it (`withGrid`),
+  // unless that would put a note before the song's start (`gridRefusal`): then nothing changes.
+  if (('bpm' in changes || 'barOne' in changes) && gridRefusal(song, changes)) return song;
+  if ('bpm' in changes || 'barOne' in changes) next.tracks = withGrid(song, 'bpm' in changes ? (changes.bpm ?? null) : song.bpm, barOneOf(next)).tracks;
   // Changing the beats alone keeps the note the song was counting (a song from before the bottom number was 8 only at 6 beats).
   if ('beatsPerBar' in changes && !('beatUnit' in changes)) next.beatUnit = beatUnitOf(song);
+  // A new time signature keeps the pulse the song is felt in: 6/8 at 150 dotted quarters (450 eighths stored)
+  // becomes 4/4 at 150, and back. A beat that lasts as long as before moves nothing written on it.
+  if (('beatsPerBar' in changes || 'beatUnit' in changes) && !('bpm' in changes)) next.bpm = meterTempo(song, next);
   // A grouping that no longer adds up, or is the signature's own, is an absent field.
   if (next.grouping && (next.grouping.reduce((a, b) => a + b, 0) !== next.beatsPerBar || next.grouping.join() === defaultGrouping(next.beatsPerBar, beatUnitOf(next)).join())) delete next.grouping;
   return touched(next, now);
+}
+
+/**
+ * The stored tempo `to` (a new time signature) has for the pulse `from` is felt in (`feltBeats`): the same felt
+ * beats a minute, counted in the new meter's beat note, kept within what the new meter can have (`fastestBpm`).
+ */
+export function meterTempo(from: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, to: Pick<Song, 'beatsPerBar' | 'beatUnit'>): number | null {
+  if (!from.bpm) return from.bpm;
+  const stored = Math.round((from.bpm / feltBeats(from)) * feltBeats(to));
+  return Math.min(fastestBpm(to), Math.max(SLOWEST_BPM, stored));
+}
+
+/**
+ * The song at `bpm` beats a minute (null for none). A Keys track's notes and a track's tab are kept in seconds,
+ * so going from one tempo to another moves them with it: every start and length is scaled by old / new around
+ * bar 1, so a note on bar 3 beat 2 stays there, as a Drums track's beats (counted in steps) do. Setting a first
+ * tempo, or clearing one, leaves them where they are, since they weren't written on a tempo's beats. Recordings
+ * (clips) never move: they're sound, played where they were put. `editSong` calls this for every tempo change,
+ * so Song details, Tap tempo, Work out tempo, "tempo 92" and the MCP all move the notes the same way.
+ */
+export function withTempo(song: Song, bpm: number | null): Song {
+  return withGrid(song, bpm, barOneOf(song));
+}
+
+/**
+ * The song at `bpm` with bar 1 at `barOne` seconds (src/core/grid.ts). Like a tempo change (`withTempo`), moving
+ * bar 1 keeps a Keys track's notes and a track's tab on the beats they were written on: each keeps its place in
+ * beats from bar 1, so they move by as much as bar 1 did (never to before the song's start). Only while the song
+ * has a tempo before and after, since without one they weren't written on beats. Recordings never move.
+ */
+export function withGrid(song: Song, bpm: number | null, barOne: number): Song {
+  const from = barOneOf(song);
+  const at = parseBarOne(barOne) ?? 0;
+  const out: Song = { ...song, bpm };
+  if (at > 0) out.barOne = at;
+  else delete out.barOne;
+  if (!song.bpm || !bpm || (bpm === song.bpm && at === from)) return song.bpm === bpm && at === from ? song : out;
+  const k = song.bpm / bpm;
+  // `editSong` refuses a change that would put a note before the song's start (`gridRefusal`), so this only
+  // keeps a direct caller from writing a negative time.
+  const moved = (t: number) => Math.max(0, gridMove(from, at, k)(t));
+  out.tracks = song.tracks.map((t) => {
+    if (!t.notes?.notes.length && !t.tab?.notes.length) return t;
+    const changed = { ...t };
+    if (t.notes) changed.notes = { ...t.notes, notes: t.notes.notes.map((n) => ({ ...n, start: moved(n.start), length: Math.max(MIN_NOTE_LENGTH, n.length * k) })) };
+    if (t.tab) changed.tab = { ...t.tab, notes: t.tab.notes.map((n) => ({ ...n, start: moved(n.start) })) };
+    return changed;
+  });
+  return out;
+}
+
+/** Where a time written on the beats goes when bar 1 moves from `from` to `at` and each beat lasts `k` times as long. */
+function gridMove(from: number, at: number, k: number): (t: number) => number {
+  return (t) => at + (t - from) * k;
+}
+
+/** A time this far before the song's start is rounding, not a note moved off the start. */
+const BEFORE_START = 1e-6;
+
+/**
+ * Why the song can't go to the tempo and bar 1 in `changes` (either, or both), or null when it can: moving the
+ * Keys notes and tab with the beats (`withGrid`) would put some before the song's start, where they couldn't
+ * be played or seen, and putting them all at the start would stack them. A pickup written before bar 1 is what
+ * gets there, when bar 1 moves earlier or the tempo slows. `editSong` leaves the song as it is for such a
+ * change, and every place a tempo or bar 1 is set says this instead.
+ */
+export function gridRefusal(song: Pick<Song, 'bpm' | 'barOne' | 'tracks'>, changes: Partial<Pick<Song, 'bpm' | 'barOne'>>): string | null {
+  const bpm = 'bpm' in changes ? (changes.bpm ?? null) : song.bpm;
+  const from = barOneOf(song);
+  const at = 'barOne' in changes ? (parseBarOne(changes.barOne) ?? 0) : from;
+  if (!song.bpm || !bpm || (bpm === song.bpm && at === from)) return null;
+  const moved = gridMove(from, at, song.bpm / bpm);
+  const early = (ts: readonly number[]) => ts.filter((t) => moved(t) < -BEFORE_START).length;
+  const keys = early(song.tracks.flatMap((t) => (t.notes?.notes ?? []).map((n) => n.start)));
+  const tab = early(song.tracks.flatMap((t) => (t.tab?.notes ?? []).map((n) => n.start)));
+  if (keys === 0 && tab === 0) return null;
+  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+  const what = [keys ? count(keys, 'Keys note') : '', tab ? count(tab, 'tab note') : ''].filter(Boolean).join(' and ');
+  return 'barOne' in changes && at !== from
+    ? `Moving bar 1 there would put ${what} before the song starts. Move them first, or pick a later spot.`
+    : `That tempo would put ${what} before the song starts. Move them first, or pick a faster tempo.`;
+}
+
+/**
+ * What the tempo field saves once it's left (typing is held until then, so "92" typed over "120" isn't
+ * saved as 9, then 92, each moving the notes, `withTempo`): a blank field clears the tempo, and a tempo in
+ * range is saved, counted as the person counts it (dotted quarters in 6/8, src/core/timeline.ts `typedTempo`);
+ * null for text that isn't one, which the field refuses inline and doesn't save.
+ */
+export function tempoToSave(text: string, song: Pick<Song, 'beatsPerBar' | 'beatUnit'>): { bpm: number | null } | null {
+  if (!text.trim()) return { bpm: null };
+  const bpm = typedTempo(text, song);
+  return bpm === null ? null : { bpm };
 }
 
 /**
@@ -318,10 +429,11 @@ export function lyricPreview(lines: readonly string[]): string {
 }
 
 /** The take recorded last, for playing from the song list; null when the song has none. */
-export function latestTake(song: Song): { file: string; duration: number } | null {
+export function latestTake(song: Song): SongSummary['latestTake'] {
   let latest: Take | null = null;
   for (const t of ownTakes(song)) if (t.duration > 0 && (!latest || t.recordedAt >= latest.recordedAt)) latest = t;
-  return latest ? { file: latest.file, duration: latest.duration } : null;
+  // With how far it plays turned up, so the song list plays it as loud as the song does.
+  return latest ? { file: latest.file, duration: latest.duration, ...(latest.db !== undefined ? { db: latest.db } : {}) } : null;
 }
 
 /** The song's mix as the song list plays it: how long it runs, or null when nothing in it would sound. */
@@ -329,10 +441,22 @@ function mixSummary(song: Song): { length: number } | null {
   return scheduleOf(song).length > 0 ? { length: songLength(song) } : null;
 }
 
+/** The most characters `exportFileName` keeps. */
+export const FILE_NAME_MOST = 80;
+
 /** The name of an exported mix: the title, minus what a file name can't hold. */
 export function exportFileName(title: string): string {
   const clean = title.replace(/[\/:\\?%*|"<>\x00-\x1f]/g, '-').replace(/\s+/g, ' ').trim().replace(/^\.+/, '');
-  return (clean || 'Untitled').slice(0, 80);
+  return (clean || 'Untitled').slice(0, FILE_NAME_MOST).trim();
+}
+
+/**
+ * The song's title at the start of a file sent out beside others ("Porch Light - 01 Guitar", "Porch Light -
+ * Tempo and sections"): cut short enough that what follows it, which tells the files apart, always fits.
+ * Only the title decides it, so a file coming back is still known as the song's (src/core/roundTrip.ts).
+ */
+export function sideBySideTitle(title: string): string {
+  return exportFileName(title).slice(0, 54).trim();
 }
 
 // ==== Reading a file ====
@@ -385,7 +509,14 @@ function parseTake(v: unknown, created: string): Take {
     ...(t.reference === true ? { reference: true as const } : {}),
     // `drums` is what files said before note tracks made takes too (a `drums: true` take is a made one).
     ...(t.made === true || t.drums === true ? { made: true as const } : {}),
+    ...takeDbField(t.db),
   };
+}
+
+/** A take's own level (`Take.db`), kept only when it's turned up, so a take that isn't reads back as it was. */
+function takeDbField(v: unknown): Pick<Take, 'db'> {
+  const db = typeof v === 'number' ? storedTakeDb(v) : undefined;
+  return db !== undefined ? { db } : {};
 }
 
 function parseClip(v: unknown): Clip {
@@ -561,6 +692,8 @@ export function parseSong(text: string): Song {
     status,
     key: str(raw.key),
     bpm: typeof raw.bpm === 'number' && raw.bpm > 0 ? raw.bpm : null,
+    ...(parseBarOne(raw.barOne) !== null ? { barOne: parseBarOne(raw.barOne)! } : {}),
+    ...(raw.dottedClick === true ? { dottedClick: true as const } : {}),
     ...(songCountIn(raw.countInBars) !== null ? { countInBars: songCountIn(raw.countInBars)! } : {}),
     ...(capoOf(typeof raw.capo === 'number' ? raw.capo : 0) > 0 ? { capo: capoOf(raw.capo as number) } : {}),
     ...(storedTuning(raw.tuning) ? { tuning: storedTuning(raw.tuning)! } : {}),
@@ -608,5 +741,5 @@ export function serializeSong(song: Song): string {
   // A made take also gets the old `drums: true`, so a device not yet updated still reads it as made
   // (it would list it in Takes otherwise) and writes it back for the updated one to read.
   const withOldKey = (_key: string, v: unknown) => (v && typeof v === 'object' && (v as { made?: unknown }).made === true ? { ...v, drums: true } : v);
-  return JSON.stringify(song, withOldKey, 2) + '\n';
+  return JSON.stringify(song, (key, v) => markEqs(key, withOldKey(key, v)), 2) + '\n';
 }

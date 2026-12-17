@@ -60,12 +60,14 @@ describe('holding two fingers', () => {
 describe('snapToBar', () => {
   it('rounds to the nearest bar line', () => {
     // 120 bpm in 4/4: a bar is 2 seconds.
-    expect(snapToBar(2.9, 120, 4, (t) => t)).toBe(2);
-    expect(snapToBar(3.1, 120, 4, (t) => t)).toBe(4);
-    expect(snapToBar(0.4, 120, 4, (t) => t)).toBe(0);
+    expect(snapToBar(2.9, { bpm: 120, beatsPerBar: 4 }, (t) => t)).toBe(2);
+    expect(snapToBar(3.1, { bpm: 120, beatsPerBar: 4 }, (t) => t)).toBe(4);
+    expect(snapToBar(0.4, { bpm: 120, beatsPerBar: 4 }, (t) => t)).toBe(0);
+    // Bar 1 at 0.5 s: the bar lines are at 0.5, 2.5, 4.5...
+    expect(snapToBar(2.9, { bpm: 120, beatsPerBar: 4, barOne: 0.5 }, (t) => t)).toBe(2.5);
   });
 
   it('falls back without a tempo', () => {
-    expect(snapToBar(2.9, null, 4, (t) => Math.round(t))).toBe(3);
+    expect(snapToBar(2.9, { bpm: null, beatsPerBar: 4 }, (t) => Math.round(t))).toBe(3);
   });
 });

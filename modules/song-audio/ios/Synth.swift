@@ -72,8 +72,13 @@ final class SynthUnit: AUAudioUnit {
 final class SynthKernel {
   /// src/core/liveSynth.ts `MAX_VOICES`.
   static let maxVoices = 16
+  /// src/core/liveSynth.ts `STEAL_RELEASE`: how long a note whose place another took falls away over.
+  static let stealRelease = 0.005
   /// src/core/noteSound.ts `PER_NOTE`.
   static let perNote = 0.3
+  /// src/core/noteSound.ts `SOFT_KNEE` and `SOFT_TOP`: where `softClip` starts rounding off, and the most it lets through.
+  static let knee = 0.6
+  static let top = 0.98
   /// src/core/synth.ts `WARM_PHASES` and `WARM_DETUNE`.
   static let warmPhases: [Double] = [0, 0.12, 0.31]
   static let warmDetune = 8.0
@@ -103,13 +108,17 @@ final class SynthKernel {
     var sustained = false
     var r = 0
     var order = 0
+    /// Another note took its place: it falls away over `stealRelease`, and no longer counts toward `maxVoices`.
+    var stolen = false
   }
 
-  private var voices = [Voice](repeating: Voice(), count: SynthKernel.maxVoices)
+  /// Room for `maxVoices` notes playing and as many falling away after another took their place.
+  private var voices = [Voice](repeating: Voice(), count: SynthKernel.maxVoices * 2)
   private var voice = 3
   private var rate = 48000.0
   private var attack = 1
   private var release = 1
+  private var steal = 1
   private var lowPassA = 0.0
   private var y = 0.0
   private var started = 0
@@ -142,11 +151,27 @@ final class SynthKernel {
     let shape = Self.shapes[voice]
     attack = max(1, Int((shape.attack * rate).rounded()))
     release = max(1, Int((shape.release * rate).rounded()))
+    steal = max(1, Int((Self.stealRelease * rate).rounded()))
     lowPassA = shape.lowPass > 0 ? 1 - exp(-2 * Double.pi * shape.lowPass / rate) : 0
   }
 
   private func level(_ v: Voice) -> Double {
     v.k < attack ? Double(v.k) / Double(attack) : 1
+  }
+
+  /// `LiveSynth.levelNow`: any note's level now, held or partway through falling away.
+  private func levelNow(_ v: Voice) -> Double {
+    if v.from < 0 { return level(v) }
+    return v.from * (1 - Double(v.r) / Double(v.stolen ? steal : release))
+  }
+
+  /// The active voice `which` picks that started first.
+  private func oldest(_ which: (Voice) -> Bool) -> Int? {
+    var best: Int?
+    for i in voices.indices where voices[i].active && which(voices[i]) {
+      if best == nil || voices[i].order < voices[best!].order { best = i }
+    }
+    return best
   }
 
   /// `LiveSynth.letGo`: starts the release of every held voice `which` picks.
@@ -180,19 +205,20 @@ final class SynthKernel {
   private func noteOn(_ pitch: Int, _ velocity: Int) {
     // A key struck again starts afresh, pedal or not.
     letGo { $0.pitch == pitch }
-    var slot = voices.firstIndex { !$0.active }
-    if slot == nil {
-      // The one let go longest ago, or else the oldest.
-      var best: Int?
-      for i in voices.indices where voices[i].from >= 0 {
-        if best == nil || voices[i].order < voices[best!].order { best = i }
+    var playing = 0
+    for v in voices where v.active && !v.stolen { playing += 1 }
+    if playing >= Self.maxVoices {
+      // The one let go longest ago, or else the oldest held only by the pedal, or else the oldest key down.
+      // It falls away over `steal` rather than stopping dead.
+      if let t = oldest({ !$0.stolen && $0.from >= 0 }) ?? oldest({ !$0.stolen && $0.sustained }) ?? oldest({ !$0.stolen }) {
+        voices[t].from = levelNow(voices[t])
+        voices[t].r = 0
+        voices[t].sustained = false
+        voices[t].stolen = true
       }
-      if best == nil {
-        for i in voices.indices where best == nil || voices[i].order < voices[best!].order { best = i }
-      }
-      slot = best
     }
-    guard let i = slot else { return }
+    // With every slot taken (as many falling away as playing), the oldest falling away stops.
+    guard let i = voices.firstIndex(where: { !$0.active }) ?? oldest({ $0.stolen }) else { return }
     // src/core/synth.ts `noteFrequency`, `warmSteps`; src/core/noteSound.ts `velocityGain`.
     let dt = 440 * pow(2, (Double(pitch) - 69) / 12) / rate
     let v = Double(min(127, max(1, velocity)))
@@ -200,7 +226,7 @@ final class SynthKernel {
       active: true, pitch: pitch, gain: Self.perNote * pow(v / 127, 0.75),
       dt: dt, dtLow: dt * pow(2, -Self.warmDetune / 1200), dtHigh: dt * pow(2, Self.warmDetune / 1200),
       p0: Self.warmPhases[0], p1: Self.warmPhases[1], p2: Self.warmPhases[2],
-      k: 0, from: -1, sustained: false, r: 0, order: started
+      k: 0, from: -1, sustained: false, r: 0, order: started, stolen: false
     )
     started += 1
   }
@@ -211,8 +237,8 @@ final class SynthKernel {
     case 0x80: noteOff(Int(d1))
     case 0xC0: setVoice(Int(d1))
     case 0xB0:
-      // The sustain pedal (down from 64), all notes off, and all sound off.
-      if d1 == 64 { pedal(d2 >= 64) } else if d1 == 123 || d1 == 120 { allOff() }
+      // The sustain pedal (down from 64), reset all controllers (the pedal up), all notes off, and all sound off.
+      if d1 == 64 { pedal(d2 >= 64) } else if d1 == 121 { pedal(false) } else if d1 == 123 || d1 == 120 { allOff() }
     default: break
     }
   }
@@ -245,22 +271,32 @@ final class SynthKernel {
     }
   }
 
+  /// src/core/noteSound.ts `softClip`.
+  @inline(__always) private static func softClip(_ x: Double) -> Double {
+    let a = abs(x)
+    if a <= knee { return x }
+    let room = top - knee
+    let y = knee + room * tanh((a - knee) / room)
+    return x < 0 ? -y : y
+  }
+
   /// `LiveSynth.render`: `count` samples into `out` from `offset`.
   private func renderSpan(_ out: UnsafeMutablePointer<Float>, _ offset: Int, _ count: Int) {
     for s in offset..<(offset + count) { out[s] = 0 }
     for i in voices.indices where voices[i].active {
       var v = voices[i]
+      let fall = v.stolen ? steal : release
       var done = false
       for s in offset..<(offset + count) {
         let env: Double
         if v.from < 0 {
           env = v.k < attack ? Double(v.k) / Double(attack) : 1
         } else {
-          if v.r >= release {
+          if v.r >= fall {
             done = true
             break
           }
-          env = v.from * (1 - Double(v.r) / Double(release))
+          env = v.from * (1 - Double(v.r) / Double(fall))
           v.r += 1
         }
         out[s] += Float(Self.wave(voice, v.p0, v.p1, v.p2, v.dt, v.dtLow, v.dtHigh) * env * v.gain)
@@ -274,7 +310,7 @@ final class SynthKernel {
         }
         v.k += 1
       }
-      if done || (v.from >= 0 && v.r >= release) { v.active = false }
+      if done || (v.from >= 0 && v.r >= fall) { v.active = false }
       voices[i] = v
     }
     if lowPassA > 0 {
@@ -285,6 +321,7 @@ final class SynthKernel {
       }
       self.y = y
     }
+    for s in offset..<(offset + count) { out[s] = Float(Self.softClip(Double(out[s]))) }
   }
 
   /// Renders `frames` samples to every channel of `output`, acting on each MIDI event at its sample.
