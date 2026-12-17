@@ -145,6 +145,9 @@ export type MidiAction =
 /** The sustain pedal's controller, down from 64. */
 export const SUSTAIN = 64;
 
+/** Reset all controllers: among them the sustain pedal, which it lifts, so a pedal stuck down is let go. */
+export const RESET_CONTROLLERS = 121;
+
 /**
  * A MIDI 1.0 message, on any channel. A note on at velocity 0 is a note off, as keyboards send it. Mirrored by
  * MidiInput.swift's `forwards` and the synth's own reading (Synth.swift `midi`).
@@ -157,6 +160,7 @@ export function midiMessage(status: number, data1: number, data2: number): MidiA
   if (kind === 0x80) return { kind: 'off', pitch: d1 };
   if (kind === 0xb0) {
     if (d1 === SUSTAIN) return { kind: 'pedal', down: d2 >= 64 };
+    if (d1 === RESET_CONTROLLERS) return { kind: 'pedal', down: false };
     if (d1 === 120 || d1 === 123) return { kind: 'allOff' };
   }
   return null;

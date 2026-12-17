@@ -27,16 +27,38 @@ export const MAX_NOTE_SECONDS = 600;
 const TAIL = 1;
 
 /** Bumped when the sound of a voice or the loudness of a note changes, so every note track is made again. */
-const SOUND_VERSION = 1;
+const SOUND_VERSION = 2;
 
 /** How loud one note at full velocity is, leaving room for chords and low-passing. */
 export const PER_NOTE = 0.3;
 
-/** The loudest the sum of the notes gets: past it the whole track is turned down, so a dense chord never clips. */
-const CEILING = 0.95;
+/**
+ * Where the sum of the notes starts to be rounded off (`softClip`): below it every sample is left as it is,
+ * so a note or two is never touched, and a dense chord is rounded off instead of clipping. The same for a
+ * note track and the live synth (and Synth.swift's `knee`), so a note is as loud played live as played back,
+ * whatever else is in the track.
+ */
+export const SOFT_KNEE = 0.6;
+
+/** The loudest a sample gets after `softClip`, however many notes sound at once (Synth.swift's `top`). */
+export const SOFT_TOP = 0.98;
 
 /** About how many samples are made between two breaks for the screen to draw (a quarter of a second of one note). */
 const PIECE = 11025;
+
+/**
+ * One sample of the summed notes, rounded off past `SOFT_KNEE` so it never goes past `SOFT_TOP`: unchanged
+ * below the knee, and bending smoothly from there (the curve leaves the knee at the same slope, so there's no
+ * corner to hear). Applied sample by sample, never by looking at the whole track, so one loud moment doesn't
+ * turn the rest down. Mirrored by Synth.swift's `softClip`.
+ */
+export function softClip(x: number): number {
+  const a = Math.abs(x);
+  if (a <= SOFT_KNEE) return x;
+  const room = SOFT_TOP - SOFT_KNEE;
+  const y = SOFT_KNEE + room * Math.tanh((a - SOFT_KNEE) / room);
+  return x < 0 ? -y : y;
+}
 
 /** A note's loudness for its velocity, 1 to 127: 127 is full, and a soft note is still heard. */
 export function velocityGain(velocity: number): number {
@@ -114,7 +136,8 @@ export function clearNotes(song: Song, trackId: string, now: Date): Song {
  * `notes` played on `voice` as `seconds` of mono audio at `rate`. Each note comes up over the voice's
  * attack (never more than half the note, so a short note still reaches its level), holds, and falls away
  * over the voice's release after it ends, so no note starts or stops with a click. Its loudness is its
- * velocity (`velocityGain`). Yields how far along it is, 0 to 1, every so often.
+ * velocity (`velocityGain`), the same wherever it is in the track: a dense chord elsewhere is rounded off
+ * where it plays (`softClip`), never by turning the whole track down. Yields how far along it is, 0 to 1, every so often.
  */
 export function* renderNotes(notes: readonly Note[], voice: SynthVoice, seconds: number, rate = OUTPUT_RATE): Generator<number, Float32Array> {
   const out = new Float32Array(Math.max(0, Math.round(seconds * rate)));
@@ -152,12 +175,7 @@ export function* renderNotes(notes: readonly Note[], voice: SynthVoice, seconds:
     }
   }
   if (shape.lowPass > 0) lowPass(out, shape.lowPass, rate);
-  let top = 0;
-  for (let i = 0; i < out.length; i++) top = Math.max(top, Math.abs(out[i]));
-  if (top > CEILING) {
-    const g = CEILING / top;
-    for (let i = 0; i < out.length; i++) out[i] *= g;
-  }
+  for (let i = 0; i < out.length; i++) out[i] = softClip(out[i]);
   yield 1;
   return out;
 }

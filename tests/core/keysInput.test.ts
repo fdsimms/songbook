@@ -125,6 +125,8 @@ describe('a MIDI keyboard', () => {
     expect(midiMessage(0xb0, 64, 127)).toEqual({ kind: 'pedal', down: true });
     expect(midiMessage(0xb0, 64, 63)).toEqual({ kind: 'pedal', down: false });
     expect(midiMessage(0xb0, 123, 0)).toEqual({ kind: 'allOff' });
+    // Reset all controllers lifts a pedal left down.
+    expect(midiMessage(0xb3, 121, 0)).toEqual({ kind: 'pedal', down: false });
     expect(midiMessage(0xb0, 1, 90)).toBeNull();
     expect(midiMessage(0xe0, 0, 64)).toBeNull();
     expect(midiMessage(0xc0, 5, 0)).toBeNull();

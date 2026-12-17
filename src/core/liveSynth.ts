@@ -1,4 +1,4 @@
-import { PER_NOTE, velocityGain } from './noteSound';
+import { PER_NOTE, softClip, velocityGain } from './noteSound';
 import { OUTPUT_RATE, noteFrequency, voiceShape, voiceWave, warmSteps, WARM_PHASES, type SynthVoice } from './synth';
 
 /**
@@ -10,17 +10,21 @@ import { OUTPUT_RATE, noteFrequency, voiceShape, voiceWave, warmSteps, WARM_PHAS
  * It plays a held note exactly as `renderNotes` (src/core/noteSound.ts) plays the same note from a note
  * track, sample for sample, so what's heard while playing is what the track plays back once the notes are
  * written down: the same wave (`voiceWave`), the same linear attack and release (`voiceShape`), the same
- * loudness for a velocity (`PER_NOTE`, `velocityGain`) and the same one-pole low-pass, its state carried
- * from one block to the next. Two things differ, both only at the edges:
- *
- * - A note let go before its attack has finished falls away from the level it reached; `renderNotes`
- *   shortens the attack to half the note instead, since it knows the note's length up front.
- * - A note track is turned down as a whole when its loudest moment would clip (`CEILING`); a live synth
- *   can't know its loudest moment ahead, so very dense chords are left to the track's own volume.
+ * loudness for a velocity (`PER_NOTE`, `velocityGain`), the same one-pole low-pass, its state carried
+ * from one block to the next, and the same rounding off of a dense chord (`softClip`), sample by sample.
+ * One thing differs, only at the edge: a note let go before its attack has finished falls away from the
+ * level it reached; `renderNotes` shortens the attack to half the note instead, since it knows the note's
+ * length up front.
  */
 
-/** Notes that can sound at once. A seventeenth takes the place of the one let go longest ago, or else the oldest. */
+/**
+ * Notes that can sound at once. A seventeenth takes the place of the one let go longest ago, or else the
+ * oldest held only by the sustain pedal, or else the oldest key still down (`noteOn`).
+ */
 export const MAX_VOICES = 16;
+
+/** How long a note whose place another took takes to fall silent, in seconds: short, but not a click. */
+export const STEAL_RELEASE = 0.005;
 
 /** One note sounding. Its envelope is a count of samples since it started (`k`) and, once let go, since then (`r`). */
 interface Voice {
@@ -40,6 +44,15 @@ interface Voice {
   order: number;
   /** Let go while the sustain pedal was down: it sounds on until the pedal comes up. */
   sustained: boolean;
+  /** Another note took its place: it falls away over `STEAL_RELEASE` instead of the voice's release. */
+  stolen: boolean;
+}
+
+/** The voice in `pool` that started first, or null when there's none. */
+function oldest(pool: readonly Voice[]): Voice | null {
+  let found: Voice | null = null;
+  for (const v of pool) if (!found || v.order < found.order) found = v;
+  return found;
 }
 
 export class LiveSynth {
@@ -49,6 +62,7 @@ export class LiveSynth {
   private pedalDown = false;
   private attack: number;
   private release: number;
+  private steal: number;
   private lowPassA: number;
 
   constructor(
@@ -58,6 +72,7 @@ export class LiveSynth {
     const shape = voiceShape(voice);
     this.attack = Math.max(1, Math.round(shape.attack * rate));
     this.release = Math.max(1, Math.round(shape.release * rate));
+    this.steal = Math.max(1, Math.round(STEAL_RELEASE * rate));
     this.lowPassA = shape.lowPass > 0 ? 1 - Math.exp((-2 * Math.PI * shape.lowPass) / rate) : 0;
   }
 
@@ -71,9 +86,17 @@ export class LiveSynth {
     this.lowPassA = shape.lowPass > 0 ? 1 - Math.exp((-2 * Math.PI * shape.lowPass) / this.rate) : 0;
   }
 
-  /** How many notes are sounding, held or falling away. */
+  /** How many notes are sounding, held or falling away, not counting one whose place another note took. */
   get sounding(): number {
-    return this.voices.length;
+    return this.voices.filter((v) => !v.stolen).length;
+  }
+
+  /** The pitches sounding, as `sounding` counts them, lowest first. */
+  get pitches(): number[] {
+    return this.voices
+      .filter((v) => !v.stolen)
+      .map((v) => v.pitch)
+      .sort((a, b) => a - b);
   }
 
   /**
@@ -82,11 +105,17 @@ export class LiveSynth {
    */
   noteOn(pitch: number, velocity: number): void {
     this.letGo((v) => v.pitch === pitch);
-    if (this.voices.length >= MAX_VOICES) {
-      const released = this.voices.filter((v) => v.from !== null);
-      const pool = released.length > 0 ? released : this.voices;
-      const oldest = pool.reduce((a, b) => (b.order < a.order ? b : a));
-      this.voices.splice(this.voices.indexOf(oldest), 1);
+    const playing = this.voices.filter((v) => !v.stolen);
+    if (playing.length >= MAX_VOICES) {
+      // The one let go longest ago, or else the oldest held only by the pedal, or else the oldest key down.
+      const taken = oldest(playing.filter((v) => v.from !== null)) ?? oldest(playing.filter((v) => v.sustained)) ?? oldest(playing)!;
+      taken.from = this.levelNow(taken);
+      taken.r = 0;
+      taken.sustained = false;
+      taken.stolen = true;
+      // At most MAX_VOICES falling away after being taken over (Synth.swift's storage): past that, the oldest stops.
+      const fading = this.voices.filter((v) => v.stolen);
+      if (fading.length > MAX_VOICES) this.voices.splice(this.voices.indexOf(oldest(fading)!), 1);
     }
     const dt = noteFrequency(pitch) / this.rate;
     const warm = warmSteps(dt);
@@ -104,6 +133,7 @@ export class LiveSynth {
       r: 0,
       order: this.started++,
       sustained: false,
+      stolen: false,
     });
   }
 
@@ -140,6 +170,12 @@ export class LiveSynth {
     return v.k < this.attack ? v.k / this.attack : 1;
   }
 
+  /** Any note's level now: held, or partway through falling away. */
+  private levelNow(v: Voice): number {
+    if (v.from === null) return this.level(v);
+    return v.from * (1 - v.r / (v.stolen ? this.steal : this.release));
+  }
+
   /** Writes the next `frames` samples into `out` from `offset`, replacing what was there. */
   render(out: Float32Array, offset = 0, frames = out.length - offset): void {
     out.fill(0, offset, offset + frames);
@@ -148,17 +184,18 @@ export class LiveSynth {
     const release = this.release;
     for (let i = this.voices.length - 1; i >= 0; i--) {
       const v = this.voices[i];
+      const fall = v.stolen ? this.steal : release;
       let { p0, p1, p2, k, r } = v;
       let done = false;
       for (let s = offset; s < offset + frames; s++) {
         let env: number;
         if (v.from === null) env = k < attack ? k / attack : 1;
         else {
-          if (r >= release) {
+          if (r >= fall) {
             done = true;
             break;
           }
-          env = v.from * (1 - r / release);
+          env = v.from * (1 - r / fall);
           r++;
         }
         out[s] += voiceWave(voice, p0, p1, p2, v.dt, v.dtLow, v.dtHigh) * env * v.gain;
@@ -172,7 +209,7 @@ export class LiveSynth {
         }
         k++;
       }
-      if (done || (v.from !== null && r >= release)) {
+      if (done || (v.from !== null && r >= fall)) {
         this.voices.splice(i, 1);
         continue;
       }
@@ -191,5 +228,6 @@ export class LiveSynth {
       }
       this.y = y;
     }
+    for (let s = offset; s < offset + frames; s++) out[s] = softClip(out[s]);
   }
 }

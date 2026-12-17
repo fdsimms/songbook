@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { LiveSynth, MAX_VOICES } from '../../src/core/liveSynth';
-import { renderNotes } from '../../src/core/noteSound';
+import { LiveSynth, MAX_VOICES, STEAL_RELEASE } from '../../src/core/liveSynth';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PER_NOTE, SOFT_KNEE, SOFT_TOP, renderNotes } from '../../src/core/noteSound';
 import { OUTPUT_RATE, SYNTH_VOICES, voiceShape } from '../../src/core/synth';
 import type { Note } from '../../src/core/types';
 
@@ -46,6 +48,37 @@ describe('LiveSynth', () => {
       for (let i = 0; i < total; i++) worst = Math.max(worst, Math.abs(got[i] - want[i]));
       expect(worst, voice).toBeLessThan(1e-6);
     }
+  });
+
+  it('plays a dense chord as loud as a note track plays it, sample for sample', () => {
+    for (const voice of SYNTH_VOICES) {
+      const pitches = [48, 55, 60, 64, 67, 72];
+      const held = Math.round(0.5 * RATE);
+      const total = held + Math.round(voiceShape(voice).release * RATE) + 200;
+      const want = rendered(pitches.map((p, i) => ({ id: `n${i}`, pitch: p, velocity: 127, start: 0, length: 0.5 })), voice, total / RATE);
+      const synth = new LiveSynth(voice, RATE);
+      for (const p of pitches) synth.noteOn(p, 127);
+      const got = new Float32Array(total);
+      synth.render(got, 0, held);
+      for (const p of pitches) synth.noteOff(p);
+      synth.render(got, held, total - held);
+      let worst = 0;
+      let top = 0;
+      for (let i = 0; i < total; i++) {
+        worst = Math.max(worst, Math.abs(got[i] - want[i]));
+        top = Math.max(top, Math.abs(got[i]));
+      }
+      expect(worst, voice).toBeLessThan(1e-5);
+      expect(top, voice).toBeLessThanOrEqual(SOFT_TOP + 1e-6);
+    }
+  });
+
+  it('has the same loudness and rounding off as Synth.swift', () => {
+    const swift = readFileSync(join(__dirname, '../../modules/song-audio/ios/Synth.swift'), 'utf8');
+    expect(swift).toContain(`static let perNote = ${PER_NOTE}`);
+    expect(swift).toContain(`static let knee = ${SOFT_KNEE}`);
+    expect(swift).toContain(`static let top = ${SOFT_TOP}`);
+    expect(swift).toContain(`static let maxVoices = ${MAX_VOICES}`);
   });
 
   it('gives the same sound in any size of block', () => {
@@ -96,8 +129,53 @@ describe('LiveSynth', () => {
     synth.noteOff(45);
     synth.noteOn(80, 100);
     expect(synth.sounding).toBe(MAX_VOICES);
+    expect(synth.pitches).not.toContain(45);
     synth.noteOn(81, 100);
     expect(synth.sounding).toBe(MAX_VOICES);
+    // Then the oldest key still down.
+    expect(synth.pitches).not.toContain(40);
+  });
+
+  it('takes the place of a note the pedal holds before a key still down', () => {
+    const synth = new LiveSynth('bright', RATE);
+    for (let p = 40; p < 40 + MAX_VOICES - 1; p++) synth.noteOn(p, 100);
+    synth.pedal(true);
+    synth.noteOn(70, 100);
+    synth.noteOff(70);
+    synth.noteOn(71, 100);
+    expect(synth.pitches).not.toContain(70);
+    expect(synth.pitches).toContain(40);
+  });
+
+  it('lets a note whose place was taken fall away over a few milliseconds instead of stopping dead', () => {
+    // Quiet enough that nothing is rounded off, so the notes simply add up and can be taken apart.
+    const v = 5;
+    const start = 4000;
+    const chord = (from: number) => {
+      const synth = new LiveSynth('soft', RATE);
+      for (let p = from; p < 40 + MAX_VOICES; p++) synth.noteOn(p, v);
+      const out = new Float32Array(start + 2000);
+      synth.render(out, 0, start);
+      synth.noteOn(90, v);
+      synth.render(out, start, 2000);
+      return out;
+    };
+    // All sixteen, the seventeenth taking the oldest's place; and the same without that oldest note at all.
+    const taken = chord(40);
+    const without = chord(41);
+    const lone = new LiveSynth('soft', RATE);
+    lone.noteOn(40, v);
+    const alone = new Float32Array(start + 2000);
+    lone.render(alone);
+    const fade = Math.round(STEAL_RELEASE * RATE);
+    expect(fade).toBeGreaterThan(100);
+    for (let i = 0; i < 2000; i++) {
+      const left = taken[start + i] - without[start + i];
+      const want = i < fade ? alone[start + i] * (1 - i / fade) : 0;
+      expect(left).toBeCloseTo(want, 5);
+    }
+    // It was still sounding when it was taken over, so stopping it dead would have been a jump.
+    expect(Math.abs(alone[start])).toBeGreaterThan(0.002);
   });
 
   it('lets every note go at once', () => {
