@@ -11,7 +11,8 @@ synth.
   finds a song by its title, tags or any line of its lyrics.
 - **Covers**: mark a song as a cover in Song details and give it an artist and the key the original is in. The song list can show just originals or just covers, and a cover's artist is searchable and printed on its chord sheet. A recording of the original can be added as a **reference** (any song can have one, see Compare with a reference), from the music library (songs you own, not ones Apple Music protects) or by sharing it to Tinpan and choosing As a reference. It plays with speed and key like a take. On the Tracks tab it sits on a reference track that you can loop a section of and record along with, and it's left out of Share mix and Merge tracks. A cover can also **link to the original on Apple Music** (Song details, Original recording): Tinpan searches Apple Music for the title and artist, you pick the song, and Play streams it with your subscription, with a bar under every screen to pause or move to a part. That is only a link: the audio stays with Apple, so it can't be looped, sped up or recorded along with, which is what a reference take is for. It's off until Settings, Apple Music is turned on, since searching sends the title and artist to Apple.
 - **Takes** are every recording made for a song, like a voice memo list, grouped under the track each one
-  is on, with the recordings on no track at the top. Tap a track's header to close or open it (Collapse all
+  is on, with the recordings on no track at the top. Record a take counts in and clicks along like a new track
+  does when the song has a tempo, and the take starts on the first beat. Tap a track's header to close or open it (Collapse all
   does every one), and a long song shows each track's playing take and its newest few, with Show more for
   the rest and a search box. Star the good ones, add a
   note, and show only the starred ones. Mark a moment ("great line") while a take records or plays:
@@ -30,7 +31,10 @@ synth.
 - **Recording settings**: pick the microphone (the iPhone's own, a headset's or a USB interface;
   Bluetooth ones aren't offered, since they turn what you hear down to phone-call quality), record in
   stereo on the iPhone's own microphone, leave out the phone's processing for speech, and set the input
-  level where the microphone allows it. Recordings are 24-bit lossless.
+  level where the microphone allows it. Recordings are 24-bit lossless, and each file stays exactly as
+  the microphone heard it: a quiet recording from the iPhone's own microphone plays turned up, without
+  the file being changed. A punch-in plays as loud as the take it punches into, and every loop of a loop
+  recording plays at one level.
 - **Write down the words** of a sung idea: speech recognition turns a take into lines to check and
   add to the lyrics. It runs on the device only; where the device can't do that, Tinpan says so
   rather than send the recording to Apple.
@@ -147,7 +151,7 @@ synth.
   and Merge tracks as well (stems "As recorded" leave it out). Or make a cleaned version of one take, as
   a new take, from the Takes tab, and put it on its track in place of the original. A stereo recording
   stays stereo.
-- **Louder version**: a recording that came in quiet can be turned up. Open the take on the Takes tab and
+- **Louder version**: a recording that came in quiet can be turned up for good. Open the take on the Takes tab and
   tap Make a louder version: it makes a new take with its loudest moment just under full volume, and
   you can put it on its track in place of the original. A silent take, or one already that loud, is
   refused with the reason.
@@ -209,7 +213,7 @@ synth.
   (amp sims, reverbs) that each open their App Store page, since Tinpan can't install a plugin itself.
   It's off until the first View is allowed, or Settings, Find plugins.
 - **Punch in**: record over just one section of a track, with a run-up before it; the new part
-  fades in and out over the old one.
+  crossfades with the old one at each end, so the joins don't dip.
 - **Merge tracks** into one take on a new track (effects, volume and left/right included), and the
   merged ones are muted, not deleted.
 - **Synth versions and pads**: Tinpan listens for the notes in a take and plays them on a synth

@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, Text, View } from 'react-native';
 import { compStretch, lanesOf, pickedStretch, playingStretches, type Lane } from '../../core/comp';
 import { newId } from '../../core/id';
+import { clipGain } from '../../core/timeline';
 import type { Song, Track } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
@@ -219,7 +220,7 @@ function LaneRow({
         />
       ))}
       <View pointerEvents="none" style={{ position: 'absolute', left: lane.start * pps, top: 4 }}>
-        <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={lane.offset} length={lane.length} width={lane.length * pps} height={LANE_H - 9} color={color} clipColor={c.record} />
+        <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={lane.offset} length={lane.length} width={lane.length * pps} height={LANE_H - 9} color={color} clipColor={c.record} gain={clipGain({}, take)} />
       </View>
       {shown ? (
         <View
