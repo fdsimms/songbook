@@ -844,21 +844,21 @@ export function LayersPane({
               </View>
             )}
             {chrome.oneRowToolbar ? (
-              // A phone has room for one add button, so it offers every kind of track.
+              // A phone has room for one add button, so it offers every kind of track, audio first and then the ones played from notes or beats.
               <MoreMenu
-                label="Add a track, drums, keys or files"
+                label="Add an audio track, synth track, drums or files"
                 title="Add"
                 items={[
-                  { title: 'Add track', disabled: running, onPress: addPlainTrack },
-                  ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
-                  { title: 'Add keys', disabled: running, onPress: addKeys },
+                  { title: 'Add audio track', disabled: running, onPress: addPlainTrack },
                   ...(fromFiles.offered ? [{ title: 'Add tracks from files', disabled: running || fromFiles.busy, onPress: fromFiles.pick }] : []),
+                  { title: 'Add synth track', disabled: running, onPress: addKeys },
+                  ...(song.tracks.some((t) => t.drums) ? [] : [{ title: 'Add drums', disabled: running, onPress: addDrums }]),
                   ...(grouping.offered ? [{ title: 'Group tracks', disabled: running, onPress: grouping.open }] : []),
                 ]}
-                trigger={(open) => <Button icon="plus" small accessibilityLabel="Add a track, drums, keys or files" disabled={running} onPress={open} />}
+                trigger={(open) => <Button icon="plus" small accessibilityLabel="Add an audio track, synth track, drums or files" disabled={running} onPress={open} />}
               />
             ) : (
-              <Button title="Add track" icon="plus" small disabled={running} onPress={addPlainTrack} />
+              <Button title="Add audio track" icon="plus" small disabled={running} onPress={addPlainTrack} />
             )}
             {/* Not while playing: a new group is only wired in at the next Play. */}
             {chrome.oneRowToolbar || !grouping.offered ? null : <Button title="Group tracks" icon="square.stack.3d.up" small disabled={running} onPress={grouping.open} />}
@@ -872,7 +872,7 @@ export function LayersPane({
                 onPress={addDrums}
               />
             )}
-            {chrome.oneRowToolbar ? null : <Button title="Add keys" icon="pianokeys" small disabled={running} onPress={addKeys} />}
+            {chrome.oneRowToolbar ? null : <Button title="Add synth track" icon="pianokeys" small disabled={running} onPress={addKeys} />}
             {chrome.oneRowToolbar || !fromFiles.offered ? null : <Button title="Add from files" icon="square.and.arrow.down" small busy={fromFiles.busy} disabled={running} onPress={fromFiles.pick} />}
             {song.bpm && !mixing ? <SnapButton settings={settings} words={words} onChange={(changes) => void updateSettings(changes)} /> : null}
             {chrome.oneRowToolbar || mixing ? null : (
