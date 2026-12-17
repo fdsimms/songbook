@@ -210,7 +210,9 @@ Pure TypeScript, tested.
   - the Lyrics, Takes (with TakeGroups, a track's header on it) and Layers panes (TrackTakes, a track's takes to choose from in its panel)
   - DeskTransport (a roomy window's toolbar and status bar)
   - DeskDivider (the draggable edge of the lyrics sidebar and the inspector in a roomy window)
+  - DrumInspector (whether the inspector holds a Drums track's beats, so the song screen opens it wider)
   - SongDetails (the Song details sheet from More, and the Lyrics tab's row of key, capo, tempo and time) with SongFields and useTempoEntry (the tempo field and Tap tempo, set once typing or tapping is done, counted in dotted quarters in 6/8, 9/8 and 12/8), BarOneRow (Bar 1 starts at) and DottedClickRow (clicking only the dotted quarters of a compound meter)
+  - SetTempo (the tempo field and Tap tempo under a message that Bars, Tighten, Drums or Keys notes need a tempo, so it's set where it's needed)
   - SectionTokens (a section heading such as [Verse] drawn as a pill without its brackets while writing, in the Edit tab and Focus writing)
   - Sections
   - SnapButton (Snap above the timeline, and the note value it snaps to)

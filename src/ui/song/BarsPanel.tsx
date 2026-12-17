@@ -6,7 +6,7 @@ import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Card, NudgeRow, PanelHeader } from '../kit';
 import { space } from '../theme';
-import { OpenSongDetails } from './SongDetails';
+import { SetTempo } from './SetTempo';
 
 const MOST_BARS = 32;
 
@@ -25,8 +25,8 @@ export function BarsPanel({ song, position, change, disabled, onDone }: { song: 
       <PanelHeader kind="Bars" title={at ? `Bars at bar ${at}` : undefined} onClose={onDone} />
       {at === null ? (
         <>
-          <Body soft>Inserting and deleting bars needs the song's tempo. Set one in Song details.</Body>
-          <OpenSongDetails />
+          <Body soft>Inserting and deleting bars needs the song's tempo.</Body>
+          <SetTempo song={song} change={change} disabled={disabled} />
         </>
       ) : (
         <>

@@ -37,6 +37,17 @@ export function padNeeds(track: Pick<Track, 'reference' | 'effects'>, pair: PadP
   return [pair.x, pair.y].filter((k) => !kinds.includes(k));
 }
 
+/** The change to a track's effects that switches on the ones `padNeeds` names, so the pad can be played without a trip to Effects. */
+export function withPadNeedsOn(effects: TrackEffects, needs: readonly EffectLineKind[]): TrackEffects {
+  return needs.reduce((e, k) => ({ ...e, [k]: { ...e[k], on: true } }), effects);
+}
+
+/** The change to a track's effect lines that switches off the pair's lines (their points are kept), so the pad's own setting is heard. */
+export function withPadLinesOff(track: Pick<Track, 'effectLines'>, pair: PadPair): Pick<Track, 'effectLines'> {
+  const off = (k: EffectLineKind) => (track.effectLines?.[k] ? { [k]: { ...track.effectLines[k], on: false } } : {});
+  return { effectLines: { ...track.effectLines, ...off(pair.x), ...off(pair.y) } };
+}
+
 /** Where a touch at `position` of the pad (0 to 1 across, 0 to 1 up) sets the two effects. */
 export const padValue = (n: number): number => Math.round(Math.min(1, Math.max(0, n)) * 100) / 100;
 
