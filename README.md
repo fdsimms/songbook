@@ -383,7 +383,10 @@ chorus that differs from its repeat by a letter, a line missing its chords), and
 key, tempo, capo, section markers, track names, take names, notes and marks, the to-work-on list,
 scrap tags, and what's on a setlist or album). It never writes or suggests
 lyrics, chords or musical ideas, and no tool can. It can start a song from lyrics you paste or hand it
-(`import_song`), filing your words exactly as given and nothing else; give it one song per call.
+(`import_song`), filing your words exactly as given and nothing else; give it one song per call. It can also
+count and check the library (stats, lines repeated across songs, stray audio files), export a song as
+text, duplicate or trash and restore a song, file scraps you hand it, and set the status on several songs
+at once.
 
 It can also help you learn to mix. Tell Claude how you want a song to sound ("the vocal is buried",
 "I want it wider") and it reads how the song is mixed now (`get_mix`) and looks the goal up in a

@@ -29,7 +29,7 @@ describe('the tool list', () => {
 
   it('lets free words in only through these inputs, so adding one is a decision', () => {
     const text = TOOLS.flatMap((t) => Object.entries(t.input).filter(([, i]) => i.kind === 'text').map(([n]) => `${t.name}.${n}`)).sort();
-    expect(text).toEqual(['add_section.name', 'add_take_mark.text', 'add_work_item.text', 'import_song.pasted', 'import_song.title', 'rename_track.name', 'save_album.name', 'save_setlist.name', 'tag_scrap.tags', 'update_section.name', 'update_song_details.artist', 'update_song_details.key', 'update_song_details.originalKey', 'update_song_details.title', 'update_take.name', 'update_take.note', 'update_take_mark.text'].sort());
+    expect(text).toEqual(['add_section.name', 'add_take_mark.text', 'add_work_item.text', 'import_scrap.pasted', 'import_scrap.tags', 'import_song.pasted', 'import_song.title', 'rename_track.name', 'save_album.name', 'save_setlist.name', 'tag_scrap.tags', 'update_section.name', 'update_song_details.artist', 'update_song_details.key', 'update_song_details.originalKey', 'update_song_details.title', 'update_take.name', 'update_take.note', 'update_take_mark.text'].sort());
   });
 
   it('keeps free words out of read tools', () => {
@@ -222,5 +222,87 @@ describe('writing', () => {
     const song = (await library.loadSong(id))!;
     expect(song.status).toBe('writing');
     expect(song.takes.map((t) => t.id).sort()).toEqual(['t1', 't2']);
+  });
+});
+
+describe('housekeeping', () => {
+  const save = (library: Library, title: string, text: string) => library.saveSong(editSong(newSong(title, NOW), { lyrics: text, title }, NOW), null);
+
+  it('exports a song with or without chords', async () => {
+    const { ctx, id } = await setup();
+    expect(await tool('export_song').run(ctx, { id })).toMatchObject({ title: 'Porch Light', text: 'Porch Light\n\n[G]Hello [C]there\n' });
+    expect(await tool('export_song').run(ctx, { id, plain: true })).toMatchObject({ text: 'Porch Light\n\nHello there\n' });
+  });
+
+  it('counts the library', async () => {
+    const { ctx, library } = await setup();
+    await save(library, 'Old Idea', 'a line');
+    const r = (await tool('library_stats').run(ctx, {})) as { songs: number; byStatus: Record<string, number>; noTakes: { title: string }[]; noTempo: unknown[]; minutesRecorded: number };
+    expect(r.songs).toBe(2);
+    expect(r.byStatus.idea).toBe(2);
+    expect(r.noTakes.map((x) => x.title)).toEqual(['Old Idea']);
+    expect(r.noTempo).toHaveLength(2);
+    expect(r.minutesRecorded).toBe(1);
+  });
+
+  it('finds a line in two songs but not a chorus repeated in one', async () => {
+    const { ctx, library } = await setup();
+    const a = await save(library, 'A', '[Verse]\nThe [Am]late train knows my name\nThe late train knows my name');
+    const b = await save(library, 'B', 'the late train, knows my NAME!\nshort one');
+    const r = (await tool('find_repeats').run(ctx, {})) as { repeats: { at: { songId: string; line: number }[] }[] };
+    expect(r.repeats).toHaveLength(1);
+    expect(r.repeats[0].at).toEqual(expect.arrayContaining([expect.objectContaining({ songId: a.id, line: 2 })]));
+    expect(r.repeats[0].at.map((x) => x.songId).sort()).toEqual([a.id, b.id].sort());
+  });
+
+  it('lists audio a song does not list', async () => {
+    const { ctx, files, id } = await setup();
+    await files.writeText(`/songs/${id}/audio/stray.m4a`, 'x');
+    expect(await tool('find_stray_files').run(ctx, {})).toMatchObject({ strays: [{ songId: id, files: ['audio/stray.m4a'] }] });
+  });
+
+  it('imports a scrap as given and marks it used without touching a song', async () => {
+    const { ctx, library, id } = await setup();
+    const made = (await tool('import_scrap').run(ctx, { pasted: ' a loose line\r\nand more ', tags: ['#Sad', 'sad'] })) as { id: string; tags: string[] };
+    expect(made.tags).toEqual(['sad']);
+    expect((await library.loadScrap(made.id))!.text).toBe('a loose line\nand more');
+    await expect(tool('import_scrap').run(ctx, { pasted: ' ' })).rejects.toThrow('nothing to import');
+    await tool('mark_scrap_used').run(ctx, { id: made.id, songId: id });
+    expect((await library.loadScrap(made.id))!.usedIn).toEqual([expect.objectContaining({ songId: id, title: 'Porch Light' })]);
+    expect((await library.loadSong(id))!.lyrics).toBe('[G]Hello [C]there');
+  });
+
+  it('duplicates a song with its audio', async () => {
+    const { ctx, library, files, id } = await setup();
+    await files.writeText(`/songs/${id}/audio/t1.m4a`, 'sound');
+    const r = (await tool('duplicate_song').run(ctx, { id })) as { id: string; title: string };
+    expect(r.title).toBe('Porch Light copy');
+    expect(r.id).not.toBe(id);
+    const copy = (await library.loadSong(r.id))!;
+    expect(copy).toMatchObject({ lyrics: '[G]Hello [C]there', takes: [expect.objectContaining({ id: 't1' })] });
+    expect(await files.readText(`/songs/${r.id}/audio/t1.m4a`)).toBe('sound');
+    expect((await library.loadSong(id))!.title).toBe('Porch Light');
+  });
+
+  it('trashes a song, lists it and brings it back', async () => {
+    const { ctx, library, id } = await setup();
+    await tool('trash_song').run(ctx, { id });
+    expect(await library.loadSong(id)).toBeNull();
+    const listed = (await tool('list_deleted_songs').run(ctx, {})) as { songs: { folder: string; title: string }[] };
+    expect(listed.songs).toEqual([expect.objectContaining({ title: 'Porch Light' })]);
+    await expect(tool('restore_song').run(ctx, { folder: 'nope' })).rejects.toThrow('list_deleted_songs');
+    await tool('restore_song').run(ctx, { folder: listed.songs[0].folder });
+    expect((await library.loadSong(id))?.title).toBe('Porch Light');
+  });
+
+  it('sets the status on several songs, or on none when an id is wrong', async () => {
+    const { ctx, library, id } = await setup();
+    const other = await save(library, 'Other', 'words');
+    await tool('bulk_update_songs').run(ctx, { ids: [id, other.id], status: 'demo', instrumental: true });
+    expect(await library.loadSong(id)).toMatchObject({ status: 'demo', instrumental: true, lyrics: '[G]Hello [C]there' });
+    expect((await library.loadSong(other.id))!.status).toBe('demo');
+    await expect(tool('bulk_update_songs').run(ctx, { ids: [id, 'missing'], status: 'done' })).rejects.toThrow('list_songs');
+    expect((await library.loadSong(id))!.status).toBe('demo');
+    await expect(tool('bulk_update_songs').run(ctx, { ids: [id] })).rejects.toThrow('status or instrumental');
   });
 });
