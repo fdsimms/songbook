@@ -116,6 +116,8 @@ const FIELD_NAMES: Partial<Record<keyof Song, string>> = {
   beatsPerBar: 'the time signature',
   beatUnit: 'the time signature',
   grouping: 'the time signature',
+  barOne: 'where bar 1 starts',
+  dottedClick: 'the click',
   lyricsFont: 'the lyrics font',
   songReverb: 'the song reverb',
   songEcho: 'the song echo',

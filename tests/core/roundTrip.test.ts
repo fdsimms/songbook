@@ -58,6 +58,13 @@ describe('the tempo and sections file', () => {
     expect(tempoFile({ ...base, bpm: null, sections: [section('a', 'Verse', 0, 20)] })?.label).toBe('Sections');
   });
 
+  it("says which bar the song's bar 1 is in Logic when bar 1 starts after the song's start", () => {
+    const song = editSong(base, { bpm: 120, barOne: 0.75 }, NOW);
+    expect(tempoFile(song)?.note).toBe(
+      "A MIDI file with the tempo (120) and time signature (4/4). In Logic, import it first and choose to import its tempo. It starts with a short bar for the time before bar 1, so the song's bar 1 is bar 2 in Logic.",
+    );
+  });
+
   it('is not offered with neither a tempo nor a section', () => {
     expect(tempoFile({ ...base, bpm: null, sections: [] })).toBeNull();
   });

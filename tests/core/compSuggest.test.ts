@@ -17,7 +17,7 @@ function sung(seconds: number, parts: { from: number; to: number; midi: number }
 }
 
 const reading = (laneKey: string, pitch: Float32Array, peaks: number[] | null = null): LaneReading => ({ laneKey, pitch, peaks, peakBucket: 0.05 });
-const C_MAJOR = { tonic: 0, scale: 'major' as const, bpm: null };
+const C_MAJOR = { tonic: 0, scale: 'major' as const, bpm: null, barOne: 0 };
 
 describe('phrases', () => {
   it('cuts in the middle of a breath most recordings take', () => {
@@ -59,7 +59,9 @@ describe('scores', () => {
 
   it('measures how far notes start from the nearest eighth note', () => {
     // At 120 BPM an eighth is 250 ms.
-    expect(msOffBeat([{ start: 0.5 }, { start: 0.76 }], 120)).toBeCloseTo(5);
+    expect(msOffBeat([{ start: 0.5 }, { start: 0.76 }], 120, 0)).toBeCloseTo(5);
+    // Counted from bar 1: with bar 1 at 0.1 s, the eighths are at 0.1, 0.35, 0.6...
+    expect(msOffBeat([{ start: 0.6 }, { start: 0.86 }], 120, 0.1)).toBeCloseTo(5);
   });
 });
 

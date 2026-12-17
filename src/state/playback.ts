@@ -9,7 +9,7 @@ import { fadeInAt, loopClicks, loopEntry, loopLength, loopSegments, loopTime, ne
 import { comparedSound, type Comparing } from '../core/reference';
 import { NO_SONG_REVERB, nativeSongReverb, type NativeSongReverb } from '../core/songReverb';
 import { playbackSpeed, type Practice } from '../core/speed';
-import { groupsOf } from '../core/timeSignature';
+import { clickGridOf } from '../core/grid';
 import { clicksFor, clipGain, mixOf, scheduleOf, songLength, type ScheduledClip } from '../core/timeline';
 import { newScrap } from '../core/scraps';
 import type { Section, Settings, Song } from '../core/types';
@@ -188,14 +188,14 @@ async function loadAndPlaySong(engine: Engine, setup: PlaybackSetup, from: numbe
   await setSpeedFor(engine, setup.practice, setup.mono, 'song');
   await applyMaster(engine, { song: s, storage, comparing: setup.comparing, sound }, set.matchLoudness);
   if (loop && loopLength(loop) > 0) {
-    const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), loop, countInBars, metronome: set.metronome });
+    const { startAt, clicks } = loopClicks({ grid: clickGridOf(s), loop, countInBars, metronome: set.metronome });
     await engine.setSweepLoop(loop.start, loopLength(loop));
     const at = loopEntry(loop, from, resume);
     await engine.play(at === loop.start ? startAt : at, clicks, await lateFor(sound.mix, withFades(loopSegments(schedule, loop), schedule), schedule));
     return at;
   }
   const at = songStart(s, from);
-  const { startAt, clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), from: at, until: songLength(s), countInBars, metronome: set.metronome });
+  const { startAt, clicks } = clicksFor({ grid: clickGridOf(s), from: at, until: songLength(s), countInBars, metronome: set.metronome });
   await engine.play(startAt, clicks, await lateFor(sound.mix, withFades(songSegments(schedule), schedule), schedule));
   return at;
 }
@@ -264,7 +264,7 @@ export async function seekSong(engine: Engine, owner: object, setup: PlaybackSet
   if (!held) return null;
   const { song: s, segments } = held;
   const at = songStart(s, from);
-  const { clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), from: at, until: songLength(s), countInBars: 0, metronome: set.metronome });
+  const { clicks } = clicksFor({ grid: clickGridOf(s), from: at, until: songLength(s), countInBars: 0, metronome: set.metronome });
   try {
     await engine.seek(at, clicks, fadeInAt(segments, at));
     return at;

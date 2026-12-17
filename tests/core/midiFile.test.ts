@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MidiFileError, TICKS_PER_QUARTER, bringInMidi, broughtInLines, meterLine, notesFromMidi, quarterSeconds, readMidiFile, writeMidiFile } from '../../src/core/midiFile';
+import { MidiFileError, TICKS_PER_QUARTER, bringInMidi, broughtInLines, meterLine, notesFromMidi, pickupOf, quarterSeconds, readMidiFile, writeMidiFile } from '../../src/core/midiFile';
 import { newNoteTrack } from '../../src/core/noteTrack';
 import { addTrack, newSong } from '../../src/core/song';
 import type { Note } from '../../src/core/types';
@@ -178,5 +178,32 @@ describe('bringing in a MIDI file', () => {
     expect(pitches(bringInMidi(song, track.id, read, 'replace', NOW))).toEqual([60, 64]);
     // A file with no notes leaves the track's alone, even asked to replace them.
     expect(bringInMidi(song, track.id, { notes: [], drums: 3, meters: [] }, 'replace', NOW)).toBe(song);
+  });
+});
+
+describe('a song whose bar 1 starts after its start', () => {
+  // 120 BPM in 4/4 with bar 1 at 0.75 s: the time before it is a pickup of about two beats.
+  const song = { bpm: 120, beatsPerBar: 4, barOne: 0.75 };
+
+  it('starts the file with a short bar exactly as long, so the bars after line up', () => {
+    expect(pickupOf(song)).toEqual({ beats: 2, seconds: 0.75, firstBar: 2 });
+    const read = readMidiFile(writeMidiFile([note(60, 0.3, 0.2), note(62, 0.75, 0.5), note(64, 2.75, 0.5)], song, 'Keys'));
+    // The song's bar 1 is two quarters in, its bar 2 four after that.
+    expect(read.notes.map((n) => +n.quarter.toFixed(3))).toEqual([0.8, 2, 6]);
+    // The pickup plays at its own tempo, and the seconds still match the song's.
+    expect(read.notes.map((n) => +n.start.toFixed(3))).toEqual([0.3, 0.75, 2.75]);
+    expect(read.meters).toEqual([{ beats: 2, unit: 4 }, { beats: 4, unit: 4 }]);
+  });
+
+  it('counts whole bars of pickup as bars, and nothing for a start too close to 0', () => {
+    expect(pickupOf({ ...song, barOne: 4 })).toEqual({ beats: 8, seconds: 4, firstBar: 3 });
+    expect(pickupOf({ ...song, barOne: 0.005 })).toBeNull();
+    expect(pickupOf({ bpm: null, beatsPerBar: 4, barOne: 2 })).toBeNull();
+  });
+
+  it("puts a file's bar 1 on the song's bar 1 when bringing it in", () => {
+    const plain = { bpm: 120, beatsPerBar: 4 };
+    const read = readMidiFile(writeMidiFile([note(60, 0, 0.5), note(62, 2, 0.5)], plain, 'Keys'));
+    expect(notesFromMidi(read, song, NOW).map((n) => n.start)).toEqual([0.75, 2.75]);
   });
 });

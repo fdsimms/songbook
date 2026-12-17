@@ -41,7 +41,7 @@ synth.
 - **Tracks** put takes on a timeline. A track's panel lists its takes under "Plays on this track": tap one to play it
   instead (the one it replaces stays in the list to go back to). Record a new track while the others play, with a
   count-in and a metronome; it lands lined up with what you heard. Mute, play one track alone, set
-  volume (drag the fader in the track's header, double tap for 0 dB) and left/right (the short slider under its buttons, double tap for the center), each showing its value beside your finger while you drag, and move (hold a clip, then drag), trim (drag an edge), fade in and out (drag a dot in its top corners), cut an open clip by drawing a line down through it (on the nearest grid line while Snap is on), split or duplicate a clip, or open its settings (the buttons above the timeline). Select there picks several clips, on any track, to duplicate, move or delete together. Copy puts a clip, or the picked clips, on the clipboard, and Paste puts them at the playhead, on the track whose name you tapped (clips copied from several tracks keep their tracks), in the same song or another one, which gets a copy of their recordings; on the Mac, Command-C, Command-X, Command-V and Command-D copy, cut, paste and duplicate. Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
+  volume (drag the fader in the track's header, double tap for 0 dB) and left/right (the short slider under its buttons, double tap for the center), each showing its value beside your finger while you drag, and move (hold a clip, then drag), trim (drag an edge), fade in and out (drag a dot in its top corners), cut an open clip by drawing a line down through it (on the nearest grid line while Snap is on). Snap snaps moves, trims, drawn cuts, the loop range, the playhead and comp picks to bars, beats, eighths, sixteenths or eighth-note triplets, picked beside the Snap button and kept on this device, split or duplicate a clip, or open its settings (the buttons above the timeline). Select there picks several clips, on any track, to duplicate, move or delete together. Copy puts a clip, or the picked clips, on the clipboard, and Paste puts them at the playhead, on the track whose name you tapped (clips copied from several tracks keep their tracks), in the same song or another one, which gets a copy of their recordings; on the Mac, Command-C, Command-X, Command-V and Command-D copy, cut, paste and duplicate. Zoom the timeline with the − and + buttons, or pinch it with two fingers. While the
   song plays, each track's volume fader, in its header, fills with how loud the track is, and a meter under the clock shows
   the whole mix and says when it went over full volume.
 - **Mixer**: Mixer at the top of the Tracks tab (on a phone, the sliders button) shows every track as a
@@ -229,6 +229,15 @@ synth.
   to, and set how loud it is. The count-in plays even with the metronome off. A typed tempo is set
   when you leave the field, and a tapped one once you stop tapping. Changing the tempo keeps Keys notes,
   tab and Drums beats on their bars and beats (one Undo puts them back); recordings stay where they are.
+  In 6/8, 9/8 and 12/8 the tempo is typed, tapped and shown in dotted quarters ("46 BPM (dotted quarter)"),
+  up to 160 a minute, and the click can play every eighth or only the dotted quarters (Click on, under the
+  time signature); the bars and groups are accented the same either way.
+- **Bar 1**: when a song's first downbeat isn't at its very start (a pickup, a take sung before the click,
+  a reference with an intro), Bar 1 starts at in Song details moves bar 1 there: Set to playhead, or Song
+  start to put it back. The bar lines and numbers, Snap, the metronome and count-in, Drums, tab, the Keys
+  grid, Tighten, inserting and deleting bars, and the tempo file sent with stems all count from it, and the
+  time before it is bar 0. Recordings stay where they are; Keys notes and tab move with their bars. Work out
+  tempo also finds the take's first strong beat and offers Start bar 1 there.
 - **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record loop
   after loop: each loop is kept as its own take, the last full one goes on the track, and the clip
   can switch to any other loop. With a clip open on the Tracks tab, Loop above the timeline makes a
@@ -253,7 +262,9 @@ synth.
 - **Stems**: each track as its own 32-bit float WAV, all starting at the song's start, as they sound in
   the mix, as recorded, or both (two files a track), sent together in one share sheet for finishing in
   another app. With them goes a MIDI file of the song's tempo, time signature and sections (as markers),
-  so Logic's bars line up with the song's when it's imported first with its tempo.
+  so Logic's bars line up with the song's when it's imported first with its tempo. When bar 1 starts after the
+  song's start, the file starts with a short bar as long as the time before it, and Share says which bar of
+  Logic's is the song's bar 1.
 - **Tracks back from Logic**: the Tracks tab's Add tracks from files puts each picked audio file on a
   new track of its own from the song's start, the way Logic exports a project's tracks. Files named like
   the song's own stems start unpicked, since Logic exports those back too. A file shared to Tinpan can

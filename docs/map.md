@@ -12,7 +12,8 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - a new song's random name (songNames.ts)
 - a recording left by a crash and where it goes back to (recovery.ts)
 - changes to a song (song.ts), a tempo change moving Keys notes and tab with the beats among them (withTempo)
-- the timeline (timeline.ts: clips, fades, a clip's volume, the metronome, tap tempo)
+- the timeline (timeline.ts: clips, fades, a clip's volume, the metronome, tap tempo, the tempo as it's counted in 6/8)
+- the beat and bar grid every part of the app puts things on, from where bar 1 starts, and what Snap snaps to (grid.ts)
 - several clips picked to duplicate, move or delete together (clipGroup.ts) and copied to paste elsewhere (clipboard.ts)
 - the bars of count-in a song plays, its own or Settings' (countIn.ts)
 - the time signature, its beat note and grouping and which click each beat gets (timeSignature.ts)
@@ -208,9 +209,10 @@ Pure TypeScript, tested.
   - the Lyrics, Takes (with TakeGroups, a track's header on it) and Layers panes (TrackTakes, a track's takes to choose from in its panel)
   - DeskTransport (a roomy window's toolbar and status bar)
   - DeskDivider (the draggable edge of the lyrics sidebar and the inspector in a roomy window)
-  - SongDetails (the Song details sheet from More, and the Lyrics tab's row of key, capo, tempo and time) with SongFields and useTempoEntry (the tempo field and Tap tempo, set once typing or tapping is done)
+  - SongDetails (the Song details sheet from More, and the Lyrics tab's row of key, capo, tempo and time) with SongFields and useTempoEntry (the tempo field and Tap tempo, set once typing or tapping is done, counted in dotted quarters in 6/8, 9/8 and 12/8), BarOneRow (Bar 1 starts at) and DottedClickRow (clicking only the dotted quarters of a compound meter)
   - SectionTokens (a section heading such as [Verse] drawn as a pill without its brackets while writing, in the Edit tab and Focus writing)
   - Sections
+  - SnapButton (Snap above the timeline, and the note value it snaps to)
   - RhymePanel
   - FocusWriting (full-screen lyrics) with SlashBar, its slash command list and their results
   - ScrapsPanel

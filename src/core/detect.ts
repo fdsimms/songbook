@@ -24,6 +24,12 @@ export type Sure = 'sure' | 'maybe';
 export interface TempoGuess {
   bpm: number;
   sure: Sure;
+  /**
+   * Seconds into what was listened to where the first strong beat falls, the beats being where the onsets
+   * line up at `bpm` (`firstStrongBeat`), to start bar 1 there. A guess like the tempo: absent when the
+   * beats can't be told apart from the rest.
+   */
+  firstBeat?: number;
 }
 
 export interface KeyGuess {
@@ -119,7 +125,78 @@ export function detectTempo(samples: ArrayLike<number>, rate: number): TempoGues
   const strength = best.score / zero;
   // Fewer than eight beats is too few to call steady.
   if ((samples.length / rate) * (best.bpm / 60) < 8 || strength < 0.05 || ratio < 2) return { reason: NO_TEMPO };
-  return { bpm: clampBpm(Math.round(best.bpm)), sure: strength > 0.2 && ratio > 3.5 ? 'sure' : 'maybe' };
+  const bpm = clampBpm(Math.round(best.bpm));
+  const firstBeat = firstStrongBeat(env, framesPerSecond, best.bpm);
+  return { bpm, sure: strength > 0.2 && ratio > 3.5 ? 'sure' : 'maybe', ...(firstBeat !== null ? { firstBeat } : {}) };
+}
+
+/** Seconds from the start of the samples to where an onset found at frame `f` of `onsetStrength` happened: the frame's last hop, where the new sound came in. */
+function onsetSeconds(f: number, framesPerSecond: number): number {
+  return (f + (FRAME - HOP / 2) / HOP) / framesPerSecond;
+}
+
+/**
+ * Where the first strong beat is, in seconds into the samples, given the onset strength `env` (`onsetStrength`)
+ * at `framesPerSecond` and the tempo heard. The beats are the points one beat apart that land on the most onset
+ * (every phase within a beat tried, each point allowed a frame or two either side, as a played note never
+ * lands exactly); the first strong one is the first of those points whose onset is at least half as strong as
+ * the beats usually are, so a quiet breath or a count-off tap before the playing isn't taken for it. Null when
+ * the beats don't stand out from what's between them.
+ */
+export function firstStrongBeat(env: readonly number[], framesPerSecond: number, bpm: number): number | null {
+  const period = (60 / bpm) * framesPerSecond;
+  const n = env.length;
+  if (!(period >= 2) || n < period * 4) return null;
+  // The strongest onset within a frame or two of `f`, and where it is.
+  const near = (f: number): { at: number; value: number } => {
+    let at = Math.round(f);
+    let value = -Infinity;
+    for (let i = Math.max(0, Math.round(f) - 2); i <= Math.min(n - 1, Math.round(f) + 2); i++) {
+      if (env[i] > value) {
+        value = env[i];
+        at = i;
+      }
+    }
+    return { at, value: Math.max(0, value) };
+  };
+  let best = { phase: 0, score: -Infinity };
+  let total = 0;
+  let tries = 0;
+  for (let phase = 0; phase < period; phase += 0.5) {
+    let score = 0;
+    let count = 0;
+    for (let f = phase; f < n; f += period, count++) score += near(f).value;
+    score /= Math.max(1, count);
+    total += score;
+    tries++;
+    if (score > best.score) best = { phase, score };
+  }
+  // Points between the beats picked up as much: the playing has no beat to line up with.
+  if (!(best.score > 0) || best.score < 1.5 * (total / tries)) return null;
+  const points: { at: number; value: number }[] = [];
+  for (let f = best.phase; f < n; f += period) points.push(near(f));
+  const values = points.map((p) => p.value).sort((a, b) => a - b);
+  const usual = values[Math.floor(values.length / 2)];
+  const first = points.find((p) => p.value >= usual * 0.5 && p.value > 0);
+  return first ? Math.round(onsetSeconds(first.at, framesPerSecond) * 1000) / 1000 : null;
+}
+
+/**
+ * Where in the song a moment `at` seconds into `take` plays: on the first clip of it that plays that moment,
+ * for starting bar 1 there (Work out tempo's first strong beat). Null when no clip plays it, so there's nowhere
+ * in the song to put bar 1.
+ */
+export function songTimeOfTake(song: Pick<Song, 'tracks'>, takeId: string, at: number): number | null {
+  let out: number | null = null;
+  for (const t of song.tracks) {
+    if (t.reference) continue;
+    for (const c of t.clips) {
+      if (c.takeId !== takeId || at < c.offset - 1e-6 || at >= c.offset + c.length) continue;
+      const songTime = c.start + (at - c.offset);
+      if (out === null || songTime < out) out = songTime;
+    }
+  }
+  return out;
 }
 
 /**

@@ -528,11 +528,43 @@ describe('changing the tempo', () => {
     expect(gtr(back).tab).toEqual(gtr(before).tab);
   });
 
+  it('moves Keys notes and tab with bar 1, and keeps recordings where they are', () => {
+    const before = songAt(120);
+    const at = editSong(before, { barOne: 0.75 }, LATER);
+    expect(at.barOne).toBe(0.75);
+    expect(keys(at).find((n) => n.id === 'a')!.start).toBeCloseTo(0.75 + 2.5);
+    expect(keys(at).find((n) => n.id === 'a')!.length).toBeCloseTo(0.5);
+    expect(gtr(at).tab!.notes[0].start).toBeCloseTo(0.75 + 1.5);
+    expect(gtr(at).clips).toEqual(gtr(before).clips);
+    // Back to the start, they're where they were; 0 isn't stored.
+    const back = editSong(at, { barOne: 0 }, LATER);
+    expect(back.barOne).toBeUndefined();
+    expect(keys(back)).toEqual(keys(before));
+  });
+
+  it('moves notes with bar 1 and the tempo at once, and keeps bar 1 through a save', () => {
+    const at = editSong(editSong(songAt(120), { barOne: 1 }, LATER), { bpm: 60 }, LATER);
+    // Beat 5 from bar 1 at 60 BPM is 5 s after it.
+    expect(keys(at).find((n) => n.id === 'a')!.start).toBeCloseTo(6);
+    expect(parseSong(serializeSong(at))?.barOne).toBe(1);
+    expect(editSong(songAt(120), { barOne: -2 }, LATER).barOne).toBeUndefined();
+  });
+
+  it('keeps the dotted-quarter click only while it is on', () => {
+    const on = editSong(songAt(120), { dottedClick: true }, LATER);
+    expect(on.dottedClick).toBe(true);
+    expect(parseSong(serializeSong(on))?.dottedClick).toBe(true);
+    expect('dottedClick' in editSong(on, { dottedClick: undefined }, LATER)).toBe(false);
+  });
+
   it('saves a typed tempo only once it is a tempo, and a blank field as none', () => {
-    expect(tempoToSave(' 92 ')).toEqual({ bpm: 92 });
-    expect(tempoToSave('')).toEqual({ bpm: null });
+    const four = { beatsPerBar: 4 };
+    expect(tempoToSave(' 92 ', four)).toEqual({ bpm: 92 });
+    expect(tempoToSave('', four)).toEqual({ bpm: null });
     // "9" on the way to "92" isn't a tempo, so nothing is saved (and no note moves).
-    expect(tempoToSave('9')).toBeNull();
-    expect(tempoToSave('abc')).toBeNull();
+    expect(tempoToSave('9', four)).toBeNull();
+    expect(tempoToSave('abc', four)).toBeNull();
+    // In 6/8 it's typed in dotted quarters and saved in eighths.
+    expect(tempoToSave('60', { beatsPerBar: 6, beatUnit: 8 })).toEqual({ bpm: 180 });
   });
 });

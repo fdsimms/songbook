@@ -263,6 +263,9 @@ describe('parseSettings', () => {
     expect(parseSettings(JSON.stringify({})).snapToGrid).toBe(true);
     expect(parseSettings(JSON.stringify({ snapToGrid: false })).snapToGrid).toBe(false);
     expect(parseSettings(JSON.stringify({ snapToGrid: 'no' })).snapToGrid).toBe(true);
+    expect(parseSettings(JSON.stringify({})).snapValue).toBe('beat');
+    expect(parseSettings(JSON.stringify({ snapValue: 'triplet' })).snapValue).toBe('triplet');
+    expect(parseSettings(JSON.stringify({ snapValue: 'quarter' })).snapValue).toBe('beat');
   });
 
   it('reads the height of the track rows, and falls back to normal', () => {

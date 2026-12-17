@@ -3,6 +3,7 @@ import { PanResponder, Pressable, Text, View } from 'react-native';
 import { dropTarget } from '../../core/arrange';
 import { dragSectionEdge } from '../../core/loop';
 import { formatTenths } from '../../core/timeline';
+import type { SnapGrid } from '../../core/grid';
 import type { Section, Song } from '../../core/types';
 import type { SFSymbol } from 'expo-symbols';
 import { Icon, tap } from '../kit';
@@ -29,7 +30,7 @@ export function SectionBlock({
   pps,
   selected,
   looping,
-  snapBpm,
+  snap,
   locked,
   bpm,
   targets,
@@ -42,8 +43,8 @@ export function SectionBlock({
   pps: number;
   selected: boolean;
   looping: boolean;
-  /** The song's tempo while snapping is on, so an edge lands on a beat; null otherwise. */
-  snapBpm: number | null;
+  /** What an edge dragged lands on while Snap is on (`snapGridFor`); null otherwise. */
+  snap: SnapGrid | null;
   locked: boolean;
   bpm: number | null;
   /** Where this section can be moved to (`moveTargets`); empty when it isn't the selected one. */
@@ -60,11 +61,11 @@ export function SectionBlock({
   const lastEdge = useRef<string | null>(null);
   const [lift, setLift] = useState<number | null>(null);
   const timeline = useTimelineScroll();
-  const latest = useRef({ section, pps, snapBpm, bpm, targets, onEdit, onMove, onSelect, onDragging });
-  latest.current = { section, pps, snapBpm, bpm, targets, onEdit, onMove, onSelect, onDragging };
+  const latest = useRef({ section, pps, snap, bpm, targets, onEdit, onMove, onSelect, onDragging });
+  latest.current = { section, pps, snap, bpm, targets, onEdit, onMove, onSelect, onDragging };
   const dragged = (edge: Edge, dx: number): Section => {
     const l = latest.current;
-    return dragSectionEdge(l.section, edge, dx / l.pps, l.bpm, l.snapBpm);
+    return dragSectionEdge(l.section, edge, dx / l.pps, l.bpm, l.snap);
   };
   const responder = (edge: Edge) =>
     PanResponder.create({

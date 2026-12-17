@@ -395,6 +395,9 @@ export function demoCover(now: Date): Song {
     status: 'demo',
     key: 'G',
     bpm: 148,
+    // The record's first downbeat comes after its pickup, so bar 1 starts there (src/core/grid.ts) and the bars
+    // and click line up with the reference.
+    barOne: 0.6,
     capo: 2,
     lyrics: ['[Chorus]', '[G]Rock me mama like a [D]wagon wheel', '[Em]Rock me mama any [C]way you feel'].join('\n'),
     notes: 'Played in G with a capo on 2, so it sounds in A like the record.',
@@ -417,7 +420,12 @@ export function demoInstrumental(now: Date): Song {
     streamReference: { id: '2', title: 'Tennessee Waltz', artist: 'Patti Page', mineAt: 11.4, theirsAt: 8.2 },
     status: 'writing',
     key: 'D',
-    bpm: 84,
+    // In 6/8, so the tempo shows in dotted quarters (46 a minute, stored as 138 eighths) and the click can play
+    // only the dotted quarters (`Song.dottedClick`, src/core/grid.ts `clickGridOf`).
+    bpm: 138,
+    beatsPerBar: 6,
+    beatUnit: 8,
+    dottedClick: true,
     // A bar with no chord at the verse's end, as a stop (src/core/chords.ts `isNoChord`).
     lyrics: ['[Intro]', '[D] [A] [Bm] [G]', '[Verse]', '[D] [A] [G] [A] [N.C.]'].join('\n'),
   };

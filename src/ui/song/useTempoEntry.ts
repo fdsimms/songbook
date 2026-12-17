@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { editSong, tempoToSave } from '../../core/song';
-import { TAP_RESET, tapTempo, typedBpm } from '../../core/timeline';
+import { TAP_RESET, tapTempo, tempoText, typedTempo } from '../../core/timeline';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 
@@ -9,21 +9,22 @@ import type { Change } from '../../state/useSong';
  * (`withTempo`, src/core/song.ts), so neither saves as it goes: the field saves what's typed when it's left
  * (`tempoToSave`), and Tap tempo saves once the taps stop (`TAP_RESET` after the last, when the next tap would
  * start counting again). Either saves at once when the sheet closes. One saved tempo is one change, so one
- * Undo puts the tempo and the notes back.
+ * Undo puts the tempo and the notes back. Both count the beat the song is felt in: dotted quarters in 6/8, 9/8
+ * and 12/8 (`typedTempo`, src/core/timeline.ts), which is turned into the eighths stored only as it's saved.
  */
 export function useTempoEntry(song: Song, change: Change) {
-  const [text, setText] = useState(song.bpm ? String(song.bpm) : '');
+  const [text, setText] = useState(tempoText(song));
   // What's shown and not saved yet, for saving when the sheet closes.
   const pending = useRef<string | null>(null);
   // A tempo changed elsewhere (merged in from the Mac, Work out tempo) shows in the field in place of what was
   // typed, unless what's typed already says it.
   useEffect(() => {
     setText((t) => {
-      if (typedBpm(t) === song.bpm) return t;
+      if (typedTempo(t, song) === song.bpm) return t;
       pending.current = null;
-      return song.bpm ? String(song.bpm) : '';
+      return tempoText(song);
     });
-  }, [song.bpm]);
+  }, [song.bpm, song.beatsPerBar, song.beatUnit]);
   const tapsDone = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef({ change });
   latest.current = { change };
@@ -34,7 +35,7 @@ export function useTempoEntry(song: Song, change: Change) {
     tapsDone.current = null;
     const shown = pending.current;
     pending.current = null;
-    const saving = shown === null ? null : tempoToSave(shown);
+    const saving = shown === null ? null : tempoToSave(shown, song);
     if (saving) latest.current.change((s) => (s.bpm === saving.bpm ? s : editSong(s, { bpm: saving.bpm }, new Date())));
     return saving ? saving.bpm : song.bpm;
   };
@@ -63,7 +64,7 @@ export function useTempoEntry(song: Song, change: Change) {
   return {
     text,
     /** What's typed isn't a tempo: the field says the range instead of saving it. */
-    refused: text.trim() !== '' && typedBpm(text) === null,
+    refused: text.trim() !== '' && typedTempo(text, song) === null,
     type,
     save,
     tap,

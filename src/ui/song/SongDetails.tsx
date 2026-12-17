@@ -6,8 +6,8 @@ import { isStandardTuning, tuningLabel } from '../../core/tuning';
 import { isCover } from '../../core/cover';
 import { COLUMN } from '../../core/layout';
 import { editSong, isUntouched, UNTITLED } from '../../core/song';
-import { signatureLabel } from '../../core/timeSignature';
-import { TEMPO_RANGE, typedBpm } from '../../core/timeline';
+import { feltName, signatureLabel } from '../../core/timeSignature';
+import { tempoLabel, tempoRangeText, typedTempo } from '../../core/timeline';
 import { STATUSES, type Song } from '../../core/types';
 import type { Transport } from '../../state/useTransport';
 import { OriginalRecordingRow } from './OriginalRecording';
@@ -15,6 +15,8 @@ import { Button, Field, Icon, Label, Segmented } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { TimeSignature } from './TimeSignature';
 import { CountInRow } from './CountInRow';
+import { BarOneRow } from './BarOneRow';
+import { DottedClickRow } from './DottedClickRow';
 import { countInBadge } from '../../core/countIn';
 import { ArtistField, CapoRow, CoverKeyHint, InstrumentalRow, OriginalKeyField, SongKeyField, TuningRow, WhoseSongField } from './SongFields';
 import { DetectKey, DetectTakes, DetectTempo, useDetect } from './DetectPanel';
@@ -142,7 +144,7 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
       </View>
       <View style={{ gap: space.sm }}>
         <Field
-          label="Tempo (BPM)"
+          label={feltName(song) ? `Tempo (${feltName(song)}s a minute)` : 'Tempo (BPM)'}
           optional
           value={tempo.text}
           onChangeText={tempo.type}
@@ -153,7 +155,7 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
           keyboardType="number-pad"
         />
         {tempo.refused ? (
-          <Text style={{ color: c.danger, fontSize: size.small }}>{TEMPO_RANGE}</Text>
+          <Text style={{ color: c.danger, fontSize: size.small }}>{tempoRangeText(song)}</Text>
         ) : !song.bpm ? (
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text>
         ) : null}
@@ -164,7 +166,7 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
             title={transport.clicking ? 'Stop click' : 'Play click'}
             icon={transport.clicking ? 'stop.fill' : 'metronome'}
             // Stop stays available while clicking, even with the tempo cleared to type a new one.
-            disabled={!transport.clicking && ((!song.bpm && typedBpm(tempo.text) === null) || transport.mode === 'recording')}
+            disabled={!transport.clicking && ((!song.bpm && typedTempo(tempo.text, song) === null) || transport.mode === 'recording')}
             // A tempo typed or tapped and not saved yet is saved first, and clicked at.
             onPress={() => {
               if (transport.clicking) return void transport.stop();
@@ -176,7 +178,9 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
       </View>
       <CapoRow song={song} edit={edit} />
       <TuningRow song={song} edit={edit} />
+      <BarOneRow song={song} change={change} playhead={transport.position} disabled={transport.mode === 'recording'} />
       <TimeSignature song={song} change={change} />
+      <DottedClickRow song={song} change={change} />
       <CountInRow song={song} change={change} />
     </View>
   );
@@ -203,7 +207,7 @@ export function SongSummary({ song }: { song: Song }) {
   if (key) badges.push({ label: `Key of ${key}`, at: 'key' });
   if (capoOf(song.capo) > 0) badges.push({ label: `Capo ${capoOf(song.capo)}`, at: 'capo' });
   if (!isStandardTuning(song.tuning)) badges.push({ label: tuningLabel(song.tuning), at: 'tuning' });
-  if (song.bpm) badges.push({ label: `${song.bpm} BPM`, at: 'tempo' });
+  if (song.bpm) badges.push({ label: tempoLabel(song), at: 'tempo' });
   badges.push({ label: `${signatureLabel(song)} time`, at: 'signature' });
   const countIn = countInBadge(song);
   if (countIn) badges.push({ label: countIn, at: 'countIn' });

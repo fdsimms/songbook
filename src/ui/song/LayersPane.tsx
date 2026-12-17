@@ -50,6 +50,8 @@ import type { PluginPlayback } from './Plugins';
 import type { KeysPlayback } from '../../state/useRecordKeys';
 import { Disclosure, EmptyInspector, PanelDock } from './PanelDock';
 import { MoreMenu } from '../MoreMenu';
+import { SnapButton } from './SnapButton';
+import { snapGridFor, type SnapGrid } from '../../core/grid';
 import { NotesLaneHeader, NotesLaneRow, showsNotes } from './NotesLane';
 import { TabLaneHeader, TabLaneRow, showsTab } from './TabLane';
 import { DuckLane } from './Duck';
@@ -291,12 +293,14 @@ export function LayersPane({
   // Dragging the loop strip changes the range as the finger moves; playback carries on round it once the finger is let go.
   const rangeDone = () => carryOnWithLoop(transport, rangeLoop(loopRangeNow.current));
   const rangeMinLength = song.bpm ? 60 / song.bpm : 0.5;
-  const rangeSnap = (t: number) => playheadAt(t, song.bpm, settings.snapToGrid);
+  // What Snap puts things on now (src/core/grid.ts): the picked value on the song's grid, or none while it's off.
+  const snapGrid = snapGridFor(song, settings);
+  const rangeSnap = (t: number) => playheadAt(t, snapGrid);
   // Two fingers held still on the timeline and then spread make the range, on the bar lines (src/core/loopFingers.ts).
   const loopFingers = useLoopFingers({
     enabled: !loopLocked,
     timeAt: (pageX) => (scrollX.current + pageX - timelineLeft.current) / pps,
-    snap: (t) => snapToBar(t, song.bpm, song.beatsPerBar, rangeSnap),
+    snap: (t) => snapToBar(t, song, rangeSnap),
     minLength: rangeMinLength,
     onRange: setLoopRange,
     onDone: rangeDone,
@@ -519,7 +523,7 @@ export function LayersPane({
   const jumps = songIsPlaying(transport) && !transport.looping;
   const seek = (t: number, done = true) => {
     if (!Number.isFinite(t)) return;
-    const at = playheadAt(t, song.bpm, settings.snapToGrid);
+    const at = playheadAt(t, snapGrid);
     if (!running) return transport.setPosition(at);
     if (!jumps) return;
     if (!done) {
@@ -546,7 +550,7 @@ export function LayersPane({
     }
   }, [jumps]);
   // A beat or a bar along the grid; while the song plays, it goes on from there.
-  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => seek(stepPlayhead(transport.position, song.bpm, song.beatsPerBar, direction, unit));
+  const stepBy = (direction: 1 | -1, unit: 'beat' | 'bar') => seek(stepPlayhead(transport.position, song, direction, unit));
 
   useKeyCommands(
     [
@@ -867,16 +871,7 @@ export function LayersPane({
             )}
             {chrome.oneRowToolbar ? null : <Button title="Add keys" icon="pianokeys" small disabled={running} onPress={addKeys} />}
             {chrome.oneRowToolbar || !fromFiles.offered ? null : <Button title="Add from files" icon="square.and.arrow.down" small busy={fromFiles.busy} disabled={running} onPress={fromFiles.pick} />}
-            {song.bpm && !mixing ? (
-              <Button
-                title={words ? 'Snap' : undefined}
-                icon="square.grid.3x3"
-                small
-                kind={settings.snapToGrid ? 'primary' : 'secondary'}
-                accessibilityLabel={settings.snapToGrid ? 'Snap to the beat is on. Turn it off.' : 'Snap to the beat is off. Turn it on.'}
-                onPress={() => void updateSettings({ snapToGrid: !settings.snapToGrid })}
-              />
-            ) : null}
+            {song.bpm && !mixing ? <SnapButton settings={settings} words={words} onChange={(changes) => void updateSettings(changes)} /> : null}
             {chrome.oneRowToolbar || mixing ? null : (
               <Button
                 title="Bars"
@@ -1063,14 +1058,14 @@ export function LayersPane({
             style={{ flexGrow: 0 }}
           >
             <View style={{ width }}>
-              <Ruler width={width} pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} range={loopRange} rangeLocked={loopLocked} onRange={setLoopRange} onRangeToggle={() => loopRange && setLoop({ ...loopRange, on: !loopRange.on })} onRangeDone={rangeDone} snap={rangeSnap} rangeMinLength={rangeMinLength} onSeek={(t) => seek(t, false)} onSeekDone={seekDone} />
+              <Ruler width={width} pps={pps} grid={song} range={loopRange} rangeLocked={loopLocked} onRange={setLoopRange} onRangeToggle={() => loopRange && setLoop({ ...loopRange, on: !loopRange.on })} onRangeDone={rangeDone} snap={rangeSnap} rangeMinLength={rangeMinLength} onSeek={(t) => seek(t, false)} onSeekDone={seekDone} />
               <SectionLane
                 song={song}
                 pps={pps}
                 width={width}
                 selectedId={selectedSection?.id ?? null}
                 loopId={loopedSection?.id ?? null}
-                snapBpm={settings.snapToGrid ? song.bpm : null}
+                snap={snapGrid}
                 locked={running}
                 onSelect={(id) => setSelection(id ? { kind: 'section', id } : null)}
                 onEdit={(id, changes) => change((s) => editSection(s, id, changes, new Date()))}
@@ -1118,7 +1113,7 @@ export function LayersPane({
                           onSettings={track.drums || track.notes || recording ? undefined : () => setClipPanel(true)}
                           // Not moved or trimmed while playing: the engine only hears the change at the next Play.
                           locked={running}
-                          snapBpm={settings.snapToGrid ? song.bpm : null}
+                          snap={snapGrid}
                           onDrag={picking ? (by) => setGroupDrag(by === null ? null : groupShift(pickedClips(song, picking), by)) : undefined}
                           onMove={(by) => {
                             setGroupDrag(null);
@@ -1174,7 +1169,7 @@ export function LayersPane({
                 {track && showsTab(track) ? <TabLaneRow song={song} track={track} color={colorOf(track, index)} pps={pps} width={width} storage={storage} change={change} /> : null}
                 </React.Fragment>
               ))}
-              <BeatGrid pps={pps} bpm={song.bpm} beatsPerBar={song.beatsPerBar} width={width} />
+              <BeatGrid pps={pps} grid={song} width={width} />
               <View
                 pointerEvents="none"
                 style={{ position: 'absolute', top: 0, bottom: 0, left: (scrubbing ?? transport.position) * pps - 1, width: 2, backgroundColor: c.playhead }}
@@ -1496,9 +1491,10 @@ function NewTrackHint({ armed }: { armed: boolean }) {
 }
 
 /** The beat grid behind the tracks: a faint line on each beat, a stronger one on each bar. One layer over every row, so a long song doesn't need a line in each. */
-function BeatGrid({ pps, bpm, beatsPerBar, width }: { pps: number; bpm: number | null; beatsPerBar: number; width: number }) {
+function BeatGrid({ pps, grid, width }: { pps: number; grid: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>; width: number }) {
   const c = useColors();
-  const lines = useMemo(() => gridLines(pps, bpm, beatsPerBar, width), [pps, bpm, beatsPerBar, width]);
+  const { bpm, beatsPerBar, barOne } = grid;
+  const lines = useMemo(() => gridLines(pps, { bpm, beatsPerBar, barOne }, width), [pps, bpm, beatsPerBar, barOne, width]);
   if (!lines.length) return null;
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: RULER_H + SECTION_H, bottom: 0, left: 0, right: 0 }}>
@@ -1512,8 +1508,7 @@ function BeatGrid({ pps, bpm, beatsPerBar, width }: { pps: number; bpm: number |
 function Ruler({
   width,
   pps,
-  bpm,
-  beatsPerBar,
+  grid,
   range,
   rangeLocked,
   onRange,
@@ -1526,8 +1521,8 @@ function Ruler({
 }: {
   width: number;
   pps: number;
-  bpm: number | null;
-  beatsPerBar: number;
+  /** The song's tempo, time signature and where bar 1 starts, for the bar numbers. */
+  grid: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>;
   /** The loop range, drawn on the strip along the top and tinted across the bars it covers. */
   range: LoopRange | null;
   /** Something is recording or playing a take, which the loop can't change under. */
@@ -1547,7 +1542,7 @@ function Ruler({
   const c = useColors();
   const step = rulerStep(pps);
   // With a tempo the ruler counts bars, the way the song is written; without one, seconds.
-  const bars = gridLines(pps, bpm, beatsPerBar, width, 14).filter((l) => l.bar);
+  const bars = gridLines(pps, grid, width, 14).filter((l) => l.bar);
   const marks: { at: number; label: string }[] = bars.length
     ? bars.map((l) => ({ at: l.at, label: String(l.number) }))
     : (() => {
@@ -1676,7 +1671,7 @@ function ClipBlock({
   onTrim,
   onCut,
   locked,
-  snapBpm,
+  snap,
 }: {
   rowH: number;
   song: Song;
@@ -1703,8 +1698,8 @@ function ClipBlock({
   /** The clip cut in two at this time, by a line drawn down through it. */
   onCut: (at: number) => void;
   locked: boolean;
-  /** The song's tempo while snapping is on, so a drag lands on a beat; null otherwise. */
-  snapBpm: number | null;
+  /** What a drag lands on while Snap is on (`snapGridFor`); null otherwise. */
+  snap: SnapGrid | null;
 }) {
   const c = useColors();
   const take = song.takes.find((t) => t.id === clip.takeId);
@@ -1722,7 +1717,7 @@ function ClipBlock({
   // A fade dot being dragged, and the fade it's at: the clip is drawn with it until it's let go.
   const [fade, setFade_] = useState<{ side: 'in' | 'out'; seconds: number } | null>(null);
   // A drag of `dx` pixels, in seconds, moved on to the nearest beat when snapping.
-  const seconds = (edgeAt: number, dx: number) => snapBy(edgeAt, dx / pps, snapBpm);
+  const seconds = (edgeAt: number, dx: number) => snapBy(edgeAt, dx / pps, snap);
   const trimmed = (side: 'start' | 'end', dx: number): Clip =>
     side === 'start' ? trimStart(clip, seconds(clip.start, dx)) : take ? trimEnd(clip, take, seconds(clip.start + clip.length, dx)) : clip;
   const shown = edge ? trimmed(edge.side, edge.dx) : fade ? setFade(clip, fade.side, fade.seconds) : clip;
@@ -1732,8 +1727,8 @@ function ClipBlock({
   const lastStep = useRef(0);
   const clipStart = useRef(clip.start);
   clipStart.current = clip.start;
-  const latest = useRef({ selected: selected && !locked, pps, onDrag, onMove, onTrim, trimmed, seconds, clip, snapping: !!snapBpm });
-  latest.current = { selected: selected && !locked, pps, onDrag, onMove, onTrim, trimmed, seconds, clip, snapping: !!snapBpm };
+  const latest = useRef({ selected: selected && !locked, pps, onDrag, onMove, onTrim, trimmed, seconds, clip, snapping: !!snap });
+  latest.current = { selected: selected && !locked, pps, onDrag, onMove, onTrim, trimmed, seconds, clip, snapping: !!snap };
   // Set while an edge handle has the touch, so the clip's own drag doesn't take it over.
   const onEdge = useRef(false);
   // Only a selected clip drags, so a swipe over the timeline still scrolls it.
@@ -1832,14 +1827,13 @@ function ClipBlock({
       onTouchStart={() => selected && !locked && holdTimeline(true)}
       onTouchEnd={(e) => e.nativeEvent.touches.length === 0 && (holdTimeline(false), holdPage(false))}
       onTouchCancel={() => (holdTimeline(false), holdPage(false))}
-      style={{ position: 'absolute', top: 4, bottom: 4, left: Math.max(0, shown.start * pps + (drag ? snapBy(shown.start, drag / pps, snapBpm) * pps : shift * pps)), width: w }}
+      style={{ position: 'absolute', top: 4, bottom: 4, left: Math.max(0, shown.start * pps + (drag ? snapBy(shown.start, drag / pps, snap) * pps : shift * pps)), width: w }}
     >
       <CutSurface
         clip={clip}
         pps={pps}
-        snapBpm={snapBpm}
-        bpm={song.bpm}
-        beatsPerBar={song.beatsPerBar}
+        snap={snap}
+        grid={song}
         enabled={selected && !locked && !picking}
         onCut={onCut}
         onLetGo={() => (dragEndedAt = Date.now())}
@@ -1907,7 +1901,7 @@ function ClipBlock({
           <ClipVolumeBadge clip={shown} />
           {drag ? (
             <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accent }}>
-              <Text style={{ color: c.onAccent, fontSize: size.tiny, fontWeight: weight.semibold, ...tabular }}>{barBeatLabel(Math.max(0, clip.start + snapBy(clip.start, drag / pps, snapBpm)), song.bpm, song.beatsPerBar)}</Text>
+              <Text style={{ color: c.onAccent, fontSize: size.tiny, fontWeight: weight.semibold, ...tabular }}>{barBeatLabel(Math.max(0, clip.start + snapBy(clip.start, drag / pps, snap)), song)}</Text>
             </View>
           ) : null}
           <View

@@ -3,7 +3,8 @@ import { PanResponder, Text, View, type HostInstance } from 'react-native';
 import Svg, { Line, Polyline } from 'react-native-svg';
 import { drawnCut, type StrokePoint } from '../../core/drawCut';
 import { barBeatLabel } from '../../core/timeline';
-import type { Clip } from '../../core/types';
+import type { SnapGrid } from '../../core/grid';
+import type { Clip, Song } from '../../core/types';
 import { tap } from '../kit';
 import { radius, size, space, tabular, useColors, weight } from '../theme';
 import { useScrollHold } from './ScrollHold';
@@ -18,9 +19,8 @@ import { useScrollHold } from './ScrollHold';
 export function CutSurface({
   clip,
   pps,
-  snapBpm,
-  bpm,
-  beatsPerBar,
+  snap,
+  grid,
   enabled,
   onCut,
   onLetGo,
@@ -28,11 +28,10 @@ export function CutSurface({
 }: {
   clip: Clip;
   pps: number;
-  /** The song's tempo while snapping is on, so the cut lands on the grid; null otherwise. */
-  snapBpm: number | null;
-  /** The song's tempo, for the bar and beat in the label. */
-  bpm: number | null;
-  beatsPerBar: number;
+  /** Snap's grid while it's on (`snapGridFor`), so the cut lands on it; null otherwise. */
+  snap: SnapGrid | null;
+  /** The song's tempo, time signature and bar 1, for the bar and beat in the label. */
+  grid: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>;
   /** Only an open clip that isn't locked (playing or recording) can be cut. */
   enabled: boolean;
   onCut: (at: number) => void;
@@ -50,8 +49,8 @@ export function CutSurface({
   const [, redraw] = useState(0);
   // The page scrolls up and down, and iOS hands it a vertical drag before this responder can ask for one.
   const holdPage = useScrollHold('down');
-  const latest = useRef({ enabled, clip, pps, snapBpm, beatsPerBar, onCut, onLetGo });
-  latest.current = { enabled, clip, pps, snapBpm, beatsPerBar, onCut, onLetGo };
+  const latest = useRef({ enabled, clip, pps, snap, onCut, onLetGo });
+  latest.current = { enabled, clip, pps, snap, onCut, onLetGo };
   const onClip = (points: readonly StrokePoint[]): StrokePoint[] => points.map((p) => ({ x: p.x - frame.current.x, y: p.y - frame.current.y }));
   const responder = useMemo(
     () =>
@@ -73,7 +72,7 @@ export function CutSurface({
           stroke.current = null;
           redraw((n) => n + 1);
           l.onLetGo();
-          const cut = all && drawnCut(all, l.clip, frame.current.height, l.pps, l.snapBpm, l.beatsPerBar);
+          const cut = all && drawnCut(all, l.clip, frame.current.height, l.pps, l.snap);
           if (cut?.through && cut.fits) l.onCut(cut.at);
         },
         onPanResponderTerminate: () => {
@@ -84,7 +83,7 @@ export function CutSurface({
     [],
   );
   const points = stroke.current && onClip(stroke.current);
-  const cut = points ? drawnCut(points, clip, frame.current.height, pps, snapBpm, beatsPerBar) : null;
+  const cut = points ? drawnCut(points, clip, frame.current.height, pps, snap) : null;
   return (
     <View
       ref={box}
@@ -99,13 +98,13 @@ export function CutSurface({
       style={{ flex: 1 }}
     >
       {children}
-      {points && cut ? <CutLine points={points} at={cut.at} snapping={!!snapBpm} ready={cut.through && cut.fits} fits={cut.fits} clip={clip} pps={pps} height={frame.current.height} bpm={bpm} beatsPerBar={beatsPerBar} /> : null}
+      {points && cut ? <CutLine points={points} at={cut.at} snapping={!!snap} ready={cut.through && cut.fits} fits={cut.fits} clip={clip} pps={pps} height={frame.current.height} grid={grid} /> : null}
     </View>
   );
 }
 
 /** The finger's trail, the line the clip will be cut at and its bar and beat, drawn over the clip. */
-function CutLine({ points, at, snapping, ready, fits, clip, pps, height, bpm, beatsPerBar }: { points: StrokePoint[]; at: number; snapping: boolean; ready: boolean; fits: boolean; clip: Clip; pps: number; height: number; bpm: number | null; beatsPerBar: number }) {
+function CutLine({ points, at, snapping, ready, fits, clip, pps, height, grid }: { points: StrokePoint[]; at: number; snapping: boolean; ready: boolean; fits: boolean; clip: Clip; pps: number; height: number; grid: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'> }) {
   const c = useColors();
   const x = (at - clip.start) * pps;
   const width = clip.length * pps;
@@ -131,7 +130,7 @@ function CutLine({ points, at, snapping, ready, fits, clip, pps, height, bpm, be
       <View style={{ position: 'absolute', top: 2, left: pillAt - 100, width: 200, alignItems: 'center' }}>
         <View style={{ paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: fits ? c.accent : c.fill }}>
           <Text numberOfLines={1} style={{ color: fits ? c.onAccent : c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold, ...tabular }}>
-            {fits ? barBeatLabel(at, bpm, beatsPerBar) : 'Too close to the edge'}
+            {fits ? barBeatLabel(at, grid) : 'Too close to the edge'}
           </Text>
         </View>
       </View>

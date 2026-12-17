@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultGrouping } from '../../src/core/timeSignature';
+import { clickGridOf, snapGridOf } from '../../src/core/grid';
 import {
   addSection,
   chosenPass,
@@ -84,7 +84,7 @@ describe('sections', () => {
     const sec = newSection(newSong('T', NOW), 3.1, NOW);
     expect(sec.start).toBe(3);
     expect(sec.end).toBe(11);
-    expect(snapToBeat(-2, null)).toBe(0);
+    expect(snapToBeat(-2, { bpm: null, beatsPerBar: 4 })).toBe(0);
   });
 
   it('keeps sections in timeline order', () => {
@@ -105,11 +105,14 @@ describe('sections', () => {
   it('drags an edge onto the nearest beat, or freely with Snap off, within the section limits', () => {
     const sec = section('a', 'Verse', 2, 6);
     // 120 bpm: a beat is half a second.
-    expect(dragSectionEdge(sec, 'end', 0.6, 120, 120).end).toBe(6.5);
+    const beats = snapGridOf({ bpm: 120, beatsPerBar: 4 }, 'beat');
+    expect(dragSectionEdge(sec, 'end', 0.6, 120, beats).end).toBe(6.5);
     expect(dragSectionEdge(sec, 'end', 0.6, 120, null).end).toBeCloseTo(6.6);
-    expect(dragSectionEdge(sec, 'start', -9, 120, 120).start).toBe(0);
+    expect(dragSectionEdge(sec, 'start', -9, 120, beats).start).toBe(0);
     // Dragged past the other edge, it stops one beat short.
-    expect(dragSectionEdge(sec, 'end', -9, 120, 120).end).toBe(2.5);
+    expect(dragSectionEdge(sec, 'end', -9, 120, beats).end).toBe(2.5);
+    // Onto the picked value, counted from bar 1: bars from 0.25 s are at 4.25, 6.25...
+    expect(dragSectionEdge(sec, 'end', 0.6, 120, snapGridOf({ bpm: 120, beatsPerBar: 4, barOne: 0.25 }, 'bar')).end).toBe(6.25);
   });
 
   it('round-trips through the file and drops a section with no length', () => {
@@ -200,7 +203,7 @@ describe('the unrolled loop', () => {
   });
 
   it('clicks the count-in, then the loop beats once per pass', () => {
-    const { startAt, clicks } = loopClicks({ bpm: 120, beatsPerBar: 2, groups: defaultGrouping(2, 4), loop: { start: 4, end: 5 }, countInBars: 1, metronome: true, passes: 2 });
+    const { startAt, clicks } = loopClicks({ grid: clickGridOf({ bpm: 120, beatsPerBar: 2 }), loop: { start: 4, end: 5 }, countInBars: 1, metronome: true, passes: 2 });
     expect(startAt).toBe(3);
     expect(clicks).toEqual([
       { time: 3, accent: true },
@@ -213,8 +216,8 @@ describe('the unrolled loop', () => {
   });
 
   it('clicks only the count-in with the metronome off, and nothing without a tempo', () => {
-    expect(loopClicks({ bpm: 120, beatsPerBar: 2, groups: defaultGrouping(2, 4), loop, countInBars: 1, metronome: false }).clicks).toHaveLength(2);
-    expect(loopClicks({ bpm: null, beatsPerBar: 4, groups: defaultGrouping(4, 4), loop, countInBars: 1, metronome: true })).toEqual({ startAt: 10, clicks: [] });
+    expect(loopClicks({ grid: clickGridOf({ bpm: 120, beatsPerBar: 2 }), loop, countInBars: 1, metronome: false }).clicks).toHaveLength(2);
+    expect(loopClicks({ grid: clickGridOf({ bpm: null, beatsPerBar: 4 }), loop, countInBars: 1, metronome: true })).toEqual({ startAt: 10, clicks: [] });
   });
 });
 

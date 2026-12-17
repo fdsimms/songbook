@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import type { SnapGrid } from '../../core/grid';
 import { Pressable, Text, View } from 'react-native';
 import { moveTargets } from '../../core/arrange';
 import { editSection, moveSection, moveSectionEdge, passesOf, passLengthOf, removeSection, SECTION_NAMES, sectionStep, snapToBeat, switchPass } from '../../core/loop';
@@ -27,7 +28,7 @@ export function SectionLane({
   width,
   selectedId,
   loopId,
-  snapBpm,
+  snap,
   locked,
   onSelect,
   onEdit,
@@ -39,8 +40,8 @@ export function SectionLane({
   width: number;
   selectedId: string | null;
   loopId: string | null;
-  /** The song's tempo while Snap is on, so a dragged edge lands on a beat; null otherwise. */
-  snapBpm: number | null;
+  /** What an edge dragged lands on while Snap is on (`snapGridFor`); null otherwise. */
+  snap: SnapGrid | null;
   /** While the song plays or records, an edge can't be dragged: the engine only hears a change at the next Play. */
   locked: boolean;
   onSelect: (id: string | null) => void;
@@ -64,7 +65,7 @@ export function SectionLane({
           pps={pps}
           selected={s.id === selectedId}
           looping={s.id === loopId}
-          snapBpm={snapBpm}
+          snap={snap}
           locked={locked}
           bpm={song.bpm}
           targets={s.id === selectedId ? targets : NO_TARGETS}
@@ -117,7 +118,7 @@ export function SectionPanel({
     set({ start: next.start, end: next.end });
   };
   const toPlayhead = (which: 'start' | 'end') => {
-    const t = snapToBeat(position, song.bpm);
+    const t = snapToBeat(position, song);
     if (which === 'start' && t < section.end - step / 2) set({ start: t });
     if (which === 'end' && t > section.start + step / 2) set({ end: t });
   };

@@ -213,7 +213,7 @@ export function DeskToolbar({
   const counting = transport.countingIn;
   // A take playing on its own has its own clock, and no bar or beat.
   const position = transport.playingTakeId ? transport.takePosition : transport.position;
-  const bb = transport.playingTakeId ? null : barBeat(position, song.bpm, song.beatsPerBar);
+  const bb = transport.playingTakeId ? null : barBeat(position, song);
   const sub = counting ? 'Count-in' : transport.looping && transport.pass > 0 ? `Loop ${transport.pass}` : bb ? `Bar ${bb.replace('.', ', beat ')}` : 'Time';
   const title = song.title.trim() || UNTITLED;
   const artist = isCover(song) ? song.artist?.trim() : '';

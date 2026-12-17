@@ -1,4 +1,4 @@
-import { barSeconds } from './drums';
+import { barIndexAt, barOneOf, barSeconds, barStart } from './grid';
 import { cutHole, PUNCH_FADE } from './punch';
 import { sortTab } from './tab';
 import { MIN_CLIP, setFade, splitClip } from './timeline';
@@ -379,22 +379,20 @@ function copyStretch(given: Song, from: number, to: number, at: number, newId: (
 
 // ==== What the screens offer ====
 
-/** Where the bar `t` falls in starts, at the song's tempo; `t` itself without one. */
-export function barStartAt(song: Pick<Song, 'bpm' | 'beatsPerBar'>, t: number): number {
-  const bar = barSeconds(song);
-  return bar > 0 ? Math.floor(t / bar + 1e-6) * bar : Math.max(0, t);
+/** Where the bar `t` falls in starts, on the song's bars lined up with bar 1 (src/core/grid.ts), never before the song's start; `t` itself without a tempo. */
+export function barStartAt(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, t: number): number {
+  return barSeconds(song) > 0 ? Math.max(0, barStart(song, barIndexAt(song, t))) : Math.max(0, t);
 }
 
 /** How long `bars` bars are at the song's tempo; null without one. */
-export function barsLength(song: Pick<Song, 'bpm' | 'beatsPerBar'>, bars: number): number | null {
+export function barsLength(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, bars: number): number | null {
   const bar = barSeconds(song);
   return bar > 0 ? bar * bars : null;
 }
 
-/** The number of the bar `t` is in, counted from 1; null without a tempo. */
-export function barNumberAt(song: Pick<Song, 'bpm' | 'beatsPerBar'>, t: number): number | null {
-  const bar = barSeconds(song);
-  return bar > 0 ? Math.floor(Math.max(0, t) / bar + 1e-6) + 1 : null;
+/** The number of the bar `t` is in, counted from 1 (bars before bar 1 are 0, -1...); null without a tempo. */
+export function barNumberAt(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, t: number): number | null {
+  return barSeconds(song) > 0 ? barIndexAt(song, Math.max(0, t)) + 1 : null;
 }
 
 /** What the Bars panel says Insert and Delete will do, for `bars` bars at bar `at`. */
@@ -414,8 +412,16 @@ export function insertBars(song: Song, at: number, bars: number, newId: () => st
 export function deleteBars(song: Song, at: number, bars: number, newId: () => string, now: Date): Song {
   const seconds = barsLength(song, bars);
   if (!seconds) return song;
-  const from = barStartAt(song, at);
-  return closeGap(song, from, from + seconds, newId, now);
+  const first = barStart(song, barIndexAt(song, at));
+  if (first >= 0) return closeGap(song, first, first + seconds, newId, now);
+  // The first bar starts before the song does (a pickup with bar 1 moved later): only the part of it in the
+  // song goes, so what follows moves up by less than whole bars, and bar 1 moves with it to stay on the music.
+  const to = first + seconds;
+  const closed = closeGap(song, 0, to, newId, now);
+  const bar = barSeconds(song);
+  const one = (((barOneOf(song) - to) % bar) + bar) % bar;
+  const { barOne: _old, ...rest } = closed;
+  return one > 1e-6 && bar - one > 1e-6 ? { ...rest, barOne: Math.round(one * 1000) / 1000 } : rest;
 }
 
 /** "Chorus" copied is "Chorus 2", then "Chorus 3", and a copy of "Chorus 2" is "Chorus 3". */

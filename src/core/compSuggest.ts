@@ -35,6 +35,8 @@ export interface CompSettings {
   scale: TuneScale;
   /** Null without a tempo: then timing isn't weighed. */
   bpm: number | null;
+  /** Where bar 1 starts (src/core/grid.ts `barOneOf`), which the beats are counted from. */
+  barOne: number;
 }
 
 export interface SuggestedPhrase {
@@ -132,11 +134,11 @@ export function centsOff(notes: readonly { length: number; centre: number }[], k
   return weight > 0 ? sum / weight : 0;
 }
 
-/** How far a phrase's notes start from the nearest eighth note, on average, in milliseconds. */
-export function msOffBeat(notes: readonly { start: number }[], bpm: number): number {
+/** How far a phrase's notes start from the nearest eighth note of the beat (lined up with bar 1 at `origin`), on average, in milliseconds. */
+export function msOffBeat(notes: readonly { start: number }[], bpm: number, origin: number): number {
   if (notes.length === 0) return 0;
   const step = 60 / bpm / 2;
-  return (notes.reduce((sum, n) => sum + Math.abs(n.start - nearestOnGrid(n.start, step, 0)), 0) / notes.length) * 1000;
+  return (notes.reduce((sum, n) => sum + Math.abs(n.start - nearestOnGrid(n.start, step, 0, origin)), 0) / notes.length) * 1000;
 }
 
 /** Whether a lane hits the top anywhere in a phrase. */
@@ -177,7 +179,7 @@ export function suggestComp(lanes: readonly Lane[], readings: readonly LaneReadi
     if (clean.length > 0) candidates = clean;
     let best: { key: string; score: number } | null = null;
     for (const x of candidates) {
-      const score = centsOff(x.notes, keyNotes) / CENTS_UNIT + (s.bpm && s.bpm > 0 ? msOffBeat(x.notes, s.bpm) / MS_UNIT : 0);
+      const score = centsOff(x.notes, keyNotes) / CENTS_UNIT + (s.bpm && s.bpm > 0 ? msOffBeat(x.notes, s.bpm, s.barOne) / MS_UNIT : 0);
       if (!best || score < best.score) best = { key: x.lane.key, score };
     }
     if (best) out.push({ start: phrase.start, end: phrase.end, laneKey: best.key });

@@ -75,7 +75,7 @@ function fingerings(tuning: Tuning, capo: number, pitches: readonly number[]): C
  * The notes as tab: put on the song's grid (two to a beat), grouped by the slot they land in, and fingered so the hand moves least.
  * A song with no tempo has no grid, so nothing is written.
  */
-export function fingerNotes(song: Pick<Song, 'bpm' | 'beatsPerBar'>, tuning: Tuning, capo: number, notes: readonly PitchedNote[], now: Date): Fingered {
+export function fingerNotes(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, tuning: Tuning, capo: number, notes: readonly PitchedNote[], now: Date): Fingered {
   const result: Fingered = { notes: [], outOfRange: 0, crowded: 0 };
   if (slotSeconds(song) === 0) return result;
   const per = slotsPerBar(song);
