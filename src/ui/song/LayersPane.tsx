@@ -291,6 +291,13 @@ export function LayersPane({
   // The section the range is exactly over, which its row in the section lane shows as looping.
   const loopedSection = loopRange ? song.sections.find((s) => rangeIsOn(loopRange, s.start, s.end)) ?? null : null;
   const loopOff = () => setLoop(loopRange ? { ...loopRange, on: false } : null);
+  // Record over a stretch of the armed track, a section or the loop range, replacing just that part of it (src/core/punch.ts).
+  const punch = (range: { start: number; end: number }) => {
+    if (!armedTrack) return;
+    recordFrom.current = range.start;
+    setSelection(null);
+    void transport.recordPunch(armedTrack.id, range);
+  };
   // Dragging the loop strip changes the range as the finger moves; playback carries on round it once the finger is let go.
   const rangeDone = () => carryOnWithLoop(transport, rangeLoop(loopRangeNow.current));
   const rangeMinLength = song.bpm ? 60 / song.bpm : 0.5;
@@ -765,12 +772,7 @@ export function LayersPane({
               onDone={() => setSelection(null)}
               disabled={running}
               punchTrack={armedTrack ? armedTrack.name : null}
-              onPunch={() => {
-                if (!armedTrack) return;
-                recordFrom.current = selectedSection.start;
-                setSelection(null);
-                void transport.recordPunch(armedTrack.id, { start: selectedSection.start, end: selectedSection.end });
-              }}
+              onPunch={() => punch({ start: selectedSection.start, end: selectedSection.end })}
             />
           ) : null}
     </>
@@ -890,6 +892,8 @@ export function LayersPane({
               items={[
                 ...(selectedSection ? [{ title: 'Loop this section', onPress: () => loopOver(selectedSection.start, selectedSection.end) }] : []),
                 ...(mixLoop(song) ? [{ title: 'Loop the whole mix', onPress: () => { const mix = mixLoop(song); if (mix) loopOver(mix.start, mix.end); } }] : []),
+                // Punching in over the range replaces just that part of the armed track, as a section's Record over this does.
+                ...(loopRange && armedTrack && !running ? [{ title: `Record over the range on ${armedTrack.name}`, onPress: () => punch({ start: loopRange.start, end: loopRange.end }) }] : []),
                 ...(loopRange ? [{ title: 'Clear the range', destructive: true, onPress: () => setLoop(null) }] : []),
               ]}
               trigger={(openMenu) => (

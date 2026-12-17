@@ -126,7 +126,7 @@ export function SectionPanel({
   const help = useNoteHelp(
     'Sections',
     `While a section loops, Play and Record go round it until you stop. Each time around you record is kept as its own take, and the last full one goes on the track. Removing a section keeps the recordings.${
-      punchTrack ? ` Record over this replaces just this part of ${punchTrack}. It plays from a little before, records, and stops by itself at the end. The whole recording is kept in Takes.` : ''
+      punchTrack ? ` Record over this replaces just this part of ${punchTrack}. It plays from the count-in's bars before it (at least one), records, and stops by itself a bar after the end (3 seconds without a tempo). The whole recording is kept in Takes.` : ''
     }`,
   );
   return (

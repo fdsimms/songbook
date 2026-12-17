@@ -215,8 +215,10 @@ synth.
   saying so, and its settings are kept. Add an effect also has Find plugins: a short list of effect apps
   (amp sims, reverbs) that each open their App Store page, since Tinpan can't install a plugin itself.
   It's off until the first View is allowed, or Settings, Find plugins.
-- **Punch in**: record over just one section of a track, with a run-up before it; the new part
-  crossfades with the old one at each end, so the joins don't dip.
+- **Punch in**: record over just one section of a track (Record over this, in the section's panel), or
+  the loop range (Record over the range, holding the Loop button). The run-up before it is the count-in's
+  bars (at least one), and it plays on a bar past the end (3 seconds without a tempo) so you can finish the phrase; only the stretch
+  replaces what was there. The new part crossfades with the old one at each end, so the joins don't dip.
 - **Merge tracks** into one take on a new track (effects, volume and left/right included), and the
   merged ones are muted, not deleted. A merge that would clip is mixed quieter and the new track's
   volume turned up to match, so it plays as loud as the tracks did.
