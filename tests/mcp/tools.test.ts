@@ -23,13 +23,13 @@ async function setup() {
 }
 
 describe('the tool list', () => {
-  it('has no tool that takes lyrics or lines', () => {
+  it('has no tool that takes lyrics or lines, apart from import_song, which files the owner\'s own paste', () => {
     for (const t of TOOLS) for (const name of Object.keys(t.input)) expect(name).not.toMatch(/lyric|line|word|chord|verse|chorus/i);
   });
 
   it('lets free words in only through these inputs, so adding one is a decision', () => {
     const text = TOOLS.flatMap((t) => Object.entries(t.input).filter(([, i]) => i.kind === 'text').map(([n]) => `${t.name}.${n}`)).sort();
-    expect(text).toEqual(['add_section.name', 'add_take_mark.text', 'add_work_item.text', 'rename_track.name', 'save_album.name', 'save_setlist.name', 'tag_scrap.tags', 'update_section.name', 'update_song_details.artist', 'update_song_details.key', 'update_song_details.originalKey', 'update_song_details.title', 'update_take.name', 'update_take.note', 'update_take_mark.text'].sort());
+    expect(text).toEqual(['add_section.name', 'add_take_mark.text', 'add_work_item.text', 'import_song.pasted', 'import_song.title', 'rename_track.name', 'save_album.name', 'save_setlist.name', 'tag_scrap.tags', 'update_section.name', 'update_song_details.artist', 'update_song_details.key', 'update_song_details.originalKey', 'update_song_details.title', 'update_take.name', 'update_take.note', 'update_take_mark.text'].sort());
   });
 
   it('keeps free words out of read tools', () => {
@@ -191,6 +191,27 @@ describe('writing', () => {
     await library.saveScrap(scrap);
     expect(await tool('tag_scrap').run(ctx, { id: scrap.id, tags: ['#Sad', 'sad', 'slow'] })).toEqual({ id: scrap.id, tags: ['sad', 'slow'] });
     expect((await library.loadScrap(scrap.id))!.text).toBe('a loose line');
+  });
+
+  it('imports a pasted song exactly as given, titled by its first line or the title passed', async () => {
+    const { ctx, library } = await setup();
+    const pasted = '[Verse]\n[Am]Late train,  knows my name\r\n\n  indented line   \n';
+    const a = (await tool('import_song').run(ctx, { pasted })) as { id: string; title: string };
+    expect(a.title).toBe('Late train, knows my name');
+    const saved = (await library.loadSong(a.id))!;
+    expect(saved.lyrics).toBe('[Verse]\n[Am]Late train,  knows my name\n\n  indented line   \n');
+    expect(saved).toMatchObject({ status: 'idea', takes: [], tracks: [], key: '', bpm: null });
+    const b = (await tool('import_song').run(ctx, { pasted: 'one line', title: ' My Title ' })) as { id: string; title: string };
+    expect(b.title).toBe('My Title');
+    expect((await library.loadSong(b.id))!.lyrics).toBe('one line');
+  });
+
+  it('refuses an import with nothing in it, a blank title or a whole book', async () => {
+    const { ctx, library } = await setup();
+    await expect(tool('import_song').run(ctx, { pasted: '  \n ' })).rejects.toThrow('nothing to import');
+    await expect(tool('import_song').run(ctx, { pasted: 'a line', title: ' ' })).rejects.toThrow('needs a title');
+    await expect(tool('import_song').run(ctx, { pasted: 'x'.repeat(100_001) })).rejects.toThrow('longer than a song');
+    expect((await library.listSongs({ repair: false })).songs).toHaveLength(1);
   });
 
   it('keeps a take another device saved first', async () => {
