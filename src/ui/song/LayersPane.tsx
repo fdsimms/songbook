@@ -71,6 +71,7 @@ import { useDuckLevels } from '../../state/levels';
 import { hasEffects } from '../../core/effects';
 import { moveSectionTo } from '../../core/arrange';
 import { newId } from '../../core/id';
+import { laidOver } from '../../core/overlap';
 import { BarsPanel } from './BarsPanel';
 import { ClipWords } from './ClipWords';
 import { PassPicker, SECTION_H, SectionLane, SectionPanel } from './Sections';
@@ -1117,8 +1118,8 @@ export function LayersPane({
                           onDrag={picking ? (by) => setGroupDrag(by === null ? null : groupShift(pickedClips(song, picking), by)) : undefined}
                           onMove={(by) => {
                             setGroupDrag(null);
-                            if (picking) change((s) => moveClips(s, picking, by, new Date()), { now: true });
-                            else change((s) => replaceClip(s, moveClip(clip, by), new Date()), { now: true });
+                            if (picking) change((s) => moveClips(s, picking, by, newId, new Date()), { now: true });
+                            else change((s) => laidOver(replaceClip(s, moveClip(clip, by), new Date()), [clip.id], newId), { now: true });
                           }}
                           onTrim={(next) => change((s) => replaceClip(s, next, new Date()), { now: true })}
                           onCut={(at) => splitClipAt(change, clip, at)}
@@ -1990,6 +1991,8 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
     );
   }
   const set = (next: Clip) => change((s) => replaceClip(s, next, new Date()));
+  // Moved by a button: laid over whatever it lands on, as a dragged clip is (`laidOver`).
+  const place = (next: Clip) => change((s) => laidOver(replaceClip(s, next, new Date()), [next.id], newId));
   return (
     <Card style={{ padding: space.lg, gap: space.lg }}>
       <PanelHeader kind={track ? 'Track' : 'Clip'} title={track ? track.name : take.name} mark={help.button} onClose={onDone} />
@@ -1999,7 +2002,7 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
       <PassPicker song={song} clip={clip} change={change} disabled={disabled} />
       <ClipVolume clip={clip} take={take} set={set} />
       <View style={{ flexDirection: 'row', gap: space.sm }}>
-        <Button title="Move to playhead" icon="arrow.right.to.line" small disabled={disabled} onPress={() => set({ ...clip, start: Math.max(0, position) })} style={{ flex: 1 }} />
+        <Button title="Move to playhead" icon="arrow.right.to.line" small disabled={disabled} onPress={() => place({ ...clip, start: Math.max(0, position) })} style={{ flex: 1 }} />
       </View>
       <TightenClip song={song} clip={clip} storage={storage} change={change} disabled={disabled} />
       <ClipMakes song={song} clip={clip} take={take} storage={storage} change={change} disabled={disabled} />
@@ -2009,10 +2012,10 @@ function ClipPanel({ song, storage, clip, track, scopeSwitch, change, position, 
           label="Starts at"
           value={formatTenths(clip.start) + ` (${clip.start.toFixed(2)} s)`}
           buttons={[
-            { title: '−0.1 s', label: 'Move earlier by a tenth of a second', onPress: () => set(moveClip(clip, -0.1)) },
-            { title: '−0.01', label: 'Move earlier by a hundredth of a second', onPress: () => set(moveClip(clip, -0.01)) },
-            { title: '+0.01', label: 'Move later by a hundredth of a second', onPress: () => set(moveClip(clip, 0.01)) },
-            { title: '+0.1 s', label: 'Move later by a tenth of a second', onPress: () => set(moveClip(clip, 0.1)) },
+            { title: '−0.1 s', label: 'Move earlier by a tenth of a second', onPress: () => place(moveClip(clip, -0.1)) },
+            { title: '−0.01', label: 'Move earlier by a hundredth of a second', onPress: () => place(moveClip(clip, -0.01)) },
+            { title: '+0.01', label: 'Move later by a hundredth of a second', onPress: () => place(moveClip(clip, 0.01)) },
+            { title: '+0.1 s', label: 'Move later by a tenth of a second', onPress: () => place(moveClip(clip, 0.1)) },
           ]}
         />
         <NudgeRow

@@ -1,3 +1,4 @@
+import { laidOver } from './overlap';
 import type { Clip, Song } from './types';
 
 /**
@@ -29,22 +30,27 @@ export function groupShift(clips: readonly Pick<Clip, 'start'>[], by: number): n
   return Math.max(by, -earliest);
 }
 
-/** The picked clips moved together by `by` seconds (held by `groupShift`), each on its own track. */
-export function moveClips(song: Song, ids: readonly string[], by: number, now: Date): Song {
+/**
+ * The picked clips moved together by `by` seconds (held by `groupShift`), each on its own track, and laid
+ * over whatever they land on there (`laidOver`; `makeId` names a clip split in two under one).
+ */
+export function moveClips(song: Song, ids: readonly string[], by: number, makeId: () => string, now: Date): Song {
   const shift = groupShift(pickedClips(song, ids), by);
   if (shift === 0) return song;
   const wanted = new Set(ids);
-  return {
+  const moved = {
     ...song,
     updatedAt: now.toISOString(),
     tracks: song.tracks.map((t) => (t.clips.some((c) => wanted.has(c.id)) ? { ...t, clips: t.clips.map((c) => (wanted.has(c.id) ? { ...c, start: c.start + shift } : c)) } : t)),
   };
+  return laidOver(moved, ids, makeId);
 }
 
 /**
  * A copy of each picked clip, all of them right after the last one ends, with the same gaps between them
  * and each on its own clip's track: three clips in a row come out as the same three again after them.
- * Returns the copies' ids, which become the picked clips, so Copy again makes another run.
+ * Returns the copies' ids, which become the picked clips, so Copy again makes another run. The copies are
+ * laid over whatever was already there (`laidOver`).
  */
 export function copyClips(song: Song, ids: readonly string[], makeId: () => string, now: Date): { song: Song; ids: string[] } {
   const clips = pickedClips(song, ids);
@@ -53,14 +59,13 @@ export function copyClips(song: Song, ids: readonly string[], makeId: () => stri
   const end = Math.max(...clips.map((c) => c.start + c.length));
   const by = end - start;
   const copies = new Map(clips.map((c) => [c.id, { ...c, id: makeId(), start: c.start + by }]));
-  return {
-    song: {
-      ...song,
-      updatedAt: now.toISOString(),
-      tracks: song.tracks.map((t) => (t.clips.some((c) => copies.has(c.id)) ? { ...t, clips: t.clips.flatMap((c) => { const copy = copies.get(c.id); return copy ? [c, copy] : [c]; }) } : t)),
-    },
-    ids: clips.map((c) => copies.get(c.id)!.id),
+  const made = clips.map((c) => copies.get(c.id)!.id);
+  const copied = {
+    ...song,
+    updatedAt: now.toISOString(),
+    tracks: song.tracks.map((t) => (t.clips.some((c) => copies.has(c.id)) ? { ...t, clips: t.clips.flatMap((c) => { const copy = copies.get(c.id); return copy ? [c, copy] : [c]; }) } : t)),
   };
+  return { song: laidOver(copied, made, makeId), ids: made };
 }
 
 /** The song without the picked clips. */

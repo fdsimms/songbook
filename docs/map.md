@@ -15,6 +15,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the timeline (timeline.ts: clips, fades, a clip's volume, the metronome, tap tempo, the tempo as it's counted in 6/8)
 - the beat and bar grid every part of the app puts things on, from where bar 1 starts, and what Snap snaps to (grid.ts)
 - several clips picked to duplicate, move or delete together (clipGroup.ts) and copied to paste elsewhere (clipboard.ts)
+- a clip moved, duplicated or pasted over others on its track playing in place of them (overlap.ts)
 - the bars of count-in a song plays, its own or Settings' (countIn.ts)
 - the time signature, its beat note and grouping and which click each beat gets (timeSignature.ts)
 - punching in (punch.ts)

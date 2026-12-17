@@ -1,3 +1,4 @@
+import { laidOver } from './overlap';
 import type { Clip, Song, Take, Track } from './types';
 
 /**
@@ -108,8 +109,8 @@ export function takesToBring(song: Song, board: ClipBoard, onto: string | null):
 /**
  * The clipboard's clips pasted as new clips, the earliest starting at `at` (the playhead, never before 0)
  * and the rest with the same gaps after it, each on the track `pasteTargets` gives, with the recordings and
- * tracks they need added to the song. Returns the new clips' ids, which become the picked clips so they can
- * be dragged into place.
+ * tracks they need added to the song, laid over whatever already plays there (`laidOver`). Returns the new
+ * clips' ids, which become the picked clips so they can be dragged into place.
  */
 export function pasteBoard(song: Song, board: ClipBoard, at: number, onto: string | null, makeId: () => string, now: Date): { song: Song; ids: string[] } {
   const where = pasteTargets(song, board, onto);
@@ -121,16 +122,15 @@ export function pasteBoard(song: Song, board: ClipBoard, at: number, onto: strin
   const newTracks = [...new Map([...where.values()].filter((t) => t.isNew).map((t) => [t.id, t])).values()].map(
     (t): Track => ({ id: t.id, name: t.name, volume: 1, pan: 0, muted: false, solo: false, clips: [] }),
   );
-  return {
-    song: {
-      ...song,
-      updatedAt: now.toISOString(),
-      takes: [...song.takes, ...takesToBring(song, board, onto)],
-      tracks: [...song.tracks, ...newTracks].map((t) => {
-        const add = made.filter((m) => m.trackId === t.id).map((m) => m.clip);
-        return add.length > 0 ? { ...t, clips: [...t.clips, ...add] } : t;
-      }),
-    },
-    ids: made.map((m) => m.clip.id),
+  const ids = made.map((m) => m.clip.id);
+  const pasted: Song = {
+    ...song,
+    updatedAt: now.toISOString(),
+    takes: [...song.takes, ...takesToBring(song, board, onto)],
+    tracks: [...song.tracks, ...newTracks].map((t) => {
+      const add = made.filter((m) => m.trackId === t.id).map((m) => m.clip);
+      return add.length > 0 ? { ...t, clips: [...t.clips, ...add] } : t;
+    }),
   };
+  return { song: laidOver(pasted, ids, makeId), ids };
 }
