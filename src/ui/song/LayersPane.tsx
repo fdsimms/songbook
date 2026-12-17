@@ -40,6 +40,7 @@ import { useClipBoard } from '../../state/clipboard';
 import { useKeyCommands } from '../../state/keyCommands';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
+import { trackKindOf, TRACK_KIND_WORDS, type TrackKind } from '../../core/trackKind';
 import { Body, Button, Card, Icon, NudgeRow, PanelHeader, pressPosition, Segmented, Slider, Stepper, tap } from '../kit';
 import { radius, size, space, tabular, trackColors, useColors, useSongLayout, weight } from '../theme';
 import { useNoteHelp } from '../TermHelp';
@@ -1317,10 +1318,11 @@ function TrackHeader({
             <Pressable
               onPress={onSelect}
               accessibilityRole="button"
-              accessibilityLabel={`${track.name}${track.isGroup ? ', group' : ''}, ${track.isGroup ? 'group' : 'track'} settings`}
+              accessibilityLabel={`${track.name}, ${TRACK_KIND_WORDS[trackKindOf(track)]}, ${track.isGroup ? 'group' : 'track'} settings`}
               accessibilityHint={drag ? 'Touch and hold to drag it onto a group.' : undefined}
               style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}
             >
+              <KindMark track={track} />
               <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.tiny, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
                 {track.name}
               </Text>
@@ -1372,10 +1374,10 @@ function TrackHeader({
           onPress={onSelect}
           accessibilityRole="button"
           accessibilityHint={drag ? 'Touch and hold to drag it onto a group.' : undefined}
-          accessibilityLabel={`${track.name}${track.reference ? ', reference' : ''}${track.isGroup ? ', group' : ''}, ${track.isGroup ? 'group' : 'track'} settings${hasEffects(track) ? ', effects on' : ''}`}
+          accessibilityLabel={`${track.name}${track.reference ? ', reference' : ''}, ${TRACK_KIND_WORDS[trackKindOf(track)]}, ${track.isGroup ? 'group' : 'track'} settings${hasEffects(track) ? ', effects on' : ''}`}
           style={({ pressed }) => ({ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
         >
-          {track.isGroup ? <Icon name="square.stack.3d.up" size={12} color={c.inkSoft} fallback="▤" /> : null}
+          <KindMark track={track} />
           <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.small, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
             {track.name}
           </Text>
@@ -1433,6 +1435,19 @@ function TrackHeader({
       </View>
     </Pressable>
   );
+}
+
+/** The mark before a track's name that says what it is made of: a waveform, piano keys or the drum grid. A group has its own mark. */
+const KIND_ICON: Record<TrackKind, { name: React.ComponentProps<typeof Icon>['name']; fallback: string }> = {
+  group: { name: 'square.stack.3d.up', fallback: '▤' },
+  drums: { name: 'square.grid.3x3.fill', fallback: '▦' },
+  synth: { name: 'pianokeys', fallback: '♪' },
+  audio: { name: 'waveform', fallback: '∿' },
+};
+function KindMark({ track }: { track: Track }) {
+  const c = useColors();
+  const mark = KIND_ICON[trackKindOf(track)];
+  return <Icon name={mark.name} size={12} color={c.inkSoft} fallback={mark.fallback} />;
 }
 
 /** Beside a track in a group, joining it to the group's row above. */

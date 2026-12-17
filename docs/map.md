@@ -13,6 +13,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - a recording left by a crash and where it goes back to (recovery.ts)
 - changes to a song (song.ts), a tempo change moving Keys notes and tab with the beats among them (withTempo)
 - the timeline (timeline.ts: clips, fades, a clip's volume, the metronome, tap tempo, the tempo as it's counted in 6/8)
+- what a track is made of: audio, synth, drums or a group, for the mark before its name (trackKind.ts)
 - the beat and bar grid every part of the app puts things on, from where bar 1 starts, and what Snap snaps to (grid.ts)
 - several clips picked to duplicate, move or delete together (clipGroup.ts) and copied to paste elsewhere (clipboard.ts)
 - a clip moved, duplicated or pasted over others on its track playing in place of them (overlap.ts)
