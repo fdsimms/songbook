@@ -238,6 +238,7 @@ Pure TypeScript, tested.
   - HarmonyForm (Make a harmony on a take)
   - NotesEditor
   - NoteLoop and NotesLane (a track's notes one at a time, looping and hearing one, and their row under it)
+  - NoteBubble (Duplicate and Delete in a bubble over the note picked on the piano roll)
   - TabLane, TabEditor, TabSection and TabPaste (a track's tab as a row under it, the bar-by-bar editor it opens, the Tab section of its panel, and Paste tab)
   - PlayKeys (the keyboard a Keys track is played on and recorded from, in the note editor's Play view and under the Tracks tab)
   - MidiFileButtons (Bring in a MIDI file and Share as a MIDI file in a Keys track's Notes card)

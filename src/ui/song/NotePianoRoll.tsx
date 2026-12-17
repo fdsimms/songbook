@@ -3,15 +3,17 @@ import { PanResponder, Pressable, ScrollView, Text, View, useWindowDimensions, t
 import { barSeconds } from '../../core/drums';
 import { barOneOf } from '../../core/grid';
 import { gridLines } from '../../core/timeline';
-import { applyDrag, draggedNote, DRAG_SLOP, hitTest, isBlackKey, noteRect, pitchToY, rollGeometry, rollLow, rollPps, type Drag, type RollGeometry } from '../../core/noteEntry';
+import { applyDrag, bubbleSpot, draggedNote, DRAG_SLOP, hitTest, isBlackKey, noteRect, pitchToY, rollGeometry, rollLow, rollPps, type Drag, type RollGeometry } from '../../core/noteEntry';
 import type { Note, Song } from '../../core/types';
 import { pressPosition, tap } from '../kit';
+import { NoteBubble } from './NoteBubble';
 import { size, useColors, weight } from '../theme';
 
 /**
  * The piano roll (src/core/noteEntry.ts): a keyboard down the left and the notes as bars across it, two bars
  * wide and scrolled sideways for the rest. Tap an empty square to add a note (Draw), drag a note to move it,
- * drag its right end to change its length. Where a touch lands is `hitTest` and what a drag does is
+ * drag its right end to change its length, and in Erase tap a note to delete it. A picked note has a bubble over it
+ * (NoteBubble). Where a touch lands is `hitTest` and what a drag does is
  * `draggedNote` and `applyDrag`; this only draws and passes the finger's position on.
  *
  * Drags are a PanResponder that takes a touch only when it starts on a note (as EqGraph's dots do), and holds
@@ -39,6 +41,9 @@ export function NotePianoRoll({
   nameOf,
   onSelect,
   onTap,
+  onErase,
+  onDuplicate,
+  onDelete,
   onDragEnd,
   onKey,
   onScroll,
@@ -50,7 +55,7 @@ export function NotePianoRoll({
   rowH: number;
   bars: number;
   snap: number;
-  mode: 'draw' | 'select';
+  mode: 'draw' | 'select' | 'erase';
   selected: string | null;
   position: number;
   running: boolean;
@@ -58,6 +63,11 @@ export function NotePianoRoll({
   onSelect: (id: string | null) => void;
   /** A tap on empty space in Draw, where the roll was touched and how the roll is drawn. */
   onTap: (x: number, y: number, g: RollGeometry) => void;
+  /** A tap on a note in Erase. */
+  onErase: (id: string) => void;
+  /** Duplicate or Delete in the bubble over the picked note. */
+  onDuplicate: () => void;
+  onDelete: () => void;
   /** A drag let go: the notes after it, and the pitch the note ended on (to hear it). */
   onDragEnd: (apply: (notes: readonly Note[]) => Note[], pitch: number) => void;
   /** A key was tapped: it is heard. */
@@ -76,9 +86,11 @@ export function NotePianoRoll({
   const [locked, setLocked] = useState(false);
   const scroller = useRef<ScrollViewInstance>(null);
   const scrollX = useRef(0);
+  // Moves the bubble over the picked note as the roll is scrolled: only its render reads the position.
+  const [, setScrolled] = useState(0);
 
-  const latest = useRef({ notes, g, song, snap, onSelect, onDragEnd });
-  latest.current = { notes, g, song, snap, onSelect, onDragEnd };
+  const latest = useRef({ notes, g, song, snap, mode, onSelect, onDragEnd });
+  latest.current = { notes, g, song, snap, mode, onSelect, onDragEnd };
   const held = useRef<{ kind: 'move' | 'resize'; id: string; moved: boolean; last?: string } | null>(null);
   // When a touch the roll took last ended. The web sends a click after the mouse is let go, and that tap on empty space must not add a note under a note that was just picked or dragged.
   const tookAt = useRef(0);
@@ -88,7 +100,9 @@ export function NotePianoRoll({
       PanResponder.create({
         // Only a touch that starts on a note is the roll's; anything else is the Pressable's tap or scrolls.
         onStartShouldSetPanResponderCapture: (e) => {
-          const { notes: ns, g: geo } = latest.current;
+          const { notes: ns, g: geo, mode: now } = latest.current;
+          // Erase takes no drags: a tap on a note is the Pressable's.
+          if (now === 'erase') return false;
           const hit = hitTest(ns, geo, e.nativeEvent.locationX, e.nativeEvent.locationY);
           held.current = hit.kind === 'empty' ? null : { kind: hit.kind, id: hit.id, moved: false };
           return hit.kind !== 'empty';
@@ -144,6 +158,8 @@ export function NotePianoRoll({
   const shown = (n: Note): Note => (drag && drag.id === n.id ? draggedNote(notes, drag, g, song, snap) ?? n : n);
   // Every beat, lined up with bar 1 (src/core/grid.ts), a stronger line on each bar.
   const lines = gridLines(g.pps, song, width, 0);
+  const picked = notes.find((n) => n.id === selected);
+  const spot = picked && !drag ? bubbleSpot(g, picked, scrollX.current, viewW) : null;
 
   return (
     <View style={{ flexDirection: 'row', height, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: c.border, backgroundColor: c.bg }}>
@@ -181,6 +197,7 @@ export function NotePianoRoll({
         scrollEventThrottle={32}
         onScroll={(e) => {
           scrollX.current = e.nativeEvent.contentOffset.x;
+          if (selected) setScrolled(scrollX.current);
           onScroll(scrollX.current / g.pps);
         }}
         onLayout={(e) => setViewW(e.nativeEvent.layout.width)}
@@ -188,12 +205,17 @@ export function NotePianoRoll({
       >
         <View {...responder.panHandlers} style={{ width, height }}>
           <Pressable
-            accessibilityLabel={mode === 'draw' ? 'Piano roll. Tap an empty square to add a note.' : 'Piano roll. Tap a note to pick it.'}
+            accessibilityLabel={mode === 'draw' ? 'Piano roll. Tap an empty square to add a note.' : mode === 'erase' ? 'Piano roll. Tap a note to delete it.' : 'Piano roll. Tap a note to pick it.'}
             onPress={(e) => {
               if (held.current || Date.now() - tookAt.current < TAP_AFTER_DRAG) return;
               const p = pressPosition(e);
               if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
               if (mode === 'select') return onSelect(null);
+              if (mode === 'erase') {
+                const hit = hitTest(notes, g, p.x, p.y);
+                if (hit.kind !== 'empty') onErase(hit.id);
+                return;
+              }
               onTap(p.x, p.y, g);
             }}
             style={{ width, height }}
@@ -235,6 +257,7 @@ export function NotePianoRoll({
           </Pressable>
         </View>
       </ScrollView>
+      {spot ? <NoteBubble left={KEYS_W + 1 + spot.left} top={spot.top} onDuplicate={onDuplicate} onDelete={onDelete} /> : null}
     </View>
   );
 }
