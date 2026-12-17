@@ -1,3 +1,4 @@
+import { markEqs } from './eq';
 import { newId } from './id';
 import { beatUnitOf, defaultGrouping, UNITS } from './timeSignature';
 import { isRandomSongName } from './songNames';
@@ -663,5 +664,5 @@ export function serializeSong(song: Song): string {
   // A made take also gets the old `drums: true`, so a device not yet updated still reads it as made
   // (it would list it in Takes otherwise) and writes it back for the updated one to read.
   const withOldKey = (_key: string, v: unknown) => (v && typeof v === 'object' && (v as { made?: unknown }).made === true ? { ...v, drums: true } : v);
-  return JSON.stringify(song, withOldKey, 2) + '\n';
+  return JSON.stringify(song, (key, v) => markEqs(key, withOldKey(key, v)), 2) + '\n';
 }

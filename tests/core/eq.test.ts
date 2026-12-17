@@ -18,6 +18,7 @@ import {
   withBandAdded,
   withBandChanged,
   withBandRemoved,
+  markEqs,
 } from '../../src/core/eq';
 import type { Eq } from '../../src/core/types';
 
@@ -54,6 +55,13 @@ describe('parseEq', () => {
     expect(parseEq({ on: true, lowCut: true, bands: STARTING_BANDS }).lowCut).toBe(true);
     expect(parseEq({ on: false, lowCut: true, bands: [{ kind: 'bell', at: 420, db: -6, width: 0.25 }] }).lowCut).toBe(true);
     expect(parseEq({ on: true, lowCut: false, bands: STARTING_BANDS }).lowCut).toBe(false);
+  });
+
+  it('keeps a low cut turned on by hand with the EQ off, through any number of saves (markEqs)', () => {
+    const write = (eq: Eq) => JSON.parse(JSON.stringify({ eq }, markEqs)).eq;
+    const once = parseEq(write({ ...DEFAULT_EQ, lowCut: true }));
+    expect(once).toEqual({ ...DEFAULT_EQ, lowCut: true });
+    expect(parseEq(write(once)).lowCut).toBe(true);
   });
 
   it('brings bands into range, drops what is not a band, and keeps at most six', () => {

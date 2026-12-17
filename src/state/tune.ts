@@ -35,7 +35,7 @@ export async function makeTunedVersion(song: Song, take: Take, settings: TuneSet
   if (refusal) return { ok: false, reason: refusal };
   try {
     const out = await renderTuned(storage.library.path(song.id, take.file), settings, storage, progress);
-    return { ok: true, take: await saveAsTake(song, out.channels, out.rate, tunedTakeName(take), tunedTakeNote(take, settings), storage) };
+    return { ok: true, take: await saveAsTake(song, out.channels, out.rate, tunedTakeName(take), tunedTakeNote(take, settings), storage, take) };
   } catch (e) {
     return failed(e);
   }

@@ -206,6 +206,16 @@ export function storedTakeDb(db: number): number | undefined {
 }
 
 /**
+ * `take` set to play as loud as `from` does: a version made from a recording turned up as it plays
+ * (`Take.db`) keeps that level, since its samples are the recording's own. Null for a sound made new
+ * (a synth version, a pad, a louder version) whose samples already have their level.
+ */
+export function withLevelOf<T extends { db?: number }>(take: T, from: { db?: number } | null): T {
+  const db = from ? storedTakeDb(takeDbOf(from)) : undefined;
+  return db !== undefined ? { ...take, db } : take;
+}
+
+/**
  * How far a finished recording plays turned up, in dB, so its loudest sample lands at `BOOST_PEAK_DB`, from
  * the loudest sample of each `WINDOW_SECONDS` of it (the engine's `peaks`, at the file's own rate). A lone
  * spike (a thump from tapping Record) doesn't hold it back: the level the rest is played at decides, and the

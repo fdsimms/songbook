@@ -29,7 +29,7 @@ export async function makeReversedVersion(song: Song, clip: Clip, take: Take, st
     if (channels[0].length === 0) return { ok: false, reason: `Nothing of ${take.name} plays in this clip.` };
     if (progress.cancelled()) return { ok: false, cancelled: true };
     progress.onProgress(0.5);
-    return { ok: true, take: await saveAsTake(song, reverseSamples(channels), rate, reversedTakeName(take), reversedTakeNote(take), storage) };
+    return { ok: true, take: await saveAsTake(song, reverseSamples(channels), rate, reversedTakeName(take), reversedTakeNote(take), storage, take) };
   } catch (e) {
     return failed(e);
   }

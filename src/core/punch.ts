@@ -145,5 +145,7 @@ export function punchDb(song: Pick<Song, 'takes' | 'tracks'>, trackId: string, r
     }
   }
   const take = under ? song.takes.find((t) => t.id === under.takeId) : undefined;
-  return take ? takeDbOf(take) : own;
+  // A take from before recordings were turned up as they play (or from an interface) stores no level:
+  // its file is as loud as it plays, so the punch keeps its own.
+  return take && take.db !== undefined ? takeDbOf(take) : own;
 }

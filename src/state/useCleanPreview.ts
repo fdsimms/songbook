@@ -33,7 +33,7 @@ interface Excerpt {
 const excerptKey = (path: string, within: readonly Stretch[] | null) => `${path}:${JSON.stringify(within)}`;
 const keyOf = (excerpt: string, s: CleanSettings) => `${excerpt}:${s.hiss}:${s.hum ?? 0}`;
 
-export function useCleanPreview(path: string | null, within: readonly Stretch[] | null, name: string, settings: CleanSettings, storage: Storage | null): {
+export function useCleanPreview(path: string | null, within: readonly Stretch[] | null, name: string, db: number | undefined, settings: CleanSettings, storage: Storage | null): {
   available: boolean;
   /** Which copy is playing, null when nothing is. */
   hearing: Hearing | null;
@@ -55,8 +55,8 @@ export function useCleanPreview(path: string | null, within: readonly Stretch[] 
   const run = useRef(0);
   /** How long the excerpt playing is. */
   const seconds = useRef(0);
-  const latest = useRef({ path, within, settings, storage, hearing, name });
-  latest.current = { path, within, settings, storage, hearing, name };
+  const latest = useRef({ path, within, settings, storage, hearing, name, db });
+  latest.current = { path, within, settings, storage, hearing, name, db };
 
   const excerptOf = useCallback((p: string, w: readonly Stretch[] | null, st: Storage): Promise<Excerpt | null> => {
     const key = excerptKey(p, w);
@@ -102,7 +102,7 @@ export function useCleanPreview(path: string | null, within: readonly Stretch[] 
   /** Plays `which` from `from` seconds in, with what the settings are now. */
   const play = useCallback(
     async (which: Hearing, from: number) => {
-      const { path: p, within: w, settings: s, storage: st, name: n } = latest.current;
+      const { path: p, within: w, settings: s, storage: st, name: n, db } = latest.current;
       if (!engine || !p || !st) return;
       const mine = ++run.current;
       setMessage(null);
@@ -118,7 +118,7 @@ export function useCleanPreview(path: string | null, within: readonly Stretch[] 
         seconds.current = x.seconds;
         const file = which === 'before' ? x.before : await afterOf(p, w, s, x, st);
         if (mine !== run.current) return;
-        await startOne(engine, owner, { song: null, storage: st, practice: AS_RECORDED }, { id: 'clean-preview', name: n, duration: x.seconds, file, path: file, label: n }, from, previewSegments(x.seconds));
+        await startOne(engine, owner, { song: null, storage: st, practice: AS_RECORDED }, { id: 'clean-preview', name: n, duration: x.seconds, file, path: file, label: n, db }, from, previewSegments(x.seconds));
         if (mine !== run.current) return void (await engine.stop().catch(() => undefined));
         setHearing(which);
       } catch (e) {

@@ -1,3 +1,4 @@
+import { markEqs } from './eq';
 import { effectsOf, parseEffects } from './effects';
 import { parseEffectOrder } from './effectOrder';
 import { parsePlugins, pluginsOf, pluginStateFile } from './plugins';
@@ -84,7 +85,7 @@ export function parseSavedSound(text: string): SavedSound | null {
 }
 
 export function serializeSavedSound(sound: SavedSound): string {
-  return JSON.stringify(sound, null, 2) + '\n';
+  return JSON.stringify(sound, markEqs, 2) + '\n';
 }
 
 /** By name, as the Sound row lists them. */

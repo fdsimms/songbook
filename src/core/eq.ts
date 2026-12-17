@@ -55,9 +55,10 @@ export function parseEq(raw: unknown): Eq {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const on = r.on === true;
   const savedCut = typeof r.lowCut === 'boolean' ? r.lowCut : DEFAULT_EQ.lowCut;
-  // The low cut used to start on, so an EQ nobody touched was saved with it on. An EQ that's off with
-  // every band flat is one of those, and reads as a new one; an EQ that's on keeps what was saved.
-  const untouched = (bands: EqBand[]) => !on && bands.every((b) => b.db === 0);
+  // The low cut used to start on, so an EQ nobody touched was saved with it on. An EQ saved without
+  // `cutAsChosen` (`markEqs`) that's off with every band flat is one of those, and reads as a new one; one
+  // that's on, or saved since, keeps what was saved, so a low cut turned on by hand stays on with the EQ off.
+  const untouched = (bands: EqBand[]) => r.cutAsChosen !== true && !on && bands.every((b) => b.db === 0);
   if (!Array.isArray(r.bands)) {
     const db = (v: unknown) => num(v, -12, 12, 0);
     const middleAt = r.middleAt === 300 || r.middleAt === 3000 ? r.middleAt : 1000;
@@ -80,6 +81,17 @@ export function parseEq(raw: unknown): Eq {
     });
   }
   return { on, lowCut: savedCut && !untouched(bands), bands };
+}
+
+/**
+ * A `JSON.stringify` replacer for a file that holds EQs (a song, a saved sound): writes each one with
+ * `cutAsChosen`, which says its `lowCut` is what the person chose rather than the old default (`parseEq`).
+ * The EQ in memory never carries it, so reading a file back gives what was written.
+ */
+export function markEqs(key: string, value: unknown): unknown {
+  if (key !== 'eq' || !value || typeof value !== 'object') return value;
+  const v = value as Record<string, unknown>;
+  return typeof v.lowCut === 'boolean' && Array.isArray(v.bands) ? { ...v, cutAsChosen: true } : value;
 }
 
 /** What a band's chip says: Bass and Treble for the shelves, the pitch for a bell. */

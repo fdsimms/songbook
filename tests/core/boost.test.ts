@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOOST_PEAK_DB, MAX_BOOST_SECONDS, MAX_TAKE_DB, recordingBoostDb, storedTakeDb, takeDbOf, boostPlan, boostRefusal, boostSamples, boostTake, limitSamples, playedPeak, windowPeaks, boostedTakeName, boostedTakeNote, peakDb, peakOf } from '../../src/core/boost';
+import { BOOST_PEAK_DB, MAX_BOOST_SECONDS, MAX_TAKE_DB, recordingBoostDb, storedTakeDb, takeDbOf, withLevelOf, boostPlan, boostRefusal, boostSamples, boostTake, limitSamples, playedPeak, windowPeaks, boostedTakeName, boostedTakeNote, peakDb, peakOf } from '../../src/core/boost';
 
 describe('boost', () => {
   it('finds the loudest sample of any channel, either sign', () => {
@@ -133,5 +133,16 @@ describe("a recording's own level", () => {
     expect(takeDbOf(undefined)).toBe(0);
     expect(storedTakeDb(12.34)).toBe(12.3);
     expect(storedTakeDb(0)).toBeUndefined();
+  });
+});
+
+describe('withLevelOf', () => {
+  const made: { id: string; note: string; db?: number } = { id: 'n', note: 'Cleaned' };
+  it('plays a version made from a turned-up take as loud as the take', () => {
+    expect(withLevelOf(made, { db: 18 })).toEqual({ ...made, db: 18 });
+  });
+  it('leaves the level off for a take that is not turned up, or for a sound made new', () => {
+    expect(withLevelOf(made, {})).toEqual(made);
+    expect(withLevelOf(made, null)).toEqual(made);
   });
 });

@@ -127,7 +127,10 @@ describe('punchDb', () => {
       { id: 'd', takeId: 'old', start: 11, offset: 0, length: 10 },
     ];
     expect(punchDb(song(clips), 't', range, 22)).toBe(14);
-    expect(punchDb(song([{ id: 'c', takeId: 'other', start: 0, offset: 0, length: 20 }]), 't', range, 22)).toBe(0);
+  });
+
+  it("keeps its own over a take that stores no level (recorded before takes were turned up as they play, or through an interface), whose file is as loud as it plays", () => {
+    expect(punchDb(song([{ id: 'c', takeId: 'other', start: 0, offset: 0, length: 20 }]), 't', range, 22)).toBe(22);
   });
 
   it('keeps its own where nothing plays there', () => {

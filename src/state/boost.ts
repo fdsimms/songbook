@@ -29,7 +29,7 @@ export async function makeLouderVersion(song: Song, take: Take, storage: Storage
     if (!boosted.ok) return { ok: false, reason: boosted.reason };
     if (progress.cancelled()) return { ok: false, cancelled: true };
     progress.onProgress(0.5);
-    return { ok: true, take: await saveAsTake(song, boosted.channels, rate, boostedTakeName(take), boostedTakeNote(take, boosted.gainDb), storage) };
+    return { ok: true, take: await saveAsTake(song, boosted.channels, rate, boostedTakeName(take), boostedTakeNote(take, boosted.gainDb), storage, null) };
   } catch (e) {
     return failed(e);
   }

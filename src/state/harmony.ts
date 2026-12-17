@@ -27,7 +27,7 @@ export async function makeHarmony(song: Song, take: Take, settings: HarmonySetti
     const pitch = await readPitch(path, 0, (p) => storage.ensureDownloaded(p), (done) => progress.onProgress(0.05 + 0.4 * done));
     const full = await readTake(path, 0, 0);
     const out = await drive(harmonyWithPitch(pitch, TUNE_ANALYSIS_RATE, full.channels, full.rate, settings), progress, 0.45, 0.95);
-    return { ok: true, take: await saveAsTake(song, out, full.rate, harmonyTakeName(take, settings), harmonyTakeNote(take, settings), storage) };
+    return { ok: true, take: await saveAsTake(song, out, full.rate, harmonyTakeName(take, settings), harmonyTakeNote(take, settings), storage, take) };
   } catch (e) {
     return failed(e);
   }

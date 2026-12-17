@@ -79,7 +79,7 @@ export async function makeCleanedVersion(song: Song, take: Take, settings: Clean
     const made = settings.hiss > 0 ? cleanedAs(settings, (await listen(path, storage)).quiet) : settings;
     if (!cleansAnything(made)) return { ok: false, reason: nothingToCleanText(take.name) };
     const out = await renderCleaned(path, settings, storage, progress);
-    return { ok: true, take: await saveAsTake(song, out.channels, out.rate, cleanedTakeName(take), cleanedTakeNote(take, made), storage) };
+    return { ok: true, take: await saveAsTake(song, out.channels, out.rate, cleanedTakeName(take), cleanedTakeNote(take, made), storage, take) };
   } catch (e) {
     return failed(e);
   }

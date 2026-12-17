@@ -18,6 +18,7 @@ import {
   type SynthVoice,
 } from '../core/synth';
 import { formatTime } from '../core/timeline';
+import { withLevelOf } from '../core/boost';
 import type { Note, Song, Take } from '../core/types';
 import type { Storage } from './storage';
 
@@ -80,7 +81,7 @@ export async function makeSynthVersion(song: Song, take: Take, voice: SynthVoice
     const heard = await hearNotesIn(song, take, mode, storage, progress, 0.55);
     const out = await drive(playNotes(heard.frames, voice, heard.seconds), progress, 0.55, 0.95);
     if (!out) return { ok: false, reason: `No notes were heard in ${take.name}.` };
-    return { ok: true, take: await saveAsTake(song, out, OUTPUT_RATE, synthTakeName(take), synthTakeNote(take, voice, mode), storage) };
+    return { ok: true, take: await saveAsTake(song, out, OUTPUT_RATE, synthTakeName(take), synthTakeNote(take, voice, mode), storage, null) };
   } catch (e) {
     return failed(e);
   }
@@ -114,7 +115,7 @@ export async function makePad(song: Song, take: Take, at: number, seconds: numbe
     // A new seed each time, so making another pad from the same moment isn't the same file twice.
     const out = await drive(freezePad(excerpt, OUTPUT_RATE, seconds, Date.now() % 1_000_000), progress, 0.05, 0.95);
     if (!out) return { ok: false, reason: `${take.name} is silent at ${formatTime(at)}. Choose a moment where it's playing.` };
-    return { ok: true, take: await saveAsTake(song, out, OUTPUT_RATE, padTakeName(take), padTakeNote(take, at), storage) };
+    return { ok: true, take: await saveAsTake(song, out, OUTPUT_RATE, padTakeName(take), padTakeNote(take, at), storage, null) };
   } catch (e) {
     return failed(e);
   }
@@ -146,11 +147,11 @@ export async function writeAudio(samples: Float32Array | readonly Float32Array[]
 }
 
 /** `samples` (one array, or one per channel, at `rate`) written by the engine and moved into the song as a new take, with `note` saying where it came from. */
-export async function saveAsTake(song: Song, samples: Float32Array | readonly Float32Array[], rate: number, name: string, note: string, storage: Storage): Promise<Take> {
+export async function saveAsTake(song: Song, samples: Float32Array | readonly Float32Array[], rate: number, name: string, note: string, storage: Storage, from: Pick<Take, 'db'> | null): Promise<Take> {
   const length = samples instanceof Float32Array ? samples.length : samples[0].length;
   const temp = await writeAudio(samples, rate);
   const made = await storage.library.importRecording(song.id, temp, length / rate, name, new Date());
-  return { ...made, note };
+  return withLevelOf({ ...made, note }, from);
 }
 
 /** What a stopped or failed make comes back as. */
