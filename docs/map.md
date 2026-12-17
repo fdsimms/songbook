@@ -93,7 +93,6 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - synth versions and pads (synth.ts, its audio carried a piece at a time as base64 float PCM by pcm.ts)
 - deleted takes (trash.ts)
 - picking several rows at once and painting a run (selection.ts)
-- how far the song list is pulled down and the line past which letting go searches (pullDown.ts)
 - where a fader goes as its own finger moves, and when fingers crossing 0 dB give one tick (faderTouch.ts)
 - a two- or three-finger tap read from the touches (tapGesture.ts)
 - a drag along the Key pill read as half steps to transpose (swipeTranspose.ts)
@@ -205,14 +204,16 @@ Pure TypeScript, tested.
 
 ## src/ui
 
-- screens/ (Songs with PullToSearch (the pull-down that starts a search), Song, Scraps, Settings with MicrophoneSettings, DelaySettings and FontSettings (the screens its rows open), Deleted, AlbumsAndSetlists with Albums and Setlists as its tabs, Album, AlbumMastering, Setlist, Perform, EarTraining, MergePicker (the song another is merged into))
+- screens/ (Songs, Song, Scraps, Settings with MicrophoneSettings, DelaySettings and FontSettings (the screens its rows open), Deleted, AlbumsAndSetlists with Albums and Setlists as its tabs, Album, AlbumMastering, Setlist, Perform, EarTraining, MergePicker (the song another is merged into))
 - album/ (cover art, release date, the album's Mastering row, a song's row on the Mastering screen, Share album and AlbumLeftOut, the songs mute and solo leave a track out of, the mastering labels)
 - ear/ (its drills)
 - song/:
   - the Lyrics, Takes (with TakeGroups, a track's header on it) and Layers panes (TrackTakes, a track's takes to choose from in its panel)
   - DeskTransport (a roomy window's toolbar and status bar)
   - DeskDivider (the draggable edge of the lyrics sidebar and the inspector in a roomy window)
+  - DrumInspector (whether the inspector holds a Drums track's beats, so the song screen opens it wider)
   - SongDetails (the Song details sheet from More, and the Lyrics tab's row of key, capo, tempo and time) with SongFields and useTempoEntry (the tempo field and Tap tempo, set once typing or tapping is done, counted in dotted quarters in 6/8, 9/8 and 12/8), BarOneRow (Bar 1 starts at) and DottedClickRow (clicking only the dotted quarters of a compound meter)
+  - SetTempo (the tempo field and Tap tempo under a message that Bars, Tighten, Drums or Keys notes need a tempo, so it's set where it's needed)
   - SectionTokens (a section heading such as [Verse] drawn as a pill without its brackets while writing, in the Edit tab and Focus writing)
   - Sections
   - SnapButton (Snap above the timeline, and the note value it snaps to)

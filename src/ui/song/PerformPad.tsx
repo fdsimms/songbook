@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { PanResponder, Text, View } from 'react-native';
 import { effectsOf } from '../../core/effects';
 import { lineIsOn } from '../../core/lines';
-import { PAD_EFFECT_NAME, PAD_PAIRS, amountOf, padBase, padNeeds, padValue, thinned, withAmount, writeSpan } from '../../core/padLines';
+import { PAD_EFFECT_NAME, PAD_PAIRS, amountOf, padBase, padNeeds, padValue, thinned, withAmount, withPadLinesOff, withPadNeedsOn, writeSpan } from '../../core/padLines';
 import type { editTrack } from '../../core/song';
 import type { LinePoint, Track } from '../../core/types';
 import { PanelSheet } from '../FloatingPanel';
@@ -229,11 +229,23 @@ function PerformPad({ track, playing, position, edit, disabled, pairId, onPair }
             <Segmented options={RELEASES} value={release} onChange={setRelease} />
           </View>
           {armed && !playing ? <Body soft>Press Play to record. The pad writes both lines while the song plays.</Body> : null}
-          {followsLine ? <Body soft>That effect follows its line, so the pad can't be heard. Turn on Record to write to the line, or turn the line off in Change over the song.</Body> : null}
+          {followsLine ? (
+            <View style={{ gap: space.sm, alignItems: 'flex-start' }}>
+              <Body soft>That effect follows its line, so the pad can't be heard. Turn on Record to write to the line, or turn the line off.</Body>
+              <Button title="Turn off the line" kind="secondary" disabled={disabled} onPress={() => edit(withPadLinesOff(track, pair))} />
+            </View>
+          ) : null}
           {armed && playing ? <Body soft>Recording. A drag is written into both lines and can be undone as one step.</Body> : null}
         </>
       ) : (
-        <Body soft>{`Turn on ${needText} in Effects to play ${needs.length > 1 ? 'them' : 'it'} here.`}</Body>
+        track.reference ? (
+          <Body soft>A reference track has no effects to play here.</Body>
+        ) : (
+          <View style={{ gap: space.sm, alignItems: 'flex-start' }}>
+            <Body soft>{`${needText} ${needs.length > 1 ? 'are' : 'is'} off on this track.`}</Body>
+            <Button title={`Turn on ${needText}`} kind="secondary" disabled={disabled} onPress={() => edit({ effects: withPadNeedsOn(effectsOf(track), needs) })} />
+          </View>
+        )
       )}
     </View>
   );
