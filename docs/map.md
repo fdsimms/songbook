@@ -300,6 +300,7 @@ Pure TypeScript, tested.
 - ScreenHeader.tsx (the back button, big title and a song's colored band)
 - Sidebar.tsx (the sections in a roomy window)
 - SongTile.tsx and LatestSongCard.tsx
+- MatchText.tsx (a song list row's lyric line with the searched words in bold)
 - a waveform whose playhead is dragged or tapped to move it (WaveformScrub.tsx, on the song list's large card)
 - PickSongRow.tsx (a song in an "Add songs" list, the whole row adds it: an album's and a setlist's)
 - NowPlayingBar.tsx (a song playing on from a closed screen, under every screen)

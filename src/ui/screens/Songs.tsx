@@ -22,6 +22,7 @@ import { INLINE_LIMIT } from '../../core/spotlight';
 import { useRememberSearch } from '../../state/spotlight';
 import { FilterMenu } from '../FilterMenu';
 import { InboxCard } from '../InboxCard';
+import { MatchText } from '../MatchText';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
 import { skippedMessage, splitPicked } from '../../core/pickedAudio';
 import { canPickAudioFiles, importToInbox, pickAudioFiles } from '../../state/pickAudio';
@@ -266,6 +267,7 @@ export function Songs() {
       <LatestSongCard
         song={item.song}
         line={item.line}
+        query={query}
         storage={storage}
         playing={player.playingKey !== null && player.playingKey === playKeyOf(item.song)}
         paused={player.pausedKey !== null && player.pausedKey === playKeyOf(item.song)}
@@ -382,6 +384,7 @@ export function Songs() {
                   <SongRow
                     song={song}
                     line={item.line}
+                    query={query}
                     first={index === 0}
                     table={roomy}
                     now={today}
@@ -527,6 +530,7 @@ function BarButton({ title, icon, fallback, record, compact, onPress, disabled, 
 function SongRow({
   song,
   line,
+  query,
   first,
   table,
   now,
@@ -542,6 +546,8 @@ function SongRow({
 }: {
   song: SongSummary;
   line: string | null;
+  /** What was searched, for bolding its words in the lyric line. */
+  query: string;
   first: boolean;
   /** A row of the roomy window's table, with a column for its stage, takes, tracks and when it was edited. */
   table: boolean;
@@ -560,7 +566,8 @@ function SongRow({
   onStartSelecting: () => void;
 }) {
   const c = useColors();
-  const shown = line ?? lyricPreview(song.lyricLines);
+  // A line found by the search is quoted like the start of the lyrics, with the searched words in bold.
+  const shown = line !== null ? `"${line}"` : lyricPreview(song.lyricLines);
   const hover = useHover();
   return (
     <Pressable
@@ -603,7 +610,7 @@ function SongRow({
         ) : null}
         {shown ? (
           <Text numberOfLines={table ? 1 : 2} style={{ color: c.inkSoft, fontSize: size.small + 1 }}>
-            {shown}
+            <MatchText text={shown} query={query} />
           </Text>
         ) : null}
       </View>
