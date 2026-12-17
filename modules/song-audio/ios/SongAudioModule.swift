@@ -3409,17 +3409,9 @@ public class SongAudioModule: Module {
 
   static func routeReport() -> [String: Any] {
     let session = AVAudioSession.sharedInstance()
-    var output = "other"
-    if let port = session.currentRoute.outputs.first?.portType {
-      switch port {
-      case .builtInSpeaker, .builtInReceiver: output = "speaker"
-      case .headphones, .usbAudio, .lineOut, .HDMI: output = "wired"
-      case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .airPlay: output = "bluetooth"
-      default: output = "other"
-      }
-    }
+    // The same kinds as `outputKind`, AirPlay its own: it has its own delay (Settings, Recording delay).
     return [
-      "output": output,
+      "output": Self.outputKind(),
       "inputLatency": session.inputLatency + session.ioBufferDuration,
       "outputLatency": session.outputLatency + session.ioBufferDuration,
     ]

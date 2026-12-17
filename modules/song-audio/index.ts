@@ -8,7 +8,7 @@ import type { NativePlugin, PluginInfo } from '../../src/core/plugins';
 import type { NativeSongReverb } from '../../src/core/songReverb';
 import type { NativeWholeMix } from '../../src/core/wholeMix';
 import type { NowPlayingInfo } from '../../src/core/nowPlaying';
-import type { OutputChange } from '../../src/core/output';
+import type { OutputChange, OutputKind } from '../../src/core/output';
 
 /** modules/song-audio/ios/SongAudioModule.swift. Null where it isn't built in (the web preview). */
 
@@ -135,7 +135,8 @@ export interface AirPlayReport {
 }
 
 export interface RouteReport {
-  output: 'speaker' | 'wired' | 'bluetooth' | 'other';
+  /** src/core/output.ts `OutputKind`; read it through `outputKindOf`, which takes an unknown kind as 'other'. */
+  output: OutputKind;
   inputLatency: number;
   outputLatency: number;
 }

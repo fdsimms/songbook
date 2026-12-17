@@ -9,6 +9,7 @@ import { echoSendOf, songEchoOf } from './songEcho';
 import { echoSendLineOf, panLineOf, sendLineOf } from './lines';
 import { LEAST_VOLUME_DB, MOST_VOLUME_DB, trackGain } from './volume';
 import { fromDb } from './loudness';
+import { extraDelayFor } from './output';
 import { trackLines, type Levels } from './duck';
 import { groupOf } from './groups';
 import { placedFades } from './fades';
@@ -162,7 +163,7 @@ export interface LatencyReport {
  * or set for this kind of output (Settings, Recording delay). Bluetooth headphones add the most.
  */
 export function recordingDelay(report: LatencyReport, settings: Pick<Settings, 'extraDelay'>): number {
-  return Math.max(0, report.inputLatency + report.outputLatency + (settings.extraDelay[report.output] ?? 0));
+  return Math.max(0, report.inputLatency + report.outputLatency + extraDelayFor(settings.extraDelay, report.output));
 }
 
 /**

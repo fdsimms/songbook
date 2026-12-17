@@ -775,7 +775,8 @@ export interface SongSummary {
 }
 
 /** Where sound is going, which decides how late a recording arrives (src/core/timeline.ts). */
-export type OutputKind = 'speaker' | 'wired' | 'bluetooth' | 'other';
+export type { OutputKind } from './output';
+import type { OutputKind } from './output';
 
 /** Songs in the order they'll be played, kept in the songs folder (`Setlists/<id>.json`, src/core/setlist.ts). */
 export interface Setlist {
