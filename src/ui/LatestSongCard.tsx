@@ -6,6 +6,7 @@ import type { SongSummary } from '../core/types';
 import { usePeaks, useMixPeaks, PEAK_BUCKET } from '../state/peaks';
 import type { Storage } from '../state/storage';
 import { Icon } from './kit';
+import { MatchText } from './MatchText';
 import { SelectionDot } from './RowSelection';
 import { songTileColor } from './SongTile';
 import { CoverBadge, STATUS_LABEL } from './StatusBadge';
@@ -28,6 +29,7 @@ function plural(n: number, one: string, many: string): string {
 export function LatestSongCard({
   song,
   line,
+  query,
   storage,
   playing,
   paused,
@@ -43,6 +45,8 @@ export function LatestSongCard({
 }: {
   song: SongSummary;
   line: string | null;
+  /** What was searched, for bolding its words in the lyric line. */
+  query: string;
   storage: Storage | null;
   playing: boolean;
   /** Paused partway through: the playhead stays where it was, and Play goes on from there. */
@@ -72,7 +76,7 @@ export function LatestSongCard({
   // Where the play row sits in the card, for the play button laid over its gap.
   const [playTop, setPlayTop] = useState<number | null>(null);
   const edited = editedLabel(song.updatedAt, new Date());
-  const first = line ?? lyricPreview(song.lyricLines);
+  const first = line !== null ? `"${line}"` : lyricPreview(song.lyricLines);
   const white = '#FFFFFF';
   return (
     // The play button is laid over the card rather than inside it: a button inside the card's would be a
@@ -112,7 +116,7 @@ export function LatestSongCard({
         ) : null}
         {first ? (
           <Text numberOfLines={2} style={{ color: white, fontSize: size.body }}>
-            {first}
+            <MatchText text={first} query={query} />
           </Text>
         ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingTop: PLAY_ROW_GAP }} onLayout={(e) => setPlayTop(e.nativeEvent.layout.y + PLAY_ROW_GAP)}>

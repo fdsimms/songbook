@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { searchSongs, sortSongs } from '../../src/core/search';
+import { matchParts, searchSongs, sortSongs } from '../../src/core/search';
 import type { SongSummary } from '../../src/core/types';
 
 function summary(id: string, title: string, lyricLines: string[], tags: string[] = []): SongSummary {
@@ -33,6 +33,26 @@ describe('searchSongs', () => {
 
   it('lists every song for an empty search', () => {
     expect(searchSongs(songs, '  ')).toHaveLength(2);
+  });
+});
+
+describe('matchParts', () => {
+  it('cuts a line where the searched words are, keeping the line as written', () => {
+    const parts = matchParts('and I always stood back up', 'c');
+    expect(parts.filter((p) => p.match).map((p) => p.text)).toEqual(['c']);
+    expect(parts.map((p) => p.text).join('')).toBe('and I always stood back up');
+  });
+
+  it('ignores case and curly quotes, and bolds each word', () => {
+    expect(matchParts("I’ll be LATE", "i'll late").filter((p) => p.match).map((p) => p.text)).toEqual(['I’ll', 'LATE']);
+  });
+
+  it('takes a search with characters that mean something in a pattern literally', () => {
+    expect(matchParts('hey (you) a.b', '(you) a.b').filter((p) => p.match).map((p) => p.text)).toEqual(['(you)', 'a.b']);
+  });
+
+  it('is one plain piece with nothing searched', () => {
+    expect(matchParts('Porch light', '  ')).toEqual([{ text: 'Porch light', match: false }]);
   });
 });
 
