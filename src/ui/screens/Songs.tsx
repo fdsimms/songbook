@@ -14,7 +14,7 @@ import { useFirstRunWalkthrough } from '../../state/useWalkthrough';
 import { stopCarried } from '../../state/carried';
 import { createSong } from '../../state/startSong';
 import { recordIdeaHref } from '../../state/appCommands';
-import { usePullToRecord } from './PullToRecord';
+import { usePullToSearch } from './PullToSearch';
 import { useFilePlayer, type FileToPlay } from '../../state/useFilePlayer';
 import type { Storage } from '../../state/storage';
 import { Body, Button, Empty, Icon, Label, Pills, SearchField, tap } from '../kit';
@@ -154,8 +154,8 @@ export function Songs() {
   const { selecting, stop: stopSelecting } = selection;
   const picked = shown.filter((s) => selection.ids.has(s.song.id)).map((s) => s.song);
   const scrolled = useRef(0);
-  // Pulling the list down past its top offers Record an idea (src/core/pullDown.ts).
-  const pull = usePullToRecord({ enabled: !!storage && !selecting, onRecord: recordIdea });
+  // Pulling the list down past its top puts the cursor in the search (src/core/pullDown.ts).
+  const pull = usePullToSearch({ enabled: !selecting, onSearch: () => searchField.current?.focus() });
   // For the table's Edited column; read each render, so it moves on with the day when the list is shown again.
   const today = new Date();
   useEffect(() => {
@@ -342,7 +342,6 @@ export function Songs() {
               contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: (roomy ? space.xl : 120) + (carried ? 72 : 0) + insets.bottom, gap: roomy ? 0 : space.sm, maxWidth: listWidth, width: '100%', alignSelf: 'center' }}
               ListHeaderComponent={
                 <View style={{ gap: space.md, paddingTop: space.xs, paddingBottom: roomy ? 0 : space.sm }}>
-                  {pull.openBand}
                   <SearchField inputRef={searchField} value={query} onChangeText={setQuery} placeholder="Search songs, scraps and settings" label="Search" />
                   {roomy ? (
                     <>
