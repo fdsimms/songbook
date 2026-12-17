@@ -166,7 +166,7 @@ describe('drumBars', () => {
 
 describe('drumsRefusal', () => {
   it('needs a tempo', () => {
-    expect(drumsRefusal(editSong(song(), { bpm: null }, NOW))).toBe('Drums need a tempo. Set one in Song details.');
+    expect(drumsRefusal(editSong(song(), { bpm: null }, NOW))).toBe('Drums need a tempo.');
     expect(drumsRefusal(song())).toBeNull();
   });
 

@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { artworkAt } from '../../core/original';
@@ -13,23 +12,31 @@ import { OriginalArt } from '../OriginalArt';
 import { size, space, useColors, weight } from '../theme';
 import { FindSheet } from './OriginalRecording';
 
-/** Finding a song on Apple Music to compare the mix with: the button, and the search it opens. */
-export function useFindStreamReference(change: Change) {
-  const { settings, updateSettings } = useApp();
-  const [finding, setFinding] = useState(false);
-  // Reaching Apple waits for the switch in Settings (CLAUDE.md, Architecture).
-  function find() {
-    if (settings.appleMusic) return setFinding(true);
+/** Asks before turning Apple Music on (it reaches Apple), then calls `then`. The same question wherever it's needed, so nobody is sent to Settings for it. */
+export function useAskAppleMusic() {
+  const { updateSettings } = useApp();
+  return (then: () => void) =>
     Alert.alert('Use Apple Music?', 'Finding a reference sends what you search for to Apple, and playing it uses your Apple Music subscription. You can turn this off in Settings.', [
       { text: 'Not now', style: 'cancel' },
       {
         text: 'Use Apple Music',
         onPress: () => {
           void updateSettings({ appleMusic: true });
-          setFinding(true);
+          then();
         },
       },
     ]);
+}
+
+/** Finding a song on Apple Music to compare the mix with: the button, and the search it opens. */
+export function useFindStreamReference(change: Change) {
+  const { settings } = useApp();
+  const askAppleMusic = useAskAppleMusic();
+  const [finding, setFinding] = useState(false);
+  // Reaching Apple waits for the switch in Settings (CLAUDE.md, Architecture).
+  function find() {
+    if (settings.appleMusic) return setFinding(true);
+    askAppleMusic(() => setFinding(true));
   }
   const sheet = (
     <FindSheet
@@ -50,10 +57,10 @@ export function useFindStreamReference(change: Change) {
 /** Comparing with a reference on Apple Music: the switch between the two, and where they line up. */
 export function StreamReferencePanel({ reference, change, transport, disabled, onDone }: { reference: StreamReference; change: Change; transport: Transport; disabled: boolean; onDone: () => void }) {
   const c = useColors();
-  const router = useRouter();
   const { settings } = useApp();
   const { stream } = transport;
   const { find, sheet } = useFindStreamReference(change);
+  const askAppleMusic = useAskAppleMusic();
   const [dragging, setDragging] = useState<number | null>(null);
   const set = (changes: Partial<StreamReference>) => change((s: Song) => (s.streamReference ? editSong(s, { streamReference: { ...s.streamReference, ...changes } }, new Date()) : s), { now: true });
   const theirs = dragging ?? stream.position;
@@ -92,10 +99,10 @@ export function StreamReferencePanel({ reference, change, transport, disabled, o
         </>
       ) : (
         <>
-          <Body soft>{stream.available ? 'Turn on Apple Music in Settings to play this.' : 'Playing from Apple Music works in the iPhone and Mac app.'}</Body>
+          <Body soft>{stream.available ? 'Playing this reference uses Apple Music, which is off.' : 'Playing from Apple Music works in the iPhone and Mac app.'}</Body>
           {stream.available ? (
             <View style={{ flexDirection: 'row' }}>
-              <Button title="Open Settings" onPress={() => router.push({ pathname: '/settings', params: { at: 'Apple Music' } })} />
+              <Button title="Use Apple Music" kind="primary" onPress={() => askAppleMusic(() => {})} />
             </View>
           ) : null}
         </>
