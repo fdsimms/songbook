@@ -82,7 +82,7 @@ function playFileOf(song: SongSummary, storage: Storage): FileToPlay | null {
   const source = { ...songSource(song), key };
   if (song.mix) return { source, path: '', duration: song.mix.length, label: 'Whole song', mixOf: song.id };
   const take = song.latestTake!;
-  return { source, path: storage.library.path(song.id, take.file), duration: take.duration, label: 'Latest take' };
+  return { source, path: storage.library.path(song.id, take.file), duration: take.duration, label: 'Latest take', db: take.db };
 }
 
 /**

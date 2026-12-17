@@ -14,6 +14,8 @@ import {
   clicksFor,
   clipDbOf,
   clipGain,
+  MOST_CLIP_STAGE_DB,
+  mostClipDb,
   setClipDb,
   fadesOf,
   practiceClicks,
@@ -35,7 +37,8 @@ import {
   trimStart,
 } from '../../src/core/timeline';
 import { DEFAULT_EFFECTS, reverbSpaceOf } from '../../src/core/effects';
-import { newSong } from '../../src/core/song';
+import { newSong, newTrack } from '../../src/core/song';
+import { fromDb } from '../../src/core/loudness';
 import type { Clip, Song, Take, Track } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 11, 12);
@@ -184,7 +187,7 @@ describe('a clip\'s own volume', () => {
 
   it('is as recorded until set', () => {
     expect(clipDbOf(c)).toBe(0);
-    expect(clipGain(c)).toBe(1);
+    expect(clipGain(c, undefined)).toBe(1);
   });
 
   it('steps to a tenth of a dB, within a track volume\'s range', () => {
@@ -192,8 +195,24 @@ describe('a clip\'s own volume', () => {
     expect(setClipDb(c, -2.34)).toEqual({ ...c, db: -2.3 });
     expect(setClipDb(c, 40).db).toBe(12);
     expect(setClipDb(c, -100).db).toBe(-36);
-    expect(clipGain({ db: 6 })).toBeCloseTo(1.995, 3);
+    expect(clipGain({ db: 6 }, undefined)).toBeCloseTo(1.995, 3);
     expect(clipDbOf({ db: Number.NaN })).toBe(0);
+  });
+
+  it("adds its take's own level, the boost a recording got, up to what the gain stage plays", () => {
+    expect(clipGain(c, { db: 12 })).toBeCloseTo(fromDb(12), 6);
+    expect(clipGain({ db: -3 }, { db: 9 })).toBeCloseTo(fromDb(6), 6);
+    expect(clipGain({ db: 12 }, { db: 20 })).toBeCloseTo(fromDb(MOST_CLIP_STAGE_DB), 6);
+    expect(clipGain(c, { db: Number.NaN })).toBe(1);
+    expect(mostClipDb(undefined)).toBe(12);
+    expect(mostClipDb({ db: 18 })).toBe(6);
+  });
+
+  it('plays every clip of a turned-up take louder, as scheduled for the engine', () => {
+    const song = { ...newSong('S', new Date(2026, 11, 1)) };
+    song.takes = [{ id: 'k', file: 'audio/k.m4a', name: 'Take 1', duration: 10, recordedAt: '', starred: false, note: '', db: 6 }];
+    song.tracks = [{ ...newTrack('Track 1', new Date(2026, 11, 1)), clips: [{ id: 'c', takeId: 'k', start: 0, offset: 0, length: 5 }] }];
+    expect(scheduleOf(song)[0].gain).toBeCloseTo(fromDb(6), 6);
   });
 
   it('leaves the field off at 0 dB, so the clip reads back as it was', () => {

@@ -119,9 +119,10 @@ describe('writing it', () => {
     const lanes = lanesOf(song, track);
     const next = applySuggestedComp(song, 't', [{ start: 10, end: 11.75, laneKey: lanes[0].key }, { start: 11.75, end: 14, laneKey: lanes[1].key }], newId, NOW);
     const clips = next.tracks[0].clips.map((c) => [c.takeId, c.start, +(c.start + c.length).toFixed(2)]);
+    // The two crossfade across 11.75, each running on into the other by half the crossfade.
     expect(clips).toEqual([
-      ['p1', 10, 11.75],
-      ['p2', 11.75, 14],
+      ['p1', 10, 11.76],
+      ['p2', 11.74, 14],
     ]);
     expect(next.updatedAt).toBe(NOW.toISOString());
   });

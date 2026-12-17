@@ -2,12 +2,14 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
 import { SongAudio } from '../../modules/song-audio';
-import { louderRecording } from './boost';
+import { recordingBoost } from './boost';
+import { storedTakeDb } from '../core/boost';
 import { failureText, stoppedMessage } from '../core/failure';
 import { heardLevel, startLoudWatch } from '../core/levels';
 import { newScrap, scrapTakeName, type Scrap } from '../core/scraps';
 import { startGate } from '../core/starting';
 import { shouldMonitor } from '../core/timeline';
+import { boostable } from '../core/recordingInput';
 import type { Take } from '../core/types';
 import { useApp } from './AppState';
 import { useFilePlayer } from './useFilePlayer';
@@ -108,7 +110,9 @@ export async function scrapToTake(storage: Storage, scrap: Scrap, songId: string
   const from = storage.library.scrapPath(scrap.audio);
   await storage.ensureDownloaded(from);
   const temp = await SongAudio.extract(from, 0, scrap.duration);
-  return storage.library.importRecording(songId, temp, scrap.duration, scrapTakeName(scrap), now);
+  const take = await storage.library.importRecording(songId, temp, scrap.duration, scrapTakeName(scrap), now);
+  // It plays in the song as loud as it did in Scraps.
+  return scrap.db !== undefined ? { ...take, db: scrap.db } : take;
 }
 
 type Mode = 'stopped' | 'playing' | 'recording';
@@ -184,8 +188,10 @@ export function useScrapAudio(
         const now = new Date();
         const { text, tags } = asked();
         const scrap = newScrap(text, tags, now);
-        const file = await st.library.importScrapRecording(scrap.id, await louderRecording(result.path, result.duration));
-        await latest.current.onRecorded({ ...scrap, audio: file, duration: result.duration });
+        // Turned up as it plays, the file kept exactly as recorded (`recordingBoost`); an interface's inputs keep their level.
+        const db = boostable(result) ? storedTakeDb(await recordingBoost(result.path)) : undefined;
+        const file = await st.library.importScrapRecording(scrap.id, result.path);
+        await latest.current.onRecorded({ ...scrap, audio: file, duration: result.duration, ...(db !== undefined ? { db } : {}) });
       } else if (result && st) {
         // A recording this screen didn't start (two Scraps screens stacked): kept, never dropped.
         await keepInScraps(st, result);
@@ -253,6 +259,7 @@ export function useScrapAudio(
         path: st.library.scrapPath(scrap.audio),
         duration: scrap.duration,
         label: 'A recording from Scraps',
+        db: scrap.db,
       });
     },
     [engine, player.play],

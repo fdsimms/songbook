@@ -61,6 +61,12 @@ export interface Take {
   /** Made by the app, not recorded: by a Drums track from its beats (src/core/drums.ts) or a note track from its notes (src/core/noteSound.ts), and made again when they change: not listed in Takes. Absent is a recording.
    * Older song files wrote this as `drums: true`; `parseTake` still reads it and `serializeSong` still writes it beside `made`, so a device on an older version keeps hiding these takes. */
   made?: true;
+  /**
+   * How far the take plays turned up, in dB, with its file left exactly as recorded: a recording from the
+   * phone's own microphone is turned up when it's made (src/core/boost.ts `recordingBoostDb`), and every
+   * clip of it plays louder by this, along with its own volume (src/core/timeline.ts `clipGain`). Absent is 0.
+   */
+  db?: number;
 }
 
 /** A word heard in a take, `at` seconds into its file, lasting `length` (src/core/transcript.ts). */
@@ -764,7 +770,7 @@ export interface SongSummary {
   /** `Song.instrumental`. */
   instrumental: boolean;
   /** The newest take, for playing it from the song list; null when there's none. */
-  latestTake: { file: string; duration: number } | null;
+  latestTake: { file: string; duration: number; db?: number } | null;
   /** How long the song's mix runs (src/core/timeline.ts `songLength`), for playing it from the song list; null when no track has a clip to play. */
   mix: { length: number } | null;
   /** The first line of the lyrics with chords taken out, for the row. */

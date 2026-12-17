@@ -91,8 +91,10 @@ describe('closeGap', () => {
     const s = song([track('t', [clip('x', 0, 6), clip('y', 7, 2)])]);
     const out = closeGap(s, 2, 4, newId, NOW).tracks[0].clips;
     expect(out).toHaveLength(3);
-    expect(out[0]).toMatchObject({ id: 'x', start: 0, length: 2, fadeOut: PUNCH_FADE });
-    expect(out[1]).toMatchObject({ start: 2, offset: 4, length: 2, fadeIn: PUNCH_FADE });
+    // The two sides crossfade across the join at 2, each running on into the other by half the fade.
+    expect(out[0]).toMatchObject({ id: 'x', start: 0, length: 2 + PUNCH_FADE / 2, fadeOut: PUNCH_FADE });
+    expect(out[1]).toMatchObject({ offset: 4 - PUNCH_FADE / 2, length: 2 + PUNCH_FADE / 2, fadeIn: PUNCH_FADE });
+    expect(out[1].start).toBeCloseTo(2 - PUNCH_FADE / 2, 9);
     expect(out[2]).toMatchObject({ id: 'y', start: 5 });
   });
 

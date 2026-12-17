@@ -2,19 +2,20 @@ import { useStreamReference, type StreamTransport } from './useStreamReference';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SongAudio, type FinishedRecording, type NativeClick, type NativeMix, type NativeSegment } from '../../modules/song-audio';
-import { louderRecording } from './boost';
+import { recordingBoost } from './boost';
+import { storedTakeDb } from '../core/boost';
 import { failureText, stoppedMessage } from '../core/failure';
 import { playsOnAfter } from './output';
 import { landRecording } from '../core/comp';
 import { newId } from '../core/id';
 import { heardLevel, startLoudWatch } from '../core/levels';
 import { addMark, markTime, marksInFile, marksInPasses, newMark } from '../core/marks';
-import { chosenPass, loopClicks, loopLength, loopTime, passName, splitPasses, withFades, type Loop } from '../core/loop';
+import { chosenPass, loopClicks, loopLength, loopTime, passClip, passName, splitPasses, withFades, type Loop } from '../core/loop';
 import { addTake, addTrack, newTrack, nextTakeName, nextTrackName } from '../core/song';
 import { carriesOn, placeOf, playbackOver, restartAt, type Playing } from '../core/nowPlaying';
 import { startGate } from '../core/starting';
 import { takeForEmptySong } from '../core/takeGroups';
-import { countInBarsOf } from '../core/countIn';
+import { countInBarsOf, takeClicks, takeCountInCut } from '../core/countIn';
 import { heardPosition, outputLag } from '../core/heard';
 import { groupsOf } from '../core/timeSignature';
 import { cleanActive } from '../core/clean';
@@ -23,7 +24,7 @@ import { heardAlone, heardWithKeys } from '../core/volume';
 import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
 import { drumsRunOn } from '../core/drums';
 import { gridOf, nextBeatboxName, type BeatboxRecording } from '../core/beatbox';
-import { PUNCH_TAIL, prerollStart, punchSegments, punchedClip, type PunchRange } from '../core/punch';
+import { PUNCH_TAIL, prerollStart, punchDb, punchSegments, punchedClip, type PunchRange } from '../core/punch';
 import { layerSegments, loopLayerSegments } from '../core/recordOver';
 import { boostable, eachInput, inputTakeName, trackForInput, type InputTarget } from '../core/recordingInput';
 import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
@@ -66,14 +67,22 @@ export type Mode = 'stopped' | 'playing' | 'recording';
  * pass over a looping section (src/core/loop.ts), each pass its own take, or a punch-in replacing one
  * stretch of a track (src/core/punch.ts), or a beatbox over a looping part, kept as one take for a
  * Drums track's beat to be made from (src/core/beatbox.ts). A take on its own keeps where the song's
- * playhead was (`from`), since the clock that runs while it records is the take's, not the song's.
+ * playhead was (`from`), since the clock that runs while it records is the take's, not the song's, and
+ * where the engine started (`startAt`, before 0 by its count-in, which is cut off the take).
  */
 type Target =
-  | { kind: 'take'; from: number }
+  | { kind: 'take'; from: number; startAt: number }
   | { kind: 'layer'; trackId: string | null; from: number }
   | { kind: 'loop'; trackId: string | null; section: Section }
   | { kind: 'beatbox'; trackId: string; key: string; section: Section }
   | { kind: 'punch'; trackId: string; range: PunchRange };
+
+/** The take playing turned up by `db` (`Take.db`, kept to a tenth and left off at 0). */
+function withDb(take: Take, db: number): Take {
+  const { db: _db, ...rest } = take;
+  const stored = storedTakeDb(db);
+  return stored !== undefined ? { ...rest, db: stored } : rest;
+}
 
 /** Which input of a recording of several a file is, and the name the take for the whole recording would have. */
 type NamedInput = { target: InputTarget; base: string };
@@ -368,6 +377,9 @@ export function useTransport(args: {
     const now = new Date();
     const loop: Loop = { start: t.section.start, end: t.section.end };
     const pieces = splitPasses({ firstSampleAt: result.firstSampleAt, duration: result.duration, delay: recordingDelay(result, set), loop });
+    // One level for every pass, worked out over the whole recording, so the passes play alike and a punch
+    // into one matches the rest; an interface's inputs keep the level set on it (`boostable`).
+    const db = boostable(result) ? await recordingBoost(result.path) : 0;
     const loopId = newId(now);
     const takes: { take: Take; piece: (typeof pieces)[number] }[] = [];
     try {
@@ -376,11 +388,11 @@ export function useTransport(args: {
       for (let i = 0; i < pieces.length; i++) {
         const piece = pieces[i];
         const take = await st.library.importRecording(s.id, paths[i], piece.length, named(passName(t.section.name, piece.pass), input), now);
-        takes.push({ take: { ...take, loop: { id: loopId, pass: piece.pass, at: piece.at } }, piece });
+        takes.push({ take: withDb({ ...take, loop: { id: loopId, pass: piece.pass, at: piece.at } }, db), piece });
       }
     } catch (e) {
       // Passes already moved into the song stay; the whole recording joins them as one more take.
-      const imported = await st.library.importRecording(s.id, result.path, result.duration, named(`${t.section.name}, every pass`, input), now);
+      const imported = withDb(await st.library.importRecording(s.id, result.path, result.duration, named(`${t.section.name}, every pass`, input), now), db);
       const wholeMarks = marksInFile(marked, result.firstSampleAt - result.inputLatency, result.duration).map((at) => newMark(at, now));
       const whole: Take = wholeMarks.length > 0 ? { ...imported, marks: wholeMarks } : imported;
       apply((cur) => [...takes.map((x) => x.take), whole].reduce((acc, tk) => addTake(acc, tk, now), cur), { now: true, history: false });
@@ -402,8 +414,9 @@ export function useTransport(args: {
           next = addTrack(next, track, now);
           trackId = track.id;
         }
-        // Over what's on the track already: the chosen pass plays, and the rest are kept to comp from.
-        const clip = { takeId: onTrack.take.id, ...onTrack.piece.clip };
+        // Over what's on the track already: the chosen pass plays, and the rest are kept to comp from. Its
+        // edges fade, or crossfade where the track plays on across them (`passClip`, `landRecording`).
+        const clip = { takeId: onTrack.take.id, ...passClip(onTrack.piece.clip) };
         return landRecording(next, trackId, { id: newId(now), ...clip }, clip, () => newId(now), now);
       },
       { now: true, history: false },
@@ -425,11 +438,27 @@ export function useTransport(args: {
       setBeatboxed({ takeId: take.id, trackId: t.trackId, key: t.key, origin: t.section.start - performedAt, duration: result.duration, bars });
       return;
     }
-    // An interface's inputs keep the level set on it, so the inputs of one take stay in balance (`boostable`).
-    const file = boostable(result) ? await louderRecording(result.path, result.duration) : result.path;
-    const imported = await st.library.importRecording(s.id, file, result.duration, input ? named(input.base, input) : nextTakeName(s), now);
+    // A take on its own starts on the first beat: the count-in before it is cut off (`takeCountInCut`), and if
+    // cutting fails the whole recording is kept, count-in and all.
+    let file = result.path;
+    let duration = result.duration;
+    let countIn = t.kind === 'take' ? takeCountInCut({ startAt: t.startAt, firstSampleAt: result.firstSampleAt, delay: recordingDelay(result, set), duration }) : 0;
+    if (countIn > 0) {
+      try {
+        if (!engine) throw new Error(NO_ENGINE);
+        file = await engine.extract(result.path, countIn, duration - countIn);
+        duration -= countIn;
+      } catch {
+        countIn = 0;
+      }
+    }
+    // Played turned up, the file kept exactly as recorded (`recordingBoost`). An interface's inputs keep the
+    // level set on it, so the inputs of one take stay in balance (`boostable`).
+    const own = boostable(result) ? await recordingBoost(file) : 0;
+    const imported = withDb(await st.library.importRecording(s.id, file, duration, input ? named(input.base, input) : nextTakeName(s), now), own);
+    if (countIn > 0) void st.files.remove(result.path).catch(() => {});
     // A mark is about what was being sung when it was tapped, which reached the file an input delay later.
-    const marks = marksInFile(marked, result.firstSampleAt - result.inputLatency, result.duration).map((at) => newMark(at, now));
+    const marks = marksInFile(marked, result.firstSampleAt - result.inputLatency + countIn, duration).map((at) => newMark(at, now));
     const take: Take = marks.length > 0 ? { ...imported, marks } : imported;
     if (t.kind === 'take') {
       apply((cur) => addTake(cur, take, now), { now: true, history: false });
@@ -440,7 +469,8 @@ export function useTransport(args: {
       const cut = placed ? punchedClip(placed, t.range) : null;
       apply(
         (cur) => {
-          let next = addTake(cur, take, now);
+          // As loud as the take it punches into, so the new line doesn't jump in level against the rest (`punchDb`).
+          let next = addTake(cur, boostable(result) ? withDb(take, punchDb(cur, t.trackId, t.range, own)) : take, now);
           if (!cut || !placed) return next;
           let trackId = t.trackId;
           if (!next.tracks.some((tr) => tr.id === trackId)) {
@@ -750,7 +780,7 @@ export function useTransport(args: {
     async (scrap: Scrap) => {
       const st = latest.current.storage;
       if (!scrap.audio || !st) return;
-      await playOne({ id: scrap.id, name: 'the recording', duration: scrap.duration, file: scrap.audio, path: st.library.scrapPath(scrap.audio), label: 'A recording from Scraps' }, 0);
+      await playOne({ id: scrap.id, name: 'the recording', duration: scrap.duration, file: scrap.audio, path: st.library.scrapPath(scrap.audio), label: 'A recording from Scraps', db: scrap.db }, 0);
     },
     [playOne],
   );
@@ -787,10 +817,15 @@ export function useTransport(args: {
       beginOther();
       await load([], [], NO_SONG_REVERB, NO_WHOLE_MIX);
       if (gone()) return;
-      target.current = { kind: 'take', from: positionNow.current };
+      const set = latest.current.settings;
+      const s = songNow();
+      // The song's count-in and the metronome, as a layer gets them (none for a song with no tempo).
+      const { startAt, clicks } = s ? takeClicks(s, set) : { startAt: 0, clicks: [] };
+      target.current = { kind: 'take', from: positionNow.current, startAt };
       pendingMarks.current = [];
+      await engine.setClickVolume(set.clickVolume);
       await speedFor('record');
-      const temp = await engine.record(0, [], shouldMonitor(latest.current.settings.monitor, engine.route().output), [], '');
+      const temp = await engine.record(startAt, clicks, shouldMonitor(set.monitor, engine.route().output), [], '');
       void noteRecording(latest.current.storage, temp, { kind: 'song', songId: latest.current.song?.id ?? '' });
       if (gone()) return void (await halt());
       void activateKeepAwakeAsync('recording');

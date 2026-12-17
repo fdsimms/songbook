@@ -1,4 +1,5 @@
 import { newId } from './id';
+import { storedTakeDb } from './boost';
 
 /**
  * The rummage bin: loose ideas that aren't a song yet (a line, a title, a chord change, a hummed
@@ -29,6 +30,8 @@ export interface Scrap {
   updatedAt: string;
   /** Each song it was put in, the latest use first, once per song. */
   usedIn: ScrapUse[];
+  /** How far its recording plays turned up, in dB, with the file left as recorded (`Take.db`, src/core/boost.ts); the take it's put in as keeps it. Absent is 0. */
+  db?: number;
 }
 
 export function newScrap(text: string, tags: string[], now: Date, audio: { file: string; duration: number } | null = null): Scrap {
@@ -142,7 +145,14 @@ export function parseScrap(text: string): Scrap {
           at: typeof u.at === 'string' ? u.at : createdAt,
         }))
       : [],
+    ...scrapDb(raw.db),
   };
+}
+
+/** A recording's own level (`Scrap.db`), kept only when it's turned up. */
+function scrapDb(v: unknown): Pick<Scrap, 'db'> {
+  const db = typeof v === 'number' ? storedTakeDb(v) : undefined;
+  return db !== undefined ? { db } : {};
 }
 
 /** The name a recorded scrap's take gets in a song: its words' first line, kept short, or "Scrap recording". */

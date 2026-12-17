@@ -136,7 +136,7 @@ export function trackSamples(song: Song, track: Track, audio: ReadonlyMap<string
     const first = Math.round(c.offset * rate);
     const at = Math.round(c.start * rate);
     const n = Math.min(Math.round(c.length * rate), take.length - first, out.length - at);
-    const clip = gain * clipGain(c);
+    const clip = gain * clipGain(c, song.takes.find((t) => t.id === c.takeId));
     const line = !!track.volumeLine?.on && track.volumeLine.points.length > 0;
     // The line is followed in steps of a twentieth of a second, which is finer than any drawn change.
     const step = Math.round(PEAK_BUCKET * rate);
