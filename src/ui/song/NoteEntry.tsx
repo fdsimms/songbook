@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { barsLabel, barsLoop } from '../../core/barLoop';
 import { barIndexAt, barOneOf, barStart } from '../../core/grid';
 import { isRoomy } from '../../core/layout';
 import {
@@ -31,7 +32,8 @@ import { SYNTH_VOICES, SYNTH_VOICE_LABEL } from '../../core/synth';
 import { songLength } from '../../core/timeline';
 import { noteName } from '../../core/tune';
 import { beatUnitOf } from '../../core/timeSignature';
-import type { Note, Song } from '../../core/types';
+import { editTrack } from '../../core/song';
+import type { Note, Section, Song } from '../../core/types';
 import { playSound } from '../../state/earAudio';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
@@ -40,6 +42,7 @@ import { Body, Button, Card, Chips, Label, Segmented, Slider } from '../kit';
 import { TypedValue } from '../TypedValue';
 import { HeaderButton } from '../ScreenHeader';
 import { size, space, useColors, useWideScale, weight } from '../theme';
+import { LoopSoloBar } from './LoopSoloBar';
 import { NotePianoRoll } from './NotePianoRoll';
 import { NoteStepGrid } from './NoteStepGrid';
 import { PlayKeys } from './PlayKeys';
@@ -62,6 +65,12 @@ import type { Transport } from '../../state/useTransport';
 /** Row height of the roll at the phone's size; a roomy window scales it. */
 const ROLL_ROW_H = 16;
 const MAX_GRID_WIDTH = 720;
+/** The id of the loop this screen goes round, which is no section of the song's. */
+const ENTRY_LOOP_ID = 'note-entry';
+/** Bars the piano roll has on screen, and so the bars its loop goes round. */
+const ROLL_BARS = 2;
+/** How long the roll rests after being scrolled before the loop moves to the bars it shows. */
+const LOOP_FOLLOW_MS = 400;
 
 export function NoteEntry({
   open,
@@ -124,6 +133,9 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   const [selected, setSelected] = useState<string | null>(null);
   const [bar, setBar] = useState(0);
   const scrolled = useRef(0);
+  // The bar at the roll's left edge, which the roll's loop starts at.
+  const [rollBar, setRollBar] = useState(0);
+  const [loopOn, setLoopOn] = useState(false);
   const bars = entryBars(gridSong, notes, songLength(song));
   // A pickup before bar 1 has bars of its own (-1, shown as bar 0), as the timeline counts them.
   const first = firstEntryBar(gridSong);
@@ -155,8 +167,46 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
     setSelected(id);
     hear(placed.pitch);
   };
+  // The bars Loop goes round: the bar shown in the step grid, the bars on screen in the piano roll (src/core/barLoop.ts).
+  const loopWin = view === 'grid' ? barsLoop(gridSong, shownBar, 1) : view === 'roll' ? barsLoop(gridSong, Math.max(first, rollBar), ROLL_BARS) : null;
+  const loopSection = (w: NonNullable<typeof loopWin>): Section => ({ id: ENTRY_LOOP_ID, name: barsLabel(w), start: w.start, end: w.end });
+  // The latest of what the timer and the cleanup below read when they fire.
+  const latestLoop = useRef({ playback, loopWin, loopOn, running });
+  latestLoop.current = { playback, loopWin, loopOn, running };
+  const goingRound = (w: NonNullable<typeof loopWin>) => {
+    const now = playback.looping?.section;
+    return !!now && now.id === ENTRY_LOOP_ID && Math.abs(now.start - w.start) < 1e-6 && Math.abs(now.end - w.end) < 1e-6;
+  };
+  // While it loops, the loop moves to the bar shown (the step grid) or to the bars the roll comes to rest on.
+  useEffect(() => {
+    if (!loopOn || !running || !loopWin) return;
+    const timer = setTimeout(() => {
+      const now = latestLoop.current;
+      if (now.loopOn && now.running && now.loopWin && !goingRound(now.loopWin)) now.playback.loop(loopSection(now.loopWin), null);
+    }, LOOP_FOLLOW_MS);
+    return () => clearTimeout(timer);
+    // goingRound and loopSection only read what is current when the timer fires.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loopWin?.start, loopWin?.end, loopOn, running]);
+  // Leaving the screen lets go of a loop it started: nothing is left to stop it but the transport.
+  useEffect(
+    () => () => {
+      const { playback: pb } = latestLoop.current;
+      if (pb.looping?.section.id === ENTRY_LOOP_ID) pb.stop();
+    },
+    [],
+  );
+  const toggleLoop = () => {
+    const on = !loopOn;
+    setLoopOn(on);
+    if (!running) return;
+    // Switched while the song plays: it goes round from its first bar, or carries on from where it is.
+    if (on && loopWin) playback.loop(loopSection(loopWin), null);
+    else if (!on) playback.play(position);
+  };
   const play = () => {
     if (running) return playback.stop();
+    if (loopOn && loopWin) return playback.loop(loopSection(loopWin), null);
     // Play from the playhead, to play along from where the song is.
     if (view === 'play') return playback.play();
     const from = view === 'grid' ? Math.max(0, stepTime(gridSong, shownBar, 0)) : Math.max(0, barStart(gridSong, barIndexAt(gridSong, scrolled.current)));
@@ -243,7 +293,11 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
                     hear(pitch);
                   }}
                   onKey={(p) => hear(p)}
-                  onScroll={(s) => (scrolled.current = s)}
+                  onScroll={(s) => {
+                    scrolled.current = s;
+                    setRollBar(barIndexAt(gridSong, s));
+                  }}
+                  loop={loopOn && loopWin ? loopWin : null}
                 />
               </>
             )}
@@ -278,8 +332,25 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
       </ScrollView>
       )}
 
-      <View style={{ paddingTop: space.md, paddingBottom: insets.bottom + space.md, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border, alignItems: 'center' }}>
-        <Button title={running ? 'Stop' : 'Play'} icon={running ? 'stop.fill' : 'play.fill'} kind="primary" onPress={play} accessibilityLabel={running ? 'Stop' : view === 'play' ? 'Play from the playhead' : view === 'grid' ? `Play from bar ${shownBar + 1}` : 'Play from the bar at the left'} style={{ minWidth: 140 }} />
+      <View style={{ paddingTop: space.md, paddingBottom: insets.bottom + space.md, paddingHorizontal: space.lg, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border, alignItems: 'center' }}>
+        <View style={{ width: '100%', maxWidth: 480 }}>
+          <LoopSoloBar
+            linesAbove
+            solo={track.solo}
+            onSolo={() => change((s) => editTrack(s, trackId, { solo: !track.solo }, new Date()))}
+            soloLabel={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
+            soloLine={`Playing ${track.name} alone`}
+            loop={loopOn && !!loopWin}
+            onLoop={toggleLoop}
+            loopLabel={loopOn ? 'Loop is on. Turn it off.' : loopWin ? `Loop ${barsLabel(loopWin)}` : 'Loop'}
+            loopLine={loopWin ? `Looping ${barsLabel(loopWin)}` : ''}
+            loopDisabled={!loopWin}
+            playing={running}
+            onPlay={play}
+            playLabel={running ? 'Stop' : loopOn && loopWin ? `Play ${barsLabel(loopWin)} on a loop` : view === 'play' ? 'Play from the playhead' : view === 'grid' ? `Play from bar ${shownBar + 1}` : 'Play from the bar at the left'}
+            playDisabled={false}
+          />
+        </View>
       </View>
     </View>
     <SongDetailsSheet open={details.open} at={details.at} onClose={() => setDetails((d) => ({ ...d, open: false }))} song={song} change={change} transport={transport} />

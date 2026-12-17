@@ -6,7 +6,7 @@ import { gridLines } from '../../core/timeline';
 import { applyDrag, draggedNote, DRAG_SLOP, hitTest, isBlackKey, noteRect, pitchToY, rollGeometry, rollLow, rollPps, type Drag, type RollGeometry } from '../../core/noteEntry';
 import type { Note, Song } from '../../core/types';
 import { pressPosition, tap } from '../kit';
-import { size, useColors, weight } from '../theme';
+import { selectionWash, size, useColors, weight } from '../theme';
 
 /**
  * The piano roll (src/core/noteEntry.ts): a keyboard down the left and the notes as bars across it, two bars
@@ -42,6 +42,7 @@ export function NotePianoRoll({
   onDragEnd,
   onKey,
   onScroll,
+  loop,
 }: {
   song: Song;
   notes: readonly Note[];
@@ -64,6 +65,8 @@ export function NotePianoRoll({
   onKey: (pitch: number) => void;
   /** The roll was scrolled to this many seconds. */
   onScroll: (seconds: number) => void;
+  /** The stretch the song is looping (the Loop button), shaded and edged in the accent; null when none is. */
+  loop: { start: number; end: number } | null;
 }) {
   const c = useColors();
   const win = useWindowDimensions();
@@ -204,6 +207,9 @@ export function NotePianoRoll({
             {lines.map((l) => (
               <View key={l.at} pointerEvents="none" style={{ position: 'absolute', left: l.at * g.pps, top: 0, width: 1, height, backgroundColor: l.bar ? c.inkFaint : c.border }} />
             ))}
+            {loop ? (
+              <View pointerEvents="none" style={{ position: 'absolute', left: loop.start * g.pps, width: (loop.end - loop.start) * g.pps, top: 0, height, backgroundColor: selectionWash(c), borderLeftWidth: 2, borderRightWidth: 2, borderColor: c.accent }} />
+            ) : null}
             {notes.map((n0) => {
               const n = shown(n0);
               const r = noteRect(g, n);
