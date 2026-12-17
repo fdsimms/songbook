@@ -22,6 +22,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - comping from a track's recordings (comp.ts) and suggesting a comp from them (compSuggest.ts)
 - drum beats and their sounds, rolls, and the 808's notes and sound (drums.ts)
 - the step a pad tap lands on while the song plays, and the beat with the hit put in (drumTap.ts)
+- where a sideways swipe on the Drums grid goes: a page, then the next or previous bar (drumPaging.ts)
 - a beat beatboxed into one (beatbox.ts)
 - taking out hiss and hum (clean.ts) and hearing it first (cleanPreview.ts)
 - pitch correction (tune.ts)
@@ -232,7 +233,7 @@ Pure TypeScript, tested.
   - PerformPad (the XY pad in a track panel that sets two effects at once and writes their lines; in a roomy window it opens in a floating panel)
   - TakeLanes (comping)
   - SuggestComp (Suggest a comp under a track's takes)
-  - DrumBeats (with DrumBars, DrumPads, RollStrip, BassLane and BeatboxPanel)
+  - DrumBeats (with DrumBars, DrumPads, RollStrip, BassLane, SwipePages and BeatboxPanel)
   - CleanUp (Clean up on a track and a cleaned version of a take)
   - PitchCorrection
   - HarmonyForm (Make a harmony on a take)
