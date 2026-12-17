@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, Text, View, type Insets } from 'react-native';
+import { PanResponder, Pressable, Text, View, type GestureResponderEvent, type Insets } from 'react-native';
 import { crossedDetent } from '../../core/detents';
+import { faderAfterDrag, isFaderDrag, mayTick } from '../../core/faderTouch';
 import { lineIsOn, panLabel, snapPan } from '../../core/lines';
 import { meterFill } from '../../core/meters';
 import type { Track } from '../../core/types';
@@ -12,6 +13,9 @@ import { useScrollHold } from './ScrollHold';
 
 /** Two taps this close together put the volume back to 0 dB, or the pan back to the center. */
 const DOUBLE_TAP_MS = 300;
+
+/** When a fader last ticked, shared by all of them so fingers crossing 0 dB together give one tick, not a buzz. */
+let lastTickAt = 0;
 
 /**
  * How far past its 30 points a fader still takes a touch, sideways, so a thumb that lands beside the groove or the
@@ -71,6 +75,7 @@ export function TrackFader({ track, color, height, selected, edit, readout, hitS
  * A vertical fader: `position` 0 (bottom) to 1 (top), a line at `zero` (0 dB) and `meter` filling the
  * groove behind it. A drag sets it, with `shown` beside the finger, and a double tap puts it back to `zero`.
  * `follows`: something else (a line over the song) sets it for now, so it's faded and doesn't move.
+ * Each fader follows the finger that landed on it, so fingers on several faders move them all at once.
  * While a finger is on it, it holds the page and the timeline or mixer still (ScrollHold.tsx), whichever way
  * they scroll, so neither takes the drag over.
  */
@@ -112,37 +117,55 @@ export function LevelFader({
   const [h, setH] = useState(height);
   const latest = useRef({ fader, h, onDone, follows, position, zero });
   latest.current = { fader, h, onDone, follows, position, zero };
+  // The finger this fader follows (the first to land on it) and where it landed. Raw touches, not a PanResponder:
+  // the responder system gives one view the touch at a time, so a second finger on another fader was ignored.
+  const finger = useRef<number | null>(null);
+  const startY = useRef(0);
   const start = useRef(0);
   const moved = useRef(false);
   const lastTap = useRef(0);
-  const responder = useMemo(() => {
-    const at = (y: number) => Math.min(1, Math.max(0, 1 - y / latest.current.h));
+  const touch = useMemo(() => {
     const hold = (held: boolean) => {
       holdDown(held);
       holdAcross(held);
     };
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => !latest.current.follows,
-      onMoveShouldSetPanResponder: () => !latest.current.follows,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: (e) => {
+    const mine = (e: GestureResponderEvent) => e.nativeEvent.changedTouches.find((t) => t.identifier === finger.current);
+    const valueAt = (y: number) => faderAfterDrag(start.current, startY.current, y, latest.current.h);
+    return {
+      // Claims the touch from a Pressable around the fader, so a drag isn't also a tap on it.
+      claim: () => !latest.current.follows,
+      onTouchStart: (e: GestureResponderEvent) => {
+        if (latest.current.follows || finger.current !== null) return;
+        const t = e.nativeEvent.changedTouches[0];
+        if (!t) return;
+        finger.current = t.identifier;
         hold(true);
         moved.current = false;
-        start.current = at(e.nativeEvent.locationY);
+        startY.current = t.pageY;
+        start.current = Math.min(1, Math.max(0, 1 - t.locationY / latest.current.h));
       },
-      onPanResponderMove: (_e, g) => {
-        if (!moved.current && Math.abs(g.dy) < 3) return;
+      onTouchMove: (e: GestureResponderEvent) => {
+        const t = mine(e);
+        if (!t) return;
+        if (!moved.current && !isFaderDrag(startY.current, t.pageY)) return;
         moved.current = true;
         setDragging(true);
-        const v = Math.min(1, Math.max(0, start.current - g.dy / latest.current.h));
-        if (crossedDetent(latest.current.fader, v, [latest.current.zero])) tap();
+        const v = valueAt(t.pageY);
+        const now = Date.now();
+        if (crossedDetent(latest.current.fader, v, [latest.current.zero]) && mayTick(lastTickAt, now)) {
+          lastTickAt = now;
+          tap();
+        }
         setFader(v);
       },
-      onPanResponderRelease: (_e, g) => {
+      onTouchEnd: (e: GestureResponderEvent) => {
+        const t = mine(e);
+        if (!t) return;
+        finger.current = null;
         hold(false);
         setDragging(false);
         if (moved.current) {
-          const p = Math.min(1, Math.max(0, start.current - g.dy / latest.current.h));
+          const p = valueAt(t.pageY);
           setFader(p);
           latest.current.onDone(p);
           return;
@@ -155,12 +178,14 @@ export function LevelFader({
           latest.current.onDone(latest.current.zero);
         } else lastTap.current = now;
       },
-      onPanResponderTerminate: () => {
+      onTouchCancel: (e: GestureResponderEvent) => {
+        if (!mine(e)) return;
+        finger.current = null;
         hold(false);
         setDragging(false);
         setFader(latest.current.position);
       },
-    });
+    };
   }, [holdDown, holdAcross]);
   return (
     <View
@@ -177,7 +202,12 @@ export function LevelFader({
       onLayout={(e) => setH(Math.max(1, e.nativeEvent.layout.height))}
       hitSlop={hitSlop}
       style={{ width: 30, height, borderRadius: radius.sm - 2, backgroundColor: selected ? c.bg : c.fill, opacity: follows ? 0.4 : 1 }}
-      {...responder.panHandlers}
+      onStartShouldSetResponder={touch.claim}
+      onResponderTerminationRequest={() => false}
+      onTouchStart={touch.onTouchStart}
+      onTouchMove={touch.onTouchMove}
+      onTouchEnd={touch.onTouchEnd}
+      onTouchCancel={touch.onTouchCancel}
     >
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${meter * 100}%`, backgroundColor: color, opacity: 0.55 }} />
       {/* 0 dB. */}

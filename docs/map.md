@@ -90,6 +90,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - deleted takes (trash.ts)
 - picking several rows at once and painting a run (selection.ts)
 - how far the song list is pulled down and the line past which letting go searches (pullDown.ts)
+- where a fader goes as its own finger moves, and when fingers crossing 0 dB give one tick (faderTouch.ts)
 - a two- or three-finger tap read from the touches (tapGesture.ts)
 - a drag along the Key pill read as half steps to transpose (swipeTranspose.ts)
 - the hold that tells two fingers making a loop range from a pinch to zoom, and snapping to a bar (loopFingers.ts)
