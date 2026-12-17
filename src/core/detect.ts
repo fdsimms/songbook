@@ -122,6 +122,19 @@ export function detectTempo(samples: ArrayLike<number>, rate: number): TempoGues
   return { bpm: clampBpm(Math.round(best.bpm)), sure: strength > 0.2 && ratio > 3.5 ? 'sure' : 'maybe' };
 }
 
+/**
+ * The tempos a heard one could as well be: half time and double time, the beat counted at half or twice
+ * the rate, which listening alone can't tell apart. Each only when it's a tempo a song can have.
+ */
+export function otherTempos(bpm: number): { bpm: number; label: 'Half time' | 'Double time' }[] {
+  const out: { bpm: number; label: 'Half time' | 'Double time' }[] = [];
+  const half = Math.round(bpm / 2);
+  const double = Math.round(bpm * 2);
+  if (half >= SLOWEST_BPM) out.push({ bpm: half, label: 'Half time' });
+  if (double <= FASTEST_BPM) out.push({ bpm: double, label: 'Double time' });
+  return out;
+}
+
 function clampBpm(bpm: number): number {
   return Math.min(FASTEST_BPM, Math.max(SLOWEST_BPM, bpm));
 }
