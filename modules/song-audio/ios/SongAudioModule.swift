@@ -1237,6 +1237,11 @@ public class SongAudioModule: Module {
   private let keys = LiveKeys()
   /// MIDI keyboards playing the synth while it's armed (MidiInput.swift).
   private let midi = MidiInput()
+  /// The drum sounds a tap plays while the Drums editor is open (Hits.swift, `armHits`). Like the synth,
+  /// while they're armed the engine runs with nothing playing, so a tap sounds at once.
+  private let hits = LiveHits()
+  /// Whether the synth or the drum sounds want the engine running with nothing playing.
+  private var live: Bool { keys.armed || hits.armed }
   /// Carries the microphone to the output while recording, when monitoring is on (`shouldMonitor`).
   private let monitorMixer = AVAudioMixerNode()
   private var monitoring = false
@@ -1375,7 +1380,7 @@ public class SongAudioModule: Module {
         guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
         // A call or an alarm over: an open keyboard sounds again.
-        if type == .ended { self?.resumeKeys(); return }
+        if type == .ended { self?.resumeLive(); return }
         self?.endByItself("interrupted")
       })
       // A route change (an AirPlay or Bluetooth speaker connecting, headphones in or out) reconfigures
@@ -1397,7 +1402,7 @@ public class SongAudioModule: Module {
         if let from = from { change["from"] = from }
         self.endByItself("route", change)
         // With nothing playing, an open keyboard goes on sounding on the new output.
-        self.resumeKeys()
+        self.resumeLive()
       })
       // The AirPlay button shows the speaker the sound is on, so it hears every route change, not only
       // the ones that stop the engine.
@@ -1442,7 +1447,7 @@ public class SongAudioModule: Module {
       do {
         let opening = try self.load(clips: clips, mix: mix, songReverb: songReverb, wholeMix: wholeMix)
         self.plugKeys()
-        self.resumeKeys()
+        self.resumeLive()
         var settled = false
         let settle = {
           if settled { return }
@@ -1880,11 +1885,11 @@ public class SongAudioModule: Module {
       let live = self.stopTransport()
       let result = live ?? self.finished
       if live == nil { self.finished = nil }
-      // The tuner still needs the session (Escape calls this even with nothing playing), and so does an open keyboard.
-      if !self.tuning && !self.keys.armed {
+      // The tuner still needs the session (Escape calls this even with nothing playing), and so does an open keyboard or the drum sounds.
+      if !self.tuning && !self.live {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
       }
-      self.resumeKeys()
+      self.resumeLive()
       return result
     }.runOnQueue(.main)
 
@@ -1918,12 +1923,12 @@ public class SongAudioModule: Module {
       self.rebuildEngine()
     }.runOnQueue(.main)
 
-    /// Opens the live synth on `trackId` with `voice` (0 to 3, src/core/synth.ts `SYNTH_VOICES` order),
+    /// Opens the live synth on `trackId` with `voice` (0 to 4, src/core/synth.ts `SYNTH_VOICES` order),
     /// wired into the track's chain when the loaded arrangement has it, and starts the engine if nothing
     /// else has. Again with the same track changes the voice, and restarts an engine an interruption stopped.
     AsyncFunction("armKeys") { (trackId: String, voice: Int) in
       self.keys.arm(trackId: trackId, voice: voice, engine: self.engine, destination: self.chains[trackId]?.input ?? self.engine.mainMixerNode)
-      self.resumeKeys()
+      self.resumeLive()
       self.listenToMidi()
     }.runOnQueue(.main)
 
@@ -1932,7 +1937,30 @@ public class SongAudioModule: Module {
       guard self.keys.armed else { return }
       self.midi.stop()
       self.keys.disarm(engine: self.engine)
-      if !self.running && !self.tuning && self.engine.isRunning { self.engine.stop() }
+      if !self.running && !self.tuning && !self.live && self.engine.isRunning { self.engine.stop() }
+    }.runOnQueue(.main)
+
+    /// Holds the drum sounds in `paths` (written by JS, src/state/drumAudio.ts) to be played by `hit`, and
+    /// starts the engine if nothing else has. Again restarts an engine an interruption stopped.
+    AsyncFunction("armHits") { (paths: [String]) throws in
+      try self.hits.arm(paths: paths, engine: self.engine)
+      self.resumeLive()
+    }.runOnQueue(.main)
+
+    /// Lets the drum sounds go, and stops the engine if nothing else needs it.
+    AsyncFunction("disarmHits") { () in
+      guard self.hits.armed else { return }
+      self.hits.disarm(engine: self.engine)
+      if !self.running && !self.tuning && !self.live && self.engine.isRunning { self.engine.stop() }
+    }.runOnQueue(.main)
+
+    /// Plays the sound in `path` now, over whatever plays, reading it first if `armHits` didn't. Nothing happens while the drum sounds aren't armed.
+    AsyncFunction("hit") { (path: String) throws in
+      guard self.hits.armed else { return }
+      // Stopped by something since (an interruption, the song stopping): started again here.
+      self.resumeLive()
+      guard self.engine.isRunning else { throw HitsNotHeardException() }
+      try self.hits.hit(path, engine: self.engine)
     }.runOnQueue(.main)
 
     /// One MIDI message to the live synth (note on 0x90, note off 0x80), straight from JavaScript's thread so a
@@ -2102,6 +2130,7 @@ public class SongAudioModule: Module {
     try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     engine = AVAudioEngine()
     keys.move(to: engine)
+    hits.move(to: engine)
   }
 
   // MARK: - Plugins
@@ -2858,7 +2887,7 @@ public class SongAudioModule: Module {
     guard running else { return }
     if let result = stopTransport() { finished = result }
     sendEvent("onStopped", details.merging(["reason": reason]) { _, given in given })
-    resumeKeys()
+    resumeLive()
   }
 
   // MARK: - Playing a Keys track live
@@ -2884,10 +2913,10 @@ public class SongAudioModule: Module {
     keys.connect(engine: engine, to: chains[id]?.input ?? engine.mainMixerNode)
   }
 
-  /// Starts the engine for an open keyboard when nothing else has it running. Best effort: a key that
-  /// can't sound now sounds once the next play, stop or `armKeys` starts the engine again.
-  private func resumeKeys() {
-    guard keys.armed, !running, !engine.isRunning else { return }
+  /// Starts the engine for an open keyboard or the drum sounds when nothing else has it running. Best
+  /// effort: a key that can't sound now sounds once the next play, stop, `armKeys` or `hit` starts the engine again.
+  private func resumeLive() {
+    guard live, !running, !engine.isRunning else { return }
     do {
       try activateSession()
       engine.prepare()
@@ -2922,7 +2951,7 @@ public class SongAudioModule: Module {
     guard tuning else { return }
     tuning = false
     engine.inputNode.removeTap(onBus: 0)
-    if !running && engine.isRunning && !keys.armed { engine.stop() }
+    if !running && engine.isRunning && !live { engine.stop() }
   }
 
   /// Averages every `tunerStep` samples of the first channel into one (which also takes off what's too
@@ -3442,6 +3471,10 @@ internal final class JoinFailedException: GenericException<String> {
 /// JS knows it by the first sentence (src/core/engineRetry.ts).
 internal final class EngineStartException: GenericException<String> {
   override var reason: String { "The audio didn't start. Close Tinpan and open it again, then press Play. Details: \(param)." }
+}
+
+internal final class HitsNotHeardException: Exception {
+  override var reason: String { "The audio didn't start. Close Tinpan and open it again." }
 }
 
 internal final class NoMicrophoneException: Exception {

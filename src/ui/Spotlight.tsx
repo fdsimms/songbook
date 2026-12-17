@@ -20,6 +20,7 @@ import { useLiveCommands, type SongValues } from '../state/commands';
 import { liveShortcutTitle, useKeyCommands } from '../state/keyCommands';
 import { useRememberSearch, useSpotlightSources } from '../state/spotlight';
 import { Button, Empty, Icon, Label, SearchField, Segmented, Switch, tap } from './kit';
+import { MatchText } from './MatchText';
 import { initialOf, SongTile } from './SongTile';
 import { size, space, useColors, useContentMax, useRoomy } from './theme';
 import { SheetModal } from './SheetModal';
@@ -77,7 +78,7 @@ export function SpotlightHost() {
 }
 
 /** One result: an icon, what it is and a line under it, and a control or a chevron at its right. */
-function ResultRow({ icon, fallback, tile, title, subtitle, onPress, inPlace, selected, children }: { icon?: SFSymbol; fallback?: string; tile?: React.ReactNode; title: string; subtitle?: string; onPress?: () => void; /** Tapping changes something here rather than going somewhere: no chevron. */ inPlace?: boolean; selected?: boolean; children?: React.ReactNode }) {
+function ResultRow({ icon, fallback, tile, title, subtitle, bold, onPress, inPlace, selected, children }: { icon?: SFSymbol; fallback?: string; tile?: React.ReactNode; title: string; subtitle?: string; /** The search, whose words are bold in the subtitle. */ bold?: string; onPress?: () => void; /** Tapping changes something here rather than going somewhere: no chevron. */ inPlace?: boolean; selected?: boolean; children?: React.ReactNode }) {
   const c = useColors();
   const body = (pressed: boolean) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, paddingHorizontal: space.sm, minHeight: 52, borderRadius: 8, backgroundColor: pressed || selected ? c.fill : undefined }}>
@@ -92,7 +93,7 @@ function ResultRow({ icon, fallback, tile, title, subtitle, onPress, inPlace, se
         </Text>
         {subtitle ? (
           <Text numberOfLines={2} style={{ color: c.inkSoft, fontSize: size.small }}>
-            {subtitle}
+            {bold !== undefined ? <MatchText text={subtitle} query={bold} /> : subtitle}
           </Text>
         ) : null}
       </View>
@@ -432,8 +433,10 @@ function OfferTile({ icon, fallback, done }: { icon: SFSymbol; fallback: string;
   );
 }
 
-function SongResult({ song, line, onPress, selected }: { song: SongSummary; line: string | null; onPress: () => void; selected?: boolean }) {
-  return <ResultRow tile={<SongTile color={song.color} text={initialOf(song.title)} side={32} />} title={song.title.trim() || UNTITLED} subtitle={line ?? (song.firstLine || undefined)} onPress={onPress} selected={selected} />;
+/** A song's result: the lyric line the search found, or its first, quoted like the song list does, the searched words in bold. */
+function SongResult({ song, line, query, onPress, selected }: { song: SongSummary; line: string | null; query: string; onPress: () => void; selected?: boolean }) {
+  const lyric = line ?? song.firstLine;
+  return <ResultRow tile={<SongTile color={song.color} text={initialOf(song.title)} side={32} />} title={song.title.trim() || UNTITLED} subtitle={lyric ? `"${lyric}"` : undefined} bold={query} onPress={onPress} selected={selected} />;
 }
 
 /** Spotlight as a sheet over any screen: the field, then results, or recent searches and songs while it's empty. */
@@ -589,7 +592,7 @@ function SpotlightSheet({ visible, onClose }: { visible: boolean; onClose: () =>
                 <View style={{ gap: space.xs }}>
                   <Label style={{ fontSize: size.tiny, paddingHorizontal: space.sm }}>Recent songs</Label>
                   {recentSongs.map((s) => (
-                    <SongResult key={s.id} song={s} line={null} onPress={() => go({ href: { pathname: '/song/[id]', params: { id: s.id } } })} />
+                    <SongResult key={s.id} song={s} line={null} query="" onPress={() => go({ href: { pathname: '/song/[id]', params: { id: s.id } } })} />
                   ))}
                 </View>
               ) : null}
@@ -604,7 +607,7 @@ function SpotlightSheet({ visible, onClose }: { visible: boolean; onClose: () =>
                 <View style={{ gap: space.xs }}>
                   <Label style={{ fontSize: size.tiny, paddingHorizontal: space.sm }}>Songs</Label>
                   {found.shown.map((m) => (
-                    <SongResult key={m.song.id} song={m.song} line={m.line} selected={selectedKey === `song:${m.song.id}`} onPress={() => go({ href: { pathname: '/song/[id]', params: { id: m.song.id } } })} />
+                    <SongResult key={m.song.id} song={m.song} line={m.line} query={query} selected={selectedKey === `song:${m.song.id}`} onPress={() => go({ href: { pathname: '/song/[id]', params: { id: m.song.id } } })} />
                   ))}
                   {found.more > 0 ? <ResultRow icon="music.note" fallback="♪" title={`Show all ${found.shown.length + found.more} songs`} onPress={showAll} /> : null}
                 </View>

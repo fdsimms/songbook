@@ -4,7 +4,7 @@ import type { SFSymbol } from 'expo-symbols';
  * The first-run walkthrough: one screen per step from an idea to a shared mix, each naming the button
  * it means. Whether to open it by itself, and what each step says, are decided here so they can be
  * tested; src/ui/screens/Walkthrough.tsx only draws them. The words name buttons as they are labeled
- * in the app ("Record an idea", "Takes", "Add track"), so a change to one of those labels is a change
+ * in the app ("Record an idea", "Takes", "Add audio track"), so a change to one of those labels is a change
  * here too (tests/core/walkthrough.test.ts keeps the list of names).
  */
 
@@ -63,7 +63,7 @@ export const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
   {
     id: 'layer',
     title: 'Add a layer over it',
-    button: 'Add track',
+    button: 'Add audio track',
     where: 'On the Tracks tab',
     text: 'Put a take on a track, then add another track and record on top of it while the first one plays. Each track has its own volume and effects.',
     icon: 'square.stack.3d.up',

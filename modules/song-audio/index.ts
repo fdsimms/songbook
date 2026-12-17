@@ -349,7 +349,7 @@ export interface SongAudioNative {
   isRunning(): boolean;
   /**
    * Opens the live synth a Keys track is played on (Synth.swift), on `trackId`'s chain when the loaded
-   * arrangement has it, with `voice` 0 to 3 in src/core/synth.ts `SYNTH_VOICES` order, and keeps the engine
+   * arrangement has it, with `voice` 0 to 4 in src/core/synth.ts `SYNTH_VOICES` order, and keeps the engine
    * running while nothing plays. Again on the same track changes the voice.
    */
   armKeys(trackId: string, voice: number): Promise<void>;
@@ -357,6 +357,15 @@ export interface SongAudioNative {
   disarmKeys(): Promise<void>;
   /** One MIDI message to the live synth: 0x90 pitch velocity starts a note, 0x80 pitch 0 stops it. Synchronous, so a key sounds without waiting a turn. */
   keysMidi(status: number, data1: number, data2: number): void;
+  /**
+   * Holds the drum sounds in `paths` (Hits.swift), each a file of one sound, ready for `hit`, and keeps
+   * the engine running while nothing plays. Again restarts an engine an interruption stopped.
+   */
+  armHits(paths: string[]): Promise<void>;
+  /** Lets the drum sounds go. */
+  disarmHits(): Promise<void>;
+  /** Plays the sound in `path` (one sound, in the drum sounds' format) at once and over whatever plays, reading it first if `armHits` didn't. Nothing happens while the drum sounds aren't armed. */
+  hit(path: string): Promise<void>;
   /** The names of the MIDI keyboards plugged in now (MidiInput.swift). */
   midiSources(): string[];
   duration(path: string): Promise<number>;

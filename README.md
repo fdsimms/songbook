@@ -109,11 +109,11 @@ synth.
   recorded over since), then drag across one to use it for that stretch, or tap for the whole bar.
   Recording again over part of a track plays the new recording there and keeps the old one as a lane,
   so nothing is lost. The joins fade over a moment so they don't click.
-- **Note tracks**: notes you can edit, played on one of the synth sounds (Bright, Hollow, Soft, Warm). Open a
+- **Note tracks**: notes you can edit, played on one of the synth sounds (Bright, Hollow, Soft, Warm, Organ). Open a
   take and tap Make notes from this take: it listens for the notes (one at a time, or chords) and makes a
   Keys track from them, lined up with where the take plays. The track is made into sound on the phone
   whenever its notes or its sound change, so it mixes, shares and merges like any recording, up to 10 minutes.
-  Nothing is recorded onto it. Add keys (under + on a phone, with Add track and Add drums) makes an empty Keys track and opens where notes
+  Nothing is recorded onto it. Add synth track (under + on a phone, with Add audio track and Add drums) makes an empty Keys track and opens where notes
   are entered by hand, and Edit notes on the track opens it again. A phone opens a step grid: a row for each
   note of the song's key and a square for each sixteenth note, tapped on and off, with Lower and Higher for the
   octave and Longer notes for how long a new note is. A roomy window opens a piano roll: tap to add a note, drag
@@ -224,7 +224,7 @@ synth.
   merged ones are muted, not deleted. A merge that would clip is mixed quieter and the new track's
   volume turned up to match, so it plays as loud as the tracks did.
 - **Synth versions and pads**: Tinpan listens for the notes in a take and plays them on a synth
-  (bright, hollow, soft or warm), as a new take that lines up with the first and can go on a track
+  (bright, hollow, soft, warm or organ), as a new take that lines up with the first and can go on a track
   beside it. Or it holds the sound at one moment of a take (a chord ringing) as a pad, for a few bars
   or seconds. Both are worked out on the device, and the take they came from is never changed.
 - **Work out the tempo and key**: in Song details, Work out key (under Key) and Work out tempo (under Tempo) listen to a take (the newest, or any take you pick from a list showing each one's date, length and note) and offer a key or a tempo with a Use button. Asking for the second one for the same take reuses what the first heard. It says how sure it is and, for the key, the relative major or minor it could also be. For the tempo it also offers half and double time, each with its own Use, since listening can't tell those apart. It is a guess, best on steady strumming or a clear melody, and nothing changes until you tap Use.
