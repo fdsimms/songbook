@@ -1,6 +1,7 @@
 import { clampSwing } from './drums';
 import type { Levels } from './duck';
 import { replaceClipWith } from './song';
+import { beatUnitOf } from './timeSignature';
 import { MIN_CLIP, fadesOf, playedFile } from './timeline';
 import type { Clip, Song } from './types';
 
@@ -17,15 +18,32 @@ import type { Clip, Song } from './types';
 /** Seconds of audio per loudness value read to find notes: fine enough to place a note within 5 ms. */
 export const ONSET_BUCKET = 0.005;
 
-/** What a note's start is pulled toward, as a fraction of a beat. */
+/** The grid that is a beat: the note the song's tempo counts (a quarter in 4/4, an eighth in 6/8, a half in 2/2). */
+export const BEAT_GRID = 1;
+
+/**
+ * What a note's start is pulled toward (and what the piano roll snaps to, src/core/noteEntry.ts): a beat
+ * (`BEAT_GRID`), or a note value, `grid` quarter notes long, so a 1/16 note is a sixteenth note whatever the
+ * time signature, as the step grid's squares are (`gridSeconds`).
+ */
 export const TIGHTEN_GRIDS = [
-  { beats: 1, title: 'Beat', name: 'beat' },
-  { beats: 0.5, title: '1/8 note', name: 'eighth note' },
-  { beats: 1 / 3, title: '1/8 triplet', name: 'eighth-note triplet' },
-  { beats: 0.25, title: '1/16 note', name: 'sixteenth note' },
+  { grid: BEAT_GRID, title: 'Beat', name: 'beat' },
+  { grid: 0.5, title: '1/8 note', name: 'eighth note' },
+  { grid: 1 / 3, title: '1/8 triplet', name: 'eighth-note triplet' },
+  { grid: 0.25, title: '1/16 note', name: 'sixteenth note' },
 ] as const;
-export type TightenGrid = (typeof TIGHTEN_GRIDS)[number]['beats'];
+export type TightenGrid = (typeof TIGHTEN_GRIDS)[number]['grid'];
 export const DEFAULT_GRID: TightenGrid = 0.5;
+
+/**
+ * Seconds between two points of `grid` (`TIGHTEN_GRIDS`) at `bpm` beats a minute, a beat being the `unit`
+ * note (the bottom of the time signature): a beat is 60 / bpm, and a note value is its length in quarter
+ * notes, a quarter note being a beat times `unit` / 4.
+ */
+export function gridSeconds(bpm: number, unit: number, grid: number): number {
+  const beat = 60 / bpm;
+  return grid === BEAT_GRID ? beat : beat * (unit / 4) * grid;
+}
 
 /** How far of the way to the grid each note moves: from taking the edge off to exactly on it. */
 export const STRENGTH_LEAST = 0.25;
@@ -48,14 +66,14 @@ export function strengthReadout(strength: number): string {
 }
 
 /** Whether a grid can swing: eighth and sixteenth notes can, a beat and a triplet can't. */
-export function swingApplies(beats: number): boolean {
-  return beats === 0.5 || beats === 0.25;
+export function swingApplies(grid: number): boolean {
+  return grid === 0.5 || grid === 0.25;
 }
 
 /** The grid's name for the panel's sentences: "swung eighth note" when it swings. */
-export function gridName(beats: number, swing: number): string {
-  const name = TIGHTEN_GRIDS.find((g) => g.beats === beats)?.name ?? 'beat';
-  return swingApplies(beats) && swing >= 0.025 ? `swung ${name}` : name;
+export function gridName(grid: number, swing: number): string {
+  const name = TIGHTEN_GRIDS.find((g) => g.grid === grid)?.name ?? 'beat';
+  return swingApplies(grid) && swing >= 0.025 ? `swung ${name}` : name;
 }
 
 /**
@@ -187,18 +205,21 @@ export function tightenClip(args: {
   levels: readonly number[];
   bucket: number;
   bpm: number;
-  beats: number;
+  /** The note a beat is: the bottom of the song's time signature (`beatUnitOf`). */
+  unit: number;
+  /** A grid from `TIGHTEN_GRIDS`. */
+  grid: number;
   /** Every second grid point this share of a step late; only where the grid can swing (`swingApplies`). */
   swing: number;
   strength: number;
   newId: () => string;
 }): Tightened {
-  const { clip, levels, bucket, bpm, beats, newId } = args;
-  const swing = swingApplies(beats) ? clampSwing(args.swing) : 0;
+  const { clip, levels, bucket, bpm, unit, grid, newId } = args;
+  const swing = swingApplies(grid) ? clampSwing(args.swing) : 0;
   const strength = Math.min(STRENGTH_MOST, Math.max(0, args.strength));
   const from = clip.offset;
   const to = clip.offset + clip.length;
-  const step = (60 / bpm) * beats;
+  const step = gridSeconds(bpm, unit, grid);
   const onsets = noteOnsets(levels, bucket, from, to);
   const shiftOf = (note: number) => {
     const t = clip.start + note - clip.offset;
@@ -338,7 +359,8 @@ export function tightenInSong(args: {
   made: readonly ClipTightening[];
   levels: Levels;
   bpm: number;
-  beats: number;
+  /** A grid from `TIGHTEN_GRIDS`, on the song's time signature. */
+  grid: number;
   swing: number;
   strength: number;
   newId: () => string;
@@ -367,7 +389,7 @@ export function tightenInSong(args: {
     const take = song.takes.find((t) => t.id === clip.takeId);
     const clipLevels = take ? levels[playedFile(track, take)] : undefined;
     if (!clipLevels) continue;
-    const r = tightenClip({ clip, levels: clipLevels, bucket: ONSET_BUCKET, bpm: args.bpm, beats: args.beats, swing: args.swing, strength: args.strength, newId: args.newId });
+    const r = tightenClip({ clip, levels: clipLevels, bucket: ONSET_BUCKET, bpm: args.bpm, unit: beatUnitOf(song), grid: args.grid, swing: args.swing, strength: args.strength, newId: args.newId });
     result.notes += r.notes;
     if (r.moved === 0) continue;
     result.moved += r.moved;

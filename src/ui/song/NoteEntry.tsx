@@ -29,6 +29,7 @@ import { newId } from '../../core/id';
 import { SYNTH_VOICES, SYNTH_VOICE_LABEL } from '../../core/synth';
 import { songLength } from '../../core/timeline';
 import { noteName } from '../../core/tune';
+import { beatUnitOf } from '../../core/timeSignature';
 import type { Note, Song } from '../../core/types';
 import { playSound } from '../../state/earAudio';
 import type { Storage } from '../../state/storage';
@@ -213,9 +214,9 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
                   <View style={{ width: 150 }}>
                     <Segmented options={[{ value: 'draw', label: 'Draw' }, { value: 'select', label: 'Select' }]} value={mode} onChange={setMode} />
                   </View>
-                  <Button title="Move notes onto the grid" small disabled={snap === 0 || notes.length === 0} onPress={() => edit((ns) => quantizeNotes(ns, { bpm: gridSong.bpm ?? DEFAULT_ENTRY_BPM, gridBeats: snap, swing: 0, strength: 1 }))} />
+                  <Button title="Move notes onto the grid" small disabled={snap === 0 || notes.length === 0} onPress={() => edit((ns) => quantizeNotes(ns, { bpm: gridSong.bpm ?? DEFAULT_ENTRY_BPM, unit: beatUnitOf(gridSong), grid: snap, swing: 0, strength: 1 }))} />
                 </View>
-                <Chips options={ROLL_SNAPS.map((s) => ({ value: s.beats, title: s.title }))} value={snap} onPick={setSnap} label={(t) => (t === 'Off' ? 'Snap off' : `Snap to ${t}`)} />
+                <Chips options={ROLL_SNAPS.map((s) => ({ value: s.grid, title: s.title }))} value={snap} onPick={setSnap} label={(t) => (t === 'Off' ? 'Snap off' : `Snap to ${t}`)} />
                 <NotePianoRoll
                   song={gridSong}
                   notes={notes}

@@ -31,6 +31,8 @@ import {
   snapTime,
   startBottom,
   stepSeconds,
+  snapSeconds,
+  DEFAULT_SNAP,
   stepTime,
   toggleCell,
   xToTime,
@@ -255,6 +257,24 @@ describe('the piano roll', () => {
     expect(snapTime(song, -1, 0.25)).toBe(0);
     // A swung grid puts every second point late.
     expect(snapTime(song, 0.19, 0.25, 0.4)).toBeCloseTo(0.175);
+  });
+
+  it('snaps to real note values whatever the time signature, starting on the step grid\'s', () => {
+    for (const meter of [
+      { bpm: 120, beatsPerBar: 4, beatUnit: 4 },
+      { bpm: 120, beatsPerBar: 6, beatUnit: 8 },
+      { bpm: 120, beatsPerBar: 2, beatUnit: 2 },
+      { bpm: 90, beatsPerBar: 7, beatUnit: 8 },
+    ]) {
+      // A quarter note: a beat in x/4, two in x/8, half of one in x/2.
+      const quarter = (60 / meter.bpm) * (meter.beatUnit / 4);
+      expect(snapSeconds(meter, 0.25)).toBeCloseTo(quarter / 4);
+      expect(snapSeconds(meter, 0.5)).toBeCloseTo(quarter / 2);
+      expect(snapSeconds(meter, 1 / 3)).toBeCloseTo(quarter / 3);
+      // A beat is still the note the tempo counts.
+      expect(snapSeconds(meter, 1)).toBeCloseTo(60 / meter.bpm);
+      expect(snapSeconds(meter, DEFAULT_SNAP)).toBeCloseTo(stepSeconds(meter)!);
+    }
   });
 
   it('puts a tapped note on the grid square the finger is in, a snap long, on the row tapped', () => {

@@ -3,7 +3,8 @@ import { newId } from './id';
 import type { Sound } from './ear';
 import { KEYS_TRACK_NAME, MAX_NOTE_SECONDS, velocityGain } from './noteSound';
 import { addNote, clampPitch, deleteNotes, HIGHEST_PITCH, MIN_NOTE_LENGTH, moveNotes, notesEnd, resizeNote } from './noteTrack';
-import { nearestOnGrid, swingApplies, TIGHTEN_GRIDS } from './tighten';
+import { gridSeconds, nearestOnGrid, swingApplies, TIGHTEN_GRIDS } from './tighten';
+import { beatUnitOf } from './timeSignature';
 import { scaleNotes, tuneStart } from './tune';
 import type { SynthVoice } from './synth';
 import type { Note, Song, TuneScale } from './types';
@@ -231,10 +232,10 @@ export function stepX(columns: { x: number[]; w: number }, at: number): number {
 
 // ==== The piano roll ====
 
-/** The snaps the roll offers: Tighten's grids, and none. A snap is a grid's length in beats (`TIGHTEN_GRIDS`), 0 for none. */
-export const ROLL_SNAPS: readonly { beats: number; title: string }[] = [...TIGHTEN_GRIDS.map((g) => ({ beats: g.beats as number, title: g.title })), { beats: 0, title: 'Off' }];
+/** The snaps the roll offers: Tighten's grids (`TIGHTEN_GRIDS`: a beat, or a note value whatever the time signature), and none (0). */
+export const ROLL_SNAPS: readonly { grid: number; title: string }[] = [...TIGHTEN_GRIDS.map((g) => ({ grid: g.grid as number, title: g.title })), { grid: 0, title: 'Off' }];
 
-/** Where the roll starts: a sixteenth note, the grid the step grid has. */
+/** Where the roll starts: a sixteenth note, the grid the step grid has (`stepSeconds`). */
 export const DEFAULT_SNAP = 0.25;
 
 /** How the roll is placed on the screen: seconds across at `pps` points a second, pitches down from `top`, `rowH` points each. */
@@ -316,19 +317,19 @@ export function hitTest(notes: readonly Note[], g: RollGeometry, x: number, y: n
   return { kind: 'empty' };
 }
 
-/** The length of one snap in seconds, or null for no snap (or no tempo). */
-export function snapSeconds(song: Pick<Song, 'bpm'>, beats: number): number | null {
-  return song.bpm && beats > 0 ? (60 / song.bpm) * beats : null;
+/** The length of one snap (`ROLL_SNAPS`) in seconds on the song's time signature (`gridSeconds`), or null for no snap (or no tempo). */
+export function snapSeconds(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, grid: number): number | null {
+  return song.bpm && grid > 0 ? gridSeconds(song.bpm, beatUnitOf(song), grid) : null;
 }
 
 /** `t` on the snap's grid (the nearest point, swung when the song's swing says so), or `t` itself without one. */
-export function snapTime(song: Pick<Song, 'bpm'>, t: number, beats: number, swing = 0): number {
-  const step = snapSeconds(song, beats);
-  return step === null ? Math.max(0, t) : Math.max(0, nearestOnGrid(t, step, swingApplies(beats) ? swing : 0));
+export function snapTime(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, t: number, grid: number, swing = 0): number {
+  const step = snapSeconds(song, grid);
+  return step === null ? Math.max(0, t) : Math.max(0, nearestOnGrid(t, step, swingApplies(grid) ? swing : 0));
 }
 
 /** Where the note a tap at (`x`, `y`) makes goes: its start on the snap's grid, at or before the finger, a snap long (a sixteenth note without one), of the pitch tapped. */
-export function noteAtTap(song: Pick<Song, 'bpm'>, g: RollGeometry, snap: number, x: number, y: number): { pitch: number; start: number; length: number } {
+export function noteAtTap(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, g: RollGeometry, snap: number, x: number, y: number): { pitch: number; start: number; length: number } {
   const t = xToTime(g, x);
   const step = snapSeconds(song, snap);
   const fallback = snapSeconds(song, DEFAULT_SNAP) ?? 0.125;
@@ -345,7 +346,7 @@ export interface Drag {
 }
 
 /** The pitch, start and length a note has while `drag` is held, and where it lands on release. Null when the note is gone. */
-export function draggedNote(notes: readonly Note[], drag: Drag, g: RollGeometry, song: Pick<Song, 'bpm'>, snap: number): Note | null {
+export function draggedNote(notes: readonly Note[], drag: Drag, g: RollGeometry, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, snap: number): Note | null {
   const n = notes.find((x) => x.id === drag.id);
   if (!n) return null;
   if (drag.kind === 'resize') {
@@ -357,7 +358,7 @@ export function draggedNote(notes: readonly Note[], drag: Drag, g: RollGeometry,
 }
 
 /** The notes after a drag is let go: the note moved (the group stopping at the song's start) or stretched. */
-export function applyDrag(notes: readonly Note[], drag: Drag, g: RollGeometry, song: Pick<Song, 'bpm'>, snap: number): Note[] {
+export function applyDrag(notes: readonly Note[], drag: Drag, g: RollGeometry, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, snap: number): Note[] {
   const to = draggedNote(notes, drag, g, song, snap);
   const n = notes.find((x) => x.id === drag.id);
   if (!to || !n) return [...notes];
@@ -369,7 +370,7 @@ export function applyDrag(notes: readonly Note[], drag: Drag, g: RollGeometry, s
 export const DRAG_SLOP = 4;
 
 /** Adds the note a tap makes, and says which it was. `id` is for a screen that picks the new note before the edit is applied. */
-export function addAtTap(notes: readonly Note[], song: Pick<Song, 'bpm'>, g: RollGeometry, snap: number, x: number, y: number, now: Date, id: string = newId(now)): { notes: Note[]; added: Note } {
+export function addAtTap(notes: readonly Note[], song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, g: RollGeometry, snap: number, x: number, y: number, now: Date, id: string = newId(now)): { notes: Note[]; added: Note } {
   const made = addNote(notes, noteAtTap(song, g, snap, x, y), now, id);
   return { notes: made.notes, added: made.note };
 }
