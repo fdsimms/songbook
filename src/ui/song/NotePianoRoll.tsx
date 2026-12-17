@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, ScrollView, Text, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
+import { PanResponder, Pressable, Text, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import { barSeconds } from '../../core/drums';
 import { barOneOf } from '../../core/grid';
 import { gridLines } from '../../core/timeline';
@@ -7,6 +7,7 @@ import { applyDrag, draggedNote, DRAG_SLOP, hitTest, isBlackKey, noteRect, pitch
 import type { Note, Song } from '../../core/types';
 import { pressPosition, tap } from '../kit';
 import { size, useColors, weight } from '../theme';
+import { HeldScrollView, useHoldFlag, useScrollHold } from './ScrollHold';
 
 /**
  * The piano roll (src/core/noteEntry.ts): a keyboard down the left and the notes as bars across it, two bars
@@ -73,7 +74,15 @@ export function NotePianoRoll({
   const width = Math.max(viewW, (barOneOf(song) + bars * bar) * g.pps);
   const height = g.rows * g.rowH;
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [locked, setLocked] = useState(false);
+  // The page and the roll's own sideways scroll are both held from the moment a note is touched, outside React state, so a quick drag isn't scrolled away first (ScrollHold.tsx).
+  const holdPage = useScrollHold('down');
+  const sideways = useHoldFlag();
+  const hold = (held: boolean) => {
+    holdPage(held);
+    sideways.set(held);
+  };
+  const holdRef = useRef(hold);
+  holdRef.current = hold;
   const scroller = useRef<ScrollViewInstance>(null);
   const scrollX = useRef(0);
 
@@ -91,11 +100,11 @@ export function NotePianoRoll({
           const { notes: ns, g: geo } = latest.current;
           const hit = hitTest(ns, geo, e.nativeEvent.locationX, e.nativeEvent.locationY);
           held.current = hit.kind === 'empty' ? null : { kind: hit.kind, id: hit.id, moved: false };
+          if (hit.kind !== 'empty') holdRef.current(true);
           return hit.kind !== 'empty';
         },
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
-          setLocked(true);
           if (held.current) latest.current.onSelect(held.current.id);
         },
         onPanResponderMove: (_e, s) => {
@@ -115,7 +124,7 @@ export function NotePianoRoll({
           const h = held.current;
           held.current = null;
           tookAt.current = Date.now();
-          setLocked(false);
+          holdRef.current(false);
           setDrag(null);
           if (!h || !h.moved) return;
           const { notes: ns, g: geo, song: sg, snap: sn, onDragEnd: done } = latest.current;
@@ -126,7 +135,7 @@ export function NotePianoRoll({
         onPanResponderTerminate: () => {
           held.current = null;
           tookAt.current = Date.now();
-          setLocked(false);
+          holdRef.current(false);
           setDrag(null);
         },
       }),
@@ -173,10 +182,10 @@ export function NotePianoRoll({
           </Pressable>
         ))}
       </View>
-      <ScrollView
+      <HeldScrollView
         ref={scroller}
+        flag={sideways}
         horizontal
-        scrollEnabled={!locked}
         showsHorizontalScrollIndicator
         scrollEventThrottle={32}
         onScroll={(e) => {
@@ -234,7 +243,7 @@ export function NotePianoRoll({
             {position * g.pps <= width ? <View pointerEvents="none" style={{ position: 'absolute', left: position * g.pps - 1, top: 0, width: 2, height, backgroundColor: c.playhead }} /> : null}
           </Pressable>
         </View>
-      </ScrollView>
+      </HeldScrollView>
     </View>
   );
 }
