@@ -1,7 +1,7 @@
 import { LyricsFont } from '../AppFont';
 import React, { useEffect, useRef, useSyncExternalStore } from 'react';
 import { Pressable, Text, View, type HostInstance } from 'react-native';
-import { letteredSections, parseLine } from '../../core/chords';
+import { isChord, letteredSections, parseLine } from '../../core/chords';
 import { blockSections, lyricBlocks, lyricsAt } from '../../core/follow';
 import type { RhymeOverride, Section } from '../../core/types';
 import { repeatsIn, sheetLines } from '../../core/repeats';
@@ -226,7 +226,7 @@ export function ChordSheet({
           <ChordTarget key={n} line={i} offset={p.offset} enabled={droppable && !copy && /\S/.test(p.text)}>
             {hasChords ? (
               <Text
-                {...(onChord && p.chord && !copy ? { ...(onLine ? {} : { accessibilityRole: 'button' as const, accessibilityHint: 'Shows how to play this chord' }), onPress: () => onChord(p.chord!, i), suppressHighlighting: true } : {})}
+                {...(onChord && p.chord && isChord(p.chord) && !copy ? { ...(onLine ? {} : { accessibilityRole: 'button' as const, accessibilityHint: 'Shows how to play this chord' }), onPress: () => onChord(p.chord!, i), suppressHighlighting: true } : {})}
                 style={{ color: c.chord, fontSize: chordSize, fontWeight: weight.bold, minHeight: chordSize * 1.4, paddingRight: p.chord ? space.xs : 0 }}
               >
                 {p.chord ? chordText(p.chord) : ' '}
@@ -254,7 +254,8 @@ export function ChordSheet({
       </View>
     );
     if (!onLine || copy) return row;
-    const actions = lineActions(onChord ? pieces.flatMap((p) => (p.chord ? [p.chord] : [])) : [], chordText, !!(onScheme && letters));
+    // "N.C." stands where a chord does but has nothing to finger, so it isn't one to show.
+    const actions = lineActions(onChord ? pieces.flatMap((p) => (p.chord && isChord(p.chord) ? [p.chord] : [])) : [], chordText, !!(onScheme && letters));
     return (
       <Pressable
         accessibilityRole="button"

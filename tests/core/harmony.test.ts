@@ -134,6 +134,8 @@ describe('where the form starts', () => {
   it("starts a third above in the song's key", () => {
     expect(harmonyStart(song('G'), { id: 't' })).toEqual(harmony());
     expect(harmonyStart(song('Em'), { id: 't' })).toEqual(harmony({ tonic: 4, scale: 'minor' }));
+    expect(harmonyStart(song('G mixolydian'), { id: 't' })).toEqual(harmony({ tonic: 7, scale: 'mixolydian' }));
+    expect(harmonyStart(song('D dorian'), { id: 't' })).toEqual(harmony({ tonic: 2, scale: 'dorian' }));
   });
 
   it('starts in C major without a key', () => {

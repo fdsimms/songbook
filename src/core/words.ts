@@ -41,12 +41,17 @@ function dict(): Dictionary {
   return dictionary;
 }
 
-/** The word as the dictionary spells it: lowercase, curly apostrophes straightened, punctuation off. */
+/**
+ * The word as the dictionary spells it: lowercase, curly apostrophes straightened, punctuation off,
+ * and a g that was dropped put back ("runnin'" is "running", "lovin’" is "loving"), so it's said,
+ * counted and rhymed as the word it is rather than as a name ("Lovin") or the nearest spelling ("Lenin").
+ */
 export function normalizeWord(word: string): string {
   return word
     .toLowerCase()
     .replace(/[‘’]/g, "'")
     .replace(/[^a-z']/g, '')
+    .replace(/([a-z])in'$/, '$1ing')
     .replace(/^'+|'+$/g, '');
 }
 
@@ -105,9 +110,17 @@ export function lineSyllables(line: string): number {
   return lyricWords(line).reduce((n, w) => n + syllables(w), 0);
 }
 
-/** The last word of a line of lyrics, the one a rhyme is usually wanted for. Empty when there's none. */
+/** An ad-lib in brackets at the end of a line ("(yeah)", "(oh, oh)"), with any punctuation after it. */
+export const TRAILING_AD_LIB = /\s*\([^()]*\)[\s.,!?;:]*$/;
+
+/**
+ * The last word of a line of lyrics, the one a rhyme is usually wanted for. An ad-lib in brackets at
+ * the end ("I'm on fire (yeah)") is passed over for the word before it. Empty when there's none.
+ */
 export function lastWord(line: string): string {
-  const words = lyricWords(line);
+  const sung = stripChords(line);
+  const before = sung.replace(TRAILING_AD_LIB, '');
+  const words = lyricWords(lyricWords(before).length > 0 ? before : sung);
   return words[words.length - 1] ?? '';
 }
 

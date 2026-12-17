@@ -292,3 +292,38 @@ describe('times that are not whole milliseconds', () => {
     expect(lanesOf(out, out.tracks[0])).toHaveLength(lanesOf(s, s.tracks[0]).length);
   });
 });
+
+describe('the tab', () => {
+  const tabNote = (id: string, start: number, fret = 3) => ({ id, start, string: 0, fret });
+  const withTab = () => song([track('g', [], { tab: { on: true, notes: [tabNote('a', 1), tabNote('b', 5), tabNote('c', 9)] } })]);
+
+  it('moves along when bars are put in', () => {
+    const out = insertBars(withTab(), 4, 1, newId, NOW);
+    expect(out.tracks[0].tab!.notes.map((x) => [x.id, x.start])).toEqual([
+      ['a', 1],
+      ['b', 7],
+      ['c', 11],
+    ]);
+  });
+
+  it('loses the notes in bars taken out, and closes up', () => {
+    const out = deleteBars(withTab(), 4, 2, newId, NOW);
+    expect(out.tracks[0].tab!.notes.map((x) => [x.id, x.start])).toEqual([
+      ['a', 1],
+      ['c', 5],
+    ]);
+  });
+
+  it('is copied with a duplicated section', () => {
+    const out = duplicateSection(withTab(), 'c', newId, NOW);
+    expect(out.tracks[0].tab!.notes.map((x) => x.start)).toEqual([1, 5, 9, 13]);
+    expect(new Set(out.tracks[0].tab!.notes.map((x) => x.id)).size).toBe(4);
+  });
+
+  it('goes with a section that moves', () => {
+    const out = moveSectionTo(withTab(), 'c', 0, newId, NOW);
+    // The moved note is a copy, as a Keys note is, so only where each lands is checked.
+    expect(out.tracks[0].tab!.notes.map((x) => x.start)).toEqual([1, 5, 9]);
+    expect(out.tracks[0].tab!.notes.filter((x) => x.id === 'a' || x.id === 'c').map((x) => x.start)).toEqual([5, 9]);
+  });
+});

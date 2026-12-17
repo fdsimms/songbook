@@ -226,7 +226,7 @@ synth.
 - **Lyrics follow playback**: a heading in the lyrics like `[Chorus]` goes with the section of the
   same name on the timeline, so the part playing is marked and kept in view, and tapping a heading
   plays from there.
-- **Repeat a section**: a heading with no lines under it, like a second `[Chorus]`, repeats the chorus
+- **Repeat a section**: a heading with no lines under it, like a second `[Chorus]` (or `[Chorus x2]`), repeats the chorus
   written out above it, so it's written once and a change to it shows everywhere. The Sections bar's
   Repeat Chorus puts one in. The Edit tab says what a heading repeats; Read, Learn, Perform and the
   printed sheet write its lines out.
@@ -260,7 +260,10 @@ synth.
   a take. GarageBand projects themselves can't be opened.
 - **Play and record from the words**: the Lyrics tab has the same transport bar as the Tracks tab (back to the start, the clock, the metronome, Play and Record). Record goes onto the track the Tracks tab has armed, or a new track, and the bar says which.
 - **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read with the chords over
-  the words, and transposed a half step at a time. With a capo, chords can show as the shapes played;
+  the words, and transposed a half step at a time (the drafts with them), spelled for the key, or for
+  the key the chords are in when the song has none. A chord can be written the usual other ways too
+  (`[Cmi7]`, `[CΔ7]`, `[C7alt]`, `[am]`), and `[N.C.]` marks a bar with no chord. A key can be a
+  mode (`D dorian`, `G mixolydian`). With a capo, or tuned down, chords can show as the shapes played;
   Song details also holds the guitar's tuning (Standard, Drop D, DADGAD, Open G, a half step down, or
   each string set by hand), and a tapped chord's diagram is fingered for it;
   they can also show as numbers in the key. The line being written shows its syllable count and

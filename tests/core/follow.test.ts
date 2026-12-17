@@ -51,6 +51,11 @@ describe('linkSections', () => {
     expect(linkSections([section('p', 'pre-chorus', 0, 5)], blocks).get('p')).toBe(0);
   });
 
+  it('reads a heading with a count of how often it plays as that section', () => {
+    const blocks = lyricBlocks('[Verse]\na\n[Chorus x2]\nb');
+    expect(linkSections([section('c', 'Chorus', 10, 20)], blocks).get('c')).toBe(1);
+  });
+
   it('matches numbered verses either way round', () => {
     const numbered = lyricBlocks('[Verse 1]\na\n[Verse 2]\nb');
     const plain = linkSections([section('a', 'Verse', 0, 5), section('b', 'Verse', 10, 15)], numbered);

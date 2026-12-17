@@ -30,6 +30,15 @@ describe('rhymeScheme', () => {
     expect(rhymeScheme(['Everybody wants a boomer', 'Everyone I meet is a zoomer'].join('\n'), [])).toEqual(['A', 'A']);
   });
 
+  it('passes over an ad-lib in brackets at the end of a line', () => {
+    expect(rhymeScheme(['I see the light (yeah)', 'Burning through the night', 'We keep on going (oh, oh)'].join('\n'), [])).toEqual(['A', 'A', null]);
+  });
+
+  it("rhymes a word with its g dropped as the word with it", () => {
+    expect(rhymeScheme(["I keep runnin'", "The sun is comin'"].join('\n'), [])).toEqual(['A', 'A']);
+    expect(rhymeScheme(["We were lovin'", 'Out there shoving'].join('\n'), [])).toEqual(['A', 'A']);
+  });
+
   it('is empty for no lyrics', () => {
     expect(rhymeScheme('', [])).toEqual([null]);
   });

@@ -1,5 +1,5 @@
 import { orphanAlternates } from '../../src/core/alternates';
-import { chordNumber, isMinorKey, keyTonic, letteredSections, parseLine } from '../../src/core/chords';
+import { DEGREES, chordNumber, keyMode, keyTonic, letteredSections, modeSteps, parseLine } from '../../src/core/chords';
 import { surenessFor } from '../../src/core/sureness';
 import type { Song } from '../../src/core/types';
 
@@ -105,7 +105,9 @@ export function checkSong(song: Song): Finding[] {
   // Chords that aren't in the key's scale. Often on purpose, so only noted.
   const tonic = keyTonic(song.key);
   if (tonic !== null) {
-    const scale = isMinorKey(song.key) ? MINOR : MAJOR;
+    // Major and minor as above; another mode (D dorian, G mixolydian) by its own seven notes.
+    const mode = keyMode(song.key);
+    const scale = mode === 'major' || mode === 'ionian' ? MAJOR : mode === 'minor' || mode === 'aeolian' ? MINOR : new Set(modeSteps(song.key).map((s) => DEGREES[s]));
     const outside = new Map<string, { degree: string; line: number }>();
     parsed.forEach((line, i) => {
       if (line.kind !== 'lyric') return;

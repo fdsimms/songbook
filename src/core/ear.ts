@@ -1,4 +1,4 @@
-import { DEGREES, isMinorKey, keyTonic, letteredSections, parseLine, plainAccidentals } from './chords';
+import { DEGREES, chordParts, isMinorKey, keyTonic, letteredSections, minorSuffix, parseLine } from './chords';
 import { FRAME, HIGHEST_NOTE, HOP, LOWEST_NOTE, OUTPUT_RATE, ANALYSIS_RATE, frameTime, playNotes, type SynthVoice } from './synth';
 import type { Song } from './types';
 
@@ -94,10 +94,11 @@ export function chordNumberLabel(root: number, quality: Quality): string {
  * since what's asked is the root and the kind. Null when it isn't a chord.
  */
 export function earChordNumber(chord: string, tonic: number): string | null {
-  const root = keyTonic(chord);
-  if (root === null) return null;
-  const rest = plainAccidentals(chord.trim()).replace(/^[A-G][#b]?/, '');
-  const quality: Quality = /^(dim|°|ø|m7b5|m7-5)/.test(rest) ? 'dim' : /^(maj|M)/.test(rest) ? 'major' : /^(m|min|-)/.test(rest) ? 'minor' : 'major';
+  const parts = chordParts(chord);
+  const root = parts ? keyTonic(parts.root) : null;
+  if (!parts || root === null) return null;
+  const rest = parts.suffix;
+  const quality: Quality = /^(dim|°|ø|m7b5|m7-5)/.test(rest) ? 'dim' : minorSuffix(rest) ? 'minor' : 'major';
   return chordNumberLabel(root - tonic, quality);
 }
 

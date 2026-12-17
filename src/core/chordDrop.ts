@@ -1,4 +1,4 @@
-import { brackets, isChord } from './chords';
+import { brackets, isChordMark } from './chords';
 
 /**
  * Puts a chord on the text at `offset` in a line's words (the line with its chords left out), which is where a
@@ -17,7 +17,7 @@ export function placeChordAt(lyrics: string, line: number, offset: number, chord
   let last = 0;
   const re = brackets();
   for (let m = re.exec(raw); m; m = re.exec(raw)) {
-    if (!isChord(m[1])) continue;
+    if (!isChordMark(m[1])) continue;
     taken += m.index - last;
     found.push({ start: m.index, end: m.index + m[0].length, plain: taken });
     last = m.index + m[0].length;

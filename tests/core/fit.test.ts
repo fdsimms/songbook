@@ -94,6 +94,8 @@ describe('fit', () => {
     expect(keyShift('F', 'G')).toBe(2);
     expect(keyShift('A', 'G')).toBe(-2);
     expect(keyShift('Em', 'G')).toBe(0);
+    expect(keyShift('A dorian', 'G')).toBe(0);
+    expect(keyShift('D mixolydian', 'C')).toBe(5);
     expect(keyShift('Am', 'Eb')).toBe(3);
     expect(keyShift('C', 'F#')).toBe(6);
     expect(keyShift('C', 'G')).toBe(-5);

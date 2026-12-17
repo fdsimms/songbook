@@ -9,6 +9,8 @@ describe('pronunciations', () => {
 
   it('finds a word whatever its case, punctuation or apostrophe', () => {
     expect(normalizeWord('Don’t,')).toBe("don't");
+    expect(normalizeWord("Runnin',")).toBe('running');
+    expect(normalizeWord("in'")).toBe('in');
     expect(soundsOf('Don’t,')).not.toBeNull();
     expect(soundsOf('zorblet')).toBeNull();
   });
@@ -44,6 +46,9 @@ describe('syllables', () => {
   it('finds the last word of a line', () => {
     expect(lastWord('Leave the porch light on,  [D]')).toBe('on');
     expect(lastWord('')).toBe('');
+    expect(lastWord("I'm on fire (yeah)")).toBe('fire');
+    expect(lastWord('[G]Hold on (oh, oh) [D]')).toBe('on');
+    expect(lastWord('(yeah)')).toBe('yeah');
   });
 });
 
@@ -96,6 +101,10 @@ describe('rhymes', () => {
   describe('a word the dictionary does not have', () => {
     it('stands in the most common known word that ends with the most of the same letters', () => {
       expect(soundsLike('zoomer')).toBe('boomer');
+      expect(soundsOf("runnin'")).toBe(soundsOf('running'));
+      expect(soundsOf('lovin’')).toBe(soundsOf('loving'));
+      expect(soundsLike("runnin'")).toBeNull();
+      expect(rhymesFor("lovin'")?.perfect).toEqual(rhymesFor('loving')?.perfect);
       expect(soundsLike('doomscroll')).toBe('scroll');
     });
 
