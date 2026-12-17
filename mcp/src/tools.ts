@@ -245,7 +245,7 @@ export const TOOLS: Tool[] = [
       title: { kind: 'text', description: 'The new title.', optional: true },
       status: { kind: 'status', description: `One of ${STATUSES.join(', ')}.`, optional: true },
       key: { kind: 'text', description: 'The key, e.g. "G" or "F#m". Empty clears it.', optional: true },
-      bpm: { kind: 'number', description: `Beats per minute, ${SLOWEST_BPM} to ${FASTEST_BPM}. 0 clears it.`, optional: true },
+      bpm: { kind: 'number', description: `Beats per minute, ${SLOWEST_BPM} to ${FASTEST_BPM}. 0 clears it. Going from one tempo to another moves Keys notes and tab with the beats, as on the phone; recordings stay where they are.`, optional: true },
       capo: { kind: 'number', description: 'The fret the capo is on, 0 to 11. 0 is no capo.', optional: true },
       tuning: { kind: 'choice', description: `The guitar tuning, one of ${TUNING_PRESETS.map((p) => p.name).join(', ')}. A tuning set by hand is changed on the phone, in Song details.`, optional: true },
       timeSignature: { kind: 'choice', description: `Beats in a bar over the note that counts one, e.g. "4/4", "6/8" or "7/8": ${MIN_BEATS} to ${MAX_BEATS} beats over ${UNITS.join(', ')}. The tempo counts that note, and a Drums track's beat is made again for the new bars.`, optional: true },

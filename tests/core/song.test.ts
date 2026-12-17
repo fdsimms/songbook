@@ -17,10 +17,13 @@ import {
   serializeSong,
   summarize,
   takeToNewTrack,
+  tempoToSave,
+  withTempo,
 } from '../../src/core/song';
+import { EMPTY_HISTORY, recordEdit, undo } from '../../src/core/history';
 import { addClip, addTrack, lyricPreview, newTrack, titleFromLyrics } from '../../src/core/song';
 import { randomSongName } from '../../src/core/songNames';
-import type { Take } from '../../src/core/types';
+import type { Note, Song, TabNote, Take } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 11, 12);
 const LATER = new Date(2026, 11, 11, 13);
@@ -459,5 +462,61 @@ describe('a take the app made', () => {
     const withDeleted = { ...s, takes: [], deletedTakes: [{ id: 'd', take: s.takes[0], deletedAt: '2026-12-11T12:00:00' }] };
     const back = parseSong(serializeSong(withDeleted as never));
     expect(back.deletedTakes?.[0].take.made).toBe(true);
+  });
+});
+
+describe('changing the tempo', () => {
+  const note = (id: string, start: number, length: number): Note => ({ id, pitch: 60, start, length, velocity: 100 });
+  const tabNote = (id: string, start: number): TabNote => ({ id, start, string: 0, fret: 3 });
+  /** A song at `bpm` with a Keys track (a note on bar 2, beat 2 in 4/4), a guitar track with tab and a clip, and Drums. */
+  function songAt(bpm: number | null): Song {
+    const beat = 60 / (bpm ?? 120);
+    let s = { ...newSong('Porch Light', NOW), bpm, beatsPerBar: 4 };
+    s = addTake(s, take('g'), NOW);
+    s = addTrack(s, { ...newTrack('Keys', NOW), id: 'keys', notes: { notes: [note('b', 0, 2 * beat), note('a', 5 * beat, beat)] } }, NOW);
+    s = addTrack(s, { ...newTrack('Guitar', NOW), id: 'gtr', clips: [{ id: 'c', takeId: 'g', start: 1.5, offset: 0, length: 4 }], tab: { on: true, notes: [tabNote('t', 3 * beat)] } }, NOW);
+    return s;
+  }
+  const keys = (s: Song) => s.tracks.find((t) => t.id === 'keys')!.notes!.notes;
+  const gtr = (s: Song) => s.tracks.find((t) => t.id === 'gtr')!;
+
+  it('keeps Keys notes and tab on their beats going from one tempo to another', () => {
+    const at = editSong(songAt(120), { bpm: 90 }, LATER);
+    const beat = 60 / 90;
+    expect(at.bpm).toBe(90);
+    expect(keys(at).find((n) => n.id === 'a')!.start).toBeCloseTo(5 * beat);
+    expect(keys(at).find((n) => n.id === 'a')!.length).toBeCloseTo(beat);
+    expect(keys(at).find((n) => n.id === 'b')!.length).toBeCloseTo(2 * beat);
+    expect(gtr(at).tab!.notes[0].start).toBeCloseTo(3 * beat);
+  });
+
+  it('never moves a recording', () => {
+    expect(gtr(editSong(songAt(120), { bpm: 60 }, LATER)).clips).toEqual(gtr(songAt(120)).clips);
+  });
+
+  it('leaves the notes where they are when setting a first tempo or clearing it', () => {
+    const none = songAt(null);
+    expect(keys(editSong(none, { bpm: 90 }, LATER))).toEqual(keys(none));
+    const set = songAt(120);
+    expect(keys(editSong(set, { bpm: null }, LATER))).toEqual(keys(set));
+    expect(withTempo(set, 120)).toBe(set);
+  });
+
+  it('is one change, so Undo puts the notes back exactly', () => {
+    const before = songAt(92);
+    const after = editSong(before, { bpm: 137 }, LATER);
+    const h = recordEdit(EMPTY_HISTORY, before, after, 1000);
+    const back = undo(h, after, LATER)!.song;
+    expect(back.bpm).toBe(92);
+    expect(keys(back)).toEqual(keys(before));
+    expect(gtr(back).tab).toEqual(gtr(before).tab);
+  });
+
+  it('saves a typed tempo only once it is a tempo, and a blank field as none', () => {
+    expect(tempoToSave(' 92 ')).toEqual({ bpm: 92 });
+    expect(tempoToSave('')).toEqual({ bpm: null });
+    // "9" on the way to "92" isn't a tempo, so nothing is saved (and no note moves).
+    expect(tempoToSave('9')).toBeNull();
+    expect(tempoToSave('abc')).toBeNull();
   });
 });

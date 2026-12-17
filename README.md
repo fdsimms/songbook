@@ -220,7 +220,9 @@ synth.
   or seconds. Both are worked out on the device, and the take they came from is never changed.
 - **Work out the tempo and key**: in Song details, Work out key (under Key) and Work out tempo (under Tempo) listen to a take (the newest, or any take you pick from a list showing each one's date, length and note) and offer a key or a tempo with a Use button. Asking for the second one for the same take reuses what the first heard. It says how sure it is and, for the key, the relative major or minor it could also be. It is a guess, best on steady strumming or a clear melody, and nothing changes until you tap Use.
 - **Metronome**: set the tempo by typing it or with Tap tempo, play the click on its own to practice
-  to, and set how loud it is. The count-in plays even with the metronome off.
+  to, and set how loud it is. The count-in plays even with the metronome off. A typed tempo is set
+  when you leave the field, and a tapped one once you stop tapping. Changing the tempo keeps Keys notes,
+  tab and Drums beats on their bars and beats (one Undo puts them back); recordings stay where they are.
 - **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record loop
   after loop: each loop is kept as its own take, the last full one goes on the track, and the clip
   can switch to any other loop. With a clip open on the Tracks tab, Loop above the timeline makes a

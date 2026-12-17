@@ -8,7 +8,7 @@ import { isCover, ownTakes } from './cover';
 import { parseOriginal } from './original';
 import { parseStreamReference } from './streamReference';
 import { parseDrums, withoutUnusedMade } from './drums';
-import { parseNoteTrack } from './noteTrack';
+import { MIN_NOTE_LENGTH, parseNoteTrack } from './noteTrack';
 import { parseTab } from './tab';
 import { parsePlugins } from './plugins';
 import { parseEffectOrder } from './effectOrder';
@@ -23,7 +23,7 @@ import { parseSend, parseSongReverb } from './songReverb';
 import { parseEchoSend, parseSongEcho } from './songEcho';
 import { parseWholeMix } from './wholeMix';
 import { parseMixVersions } from './mixVersions';
-import { MIN_CLIP, scheduleOf, setClipDb, songLength } from './timeline';
+import { MIN_CLIP, scheduleOf, setClipDb, songLength, typedBpm } from './timeline';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { parseLines } from './lines';
 import { parseWords } from './transcript';
@@ -117,11 +117,45 @@ export function editSong(
     if (tuning) next.tuning = tuning;
     else delete next.tuning;
   }
+  // Going from one tempo to another moves what's written on the beats with it (`withTempo`).
+  if ('bpm' in changes) next.tracks = withTempo(song, changes.bpm ?? null).tracks;
   // Changing the beats alone keeps the note the song was counting (a song from before the bottom number was 8 only at 6 beats).
   if ('beatsPerBar' in changes && !('beatUnit' in changes)) next.beatUnit = beatUnitOf(song);
   // A grouping that no longer adds up, or is the signature's own, is an absent field.
   if (next.grouping && (next.grouping.reduce((a, b) => a + b, 0) !== next.beatsPerBar || next.grouping.join() === defaultGrouping(next.beatsPerBar, beatUnitOf(next)).join())) delete next.grouping;
   return touched(next, now);
+}
+
+/**
+ * The song at `bpm` beats a minute (null for none). A Keys track's notes and a track's tab are kept in seconds,
+ * so going from one tempo to another moves them with it: every start and length is scaled by old / new, so a
+ * note on bar 3 beat 2 stays there, as a Drums track's beats (counted in steps) do. Setting a first tempo, or
+ * clearing one, leaves them where they are, since they weren't written on a tempo's beats. Recordings (clips)
+ * never move: they're sound, played where they were put. `editSong` calls this for every tempo change, so
+ * Song details, Tap tempo, Work out tempo, "tempo 92" and the MCP all move the notes the same way.
+ */
+export function withTempo(song: Song, bpm: number | null): Song {
+  if (!song.bpm || !bpm || bpm === song.bpm) return song.bpm === bpm ? song : { ...song, bpm };
+  const k = song.bpm / bpm;
+  const tracks = song.tracks.map((t) => {
+    if (!t.notes?.notes.length && !t.tab?.notes.length) return t;
+    const out = { ...t };
+    if (t.notes) out.notes = { ...t.notes, notes: t.notes.notes.map((n) => ({ ...n, start: n.start * k, length: Math.max(MIN_NOTE_LENGTH, n.length * k) })) };
+    if (t.tab) out.tab = { ...t.tab, notes: t.tab.notes.map((n) => ({ ...n, start: n.start * k })) };
+    return out;
+  });
+  return { ...song, bpm, tracks };
+}
+
+/**
+ * What the tempo field saves once it's left (typing is held until then, so "92" typed over "120" isn't
+ * saved as 9, then 92, each moving the notes, `withTempo`): a blank field clears the tempo, and a tempo in
+ * range is saved; null for text that isn't one, which the field refuses inline and doesn't save.
+ */
+export function tempoToSave(text: string): { bpm: number | null } | null {
+  if (!text.trim()) return { bpm: null };
+  const bpm = typedBpm(text);
+  return bpm === null ? null : { bpm };
 }
 
 /**

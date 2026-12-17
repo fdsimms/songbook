@@ -11,7 +11,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the rummage bin of loose lines and recordings (scraps.ts)
 - a new song's random name (songNames.ts)
 - a recording left by a crash and where it goes back to (recovery.ts)
-- changes to a song (song.ts)
+- changes to a song (song.ts), a tempo change moving Keys notes and tab with the beats among them (withTempo)
 - the timeline (timeline.ts: clips, fades, a clip's volume, the metronome, tap tempo)
 - several clips picked to duplicate, move or delete together (clipGroup.ts) and copied to paste elsewhere (clipboard.ts)
 - the bars of count-in a song plays, its own or Settings' (countIn.ts)
@@ -207,7 +207,7 @@ Pure TypeScript, tested.
   - the Lyrics, Takes (with TakeGroups, a track's header on it) and Layers panes (TrackTakes, a track's takes to choose from in its panel)
   - DeskTransport (a roomy window's toolbar and status bar)
   - DeskDivider (the draggable edge of the lyrics sidebar and the inspector in a roomy window)
-  - SongDetails (the Song details sheet from More, and the Lyrics tab's row of key, capo, tempo and time) with SongFields
+  - SongDetails (the Song details sheet from More, and the Lyrics tab's row of key, capo, tempo and time) with SongFields and useTempoEntry (the tempo field and Tap tempo, set once typing or tapping is done)
   - SectionTokens (a section heading such as [Verse] drawn as a pill without its brackets while writing, in the Edit tab and Focus writing)
   - Sections
   - RhymePanel
