@@ -72,12 +72,45 @@ enum PluginHost {
   }
 
   /// Every Audio Unit iOS lists, of any type: src/core/plugins.ts `pluginChoices` keeps the effects (plain and
-  /// MIDI-controlled) and leaves out Apple's. Asked for with a test rather than wildcard descriptions, so an
-  /// effect a description match missed is still listed, and so the screen can say how many iOS reported.
+  /// MIDI-controlled) and leaves out Apple's. Asked for with a test and with wildcard descriptions for the
+  /// effect types, and the answers merged, so the screen can say how many iOS reported.
+  ///
+  /// iOS finds other apps' Audio Unit extensions in the background, so the first answer after the app starts
+  /// can hold only Apple's and the app's own. When no effect from another maker is in it, it's asked again
+  /// for a few seconds before that's taken as the answer. Unconfirmed without a device: that this is why
+  /// GarageBand's plugins weren't listed. The retry costs a short wait when there truly are none.
   static func installed() -> [[String: Any]] {
+    var out = collect()
+    var waited = 0.0
+    while !hasOtherMakersEffect(out) && waited < 4 {
+      Thread.sleep(forTimeInterval: 0.5)
+      waited += 0.5
+      out = collect()
+    }
+    return out
+  }
+
+  private static func hasOtherMakersEffect(_ list: [[String: Any]]) -> Bool {
+    list.contains { item in
+      let type = item["type"] as? String ?? ""
+      let maker = item["manufacturer"] as? String ?? ""
+      return (type == "aufx" || type == "aumf") && maker != "appl" && maker != "Tinp"
+    }
+  }
+
+  private static func collect() -> [[String: Any]] {
+    let manager = AVAudioUnitComponentManager.shared()
+    var found = manager.components(passingTest: { _, _ in true })
+    for type in [kAudioUnitType_Effect, kAudioUnitType_MusicEffect] {
+      let wildcard = AudioComponentDescription(componentType: type, componentSubType: 0, componentManufacturer: 0, componentFlags: 0, componentFlagsMask: 0)
+      found += manager.components(matching: wildcard)
+    }
+    var seen = Set<String>()
     var out: [[String: Any]] = []
-    for c in AVAudioUnitComponentManager.shared().components(passingTest: { _, _ in true }) {
+    for c in found {
       let d = c.audioComponentDescription
+      let key = "\(text(d.componentType))|\(text(d.componentSubType))|\(text(d.componentManufacturer))"
+      if !seen.insert(key).inserted { continue }
       out.append([
         "type": text(d.componentType),
         "subtype": text(d.componentSubType),

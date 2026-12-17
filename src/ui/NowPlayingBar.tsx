@@ -4,7 +4,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { nowPlayingStatus, seekTarget } from '../core/nowPlaying';
-import { runningJobs } from '../core/jobs';
+import { toastJobs } from '../core/jobs';
 import { useJobs } from '../state/jobs';
 import { nowPlayingControls, useNowPlaying } from '../state/nowPlaying';
 import { useOriginalPlayback } from '../state/appleMusic';
@@ -91,7 +91,7 @@ export function NowPlayingDock({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   const { split } = useSongLayout();
   const [barHeight, setBarHeight] = React.useState(0);
-  const working = runningJobs(useJobs()).length > 0 && path !== '/activity';
+  const working = toastJobs(useJobs()).length > 0 && path !== '/activity';
   const carried = !!now?.carried;
   const original = !!useOriginalPlayback();
   // The screen the bar opens takes the playing back only once it has mounted. Hiding the bar for that
