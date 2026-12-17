@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { howSaid } from '../../core/wordLookup';
 import { rhymesFor } from '../../core/words';
 import { Body, Card, Field, IconButton, Label, tap } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /**
  * Rhymes for a word, from the pronouncing dictionary bundled with the app (src/core/words.ts), so it
- * works offline. Starts with the word it's given (the last word of the line being written); tapping a
+ * works offline. Starts with the word it's given (a word selected while writing, else the last word of the line
+ * being written), with how it's said (its syllables and stress, src/core/wordLookup.ts); tapping a
  * rhyme looks up that word's rhymes in turn. A word the dictionary doesn't have is rhymed from a known
  * word that ends the same way, and the panel says which.
  */
@@ -31,6 +33,7 @@ export function RhymePanel({ word, onClose }: { word: string; onClose: () => voi
         />
         <IconButton icon="xmark.circle.fill" label="Close rhymes" color={c.inkFaint} onPress={onClose} fallback="×" />
       </View>
+      {query.trim() && howSaid(query.trim()) ? <Body soft>{howSaid(query.trim())}</Body> : null}
       {!query.trim() ? (
         <Body soft>Type a word to see what rhymes with it.</Body>
       ) : !result ? (
