@@ -49,6 +49,7 @@ import { TrackPanel } from './TrackPanel';
 import type { PluginPlayback } from './Plugins';
 import type { KeysPlayback } from '../../state/useRecordKeys';
 import { Disclosure, EmptyInspector, PanelDock } from './PanelDock';
+import { useDrumInspector, useReportDrumInspector } from './DrumInspector';
 import { MoreMenu } from '../MoreMenu';
 import { SnapButton } from './SnapButton';
 import { snapGridFor, type SnapGrid } from '../../core/grid';
@@ -198,7 +199,8 @@ export function LayersPane({
   // The pane's own size and the window's decide where a panel sits (`sheetPlacement`); the track controls' width follows the window until chosen.
   const [pane, setPane] = useState({ width: 0, height: 0 });
   const win = useWindowDimensions();
-  const dock = sheetPlacement(win, pane, settings.deskInspector, settings.panelSize, deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths).inspector.size);
+  const drumInspector = useDrumInspector();
+  const dock = sheetPlacement(win, pane, settings.deskInspector, settings.panelSize, deskPanes(win.width, { lyrics: settings.deskLyrics, inspector: settings.deskInspector }, settings.deskWidths, drumInspector).inspector.size);
   // A roomy window: the transport is in the song screen's toolbar, and the inspector, while shown, stays at the right with or without a panel in it.
   const { split } = useSongLayout();
   const inspector = split && dock.edge === 'right';
@@ -404,6 +406,8 @@ export function LayersPane({
   const clipTrack = selectedClip ? song.tracks.find((t) => t.clips.some((cl) => cl.id === selectedClip.id)) ?? null : null;
   const [scope, setScope] = useState<PanelScope>('clip');
   const showTrack = selectedClip && clipTrack && scope === 'track' ? clipTrack : selectedClip ? null : selectedTrack;
+  // The inspector opens wider for a Drums track's beats (`deskPanes`).
+  useReportDrumInspector(!!showTrack?.drums);
   const scopeSwitch = selectedClip && clipTrack ? <ScopeSwitch scope={scope} onChange={setScope} /> : null;
   const selectedSection = selection?.kind === 'section' ? song.sections.find((s) => s.id === selection.id) ?? null : null;
   useEffect(() => setPoint(null), [selectedTrack?.id]);
