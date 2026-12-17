@@ -18,8 +18,22 @@ export const BLACK_DEPTH = 0.6;
 export const BLACK_WIDTH = 0.6;
 /** The note a keyboard starts on before it's been moved: C3, so middle C is near the middle of two octaves. */
 export const DEFAULT_LOW = 48;
-/** The loudness of a note played on the screen, which can't tell how hard a key was struck. */
+/** The loudness of a note played from the computer's letters at their middle step. */
 export const SCREEN_VELOCITY = 96;
+/** The softest and loudest a touch plays a key: at the top of the key, and at its bottom edge. */
+export const SOFTEST_TOUCH = 40;
+export const LOUDEST_TOUCH = 127;
+
+/**
+ * How loud a touch plays a key, from where it lands along it: softer near the top, louder near the bottom
+ * edge, as GarageBand's keys do (the screen can't tell how hard a key is struck). `y` is from the keyboard's
+ * top, `height` the keyboard's; a black key reaches only `BLACK_DEPTH` of the way down.
+ */
+export function touchVelocity(y: number, height: number, black: boolean): number {
+  const reach = Math.max(1, height * (black ? BLACK_DEPTH : 1));
+  const along = Math.min(1, Math.max(0, y / reach));
+  return Math.round(SOFTEST_TOUCH + along * (LOUDEST_TOUCH - SOFTEST_TOUCH));
+}
 
 export interface PlayKey {
   pitch: number;
