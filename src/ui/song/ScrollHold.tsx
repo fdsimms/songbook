@@ -22,6 +22,9 @@ export const ScrollHoldContext = createContext<ScrollHolds>({ down: () => undefi
  * `hold(true)` when a drag starts and `hold(false)` when it ends or is taken away. Lets go by itself
  * when what was being dragged leaves the screen mid-drag, so the page is never left unable to scroll.
  */
+/** How many holders are holding each way, per provider's `holds`. */
+const holders = new WeakMap<ScrollHolds, { down: number; across: number }>();
+
 export function useScrollHold(which: keyof ScrollHolds): (held: boolean) => void {
   const holds = useContext(ScrollHoldContext);
   const latest = useRef(holds);
@@ -30,7 +33,12 @@ export function useScrollHold(which: keyof ScrollHolds): (held: boolean) => void
   const hold = useRef((held: boolean) => {
     if (holding.current === held) return;
     holding.current = held;
-    latest.current[which](held);
+    // Several faders can be held at once (a finger on each): the scroll view is let go when the last one lets go.
+    let counts = holders.get(latest.current);
+    if (!counts) holders.set(latest.current, (counts = { down: 0, across: 0 }));
+    const before = counts[which];
+    counts[which] = Math.max(0, before + (held ? 1 : -1));
+    if (held ? before === 0 : counts[which] === 0) latest.current[which](held);
   }).current;
   useEffect(() => () => hold(false), [hold]);
   return hold;
