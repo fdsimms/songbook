@@ -1,4 +1,4 @@
-import { MAX_BEAT_BARS, barsOf, drumBars, rowOf, stepsPerBar, tidySteps, withBars, DRUM_SOUNDS } from './drums';
+import { MAX_BEAT_BARS, barsOf, drumBars, hitValue, levelOf, rollOf, rowOf, rowValues, stepsPerBar, tidySteps, withBars, DRUM_SOUNDS } from './drums';
 import { fft } from './spectrum';
 import { ONSET_BUCKET, noteOnsets } from './tighten';
 import type { DrumBeat, DrumSound, DrumSteps, Section, Song } from './types';
@@ -221,10 +221,16 @@ export function beatWithHeard(beat: DrumBeat, heard: readonly DrumSteps[], use: 
     const b = heard[i % heard.length];
     const out: DrumSteps = {};
     for (const sound of DRUM_SOUNDS) {
-      const x = rowOf(a, sound, n);
+      const x = rowValues(a, sound, n);
       const y = rowOf(b, sound, n);
-      out[sound] = x.map((v, s) => Math.max(v, y[s]));
+      // A hit already there keeps its roll.
+      out[sound] = x.map((v, s) => {
+        const level = Math.max(levelOf(v), y[s]);
+        return level === 0 ? 0 : hitValue(level as 1 | 2, rollOf(v));
+      });
     }
+    // Beatboxing hears no 808, so the beat's stays.
+    if (a.bass) out.bass = a.bass;
     return tidySteps(out, n);
   });
   return withBars(beat, bars);

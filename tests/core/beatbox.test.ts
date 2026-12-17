@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { bassValue } from '../../src/core/drums';
 import {
   BEATBOX_RATE,
   addedLength,
@@ -155,6 +156,13 @@ describe('adding to a beat or replacing it', () => {
     expect(beatWithHeard(beat, [hats], 'replace', 4)).toEqual({ steps: hats, swing: 0.1, fill: { tom: [1] } });
     expect(beatWithHeard(beat, [], 'replace', 4)).toBe(beat);
   });
+  it('keeps a roll and the 808 of the beat it adds to', () => {
+    const beat = { steps: { hat: [0, 12], bass: [bassValue(2, false)] }, swing: 0 };
+    const added = beatWithHeard(beat, [{ hat: [0, 2], snare: [1] }], 'add', 4);
+    expect(added.steps.hat).toEqual([0, 12, 0, 0]);
+    expect(added.steps.bass?.[0]).toBe(bassValue(2, false));
+  });
+
 });
 
 describe('the loop beatboxed over', () => {

@@ -21,7 +21,11 @@ import {
   drumsRefusal,
   editBeat,
   playingStep,
+  bassRow,
+  rollsOf,
   rowOf,
+  setBass,
+  setRoll,
   starterOf,
   stepGroups,
   stepsPerBar,
@@ -39,8 +43,10 @@ import { Body, Button, Card, Chips, Icon, Label, Segmented, Slider, tap } from '
 import { TypedValue } from '../TypedValue';
 import { useTermHelp } from '../TermHelp';
 import { BeatboxPanel } from './BeatboxPanel';
+import { BassLane } from './BassLane';
 import { DrumBars } from './DrumBars';
 import { DrumStrip } from './DrumStrip';
+import { RollStrip } from './RollStrip';
 import { radius, size, space, useColors, weight } from '../theme';
 import { OpenSongDetails } from './SongDetails';
 
@@ -77,6 +83,8 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   const [width, setWidth] = useState(0);
   const [swing, setSwing] = useState<number | null>(null);
   const [hearFailed, setHearFailed] = useState<string | null>(null);
+  // The hit whose roll is being chosen (touch and hold a hit), under the grid.
+  const [rolling, setRolling] = useState<{ sound: DrumSound; step: number } | null>(null);
   const drums = track.drums;
   const key = section === OTHER_BARS || song.sections.some((s) => s.id === section) ? section : OTHER_BARS;
   const names = [...song.sections.map((s) => ({ value: s.id, title: s.name })), { value: OTHER_BARS, title: song.sections.length > 0 ? 'Bars outside parts' : 'Every bar' }];
@@ -132,6 +140,8 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   useEffect(() => {
     if (playingBar !== null && following.current) setShownBar(playingBar);
   }, [playingBar]);
+  // A roll is chosen for one hit: another bar, part or fill is another grid.
+  useEffect(() => setRolling(null), [shownBar, part, section]);
   const showPart = useCallback((k: string) => {
     setSection(k);
     setPart('beat');
@@ -279,6 +289,9 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
                 key={sound}
                 sound={sound}
                 row={rowOf(steps, sound, n)}
+                rolls={rollsOf(steps, sound, n)}
+                rolling={rolling && rolling.sound === sound ? rolling.step : null}
+                onRoll={(s) => setRolling({ sound, step: s })}
                 from={from}
                 shown={shown}
                 starts={starts}
@@ -297,6 +310,27 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
           : null}
       </View>
       {hearFailed ? <Body soft style={{ fontSize: size.small }}>{hearFailed}</Body> : null}
+      {rolling && rowOf(steps, rolling.sound, n)[rolling.step] > 0 ? (
+        <RollStrip
+          sound={rolling.sound}
+          step={rolling.step}
+          beatName={beatName(rolling.step, starts)}
+          roll={rollsOf(steps, rolling.sound, n)[rolling.step]}
+          disabled={disabled}
+          onPick={(roll) => editSteps((st) => setRoll(st, rolling.sound, rolling.step, roll, n))}
+        />
+      ) : null}
+      {width > 0 ? (
+        <BassLane
+          row={bassRow(steps, n)}
+          songKey={song.key}
+          layout={{ labelW, cellW, from, shown, starts, gap: GAP, beatGap: BEAT_GAP }}
+          color={color}
+          marker={marker}
+          disabled={disabled}
+          onSet={(step, note) => editSteps((st) => setBass(st, step, note, n))}
+        />
+      ) : null}
       {showing === 'beat' && bars.length > 1 ? (
         <View style={{ alignItems: 'flex-end' }}>
           <Button
@@ -456,6 +490,9 @@ function StepRow({
   labelW,
   sound,
   row,
+  rolls,
+  rolling,
+  onRoll,
   from,
   shown,
   starts,
@@ -470,6 +507,12 @@ function StepRow({
   labelW: number;
   sound: DrumSound;
   row: number[];
+  /** How many hits each step makes (1 unless it rolls). */
+  rolls: number[];
+  /** The step whose roll is being chosen, or null. */
+  rolling: number | null;
+  /** Touch and hold on a hit. */
+  onRoll: (step: number) => void;
   from: number;
   shown: number;
   /** Where each group of steps starts, then the bar's length (`stepGroups`). */
@@ -511,22 +554,31 @@ function StepRow({
             key={s}
             accessibilityRole="button"
             accessibilityLabel={`${label}, ${beatName(s, starts)}`}
-            accessibilityValue={{ text: v === 2 ? 'Louder hit' : v === 1 ? 'Hit' : 'Off' }}
+            accessibilityValue={{ text: `${v === 2 ? 'Louder hit' : v === 1 ? 'Hit' : 'Off'}${v > 0 && rolls[s] > 1 ? `, rolled ${rolls[s]} times` : ''}` }}
+            accessibilityHint={v > 0 ? 'Touch and hold to roll it' : undefined}
             disabled={disabled}
             onPress={() => {
               tap();
               onTap(s);
             }}
+            onLongPress={v > 0 ? () => {
+              tap();
+              onRoll(s);
+            } : undefined}
             style={{
               width: cellW,
               height: cellH,
               marginLeft: i === 0 ? 0 : starts.includes(s) ? BEAT_GAP : GAP,
               borderRadius: cellW > 20 ? radius.sm - 2 : 4,
               backgroundColor: v === 2 ? color : v === 1 ? `${color}80` : c.fill,
-              borderWidth: s === marker ? 2 : v === 0 && starts.includes(s) ? 1 : 0,
-              borderColor: s === marker ? c.ink : c.border,
+              borderWidth: s === marker || s === rolling ? 2 : v === 0 && starts.includes(s) ? 1 : 0,
+              borderColor: s === marker || s === rolling ? c.ink : c.border,
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
-          />
+          >
+            {v > 0 && rolls[s] > 1 ? <Text style={{ color: '#FFFFFF', fontSize: size.tiny, fontWeight: weight.bold }}>{rolls[s]}</Text> : null}
+          </Pressable>
         );
       })}
     </View>

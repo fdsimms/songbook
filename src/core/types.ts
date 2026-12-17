@@ -318,8 +318,13 @@ export interface NoteTrack {
 /** The sounds a Drums track plays, in the order the step editor lists them (src/core/drums.ts). */
 export type DrumSound = 'kick' | 'snare' | 'clap' | 'hat' | 'openHat' | 'tom';
 
-/** Each sound's steps through one bar, four to a beat: 0 is off, 1 a hit, 2 a louder hit. A sound with no hits can be absent. */
-export type DrumSteps = Partial<Record<DrumSound, number[]>>;
+/**
+ * Each sound's steps through one bar, four to a beat: 0 is off, 1 a hit, 2 a louder hit. A hit can be a
+ * roll, several hits inside the step: add 10 for each hit after the first (11 is a plain hit rolled twice,
+ * 32 a louder hit rolled four times; `hitValue`, src/core/drums.ts). A sound with no hits can be absent.
+ * `bass` is the 808's row: 0 is off, else the note and whether it slides into the next (`bassValue`).
+ */
+export type DrumSteps = Partial<Record<DrumSound, number[]>> & { bass?: number[] };
 
 /** The beat a stretch of the song plays. */
 export interface DrumBeat {
