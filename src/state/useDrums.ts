@@ -52,7 +52,7 @@ const breather = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 export async function makeDrumsFile(storage: Storage, songId: string, plan: DrumPlan, stopped: () => boolean): Promise<string | null> {
   const engine = SongAudio;
   if (!engine) return null;
-  const render = renderDrums(plan.hits, plan.seconds, OUTPUT_RATE);
+  const render = renderDrums(plan.hits, plan.bass, plan.seconds, OUTPUT_RATE);
   let step = render.next();
   while (!step.done) {
     if (stopped()) return null;

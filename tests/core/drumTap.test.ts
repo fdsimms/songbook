@@ -76,6 +76,11 @@ describe('hitStep', () => {
     expect(rowOf(hitStep(soft, 'kick', 4, 16, 2), 'kick', 16)[4]).toBe(2);
     expect(rowOf(hitStep({}, 'snare', 2, 16, 2), 'snare', 16)[2]).toBe(2);
   });
+  it('keeps the rolls in the row, and a roll on the step it makes louder', () => {
+    const rolled = { hat: [0, 12, 0, 21] };
+    expect(hitStep(rolled, 'hat', 0, 4, 1).hat).toEqual([1, 12, 0, 21]);
+    expect(hitStep({ hat: [0, 0, 21] }, 'hat', 2, 4, 2).hat).toEqual([0, 0, 22, 0]);
+  });
   it('leaves a step outside the bar alone', () => {
     const steps = { snare: [1] };
     expect(hitStep(steps, 'snare', 16, 16, 1)).toBe(steps);
