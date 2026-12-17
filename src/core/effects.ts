@@ -441,11 +441,14 @@ export interface NativeEffects extends NativeEq, NativeSaturation, NativeBitcrus
   deEssRelease: number;
   /**
    * The gate, a dynamics processor of its own that only expands downward: under `gateThreshold` dB,
-   * turned down `gateRatio` times as fast. It opens and closes at the compressor's attack and release.
+   * turned down `gateRatio` times as fast. It opens in `gateAttack` seconds and closes over `gateRelease`,
+   * its own (`GATE_ATTACK`, `GATE_RELEASE`), whatever the compressor's are.
    */
   gateOn: boolean;
   gateThreshold: number;
   gateRatio: number;
+  gateAttack: number;
+  gateRelease: number;
   distortionOn: boolean;
   /** One of `AVAudioUnitDistortionPreset`'s names. */
   distortionPreset: DistortionPreset;
@@ -574,6 +577,12 @@ export function sweepFrequency(n: Pick<NativeEffects, 'filterFrequency' | 'filte
 
 /** How hard the gate turns down what's under its level: steep enough to sound like silence, short of a hard cut that clicks. */
 const GATE_RATIO = 20;
+/**
+ * How quickly the gate opens, in seconds: fast, so the start of a word or a hit isn't cut. And how long
+ * it takes to close, so it fades the gap in rather than chattering on a note's tail.
+ */
+export const GATE_ATTACK = 0.001;
+export const GATE_RELEASE = 0.12;
 
 /** Most of the reverb's mix at full amount: fully wet would lose the voice in it. */
 const REVERB_MAX_MIX = 60;
@@ -619,6 +628,8 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
     gateOn: e.gate.on,
     gateThreshold: e.gate.below,
     gateRatio: GATE_RATIO,
+    gateAttack: GATE_ATTACK,
+    gateRelease: GATE_RELEASE,
     distortionOn: e.distortion.on,
     distortionPreset: DISTORTION_PRESET[e.distortion.kind],
     distortionMix: Math.round(e.distortion.amount * 100 * 10) / 10,
@@ -704,22 +715,36 @@ export function nativeEffectLines(track: Pick<Track, 'effects' | 'effectLines'>)
 /** No effect lines: for a track played as recorded. */
 export const NO_EFFECT_LINES: NativeEffectLines = nativeEffectLines({});
 
+/** The distortion sounds that echo (Apple's multi-echo presets), which ring on after the track stops. */
+const ECHOING_DISTORTION: readonly DistortionKind[] = ['echo1', 'echo2', 'tightEcho1', 'tightEcho2'];
+
 /**
- * How long the effects ring on after a track's last clip ends: its reverb's tail, the song reverb's
- * or the song echo's when the track sends to them and they're on (`songReverb` and `songEcho`, the song's), or the echoes until they've died away to a
- * thousandth, or `PLUGIN_TAIL` with a plugin on. Share mix adds the longest of these to the song, so a
- * mix doesn't cut off the last echo. Zero for a track that's silent or has none of them.
+ * How long one of `ECHOING_DISTORTION` rings on, in seconds: Apple doesn't say how long its presets'
+ * echoes are, so a mix allows this much, as it does for a plugin (`PLUGIN_TAIL`).
+ */
+export const DISTORTION_ECHO_TAIL = 2;
+
+/**
+ * How long the effects ring on after a track's last clip ends. Its own effects play one after another,
+ * each ringing on through the next (an echo into the reverb rings for both), so their tails add up: its
+ * reverb's, its echo's until the repeats die away to a thousandth, a distortion sound that echoes
+ * (`DISTORTION_ECHO_TAIL`) and `PLUGIN_TAIL` with a plugin on. Then the song reverb or the song echo
+ * (`songReverb` and `songEcho`, the song's), which take what the track sends after its effects, side by
+ * side, so the longer of the two is added. Share mix adds this to the track's last clip, so a mix
+ * doesn't cut off the last echo. Zero for a track that's silent or has none of them.
  */
 export function effectsTail(track: Track, gain: number, bpm: number | null, songReverb: SongReverb, songEcho: SongEcho): number {
   if (gain <= 0) return 0;
   const e = effectsOf(track);
-  let tail = 0;
-  if (e.reverb.on && e.reverb.amount > 0) tail = Math.max(tail, reverbTail(e.reverb));
-  if (songReverb.on && sendHeard(track)) tail = Math.max(tail, reverbTail(songReverb));
-  if (songEcho.on && echoSendHeard(track)) tail = Math.max(tail, echoTail(songEcho.beats, songEcho.repeats, bpm));
-  if (hasPluginsOn(track)) tail = Math.max(tail, PLUGIN_TAIL);
-  if (e.echo.on && e.echo.amount > 0) tail = Math.max(tail, echoTail(e.echo.beats, e.echo.repeats, bpm));
-  return tail;
+  let own = 0;
+  if (e.reverb.on && e.reverb.amount > 0) own += reverbTail(e.reverb);
+  if (e.echo.on && e.echo.amount > 0) own += echoTail(e.echo.beats, e.echo.repeats, bpm);
+  if (e.distortion.on && e.distortion.amount > 0 && ECHOING_DISTORTION.includes(e.distortion.kind)) own += DISTORTION_ECHO_TAIL;
+  if (hasPluginsOn(track)) own += PLUGIN_TAIL;
+  let sent = 0;
+  if (songReverb.on && sendHeard(track)) sent = Math.max(sent, reverbTail(songReverb));
+  if (songEcho.on && echoSendHeard(track)) sent = Math.max(sent, echoTail(songEcho.beats, songEcho.repeats, bpm));
+  return own + sent;
 }
 
 /** An echo's feedback as the engine takes it, a percentage, for `repeats` 0 to 1. */

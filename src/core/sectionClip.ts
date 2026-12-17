@@ -1,5 +1,5 @@
 import { FADE_STEPS, withFades, within, type Segment } from './loop';
-import { exportFileName } from './song';
+import { exportFileName, FILE_NAME_MOST } from './song';
 import type { ScheduledClip } from './timeline';
 import type { Section } from './types';
 
@@ -102,6 +102,6 @@ export function sectionLabels(sections: readonly Pick<Section, 'name'>[]): strin
  */
 export function sectionClipName(title: string, label: string): string {
   const section = exportFileName(label);
-  const room = Math.max(1, 80 - section.length - 3);
+  const room = Math.max(1, FILE_NAME_MOST - section.length - 3);
   return `${exportFileName(title).slice(0, room).trim()} (${section})`;
 }

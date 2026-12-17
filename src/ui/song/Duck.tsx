@@ -4,7 +4,7 @@ import Svg, { Path } from 'react-native-svg';
 import { DEFAULT_DUCK_DB, DUCK_LEAST, DUCK_MOST, duckChoices, duckDips, isHeard, withDips, type Levels } from '../../core/duck';
 import { scheduleOf } from '../../core/timeline';
 import type { Song, Track, TrackDuck } from '../../core/types';
-import { lineOn } from '../../core/volume';
+import { drawnLinePoints, lineOn } from '../../core/volume';
 import { clampTyped } from '../../core/typedValue';
 import { Body, Chips, Slider, Switch } from '../kit';
 import { TypedValue } from '../TypedValue';
@@ -80,7 +80,7 @@ export function DuckControls({ song, track, edit }: { song: Song; track: Track; 
 export function DuckLane({ song, track, levels, pps, width, height, color }: { song: Song; track: Track; levels: Levels; pps: number; width: number; height: number; color: string }) {
   const dips = duckDips(song, track, scheduleOf(song), levels);
   if (dips.length === 0) return null;
-  const points = withDips(lineOn(track) ? track.volumeLine!.points : [], dips);
+  const points = drawnLinePoints(withDips(lineOn(track) ? track.volumeLine!.points : [], dips));
   const path = 'M' + [[0, lineY(points[0].db, height)], ...points.map((p) => [p.at * pps, lineY(p.db, height)]), [width, lineY(points[points.length - 1].db, height)]].map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L');
   return (
     <Svg width={width} height={height} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>

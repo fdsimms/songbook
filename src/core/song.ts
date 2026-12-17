@@ -329,10 +329,22 @@ function mixSummary(song: Song): { length: number } | null {
   return scheduleOf(song).length > 0 ? { length: songLength(song) } : null;
 }
 
+/** The most characters `exportFileName` keeps. */
+export const FILE_NAME_MOST = 80;
+
 /** The name of an exported mix: the title, minus what a file name can't hold. */
 export function exportFileName(title: string): string {
   const clean = title.replace(/[\/:\\?%*|"<>\x00-\x1f]/g, '-').replace(/\s+/g, ' ').trim().replace(/^\.+/, '');
-  return (clean || 'Untitled').slice(0, 80);
+  return (clean || 'Untitled').slice(0, FILE_NAME_MOST).trim();
+}
+
+/**
+ * The song's title at the start of a file sent out beside others ("Porch Light - 01 Guitar", "Porch Light -
+ * Tempo and sections"): cut short enough that what follows it, which tells the files apart, always fits.
+ * Only the title decides it, so a file coming back is still known as the song's (src/core/roundTrip.ts).
+ */
+export function sideBySideTitle(title: string): string {
+  return exportFileName(title).slice(0, 54).trim();
 }
 
 // ==== Reading a file ====

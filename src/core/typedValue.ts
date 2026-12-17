@@ -1,6 +1,6 @@
 import { snapPan } from './lines';
 import { toDb } from './loudness';
-import { LEAST_VOLUME_DB, MOST_VOLUME_DB, volumeOfFader } from './volume';
+import { volumeOfTypedDb } from './volume';
 
 /**
  * A number typed into a slider's value (src/ui/TypedValue.tsx): what the text means, or null when it isn't
@@ -26,7 +26,7 @@ export function clampTyped(n: number, min: number, max: number): number {
 
 /** A track's volume from a number of dB typed in: held to the slider's ends, with the bottom of it silent. */
 export function volumeFromTypedDb(db: number): number {
-  return volumeOfFader((clampTyped(db, LEAST_VOLUME_DB, MOST_VOLUME_DB) - LEAST_VOLUME_DB) / (MOST_VOLUME_DB - LEAST_VOLUME_DB));
+  return volumeOfTypedDb(db);
 }
 
 /** The dB a field starts at for a volume: empty for silent, which has no number. */

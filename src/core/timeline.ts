@@ -86,19 +86,21 @@ export function mixOf(song: Song, levels: Levels): MixEntry[] {
 }
 
 /**
- * How long a mix of the song runs: to the end of the last clip, plus as long as any track that can be
- * heard and has a clip ending there rings on with reverb or echo (`effectsTail`), so Share mix doesn't
- * cut off the last echo.
+ * How long a mix of the song runs: to the end of the last clip that's heard (mute and solo as they are,
+ * `trackGain`), plus as long as its track rings on with reverb or echo (`effectsTail`), so Share mix
+ * doesn't cut off the last echo or add silence for a muted track. 0 when nothing is heard. The timeline
+ * itself runs to the last clip of any track (`songLength`).
  */
 export function mixLength(song: Song): number {
-  const end = songLength(song);
-  let out = end;
+  let out = 0;
   for (const t of song.tracks) {
+    const gain = trackGain(t, song.tracks);
     const last = t.clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0);
-    out = Math.max(out, last + effectsTail(t, trackGain(t, song.tracks), song.bpm, songReverbOf(song), songEchoOf(song)));
-    // Its group's reverb and echo ring on after it too.
+    if (gain <= 0 || last <= 0) continue;
+    // Its group's effects come after its own, so their tails add up.
     const group = groupOf(song.tracks, t);
-    if (group && last > 0) out = Math.max(out, last + effectsTail(group, trackGain(group, song.tracks), song.bpm, songReverbOf(song), songEchoOf(song)));
+    const groupTail = group ? effectsTail(group, trackGain(group, song.tracks), song.bpm, songReverbOf(song), songEchoOf(song)) : 0;
+    out = Math.max(out, last + effectsTail(t, gain, song.bpm, songReverbOf(song), songEchoOf(song)) + groupTail);
   }
   return out;
 }

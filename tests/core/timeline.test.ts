@@ -106,7 +106,17 @@ describe('mixLength', () => {
     const fx = { ...DEFAULT_EFFECTS, reverb: { on: true, amount: 0.5, ...reverbSpaceOf('hall') } };
     const wet = song([track('a', [clip('1', 'x', 0, 0, 5)], { effects: fx })], [take('x', 5)]);
     expect(mixLength(wet)).toBeCloseTo(7.42);
-    expect(mixLength({ ...wet, tracks: [{ ...wet.tracks[0], muted: true }] })).toBe(5);
+    // Nothing heard: nothing to mix.
+    expect(mixLength({ ...wet, tracks: [{ ...wet.tracks[0], muted: true }] })).toBe(0);
+  });
+
+  it("ends with the last clip that's heard, not a muted or unsoloed track's", () => {
+    const s = song([track('a', [clip('1', 'x', 0, 0, 5)]), track('b', [clip('2', 'x', 0, 0, 5), clip('3', 'x', 30, 0, 5)], { muted: true })], [take('x', 5)]);
+    expect(songLength(s)).toBe(35);
+    expect(mixLength(s)).toBe(5);
+    const soloed = { ...s, tracks: [{ ...s.tracks[0], solo: true }, { ...s.tracks[1], muted: false }] };
+    expect(mixLength(soloed)).toBe(5);
+    expect(mixLength({ ...s, tracks: [s.tracks[0], { ...s.tracks[1], muted: false }] })).toBe(35);
   });
 
   it('counts a tail only from the track it belongs to', () => {
@@ -191,7 +201,7 @@ describe('a clip\'s own volume', () => {
     expect(setClipDb(c, 3)).toEqual({ ...c, db: 3 });
     expect(setClipDb(c, -2.34)).toEqual({ ...c, db: -2.3 });
     expect(setClipDb(c, 40).db).toBe(12);
-    expect(setClipDb(c, -100).db).toBe(-36);
+    expect(setClipDb(c, -100).db).toBe(-60);
     expect(clipGain({ db: 6 })).toBeCloseTo(1.995, 3);
     expect(clipDbOf({ db: Number.NaN })).toBe(0);
   });

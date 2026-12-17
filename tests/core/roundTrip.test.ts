@@ -94,6 +94,14 @@ describe('files coming back', () => {
     expect(sentStem('Why (Not-) - 01 Keys.wav', 'Why (Not?)')).toBe(true);
   });
 
+  it('knows the stems of a song with a long title, named with it cut and, sent before, whole', () => {
+    const title = 'The Long Way Home From The Harbor Lights On A Wednesday Night In November Again';
+    expect(sentStem(`${stemName(title, 2, 'Guitar')}.wav`, title)).toBe(true);
+    expect(trackNameOfFile(`${stemName(title, 2, 'Guitar')}.wav`, title)).toBe('Guitar');
+    expect(sentStem(`${title} - 03 Bass.wav`, title)).toBe(true);
+    expect(tempoFileName(title)).toBe(`${title.slice(0, 54)} - Tempo and sections`);
+  });
+
   it("names a track after its file, without the song's title and number", () => {
     expect(trackNameOfFile('Electric.wav', 'Kitchen Floor')).toBe('Electric');
     expect(trackNameOfFile('Kitchen Floor - 01 Vocals.wav', 'Kitchen Floor')).toBe('Vocals');

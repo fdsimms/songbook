@@ -4,6 +4,7 @@ import { SongFiles } from '../../modules/song-files';
 import { withoutReference } from '../core/cover';
 import { fileUrlOf } from '../core/library';
 import { exportFileName } from '../core/song';
+import { nothingHeardReason } from '../core/muteSolo';
 import { kWeightingList, truePeakFilter } from '../core/loudness';
 import { songSegments, withFades } from '../core/loop';
 import { correctedPlan, masterPlan, mixExportFormat, mixReport, PLAIN_MASTER, stemFileName, stemRenders, stemsPlan, type MixFormat, type MixReport, type StemSound } from '../core/mixdown';
@@ -17,7 +18,7 @@ import { stillCleaning } from '../core/clean';
 import { stillTuning } from '../core/tune';
 import type { Section, Settings, Song, Take } from '../core/types';
 import { duckLevels } from './levels';
-import { engineMix, ensurePluginStates, lateFor } from './plugins';
+import { engineMix, ensurePluginStates, lateForRender } from './plugins';
 import { withJob } from './jobs';
 import type { Storage } from './storage';
 
@@ -61,10 +62,9 @@ async function shareRendered(
   if (!engine) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
   const { clips, mix, songReverb, wholeMix, length, from } = args;
   // Each track started early by the delay its plugins add, as in playback.
-  const segments = await lateFor(mix, args.segments, clips);
   const k = kWeightingList(EXPORT_RATE);
   const tp = truePeakFilter();
-  const render = { length, from, kWeights: k, truePeak: tp };
+  const { segments, render } = await lateForRender(mix, args.segments, clips, { length, from, kWeights: k, truePeak: tp });
   const first = await engine.measure(clips, mix, segments, PLAIN_MASTER, songReverb, wholeMix, render);
   let plan = masterPlan(settings.mixLoudness, first);
   if (plan.limiter) {
@@ -111,6 +111,8 @@ export async function songRender(full: Song, storage: Storage): Promise<{ ok: tr
   const tuning = stillCleaning(song) ?? stillTuning(song);
   if (tuning) return { ok: false, reason: tuning };
   if (songLength(song) <= 0) return { ok: false, reason: 'There are no tracks to mix yet. Record one, or put a take on a track.' };
+  const silent = nothingHeardReason(song);
+  if (silent) return { ok: false, reason: silent };
   const schedule = scheduleOf(song);
   const clips = schedule.map((c) => ({ ...c, path: storage.library.path(song.id, c.file) }));
   for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
@@ -136,6 +138,8 @@ async function clipForSharing(full: Song, section: Section, label: string, stora
   if (!SongAudio) return { ok: false, reason: 'Sharing a mix works in the iPhone and Mac app.' };
   const tuning = stillCleaning(song) ?? stillTuning(song);
   if (tuning) return { ok: false, reason: tuning };
+  const silent = nothingHeardReason(song);
+  if (silent) return { ok: false, reason: silent };
   const schedule = scheduleOf(song);
   const segments = sectionClipSegments(schedule, section);
   if (segments.length === 0) return { ok: false, reason: `Nothing plays in ${label} yet. Record on a track there, or move the section.` };
@@ -184,9 +188,9 @@ async function stemsForSharing(full: Song, storage: Storage, trackIds: readonly 
       for (const path of new Set(clips.map((c) => c.path))) await storage.ensureDownloaded(path);
       const mix = engineMix(song, stem.mix, storage);
       await ensurePluginStates(mix, storage);
-      const segments = await lateFor(mix, withFades(songSegments(stem.schedule), stem.schedule), clips);
       // Stems aren't leveled, so their true peak isn't worth the time it takes to find.
-      const written = await engine.export(clips, mix, segments, PLAIN_MASTER, plan!.songReverb, plan!.wholeMix, { length: plan!.length, from: 0, kWeights: k, truePeak: [], name: stemFileName(stem.name, render, sound), format: 'wav' });
+      const late = await lateForRender(mix, withFades(songSegments(stem.schedule), stem.schedule), clips, { length: plan!.length, from: 0, kWeights: k, truePeak: [] as number[] });
+      const written = await engine.export(clips, mix, late.segments, PLAIN_MASTER, plan!.songReverb, plan!.wholeMix, { ...late.render, name: stemFileName(stem.name, render, sound), format: 'wav' });
       paths.push(written.path);
     }
   }

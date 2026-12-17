@@ -58,6 +58,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - six checks on the mix and the fix for each, making it and putting it back (mixCheck.ts)
 - tracks playing through a group, where a track dragged onto a group lands and where a group has sound (groups.ts)
 - mixing down, stems and merging tracks (mixdown.ts)
+- what Share says mute and solo leave out of a mix or an album's files (muteSolo.ts)
 - sending a song to Logic with its tempo and sections as a MIDI file and bringing tracks back, each on a new track from the start (roundTrip.ts)
 - how loud a mix is in LUFS (loudness.ts)
 - the meters on the Layers tab and the compression meter (meters.ts)
@@ -201,7 +202,7 @@ Pure TypeScript, tested.
 ## src/ui
 
 - screens/ (Songs with PullToSearch (the pull-down that starts a search), Song, Scraps, Settings with MicrophoneSettings, DelaySettings and FontSettings (the screens its rows open), Deleted, AlbumsAndSetlists with Albums and Setlists as its tabs, Album, AlbumMastering, Setlist, Perform, EarTraining, MergePicker (the song another is merged into))
-- album/ (cover art, release date, the album's Mastering row, a song's row on the Mastering screen, Share album, the mastering labels)
+- album/ (cover art, release date, the album's Mastering row, a song's row on the Mastering screen, Share album and AlbumLeftOut, the songs mute and solo leave a track out of, the mastering labels)
 - ear/ (its drills)
 - song/:
   - the Lyrics, Takes (with TakeGroups, a track's header on it) and Layers panes (TrackTakes, a track's takes to choose from in its panel)
@@ -239,7 +240,7 @@ Pure TypeScript, tested.
   - Plugins
   - Tuner
   - MergePanel
-  - SharePanel (with TempoFileRow, the MIDI file sent with the stems)
+  - SharePanel (with TempoFileRow, the MIDI file sent with the stems, and LeftOutNotice, the tracks mute and solo leave out)
   - AddTracksFromFiles (Add tracks from files on the Tracks tab)
   - WholeMixPanel (EQ, saturation, Glue and width on the whole mix, Hear in mono)
   - EqPanel and EqGraph (the EQ's bands on a graph over the spectrum)

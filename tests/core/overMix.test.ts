@@ -64,9 +64,9 @@ describe('carrying it out', () => {
   });
 
   it('never goes below the bottom of the volume slider', () => {
-    const base = song([track('a', 'Track 1', fromDb(-35))]);
+    const base = song([track('a', 'Track 1', fromDb(-59))]);
     const s = applyOverAdvice(base, overAdvice(base, 'a')!, NOW);
-    expect(toDb(s.tracks[0].volume)).toBeCloseTo(-36, 1);
+    expect(toDb(s.tracks[0].volume)).toBeCloseTo(-60, 1);
   });
 
   it('puts boosted clips back to as recorded, and leaves the others', () => {

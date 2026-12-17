@@ -12,6 +12,7 @@ import { useApp } from '../../state/AppState';
 import { Body, Button, Card, Divider, Notice, Row, Segmented, Switch } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { FORMAT_OPTIONS } from '../song/ShareChoices';
+import { AlbumLeftOut } from './AlbumLeftOut';
 import { size, space, useColors, useContentMax, weight } from '../theme';
 
 /**
@@ -88,6 +89,7 @@ export function ShareAlbumSheet({ open, onClose, album, songs }: { open: boolean
           </Row>
         </Card>
 
+        <AlbumLeftOut songs={songs} />
         {note ? <Notice text={note} onDismiss={() => setNote(null)} /> : null}
         <Button title={songs.length === 1 ? 'Share 1 song' : `Share ${songs.length} songs`} icon="square.and.arrow.up" kind="primary" busy={step !== null} disabled={!storage || songs.length === 0} onPress={() => void share()} />
         {step ? (

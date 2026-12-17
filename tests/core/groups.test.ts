@@ -197,12 +197,12 @@ describe('merging tracks in a group', () => {
   it('merges them without the group and puts the merge in it', () => {
     const plan = mergePlan(song(), ['har', 'dbl'], {})!;
     expect(plan.mix.every((e) => e.into === '')).toBe(true);
-    const merged = addMerge(song(), ['har', 'dbl'], take('m', 9), 1, LATER);
+    const merged = addMerge(song(), ['har', 'dbl'], take('m', 9), 1, 1, LATER);
     expect(merged.tracks.find((t) => t.name === 'm')?.group).toBe('bv');
   });
 
   it('puts the merge in no group when the tracks weren’t in one together', () => {
-    const merged = addMerge(song(), ['gtr', 'har'], take('m', 10), 0, LATER);
+    const merged = addMerge(song(), ['gtr', 'har'], take('m', 10), 0, 1, LATER);
     expect(merged.tracks.find((t) => t.name === 'm')?.group).toBeUndefined();
   });
 });

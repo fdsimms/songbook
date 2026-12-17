@@ -2,12 +2,15 @@ import { effectsOf, parseEffects } from './effects';
 import { parseEffectOrder } from './effectOrder';
 import { parsePlugins, pluginsOf, pluginStateFile } from './plugins';
 import { CHANGE_THEM, SOUND_NAME, STARTING_SOUNDS } from './sounds';
-import type { Track, TrackEffects, TrackPlugin } from './types';
+import { canTune, parseTune, tuneOf } from './tune';
+import type { Track, TrackEffects, TrackPlugin, TuneSettings } from './types';
 
 /**
  * Sounds of the owner's own: a track's whole set of effects (every effect, on or off with its
- * settings, the order they play in, and its plugins with their settings) saved under a name ("My lead
- * vocal"), to start any track from in any song. They sit beside the songs as files, like setlists, so
+ * settings, the order they play in, its plugins with their settings, and its pitch correction) saved
+ * under a name ("My lead vocal"), to start any track from in any song. Pitch correction is kept as how
+ * it pulls (on or off, Strength or Speed and Amount), not the key it pulls to, which is the song's: a
+ * sound picked in another song keeps the track's own key (`withSavedSound`). They sit beside the songs as files, like setlists, so
  * the iPhone and the Mac share them:
  *
  *     <songs>/Sounds/<id>.json                    the sound
@@ -27,7 +30,25 @@ export interface SavedSound {
   effectOrder?: string[];
   /** As `Track.plugins`, each `state` relative to the sound's own folder. Absent is none. */
   plugins?: TrackPlugin[];
+  /** Pitch correction as the track had it, without the key (`SoundTune`). Absent on a sound saved before sounds kept it, or from a track that can't have it, and picking one leaves pitch correction as it is. */
+  tune?: SoundTune;
 }
+
+/** Pitch correction as a sound keeps it: whether it's on, and how it pulls, never the key. */
+export type SoundTune = { on: boolean } & Pick<TuneSettings, 'detailed' | 'strength' | 'speed' | 'amount'>;
+
+function soundTuneOf(tune: TuneSettings & { on: boolean }): SoundTune {
+  return { on: tune.on, detailed: tune.detailed, strength: tune.strength, speed: tune.speed, amount: tune.amount };
+}
+
+/** Whether two sounds' pitch correction sound the same: both off, or both on and pulling the same way. */
+function sameTune(a: SoundTune, b: SoundTune): boolean {
+  if (!a.on || !b.on) return a.on === b.on;
+  return a.detailed === b.detailed && a.strength === b.strength && a.speed === b.speed && a.amount === b.amount;
+}
+
+/** The track kinds `soundFromTrack` and `withSavedSound` read. */
+type SoundTrack = Pick<Track, 'effects' | 'effectOrder' | 'plugins' | 'tune' | 'drums' | 'notes' | 'reference' | 'isGroup'>;
 
 /** The folder beside the songs that holds them. */
 export const SOUNDS = 'Sounds';
@@ -50,6 +71,7 @@ export function parseSavedSound(text: string): SavedSound | null {
   if (typeof r.id !== 'string' || !r.id || typeof r.name !== 'string' || !r.name.trim()) return null;
   const effectOrder = parseEffectOrder(r.effectOrder);
   const plugins = parsePlugins(r.plugins);
+  const tune = parseTune(r.tune);
   return {
     id: r.id,
     name: r.name.trim(),
@@ -57,6 +79,7 @@ export function parseSavedSound(text: string): SavedSound | null {
     effects: parseEffects(r.effects),
     ...(effectOrder ? { effectOrder } : {}),
     ...(plugins ? { plugins } : {}),
+    ...(tune ? { tune: soundTuneOf(tune) } : {}),
   };
 }
 
@@ -88,7 +111,7 @@ export function soundNameProblem(name: string, sounds: readonly SavedSound[], ex
  * the sound's. A plugin's settings go to `plugins/<its id>.aupreset` in the sound's folder; one still as
  * it starts (no `state`) has none to copy.
  */
-export function soundFromTrack(track: Pick<Track, 'effects' | 'effectOrder' | 'plugins'>, id: string, name: string, now: Date): { sound: SavedSound; copies: FileCopy[] } {
+export function soundFromTrack(track: SoundTrack, id: string, name: string, now: Date): { sound: SavedSound; copies: FileCopy[] } {
   const copies: FileCopy[] = [];
   const plugins = pluginsOf(track).map((p) => {
     if (!p.state) return { ...p };
@@ -104,18 +127,28 @@ export function soundFromTrack(track: Pick<Track, 'effects' | 'effectOrder' | 'p
       effects: JSON.parse(JSON.stringify(effectsOf(track))) as TrackEffects,
       ...(track.effectOrder ? { effectOrder: [...track.effectOrder] } : {}),
       ...(plugins.length > 0 ? { plugins } : {}),
+      // Off when the track has none, so picking the sound turns pitch correction off as it was here.
+      ...(canTune(track) ? { tune: soundTuneOf(tuneOf(track, '')) } : {}),
     },
     copies,
   };
 }
 
 /**
- * What picking a saved sound changes on a track: its effects, their order and its plugins, all
- * replaced. Each plugin gets a new id (`newId`), since the same sound can go on two tracks of one song,
+ * What picking a saved sound changes on a track: its effects, their order, its plugins and its pitch
+ * correction, all replaced. Each plugin gets a new id (`newId`), since the same sound can go on two tracks of one song,
  * and the order follows it. Its settings file is copied into the song's `plugins/` folder under a new
- * name, as a plugin's settings always are (`pluginStateFile`).
+ * name, as a plugin's settings always are (`pluginStateFile`). Pitch correction keeps the track's own
+ * key and changed notes, or starts from the song's key (`songKey`) when the track has none yet; a sound
+ * without pitch correction, or a track that can't have it, leaves it as it is.
  */
-export function withSavedSound(sound: SavedSound, newId: () => string, now: Date): { changes: Pick<Track, 'effects' | 'effectOrder' | 'plugins'>; copies: FileCopy[] } {
+export function withSavedSound(
+  sound: SavedSound,
+  track: SoundTrack,
+  songKey: string,
+  newId: () => string,
+  now: Date,
+): { changes: Pick<Track, 'effects' | 'effectOrder' | 'plugins'> & Partial<Pick<Track, 'tune'>>; copies: FileCopy[] } {
   const copies: FileCopy[] = [];
   const ids = new Map<string, string>();
   const plugins = (sound.plugins ?? []).map((p) => {
@@ -127,11 +160,14 @@ export function withSavedSound(sound: SavedSound, newId: () => string, now: Date
     return { ...p, id, state: to };
   });
   const effectOrder = sound.effectOrder?.map((key) => (key.startsWith('plugin:') && ids.has(key.slice(7)) ? `plugin:${ids.get(key.slice(7))}` : key));
+  // Turned off, the track keeps its own settings for when it's turned on again.
+  const tune = !sound.tune || !canTune(track) ? null : sound.tune.on ? { ...tuneOf(track, songKey), ...sound.tune } : track.tune ? { ...track.tune, on: false } : null;
   return {
     changes: {
       effects: JSON.parse(JSON.stringify(sound.effects)) as TrackEffects,
       effectOrder: effectOrder && effectOrder.length > 0 ? effectOrder : undefined,
       plugins: plugins.length > 0 ? plugins : undefined,
+      ...(tune ? { tune } : {}),
     },
     copies,
   };
@@ -146,23 +182,27 @@ function orderKey(order: readonly string[] | undefined, plugins: readonly TrackP
 }
 
 /**
- * The saved sound the track is set to: the same effects, order and plugins. Null when it matches none.
- * A plugin's own controls changed since are not seen, since its settings are a file the plugin writes.
+ * The saved sound the track is set to: the same effects, order, plugins and pitch correction (where the
+ * sound keeps it). Null when it matches none. A plugin's own controls changed since are not seen, since
+ * its settings are a file the plugin writes.
  */
-export function savedSoundOf(track: Pick<Track, 'effects' | 'effectOrder' | 'plugins'>, sounds: readonly SavedSound[]): SavedSound | null {
+export function savedSoundOf(track: SoundTrack, sounds: readonly SavedSound[]): SavedSound | null {
   const effects = JSON.stringify(effectsOf(track));
   const plugins = pluginsOf(track);
+  const tune = canTune(track) ? soundTuneOf(tuneOf(track, '')) : null;
   return (
     sounds.find(
       (s) =>
         JSON.stringify(s.effects) === effects &&
         pluginKey(s.plugins ?? []) === pluginKey(plugins) &&
-        orderKey(s.effectOrder, s.plugins ?? []) === orderKey(track.effectOrder, plugins),
+        orderKey(s.effectOrder, s.plugins ?? []) === orderKey(track.effectOrder, plugins) &&
+        (!s.tune || !tune || sameTune(s.tune, tune)),
     ) ?? null
   );
 }
 
 /** What the Sound row says with a saved sound picked. */
 export function savedSoundHint(sound: SavedSound): string {
-  return `Every effect, the order they play in and the plugins are set from ${sound.name}. ${CHANGE_THEM}`;
+  const what = sound.tune ? 'Every effect, the order they play in, the plugins and pitch correction' : 'Every effect, the order they play in and the plugins';
+  return `${what} are set from ${sound.name}. ${CHANGE_THEM}`;
 }

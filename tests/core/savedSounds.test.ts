@@ -14,6 +14,7 @@ import {
 } from '../../src/core/savedSounds';
 import { newSong } from '../../src/core/song';
 import { withSound } from '../../src/core/sounds';
+import { tuneStart } from '../../src/core/tune';
 import type { Track, TrackPlugin } from '../../src/core/types';
 
 const NOW = new Date(2026, 11, 15, 12);
@@ -52,7 +53,7 @@ describe('withSavedSound', () => {
   const { sound } = soundFromTrack(vocals, 's1', 'My lead vocal', NOW);
 
   it('replaces the effects, gives the plugins new ids and keeps the order pointing at them', () => {
-    const { changes, copies } = withSavedSound(sound, newId, NOW);
+    const { changes, copies } = withSavedSound(sound, track(), 'C', newId, NOW);
     expect(changes.effects).toEqual(vocals.effects);
     const [a, b] = changes.plugins!;
     expect(a.id).not.toBe('p1');
@@ -63,14 +64,14 @@ describe('withSavedSound', () => {
 
   it('clears the order and plugins a track had, when the sound has none', () => {
     const plain = soundFromTrack(track({ effects: withSound(DEFAULT_EFFECTS, 'bass') }), 's2', 'Plain', NOW).sound;
-    const { changes } = withSavedSound(plain, newId, NOW);
+    const { changes } = withSavedSound(plain, track(), 'C', newId, NOW);
     expect(changes.plugins).toBeUndefined();
     expect(changes.effectOrder).toBeUndefined();
     expect('plugins' in changes).toBe(true);
   });
 
   it('is read back off the track it was picked on, but not once anything is changed', () => {
-    const { changes } = withSavedSound(sound, newId, NOW);
+    const { changes } = withSavedSound(sound, track(), 'C', newId, NOW);
     const picked = { ...track(), ...changes };
     expect(savedSoundOf(picked, [sound])).toBe(sound);
     expect(savedSoundOf({ ...picked, effects: { ...picked.effects!, gate: { on: true, below: -40 } } }, [sound])).toBeNull();
@@ -79,7 +80,42 @@ describe('withSavedSound', () => {
   });
 
   it('says what it set', () => {
-    expect(savedSoundHint(sound)).toBe('Every effect, the order they play in and the plugins are set from My lead vocal. Change them below.');
+    expect(savedSoundHint(sound)).toBe('Every effect, the order they play in, the plugins and pitch correction are set from My lead vocal. Change them below.');
+    expect(savedSoundHint({ ...sound, tune: undefined })).toBe('Every effect, the order they play in and the plugins are set from My lead vocal. Change them below.');
+  });
+});
+
+describe('a saved sound and pitch correction', () => {
+  const tuned = { ...track(), tune: { ...tuneStart('G'), on: true, strength: 3, speed: 3, amount: 4 } };
+
+  it('keeps how it pulls, not the key, and reads it back from its file', () => {
+    const { sound } = soundFromTrack(tuned, 's3', 'Tuned lead', NOW);
+    expect(sound.tune).toEqual({ on: true, detailed: tuned.tune.detailed, strength: 3, speed: 3, amount: 4 });
+    expect(parseSavedSound(serializeSavedSound(sound))?.tune).toEqual(sound.tune);
+    // A track with none saves it off, so picking the sound turns it off.
+    expect(soundFromTrack(track(), 's4', 'Plain', NOW).sound.tune).toEqual(expect.objectContaining({ on: false }));
+  });
+
+  it("turns it on with the sound's settings in the track's own key, or the song's when it has none", () => {
+    const { sound } = soundFromTrack(tuned, 's3', 'Tuned lead', NOW);
+    const fresh = withSavedSound(sound, track(), 'Am', newId, NOW).changes.tune!;
+    expect(fresh).toMatchObject({ on: true, strength: 3, speed: 3, amount: 4, ...{ tonic: tuneStart('Am').tonic, scale: tuneStart('Am').scale } });
+    const own = { ...track(), tune: { ...tuneStart('E'), on: false, notes: {} } };
+    expect(withSavedSound(sound, own, 'Am', newId, NOW).changes.tune).toMatchObject({ on: true, tonic: tuneStart('E').tonic, notes: {} });
+  });
+
+  it('turns it off from a sound saved without it, and leaves it alone from an older sound', () => {
+    const plain = soundFromTrack(track(), 's4', 'Plain', NOW).sound;
+    expect(withSavedSound(plain, tuned, 'G', newId, NOW).changes.tune).toMatchObject({ on: false, strength: tuned.tune.strength });
+    expect('tune' in withSavedSound(plain, track(), 'G', newId, NOW).changes).toBe(false);
+    expect('tune' in withSavedSound({ ...plain, tune: undefined }, tuned, 'G', newId, NOW).changes).toBe(false);
+  });
+
+  it('is read back off the track only while pitch correction is the same', () => {
+    const { sound } = soundFromTrack(tuned, 's3', 'Tuned lead', NOW);
+    const picked = { ...track(), ...withSavedSound(sound, track(), 'G', newId, NOW).changes };
+    expect(savedSoundOf(picked, [sound])).toBe(sound);
+    expect(savedSoundOf({ ...picked, tune: { ...picked.tune!, on: false } }, [sound])).toBeNull();
   });
 });
 
@@ -112,7 +148,7 @@ describe('Library saved sounds', () => {
     expect(await lib.listSounds()).toEqual([sound]);
     expect(await files.readText('/songs/Sounds/s1/plugins/p1.aupreset')).toBe('settings');
 
-    const picked = withSavedSound(sound, newId, NOW);
+    const picked = withSavedSound(sound, track(), 'C', newId, NOW);
     await lib.copySoundFiles(sound.id, to.id, picked.copies);
     expect(await files.readText(lib.path(to.id, picked.changes.plugins![0].state!))).toBe('settings');
 

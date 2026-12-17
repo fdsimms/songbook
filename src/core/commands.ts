@@ -255,7 +255,8 @@ function effectOffer(query: string, track: OfferTrack): CommandOffer | null {
       id: 'effect',
       title,
       subtitle: `In the EQ on ${name}`,
-      changes: { track: track.id, effects: { eq: { ...eq, lowCut: on } } },
+      // The low cut is part of the EQ, so turning it on turns the EQ on too, or it wouldn't be heard.
+      changes: { track: track.id, effects: { eq: { ...eq, lowCut: on, on: on || eq.on } } },
       done: { title: on ? 'Cut low rumble turned on' : 'Cut low rumble turned off', subtitle: `In the EQ on ${name}` },
       undo: { track: track.id, effects: { eq } },
     };

@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import {
   addLinePoint,
+  drawnPoints,
   LINE_NAME,
   lineHeight,
   lineIsOn,
@@ -90,7 +91,7 @@ export function LineLanes({
   const edited = editing && shown.includes(kind) ? kind : null;
   const yOf = (k: LineKind, v: number) => laneY(lineHeight(k, v), height);
   const pathOf = (k: LineKind) => {
-    const points = lineOf(track, k)!.points;
+    const points = drawnPoints(k, lineOf(track, k)!.points);
     const ends = [[0, yOf(k, points[0].value)], ...points.map((p) => [p.at * pps, yOf(k, p.value)]), [width, yOf(k, points[points.length - 1].value)]];
     return 'M' + ends.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L');
   };
