@@ -486,6 +486,17 @@ export interface NativeEffects extends NativeEq, NativeSaturation, NativeBitcrus
   filterSweepPeriod: number;
   /** The bottom of the sweep, in Hz; `filterFrequency` is the top. */
   filterSweepLow: number;
+  /**
+   * The song time, in seconds, the cycles that keep time with the song count from: where bar 1 starts
+   * (src/core/grid.ts), so the filter's sweep and the chorus's, tremolo's and phaser's cycles start on bar 1's
+   * downbeat, not at the song's start, when a pickup comes before it (`cycleTime`).
+   */
+  cycleStart: number;
+}
+
+/** Where song time `t` is in the cycles that keep time with the song: seconds from bar 1 (`NativeEffects.cycleStart`). */
+export function cycleTime(n: Pick<NativeEffects, 'cycleStart'>, t: number): number {
+  return t - n.cycleStart;
 }
 
 /**
@@ -563,14 +574,14 @@ export function sweepLabel(bars: number, bpm: number | null, beatsPerBar: number
 }
 
 /**
- * The filter's cutoff at timeline time `t` while it sweeps: open at the top (`filterFrequency`) at the
- * start of the song and every `filterSweepPeriod` after, at `filterSweepLow` halfway between, moving on
- * a log scale (as a cosine), so it stays in time with the bars wherever playback starts.
+ * The filter's cutoff at timeline time `t` while it sweeps: open at the top (`filterFrequency`) on bar 1's
+ * downbeat (`cycleStart`) and every `filterSweepPeriod` either side of it, at `filterSweepLow` halfway between,
+ * moving on a log scale (as a cosine), so it stays in time with the bars wherever playback starts.
  * SongAudioModule.swift's `TrackChain.sweep(at:)` is this same formula; change one, change the other.
  */
-export function sweepFrequency(n: Pick<NativeEffects, 'filterFrequency' | 'filterSweepPeriod' | 'filterSweepLow'>, t: number): number {
+export function sweepFrequency(n: Pick<NativeEffects, 'filterFrequency' | 'filterSweepPeriod' | 'filterSweepLow' | 'cycleStart'>, t: number): number {
   if (n.filterSweepPeriod <= 0 || n.filterSweepLow >= n.filterFrequency) return n.filterFrequency;
-  const position = 0.5 + 0.5 * Math.cos((2 * Math.PI * t) / n.filterSweepPeriod);
+  const position = 0.5 + 0.5 * Math.cos((2 * Math.PI * cycleTime(n, t)) / n.filterSweepPeriod);
   return n.filterSweepLow * Math.pow(n.filterFrequency / n.filterSweepLow, position);
 }
 
@@ -591,7 +602,11 @@ const ECHO_MAX_MIX = 50;
 /** Most echo feedback at full repeats: past this the echoes would hardly die away. */
 const ECHO_MAX_FEEDBACK = 80;
 
-export function nativeEffects(effects: TrackEffects | undefined, bpm: number | null, beatsPerBar: number): NativeEffects {
+/**
+ * The numbers the engine sets on a track's effects at the song's tempo, its bar's beats, and where bar 1
+ * starts (`barOne`, src/core/grid.ts `barOneOf`), which the cycles that keep time with the song count from.
+ */
+export function nativeEffects(effects: TrackEffects | undefined, bpm: number | null, beatsPerBar: number, barOne: number): NativeEffects {
   const e = effects ?? DEFAULT_EFFECTS;
   // Compression: a gentle amount squeezes only the loudest moments a little; a strong one evens out
   // much more and lifts the result back up so it doesn't come out quieter. Where it starts and how far
@@ -656,6 +671,7 @@ export function nativeEffects(effects: TrackEffects | undefined, bpm: number | n
     phaserOn: e.phaser.on,
     phaserAmount: e.phaser.amount,
     phaserPeriod: Math.round(phaserPeriod(e.phaser.bars, bpm, beatsPerBar) * 1000) / 1000,
+    cycleStart: Math.max(0, barOne),
   };
 }
 

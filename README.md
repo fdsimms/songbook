@@ -139,7 +139,8 @@ synth.
   don't line up), and at the file's own times when it hasn't. When the track already has notes, it asks
   whether to replace them or add to them. Drum notes on MIDI channel 10 are left out, and the card
   says how many. Share as a MIDI file writes the track's notes at the song's tempo and time signature, so
-  they land on the same bars in another app.
+  they land on the same bars in another app, and brought back they land where they were, a pickup included.
+  Notes that would start before the song does are left out, and the card says how many.
 - **Drums**: a drum machine track. Add drums on the Tracks tab and give each section its own beat (and one
   for the bars outside them) on a grid of steps: kick, snare, clap, hat, open hat and tom, a tap for
   a hit and another for a louder one. Tap a sound's name to hear it on its own. Replace a beat with a ready-made one (Rock, Pop, Four on the
@@ -233,12 +234,15 @@ synth.
   tab and Drums beats on their bars and beats (one Undo puts them back); recordings stay where they are.
   In 6/8, 9/8 and 12/8 the tempo is typed, tapped and shown in dotted quarters ("46 BPM (dotted quarter)"),
   up to 160 a minute, and the click can play every eighth or only the dotted quarters (Click on, under the
-  time signature); the bars and groups are accented the same either way.
+  time signature); the bars and groups are accented the same either way. Going between 6/8 and 4/4 keeps the
+  beat you feel: 6/8 at 46 dotted quarters becomes 4/4 at 46.
 - **Bar 1**: when a song's first downbeat isn't at its very start (a pickup, a take sung before the click,
   a reference with an intro), Bar 1 starts at in Song details moves bar 1 there: Set to playhead, or Song
   start to put it back. The bar lines and numbers, Snap, the metronome and count-in, Drums, tab, the Keys
-  grid, Tighten, inserting and deleting bars, and the tempo file sent with stems all count from it, and the
-  time before it is bar 0. Recordings stay where they are; Keys notes and tab move with their bars. Work out
+  grid, Tighten, inserting and deleting bars, the filter's sweep, Chorus, Tremolo and Phaser, and the tempo
+  file sent with stems all count from it, and the time before it is bar 0 (then -1), which the tab and the
+  Keys grid show as bars of their own. Recordings stay where they are; Keys notes and tab move with their
+  bars, and a change that would move one before the song's start is turned down with the reason. Work out
   tempo also finds the take's first strong beat and offers Start bar 1 there.
 - **Sections** mark a verse or chorus on the timeline. Loop one to practice over it, or record loop
   after loop: each loop is kept as its own take, the last full one goes on the track, and the clip

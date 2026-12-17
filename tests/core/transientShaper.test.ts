@@ -36,7 +36,7 @@ describe('the settings', () => {
     expect(DEFAULT_EFFECTS.transientShaper.on).toBe(false);
     expect(parseEffects({}).transientShaper).toEqual(DEFAULT_EFFECTS.transientShaper);
     const e = { ...DEFAULT_EFFECTS, transientShaper: { on: true, attack: 0.25, sustain: -0.5 } };
-    expect(nativeEffects(e, 120, 4)).toMatchObject({ transientShaperOn: true, transientShaperAttack: 0.25, transientShaperSustain: -0.5 });
+    expect(nativeEffects(e, 120, 4, 0)).toMatchObject({ transientShaperOn: true, transientShaperAttack: 0.25, transientShaperSustain: -0.5 });
     expect(nativeTransientShaper({ on: false, attack: 0, sustain: 0 })).toEqual({ transientShaperOn: false, transientShaperAttack: 0, transientShaperSustain: 0 });
   });
 });

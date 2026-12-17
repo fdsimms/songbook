@@ -419,9 +419,9 @@ const ms = (seconds: number) => `${Math.round(seconds * 1000)} ms`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const kHz = (hz: number) => (hz >= 1000 ? `${hz / 1000} kHz` : `${hz} Hz`);
 
-const FAST = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true, attack: 'fast', release: 'short' } }, null, 4);
-const SLOW = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true, attack: 'slow', release: 'long' } }, null, 4);
-const MEDIUM = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true } }, null, 4);
+const FAST = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true, attack: 'fast', release: 'short' } }, null, 4, 0);
+const SLOW = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true, attack: 'slow', release: 'long' } }, null, 4, 0);
+const MEDIUM = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true } }, null, 4, 0);
 const GLUE_MIDDLE = nativeWholeMix({ wholeMix: { ...DEFAULT_WHOLE_MIX, glue: { on: true, amount: DEFAULT_WHOLE_MIX.glue.amount } } }, 'mix');
 
 /**

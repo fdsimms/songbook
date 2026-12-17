@@ -144,6 +144,9 @@ struct MixRecord: Record {
   @Field var phaserOn: Bool = false
   @Field var phaserAmount: Double = 0.5
   @Field var phaserPeriod: Double = 4
+  /// Where bar 1 starts, in song seconds (src/core/effects.ts `NativeEffects.cycleStart`): the filter's sweep
+  /// and the chorus's, tremolo's and phaser's cycles count from it (`cycleTime`), so they start on bar 1.
+  @Field var cycleStart: Double = 0
   /// The effect lines (src/core/effects.ts `nativeEffectLines`): time and value, point after point, in
   /// song time, each in place of its setting while it has points. The reverb's, echo's and distortion's
   /// mix in percent, saturation's drive in dB, the moving effects' amount 0 to 1, and the filter's cutoff as log2 of Hz.
@@ -520,6 +523,8 @@ final class TrackChain {
   private var sweepPeriod: Double = 0
   private var sweepHigh: Double = 1300
   private var sweepLow: Double = 150
+  /// The song time the sweep and the moving effects' cycles count from: bar 1 (`MixRecord.cycleStart`).
+  private var cycleStart: Double = 0
 
   /// Whether the filter is sweeping, so the transport has to move it as the timeline moves.
   var sweeping: Bool { !filter.bypass && sweepPeriod > 0 && sweepLow < sweepHigh }
@@ -888,6 +893,7 @@ final class TrackChain {
     sweepHigh = max(20, min(20000, m.filterFrequency))
     sweepLow = max(20, min(20000, m.filterSweepLow))
     sweepPeriod = max(0, m.filterSweepPeriod)
+    cycleStart = max(0, m.cycleStart)
     // Still, the cutoff is the brightness; sweeping, the transport sets it (`sweep(at:)`).
     if !sweeping { filter.bands[0].frequency = Float(sweepHigh) }
 
@@ -938,11 +944,11 @@ final class TrackChain {
   }
 
   /// Sets the sweeping filter's cutoff for timeline time `t`. The same formula as src/core/effects.ts
-  /// `sweepFrequency` (open at the song's start and every period after, at the bottom halfway, on a
-  /// log scale); change one, change the other.
+  /// `sweepFrequency` (open on bar 1's downbeat, `cycleStart`, and every period either side, at the bottom
+  /// halfway, on a log scale); change one, change the other.
   func sweep(at t: Double) {
     guard sweeping else { return }
-    let position = 0.5 + 0.5 * cos(2 * Double.pi * t / sweepPeriod)
+    let position = 0.5 + 0.5 * cos(2 * Double.pi * (t - cycleStart) / sweepPeriod)
     filter.bands[0].frequency = Float(sweepLow * pow(sweepHigh / sweepLow, position))
   }
 
@@ -950,7 +956,8 @@ final class TrackChain {
   /// moving effects that keep time with the song) to timeline time `t`.
   func follow(at t: Double) {
     levelAt = t
-    if keepingTime { for unit in [chorus, tremolo, phaser] { ModulationUnit.setTime(unit, t) } }
+    // Their cycles count from bar 1, as src/core/effects.ts `cycleTime` does.
+    if keepingTime { for unit in [chorus, tremolo, phaser] { ModulationUnit.setTime(unit, t - cycleStart) } }
     if hasEffectLine { effectLines(at: t) }
     sweep(at: t)
     if hasLine { level(at: t) }

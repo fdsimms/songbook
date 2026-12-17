@@ -1,4 +1,5 @@
 import { effectsTail, nativeEffectLines, nativeEffects, NO_EFFECT_LINES } from './effects';
+import { barOneOf } from './grid';
 import { nativePlugins } from './plugins';
 import { effectOrderOf } from './effectOrder';
 import { fromDb, integratedLoudness, toDb } from './loudness';
@@ -259,8 +260,8 @@ export function stemsPlan(song: Song, trackIds: readonly string[], sound: StemRe
   const tailOf = (t: Track) => (sound === 'mix' ? effectsTail(t, t.volume, song.bpm, songReverbOf(song), songEchoOf(song)) : 0);
   const entryOf = (t: Track, into: string): MixEntry =>
     sound === 'mix'
-      ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: lines[t.id] ?? [], send: sendOf(t), panLine: panLineOf(t), sendLine: sendLineOf(t), echoSend: echoSendOf(t), echoSendLine: echoSendLineOf(t), plugins: nativePlugins(t), order: effectOrderOf(t), into, ...nativeEffects(t.effects, song.bpm, song.beatsPerBar), ...nativeEffectLines(t) }
-      : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, panLine: [], sendLine: [], echoSend: 0, echoSendLine: [], plugins: [], order: [], into: '', ...nativeEffects(undefined, song.bpm, song.beatsPerBar), ...NO_EFFECT_LINES };
+      ? { trackId: t.id, gain: t.volume, pan: t.pan, volumeLine: lines[t.id] ?? [], send: sendOf(t), panLine: panLineOf(t), sendLine: sendLineOf(t), echoSend: echoSendOf(t), echoSendLine: echoSendLineOf(t), plugins: nativePlugins(t), order: effectOrderOf(t), into, ...nativeEffects(t.effects, song.bpm, song.beatsPerBar, barOneOf(song)), ...nativeEffectLines(t) }
+      : { trackId: t.id, gain: 1, pan: 0, volumeLine: [], send: 0, panLine: [], sendLine: [], echoSend: 0, echoSendLine: [], plugins: [], order: [], into: '', ...nativeEffects(undefined, song.bpm, song.beatsPerBar, barOneOf(song)), ...NO_EFFECT_LINES };
   const stems = chosen.map((t, i): StemPlan => {
     const tracks = stemTracks(song, t);
     const group = t.isGroup ? t : groupOf(song.tracks, t);

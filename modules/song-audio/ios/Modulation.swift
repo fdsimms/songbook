@@ -6,7 +6,8 @@ import AVFoundation
 /// `modulate` sample for sample, which is where it's tested. Change one, change the other.
 ///
 /// Chorus, Tremolo and Phaser move in time with the song: where each is in its cycle comes from the song
-/// time, which `TrackChain.follow(at:)` hands over (`setTime`) as the timeline moves. The kernel keeps
+/// time counted from bar 1 (src/core/effects.ts `cycleTime`), which `TrackChain.follow(at:)` hands over
+/// (`setTime`) as the timeline moves. The kernel keeps
 /// its own clock between, so the cycle runs smoothly, and only sets it from the song time when playback
 /// starts again or the timeline jumps (a loop going round, a seek).
 ///
@@ -52,7 +53,7 @@ final class ModulationUnit: AUAudioUnit {
     node.auAudioUnit.parameterTree?.parameter(withAddress: Param.amount.rawValue)?.value = AUValue(max(0, min(1, amount)))
   }
 
-  /// Tells it where the timeline is, in song seconds (`TrackChain.follow(at:)`).
+  /// Tells it where the timeline is, in song seconds from bar 1 (`TrackChain.follow(at:)`).
   static func setTime(_ node: AVAudioUnit, _ t: Double) {
     node.auAudioUnit.parameterTree?.parameter(withAddress: Param.time.rawValue)?.value = AUValue(t)
   }

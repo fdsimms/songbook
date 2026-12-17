@@ -40,7 +40,7 @@ describe('the settings', () => {
     expect(DEFAULT_EFFECTS.bitcrusher.on).toBe(false);
     expect(parseEffects({}).bitcrusher).toEqual(DEFAULT_EFFECTS.bitcrusher);
     const e = { ...DEFAULT_EFFECTS, bitcrusher: { on: true, crush: 1, rate: 0, amount: 1 } };
-    expect(nativeEffects(e, 120, 4)).toMatchObject({ bitcrusherOn: true, bitcrusherBits: 3, bitcrusherHold: 1, bitcrusherMix: 1 });
+    expect(nativeEffects(e, 120, 4, 0)).toMatchObject({ bitcrusherOn: true, bitcrusherBits: 3, bitcrusherHold: 1, bitcrusherMix: 1 });
   });
 });
 

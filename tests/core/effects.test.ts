@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_SONG_ECHO } from '../../src/core/songEcho';
 import { describe, expect, it } from 'vitest';
+import { cycleAt } from '../../src/core/modulation';
 import { tuneStart } from '../../src/core/tune';
 import {
   autoMakeup,
@@ -35,6 +36,7 @@ import {
   nativeEffects,
   parseEffects,
   sweepFrequency,
+  cycleTime,
   sweepLabel,
   reverbSpaceOf,
   gateLabel,
@@ -57,7 +59,7 @@ describe('parseEffects', () => {
   });
   it('plays, shares and merges only the bands that are on, since all of them use nativeEffects', () => {
     const eq = { on: true, lowCut: false, bands: [{ kind: 'bell' as const, on: false, at: 420, db: -6, width: 0.25 }, { kind: 'bell' as const, on: true, at: 900, db: -3, width: 1 }] };
-    expect(nativeEffects({ ...DEFAULT_EFFECTS, eq }, null, 4).eqBands).toEqual([{ kind: 'bell', frequency: 900, gain: -3, bandwidth: 1 }]);
+    expect(nativeEffects({ ...DEFAULT_EFFECTS, eq }, null, 4, 0).eqBands).toEqual([{ kind: 'bell', frequency: 900, gain: -3, bandwidth: 1 }]);
   });
   it('reads back what was written', () => {
     const fx: TrackEffects = {
@@ -139,13 +141,13 @@ describe('reverb', () => {
 
 describe('gate', () => {
   it('is its own step, on without the compressor', () => {
-    const n = nativeEffects({ ...DEFAULT_EFFECTS, gate: { on: true, below: -40 } }, null, 4);
+    const n = nativeEffects({ ...DEFAULT_EFFECTS, gate: { on: true, below: -40 } }, null, 4, 0);
     expect(n).toMatchObject({ gateOn: true, compOn: false, gateThreshold: -40, gateRatio: 20 });
   });
 
   it('is off with the compressor on, and both off to start', () => {
-    expect(nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true } }, null, 4)).toMatchObject({ gateOn: false, compOn: true });
-    expect(nativeEffects(undefined, null, 4)).toMatchObject({ gateOn: false, compOn: false });
+    expect(nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true } }, null, 4, 0)).toMatchObject({ gateOn: false, compOn: true });
+    expect(nativeEffects(undefined, null, 4, 0)).toMatchObject({ gateOn: false, compOn: false });
   });
 
   it('names its level', () => {
@@ -172,7 +174,7 @@ describe('echo time', () => {
 
 describe('nativeEffects', () => {
   it('leaves everything off for a track with none', () => {
-    const n = nativeEffects(undefined, 120, 4);
+    const n = nativeEffects(undefined, 120, 4, 0);
     expect([n.reverbOn, n.echoOn, n.eqOn, n.compOn]).toEqual([false, false, false, false]);
   });
 
@@ -199,7 +201,10 @@ describe('nativeEffects', () => {
       },
       120,
       4,
+      1.5,
     );
+    // The cycles that keep time with the song count from bar 1.
+    expect(n.cycleStart).toBe(1.5);
     expect(n).toMatchObject({ chorusOn: true, chorusAmount: 0.4, chorusPeriod: 2, doublerOn: true, doublerAmount: 0.7, doublerSpread: false });
     expect(n).toMatchObject({ tremoloOn: true, tremoloAmount: 0.9, tremoloPeriod: 0.25, tremoloChoppy: true, phaserOn: true, phaserAmount: 0.3, phaserPeriod: 8 });
     expect(n).toMatchObject({ reverbMix: 30, reverbDecay: 5, reverbDecayHigh: 3, reverbFirstReflection: 0.025, reverbLastReflection: 0.125 });
@@ -215,10 +220,10 @@ describe('nativeEffects', () => {
   });
 
   it("gives every distortion sound its own of Apple's 22 presets", () => {
-    const presets = DISTORTION_KINDS.map((kind) => nativeEffects({ ...DEFAULT_EFFECTS, distortion: { on: true, kind, amount: 1 } }, null, 4).distortionPreset);
+    const presets = DISTORTION_KINDS.map((kind) => nativeEffects({ ...DEFAULT_EFFECTS, distortion: { on: true, kind, amount: 1 } }, null, 4, 0).distortionPreset);
     expect(new Set(presets).size).toBe(22);
     // Songs saved with the first four sounds keep them.
-    const kept = (['fuzz', 'lofi', 'radio', 'robot'] as const).map((kind) => nativeEffects({ ...DEFAULT_EFFECTS, distortion: { on: true, kind, amount: 1 } }, null, 4).distortionPreset);
+    const kept = (['fuzz', 'lofi', 'radio', 'robot'] as const).map((kind) => nativeEffects({ ...DEFAULT_EFFECTS, distortion: { on: true, kind, amount: 1 } }, null, 4, 0).distortionPreset);
     expect(kept).toEqual(['multiDistortedSquared', 'multiDecimated2', 'speechRadioTower', 'speechAlienChatter']);
   });
 
@@ -234,7 +239,7 @@ describe('nativeEffects', () => {
     // A name the Swift doesn't know plays as Fuzz, with no error.
     const swift = readFileSync(join(__dirname, '../../modules/song-audio/ios/SongAudioModule.swift'), 'utf8');
     for (const kind of DISTORTION_KINDS) {
-      const preset = nativeEffects({ ...DEFAULT_EFFECTS, distortion: { on: true, kind, amount: 1 } }, null, 4).distortionPreset;
+      const preset = nativeEffects({ ...DEFAULT_EFFECTS, distortion: { on: true, kind, amount: 1 } }, null, 4, 0).distortionPreset;
       expect(swift).toContain(`case "${preset}": return .${preset}`);
     }
   });
@@ -244,20 +249,20 @@ describe('nativeEffects', () => {
     expect(filterFrequency(1)).toBeCloseTo(FILTER_HIGHEST);
     // Halfway is the geometric middle, about 1.3 kHz, not 6 kHz.
     expect(filterFrequency(0.5)).toBeCloseTo(Math.sqrt(FILTER_LOWEST * FILTER_HIGHEST));
-    const at = (resonance: number) => nativeEffects({ ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0.5, resonance, sweep: 0 } }, null, 4).filterBandwidth;
+    const at = (resonance: number) => nativeEffects({ ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0.5, resonance, sweep: 0 } }, null, 4, 0).filterBandwidth;
     expect(at(0)).toBe(2);
     expect(at(0.5)).toBeLessThan(at(0));
     expect(at(1)).toBeLessThan(at(0.5));
   });
 
   it('holds the filter still without a sweep', () => {
-    const n = nativeEffects({ ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0.5, resonance: 0.5, sweep: 0 } }, 120, 4);
+    const n = nativeEffects({ ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0.5, resonance: 0.5, sweep: 0 } }, 120, 4, 0);
     expect(n.filterSweepPeriod).toBe(0);
     expect(sweepFrequency(n, 3.7)).toBe(n.filterFrequency);
   });
 
   it('sweeps down three octaves and back once every so many bars, in time with the song', () => {
-    const n = nativeEffects({ ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0.8, resonance: 0.5, sweep: 2 } }, 120, 4);
+    const n = nativeEffects({ ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0.8, resonance: 0.5, sweep: 2 } }, 120, 4, 0);
     // Two bars of 4/4 at 120 BPM.
     expect(n.filterSweepPeriod).toBe(4);
     expect(n.filterSweepLow).toBe(Math.round(n.filterFrequency / 8));
@@ -270,11 +275,30 @@ describe('nativeEffects', () => {
     expect(sweepFrequency(n, -2)).toBeCloseTo(n.filterSweepLow);
   });
 
+  it('starts its sweep, and the moving effects their cycles, on bar 1 rather than the song start', () => {
+    // Bar 1 at 1.5 s, after a pickup: the sweep is open there and every two bars on, at the bottom halfway.
+    const n = nativeEffects({ ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0.8, resonance: 0.5, sweep: 2 }, tremolo: { on: true, amount: 1, beats: 1, choppy: false } }, 120, 4, 1.5);
+    expect(sweepFrequency(n, 1.5)).toBeCloseTo(n.filterFrequency);
+    expect(sweepFrequency(n, 3.5)).toBeCloseTo(n.filterSweepLow);
+    expect(sweepFrequency(n, 5.5)).toBeCloseTo(n.filterFrequency);
+    // The moving effects are handed the song time from bar 1, so a tremolo's cycle starts on its downbeat.
+    expect(cycleTime(n, 1.5)).toBe(0);
+    expect(cycleAt(cycleTime(n, 1.5), n.tremoloPeriod)).toBeCloseTo(0);
+    expect(cycleAt(cycleTime(n, 1.75), n.tremoloPeriod)).toBeCloseTo(1);
+  });
+
+  it("counts the engine's sweep and moving effects from bar 1 as here (SongAudioModule.swift's `TrackChain`)", () => {
+    const swift = readFileSync(join(__dirname, '../../modules/song-audio/ios/SongAudioModule.swift'), 'utf8');
+    expect(swift).toContain('@Field var cycleStart: Double = 0');
+    expect(swift).toContain('cos(2 * Double.pi * (t - cycleStart) / sweepPeriod)');
+    expect(swift).toContain('ModulationUnit.setTime(unit, t - cycleStart)');
+  });
+
   it('never sweeps below the lowest cutoff', () => {
-    const n = nativeEffects({ ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0.1, resonance: 0.5, sweep: 1 } }, 90, 3);
+    const n = nativeEffects({ ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0.1, resonance: 0.5, sweep: 1 } }, 90, 3, 0);
     expect(n.filterSweepLow).toBe(FILTER_LOWEST);
     expect(n.filterSweepPeriod).toBe(2);
-    const still = nativeEffects({ ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0, resonance: 0.5, sweep: 1 } }, 90, 3);
+    const still = nativeEffects({ ...DEFAULT_EFFECTS, filter: { on: true, brightness: 0, resonance: 0.5, sweep: 1 } }, 90, 3, 0);
     expect(sweepFrequency(still, 0.5)).toBe(FILTER_LOWEST);
   });
 
@@ -293,7 +317,7 @@ describe('nativeEffects', () => {
   });
 
   it('compresses harder, and makes up more level, as the amount goes up', () => {
-    const at = (amount: number) => nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true, amount } }, null, 4);
+    const at = (amount: number) => nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...DEFAULT_EFFECTS.compression, on: true, amount } }, null, 4, 0);
     expect(at(0.2).compThreshold).toBeGreaterThan(at(0.8).compThreshold);
     expect(at(0.2).compHeadroom).toBeGreaterThan(at(0.8).compHeadroom);
     expect(at(0.2).compGain).toBeLessThan(at(0.8).compGain);
@@ -391,7 +415,7 @@ describe('compression set by hand', () => {
   });
 
   it('gives the engine what was set by hand', () => {
-    const n = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...c, on: true, threshold: -24, makeup: 2.5 } }, 120, 4);
+    const n = nativeEffects({ ...DEFAULT_EFFECTS, compression: { ...c, on: true, threshold: -24, makeup: 2.5 } }, 120, 4, 0);
     expect(n).toMatchObject({ compOn: true, compThreshold: -24, compGain: 2.5, compHeadroom: 8 });
   });
 
@@ -425,7 +449,7 @@ describe('the moving effects', () => {
   });
 
   it('keep their pace at 120 BPM without a tempo, and follow the bar', () => {
-    const n = nativeEffects(DEFAULT_EFFECTS, null, 3);
+    const n = nativeEffects(DEFAULT_EFFECTS, null, 3, 0);
     expect(n.chorusPeriod).toBe(1.5);
     expect(n.tremoloPeriod).toBe(0.25);
     expect(n.phaserPeriod).toBe(3);

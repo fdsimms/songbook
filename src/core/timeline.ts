@@ -83,7 +83,7 @@ export function mixOf(song: Song, levels: Levels): MixEntry[] {
     plugins: nativePlugins(t),
     order: effectOrderOf(t),
     into: groupOf(song.tracks, t)?.id ?? '',
-    ...nativeEffects(t.effects, song.bpm, song.beatsPerBar),
+    ...nativeEffects(t.effects, song.bpm, song.beatsPerBar, barOneOf(song)),
     ...nativeEffectLines(t),
   }));
 }

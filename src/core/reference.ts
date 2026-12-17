@@ -1,4 +1,5 @@
 import { DEFAULT_EFFECTS, nativeEffects, NO_EFFECT_LINES } from './effects';
+import { barOneOf } from './grid';
 import { pitchLabel } from './eq';
 import { fromDb } from './loudness';
 import { NO_SONG_REVERB, type NativeSongReverb } from './songReverb';
@@ -68,7 +69,7 @@ export interface Sound {
  * so nothing has to be opened again on the way back), no pan, volume line, song reverb or song echo, and no whole
  * mix. Unchanged when not comparing or with no reference to compare with.
  */
-export function comparedSound(song: Pick<Song, 'tracks' | 'bpm' | 'beatsPerBar'>, sound: Sound, comparing: Comparing | null): Sound {
+export function comparedSound(song: Pick<Song, 'tracks' | 'bpm' | 'beatsPerBar' | 'barOne'>, sound: Sound, comparing: Comparing | null): Sound {
   if (!comparing) return sound;
   const ref = compareTrack(song, comparing);
   if (!ref) return sound;
@@ -76,7 +77,7 @@ export function comparedSound(song: Pick<Song, 'tracks' | 'bpm' | 'beatsPerBar'>
     const references = new Set(song.tracks.filter((t) => t.reference).map((t) => t.id));
     return { ...sound, mix: sound.mix.map((m) => (references.has(m.trackId) ? { ...m, gain: 0 } : m)) };
   }
-  const flat = { ...nativeEffects(DEFAULT_EFFECTS, song.bpm, song.beatsPerBar), ...NO_EFFECT_LINES };
+  const flat = { ...nativeEffects(DEFAULT_EFFECTS, song.bpm, song.beatsPerBar, barOneOf(song)), ...NO_EFFECT_LINES };
   return {
     mix: sound.mix.map((m) =>
       m.trackId === ref.id
