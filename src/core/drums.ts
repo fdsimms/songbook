@@ -848,6 +848,13 @@ export function renderBass(out: Float32Array, notes: readonly BassNote[], rate: 
   }
 }
 
+/** One 808 note on its own, for hearing a pitch before it is put in a beat: the same sound `renderBass` makes in the beat. */
+export function bassVoice(key: string, note: number, rate = OUTPUT_RATE): Float32Array {
+  const out = new Float32Array(Math.round(BASS_RING * rate));
+  renderBass(out, [{ at: 0, hz: bassHz(key, note), slide: false }], rate);
+  return out;
+}
+
 /**
  * The drums as samples at `rate`, `seconds` long, yielding how far along it is (0 to 1) now and then
  * so a screen can draw. An open hat is cut short by the next hat, as on a drum machine. Where hits
