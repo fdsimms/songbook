@@ -356,7 +356,8 @@ function withDemoNotes(song: Song, now: Date): Song {
 export function demoIdea(now: Date): Song {
   const then = new Date(now.getTime() - 42 * 24 * 60 * 60 * 1000);
   // In 7/8 grouped 2+3+2, so the web preview shows the time signature and its grouping.
-  return { ...newSong('Late Train', then), status: 'idea', bpm: 168, beatsPerBar: 7, beatUnit: 8, grouping: [2, 3, 2], lyrics: 'The [Am]late train knows my name' };
+  // In a mode (src/core/chords.ts `keyMode`), so the chord buttons offer A dorian's chords.
+  return { ...newSong('Late Train', then), status: 'idea', key: 'A dorian', bpm: 168, beatsPerBar: 7, beatUnit: 8, grouping: [2, 3, 2], lyrics: 'The [Am]late train knows my name' };
 }
 
 /** A version of the demo song's lyrics saved under a name (src/core/savedLyrics.ts), before the chorus had its second line. */
@@ -415,7 +416,8 @@ export function demoInstrumental(now: Date): Song {
     status: 'writing',
     key: 'D',
     bpm: 84,
-    lyrics: ['[Intro]', '[D] [A] [Bm] [G]', '[Verse]', '[D] [A] [G] [A]'].join('\n'),
+    // A bar with no chord at the verse's end, as a stop (src/core/chords.ts `isNoChord`).
+    lyrics: ['[Intro]', '[D] [A] [Bm] [G]', '[Verse]', '[D] [A] [G] [A] [N.C.]'].join('\n'),
   };
 }
 
