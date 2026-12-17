@@ -235,7 +235,7 @@ export function newDrumTrack(song: Pick<Song, 'beatsPerBar' | 'beatUnit'>, now: 
 
 /** Why drums can't be made for the song, or null when they can. */
 export function drumsRefusal(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks' | 'sections'>): string | null {
-  if (!song.bpm) return 'Drums need a tempo. Set one in Song details.';
+  if (!song.bpm) return 'Drums need a tempo.';
   if (barOneOf(song) + drumBars(song).length * barSeconds(song) > MAX_DRUM_SECONDS) return `Drums go up to ${MAX_DRUM_SECONDS / 60} minutes. This song is longer.`;
   return null;
 }
