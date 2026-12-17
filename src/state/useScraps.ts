@@ -5,10 +5,12 @@ import { SongAudio } from '../../modules/song-audio';
 import { louderRecording } from './boost';
 import { failureText, stoppedMessage } from '../core/failure';
 import { heardLevel, startLoudWatch } from '../core/levels';
-import { newScrap, scrapTakeName, type Scrap } from '../core/scraps';
+import { newScrap, scrapTakeName, songFromScrap, type Scrap } from '../core/scraps';
+import { addTake } from '../core/song';
+import { randomSongName } from '../core/songNames';
 import { startGate } from '../core/starting';
 import { shouldMonitor } from '../core/timeline';
-import type { Take } from '../core/types';
+import type { Song, Take } from '../core/types';
 import { useApp } from './AppState';
 import { useFilePlayer } from './useFilePlayer';
 import { engineLoaded } from './engineLoad';
@@ -103,12 +105,30 @@ export function useScraps(): {
  * song like any recording (`importRecording`).
  */
 export async function scrapToTake(storage: Storage, scrap: Scrap, songId: string, now: Date): Promise<Take> {
+  const temp = await scrapCopy(storage, scrap);
+  return storage.library.importRecording(songId, temp, scrap.duration, scrapTakeName(scrap), now);
+}
+
+/** A copy of a recorded scrap's audio in a temporary file, ready to be moved into a song. */
+async function scrapCopy(storage: Storage, scrap: Scrap): Promise<string> {
   if (!SongAudio) throw new Error(NO_ENGINE);
   if (!scrap.audio) throw new Error('This scrap has no recording.');
   const from = storage.library.scrapPath(scrap.audio);
   await storage.ensureDownloaded(from);
-  const temp = await SongAudio.extract(from, 0, scrap.duration);
-  return storage.library.importRecording(songId, temp, scrap.duration, scrapTakeName(scrap), now);
+  return SongAudio.extract(from, 0, scrap.duration);
+}
+
+/**
+ * Starts a song from a scrap (`songFromScrap`): its words as the lyrics, or its recording as the first
+ * take, copied so the scrap keeps its own. The recording is copied before the song is made, so one that
+ * can't be read doesn't leave an empty song behind. Returns the song as saved.
+ */
+export async function scrapToNewSong(storage: Storage, scrap: Scrap, now: Date): Promise<Song> {
+  const temp = scrap.audio ? await scrapCopy(storage, scrap) : null;
+  const song = await storage.library.saveSong(songFromScrap(scrap, randomSongName(), now), null);
+  if (!temp) return song;
+  const take = await storage.library.importRecording(song.id, temp, scrap.duration, scrapTakeName(scrap), now);
+  return storage.library.saveSong(addTake(song, take, now), song);
 }
 
 type Mode = 'stopped' | 'playing' | 'recording';

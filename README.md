@@ -279,7 +279,8 @@ synth.
 - **Scraps**: a rummage bin for lines, titles and hummed melodies that aren't a song yet, with
   optional tags and search (Scraps, on the song list). While writing, Scraps beside Rhymes puts a
   scrap's words into the lyrics at the cursor, or a recorded one into Takes, and saves the line being
-  written to the bin. A used scrap stays in the bin and says which songs it went into.
+  written to the bin. Start a song on a scrap makes a new song from it: its words as the lyrics, or
+  its recording as the first take. A used scrap stays in the bin and says which songs it went into.
 - **Learn** a song by heart: read it through with some words, all but their first letters, or all of
   them hidden (and the chords too), or go line by line, each hidden until asked for, with the line
   before as a cue. Tinpan keeps which lines you got, so the next run can go over the rest.
