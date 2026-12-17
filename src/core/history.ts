@@ -22,6 +22,8 @@ export interface Step {
   touches: string;
   /** When the edit was made (ms), for running edits together. */
   at: number;
+  /** The gesture that made it (several faders moved by several fingers): edits of one gesture are one step. */
+  group?: number;
 }
 
 export interface History {
@@ -63,15 +65,19 @@ export function touches(before: Song, after: Song): string {
 }
 
 /** Adds an edit. A new edit clears what could be redone. */
-export function recordEdit(h: History, before: Song, after: Song, at: number): History {
+export function recordEdit(h: History, before: Song, after: Song, at: number, group?: number | null): History {
   const key = touches(before, after);
   if (!key) return h;
   const last = h.undo[h.undo.length - 1];
+  // Fingers on several faders: one gesture is one step, whatever each finger touched.
+  if (last && group != null && last.group === group && last.after.updatedAt === before.updatedAt) {
+    return { undo: [...h.undo.slice(0, -1), { ...last, after, touches: touches(last.before, after), at }], redo: [] };
+  }
   // Typing more of the same line extends the step rather than adding one per letter.
   if (last && last.touches === key && at - last.at < RUN_TOGETHER_MS && last.after.updatedAt === before.updatedAt) {
     return { undo: [...h.undo.slice(0, -1), { ...last, after, at }], redo: [] };
   }
-  return { undo: [...h.undo, { before, after, touches: key, at }].slice(-MOST_STEPS), redo: [] };
+  return { undo: [...h.undo, { before, after, touches: key, at, ...(group != null ? { group } : {}) }].slice(-MOST_STEPS), redo: [] };
 }
 
 /** Reverses what going from `from` to `to` changed, applied to `current` (see the top of this file). */

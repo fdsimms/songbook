@@ -115,3 +115,30 @@ describe('describeStep', () => {
     expect(describeStep(s, { ...s, updatedAt: at(5).toISOString() })).toBe('Changed the song');
   });
 });
+
+describe('one gesture, several edits', () => {
+  const two = () => {
+    const s = base();
+    return { ...s, tracks: [s.tracks[0], { ...s.tracks[0], id: 'other' }] };
+  };
+  const vol = (s: Song, id: string, volume: number, u: number): Song => ({ ...s, updatedAt: at(u).toISOString(), tracks: s.tracks.map((t) => (t.id === id ? { ...t, volume } : t)) });
+
+  it('is one step when the edits share a group, even for different tracks', () => {
+    const s0 = two();
+    const s1 = vol(s0, s0.tracks[0].id, 0.5, 1);
+    const s2 = vol(s1, 'other', 0.25, 9);
+    let h = recordEdit(EMPTY_HISTORY, s0, s1, 0, 7);
+    h = recordEdit(h, s1, s2, 9000, 7);
+    expect(h.undo).toHaveLength(1);
+    expect(h.undo[0].before).toBe(s0);
+    expect(h.undo[0].after).toBe(s2);
+  });
+  it('stays two steps with no group', () => {
+    const s0 = two();
+    const s1 = vol(s0, s0.tracks[0].id, 0.5, 1);
+    const s2 = vol(s1, 'other', 0.25, 2);
+    let h = recordEdit(EMPTY_HISTORY, s0, s1, 0);
+    h = recordEdit(h, s1, s2, 100);
+    expect(h.undo).toHaveLength(2);
+  });
+});

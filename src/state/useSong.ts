@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
+import { activeFaderGesture } from '../core/faderTouch';
 import { describeStep, EMPTY_HISTORY, recordEdit, redo as redoStep, undo as undoStep, type History } from '../core/history';
 import { failureText } from '../core/failure';
 import { SongGoneError } from '../core/library';
@@ -175,7 +176,7 @@ export function useSong(id: string): {
       if (!prev) return;
       const next = fn(prev);
       if (next === prev) return;
-      if (opts?.history !== false) setHistory(recordEdit(history.current, prev, next, Date.now()));
+      if (opts?.history !== false) setHistory(recordEdit(history.current, prev, next, Date.now(), activeFaderGesture()));
       apply(next, !!opts?.now);
     },
     [apply],

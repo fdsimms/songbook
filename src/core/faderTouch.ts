@@ -24,3 +24,24 @@ export function isFaderDrag(startY: number, y: number): boolean {
 export function mayTick(lastAt: number, now: number): boolean {
   return now - lastAt >= TICK_GAP_MS;
 }
+
+/**
+ * Fingers on faders, counted across all of them: edits made from the first finger landing to the last lifting
+ * are one undo step (`recordEdit`'s `group`). A release calls `fingerLifted` after its edit is made.
+ */
+let down = 0;
+let gesture = 0;
+
+export function fingerLanded(): void {
+  if (down === 0) gesture++;
+  down++;
+}
+
+export function fingerLifted(): void {
+  down = Math.max(0, down - 1);
+}
+
+/** The gesture an edit made now belongs to, or null while no finger is on a fader. */
+export function activeFaderGesture(): number | null {
+  return down > 0 ? gesture : null;
+}

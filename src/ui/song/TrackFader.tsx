@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, Text, View, type GestureResponderEvent, type Insets } from 'react-native';
 import { crossedDetent } from '../../core/detents';
-import { faderAfterDrag, isFaderDrag, mayTick } from '../../core/faderTouch';
+import { faderAfterDrag, fingerLanded, fingerLifted, isFaderDrag, mayTick } from '../../core/faderTouch';
 import { lineIsOn, panLabel, snapPan } from '../../core/lines';
 import { meterFill } from '../../core/meters';
 import type { Track } from '../../core/types';
@@ -140,6 +140,7 @@ export function LevelFader({
         if (!t) return;
         finger.current = t.identifier;
         hold(true);
+        fingerLanded();
         moved.current = false;
         startY.current = t.pageY;
         start.current = Math.min(1, Math.max(0, 1 - t.locationY / latest.current.h));
@@ -168,6 +169,7 @@ export function LevelFader({
           const p = valueAt(t.pageY);
           setFader(p);
           latest.current.onDone(p);
+          fingerLifted();
           return;
         }
         const now = Date.now();
@@ -177,11 +179,13 @@ export function LevelFader({
           setFader(latest.current.zero);
           latest.current.onDone(latest.current.zero);
         } else lastTap.current = now;
+        fingerLifted();
       },
       onTouchCancel: (e: GestureResponderEvent) => {
         if (!mine(e)) return;
         finger.current = null;
         hold(false);
+        fingerLifted();
         setDragging(false);
         setFader(latest.current.position);
       },
