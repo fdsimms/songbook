@@ -439,6 +439,6 @@ export function broughtInLines(added: number, drums: number, early: number, file
   const lines = [added === 0 ? `${fileName} has no notes to add.` : how === 'replace' ? `Replaced the notes with ${notes(added)} from ${fileName}.` : `Added ${notes(added)} from ${fileName}.`];
   if (drums > 0) lines.push(`${drums === 1 ? "1 drum note wasn't" : `${drums} drum notes weren't`} added (MIDI channel 10).`);
   // A pickup longer than the time the song has before its bar 1.
-  if (early > 0) lines.push(`${early === 1 ? "1 note wasn't" : `${early} notes weren't`} added because it would start before the song does. Move bar 1 later in Song details to make room.`);
+  if (early > 0) lines.push(`${early === 1 ? "1 note wasn't added because it would start" : `${early} notes weren't added because they would start`} before the song does. Move bar 1 later in Song details to make room.`);
   return lines;
 }

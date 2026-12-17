@@ -228,6 +228,7 @@ describe('a song whose bar 1 starts after its start', () => {
     expect(notesFromMidi(read, plain, NOW).map((n) => n.start)).toEqual([0]);
     expect(notesBeforeStart(read, plain)).toBe(1);
     expect(broughtInLines(1, 0, 1, 'a.mid', 'add')).toEqual(['Added 1 note from a.mid.', "1 note wasn't added because it would start before the song does. Move bar 1 later in Song details to make room."]);
+    expect(broughtInLines(1, 0, 3, 'a.mid', 'add')[1]).toBe("3 notes weren't added because they would start before the song does. Move bar 1 later in Song details to make room.");
   });
 
   it("puts a file's bar 1 on the song's bar 1 when bringing it in", () => {
