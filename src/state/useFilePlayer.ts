@@ -52,6 +52,8 @@ export function useFilePlayer(
   message: string | null;
   clearMessage(): void;
   play(file: FileToPlay): Promise<void>;
+  /** Moves what plays on to `to` seconds without stopping it, or where Play will go on from while it is paused. */
+  seek(to: number): Promise<void>;
   pause(): Promise<void>;
   stop(): Promise<void>;
 } {
@@ -323,6 +325,7 @@ export function useFilePlayer(
   useEffect(() => () => handOff(), [handOff]);
 
   const pause = useCallback(() => controls.current.pause(), []);
+  const seek = useCallback((to: number) => controls.current.seek(to), []);
 
-  return { available: !!engine, playingKey, pausedKey, position, message, clearMessage: () => setMessage(null), play, pause, stop };
+  return { available: !!engine, playingKey, pausedKey, position, message, clearMessage: () => setMessage(null), play, seek, pause, stop };
 }

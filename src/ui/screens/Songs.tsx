@@ -278,6 +278,7 @@ export function Songs() {
           if (file) void player.play(file);
         }}
         onPause={() => void player.pause()}
+        onSeek={player.seek}
         onPress={() => (selecting ? selection.toggle(item.song.id) : open(item.song.id))}
         selecting={selecting}
         picked={selection.ids.has(item.song.id)}
