@@ -110,6 +110,8 @@ export function demoSong(now: Date): Song {
       // Moments marked while it recorded (src/core/marks.ts).
       {
         ...take('vox', 'Melody idea', 31),
+        // Recorded quietly on the phone, so it plays turned up (src/core/boost.ts `recordingBoostDb`); its file stays as recorded.
+        db: 6,
         // Written down (Write down the words), so they show along its clip when zoomed in (src/core/transcript.ts).
         words: [
           ...heardWords('Leave the porch light on for me', 1.2),

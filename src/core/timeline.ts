@@ -9,6 +9,8 @@ import { echoSendOf, songEchoOf } from './songEcho';
 import { echoSendLineOf, panLineOf, sendLineOf } from './lines';
 import { LEAST_VOLUME_DB, MOST_VOLUME_DB, trackGain } from './volume';
 import { fromDb } from './loudness';
+import { extraDelayFor } from './output';
+import { takeDbOf } from './boost';
 import { trackLines, type Levels } from './duck';
 import { groupOf } from './groups';
 import { placedFades } from './fades';
@@ -142,7 +144,7 @@ export function scheduleOf(song: Song): ScheduledClip[] {
     for (const c of track.clips) {
       const take = takes.get(c.takeId);
       if (!take || c.length <= 0) continue;
-      const gain = clipGain(c);
+      const gain = clipGain(c, take);
       out.push({ trackId: track.id, file: playedFile(track, take), start: c.start, offset: c.offset, length: c.length, ...placedFades(track, c), ...(gain !== 1 ? { gain } : {}) });
     }
   }
@@ -164,7 +166,7 @@ export interface LatencyReport {
  * or set for this kind of output (Settings, Recording delay). Bluetooth headphones add the most.
  */
 export function recordingDelay(report: LatencyReport, settings: Pick<Settings, 'extraDelay'>): number {
-  return Math.max(0, report.inputLatency + report.outputLatency + (settings.extraDelay[report.output] ?? 0));
+  return Math.max(0, report.inputLatency + report.outputLatency + extraDelayFor(settings.extraDelay, report.output));
 }
 
 /**
@@ -231,10 +233,26 @@ export function clipDbOf(clip: Pick<Clip, 'db'>): number {
   return Number.isFinite(db) ? Math.max(LEAST_VOLUME_DB, Math.min(MOST_VOLUME_DB, db)) : 0;
 }
 
-/** `clipDbOf` as a gain, which the engine plays the clip at before the track's effects. */
-export function clipGain(clip: Pick<Clip, 'db'>): number {
-  const db = clipDbOf(clip);
+/**
+ * The most a clip's gain stage turns it up, in dB: Apple's EQ unit the stage is made of (SongAudioModule.swift
+ * `clipGainStage`, `globalGain`) goes no higher.
+ */
+export const MOST_CLIP_STAGE_DB = 24;
+
+/**
+ * How loud a clip plays as a gain, which the engine plays it at before the track's effects: its own volume
+ * (`clipDbOf`) and its take's (`Take.db`, how far a recording was turned up when it was made) together,
+ * at most `MOST_CLIP_STAGE_DB`. The one place either is turned into what plays, so playback, Share mix,
+ * stems, merging and the pictures of the mix all hear the same.
+ */
+export function clipGain(clip: Pick<Clip, 'db'>, take: Pick<Take, 'db'> | null | undefined): number {
+  const db = Math.min(MOST_CLIP_STAGE_DB, clipDbOf(clip) + takeDbOf(take));
   return db === 0 ? 1 : fromDb(db);
+}
+
+/** The highest a clip's own volume can go on top of its take's (`clipGain`): `MOST_VOLUME_DB`, or less when the take was turned up. */
+export function mostClipDb(take: Pick<Take, 'db'> | null | undefined): number {
+  return Math.max(0, Math.min(MOST_VOLUME_DB, MOST_CLIP_STAGE_DB - takeDbOf(take)));
 }
 
 /**

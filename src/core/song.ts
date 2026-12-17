@@ -24,6 +24,7 @@ import { parseEchoSend, parseSongEcho } from './songEcho';
 import { parseWholeMix } from './wholeMix';
 import { parseMixVersions } from './mixVersions';
 import { MIN_CLIP, scheduleOf, setClipDb, songLength, typedBpm } from './timeline';
+import { storedTakeDb } from './boost';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { parseLines } from './lines';
 import { parseWords } from './transcript';
@@ -352,10 +353,11 @@ export function lyricPreview(lines: readonly string[]): string {
 }
 
 /** The take recorded last, for playing from the song list; null when the song has none. */
-export function latestTake(song: Song): { file: string; duration: number } | null {
+export function latestTake(song: Song): SongSummary['latestTake'] {
   let latest: Take | null = null;
   for (const t of ownTakes(song)) if (t.duration > 0 && (!latest || t.recordedAt >= latest.recordedAt)) latest = t;
-  return latest ? { file: latest.file, duration: latest.duration } : null;
+  // With how far it plays turned up, so the song list plays it as loud as the song does.
+  return latest ? { file: latest.file, duration: latest.duration, ...(latest.db !== undefined ? { db: latest.db } : {}) } : null;
 }
 
 /** The song's mix as the song list plays it: how long it runs, or null when nothing in it would sound. */
@@ -431,7 +433,14 @@ function parseTake(v: unknown, created: string): Take {
     ...(t.reference === true ? { reference: true as const } : {}),
     // `drums` is what files said before note tracks made takes too (a `drums: true` take is a made one).
     ...(t.made === true || t.drums === true ? { made: true as const } : {}),
+    ...takeDbField(t.db),
   };
+}
+
+/** A take's own level (`Take.db`), kept only when it's turned up, so a take that isn't reads back as it was. */
+function takeDbField(v: unknown): Pick<Take, 'db'> {
+  const db = typeof v === 'number' ? storedTakeDb(v) : undefined;
+  return db !== undefined ? { db } : {};
 }
 
 function parseClip(v: unknown): Clip {

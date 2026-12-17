@@ -313,6 +313,14 @@ describe('moving the pitch', () => {
     expect(peak).toBeGreaterThan(0.4);
     expect(peak).toBeLessThanOrEqual(0.55);
   });
+
+  it("doesn't square off a recording past full scale", () => {
+    const input = sine(300, 0.5, RATE).map((v) => v * 3);
+    const frames = Math.ceil(0.5 / FRAME);
+    const pitch = new Float32Array(frames).fill(69 + 12 * Math.log2(300 / 440));
+    const out = run(shiftPitch(input, RATE, pitch, new Float32Array(frames).fill(0.5), FRAME));
+    expect(Math.max(...out.slice(RATE * 0.1, RATE * 0.4).map(Math.abs))).toBeGreaterThan(1.2);
+  });
 });
 
 describe('a tuned track', () => {

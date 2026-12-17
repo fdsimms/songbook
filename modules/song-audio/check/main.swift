@@ -6,7 +6,8 @@ import CoreMIDI
 // engine runs, passes no sound; then renders fitted versions through Apple's time-pitch (Stretch.swift)
 // and checks them; then joins renders into one file as an album is put together (Join.swift); then plays the live synth (Synth.swift) a note in each voice and fails when it's
 // silent while held or still sounding once let go (at the end), and that the sustain pedal holds a note;
-// then reads MIDI (MidiInput.swift) from a source made here, as a keyboard plugged in would send it.
+// then reads MIDI (MidiInput.swift) from a source made here, as a keyboard plugged in would send it;
+// then writes a take as the app does (TakeFile) and fails when it loses what's quieter than 16 bits holds.
 // Nothing else runs the Swift, so this is the one check that the units play at all.
 // Built and run by run.sh, on the iOS workflow's Mac.
 
@@ -581,6 +582,38 @@ do {
   if !long { failed = true }
 } catch {
   print("FAIL join: \(error)")
+  failed = true
+}
+
+// A take the app makes (TakeFile: a tuned, cleaned or louder version, a fitted one) is written at 24 bits,
+// as a recording is: a level well under 16-bit's smallest step (1/32768) comes back, where a 16-bit file
+// would have rounded it to silence.
+
+/// A recording of a tenth of a second at 48 kHz, every sample `level` with its sign turning each sample.
+func quietFile(level: Float) throws -> String {
+  let made = try TakeFile.create(prefix: "check-depth", rate: 48000, channels: 1)
+  let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
+  let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4800)!
+  buffer.frameLength = 4800
+  for n in 0..<4800 { buffer.floatChannelData![0][n] = n % 2 == 0 ? level : -level }
+  try made.file.write(from: buffer)
+  return made.path
+}
+
+do {
+  // About a seventh of 16-bit's smallest step, and 33 of 24-bit's.
+  let level: Float = 4e-6
+  let path = try quietFile(level: level)
+  defer { try? FileManager.default.removeItem(atPath: path) }
+  let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+  let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
+  try file.read(into: buffer)
+  let got = buffer.frameLength > 100 ? buffer.floatChannelData![0][100] : 0
+  let ok = abs(got - level) < level * 0.1
+  print("\(ok ? "ok  " : "FAIL") take file depth: \(file.fileFormat.settings[AVLinearPCMBitDepthKey] ?? "?") bits, a sample of \(level) reads back \(got)")
+  if !ok { failed = true }
+} catch {
+  print("FAIL take file depth: \(error)")
   failed = true
 }
 

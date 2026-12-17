@@ -17,6 +17,8 @@ const FILES = [
   'src/ui/screens/MicrophoneSettings.tsx',
   'src/ui/InterfaceInputs.tsx',
   'src/ui/screens/DelaySettings.tsx',
+  // The output names DelaySettings lists.
+  'src/core/output.ts',
   'src/ui/screens/FontSettings.tsx',
 ];
 const source = FILES.map((f) => readFileSync(join(ROOT, f), 'utf8')).join('\n');
@@ -38,6 +40,7 @@ describe('the settings index', () => {
     expect(rows).toContain('Keep songs in iCloud Drive');
     expect(rows).toContain('Light or dark');
     expect(rows).toContain('Bluetooth headphones');
+    expect(rows).toContain('AirPlay');
     expect(groups).toContain('Recording');
     expect(rows).toContain('Mix loudness');
     expect(rows).toContain('Lyrics font');

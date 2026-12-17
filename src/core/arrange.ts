@@ -198,7 +198,10 @@ function clipsOpened(clips: readonly Clip[], at: number, seconds: number, newId:
 }
 
 function clipsClosed(clips: readonly Clip[], from: number, to: number, newId: () => string): Clip[] {
-  return cutHole(clips, { start: from, end: to }, newId).map((c) => (c.start >= to ? { ...c, start: c.start - (to - from) } : c));
+  // What comes after the stretch moves back over it, a part cut at its end included: that reaches back half
+  // a crossfade before `to` (`cutHole`), so it crossfades with what's before the stretch once closed up.
+  const after = Math.max(from, to - PUNCH_FADE / 2) - 1e-9;
+  return cutHole(clips, { start: from, end: to }, newId).map((c) => (c.start >= after ? { ...c, start: c.start - (to - from) } : c));
 }
 
 /** The pieces of the clips inside `from` to `to`, copied to start at `at`, with new ids and a fade at each cut. */

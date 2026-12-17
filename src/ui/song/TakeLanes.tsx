@@ -2,7 +2,9 @@ import React, { useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, Text, View } from 'react-native';
 import { compStretch, lanesOf, pickedStretch, playingStretches, type Lane } from '../../core/comp';
 import { newId } from '../../core/id';
+import { clipGain } from '../../core/timeline';
 import type { Song, Track } from '../../core/types';
+import { useApp } from '../../state/AppState';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
@@ -161,8 +163,10 @@ function LaneRow({
   const peaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
   // The stretch being dragged across, in seconds, while the finger is down.
   const [picking, setPicking] = useState<{ a: number; b: number } | null>(null);
-  const latest = useRef({ pps, locked, bpm: song.bpm, beatsPerBar: song.beatsPerBar, trackId: track.id, laneKey: lane.key, change });
-  latest.current = { pps, locked, bpm: song.bpm, beatsPerBar: song.beatsPerBar, trackId: track.id, laneKey: lane.key, change };
+  // Snap to grid as the rest of the timeline follows it.
+  const snap = useApp().settings.snapToGrid;
+  const latest = useRef({ pps, locked, bpm: song.bpm, beatsPerBar: song.beatsPerBar, snap, trackId: track.id, laneKey: lane.key, change });
+  latest.current = { pps, locked, bpm: song.bpm, beatsPerBar: song.beatsPerBar, snap, trackId: track.id, laneKey: lane.key, change };
   const down = useRef(0);
   // A pick is a drag along the timeline, which is the way the timeline scrolls: it waits while a finger is on a lane.
   const holdTimeline = useScrollHold('across');
@@ -185,8 +189,8 @@ function LaneRow({
           setPicking(null);
           // Lifted after going up or down the screen: that was a scroll in a page too short to move, not a pick.
           if (Math.abs(g.dy) > Math.abs(g.dx) && Math.abs(g.dy) > 12) return;
-          const { bpm, beatsPerBar, trackId, laneKey, change: apply } = latest.current;
-          const { start, end } = pickedStretch(down.current, down.current + g.dx / latest.current.pps, bpm, beatsPerBar);
+          const { bpm, beatsPerBar, snap: snapped, trackId, laneKey, change: apply } = latest.current;
+          const { start, end } = pickedStretch(down.current, down.current + g.dx / latest.current.pps, bpm, beatsPerBar, snapped);
           const now = new Date();
           tap();
           apply((s) => compStretch(s, trackId, laneKey, start, end, () => newId(now), now), { now: true });
@@ -199,7 +203,7 @@ function LaneRow({
     [],
   );
 
-  const shown = picking ? pickedStretch(picking.a, picking.b, song.bpm, song.beatsPerBar) : null;
+  const shown = picking ? pickedStretch(picking.a, picking.b, song.bpm, song.beatsPerBar, snap) : null;
   return (
     <View
       {...responder.panHandlers}
@@ -216,7 +220,7 @@ function LaneRow({
         />
       ))}
       <View pointerEvents="none" style={{ position: 'absolute', left: lane.start * pps, top: 4 }}>
-        <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={lane.offset} length={lane.length} width={lane.length * pps} height={LANE_H - 9} color={color} clipColor={c.record} />
+        <Waveform peaks={peaks} bucket={PEAK_BUCKET} offset={lane.offset} length={lane.length} width={lane.length * pps} height={LANE_H - 9} color={color} clipColor={c.record} gain={clipGain({}, take)} />
       </View>
       {shown ? (
         <View

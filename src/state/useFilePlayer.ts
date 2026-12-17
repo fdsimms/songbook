@@ -26,6 +26,8 @@ export interface FileToPlay {
   label: string;
   /** Set to play the whole song (the id of the song to load) instead of one recording. */
   mixOf?: string;
+  /** How far the recording plays turned up, in dB (`Take.db`, `Scrap.db`). Absent is 0. */
+  db?: number;
 }
 
 type Held = { file: FileToPlay; at: number };
@@ -94,7 +96,7 @@ export function useFilePlayer(
     mono: false,
     comparing: null,
   });
-  const oneOf = (file: FileToPlay): OneRecording => ({ id: file.source.key, name: file.label, duration: file.duration, file: file.path, path: file.path, label: file.label });
+  const oneOf = (file: FileToPlay): OneRecording => ({ id: file.source.key, name: file.label, duration: file.duration, file: file.path, path: file.path, label: file.label, db: file.db });
 
   const show = useCallback(
     (file: FileToPlay, at: number, isPlaying: boolean) =>

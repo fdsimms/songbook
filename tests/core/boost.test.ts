@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOOST_PEAK_DB, MAX_BOOST_SECONDS, boostPlan, boostRefusal, boostSamples, boostTake, limitSamples, playedPeak, windowPeaks, boostedTakeName, boostedTakeNote, peakDb, peakOf } from '../../src/core/boost';
+import { BOOST_PEAK_DB, MAX_BOOST_SECONDS, MAX_TAKE_DB, recordingBoostDb, storedTakeDb, takeDbOf, boostPlan, boostRefusal, boostSamples, boostTake, limitSamples, playedPeak, windowPeaks, boostedTakeName, boostedTakeNote, peakDb, peakOf } from '../../src/core/boost';
 
 describe('boost', () => {
   it('finds the loudest sample of any channel, either sign', () => {
@@ -92,5 +92,46 @@ describe('boost', () => {
       spike[rate] = 1;
       expect(boostTake([spike], rate, 'Take 1').ok).toBe(false);
     });
+  });
+});
+
+describe("a recording's own level", () => {
+  const db = (v: number) => Math.pow(10, v / 20);
+  // 50 ms windows of a recording peaking at -20 dBFS.
+  const quiet = Array.from({ length: 400 }, (_, i) => db(-20) * (0.5 + 0.5 * Math.abs(Math.sin(i))));
+
+  it('is how far it plays turned up for its loudest sample to land at the target, with nothing written', () => {
+    expect(recordingBoostDb(quiet)).toBeCloseTo(BOOST_PEAK_DB + 20, 1);
+  });
+
+  it("doesn't let a lone spike hold it back: the rest decides, and the spike plays over full scale", () => {
+    const spiked = [...quiet];
+    spiked[3] = db(-2);
+    const boost = recordingBoostDb(spiked);
+    expect(boost).toBeGreaterThan(15);
+    // So the spike itself would be over full scale as it plays: what the meters show as clipping.
+    expect(-2 + boost).toBeGreaterThan(0);
+  });
+
+  it('is 0 for silence, a thump in silence and a recording already that loud', () => {
+    expect(recordingBoostDb(Array(100).fill(0))).toBe(0);
+    const thump = Array(400).fill(db(-90));
+    thump[2] = db(-6);
+    expect(recordingBoostDb(thump)).toBe(0);
+    expect(recordingBoostDb(Array(100).fill(db(-1.2)))).toBe(0);
+  });
+
+  it('turns up at most as far as a clip can play', () => {
+    expect(recordingBoostDb(Array(100).fill(db(-60)))).toBe(MAX_TAKE_DB);
+  });
+
+  it('is read back tolerantly, and left off at 0', () => {
+    expect(takeDbOf({ db: 12.34 })).toBe(12.34);
+    expect(takeDbOf({ db: Number.NaN })).toBe(0);
+    expect(takeDbOf({ db: -5 })).toBe(0);
+    expect(takeDbOf({ db: 99 })).toBe(MAX_TAKE_DB);
+    expect(takeDbOf(undefined)).toBe(0);
+    expect(storedTakeDb(12.34)).toBe(12.3);
+    expect(storedTakeDb(0)).toBeUndefined();
   });
 });

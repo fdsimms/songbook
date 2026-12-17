@@ -387,6 +387,22 @@ describe('the latest take in the song list', () => {
     expect(summarize({ ...s, takes: [newer, older] }).latestTake).toEqual({ file: 'audio/b.m4a', duration: 12 });
     expect(summarize(s).latestTake).toBeNull();
   });
+
+  it('plays as far turned up as it does in the song', () => {
+    const s = newSong('Song', NOW);
+    expect(summarize({ ...s, takes: [{ ...take('a'), db: 14 }] }).latestTake).toEqual({ file: 'audio/a.m4a', duration: 8, db: 14 });
+  });
+});
+
+describe("a take's own level", () => {
+  it('is kept through a save, and read back tolerantly', () => {
+    const s = { ...newSong('Song', NOW), takes: [{ ...take('a'), db: 17.5 }, take('b')] };
+    const back = parseSong(serializeSong(s));
+    expect(back.takes[0].db).toBe(17.5);
+    expect('db' in back.takes[1]).toBe(false);
+    const odd = parseSong(JSON.stringify({ id: 'x', takes: [{ id: 'a', db: 'loud' }, { id: 'b', db: 0 }, { id: 'c', db: 300 }] }));
+    expect(odd.takes.map((t) => t.db)).toEqual([undefined, undefined, 24]);
+  });
 });
 
 describe('a title taken from the first line', () => {

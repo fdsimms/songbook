@@ -133,3 +133,11 @@ describe('scrapTakeName', () => {
     expect(scrapTakeName(newScrap('', [], NOW))).toBe('Scrap recording');
   });
 });
+
+describe("a scrap's own level", () => {
+  it('is kept through a save, and left off when it is not turned up', () => {
+    const scrap = { ...newScrap('', [], new Date(2026, 11, 11, 12), { file: 'a.m4a', duration: 3 }), db: 9.5 };
+    expect(parseScrap(serializeScrap(scrap)).db).toBe(9.5);
+    expect('db' in parseScrap(serializeScrap({ ...scrap, db: undefined }))).toBe(false);
+  });
+});

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AIRPLAY_NAME_MAX, PLAYS_ON_TIMES, PLAYS_ON_WINDOW_MS, airPlayLabel, playsOn } from '../../src/core/output';
+import { AIRPLAY_NAME_MAX, OUTPUT_KINDS, PLAYS_ON_TIMES, PLAYS_ON_WINDOW_MS, airPlayLabel, extraDelayFor, outputKindOf, outputLabel, playsOn } from '../../src/core/output';
+import { DEFAULT_SETTINGS, parseSettings } from '../../src/core/library';
+import { recordingDelay } from '../../src/core/timeline';
 
 const now = 100_000;
 
@@ -64,5 +66,28 @@ describe('airPlayLabel', () => {
     const label = airPlayLabel({ airplay: true, name: "Frankie's Bedroom HomePod mini" });
     expect(label.length).toBe(AIRPLAY_NAME_MAX);
     expect(label.endsWith('…')).toBe(true);
+  });
+});
+
+describe('kinds of output', () => {
+  it('has AirPlay as its own kind, with its own label and delay', () => {
+    expect(OUTPUT_KINDS).toContain('airplay');
+    expect(outputKindOf('airplay')).toBe('airplay');
+    expect(outputLabel('airplay')).toBe('AirPlay');
+    expect(DEFAULT_SETTINGS.extraDelay.airplay).toBe(0);
+  });
+
+  it('keeps a measured AirPlay delay when settings are read back', () => {
+    const saved = JSON.stringify({ ...DEFAULT_SETTINGS, extraDelay: { ...DEFAULT_SETTINGS.extraDelay, airplay: 1.8 } });
+    expect(parseSettings(saved).extraDelay.airplay).toBe(1.8);
+  });
+
+  it('takes a kind it does not know as other outputs, for its label and its delay', () => {
+    expect(outputKindOf('carplay')).toBe('other');
+    expect(outputKindOf(undefined)).toBe('other');
+    expect(outputLabel('carplay')).toBe('Other outputs');
+    const extra = { ...DEFAULT_SETTINGS.extraDelay, other: 0.3 };
+    expect(extraDelayFor(extra, 'carplay')).toBe(0.3);
+    expect(recordingDelay({ inputLatency: 0.01, outputLatency: 0.02, output: 'carplay' as never }, { extraDelay: extra })).toBeCloseTo(0.33);
   });
 });

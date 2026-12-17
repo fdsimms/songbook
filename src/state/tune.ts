@@ -1,11 +1,9 @@
 import { SongAudio } from '../../modules/song-audio';
-import { pcmFromBase64, splitChannels } from '../core/pcm';
-import { OUTPUT_RATE } from '../core/synth';
 import { TUNE_ANALYSIS_RATE, tuneRefusal, tuneWithPitch, tunedTakeName, tunedTakeNote } from '../core/tune';
 import type { Song, Take, TakeNotes, TuneSettings } from '../core/types';
 import { readPitch } from './notePitch';
 import type { Storage } from './storage';
-import { drive, failed, saveAsTake, type MakeResult, type Progress } from './synth';
+import { drive, failed, readTake, saveAsTake, type MakeResult, type Progress, type TakeAudio } from './synth';
 
 /**
  * Tuning a take (src/core/tune.ts decides how): its pitch is followed once a session (notePitch.ts),
@@ -19,16 +17,16 @@ export function tuneUnavailable(): string | null {
 }
 
 /**
- * The take's file tuned, with any of its notes changed by hand, at `OUTPUT_RATE`, one array per channel
- * (two for a stereo file). Throws when stopped through `progress`, or when the engine fails.
+ * The take's file tuned, with any of its notes changed by hand, at the file's own rate, one array per
+ * channel (two for a stereo file). Throws when stopped through `progress`, or when the engine fails.
  */
-export async function renderTuned(path: string, settings: TuneSettings, storage: Storage, progress: Progress, notes?: TakeNotes): Promise<Float32Array[]> {
+export async function renderTuned(path: string, settings: TuneSettings, storage: Storage, progress: Progress, notes?: TakeNotes): Promise<TakeAudio> {
   const engine = SongAudio;
   if (!engine) throw new Error(tuneUnavailable()!);
   await storage.ensureDownloaded(path);
   const pitch = await readPitch(path, 0, (p) => storage.ensureDownloaded(p), (done) => progress.onProgress(0.05 + 0.4 * done));
-  const full = await engine.readChannels(path, OUTPUT_RATE, 0, 0);
-  return drive(tuneWithPitch(pitch, TUNE_ANALYSIS_RATE, splitChannels(pcmFromBase64(full.samples), full.channels), OUTPUT_RATE, settings, notes), progress, 0.45, 0.95);
+  const full = await readTake(path, 0, 0);
+  return { channels: await drive(tuneWithPitch(pitch, TUNE_ANALYSIS_RATE, full.channels, full.rate, settings, notes), progress, 0.45, 0.95), rate: full.rate };
 }
 
 /** The take tuned with `settings`, as a new take as long as the take. */
@@ -37,7 +35,7 @@ export async function makeTunedVersion(song: Song, take: Take, settings: TuneSet
   if (refusal) return { ok: false, reason: refusal };
   try {
     const out = await renderTuned(storage.library.path(song.id, take.file), settings, storage, progress);
-    return { ok: true, take: await saveAsTake(song, out, tunedTakeName(take), tunedTakeNote(take, settings), storage) };
+    return { ok: true, take: await saveAsTake(song, out.channels, out.rate, tunedTakeName(take), tunedTakeNote(take, settings), storage) };
   } catch (e) {
     return failed(e);
   }

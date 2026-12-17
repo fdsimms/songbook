@@ -87,7 +87,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the tuner (tuner.ts)
 - the tempo and key worked out from a take (detect.ts)
 - marks on a take (marks.ts)
-- synth versions and pads (synth.ts, its audio carried as base64 PCM by pcm.ts)
+- synth versions and pads (synth.ts, its audio carried as base64 float PCM by pcm.ts)
 - deleted takes (trash.ts)
 - picking several rows at once and painting a run (selection.ts)
 - how far the song list is pulled down and the line past which letting go searches (pullDown.ts)

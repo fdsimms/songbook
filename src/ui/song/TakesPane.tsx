@@ -11,7 +11,7 @@ import { recoveredTakeName, strayOffer } from '../../core/recovery';
 import { compareChoices, switchPosition } from '../../core/compare';
 import { errorDetail } from '../../core/failure';
 import { loudPlaces } from '../../core/levels';
-import { formatTime } from '../../core/timeline';
+import { clipGain, formatTime } from '../../core/timeline';
 import { chooseGroups, groupNote, groupTakes, isGroupOpen, latestTakeId, SEARCH_FROM, shownTakes, takeMatches, type TakeGroup } from '../../core/takeGroups';
 import type { DeletedTake, Song, Take } from '../../core/types';
 import { PEAK_BUCKET, usePeaks } from '../../state/peaks';
@@ -596,6 +596,7 @@ function TakeRow({
             width={width}
             height={28}
             color={c.inkFaint}
+            gain={clipGain({}, take)}
             marks={take.marks?.map((m) => m.at)}
             markColor={c.accent}
             playhead={playhead}
