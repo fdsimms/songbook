@@ -1,4 +1,4 @@
-import { barOfBeat, barSeconds, beatFor, clampSwing, drumBars, editBar, rowOf, stepsPerBar, tidySteps, type DrumBar } from './drums';
+import { barOfBeat, barSeconds, beatFor, clampSwing, drumBars, editBar, hitValue, levelOf, rollOf, rowValues, stepsPerBar, tidySteps, type DrumBar } from './drums';
 import type { DrumBeat, DrumSound, DrumSteps, Drums, Song } from './types';
 
 /**
@@ -48,9 +48,10 @@ export function padLevel(y: number, height: number): 1 | 2 {
 /** `steps` with `sound` hitting on `step` at `level`. A step that already hits that hard or harder is left as it is. */
 export function hitStep(steps: DrumSteps, sound: DrumSound, step: number, n: number, level: 1 | 2): DrumSteps {
   if (step < 0 || step >= n) return steps;
-  const row = rowOf(steps, sound, n);
-  if (row[step] >= level) return steps;
-  row[step] = level;
+  // The row as stored, so the rolls on its other steps (and this one's) stay.
+  const row = rowValues(steps, sound, n);
+  if (levelOf(row[step]) >= level) return steps;
+  row[step] = hitValue(level, rollOf(row[step]));
   return tidySteps({ ...steps, [sound]: row }, n);
 }
 
