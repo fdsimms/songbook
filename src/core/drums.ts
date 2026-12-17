@@ -1,4 +1,5 @@
 import { keyTonic } from './chords';
+import { barIndexAt, barOneOf, barSeconds, barStart } from './grid';
 import { newId } from './id';
 import { MAX_BEATS, UNITS, beatUnitOf, groupsOf } from './timeSignature';
 import { PUNCH_FADE } from './punch';
@@ -233,16 +234,13 @@ export function newDrumTrack(song: Pick<Song, 'beatsPerBar' | 'beatUnit'>, now: 
 }
 
 /** Why drums can't be made for the song, or null when they can. */
-export function drumsRefusal(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections'>): string | null {
+export function drumsRefusal(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks' | 'sections'>): string | null {
   if (!song.bpm) return 'Drums need a tempo. Set one in Song details.';
-  if (drumBars(song).length * barSeconds(song) > MAX_DRUM_SECONDS) return `Drums go up to ${MAX_DRUM_SECONDS / 60} minutes. This song is longer.`;
+  if (barOneOf(song) + drumBars(song).length * barSeconds(song) > MAX_DRUM_SECONDS) return `Drums go up to ${MAX_DRUM_SECONDS / 60} minutes. This song is longer.`;
   return null;
 }
 
-/** Seconds in a bar: the tempo counts the beat note, so a bar is its beats of 60 / bpm. 0 without a tempo. */
-export function barSeconds(song: Pick<Song, 'bpm' | 'beatsPerBar'>): number {
-  return song.bpm ? (60 / song.bpm) * Math.max(1, song.beatsPerBar) : 0;
-}
+export { barSeconds };
 
 /** A beat's bars in the order they play: always at least one. */
 export function barsOf(beat: DrumBeat): DrumSteps[] {
@@ -299,22 +297,24 @@ export function barOfBeat(beat: DrumBeat, index: number): number {
 }
 
 /**
- * The bars drums play under: from the start of the song to the end of the last recording or section,
- * whichever is later, in whole bars (`EMPTY_SONG_BARS` when there's nothing yet). Drums tracks don't
- * count, or they would keep themselves long. A bar plays the beat of the section it starts in; where
- * sections overlap, the one that started later.
+ * The bars drums play under: from bar 1 (src/core/grid.ts, the song's start unless bar 1 was moved later)
+ * to the end of the last recording or section, whichever is later, in whole bars (`EMPTY_SONG_BARS` when
+ * there's nothing yet). A pickup before bar 1 has no drums: a beat starts on its first bar, the way a
+ * drummer comes in on the one. Drums tracks don't count, or they would keep themselves long. A bar plays
+ * the beat of the section it starts in; where sections overlap, the one that started later.
  */
-export function drumBars(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections'>): DrumBar[] {
+export function drumBars(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks' | 'sections'>): DrumBar[] {
   const bar = barSeconds(song);
   if (bar <= 0) return [];
+  const one = barOneOf(song);
   let end = 0;
   for (const t of song.tracks) if (!t.drums) for (const c of t.clips) end = Math.max(end, c.start + c.length);
   for (const s of song.sections) end = Math.max(end, s.end);
   // A hair under a whole bar still counts as that bar, not one more.
-  const count = end > 0 ? Math.max(1, Math.ceil(end / bar - 1e-6)) : EMPTY_SONG_BARS;
+  const count = end > one ? Math.max(1, Math.ceil((end - one) / bar - 1e-6)) : EMPTY_SONG_BARS;
   const bars: DrumBar[] = [];
   for (let i = 0; i < count; i++) {
-    const start = i * bar;
+    const start = barStart(song, i);
     let section: { id: string; start: number } | null = null;
     for (const s of song.sections) {
       if (s.start <= start + 1e-3 && start + 1e-3 < s.end && (!section || s.start > section.start)) section = s;
@@ -334,7 +334,7 @@ export function drumBars(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | '
  * beat. A swung step starts late, as `drumHits` places it.
  */
 export function playingStep(
-  song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections'>,
+  song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks' | 'sections'>,
   drums: Drums,
   key: string,
   position: number,
@@ -342,7 +342,7 @@ export function playingStep(
   const bars = drumBars(song);
   const bar = barSeconds(song);
   if (bar <= 0 || !(position >= 0)) return null;
-  const at = bars[Math.floor(position / bar + 1e-9)];
+  const at = bars[barIndexAt(song, position)];
   if (!at || at.beat !== key) return null;
   const n = stepsPerBar(song);
   const step = bar / n;
@@ -370,11 +370,11 @@ export interface DrumPlayhead {
 }
 
 /** The bar the playhead is in, whatever beat it plays. Null outside the song's bars. */
-export function drumPlayhead(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections'>, drums: Drums, position: number): DrumPlayhead | null {
+export function drumPlayhead(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks' | 'sections'>, drums: Drums, position: number): DrumPlayhead | null {
   const bars = drumBars(song);
   const len = barSeconds(song);
   if (len <= 0 || !(position >= 0)) return null;
-  const i = Math.floor(position / len + 1e-9);
+  const i = barIndexAt(song, position);
   const at = bars[i];
   if (!at) return null;
   const beat = beatFor(drums, at.beat);
@@ -392,10 +392,11 @@ export function stepsOfBar(drums: Drums, bar: DrumBar): DrumSteps {
 }
 
 /** How many seconds from song time `songTime` to the next step of the grid (0 when it is on one). */
-export function untilNextStep(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, songTime: number): number {
+export function untilNextStep(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne'>, songTime: number): number {
   const step = barSeconds(song) / stepsPerBar(song);
   if (!(step > 0)) return 0;
-  return Math.max(0, Math.ceil(songTime / step - 1e-9) * step - songTime);
+  const one = barOneOf(song);
+  return Math.max(0, one + Math.ceil((songTime - one) / step - 1e-9) * step - songTime);
 }
 
 /** A drum hit: `at` seconds into the song, `level` 1 or 2 (louder), and `gain` (1 when absent) for a hit inside a roll, which builds. */
@@ -442,7 +443,7 @@ export function bassHz(key: string, note: number): number {
 }
 
 /** Every hit a Drums track plays, in time order. */
-export function drumHits(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections'>, drums: Drums): DrumHit[] {
+export function drumHits(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks' | 'sections'>, drums: Drums): DrumHit[] {
   const n = stepsPerBar(song);
   const step = barSeconds(song) / n;
   const hits: DrumHit[] = [];
@@ -459,7 +460,7 @@ export function drumHits(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | '
 }
 
 /** Every 808 note a Drums track plays, in time order, pitched for the song's key (`key`). */
-export function drumBass(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections'>, drums: Drums, key: string): BassNote[] {
+export function drumBass(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks' | 'sections'>, drums: Drums, key: string): BassNote[] {
   const n = stepsPerBar(song);
   const step = barSeconds(song) / n;
   const notes: BassNote[] = [];
@@ -493,10 +494,11 @@ export interface DrumPlan {
 }
 
 /** The plan for `track`'s drums, or null when the track has none or they can't be made (`drumsRefusal`). */
-export function drumPlan(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'tracks' | 'sections' | 'key'>, track: Track): DrumPlan | null {
+export function drumPlan(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks' | 'sections' | 'key'>, track: Track): DrumPlan | null {
   if (!track.drums || drumsRefusal(song)) return null;
   const bar = barSeconds(song);
-  const end = drumBars(song).length * bar;
+  // The file starts at the song's start, so it holds the silence before bar 1 too.
+  const end = barOneOf(song) + drumBars(song).length * bar;
   const played = end + TAIL;
   // Never past the longest drums there can be.
   const runOnBars = Math.max(0, Math.min(Math.ceil(RUN_ON_SECONDS / bar - 1e-6), Math.floor((MAX_DRUM_SECONDS - end) / bar + 1e-6)));

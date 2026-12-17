@@ -17,14 +17,14 @@ import { startGate } from '../core/starting';
 import { takeForEmptySong } from '../core/takeGroups';
 import { countInBarsOf, takeClicks, takeCountInCut } from '../core/countIn';
 import { heardPosition, outputLag } from '../core/heard';
-import { groupsOf } from '../core/timeSignature';
+import { clickGridOf } from '../core/grid';
 import { cleanActive } from '../core/clean';
 import { heardRaw } from '../core/hearRaw';
 import { heardAlone, heardWithKeys } from '../core/volume';
 import { clicksFor, mixOf, placeRecording, practiceClicks, recordingDelay, scheduleOf, shouldMonitor, songLength, type ScheduledClip } from '../core/timeline';
 import { drumsRunOn } from '../core/drums';
 import { gridOf, nextBeatboxName, type BeatboxRecording } from '../core/beatbox';
-import { PUNCH_TAIL, prerollStart, punchDb, punchSegments, punchedClip, type PunchRange } from '../core/punch';
+import { punchDb, punchRun, punchSegments, punchTail, punchedClip, type PunchRange } from '../core/punch';
 import { layerSegments, loopLayerSegments } from '../core/recordOver';
 import { boostable, eachInput, inputTakeName, trackForInput, type InputTarget } from '../core/recordingInput';
 import { AS_RECORDED, playbackSpeed, type Practice } from '../core/speed';
@@ -75,7 +75,7 @@ type Target =
   | { kind: 'layer'; trackId: string | null; from: number }
   | { kind: 'loop'; trackId: string | null; section: Section }
   | { kind: 'beatbox'; trackId: string; key: string; section: Section }
-  | { kind: 'punch'; trackId: string; range: PunchRange };
+  | { kind: 'punch'; trackId: string; range: PunchRange; stopAt: number };
 
 /** The take playing turned up by `db` (`Take.db`, kept to a tenth and left off at 0). */
 function withDb(take: Take, db: number): Take {
@@ -805,7 +805,7 @@ export function useTransport(args: {
       playing.current = { kind: 'click', until: PRACTICE_MINUTES * 60 };
       await engine.setClickVolume(set.clickVolume);
       await speedFor('click');
-      await engine.play(0, practiceClicks(bpm, s.beatsPerBar, groupsOf(s), PRACTICE_MINUTES), []);
+      await engine.play(0, practiceClicks(clickGridOf(s, bpm), PRACTICE_MINUTES), []);
       if (gone()) return void (await halt());
       setClicking(true);
       setMode('playing');
@@ -863,7 +863,7 @@ export function useTransport(args: {
         if (gone()) return;
         if (beatbox && !(loop && loopLength(loop) > 0)) return;
         if (loop && loopLength(loop) > 0) {
-          const { startAt, clicks } = loopClicks({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), loop, countInBars: countInBarsOf(s, set), metronome: set.metronome });
+          const { startAt, clicks } = loopClicks({ grid: clickGridOf(s), loop, countInBars: countInBarsOf(s, set), metronome: set.metronome });
           target.current = beatbox ? { kind: 'beatbox', ...beatbox, section: loop } : { kind: 'loop', trackId, section: loop };
           if (beatbox) setBeatboxed(null);
           playing.current = { kind: 'song', loop };
@@ -887,9 +887,7 @@ export function useTransport(args: {
         }
         const from = positionNow.current;
         const { startAt, clicks } = clicksFor({
-          bpm: s.bpm,
-          beatsPerBar: s.beatsPerBar,
-          groups: groupsOf(s),
+          grid: clickGridOf(s),
           from,
           // Clicks for up to ten minutes past the end; a take longer than that goes on without them.
           until: Math.max(songLength(s), from) + 600,
@@ -935,10 +933,10 @@ export function useTransport(args: {
         const sound = soundOf(s);
         await load(schedule, sound.mix, sound.songReverb, sound.wholeMix);
         if (gone()) return;
-        const from = prerollStart(range, s.bpm, s.beatsPerBar);
-        // The run-up before the stretch stands in for a count-in.
-        const { startAt, clicks } = clicksFor({ bpm: s.bpm, beatsPerBar: s.beatsPerBar, groups: groupsOf(s), from, until: range.end + PUNCH_TAIL + 1, countInBars: 0, metronome: set.metronome });
-        target.current = { kind: 'punch', trackId, range };
+        // The run-up before the stretch is the count-in's bars, at least one; it plays on a bar past the end.
+        const stopAt = range.end + punchTail(s);
+        const { startAt, clicks } = punchRun(range, clickGridOf(s), countInBarsOf(s, set), set.metronome, stopAt + 1);
+        target.current = { kind: 'punch', trackId, range, stopAt };
         playing.current = { kind: 'song', loop: null };
         pendingMarks.current = [];
         await engine.setClickVolume(set.clickVolume);
@@ -997,7 +995,7 @@ export function useTransport(args: {
       // follow it); the stop puts the song's playhead back where it was.
       if (mode === 'recording' || what?.kind === 'song') setPosition(mode === 'recording' ? p : heardNow(p));
       const t = target.current;
-      if (mode === 'recording' && t?.kind === 'punch' && p > t.range.end + PUNCH_TAIL) void halt();
+      if (mode === 'recording' && t?.kind === 'punch' && p > t.stopAt) void halt();
       if (what?.kind === 'take') setTakePosition(heardNow(p));
       const { song: s } = latest.current;
       if (mode === 'playing' && what && (what.kind !== 'song' || s) && playbackOver(what, p, s ? songLength(s) : 0)) {

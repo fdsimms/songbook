@@ -1,6 +1,6 @@
 import { newId } from './id';
-import { clickFor } from './timeSignature';
-import { countIn, MIN_CLIP, setFade, snapBy, songLength, type Click, type ScheduledClip } from './timeline';
+import { snapGridOf, snapPoint, type ClickGrid, type SnapGrid } from './grid';
+import { clicksFor, countIn, MIN_CLIP, setFade, snapBy, songLength, type Click, type ScheduledClip } from './timeline';
 import type { Clip, Section, Song, Take } from './types';
 
 /**
@@ -24,10 +24,9 @@ export function sectionStep(bpm: number | null): number {
   return bpm && bpm > 0 ? 60 / bpm : 0.5;
 }
 
-/** `t` moved to the nearest beat (to the nearest half second without a tempo), never below 0. */
-export function snapToBeat(t: number, bpm: number | null): number {
-  const step = sectionStep(bpm);
-  return Math.max(0, Math.round(t / step) * step);
+/** `t` moved to the nearest beat of the song's grid, lined up with bar 1 (to the nearest half second without a tempo), never below 0. */
+export function snapToBeat(t: number, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne'>): number {
+  return snapPoint(t, snapGridOf(song, 'beat') ?? { step: sectionStep(song.bpm), origin: 0 });
 }
 
 /** The name a new section gets: Verse, then Chorus, then Bridge, then "Section 4" and so on. */
@@ -41,7 +40,7 @@ export function nextSectionName(song: Song): string {
 
 /** A section starting at `at` (on the beat): four bars long with a tempo, eight seconds without. */
 export function newSection(song: Song, at: number, now: Date): Section {
-  const start = snapToBeat(at, song.bpm);
+  const start = snapToBeat(at, song);
   const length = song.bpm && song.bpm > 0 ? (4 * song.beatsPerBar * 60) / song.bpm : 8;
   return { id: newId(now), name: nextSectionName(song), start, end: start + length };
 }
@@ -75,11 +74,11 @@ export function moveSectionEdge(section: Section, edge: 'start' | 'end', by: num
 }
 
 /**
- * One edge of a section dragged by `by` seconds: moved on to the nearest beat when `snapBpm` is given
- * (Snap is on), then kept inside `moveSectionEdge`'s limits. `bpm` is the song's tempo, for the shortest length.
+ * One edge of a section dragged by `by` seconds: moved on to the nearest point of `snap` when there is one
+ * (Snap is on, `snapGridFor`), then kept inside `moveSectionEdge`'s limits. `bpm` is the song's tempo, for the shortest length.
  */
-export function dragSectionEdge(section: Section, edge: 'start' | 'end', by: number, bpm: number | null, snapBpm: number | null): Section {
-  return moveSectionEdge(section, edge, snapBy(edge === 'start' ? section.start : section.end, by, snapBpm), bpm);
+export function dragSectionEdge(section: Section, edge: 'start' | 'end', by: number, bpm: number | null, snap: SnapGrid | null): Section {
+  return moveSectionEdge(section, edge, snapBy(edge === 'start' ? section.start : section.end, by, snap), bpm);
 }
 
 /** Moves the whole section, keeping its length; it can't start before the song does. */
@@ -321,22 +320,18 @@ export function loopSegments(schedule: readonly ScheduledClip[], loop: Loop, pas
  * count-in. No tempo, no clicks.
  */
 export function loopClicks(args: {
-  bpm: number | null;
-  beatsPerBar: number;
-  groups: readonly number[];
+  grid: ClickGrid;
   loop: Loop;
   countInBars: number;
   metronome: boolean;
   passes?: number;
 }): { startAt: number; clicks: Click[] } {
-  const { bpm, beatsPerBar, groups, loop } = args;
-  if (!bpm || bpm <= 0) return { startAt: loop.start, clicks: [] };
-  const beat = 60 / bpm;
+  const { grid, loop } = args;
   // On the song's beat grid, like the clicks inside the loop, even when the section's start isn't.
-  const { startAt, clicks } = countIn(bpm, beatsPerBar, groups, loop.start, args.countInBars);
-  if (!args.metronome) return { startAt, clicks };
-  const inLoop: Click[] = [];
-  for (let n = Math.ceil(loop.start / beat - 1e-6); n * beat < loop.end - 1e-6; n++) inLoop.push({ time: n * beat, ...clickFor(n, beatsPerBar, groups) });
+  const { startAt, clicks } = countIn(grid, loop.start, args.countInBars);
+  if (!grid.bpm || grid.bpm <= 0 || !args.metronome) return { startAt, clicks };
+  // The metronome's clicks inside one pass: the song's own, from the loop's start to just before its end.
+  const inLoop = clicksFor({ grid, from: loop.start, until: loop.end - 1e-6, countInBars: 0, metronome: true }).clicks.filter((c) => c.time < loop.end - 1e-6);
   const length = loopLength(loop);
   const passes = args.passes ?? loopPasses(loop);
   for (let p = 0; p < passes; p++) for (const c of inLoop) clicks.push({ ...c, time: c.time + p * length });

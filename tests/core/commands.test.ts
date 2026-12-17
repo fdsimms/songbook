@@ -4,7 +4,7 @@ import { DEFAULT_EFFECTS, effectsOf } from '../../src/core/effects';
 import { addTrack, editSong, newSong, newTrack } from '../../src/core/song';
 import { TEMPO_RANGE } from '../../src/core/timeline';
 
-const song: OfferSong = { bpm: 84, key: 'G', capo: undefined };
+const song: OfferSong = { bpm: 84, key: 'G', capo: undefined, beatsPerBar: 4 };
 const one = (query: string, s: OfferSong = song) => {
   const offers = songOffers(query, s);
   expect(offers).toHaveLength(1);

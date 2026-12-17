@@ -1,4 +1,4 @@
-import { barSeconds } from './drums';
+import { barOneOf, barSeconds, barStart } from './grid';
 import { newId } from './id';
 import { noteName, presetOf, tuningName, tuningOf as songTuning } from './tuning';
 import type { Song, TabNote, TabTechnique, Track, TrackTab } from './types';
@@ -86,27 +86,27 @@ export function slotSeconds(song: Pick<Song, 'bpm' | 'beatsPerBar'>): number {
   return barSeconds(song) / slotsPerBar(song);
 }
 
-/** Seconds from the song's start to a slot of a bar (both from 0). */
-export function startAt(song: Pick<Song, 'bpm' | 'beatsPerBar'>, bar: number, slot: number): number {
-  return bar * barSeconds(song) + slot * slotSeconds(song);
+/** Seconds from the song's start to a slot of a bar (both from 0, bar 0 being bar 1, src/core/grid.ts). */
+export function startAt(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, bar: number, slot: number): number {
+  return barStart(song, bar) + slot * slotSeconds(song);
 }
 
-/** The bar and slot nearest `t`. */
-export function cellOf(song: Pick<Song, 'bpm' | 'beatsPerBar'>, t: number): { bar: number; slot: number } {
+/** The bar and slot nearest `t`, counting from bar 1; anything before bar 1 is its first slot. */
+export function cellOf(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, t: number): { bar: number; slot: number } {
   const slot = slotSeconds(song);
   if (slot === 0) return { bar: 0, slot: 0 };
-  const total = Math.max(0, Math.round(t / slot));
+  const total = Math.max(0, Math.round((t - barOneOf(song)) / slot));
   const per = slotsPerBar(song);
   return { bar: Math.floor(total / per), slot: total % per };
 }
 
 /** The notes written in `bar`, in time order. */
-export function notesInBar(tab: TrackTab | undefined, song: Pick<Song, 'bpm' | 'beatsPerBar'>, bar: number): TabNote[] {
+export function notesInBar(tab: TrackTab | undefined, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, bar: number): TabNote[] {
   return (tab?.notes ?? []).filter((n) => cellOf(song, n.start).bar === bar);
 }
 
 /** The note on `string` in a cell, if one is written there. */
-export function noteIn(tab: TrackTab | undefined, song: Pick<Song, 'bpm' | 'beatsPerBar'>, bar: number, slot: number, string: number): TabNote | undefined {
+export function noteIn(tab: TrackTab | undefined, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, bar: number, slot: number, string: number): TabNote | undefined {
   return (tab?.notes ?? []).find((n) => {
     const at = cellOf(song, n.start);
     return n.string === string && at.bar === bar && at.slot === slot;
@@ -114,12 +114,12 @@ export function noteIn(tab: TrackTab | undefined, song: Pick<Song, 'bpm' | 'beat
 }
 
 /** The bars a tab can be paged through: up to the last note and the end of what the song plays, and at least one. */
-export function barCount(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'tracks'>, tab: TrackTab | undefined): number {
+export function barCount(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'tracks'>, tab: TrackTab | undefined): number {
   const bar = barSeconds(song);
   if (bar === 0) return 1;
   const ends = song.tracks.flatMap((t) => t.clips.map((c) => c.start + c.length));
   const lastNote = Math.max(0, ...(tab?.notes ?? []).map((n) => cellOf(song, n.start).bar + 1));
-  return Math.max(1, lastNote, Math.ceil(Math.max(0, ...ends) / bar - 1e-6));
+  return Math.max(1, lastNote, Math.ceil((Math.max(0, ...ends) - barOneOf(song)) / bar - 1e-6));
 }
 
 // ==== Editing ====
@@ -141,7 +141,7 @@ export const emptyTab = (): TrackTab => ({ on: false, notes: [] });
  * Writes `fret` on a string in a cell, in place of what was there (its technique stays). `deadened` writes an x.
  * A song with no tempo has no grid to write on, so the tab comes back as it was.
  */
-export function writeFret(tab: TrackTab, song: Pick<Song, 'bpm' | 'beatsPerBar'>, bar: number, slot: number, string: number, fret: number | 'x', now: Date): TrackTab {
+export function writeFret(tab: TrackTab, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, bar: number, slot: number, string: number, fret: number | 'x', now: Date): TrackTab {
   if (slotSeconds(song) === 0 || string < 0 || string >= STRINGS) return tab;
   const there = noteIn(tab, song, bar, slot, string);
   const muted = fret === 'x';
@@ -151,7 +151,7 @@ export function writeFret(tab: TrackTab, song: Pick<Song, 'bpm' | 'beatsPerBar'>
 }
 
 /** Adds notes, each in place of what's in its cell on its string; the tab as it was when none are given. */
-export function withNotes(tab: TrackTab, song: Pick<Song, 'bpm' | 'beatsPerBar'>, notes: readonly TabNote[]): TrackTab {
+export function withNotes(tab: TrackTab, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, notes: readonly TabNote[]): TrackTab {
   if (notes.length === 0) return tab;
   const key = (n: TabNote) => {
     const at = cellOf(song, n.start);
@@ -162,13 +162,13 @@ export function withNotes(tab: TrackTab, song: Pick<Song, 'bpm' | 'beatsPerBar'>
 }
 
 /** Takes the note in a cell off; the tab as it was when there's none. */
-export function eraseNote(tab: TrackTab, song: Pick<Song, 'bpm' | 'beatsPerBar'>, bar: number, slot: number, string: number): TrackTab {
+export function eraseNote(tab: TrackTab, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, bar: number, slot: number, string: number): TrackTab {
   const there = noteIn(tab, song, bar, slot, string);
   return there ? { ...tab, notes: tab.notes.filter((n) => n.id !== there.id) } : tab;
 }
 
 /** Marks the note in a cell with a technique, or takes it off when it already has it; the tab as it was with no note there. */
-export function toggleTechnique(tab: TrackTab, song: Pick<Song, 'bpm' | 'beatsPerBar'>, bar: number, slot: number, string: number, technique: TabTechnique): TrackTab {
+export function toggleTechnique(tab: TrackTab, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, bar: number, slot: number, string: number, technique: TabTechnique): TrackTab {
   const there = noteIn(tab, song, bar, slot, string);
   if (!there) return tab;
   const { technique: _was, ...rest } = there;

@@ -1,13 +1,15 @@
 import { type Segment } from './loop';
-import { MIN_CLIP, setFade, type ScheduledClip } from './timeline';
+import { barSeconds, type ClickGrid } from './grid';
+import { clicksFor, countIn, MIN_CLIP, setFade, type Click, type ScheduledClip } from './timeline';
 import { takeDbOf } from './boost';
 import type { Clip, Song } from './types';
 
 /**
  * Punching in: recording over one stretch of a track (a section) to replace just that part, the bad
- * line in an otherwise good vocal. The transport starts a little before the stretch (`prerollStart`)
- * so the singer hears the run-up, plays the track being replaced up to the stretch and silences it
- * inside (`punchSegments`), and stops a moment after it ends. The whole recording is kept as a take;
+ * line in an otherwise good vocal. The stretch is a section or the loop range. The transport starts the
+ * count-in's bars before the stretch (`punchRun`) so the singer hears the run-up, plays the track being
+ * replaced up to the stretch and silences it inside (`punchSegments`), and plays on a bar after it ends
+ * (`punchTail`) so the singer can finish the phrase. The whole recording is kept as a take;
  * only the stretch goes on the track (`punchedClip`), into a hole cut for it (`cutHole`). Where the
  * track plays on across a join, the two sides crossfade over `PUNCH_FADE` centered on it (`fitInto`), each
  * running on into the other by half of it from audio its recording has there, so the join neither clicks
@@ -25,13 +27,31 @@ export const PUNCH_FADE = 0.02;
 /** How far each side of a join runs on past it: half the crossfade. */
 const HALF = PUNCH_FADE / 2;
 
-/** How long recording goes on past the end of the stretch before it stops by itself. */
-export const PUNCH_TAIL = 0.5;
+/** No-tempo run-up and run-on, in seconds: there are no bars to count. */
+const UNTIMED_RUN = 3;
 
-/** Where a punch starts playing: two bars before the stretch at the song's tempo, 3 seconds without. */
-export function prerollStart(range: PunchRange, bpm: number | null, beatsPerBar: number): number {
-  const lead = bpm && bpm > 0 ? (2 * beatsPerBar * 60) / bpm : 3;
-  return Math.max(0, range.start - lead);
+/**
+ * How long a punch plays on past the end of the stretch before it stops by itself: a bar at the song's
+ * tempo, so a phrase can finish, or `UNTIMED_RUN` seconds without one. Only the stretch goes on the track.
+ */
+export function punchTail(song: Parameters<typeof barSeconds>[0]): number {
+  return barSeconds(song) || UNTIMED_RUN;
+}
+
+/**
+ * Where a punch starts playing and the clicks it plays, the run-up standing in for the count-in: as many
+ * bars as the count-in (`countInBars`, the song's or Settings'), and at least one, so there's always a run-up
+ * to sing into, counted back from the first beat of the stretch and clicked as a count-in is (even with the
+ * metronome off). With the count-in at none, the run-up is one bar with only the metronome's clicks. The
+ * metronome (when on) clicks on through the stretch and `punchTail`, to `until`. Without a tempo, the run-up
+ * is `UNTIMED_RUN` seconds, never before the song's start, and silent.
+ */
+export function punchRun(range: PunchRange, grid: ClickGrid, countInBars: number, metronome: boolean, until: number): { startAt: number; clicks: Click[] } {
+  if (!grid.bpm || grid.bpm <= 0) return { startAt: Math.max(0, range.start - UNTIMED_RUN), clicks: [] };
+  const bars = Math.max(0, Math.round(countInBars));
+  if (bars > 0) return clicksFor({ grid, from: range.start, until, countInBars: bars, metronome });
+  const { startAt } = countIn(grid, range.start, 1);
+  return { startAt, clicks: clicksFor({ grid, from: startAt, until, countInBars: 0, metronome }).clicks };
 }
 
 /**

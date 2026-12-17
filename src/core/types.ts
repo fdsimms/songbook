@@ -18,6 +18,7 @@ import type { RecentControl } from './effectSearch';
 
 import type { ChordView } from './chords';
 import type { TrackHeight } from './trackHeight';
+import type { SnapValue } from './grid';
 import type { MixFormat, MixLoudness, StemSound } from './mixdown';
 import type { AlbumMastering } from './albumMaster';
 import type { SynthVoice } from './synth';
@@ -618,10 +619,12 @@ export interface Section {
 
 /**
  * The slowest and fastest tempo a song can have, in beats per minute: what the Tempo field, Tap tempo
- * and the MCP all accept, and what the metronome takes.
+ * and the MCP all accept, and what the metronome takes. A 6/8, 9/8 or 12/8 song's tempo is stored counting
+ * its eighths, so it goes up to `FASTEST_COMPOUND_BPM`, 160 dotted quarters a minute (`fastestBpm`, src/core/timeline.ts).
  */
 export const SLOWEST_BPM = 20;
 export const FASTEST_BPM = 300;
+export const FASTEST_COMPOUND_BPM = 480;
 
 /** A song on Apple Music to compare the mix with, and one moment that is the same in both, in seconds into each (src/core/streamReference.ts). */
 export interface StreamReference extends OriginalRecording {
@@ -652,6 +655,13 @@ export interface Song {
   key: string;
   /** Beats per minute for the metronome; null when not set. */
   bpm: number | null;
+  /**
+   * Where bar 1 starts, in seconds from the song's start (src/core/grid.ts), so a take hummed in free time
+   * can have its bars lined up with it and a pickup can come before bar 1. Absent is 0.
+   */
+  barOne?: number;
+  /** In 6/8, 9/8 and 12/8 (src/core/timeSignature.ts `isCompound`), the metronome clicks only the dotted quarter notes, the beat the song is felt in. Absent clicks every eighth. */
+  dottedClick?: true;
   /** Bars of click before Play and Record start, for this song only (`countInBarsOf`, src/core/countIn.ts). Absent follows `Settings.countInBars`; 0 is none. */
   countInBars?: number;
   /** The fret a capo goes on, 1 to 11, for showing chords as played (src/core/chords.ts). Absent is none. */
@@ -827,8 +837,10 @@ export interface Settings {
   /** Bars of clicks before recording starts on a track. */
   countInBars: number;
   metronome: boolean;
-  /** Clips dragged on Layers land on the song's beats (when it has a tempo). */
+  /** Clips dragged on Layers land on the song's grid (when it has a tempo), at `snapValue`. */
   snapToGrid: boolean;
+  /** What Snap puts things on: a bar, a beat or a note value (src/core/grid.ts). */
+  snapValue: SnapValue;
   /** Layers' track controls: narrow (the name, mute and solo) gives the timeline more room. null until chosen, then the window's default applies (`narrowTracks`, src/core/layout.ts). */
   trackWidth: 'narrow' | 'wide' | null;
   /** How tall the rows on Layers are: pinched up and down on the timeline (src/core/trackHeight.ts). */

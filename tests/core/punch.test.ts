@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PUNCH_FADE, cutHole, fitInto, punchDb, prerollStart, punchSegments, punchedClip } from '../../src/core/punch';
+import { PUNCH_FADE, cutHole, fitInto, punchDb, punchRun, punchSegments, punchTail, punchedClip } from '../../src/core/punch';
+import { clickGridOf } from '../../src/core/grid';
 import { fadeGain } from '../../src/core/loop';
 import type { ScheduledClip } from '../../src/core/timeline';
 import type { Clip } from '../../src/core/types';
@@ -10,11 +11,42 @@ function clip(id: string, start: number, length: number, offset = 0): Clip {
   return { id, takeId: 't', start, offset, length };
 }
 
-describe('prerollStart', () => {
-  it('starts two bars early at the tempo, or 3 seconds without one, never before 0', () => {
-    expect(prerollStart(range, 120, 4)).toBe(6);
-    expect(prerollStart(range, null, 4)).toBe(7);
-    expect(prerollStart({ start: 1, end: 3 }, 60, 4)).toBe(0);
+describe('the run-up and run-on', () => {
+  // 120 BPM in 4/4: a beat is half a second and a bar 2 seconds.
+  const grid = clickGridOf({ bpm: 120, beatsPerBar: 4 });
+
+  it('runs up for the count-in bars, clicked as a count-in even with the metronome off', () => {
+    const two = punchRun(range, grid, 2, false, 17);
+    expect(two.startAt).toBe(6);
+    expect(two.clicks.map((c) => c.time)).toEqual([6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5]);
+    expect(punchRun(range, grid, 1, false, 17).startAt).toBe(8);
+  });
+
+  it('runs up one bar with no count-in, clicking only with the metronome', () => {
+    expect(punchRun(range, grid, 0, false, 17)).toEqual({ startAt: 8, clicks: [] });
+    const clicked = punchRun(range, grid, 0, true, 17);
+    expect(clicked.clicks[0]).toEqual({ time: 8, accent: true });
+    expect(clicked.clicks[clicked.clicks.length - 1].time).toBe(17);
+  });
+
+  it('counts back from the first beat of the stretch, on the bars from bar 1', () => {
+    const late = clickGridOf({ bpm: 120, beatsPerBar: 4, barOne: 0.25 });
+    // A stretch from 10.1: the next beat is 10.25, the start of a bar.
+    const run = punchRun({ start: 10.1, end: 14 }, late, 1, false, 17);
+    expect(run.startAt).toBe(8.25);
+    expect(run.clicks[0]).toEqual({ time: 8.25, accent: true });
+  });
+
+  it('runs up 3 seconds without a tempo, never before the start', () => {
+    const none = clickGridOf({ bpm: null, beatsPerBar: 4 });
+    expect(punchRun(range, none, 2, true, 17)).toEqual({ startAt: 7, clicks: [] });
+    expect(punchRun({ start: 1, end: 3 }, none, 2, true, 5).startAt).toBe(0);
+  });
+
+  it('plays on a bar after the stretch, or 3 seconds without a tempo', () => {
+    expect(punchTail({ bpm: 120, beatsPerBar: 4 })).toBe(2);
+    expect(punchTail({ bpm: 90, beatsPerBar: 3 })).toBe(2);
+    expect(punchTail({ bpm: null, beatsPerBar: 4 })).toBe(3);
   });
 });
 

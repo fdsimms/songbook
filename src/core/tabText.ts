@@ -21,7 +21,7 @@ export interface AsciiBar {
 }
 
 /** The tab as bars of text, from bar 1 to the last bar with a note; none for a track with no notes. */
-export function asciiBars(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'tracks' | 'tuning'>, track: Pick<Track, 'tab'>): AsciiBar[] {
+export function asciiBars(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'tracks' | 'tuning'>, track: Pick<Track, 'tab'>): AsciiBar[] {
   const tab = track.tab;
   if (!tab || tab.notes.length === 0 || slotSeconds(song) === 0) return [];
   const per = slotsPerBar(song);
@@ -98,7 +98,7 @@ const bodyOf = (line: string): { body: string; offset: number } => {
  * the song's slots, so spacing in the text becomes timing. Without bar lines a system is read as one run, a
  * note to a slot. h, p, b and slides become techniques and x a deadened note.
  */
-export function parseAsciiTab(text: string, song: Pick<Song, 'bpm' | 'beatsPerBar'>, startBar: number, now: Date): ParsedTab {
+export function parseAsciiTab(text: string, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, startBar: number, now: Date): ParsedTab {
   const result: ParsedTab = { notes: [], skippedSystems: 0, crowded: 0, bars: 0 };
   if (slotSeconds(song) === 0) return result;
   const per = slotsPerBar(song);

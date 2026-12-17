@@ -1,4 +1,4 @@
-import { writeMidiFile } from './midiFile';
+import { pickupOf, writeMidiFile } from './midiFile';
 import { sectionLabels } from './sectionClip';
 import { addTake, exportFileName, sideBySideTitle, takeToNewTrack } from './song';
 import { signatureLabel } from './timeSignature';
@@ -32,7 +32,7 @@ export interface TempoFile {
  * What the MIDI file sent with the stems holds, for the row that offers it. Null when the song has neither
  * a tempo nor a section, which leaves nothing worth a file.
  */
-export function tempoFile(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'sections'>): TempoFile | null {
+export function tempoFile(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'sections'>): TempoFile | null {
   const sections = song.sections.length > 0;
   if (!song.bpm && !sections) return null;
   if (!song.bpm) {
@@ -41,7 +41,10 @@ export function tempoFile(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 
   const tempo = `the tempo (${bpmLabel(song.bpm)})`;
   const signature = `time signature (${signatureLabel(song)})`;
   const holds = sections ? `${tempo}, ${signature}, and each section as a marker` : `${tempo} and ${signature}`;
-  return { label: sections ? 'Tempo and sections' : 'Tempo', note: `A MIDI file with ${holds}. In Logic, import it first and choose to import its tempo.` };
+  const pickup = pickupOf(song);
+  // Logic lines the stems up at its own bar 1, so the time before the song's bar 1 is a bar of its own there.
+  const bars = pickup ? ` It starts with a short bar for the time before bar 1, so the song's bar 1 is bar ${pickup.firstBar} in Logic.` : '';
+  return { label: sections ? 'Tempo and sections' : 'Tempo', note: `A MIDI file with ${holds}. In Logic, import it first and choose to import its tempo.${bars}` };
 }
 
 /** The MIDI file's name, without its extension: beside the stems ("Porch Light - 01 Guitar"), before them. */
@@ -50,7 +53,7 @@ export function tempoFileName(title: string): string {
 }
 
 /** The MIDI file: no notes, the song's tempo and time signature, and a marker where each section starts. */
-export function tempoMidi(song: Pick<Song, 'title' | 'bpm' | 'beatsPerBar' | 'beatUnit' | 'sections'>): Uint8Array {
+export function tempoMidi(song: Pick<Song, 'title' | 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'sections'>): Uint8Array {
   const labels = sectionLabels(song.sections);
   const markers = song.sections.map((s, i) => ({ name: labels[i], at: s.start }));
   return writeMidiFile([], song, song.title, markers);

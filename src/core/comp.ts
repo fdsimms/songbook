@@ -8,6 +8,7 @@
  * sides of it. The takes themselves are never cut, so a stretch can go back to any lane at any time.
  */
 
+import { barIndexAt, barSeconds, barStart, beatSeconds, snapPoint, type SnapGrid } from './grid';
 import { fitInto, PUNCH_FADE } from './punch';
 import { MIN_CLIP, setFade } from './timeline';
 import type { Clip, Song, Take, Track } from './types';
@@ -157,25 +158,23 @@ export function recordOver(song: Pick<Song, 'takes'>, track: Track, playing: Cli
 }
 
 /**
- * Where a stretch picked by dragging from `a` to `b` begins and ends: snapped to beats with a tempo while
- * `snap` is on (Settings' Snap to grid), just what the drag covered while it's off. A tap (no drag) is the bar it's in.
+ * Where a stretch picked by dragging from `a` to `b` begins and ends: on Snap's grid (`snap`, `snapGridFor`)
+ * while Snap is on, just what the drag covered while it's off. A tap (no drag) is the bar it's in, on the
+ * song's bars lined up with bar 1 (the second it's in without a tempo).
  */
-export function pickedStretch(a: number, b: number, bpm: number | null, beatsPerBar: number, snap: boolean): { start: number; end: number } {
+export function pickedStretch(a: number, b: number, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>, snap: SnapGrid | null): { start: number; end: number } {
   const lo = Math.min(a, b);
   const hi = Math.max(a, b);
-  if (!snap && hi - lo >= 0.05) return { start: lo, end: hi };
-  if (!bpm || bpm <= 0) {
-    // No tempo: a tap takes the second it's in, a drag what it covered.
-    return hi - lo < 0.05 ? { start: Math.floor(lo), end: Math.floor(lo) + 1 } : { start: lo, end: hi };
+  const beat = beatSeconds(song);
+  const tapped = hi - lo < (snap && beat > 0 ? beat / 4 : 0.05);
+  if (tapped) {
+    if (beat <= 0) return { start: Math.floor(lo), end: Math.floor(lo) + 1 };
+    const start = barStart(song, barIndexAt(song, lo));
+    return { start, end: start + barSeconds(song) };
   }
-  const beat = 60 / bpm;
-  if (hi - lo < beat / 4) {
-    const bar = beat * beatsPerBar;
-    const start = Math.floor(lo / bar) * bar;
-    return { start, end: start + bar };
-  }
-  const start = Math.round(lo / beat) * beat;
-  return { start, end: Math.max(start + beat, Math.round(hi / beat) * beat) };
+  if (!snap) return { start: lo, end: hi };
+  const start = snapPoint(lo, snap);
+  return { start, end: Math.max(start + snap.step, snapPoint(hi, snap)) };
 }
 
 /** The song with a new recording landed on one of its tracks (`recordOver`). */

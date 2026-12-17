@@ -107,3 +107,25 @@ export function clickFor(n: number, beatsPerBar: number, groups: readonly number
   }
   return { accent: false };
 }
+
+// ==== Compound meters ====
+
+/**
+ * Whether the song is in a compound meter (6/8, 9/8, 12/8, and the same over 16): beats of an eighth or
+ * shorter in threes, felt as dotted quarters. Its tempo is still stored counting the beat note (`Song.bpm`),
+ * but it's typed and tapped in the felt beat (`feltTempo`).
+ */
+export function isCompound(song: Pick<Song, 'beatsPerBar' | 'beatUnit'>): boolean {
+  return beatUnitOf(song) >= 8 && song.beatsPerBar >= 6 && song.beatsPerBar % 3 === 0;
+}
+
+/** How many stored beats one felt beat is: 3 in a compound meter (an eighth note's three in a dotted quarter), else 1. */
+export function feltBeats(song: Pick<Song, 'beatsPerBar' | 'beatUnit'>): number {
+  return isCompound(song) ? 3 : 1;
+}
+
+/** The felt beat's name in a compound meter, "dotted quarter" (or "dotted eighth" over 16); null in any other. */
+export function feltName(song: Pick<Song, 'beatsPerBar' | 'beatUnit'>): string | null {
+  if (!isCompound(song)) return null;
+  return beatUnitOf(song) === 16 ? 'dotted eighth' : 'dotted quarter';
+}

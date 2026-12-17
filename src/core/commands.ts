@@ -5,7 +5,7 @@ import { EFFECT_WORDS } from './effectSearch';
 import { EFFECT_LINE_KINDS, lineIsOn, panLabel } from './lines';
 import { fromDb, toDb } from './loudness';
 import { editSong, editTrack } from './song';
-import { TEMPO_RANGE, typedBpm } from './timeline';
+import { tempoLabel, tempoRangeText, typedTempo } from './timeline';
 import type { EffectLineKind, Song, Track, TrackEffects } from './types';
 import { dbChangeLabel, LEAST_VOLUME_DB, MOST_VOLUME_DB, volumeLabel } from './volume';
 
@@ -65,7 +65,7 @@ export interface TrackChanges {
 export type OfferChanges = SongChanges | TrackChanges;
 
 /** What an offer reads of the song. */
-export type OfferSong = Pick<Song, 'bpm' | 'key' | 'capo'>;
+export type OfferSong = Pick<Song, 'bpm' | 'key' | 'capo' | 'beatsPerBar' | 'beatUnit'>;
 
 /** The song with an offer's change (or its undo) made. */
 export function applyOffer(song: Song, changes: OfferChanges, now: Date): Song {
@@ -100,15 +100,18 @@ function tempoOffer(arg: string | null, song: OfferSong): CommandOffer | null {
   if (arg === null) return { id: 'tempo', title: 'Set the tempo', subtitle: 'Type the BPM after it, e.g. tempo 92', changes: null };
   // Only a number is a tempo typed; "tempo detection" is a search.
   if (!/^\d/.test(arg)) return null;
-  const bpm = typedBpm(arg);
-  if (bpm === null) return { id: 'tempo', title: 'Set the tempo', subtitle: TEMPO_RANGE, changes: null };
-  if (bpm === song.bpm) return { id: 'tempo', title: `The tempo is already ${bpm} BPM`, subtitle: 'Type another tempo to change it', changes: null };
+  // Counted as the tempo field counts it: dotted quarters in 6/8.
+  const bpm = typedTempo(arg, song);
+  if (bpm === null) return { id: 'tempo', title: 'Set the tempo', subtitle: tempoRangeText(song), changes: null };
+  const label = tempoLabel(song, bpm);
+  const now = song.bpm ? tempoLabel(song) : null;
+  if (bpm === song.bpm) return { id: 'tempo', title: `The tempo is already ${label}`, subtitle: 'Type another tempo to change it', changes: null };
   return {
     id: 'tempo',
-    title: `Set the tempo to ${bpm} BPM`,
-    subtitle: song.bpm ? `Now ${song.bpm} BPM` : 'No tempo set yet',
+    title: `Set the tempo to ${label}`,
+    subtitle: now ? `Now ${now}` : 'No tempo set yet',
     changes: { bpm },
-    done: { title: `Tempo set to ${bpm} BPM`, subtitle: song.bpm ? `Was ${song.bpm} BPM` : 'There was no tempo before' },
+    done: { title: `Tempo set to ${label}`, subtitle: now ? `Was ${now}` : 'There was no tempo before' },
     undo: { bpm: song.bpm },
   };
 }

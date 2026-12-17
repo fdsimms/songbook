@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, ScrollView, Text, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import { barSeconds } from '../../core/drums';
+import { barOneOf } from '../../core/grid';
+import { gridLines } from '../../core/timeline';
 import { applyDrag, draggedNote, DRAG_SLOP, hitTest, isBlackKey, noteRect, pitchToY, rollGeometry, rollLow, rollPps, type Drag, type RollGeometry } from '../../core/noteEntry';
 import type { Note, Song } from '../../core/types';
 import { pressPosition, tap } from '../kit';
@@ -68,7 +70,7 @@ export function NotePianoRoll({
   const [viewW, setViewW] = useState(Math.max(0, win.width - KEYS_W));
   const g = rollGeometry(bottom, rollPps(song, viewW), rowH);
   const bar = barSeconds(song);
-  const width = Math.max(viewW, bars * bar * g.pps);
+  const width = Math.max(viewW, (barOneOf(song) + bars * bar) * g.pps);
   const height = g.rows * g.rowH;
   const [drag, setDrag] = useState<Drag | null>(null);
   const [locked, setLocked] = useState(false);
@@ -140,8 +142,8 @@ export function NotePianoRoll({
 
   const low = rollLow(g);
   const shown = (n: Note): Note => (drag && drag.id === n.id ? draggedNote(notes, drag, g, song, snap) ?? n : n);
-  const beatSeconds = bar / Math.max(1, song.beatsPerBar);
-  const lines = Math.ceil(bars * Math.max(1, song.beatsPerBar));
+  // Every beat, lined up with bar 1 (src/core/grid.ts), a stronger line on each bar.
+  const lines = gridLines(g.pps, song, width, 0);
 
   return (
     <View style={{ flexDirection: 'row', height, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: c.border, backgroundColor: c.bg }}>
@@ -199,8 +201,8 @@ export function NotePianoRoll({
             {Array.from({ length: g.rows }, (_, i) => g.top - i).map((pitch) => (
               <View key={pitch} pointerEvents="none" style={{ position: 'absolute', left: 0, width, top: pitchToY(g, pitch), height: g.rowH, backgroundColor: isBlackKey(pitch) ? c.surface : c.bg, borderBottomWidth: 1, borderBottomColor: c.border }} />
             ))}
-            {Array.from({ length: lines }, (_, i) => (
-              <View key={i} pointerEvents="none" style={{ position: 'absolute', left: i * beatSeconds * g.pps, top: 0, width: 1, height, backgroundColor: i % Math.max(1, song.beatsPerBar) === 0 ? c.inkFaint : c.border }} />
+            {lines.map((l) => (
+              <View key={l.at} pointerEvents="none" style={{ position: 'absolute', left: l.at * g.pps, top: 0, width: 1, height, backgroundColor: l.bar ? c.inkFaint : c.border }} />
             ))}
             {notes.map((n0) => {
               const n = shown(n0);

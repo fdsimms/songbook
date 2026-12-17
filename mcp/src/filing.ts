@@ -2,6 +2,7 @@ import { masteringOf } from '../../src/core/albumMaster';
 import { change, loadOrThrow, songId, str } from './access';
 import type { Tool } from './tools';
 import { addToAlbum, editAlbum, KIND_LABEL, newAlbum } from '../../src/core/album';
+import { barStart } from '../../src/core/grid';
 import { newId } from '../../src/core/id';
 import type { Library } from '../../src/core/library';
 import { addSection, editSection, removeSection } from '../../src/core/loop';
@@ -31,12 +32,12 @@ function edges(song: Song, args: Record<string, unknown>, was: Section | null): 
   let end = was?.end;
   if (bars) {
     if (!song.bpm) throw new Error('This song has no tempo, so it has no bars yet. Pass start and end in seconds, or set the tempo with update_song_details.');
-    const bar = (song.beatsPerBar * 60) / song.bpm;
     for (const key of ['startBar', 'endBar'] as const) {
       if (args[key] !== undefined && !(Number.isInteger(args[key]) && Number(args[key]) >= 1)) throw new Error(`${key} has to be a whole number, 1 or more.`);
     }
-    if (args.startBar !== undefined) start = (Number(args.startBar) - 1) * bar;
-    if (args.endBar !== undefined) end = Number(args.endBar) * bar;
+    // On the song's bars as the phone counts them, from where bar 1 starts (src/core/grid.ts).
+    if (args.startBar !== undefined) start = barStart(song, Number(args.startBar) - 1);
+    if (args.endBar !== undefined) end = barStart(song, Number(args.endBar));
   } else if (seconds) {
     if (args.start !== undefined) start = Number(args.start);
     if (args.end !== undefined) end = Number(args.end);

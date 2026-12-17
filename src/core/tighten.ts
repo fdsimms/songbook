@@ -1,5 +1,6 @@
 import { clampSwing } from './drums';
 import type { Levels } from './duck';
+import { barOneOf, gridSeconds } from './grid';
 import { replaceClipWith } from './song';
 import { beatUnitOf } from './timeSignature';
 import { MIN_CLIP, fadesOf, playedFile } from './timeline';
@@ -35,15 +36,7 @@ export const TIGHTEN_GRIDS = [
 export type TightenGrid = (typeof TIGHTEN_GRIDS)[number]['grid'];
 export const DEFAULT_GRID: TightenGrid = 0.5;
 
-/**
- * Seconds between two points of `grid` (`TIGHTEN_GRIDS`) at `bpm` beats a minute, a beat being the `unit`
- * note (the bottom of the time signature): a beat is 60 / bpm, and a note value is its length in quarter
- * notes, a quarter note being a beat times `unit` / 4.
- */
-export function gridSeconds(bpm: number, unit: number, grid: number): number {
-  const beat = 60 / bpm;
-  return grid === BEAT_GRID ? beat : beat * (unit / 4) * grid;
-}
+export { gridSeconds };
 
 /** How far of the way to the grid each note moves: from taking the edge off to exactly on it. */
 export const STRENGTH_LEAST = 0.25;
@@ -77,15 +70,16 @@ export function gridName(grid: number, swing: number): string {
 }
 
 /**
- * The grid point nearest `t`, in seconds from the song's start: every `step` seconds, with every
- * second point `swing` of a step late (the same swing a Drums track's beat has, src/core/drums.ts).
+ * The grid point nearest `t`, in seconds from the song's start: every `step` seconds from `origin` (where
+ * bar 1 starts, src/core/grid.ts), with every second point `swing` of a step late (the same swing a Drums
+ * track's beat has, src/core/drums.ts).
  */
-export function nearestOnGrid(t: number, step: number, swing: number): number {
-  const k0 = Math.floor(t / step);
-  let best = 0;
+export function nearestOnGrid(t: number, step: number, swing: number, origin: number): number {
+  const k0 = Math.floor((t - origin) / step);
+  let best = origin;
   let gap = Infinity;
   for (let k = k0 - 1; k <= k0 + 2; k++) {
-    const point = k * step + (Math.abs(k) % 2 === 1 ? swing * step : 0);
+    const point = origin + k * step + (Math.abs(k) % 2 === 1 ? swing * step : 0);
     if (Math.abs(point - t) < gap) {
       gap = Math.abs(point - t);
       best = point;
@@ -212,6 +206,8 @@ export function tightenClip(args: {
   /** Every second grid point this share of a step late; only where the grid can swing (`swingApplies`). */
   swing: number;
   strength: number;
+  /** Where bar 1 starts (src/core/grid.ts `barOneOf`), which the grid is lined up with. */
+  origin: number;
   newId: () => string;
 }): Tightened {
   const { clip, levels, bucket, bpm, unit, grid, newId } = args;
@@ -223,7 +219,7 @@ export function tightenClip(args: {
   const onsets = noteOnsets(levels, bucket, from, to);
   const shiftOf = (note: number) => {
     const t = clip.start + note - clip.offset;
-    return (nearestOnGrid(t, step, swing) - t) * strength;
+    return (nearestOnGrid(t, step, swing, args.origin) - t) * strength;
   };
 
   const pieces: Piece[] = [{ from, to, shift: 0, note: null }];
@@ -389,7 +385,7 @@ export function tightenInSong(args: {
     const take = song.takes.find((t) => t.id === clip.takeId);
     const clipLevels = take ? levels[playedFile(track, take)] : undefined;
     if (!clipLevels) continue;
-    const r = tightenClip({ clip, levels: clipLevels, bucket: ONSET_BUCKET, bpm: args.bpm, unit: beatUnitOf(song), grid: args.grid, swing: args.swing, strength: args.strength, newId: args.newId });
+    const r = tightenClip({ clip, levels: clipLevels, bucket: ONSET_BUCKET, bpm: args.bpm, unit: beatUnitOf(song), grid: args.grid, swing: args.swing, strength: args.strength, origin: barOneOf(song), newId: args.newId });
     result.notes += r.notes;
     if (r.moved === 0) continue;
     result.moved += r.moved;

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { barSeconds } from '../../core/drums';
+import { barIndexAt, barOneOf, barStart } from '../../core/grid';
 import { isRoomy } from '../../core/layout';
 import {
   addAtTap,
@@ -156,7 +156,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
     if (running) return playback.stop();
     // Play from the playhead, to play along from where the song is.
     if (view === 'play') return playback.play();
-    const from = view === 'grid' ? stepTime(gridSong, shownBar, 0) : Math.floor(scrolled.current / Math.max(0.001, barSeconds(gridSong))) * barSeconds(gridSong);
+    const from = view === 'grid' ? stepTime(gridSong, shownBar, 0) : Math.max(0, barStart(gridSong, barIndexAt(gridSong, scrolled.current)));
     playback.play(from);
   };
 
@@ -214,7 +214,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
                   <View style={{ width: 150 }}>
                     <Segmented options={[{ value: 'draw', label: 'Draw' }, { value: 'select', label: 'Select' }]} value={mode} onChange={setMode} />
                   </View>
-                  <Button title="Move notes onto the grid" small disabled={snap === 0 || notes.length === 0} onPress={() => edit((ns) => quantizeNotes(ns, { bpm: gridSong.bpm ?? DEFAULT_ENTRY_BPM, unit: beatUnitOf(gridSong), grid: snap, swing: 0, strength: 1 }))} />
+                  <Button title="Move notes onto the grid" small disabled={snap === 0 || notes.length === 0} onPress={() => edit((ns) => quantizeNotes(ns, { bpm: gridSong.bpm ?? DEFAULT_ENTRY_BPM, unit: beatUnitOf(gridSong), grid: snap, swing: 0, strength: 1, origin: barOneOf(gridSong) }))} />
                 </View>
                 <Chips options={ROLL_SNAPS.map((s) => ({ value: s.grid, title: s.title }))} value={snap} onPick={setSnap} label={(t) => (t === 'Off' ? 'Snap off' : `Snap to ${t}`)} />
                 <NotePianoRoll

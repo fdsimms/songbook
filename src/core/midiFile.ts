@@ -1,3 +1,4 @@
+import { barOneOf } from './grid';
 import { newId } from './id';
 import { editNotes, sortNotes, tidyNote } from './noteTrack';
 import { beatUnitOf } from './timeSignature';
@@ -54,16 +55,43 @@ export interface MidiMarker {
   at: number;
 }
 
+/** The shortest stretch before bar 1 a file gives a pickup bar of its own; less is too little to hear, and is let go. */
+const SHORTEST_PICKUP = 0.01;
+
+/**
+ * The bar a file written for the song (`writeMidiFile`) starts with, before the song's bar 1 (src/core/grid.ts),
+ * which another app lines up at its own start along with the stems: `beats` beats of the song's beat note, played
+ * at whatever tempo makes them last exactly as long as the song has before bar 1, so every bar after is where the
+ * song's is. `firstBar` is the other app's number for the song's bar 1: the pickup's own bar (when it isn't whole
+ * bars) and its whole bars come first. None without a tempo or with bar 1 at the start.
+ */
+export function pickupOf(song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne'>): { beats: number; seconds: number; firstBar: number } | null {
+  const one = barOneOf(song);
+  if (!song.bpm || one < SHORTEST_PICKUP) return null;
+  const per = Math.max(1, song.beatsPerBar);
+  const beats = Math.max(1, Math.round(one / (60 / song.bpm)));
+  return { beats, seconds: one, firstBar: 1 + (beats % per > 0 ? 1 : 0) + Math.floor(beats / per) };
+}
+
 /**
  * A format 0 MIDI file of `notes` on channel 1, named `name`, at the song's tempo and time signature (120
  * quarter notes a minute and 4/4 for a song without a tempo, so each note keeps its time in seconds), with
- * `markers` at their times.
+ * `markers` at their times. When the song's bar 1 starts after its start, the file starts with a pickup bar
+ * that lasts exactly that long (`pickupOf`), so the bars of an app that lines the file up at its start, as Logic
+ * does with the stems, fall where the song's do.
  */
-export function writeMidiFile(notes: readonly Note[], song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, name: string, markers: readonly MidiMarker[] = []): Uint8Array {
+export function writeMidiFile(notes: readonly Note[], song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne'>, name: string, markers: readonly MidiMarker[] = []): Uint8Array {
   const quarter = quarterSeconds(song) ?? DEFAULT_QUARTER_SECONDS;
-  const tickOf = (seconds: number) => Math.round((Math.max(0, seconds) / quarter) * TICKS_PER_QUARTER);
   const unit = song.bpm ? beatUnitOf(song) : 4;
   const beats = song.bpm ? Math.max(1, song.beatsPerBar) : 4;
+  const pickup = pickupOf(song);
+  const beatTicks = (TICKS_PER_QUARTER * 4) / unit;
+  const pickupTicks = pickup ? pickup.beats * beatTicks : 0;
+  const one = pickup ? pickup.seconds : 0;
+  const tickOf = (seconds: number) => {
+    const t = Math.max(0, seconds);
+    return t < one ? Math.round((t / one) * pickupTicks) : pickupTicks + Math.round(((t - one) / quarter) * TICKS_PER_QUARTER);
+  };
 
   const events: { tick: number; order: number; bytes: number[] }[] = [];
   for (const n of notes) {
@@ -76,14 +104,25 @@ export function writeMidiFile(notes: readonly Note[], song: Pick<Song, 'bpm' | '
   }
   // A marker before any note at its tick, so the section it starts holds that note.
   for (const m of markers) events.push({ tick: tickOf(m.at), order: -1, bytes: [0xff, 0x06, ...varLength(text(m.name).length), ...text(m.name)] });
+  const tempo = (secondsAQuarter: number) => {
+    const micros = Math.round(secondsAQuarter * 1e6);
+    return [0xff, 0x51, 3, (micros >> 16) & 0xff, (micros >> 8) & 0xff, micros & 0xff];
+  };
+  const meter = (n: number) => [0xff, 0x58, 4, n & 0xff, Math.round(Math.log2(unit)), 24, 8];
+  // The tempo and time signature, ahead of anything else at their tick.
+  if (pickup) {
+    const part = pickup.beats % beats;
+    events.push({ tick: 0, order: -3, bytes: tempo((one / pickup.beats) * (unit / 4)) });
+    events.push({ tick: 0, order: -2, bytes: meter(part > 0 ? part : beats) });
+    if (part > 0) events.push({ tick: part * beatTicks, order: -2, bytes: meter(beats) });
+    events.push({ tick: pickupTicks, order: -3, bytes: tempo(quarter) });
+  } else {
+    events.push({ tick: 0, order: -3, bytes: tempo(quarter) });
+    events.push({ tick: 0, order: -2, bytes: meter(beats) });
+  }
   events.sort((a, b) => a.tick - b.tick || a.order - b.order);
 
-  const micros = Math.round(quarter * 1e6);
-  const track: number[] = [
-    ...[0, 0xff, 0x03, ...varLength(text(name).length), ...text(name)],
-    ...[0, 0xff, 0x51, 3, (micros >> 16) & 0xff, (micros >> 8) & 0xff, micros & 0xff],
-    ...[0, 0xff, 0x58, 4, beats & 0xff, Math.round(Math.log2(unit)), 24, 8],
-  ];
+  const track: number[] = [0, 0xff, 0x03, ...varLength(text(name).length), ...text(name)];
   let last = 0;
   for (const e of events) {
     track.push(...varLength(e.tick - last), ...e.bytes);
@@ -290,17 +329,19 @@ function secondsOfTicks(tempos: { tick: number; seconds: number }[], ticksPerQua
 }
 
 /**
- * A file's notes as a Keys track's: on the song's beats when it has a tempo, and at the file's own times when
+ * A file's notes as a Keys track's: on the song's beats from its bar 1 when it has a tempo, and at the file's own times when
  * it hasn't. Each gets its own id.
  */
-export function notesFromMidi(read: MidiRead, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit'>, now: Date): Note[] {
+export function notesFromMidi(read: MidiRead, song: Pick<Song, 'bpm' | 'beatsPerBar' | 'beatUnit' | 'barOne'>, now: Date): Note[] {
   const quarter = quarterSeconds(song);
+  // The file's start is its bar 1, which goes on the song's.
+  const one = barOneOf(song);
   return sortNotes(
     read.notes.map((n) =>
       tidyNote({
         id: newId(now),
         pitch: n.pitch,
-        start: quarter === null ? n.start : n.quarter * quarter,
+        start: quarter === null ? n.start : one + n.quarter * quarter,
         length: quarter === null ? n.length : n.quarters * quarter,
         velocity: n.velocity,
       }),

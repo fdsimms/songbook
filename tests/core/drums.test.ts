@@ -153,6 +153,12 @@ describe('drumBars', () => {
     expect(bars.map((b) => b.last)).toEqual([false, true, false, true, false, true]);
   });
 
+  it('starts on bar 1, leaving a pickup before it without drums', () => {
+    // Bar 1 a beat after the start: four bars of 2 s from there cover a recording to 7.5 s.
+    const s = withRecording(editSong(song(), { barOne: BAR / 4 }, NOW), 7.5);
+    expect(drumBars(s).map((b) => b.start)).toEqual([0.5, 2.5, 4.5, 6.5]);
+  });
+
   it('is nothing without a tempo', () => {
     expect(drumBars(editSong(song(), { bpm: null }, NOW))).toEqual([]);
   });

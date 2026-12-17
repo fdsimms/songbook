@@ -4,6 +4,7 @@ import { SAVED_LYRICS_FOLDER, newestSavedFirst, parseSaved, savedLyricsFile, ser
 import { LYRICS_FOLDER, dueVersion, keepBeforeRestore, lyricsVersionFile, parseVersion, serializeVersion, thinVersions, type LyricsVersion } from './lyricsHistory';
 import { DEFAULT_MARK_BACK, MARK_BACK_CHOICES } from './marks';
 import { isTrackHeight } from './trackHeight';
+import { DEFAULT_SNAP, isSnapValue } from './grid';
 import { mergeConflict, mergeSong } from './merge';
 import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
@@ -116,6 +117,7 @@ export const DEFAULT_SETTINGS: Settings = {
   countInBars: 1,
   metronome: true,
   snapToGrid: true,
+  snapValue: DEFAULT_SNAP,
   trackWidth: null,
   trackHeight: 'normal',
   deskLyrics: true,
@@ -181,6 +183,7 @@ export function parseSettings(text: string | null): Settings {
       countInBars: typeof raw.countInBars === 'number' ? Math.max(0, Math.min(4, Math.round(raw.countInBars))) : DEFAULT_SETTINGS.countInBars,
       metronome: typeof raw.metronome === 'boolean' ? raw.metronome : DEFAULT_SETTINGS.metronome,
       snapToGrid: typeof raw.snapToGrid === 'boolean' ? raw.snapToGrid : DEFAULT_SETTINGS.snapToGrid,
+      snapValue: isSnapValue(raw.snapValue) ? raw.snapValue : DEFAULT_SETTINGS.snapValue,
       // The old `narrowTracks` boolean is not read: it was written as false by every save, so a stored false never meant a choice.
       trackHeight: isTrackHeight(raw.trackHeight) ? raw.trackHeight : DEFAULT_SETTINGS.trackHeight,
       trackWidth: raw.trackWidth === 'narrow' || raw.trackWidth === 'wide' ? raw.trackWidth : DEFAULT_SETTINGS.trackWidth,

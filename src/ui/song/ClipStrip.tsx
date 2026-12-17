@@ -1,6 +1,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import { newId } from '../../core/id';
+import { laidOver } from '../../core/overlap';
 import { removeClip, replaceClipWith } from '../../core/song';
 import { duplicateClip, splitClip } from '../../core/timeline';
 import type { Clip } from '../../core/types';
@@ -14,10 +15,10 @@ export function splitClipAt(change: Change, clip: Clip, at: number) {
   if (parts) change((s) => replaceClipWith(s, clip.id, parts, new Date()), { now: true });
 }
 
-/** A copy of the clip right after it, in the same track. Returns the copy's id so it can be opened. */
+/** A copy of the clip right after it, in the same track, laid over whatever is there (`laidOver`). Returns the copy's id so it can be opened. */
 export function duplicateOpenClip(change: Change, clip: Clip): string {
   const copy = duplicateClip(clip, newId());
-  change((s) => replaceClipWith(s, clip.id, [clip, copy], new Date()), { now: true });
+  change((s) => laidOver(replaceClipWith(s, clip.id, [clip, copy], new Date()), [copy.id], newId), { now: true });
   return copy.id;
 }
 

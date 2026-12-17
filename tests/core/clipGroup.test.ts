@@ -66,6 +66,17 @@ describe('copyClips', () => {
     expect(out.song.tracks[0].clips[1]).toMatchObject({ start: 4, fadeIn: 0.5, db: -3, takeId: 'a' });
   });
 
+  it('lays the copies over what is already there', () => {
+    const s = song([track('t', [clip('a', 0, 2), clip('b', 3, 4)])]);
+    const out = copyClips(s, ['a'], newId, LATER);
+    // The copy of a goes at 2 to 4, over the start of b, which now starts under its end.
+    expect(starts(out.song, 0).map(([start, length]) => [+start.toFixed(3), +(start + length).toFixed(3)])).toEqual([
+      [0, 2],
+      [3.98, 7],
+      [2, 4],
+    ]);
+  });
+
   it('changes nothing when none of the picked clips is there', () => {
     const s = song([track('t', [clip('a', 0, 4)])]);
     expect(copyClips(s, ['gone'], newId, LATER)).toEqual({ song: s, ids: [] });
@@ -75,19 +86,29 @@ describe('copyClips', () => {
 describe('moveClips', () => {
   it('moves the picked clips together, across tracks, leaving the rest', () => {
     const s = song([track('t', [clip('a', 2, 1), clip('b', 5, 1)]), track('u', [clip('c', 3, 1)])]);
-    const out = moveClips(s, ['a', 'c'], 1.5, LATER);
+    const out = moveClips(s, ['a', 'c'], 1.5, newId, LATER);
     expect(starts(out, 0)).toEqual([[3.5, 1], [5, 1]]);
     expect(starts(out, 1)).toEqual([[4.5, 1]]);
   });
 
   it('stops at the start of the song so the gaps between them hold', () => {
     const s = song([track('t', [clip('a', 2, 1), clip('b', 5, 1)])]);
-    expect(starts(moveClips(s, ['a', 'b'], -10, LATER), 0)).toEqual([[0, 1], [3, 1]]);
+    expect(starts(moveClips(s, ['a', 'b'], -10, newId, LATER), 0)).toEqual([[0, 1], [3, 1]]);
+  });
+
+  it('lays the moved clips over what they land on, as one change', () => {
+    const s = song([track('t', [clip('a', 0, 4), clip('b', 6, 2)])]);
+    const out = moveClips(s, ['b'], -4, newId, LATER);
+    // b now starts at 2, so a plays up to it and crossfades into it.
+    expect(out.tracks[0].clips.map((c) => [c.id, +c.start.toFixed(3), +(c.start + c.length).toFixed(3)])).toEqual([
+      ['a', 0, 2.02],
+      ['b', 2, 4],
+    ]);
   });
 
   it('returns the song as it was when nothing moves', () => {
     const s = song([track('t', [clip('a', 0, 1)])]);
-    expect(moveClips(s, ['a'], -2, LATER)).toBe(s);
+    expect(moveClips(s, ['a'], -2, newId, LATER)).toBe(s);
   });
 });
 

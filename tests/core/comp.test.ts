@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compStretch, hasLanes, laneOf, lanesOf, pickedStretch, playingStretches, recordOver, takeFromLane } from '../../src/core/comp';
 import { PUNCH_FADE } from '../../src/core/punch';
+import { snapGridOf } from '../../src/core/grid';
 
 /** How far each side of a join runs into the other: half the crossfade. */
 const h = PUNCH_FADE / 2;
@@ -169,21 +170,35 @@ describe('recordOver', () => {
 });
 
 describe('pickedStretch', () => {
+  // 120 BPM: a beat is 0.5 s, a bar of 4 is 2 s.
+  const song = { bpm: 120, beatsPerBar: 4 };
+  const beats = snapGridOf(song, 'beat');
+
   it('is the bar for a tap and snaps a drag to beats', () => {
-    // 120 BPM: a beat is 0.5 s, a bar of 4 is 2 s.
-    expect(pickedStretch(5.1, 5.1, 120, 4, true)).toEqual({ start: 4, end: 6 });
-    expect(pickedStretch(7.2, 5.1, 120, 4, true)).toEqual({ start: 5, end: 7 });
-    expect(pickedStretch(5.1, 5.3, 120, 4, true)).toEqual({ start: 5, end: 5.5 });
+    expect(pickedStretch(5.1, 5.1, song, beats)).toEqual({ start: 4, end: 6 });
+    expect(pickedStretch(7.2, 5.1, song, beats)).toEqual({ start: 5, end: 7 });
+    expect(pickedStretch(5.1, 5.3, song, beats)).toEqual({ start: 5, end: 5.5 });
   });
 
   it("takes just what a drag covered with Snap to grid off, and still the bar for a tap", () => {
-    expect(pickedStretch(7.2, 5.1, 120, 4, false)).toEqual({ start: 5.1, end: 7.2 });
-    expect(pickedStretch(5.1, 5.1, 120, 4, false)).toEqual({ start: 4, end: 6 });
+    expect(pickedStretch(7.2, 5.1, song, null)).toEqual({ start: 5.1, end: 7.2 });
+    expect(pickedStretch(5.1, 5.1, song, null)).toEqual({ start: 4, end: 6 });
   });
 
   it('is the second for a tap without a tempo, and what a drag covered', () => {
-    expect(pickedStretch(5.4, 5.4, null, 4, true)).toEqual({ start: 5, end: 6 });
-    expect(pickedStretch(5.4, 7.25, null, 4, true)).toEqual({ start: 5.4, end: 7.25 });
+    const none = { bpm: null, beatsPerBar: 4 };
+    expect(pickedStretch(5.4, 5.4, none, snapGridOf(none, 'beat'))).toEqual({ start: 5, end: 6 });
+    expect(pickedStretch(5.4, 7.25, none, snapGridOf(none, 'beat'))).toEqual({ start: 5.4, end: 7.25 });
+  });
+
+  it('counts bars and beats from bar 1, and snaps to the value picked', () => {
+    const late = { ...song, barOne: 0.3 };
+    // Bars start at 0.3, 2.3, 4.3...: a tap at 5.1 is in the bar from 4.3.
+    expect(pickedStretch(5.1, 5.1, late, snapGridOf(late, 'beat'))).toEqual({ start: 4.3, end: 6.3 });
+    expect(pickedStretch(5.1, 7.2, late, snapGridOf(late, 'beat'))).toEqual({ start: 5.3, end: 7.3 });
+    const bars = pickedStretch(3, 7.2, late, snapGridOf(late, 'bar'));
+    expect(bars.start).toBeCloseTo(2.3);
+    expect(bars.end).toBeCloseTo(6.3);
   });
 });
 

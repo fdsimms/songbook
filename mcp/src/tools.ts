@@ -15,7 +15,9 @@ import { mixCheckKey } from '../../src/core/mixCheck';
 import { editScrap } from '../../src/core/scraps';
 import { searchSongs } from '../../src/core/search';
 import { editSong, editTake, newSong } from '../../src/core/song';
-import { FASTEST_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../src/core/types';
+import { barOneOf } from '../../src/core/grid';
+import { fastestBpm } from '../../src/core/timeline';
+import { FASTEST_BPM, FASTEST_COMPOUND_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../src/core/types';
 import { MAX_BEATS, MIN_BEATS, UNITS, groupingLabel, groupingOptions, groupsOf, signatureLabel } from '../../src/core/timeSignature';
 import { isCover } from '../../src/core/cover';
 import { addWorkItem, setWorkItemFixed } from '../../src/core/workOn';
@@ -93,7 +95,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'get_song',
-    description: 'One song in full: details (the tuning\'s strings, the time signature and how an odd meter\'s beats are grouped, a cover\'s original), the lyrics with chords as written (a section heading with no lines under it repeats the section of that name written out above it, or else below it, as the phone shows it), section marks, notes, every take with its note and marked moments, and the to-work-on list. Audio is not included.',
+    description: 'One song in full: details (the tuning\'s strings, the time signature and how an odd meter\'s beats are grouped, where bar 1 starts when it isn\'t the song\'s start, a cover\'s original), the lyrics with chords as written (a section heading with no lines under it repeats the section of that name written out above it, or else below it, as the phone shows it), section marks, notes, every take with its note and marked moments, and the to-work-on list. Audio is not included.',
     write: false,
     input: { id: { kind: 'id', description: 'The song id from list_songs.' } },
     async run({ library }, { id }) {
@@ -107,6 +109,8 @@ export const TOOLS: Tool[] = [
         timeSignature: signatureLabel(s),
         // How the beats of an odd meter are counted ("2+2+3"), only where the app offers a choice.
         ...(groupingOptions(s).length > 0 ? { beatGrouping: groupingLabel(groupsOf(s)) } : {}),
+        // Where bar 1 starts, in seconds, only when it isn't the song's start: bars in section tools count from here.
+        ...(barOneOf(s) > 0 ? { barOne: barOneOf(s) } : {}),
         tuningStrings: tuningNotes(s.tuning),
         // A cover's linked original on Apple Music.
         ...(s.original ? { original: { title: s.original.title, artist: s.original.artist } } : {}),
@@ -238,14 +242,15 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'update_song_details',
-    description: "Changes what Song details shows: the title, status, key, tempo, capo, guitar tuning, time signature and how its beats are grouped, whether it's a cover and, for a cover, its artist and original key, and whether it's instrumental. Only what is passed changes. The lyrics cannot be changed here.",
+    description: "Changes what Song details shows: the title, status, key, tempo, where bar 1 starts, capo, guitar tuning, time signature and how its beats are grouped, whether it's a cover and, for a cover, its artist and original key, and whether it's instrumental. Only what is passed changes. The lyrics cannot be changed here.",
     write: true,
     input: {
       id: { kind: 'id', description: 'The song id from list_songs.' },
       title: { kind: 'text', description: 'The new title.', optional: true },
       status: { kind: 'status', description: `One of ${STATUSES.join(', ')}.`, optional: true },
       key: { kind: 'text', description: 'The key, e.g. "G" or "F#m". Empty clears it.', optional: true },
-      bpm: { kind: 'number', description: `Beats per minute, ${SLOWEST_BPM} to ${FASTEST_BPM}. 0 clears it. Going from one tempo to another moves Keys notes and tab with the beats, as on the phone; recordings stay where they are.`, optional: true },
+      bpm: { kind: 'number', description: `Beats per minute of the note that counts one, ${SLOWEST_BPM} to ${FASTEST_BPM} (to ${FASTEST_COMPOUND_BPM} eighths in 6/8, 9/8 and 12/8, where the phone shows it in dotted quarters, a third of that). 0 clears it. Going from one tempo to another moves Keys notes and tab with the beats, as on the phone; recordings stay where they are.`, optional: true },
+      barOne: { kind: 'number', description: "Where bar 1 starts, in seconds from the song's start (0 is the start), for a song whose first downbeat comes after it or that has a pickup. Only with a tempo. Bars, the click, drums, Keys notes and tab move with it; recordings stay where they are.", optional: true },
       capo: { kind: 'number', description: 'The fret the capo is on, 0 to 11. 0 is no capo.', optional: true },
       tuning: { kind: 'choice', description: `The guitar tuning, one of ${TUNING_PRESETS.map((p) => p.name).join(', ')}. A tuning set by hand is changed on the phone, in Song details.`, optional: true },
       timeSignature: { kind: 'choice', description: `Beats in a bar over the note that counts one, e.g. "4/4", "6/8" or "7/8": ${MIN_BEATS} to ${MAX_BEATS} beats over ${UNITS.join(', ')}. The tempo counts that note, and a Drums track's beat is made again for the new bars.`, optional: true },
@@ -273,8 +278,13 @@ export const TOOLS: Tool[] = [
       }
       if (args.bpm !== undefined) {
         const bpm = Math.round(Number(args.bpm));
-        if (bpm !== 0 && !(bpm >= SLOWEST_BPM && bpm <= FASTEST_BPM)) throw new Error(`The tempo has to be from ${SLOWEST_BPM} to ${FASTEST_BPM} beats per minute, or 0 to clear it.`);
+        if (bpm !== 0 && !(bpm >= SLOWEST_BPM && bpm <= FASTEST_COMPOUND_BPM)) throw new Error(`The tempo has to be from ${SLOWEST_BPM} to ${FASTEST_BPM} beats per minute, or 0 to clear it.`);
         changes.bpm = bpm === 0 ? null : bpm;
+      }
+      if (args.barOne !== undefined) {
+        const barOne = Number(args.barOne);
+        if (!Number.isFinite(barOne) || barOne < 0) throw new Error("Bar 1's start is in seconds from the song's start, 0 or more.");
+        changes.barOne = barOne;
       }
       if (args.capo !== undefined) {
         const capo = Number(args.capo);
@@ -305,6 +315,10 @@ export const TOOLS: Tool[] = [
       if (Object.keys(changes).length === 0 && args.beatGrouping === undefined) throw new Error('Nothing to change. Pass at least one of the details this tool lists.');
       const saved = await change(library, args.id, (s) => {
         const next = { ...s, ...changes };
+        // Above FASTEST_BPM only in a compound meter, where the tempo counts eighths (`fastestBpm`).
+        if (args.bpm !== undefined && next.bpm && next.bpm > fastestBpm(next)) throw new Error(`The tempo has to be from ${SLOWEST_BPM} to ${fastestBpm(next)} beats per minute in ${signatureLabel(next)}, or 0 to clear it.`);
+        // Song details only shows where bar 1 starts for a song with a tempo.
+        if (args.barOne !== undefined && !next.bpm) throw new Error(`"${s.title}" has no tempo, so it has no bars. Pass bpm as well.`);
         // Song details only shows these for a cover, so on any other song they'd be kept where nobody sees them.
         if ((args.artist !== undefined || args.originalKey !== undefined) && !isCover(next)) throw new Error(`"${s.title}" isn't a cover, and Song details only shows an artist and original key for one. Pass cover: true as well if it is.`);
         if (args.beatGrouping !== undefined) {
@@ -317,7 +331,7 @@ export const TOOLS: Tool[] = [
         }
         return editSong(s, changes, now);
       });
-      return { ...SCALAR_SONG(saved), timeSignature: signatureLabel(saved), ...(groupingOptions(saved).length > 0 ? { beatGrouping: groupingLabel(groupsOf(saved)) } : {}), ...(isCover(saved) ? { artist: saved.artist ?? '', originalKey: saved.originalKey ?? '' } : {}), instrumental: !!saved.instrumental };
+      return { ...SCALAR_SONG(saved), ...(barOneOf(saved) > 0 ? { barOne: barOneOf(saved) } : {}), timeSignature: signatureLabel(saved), ...(groupingOptions(saved).length > 0 ? { beatGrouping: groupingLabel(groupsOf(saved)) } : {}), ...(isCover(saved) ? { artist: saved.artist ?? '', originalKey: saved.originalKey ?? '' } : {}), instrumental: !!saved.instrumental };
     },
   },
   {

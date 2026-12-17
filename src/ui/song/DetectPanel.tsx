@@ -1,6 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
-import { detectableTakes, guessed, otherTempos, sureLine } from '../../core/detect';
+import { detectableTakes, guessed, otherTempos, songTimeOfTake, sureLine } from '../../core/detect';
+import { barOneOf } from '../../core/grid';
+import { fastestBpm, formatTenths, storedTempo, tempoLabel } from '../../core/timeline';
 import { editSong } from '../../core/song';
 import { detectUnavailable, listenToTake, type Heard } from '../../state/detect';
 import { useApp } from '../../state/AppState';
@@ -94,25 +96,30 @@ export function DetectKey({ detect }: { detect: Detect }) {
 /** "Work out tempo", and what it heard, to go under the Tempo field. */
 export function DetectTempo({ detect, transport }: { detect: Detect; transport: Pick<Transport, 'clicking' | 'mode' | 'stop' | 'playClick'> }) {
   const { heard, song, use } = detect;
+  // What's heard is the pulse the song is felt in, so in 6/8 it's dotted quarters, stored as eighths (`storedTempo`).
+  const stored = (bpm: number) => storedTempo(song, bpm);
   return (
     <DetectRow detect={detect} what="tempo" title="Work out tempo" label="Work out the tempo from">
       {(h) => (
         <Result
           what="Tempo"
-          guess={guessed(h.tempo) ? { value: `${h.tempo.bpm} BPM`, lines: [sureLine(h.tempo.sure)] } : null}
+          guess={guessed(h.tempo) ? { value: tempoLabel(song, stored(h.tempo.bpm)), lines: [sureLine(h.tempo.sure)] } : null}
           reason={guessed(h.tempo) ? '' : h.tempo.reason}
-          used={guessed(h.tempo) && song.bpm === h.tempo.bpm}
-          onUse={() => heard && heard.ok && guessed(heard.tempo) && use({ bpm: heard.tempo.bpm })}
+          used={guessed(h.tempo) && song.bpm === stored(h.tempo.bpm)}
+          onUse={() => heard && heard.ok && guessed(heard.tempo) && use({ bpm: stored(heard.tempo.bpm) })}
           takeName={h.take.name}
           extra={
             guessed(h.tempo) ? (
               <View style={{ flex: 1, gap: space.sm }}>
                 <View style={{ flexDirection: 'row' }}>
-                  <ClickButton bpm={h.tempo.bpm} transport={transport} />
+                  <ClickButton bpm={stored(h.tempo.bpm)} label={tempoLabel(song, stored(h.tempo.bpm))} transport={transport} />
                 </View>
-                {otherTempos(h.tempo.bpm).map((t) => (
-                  <OtherTempo key={t.label} bpm={t.bpm} label={t.label} used={song.bpm === t.bpm} onUse={() => use({ bpm: t.bpm })} />
-                ))}
+                {otherTempos(h.tempo.bpm)
+                  .filter((t) => stored(t.bpm) <= fastestBpm(song))
+                  .map((t) => (
+                    <OtherTempo key={t.label} label={`${tempoLabel(song, stored(t.bpm))} (${t.label.toLowerCase()})`} used={song.bpm === stored(t.bpm)} onUse={() => use({ bpm: stored(t.bpm) })} />
+                  ))}
+                <FirstBeat song={song} takeId={h.take.id} firstBeat={h.tempo.firstBeat} onUse={(barOne) => use({ barOne })} />
               </View>
             ) : null
           }
@@ -122,25 +129,43 @@ export function DetectTempo({ detect, transport }: { detect: Detect; transport: 
   );
 }
 
+/**
+ * Where the first strong beat it heard is in the song, with a button that starts bar 1 there (src/core/grid.ts),
+ * so the bars, the click and the drums line up with the take. A guess like the tempo, so it's only offered.
+ * Nothing when it couldn't tell where the beats are, or the take isn't on the timeline.
+ */
+function FirstBeat({ song, takeId, firstBeat, onUse }: { song: Parameters<typeof songTimeOfTake>[0] & Parameters<typeof barOneOf>[0]; takeId: string; firstBeat: number | undefined; onUse: (barOne: number) => void }) {
+  const c = useColors();
+  const at = firstBeat === undefined ? null : songTimeOfTake(song, takeId, firstBeat);
+  if (at === null) return null;
+  const used = Math.abs(barOneOf(song) - at) < 0.002;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+      <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>{`The first strong beat is at ${formatTenths(at)}. Start bar 1 there so the bars line up with the take.`}</Text>
+      <Button title={used ? 'In use' : 'Start bar 1 there'} small accessibilityLabel={`Start bar 1 at ${formatTenths(at)}`} disabled={used} onPress={() => onUse(at)} />
+    </View>
+  );
+}
+
 /** Half or double the heard tempo (`otherTempos`), which listening can't tell from it, with its own Use. */
-function OtherTempo({ bpm, label, used, onUse }: { bpm: number; label: string; used: boolean; onUse: () => void }) {
+function OtherTempo({ label, used, onUse }: { label: string; used: boolean; onUse: () => void }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-      <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>{`Could also be ${bpm} BPM (${label.toLowerCase()}).`}</Text>
-      <Button title={used ? 'In use' : 'Use'} small accessibilityLabel={`Use ${bpm} BPM as the tempo`} disabled={used} onPress={onUse} />
+      <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>{`Could also be ${label}.`}</Text>
+      <Button title={used ? 'In use' : 'Use'} small accessibilityLabel={`Use ${label} as the tempo`} disabled={used} onPress={onUse} />
     </View>
   );
 }
 
 /** Plays the heard tempo on the metronome before it's used, so it can be checked by ear. */
-function ClickButton({ bpm, transport }: { bpm: number; transport: Pick<Transport, 'clicking' | 'mode' | 'stop' | 'playClick'> }) {
+function ClickButton({ bpm, label, transport }: { bpm: number; label: string; transport: Pick<Transport, 'clicking' | 'mode' | 'stop' | 'playClick'> }) {
   return (
     <Button
       title={transport.clicking ? 'Stop click' : 'Play click'}
       icon={transport.clicking ? 'stop.fill' : 'metronome'}
       small
-      accessibilityLabel={transport.clicking ? 'Stop the click' : `Play a click at ${bpm} BPM to check it by ear`}
+      accessibilityLabel={transport.clicking ? 'Stop the click' : `Play a click at ${label} to check it by ear`}
       disabled={!transport.clicking && transport.mode === 'recording'}
       onPress={() => void (transport.clicking ? transport.stop() : transport.playClick(bpm))}
     />

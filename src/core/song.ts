@@ -1,5 +1,6 @@
 import { markEqs } from './eq';
 import { newId } from './id';
+import { barOneOf, parseBarOne } from './grid';
 import { beatUnitOf, defaultGrouping, UNITS } from './timeSignature';
 import { isRandomSongName } from './songNames';
 import { capoOf, firstLyricLine, lyricTextLines } from './chords';
@@ -24,7 +25,7 @@ import { parseSend, parseSongReverb } from './songReverb';
 import { parseEchoSend, parseSongEcho } from './songEcho';
 import { parseWholeMix } from './wholeMix';
 import { parseMixVersions } from './mixVersions';
-import { MIN_CLIP, scheduleOf, setClipDb, songLength, typedBpm } from './timeline';
+import { MIN_CLIP, scheduleOf, setClipDb, songLength, typedTempo } from './timeline';
 import { storedTakeDb } from './boost';
 import { MOST_VOLUME, parseVolumeLine } from './volume';
 import { parseLines } from './lines';
@@ -83,7 +84,7 @@ function touched(song: Song, now: Date): Song {
 
 export function editSong(
   song: Song,
-  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'countInBars' | 'capo' | 'tuning' | 'beatsPerBar' | 'beatUnit' | 'grouping' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'noteLoop' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'streamReference' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
+  changes: Partial<Pick<Song, 'title' | 'status' | 'key' | 'bpm' | 'barOne' | 'dottedClick' | 'countInBars' | 'capo' | 'tuning' | 'beatsPerBar' | 'beatUnit' | 'grouping' | 'lyrics' | 'notes' | 'tags' | 'color' | 'lyricsFont' | 'noteLoop' | 'kind' | 'instrumental' | 'artist' | 'originalKey' | 'original' | 'streamReference' | 'songReverb' | 'songEcho' | 'wholeMix'>>,
   now: Date,
 ): Song {
   const next = { ...song, ...changes };
@@ -119,8 +120,16 @@ export function editSong(
     if (tuning) next.tuning = tuning;
     else delete next.tuning;
   }
-  // Going from one tempo to another moves what's written on the beats with it (`withTempo`).
-  if ('bpm' in changes) next.tracks = withTempo(song, changes.bpm ?? null).tracks;
+  // Clicking every beat is an absent field, as it is for a song that never picked.
+  if ('dottedClick' in changes && !changes.dottedClick) delete next.dottedClick;
+  // Bar 1 at the song's start is an absent field, so a song that never moved it reads back the same.
+  if ('barOne' in changes) {
+    const at = parseBarOne(changes.barOne);
+    if (at === null) delete next.barOne;
+    else next.barOne = at;
+  }
+  // Going from one tempo to another, or moving bar 1, moves what's written on the beats with it (`withGrid`).
+  if ('bpm' in changes || 'barOne' in changes) next.tracks = withGrid(song, 'bpm' in changes ? (changes.bpm ?? null) : song.bpm, barOneOf(next)).tracks;
   // Changing the beats alone keeps the note the song was counting (a song from before the bottom number was 8 only at 6 beats).
   if ('beatsPerBar' in changes && !('beatUnit' in changes)) next.beatUnit = beatUnitOf(song);
   // A grouping that no longer adds up, or is the signature's own, is an absent field.
@@ -130,33 +139,50 @@ export function editSong(
 
 /**
  * The song at `bpm` beats a minute (null for none). A Keys track's notes and a track's tab are kept in seconds,
- * so going from one tempo to another moves them with it: every start and length is scaled by old / new, so a
- * note on bar 3 beat 2 stays there, as a Drums track's beats (counted in steps) do. Setting a first tempo, or
- * clearing one, leaves them where they are, since they weren't written on a tempo's beats. Recordings (clips)
- * never move: they're sound, played where they were put. `editSong` calls this for every tempo change, so
- * Song details, Tap tempo, Work out tempo, "tempo 92" and the MCP all move the notes the same way.
+ * so going from one tempo to another moves them with it: every start and length is scaled by old / new around
+ * bar 1, so a note on bar 3 beat 2 stays there, as a Drums track's beats (counted in steps) do. Setting a first
+ * tempo, or clearing one, leaves them where they are, since they weren't written on a tempo's beats. Recordings
+ * (clips) never move: they're sound, played where they were put. `editSong` calls this for every tempo change,
+ * so Song details, Tap tempo, Work out tempo, "tempo 92" and the MCP all move the notes the same way.
  */
 export function withTempo(song: Song, bpm: number | null): Song {
-  if (!song.bpm || !bpm || bpm === song.bpm) return song.bpm === bpm ? song : { ...song, bpm };
+  return withGrid(song, bpm, barOneOf(song));
+}
+
+/**
+ * The song at `bpm` with bar 1 at `barOne` seconds (src/core/grid.ts). Like a tempo change (`withTempo`), moving
+ * bar 1 keeps a Keys track's notes and a track's tab on the beats they were written on: each keeps its place in
+ * beats from bar 1, so they move by as much as bar 1 did (never to before the song's start). Only while the song
+ * has a tempo before and after, since without one they weren't written on beats. Recordings never move.
+ */
+export function withGrid(song: Song, bpm: number | null, barOne: number): Song {
+  const from = barOneOf(song);
+  const at = parseBarOne(barOne) ?? 0;
+  const out: Song = { ...song, bpm };
+  if (at > 0) out.barOne = at;
+  else delete out.barOne;
+  if (!song.bpm || !bpm || (bpm === song.bpm && at === from)) return song.bpm === bpm && at === from ? song : out;
   const k = song.bpm / bpm;
-  const tracks = song.tracks.map((t) => {
+  const moved = (t: number) => Math.max(0, at + (t - from) * k);
+  out.tracks = song.tracks.map((t) => {
     if (!t.notes?.notes.length && !t.tab?.notes.length) return t;
-    const out = { ...t };
-    if (t.notes) out.notes = { ...t.notes, notes: t.notes.notes.map((n) => ({ ...n, start: n.start * k, length: Math.max(MIN_NOTE_LENGTH, n.length * k) })) };
-    if (t.tab) out.tab = { ...t.tab, notes: t.tab.notes.map((n) => ({ ...n, start: n.start * k })) };
-    return out;
+    const changed = { ...t };
+    if (t.notes) changed.notes = { ...t.notes, notes: t.notes.notes.map((n) => ({ ...n, start: moved(n.start), length: Math.max(MIN_NOTE_LENGTH, n.length * k) })) };
+    if (t.tab) changed.tab = { ...t.tab, notes: t.tab.notes.map((n) => ({ ...n, start: moved(n.start) })) };
+    return changed;
   });
-  return { ...song, bpm, tracks };
+  return out;
 }
 
 /**
  * What the tempo field saves once it's left (typing is held until then, so "92" typed over "120" isn't
  * saved as 9, then 92, each moving the notes, `withTempo`): a blank field clears the tempo, and a tempo in
- * range is saved; null for text that isn't one, which the field refuses inline and doesn't save.
+ * range is saved, counted as the person counts it (dotted quarters in 6/8, src/core/timeline.ts `typedTempo`);
+ * null for text that isn't one, which the field refuses inline and doesn't save.
  */
-export function tempoToSave(text: string): { bpm: number | null } | null {
+export function tempoToSave(text: string, song: Pick<Song, 'beatsPerBar' | 'beatUnit'>): { bpm: number | null } | null {
   if (!text.trim()) return { bpm: null };
-  const bpm = typedBpm(text);
+  const bpm = typedTempo(text, song);
   return bpm === null ? null : { bpm };
 }
 
@@ -617,6 +643,8 @@ export function parseSong(text: string): Song {
     status,
     key: str(raw.key),
     bpm: typeof raw.bpm === 'number' && raw.bpm > 0 ? raw.bpm : null,
+    ...(parseBarOne(raw.barOne) !== null ? { barOne: parseBarOne(raw.barOne)! } : {}),
+    ...(raw.dottedClick === true ? { dottedClick: true as const } : {}),
     ...(songCountIn(raw.countInBars) !== null ? { countInBars: songCountIn(raw.countInBars)! } : {}),
     ...(capoOf(typeof raw.capo === 'number' ? raw.capo : 0) > 0 ? { capo: capoOf(raw.capo as number) } : {}),
     ...(storedTuning(raw.tuning) ? { tuning: storedTuning(raw.tuning)! } : {}),

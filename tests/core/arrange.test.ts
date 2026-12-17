@@ -137,6 +137,32 @@ describe('insertBars and deleteBars', () => {
     expect(deleteBars(s, 5.3, 1, newId, NOW).tracks[0].clips[0].start).toBe(4);
   });
 
+  it('count bars from bar 1 when it starts after the song does', () => {
+    // Bar 1 at 0.5 s: bars start at 0.5, 2.5, 4.5...; 5.3 is in the bar from 4.5.
+    const s = song([track('t', [clip('x', 6.5, 2)])], { barOne: 0.5 });
+    expect(barStartAt(s, 5.3)).toBe(4.5);
+    expect(barNumberAt(s, 5.3)).toBe(3);
+    expect(barNumberAt(s, 0.2)).toBe(0);
+    expect(insertBars(s, 5.3, 1, newId, NOW).tracks[0].clips[0].start).toBe(8.5);
+    expect(deleteBars(s, 5.3, 1, newId, NOW).tracks[0].clips[0].start).toBe(4.5);
+    // In the pickup, a bar inserted goes at the song's start, and bar 1 keeps its place in the music.
+    expect(barStartAt(s, 0.2)).toBe(0);
+  });
+
+  it('take only the part of a pickup bar inside the song, and move bar 1 to stay on the music', () => {
+    // Bar 1 at 0.5 s: the bar before it runs from -1.5 to 0.5, so deleting it takes 0.5 s off the start.
+    const s = song([track('t', [clip('x', 2.5, 2)])], { barOne: 0.5 });
+    const out = deleteBars(s, 0.2, 1, newId, NOW);
+    expect(out.tracks[0].clips[0].start).toBe(2);
+    expect(out.barOne).toBeUndefined();
+    // Two bars from the pickup: the second, bar 1, goes too, and bar 2's start moves to the song's start.
+    const two = deleteBars(s, 0.2, 2, newId, NOW);
+    expect(two.tracks[0].clips[0].start).toBe(0);
+    expect(two.barOne).toBeUndefined();
+    // Bar 1 at 1.2 s in 4/4 at 120: deleting the pickup bar (-0.8 to 1.2) removes 1.2 s, and bar 1 is then at 0.
+    expect(deleteBars(song([], { barOne: 1.2 }), 0.3, 1, newId, NOW).barOne).toBeUndefined();
+  });
+
   it('change nothing without a tempo', () => {
     const s = song([track('t', [clip('x', 6, 2)])], { bpm: null });
     expect(insertBars(s, 4, 2, newId, NOW)).toBe(s);
