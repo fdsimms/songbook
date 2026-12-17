@@ -388,7 +388,7 @@ func renderFor(_ engine: AVAudioEngine, _ seconds: Double, rate: Double) throws 
 }
 
 for rate in [48000.0, 44100.0] {
-  for (program, name) in ["bright", "hollow", "soft", "warm"].enumerated() {
+  for (program, name) in ["bright", "hollow", "soft", "warm", "organ"].enumerated() {
     let label = "\(Int(rate)) synth \(name)"
     let engine = AVAudioEngine()
     let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!

@@ -349,7 +349,7 @@ export interface SongAudioNative {
   isRunning(): boolean;
   /**
    * Opens the live synth a Keys track is played on (Synth.swift), on `trackId`'s chain when the loaded
-   * arrangement has it, with `voice` 0 to 3 in src/core/synth.ts `SYNTH_VOICES` order, and keeps the engine
+   * arrangement has it, with `voice` 0 to 4 in src/core/synth.ts `SYNTH_VOICES` order, and keeps the engine
    * running while nothing plays. Again on the same track changes the voice.
    */
   armKeys(trackId: string, voice: number): Promise<void>;

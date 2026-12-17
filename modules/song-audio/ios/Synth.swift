@@ -6,8 +6,8 @@ import AVFoundation
 /// `SynthKernel.render` runs `LiveSynth.render` step for step, which is where it's tested (and checked
 /// there against the note track's own sound, `renderNotes`). Change one, change the other.
 ///
-/// The voice is chosen by MIDI program change, 0 to 3 in the order of src/core/synth.ts `SYNTH_VOICES`
-/// (bright, hollow, soft, warm), so everything the unit is told is a MIDI message.
+/// The voice is chosen by MIDI program change, 0 to 4 in the order of src/core/synth.ts `SYNTH_VOICES`
+/// (bright, hollow, soft, warm, organ), so everything the unit is told is a MIDI message.
 final class SynthUnit: AUAudioUnit {
   static let componentDescription = AudioComponentDescription(
     componentType: kAudioUnitType_MusicDevice,
@@ -82,6 +82,8 @@ final class SynthKernel {
   /// src/core/synth.ts `WARM_PHASES` and `WARM_DETUNE`.
   static let warmPhases: [Double] = [0, 0.12, 0.31]
   static let warmDetune = 8.0
+  /// src/core/synth.ts `ORGAN_HARMONICS`: how loud Organ's sine at 1, 2, 3 and 4 times the note's frequency is.
+  static let organHarmonics: [Double] = [0.65, 0.52, 0.36, 0.23]
 
   /// src/core/synth.ts `VOICE`, in `SYNTH_VOICES` order: attack and release in seconds, low-pass in Hz (0 is none).
   static let shapes: [(attack: Double, release: Double, lowPass: Double)] = [
@@ -89,6 +91,7 @@ final class SynthKernel {
     (0.005, 0.08, 5000), // hollow
     (0.015, 0.15, 0), // soft
     (0.25, 0.6, 2500), // warm
+    (0.005, 0.04, 0), // organ
   ]
 
   struct Voice {
@@ -147,7 +150,7 @@ final class SynthKernel {
   }
 
   private func setVoice(_ v: Int) {
-    voice = min(3, max(0, v))
+    voice = min(4, max(0, v))
     let shape = Self.shapes[voice]
     attack = max(1, Int((shape.attack * rate).rounded()))
     release = max(1, Int((shape.release * rate).rounded()))
@@ -266,8 +269,16 @@ final class SynthKernel {
     case 2:
       let p = 2 * Double.pi * p0
       return sin(p) + 0.25 * sin(2 * p) + 0.1 * sin(3 * p)
-    default:
+    case 3:
       return (2 * p0 - 1 - blep(p0, dt) + 2 * p1 - 1 - blep(p1, dtLow) + 2 * p2 - 1 - blep(p2, dtHigh)) / 3
+    default:
+      let p = 2 * Double.pi * p0
+      var x = 0.0
+      for h in 1...organHarmonics.count {
+        if Double(h) * dt >= 0.5 { break }
+        x += organHarmonics[h - 1] * sin(Double(h) * p)
+      }
+      return x
     }
   }
 
