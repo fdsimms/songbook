@@ -49,7 +49,7 @@ import { DrumPads } from './DrumPads';
 import { DrumStrip } from './DrumStrip';
 import { RollStrip } from './RollStrip';
 import { radius, size, space, useColors, weight } from '../theme';
-import { OpenSongDetails } from './SongDetails';
+import { SetTempo } from './SetTempo';
 
 /**
  * A Drums track's beats (src/core/drums.ts): one for each section and one for the bars outside them,
@@ -432,7 +432,7 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
         {refusal ? (
           <View style={{ gap: space.sm }}>
             <Body soft style={{ fontSize: size.small }}>{refusal}</Body>
-            {!song.bpm ? <OpenSongDetails /> : null}
+            {!song.bpm ? <SetTempo song={song} change={change} disabled={disabled} /> : null}
           </View>
         ) : status?.making ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
