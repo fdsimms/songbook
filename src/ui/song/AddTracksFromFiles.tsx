@@ -11,7 +11,7 @@ import type { Song } from '../../core/types';
 import { canPickAudioFiles, importAsTakes, pickAudioFiles } from '../../state/pickAudio';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, Button, Icon } from '../kit';
+import { Body, Button, Icon, pressedRow } from '../kit';
 import { useNoteHelp } from '../TermHelp';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
@@ -164,7 +164,7 @@ function TracksSheet({
                 accessibilityState={{ checked: r.on }}
                 accessibilityLabel={r.track}
                 onPress={() => onToggle(i)}
-                style={({ pressed }) => ({ flexDirection: 'row', gap: space.md, padding: space.md, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border, opacity: pressed ? 0.6 : 1 })}
+                style={({ pressed }) => ({ flexDirection: 'row', gap: space.md, padding: space.md, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border, backgroundColor: pressedRow(c, pressed) })}
               >
                 <Icon name={r.on ? 'checkmark.circle.fill' : 'circle'} color={r.on ? c.accent : c.inkFaint} size={22} fallback={r.on ? '☑' : '☐'} />
                 <View style={{ flex: 1, gap: 2 }}>

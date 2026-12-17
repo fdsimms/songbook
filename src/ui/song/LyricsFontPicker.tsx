@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { FONTS, fontOption, lyricsFontOf, resolveFontFace, type FontId } from '../../core/appearance';
 import { useApp } from '../../state/AppState';
 import { useAppFont } from '../AppFont';
-import { Icon, tap } from '../kit';
+import { Icon } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 
 /**
@@ -29,7 +29,6 @@ export function LyricsFontPicker({ value, onChange, title }: { value: FontId | u
         accessibilityRole="button"
         accessibilityLabel={`${title}: ${current}. ${open ? 'Hides' : 'Shows'} the fonts.`}
         onPress={() => {
-          tap();
           setOpen(!open);
         }}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.md, backgroundColor: c.fill, opacity: pressed ? 0.7 : 1 })}
@@ -47,7 +46,6 @@ export function LyricsFontPicker({ value, onChange, title }: { value: FontId | u
                 accessibilityRole="radio"
                 accessibilityState={{ checked: on }}
                 onPress={() => {
-                  tap();
                   onChange(r.id);
                 }}
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: space.md, opacity: pressed ? 0.7 : 1 })}

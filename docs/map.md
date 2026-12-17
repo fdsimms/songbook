@@ -145,6 +145,7 @@ same PR that adds the file. CLAUDE.md has the rules; this is only the map.
 - the light or dark, font and text size settings (appearance.ts)
 - which layout the song screen takes for a window (layout.ts)
 - the sections a roomy window's sidebar lists (sidebar.ts)
+- the roomy song list's table: its columns' widths, and which fit beside the title at a width (songTable.ts)
 - the Takes tab grouped by track, its open and closed groups and its search, and choosing which of a track's takes plays (takeGroups.ts), and the take the main Play plays when no track has a clip
 - where a floating panel sits and how it moves and resizes (floatingPanel.ts)
 
@@ -193,6 +194,7 @@ Pure TypeScript, tested.
 - the scraps, setlists and albums Spotlight searches, read only (spotlight.ts)
 - the commands screens offer it (commands.ts; appCommands.ts on every screen, songCommands.ts in a song)
 - "Record an idea" from outside the app (useRecordRequests.ts)
+- opening a screen from anywhere: a tab section by switching to its tab, anything else pushed (openRoute.ts)
 - the rummage bin and recording into it (useScraps.ts)
 - the tuner (useTuner.ts)
 - Share mix and stems (share.ts)
@@ -305,6 +307,8 @@ Pure TypeScript, tested.
 - ScreenHeader.tsx (the back button, big title and a song's colored band)
 - Sidebar.tsx (the sections in a roomy window)
 - SongTile.tsx and LatestSongCard.tsx
+- SongFilters.tsx (the song list's stage pills and its Filter menu of kinds and sorts, on a phone)
+- TabScreen.tsx (a tab's screen: the now-playing bar under it, above the tab bar)
 - MatchText.tsx (a song list row's lyric line with the searched words in bold)
 - a waveform whose playhead is dragged or tapped to move it (WaveformScrub.tsx, on the song list's large card)
 - PickSongRow.tsx (a song in an "Add songs" list, the whole row adds it: an album's and a setlist's)
@@ -317,6 +321,7 @@ Pure TypeScript, tested.
 ## src/app
 
 - routes, each a thin wrapper around a screen
+- (tabs)/_layout.tsx (Songs, Scraps, Albums and Ear training as iOS's own tab bar on a phone, hidden in a roomy window where the sidebar lists them; _layout.web.tsx is the web preview's)
 
 ## mcp/
 

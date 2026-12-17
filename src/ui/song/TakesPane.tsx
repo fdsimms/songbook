@@ -6,7 +6,7 @@ import { isCover, ownTakes, referenceTakes } from '../../core/cover';
 import { addTake, clipsUsingTake, editTake, takeToNewTrack } from '../../core/song';
 import { daysLeft, deleteTakes, expiredTakes, forgetDeleted, restoreTake } from '../../core/trash';
 import { newId } from '../../core/id';
-import { shortDateTime } from '../../core/dates';
+import { timeOfDay } from '../../core/dates';
 import { recoveredTakeName, strayOffer } from '../../core/recovery';
 import { compareChoices, switchPosition } from '../../core/compare';
 import { errorDetail } from '../../core/failure';
@@ -22,7 +22,7 @@ import { shareTake } from '../../state/share';
 import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { HelpLabel } from './EffectParts';
-import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButton, Label, PanelHeader, SearchField } from '../kit';
+import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButton, Label, PanelHeader, pressedRow, SearchField } from '../kit';
 import { radius, size, space, tabular, trackColors, useColors, useContentMax, useSongLayout, weight } from '../theme';
 import { COLUMN, deskPanes, sheetPlacement } from '../../core/layout';
 import { useApp } from '../../state/AppState';
@@ -31,7 +31,7 @@ import { useDrumInspector } from './DrumInspector';
 import { Waveform } from '../Waveform';
 import { InputMeters } from './InputMeters';
 import { TakeMarks } from './TakeMarks';
-import { GroupHeader, LatestBadge, ShowMore } from './TakeGroups';
+import { DayLine, GroupHeader, LatestBadge, ShowMore, withDays } from './TakeGroups';
 import { NotesFromTake } from './NotesFromTake';
 import { SynthVersion } from './SynthVersion';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
@@ -352,9 +352,10 @@ export function TakesPane({
         <PaintList enabled={selecting} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting}>
           {(rowLayout) => (
             <Card>
-              {shown.map((take, i) => (
+              {withDays(shown).map(({ take, day }, i) => (
                 <View key={take.id} onLayout={rowLayout(take.id)}>
                   {i > 0 ? <Divider inset={space.lg} /> : null}
+                  {day ? <DayLine day={day} /> : null}
                   {renderTake(take, true, !group.playing.includes(take.id))}
                 </View>
               ))}
@@ -376,7 +377,7 @@ export function TakesPane({
   return (
     <View style={{ flex: 1, flexDirection: inspector ? 'row' : 'column' }} onLayout={(e) => setPane({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
       <View style={{ flex: 1 }}>
-      <ScrollView onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} stickyHeaderIndices={stickyAt} contentContainerStyle={{ padding: space.lg, paddingTop: split ? space.lg : space.sm, gap: space.md, maxWidth: columnMax, width: '100%', alignSelf: 'center' }}>
+      <ScrollView onScroll={onScroll} scrollEventThrottle={32} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" scrollEnabled={!selection.painting} stickyHeaderIndices={STICKY_GROUPS ? stickyAt : undefined} contentContainerStyle={{ padding: space.lg, paddingTop: split ? space.lg : space.sm, gap: space.md, maxWidth: columnMax, width: '100%', alignSelf: 'center' }}>
         {strays.length > 0 ? (
           <Card style={{ padding: space.md, gap: space.sm }}>
             <Body>{strayOffer(strays).text}</Body>
@@ -402,9 +403,10 @@ export function TakesPane({
             <PaintList enabled={selecting} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting}>
               {(rowLayout) => (
                 <Card>
-                  {references.map((take, i) => (
+                  {withDays(references).map(({ take, day }, i) => (
                     <View key={take.id} onLayout={rowLayout(take.id)}>
                       {i > 0 ? <Divider inset={space.lg} /> : null}
+                      {day ? <DayLine day={day} /> : null}
                       {renderTake(take, true)}
                     </View>
                   ))}
@@ -537,8 +539,10 @@ function TakeRow({
 
   // Inline on a phone; in the inspector, beside the list, in a roomy window.
   const inline = open && !inspector;
+  // The name is what's tapped, but the whole row lights up under the finger, as every list's rows do.
+  const [pressing, setPressing] = useState(false);
   return (
-    <View style={{ paddingVertical: space.md, paddingHorizontal: space.lg, gap: space.sm, backgroundColor: open && inspector ? c.fill : 'transparent' }}>
+    <View style={{ paddingVertical: space.md, paddingHorizontal: space.lg, gap: space.sm, backgroundColor: pressedRow(c, pressing, open && inspector ? c.fill : 'transparent') }}>
       {latest ? <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, backgroundColor: c.accent }} /> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
         <IconButton
@@ -553,7 +557,9 @@ function TakeRow({
         />
         <Pressable
           onPress={selecting ? onPick : onToggle}
-          style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, opacity: pressed ? 0.6 : 1 })}
+          onPressIn={() => setPressing(true)}
+          onPressOut={() => setPressing(false)}
+          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm }}
           accessibilityRole={selecting ? 'checkbox' : 'button'}
           accessibilityState={selecting ? { checked: picked } : { expanded: open }}
           accessibilityHint={selecting ? undefined : open ? 'Hides the options for this take' : 'Shows the options for this take'}
@@ -562,13 +568,14 @@ function TakeRow({
           onAccessibilityAction={(e) => e.nativeEvent.actionName === 'select' && onStartSelecting?.()}
         >
           <View style={{ flex: 1, gap: 2 }}>
+            <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
+              {take.name}
+            </Text>
+            {/* The day is the heading over the day's takes (`DayLine`), so a row says only its time; Latest sits before it, leaving the name the row. */}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-              <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
-                {take.name}
-              </Text>
               {latest ? <LatestBadge /> : null}
+              <Text style={{ color: c.inkFaint, fontSize: size.small }}>{timeOfDay(take.recordedAt)}</Text>
             </View>
-            <Text style={{ color: c.inkFaint, fontSize: size.small }}>{shortDateTime(take.recordedAt)}</Text>
           </View>
           <Text style={{ color: c.inkSoft, fontSize: size.small, ...tabular }}>{formatTime(take.duration)}</Text>
           {selecting ? null : inspector ? <Icon name="chevron.right" color={open ? c.ink : c.inkFaint} size={12} fallback="›" /> : <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkFaint} size={12} fallback={open ? '⌃' : '⌄'} />}
@@ -809,6 +816,10 @@ function RecentlyDeleted({ deleted, disabled, onPutBack }: { deleted: DeletedTak
     </View>
   );
 }
+
+// react-native-web pins every sticky heading at the top at once, piling them over each other and the list;
+// iOS pushes each one away with the next, so only the app keeps them.
+const STICKY_GROUPS = Platform.OS !== 'web';
 
 /** The big record button, the running time and the level meter. */
 function RecordBar({ transport, bottom }: { transport: Transport; bottom: number }) {

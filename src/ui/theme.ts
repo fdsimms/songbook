@@ -38,6 +38,12 @@ const light = {
   /** A pale wash of the record red: behind the record button and a track that recording goes on. */
   recordSoft: '#FBE3DF',
   danger: '#B3261E',
+  /** A track's M while it's muted: gray, so a muted track never reads as recording. */
+  muted: '#6B645C',
+  onMuted: '#FFFFFF',
+  /** A track's S while it's soloed: yellow, the convention in other DAWs, and the same inside every song's color. */
+  solo: '#E2A800',
+  onSolo: '#16130F',
   chord: '#16130F',
   playhead: '#D9362B',
   scrim: 'rgba(20, 16, 10, 0.4)',
@@ -81,6 +87,10 @@ const dark: typeof light = {
   onRecord: '#1A0B09',
   recordSoft: '#3A1E1A',
   danger: '#FF7A6E',
+  muted: '#8A828B',
+  onMuted: '#141216',
+  solo: '#F2C230',
+  onSolo: '#141216',
   chord: '#F3EFEA',
   playhead: '#FF5A4C',
   scrim: 'rgba(0, 0, 0, 0.6)',

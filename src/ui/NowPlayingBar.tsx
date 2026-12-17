@@ -11,9 +11,11 @@ import { useOriginalPlayback } from '../state/appleMusic';
 import { ActivityToast } from './ActivityBar';
 import { OriginalPlayerBar } from './OriginalPlayerBar';
 import { SIDEBAR_W, useSidebarShown } from './Sidebar';
-import { IconButton, tap } from './kit';
+import { isTabSection, type TabSection } from '../core/sidebar';
+import { IconButton } from './kit';
 import { initialOf, SongTile, songTileColor } from './SongTile';
 import { radius, size, space, tabular, useColors, useContentMax, useSongLayout, weight } from './theme';
+import { openRoute } from '../state/openRoute';
 
 /**
  * A song still playing after its screen was closed (src/state/carried.ts): its tile, its title and how
@@ -34,8 +36,7 @@ export function NowPlayingBar() {
         accessibilityRole="button"
         accessibilityLabel={`Open ${info.title}`}
         onPress={() => {
-          tap();
-          router.push(now.open);
+          openRoute(router, now.open);
         }}
         style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.7 : 1 })}
       >
@@ -83,7 +84,7 @@ function pathOf(href: Href): string {
  * instead. The screens are told the bottom edge is taken care of, so none leaves room for the home
  * indicator twice.
  */
-export function NowPlayingDock({ children }: { children: React.ReactNode }) {
+export function NowPlayingDock({ children, tab }: { children: React.ReactNode; /** Inside one tab's screen (`TabScreen`): docks only while that tab shows, above the tab bar. Left out at the root, which docks under every other screen. */ tab?: TabSection }) {
   const c = useColors();
   const contentWidth = useContentMax(COLUMN.list);
   const now = useNowPlaying();
@@ -98,8 +99,11 @@ export function NowPlayingDock({ children }: { children: React.ReactNode }) {
   // path now means the screen is laid out at its full height from the start, and not first short with the
   // bar's slot under it and then grown, which left a blank band under its own bottom bar.
   const onCarried = carried && !!now && path === pathOf(now.open);
-  const sidebar = useSidebarShown();
-  const shown = (carried || original) && path !== '/' && !(onCarried && !original);
+  // A tab's own dock is inside the stack's padding for the sidebar; the root's is outside it.
+  const sidebar = useSidebarShown() && !tab;
+  // Each tab docks its own bar, above the tab bar (the root's would sit under it), and the root none for a tab.
+  const here = tab ? path === tab : !isTabSection(path);
+  const shown = here && (carried || original) && path !== '/' && !(onCarried && !original);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <SafeAreaInsetsContext.Provider value={shown ? { ...insets, bottom: 0 } : insets}>
@@ -107,14 +111,14 @@ export function NowPlayingDock({ children }: { children: React.ReactNode }) {
       </SafeAreaInsetsContext.Provider>
       {/* Clear of the notch when the phone is sideways, as the screens above are (src/app/_layout.tsx). */}
       {shown ? (
-        <View onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)} style={{ paddingLeft: (sidebar ? SIDEBAR_W : insets.left) + space.lg, paddingRight: insets.right + space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.bg }}>
+        <View onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)} style={{ paddingLeft: (tab ? 0 : sidebar ? SIDEBAR_W : insets.left) + space.lg, paddingRight: (tab ? 0 : insets.right) + space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.sm), borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.bg }}>
           <View style={{ maxWidth: contentWidth, width: '100%', alignSelf: 'center', gap: space.sm }}>
             {carried ? <NowPlayingBar /> : null}
             {original ? <OriginalPlayerBar /> : null}
           </View>
         </View>
       ) : null}
-      {working && path !== '/' ? <ActivityToast left={sidebar ? SIDEBAR_W : 0} bottom={(shown ? barHeight : insets.bottom) + space.md + (path.startsWith('/song/') ? (split ? 56 : 176) : 0)} /> : null}
+      {here && working && path !== '/' ? <ActivityToast left={sidebar ? SIDEBAR_W : 0} bottom={(shown ? barHeight : insets.bottom) + space.md + (path.startsWith('/song/') ? (split ? 56 : 176) : 0)} /> : null}
     </View>
   );
 }

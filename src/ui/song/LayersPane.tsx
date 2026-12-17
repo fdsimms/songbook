@@ -52,7 +52,7 @@ import type { KeysPlayback } from '../../state/useRecordKeys';
 import { Disclosure, EmptyInspector, PanelDock } from './PanelDock';
 import { useDrumInspector, useReportDrumInspector } from './DrumInspector';
 import { MoreMenu } from '../MoreMenu';
-import { SnapButton } from './SnapButton';
+import { SnapButton, snapValueOf } from './SnapButton';
 import { snapGridFor, type SnapGrid } from '../../core/grid';
 import { NotesLaneHeader, NotesLaneRow, showsNotes } from './NotesLane';
 import { TabLaneHeader, TabLaneRow, showsTab } from './TabLane';
@@ -130,8 +130,10 @@ function pickTrack(selection: Selection, id: string): Selection {
 
 /** The track names' column on a phone at the default text size; it grows with the text (`useTextScale`), so a name fits as it does there. */
 const HEADER_W = 168;
-/** The same column in narrow mode (`Settings.trackWidth`): the color bar, a short name, mute, solo and record. */
-const NARROW_HEADER_W = 88;
+/** The same column in narrow mode (`Settings.trackWidth`): the color bar, a short name, mute, solo and record, which fit on a track in a group too. */
+const NARROW_HEADER_W = 104;
+/** Mute, solo and record in narrow mode: smaller than the full header's, a little apart. */
+const NARROW_TOGGLE = { width: 26, height: 24 };
 /** The New track row, shorter than a track's: it holds only a name and R. */
 const NEW_ROW_H = 48;
 /** The loop strip along the top of the ruler, where the loop range is drawn and dragged, and the ruler's numbers below it. */
@@ -797,6 +799,8 @@ export function LayersPane({
   );
   // A phone's toolbar is one row of round icons (`TracksChrome.oneRowToolbar`), the open clip's too: Share and zoom are in More.
   const words = !chrome.oneRowToolbar;
+  // Filled in by a phone's Snap button with what opens its menu, for More's Snap to.
+  const snapMenu = useRef<(() => void) | null>(null);
 
   return (
     <ScrollHoldContext.Provider value={holds}>
@@ -886,7 +890,7 @@ export function LayersPane({
             )}
             {chrome.oneRowToolbar ? null : <Button title="Add synth track" icon="pianokeys" small disabled={running} onPress={addKeys} />}
             {chrome.oneRowToolbar || !fromFiles.offered ? null : <Button title="Add from files" icon="square.and.arrow.down" small busy={fromFiles.busy} disabled={running} onPress={fromFiles.pick} />}
-            {song.bpm && !mixing ? <SnapButton settings={settings} words={words} onChange={(changes) => void updateSettings(changes)} /> : null}
+            {song.bpm && !mixing ? <SnapButton settings={settings} words={words} onChange={(changes) => void updateSettings(changes)} openMenu={snapMenu} /> : null}
             {chrome.oneRowToolbar || mixing ? null : (
               <Button
                 title="Bars"
@@ -938,6 +942,8 @@ export function LayersPane({
                 diameter={34}
                 items={[
                   ...(mixing ? [] : [{ title: 'Insert or delete bars', disabled: running || song.tracks.length === 0, onPress: toggleBars }]),
+                  // The Snap button's own menu, also on touch and hold, which isn't something a person finds by looking.
+                  ...(song.bpm && !mixing ? [{ title: `Snap to: ${snapValueOf(settings).title}`, onPress: () => setTimeout(() => snapMenu.current?.(), 0) }] : []),
                   { title: 'Share', disabled: song.tracks.length === 0, onPress: () => setSharing((s) => !s) },
                   ...(mixing
                     ? []
@@ -1344,32 +1350,32 @@ function TrackHeader({
               </Text>
             </Pressable>
           </View>
-          <View style={{ flexDirection: 'row' }}>
+          <View style={{ flexDirection: 'row', gap: 2 }}>
             <LaneToggle
               letter="M"
               label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
               on={track.muted}
-              onColor={c.danger}
+              kind="mute"
               onPress={onMute}
-              width={25}
+              {...NARROW_TOGGLE}
             />
             <LaneToggle
               letter="S"
               label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
               on={track.solo}
-              onColor={c.accent}
+              kind="solo"
               onPress={onSolo}
-              width={25}
+              {...NARROW_TOGGLE}
             />
             {track.reference || track.drums || track.notes || track.isGroup ? null : (
               <LaneToggle
                 letter="R"
                 label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
                 on={armed}
-                onColor={c.record}
+                kind="record"
                 disabled={disabled}
                 onPress={onArm}
-                width={25}
+                {...NARROW_TOGGLE}
               />
             )}
           </View>
@@ -1418,14 +1424,14 @@ function TrackHeader({
             letter="M"
             label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
             on={track.muted}
-            onColor={c.danger}
+            kind="mute"
             onPress={onMute}
           />
           <LaneToggle
             letter="S"
             label={track.solo ? `Stop playing ${track.name} alone` : `Play only ${track.name}`}
             on={track.solo}
-            onColor={c.accent}
+            kind="solo"
             onPress={onSolo}
           />
           {/* Nothing is recorded onto a reference: Share mix leaves it out, and a recording there would go with it. Nor onto
@@ -1435,7 +1441,7 @@ function TrackHeader({
               letter="R"
               label={armed ? `Recording goes on ${track.name}` : `Record on ${track.name}`}
               on={armed}
-              onColor={c.record}
+              kind="record"
               disabled={disabled}
               onPress={onArm}
             />
@@ -1502,7 +1508,7 @@ function NewTrackHeader({ armed, disabled, narrow, onArm }: { armed: boolean; di
           letter="R"
           label={armed ? 'Recording goes on a new track' : 'Record on a new track'}
           on={armed}
-          onColor={c.record}
+          kind="record"
           disabled={disabled}
           onPress={onArm}
         />

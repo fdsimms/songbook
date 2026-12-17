@@ -1,7 +1,7 @@
 import { useIsFocused } from 'expo-router';
 import { COLUMN } from '../../core/layout';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Keyboard, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { failureText } from '../../core/failure';
 import { allTags, editScrap, findScraps, newScrap, parseTags, type Scrap } from '../../core/scraps';
@@ -42,6 +42,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // What's typed now, for a recording that stops later.
+  const newScrapBox = useRef<React.ComponentRef<typeof TextInput>>(null);
   const typed = useRef({ text, tagsText });
   typed.current = { text, tagsText };
 
@@ -141,7 +142,11 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
   }
 
   async function add() {
-    if (!text.trim()) return;
+    // Nothing typed: the box to type in, rather than a button that looks broken until there is.
+    if (!text.trim()) {
+      newScrapBox.current?.focus();
+      return;
+    }
     try {
       await save(newScrap(text, parseTags(tagsText), new Date()));
       setText('');
@@ -162,7 +167,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
         contentContainerStyle={{ padding: space.lg, gap: space.lg, maxWidth: contentWidth, width: '100%', alignSelf: 'center' }}
       >
         <Card style={{ padding: space.lg, gap: space.md }}>
-          <Field label="New scrap" value={text} onChangeText={setText} multiline placeholder="A line or a title that isn't a song yet" />
+          <Field inputRef={newScrapBox} label="New scrap" value={text} onChangeText={setText} multiline placeholder="A line or a title that isn't a song yet" />
           <Field label="Tags" optional value={tagsText} onChangeText={setTagsText} placeholder="e.g. title, chorus" autoCapitalize="none" autoCorrect={false} />
           {recording ? (
             <View style={{ alignItems: 'center', gap: space.sm }}>
@@ -172,7 +177,7 @@ export function ScrapsScreen({ recordRequest, startQuery }: { recordRequest?: st
             </View>
           ) : (
             <View style={{ flexDirection: 'row', gap: space.sm }}>
-              <Button title="Add" icon="plus" kind="primary" disabled={!text.trim()} onPress={() => void add()} style={{ flex: 1 }} />
+              <Button title="Add" icon="plus" kind="primary" onPress={() => void add()} style={{ flex: 1 }} />
               <Button
                 title="Record"
                 icon="mic.fill"

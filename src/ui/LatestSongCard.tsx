@@ -2,15 +2,16 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { editedLabel } from '../core/dates';
 import { lyricPreview } from '../core/song';
+import { formatTime } from '../core/timeline';
 import type { SongSummary } from '../core/types';
-import { usePeaks, useMixPeaks, PEAK_BUCKET } from '../state/peaks';
+import { useSongPeaks, PEAK_BUCKET } from '../state/peaks';
 import type { Storage } from '../state/storage';
 import { Icon } from './kit';
 import { MatchText } from './MatchText';
 import { SelectionDot } from './RowSelection';
 import { songTileColor } from './SongTile';
 import { CoverBadge, STATUS_LABEL } from './StatusBadge';
-import { radius, size, space, weight } from './theme';
+import { radius, size, space, tabular, useRoomy, weight } from './theme';
 import { WaveformScrub } from './WaveformScrub';
 
 /** The card's corner radius; its swipe panel (`SwipeToSelect`) takes the same one. */
@@ -68,10 +69,8 @@ export function LatestSongCard({
   // The mix when there is one, else the latest take: the same choice the play button makes.
   const take = song.mix ? null : song.latestTake;
   const length = song.mix?.length ?? take?.duration ?? 0;
-  const path = storage && take ? storage.library.path(song.id, take.file) : null;
-  const takePeaks = usePeaks(path, storage?.ensureDownloaded ?? noDownload);
-  const mixPeaks = useMixPeaks(song, storage);
-  const peaks = song.mix ? mixPeaks : takePeaks;
+  const peaks = useSongPeaks(song, storage);
+  const roomy = useRoomy();
   const [width, setWidth] = useState(0);
   // Where the play row sits in the card, for the play button laid over its gap.
   const [playTop, setPlayTop] = useState<number | null>(null);
@@ -121,9 +120,11 @@ export function LatestSongCard({
         ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingTop: PLAY_ROW_GAP }} onLayout={(e) => setPlayTop(e.nativeEvent.layout.y + PLAY_ROW_GAP)}>
           <View style={{ width: PLAY_SIDE, height: PLAY_SIDE }} />
-          <View style={{ flex: 1, height: 34 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+          {/* In a roomy window the card is wide, so the waveform stops at a scrubber's width and the time sits after it. */}
+          <View style={{ flex: 1, maxWidth: roomy ? SCRUB_MAX : undefined, height: 34 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
             <WaveformScrub peaks={peaks} bucket={PEAK_BUCKET} length={length} width={width} height={34} waveColor="rgba(255, 255, 255, 0.75)" color={white} at={playing || paused ? position : null} onSeek={onSeek} label={`Position in ${song.title}`} />
           </View>
+          {roomy && length > 0 ? <Text style={{ color: white, fontSize: size.small, ...tabular }}>{`${formatTime(playing || paused ? position : 0)} / ${formatTime(length)}`}</Text> : null}
         </View>
         {song.takeCount > 0 || song.trackCount > 0 ? (
           <View style={{ flexDirection: 'row', gap: space.md, paddingTop: space.xs }}>
@@ -152,4 +153,5 @@ const CARD_SIDE_PADDING = space.lg;
 const PLAY_SIDE = 40;
 const PLAY_ROW_GAP = space.smd;
 
-const noDownload = async () => undefined;
+/** The longest the card's waveform grows, in a roomy window. */
+const SCRUB_MAX = 480;

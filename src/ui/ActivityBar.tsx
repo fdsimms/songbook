@@ -3,7 +3,6 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { jobTitle, toastJobs, type Job } from '../core/jobs';
 import { useJobs } from '../state/jobs';
-import { tap } from './kit';
 import { radius, size, space, tabular, useColors, useContentMax, weight } from './theme';
 import { COLUMN } from '../core/layout';
 
@@ -34,7 +33,6 @@ export function ActivityToast({ bottom, left }: { bottom: number; left: number }
       accessibilityLabel={job.target ? `${jobTitle(job)}, ${job.target}, ${job.songTitle}` : `${jobTitle(job)}, ${job.songTitle}`}
       accessibilityHint="Opens the take"
       onPress={() => {
-        tap();
         openJobTake(router, job);
       }}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.smd, paddingHorizontal: space.md, maxWidth: width, width: '100%', borderRadius: radius.lg, backgroundColor: c.raised, overflow: 'hidden', opacity: pressed ? 0.7 : 1, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } })}

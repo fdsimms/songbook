@@ -19,11 +19,12 @@ import { useAppCommands } from '../state/appCommands';
 import { useLiveCommands, type SongValues } from '../state/commands';
 import { liveShortcutTitle, useKeyCommands } from '../state/keyCommands';
 import { useRememberSearch, useSpotlightSources } from '../state/spotlight';
-import { Button, Empty, Icon, Label, SearchField, Segmented, Switch, tap } from './kit';
+import { Button, Empty, Icon, Label, SearchField, Segmented, Switch } from './kit';
 import { MatchText } from './MatchText';
 import { initialOf, SongTile } from './SongTile';
 import { radius, size, space, useColors, useContentMax, useRoomy } from './theme';
 import { SheetModal } from './SheetModal';
+import { openRoute } from '../state/openRoute';
 
 /**
  * Spotlight (src/core/spotlight.ts): the song list's search field finds commands, settings, screens,
@@ -106,7 +107,6 @@ function ResultRow({ icon, fallback, tile, title, subtitle, bold, onPress, inPla
     <Pressable
       accessibilityRole="button"
       onPress={() => {
-        tap();
         onPress();
       }}
     >
@@ -480,7 +480,7 @@ function SpotlightSheet({ visible, onClose }: { visible: boolean; onClose: () =>
   const selectedKey = (roomy || arrowed) && query.trim() ? (targets[Math.min(selected, targets.length - 1)]?.key ?? null) : null;
 
   const perform = (a: Act) => {
-    if ('href' in a) router.push(a.href);
+    if ('href' in a) openRoute(router, a.href);
     else if ('run' in a) a.run();
   };
   const go = (a: Act) => {

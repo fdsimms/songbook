@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { ChordView } from '../../core/chords';
 import type { Settings } from '../../core/types';
-import { Card, Divider, Icon, Row, Segmented, Switch, tap } from '../kit';
+import { Card, Divider, Icon, Row, Segmented, Switch } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 
 const VIEW_LABEL: Record<ChordView, string> = { chords: 'Chords', shapes: 'Capo shapes', numbers: 'Numbers' };
@@ -20,7 +20,6 @@ export function LyricsViewButton({ count, open, onPress }: { count: number; open
       accessibilityLabel={count > 0 ? `View, ${count} on` : 'View'}
       accessibilityState={{ expanded: open }}
       onPress={() => {
-        tap();
         onPress();
       }}
       style={({ pressed }) => ({

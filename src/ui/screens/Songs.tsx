@@ -2,6 +2,7 @@ import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { COLUMN } from '../../core/layout';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, type ViewProps } from 'react-native';
+import { TABLE_COLUMN, tableColumns, type TableColumns } from '../../core/songTable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { relativeDay } from '../../core/dates';
 import { failureText } from '../../core/failure';
@@ -20,7 +21,7 @@ import { Body, Button, Empty, Icon, Label, Pills, SearchField, tap } from '../ki
 import { SpotlightHits, useSpotlightHits, type Act } from '../Spotlight';
 import { INLINE_LIMIT } from '../../core/spotlight';
 import { useRememberSearch } from '../../state/spotlight';
-import { FilterMenu } from '../FilterMenu';
+import { SongFilters } from '../SongFilters';
 import { InboxCard } from '../InboxCard';
 import { MatchText } from '../MatchText';
 import { PaintList, SelectBar, SelectionDot, SwipeToSelect, useRowSelection } from '../RowSelection';
@@ -34,10 +35,11 @@ import { toastJobs, unreadCount } from '../../core/jobs';
 import { useJobs } from '../../state/jobs';
 import { songSource, useNowPlaying } from '../../state/nowPlaying';
 import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
-import { initialOf, SongTile } from '../SongTile';
+import { SongWaveTile } from '../SongTile';
 import { CoverBadge, STATUS_PLURAL, StatusBadge } from '../StatusBadge';
 import { radius, size, space, useColors, useContentMax, useRoomy, useWideScale, weight } from '../theme';
 import { useHover } from '../useHover';
+import { openRoute } from '../../state/openRoute';
 
 type Filter = 'all' | SongStatus;
 
@@ -58,12 +60,8 @@ const KIND_FILTERS: { value: KindFilter; label: string }[] = [
 
 const SORT_LABEL: Record<SongSort, string> = { edited: 'Sort by last edited', title: 'Sort by title', status: 'Sort by status' };
 
-/** The phone's Stage menu: All reads "All stages" on its button, beside "All songs". */
-const STAGE_MENU = FILTERS.map((o) => (o.value === 'all' ? { ...o, label: 'All stages' } : o));
-
-/** The phone's Sort menu: the button reads the short name, the menu the whole line. */
-const SORT_SHORT: Record<SongSort, string> = { edited: 'Last edited', title: 'Title', status: 'Status' };
-const SORT_MENU = (Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ value: by, label: SORT_SHORT[by], menu: SORT_LABEL[by] }));
+/** The sorts for the phone's Filter menu, each with the line it reads. */
+const SORT_MENU = (Object.keys(SORT_LABEL) as SongSort[]).map((by) => ({ value: by, menu: SORT_LABEL[by] }));
 
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
@@ -123,6 +121,9 @@ export function Songs() {
   // and the songs are a table with a column for each fact, under the newest song's card.
   const roomy = useRoomy();
   const listWidth = useContentMax(roomy ? 1040 : COLUMN.list);
+  // The table's own width, inside the list's padding, for which of its columns fit (src/core/songTable.ts).
+  const [tableWidth, setTableWidth] = useState(0);
+  const columns = tableColumns(tableWidth);
   const barWidth = useContentMax(COLUMN.list);
 
   // The choice is offered once there's a cover or an instrumental; with neither, it would only ever show everything.
@@ -210,7 +211,7 @@ export function Songs() {
   }
 
   function recordIdea() {
-    router.push(recordIdeaHref());
+    openRoute(router, recordIdeaHref());
   }
 
   async function removeAll(list: SongSummary[]) {
@@ -258,7 +259,7 @@ export function Songs() {
     if ('query' in a) return setQuery(a.query);
     remember(query);
     Keyboard.dismiss();
-    if ('href' in a) router.push(a.href);
+    if ('href' in a) openRoute(router, a.href);
     else a.run();
   };
 
@@ -308,16 +309,26 @@ export function Songs() {
           <BarButton compact title="Record an idea" record onPress={recordIdea} disabled={!storage} />
         </View>
       ) : (
-      // A phone: the title beside the round buttons, level with them. Sort is with the filters, under the search.
-      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.sm, paddingBottom: space.sm, flexDirection: 'row', alignItems: 'flex-start', gap: space.xsm, minHeight: 44 }}>
+      // A phone: the title beside its round buttons, level with them. The sections are in the tab bar (src/app/(tabs)), and the filters and sort under the search.
+      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.sm, paddingBottom: space.sm, flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
         <View style={{ flex: 1, minHeight: 40, justifyContent: 'center', paddingLeft: space.lg - space.sm }}>
           <BigTitle fit>Songs</BigTitle>
         </View>
-        {jobs.length > 0 ? <HeaderButton icon="bell" label="Activity" caption="Activity" badge={unreadCount(jobs)} onPress={() => router.push('/activity')} fallback="🔔" /> : null}
-        <HeaderButton icon="music.note.list" label="Albums and setlists" caption="Albums" onPress={() => router.push('/setlists')} fallback="☰" />
-        <HeaderButton icon="tray.full" label="Scraps" caption="Scraps" onPress={() => router.push('/scraps')} fallback="▤" />
-        <HeaderButton icon="ear" label="Ear training" caption="Ear" onPress={() => router.push('/ear')} fallback="♫" />
-        <HeaderButton icon="gearshape" label="Settings" caption="Settings" onPress={() => router.push('/settings')} fallback="⚙" />
+        {jobs.length > 0 ? <HeaderButton icon="bell" label="Activity" badge={unreadCount(jobs)} onPress={() => router.push('/activity')} fallback="🔔" /> : null}
+        {canPickAudioFiles && storage?.inboxRoot ? (
+          <HeaderMenu
+            icon="plus"
+            fallback="+"
+            label="New song or import audio"
+            items={[
+              { title: 'New song', disabled: !storage || busy, onPress: () => void start() },
+              { title: 'Import audio', disabled: busy, onPress: () => void importAudio() },
+            ]}
+          />
+        ) : (
+          <HeaderButton icon="plus" label="New song" onPress={() => void start()} disabled={!storage || busy} fallback="+" />
+        )}
+        <HeaderButton icon="gearshape" label="Settings" onPress={() => router.push('/settings')} fallback="⚙" />
       </View>
       )}
       <PaintList enabled={selecting} picked={selection.ids} setPicked={selection.set} onPainting={selection.setPainting} offset={() => scrolled.current} style={{ flex: 1 }}>
@@ -325,6 +336,7 @@ export function Songs() {
           <RowLayout.Provider value={rowLayout}>
             <FlatList
               key={roomy ? 'table' : 'list'}
+              onLayout={(e) => setTableWidth(Math.min(e.nativeEvent.layout.width, listWidth) - 2 * space.lg)}
               data={rest}
               keyExtractor={(m) => m.song.id}
               keyboardDismissMode="on-drag"
@@ -345,12 +357,18 @@ export function Songs() {
                       {kindOffered ? <Pills options={kindOptions} value={kindShown} onChange={setKind} /> : null}
                     </>
                   ) : songs.length > 0 ? (
-                    // A phone: one row of menus, each reading what's picked, where the pills took three lines.
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xsm }}>
-                      <FilterMenu label="Stage" menuLabel="Show" options={STAGE_MENU} value={filter} onChange={setFilter} on={filter !== 'all'} />
-                      {kindOffered ? <FilterMenu label="Kind" menuLabel="Show" options={kindOptions} value={kindShown} onChange={setKind} on={kindShown !== 'all'} /> : null}
-                      <FilterMenu label="Sort" options={SORT_MENU} value={settings.songSort} onChange={(by) => void updateSettings({ songSort: by })} icon="arrow.up.arrow.down" fallback="⇅" />
-                    </View>
+                    // A phone: the stages in a row, and one Filter menu for which songs show and the sort.
+                    <SongFilters
+                      stages={FILTERS}
+                      stage={filter}
+                      onStage={setFilter}
+                      kinds={kindOffered ? kindOptions : []}
+                      kind={kindShown}
+                      onKind={setKind}
+                      sorts={SORT_MENU}
+                      sort={settings.songSort}
+                      onSort={(by) => void updateSettings({ songSort: by })}
+                    />
                   ) : null}
                   {spot.hits.length > 0 ? (
                     <View style={{ gap: space.md, marginHorizontal: -space.sm }}>
@@ -364,7 +382,7 @@ export function Songs() {
                     <Body soft>{plural(unreadable, 'song is', 'songs are')} still downloading from iCloud, or couldn't be read.</Body>
                   ) : null}
                   {featured ? latestCard(shown[0]) : null}
-                  {roomy && rest.length > 0 ? <TableHeader sort={settings.songSort} onSort={(by) => void updateSettings({ songSort: by })} /> : null}
+                  {roomy && rest.length > 0 ? <TableHeader columns={columns} sort={settings.songSort} onSort={(by) => void updateSettings({ songSort: by })} /> : null}
                 </View>
               }
               ListEmptyComponent={
@@ -383,10 +401,11 @@ export function Songs() {
                 ) : (
                   <SongRow
                     song={song}
+                    storage={storage}
                     line={item.line}
                     query={query}
                     first={index === 0}
-                    table={roomy}
+                    table={roomy ? columns : null}
                     now={today}
                     playable={!!storage && player.available}
                     playing={player.playingKey !== null && player.playingKey === playKeyOf(song)}
@@ -448,9 +467,7 @@ export function Songs() {
         ) : null}
         {roomy ? null : (
           <View style={{ flexDirection: 'row', gap: space.sm, maxWidth: barWidth, width: '100%', alignSelf: 'center' }}>
-            <BarButton title="New song" icon="square.and.pencil" fallback="✎" onPress={() => void start()} disabled={!storage || busy} style={{ flex: 1 }} />
-            {canPickAudioFiles && storage?.inboxRoot ? <BarButton title="Import audio" onPress={() => void importAudio()} disabled={busy} style={{ flex: 1 }} /> : null}
-            <BarButton title="Record an idea" record onPress={recordIdea} disabled={!storage} style={{ flex: 1.3 }} />
+            <BarButton title="Record an idea" record onPress={recordIdea} disabled={!storage} style={{ flex: 1 }} />
           </View>
         )}
       </View>
@@ -480,9 +497,9 @@ function SongCell({ item, onLayout, style, children }: ViewProps & { item: { son
 }
 
 /**
- * The two ways to start, at the bottom of the list: New song outlined in ink, and Record an idea filled
- * in ink with a red dot, so the two read as a pair and recording stands out. `compact` is their size in a
- * roomy window's toolbar, beside the title.
+ * A way to start: Record an idea filled in ink with a red dot, the screen's one filled button (at the
+ * bottom of a phone's list), and New song and Import audio tinted beside it in a roomy window's toolbar
+ * (`compact`), beside the title. A phone's New song is the + at the top.
  */
 function BarButton({ title, icon, fallback, record, compact, onPress, disabled, style }: { title: string; icon?: 'square.and.pencil'; fallback?: string; record?: boolean; compact?: boolean; onPress: () => void; disabled?: boolean; style?: { flex: number } }) {
   const c = useColors();
@@ -495,7 +512,6 @@ function BarButton({ title, icon, fallback, record, compact, onPress, disabled, 
       accessibilityLabel={title}
       disabled={disabled}
       onPress={() => {
-        tap();
         onPress();
       }}
       style={({ pressed }) => [
@@ -528,6 +544,7 @@ function BarButton({ title, icon, fallback, record, compact, onPress, disabled, 
 /** One song: its tile in its color, its title, the start of its lyrics (or the line that matched the search), and where it's at. */
 function SongRow({
   song,
+  storage,
   line,
   query,
   first,
@@ -544,12 +561,14 @@ function SongRow({
   onStartSelecting,
 }: {
   song: SongSummary;
+  /** For reading the tile's waveform. */
+  storage: Storage | null;
   line: string | null;
   /** What was searched, for bolding its words in the lyric line. */
   query: string;
   first: boolean;
-  /** A row of the roomy window's table, with a column for its stage, takes, tracks and when it was edited. */
-  table: boolean;
+  /** A row of the roomy window's table, with a column for its stage, takes, tracks and when it was edited, as many as fit. */
+  table: TableColumns | null;
   /** For the table's Edited column. */
   now: Date;
   /** Whether a take can be played from here (a take to play, and somewhere to play it). */
@@ -592,7 +611,7 @@ function SongRow({
         cursor: 'pointer',
       })}
     >
-      <SongTile color={song.color} text={initialOf(song.title)} side={table ? 36 : 48} />
+      <SongWaveTile song={song} storage={storage} side={table ? 36 : 48} />
       <View style={{ flex: 1, gap: 1 }}>
         <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body + 1, fontWeight: weight.bold }}>
           {song.title}
@@ -615,12 +634,14 @@ function SongRow({
       </View>
       {table ? (
         <>
-          <View style={{ width: TABLE_COLUMN.stage, alignItems: 'flex-start', gap: space.xs }}>
-            <StatusBadge status={song.status} />
-            {song.kind === 'cover' ? <CoverBadge /> : null}
-          </View>
-          <TableCell width={TABLE_COLUMN.count}>{String(song.takeCount)}</TableCell>
-          <TableCell width={TABLE_COLUMN.count}>{String(song.trackCount)}</TableCell>
+          {table.stage ? (
+            <View style={{ width: TABLE_COLUMN.stage, alignItems: 'flex-start', gap: space.xs }}>
+              <StatusBadge status={song.status} />
+              {song.kind === 'cover' ? <CoverBadge /> : null}
+            </View>
+          ) : null}
+          {table.counts ? <TableCell width={TABLE_COLUMN.count}>{String(song.takeCount)}</TableCell> : null}
+          {table.counts ? <TableCell width={TABLE_COLUMN.count}>{String(song.trackCount)}</TableCell> : null}
           <TableCell width={TABLE_COLUMN.edited}>{capitalized(relativeDay(song.updatedAt, now) ?? '')}</TableCell>
         </>
       ) : null}
@@ -652,7 +673,6 @@ function PlayButton({ song, playing, onPlay, onPause }: { song: SongSummary; pla
       accessibilityLabel={playing ? `Pause ${song.title}` : `Play ${song.title}`}
       hitSlop={6}
       onPress={() => {
-        tap();
         if (playing) onPause();
         else onPlay();
       }}
@@ -662,9 +682,6 @@ function PlayButton({ song, playing, onPlay, onPause }: { song: SongSummary; pla
     </Pressable>
   );
 }
-
-/** The widths of the roomy table's columns after the title, shared by its header and its rows so they line up. */
-const TABLE_COLUMN = { stage: 112, count: 56, edited: 150 };
 
 function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -684,7 +701,7 @@ function TableCell({ width, children }: { width: number; children: string }) {
  * The roomy table's column names. Title, Stage and Edited sort the songs by that column (the same choice as
  * the Sort menu); the one sorting now is in ink with a chevron. Takes and Tracks can't be sorted by.
  */
-function TableHeader({ sort, onSort }: { sort: SongSort; onSort: (by: SongSort) => void }) {
+function TableHeader({ columns, sort, onSort }: { columns: TableColumns; sort: SongSort; onSort: (by: SongSort) => void }) {
   const c = useColors();
   const column = (title: string, width: number | null, by: SongSort | null) => {
     const on = by !== null && sort === by;
@@ -718,9 +735,9 @@ function TableHeader({ sort, onSort }: { sort: SongSort; onSort: (by: SongSort) 
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, paddingVertical: space.xsm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }}>
       {/* Over the tile and the title together, which the rows lay out as a 36-wide tile then the title. */}
       {column('Title', null, 'title')}
-      {column('Stage', TABLE_COLUMN.stage, 'status')}
-      {column('Takes', TABLE_COLUMN.count, null)}
-      {column('Tracks', TABLE_COLUMN.count, null)}
+      {columns.stage ? column('Stage', TABLE_COLUMN.stage, 'status') : null}
+      {columns.counts ? column('Takes', TABLE_COLUMN.count, null) : null}
+      {columns.counts ? column('Tracks', TABLE_COLUMN.count, null) : null}
       {column('Edited', TABLE_COLUMN.edited, 'edited')}
       <View style={{ width: 36 }} />
     </View>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { TERM_HELP, type TermId } from '../core/termHelp';
-import { Group, Icon, tap } from './kit';
+import { Group, Icon } from './kit';
 import { radius, size, space, useColors } from './theme';
 
 /**
@@ -44,7 +44,6 @@ function TermHelpButton({ name, open, onPress }: { name: string; open: boolean; 
       accessibilityState={{ expanded: open }}
       hitSlop={12}
       onPress={() => {
-        tap();
         onPress();
       }}
       style={({ pressed }) => ({ width: MARK_SIZE, height: MARK_SIZE, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}

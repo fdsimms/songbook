@@ -8,7 +8,7 @@ import { failureText } from '../../core/failure';
 import { useApp } from '../../state/AppState';
 import { useAlbums } from '../../state/useAlbums';
 import { CoverArt } from '../album/CoverArt';
-import { Body, Button, Empty, Icon } from '../kit';
+import { Body, Button, Empty, Icon, pressedRow } from '../kit';
 import { initialOf, SongTile } from '../SongTile';
 import { Badge } from '../StatusBadge';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
@@ -75,10 +75,9 @@ export function AlbumList({ top }: { top: React.ReactNode }) {
               gap: space.md,
               padding: space.lg,
               borderRadius: radius.md,
-              backgroundColor: c.surface,
+              backgroundColor: pressedRow(c, pressed, c.surface),
               borderWidth: 1,
               borderColor: c.border,
-              opacity: pressed ? 0.7 : 1,
             })}
           >
             <View style={{ flex: 1, gap: space.md }}>

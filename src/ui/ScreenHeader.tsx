@@ -29,7 +29,7 @@ function useBandDiameter(onBand?: boolean): number {
   return React.useContext(SlimBand) && onBand ? 36 : 40;
 }
 
-export function HeaderButton({ icon, label, text, caption, onPress, disabled, fallback, onBand, badge }: { icon: SFSymbol; label: string; /** A count in a red dot on the button's corner; nothing when 0. */ badge?: number; /** Words beside the icon, for a window with the room (the song list on an iPad). */ text?: string; /** One short word under the round button, for a phone where the icon alone doesn't say what it opens. */ caption?: string; onPress: () => void; disabled?: boolean; fallback?: string; onBand?: boolean }) {
+export function HeaderButton({ icon, label, text, onPress, disabled, fallback, onBand, badge }: { icon: SFSymbol; label: string; /** A count in a red dot on the button's corner; nothing when 0. */ badge?: number; /** Words beside the icon, for a window with the room (the song list on an iPad). */ text?: string; onPress: () => void; disabled?: boolean; fallback?: string; onBand?: boolean }) {
   const c = useColors();
   const diameter = useBandDiameter(onBand);
   const dot = badge ? (
@@ -60,22 +60,7 @@ export function HeaderButton({ icon, label, text, caption, onPress, disabled, fa
       {dot}
     </View>
   );
-  return caption ? <Captioned caption={caption} onPress={onPress} disabled={disabled}>{button}</Captioned> : button;
-}
-
-/** A round button with one short word under it. The word is a second place to tap, and is left out of what VoiceOver reads (the button's own label says it). */
-function Captioned({ caption, onPress, disabled, children }: { caption: string; onPress: () => void; disabled?: boolean; children: React.ReactNode }) {
-  const c = useColors();
-  return (
-    <View style={{ alignItems: 'center', gap: 2 }}>
-      {children}
-      <Pressable accessible={false} disabled={disabled} onPress={onPress} hitSlop={4}>
-        <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.medium, opacity: disabled ? 0.35 : 1 }}>
-          {caption}
-        </Text>
-      </Pressable>
-    </View>
-  );
+  return button;
 }
 
 /** The icon and a word in a pill, the shape of a `HeaderButton` that has `text`. */
@@ -89,7 +74,6 @@ function LabeledButton({ icon, label, text, fallback, onPress, disabled }: { ico
       disabled={disabled}
       hitSlop={6}
       onPress={() => {
-        tap();
         onPress();
       }}
       style={({ pressed }) => ({ height: Math.round(40 * wide), borderRadius: radius.pill, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, opacity: disabled ? 0.35 : pressed ? 0.6 : 1 })}
@@ -101,14 +85,11 @@ function LabeledButton({ icon, label, text, fallback, onPress, disabled }: { ico
 }
 
 /** A round button at the top of a screen that opens a short list of actions; with `text`, an icon and a word. */
-export function HeaderMenu({ items, label, text, caption, icon = 'ellipsis', fallback = '⋯', onBand }: { items: MenuItem[]; label: string; text?: string; /** One short word under the round button (see `HeaderButton`). */ caption?: string; icon?: SFSymbol; fallback?: string; onBand?: boolean }) {
+export function HeaderMenu({ items, label, text, icon = 'ellipsis', fallback = '⋯', onBand }: { items: MenuItem[]; label: string; text?: string; icon?: SFSymbol; fallback?: string; onBand?: boolean }) {
   const c = useColors();
   const diameter = useBandDiameter(onBand);
   if (text) return <MoreMenu items={items} label={label} trigger={(open) => <LabeledButton icon={icon} label={label} text={text} fallback={fallback} onPress={open} />} />;
   const round = { icon, fallback, diameter, color: onBand ? c.onSong : c.ink, background: onBand ? c.onSongSoft : c.fill };
-  if (caption) {
-    return <MoreMenu items={items} label={label} trigger={(open) => <Captioned caption={caption} onPress={open}><IconButton {...round} label={label} onPress={open} /></Captioned>} />;
-  }
   return <MoreMenu items={items} label={label} {...round} />;
 }
 
@@ -118,13 +99,15 @@ function BackButton({ onBand, hidden }: { onBand?: boolean; hidden?: boolean }) 
   const canGoBack = router.canGoBack();
   const sidebar = useSidebarShown();
   const state = useNavigation().getState();
+  // A tab (src/app/(tabs)): the tab bar, or the sidebar, is the way to the others.
+  if (state?.type === 'tab') return null;
   // Nothing under this screen (it was opened from outside the app): Back goes to the song list, so
   // no screen but the list itself is ever one there's no way out of.
   if (!canGoBack && pathname === '/') return null;
-  // A section beside the sidebar, with only the song list under it: the sidebar is the way back. Opened over a
+  // A section beside the sidebar, with only the tabs under it: the sidebar is the way back. Opened over a
   // song (Activity from a job's bar), Back still returns to the song.
   const below = state && state.index > 0 ? state.routes[state.index - 1] : null;
-  if (sidebar && (!below || below.name === 'index')) return null;
+  if (sidebar && (!below || below.name === '(tabs)')) return null;
   // Kept in place while hidden, so the title doesn't jump when it comes back.
   return (
     <View style={{ opacity: hidden ? 0 : 1 }} pointerEvents={hidden ? 'none' : 'auto'}>

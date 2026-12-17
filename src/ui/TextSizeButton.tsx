@@ -1,7 +1,6 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { size, useColors, useWideScale, weight } from './theme';
-import { tap } from './kit';
 import { useHover } from './useHover';
 
 /**
@@ -23,7 +22,6 @@ export function TextSizeButton({ bigger, onPress, disabled, color }: { bigger: b
       disabled={disabled}
       hitSlop={6}
       onPress={() => {
-        tap();
         onPress();
       }}
       style={({ pressed }) => ({

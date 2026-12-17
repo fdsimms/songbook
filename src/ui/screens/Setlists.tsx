@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { newSetlist, nextSetlistName, setlistSongs } from '../../core/setlist';
 import { useApp } from '../../state/AppState';
 import { useSetlists } from '../../state/useSetlists';
-import { Body, Button, Empty, Icon } from '../kit';
+import { Body, Button, Empty, Icon, pressedRow } from '../kit';
 import { initialOf, SongTile } from '../SongTile';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
 import { failureText } from '../../core/failure';
@@ -72,10 +72,9 @@ export function SetlistList({ top }: { top: React.ReactNode }) {
               gap: space.md,
               padding: space.lg,
               borderRadius: radius.md,
-              backgroundColor: c.surface,
+              backgroundColor: pressedRow(c, pressed, c.surface),
               borderWidth: 1,
               borderColor: c.border,
-              opacity: pressed ? 0.7 : 1,
             })}
           >
             <View style={{ flex: 1, gap: 2 }}>

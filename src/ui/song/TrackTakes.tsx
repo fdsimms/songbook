@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { Alert, Platform, Pressable, Text, View } from 'react-native';
-import { shortDateTime } from '../../core/dates';
+import { dayBreaks, timeOfDay } from '../../core/dates';
 import { newId } from '../../core/id';
 import { playTakeOnTrack, shownTakes, takesOnTrack, type TrackTake } from '../../core/takeGroups';
 import { formatTime } from '../../core/timeline';
 import type { Song, Take, Track } from '../../core/types';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
-import { Body, IconButton, Label, tap } from '../kit';
+import { Body, IconButton, Label, pressedRow } from '../kit';
 import { radius, size, space, useColors, weight } from '../theme';
 import { SuggestComp } from './SuggestComp';
 import { ShowMore } from './TakeGroups';
@@ -42,6 +42,8 @@ export function TrackTakes({ song, track, change, disabled, onHear, storage }: {
     ]);
   };
 
+  // The day over the first take of each day, so a row says only its time.
+  const days = dayBreaks(visible.map((r) => r.take.recordedAt), new Date());
   return (
     <View style={{ gap: space.sm, borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
       <Label>Plays on this track</Label>
@@ -49,7 +51,9 @@ export function TrackTakes({ song, track, change, disabled, onHear, storage }: {
         {visible.map((row, i) => {
           const sole = row.playing && playingCount === 1;
           return (
-            <View key={row.take.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, borderTopWidth: i > 0 ? 1 : 0, borderTopColor: c.border }}>
+            <View key={row.take.id}>
+            {days[i] ? <Text accessibilityRole="header" style={{ color: c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold, paddingTop: i > 0 ? space.sm : 0, paddingBottom: space.xs, borderTopWidth: i > 0 ? 1 : 0, borderTopColor: c.border }}>{days[i]}</Text> : null}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, borderTopWidth: i > 0 && !days[i] ? 1 : 0, borderTopColor: c.border }}>
               <Pressable
                 accessibilityRole="radio"
                 accessibilityState={{ selected: row.playing, disabled: disabled || sole || !row.laneKey }}
@@ -57,10 +61,9 @@ export function TrackTakes({ song, track, change, disabled, onHear, storage }: {
                 accessibilityHint={sole ? 'Plays on this track now' : 'Plays this take on the track instead'}
                 disabled={disabled || sole || !row.laneKey}
                 onPress={() => {
-                  tap();
                   use(row);
                 }}
-                style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, opacity: pressed ? 0.6 : disabled && !row.playing ? 0.5 : 1 })}
+                style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, backgroundColor: pressedRow(c, pressed), opacity: disabled && !row.playing ? 0.5 : 1 })}
               >
                 <View style={{ width: 20, height: 20, borderRadius: radius.pill, borderWidth: 2, borderColor: row.playing ? c.accent : c.inkFaint, alignItems: 'center', justifyContent: 'center' }}>
                   {row.playing ? <View style={{ width: 10, height: 10, borderRadius: radius.pill, backgroundColor: c.accent }} /> : null}
@@ -69,11 +72,12 @@ export function TrackTakes({ song, track, change, disabled, onHear, storage }: {
                   <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.small + 1, fontWeight: weight.semibold }}>
                     {row.take.name}
                   </Text>
-                  <Text style={{ color: c.inkFaint, fontSize: size.tiny + 1 }}>{shortDateTime(row.take.recordedAt)}</Text>
+                  <Text style={{ color: c.inkFaint, fontSize: size.tiny + 1 }}>{timeOfDay(row.take.recordedAt)}</Text>
                 </View>
                 <Text style={{ color: c.inkSoft, fontSize: size.small }}>{formatTime(row.take.duration)}</Text>
               </Pressable>
               {onHear ? <IconButton icon="play.fill" label={`Play ${row.take.name}`} color={c.accent} background={c.accentSoft} diameter={30} disabled={disabled} onPress={() => onHear(row.take)} fallback="▶" /> : null}
+            </View>
             </View>
           );
         })}

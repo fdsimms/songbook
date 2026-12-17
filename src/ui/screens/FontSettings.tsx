@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { APP_FONTS, FONTS, fontOption, resolveFontFace, TEXT_SIZES, togglePoolFont, type AppearanceSettings, type FontOption } from '../../core/appearance';
 import { useApp } from '../../state/AppState';
 import { useAppFont } from '../AppFont';
-import { Group, Icon, Row, Segmented, Switch, tap } from '../kit';
+import { Group, Icon, Row, Segmented, Switch } from '../kit';
 import { HelpGroup } from '../TermHelp';
 import { ScreenHeader } from '../ScreenHeader';
 import { radius, size, space, useColors, useContentMax, weight } from '../theme';
@@ -107,7 +107,6 @@ function FontRow({ font, kind, on, onPress }: { font: FontOption; kind: 'radio' 
       accessibilityState={{ checked: on }}
       accessibilityLabel={`${font.label}. ${font.hint}`}
       onPress={() => {
-        tap();
         onPress();
       }}
     >

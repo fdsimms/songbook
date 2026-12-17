@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSidebarRoute, isSidebarSection, sidebarMove } from '../../src/core/sidebar';
+import { isSidebarRoute, isSidebarSection, isTabSection, sidebarMove } from '../../src/core/sidebar';
 
 describe('the sidebar', () => {
   it('lists the sections, not a song or an album', () => {
@@ -11,17 +11,28 @@ describe('the sidebar', () => {
     expect(isSidebarSection('/deleted')).toBe(false);
   });
 
-  it('knows a section by its route name', () => {
-    expect(isSidebarRoute('index')).toBe(true);
-    expect(isSidebarRoute('scraps')).toBe(true);
+  it("has the tab bar's four among them", () => {
+    expect(isTabSection('/')).toBe(true);
+    expect(isTabSection('/ear')).toBe(true);
+    expect(isTabSection('/settings')).toBe(false);
+    expect(isTabSection('/activity')).toBe(false);
+  });
+
+  it('knows a section by its route name in the root stack', () => {
+    expect(isSidebarRoute('(tabs)')).toBe(true);
+    expect(isSidebarRoute('settings')).toBe(true);
+    expect(isSidebarRoute('activity')).toBe(true);
     expect(isSidebarRoute('song/[id]')).toBe(false);
     expect(isSidebarRoute('font')).toBe(false);
   });
 
-  it('keeps the song list at the bottom and one section on it at most', () => {
-    expect(sidebarMove('/', '/scraps')).toBe('push');
-    expect(sidebarMove('/scraps', '/settings')).toBe('replace');
-    expect(sidebarMove('/settings', '/')).toBe('dismissToList');
+  it('keeps the tabs at the bottom and one section on them at most', () => {
+    expect(sidebarMove('/', '/scraps')).toBe('switchTab');
+    expect(sidebarMove('/scraps', '/')).toBe('switchTab');
+    expect(sidebarMove('/scraps', '/settings')).toBe('push');
+    expect(sidebarMove('/settings', '/activity')).toBe('replace');
+    expect(sidebarMove('/settings', '/')).toBe('closeToTab');
+    expect(sidebarMove('/activity', '/ear')).toBe('closeToTab');
     expect(sidebarMove('/ear', '/ear')).toBe('none');
     expect(sidebarMove('/', '/')).toBe('none');
   });

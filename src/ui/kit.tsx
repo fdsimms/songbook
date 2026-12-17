@@ -19,13 +19,18 @@ import {
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
-import { radius, size, space, tabular, useColors, useWideScale, weight } from './theme';
+import { radius, size, space, tabular, useColors, useWideScale, weight, type Colors } from './theme';
 import { useHover } from './useHover';
 import { useScrollHold } from './song/ScrollHold';
 import { useTextEditing } from '../state/textEditing';
 
 /** The shared pieces every screen is built from. */
 
+/**
+ * A light tick, for a control that changes a value in place (a switch, a segment, a stepper, a chip,
+ * a drag's detent) and for starting or stopping a recording. Not for buttons, rows, menus or
+ * navigation: when everything buzzes, nothing does.
+ */
 export function tap(): void {
   if (Platform.OS === 'ios') void Haptics.selectionAsync();
 }
@@ -113,8 +118,13 @@ export function Button({
       accessibilityLabel={accessibilityLabel ?? title}
       disabled={disabled || busy}
       onLongPress={onLongPress}
+      // VoiceOver can't touch and hold, so the menu is one of the button's actions there.
+      accessibilityActions={onLongPress ? [{ name: 'longpress' }] : undefined}
+      onAccessibilityAction={onLongPress ? (e) => e.nativeEvent.actionName === 'longpress' && onLongPress() : undefined}
+      // Only starting or stopping a recording taps back: a buzz on every button stops meaning anything.
+      // Switches, segments, steppers and chips keep theirs, since they change a value in place.
       onPress={() => {
-        tap();
+        if (kind === 'record') tap();
         onPress();
       }}
       style={({ pressed }) => [
@@ -171,10 +181,7 @@ export function IconButton({
       accessibilityLabel={label}
       disabled={disabled}
       hitSlop={6}
-      onPress={() => {
-        tap();
-        onPress();
-      }}
+      onPress={onPress}
       style={({ pressed }) => ({
         width: diameter,
         height: diameter,
@@ -381,8 +388,9 @@ export function Field({
   label,
   optional,
   style,
+  inputRef,
   ...input
-}: TextInputProps & { label: string; optional?: boolean; style?: StyleProp<ViewStyle> }) {
+}: TextInputProps & { label: string; optional?: boolean; style?: StyleProp<ViewStyle>; /** The box itself, to put the cursor in it from elsewhere. */ inputRef?: React.Ref<React.ComponentRef<typeof TextInput>> }) {
   const c = useColors();
   const Input = input.multiline ? TapToFocusInput : TextInput;
   return (
@@ -395,6 +403,7 @@ export function Field({
         placeholderTextColor={c.inkFaint}
         accessibilityLabel={label}
         {...input}
+        ref={inputRef}
         style={{
           color: c.ink,
           fontSize: size.body,
@@ -753,12 +762,21 @@ export function Group({ title, footer, children, onLayout, mark, note }: { title
   );
 }
 
+/**
+ * A tappable row's background while a finger is on it: a wash of `fill` over the row, never a fade, so
+ * every list answers a press the same way (Settings' rows, the song list, takes, Activity). `rest` is
+ * the row's background otherwise. Buttons, pills and icons keep their own press look.
+ */
+export function pressedRow(c: Colors, pressed: boolean, rest?: string): string | undefined {
+  return pressed ? c.fill : rest;
+}
+
 /** One row of a Group: what it is (and a line under it), with a control or a value at its right. Tappable with `onPress`. */
 export function Row({ title, subtitle, children, onPress, icon, fallback }: { title: string; subtitle?: string; children?: React.ReactNode; onPress?: () => void; icon?: SFSymbol; fallback?: string }) {
   const c = useColors();
   const hover = useHover();
   const body = (pressed: boolean) => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 52, backgroundColor: pressed ? c.fill : onPress && hover.hovered ? c.hoverWash : undefined }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 52, backgroundColor: pressedRow(c, pressed, onPress && hover.hovered ? c.hoverWash : undefined) }}>
       {icon ? <Icon name={icon} color={c.inkSoft} size={18} fallback={fallback} /> : null}
       <View style={{ flex: 1, gap: 2 }}>
         <Text numberOfLines={2} style={{ color: c.ink, fontSize: size.body }}>
@@ -775,10 +793,7 @@ export function Row({ title, subtitle, children, onPress, icon, fallback }: { ti
     <Pressable
       {...hover.props}
       accessibilityRole="button"
-      onPress={() => {
-        tap();
-        onPress();
-      }}
+      onPress={onPress}
       style={{ cursor: 'pointer' }}
     >
       {({ pressed }) => body(pressed)}

@@ -7,7 +7,7 @@ import { unreadCount } from '../core/jobs';
 import { isSidebarSection, sidebarMove, type SidebarSection } from '../core/sidebar';
 import { useApp } from '../state/AppState';
 import { useJobs } from '../state/jobs';
-import { Icon, tap } from './kit';
+import { Icon } from './kit';
 import { radius, size, space, useColors, useRoomy, weight } from './theme';
 
 /** The sidebar's width. */
@@ -57,9 +57,12 @@ export function Sidebar() {
   function go(to: SidebarSection) {
     const move = sidebarMove(pathname, to);
     if (move === 'none') return;
-    tap();
-    if (move === 'dismissToList') router.dismissTo('/');
-    else if (move === 'push') router.push(to);
+    if (move === 'switchTab') router.navigate(to);
+    else if (move === 'closeToTab') {
+      // Back down to the tabs, then the tab picked.
+      router.dismissAll();
+      router.navigate(to);
+    } else if (move === 'push') router.push(to);
     else router.replace(to);
   }
 
