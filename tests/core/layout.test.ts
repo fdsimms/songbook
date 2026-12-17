@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DRUMS_INSPECTOR_USUAL, clampDock, contentMax, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, parseDeskWidths, TAKES_MIN_W, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN, TIMELINE_MIN_W, tracksChrome, WIDE_SCALE, wideScale, type PanelSize } from '../../src/core/layout';
+import { DRUMS_INSPECTOR_USUAL, clampDock, contentMax, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, parseDeskWidths, TAKES_MIN_W, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN_W, tracksChrome, WIDE_SCALE, wideScale, type PanelSize } from '../../src/core/layout';
 
 describe('songLayout', () => {
   it('keeps three tabs on a phone held upright', () => {
@@ -94,8 +94,8 @@ describe('sheetPlacement', () => {
     expect(place({ width: 852, height: 393 }, { width: 800, height: 280 }, true, { bottom: 0.6, right: 0.4 })).toEqual({ edge: 'right', size: 320 });
   });
 
-  it("keeps a kept size between the panel's least and the timeline's least", () => {
-    expect(place({ width: 393, height: 852 }, { width: 393, height: 600 }, true, { bottom: 1, right: null })).toEqual({ edge: 'bottom', size: 600 - TIMELINE_MIN });
+  it("keeps a kept size between the panel's least and the top of the pane", () => {
+    expect(place({ width: 393, height: 852 }, { width: 393, height: 600 }, true, { bottom: 1, right: null })).toEqual({ edge: 'bottom', size: 600 });
     expect(place({ width: 393, height: 852 }, { width: 393, height: 600 }, true, { bottom: 0.05, right: null })).toEqual({ edge: 'bottom', size: PANEL_MIN });
     expect(place({ width: 852, height: 393 }, { width: 800, height: 280 }, true, { bottom: null, right: 1 })).toEqual({ edge: 'right', size: 800 - TIMELINE_MIN_W });
     expect(place({ width: 852, height: 393 }, { width: 800, height: 280 }, true, { bottom: null, right: 0.1 })).toEqual({ edge: 'right', size: PANEL_MIN_W });
@@ -105,14 +105,14 @@ describe('sheetPlacement', () => {
     expect(place({ width: 1180, height: 820 }, { width: 700, height: 700 }, true, { bottom: 0.9, right: 0.9 })).toEqual({ edge: 'right', size: INSPECTOR_RANGE.usual });
   });
 
-  it('leaves the timeline its minimum in a short pane', () => {
+  it('gives a short pane a panel of at least PANEL_MIN, or the whole pane when it is shorter', () => {
     expect(place({ width: 393, height: 852 }, { width: 393, height: 380 }, true)).toEqual({ edge: 'bottom', size: 171 });
-    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 150 }, true, usual, INSPECTOR_RANGE.usual).size).toBe(0);
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 150 }, true, usual, INSPECTOR_RANGE.usual).size).toBe(150);
   });
 
   it('gives the handle its range', () => {
-    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 600 }, true, usual, INSPECTOR_RANGE.usual).range).toEqual({ least: PANEL_MIN, usual: 270, most: 400 });
-    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 300 }, true, usual, INSPECTOR_RANGE.usual).range).toEqual({ least: 100, usual: 100, most: 100 });
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 600 }, true, usual, INSPECTOR_RANGE.usual).range).toEqual({ least: PANEL_MIN, usual: 270, most: 600 });
+    expect(sheetPlacement({ width: 393, height: 852 }, { width: 393, height: 300 }, true, usual, INSPECTOR_RANGE.usual).range).toEqual({ least: PANEL_MIN, usual: PANEL_MIN, most: 300 });
   });
 });
 

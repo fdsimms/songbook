@@ -119,8 +119,6 @@ export type SheetPlacement = {
 
 /** The share of the Tracks pane a panel at the bottom takes. */
 export const SHEET_SHARE = 0.45;
-/** The least the timeline keeps above a panel at the bottom, so the ruler and a track stay in view. */
-export const TIMELINE_MIN = 200;
 /** The least the timeline keeps beside a panel at the right, so a track's name and some of its clips stay in view. */
 export const TIMELINE_MIN_W = 240;
 /** The least height a panel at the bottom is dragged down to, so its header and a row stay in view. */
@@ -221,7 +219,7 @@ export function parseDeskWidths(raw: Record<string, unknown>): DeskWidths {
 export type PanelSize = { bottom: number | null; right: number | null };
 
 /**
- * Where a track's, clip's or mixer strip's panel goes: under the timeline, which stays in view above it. In a
+ * Where a track's, clip's or mixer strip's panel goes: under the timeline. In a
  * roomy window with the inspector shown (`Settings.deskInspector`) it is the inspector at the right, as
  * in a desktop DAW; with the inspector hidden it takes the bottom. On a phone turned sideways it sits at
  * the right, so the timeline keeps its whole height. `pane` is the Tracks pane's own size, transport included.
@@ -233,7 +231,8 @@ export function sheetPlacement(window: { width: number; height: number }, pane: 
   if (layout.split && inspector) return fixedPlacement('right', inspectorWidth);
   const edge: SheetEdge = layout.slimBand ? 'right' : 'bottom';
   const across = edge === 'right' ? pane.width : pane.height;
-  const most = Math.max(0, across - (edge === 'right' ? TIMELINE_MIN_W : TIMELINE_MIN));
+  // At the bottom the handle goes all the way up to the header (the timeline can be covered, and the handle brings it back); at the right the timeline keeps a strip.
+  const most = Math.max(0, edge === 'right' ? across - TIMELINE_MIN_W : across);
   const least = Math.min(edge === 'right' ? PANEL_MIN_W : PANEL_MIN, most);
   const usual = Math.round(Math.max(least, Math.min(across * (edge === 'right' ? 0.5 : SHEET_SHARE), most)));
   const range = { least, usual, most };

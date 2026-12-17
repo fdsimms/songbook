@@ -1455,19 +1455,19 @@ function FoldButton({ name, folded, onPress }: { name: string; folded: boolean; 
   );
 }
 
-/** The New track row's header: an empty slot in the track's place, red while recording goes on it. */
+/** The New track row's header: an empty slot in the track's place. Only its R turns red while recording goes on it. */
 function NewTrackHeader({ armed, disabled, narrow, onArm }: { armed: boolean; disabled: boolean; narrow: boolean; onArm: () => void }) {
   const c = useColors();
   return (
     <View style={{ height: NEW_ROW_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row' }}>
-      <View style={{ width: 4, backgroundColor: armed ? c.record : c.inkFaint, opacity: armed ? 1 : 0.5 }} />
-      <View style={{ flex: 1, margin: space.xs + 2, marginLeft: space.xs, borderRadius: radius.sm, backgroundColor: armed ? c.recordSoft : c.fill, paddingLeft: space.sm, paddingRight: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-        <Icon name="plus" size={12} color={armed ? c.record : c.inkSoft} fallback="+" />
+      <View style={{ width: 4, backgroundColor: c.inkFaint, opacity: 0.5 }} />
+      <View style={{ flex: 1, margin: space.xs + 2, marginLeft: space.xs, borderRadius: radius.sm, backgroundColor: c.fill, paddingLeft: space.sm, paddingRight: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        <Icon name="plus" size={12} color={c.inkSoft} fallback="+" />
         {/* The narrow column has room for the plus and R only: the name is left to the R's own label. */}
         {narrow ? (
           <View style={{ flex: 1 }} />
         ) : (
-          <Text numberOfLines={1} style={{ flex: 1, color: armed ? c.record : c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
+          <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>
             New track
           </Text>
         )}
@@ -1490,9 +1490,9 @@ function NewTrackHint({ armed }: { armed: boolean }) {
   return (
     <View
       pointerEvents="none"
-      style={{ position: 'absolute', top: space.xs + 2, bottom: space.xs + 2, left: space.sm, right: space.sm, borderRadius: radius.sm, backgroundColor: armed ? c.recordSoft : c.fill, justifyContent: 'center', paddingHorizontal: space.md }}
+      style={{ position: 'absolute', top: space.xs + 2, bottom: space.xs + 2, left: space.sm, right: space.sm, borderRadius: radius.sm, backgroundColor: c.fill, justifyContent: 'center', paddingHorizontal: space.md }}
     >
-      <Text numberOfLines={1} style={{ color: armed ? c.record : c.inkFaint, fontSize: size.tiny }}>
+      <Text numberOfLines={1} style={{ color: c.inkFaint, fontSize: size.tiny }}>
         {armed ? 'Recording goes on a new track' : 'Record on a new track'}
       </Text>
     </View>
