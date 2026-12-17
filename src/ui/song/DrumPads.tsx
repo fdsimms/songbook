@@ -26,9 +26,9 @@ export function DrumPads({ song, track, color, change, transport, disabled }: { 
   const clear = useRef<ReturnType<typeof setTimeout> | null>(null);
   const drums = track.drums;
   const playing = transport.mode === 'playing' && transport.playingTakeId === null;
-  // Read when a pad is touched, not when it was drawn: the playhead moves between renders.
-  const latest = useRef({ song, drums, playing, position: transport.position });
-  latest.current = { song, drums, playing, position: transport.position };
+  // Read when a pad is touched, not when it was drawn: the song can change between renders.
+  const latest = useRef({ song, drums, playing });
+  latest.current = { song, drums, playing };
   if (!drums) return null;
 
   const press = (sound: DrumSound, e: GestureResponderEvent) => {
@@ -46,7 +46,10 @@ export function DrumPads({ song, track, color, change, transport, disabled }: { 
       }
       return;
     }
-    const target = padTarget(now.song, now.drums, now.position);
+    // The engine's playhead at the touch: `transport.position` is a render behind, up to a step late at a fast tempo.
+    const position = transport.playheadNow();
+    if (position === null) return;
+    const target = padTarget(now.song, now.drums, position);
     if (!target) return;
     const n = stepsPerBar(now.song);
     change((s) => editBeat(s, track.id, target.bar.beat, (b) => tapOnBeat(b, target, sound, n, level), new Date()), { now: true });

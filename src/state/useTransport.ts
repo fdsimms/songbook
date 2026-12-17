@@ -164,6 +164,12 @@ export interface Transport {
    * `SongClock`); null when it isn't playing.
    */
   songClock(): SongClock | null;
+  /**
+   * Where the playhead is this moment while the song plays, read from the engine at once: what `position`
+   * will show at its next update (what's heard, inside a loop's stretch), for a touch that has to land where
+   * it was made (a drum pad). Null when the song isn't playing.
+   */
+  playheadNow(): number | null;
   /** The track heard on its own while the song plays, as `playSong`'s `alone` asked; null when every track is. */
   playingAlone: string | null;
   /** Plays a take on its own, from `from` seconds in (the start by default). */
@@ -1285,6 +1291,12 @@ export function useTransport(args: {
       const what = playing.current;
       if (!engine || latest.current.mode !== 'playing' || what?.kind !== 'song') return null;
       return { at: engine.position(), loop: what.loop };
+    },
+    playheadNow: () => {
+      const what = playing.current;
+      if (!engine || latest.current.mode !== 'playing' || what?.kind !== 'song') return null;
+      const p = heardNow(engine.position());
+      return what.loop ? loopTime(p, what.loop).time : p;
     },
     playTake: first(playTake),
     playScrap: first(playScrap),
