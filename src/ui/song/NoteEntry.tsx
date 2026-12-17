@@ -125,7 +125,7 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   const [bottom, setBottom] = useState(() => startBottom(notes));
   const [lengthSteps, setLengthSteps] = useState(1);
   const [snap, setSnap] = useState<number>(DEFAULT_SNAP);
-  const [mode, setMode] = useState<'draw' | 'select'>('draw');
+  const [mode, setMode] = useState<'draw' | 'select' | 'erase'>('draw');
   const [selected, setSelected] = useState<string | null>(null);
   const [bar, setBar] = useState(0);
   const scrolled = useRef(0);
@@ -159,6 +159,17 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
     edit((ns) => addAtTap(ns, gridSong, g, snap, x, y, new Date(), id).notes);
     setSelected(id);
     hear(placed.pitch);
+  };
+  const duplicatePick = () => {
+    if (!pick) return;
+    const copy = duplicateNotes(notes, [pick.id], pick.length, new Date());
+    edit(() => copy.notes);
+    setSelected(copy.added[0]?.id ?? pick.id);
+  };
+  const deletePick = () => {
+    if (!pick) return;
+    edit((ns) => deleteNotes(ns, [pick.id]));
+    setSelected(null);
   };
   const play = () => {
     if (running) return playback.stop();
@@ -220,8 +231,16 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
             ) : (
               <>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
-                  <View style={{ width: 150 }}>
-                    <Segmented options={[{ value: 'draw', label: 'Draw' }, { value: 'select', label: 'Select' }]} value={mode} onChange={setMode} />
+                  <View style={{ width: 230 }}>
+                    <Segmented
+                      options={[{ value: 'draw', label: 'Draw' }, { value: 'select', label: 'Select' }, { value: 'erase', label: 'Erase' }]}
+                      value={mode}
+                      onChange={(m) => {
+                        setMode(m);
+                        // Nothing is picked in Erase, so no bubble is left over a note.
+                        if (m === 'erase') setSelected(null);
+                      }}
+                    />
                   </View>
                   <Button title="Move notes onto the grid" small disabled={snap === 0 || notes.length === 0} onPress={() => edit((ns) => quantizeNotes(ns, { bpm: gridSong.bpm ?? DEFAULT_ENTRY_BPM, unit: beatUnitOf(gridSong), grid: snap, swing: 0, strength: 1, origin: barOneOf(gridSong) }))} />
                 </View>
@@ -244,6 +263,9 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
                     if (n) hear(n.pitch, n.velocity);
                   }}
                   onTap={onTap}
+                  onErase={(id) => edit((ns) => deleteNotes(ns, [id]))}
+                  onDuplicate={duplicatePick}
+                  onDelete={deletePick}
                   onDragEnd={(apply, pitch) => {
                     edit((ns) => apply(ns));
                     hear(pitch);
@@ -267,17 +289,10 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
                 <Body soft style={{ fontSize: size.small }}>{`New notes are ${lengthLabel(lengthSteps)} long.`}</Body>
               </View>
             ) : pick ? (
-              <PickedNote key={pick.id} name={name(pick.pitch)} velocity={pick.velocity} onVelocity={(v) => edit((ns) => setVelocity(ns, [pick.id], v))} onOctave={(by) => edit((ns) => transposeNotes(ns, by * 12, [pick.id]))} onCopy={() => {
-                const copy = duplicateNotes(notes, [pick.id], pick.length, new Date());
-                edit(() => copy.notes);
-                setSelected(copy.added[0]?.id ?? pick.id);
-              }} onDelete={() => {
-                edit((ns) => deleteNotes(ns, [pick.id]));
-                setSelected(null);
-              }} />
+              <PickedNote key={pick.id} name={name(pick.pitch)} velocity={pick.velocity} onVelocity={(v) => edit((ns) => setVelocity(ns, [pick.id], v))} onOctave={(by) => edit((ns) => transposeNotes(ns, by * 12, [pick.id]))} />
             ) : (
               <Body soft style={{ fontSize: size.small }}>
-                {mode === 'draw' ? 'Tap an empty square to add a note. Drag a note to move it, or drag its right end to change its length.' : 'Tap a note to pick it. Drag it to move it, or drag its right end to change its length.'}
+                {mode === 'draw' ? 'Tap an empty square to add a note. Drag a note to move it, or drag its right end to change its length.' : mode === 'erase' ? 'Tap a note to delete it. Switch to Draw to add notes.' : 'Tap a note to pick it. Drag it to move it, or drag its right end to change its length.'}
               </Body>
             )}
           </>
@@ -294,8 +309,8 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   );
 }
 
-/** What a picked note on the roll has: its loudness, and the things to do to it. */
-function PickedNote({ name, velocity, onVelocity, onOctave, onCopy, onDelete }: { name: string; velocity: number; onVelocity: (v: number) => void; onOctave: (by: 1 | -1) => void; onCopy: () => void; onDelete: () => void }) {
+/** What a picked note on the roll has: its loudness and octave. Duplicate and Delete are in the bubble over it (NoteBubble). */
+function PickedNote({ name, velocity, onVelocity, onOctave }: { name: string; velocity: number; onVelocity: (v: number) => void; onOctave: (by: 1 | -1) => void }) {
   const [level, setLevel] = useState(velocity);
   return (
     <Card style={{ padding: space.lg, gap: space.md }}>
@@ -319,8 +334,6 @@ function PickedNote({ name, velocity, onVelocity, onOctave, onCopy, onDelete }: 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         <Button title="Octave up" small onPress={() => onOctave(1)} />
         <Button title="Octave down" small onPress={() => onOctave(-1)} />
-        <Button title="Duplicate" small onPress={onCopy} accessibilityLabel="Duplicate this note right after itself" />
-        <Button title="Delete" small kind="danger" onPress={onDelete} />
       </View>
     </Card>
   );

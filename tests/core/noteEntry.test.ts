@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   addAtTap,
+  bubbleSpot,
+  NOTE_BUBBLE,
   applyDrag,
   cellState,
   draggedNote,
@@ -374,5 +376,37 @@ describe('hearing a note as it is entered', () => {
     const bright = run('bright');
     expect(soft.length).toBe(bright.length);
     expect(soft.some((v, i) => Math.abs(v - bright[i]) > 1e-3)).toBe(true);
+  });
+});
+
+describe('the bubble over a picked note', () => {
+  // Two octaves from C3 to B4, 100 points a second, 16 points a row, 400 points wide.
+  const g = rollGeometry(48, 100, 16);
+
+  it('sits centered above the note', () => {
+    const spot = bubbleSpot(g, note('a', 60, 1.5, 1), 0, 400);
+    // The note is 100 points wide from x 150, so its middle is 200.
+    expect(spot).toEqual({ left: 200 - NOTE_BUBBLE.w / 2, top: pitchToY(g, 60) - NOTE_BUBBLE.h - 6 });
+  });
+
+  it('stays inside the sides of the roll', () => {
+    expect(bubbleSpot(g, note('a', 60, 0, 0.1), 0, 400)?.left).toBe(4);
+    expect(bubbleSpot(g, note('a', 60, 3.9, 0.1), 0, 400)?.left).toBe(400 - NOTE_BUBBLE.w - 4);
+  });
+
+  it('follows the scroll and goes when the note is scrolled out of view', () => {
+    expect(bubbleSpot(g, note('a', 60, 5, 1), 300, 400)?.left).toBe(150);
+    expect(bubbleSpot(g, note('a', 60, 0, 1), 200, 400)).toBeNull();
+    expect(bubbleSpot(g, note('a', 60, 8, 1), 200, 400)).toBeNull();
+  });
+
+  it('goes below a note in the top rows, where there is no room above', () => {
+    const r = noteRect(g, note('a', 71, 1));
+    expect(bubbleSpot(g, note('a', 71, 1), 0, 400)?.top).toBe(r.y + r.h + 6);
+  });
+
+  it('is not shown for a pitch the roll does not draw', () => {
+    expect(bubbleSpot(g, note('a', 40, 1), 0, 400)).toBeNull();
+    expect(bubbleSpot(g, note('a', 80, 1), 0, 400)).toBeNull();
   });
 });
