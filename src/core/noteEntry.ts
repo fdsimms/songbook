@@ -1,13 +1,11 @@
 import { stepsPerBar } from './drums';
 import { barOneOf, barSeconds } from './grid';
 import { newId } from './id';
-import type { Sound } from './ear';
-import { KEYS_TRACK_NAME, MAX_NOTE_SECONDS, velocityGain } from './noteSound';
+import { KEYS_TRACK_NAME, MAX_NOTE_SECONDS } from './noteSound';
 import { addNote, clampPitch, deleteNotes, HIGHEST_PITCH, MIN_NOTE_LENGTH, moveNotes, notesEnd, resizeNote } from './noteTrack';
 import { gridSeconds, nearestOnGrid, swingApplies, TIGHTEN_GRIDS } from './tighten';
 import { beatUnitOf } from './timeSignature';
 import { scaleNotes, tuneStart } from './tune';
-import type { SynthVoice } from './synth';
 import type { Note, Song, TuneScale } from './types';
 
 /**
@@ -414,15 +412,4 @@ export const DRAG_SLOP = 4;
 export function addAtTap(notes: readonly Note[], song: Pick<Song, 'bpm' | 'beatsPerBar' | 'barOne' | 'beatUnit'>, g: RollGeometry, snap: number, x: number, y: number, now: Date, id: string = newId(now)): { notes: Note[]; added: Note } {
   const made = addNote(notes, noteAtTap(song, g, snap, x, y), now, id);
   return { notes: made.notes, added: made.note };
-}
-
-// ==== Hearing a note as it is entered ====
-
-/** How long a previewed note lasts, and what rings out after it. */
-const PREVIEW_LENGTH = 0.45;
-const PREVIEW_TAIL = 0.6;
-
-/** A short sound of one note on the track's voice, played when a note is tapped in or picked up, so it can be heard before the track's own sound is made again. */
-export function previewSound(pitch: number, velocity: number, voice: SynthVoice): Sound {
-  return { tones: [{ midi: pitch, at: 0, length: PREVIEW_LENGTH, level: velocityGain(velocity) }], duration: PREVIEW_LENGTH + PREVIEW_TAIL, voice };
 }

@@ -33,7 +33,7 @@ import {
   withFill,
 } from '../../core/drums';
 import type { DrumBeat, DrumSound, Song, Track } from '../../core/types';
-import { playBass, playDrum } from '../../state/drumAudio';
+import { playBass, playDrum, useDrumHits } from '../../state/drumAudio';
 import { failureText } from '../../core/failure';
 import { drumsUnavailable, useDrumsStatus } from '../../state/useDrums';
 import type { Transport } from '../../state/useTransport';
@@ -86,6 +86,8 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   const [width, setWidth] = useState(0);
   const [swing, setSwing] = useState<number | null>(null);
   const [hearFailed, setHearFailed] = useState<string | null>(null);
+  // The pads and a row's name play a hit at once while this is open (src/state/drumAudio.ts).
+  useDrumHits();
   // The hit whose roll is being chosen (touch and hold a hit), under the grid.
   const [rolling, setRolling] = useState<{ sound: DrumSound; step: number } | null>(null);
   const drums = track.drums;
@@ -345,8 +347,8 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
           disabled={disabled}
           onSet={(step, note) => editSteps((st) => setBass(st, step, note, n))}
           onHear={(note) => {
-            // Over the song it would stop the song, so the note is heard only while stopped.
-            if (running) return;
+            // Heard over the song too, but not into a recording, where the microphone would take it in from the speaker.
+            if (transport.mode === 'recording') return;
             setHearFailed(null);
             playBass(song.key, note).catch((e) => setHearFailed(failureText("Couldn't play the 808.", e)));
           }}
@@ -372,7 +374,8 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
       )}
 
       <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
-        <DrumPads song={song} track={track} color={color} change={change} transport={transport} disabled={disabled || !!refusal} />
+        {/* Not `disabled`, which is set while the song plays: the pads are for tapping a beat in while it does. */}
+        <DrumPads song={song} track={track} color={color} change={change} transport={transport} disabled={transport.mode === 'recording' || !!refusal} />
       </View>
 
       {showing === 'beat' && drums ? (

@@ -17,7 +17,6 @@ import {
   lengthLabel,
   nextLength,
   noteAtTap,
-  previewSound,
   ROLL_SNAPS,
   shiftOctave,
   startBottom,
@@ -32,7 +31,9 @@ import { songLength } from '../../core/timeline';
 import { noteName } from '../../core/tune';
 import { beatUnitOf } from '../../core/timeSignature';
 import type { Note, Song } from '../../core/types';
-import { playSound } from '../../state/earAudio';
+import { TAPPED_NOTE_MS } from '../../core/playKeys';
+import { keyDown, keyUp, keysHeard } from '../../state/keysSound';
+import { usePlayKeys } from '../../state/usePlayKeys';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { clampTyped } from '../../core/typedValue';
@@ -56,8 +57,9 @@ import type { Transport } from '../../state/useTransport';
  * a sixteenth note on or off in the rows of the song's scale, and a piano roll for a roomy window, where a
  * note is a bar to add, move and stretch. Either opens by default for the window and the small switch at the
  * top changes it. Every edit is `editNotes` through the song's `change`, so it is an undo step and
- * src/state/useNoteSound.ts makes the track's sound again from the new notes. A tapped note is heard on the
- * track's voice at once (`previewSound`), without waiting for that. A third view, Play, is a keyboard to play
+ * src/state/useNoteSound.ts makes the track's sound again from the new notes. A tapped note is heard at once
+ * on the live synth the Play view plays (src/state/usePlayKeys.ts), on the track's voice and through its
+ * effects, without waiting for that. A third view, Play, is a keyboard to play
  * the track's sound on live (PlayKeys.tsx), the song playing or not.
  */
 
@@ -85,7 +87,7 @@ export function NoteEntry({
   change: Change;
   /** The playhead, in seconds. */
   position: number;
-  /** Whether the song is playing, so Play becomes Stop and a tapped note isn't heard over it. */
+  /** Whether the song is playing or recording, so Play becomes Stop. */
   running: boolean;
   playback: PluginPlayback;
   /** The song's playback for the Play view's keys to record along with. */
@@ -142,9 +144,34 @@ function NoteEntryScreen({ onClose, song, trackId, change, position, running, pl
   }, [selected, pick]);
 
   const edit = (fn: (notes: Note[]) => Note[]) => change((s) => editNotes(s, trackId, fn, new Date()));
+  // The synth stays open while the editor is, so a tapped note sounds as the finger lands.
+  usePlayKeys(song, storage, trackId, voice);
+  // Each note sounding now, with the timer that lets it go.
+  const held = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  useEffect(
+    () => () => {
+      for (const [pitch, timer] of held.current) {
+        clearTimeout(timer);
+        keyUp(pitch);
+      }
+      held.current.clear();
+    },
+    [],
+  );
   const hear = (pitch: number, velocity = 90) => {
-    // The song's own sound would be stopped by it: a note is heard only while nothing plays.
-    if (!running) playSound(previewSound(pitch, velocity, voice)).catch(() => undefined);
+    // Heard over the song too, but not into a recording, where the microphone would take it in from the speaker.
+    if (transport.mode === 'recording' || !keysHeard()) return;
+    // The same note again starts over, and is let go a full length after this tap rather than the last.
+    const was = held.current.get(pitch);
+    if (was) clearTimeout(was);
+    keyDown(pitch, velocity);
+    held.current.set(
+      pitch,
+      setTimeout(() => {
+        held.current.delete(pitch);
+        keyUp(pitch);
+      }, TAPPED_NOTE_MS),
+    );
   };
 
   const onCell = (pitch: number, step: number) => {
