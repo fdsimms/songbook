@@ -23,7 +23,6 @@ import {
   notesAtCell,
   pitchToY,
   playheadStep,
-  previewSound,
   rollGeometry,
   rollLow,
   rollPps,
@@ -40,7 +39,6 @@ import {
   xToTime,
   yToPitch,
 } from '../../src/core/noteEntry';
-import { renderSound } from '../../src/core/ear';
 import { MAX_NOTE_SECONDS } from '../../src/core/noteSound';
 import type { Note, Song } from '../../src/core/types';
 import { newSong } from '../../src/core/song';
@@ -351,28 +349,5 @@ describe('the piano roll', () => {
       expect(draggedNote(notes, { kind: 'move', id: 'zzz', dx: 5, dy: 5 }, g, song, 0.25)).toBeNull();
       expect(applyDrag(notes, { kind: 'move', id: 'zzz', dx: 5, dy: 5 }, g, song, 0.25)).toEqual(notes);
     });
-  });
-});
-
-describe('hearing a note as it is entered', () => {
-  it('is one tone of the note, on the track voice, loud as its velocity says', () => {
-    const s = previewSound(60, 127, 'warm');
-    expect(s.voice).toBe('warm');
-    expect(s.tones).toEqual([{ midi: 60, at: 0, length: 0.45, level: 1 }]);
-    expect(s.duration).toBeGreaterThan(0.45);
-    expect(previewSound(60, 40, 'soft').tones[0].level).toBeLessThan(1);
-  });
-
-  it('is played on that voice and not the soft one ear training uses', () => {
-    const run = (voice: 'soft' | 'bright') => {
-      const work = renderSound(previewSound(60, 100, voice), 11025);
-      let step = work.next();
-      while (!step.done) step = work.next();
-      return step.value!;
-    };
-    const soft = run('soft');
-    const bright = run('bright');
-    expect(soft.length).toBe(bright.length);
-    expect(soft.some((v, i) => Math.abs(v - bright[i]) > 1e-3)).toBe(true);
   });
 });

@@ -33,7 +33,7 @@ import {
   withFill,
 } from '../../core/drums';
 import type { DrumBeat, DrumSound, Song, Track } from '../../core/types';
-import { playDrum } from '../../state/drumAudio';
+import { playDrum, useDrumHits } from '../../state/drumAudio';
 import { failureText } from '../../core/failure';
 import { drumsUnavailable, useDrumsStatus } from '../../state/useDrums';
 import type { Transport } from '../../state/useTransport';
@@ -84,6 +84,8 @@ export function DrumBeats({ song, track, color, change, transport, disabled }: {
   const [width, setWidth] = useState(0);
   const [swing, setSwing] = useState<number | null>(null);
   const [hearFailed, setHearFailed] = useState<string | null>(null);
+  // The pads and a row's name play a hit at once while this is open (src/state/drumAudio.ts).
+  useDrumHits();
   // The hit whose roll is being chosen (touch and hold a hit), under the grid.
   const [rolling, setRolling] = useState<{ sound: DrumSound; step: number } | null>(null);
   const drums = track.drums;

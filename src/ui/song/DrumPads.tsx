@@ -39,7 +39,7 @@ export function DrumPads({ song, track, color, change, transport, disabled }: { 
     clear.current = setTimeout(() => setLit(null), 120);
     const now = latest.current;
     if (!now.playing || !now.drums) {
-      // The sound can't play over the song, which it would stop, so it is heard only while stopped.
+      // With the song stopped a pad plays its sound; while it plays, the tap goes into the beat (below).
       if (transport.mode === 'stopped') {
         setFailed(null);
         playDrum(sound).catch((e) => setFailed(failureText(`Couldn't play ${DRUM_SOUND_LABEL[sound]}.`, e)));
