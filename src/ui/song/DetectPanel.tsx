@@ -3,7 +3,7 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import { detectableTakes, guessed, otherTempos, songTimeOfTake, sureLine } from '../../core/detect';
 import { barOneOf } from '../../core/grid';
 import { fastestBpm, formatTenths, storedTempo, tempoLabel } from '../../core/timeline';
-import { editSong } from '../../core/song';
+import { editSong, gridRefusal } from '../../core/song';
 import { detectUnavailable, listenToTake, type Heard } from '../../state/detect';
 import { useApp } from '../../state/AppState';
 import type { Change } from '../../state/useSong';
@@ -30,6 +30,8 @@ export function useDetect(song: Parameters<typeof detectableTakes>[0] & Paramete
   const [busy, setBusy] = useState<What | null>(null);
   const [heard, setHeard] = useState<Heard | null>(null);
   const [asked, setAsked] = useState<What[]>([]);
+  // Why the last tempo or bar 1 picked wasn't used (`gridRefusal`: a pickup note would go before the song's start).
+  const [refused, setRefused] = useState<string | null>(null);
   // A second tap, or a tap after the song changed, must not let an older answer land on a newer one.
   const run = useRef(0);
   const unavailable = detectUnavailable();
@@ -55,11 +57,16 @@ export function useDetect(song: Parameters<typeof detectableTakes>[0] & Paramete
     setBusy(null);
     setPickedId(id);
     setHeard(null);
+    setRefused(null);
     setAsked([]);
   }
 
-  const use = (changes: Parameters<typeof editSong>[1]) => change((s) => editSong(s, changes, new Date()));
-  return { song, takes, take, busy, heard, asked, unavailable, disabled, storage, listen, pick, use };
+  const use = (changes: Parameters<typeof editSong>[1]) => {
+    const why = 'bpm' in changes || 'barOne' in changes ? gridRefusal(song, changes) : null;
+    setRefused(why);
+    if (!why) change((s) => editSong(s, changes, new Date()));
+  };
+  return { song, takes, take, busy, heard, asked, unavailable, disabled, storage, listen, pick, use, refused };
 }
 
 export type Detect = ReturnType<typeof useDetect>;
@@ -95,6 +102,7 @@ export function DetectKey({ detect }: { detect: Detect }) {
 
 /** "Work out tempo", and what it heard, to go under the Tempo field. */
 export function DetectTempo({ detect, transport }: { detect: Detect; transport: Pick<Transport, 'clicking' | 'mode' | 'stop' | 'playClick'> }) {
+  const c = useColors();
   const { heard, song, use } = detect;
   // What's heard is the pulse the song is felt in, so in 6/8 it's dotted quarters, stored as eighths (`storedTempo`).
   const stored = (bpm: number) => storedTempo(song, bpm);
@@ -120,6 +128,7 @@ export function DetectTempo({ detect, transport }: { detect: Detect; transport: 
                     <OtherTempo key={t.label} label={`${tempoLabel(song, stored(t.bpm))} (${t.label.toLowerCase()})`} used={song.bpm === stored(t.bpm)} onUse={() => use({ bpm: stored(t.bpm) })} />
                   ))}
                 <FirstBeat song={song} takeId={h.take.id} firstBeat={h.tempo.firstBeat} onUse={(barOne) => use({ barOne })} />
+                {detect.refused ? <Text style={{ color: c.danger, fontSize: size.small }}>{detect.refused}</Text> : null}
               </View>
             ) : null
           }

@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { barOneOf } from '../../core/grid';
-import { editSong } from '../../core/song';
+import { editSong, gridRefusal } from '../../core/song';
 import { formatTenths } from '../../core/timeline';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
@@ -15,9 +15,15 @@ import { size, space, useColors } from '../theme';
  */
 export function BarOneRow({ song, change, playhead, disabled }: { song: Song; change: Change; playhead: number; disabled: boolean }) {
   const c = useColors();
+  // Why the last tap didn't move bar 1 (a pickup note would go before the song's start), until the next one does.
+  const [refused, setRefused] = useState<string | null>(null);
   if (!song.bpm) return null;
   const at = barOneOf(song);
-  const set = (barOne: number) => change((s) => editSong(s, { barOne }, new Date()));
+  const set = (barOne: number) => {
+    const why = gridRefusal(song, { barOne });
+    setRefused(why);
+    if (!why) change((s) => editSong(s, { barOne }, new Date()));
+  };
   return (
     <View style={{ gap: space.xs }}>
       <NudgeRow
@@ -29,6 +35,7 @@ export function BarOneRow({ song, change, playhead, disabled }: { song: Song; ch
           { title: 'Song start', label: 'Start bar 1 at the start of the song', onPress: () => set(0) },
         ]}
       />
+      {refused ? <Text style={{ color: c.danger, fontSize: size.small }}>{refused}</Text> : null}
       <Text style={{ color: c.inkFaint, fontSize: size.small }}>
         {at > 0 ? 'Anything before it is a pickup. Recordings stay where they are; the bars, click, drums, Keys notes and tab move with bar 1.' : 'Recordings stay where they are; the bars, click, drums, Keys notes and tab move with bar 1.'}
       </Text>

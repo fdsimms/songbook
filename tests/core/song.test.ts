@@ -18,6 +18,7 @@ import {
   summarize,
   takeToNewTrack,
   tempoToSave,
+  gridRefusal,
   withTempo,
   meterTempo,
 } from '../../src/core/song';
@@ -549,6 +550,25 @@ describe('changing the tempo', () => {
     expect(keys(at).find((n) => n.id === 'a')!.start).toBeCloseTo(6);
     expect(parseSong(serializeSong(at))?.barOne).toBe(1);
     expect(editSong(songAt(120), { barOne: -2 }, LATER).barOne).toBeUndefined();
+  });
+
+  it('refuses a bar 1 or tempo that would put Keys notes or tab before the song starts, and changes nothing', () => {
+    // Bar 1 at 1 s, with a Keys note on the pickup at 0 s: two beats before bar 1.
+    const pickup = { ...songAt(120), barOne: 1 };
+    expect(gridRefusal(pickup, { barOne: 0.5 })).toBe('Moving bar 1 there would put 1 Keys note before the song starts. Move them first, or pick a later spot.');
+    expect(editSong(pickup, { barOne: 0.5 }, LATER)).toBe(pickup);
+    // Slower, the pickup's two beats last longer than the time before bar 1.
+    expect(gridRefusal(pickup, { bpm: 60 })).toBe('That tempo would put 1 Keys note before the song starts. Move them first, or pick a faster tempo.');
+    expect(editSong(pickup, { bpm: 60, title: 'Changed' }, LATER)).toBe(pickup);
+    // Bar 1 later, a faster tempo, or the pickup exactly at the start are all fine.
+    expect(gridRefusal(pickup, { barOne: 2 })).toBeNull();
+    expect(gridRefusal(pickup, { bpm: 240 })).toBeNull();
+    expect(keys(editSong(pickup, { barOne: 0.5, bpm: 240 }, LATER)).find((n) => n.id === 'b')!.start).toBeCloseTo(0);
+    // Tab counts too, and both are said.
+    const both = { ...pickup, tracks: pickup.tracks.map((t) => (t.tab ? { ...t, tab: { ...t.tab, notes: [tabNote('t', 0.2), tabNote('u', 0.4)] } } : t)) };
+    expect(gridRefusal(both, { barOne: 0 })).toBe('Moving bar 1 there would put 1 Keys note and 2 tab notes before the song starts. Move them first, or pick a later spot.');
+    // Without a tempo before or after, nothing moves, so nothing is refused.
+    expect(gridRefusal(pickup, { bpm: null })).toBeNull();
   });
 
   it('keeps the dotted-quarter click only while it is on', () => {

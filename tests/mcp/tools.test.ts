@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TOOLS, type Context } from '../../mcp/src/tools';
 import { Library, MemoryFiles } from '../../src/core/library';
 import { newScrap } from '../../src/core/scraps';
-import { addTake, editSong, editTrack, newSong, takeToNewTrack } from '../../src/core/song';
+import { addTake, addTrack, editSong, editTrack, newSong, newTrack, takeToNewTrack } from '../../src/core/song';
 import { emptyTab, writeFret } from '../../src/core/tab';
 import type { Take } from '../../src/core/types';
 
@@ -159,6 +159,20 @@ describe('writing', () => {
     await run({ timeSignature: '6/8' });
     expect((await library.loadSong(id))?.bpm).toBe(450);
     await expect(run({ timeSignature: '4/4', bpm: 450 })).rejects.toThrow('from 20 to 300');
+  });
+
+  it('refuses a bar 1 or tempo that would put a pickup Keys note before the song starts, as the phone does', async () => {
+    const { ctx, id, library } = await setup();
+    const loaded = (await library.loadSong(id))!;
+    // Bar 1 at 1 s at 120, with a Keys note at the start: two beats of pickup.
+    const keys = { ...newTrack('Keys', NOW), notes: { notes: [{ id: 'n', pitch: 60, start: 0, length: 0.25, velocity: 100 }] } };
+    await library.saveSong({ ...addTrack(loaded, keys, NOW), bpm: 120, barOne: 1 }, loaded);
+    const run = (args: Record<string, unknown>) => tool('update_song_details').run(ctx, { id, ...args });
+    await expect(run({ barOne: 0.5 })).rejects.toThrow('Moving bar 1 there would put 1 Keys note before the song starts.');
+    await expect(run({ bpm: 60 })).rejects.toThrow('That tempo would put 1 Keys note before the song starts.');
+    expect((await library.loadSong(id))?.barOne).toBe(1);
+    await run({ barOne: 2 });
+    expect((await library.loadSong(id))?.tracks.find((t) => t.notes)?.notes?.notes[0].start).toBeCloseTo(1);
   });
 
   it("sets a cover's artist and original key, and refuses them on a song that isn't a cover", async () => {

@@ -4,7 +4,7 @@ import { EFFECT_STEPS, STEP_LABEL, type EffectStep } from './effectOrder';
 import { EFFECT_WORDS } from './effectSearch';
 import { EFFECT_LINE_KINDS, lineIsOn, panLabel } from './lines';
 import { fromDb, toDb } from './loudness';
-import { editSong, editTrack } from './song';
+import { editSong, editTrack, gridRefusal } from './song';
 import { tempoLabel, tempoRangeText, typedTempo } from './timeline';
 import type { EffectLineKind, Song, Track, TrackEffects } from './types';
 import { dbChangeLabel, LEAST_VOLUME_DB, MOST_VOLUME_DB, volumeLabel } from './volume';
@@ -65,7 +65,7 @@ export interface TrackChanges {
 export type OfferChanges = SongChanges | TrackChanges;
 
 /** What an offer reads of the song. */
-export type OfferSong = Pick<Song, 'bpm' | 'key' | 'capo' | 'beatsPerBar' | 'beatUnit'>;
+export type OfferSong = Pick<Song, 'bpm' | 'key' | 'capo' | 'beatsPerBar' | 'beatUnit' | 'barOne' | 'tracks'>;
 
 /** The song with an offer's change (or its undo) made. */
 export function applyOffer(song: Song, changes: OfferChanges, now: Date): Song {
@@ -106,6 +106,9 @@ function tempoOffer(arg: string | null, song: OfferSong): CommandOffer | null {
   const label = tempoLabel(song, bpm);
   const now = song.bpm ? tempoLabel(song) : null;
   if (bpm === song.bpm) return { id: 'tempo', title: `The tempo is already ${label}`, subtitle: 'Type another tempo to change it', changes: null };
+  // Refused as Song details refuses it, when a pickup note would go before the song's start.
+  const refused = gridRefusal(song, { bpm });
+  if (refused) return { id: 'tempo', title: `Set the tempo to ${label}`, subtitle: refused, changes: null };
   return {
     id: 'tempo',
     title: `Set the tempo to ${label}`,

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { editSong, tempoToSave } from '../../core/song';
+import { editSong, gridRefusal, tempoToSave } from '../../core/song';
 import { TAP_RESET, tapTempo, tempoText, typedTempo } from '../../core/timeline';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
@@ -14,6 +14,8 @@ import type { Change } from '../../state/useSong';
  */
 export function useTempoEntry(song: Song, change: Change) {
   const [text, setText] = useState(tempoText(song));
+  // Why the tempo typed or tapped wasn't saved (`gridRefusal`: a pickup note would go before the song's start).
+  const [blocked, setBlocked] = useState<string | null>(null);
   // What's shown and not saved yet, for saving when the sheet closes.
   const pending = useRef<string | null>(null);
   // A tempo changed elsewhere (merged in from the Mac, Work out tempo) shows in the field in place of what was
@@ -36,8 +38,11 @@ export function useTempoEntry(song: Song, change: Change) {
     const shown = pending.current;
     pending.current = null;
     const saving = shown === null ? null : tempoToSave(shown, song);
-    if (saving) latest.current.change((s) => (s.bpm === saving.bpm ? s : editSong(s, { bpm: saving.bpm }, new Date())));
-    return saving ? saving.bpm : song.bpm;
+    const why = saving ? gridRefusal(song, saving) : null;
+    if (shown !== null) setBlocked(why);
+    if (!saving || why) return song.bpm;
+    latest.current.change((s) => (s.bpm === saving.bpm ? s : editSong(s, { bpm: saving.bpm }, new Date())));
+    return saving.bpm;
   };
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -45,6 +50,7 @@ export function useTempoEntry(song: Song, change: Change) {
 
   const type = (t: string) => {
     setText(t);
+    setBlocked(null);
     pending.current = t;
   };
 
@@ -65,6 +71,8 @@ export function useTempoEntry(song: Song, change: Change) {
     text,
     /** What's typed isn't a tempo: the field says the range instead of saving it. */
     refused: text.trim() !== '' && typedTempo(text, song) === null,
+    /** Why the tempo shown wasn't saved, though it's in range. */
+    blocked,
     type,
     save,
     tap,

@@ -14,7 +14,7 @@ import type { Library } from '../../src/core/library';
 import { mixCheckKey } from '../../src/core/mixCheck';
 import { editScrap } from '../../src/core/scraps';
 import { searchSongs } from '../../src/core/search';
-import { editSong, editTake, newSong } from '../../src/core/song';
+import { editSong, editTake, gridRefusal, newSong } from '../../src/core/song';
 import { barOneOf } from '../../src/core/grid';
 import { fastestBpm, tempoLabel } from '../../src/core/timeline';
 import { FASTEST_BPM, FASTEST_COMPOUND_BPM, SLOWEST_BPM, STATUSES, type Song } from '../../src/core/types';
@@ -252,7 +252,7 @@ export const TOOLS: Tool[] = [
       status: { kind: 'status', description: `One of ${STATUSES.join(', ')}.`, optional: true },
       key: { kind: 'text', description: 'The key, e.g. "G" or "F#m". Empty clears it.', optional: true },
       bpm: { kind: 'number', description: `Beats per minute of the note that counts one, ${SLOWEST_BPM} to ${FASTEST_BPM} (to ${FASTEST_COMPOUND_BPM} eighths in 6/8, 9/8 and 12/8, where the phone shows it in dotted quarters, a third of that). 0 clears it. Going from one tempo to another moves Keys notes and tab with the beats, as on the phone; recordings stay where they are.`, optional: true },
-      barOne: { kind: 'number', description: "Where bar 1 starts, in seconds from the song's start (0 is the start), for a song whose first downbeat comes after it or that has a pickup. Only with a tempo. Bars, the click, drums, Keys notes and tab move with it; recordings stay where they are.", optional: true },
+      barOne: { kind: 'number', description: "Where bar 1 starts, in seconds from the song's start (0 is the start), for a song whose first downbeat comes after it or that has a pickup. Only with a tempo. Bars, the click, drums, Keys notes and tab move with it; recordings stay where they are. Refused when a Keys or tab note written before bar 1 would end up before the song's start, as on the phone.", optional: true },
       capo: { kind: 'number', description: 'The fret the capo is on, 0 to 11. 0 is no capo.', optional: true },
       tuning: { kind: 'choice', description: `The guitar tuning, one of ${TUNING_PRESETS.map((p) => p.name).join(', ')}. A tuning set by hand is changed on the phone, in Song details.`, optional: true },
       timeSignature: { kind: 'choice', description: `Beats in a bar over the note that counts one, e.g. "4/4", "6/8" or "7/8": ${MIN_BEATS} to ${MAX_BEATS} beats over ${UNITS.join(', ')}. The tempo counts that note, and a Drums track's beat is made again for the new bars.`, optional: true },
@@ -331,6 +331,9 @@ export const TOOLS: Tool[] = [
           if (!picked) throw new Error(`For ${signatureLabel(next)}, the grouping has to be one of ${options.map(groupingLabel).join(', ')}.`);
           changes.grouping = picked;
         }
+        // The phone refuses a tempo or bar 1 that would put a pickup note before the song's start, and so does this.
+        const refused = 'bpm' in changes || 'barOne' in changes ? gridRefusal(s, changes) : null;
+        if (refused) throw new Error(refused);
         return editSong(s, changes, now);
       });
       return { ...SCALAR_SONG(saved), ...(barOneOf(saved) > 0 ? { barOne: barOneOf(saved) } : {}), timeSignature: signatureLabel(saved), ...(groupingOptions(saved).length > 0 ? { beatGrouping: groupingLabel(groupsOf(saved)) } : {}), ...(isCover(saved) ? { artist: saved.artist ?? '', originalKey: saved.originalKey ?? '' } : {}), instrumental: !!saved.instrumental };

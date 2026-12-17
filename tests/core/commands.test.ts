@@ -4,7 +4,7 @@ import { DEFAULT_EFFECTS, effectsOf } from '../../src/core/effects';
 import { addTrack, editSong, newSong, newTrack } from '../../src/core/song';
 import { TEMPO_RANGE } from '../../src/core/timeline';
 
-const song: OfferSong = { bpm: 84, key: 'G', capo: undefined, beatsPerBar: 4 };
+const song: OfferSong = { bpm: 84, key: 'G', capo: undefined, beatsPerBar: 4, tracks: [] };
 const one = (query: string, s: OfferSong = song) => {
   const offers = songOffers(query, s);
   expect(offers).toHaveLength(1);
@@ -25,6 +25,15 @@ describe('songOffers: tempo', () => {
     expect(offer.done).toEqual({ title: 'Tempo set to 92 BPM', subtitle: 'Was 84 BPM' });
     expect(offer.undo).toEqual({ bpm: 84 });
     expect(one('tempo 92', { ...song, bpm: null }).undo).toEqual({ bpm: null });
+  });
+
+  it('refuses a tempo that would put a pickup note before the song starts, as Song details does', () => {
+    // Bar 1 at 1 s with a Keys note at the start: two beats of pickup at 120, four at 60.
+    const keys = { ...newTrack('Keys', new Date(2026, 0, 1)), notes: { notes: [{ id: 'n', pitch: 60, start: 0, length: 0.25, velocity: 100 }] } };
+    const offer = one('tempo 60', { ...song, bpm: 120, barOne: 1, tracks: [keys] });
+    expect(offer.changes).toBeNull();
+    expect(offer.subtitle).toBe('That tempo would put 1 Keys note before the song starts. Move them first, or pick a faster tempo.');
+    expect(one('tempo 240', { ...song, bpm: 120, barOne: 1, tracks: [keys] }).changes).toEqual({ bpm: 240 });
   });
 
   it('refuses a tempo the metronome does not take, with the reason Song details gives', () => {

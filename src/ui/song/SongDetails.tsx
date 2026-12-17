@@ -156,6 +156,8 @@ function DetailsForm({ song, change, transport, at }: { song: Song; change: Chan
         />
         {tempo.refused ? (
           <Text style={{ color: c.danger, fontSize: size.small }}>{tempoRangeText(song)}</Text>
+        ) : tempo.blocked ? (
+          <Text style={{ color: c.danger, fontSize: size.small }}>{tempo.blocked}</Text>
         ) : !song.bpm ? (
           <Text style={{ color: c.inkFaint, fontSize: size.small }}>Add a tempo for the metronome and count-in.</Text>
         ) : null}
