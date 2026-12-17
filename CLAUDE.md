@@ -239,12 +239,18 @@ with what the phone saved meanwhile.
   2026): it starts a song from words the owner pasted or handed over and files them character for
   character, because they'd otherwise be retyped into each song on the phone. It can't tell their words
   from an agent's, so its description and the server's instructions forbid passing anything an agent
-  wrote or changed. Don't add a tool that edits or appends to a song's lyrics.
+  wrote or changed. `import_scrap` is the same exception for a scrap's words. Don't add a tool that
+  edits or appends to a song's lyrics: `mark_scrap_used` only records that a scrap went into a song.
 - **Every input is declared with a `kind` in `mcp/src/tools.ts`**, and `tests/mcp/tools.test.ts` pins the
-  exact set of `text` inputs (a title, an import's pasted lyrics, a take's name and note, a to-work-on item, scrap tags, a key, a
+  exact set of `text` inputs (a title, an import's pasted lyrics or scrap, a take's name and note, a to-work-on item, scrap tags, a key, a
   cover's artist and original key, names for sections, tracks, marks, setlists and albums). Adding one
   fails that test on purpose: decide that it is not a way to put an idea into a file. A value from a
   fixed list (a tuning preset, a time signature) is a `choice`, which the tool checks, not `text`.
+- **The library tools (`mcp/src/housekeeping.ts`) read across songs or move what exists**: stats, repeated
+  lines and stray files (reported by song and line, like `check_song`), an exported copy, `duplicate_song`
+  (copies what `mergeFiles` lists, and puts the copy in Recently Deleted if a file fails, so a half copy
+  never looks like a song), `trash_song` and `restore_song` (Recently Deleted only; emptying it stays on the
+  phone) and `bulk_update_songs` (status and instrumental, every id checked before any write).
 - **A detail Song details only shows in some cases is refused outside them** (an artist on a song that
   isn't a cover), so the MCP never stores what the phone hides.
 - **A file iCloud hasn't downloaded reads as an error, never as missing** (`NodeFiles`): `saveSong`

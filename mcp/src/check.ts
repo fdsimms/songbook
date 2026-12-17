@@ -20,7 +20,7 @@ export interface Finding {
 const MAJOR = new Set(['1', '2', '3', '4', '5', '6', '7']);
 const MINOR = new Set(['1', '2', 'b3', '4', '5', 'b6', 'b7', '7']);
 /** Longest line, in letters, that counts as a repeat worth comparing; shorter ones differ by a letter too easily. */
-const MIN_REPEAT = 15;
+export const MIN_REPEAT = 15;
 
 function distance(a: string, b: string): number {
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i);

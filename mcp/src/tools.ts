@@ -9,6 +9,7 @@ import { keyTonic } from '../../src/core/chords';
 import { TUNING_PRESETS, tuningName, tuningNotes } from '../../src/core/tuning';
 import { change, loadOrThrow, scrapId, str, UNREADABLE } from './access';
 import { FILING_TOOLS } from './filing';
+import { HOUSEKEEPING_TOOLS } from './housekeeping';
 import type { Library } from '../../src/core/library';
 import { mixCheckKey } from '../../src/core/mixCheck';
 import { editScrap } from '../../src/core/scraps';
@@ -411,4 +412,5 @@ export const TOOLS: Tool[] = [
     },
   },
   ...FILING_TOOLS,
+  ...HOUSEKEEPING_TOOLS,
 ];
