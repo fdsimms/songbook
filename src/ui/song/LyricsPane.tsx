@@ -30,6 +30,7 @@ import { draftView, fromDraftView } from '../../core/drafts';
 import { LineSung } from './LineSung';
 import { LineVersions, OrphanVersions } from './LineVersions';
 import { RhymeOverride } from './RhymeOverride';
+import { selectedWord } from '../../core/wordLookup';
 import { RhymePanel } from './RhymePanel';
 import { ScrapsPanel } from './ScrapsPanel';
 import { SongAlbums } from './SongAlbums';
@@ -89,6 +90,8 @@ export function LyricsPane({
   // Where the cursor is in the lyrics while editing, for the current line's count and rhymes.
   const [cursor, setCursor] = useState(song.lyrics.length);
   const [rhymeWord, setRhymeWord] = useState<string | null>(null);
+  // The one word selected in the lyrics while writing, if any (src/core/wordLookup.ts).
+  const [picked, setPicked] = useState<string | null>(null);
   const [scrapsOpen, setScrapsOpen] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
   // Set after a section heading goes in, so the caret moves below it; cleared by the next selection change.
@@ -202,7 +205,7 @@ export function LyricsPane({
               icon="text.magnifyingglass"
               fallback="⌕"
               on={rhymeWord !== null}
-              onPress={() => setRhymeWord(rhymeWord === null ? (mode === 'edit' ? lastWord(currentLine) : '') : null)}
+              onPress={() => setRhymeWord(rhymeWord === null ? (mode === 'edit' ? (picked ?? lastWord(currentLine)) : '') : null)}
             />
             <Chip title="Scraps" icon="tray.full" fallback="▤" on={scrapsOpen} onPress={() => setScrapsOpen(!scrapsOpen)} />
             {mode === 'edit' ? <Chip title="Focus" icon="square.and.pencil" fallback="✎" on={focusOpen} onPress={() => setFocusOpen(true)} /> : null}
@@ -216,8 +219,13 @@ export function LyricsPane({
                 cursor={cursor}
                 onChangeText={(lyrics) => edit({ lyrics })}
                 onSelectionChange={(e) => {
-                  setCursor(e.nativeEvent.selection.start);
+                  const { start, end } = e.nativeEvent.selection;
+                  setCursor(start);
                   setForcedSelection(undefined);
+                  // A word selected while writing: Rhymes looks it up, and an open panel follows it.
+                  const word = selectedWord(song.lyrics, start, end);
+                  setPicked(word);
+                  if (word && rhymeWord !== null) setRhymeWord(word);
                 }}
                 selection={forcedSelection}
                 inputAccessoryViewID={barOnKeyboard ? EDIT_BAR_ID : undefined}
