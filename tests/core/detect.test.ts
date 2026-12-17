@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DETECT_RATE, NO_KEY, NO_TEMPO, TOO_QUIET, TOO_SHORT, detectKey, detectTempo, detectableTakes, guessed, rankKeys } from '../../src/core/detect';
+import { DETECT_RATE, NO_KEY, NO_TEMPO, TOO_QUIET, TOO_SHORT, detectKey, detectTempo, detectableTakes, guessed, otherTempos, rankKeys } from '../../src/core/detect';
 
 const RATE = DETECT_RATE;
 
@@ -120,5 +120,23 @@ describe('detectableTakes', () => {
   it('leaves out references, made takes and empty ones', () => {
     const takes = [take('a', '2026-12-01T10:00'), take('ref', '2026-12-02T10:00', { reference: true }), take('made', '2026-12-03T10:00', { made: true }), take('empty', '2026-12-04T10:00', { duration: 0 })];
     expect(detectableTakes({ takes }).map((t) => t.id)).toEqual(['a']);
+  });
+});
+
+describe('otherTempos', () => {
+  it('offers half and double time', () => {
+    expect(otherTempos(120)).toEqual([
+      { bpm: 60, label: 'Half time' },
+      { bpm: 240, label: 'Double time' },
+    ]);
+    expect(otherTempos(95)).toEqual([
+      { bpm: 48, label: 'Half time' },
+      { bpm: 190, label: 'Double time' },
+    ]);
+  });
+
+  it('leaves out one a song can’t have', () => {
+    expect(otherTempos(170).map((t) => t.label)).toEqual(['Half time']);
+    expect(otherTempos(30).map((t) => t.label)).toEqual(['Double time']);
   });
 });

@@ -1,6 +1,6 @@
-import { isMinorKey, keyTonic } from './chords';
+import { keyTonic } from './chords';
 import { stepNote } from './notes';
-import { MAX_TUNE_SECONDS, TUNE_ANALYSIS_RATE, TUNE_HOP, TUNE_SCALES, nearestNote, part, scaleName, scaleNoteNames, scaleNotes, shiftPitch } from './tune';
+import { MAX_TUNE_SECONDS, TUNE_ANALYSIS_RATE, TUNE_HOP, TUNE_SCALES, nearestNote, part, scaleName, scaleNoteNames, scaleNotes, shiftPitch, songKeyScale } from './tune';
 import type { Song, Take, TuneScale } from './types';
 
 /**
@@ -57,7 +57,7 @@ export function harmonyStart(song: Pick<Song, 'key' | 'tracks'>, take: Pick<Take
   const base = { interval: 'third', direction: 'above' } as const;
   if (tuned) return { ...base, tonic: tuned.tonic, scale: PARENT[tuned.scale] ?? tuned.scale };
   const tonic = keyTonic(song.key);
-  return { ...base, tonic: tonic ?? 0, scale: tonic !== null && isMinorKey(song.key) ? 'minor' : 'major' };
+  return { ...base, tonic: tonic ?? 0, scale: tonic !== null ? songKeyScale(song.key) : 'major' };
 }
 
 /** Whether the song has a key the form can start from: without one, the key is asked for. */
@@ -69,7 +69,7 @@ export function songHasKey(songKey: string): boolean {
 export function harmonyKeyLine(s: Pick<HarmonySettings, 'tonic' | 'scale'>, songKey: string): string {
   const name = scaleName(s.tonic, s.scale);
   const tonic = keyTonic(songKey);
-  const songs = tonic !== null && tonic === s.tonic && s.scale === (isMinorKey(songKey) ? 'minor' : 'major');
+  const songs = tonic !== null && tonic === s.tonic && s.scale === songKeyScale(songKey);
   return songs ? `In ${name}, the song's key` : `In ${name}`;
 }
 

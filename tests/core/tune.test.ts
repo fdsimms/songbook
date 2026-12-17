@@ -123,6 +123,8 @@ describe('scales', () => {
   it('starts from the song key', () => {
     expect(tuneStart('G')).toMatchObject({ tonic: 7, scale: 'major', detailed: false, strength: 2 });
     expect(tuneStart('Am')).toMatchObject({ tonic: 9, scale: 'minor' });
+    expect(tuneStart('G mixolydian')).toMatchObject({ tonic: 7, scale: 'mixolydian' });
+    expect(tuneStart('A minor')).toMatchObject({ tonic: 9, scale: 'minor' });
     expect(tuneStart('F#m')).toMatchObject({ tonic: 6, scale: 'minor' });
     expect(tuneStart('')).toMatchObject({ tonic: 0, scale: 'chromatic' });
   });

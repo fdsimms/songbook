@@ -18,9 +18,9 @@ export type TunerState =
  * stops it, so `busy` (the transport running) turns it off here too. Anything else that takes the
  * microphone or the engine stops it without a word (a phone call, another screen playing something), so
  * it starts again when the app comes back to the front, and a screen passes `on` false while it's under
- * another.
+ * another. Notes are named from `a4`, the reference pitch (Settings' `tunerA4`).
  */
-export function useTuner(on: boolean, busy: boolean): TunerState {
+export function useTuner(on: boolean, busy: boolean, a4: number): TunerState {
   const [state, setState] = useState<TunerState>({ kind: 'listening', note: null, frequency: null });
   const recent = useRef<(number | null)[]>([]);
   const [woken, setWoken] = useState(0);
@@ -48,8 +48,8 @@ export function useTuner(on: boolean, busy: boolean): TunerState {
       if (stopped) return;
       const pitch = detectPitch(samples, rate);
       recent.current = [...recent.current, pitch && pitch.clarity > MIN_CLARITY ? pitch.frequency : null].slice(-RECENT);
-      const frequency = steadyPitch(recent.current);
-      setState({ kind: 'listening', note: frequency ? noteOf(frequency) : null, frequency });
+      const frequency = steadyPitch(recent.current, a4);
+      setState({ kind: 'listening', note: frequency ? noteOf(frequency, a4) : null, frequency });
     });
     void (async () => {
       const allowed = await engine.requestMicrophone();
@@ -69,7 +69,7 @@ export function useTuner(on: boolean, busy: boolean): TunerState {
       sub.remove();
       void engine.stopTuner();
     };
-  }, [on, busy, woken]);
+  }, [on, busy, woken, a4]);
 
   return state;
 }

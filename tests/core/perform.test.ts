@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitScroll, nudgeScroll, nudgeSize, PERFORM_SIZES, SCROLL_SPEEDS, scrollLabel } from '../../src/core/perform';
+import { carriedScroll, fitScroll, nudgeScroll, nudgeSize, PERFORM_SIZES, SCROLL_SPEEDS, scrollLabel } from '../../src/core/perform';
 
 describe('nudgeSize', () => {
   it('steps through the sizes and stops at either end', () => {
@@ -42,5 +42,16 @@ describe('fitScroll', () => {
     expect(fitScroll(700, 800, 240)).toBeNull();
     expect(fitScroll(2000, 800, 0)).toBeNull();
     expect(fitScroll(2000, 800, 10, 20)).toBeNull();
+  });
+});
+
+describe('carriedScroll', () => {
+  it('keeps the speed set on the song before, fitted ones too', () => {
+    expect(carriedScroll('15')).toBe(15);
+    expect(carriedScroll('12.5')).toBe(12.5);
+  });
+  it('is off for nothing carried or anything that is not a speed', () => {
+    for (const raw of [undefined, '', 'fast', '-3', 'NaN', 'Infinity']) expect(carriedScroll(raw), String(raw)).toBe(0);
+    expect(carriedScroll('100000')).toBe(SCROLL_SPEEDS[SCROLL_SPEEDS.length - 1] * 4);
   });
 });

@@ -18,6 +18,7 @@ import {
 } from '../../src/core/memorize';
 import { addAlternate, alternatesFor, orphanAlternates } from '../../src/core/alternates';
 import { editSong, newSong, parseSong, serializeSong } from '../../src/core/song';
+import { adoptDraft, draftOf, newDraft } from '../../src/core/drafts';
 
 const NOW = new Date(2026, 11, 11, 12);
 const LATER = new Date(2026, 11, 11, 13);
@@ -188,6 +189,18 @@ describe('transposeSong', () => {
     // Nothing is left behind under the old lines for pruning to forget.
     expect(pruneRecall(s, LATER)).toBe(s);
     expect(s.recall!.map((r) => r.id).sort()).toEqual([recallId('[A]Leave the porch light on', 'words'), recallId('[D]Home, [A]home again', 'chords'), recallId('I am coming home', 'words')].sort());
+  });
+
+  it('moves the drafts of the lyrics too, so using one later keeps the new key', () => {
+    const { song: withDraft, id } = newDraft(learned(), 'Slower', NOW);
+    const s = transposeSong(withDraft, 2, LATER);
+    expect(draftOf(s, id)?.lyrics).toBe(s.lyrics);
+    expect(draftOf(s, id)?.updatedAt).toBe(LATER.toISOString());
+    expect(adoptDraft(s, id, LATER).lyrics).toContain('[A]Leave the porch light on');
+    // A song whose only chords are in a draft still moves them.
+    const { song: plain, id: other } = newDraft(editSong(newSong('B', NOW), { lyrics: 'No chords yet' }, NOW), '', NOW);
+    const drafted = { ...plain, drafts: plain.drafts!.map((d) => ({ ...d, lyrics: '[G]Trying an idea' })) };
+    expect(draftOf(transposeSong(drafted, 2, LATER), other)?.lyrics).toBe('[A]Trying an idea');
   });
 
   it('comes back the same after going up and down again, and is the same song with nothing to move', () => {

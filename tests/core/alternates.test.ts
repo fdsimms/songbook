@@ -104,6 +104,7 @@ describe('rhyme versions of a line', () => {
   it('replaces the last word, keeping chords and punctuation', () => {
     expect(endWith('[G]Leave the porch [Em]light,', 'night')).toBe('[G]Leave the porch [Em]night,');
     expect(endWith('Leave the porch light [Em]', 'night')).toBe('Leave the porch night [Em]');
+    expect(endWith("I'm on fire (yeah)", 'higher')).toBe("I'm on higher (yeah)");
     expect(endWith("Don't stop", "won't")).toBe("Don't won't");
     expect(endWith('[Verse]', 'night')).toBe('[Verse]');
     expect(endWith('Hold on', ' ')).toBe('Hold on');

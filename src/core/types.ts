@@ -875,6 +875,8 @@ export interface Settings {
   songSort: SongSort;
   /** Text size in the performance view, as a multiple of the usual (src/core/perform.ts `PERFORM_SIZES`). */
   performSize: number;
+  /** The tuner's reference pitch, A4 in Hz (src/core/tuner.ts `tunerA4`). */
+  tunerA4: number;
   /** Light or dark, the fonts and the text size (src/core/appearance.ts). */
   appearance: AppearanceSettings;
   /** Which section of a track's panel on Layers is open, as it was last left; null when all are shut (src/core/trackPanel.ts). */

@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
-import { detectableTakes, guessed, sureLine } from '../../core/detect';
+import { detectableTakes, guessed, otherTempos, sureLine } from '../../core/detect';
 import { editSong } from '../../core/song';
 import { detectUnavailable, listenToTake, type Heard } from '../../state/detect';
 import { useApp } from '../../state/AppState';
@@ -106,12 +106,30 @@ export function DetectTempo({ detect, transport }: { detect: Detect; transport: 
           takeName={h.take.name}
           extra={
             guessed(h.tempo) ? (
-              <ClickButton bpm={h.tempo.bpm} transport={transport} />
+              <View style={{ flex: 1, gap: space.sm }}>
+                <View style={{ flexDirection: 'row' }}>
+                  <ClickButton bpm={h.tempo.bpm} transport={transport} />
+                </View>
+                {otherTempos(h.tempo.bpm).map((t) => (
+                  <OtherTempo key={t.label} bpm={t.bpm} label={t.label} used={song.bpm === t.bpm} onUse={() => use({ bpm: t.bpm })} />
+                ))}
+              </View>
             ) : null
           }
         />
       )}
     </DetectRow>
+  );
+}
+
+/** Half or double the heard tempo (`otherTempos`), which listening can't tell from it, with its own Use. */
+function OtherTempo({ bpm, label, used, onUse }: { bpm: number; label: string; used: boolean; onUse: () => void }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+      <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small }}>{`Could also be ${bpm} BPM (${label.toLowerCase()}).`}</Text>
+      <Button title={used ? 'In use' : 'Use'} small accessibilityLabel={`Use ${bpm} BPM as the tempo`} disabled={used} onPress={onUse} />
+    </View>
   );
 }
 

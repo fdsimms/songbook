@@ -47,6 +47,12 @@ describe('checkSong', () => {
     expect(kinds('[Am]one\n[Bb]two', 'Am')).toEqual(['outside-key']);
   });
 
+  it('reads a key in a mode by its own notes', () => {
+    expect(kinds('[G]one\n[F]two\n[C]three', 'G mixolydian')).toEqual([]);
+    expect(kinds('[G]one\n[F#m]two', 'G mixolydian')).toEqual(['outside-key']);
+    expect(kinds('[Dm]one\n[G]two\n[C]three', 'D dorian')).toEqual([]);
+  });
+
   it('skips the key checks when there is no key', () => {
     expect(kinds('[Eb]one')).toEqual([]);
   });

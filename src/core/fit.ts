@@ -1,4 +1,4 @@
-import { isMinorKey, keyTonic } from './chords';
+import { sharedMajorTonic } from './chords';
 import type { KeyGuess, TempoGuess } from './detect';
 import { sameStretch } from './reverse';
 import { replaceClip } from './song';
@@ -121,9 +121,7 @@ export function keyShift(heard: string, songKey: string): number | null {
 }
 
 function sharedMajor(key: string): number | null {
-  const tonic = keyTonic(key);
-  if (tonic === null) return null;
-  return isMinorKey(key) ? (tonic + 3) % 12 : tonic;
+  return sharedMajorTonic(key);
 }
 
 /** What was heard of the clip's key, for under Shift by, and the shift that would put it in the song's key (null for none to offer). */

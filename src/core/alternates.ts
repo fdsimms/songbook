@@ -1,7 +1,8 @@
-import { isChord, lyricTextLines } from './chords';
+import { isChordMark, lyricTextLines } from './chords';
 import { newId } from './id';
 import { editSong } from './song';
 import type { LineAlternates, Song } from './types';
+import { TRAILING_AD_LIB } from './words';
 
 /**
  * Other versions of a line: a lyric that could go two ways is kept both ways, and either can be put in
@@ -160,7 +161,10 @@ export function endWith(raw: string, word: string): string {
   const w = word.trim();
   if (!w || /^\s*\[[^\]]+\]\s*$/.test(raw)) return raw;
   // Chords are blanked out, same length, so a chord's letters are never taken for the last word.
-  const masked = raw.replace(/\[([^\]]*)\]/g, (whole, inner: string) => (isChord(inner) ? ' '.repeat(whole.length) : whole));
+  let masked = raw.replace(/\[([^\]]*)\]/g, (whole, inner: string) => (isChordMark(inner) ? ' '.repeat(whole.length) : whole));
+  // An ad-lib in brackets at the end is passed over for the word before it, as `lastWord` does.
+  const adLib = TRAILING_AD_LIB.exec(masked);
+  if (adLib && /[\p{L}\p{N}]/u.test(masked.slice(0, adLib.index))) masked = masked.slice(0, adLib.index) + ' '.repeat(adLib[0].length);
   const words = [...masked.matchAll(/[\p{L}\p{N}'\u2019]+/gu)];
   const last = words[words.length - 1];
   if (!last || last.index === undefined) return raw;

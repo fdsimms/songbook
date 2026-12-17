@@ -1,5 +1,7 @@
 import { newId } from './id';
 import { storedTakeDb } from './boost';
+import { editSong, newSong } from './song';
+import type { Song } from './types';
 
 /**
  * The rummage bin: loose ideas that aren't a song yet (a line, a title, a chord change, a hummed
@@ -160,4 +162,17 @@ export function scrapTakeName(scrap: Scrap): string {
   const line = scrap.text.split('\n')[0].trim();
   if (!line) return 'Scrap recording';
   return line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line;
+}
+
+/**
+ * A new song started from a scrap. A scrap of words becomes the song's lyrics, and the song is named
+ * after their first line as typing names it. A recorded scrap goes in as the song's first take (added
+ * once the song is saved, `scrapToNewSong` in src/state/useScraps.ts), and its words, when it has any,
+ * name the song and the take: a recording's words more often say what it is than hold its lyrics. `name`
+ * is the song's name when nothing else names it.
+ */
+export function songFromScrap(scrap: Scrap, name: string, now: Date): Song {
+  const song = newSong(name, now);
+  if (scrap.audio) return scrap.text.trim() ? { ...song, title: scrapTakeName(scrap) } : song;
+  return editSong(song, { lyrics: scrap.text }, now);
 }

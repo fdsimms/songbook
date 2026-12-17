@@ -1,11 +1,12 @@
-import { isChord, plainAccidentals, transposeChord } from './chords';
-import { uniformShift, type Tuning } from './tuning';
+import { chordParts, transposeChord } from './chords';
+import { STANDARD_TUNING, uniformShift, type Tuning } from './tuning';
 
 /**
  * How to finger a chord on a guitar, as data. In standard tuning: a handful of open shapes, and the
  * E and A barre shapes moved up the neck for every other root. A tuning that moves every string the same
  * amount (a half step down) plays those same shapes for the chord moved by that much. Any other tuning
- * (Drop D, DADGAD, one set string by string) has its fingerings found by `searchedDiagram`. Only the
+ * (Drop D, DADGAD, one set string by string), and a chord those shapes don't cover in any tuning (a slash
+ * chord, a 9th), has its fingering found by `searchedDiagram`. Only the
  * kinds of chord below have a diagram; for anything else `chordDiagram` says so and why, and never
  * draws a guess. Every diagram is checked against the chord's own notes (tests/core/chordShapes.test.ts).
  */
@@ -35,22 +36,38 @@ export const QUALITY_TONES = {
   dim7: [0, 3, 6, 9],
   m7b5: [0, 3, 6, 10],
   aug: [0, 4, 8],
+  '5': [0, 7],
+  '9': [0, 4, 7, 10, 2],
+  m9: [0, 3, 7, 10, 2],
+  maj9: [0, 4, 7, 11, 2],
+  '7sus4': [0, 5, 7, 10],
+  '6/9': [0, 4, 7, 9, 2],
+  '7b9': [0, 4, 7, 10, 1],
+  '7#9': [0, 4, 7, 10, 3],
 } as const;
 
 export type Quality = keyof typeof QUALITY_TONES;
 
 const QUALITY_NAMES: Record<string, Quality> = {
-  '': 'major', maj: 'major', M: 'major',
-  m: 'minor', min: 'minor', '-': 'minor',
+  '': 'major', maj: 'major', Maj: 'major', ma: 'major', M: 'major',
+  m: 'minor', min: 'minor', mi: 'minor', '-': 'minor',
   '7': '7', dom7: '7',
-  maj7: 'maj7', M7: 'maj7', 'Δ': 'maj7', 'Δ7': 'maj7',
-  m7: 'm7', min7: 'm7', '-7': 'm7',
+  maj7: 'maj7', Maj7: 'maj7', ma7: 'maj7', M7: 'maj7', 'Δ': 'maj7', 'Δ7': 'maj7',
+  m7: 'm7', min7: 'm7', mi7: 'm7', '-7': 'm7',
   sus2: 'sus2', sus4: 'sus4', sus: 'sus4',
-  '6': '6', m6: 'm6', min6: 'm6',
-  add9: 'add9',
+  '6': '6', m6: 'm6', min6: 'm6', mi6: 'm6',
+  add9: 'add9', add2: 'add9',
   dim: 'dim', '°': 'dim', dim7: 'dim7', '°7': 'dim7',
-  m7b5: 'm7b5', 'ø': 'm7b5', 'ø7': 'm7b5',
+  m7b5: 'm7b5', mi7b5: 'm7b5', 'm7-5': 'm7b5', 'ø': 'm7b5', 'ø7': 'm7b5',
   aug: 'aug', '+': 'aug',
+  '5': '5',
+  '9': '9',
+  m9: 'm9', min9: 'm9', mi9: 'm9', '-9': 'm9',
+  maj9: 'maj9', Maj9: 'maj9', ma9: 'maj9', M9: 'maj9', 'Δ9': 'maj9',
+  '7sus4': '7sus4', '7sus': '7sus4',
+  '6/9': '6/9', '69': '6/9',
+  '7b9': '7b9', '7(b9)': '7b9',
+  '7#9': '7#9', '7(#9)': '7#9',
 };
 
 const NOTES: Record<string, number> = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11 };
@@ -145,14 +162,12 @@ export type NoDiagram = { chord: string; reason: string };
 
 /** The chord read as a root and a kind, or the reason it has no diagram. */
 export function chordName(chord: string): ChordName | NoDiagram {
-  const text = plainAccidentals(chord.trim());
-  if (!isChord(text)) return { chord, reason: 'it is not a chord Tinpan can read' };
-  const m = /^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/.exec(text);
-  if (!m) return { chord, reason: 'it is not a chord Tinpan can read' };
-  const quality = QUALITY_NAMES[m[2]];
-  if (!quality) return { chord, reason: `the app has no shape for "${m[2]}" chords` };
-  const bass = m[3] && NOTES[m[3]] !== NOTES[m[1]] ? NOTES[m[3]] : null;
-  return { root: NOTES[m[1]], quality, bass };
+  const parts = chordParts(chord);
+  if (!parts || NOTES[parts.root] === undefined) return { chord, reason: 'it is not a chord Tinpan can read' };
+  const quality = QUALITY_NAMES[parts.suffix];
+  if (!quality) return { chord, reason: `the app has no shape for "${parts.suffix}" chords` };
+  const bass = parts.bass && NOTES[parts.bass] !== undefined && NOTES[parts.bass] !== NOTES[parts.root] ? NOTES[parts.bass] : null;
+  return { root: NOTES[parts.root], quality, bass };
 }
 
 function shapeAt(template: (number | null)[], fret: number): ChordDiagram {
@@ -198,8 +213,9 @@ function searchedDiagram(name: ChordName, tuning: Tuning): ChordDiagram | null {
   const tones = QUALITY_TONES[name.quality].map((t) => (name.root + t) % 12);
   const bassNote = name.bass ?? name.root;
   const allowed = new Set([...tones, bassNote]);
-  // A fifth may be left out, which is what keeps a big shape playable; every other note of the chord is needed.
-  const required = new Set([...tones.filter((_, i) => QUALITY_TONES[name.quality][i] !== 7), bassNote]);
+  // A fifth may be left out, which is what keeps a big shape playable; every other note of the chord is
+  // needed. A power chord is its root and fifth, so it keeps both.
+  const required = new Set([...tones.filter((_, i) => tones.length === 2 || QUALITY_TONES[name.quality][i] !== 7), bassNote]);
   const best: { diagram: ChordDiagram | null; score: number } = { diagram: null, score: Infinity };
 
   for (let base = 1; base <= 9; base++) {
@@ -249,21 +265,21 @@ function searchedDiagram(name: ChordName, tuning: Tuning): ChordDiagram | null {
 
 /**
  * The diagram for a chord in a tuning. Standard tuning has its own shapes, a tuning with every string
- * moved the same amount uses them for the chord moved the other way (when they have it), and any other is searched.
+ * moved the same amount uses them for the chord moved the other way (when they have it), and anything
+ * else is searched: another tuning, and a chord the shapes don't have (a slash chord, a 9th) in any.
  * A chord the app has no diagram for comes back as `{ chord, reason }`.
  */
 export function chordDiagram(chord: string, tuning: Tuning): ChordDiagram | NoDiagram {
   const shift = uniformShift(tuning);
-  if (shift === 0) return standardDiagram(chord);
   if (shift !== null) {
     // Strings a half step lower sound a half step lower for the same frets, so the chord a half step higher is held.
-    const moved = standardDiagram(transposeChord(chord, -shift));
+    const moved = standardDiagram(shift === 0 ? chord : transposeChord(chord, -shift));
     if (hasDiagram(moved)) return moved;
   }
   const name = chordName(chord);
   if ('reason' in name) return name;
   const found = searchedDiagram(name, tuning);
-  return found ?? { chord, reason: 'no fingering of it fits this tuning' };
+  return found ?? { chord, reason: shift === 0 ? 'no fingering of it fits in four frets' : 'no fingering of it fits this tuning' };
 }
 
 export function hasDiagram(result: ChordDiagram | NoDiagram): result is ChordDiagram {
@@ -277,14 +293,19 @@ export function soundedNotes(diagram: ChordDiagram, tuning: Tuning): number[] {
 
 /**
  * What to show for a chord tapped in a song: the diagram for the chord as written, and, when the song
- * has a capo, for the shape the fingers make with the capo on (`transposeChord` down by the capo's fret,
- * the same as the Capo shapes view). Frets in that diagram count from the capo.
+ * has a capo or a tuning with every string moved the same way (a half step down), for the shape the
+ * fingers make (the same shape the Capo shapes view names, `shapeOffset`). Frets in that diagram count
+ * from the capo. A shape in a tuning moved as a whole is the standard fingering of that shape: a half
+ * step down with a capo on 2, a sounding E is held as an Eb shape, drawn as Eb is in standard tuning. In
+ * a tuning with strings moved by different amounts (Drop D), the shape is fingered in that tuning.
+ * `capo.fret` is 0 for a tuning moved as a whole with no capo.
  */
 export function songChordDiagrams(chord: string, capo: number, tuning: Tuning): { chord: string; diagram: ChordDiagram | NoDiagram; capo: { fret: number; shape: string; diagram: ChordDiagram | NoDiagram } | null } {
-  const shape = capo > 0 ? transposeChord(chord, -capo) : null;
+  const shift = uniformShift(tuning);
+  const shape = capo > 0 || (shift ?? 0) !== 0 ? transposeChord(chord, -(capo + (shift ?? 0))) : null;
   return {
     chord,
     diagram: chordDiagram(chord, tuning),
-    capo: shape !== null ? { fret: capo, shape, diagram: chordDiagram(shape, tuning) } : null,
+    capo: shape !== null ? { fret: capo, shape, diagram: chordDiagram(shape, shift === null ? tuning : STANDARD_TUNING) } : null,
   };
 }

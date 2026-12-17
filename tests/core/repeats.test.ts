@@ -15,6 +15,12 @@ describe('repeatsIn', () => {
     expect(repeatsIn('[Chorus 2]\nla\n[Chorus]').size).toBe(0);
   });
 
+  it('reads a count of how often to play it as the same section', () => {
+    for (const bare of ['[Chorus x2]', '[Chorus ×2]', '[Chorus (x2)]', '[Chorus 2x]', '[chorus X3]']) expect(repeatsIn(`[Chorus]\nla\n${bare}`).get(2)?.lines, bare).toEqual([1]);
+    expect(repeatsIn('[Chorus x2]\nla\n[Chorus]').get(2)?.lines).toEqual([1]);
+    expect(repeatsIn('[Remix2]\nla\n[Remi]').size).toBe(0);
+  });
+
   it('repeats the last of several written out above it', () => {
     expect(repeatsIn('[Chorus]\nfirst\n[Chorus]\nsecond\n[Chorus]').get(4)?.lines).toEqual([3]);
   });

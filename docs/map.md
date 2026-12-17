@@ -285,6 +285,7 @@ Pure TypeScript, tested.
 - MoreMenu.tsx
 - Spotlight.tsx (search results above the song list, and the search sheet every other screen opens)
 - RowSelection.tsx (swiping a take, a scrap or a song to pick several, tapping or painting a run, and deleting them together)
+- StartSongFromScrap.tsx (Start a song on an open scrap in the rummage bin)
 - FloatingPanel.tsx (PanelSheet: a sheet that floats over the song screen in a roomy window, dragged by its header and resized by its corner, and a page sheet elsewhere; the Notes editor uses it)
 - SheetModal.tsx (every page sheet: iOS's page sheet on a phone, a centered card over a dimmed backdrop in a roomy window, where a click outside closes it)
 - kit.tsx (shared pieces)

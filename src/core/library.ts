@@ -7,6 +7,7 @@ import { isTrackHeight } from './trackHeight';
 import { mergeConflict, mergeSong } from './merge';
 import { idTime, newId } from './id';
 import { DEFAULT_PERFORM_SIZE, PERFORM_SIZES } from './perform';
+import { DEFAULT_A4, tunerA4 } from './tuner';
 import { MIX_CHECK_FILE, parseSavedMixCheck, type SavedMixCheck } from './mixCheck';
 import { MIX_LOUDNESS, parseMixFormat, type MixLoudness } from './mixdown';
 import { isUntouched, parseSong, serializeSong, summarize, takeFile } from './song';
@@ -138,6 +139,7 @@ export const DEFAULT_SETTINGS: Settings = {
   stemSound: 'mix',
   songSort: 'edited',
   performSize: DEFAULT_PERFORM_SIZE,
+  tunerA4: DEFAULT_A4,
   appearance: DEFAULT_APPEARANCE,
   trackPanel: null,
   tracksView: 'timeline',
@@ -203,6 +205,7 @@ export function parseSettings(text: string | null): Settings {
       stemSound: raw.stemSound === 'dry' || raw.stemSound === 'mix' || raw.stemSound === 'both' ? raw.stemSound : DEFAULT_SETTINGS.stemSound,
       songSort: raw.songSort === 'title' || raw.songSort === 'status' ? raw.songSort : DEFAULT_SETTINGS.songSort,
       performSize: typeof raw.performSize === 'number' && raw.performSize > 0 ? Math.max(PERFORM_SIZES[0], Math.min(PERFORM_SIZES[PERFORM_SIZES.length - 1], raw.performSize)) : DEFAULT_SETTINGS.performSize,
+      tunerA4: tunerA4(raw.tunerA4),
       appearance: parseAppearance(raw.appearance && typeof raw.appearance === 'object' ? (raw.appearance as unknown as Record<string, unknown>) : {}),
       trackPanel: TRACK_PANEL_SECTIONS.find((s) => s === raw.trackPanel) ?? DEFAULT_SETTINGS.trackPanel,
       tracksView: raw.tracksView === 'mixer' ? 'mixer' : DEFAULT_SETTINGS.tracksView,

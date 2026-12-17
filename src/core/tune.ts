@@ -1,4 +1,4 @@
-import { isMinorKey, keySpelling, keyTonic, transposeChord } from './chords';
+import { keyMode, keySpelling, keyTonic, transposeChord } from './chords';
 import { cleanedSource } from './clean';
 import { hash } from './drums';
 import { applyNoteEdits, findNotes, notesKeyPart, parseTakeNotes, placeNotes, takeTimeReader } from './notes';
@@ -173,10 +173,16 @@ export function strengthHint(detailed: boolean): string {
     : 'Natural leaves slides and vibrato alone and only steadies long notes. Robot snaps every note to pitch at once.';
 }
 
+/** The scale a song's key names: its mode when written with one ("D dorian", "G mixolydian"), else major or minor. */
+export function songKeyScale(songKey: string): TuneScale {
+  const mode = keyMode(songKey);
+  return mode === 'ionian' ? 'major' : mode === 'aeolian' ? 'minor' : (mode as TuneScale);
+}
+
 /** Where a track or a tuned version starts: the song's key and scale, or all twelve notes without one, at Medium. */
 export function tuneStart(songKey: string): TuneSettings {
   const tonic = keyTonic(songKey);
-  const base: TuneSettings = { tonic: tonic ?? 0, scale: tonic === null ? 'chromatic' : isMinorKey(songKey) ? 'minor' : 'major', detailed: false, strength: 2, speed: 0, amount: 0 };
+  const base: TuneSettings = { tonic: tonic ?? 0, scale: tonic === null ? 'chromatic' : songKeyScale(songKey), detailed: false, strength: 2, speed: 0, amount: 0 };
   return withStrength(base, 2);
 }
 

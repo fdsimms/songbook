@@ -224,7 +224,7 @@ synth.
   (bright, hollow, soft or warm), as a new take that lines up with the first and can go on a track
   beside it. Or it holds the sound at one moment of a take (a chord ringing) as a pad, for a few bars
   or seconds. Both are worked out on the device, and the take they came from is never changed.
-- **Work out the tempo and key**: in Song details, Work out key (under Key) and Work out tempo (under Tempo) listen to a take (the newest, or any take you pick from a list showing each one's date, length and note) and offer a key or a tempo with a Use button. Asking for the second one for the same take reuses what the first heard. It says how sure it is and, for the key, the relative major or minor it could also be. It is a guess, best on steady strumming or a clear melody, and nothing changes until you tap Use.
+- **Work out the tempo and key**: in Song details, Work out key (under Key) and Work out tempo (under Tempo) listen to a take (the newest, or any take you pick from a list showing each one's date, length and note) and offer a key or a tempo with a Use button. Asking for the second one for the same take reuses what the first heard. It says how sure it is and, for the key, the relative major or minor it could also be. For the tempo it also offers half and double time, each with its own Use, since listening can't tell those apart. It is a guess, best on steady strumming or a clear melody, and nothing changes until you tap Use.
 - **Metronome**: set the tempo by typing it or with Tap tempo, play the click on its own to practice
   to, and set how loud it is. The count-in plays even with the metronome off. A typed tempo is set
   when you leave the field, and a tapped one once you stop tapping. Changing the tempo keeps Keys notes,
@@ -236,7 +236,7 @@ synth.
 - **Lyrics follow playback**: a heading in the lyrics like `[Chorus]` goes with the section of the
   same name on the timeline, so the part playing is marked and kept in view, and tapping a heading
   plays from there.
-- **Repeat a section**: a heading with no lines under it, like a second `[Chorus]`, repeats the chorus
+- **Repeat a section**: a heading with no lines under it, like a second `[Chorus]` (or `[Chorus x2]`), repeats the chorus
   written out above it, so it's written once and a change to it shows everywhere. The Sections bar's
   Repeat Chorus puts one in. The Edit tab says what a heading repeats; Read, Learn, Perform and the
   printed sheet write its lines out.
@@ -260,7 +260,9 @@ synth.
   go on a new track the same way (Add to a song, On a new track).
 - **Alarm sound**: one section as a clip of up to 29 seconds that fades out at its end, at the mix's
   loudness, to share to dundundun as an alarm sound.
-- **Tuner**: a chromatic tuner for a guitar or a voice, in the song screen's More menu.
+- **Tuner**: a chromatic tuner for a guitar or a voice, in the song screen's More menu. It shows the
+  song's guitar tuning as six strings to tune to, the one being played marked, and its reference pitch
+  can be set from A4 = 430 to 450 Hz.
 - **Hear yourself** in wired headphones while recording, when that's on in Settings.
 - **From Voice Memos or Files**: share a recording to Tinpan, and the song list offers it, to start
   a song with or add to one as a take, as a take on a new track of its own, or as a reference. The share card also lets you rename it, start a song or add it
@@ -271,7 +273,10 @@ synth.
   a take. GarageBand projects themselves can't be opened.
 - **Play and record from the words**: the Lyrics tab has the same transport bar as the Tracks tab (back to the start, the clock, the metronome, Play and Record). Record goes onto the track the Tracks tab has armed, or a new track, and the bar says which.
 - **Lyrics** are plain text with chords in brackets (`[G]Hello [C]there`), read with the chords over
-  the words, and transposed a half step at a time. With a capo, chords can show as the shapes played;
+  the words, and transposed a half step at a time (the drafts with them), spelled for the key, or for
+  the key the chords are in when the song has none. A chord can be written the usual other ways too
+  (`[Cmi7]`, `[CΔ7]`, `[C7alt]`, `[am]`), and `[N.C.]` marks a bar with no chord. A key can be a
+  mode (`D dorian`, `G mixolydian`). With a capo, or tuned down, chords can show as the shapes played;
   Song details also holds the guitar's tuning (Standard, Drop D, DADGAD, Open G, a half step down, or
   each string set by hand), and a tapped chord's diagram is fingered for it;
   they can also show as numbers in the key. The line being written shows its syllable count and
@@ -287,7 +292,8 @@ synth.
 - **Scraps**: a rummage bin for lines, titles and hummed melodies that aren't a song yet, with
   optional tags and search (Scraps, on the song list). While writing, Scraps beside Rhymes puts a
   scrap's words into the lyrics at the cursor, or a recorded one into Takes, and saves the line being
-  written to the bin. A used scrap stays in the bin and says which songs it went into.
+  written to the bin. Start a song on a scrap makes a new song from it: its words as the lyrics, or
+  its recording as the first take. A used scrap stays in the bin and says which songs it went into.
 - **Learn** a song by heart: read it through with some words, all but their first letters, or all of
   them hidden (and the chords too), or go line by line, each hidden until asked for, with the line
   before as a cue. Tinpan keeps which lines you got, so the next run can go over the rest.
