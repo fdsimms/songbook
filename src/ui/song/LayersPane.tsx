@@ -720,7 +720,9 @@ export function LayersPane({
                 color={trackColors[song.tracks.indexOf(showTrack) % trackColors.length]}
                 change={change}
                 transport={transport}
-                disabled={running}
+                disabled={recording}
+                loopRange={loopRange}
+                onLoop={setLoop}
               />
             ) : null}
             {showTrack.notes ? <NoteVoice song={song} track={showTrack} change={change} disabled={running} onEdit={() => setNoteEntry(showTrack.id)} onPlay={() => setKeysOpen(showTrack.id)} /> : null}
