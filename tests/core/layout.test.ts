@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampDock, contentMax, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, parseDeskWidths, TAKES_MIN_W, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN_W, tracksChrome, WIDE_SCALE, wideScale, type PanelSize } from '../../src/core/layout';
+import { DRUMS_INSPECTOR_USUAL, clampDock, contentMax, deskShowsSongReadout, dockDrag, dockDrop, deskDrag, deskPanes, INSPECTOR_RANGE, isRoomy, LYRICS_RANGE, parseDeskWidths, TAKES_MIN_W, narrowTracks, PANEL_MIN, PANEL_MIN_W, panelShare, parsePanelSize, sheetPlacement, songLayout, TIMELINE_MIN_W, tracksChrome, WIDE_SCALE, wideScale, type PanelSize } from '../../src/core/layout';
 
 describe('songLayout', () => {
   it('keeps three tabs on a phone held upright', () => {
@@ -198,28 +198,33 @@ describe('deskPanes', () => {
   const both = { lyrics: true, inspector: true };
   const usual = { lyrics: null, inspector: null };
   it('opens at the usual widths, and keeps the widths a divider left', () => {
-    expect(deskPanes(1400, both, usual)).toEqual({
+    expect(deskPanes(1400, both, usual, false)).toEqual({
       lyrics: { size: 340, range: { least: 240, usual: 340, most: 520 } },
       inspector: { size: 380, range: { least: 280, usual: 380, most: 560 } },
     });
-    expect(deskPanes(1400, both, { lyrics: 450, inspector: 300 }).lyrics.size).toBe(450);
-    expect(deskPanes(1400, both, { lyrics: 450, inspector: 300 }).inspector.size).toBe(300);
+    expect(deskPanes(1400, both, { lyrics: 450, inspector: 300 }, false).lyrics.size).toBe(450);
+    expect(deskPanes(1400, both, { lyrics: 450, inspector: 300 }, false).inspector.size).toBe(300);
+  });
+  it('opens the inspector wider for a Drums track, unless a divider chose a width', () => {
+    expect(deskPanes(1400, both, usual, true).inspector).toEqual({ size: DRUMS_INSPECTOR_USUAL, range: { least: 280, usual: DRUMS_INSPECTOR_USUAL, most: 560 } });
+    expect(deskPanes(1400, both, { lyrics: null, inspector: 400 }, true).inspector.size).toBe(400);
+    expect(deskPanes(1000, both, usual, true).inspector.size).toBeLessThan(DRUMS_INSPECTOR_USUAL);
   });
   it('keeps a saved width between the least and most', () => {
-    expect(deskPanes(1800, both, { lyrics: 50, inspector: 5000 })).toMatchObject({ lyrics: { size: LYRICS_RANGE.least }, inspector: { size: INSPECTOR_RANGE.most } });
+    expect(deskPanes(1800, both, { lyrics: 50, inspector: 5000 }, false)).toMatchObject({ lyrics: { size: LYRICS_RANGE.least }, inspector: { size: INSPECTOR_RANGE.most } });
   });
   it('gives the inspector up first when the window is narrow, down to its least, then the sidebar', () => {
-    const p = deskPanes(900, both, { lyrics: 400, inspector: 400 });
+    const p = deskPanes(900, both, { lyrics: 400, inspector: 400 }, false);
     expect(p.inspector.size).toBe(INSPECTOR_RANGE.least);
     expect(p.lyrics.size).toBe(300);
-    expect(deskPanes(860, both, { lyrics: 520, inspector: 560 })).toMatchObject({ lyrics: { size: 260 }, inspector: { size: 280 } });
+    expect(deskPanes(860, both, { lyrics: 520, inspector: 560 }, false)).toMatchObject({ lyrics: { size: 260 }, inspector: { size: 280 } });
   });
   it('lets a drag go as far as leaves the middle its room', () => {
-    expect(deskPanes(1200, both, usual).lyrics.range.most).toBe(1200 - TAKES_MIN_W - 380);
-    expect(deskPanes(1000, { lyrics: true, inspector: false }, usual).lyrics.range.most).toBe(520);
+    expect(deskPanes(1200, both, usual, false).lyrics.range.most).toBe(1200 - TAKES_MIN_W - 380);
+    expect(deskPanes(1000, { lyrics: true, inspector: false }, usual, false).lyrics.range.most).toBe(520);
   });
   it('takes no room for a hidden pane', () => {
-    expect(deskPanes(900, { lyrics: true, inspector: false }, { lyrics: 520, inspector: null }).lyrics.size).toBe(520);
+    expect(deskPanes(900, { lyrics: true, inspector: false }, { lyrics: 520, inspector: null }, false).lyrics.size).toBe(520);
   });
 });
 

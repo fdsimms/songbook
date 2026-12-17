@@ -58,7 +58,7 @@ import { SetTempo } from './SetTempo';
  * (`BeatboxPanel`). Shown above the track's own panel. While the song plays the card follows the playhead
  * (the part, the fill, the bar and the page) until the person picks one themselves, and `DrumStrip` shows
  * every bar of the song with the playhead across it, so the playhead is never on a part that isn't shown. On a phone the grid shows half a bar (two beats) at a time, so each step is big enough to
- * tap; where there's room, the whole bar.
+ * tap; where there's room, the whole bar (the song screen's inspector opens wide enough for it while a Drums track is in it, `DRUMS_INSPECTOR_USUAL`).
  */
 
 /** The sound names' column at the default text size; it grows with the text (`useTextScale`). */
@@ -66,7 +66,7 @@ const LABEL_W = 80;
 const GAP = 3;
 const BEAT_GAP = 8;
 /** The narrowest a step is drawn before the grid goes to half a bar at a time: a phone pages, a Mac window shows the bar. */
-const MIN_STEP = 24;
+const MIN_STEP = 20;
 /** Beats on one page of the grid when the whole bar doesn't fit. */
 const PAGE_BEATS = 2;
 /** The height of the status line under the beat, whichever of its messages shows. */

@@ -167,6 +167,8 @@ export function dockDrag(edge: SheetEdge, from: number, dx: number, dy: number, 
 export const LYRICS_RANGE: DockRange = { least: 240, usual: 340, most: 520 };
 /** The inspector's widths at the right of Tracks and Takes in a roomy window. */
 export const INSPECTOR_RANGE: DockRange = { least: 280, usual: 380, most: 560 };
+/** The inspector's usual width while a Drums track's beats are in it: wide enough for the whole bar's 16 steps (`DrumBeats`, `MIN_STEP`). */
+export const DRUMS_INSPECTOR_USUAL = 560;
 /** The least width Takes or Tracks keeps between the sidebar and the inspector, so a row's name and time stay in view. */
 export const TAKES_MIN_W = 320;
 
@@ -178,18 +180,19 @@ export type DeskPane = { size: number; range: DockRange };
 /**
  * How wide the lyrics sidebar and the inspector are in a roomy window of `windowWidth`, and the range each divider moves
  * its pane between. The chosen widths give way when the window is narrower than they need: the inspector first, then the
- * sidebar, down to their least, so the middle keeps `TAKES_MIN_W`. A pane that is hidden takes no room.
+ * sidebar, down to their least, so the middle keeps `TAKES_MIN_W`. A pane that is hidden takes no room. With `drums`
+ * (a Drums track's beats are in the inspector) the inspector opens at `DRUMS_INSPECTOR_USUAL` unless a divider chose a width.
  */
-export function deskPanes(windowWidth: number, shown: { lyrics: boolean; inspector: boolean }, chosen: DeskWidths): { lyrics: DeskPane; inspector: DeskPane } {
+export function deskPanes(windowWidth: number, shown: { lyrics: boolean; inspector: boolean }, chosen: DeskWidths, drums: boolean): { lyrics: DeskPane; inspector: DeskPane } {
   let lyrics = clampDock(chosen.lyrics ?? LYRICS_RANGE.usual, LYRICS_RANGE);
-  let inspector = clampDock(chosen.inspector ?? INSPECTOR_RANGE.usual, INSPECTOR_RANGE);
+  let inspector = clampDock(chosen.inspector ?? (drums ? DRUMS_INSPECTOR_USUAL : INSPECTOR_RANGE.usual), INSPECTOR_RANGE);
   const room = Math.max(0, windowWidth - TAKES_MIN_W);
   const used = () => (shown.lyrics ? lyrics : 0) + (shown.inspector ? inspector : 0);
   if (shown.inspector && used() > room) inspector = Math.max(INSPECTOR_RANGE.least, inspector - (used() - room));
   if (shown.lyrics && used() > room) lyrics = Math.max(LYRICS_RANGE.least, lyrics - (used() - room));
   const rangeOf = (base: DockRange, other: number): DockRange => {
     const most = Math.max(base.least, Math.min(base.most, room - other));
-    return { least: base.least, usual: Math.min(base.usual, most), most };
+    return { least: base.least, usual: Math.min(base === INSPECTOR_RANGE && drums ? DRUMS_INSPECTOR_USUAL : base.usual, most), most };
   };
   return {
     lyrics: { size: lyrics, range: rangeOf(LYRICS_RANGE, shown.inspector ? inspector : 0) },
