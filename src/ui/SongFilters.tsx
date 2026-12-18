@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Icon, Pills } from './kit';
 import { MoreMenu } from './MoreMenu';
-import { radius, size, space, useColors, useWideScale, weight } from './theme';
+import { dim, radius, size, space, useColors, useWideScale, weight } from './theme';
 
 /**
  * The song list's filters on a phone: the stages as a row of pills that scrolls sideways (the same pills a
@@ -67,7 +67,7 @@ export function SongFilters<S extends string, K extends string, O extends string
               alignItems: 'center',
               gap: space.xsm,
               backgroundColor: filtered ? c.ink : c.fill,
-              opacity: pressed ? 0.75 : 1,
+              opacity: pressed ? dim.pressed : 1,
             })}
           >
             <Icon name="line.3.horizontal.decrease" color={ink} size={Math.round(13 * wide)} fallback="≡" />

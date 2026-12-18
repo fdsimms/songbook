@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { recentScore, RECENT, stepsOf, TO_MOVE_ON, type EarMode, type EarProgress } from '../../core/ear';
 import { Icon, Label, tap, pressedRow } from '../kit';
 import { NoTextScale } from '../AppFont';
-import { radius, size, space, useColors, weight } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /** A step or chord number as it's read aloud: "b3" is "flat 3", "6m" is "6 minor". */
 export function spoken(label: string): string {
@@ -20,7 +20,7 @@ export function PlayButton({ onPress, label, diameter = 88 }: { onPress: () => v
       onPress={() => {
         onPress();
       }}
-      style={({ pressed }) => ({ width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1 })}
+      style={({ pressed }) => ({ width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', opacity: pressed ? dim.pressed : 1 })}
     >
       <Icon name="play.fill" color={c.onAccent} size={diameter * 0.38} fallback="▶" />
     </Pressable>
@@ -63,7 +63,7 @@ export function Pad({ choices, columns, onPick, marks, disabled, big }: { choice
                     backgroundColor: mark === 'right' ? c.accent : c.surface,
                     borderWidth: mark === 'wrong' ? 2 : 1,
                     borderColor: mark === 'wrong' ? c.inkFaint : c.border,
-                    opacity: disabled && !checked ? 0.4 : pressed ? 0.7 : 1,
+                    opacity: disabled && !checked ? 0.4 : pressed ? dim.pressed : 1,
                   })}
                 >
                   <Text style={{ color: mark === 'right' ? c.onAccent : checked && mark === 'none' ? c.inkFaint : c.ink, fontSize: big ? size.clock : size.heading, fontWeight: weight.semibold }}>{label}</Text>

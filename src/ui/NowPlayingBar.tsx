@@ -14,7 +14,7 @@ import { SIDEBAR_W, useSidebarShown } from './Sidebar';
 import { isTabSection, type TabSection } from '../core/sidebar';
 import { IconButton } from './kit';
 import { initialOf, SongTile, songTileColor } from './SongTile';
-import { radius, size, space, tabular, useColors, useContentMax, useSongLayout, weight } from './theme';
+import { dim, radius, size, space, tabular, useColors, useContentMax, useSongLayout, weight } from './theme';
 import { openRoute } from '../state/openRoute';
 
 /**
@@ -38,7 +38,7 @@ export function NowPlayingBar() {
         onPress={() => {
           openRoute(router, now.open);
         }}
-        style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.7 : 1 })}
+        style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? dim.pressed : 1 })}
       >
         <SongTile color={now.color} text={initialOf(info.title)} side={40} />
         <View style={{ flex: 1, gap: 1 }}>

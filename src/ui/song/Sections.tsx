@@ -134,9 +134,9 @@ export function SectionPanel({
       <PanelHeader kind="Section" title={section.name} mark={help.button} onClose={onDone} />
       {help.panel}
       <Button
-        title={looping ? 'Stop looping' : 'Loop this section'}
+        title="Loop this section"
         icon="repeat"
-        kind={looping ? 'secondary' : 'primary'}
+        on={looping}
         disabled={loopDisabled}
         onPress={() => onLoop(!looping)}
       />

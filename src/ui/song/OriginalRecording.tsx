@@ -12,7 +12,7 @@ import type { Change } from '../../state/useSong';
 import { Body, Button, Empty, Label, Notice, SearchField } from '../kit';
 import { OriginalArt } from '../OriginalArt';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
-import { radius, size, space, useColors, useContentMax, weight } from '../theme';
+import { dim, radius, size, space, useColors, useContentMax, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
 
 /**
@@ -198,7 +198,7 @@ export function FindSheet({ open, initial, title = 'Find the original', action =
                 onPress={() => {
                   onPick(r);
                 }}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.smd, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.smd, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, opacity: pressed ? dim.pressed : 1 })}
               >
                 <OriginalArt uri={artworkAt(r.artwork, 156)} side={52} />
                 <View style={{ flex: 1, gap: space.xxs }}>

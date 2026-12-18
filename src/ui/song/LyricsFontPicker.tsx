@@ -4,7 +4,7 @@ import { FONTS, fontOption, lyricsFontOf, resolveFontFace, type FontId } from '.
 import { useApp } from '../../state/AppState';
 import { useAppFont } from '../AppFont';
 import { Icon, Label } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /**
  * This song's lyrics font, under its lyrics on the Lyrics tab: one of the fonts Settings offers for lyrics, or the
@@ -31,7 +31,7 @@ export function LyricsFontPicker({ value, onChange, title }: { value: FontId | u
         onPress={() => {
           setOpen(!open);
         }}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.md, backgroundColor: c.fill, opacity: pressed ? 0.7 : 1 })}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.md, backgroundColor: c.fill, opacity: pressed ? dim.pressed : 1 })}
       >
         <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontFamily: value ? resolveFontFace(value, weight.regular) : undefined }}>{current}</Text>
         <Icon name={open ? 'chevron.up' : 'chevron.down'} color={c.inkSoft} size={12} fallback={open ? '⌃' : '⌄'} />
@@ -48,7 +48,7 @@ export function LyricsFontPicker({ value, onChange, title }: { value: FontId | u
                 onPress={() => {
                   onChange(r.id);
                 }}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: space.md, opacity: pressed ? 0.7 : 1 })}
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: space.md, opacity: pressed ? dim.pressed : 1 })}
               >
                 <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontFamily: r.face ? resolveFontFace(r.face, weight.regular) : undefined }}>{r.label}</Text>
                 {on ? <Icon name="checkmark" color={c.ink} size={15} fallback="✓" /> : null}

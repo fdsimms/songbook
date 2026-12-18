@@ -384,11 +384,7 @@ function HeardPasses({
       ) : null}
 
       {made.length > 1 ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
-          {made.map((_, b) => (
-            <Button key={b} title={`Bar ${b + 1}`} small kind={b === bar ? 'primary' : 'secondary'} onPress={() => setShownBar(b)} style={{ flexGrow: 1, flexBasis: 64 }} />
-          ))}
-        </View>
+        <Chips wrap options={made.map((_, b) => ({ value: b, title: `Bar ${b + 1}` }))} value={bar} onPick={setShownBar} label={(t) => `Show ${t}`} />
       ) : null}
 
       <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: space.xs }} accessible accessibilityLabel={`Bar ${bar + 1}: ${rows.map((s) => DRUM_SOUND_LABEL[s]).join(', ') || 'no hits'}`}>

@@ -12,7 +12,7 @@ import { useInstalledPlugins } from '../../state/plugins';
 import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Icon, tap } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 import { CopyEffects } from './CopyEffects';
 import { InEffectList, SubLabel } from './EffectParts';
 import { TrackEffect } from './Effects';
@@ -192,7 +192,7 @@ export function EffectStrip({
                   alignItems: 'center',
                   borderBottomWidth: i < all.length - 1 ? 1 : 0,
                   borderBottomColor: c.border,
-                  opacity: pressed ? 0.6 : 1,
+                  opacity: pressed ? dim.pressed : 1,
                 })}
               >
                 <Text style={{ flex: 1, color: c.ink, fontSize: size.body }}>{EFFECT_NAME[key]}</Text>

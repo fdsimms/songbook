@@ -5,7 +5,7 @@ import { usedIn, wordChoices, type Slash, type SlashName } from '../../core/slas
 import type { SongSummary } from '../../core/types';
 import { tap } from '../kit';
 import { StressDots } from './StressDots';
-import { radius, size, space, stroke, useColors, weight } from '../theme';
+import { dim, radius, size, space, stroke, useColors, weight } from '../theme';
 
 /**
  * Slash commands in Focus writing (src/core/slash.ts): the list that opens under a "/", and the result of a
@@ -85,7 +85,7 @@ export function SlashResult({
         tap();
         onWord(word);
       }}
-      style={{ minHeight: 34, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: c.fill }}
+      style={({ pressed }) => ({ minHeight: 34, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: c.fill, cursor: 'pointer', opacity: pressed ? dim.pressed : 1 })}
     >
       <Text style={{ color: c.ink, fontSize: size.body }}>{word}</Text>
     </Pressable>
@@ -109,9 +109,9 @@ export function SlashResult({
                 tap();
                 onPickWord(w);
               }}
-              style={{ minHeight: 40, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? c.accentSoft : c.fill, borderWidth: stroke.ring, borderColor: on ? c.accent : 'transparent' }}
+              style={({ pressed }) => ({ minHeight: 40, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? c.accent : c.fill, cursor: 'pointer', opacity: pressed && !on ? dim.pressed : 1 })}
             >
-              <Text style={{ color: on ? c.accent : c.ink, fontSize: size.body }}>{w}</Text>
+              <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.body }}>{w}</Text>
             </Pressable>
           );
         })}

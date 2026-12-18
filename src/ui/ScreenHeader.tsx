@@ -4,12 +4,12 @@ import React from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { IconButton, Icon, tap } from './kit';
+import { Icon, IconButton, Segmented, tap } from './kit';
 import { OriginalArt } from './OriginalArt';
 import { useSidebarShown } from './Sidebar';
 import { MoreMenu, type MenuItem } from './MoreMenu';
 import { COLUMN } from '../core/layout';
-import { radius, shadow, size, space, tracking, useColors, useContentMax, useWideScale, weight } from './theme';
+import { dim, radius, shadow, size, space, tracking, useColors, useContentMax, useWideScale, weight } from './theme';
 import { openSpotlight } from './Spotlight';
 
 /**
@@ -76,7 +76,7 @@ function LabeledButton({ icon, label, text, fallback, onPress, disabled }: { ico
       onPress={() => {
         onPress();
       }}
-      style={({ pressed }) => ({ height: Math.round(40 * wide), borderRadius: radius.pill, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, opacity: disabled ? 0.35 : pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ height: Math.round(40 * wide), borderRadius: radius.pill, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.fill, opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1 })}
     >
       <Icon name={icon} color={c.ink} size={Math.round(18 * wide)} fallback={fallback} />
       <Text style={{ color: c.ink, fontSize: size.small, fontWeight: weight.semibold }}>{text}</Text>
@@ -256,39 +256,8 @@ export function ColorBand({ title, subtitle, art, actions, children, compact, sl
   );
 }
 
-/** Tabs on the song's band: the picked one in the screen's background with its text in `ink` (white in dark, black in light), the rest washed white. */
+/** Tabs on the song's band: kit's segmented control in the band's tone, the picked tab in the screen's background. */
 export function BandTabs<T extends string>({ options, value, onChange, disabled }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; disabled?: boolean }) {
-  const c = useColors();
   const slim = React.useContext(SlimBand);
-  return (
-    // One segmented track on the band, not three separate pills: the picked tab is the only solid piece.
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: space.xxs, borderRadius: radius.sm, backgroundColor: 'rgba(0, 0, 0, 0.16)' }}>
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <Pressable
-            key={o.value}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on, disabled: !!disabled && !on }}
-            disabled={disabled && !on}
-            onPress={() => {
-              if (!on) tap();
-              onChange(o.value);
-            }}
-            style={({ pressed }) => ({
-              flex: 1,
-              minHeight: slim ? 28 : 32,
-              borderRadius: radius.sm,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: on ? c.bg : 'transparent',
-              opacity: disabled && !on ? 0.5 : pressed ? 0.75 : 1,
-            })}
-          >
-            <Text style={{ color: on ? c.ink : c.onSong, fontSize: size.callout, fontWeight: on ? weight.bold : weight.semibold }}>{o.label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
+  return <Segmented options={options} value={value} onChange={onChange} disabled={disabled} tone="band" height={slim ? 28 : 32} />;
 }

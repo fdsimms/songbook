@@ -4,7 +4,7 @@ import { addGroup, canJoinGroup, groupOf, groupSpans, groupsOf, setGroup } from 
 import type { Song, Track } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Chips, Icon, Label } from '../kit';
-import { radius, size, space, trackColors, useColors, weight } from '../theme';
+import { dim, radius, size, space, trackColors, useColors, weight } from '../theme';
 
 /**
  * Group tracks on Layers (src/core/groups.ts): which group a track plays through, in its panel; which
@@ -59,7 +59,7 @@ export function GroupTracks({ song, group, change }: { song: Song; group: Track;
             accessibilityState={{ checked: on }}
             accessibilityLabel={t.name}
             onPress={() => change((s) => setGroup(s, t.id, on ? null : group.id, new Date()), { now: true })}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, opacity: pressed ? dim.pressed : 1 })}
           >
             <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={22} fallback={on ? '☑' : '☐'} />
             <View style={{ width: 10, height: 10, borderRadius: radius.xxs, backgroundColor: trackColors[song.tracks.indexOf(t) % trackColors.length] }} />

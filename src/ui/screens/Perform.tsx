@@ -19,7 +19,7 @@ import { NoTextScale, SongLyricsFont } from '../AppFont';
 import { ColorBand, HeaderButton } from '../ScreenHeader';
 import { TextSizeButton } from '../TextSizeButton';
 import { WorkOnCard, WorkOnSheet } from '../song/WorkOn';
-import { size, space, SongColorContext, songPalette, tabular, useColors, useIsDark, weight } from '../theme';
+import { dim, size, SongColorContext, songPalette, space, tabular, useColors, useIsDark, weight } from '../theme';
 
 /**
  * A song to play from: the chord sheet large, with the screen kept on, scrolling by itself when asked
@@ -208,7 +208,7 @@ function SetlistStep({ title, which, onPress }: { title: string | null; which: '
       accessibilityLabel={title ? `${next ? 'Next' : 'Previous'} song: ${title}` : undefined}
       disabled={!title}
       onPress={onPress}
-      style={({ pressed }) => ({ flex: 1, alignItems: next ? 'flex-end' : 'flex-start', minHeight: 44, justifyContent: 'center', opacity: !title ? 0 : pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ flex: 1, alignItems: next ? 'flex-end' : 'flex-start', minHeight: 44, justifyContent: 'center', opacity: !title ? 0 : pressed ? dim.pressed : 1 })}
     >
       <Text style={{ color: c.inkSoft, fontSize: size.tiny }}>{next ? 'Next' : 'Previous'}</Text>
       <Text numberOfLines={1} style={{ color: c.accent, fontSize: size.body, fontWeight: weight.semibold }}>

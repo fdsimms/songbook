@@ -11,11 +11,11 @@ import { signatureLabel } from '../../core/timeSignature';
 import type { Section, Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import type { Transport } from '../../state/useTransport';
-import { Icon, tap } from '../kit';
+import { Icon, Segmented, tap } from '../kit';
 import { MoreMenu, type MenuItem } from '../MoreMenu';
 import { openSpotlight } from '../Spotlight';
 import { songTileColor } from '../SongTile';
-import { radius, size, space, tabular, useColors, useWideScale, weight } from '../theme';
+import { dim, radius, size, space, tabular, useColors, useWideScale, weight } from '../theme';
 import { ABButton, HearingReference } from './ComparePanel';
 import { backToStart, backToStartDisabled, PlayheadSteps } from './LayerTransport';
 import { MixMeter } from './LayerMeters';
@@ -61,7 +61,7 @@ function ToolButton({ icon, fallback, label, onPress, disabled, on, color, backg
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: background ?? (on ? c.accentSoft : pressed ? c.fill : 'transparent'),
-        opacity: disabled ? 0.35 : pressed ? 0.7 : 1,
+        opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1,
       })}
     >
       <Icon name={icon} size={Math.round(17 * wide)} color={color ?? (on ? c.accent : c.inkSoft)} fallback={fallback} />
@@ -69,33 +69,6 @@ function ToolButton({ icon, fallback, label, onPress, disabled, on, color, backg
   );
 }
 
-/** Two choices side by side in the toolbar: Takes and Tracks. */
-function ToolTabs<T extends string>({ options, value, onChange, disabled }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; disabled?: boolean }) {
-  const c = useColors();
-  const wide = useWideScale();
-  return (
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: space.xxs, borderRadius: radius.sm, backgroundColor: c.fill }}>
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <Pressable
-            key={o.value}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on, disabled: !!disabled && !on }}
-            disabled={disabled && !on}
-            onPress={() => {
-              if (!on) tap();
-              onChange(o.value);
-            }}
-            style={{ paddingHorizontal: space.md, height: Math.round((BUTTON - 4) * wide), justifyContent: 'center', borderRadius: radius.xs, backgroundColor: on ? c.raised : 'transparent', opacity: disabled && !on ? 0.5 : 1 }}
-          >
-            <Text style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>{o.label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
 
 /** One cell of the readout: a value over what it is. */
 function Readout({ value, caption, wide, color }: { value: string; caption: string; wide?: boolean; color?: string }) {
@@ -307,7 +280,9 @@ export function DeskToolbar({
       {/* What's shown, and what to do to the song. */}
       <View pointerEvents={ready ? 'auto' : 'none'} style={[{ flex: 1, minWidth: actionsW, flexDirection: 'row', justifyContent: 'flex-end' }, hold]}>
       <View onLayout={(e) => setActionsW(Math.ceil(e.nativeEvent.layout.width))} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-        <ToolTabs
+        <Segmented
+          compact
+          height={Math.round((BUTTON - 4) * wide)}
           options={[
             { value: 'takes', label: 'Takes' },
             { value: 'layers', label: 'Tracks' },

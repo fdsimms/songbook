@@ -8,7 +8,7 @@ import { failureText } from '../core/failure';
 import { pauseOriginal, resumeOriginal, seekOriginal, stopOriginal, useOriginalPlayback } from '../state/appleMusic';
 import { IconButton, Slider } from './kit';
 import { OriginalArt } from './OriginalArt';
-import { radius, size, space, tabular, useColors, weight } from './theme';
+import { dim, radius, size, space, tabular, useColors, weight } from './theme';
 
 /**
  * A cover's original playing from Apple Music (src/state/appleMusic.ts), under every screen like a song
@@ -34,7 +34,7 @@ export function OriginalPlayerBar() {
           onPress={() => {
             router.push({ pathname: '/song/[id]', params: { id: playback.songId } });
           }}
-          style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.7 : 1 })}
+          style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? dim.pressed : 1 })}
         >
           <OriginalArt uri={artworkAt(original.artwork, 120)} side={40} />
           <View style={{ flex: 1, gap: 1 }}>

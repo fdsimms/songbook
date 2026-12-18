@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import type { SongColorKey } from '../core/songColor';
 import { Icon } from './kit';
 import { initialOf, SongTile } from './SongTile';
-import { size, space, useColors } from './theme';
+import { dim, size, space, useColors } from './theme';
 import { useHover } from './useHover';
 
 /**
@@ -37,7 +37,7 @@ export function PickSongRow({ title, color, note, disabled, onAdd }: { title: st
         <Text style={{ color: c.ink, fontSize: size.body }}>{title}</Text>
         {note ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{note}</Text> : null}
       </View>
-      <View style={{ width: 44, alignItems: 'center', opacity: disabled ? 0.4 : 1 }}>
+      <View style={{ width: 44, alignItems: 'center', opacity: disabled ? dim.disabled : 1 }}>
         <Icon name="plus.circle.fill" color={c.accent} size={26} fallback="+" />
       </View>
     </Pressable>

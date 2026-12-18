@@ -9,7 +9,7 @@ import type { SongSummary } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import { Body, Empty } from '../kit';
 import { CoverBadge, StatusBadge } from '../StatusBadge';
-import { radius, size, space, useColors, useContentMax, weight } from '../theme';
+import { dim, radius, size, space, useColors, useContentMax, weight } from '../theme';
 
 /**
  * Picking the song another one is merged into (the song screen's More, Merge into another song;
@@ -101,7 +101,7 @@ export function MergePicker({ fromId }: { fromId: string }) {
             borderColor: c.border,
             padding: space.lg,
             gap: space.xs,
-            opacity: pressed || busy ? 0.6 : 1,
+            opacity: pressed || busy ? dim.pressed : 1,
           })}
         >
           <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>

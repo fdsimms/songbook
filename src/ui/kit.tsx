@@ -1,6 +1,7 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import * as Haptics from 'expo-haptics';
 import React, { forwardRef, useRef, useState } from 'react';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import {
   ActivityIndicator,
   PanResponder,
@@ -19,7 +20,8 @@ import {
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
-import { type Colors, radius, shadow, size, space, tabular, tracking, useColors, useWideScale, weight } from './theme';
+import { type Colors, dim, radius, shadow, size, space, tabular, tracking, useColors, useWideScale, weight } from './theme';
+import { duration, ease } from './motion';
 import { useHover } from './useHover';
 import { useScrollHold } from './song/ScrollHold';
 import { useTextEditing } from '../state/textEditing';
@@ -91,10 +93,16 @@ export function Button({
   style,
   accessibilityLabel,
   onLongPress,
+  on,
 }: {
   title?: string;
   icon?: SFSymbol;
   onPress: () => void;
+  /**
+   * A button that turns something on and off (Loop, Snap, AirPlay): washed in the accent while it's on. Its title stays
+   * the same either way ("Loop", not "Stop loop"), the way a switch's label does.
+   */
+  on?: boolean;
   /** Press and hold, for a menu of more ways to use the button. */
   onLongPress?: () => void;
   kind?: ButtonKind;
@@ -106,16 +114,17 @@ export function Button({
   accessibilityLabel?: string;
 }) {
   const c = useColors();
-  const bg = { primary: c.accent, secondary: c.fill, ghost: 'transparent', danger: c.fill, record: c.record }[kind];
-  const fg = { primary: c.onAccent, secondary: c.ink, ghost: c.accent, danger: c.danger, record: c.onRecord }[kind];
+  const bg = on ? c.accentSoft : { primary: c.accent, secondary: c.fill, ghost: 'transparent', danger: c.fill, record: c.record }[kind];
+  const fg = on ? c.accent : { primary: c.onAccent, secondary: c.ink, ghost: c.accent, danger: c.danger, record: c.onRecord }[kind];
   const hover = useHover();
   const lit = hover.hovered && !disabled && !busy;
-  const solid = kind === 'primary' || kind === 'record';
+  const solid = !on && (kind === 'primary' || kind === 'record');
   return (
     <Pressable
       {...hover.props}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityState={{ selected: on, disabled: !!(disabled || busy), busy }}
       disabled={disabled || busy}
       onLongPress={onLongPress}
       // VoiceOver can't touch and hold, so the menu is one of the button's actions there.
@@ -139,7 +148,7 @@ export function Button({
           alignItems: 'center',
           justifyContent: 'center',
           gap: small ? space.xsm : space.sm,
-          opacity: disabled ? 0.4 : pressed ? 0.75 : lit && solid ? 0.88 : 1,
+          opacity: disabled ? dim.disabled : pressed ? dim.pressed : lit && solid ? 0.88 : 1,
           transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
         },
         style,
@@ -161,6 +170,7 @@ export function IconButton({
   diameter: phoneDiameter = 44,
   disabled,
   fallback,
+  on,
 }: {
   icon: SFSymbol;
   onPress: () => void;
@@ -170,6 +180,8 @@ export function IconButton({
   diameter?: number;
   disabled?: boolean;
   fallback?: string;
+  /** Something it turns on is on (the metronome): the icon in the accent, the same fill as off, so it never reads as another kind of button. */
+  on?: boolean;
 }) {
   const c = useColors();
   const diameter = Math.round(phoneDiameter * useWideScale());
@@ -179,6 +191,7 @@ export function IconButton({
       {...hover.props}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ selected: on, disabled: !!disabled }}
       disabled={disabled}
       hitSlop={6}
       onPress={onPress}
@@ -190,10 +203,10 @@ export function IconButton({
         cursor: 'pointer',
         alignItems: 'center',
         justifyContent: 'center',
-        opacity: disabled ? 0.35 : pressed ? 0.6 : 1,
+        opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1,
       })}
     >
-      <Icon name={icon} color={color ?? c.ink} size={diameter * 0.45} fallback={fallback} />
+      <Icon name={icon} color={on ? c.accent : (color ?? c.ink)} size={diameter * 0.45} fallback={fallback} />
     </Pressable>
   );
 }
@@ -223,7 +236,7 @@ export function NudgeRow({ label, value, buttons, disabled }: { label: string; v
 export function Stepper({ buttons, compact, tight, short, disabled }: { buttons: { title: string; onPress: () => void; label: string }[]; compact?: boolean; tight?: boolean; /** Buttons 24 points tall instead of 34, for a row only 28 tall (the ruler's corner). */ short?: boolean; disabled?: boolean }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, overflow: 'hidden', opacity: disabled ? 0.4 : 1 }}>
+    <View style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: radius.sm, overflow: 'hidden', opacity: disabled ? dim.disabled : 1 }}>
       {buttons.map((b, i) => (
         <StepperButton key={b.title} button={b} first={i === 0} compact={compact} tight={tight} short={short} disabled={disabled} />
       ))}
@@ -420,40 +433,117 @@ export function Field({
   );
 }
 
-/** A row of choices where one is picked. */
-export function Segmented<T extends string>({ options, value, onChange, fit, compact }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; /** Each label on one line, shrinking a little to fit, for many short choices in a narrow row (Distortion's six kinds). */ fit?: boolean; /** As wide as its labels and a little shorter, to sit in a row beside other controls (the Lyrics tab's Edit, Read and Learn). */ compact?: boolean }) {
+/**
+ * A row of choices where one is picked: iOS's segmented control. The picked choice is a raised piece that slides to the
+ * one tapped. `tone="band"` sets it on a song's band (a dark wash for the track, white labels); `disabled` keeps the
+ * picked one and greys the rest out.
+ */
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  fit,
+  compact,
+  disabled,
+  tone,
+  height,
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  /** Each label on one line, shrinking a little to fit, for many short choices in a narrow row (Distortion's six kinds). */
+  fit?: boolean;
+  /** As wide as its labels and a little shorter, to sit in a row beside other controls (the Lyrics tab's Edit, Read and Learn). */
+  compact?: boolean;
+  disabled?: boolean;
+  tone?: 'band';
+  /** Each choice's height, where the row it sits in sets it (the song band, the desk's toolbar). */
+  height?: number;
+}) {
   const c = useColors();
+  const band = tone === 'band';
+  const [boxes, setBoxes] = useState<Partial<Record<T, { x: number; width: number }>>>({});
+  const picked = boxes[value];
+  const x = useSharedValue(0);
+  const w = useSharedValue(0);
+  const shown = useRef<T | null>(null);
+  React.useEffect(() => {
+    if (!picked) return;
+    // Slides only when the choice changed; a new width for the same choice (the window resized) puts it in place.
+    if (shown.current === value) {
+      x.value = picked.x;
+      w.value = picked.width;
+    } else {
+      const first = shown.current === null;
+      x.value = first ? picked.x : withTiming(picked.x, { duration: duration.quick, easing: ease });
+      w.value = first ? picked.width : withTiming(picked.width, { duration: duration.quick, easing: ease });
+      shown.current = value;
+    }
+  }, [picked?.x, picked?.width, value]);
+  const piece = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }], width: w.value }));
   return (
-    <View style={{ flexDirection: 'row', alignSelf: compact ? 'center' : undefined, backgroundColor: c.fill, borderRadius: radius.sm, padding: space.xxs }}>
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <Pressable
-            key={o.value}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            onPress={() => {
-              if (!on) tap();
-              onChange(o.value);
-            }}
-            style={{
-              flex: compact ? undefined : 1,
-              minHeight: compact ? 30 : 34,
-              paddingHorizontal: compact ? space.smd : undefined,
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: radius.xs,
-              backgroundColor: on ? c.raised : 'transparent',
-              ...(on ? shadow.knob : null),
-            }}
-          >
-            <Text numberOfLines={fit ? 1 : undefined} adjustsFontSizeToFit={fit} minimumFontScale={0.7} style={{ color: on ? c.ink : c.inkSoft, fontSize: size.small, fontWeight: on ? weight.semibold : weight.medium }}>
-              {o.label}
-            </Text>
-          </Pressable>
-        );
-      })}
+    <View
+      accessibilityRole="tablist"
+      style={{ flexDirection: 'row', alignSelf: compact ? 'center' : undefined, backgroundColor: band ? c.bandTrack : c.fill, borderRadius: radius.sm, padding: space.xxs }}
+    >
+      {picked ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[{ position: 'absolute', top: space.xxs, bottom: space.xxs, left: 0, borderRadius: radius.xs, backgroundColor: band ? c.bg : c.raised, ...shadow.knob }, piece]}
+        />
+      ) : null}
+      {options.map((o) => (
+        <Segment
+          key={o.value}
+          label={o.label}
+          on={o.value === value}
+          band={band}
+          fit={fit}
+          compact={compact}
+          height={height}
+          disabled={disabled && o.value !== value}
+          onLayout={(e) => {
+            const { x: left, width } = e.nativeEvent.layout;
+            setBoxes((b) => (b[o.value]?.x === left && b[o.value]?.width === width ? b : { ...b, [o.value]: { x: left, width } }));
+          }}
+          onPress={() => {
+            if (o.value !== value) tap();
+            onChange(o.value);
+          }}
+        />
+      ))}
     </View>
+  );
+}
+
+function Segment({ label, on, band, fit, compact, height, disabled, onLayout, onPress }: { label: string; on: boolean; band: boolean; fit?: boolean; compact?: boolean; height?: number; disabled?: boolean; onLayout: ViewProps['onLayout']; onPress: () => void }) {
+  const c = useColors();
+  const hover = useHover();
+  const off = band ? c.onSong : c.inkSoft;
+  return (
+    <Pressable
+      {...hover.props}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: on, disabled: !!disabled }}
+      disabled={disabled}
+      onLayout={onLayout}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flex: compact ? undefined : 1,
+        minHeight: height ?? (compact ? 30 : 34),
+        paddingHorizontal: compact || height ? space.md : undefined,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: radius.xs,
+        backgroundColor: !on && hover.hovered && !disabled ? (band ? c.onSongSoft : c.hoverWash) : 'transparent',
+        cursor: 'pointer',
+        opacity: disabled ? dim.disabled : pressed && !on ? dim.pressed : 1,
+      })}
+    >
+      <Text numberOfLines={fit ? 1 : undefined} adjustsFontSizeToFit={fit} minimumFontScale={0.7} style={{ color: on ? c.ink : off, fontSize: band ? size.callout : size.small, fontWeight: on ? weight.semibold : weight.medium }}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -481,23 +571,23 @@ export function Chips<T extends string | number>({
   const chips = options.map((o) => {
     const on = o.value === value;
     return (
-      <Pressable
+      <Capsule
         key={String(o.value)}
-        accessibilityRole="button"
-        accessibilityState={{ selected: on, disabled: !!disabled }}
-        accessibilityLabel={o.marked ? `${label(o.title)}, in use` : label(o.title)}
+        on={on}
+        small
         disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={o.marked ? `${label(o.title)}, in use` : label(o.title)}
         onPress={() => {
           tap();
           onPick(o.value);
         }}
-        style={{ minHeight: 34, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? c.accent : c.fill, opacity: disabled ? 0.4 : 1 }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{o.title}</Text>
           {o.marked ? <View style={{ width: 6, height: 6, borderRadius: radius.pill, backgroundColor: on ? c.onAccent : c.accent }} /> : null}
         </View>
-      </Pressable>
+      </Capsule>
     );
   });
   return wrap ? (
@@ -624,7 +714,7 @@ export function Slider({
         onDone?.(v);
       }}
       onLayout={(e) => setWidth(Math.max(1, e.nativeEvent.layout.width))}
-      style={{ height: 32, justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}
+      style={{ height: 32, justifyContent: 'center', opacity: disabled ? dim.disabled : 1 }}
       {...(disabled ? {} : responder.panHandlers)}
     >
       <View pointerEvents="none" style={{ height: 4, borderRadius: radius.pill, backgroundColor: c.fill }}>
@@ -713,7 +803,7 @@ export function Chip({ title, icon, fallback, on, onPress, disabled }: { title: 
         borderColor: on ? c.accent : c.border,
         backgroundColor: hover.hovered && !disabled ? c.hoverWash : on ? c.accentSoft : 'transparent',
         cursor: 'pointer',
-        opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
+        opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1,
         transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
       })}
     >
@@ -853,42 +943,65 @@ export function SearchField({
 }
 
 /**
- * Choices as a wrapping row of pills, the picked one in ink: the song list's filters, Scraps' tags,
+ * Choices as a wrapping row of pills, the picked one filled with the accent (ink outside a song): the song list's filters, Scraps' tags,
  * ear training's drills. `fill` stretches them across the row (a few short choices).
  */
 export function Pills<T extends string>({ options, value, onChange, fill, label }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; fill?: boolean; label?: (option: string) => string }) {
   const c = useColors();
-  const wide = useWideScale();
   return (
     <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xsm }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Pressable
+          <Capsule
             key={o.value}
+            on={on}
+            fill={fill}
             accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
             accessibilityLabel={label?.(o.label)}
             onPress={() => {
               if (!on) tap();
               onChange(o.value);
             }}
-            style={({ pressed }) => ({
-              flex: fill ? 1 : undefined,
-              minHeight: Math.round((fill ? 38 : 36) * wide),
-              paddingHorizontal: space.md,
-              borderRadius: radius.pill,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: on ? c.ink : c.fill,
-              opacity: pressed ? 0.75 : 1,
-            })}
           >
-            <Text style={{ color: on ? c.bg : c.ink, fontSize: size.callout, fontWeight: weight.semibold }}>{o.label}</Text>
-          </Pressable>
+            <Text style={{ color: on ? c.onAccent : c.ink, fontSize: size.callout, fontWeight: weight.semibold }}>{o.label}</Text>
+          </Capsule>
         );
       })}
     </View>
+  );
+}
+
+/**
+ * One choice of `Pills` or `Chips`: filled with the accent while it's picked, `fill` otherwise, with the same press,
+ * hover and disabled look as every other control. `small` is a chip's size.
+ */
+function Capsule({ on, small, fill, disabled, accessibilityRole, accessibilityLabel, onPress, children }: { on: boolean; small?: boolean; fill?: boolean; disabled?: boolean; accessibilityRole: 'tab' | 'button'; accessibilityLabel?: string; onPress: () => void; children: React.ReactNode }) {
+  const c = useColors();
+  const wide = useWideScale();
+  const hover = useHover();
+  return (
+    <Pressable
+      {...hover.props}
+      accessibilityRole={accessibilityRole}
+      accessibilityState={{ selected: on, disabled: !!disabled }}
+      accessibilityLabel={accessibilityLabel}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flex: fill ? 1 : undefined,
+        minHeight: small ? 34 : Math.round((fill ? 38 : 36) * wide),
+        paddingHorizontal: space.md,
+        borderRadius: radius.pill,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: on ? c.accent : hover.hovered && !disabled ? c.hover : c.fill,
+        cursor: 'pointer',
+        opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1,
+      })}
+    >
+      {children}
+    </Pressable>
   );
 }
 

@@ -2,7 +2,7 @@ import type { SFSymbol } from 'expo-symbols';
 import React from 'react';
 import { Pressable, Text } from 'react-native';
 import { Icon, tap } from '../kit';
-import { radius, size, useColors, weight } from '../theme';
+import { dim, radius, size, useColors, weight } from '../theme';
 
 /**
  * A track header's switch: mute and solo as the letters M and S, the way other DAWs label them (a
@@ -54,7 +54,7 @@ export function LaneToggle({
         backgroundColor: on ? onColor : pressed ? c.fill : 'transparent',
         borderWidth: letter ? 1 : 0,
         borderColor: on ? onColor : c.inkFaint,
-        opacity: disabled ? 0.35 : 1,
+        opacity: disabled ? dim.disabled : 1,
       })}
     >
       {'letter' in face ? (

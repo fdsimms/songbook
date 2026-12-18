@@ -47,14 +47,14 @@ export function SnapButton({
         {...menu}
         trigger={(open) => {
           if (openMenu) openMenu.current = open;
-          return <Button icon="square.grid.3x3" small kind={on ? 'primary' : 'secondary'} accessibilityLabel={label} onPress={toggle} onLongPress={open} />;
+          return <Button icon="square.grid.3x3" small on={on} accessibilityLabel={label} onPress={toggle} onLongPress={open} />;
         }}
       />
     );
   }
   return (
     <>
-      <Button title="Snap" icon="square.grid.3x3" small kind={on ? 'primary' : 'secondary'} accessibilityLabel={label} onPress={toggle} />
+      <Button title="Snap" icon="square.grid.3x3" small on={on} accessibilityLabel={label} onPress={toggle} />
       {/* Always there, greyed out with Snap off, so the toolbar doesn't shift as Snap is switched. */}
       <MoreMenu {...menu} trigger={(open) => <Button title={value.title} small disabled={!on} accessibilityLabel={menu.label} onPress={open} />} />
     </>

@@ -9,7 +9,7 @@ import { WIDTH_MOST, widthName } from '../../core/width';
 import { DEFAULT_WHOLE_MIX, wholeMixOf, type WholeMix } from '../../core/wholeMix';
 import type { AppliedFixes } from '../../state/mixCheck';
 import { Body, Button } from '../kit';
-import { radius, size, space, useColors } from '../theme';
+import { dim, radius, size, space, useColors } from '../theme';
 import { Level, strengthReadout, Toggle } from './EffectParts';
 
 /**
@@ -89,7 +89,7 @@ function openFrom(fix: MixFix, song: Song): { title: string; target: OpenFromChe
 function FixControls({ fix, song, edit, disabled }: { fix: MixFix; song: Song; edit: Edit; disabled: boolean }) {
   const c = useColors();
   const box = (children: React.ReactNode) => (
-    <View pointerEvents={disabled ? 'none' : 'auto'} style={{ gap: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: c.fill, opacity: disabled ? 0.5 : 1 }}>
+    <View pointerEvents={disabled ? 'none' : 'auto'} style={{ gap: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: c.fill, opacity: disabled ? dim.disabled : 1 }}>
       {children}
     </View>
   );

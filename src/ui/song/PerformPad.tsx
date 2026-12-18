@@ -221,7 +221,7 @@ function PerformPad({ track, playing, position, edit, disabled, pairId, onPair }
             />
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-            <Button title="Record" icon={armed ? 'record.circle.fill' : 'record.circle'} kind={armed ? 'primary' : 'secondary'} onPress={() => setArmed(!armed)} />
+            <Button title="Record" icon={armed ? 'record.circle.fill' : 'record.circle'} on={armed} onPress={() => setArmed(!armed)} />
             <View style={{ flex: 1 }} />
           </View>
           <View style={{ gap: space.xs }}>

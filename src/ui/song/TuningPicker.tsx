@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { STRING_COUNT, TUNING_PRESETS, noteName, nudgeString, presetOf, sameTuning, tuningName, tuningNotes, tuningOf, type Tuning } from '../../core/tuning';
 import { Icon, Label, tap } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
-import { radius, size, space, useColors, weight } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
 
 /**
@@ -99,7 +99,7 @@ function StringColumn({ number, note, onNudge }: { number: number; note: string;
         tap();
         onNudge(steps);
       }}
-      style={({ pressed }) => ({ minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: c.fill, opacity: pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: c.fill, opacity: pressed ? dim.pressed : 1 })}
     >
       <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>{glyph}</Text>
     </Pressable>

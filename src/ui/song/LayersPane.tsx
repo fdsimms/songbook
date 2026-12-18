@@ -42,7 +42,7 @@ import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { trackKindOf, TRACK_KIND_WORDS, type TrackKind } from '../../core/trackKind';
 import { Body, Button, Card, Icon, NudgeRow, PanelHeader, pressPosition, Segmented, Slider, Stepper, tap } from '../kit';
-import { radius, size, space, stroke, tabular, trackColors, tracking, useColors, useSongLayout, weight } from '../theme';
+import { dim, radius, size, space, stroke, tabular, trackColors, tracking, useColors, useSongLayout, weight } from '../theme';
 import { useNoteHelp } from '../TermHelp';
 import { Waveform } from '../Waveform';
 import { ScopeSwitch, type PanelScope } from './ClipTrackScope';
@@ -843,7 +843,7 @@ export function LayersPane({
               <Button
                 icon="slider.vertical.3"
                 small
-                kind={mixing ? 'primary' : 'secondary'}
+                on={mixing}
                 accessibilityLabel={mixing ? 'Showing the mixer. Show the timeline.' : 'Show the mixer'}
                 onPress={() => showView(mixing ? 'timeline' : 'mixer')}
               />
@@ -896,7 +896,7 @@ export function LayersPane({
                 title="Bars"
                 icon="rectangle.split.3x1"
                 small
-                kind={selection?.kind === 'bars' ? 'primary' : 'secondary'}
+                on={selection?.kind === 'bars'}
                 disabled={running || song.tracks.length === 0}
                 accessibilityLabel="Insert or delete bars at the playhead"
                 onPress={toggleBars}
@@ -916,10 +916,9 @@ export function LayersPane({
                 <Button
                   title={words ? 'Loop' : undefined}
                   small
-                  // On: tinted with a ring, and a 1 in the arrows. Press and hold for the menu that fills the range in.
-                  icon={loopSection ? 'repeat.1' : 'repeat'}
-                  kind={loopSection ? 'ghost' : 'secondary'}
-                  style={loopSection ? { backgroundColor: c.accentSoft, borderWidth: stroke.ring, borderColor: c.accent } : undefined}
+                  // On: washed in the accent, like every button that turns something on. Press and hold for the menu that fills the range in.
+                  icon="repeat"
+                  on={!!loopSection}
                   disabled={loopLocked || (!loopRange && !mixLoop(song))}
                   accessibilityLabel={loopSection ? 'Loop is on. Turn it off.' : loopRange ? 'Loop is off. Turn it on.' : 'Play the whole mix on a loop'}
                   onPress={() => {
@@ -999,7 +998,7 @@ export function LayersPane({
               accessibilityLabel="Add a section at the playhead"
               disabled={running}
               onPress={addSectionAtPlayhead}
-              style={{ height: SECTION_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.sm, opacity: running ? 0.4 : 1 }}
+              style={{ height: SECTION_H, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.sm, opacity: running ? dim.disabled : 1 }}
             >
               <Icon name="plus" size={14} color={c.accent} fallback="+" />
               <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>Section</Text>
@@ -1342,7 +1341,7 @@ function TrackHeader({
               accessibilityRole="button"
               accessibilityLabel={`${track.name}, ${TRACK_KIND_WORDS[trackKindOf(track)]}, ${track.isGroup ? 'group' : 'track'} settings`}
               accessibilityHint={drag ? 'Touch and hold to drag it onto a group.' : undefined}
-              style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
+              style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? dim.pressed : 1 })}
             >
               <KindMark track={track} />
               <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.tiny, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
@@ -1397,7 +1396,7 @@ function TrackHeader({
           accessibilityRole="button"
           accessibilityHint={drag ? 'Touch and hold to drag it onto a group.' : undefined}
           accessibilityLabel={`${track.name}${track.reference ? ', reference' : ''}, ${TRACK_KIND_WORDS[trackKindOf(track)]}, ${track.isGroup ? 'group' : 'track'} settings${hasEffects(track) ? ', effects on' : ''}`}
-          style={({ pressed }) => ({ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
+          style={({ pressed }) => ({ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? dim.pressed : 1 })}
         >
           <KindMark track={track} />
           <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: size.small, fontWeight: track.isGroup ? weight.bold : weight.semibold }}>
@@ -1412,7 +1411,7 @@ function TrackHeader({
             accessibilityRole="button"
             accessibilityLabel={`Effects on ${track.name}, show them`}
             hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
-            style={({ pressed }) => ({ borderWidth: 1, borderColor: c.inkFaint, borderRadius: radius.xs, paddingHorizontal: space.xs, paddingVertical: space.xxs, opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ borderWidth: 1, borderColor: c.inkFaint, borderRadius: radius.xs, paddingHorizontal: space.xs, paddingVertical: space.xxs, opacity: pressed ? dim.pressed : 1 })}
           >
             <Text style={{ color: c.inkSoft, fontSize: size.micro, fontWeight: weight.bold, letterSpacing: tracking.caps }}>FX</Text>
           </Pressable>
@@ -1482,7 +1481,7 @@ function MemberLine() {
 function FoldButton({ name, folded, onPress }: { name: string; folded: boolean; onPress: () => void }) {
   const c = useColors();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={folded ? `Show the tracks in ${name}` : `Hide the tracks in ${name}`} hitSlop={10} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={folded ? `Show the tracks in ${name}` : `Hide the tracks in ${name}`} hitSlop={10} style={({ pressed }) => ({ opacity: pressed ? dim.pressed : 1 })}>
       <Icon name={folded ? 'chevron.right' : 'chevron.down'} size={12} color={c.inkSoft} fallback={folded ? '▸' : '▾'} />
     </Pressable>
   );

@@ -6,7 +6,7 @@ import { echoSendOf } from '../../core/songEcho';
 import { sendOf } from '../../core/songReverb';
 import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
-import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
+import { dim, radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 import { SendBar } from './SendBar';
 
 /**
@@ -48,11 +48,11 @@ export function SentFrom({ strip, song, change, height, veil }: { strip: ReturnS
                 set(track.id, 0);
                 setEditing(null);
               }}
-              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+              style={({ pressed }) => ({ opacity: pressed ? dim.pressed : 1 })}
             >
               <Text style={{ color: c.accent, fontSize: size.micro, lineHeight: 13, fontWeight: weight.semibold }}>Remove</Text>
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Done with ${track.name}'s send`} hitSlop={6} onPress={() => setEditing(null)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Done with ${track.name}'s send`} hitSlop={6} onPress={() => setEditing(null)} style={({ pressed }) => ({ opacity: pressed ? dim.pressed : 1 })}>
               <Text style={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 13 }}>Done</Text>
             </Pressable>
           </View>
@@ -70,7 +70,7 @@ export function SentFrom({ strip, song, change, height, veil }: { strip: ReturnS
                 disabled={line}
                 hitSlop={{ top: 2, bottom: 2 }}
                 onPress={() => setEditing(f.id)}
-                style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'space-between', gap: space.xxs, opacity: pressed ? 0.6 : 1 })}
+                style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'space-between', gap: space.xxs, opacity: pressed ? dim.pressed : 1 })}
               >
                 <Text numberOfLines={1} style={{ flexShrink: 1, color: c.inkSoft, fontSize: size.micro, lineHeight: 12 }}>
                   {f.name}

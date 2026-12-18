@@ -8,7 +8,7 @@ import { addWorkItem, fixedWorkItems, openWorkItems, removeWorkItem, setWorkItem
 import type { Change } from '../../state/useSong';
 import { Button, Card, Field, IconButton, Label } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
-import { size, space, useColors, useContentMax } from '../theme';
+import { dim, size, space, useColors, useContentMax } from '../theme';
 import { SheetModal } from '../SheetModal';
 
 /**
@@ -23,7 +23,7 @@ function Item({ item, song, change, removable }: { item: WorkItem; song: Song; c
   const fixed = !!item.fixedAt;
   const when = fixed ? relativeDay(item.fixedAt, new Date()) : relativeDay(item.addedAt, new Date());
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.xs, opacity: fixed ? 0.6 : 1 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.xs, opacity: fixed ? dim.pressed : 1 }}>
       <IconButton
         icon={fixed ? 'checkmark.circle.fill' : 'circle'}
         label={fixed ? `Put "${item.text}" back on the list` : `Mark "${item.text}" as fixed`}

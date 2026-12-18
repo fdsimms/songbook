@@ -10,7 +10,7 @@ import { lineStresses, lineSyllables } from '../../core/words';
 import { Icon } from '../kit';
 import { ChordTarget } from './ChordDrag';
 import { ReorderRow, type LineReorder } from './LineReorder';
-import { lyricSize, radius, rhymeColors, size, space, useColors, useIsDark, weight } from '../theme';
+import { dim, lyricSize, radius, rhymeColors, size, space, useColors, useIsDark, weight } from '../theme';
 import { StressDots } from './StressDots';
 
 /** What the chord sheet follows: the timeline time playing (null while stopped) and the song's sections. */
@@ -201,7 +201,7 @@ export function ChordSheet({
           accessibilityLabel={`Play from ${section.name}`}
           disabled={!follow.canPlay}
           onPress={() => follow.onPlay(section)}
-          style={({ pressed }) => ({ ...pill, opacity: pressed ? 0.6 : 1 })}
+          style={({ pressed }) => ({ ...pill, opacity: pressed ? dim.pressed : 1 })}
         >
           {heading}
           {follow.canPlay ? <Icon name="play.fill" color={c.accent} size={10 * scale} fallback="▶" /> : null}
@@ -270,7 +270,7 @@ export function ChordSheet({
           else onScheme?.(i);
         }}
         onPress={() => onLine(i)}
-        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+        style={({ pressed }) => ({ opacity: pressed ? dim.pressed : 1 })}
       >
         {row}
       </Pressable>

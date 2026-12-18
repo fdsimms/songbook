@@ -21,7 +21,7 @@ import { useHoldFlag, HeldScrollView, ScrollHoldContext } from './ScrollHold';
 import { Icon } from '../kit';
 import { TypedReadout } from '../TypedValue';
 import { typedReturnDb } from './ReturnVolume';
-import { radius, size, space, tabular, trackColors, useColors, useRoomy, weight } from '../theme';
+import { dim, radius, size, space, tabular, trackColors, useColors, useRoomy, weight } from '../theme';
 import { LaneToggle } from './LaneToggle';
 import { mixCheckSummary } from './MixCheck';
 import { DropOutline, LiftName, SendDragHint, useSendDrag, useSendDragHint, type LiftAction, type SendDrag } from './SendDrag';
@@ -140,7 +140,7 @@ export function Mixer({
         backgroundColor: lit(b.kind) ? c.accentSoft : c.fill,
         borderWidth: 1,
         borderColor: lit(b.kind) ? c.accent : 'transparent',
-        opacity: pressed ? 0.6 : 1,
+        opacity: pressed ? dim.pressed : 1,
         gap: space.xxs,
       })}
     >
@@ -246,7 +246,7 @@ function Column({
           accessibilityLabel={label}
           accessibilityState={{ selected }}
           onPress={onName}
-          style={({ pressed }) => ({ height: NAME_H, opacity: pressed ? 0.6 : dimmed ? 0.55 : 1 })}
+          style={({ pressed }) => ({ height: NAME_H, opacity: pressed ? dim.pressed : dimmed ? 0.55 : 1 })}
         >
           {nameText}
         </Pressable>
@@ -273,7 +273,7 @@ function EffectChip({ name, open, label, onPress }: { name: string; open: boolea
         height: CHIP_H,
         justifyContent: 'center',
         paddingHorizontal: space.xs,
-        opacity: pressed ? 0.6 : 1,
+        opacity: pressed ? dim.pressed : 1,
       })}
     >
       <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.micro, lineHeight: 13 }}>
@@ -356,7 +356,7 @@ function TrackColumn({
             accessibilityRole="button"
             accessibilityLabel={`Add an effect to ${track.name}`}
             onPress={() => onOpen({ kind: 'trackEffects', id: track.id })}
-            style={({ pressed }) => ({ borderWidth: 1, borderStyle: 'dashed', borderColor: c.inkFaint, borderRadius: radius.xs, padding: space.xs, opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ borderWidth: 1, borderStyle: 'dashed', borderColor: c.inkFaint, borderRadius: radius.xs, padding: space.xs, opacity: pressed ? dim.pressed : 1 })}
           >
             <Text style={{ color: c.inkSoft, fontSize: size.micro, lineHeight: 13 }}>Add an effect</Text>
           </Pressable>
@@ -493,7 +493,7 @@ function WholeMixColumn({ strip, selected, onOpen, width, fxH, faderH, mono, onM
         accessibilityLabel="Hear in mono"
         accessibilityState={{ checked: mono }}
         onPress={() => onMono(!mono)}
-        style={({ pressed }) => ({ height: BUTTONS_H, borderRadius: radius.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: mono ? c.accentSoft : c.fill, opacity: pressed ? 0.6 : 1 })}
+        style={({ pressed }) => ({ height: BUTTONS_H, borderRadius: radius.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: mono ? c.accentSoft : c.fill, opacity: pressed ? dim.pressed : 1 })}
       >
         <Text numberOfLines={1} style={{ color: mono ? c.accent : c.ink, fontSize: size.micro, fontWeight: mono ? weight.semibold : weight.regular }}>
           Hear in mono

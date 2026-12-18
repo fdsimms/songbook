@@ -129,9 +129,9 @@ export function NoteLoopControls({
     <View style={{ gap: space.md }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         <Button
-          title={looping ? 'Stop' : 'Loop'}
-          icon={looping ? 'stop.fill' : 'repeat'}
-          kind={looping ? 'primary' : 'secondary'}
+          title="Loop"
+          icon="repeat"
+          on={looping}
           disabled={!looping && !canLoop}
           accessibilityLabel={looping ? 'Stop looping the note' : 'Loop the note'}
           onPress={looping ? onStop : onLoop}
@@ -139,7 +139,7 @@ export function NoteLoopControls({
         <Button
           title={hearing ? `Playing ${hearing}` : `Hear ${name(target)}`}
           icon="speaker.wave.2.fill"
-          kind={hearing !== null ? 'primary' : 'secondary'}
+          on={hearing !== null}
           accessibilityLabel={`Hear ${name(target)} as a plain tone`}
           onPress={() => void hear()}
         />

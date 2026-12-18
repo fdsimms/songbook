@@ -3,7 +3,7 @@ import { ActionSheetIOS, findNodeHandle, Modal, Platform, Pressable, Text, View,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SFSymbol } from 'expo-symbols';
 import { IconButton } from './kit';
-import { radius, shadow, size, space, useColors } from './theme';
+import { dim, radius, shadow, size, space, useColors } from './theme';
 
 export interface MenuItem {
   title: string;
@@ -106,7 +106,7 @@ export function MoreMenu({
                     setOpen(false);
                     item.onPress();
                   }}
-                  style={({ pressed }) => ({ paddingHorizontal: space.lg, paddingVertical: space.md, backgroundColor: pressed ? c.fill : 'transparent', opacity: item.disabled ? 0.4 : 1 })}
+                  style={({ pressed }) => ({ paddingHorizontal: space.lg, paddingVertical: space.md, backgroundColor: pressed ? c.fill : 'transparent', opacity: item.disabled ? dim.disabled : 1 })}
                 >
                   <Text style={{ color: item.destructive ? c.danger : c.ink, fontSize: size.body }}>{item.title}</Text>
                 </Pressable>

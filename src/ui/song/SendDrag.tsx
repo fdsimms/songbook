@@ -4,7 +4,7 @@ import { applySendDrop, edgeScrollStep, sendBusAt, type SendBus } from '../../co
 import type { Song } from '../../core/types';
 import { useApp } from '../../state/AppState';
 import type { Change } from '../../state/useSong';
-import { radius, shadow, size, space, trackColors, useColors, weight } from '../theme';
+import { dim, radius, shadow, size, space, trackColors, useColors, weight } from '../theme';
 import { useScrollHold } from './ScrollHold';
 
 /**
@@ -285,7 +285,7 @@ export function LiftName({
         if (name === 'activate') onTap();
         else actions.find((a) => a.name === name)?.run();
       }}
-      style={{ height, opacity: lifted ? 0.35 : pressed ? 0.6 : dimmed ? 0.55 : 1 }}
+      style={{ height, opacity: lifted ? 0.35 : pressed ? dim.pressed : dimmed ? 0.55 : 1 }}
       {...responder.panHandlers}
     >
       {children}
@@ -328,7 +328,7 @@ export function SendDragHint({ onDismiss }: { onDismiss: () => void }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, paddingHorizontal: space.lg }}>
       <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.tiny, lineHeight: 16 }}>Hold a track's name, then drag it to Song reverb or Song echo.</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Got it, hide this hint" hitSlop={8} onPress={onDismiss} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Got it, hide this hint" hitSlop={8} onPress={onDismiss} style={({ pressed }) => ({ opacity: pressed ? dim.pressed : 1 })}>
         <Text style={{ color: c.accent, fontSize: size.tiny, fontWeight: weight.semibold }}>Got it</Text>
       </Pressable>
     </View>

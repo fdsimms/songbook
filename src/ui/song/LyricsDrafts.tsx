@@ -6,7 +6,7 @@ import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Card, Field, Icon } from '../kit';
 import { MoreMenu } from '../MoreMenu';
-import { radius, size, space, useColors, weight } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 import type { LyricsVersions } from './useLyricsVersions';
 
 /**
@@ -82,7 +82,7 @@ export function LyricsDrafts({ song, change, draftId, onDraft, versions, beside 
             accessibilityHint="Opens the drafts of these lyrics"
             onPress={show}
             // Plain text on the main lyrics, as a menu's title reads; washed in the accent on a draft, so it's plain which is showing.
-            style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 36, paddingHorizontal: draft ? space.md : 0, borderRadius: radius.pill, backgroundColor: draft ? c.accentSoft : 'transparent', opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 36, paddingHorizontal: draft ? space.md : 0, borderRadius: radius.pill, backgroundColor: draft ? c.accentSoft : 'transparent', opacity: pressed ? dim.pressed : 1 })}
           >
             <Text numberOfLines={1} style={{ flexShrink: 1, color: draft ? c.accent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
               {name}

@@ -7,7 +7,7 @@ import { formatTime } from '../../core/timeline';
 import type { Take } from '../../core/types';
 import { Icon, Label } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
-import { radius, size, space, useColors, useContentMax, weight } from '../theme';
+import { dim, radius, size, space, useColors, useContentMax, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
 
 /**
@@ -30,7 +30,7 @@ export function DetectTakePicker({ takes, value, onPick, disabled }: { takes: Ta
         onPress={() => {
           setOpen(true);
         }}
-        style={{ opacity: disabled ? 0.5 : 1, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}
+        style={{ opacity: disabled ? dim.disabled : 1, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}
       >
         <View style={{ flex: 1 }}>
           <TakeLines take={chosen} />

@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useTextScale } from '../AppFont';
 import { Button, Icon, tap } from '../kit';
 import { useHover } from '../useHover';
-import { radius, size, space, stroke, useColors, weight } from '../theme';
+import { dim, radius, size, space, stroke, useColors, weight } from '../theme';
 
 /**
  * Solo, Loop and Play side by side, with a line under (or over) them for each of Solo and Loop that is on, as
@@ -116,7 +116,7 @@ function Switch({ title, icon, fallback, on, label, disabled, onPress }: { title
         alignItems: 'center',
         justifyContent: 'center',
         gap: space.sm,
-        opacity: disabled ? 0.4 : pressed ? 0.75 : 1,
+        opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1,
       })}
     >
       <Icon name={icon} color={fg} size={18} fallback={fallback} />

@@ -5,7 +5,7 @@ import type { Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { LyricsFont } from '../AppFont';
 import { Body, Button, Card, Label, tap } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /**
  * Under a line in the chord sheet, opened by tapping its rhyme letter: which other line of the section
@@ -30,7 +30,7 @@ export function RhymeOverride({ song, lineIndex, change, onDone }: { song: Song;
         accessibilityState={{ checked: on }}
         accessibilityLabel={label}
         onPress={onPress}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm, paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: on ? c.accentSoft : 'transparent', opacity: pressed ? 0.6 : 1 })}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm, paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: on ? c.accentSoft : 'transparent', opacity: pressed ? dim.pressed : 1 })}
       >
         {lyric ? <LyricsFont>{text}</LyricsFont> : text}
         {on ? <Text style={{ color: c.accent, fontWeight: weight.bold }}>✓</Text> : null}

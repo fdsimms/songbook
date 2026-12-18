@@ -7,7 +7,7 @@ import { clearJobs, readAllJobs, readJob, stopJob, useJobs } from '../../state/j
 import { openJobTake } from '../ActivityBar';
 import { Body, Button, Card, Empty, Label, pressedRow } from '../kit';
 import { ScreenHeader } from '../ScreenHeader';
-import { radius, size, space, tabular, useColors, useContentMax, weight } from '../theme';
+import { dim, radius, size, space, tabular, useColors, useContentMax, weight } from '../theme';
 
 /**
  * Background work (src/core/jobs.ts): what is running now, with how far along it is and Stop, and what
@@ -47,7 +47,7 @@ export function Activity() {
               {running.map((job) => (
                 <Card key={job.id}>
                   <View style={{ padding: space.lg, gap: space.sm }}>
-                    <Pressable accessibilityRole="button" accessibilityHint="Opens the take" onPress={() => open(job)} style={({ pressed }) => ({ gap: space.xxs, opacity: pressed ? 0.6 : 1 })}>
+                    <Pressable accessibilityRole="button" accessibilityHint="Opens the take" onPress={() => open(job)} style={({ pressed }) => ({ gap: space.xxs, opacity: pressed ? dim.pressed : 1 })}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.md }}>
                         <Text style={{ flex: 1, color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>{jobTitle(job)}</Text>
                         {job.done !== null ? <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold, ...tabular }}>{Math.round(job.done * 100)}%</Text> : null}

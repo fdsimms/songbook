@@ -7,7 +7,7 @@ import type { LineAlternates, Song } from '../../core/types';
 import type { Change } from '../../state/useSong';
 import { rhymesFor } from '../../core/words';
 import { Body, Button, Card, Field, IconButton, Label, tap } from '../kit';
-import { radius, size, space, stroke, useColors, weight } from '../theme';
+import { dim, radius, size, space, stroke, useColors, weight } from '../theme';
 
 /** A radio: filled for the version that is in the lyrics, empty for one that can be switched to. */
 function Radio({ on, label, onPress }: { on: boolean; label: string; onPress?: () => void }) {
@@ -189,7 +189,7 @@ export function OrphanVersions({ orphans, song, change, attachTo }: { orphans: L
             <Pressable
               accessibilityRole="button"
               onPress={() => change((s) => moveAlternates(s, set.id, target, new Date()), { now: true })}
-              style={({ pressed }) => ({ alignSelf: 'flex-start', paddingVertical: space.xs, paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: c.fill, opacity: pressed ? 0.6 : 1 })}
+              style={({ pressed }) => ({ alignSelf: 'flex-start', paddingVertical: space.xs, paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: c.fill, opacity: pressed ? dim.pressed : 1 })}
             >
               <Text style={{ color: c.accent, fontSize: size.small, fontWeight: weight.medium }}>Keep these with "{stripChords(target).trim()}"</Text>
             </Pressable>

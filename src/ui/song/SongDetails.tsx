@@ -23,7 +23,7 @@ import { DetectKey, DetectTakes, DetectTempo, useDetect } from './DetectPanel';
 import { useTempoEntry } from './useTempoEntry';
 import { STATUS_LABEL } from '../StatusBadge';
 import { SONG_COLORS, songColorOf, type SongColorKey } from '../../core/songColor';
-import { radius, size, space, stroke, useColors, useContentMax, useIsDark, weight } from '../theme';
+import { dim, radius, size, space, stroke, useColors, useContentMax, useIsDark, weight } from '../theme';
 import { SheetModal } from '../SheetModal';
 import type { Change } from '../../state/useSong';
 
@@ -224,7 +224,7 @@ export function SongSummary({ song }: { song: Song }) {
           disabled={!open}
           hitSlop={{ top: space.sm, bottom: space.sm, left: space.sm, right: space.sm }}
           onPress={() => open?.(b.at)}
-          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, cursor: 'pointer' })}
+          style={({ pressed }) => ({ opacity: pressed ? dim.pressed : 1, cursor: 'pointer' })}
         >
           <Text numberOfLines={1} style={{ color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>{b.label}</Text>
         </Pressable>
@@ -262,7 +262,7 @@ function ColorPicker({ value, onChange }: { value: SongColorKey; onChange: (colo
                 justifyContent: 'center',
                 borderWidth: stroke.ring,
                 borderColor: on ? (dark ? color.dark : color.light) : 'transparent',
-                opacity: pressed ? 0.7 : 1,
+                opacity: pressed ? dim.pressed : 1,
               })}
             >
               <View style={{ width: 28, height: 28, borderRadius: radius.pill, backgroundColor: color.light, alignItems: 'center', justifyContent: 'center' }}>

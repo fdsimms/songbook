@@ -22,7 +22,7 @@ import type { Storage } from '../../state/storage';
 import type { Change } from '../../state/useSong';
 import { Body, Button, Chips, Icon, Label } from '../kit';
 import { HelpLabel, ListRow, SubLabel, type EffectRow } from './EffectParts';
-import { radius, size, space, useColors, weight } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /** Starting and stopping the song from a plugin's controls sheet, so a change can be heard as it's made. */
 export interface PluginPlayback {
@@ -100,7 +100,7 @@ function PluginPicker({ installed, onPick, onFind }: { installed: PluginInfo[] |
                   gap: space.smd,
                   borderBottomWidth: i < choices.length - 1 ? 1 : 0,
                   borderBottomColor: c.border,
-                  opacity: pressed ? 0.6 : 1,
+                  opacity: pressed ? dim.pressed : 1,
                 })}
               >
                 <View style={{ flex: 1, gap: space.xxs }}>
@@ -129,7 +129,7 @@ function PluginPicker({ installed, onPick, onFind }: { installed: PluginInfo[] |
             borderColor: c.border,
             borderRadius: radius.md,
             backgroundColor: c.surface,
-            opacity: pressed ? 0.6 : 1,
+            opacity: pressed ? dim.pressed : 1,
           })}
         >
           <Icon name="magnifyingglass" color={c.song} size={18} fallback="?" />

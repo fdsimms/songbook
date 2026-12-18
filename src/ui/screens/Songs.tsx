@@ -37,7 +37,7 @@ import { songSource, useNowPlaying } from '../../state/nowPlaying';
 import { BigTitle, HeaderButton, HeaderMenu } from '../ScreenHeader';
 import { SongWaveTile } from '../SongTile';
 import { CoverBadge, STATUS_PLURAL, StatusBadge } from '../StatusBadge';
-import { radius, size, space, useColors, useContentMax, useRoomy, useWideScale, weight } from '../theme';
+import { dim, radius, size, space, useColors, useContentMax, useRoomy, useWideScale, weight } from '../theme';
 import { useHover } from '../useHover';
 import { openRoute } from '../../state/openRoute';
 
@@ -528,7 +528,7 @@ function BarButton({ title, icon, fallback, record, compact, onPress, disabled, 
           // Record an idea is the screen's one filled button; New song and Import audio are tinted, like the kit's secondary Button.
           backgroundColor: record ? c.ink : hover.hovered && !disabled ? c.hover : c.fill,
           cursor: 'pointer',
-          opacity: disabled ? 0.4 : pressed ? 0.75 : hover.hovered && record ? 0.88 : 1,
+          opacity: disabled ? dim.disabled : pressed ? dim.pressed : hover.hovered && record ? 0.88 : 1,
           transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
         },
         style,
@@ -676,7 +676,7 @@ function PlayButton({ song, playing, onPlay, onPause }: { song: SongSummary; pla
         if (playing) onPause();
         else onPlay();
       }}
-      style={({ pressed }) => ({ width: 36, height: 36, borderRadius: radius.pill, backgroundColor: playing ? c.ink : c.fill, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+      style={({ pressed }) => ({ width: 36, height: 36, borderRadius: radius.pill, backgroundColor: playing ? c.ink : c.fill, alignItems: 'center', justifyContent: 'center', opacity: pressed ? dim.pressed : 1 })}
     >
       <Icon name={playing ? 'pause.fill' : 'play.fill'} color={playing ? c.bg : c.ink} size={14} fallback={playing ? '❚❚' : '▶'} />
     </Pressable>
@@ -725,7 +725,7 @@ function TableHeader({ columns, sort, onSort }: { columns: TableColumns; sort: S
           tap();
           onSort(by);
         }}
-        style={({ pressed }) => [style, { opacity: pressed ? 0.6 : 1 }]}
+        style={({ pressed }) => [style, { opacity: pressed ? dim.pressed : 1 }]}
       >
         {label}
       </Pressable>

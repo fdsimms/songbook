@@ -7,7 +7,7 @@ import type { SnapGrid } from '../../core/grid';
 import type { Section, Song } from '../../core/types';
 import type { SFSymbol } from 'expo-symbols';
 import { Icon, tap } from '../kit';
-import { radius, shadow, size, space, stroke, useColors, weight } from '../theme';
+import { dim, radius, shadow, size, space, stroke, useColors, weight } from '../theme';
 import { useScrollHold, useTimelineScroll } from './ScrollHold';
 
 type Edge = 'start' | 'end';
@@ -264,16 +264,17 @@ export function SectionBar({ section, top, pps, width, looping, disabled, onLoop
   const c = useColors();
   const barW = 170;
   const left = Math.max(4, Math.min(section.start * pps, width - barW - 4));
-  const button = (icon: SFSymbol, fallback: string, title: string, label: string, onPress: () => void, primary: boolean) => (
+  const button = (icon: SFSymbol, fallback: string, title: string, label: string, onPress: () => void, on: boolean) => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ selected: on, disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={{ flex: 1, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', gap: space.xxs, backgroundColor: primary ? c.accent : 'transparent', opacity: disabled ? 0.4 : 1 }}
+      style={({ pressed }) => ({ flex: 1, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', gap: space.xxs, backgroundColor: on ? c.accentSoft : 'transparent', opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1 })}
     >
-      <Icon name={icon} size={17} color={primary ? c.onAccent : c.ink} fallback={fallback} />
-      <Text style={{ color: primary ? c.onAccent : c.ink, fontSize: size.tiny, fontWeight: weight.semibold }}>{title}</Text>
+      <Icon name={icon} size={17} color={on ? c.accent : c.ink} fallback={fallback} />
+      <Text style={{ color: on ? c.accent : c.ink, fontSize: size.tiny, fontWeight: weight.semibold }}>{title}</Text>
     </Pressable>
   );
   return (
@@ -294,7 +295,7 @@ export function SectionBar({ section, top, pps, width, looping, disabled, onLoop
         zIndex: 5,
       }}
     >
-      {button('repeat', '↻', looping ? 'Stop' : 'Loop', looping ? `Stop looping ${section.name}` : `Loop ${section.name}`, () => onLoop(!looping), !looping)}
+      {button('repeat', '↻', 'Loop', looping ? `Stop looping ${section.name}` : `Loop ${section.name}`, () => onLoop(!looping), looping)}
       {button('ellipsis', '⋯', 'More', `More about ${section.name}: rename, move, record over, remove`, onMore, false)}
     </View>
   );

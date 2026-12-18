@@ -4,7 +4,7 @@ import { lineChanges } from '../../core/lyricsHistory';
 import type { Song } from '../../core/types';
 import { LyricsFont } from '../AppFont';
 import { Body, Button, Card, Field, Label } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 import { ChordSheet } from './ChordSheet';
 import { keptDay, type LyricsVersions } from './useLyricsVersions';
 
@@ -135,7 +135,7 @@ function VersionRow({
   return (
     <View style={{ gap: space.sm, paddingVertical: space.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' }}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: reading }} accessibilityLabel={`Read ${title}`} onPress={onRead} style={({ pressed }) => ({ flexGrow: 1, flexBasis: 160, opacity: pressed ? 0.6 : 1 })}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: reading }} accessibilityLabel={`Read ${title}`} onPress={onRead} style={({ pressed }) => ({ flexGrow: 1, flexBasis: 160, opacity: pressed ? dim.pressed : 1 })}>
           <Text style={{ color: c.ink, fontSize: size.body, fontWeight: weight.medium }}>{title}</Text>
           {subtitle ? <Text style={{ color: c.inkSoft, fontSize: size.small }}>{subtitle}</Text> : null}
           <Text style={{ color: c.inkSoft, fontSize: size.small }}>{change}</Text>

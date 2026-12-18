@@ -6,7 +6,7 @@ import { SURENESS_LABEL, SURENESS_LEVELS } from '../../core/sureness';
 import type { SurenessLevel } from '../../core/types';
 import { repeatableSections } from '../../core/repeats';
 import { tap } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 import { SurenessDot } from './Sureness';
 
 /**
@@ -47,7 +47,7 @@ export function EditBar({
         if (opts.role === 'switch') tap();
         onPress();
       }}
-      style={{ minHeight: 34, minWidth: 40, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', alignItems: 'center', backgroundColor: opts.on ? c.accentSoft : c.fill }}
+      style={({ pressed }) => ({ minHeight: 34, minWidth: 40, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center', alignItems: 'center', backgroundColor: opts.on ? c.accentSoft : c.fill, cursor: 'pointer', opacity: pressed ? dim.pressed : 1 })}
     >
       <Text style={{ color: opts.on ? c.accent : opts.soft ? c.inkSoft : c.ink, fontSize: size.small, fontWeight: weight.medium }}>{label}</Text>
     </Pressable>

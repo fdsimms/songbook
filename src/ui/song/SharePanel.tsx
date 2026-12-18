@@ -15,7 +15,7 @@ import { TempoFileRow } from './TempoFileRow';
 import { LeftOutNotice } from './LeftOutNotice';
 import { useNoteHelp, useTermHelp } from '../TermHelp';
 import { FORMAT_OPTIONS, LOUDNESS_HINT, LOUDNESS_OPTIONS, SOUND_HINT, STEM_SOUND_OPTIONS } from './ShareChoices';
-import { radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
+import { dim, radius, size, space, tabular, trackColors, useColors, weight } from '../theme';
 
 /**
  * Sharing from Layers: the whole mix at the loudness picked (src/core/mixdown.ts `masterPlan`), each
@@ -173,7 +173,7 @@ export function SharePanel({
                   accessibilityState={{ checked: on }}
                   accessibilityLabel={t.name}
                   onPress={() => setPicked((p) => (on ? p.filter((id) => id !== t.id) : [...p, t.id]))}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, opacity: pressed ? 0.6 : 1 })}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, opacity: pressed ? dim.pressed : 1 })}
                 >
                   <Icon name={on ? 'checkmark.circle.fill' : 'circle'} color={on ? c.accent : c.inkFaint} size={22} fallback={on ? '☑' : '☐'} />
                   <View style={{ width: 10, height: 10, borderRadius: radius.xxs, backgroundColor: color }} />

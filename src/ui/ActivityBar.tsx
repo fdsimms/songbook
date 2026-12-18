@@ -3,7 +3,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { jobTitle, toastJobs, type Job } from '../core/jobs';
 import { useJobs } from '../state/jobs';
-import { radius, shadow, size, space, tabular, useColors, useContentMax, weight } from './theme';
+import { dim, radius, shadow, size, space, tabular, useColors, useContentMax, weight } from './theme';
 import { COLUMN } from '../core/layout';
 
 /** Opens the song a job was for, on the tab that shows it (with the take's row open for a take). */
@@ -35,7 +35,7 @@ export function ActivityToast({ bottom, left }: { bottom: number; left: number }
       onPress={() => {
         openJobTake(router, job);
       }}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.smd, paddingHorizontal: space.md, maxWidth: width, width: '100%', borderRadius: radius.lg, backgroundColor: c.raised, overflow: 'hidden', opacity: pressed ? 0.7 : 1, ...shadow.float })}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.smd, paddingHorizontal: space.md, maxWidth: width, width: '100%', borderRadius: radius.lg, backgroundColor: c.raised, overflow: 'hidden', opacity: pressed ? dim.pressed : 1, ...shadow.float })}
     >
       <View style={{ flex: 1, gap: 1 }}>
         <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.bold }}>

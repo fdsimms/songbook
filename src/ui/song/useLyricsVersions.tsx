@@ -16,7 +16,7 @@ import { Body, Button, Icon, Label } from '../kit';
 import { MoreMenu } from '../MoreMenu';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
 import { SheetModal } from '../SheetModal';
-import { lyricSize, radius, size, space, useColors, weight } from '../theme';
+import { dim, lyricSize, radius, size, space, useColors, weight } from '../theme';
 
 /** One version of the lyrics Compare can show: the main lyrics, a draft, a saved version or a day's copy. */
 export interface LyricsChoice {
@@ -285,7 +285,7 @@ function SidePicker({ label, choice, choices, onPick }: { label: string; choice:
             accessibilityLabel={`${label}: ${choice.name}`}
             accessibilityHint="Picks another version"
             onPress={show}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.sm, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.sm, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, opacity: pressed ? dim.pressed : 1 })}
           >
             <Text numberOfLines={1} style={{ flex: 1, color: c.ink, fontSize: size.body }}>
               {choice.name}

@@ -23,7 +23,7 @@ import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import { HelpLabel } from './EffectParts';
 import { Body, Button, Card, Chip, Chips, Divider, Empty, Field, Icon, IconButton, Label, PanelHeader, pressedRow, SearchField } from '../kit';
-import { radius, size, space, stroke, tabular, trackColors, useColors, useContentMax, useSongLayout, weight } from '../theme';
+import { dim, radius, size, space, stroke, tabular, trackColors, useColors, useContentMax, useSongLayout, weight } from '../theme';
 import { COLUMN, deskPanes, sheetPlacement } from '../../core/layout';
 import { useApp } from '../../state/AppState';
 import { EmptyInspector, PanelDock } from './PanelDock';
@@ -620,7 +620,7 @@ function TakeRow({
           accessibilityHint="Plays from the first place it was too loud"
           disabled={disabled}
           onPress={() => onPlayFrom(Math.max(0, loud[0] - 1))}
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? 0.6 : 1 })}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.xs, opacity: pressed ? dim.pressed : 1 })}
         >
           <Icon name="exclamationmark.triangle" color={c.record} size={13} fallback="!" />
           <Text style={{ color: c.inkSoft, fontSize: size.small }}>{loud.length === 1 ? 'Too loud in one place, so it may sound distorted there' : `Too loud in ${loud.length} places, so it may sound distorted there`}</Text>
@@ -759,7 +759,7 @@ function CompareBar({ pair, transport, onDone }: { pair: Take[]; transport: Tran
                 justifyContent: 'center',
                 paddingHorizontal: space.sm,
                 backgroundColor: on ? c.accent : c.fill,
-                opacity: pressed ? 0.7 : 1,
+                opacity: pressed ? dim.pressed : 1,
               })}
             >
               <Text numberOfLines={1} style={{ color: on ? c.onAccent : c.ink, fontSize: size.body, fontWeight: weight.semibold }}>
@@ -786,7 +786,7 @@ function RecentlyDeleted({ deleted, disabled, onPutBack }: { deleted: DeletedTak
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(!open)}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.xs, opacity: pressed ? 0.6 : 1 })}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.xs, opacity: pressed ? dim.pressed : 1 })}
       >
         <Icon name="trash" color={c.inkSoft} size={14} fallback="🗑" />
         <Text style={{ flex: 1, color: c.inkSoft, fontSize: size.small, fontWeight: weight.medium }}>Recently Deleted ({deleted.length})</Text>
@@ -856,7 +856,7 @@ function RecordBar({ transport, bottom }: { transport: Transport; bottom: number
           borderColor: c.border,
           alignItems: 'center',
           justifyContent: 'center',
-          opacity: pressed ? 0.7 : 1,
+          opacity: pressed ? dim.pressed : 1,
         })}
       >
         <View style={{ width: recording ? 28 : 54, height: recording ? 28 : 54, borderRadius: recording ? radius.xs : radius.pill, backgroundColor: c.record }} />

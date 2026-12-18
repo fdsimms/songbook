@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { DRUM_SOUNDS, MAX_BEAT_BARS } from '../../core/drums';
 import type { DrumSteps } from '../../core/types';
 import { Icon, tap } from '../kit';
-import { radius, size, space, useColors, weight } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 
 /**
  * A beat's bars (src/core/drums.ts `barsOf`), one button each with a dot for every step that has a
@@ -86,7 +86,7 @@ export function DrumBars({
             justifyContent: 'center',
             gap: space.xs,
             backgroundColor: c.fill,
-            opacity: disabled ? 0.4 : 1,
+            opacity: disabled ? dim.disabled : 1,
           }}
         >
           <Icon name="plus" color={c.ink} size={14} fallback="+" />

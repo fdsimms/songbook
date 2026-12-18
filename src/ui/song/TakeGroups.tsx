@@ -5,7 +5,7 @@ import { dayBreaks } from '../../core/dates';
 import type { Take } from '../../core/types';
 import { Icon, pressedRow } from '../kit';
 import { Badge } from '../StatusBadge';
-import { radius, size, space, useColors, useIsDark, weight } from '../theme';
+import { dim, radius, size, space, useColors, useIsDark, weight } from '../theme';
 
 /**
  * A group's header on the Takes tab (src/core/takeGroups.ts): the track's name and how many takes it has,
@@ -57,7 +57,7 @@ export function GroupHeader({
           borderRadius: radius.md,
           overflow: 'hidden',
           backgroundColor: mix(bar, c.bg, dark ? 0.24 : 0.14),
-          opacity: pressed ? 0.75 : 1,
+          opacity: pressed ? dim.pressed : 1,
         })}
       >
         <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 5, backgroundColor: bar }} />

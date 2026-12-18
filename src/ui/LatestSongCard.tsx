@@ -11,7 +11,7 @@ import { MatchText } from './MatchText';
 import { SelectionDot } from './RowSelection';
 import { songTileColor } from './SongTile';
 import { CoverBadge, STATUS_LABEL } from './StatusBadge';
-import { radius, size, space, tabular, tracking, useColors, useRoomy, weight } from './theme';
+import { dim, radius, size, space, tabular, tracking, useColors, useRoomy, weight } from './theme';
 import { WaveformScrub } from './WaveformScrub';
 
 /** The card's corner radius; its swipe panel (`SwipeToSelect`) takes the same one. */
@@ -141,7 +141,7 @@ export function LatestSongCard({
           disabled={!storage || selecting}
           hitSlop={6}
           onPress={() => (playing ? onPause() : onPlay())}
-          style={({ pressed }) => ({ position: 'absolute', left: CARD_SIDE_PADDING, top: playTop, width: PLAY_SIDE, height: PLAY_SIDE, borderRadius: PLAY_SIDE / 2, backgroundColor: white, alignItems: 'center', justifyContent: 'center', cursor: 'pointer', opacity: !storage || selecting ? 0.5 : pressed ? 0.7 : 1 })}
+          style={({ pressed }) => ({ position: 'absolute', left: CARD_SIDE_PADDING, top: playTop, width: PLAY_SIDE, height: PLAY_SIDE, borderRadius: PLAY_SIDE / 2, backgroundColor: white, alignItems: 'center', justifyContent: 'center', cursor: 'pointer', opacity: !storage || selecting ? 0.5 : pressed ? dim.pressed : 1 })}
         >
           <Icon name={playing ? 'pause.fill' : 'play.fill'} color={songTileColor(song.color)} size={15} fallback={playing ? '❚❚' : '▶'} />
         </Pressable>

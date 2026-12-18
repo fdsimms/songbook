@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { size, useColors, useWideScale, weight } from './theme';
+import { dim, size, useColors, useWideScale, weight } from './theme';
 import { useHover } from './useHover';
 
 /**
@@ -32,7 +32,7 @@ export function TextSizeButton({ bigger, onPress, disabled, color }: { bigger: b
         cursor: 'pointer',
         alignItems: 'center',
         justifyContent: 'center',
-        opacity: disabled ? 0.35 : pressed ? 0.6 : 1,
+        opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1,
       })}
     >
       <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>

@@ -11,7 +11,7 @@ import type { Storage } from '../../state/storage';
 import type { Transport } from '../../state/useTransport';
 import type { Change } from '../../state/useSong';
 import { Icon, IconButton, tap } from '../kit';
-import { radius, size, space, stroke, useColors, weight } from '../theme';
+import { dim, radius, size, space, stroke, useColors, weight } from '../theme';
 import { useScrollHold } from './ScrollHold';
 import { Waveform } from '../Waveform';
 
@@ -46,7 +46,7 @@ export function LanesToggle({ count, open, name, onPress }: { count: number; ope
         paddingVertical: 1,
         borderRadius: radius.pill,
         backgroundColor: open ? c.accentSoft : c.fill,
-        opacity: pressed ? 0.6 : 1,
+        opacity: pressed ? dim.pressed : 1,
       })}
     >
       <Text style={{ color: open ? c.accent : c.inkSoft, fontSize: size.tiny, fontWeight: weight.semibold }}>{count}</Text>

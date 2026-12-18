@@ -8,7 +8,7 @@ import { useInbox, type InboxAs } from '../../state/useInbox';
 import { Body, Empty, Segmented } from '../kit';
 import { HelpLabel } from '../song/EffectParts';
 import { CoverBadge, StatusBadge } from '../StatusBadge';
-import { radius, size, space, useColors, useContentMax, weight } from '../theme';
+import { dim, radius, size, space, useColors, useContentMax, weight } from '../theme';
 
 /** Picking the song a shared recording goes into. It's added as a take (on a track of its own, if picked), and the song opens. */
 export function ImportPicker({ itemId }: { itemId: string }) {
@@ -100,7 +100,7 @@ export function ImportPicker({ itemId }: { itemId: string }) {
             borderColor: c.border,
             padding: space.lg,
             gap: space.xs,
-            opacity: pressed || busy ? 0.6 : 1,
+            opacity: pressed || busy ? dim.pressed : 1,
           })}
         >
           <Text numberOfLines={1} style={{ color: c.ink, fontSize: size.body, fontWeight: weight.semibold }}>

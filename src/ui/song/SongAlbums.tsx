@@ -5,7 +5,7 @@ import { albumsWith } from '../../core/album';
 import { useApp } from '../../state/AppState';
 import { useAlbums } from '../../state/useAlbums';
 import { Icon } from '../kit';
-import { size, space, useColors, weight } from '../theme';
+import { dim, size, space, useColors, weight } from '../theme';
 
 /**
  * "Track 1 on Kitchen Tapes" for each album the song is on, at the top of the Lyrics tab; each opens its
@@ -41,7 +41,7 @@ export function SongAlbums({ songId, disabled }: { songId: string; disabled: boo
             alignItems: 'center',
             gap: space.xsm,
             minHeight: 28,
-            opacity: disabled ? 0.4 : pressed ? 0.6 : 1,
+            opacity: disabled ? dim.disabled : pressed ? dim.pressed : 1,
           })}
         >
           <Icon name="square.stack" color={c.accent} size={14} fallback="▣" />

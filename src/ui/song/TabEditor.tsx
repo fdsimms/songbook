@@ -37,7 +37,7 @@ import { usePlayKeys } from '../../state/usePlayKeys';
 import { PanelSheet } from '../FloatingPanel';
 import { Body, Button, tap } from '../kit';
 import { BigTitle, HeaderButton } from '../ScreenHeader';
-import { radius, size, space, useColors, weight } from '../theme';
+import { dim, radius, size, space, useColors, weight } from '../theme';
 import { useSongUndo } from './SongUndo';
 
 /**
@@ -284,7 +284,7 @@ function Frets({ high, picked, disabled, onFret, onClear, onMove, onMore }: { hi
                   tap();
                   k.press();
                 }}
-                style={{ flex: 1, minHeight: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: k.on ? c.accent : c.fill, opacity: off ? 0.4 : 1 }}
+                style={{ flex: 1, minHeight: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: k.on ? c.accent : c.fill, opacity: off ? dim.disabled : 1 }}
               >
                 <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: k.on ? c.onAccent : k.danger ? c.danger : c.ink, fontSize: size.small, fontWeight: weight.bold }}>
                   {k.t}

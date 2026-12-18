@@ -67,6 +67,8 @@ const light = {
   onColor: '#FFFFFF',
   /** A pale wash of white on the song's color: a button on the band. */
   onSongSoft: 'rgba(255, 255, 255, 0.2)',
+  /** The track of a segmented control on the song's band: a dark wash of the song's color. */
+  bandTrack: 'rgba(0, 0, 0, 0.16)',
 };
 
 const dark: typeof light = {
@@ -108,6 +110,8 @@ const dark: typeof light = {
   onSong: '#FFFFFF',
   onColor: '#FFFFFF',
   onSongSoft: 'rgba(255, 255, 255, 0.2)',
+  /** The track of a segmented control on the song's band: a dark wash of the song's color. */
+  bandTrack: 'rgba(0, 0, 0, 0.16)',
 };
 
 export type Colors = typeof light;
@@ -198,6 +202,9 @@ export const shadow = {
   float: { shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
   lift: { shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 10 },
 } as const;
+
+/** How faded a control is while a finger is on it, and while it can't be used. One of each, so every control answers alike. */
+export const dim = { pressed: 0.6, disabled: 0.4 };
 
 /** Line widths: `line` around a box, `ring` around what's picked or has the cursor (a focused field, a selected clip). */
 export const stroke = { line: 1, ring: 2 };
